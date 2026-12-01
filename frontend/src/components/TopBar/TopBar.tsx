@@ -7,8 +7,8 @@ import { VIEW_LABEL, VIEWS, type View } from '../../lib/view'
 import { LatencyPeek } from '../DebugOverlay/DebugOverlay'
 import { HoverCard } from '../HoverCard/HoverCard'
 import {
+  BankIcon,
   DashboardIcon,
-  JournalIcon,
   LatencyIcon,
   LoginIcon,
   LogoutIcon,
@@ -21,7 +21,7 @@ import {
 
 const VIEW_ICON: Record<View, () => ReactNode> = {
   dashboard: DashboardIcon,
-  journal: JournalIcon,
+  bank: BankIcon,
   trades: TradesIcon,
 }
 import type { WsState } from '../../state/store'
@@ -41,7 +41,7 @@ interface Props {
   onToggleDebug: () => void
   configControl?: ReactNode
   dataControl?: ReactNode
-  /** which page is showing; with `onView`, draws the Dashboard · Journal · Trades buttons */
+  /** which page is showing; with `onView`, draws the Dashboard · Bank · Trades buttons */
   view?: View
   onView?: (view: View) => void
   openTradeCount?: number

@@ -1046,6 +1046,23 @@ Builder's calls:
   GOLD. New GOLDM signals and trades are GOLDM's own, with their own summary row.
 - The minis stay off the rates strip; the gold/silver ratio stays the two full futures'.
 
+### 39. Rename the Journal tab to Bank
+
+Asked for (2026-12-01): rename the Journal tab in the top bar to **Bank**, update the page
+link/route and component names to reflect Bank, and sync the documentation.
+
+Status: built in Milestone E30. Design in [spec.md](spec.md) §2, §10.5, §13.1 and §13.2
+(Bank page); planned in [plan.md](plan.md) Milestone E30.
+
+Decided with the owner on 2026-12-01:
+- Rename the top-bar tab from `Journal` to `Bank` (`Dashboard · Bank · Trades`) and change
+  the URL hash from `#journal` to `#bank`.
+- Keep `#journal` aliased to `'bank'` in `viewFromHash()` so older bookmarks still open the
+  Bank page.
+- Rename `Journal` → `BankStatement` (`components/BankStatement/BankStatement.tsx`, keeping
+  `components/Bank/Bank.tsx` for the summary strip) and `JournalIcon` → `BankIcon`.
+- Leave `GET /api/journal/stats` untouched on the backend (the page no longer calls it).
+
 ## Deferred
 
 ### Strike ladder (ATM ±3)

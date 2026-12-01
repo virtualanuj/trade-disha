@@ -893,6 +893,19 @@ trade opens GOLDM with `goldm_lots`; the Trades summary lists GOLDM apart.
 
 **Status (2026-11-27):** built, with unit tests; `make check` green.
 
+## Milestone E30 — Rename Journal tab to Bank
+
+**Goal:** rename the Journal page tab to **Bank** and update its hash route, component name and documentation (enhancement 39). Frontend and docs only.
+
+- `lib/view.ts`: `VIEWS` and `VIEW_LABEL` switch from `journal` / `'Journal'` to `bank` / `'Bank'`, routing `#bank` (with `#journal` kept as a fallback alias to `'bank'`).
+- `components/Icons/Icons.tsx` & `TopBar.tsx`: `JournalIcon` → `BankIcon`; `Dashboard · Bank · Trades`.
+- `components/BankStatement/BankStatement.tsx`: replaces `components/Journal/Journal.tsx` (`data-testid="bank-page"`); `App.tsx` renders `<BankStatement>` on `view === 'bank'`.
+- Tests: `view.test.ts`, `TopBar.test.tsx`, `BankStatement.test.tsx`, and `App.test.tsx` updated.
+
+**Demo:** the top-bar navigation reads `Dashboard · Bank · Trades`; clicking `Bank` navigates to `#bank` and opens the Paper bank strip and statement (and `#journal` still resolves to the Bank page).
+
+**Status (2026-12-01):** built, with unit tests; `make check` green.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

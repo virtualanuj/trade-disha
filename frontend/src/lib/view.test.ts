@@ -4,7 +4,8 @@ describe('view hash', () => {
   it.each([
     ['', 'dashboard'],
     ['#', 'dashboard'],
-    ['#journal', 'journal'],
+    ['#bank', 'bank'],
+    ['#journal', 'bank'],
     ['#trades', 'trades'],
     ['#dashboard', 'dashboard'],
     ['#bogus', 'dashboard'],
@@ -13,7 +14,7 @@ describe('view hash', () => {
   })
 
   it('round-trips every page', () => {
-    for (const v of ['dashboard', 'journal', 'trades'] as const) {
+    for (const v of ['dashboard', 'bank', 'trades'] as const) {
       expect(viewFromHash(`#${hashFor(v)}`)).toBe(v)
     }
   })

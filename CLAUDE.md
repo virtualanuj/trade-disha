@@ -209,7 +209,7 @@ Things that are easy to get wrong:
   ticks, minutes) uses `useMarketNow` (`lib/marketClock.ts`, re-based on each frame's
   `t_mkt`), so a replay reads as the recorded day. `useNow` is the wall clock, for
   headlines and latency only.
-- Routing is the URL hash (`#journal`, `#trades`; `lib/view.ts`). Browser preferences
+- Routing is the URL hash (`#bank`, `#trades`; `lib/view.ts`). Browser preferences
   (panel sizes, minimised panels, details open) go through `lib/usePref.ts` to
   `localStorage`.
 - Dates are shown as DD/MM/YYYY; the API, config and file names stay ISO.

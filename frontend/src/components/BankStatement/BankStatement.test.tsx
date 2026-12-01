@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 
 import type { StatementQuery } from '../../api/client'
 import type { BankStatementOut, StatementRowOut } from '../../api/types'
-import { Journal } from './Journal'
+import { BankStatement } from './BankStatement'
 
 const T0 = Date.UTC(2026, 10, 20, 4, 0) // 20/11/2026 09:30 IST
 
@@ -70,7 +70,7 @@ function setup(statement: BankStatementOut = { rows }) {
     Promise.resolve(statement),
   )
   const page = (revision: number, cashMoves: number) => (
-    <Journal
+    <BankStatement
       markets={['NIFTY', 'GOLD']}
       revision={revision}
       cashMoves={cashMoves}
@@ -87,7 +87,7 @@ function setup(statement: BankStatementOut = { rows }) {
   }
 }
 
-describe('Journal: the paper bank statement', () => {
+describe('BankStatement: the paper bank statement', () => {
   it('lists every cash move with the figures after it, under the bank strip', async () => {
     setup()
     const lines = await screen.findAllByTestId('statement-row')
@@ -164,7 +164,7 @@ describe('Journal: the paper bank statement', () => {
 
   it('shows the error from the server', async () => {
     const load = vi.fn().mockRejectedValue(new Error('boom'))
-    render(<Journal markets={[]} revision={0} cashMoves={0} load={load} />)
+    render(<BankStatement markets={[]} revision={0} cashMoves={0} load={load} />)
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the statement: boom')
   })
 })

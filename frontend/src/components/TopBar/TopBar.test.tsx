@@ -102,7 +102,7 @@ describe('TopBar', () => {
         onToggleTheme={noop}
         debug={false}
         onToggleDebug={noop}
-        view="journal"
+        view="bank"
         onView={onView}
       />,
     )
@@ -356,7 +356,7 @@ describe('TopBar', () => {
     )
   })
 
-  it('has no headlines toggle on the journal or without a handler', () => {
+  it('has no headlines toggle on the bank page or without a handler', () => {
     const base = {
       health,
       ws: 'open' as const,
@@ -369,13 +369,13 @@ describe('TopBar', () => {
     }
     const { rerender } = render(<TopBar {...base} view="dashboard" />)
     expect(screen.queryByRole('button', { name: 'Headlines' })).not.toBeInTheDocument()
-    rerender(<TopBar {...base} view="journal" onView={noop} onToggleNews={noop} />)
+    rerender(<TopBar {...base} view="bank" onView={noop} onToggleNews={noop} />)
     expect(screen.queryByRole('button', { name: 'Headlines' })).not.toBeInTheDocument()
     rerender(<TopBar {...base} view="trades" onView={noop} onToggleNews={noop} />)
     expect(screen.queryByRole('button', { name: 'Headlines' })).not.toBeInTheDocument()
   })
 
-  it('switches between the dashboard, the journal and the trades page', () => {
+  it('switches between the dashboard, the bank page and the trades page', () => {
     const onView = vi.fn()
     const base = {
       health,
@@ -404,8 +404,8 @@ describe('TopBar', () => {
       'aria-pressed',
       'false',
     )
-    fireEvent.click(pages.getByRole('button', { name: /Journal/ }))
-    expect(onView).toHaveBeenLastCalledWith('journal')
+    fireEvent.click(pages.getByRole('button', { name: /Bank/ }))
+    expect(onView).toHaveBeenLastCalledWith('bank')
   })
 
   describe('NSE and MCX keep different hours', () => {

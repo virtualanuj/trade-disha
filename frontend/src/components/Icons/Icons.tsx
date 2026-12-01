@@ -110,7 +110,7 @@ export function DashboardIcon() {
   )
 }
 
-export function JournalIcon() {
+export function BankIcon() {
   return (
     <Svg>
       <path d="M3 2.5h8.5a1 1 0 0 1 1 1v10H4a1 1 0 0 1-1-1z" />

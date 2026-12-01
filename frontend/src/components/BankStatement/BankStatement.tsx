@@ -39,7 +39,13 @@ interface Props {
  * The paper bank's statement (E26): every cash move, oldest first, with the balance, the
  * money blocked and the money available after it. The summary cards are on the Trades page.
  */
-export function Journal({ markets, revision, cashMoves, bank, load = fetchBankStatement }: Props) {
+export function BankStatement({
+  markets,
+  revision,
+  cashMoves,
+  bank,
+  load = fetchBankStatement,
+}: Props) {
   const [index, setIndex] = useState('')
   const [kind, setKind] = useState<StatementKind | ''>('')
   const [from, setFrom] = useState('')
@@ -67,7 +73,7 @@ export function Journal({ markets, revision, cashMoves, bank, load = fetchBankSt
   return (
     <section
       className="flex min-w-0 flex-1 flex-col gap-3 overflow-auto p-4 text-xs"
-      data-testid="journal"
+      data-testid="bank-page"
     >
       {bank ? <div className="rounded border border-border bg-bg-elev p-3">{bank}</div> : null}
       <div className="flex flex-wrap items-end gap-3">
