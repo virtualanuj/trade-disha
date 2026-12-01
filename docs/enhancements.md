@@ -1063,6 +1063,29 @@ Decided with the owner on 2026-12-01:
   `components/Bank/Bank.tsx` for the summary strip) and `JournalIcon` → `BankIcon`.
 - Leave `GET /api/journal/stats` untouched on the backend (the page no longer calls it).
 
+### 40. Config UI rewrite: 3/4-page settings drawer
+
+Asked for (2026-12-02): rewrite the Config UI from a narrow single-column/dropdown drawer
+into a clean, helpful settings-page drawer covering three quarters of the page width.
+
+Status: built in Milestone E31. Design in [spec.md](spec.md) §13.2 (Config control);
+planned in [plan.md](plan.md) Milestone E31.
+
+Decided with the owner on 2026-12-02:
+- **3/4-width drawer** (`md:w-3/4`) with an inline confirmation guard (`Keep editing` /
+  `Discard & close`) when closing with unsaved parameter edits (Option A).
+- **Parameters tab:** two-column layout with a left navigation rail (search box, "Edited
+  only" filter, and group list starting on "All groups"), human-friendly parameter labels,
+  group descriptions (plus an inline notice on `chain` for the unread `strike_window` /
+  `recenter_strikes` parameters), per-field Reset buttons, and segmented radio controls for
+  2–5 choice fields (`entry_mode`, `bullion.signals`, `gift_direction`, etc.).
+- **Factors tab:** market scope filter pills (`All markets`, `NIFTY`, `BANK NIFTY`,
+  `GOLD`, `GOLDM`, `SILVER`, `SILVERM`) and a two-column grid of factor cards with explicit
+  status badges.
+- **Versions tab:** master-detail split where selecting any version loads its snapshot
+  (`/parameters/versions/{version}`), displays its differences against the version in
+  force (or all values on toggle), and offers inline Revert confirmation.
+
 ## Deferred
 
 ### Strike ladder (ATM ±3)

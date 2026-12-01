@@ -906,6 +906,32 @@ trade opens GOLDM with `goldm_lots`; the Trades summary lists GOLDM apart.
 
 **Status (2026-12-01):** built, with unit tests; `make check` green.
 
+## Milestone E31 — Config UI rewrite (3/4-page drawer)
+
+**Goal:** turn the Config drawer from a narrow single-column scroll with dropdowns into a
+spacious 3/4-page settings drawer (enhancement 40). Frontend only.
+
+- `lib/configMeta.ts`: human-friendly group titles/descriptions, readable field labels
+  (preserving acronyms), unread `chain` notice, and `versionDiffs()` comparing a stored
+  version against the active parameters and factor switches.
+- `components/ConfigControl/ConfigControl.tsx`: 3/4-width drawer (`md:w-3/4`), WAI-ARIA
+  tabs (`ArrowLeft`/`ArrowRight`), and an inline non-shifting unsaved-edits close guard
+  (`Keep editing` / `Discard & close`).
+- `ParametersTab.tsx`: left navigation rail (search, "Edited only" filter, group switcher),
+  segmented radio controls for 2–5 choice fields, per-field Reset, and sticky save bar.
+- `FactorsTab.tsx`: market scope filter pills and a 2-column grid of factor cards with
+  explicit status badges.
+- `VersionsTab.tsx`: master-detail version list and diff inspector via `getConfigVersion`.
+- Tests: `configMeta.test.ts`, expanded `ConfigControl.test.tsx` (16 tests covering
+  layout, search, group switching, per-field reset, segmented radios, dirty-close guard,
+  factor scope filtering, and version diff inspection).
+
+**Demo:** open Config in the TopBar: a 3/4-width drawer opens with searchable grouped
+parameters, segmented choice pills, scoped factor cards, and side-by-side version diffs
+before reverting.
+
+**Status (2026-12-02):** built, with unit tests; `make check` green.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

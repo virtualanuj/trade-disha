@@ -1,7 +1,12 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 import { ConfigRejected } from '../../api/client'
-import type { ConfigVersionOut, ParameterField, ParametersOut } from '../../api/types'
+import type {
+  ConfigVersionDetail,
+  ConfigVersionOut,
+  ParameterField,
+  ParametersOut,
+} from '../../api/types'
 import { fmtIstTime } from '../../lib/format'
 import { ConfigControl, type ConfigApi } from './ConfigControl'
 
@@ -68,11 +73,41 @@ const history: ConfigVersionOut[] = [
   },
 ]
 
+const v2Params = {
+  ...v1.params,
+  bias: { entry_threshold: 0.65, neutral_band: 0.2 },
+}
+
+const details: Record<number, ConfigVersionDetail> = {
+  1: { ...v1, source: 'seed', reverted_from: null, active: false },
+  2: {
+    ...v1,
+    version: 2,
+    tag: 'higher bar',
+    created_ts: 1_794_810_000_000,
+    source: 'edit',
+    reverted_from: null,
+    active: true,
+    params: v2Params,
+  },
+}
+
 function setup(over: Partial<ConfigApi> = {}, parameters: ParametersOut = v1) {
   const api: ConfigApi = {
     schema: vi.fn().mockResolvedValue(fields),
     save: vi.fn().mockResolvedValue({ ...v1, version: 2, tag: 'higher bar' }),
     versions: vi.fn().mockResolvedValue(history),
+    versionDetail: vi.fn((ver: number) =>
+      Promise.resolve(
+        details[ver] ?? {
+          ...v1,
+          version: ver,
+          source: 'edit' as const,
+          reverted_from: null,
+          active: false,
+        },
+      ),
+    ),
     revert: vi.fn().mockResolvedValue({ ...v1, version: 3, tag: 'Revert to v1' }),
     setFactor: vi.fn().mockResolvedValue({ ...v1, version: 2, tag: 'Factor NIFTY.ema_cross: off' }),
     ...over,
@@ -86,7 +121,7 @@ function setup(over: Partial<ConfigApi> = {}, parameters: ParametersOut = v1) {
 
 async function openEditor() {
   fireEvent.click(screen.getByRole('button', { name: /^Config/ }))
-  return screen.findByLabelText('bias.entry_threshold')
+  return screen.findByLabelText(/bias\.entry_threshold/)
 }
 
 describe('ConfigControl', () => {
@@ -94,28 +129,34 @@ describe('ConfigControl', () => {
     setup()
     const button = screen.getByRole('button', { name: /^Config/ })
     expect(button).toHaveTextContent('v1')
-    // the tag is in the tooltip, not the bar, so a long one cannot push the bar wide
     expect(button).not.toHaveTextContent('initial')
     expect(button).toHaveAttribute('title', 'Config version 1: initial')
     expect(screen.queryByTestId('config-panel')).not.toBeInTheDocument()
   })
 
-  it('lists every field with its value, help and limits', async () => {
+  it('opens as a 3/4-width drawer and lists fields with friendly labels, help, limits and segmented choices', async () => {
     setup()
     const entry = await openEditor()
+    expect(screen.getByTestId('config-panel')).toHaveClass('md:w-3/4')
     expect(entry).toHaveValue('0.5')
-    expect(screen.getByText('help for bias.entry_threshold')).toBeVisible()
+    expect(screen.getByText('Entry Threshold')).toBeVisible()
+    expect(screen.getByText(/help for bias\.entry_threshold/)).toBeVisible()
     expect(screen.getByText('Allowed: more than 0, at most 1')).toBeVisible()
-    expect(screen.getByLabelText('signal.entry_mode')).toHaveValue('minute_close')
-    expect(screen.getByLabelText('signal.last_signal_time')).toHaveValue('15:00')
+
+    const modeGroup = screen.getByRole('group', { name: 'signal.entry_mode' })
+    expect(within(modeGroup).getByRole('radio', { name: 'minute_close' })).toBeChecked()
+    expect(within(modeGroup).getByRole('radio', { name: 'trigger' })).not.toBeChecked()
+    expect(screen.getByLabelText(/signal\.last_signal_time/)).toHaveValue('15:00')
     expect(screen.getByRole('button', { name: 'Save as v2' })).toBeDisabled()
   })
 
-  it('saves changed values under a tag and reports the new version', async () => {
+  it('saves changed values (including segmented choices) under a tag and reports the new version', async () => {
     const { api, onSaved } = setup()
     const entry = await openEditor()
     fireEvent.change(entry, { target: { value: '0.6' } })
+    fireEvent.click(screen.getByRole('radio', { name: 'trigger' }))
     expect(screen.getByText('was 0.5')).toBeInTheDocument()
+
     const save = screen.getByRole('button', { name: 'Save as v2' })
     expect(save).toBeDisabled() // no tag yet
     fireEvent.change(screen.getByLabelText('Tag for this version'), {
@@ -124,17 +165,49 @@ describe('ConfigControl', () => {
     expect(save).toBeEnabled()
     fireEvent.click(save)
 
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(onSaved).toHaveBeenCalledTimes(1)
+      expect(screen.getByLabelText('Tag for this version')).toHaveValue('')
     })
     expect(api.save).toHaveBeenCalledWith('higher bar', {
       bias: { entry_threshold: 0.6, neutral_band: 0.2 },
-      signal: { entry_mode: 'minute_close', last_signal_time: '15:00' },
-      factors: v1.params.factors, // the switches in force go along untouched
+      signal: { entry_mode: 'trigger', last_signal_time: '15:00' },
+      factors: v1.params.factors,
     })
     const [saved, from] = onSaved.mock.calls[0] as [ParametersOut, number]
     expect(saved.version).toBe(2)
     expect(from % 60_000).toBe(0)
+  })
+
+  it('supports search, group navigation, edited-only filtering, and per-field reset', async () => {
+    setup()
+    await openEditor()
+
+    // Left rail filters to Signals & Levels
+    const nav = screen.getByRole('navigation', { name: 'Groups' })
+    fireEvent.click(within(nav).getByRole('button', { name: /Signals & Levels/ }))
+    expect(screen.queryByLabelText(/bias\.entry_threshold/)).not.toBeInTheDocument()
+    expect(screen.getByLabelText(/signal\.last_signal_time/)).toBeInTheDocument()
+
+    // Back to All groups + search
+    fireEvent.click(within(nav).getByRole('button', { name: /All groups/ }))
+    fireEvent.change(screen.getByLabelText('Search parameters'), {
+      target: { value: 'entry_mode' },
+    })
+    expect(screen.queryByLabelText(/bias\.entry_threshold/)).not.toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'minute_close' })).toBeInTheDocument()
+
+    // Clear search, edit field, filter Edited only, and reset field
+    fireEvent.change(screen.getByLabelText('Search parameters'), { target: { value: '' } })
+    fireEvent.change(screen.getByLabelText(/bias\.entry_threshold/), { target: { value: '0.8' } })
+    fireEvent.click(screen.getByLabelText(/Edited only/))
+    expect(screen.queryByLabelText(/signal\.last_signal_time/)).not.toBeInTheDocument()
+    expect(screen.getByLabelText(/bias\.entry_threshold/)).toHaveValue('0.8')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset Entry Threshold' }))
+    expect(screen.getByText('No parameters match your current filter.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Show all parameters' }))
+    expect(screen.getByLabelText(/bias\.entry_threshold/)).toHaveValue('0.5')
   })
 
   it('shows when the version in force applies from, whoever saved it', async () => {
@@ -146,14 +219,14 @@ describe('ConfigControl', () => {
     fireEvent.change(entry, { target: { value: '0.6' } })
     fireEvent.change(screen.getByLabelText('Tag for this version'), { target: { value: 't' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save as v2' }))
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(onSaved).toHaveBeenCalledTimes(1)
+      expect(screen.getByLabelText('Tag for this version')).toHaveValue('')
     })
     const [, from] = onSaved.mock.calls[0] as [ParametersOut, number]
-    rerender(page(from)) // the store now holds this save's minute
+    rerender(page(from))
     expect(screen.getByRole('status')).toHaveTextContent(`applies from ${fmtIstTime(from)}`)
 
-    // later, another tab reverts: its parameters frame brings a later minute
     const later = from + 5 * 60_000
     rerender(page(later))
     expect(screen.getByRole('status')).toHaveTextContent(`applies from ${fmtIstTime(later)}`)
@@ -203,12 +276,12 @@ describe('ConfigControl', () => {
         api={api}
       />,
     )
-    expect(screen.getByLabelText('bias.entry_threshold')).toHaveValue('0.9')
-    expect(screen.getByLabelText('bias.neutral_band')).toHaveValue('0.2')
+    expect(screen.getByLabelText(/bias\.entry_threshold/)).toHaveValue('0.9')
+    expect(screen.getByLabelText(/bias\.neutral_band/)).toHaveValue('0.2')
     expect(screen.getByText('was 0.6')).toBeInTheDocument()
   })
 
-  it('opens as a drawer that closes on Escape, the backdrop or the close button', async () => {
+  it('closes immediately when clean, and asks confirmation before discarding unsaved edits', async () => {
     setup()
     await openEditor()
     expect(screen.getByRole('dialog', { name: 'Config' })).toBeInTheDocument()
@@ -226,36 +299,63 @@ describe('ConfigControl', () => {
     await openEditor()
     fireEvent.click(screen.getByTitle('Close config'))
     expect(screen.queryByTestId('config-panel')).not.toBeInTheDocument()
+
+    // Dirty-close guard (Option A)
+    const entry = await openEditor()
+    fireEvent.change(entry, { target: { value: '0.75' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Close config' }))
+    expect(screen.getByTestId('unsaved-close-bar')).toBeVisible()
+    expect(screen.getByTestId('config-panel')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }))
+    expect(screen.queryByTestId('unsaved-close-bar')).not.toBeInTheDocument()
+    expect(screen.getByLabelText(/bias\.entry_threshold/)).toHaveValue('0.75')
+
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.getByTestId('unsaved-close-bar')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Discard & close' }))
+    expect(screen.queryByTestId('config-panel')).not.toBeInTheDocument()
   })
 
-  it('explains each factor on the line below its name', async () => {
+  it('explains each factor and filters by market scope', async () => {
     setup()
     await openEditor()
     fireEvent.click(screen.getByRole('tab', { name: 'Factors · 1 off' }))
     const tab = screen.getByTestId('factors-tab')
     expect(within(tab).getAllByText(/Put-call ratio over ATM/)[0]).toBeVisible()
+
+    const scopeFilter = within(tab).getByRole('group', { name: 'Filter by market' })
+    fireEvent.click(within(scopeFilter).getByRole('button', { name: /GOLD/ }))
+    expect(within(tab).queryByRole('switch', { name: 'NIFTY: Put-call ratio' })).toBeNull()
+    expect(within(tab).getByRole('switch', { name: 'GOLD: Other metal’s trend' })).toBeVisible()
   })
 
-  it('history lists the versions and reverts to an old one under a tag', async () => {
-    const { api, onSaved } = setup({}, { ...v1, version: 2, tag: 'higher bar' })
+  it('history lists the versions, inspects differences vs current, and reverts under a tag', async () => {
+    const activeV2 = { ...v1, version: 2, tag: 'higher bar', params: v2Params }
+    const { api, onSaved } = setup({}, activeV2)
     fireEvent.click(screen.getByRole('button', { name: /^Config/ }))
     fireEvent.click(screen.getByRole('tab', { name: 'Versions' }))
 
     const newest = await screen.findByTestId('config-version-2')
     expect(newest).toHaveTextContent('higher bar')
     expect(newest).toHaveTextContent('in force')
-    expect(within(newest).queryByRole('button')).not.toBeInTheDocument()
+    expect(within(newest).queryByRole('button', { name: /Revert/ })).not.toBeInTheDocument()
     const oldest = screen.getByTestId('config-version-1')
     expect(oldest).toHaveTextContent('from params.toml')
 
     fireEvent.click(within(oldest).getByRole('button', { name: 'Revert to version 1' }))
+    const inspector = screen.getByTestId('version-inspector')
+    expect(await within(inspector).findByText('Entry Threshold')).toBeVisible()
+    expect(within(inspector).getByText('0.65')).toBeVisible()
+
     const tag = screen.getByLabelText('Tag for the reverted version')
     expect(tag).toHaveValue('Revert to v1')
     fireEvent.change(tag, { target: { value: 'back to the start' } })
     fireEvent.click(screen.getByRole('button', { name: 'Confirm revert' }))
 
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(onSaved).toHaveBeenCalledTimes(1)
+      expect(screen.getByLabelText('Tag for this version')).toHaveValue('')
     })
     expect(api.revert).toHaveBeenCalledWith(1, 'back to the start')
   })
@@ -276,7 +376,7 @@ describe('ConfigControl', () => {
     it('lists each index and metal with its switches as in force', async () => {
       setup()
       const tab = await openFactors()
-      expect(within(tab).getByText('BANK NIFTY')).toBeInTheDocument()
+      expect(within(tab).getAllByText('BANK NIFTY').length).toBeGreaterThan(0)
       expect(within(tab).getByRole('switch', { name: 'NIFTY: Put-call ratio' })).toHaveAttribute(
         'aria-checked',
         'false',
@@ -286,7 +386,7 @@ describe('ConfigControl', () => {
         'true',
       )
       expect(within(tab).getByRole('switch', { name: 'GOLD: Other metal’s trend' })).toBeEnabled()
-      expect(within(tab).getByText('1 off')).toBeInTheDocument()
+      expect(within(tab).getAllByText('1 off').length).toBeGreaterThan(0)
     })
 
     it('saves a flip at once as a version, waiting for the server', async () => {
@@ -305,14 +405,18 @@ describe('ConfigControl', () => {
       await waitFor(() => {
         expect(onSaved).toHaveBeenCalledTimes(1)
       })
-      expect(api.save).not.toHaveBeenCalled() // no typed tag: the server names the version
+      expect(api.save).not.toHaveBeenCalled()
     })
 
     it('turns a factor back on', async () => {
       const { api } = setup()
       const tab = await openFactors()
-      fireEvent.click(within(tab).getByRole('switch', { name: 'NIFTY: Put-call ratio' }))
+      const pcr = within(tab).getByRole('switch', { name: 'NIFTY: Put-call ratio' })
+      fireEvent.click(pcr)
       expect(api.setFactor).toHaveBeenCalledWith('NIFTY', 'pcr', true)
+      await waitFor(() => {
+        expect(pcr).toBeEnabled()
+      })
     })
 
     it('shows why a flip was refused and saves nothing', async () => {

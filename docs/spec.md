@@ -1803,26 +1803,32 @@ NIFTY / BANK NIFTY tab               Chain minimised        MCX tab, NSE BULLION
   progress and result. Derived data is stated as unaffected.
 - **Config control** (in the TopBar): a button showing the version in force ("Config
   v7"; the tag is in its tooltip, so a long one cannot widen the bar). It opens a
-  **drawer on the right** over a dimmed backdrop. Its header reads "Config  in force: v7
-  higher bar, saved DD/MM/YYYY HH:MM". It closes from the header line, the **✕ Close**
-  button, a click on the backdrop, or Escape. Three tabs:
-  - **Parameters**: a form built from `/parameters/schema`, grouped as in
-    §3.2. Each field shows its name, then its help text on the line below and its limits
-    ("Allowed: …") under that; a changed field is outlined and shows its previous value
-    ("was 0.5"). Saving needs a tag and at least one change; the server's field errors
-    appear beside the field, its group or the tag, and the draft is kept. Discard drops
-    the draft. After a save the bar shows "applies from HH:MM". When a new version arrives
-    (a save, a factor flip or a revert), values the trader has not touched follow it and
-    unsaved edits are kept.
-  - **Factors · N off**: the factor switches (§8.4), one section per index and metal
-    (NIFTY, BANK NIFTY, GOLD, SILVER) with its count of factors off. Each row has the
-    toggle, the factor's name and a one-line plain explanation below it (`FACTOR_HELP` in
-    `lib/factors.ts`); a factor switched off is dimmed. A flip is saved at once as its own
-    version; "saving…" shows while it is in flight.
-  - **Versions**: every version, newest first, with its date, time and
-    source (from params.toml, edited, revert to vN); the one in force carries an "in
-    force" badge and the others a Revert button, which asks for a tag (pre-filled "Revert
-    to vN") and a confirmation.
+  **3/4-width drawer on the right** (`md:w-3/4`) over a dimmed backdrop. Its header reads
+  "Config  in force: v7 higher bar, saved DD/MM/YYYY HH:MM". It closes from the header
+  line, the **✕ Close** button, a click on the backdrop, or Escape; if parameters have
+  unsaved edits, an inline confirmation bar (`Discard & close` / `Keep editing`) asks
+  before discarding them. Three accessible tabs (`ArrowLeft`/`ArrowRight`):
+  - **Parameters**: a two-column settings form built from `/parameters/schema`, grouped as
+    in §3.2 (`ParametersTab`, metadata in `lib/configMeta.ts`). A left rail provides search,
+    an "Edited only" filter and group navigation (starting on "All groups"). Each setting
+    shows a readable title, its parameter path, help text, limits ("Allowed: …") below the
+    input and, when changed, its previous value ("was 0.5") with a per-field Reset button; 2–5 option choice
+    fields render as segmented radio controls rather than dropdowns, and the `chain` group
+    notes that its parameters are currently unread. Saving needs a tag and at least one
+    change; the server's field errors appear beside the field, its group or the tag (focus
+    moves to the first error), and the draft is kept. Discard drops the draft. After a save
+    the bar shows "applies from HH:MM". When a new version arrives (a save, a factor flip or
+    a revert), values the trader has not touched follow it and unsaved edits are kept.
+  - **Factors · N off**: market filter pills (`All markets`, `NIFTY`, `BANK NIFTY`, `GOLD`,
+    `GOLDM`, `SILVER`, `SILVERM`) above a two-column grid of factor cards (§8.4). Each card
+    has the toggle, the factor's name, an explicit status badge (`active` or `off · 0
+    weight`) and a one-line plain explanation (`FACTOR_HELP` in `lib/factors.ts`). A flip is
+    saved at once as its own version; "saving…" shows while it is in flight.
+  - **Versions**: a master-detail split listing every version newest first (date, time and
+    source: from params.toml, edited, revert to vN; "in force" on the active one) beside a
+    version inspector (`GET /api/parameters/versions/{version}`) that shows its differences
+    against the config in force (or all values on toggle) and an inline Revert confirmation
+    with an editable tag (pre-filled "Revert to vN").
   There is no "Reload config" button.
 - **ConfigVersionChip**: "v7" beside a signal in the signal card and in the Config column
   of "Signals today"; nothing for a signal with no version. Hovering or focusing it opens

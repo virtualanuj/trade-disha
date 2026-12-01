@@ -50,9 +50,10 @@ milestone, is in [docs/plan.md](docs/plan.md).
   their ETFs, with the day's change; a click opens the tab); DD/MM/YYYY dates; dark and
   light themes. A banner says why the screen isn't live. The price chart can be drawn at
   10 s, 30 s, 1 m or 5 m bars, with its lines and net volume on the same bars.
-- **Config:** every tunable value is edited in the app (a drawer with Parameters, Factors
-  and Versions), saved as a numbered, tagged version you can revert to; each signal
-  records the version it fired under.
+- **Config:** every tunable value is edited in the app (a 3/4-width settings drawer with
+  grouped/searchable Parameters, scoped Factors cards and a Versions diff inspector), saved
+  as a numbered, tagged version you can revert to; each signal records the version it fired
+  under.
 - **Data:** a Data panel deletes old raw ticks and gives the space back to the disk.
 
 What is still open: the order-flow trigger goes live only once enough live sessions of
