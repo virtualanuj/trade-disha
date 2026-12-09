@@ -25,7 +25,8 @@ export function flatten(params: ParamValues): Draft {
   return out
 }
 
-function same(a: string | undefined, b: string | undefined): boolean {
+/** Two values as the editor holds them are the same: equal text, or equal numbers. */
+export function same(a: string | undefined, b: string | undefined): boolean {
   if (a === undefined || b === undefined) return false
   const [x, y] = [a.trim(), b.trim()]
   if (x === y) return true
@@ -63,12 +64,23 @@ export function toValues(base: ParamValues, fields: ParameterField[], draft: Dra
   return out
 }
 
-/** "0 to 1", "more than 0", "at least 2": the limits of a field, for its help line. */
-export function limitsText(f: ParameterField): string | null {
-  const lo =
-    f.ge != null ? `at least ${String(f.ge)}` : f.gt != null ? `more than ${String(f.gt)}` : null
-  const hi =
-    f.le != null ? `at most ${String(f.le)}` : f.lt != null ? `less than ${String(f.lt)}` : null
-  if (f.ge != null && f.le != null) return `${String(f.ge)} to ${String(f.le)}`
-  return [lo, hi].filter(Boolean).join(', ') || null
+const num = (n: number): string =>
+  (n < 0 ? '−' : '') + Math.abs(n).toLocaleString('en-IN', { maximumFractionDigits: 6 })
+
+/**
+ * The short hint shown under a field's input: "0 – 1", "> 0", "≥ 1, < 1", "HH:MM IST".
+ * Integers add "whole number"; a choice has none.
+ */
+export function rangeHint(f: ParameterField): string | null {
+  if (f.kind === 'choice') return null
+  if (f.kind === 'time') return 'HH:MM IST'
+  let range: string | null
+  if (f.ge != null && f.le != null) range = `${num(f.ge)} – ${num(f.le)}`
+  else {
+    const lo = f.ge != null ? `≥ ${num(f.ge)}` : f.gt != null ? `> ${num(f.gt)}` : null
+    const hi = f.le != null ? `≤ ${num(f.le)}` : f.lt != null ? `< ${num(f.lt)}` : null
+    range = [lo, hi].filter(Boolean).join(', ') || null
+  }
+  if (f.kind === 'integer') return range ? `${range}, whole number` : 'whole number'
+  return range ?? 'any number'
 }

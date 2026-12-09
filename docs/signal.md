@@ -673,8 +673,9 @@ Where to see it:
 > and a tag you type. The highest version is the one in force.
 
 Everything below is edited in the app: the **Config** button in the top bar opens a drawer
-on the right, whose **Parameters** tab lists every value with its explanation and allowed
-range on the line below its name. Values are validated by `parameters/model.py`. Each save
+on the right, whose **Parameters** tab lists every value with its explanation, what
+raising and lowering it does, its default and the section that explains it below its name,
+and its allowed range under its input box. Values are validated by `parameters/model.py`. Each save
 is a new numbered version that applies from the next minute close (`news.poll_seconds`
 applies at once); an invalid save is rejected and the previous values stay in force. Any
 earlier version can be reverted to from the **Versions** tab. Versions are stored in the

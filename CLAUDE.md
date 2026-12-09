@@ -133,8 +133,9 @@ Things that are easy to get wrong:
   never rewrites one (a revert is a new version). `config/params.toml` only seeds version
   1 for a database that has none. Components take `params` as a callable so a save applies
   at the next minute close, and each signal stores the `config_version` it fired under. A
-  new tunable goes in the model (with a `description`, which is the editor's help text) and
-  the TOML, not in `Settings`. The factor switches (`factors`) are parameters that the
+  new tunable goes in the model (with a `description`, which is the editor's help text),
+  `parameters/guide.py` (raise/lower text and its doc section; a test checks) and the TOML,
+  not in `Settings`. The factor switches (`factors`) are parameters that the
   typed editor skips (`parameters/schema.py:describe()`): each flip in the Config drawer's
   Factors tab is its own version via `ParameterService.set_factor`, and a new indicator
   needs a switch field (a test checks).

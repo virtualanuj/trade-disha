@@ -1,5 +1,5 @@
 import type { ParameterField } from '../api/types'
-import { changedPaths, flatten, toValues } from './config'
+import { changedPaths, flatten, rangeHint, toValues } from './config'
 
 const params = {
   bias: { entry_threshold: 0.5, neutral_band: 0.2 },
@@ -23,6 +23,10 @@ function field(path: string, kind: ParameterField['kind']): ParameterField {
     le: null,
     lt: null,
     choices: null,
+    default: null,
+    higher: null,
+    lower: null,
+    doc: '',
   }
 }
 
@@ -92,5 +96,39 @@ describe('toValues', () => {
     expect(out.bias?.entry_threshold).toBe('abc')
     const empty = toValues(params, fields, { ...flatten(params), 'bias.entry_threshold': ' ' })
     expect(empty.bias?.entry_threshold).toBe('')
+  })
+})
+
+describe('rangeHint', () => {
+  const bounds = (kind: ParameterField['kind'], b: Partial<ParameterField>): ParameterField => ({
+    ...field('x.y', kind),
+    ...b,
+  })
+
+  it.each([
+    ['both inclusive', bounds('number', { ge: 0, le: 1 }), '0 – 1'],
+    ['negative lower', bounds('number', { ge: -1, le: 0 }), '−1 – 0'],
+    ['above only', bounds('number', { gt: 0 }), '> 0'],
+    ['at least only', bounds('number', { ge: 0 }), '≥ 0'],
+    ['above and at most', bounds('number', { gt: 0, le: 1 }), '> 0, ≤ 1'],
+    ['at least and below', bounds('number', { ge: 0, lt: 1 }), '≥ 0, < 1'],
+    ['below only', bounds('number', { lt: 1 }), '< 1'],
+    ['negative upper', bounds('number', { gt: -100, lt: 0 }), '> −100, < 0'],
+    [
+      'big numbers grouped',
+      bounds('number', { gt: 0, le: 10_000_000_000 }),
+      '> 0, ≤ 10,00,00,00,000',
+    ],
+    ['no bounds', bounds('number', {}), 'any number'],
+    ['integer', bounds('integer', { ge: 2, le: 200 }), '2 – 200, whole number'],
+    ['integer unbounded above', bounds('integer', { ge: 1 }), '≥ 1, whole number'],
+    ['integer, no bounds', bounds('integer', {}), 'whole number'],
+    ['time', bounds('time', {}), 'HH:MM IST'],
+  ])('%s', (_, f, hint) => {
+    expect(rangeHint(f)).toBe(hint)
+  })
+
+  it('gives a choice none', () => {
+    expect(rangeHint(bounds('choice', { choices: ['a', 'b'] }))).toBeNull()
   })
 })

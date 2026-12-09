@@ -28,6 +28,28 @@ def test_schema_lists_every_field_with_help_and_limits(client: TestClient) -> No
     assert fields["signal.expiry_points.NIFTY.target"]["key"] == "expiry_points.NIFTY.target"
 
 
+def test_schema_carries_the_guide_and_the_seed_default(client: TestClient) -> None:
+    values = _values(client)
+    values["bias"] = {**values["bias"], "entry_threshold": 0.6}
+    assert client.put("/api/parameters", json={"tag": "t", "params": values}).status_code == 200
+    fields = {f["path"]: f for f in client.get("/api/parameters/schema").json()}
+    f = fields["bias.entry_threshold"]
+    assert f["default"] == 0.5  # the seed's value, not the 0.6 in force
+    assert f["higher"]
+    assert f["lower"]
+    assert f["doc"] == "signal.md §6.2"
+    assert fields["signal.entry_mode"]["higher"] is None
+    assert fields["signal.last_signal_time"]["default"] == "15:00"
+
+
+def test_schema_without_a_seed_file_has_no_defaults(client: TestClient) -> None:
+    state = client.app.state.td  # type: ignore[attr-defined]
+    state.params.seed_path = state.params.seed_path.with_name("missing.toml")
+    fields = client.get("/api/parameters/schema").json()
+    assert fields
+    assert all(f["default"] is None for f in fields)
+
+
 def test_saving_creates_a_version_and_takes_effect(client: TestClient) -> None:
     values = _values(client)
     values["weights"] = {**values["weights"], "trend": 0.5, "oi": 0.3, "premium": 0.2}

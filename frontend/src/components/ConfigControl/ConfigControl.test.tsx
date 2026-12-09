@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { ConfigRejected } from '../../api/client'
 import type { ConfigVersionOut, ParameterField, ParametersOut } from '../../api/types'
 import { fmtIstTime } from '../../lib/format'
-import { ConfigControl, type ConfigApi } from './ConfigControl'
+import { ConfigControl, DRAWER_HOST, type ConfigApi } from './ConfigControl'
 
 const v1: ParametersOut = {
   version: 1,
@@ -38,15 +38,30 @@ function field(
     le: null,
     lt: null,
     choices: null,
+    default: null,
+    higher: null,
+    lower: null,
+    doc: '',
     ...more,
   }
 }
 
 const fields = [
-  field('bias.entry_threshold', 'number', { gt: 0, le: 1 }),
-  field('bias.neutral_band', 'number'),
+  field('bias.entry_threshold', 'number', {
+    gt: 0,
+    le: 1,
+    default: 0.5,
+    higher: 'fewer signals',
+    lower: 'more signals',
+    doc: 'signal.md §6.2',
+  }),
+  field('bias.neutral_band', 'number', { default: 0.25 }),
   field('signal.entry_mode', 'choice', { choices: ['minute_close', 'trigger'] }),
-  field('signal.last_signal_time', 'time'),
+  field('signal.last_signal_time', 'time', {
+    default: '15:00',
+    higher: 'fire later',
+    lower: 'stop earlier',
+  }),
 ]
 
 const history: ConfigVersionOut[] = [
@@ -100,15 +115,64 @@ describe('ConfigControl', () => {
     expect(screen.queryByTestId('config-panel')).not.toBeInTheDocument()
   })
 
-  it('lists every field with its value, help and limits', async () => {
+  it('lists every field with its value, help and range hint at the input', async () => {
     setup()
     const entry = await openEditor()
     expect(entry).toHaveValue('0.5')
     expect(screen.getByText('help for bias.entry_threshold')).toBeVisible()
-    expect(screen.getByText('Allowed: more than 0, at most 1')).toBeVisible()
+    expect(entry).toHaveAccessibleDescription('> 0, ≤ 1')
+    expect(screen.getByLabelText('signal.last_signal_time')).toHaveAccessibleDescription(
+      'HH:MM IST',
+    )
+    expect(screen.getByLabelText('signal.entry_mode')).not.toHaveAttribute('aria-describedby')
     expect(screen.getByLabelText('signal.entry_mode')).toHaveValue('minute_close')
     expect(screen.getByLabelText('signal.last_signal_time')).toHaveValue('15:00')
     expect(screen.getByRole('button', { name: 'Save as v2' })).toBeDisabled()
+  })
+
+  it('opens wide, about two thirds of the window', async () => {
+    setup()
+    await openEditor()
+    expect(screen.getByTestId('config-panel').className).toContain('w-[min(100%,max(600px,66vw))]')
+  })
+
+  it('opens in the main area, leaving the top bar and the rates band uncovered', async () => {
+    const host = document.createElement('main')
+    host.id = DRAWER_HOST
+    document.body.append(host)
+    try {
+      setup()
+      await openEditor()
+      expect(host).toContainElement(screen.getByTestId('config-panel'))
+      expect(host).toContainElement(screen.getByTestId('config-backdrop'))
+      expect(screen.getByTestId('config-panel').className).toContain('absolute')
+    } finally {
+      host.remove()
+    }
+  })
+
+  it('explains raising and lowering, the default and where to read more', async () => {
+    setup()
+    await openEditor()
+    const row = screen.getByTestId('cfg-row-bias.entry_threshold')
+    expect(within(row).getByText('Higher:')).toBeVisible()
+    expect(row).toHaveTextContent('Higher: fewer signals')
+    expect(row).toHaveTextContent('Lower: more signals')
+    expect(row).toHaveTextContent('default 0.5')
+    expect(row).toHaveTextContent('signal.md §6.2')
+    expect(row).not.toHaveTextContent('differs')
+    // a time reads later / earlier
+    const time = screen.getByTestId('cfg-row-signal.last_signal_time')
+    expect(time).toHaveTextContent('Later: fire later')
+    expect(time).toHaveTextContent('Earlier: stop earlier')
+    // the saved value is not the default: it is marked
+    expect(screen.getByTestId('cfg-row-bias.neutral_band')).toHaveTextContent(
+      'default 0.25 · in force differs',
+    )
+    // a choice has no raise / lower lines and no default here
+    const choice = screen.getByTestId('cfg-row-signal.entry_mode')
+    expect(choice).not.toHaveTextContent('Higher')
+    expect(choice).not.toHaveTextContent('default')
   })
 
   it('saves changed values under a tag and reports the new version', async () => {

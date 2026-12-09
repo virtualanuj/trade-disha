@@ -5,7 +5,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { logout, openPaperTrade } from './api/client'
 import type { PaperTradeOut, SignalOut } from './api/types'
 import { MarketSocket } from './api/ws'
-import { ConfigControl } from './components/ConfigControl/ConfigControl'
+import { ConfigControl, DRAWER_HOST } from './components/ConfigControl/ConfigControl'
 import { DataPanel } from './components/DataPanel/DataPanel'
 import { DebugOverlay } from './components/DebugOverlay/DebugOverlay'
 import { Divider } from './components/Divider/Divider'
@@ -370,7 +370,7 @@ export default function App() {
       />
       <LiveRatesStrip tabs={tabs} onOpen={openRate} />
       <StatusBanner banner={banner} />
-      <main className="flex min-h-0 flex-1">
+      <main id={DRAWER_HOST} className="relative flex min-h-0 flex-1">
         {view === 'journal' ? (
           <Journal
             markets={tradeMarkets}

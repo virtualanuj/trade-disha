@@ -207,6 +207,40 @@ Builder's calls:
 - The factor explanations are written in `frontend/src/lib/factors.ts` (`FACTOR_HELP`),
   from [signal.md](signal.md) §3, since the backend's switch descriptions are only names.
 
+### 8c. Config drawer: wider, with fuller help
+
+Asked for (2026-12-09): make the config a full page instead of a drop-down. Asked what
+that meant, the owner chose a wider drawer rather than a page, with the extra room used
+for fuller help on each parameter and a valid-range hint at each input box.
+
+Status: built, with unit tests. Design in [spec.md](spec.md) §3.2 and §13.2 (Config
+control); noted in [plan.md](plan.md) under "Config drawer, wider".
+
+Decided with the owner on 2026-12-09:
+- The drawer stays a drawer over the dimmed dashboard, about two thirds of the window wide
+  (66vw, at least 600px, never wider than the window).
+- Each parameter shows, below its one-line help, what raising it does and what lowering it
+  does (later / earlier for a time), its default, and the section of signal.md (or
+  spec.md) that explains it.
+- The allowed range sits directly under the input box, in place of the "Allowed: …" line.
+- The drawer must not hide the top bar or the rates strip under it (the live NIFTY, BANK
+  NIFTY, gold and silver prices): it and its backdrop open below them, over the main area
+  only.
+
+Builder's calls:
+- The higher/lower text and the doc reference live in
+  `backend/tradedisha/parameters/guide.py`, beside the model, and reach the editor through
+  `/parameters/schema`. A test checks every editable field has an entry, every entry a
+  field, and every reference a section that exists; so a new tunable needs a line there.
+- A choice (`signal.entry_mode`, the bullion on/off switches, `macro.gift_direction`) has no
+  higher/lower lines: its one-line help already names each option.
+- The default is the value `config/params.toml` gives (the seed of version 1), read from
+  the file when the schema is fetched; without the file there is none. When the saved
+  value differs from it the row says "in force differs".
+- The doc reference is plain text: the app does not serve the docs folder.
+- The range hint is short ("0 – 1", "> 0, ≤ 1", "≥ 1, whole number", "HH:MM IST") and is
+  the input's accessible description.
+
 ### 8b. Chain parameters that are not read (open)
 
 Found in the docs review of 2026-11-19: `chain.strike_window` and

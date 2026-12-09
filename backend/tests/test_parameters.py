@@ -1,5 +1,6 @@
 """ParameterSet validation and the versioned parameter service."""
 
+import re
 import sqlite3
 from pathlib import Path
 
@@ -7,6 +8,7 @@ import pytest
 
 from tradedisha.config import REPO_ROOT
 from tradedisha.parameters import ParameterService, ParameterSet, ParameterValidationError
+from tradedisha.parameters.guide import GUIDE, guide_for
 from tradedisha.parameters.model import Macro
 from tradedisha.parameters.schema import describe
 from tradedisha.parameters.service import load_file, parse_params
@@ -44,6 +46,59 @@ def test_every_field_is_described_for_the_editor() -> None:
     assert fields["signal.expiry_points.NIFTY.target"].kind == "number"
     assert fields["signal.expiry_points.BANKNIFTY.stop"].group == "signal"
     assert all(f.help for f in fields.values())
+
+
+def test_every_field_has_a_guide_and_every_guide_a_field() -> None:
+    paths = [f.path for f in describe(ParameterSet())]
+    assert [p for p in paths if guide_for(p) is None] == []
+    unused = [k for k in GUIDE if not any(guide_for(p) is GUIDE[k] for p in paths)]
+    assert unused == []
+
+
+def _sections(doc: str) -> set[str]:
+    text = (REPO_ROOT / "docs" / doc).read_text()
+    return set(re.findall(r"^#{2,3} (\d+[a-z]?(?:\.\d+)?)\.? ", text, re.MULTILINE))
+
+
+def test_each_guide_points_at_a_section_that_exists() -> None:
+    sections = {doc: _sections(doc) for doc in ("signal.md", "spec.md")}
+    bad = []
+    for key, g in GUIDE.items():
+        doc, _, section = g.doc.partition(" §")
+        if section not in sections.get(doc, set()):
+            bad.append((key, g.doc))
+    assert bad == []
+
+
+def test_raise_and_lower_are_given_for_all_but_choices() -> None:
+    for f in describe(ParameterSet()):
+        assert (f.higher is None) == (f.kind == "choice"), f.path
+        assert (f.lower is None) == (f.kind == "choice"), f.path
+        assert f.doc
+
+
+def test_the_default_is_the_seed_value_at_the_same_path() -> None:
+    seed = ParameterSet()
+    current = _with(seed, entry_threshold=0.6)
+    specs = {s.path: s for s in describe(current, seed)}
+    assert specs["bias.entry_threshold"].default == 0.5
+    assert specs["trend.ema_fast"].default == 9
+    assert specs["signal.entry_mode"].default == "minute_close"
+    assert specs["signal.last_signal_time"].default == "15:00"
+    assert specs["signal.expiry_points.NIFTY.target"].default == 40
+    assert all(s.default is None for s in describe(current))
+
+
+def test_a_key_the_seed_lacks_has_no_default() -> None:
+    seed = ParameterSet()
+    points = dict(seed.signal.expiry_points)
+    del points["BANKNIFTY"]
+    trimmed = seed.model_copy(
+        update={"signal": seed.signal.model_copy(update={"expiry_points": points})}
+    )
+    specs = {s.path: s for s in describe(seed, trimmed)}
+    assert specs["signal.expiry_points.BANKNIFTY.stop"].default is None
+    assert specs["signal.expiry_points.NIFTY.stop"].default == 20
 
 
 def test_weights_must_sum_to_one() -> None:

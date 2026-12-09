@@ -19,6 +19,7 @@ from tradedisha.market.candles import Candle
 from tradedisha.parameters import ParameterValidationError
 from tradedisha.parameters.model import ParameterSet
 from tradedisha.parameters.schema import describe
+from tradedisha.parameters.service import load_file
 from tradedisha.store.config_versions import ConfigVersion
 from tradedisha.store.ticks import day_bounds_ms
 
@@ -119,6 +120,10 @@ class ParameterFieldOut(BaseModel):
     le: float | None
     lt: float | None
     choices: list[str] | None
+    default: float | int | str | None
+    higher: str | None
+    lower: str | None
+    doc: str
 
 
 class ParametersIn(BaseModel):
@@ -299,7 +304,11 @@ async def parameters(state: State) -> ParametersOut:
 
 @router.get("/parameters/schema", response_model=list[ParameterFieldOut])
 async def parameters_schema(state: State) -> list[ParameterFieldOut]:
-    return [ParameterFieldOut(**asdict(f)) for f in describe(state.params.params)]
+    try:  # the defaults shown are the seed file's; without it there are none (fail soft)
+        seed: ParameterSet | None = load_file(state.params.seed_path)
+    except ParameterValidationError:
+        seed = None
+    return [ParameterFieldOut(**asdict(f)) for f in describe(state.params.params, seed)]
 
 
 @router.put(

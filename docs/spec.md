@@ -162,7 +162,9 @@ UTC epoch milliseconds.
 A single pydantic model with validation (weights sum to 1, thresholds in range, fast EMA <
 slow EMA, …). Names below are the model's paths (`weights.trend`, `bullion.gold_lots`, …),
 grouped by section. Each field carries a one-line description, which the editor shows as
-help text.
+help text. `parameters/guide.py` adds, per field, what raising and lowering it does and the
+signal.md or spec.md section that explains it; the schema endpoint sends these with each
+field's default, its value in `config/params.toml` (none if the file is missing).
 
 | Group | Parameter | Default |
 |---|---|---|
@@ -1803,13 +1805,20 @@ NIFTY / BANK NIFTY tab               Chain minimised        MCX tab, NSE BULLION
   progress and result. Derived data is stated as unaffected.
 - **Config control** (in the TopBar): a button showing the version in force ("Config
   v7"; the tag is in its tooltip, so a long one cannot widen the bar). It opens a
-  **drawer on the right** over a dimmed backdrop. Its header reads "Config  in force: v7
+  **drawer on the right** over a dimmed backdrop, about two thirds of the window wide
+  (66vw, at least 600px, at most the page). Drawer and backdrop cover only the main area
+  (rendered into `<main>`, `DRAWER_HOST`): the top bar, the rates strip and any status
+  banner stay in view and usable while it is open. Its header reads "Config  in force: v7
   higher bar, saved DD/MM/YYYY HH:MM". It closes from the header line, the **✕ Close**
   button, a click on the backdrop, or Escape. Three tabs:
   - **Parameters**: a form built from `/parameters/schema`, grouped as in
-    §3.2. Each field shows its name, then its help text on the line below and its limits
-    ("Allowed: …") under that; a changed field is outlined and shows its previous value
-    ("was 0.5"). Saving needs a tag and at least one change; the server's field errors
+    §3.2. Each row has two columns. On the left: the field's name, its one-line help, then
+    "Higher: …" and "Lower: …" ("Later" / "Earlier" for a time; none for a choice), and a
+    muted line with the default and the doc section ("default 0.50 · signal.md §6.2",
+    plus "in force differs" when the saved value is not the default). On the right: the
+    input, with the allowed range directly under it ("0 – 1", "> 0, ≤ 1", "≥ 1, whole
+    number", "HH:MM IST"; the input's accessible description). A changed field is
+    outlined and shows its previous value ("was 0.5"). Saving needs a tag and at least one change; the server's field errors
     appear beside the field, its group or the tag, and the draft is kept. Discard drops
     the draft. After a save the bar shows "applies from HH:MM". When a new version arrives
     (a save, a factor flip or a revert), values the trader has not touched follow it and

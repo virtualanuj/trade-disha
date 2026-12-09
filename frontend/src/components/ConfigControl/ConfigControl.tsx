@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 
 import {
   ConfigRejected,
@@ -10,7 +11,7 @@ import {
   type ConfigError,
 } from '../../api/client'
 import type { ConfigVersionOut, ParameterField, ParametersOut, ParamValues } from '../../api/types'
-import { changedPaths, flatten, limitsText, toValues, type Draft } from '../../lib/config'
+import { changedPaths, flatten, rangeHint, same, toValues, type Draft } from '../../lib/config'
 import {
   FACTOR_HELP,
   FACTOR_LABEL,
@@ -48,6 +49,10 @@ interface Props {
   onSaved: (p: ParametersOut, effectiveFrom: number) => void
   api?: ConfigApi
 }
+
+/** The id of the element the drawer opens in: the page's main area, below the top bar, the
+ * rates band and any status banner, so those stay in view and usable. */
+export const DRAWER_HOST = 'drawer-host'
 
 const MAX_TAG = 60
 const BOX = 'rounded border bg-bg px-1.5 py-0.5 text-fg focus:border-accent focus:outline-none'
@@ -115,7 +120,7 @@ export function ConfigControl({ parameters, effectiveFrom, onSaved, api = API }:
     <div className="relative flex items-center gap-2 text-xs">
       <button
         type="button"
-        className={`${toolClass(open)} ${open ? 'relative z-50 bg-bg-elev' : ''}`}
+        className={toolClass(open)}
         aria-expanded={open}
         title={parameters ? `Config version ${String(parameters.version)}: ${parameters.tag}` : ''}
         onClick={() => {
@@ -134,9 +139,9 @@ export function ConfigControl({ parameters, effectiveFrom, onSaved, api = API }:
         </span>
       ) : null}
       {open && parameters ? (
-        <>
+        <InHost>
           <div
-            className="fixed inset-0 z-30 bg-black/30"
+            className="absolute inset-0 z-30 bg-black/30"
             aria-hidden="true"
             data-testid="config-backdrop"
             onClick={() => {
@@ -146,7 +151,7 @@ export function ConfigControl({ parameters, effectiveFrom, onSaved, api = API }:
           <aside
             role="dialog"
             aria-label="Config"
-            className="fixed inset-y-0 right-0 z-40 flex w-[min(600px,100vw)] flex-col whitespace-normal border-l border-border bg-bg-elev text-[13px] shadow-xl"
+            className="absolute inset-y-0 right-0 z-40 flex w-[min(100%,max(600px,66vw))] flex-col whitespace-normal border-l border-border bg-bg-elev text-[13px] shadow-xl"
             data-testid="config-panel"
           >
             <div className="flex shrink-0 items-center gap-2 border-b border-border/60 px-4 py-3">
@@ -217,10 +222,18 @@ export function ConfigControl({ parameters, effectiveFrom, onSaved, api = API }:
               <History key={parameters.version} api={api} onSaved={saved} />
             )}
           </aside>
-        </>
+        </InHost>
       ) : null}
     </div>
   )
+}
+
+/** Renders its children in the drawer host (`DRAWER_HOST`, which is `relative`); with no
+ * host on the page, in a box over the whole window. */
+function InHost({ children }: { children: ReactNode }) {
+  const host = document.getElementById(DRAWER_HOST)
+  if (host) return createPortal(children, host)
+  return <div className="fixed inset-0 z-30">{children}</div>
 }
 
 interface EditorProps {
@@ -306,7 +319,8 @@ function Editor({ parameters, fields, save, onSaved }: EditorProps) {
               </div>
             ))}
             {members.map((f) => {
-              const limits = limitsText(f)
+              const hint = rangeHint(f)
+              const hintId = `cfg-hint-${f.path}`
               const bad = errorAt(f.path)
               const border = bad.length
                 ? 'border-bear'
@@ -317,11 +331,18 @@ function Editor({ parameters, fields, save, onSaved }: EditorProps) {
                 id: `cfg-${f.path}`,
                 'aria-label': f.path,
                 'aria-invalid': bad.length > 0,
+                'aria-describedby': hint ? hintId : undefined,
                 className: `${INPUT} ${border}`,
                 value: draft[f.path] ?? '',
               }
+              const [up, down] = f.kind === 'time' ? ['Later', 'Earlier'] : ['Higher', 'Lower']
+              const dflt = f.default == null ? null : String(f.default)
               return (
-                <div key={f.path} className="flex items-start gap-3 border-t border-border/40 py-2">
+                <div
+                  key={f.path}
+                  className="flex items-start gap-6 border-t border-border/40 py-2.5"
+                  data-testid={`cfg-row-${f.path}`}
+                >
                   <div className="min-w-0 flex-1">
                     <label htmlFor={`cfg-${f.path}`} className="font-mono">
                       {f.key}
@@ -330,9 +351,34 @@ function Editor({ parameters, fields, save, onSaved }: EditorProps) {
                       <span className="ml-2 text-xs text-accent">was {base[f.path]}</span>
                     ) : null}
                     <p className="mt-0.5 text-xs leading-relaxed text-fg-muted">{f.help}</p>
-                    {limits ? (
-                      <p className="text-[11px] leading-relaxed text-fg-muted/80">
-                        Allowed: {limits}
+                    {f.higher || f.lower ? (
+                      <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-2 text-xs leading-relaxed">
+                        {f.higher ? (
+                          <>
+                            <dt className="text-fg">{up}: </dt>
+                            <dd className="text-fg-muted">{f.higher}</dd>
+                          </>
+                        ) : null}
+                        {f.lower ? (
+                          <>
+                            <dt className="text-fg">{down}: </dt>
+                            <dd className="text-fg-muted">{f.lower}</dd>
+                          </>
+                        ) : null}
+                      </dl>
+                    ) : null}
+                    {dflt !== null || f.doc ? (
+                      <p className="mt-1 text-[11px] text-fg-muted/80">
+                        {dflt !== null ? (
+                          <>
+                            default <span className="font-mono text-fg-muted">{dflt}</span>
+                            {same(dflt, base[f.path]) ? null : (
+                              <span className="text-warn"> · in force differs</span>
+                            )}
+                          </>
+                        ) : null}
+                        {dflt !== null && f.doc ? ' · ' : null}
+                        {f.doc ? <span title="in the docs folder">{f.doc}</span> : null}
                       </p>
                     ) : null}
                     {bad.map((e) => (
@@ -341,30 +387,37 @@ function Editor({ parameters, fields, save, onSaved }: EditorProps) {
                       </span>
                     ))}
                   </div>
-                  {f.kind === 'choice' ? (
-                    <select
-                      {...common}
-                      className={`${BOX} ${border} w-36 shrink-0 font-mono`}
-                      onChange={(e) => {
-                        set(f.path, e.target.value)
-                      }}
-                    >
-                      {(f.choices ?? []).map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <input
-                      {...common}
-                      type={f.kind === 'time' ? 'time' : 'text'}
-                      inputMode={f.kind === 'time' ? undefined : 'decimal'}
-                      onChange={(e) => {
-                        set(f.path, e.target.value)
-                      }}
-                    />
-                  )}
+                  <div className="flex w-40 shrink-0 flex-col items-end gap-0.5">
+                    {f.kind === 'choice' ? (
+                      <select
+                        {...common}
+                        className={`${BOX} ${border} w-36 font-mono`}
+                        onChange={(e) => {
+                          set(f.path, e.target.value)
+                        }}
+                      >
+                        {(f.choices ?? []).map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        {...common}
+                        type={f.kind === 'time' ? 'time' : 'text'}
+                        inputMode={f.kind === 'time' ? undefined : 'decimal'}
+                        onChange={(e) => {
+                          set(f.path, e.target.value)
+                        }}
+                      />
+                    )}
+                    {hint ? (
+                      <span id={hintId} className="text-right text-[11px] text-fg-muted">
+                        {hint}
+                      </span>
+                    ) : null}
+                  </div>
                 </div>
               )
             })}

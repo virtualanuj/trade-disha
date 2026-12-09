@@ -142,8 +142,9 @@ either way.
 Every parameter that shapes the bias is edited in the app. The **Config** button in the top
 bar shows the version in force and opens a drawer on the right with three tabs:
 
-- **Parameters**: every value, with its explanation and allowed range on the line below its
-  name. Change values, type a tag, and save. A valid save becomes the next numbered version
+- **Parameters**: every value, with its explanation, what raising and lowering it does,
+  its default and the section of `docs/signal.md` that covers it; the allowed range sits
+  under each input box. Change values, type a tag, and save. A valid save becomes the next numbered version
   and applies from the next minute close; an invalid one is rejected with the failing
   fields and nothing changes.
 - **Factors**: a switch per factor of each index and metal, with a one-line explanation. A

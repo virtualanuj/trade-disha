@@ -354,6 +354,13 @@ export interface ParameterField {
   le: number | null
   lt: number | null
   choices: string[] | null
+  /** the value config/params.toml seeds (times as HH:MM); null if it has none */
+  default: number | string | null
+  /** what raising it does (later, for a time); null for a choice */
+  higher: string | null
+  lower: string | null
+  /** where it is explained: "signal.md §6.2" */
+  doc: string
 }
 
 export interface ConfigVersionOut {

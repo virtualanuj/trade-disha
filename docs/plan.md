@@ -457,6 +457,19 @@ control).
 
 **Status (2026-11-19):** built, with unit tests; checked by the owner in the app.
 
+## Config drawer, wider (09/12/2026, not a milestone)
+
+**Goal:** room to explain each parameter: what moving it does, where it started and where
+it is explained, with the allowed range at the box.
+
+**Built:** the drawer at about two thirds of the window; per parameter a Higher/Lower pair
+(`parameters/guide.py`, a test keeps it complete), the params.toml default and the
+signal.md or spec.md section, sent by `/parameters/schema`; the range hint under each
+input (`rangeHint` in `lib/config.ts`). Enhancement 8c; design: spec §3.2, §13.2 (Config
+control).
+
+**Status (2026-12-09):** built, with unit tests.
+
 ## Milestone E17 — Paper bank account
 
 **Goal:** paper trades are funded by a fake bank account. A trade opens only if the bank
