@@ -327,7 +327,7 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | `bullion_ticks` | one bullion (MCX) tick: the `ticks` columns plus the feed's day open, high and low |
 | `gift_nifty` | one NSE trading day's GIFT Nifty reading: its close before the previous 15:30 and before 09:15 |
 | `feed_events` | one operational event (session start, disconnect, gap, bullion gap, re-centre, backfill, ticks pruned) |
-| `latency_samples` | one hop's latency percentiles for one minute |
+| `latency_samples` | one hop's latency percentiles for one minute; `hop` is `src_to_in`, `in_to_out`, `out_to_recv`, `recv_to_paint` (NSE), the same with `_mcx` or `_us` for MCX and US prices, `loop_lag` |
 
 ---
 

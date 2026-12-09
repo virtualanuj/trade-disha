@@ -1,6 +1,7 @@
+import type { ClientLatencyIn } from '../api/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { ClientLatency } from './latency'
+import { ClientLatency, splitHop } from './latency'
 
 const post = vi.hoisted(() => vi.fn<(body: unknown) => Promise<void>>(() => Promise.resolve()))
 vi.mock('../api/client', () => ({ postClientLatency: post }))
@@ -38,8 +39,7 @@ describe('ClientLatency', () => {
 
   async function flushed(l: ClientLatency) {
     await l.flush()
-    return post.mock.calls.at(-1)?.[0] as
-      { out_to_recv_ms: number[]; recv_to_paint_ms: number[] } | undefined
+    return post.mock.calls.at(-1)?.[0] as ClientLatencyIn | undefined
   }
 
   it('queues one animation frame however many frames arrive, and samples each frame', async () => {
@@ -87,5 +87,46 @@ describe('ClientLatency', () => {
     paint()
     expect((await flushed(l))?.recv_to_paint_ms).toEqual([7])
     l.stop()
+  })
+
+  it('keeps each market’s samples apart: NSE at the top, MCX and US by name (enhancement 43)', async () => {
+    const l = new ClientLatency()
+    l.start()
+    l.recordFrame(clock - 2, clock) // an NSE tick frame
+    l.recordFrame(clock - 4, clock, 'mcx') // a bullion frame an MCX tick set off
+    clock += 5
+    l.recordFrame(clock - 9, clock, 'us')
+    expect(queued).toHaveLength(1) // still one paint for all three
+    clock += 3
+    paint()
+    expect(await flushed(l)).toEqual({
+      out_to_recv_ms: [2],
+      recv_to_paint_ms: [8],
+      mcx: { out_to_recv_ms: [4], recv_to_paint_ms: [8] },
+      us: { out_to_recv_ms: [9], recv_to_paint_ms: [3] },
+    })
+    expect(l.latest.us).toEqual({ out_to_recv: 9, recv_to_paint: 3 })
+    expect(l.latest.nse.recv_to_paint).toBe(8)
+    post.mockClear()
+    await l.flush()
+    expect(post).not.toHaveBeenCalled() // nothing new: no post
+    l.stop()
+  })
+
+  it('posts a minute with only MCX samples', async () => {
+    const l = new ClientLatency()
+    l.recordFrame(clock - 3, clock, 'mcx')
+    const body = await flushed(l)
+    expect(body?.out_to_recv_ms).toEqual([])
+    expect(body?.mcx.out_to_recv_ms).toEqual([3])
+  })
+})
+
+describe('splitHop', () => {
+  it('reads the market from the suffix; NSE and loop lag are unsuffixed', () => {
+    expect(splitHop('in_to_out')).toEqual({ base: 'in_to_out', market: 'nse' })
+    expect(splitHop('in_to_out_mcx')).toEqual({ base: 'in_to_out', market: 'mcx' })
+    expect(splitHop('recv_to_paint_us')).toEqual({ base: 'recv_to_paint', market: 'us' })
+    expect(splitHop('loop_lag')).toEqual({ base: 'loop_lag', market: 'nse' })
   })
 })

@@ -1,6 +1,7 @@
 import type {
   BankStatementOut,
   ChartInterval,
+  ClientLatencyIn,
   ChartOut,
   ConfigVersionDetail,
   ConfigVersionOut,
@@ -34,10 +35,7 @@ export function fetchMetrics(signal?: AbortSignal): Promise<MetricsResponse> {
   return getJson<MetricsResponse>('/api/metrics', signal)
 }
 
-export async function postClientLatency(body: {
-  out_to_recv_ms: number[]
-  recv_to_paint_ms: number[]
-}): Promise<void> {
+export async function postClientLatency(body: ClientLatencyIn): Promise<void> {
   await fetch('/api/metrics/client', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },

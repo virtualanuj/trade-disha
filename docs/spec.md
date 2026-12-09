@@ -1549,8 +1549,9 @@ NIFTY / BANK NIFTY tab               Chain minimised        MCX tab, NSE BULLION
       "No open paper trades." (`OpenTradesPeek`).
     - Data: the Data panel's "Stored data" figures, fetched as it opens; deleting stays
       behind the click.
-    - Latency: p95 per hop over the last minute against its budget, over budget in red, and
-      the browser's live receive and paint times, refreshed every 2 s while open
+    - Latency: p95 per hop over the last minute, a column each for NSE, MCX and US (§14a),
+      against its budget, over budget in red, and each market's live receive and paint
+      times, refreshed every 2 s while open
       (`LatencyPeek`, sharing the overlay's fetch).
 - **RatesStrip**: a thin strip under the top bar on every page: NIFTY, SENSEX,
   GOLDBEES and SILVERBEES (the NSE side together), then GOLD and SILVER (MCX), always all
@@ -1965,7 +1966,8 @@ NIFTY / BANK NIFTY tab               Chain minimised        MCX tab, NSE BULLION
 
 The clock starts at **arrival at the app** (`t_in`), not at the exchange timestamp
 (Anuj's decision): the broker→app hop is reported as its own row in the overlay and
-`/metrics` but is not part of the budget. "Minute close detected" is the moment the candle
+`/metrics` but is not part of the budget. The same hops and budgets are kept for MCX and
+US prices (Measurement, below). "Minute close detected" is the moment the candle
 builder closes the candle: normally the first tick of the next minute, or the 2 s
 wall-clock fallback when ticks are sparse; the detection delay is reported separately as
 `minute_close_lag`.
@@ -2018,6 +2020,22 @@ See §13.3 Performance. Additionally:
   paints nothing, so callbacks queued there would pile up and then report minutes of
   "paint" time.
 - `/api/metrics` and the dev overlay (toggle with `?debug=1`) show per-hop p50/p95/p99.
+- **Per market.** The four price hops (`src_to_in`, `in_to_out`, `out_to_recv`,
+  `recv_to_paint`) are kept for each market's tickers under the same budget:
+  - NSE: unsuffixed, measured on `tick` frames.
+  - MCX: `*_mcx`, measured on `bullion` frames.
+  - US: `*_us`, measured on `quotes` frames.
+
+  Only a frame an MCX or US tick set off is measured; it carries `lat: "mcx" | "us"`, so a
+  `bullion` frame moved only by an NSE ETF, or a `quotes` frame moved only by SENSEX,
+  counts for neither. The browser posts them as `mcx` and `us` beside NSE's samples
+  (`metrics/latency.py:hop`).
+
+  The source hop means different things. For NSE and MCX it starts at Upstox's send stamp,
+  so it covers the network and decode. For US it starts at Alpaca's exchange trade or quote
+  time, so it covers the whole trip from the exchange, IEX's delay included. Currency
+  futures and MCX crude are macro inputs, not tickers, and are not measured.
+  `loop_lag` is shared.
 - Per-minute summaries are stored in `latency_samples` so a slow afternoon can be
   diagnosed afterwards.
 

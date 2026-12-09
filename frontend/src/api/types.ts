@@ -95,6 +95,18 @@ export interface HopOut {
   max: number
 }
 
+/** The browser's samples for one market's frames (`MarketLatencyIn`). */
+export interface MarketLatencyIn {
+  out_to_recv_ms: number[]
+  recv_to_paint_ms: number[]
+}
+
+/** The browser's per-minute post (`ClientLatencyIn`): NSE's at the top level. */
+export interface ClientLatencyIn extends MarketLatencyIn {
+  mcx: MarketLatencyIn
+  us: MarketLatencyIn
+}
+
 export interface MetricsResponse {
   last_1m: HopOut[]
   last_15m: HopOut[]
@@ -107,6 +119,9 @@ interface FrameBase {
   t_out: number
   /** the market clock when sent (in replay, the recorded day's); `ts` is the wall clock */
   t_mkt: number
+  /** on a `bullion` or `quotes` frame an MCX or US tick set off: time it for that market
+   * (enhancement 43); absent elsewhere */
+  lat?: 'mcx' | 'us'
 }
 
 export interface HelloFrame extends FrameBase {

@@ -1198,6 +1198,37 @@ Builder's calls (the request was one line):
   rates strip as well. Builder's call: hiding MCX likewise takes GOLD and SILVER off the
   strip; the US prices (GLD, SLV, UUP) belong to neither exchange and always stay.
 
+### 43. MCX and US price latency, measured like NSE's
+
+Asked for (2026-12-09): how to improve the speed of getting and showing the tickers for NSE,
+MCX and the US bullion prices. The owner sees prices freeze or lag. Decided: measure MCX
+and US latency as NSE's is measured, before changing anything.
+
+Status: built, with unit tests. Design in [spec.md](spec.md) §14a (Measurement) and §13.1
+(the Latency hover card); noted in [plan.md](plan.md) under "MCX and US latency".
+
+Found while looking (live.sqlite, 2026-12-08 and 09):
+- NSE in market hours is well inside the budget. Ingest → WS sent is about 7 ms at p50
+  and 15 ms at p95; WS → browser is ≤ 5 ms; browser → painted is ≤ 7 ms.
+- MCX and US had no measurement at all: only NSE `tick` frames were timed.
+- The freezes on 09/12 between 13:02 and 15:00 were the Mac asleep on battery. macOS's
+  power log shows "Maintenance Sleep … 902 secs", with a few seconds awake in between.
+  `feed_events` has matching feed gaps of about 900 s, and the loop-lag sampler woke once
+  every 15 minutes. The app was not running then; nothing in it was slow.
+
+Builder's calls:
+- **Same hops, suffixed by market.** The NSE names stay as they were, so the stored
+  history carries on; MCX and US get `_mcx` and `_us`. No migration: `hop` is text.
+- **What counts.**
+  - Only a frame an MCX or US tick set off is timed for that market, and it says so
+    (`lat`).
+  - An ETF-only `bullion` frame and a SENSEX-only `quotes` frame count for neither.
+  - Currency and crude ticks are not tickers and are not timed.
+- **US source time.** The US source hop starts at the exchange trade time, unlike Upstox's
+  send stamp, so it is the true exchange-to-app delay. The overlay labels it that way.
+- **Display.** The hover card shows NSE, MCX and US side by side. The `?debug=1` overlay
+  has a section per market. Both use the same budgets.
+
 ## Deferred
 
 ### Strike ladder (ATM ±3)

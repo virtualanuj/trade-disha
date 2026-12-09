@@ -89,6 +89,7 @@ export class MarketSocket {
         s.applyQuotes(frame.payload.quotes)
         break
       case 'quotes':
+        if (frame.lat) clientLatency.recordFrame(frame.t_out, recvAt, frame.lat) // US (enh. 43)
         s.applyQuotes(frame.payload)
         break
       case 'bank':
@@ -98,6 +99,7 @@ export class MarketSocket {
         s.applyNews(frame.payload)
         break
       case 'bullion':
+        if (frame.lat) clientLatency.recordFrame(frame.t_out, recvAt, frame.lat) // MCX (enh. 43)
         s.applyBullion(frame.payload)
         break
       case 'chart_bar':

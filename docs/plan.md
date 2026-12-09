@@ -979,7 +979,21 @@ too (US prices stay), and the strip lists the NSE ETFs before MCX. Display only.
 
 **Status (2026-12-09):** built, with unit tests.
 
-## Milestone S3 — Switch on, on evidence (planned)
+## MCX and US latency (09/12/2026, not a milestone)
+
+**Goal:** know whether MCX and US prices reach the page as fast as NSE's.
+
+**Built:**
+- The four price hops are kept per market: NSE as before, MCX and US suffixed.
+- The backend times `bullion` and `quotes` frames an MCX or US tick set off and tags them;
+  the browser times them too and posts them per market.
+- The Latency hover card has NSE, MCX and US columns, and the debug overlay a section each.
+
+Enhancement 43; design: spec §14a (Measurement).
+
+**Status (2026-12-09):** built, with unit tests.
+
+ — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and
   tune the flow parameters and `setup_threshold` with the headless tool.

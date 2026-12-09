@@ -2,6 +2,8 @@
 
 Hops (spec §14a): src_to_in (exchange ts → ingest), in_to_out (ingest → WS frame sent),
 out_to_recv and recv_to_paint (reported by the browser), loop_lag (asyncio scheduling).
+The first four are kept per market (enhancement 43): NSE under the plain names, MCX and US
+suffixed (`in_to_out_mcx`, `src_to_in_us`), so the stored NSE history carries on.
 """
 
 from __future__ import annotations
@@ -11,10 +13,21 @@ import math
 import sqlite3
 from collections import defaultdict, deque
 from dataclasses import dataclass
+from typing import Literal
 
 from tradedisha.clock import epoch_ms_now
 
-HOPS = ("src_to_in", "in_to_out", "out_to_recv", "recv_to_paint", "loop_lag")
+Market = Literal["nse", "mcx", "us"]
+MARKETS: tuple[Market, ...] = ("nse", "mcx", "us")
+MARKET_HOPS = ("src_to_in", "in_to_out", "out_to_recv", "recv_to_paint")
+
+
+def hop(base: str, market: Market) -> str:
+    """A hop's name for a market: NSE keeps the plain name, MCX and US are suffixed."""
+    return base if market == "nse" else f"{base}_{market}"
+
+
+HOPS = (*(hop(b, m) for m in MARKETS for b in MARKET_HOPS), "loop_lag")
 
 
 @dataclass(frozen=True)

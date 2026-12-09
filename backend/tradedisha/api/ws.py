@@ -55,6 +55,7 @@ from tradedisha.market.chain import ChainState
 from tradedisha.market.chart_bars import ChartBar
 from tradedisha.market.flow import FlowReading
 from tradedisha.market.stats import STRIP_QUOTES
+from tradedisha.metrics.latency import Market, hop
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -75,6 +76,9 @@ class WsHub:
         self._bullion_dirty: int | None = None  # t_in of newest gold / silver tick
         self._last_bullion_push = 0.0
         self._quotes_dirty: int | None = None  # t_in of newest strip-quote tick (SENSEX)
+        # newest MCX / US tick since the last push: what in_to_out times per market (enh. 43)
+        self._mcx_t_in: int | None = None
+        self._us_t_in: int | None = None
         self._last_quotes_push = 0.0
         self._health_dirty = False
         # Frames to send on the next pusher pass; a callable is built then (see `_on_bias`).
@@ -110,10 +114,16 @@ class WsHub:
 
     def _on_tick(self, st: StampedTick) -> None:
         session = self._state.session
-        if st.tick.key in session.bullion_keys or st.tick.key in session.etf_keys:
+        if st.tick.key in session.bullion_keys:
+            self._bullion_dirty = self._mcx_t_in = st.t_in
+            return
+        if st.tick.key in session.etf_keys:  # NSE ETFs: in the bullion frame, not MCX's time
             self._bullion_dirty = st.t_in
             return
-        if st.tick.key in STRIP_KEYS or st.tick.key in session.us_keys:
+        if st.tick.key in session.us_keys:
+            self._quotes_dirty = self._us_t_in = st.t_in
+            return
+        if st.tick.key in STRIP_KEYS:
             self._quotes_dirty = st.t_in
             return
         index = self._index_for(st.tick.key)
@@ -227,20 +237,28 @@ class WsHub:
 
     # -- outbound ----------------------------------------------------------
 
-    def _frame(self, type_: str, payload: object, *, t_src: int | None, t_in: int | None) -> str:
-        return json.dumps(
-            {
-                "type": type_,
-                "ts": epoch_ms_now(),
-                "t_src": t_src,
-                "t_in": t_in,
-                "t_out": epoch_ms_now(),
-                # the market clock (in replay, the recorded day's): the page's times read it
-                "t_mkt": self._state.clock.now_ms(),
-                "payload": payload,
-            },
-            separators=(",", ":"),
-        )
+    def _frame(
+        self,
+        type_: str,
+        payload: object,
+        *,
+        t_src: int | None,
+        t_in: int | None,
+        lat: Market | None = None,
+    ) -> str:
+        body: dict[str, object] = {
+            "type": type_,
+            "ts": epoch_ms_now(),
+            "t_src": t_src,
+            "t_in": t_in,
+            "t_out": epoch_ms_now(),
+            # the market clock (in replay, the recorded day's): the page's times read it
+            "t_mkt": self._state.clock.now_ms(),
+            "payload": payload,
+        }
+        if lat is not None:  # the market whose tick this frame carries: the browser times it
+            body["lat"] = lat
+        return json.dumps(body, separators=(",", ":"))
 
     def _prices_payload(self, index: str) -> dict[str, object]:
         r = self._state.session.resolved[index]
@@ -329,11 +347,15 @@ class WsHub:
             return
         self._bullion_dirty = None
         self._last_bullion_push = now
+        mcx_t_in, self._mcx_t_in = self._mcx_t_in, None
         body = bullion_out(self._state)
         stamps = [m.updated_ts for m in body.metals if m.updated_ts is not None]
         payload = body.model_dump(mode="json")
-        frame = self._frame("bullion", payload, t_src=max(stamps, default=None), t_in=t_in)
+        lat: Market | None = "mcx" if mcx_t_in is not None else None
+        frame = self._frame("bullion", payload, t_src=max(stamps, default=None), t_in=t_in, lat=lat)
         self._broadcast(frame)
+        if mcx_t_in is not None:
+            self._state.latency.record(hop("in_to_out", "mcx"), epoch_ms_now() - mcx_t_in)
 
     def _push_quotes(self, now: float, interval_ms: float) -> None:
         """The strip's market-wide quotes (SENSEX) in one frame, throttled like `tick`."""
@@ -342,10 +364,15 @@ class WsHub:
             return
         self._quotes_dirty = None
         self._last_quotes_push = now
+        us_t_in, self._us_t_in = self._us_t_in, None
         quotes = all_quotes(self._state)
         stamps = [q.updated_ts for q in quotes if q.updated_ts is not None]
         payload = [q.model_dump() for q in quotes]
-        self._broadcast(self._frame("quotes", payload, t_src=max(stamps, default=None), t_in=t_in))
+        lat: Market | None = "us" if us_t_in is not None else None
+        t_src = max(stamps, default=None)
+        self._broadcast(self._frame("quotes", payload, t_src=t_src, t_in=t_in, lat=lat))
+        if us_t_in is not None:
+            self._state.latency.record(hop("in_to_out", "us"), epoch_ms_now() - us_t_in)
 
     def _drop_pending(self) -> None:
         """With nobody connected, nothing waits to be sent: the next hello carries it all."""
@@ -353,6 +380,7 @@ class WsHub:
         self._chain_dirty.clear()
         self._bullion_dirty = None
         self._quotes_dirty = None
+        self._mcx_t_in = self._us_t_in = None
         self._immediate.clear()
         self._health_dirty = False
 

@@ -85,7 +85,7 @@ from tradedisha.market.stats import (
     sector_quotes,
 )
 from tradedisha.market.us_events import UsEvent, load_us_events
-from tradedisha.metrics.latency import LatencyTracker
+from tradedisha.metrics.latency import LatencyTracker, Market, hop
 from tradedisha.parameters.model import ParameterSet
 from tradedisha.store.gift import GiftStore
 from tradedisha.store.ticks import FeedEventLog, TickStore
@@ -491,6 +491,9 @@ class FeedSession:
             self.prices.update(t)
             if self.settings.feed_provider != "replay":
                 self.bullion_tick_store.add(t)  # its own table: never stretches an NSE replay
+                market = self._latency_market(t.key)
+                if market is not None:  # the tickers only; currency and crude: not measured
+                    self.latency.record(hop("src_to_in", market), st.t_in - t.ts, at_ms=st.t_in)
             return
         prev = self.last_index_tick_ts
         if prev is None or t.ts > prev:
@@ -771,6 +774,14 @@ class FeedSession:
     @property
     def macro_keys(self) -> frozenset[str]:
         return self.macro.keys if self.macro is not None else frozenset()
+
+    def _latency_market(self, key: str) -> Market | None:
+        """The market a side-market tick is timed under (enhancement 43): MCX bullion, US."""
+        if key in self.bullion_keys:
+            return "mcx"
+        if key in self.us_keys:
+            return "us"
+        return None
 
     def is_side_market(self, key: str) -> bool:
         """MCX and currency keys: never the index candles, index liveness or `ticks`.

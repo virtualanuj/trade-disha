@@ -88,11 +88,21 @@ class MetricsResponse(BaseModel):
     last_15m: list[HopOut]
 
 
+class MarketLatencyIn(BaseModel):
+    """The browser's samples for one market's frames (enhancement 43)."""
+
+    out_to_recv_ms: list[float] = []
+    recv_to_paint_ms: list[float] = []
+
+
 class ClientLatencyIn(BaseModel):
-    """Per-minute summary posted by the browser."""
+    """Per-minute summary posted by the browser: NSE's `tick` frames at the top level, MCX's
+    `bullion` and US's `quotes` frames (those a tick of theirs set off) under their names."""
 
     out_to_recv_ms: list[float]
     recv_to_paint_ms: list[float]
+    mcx: MarketLatencyIn = MarketLatencyIn()
+    us: MarketLatencyIn = MarketLatencyIn()
 
 
 class IndexPrices(BaseModel):

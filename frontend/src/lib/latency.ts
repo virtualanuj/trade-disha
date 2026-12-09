@@ -1,10 +1,32 @@
 import { postClientLatency } from '../api/client'
+import type { ClientLatencyIn, MarketLatencyIn } from '../api/types'
 
 /** frames waiting for one paint; far more than a paint ever has, so only a safety cap */
 const MAX_PENDING = 1000
 
+/** The markets whose prices are timed (enhancement 43): NSE's `tick` frames, MCX's
+ * `bullion` frames and US's `quotes` frames, each only when a tick of theirs set it off. */
+export type LatMarket = 'nse' | 'mcx' | 'us'
+export const LAT_MARKETS: readonly LatMarket[] = ['nse', 'mcx', 'us']
+
+/** A hop name from `/metrics` as its base and market: NSE's are unsuffixed, `in_to_out_mcx`
+ * is MCX's `in_to_out`. `loop_lag` is shared and reads as NSE's. */
+export function splitHop(hop: string): { base: string; market: LatMarket } {
+  for (const m of ['mcx', 'us'] as const) {
+    if (hop.endsWith(`_${m}`)) return { base: hop.slice(0, -m.length - 1), market: m }
+  }
+  return { base: hop, market: 'nse' }
+}
+
+interface Latest {
+  out_to_recv: number | null
+  recv_to_paint: number | null
+}
+
+const emptySamples = (): MarketLatencyIn => ({ out_to_recv_ms: [], recv_to_paint_ms: [] })
+
 /**
- * Collects browser-side latency samples and posts a summary once a minute.
+ * Collects browser-side latency samples per market and posts a summary once a minute.
  * out_to_recv: backend send → browser receive. recv_to_paint: receive → next animation frame.
  *
  * One animation-frame callback measures every frame received since the last paint, so a
@@ -13,15 +35,22 @@ const MAX_PENDING = 1000
  * in the background, then all run at once and each reports minutes of "paint" time.
  */
 export class ClientLatency {
-  private outToRecv: number[] = []
-  private recvToPaint: number[] = []
-  /** receive times of frames not yet painted */
-  private pending: number[] = []
+  private samples: Record<LatMarket, MarketLatencyIn> = {
+    nse: emptySamples(),
+    mcx: emptySamples(),
+    us: emptySamples(),
+  }
+  /** receive times of frames not yet painted, with their market */
+  private pending: { recv: number; market: LatMarket }[] = []
   private scheduled = false
   private timer: ReturnType<typeof setInterval> | null = null
 
-  /** Latest per-hop samples for the debug overlay. */
-  latest = { out_to_recv: 0, recv_to_paint: 0 }
+  /** Latest per-hop samples per market for the debug overlay; null before the first. */
+  latest: Record<LatMarket, Latest> = {
+    nse: { out_to_recv: null, recv_to_paint: null },
+    mcx: { out_to_recv: null, recv_to_paint: null },
+    us: { out_to_recv: null, recv_to_paint: null },
+  }
 
   private readonly onVisibility = () => {
     if (document.hidden) this.pending = [] // they would be measured on the tab's return
@@ -41,33 +70,36 @@ export class ClientLatency {
     document.removeEventListener('visibilitychange', this.onVisibility)
   }
 
-  recordFrame(tOut: number, tRecv: number) {
+  recordFrame(tOut: number, tRecv: number, market: LatMarket = 'nse') {
     const d = tRecv - tOut
     if (d >= 0 && d < 60_000) {
-      this.outToRecv.push(d)
-      this.latest.out_to_recv = d
+      this.samples[market].out_to_recv_ms.push(d)
+      this.latest[market].out_to_recv = d
     }
     if (document.hidden || this.pending.length >= MAX_PENDING) return
-    this.pending.push(tRecv)
+    this.pending.push({ recv: tRecv, market })
     if (this.scheduled) return
     this.scheduled = true
     requestAnimationFrame(() => {
       this.scheduled = false
       const paintedAt = Date.now()
-      for (const recv of this.pending) {
+      for (const { recv, market: m } of this.pending) {
         const p = paintedAt - recv
-        this.recvToPaint.push(p)
-        this.latest.recv_to_paint = p
+        this.samples[m].recv_to_paint_ms.push(p)
+        this.latest[m].recv_to_paint = p
       }
       this.pending = []
     })
   }
 
   async flush() {
-    if (!this.outToRecv.length && !this.recvToPaint.length) return
-    const body = { out_to_recv_ms: this.outToRecv, recv_to_paint_ms: this.recvToPaint }
-    this.outToRecv = []
-    this.recvToPaint = []
+    const s = this.samples
+    const any = LAT_MARKETS.some(
+      (m) => s[m].out_to_recv_ms.length > 0 || s[m].recv_to_paint_ms.length > 0,
+    )
+    if (!any) return
+    const body: ClientLatencyIn = { ...s.nse, mcx: s.mcx, us: s.us }
+    this.samples = { nse: emptySamples(), mcx: emptySamples(), us: emptySamples() }
     try {
       await postClientLatency(body)
     } catch {

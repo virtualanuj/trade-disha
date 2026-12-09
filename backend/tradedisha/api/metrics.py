@@ -5,8 +5,8 @@ from __future__ import annotations
 from fastapi import APIRouter, Response
 
 from tradedisha.api.deps import State
-from tradedisha.api.schemas import ClientLatencyIn, HopOut, MetricsResponse
-from tradedisha.metrics.latency import HopSummary
+from tradedisha.api.schemas import ClientLatencyIn, HopOut, MarketLatencyIn, MetricsResponse
+from tradedisha.metrics.latency import HopSummary, Market, hop
 
 router = APIRouter()
 
@@ -27,8 +27,19 @@ async def metrics(state: State) -> MetricsResponse:
 
 @router.post("/metrics/client", status_code=204)
 async def client_metrics(body: ClientLatencyIn, state: State) -> Response:
-    for v in body.out_to_recv_ms[:MAX_CLIENT_SAMPLES]:
-        state.latency.record("out_to_recv", v)
-    for v in body.recv_to_paint_ms[:MAX_CLIENT_SAMPLES]:
-        state.latency.record("recv_to_paint", v)
+    markets: tuple[tuple[Market, MarketLatencyIn], ...] = (
+        (
+            "nse",
+            MarketLatencyIn(
+                out_to_recv_ms=body.out_to_recv_ms, recv_to_paint_ms=body.recv_to_paint_ms
+            ),
+        ),
+        ("mcx", body.mcx),
+        ("us", body.us),
+    )
+    for market, samples in markets:
+        for v in samples.out_to_recv_ms[:MAX_CLIENT_SAMPLES]:
+            state.latency.record(hop("out_to_recv", market), v)
+        for v in samples.recv_to_paint_ms[:MAX_CLIENT_SAMPLES]:
+            state.latency.record(hop("recv_to_paint", market), v)
     return Response(status_code=204)
