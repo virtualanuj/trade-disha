@@ -993,7 +993,19 @@ Enhancement 43; design: spec §14a (Measurement).
 
 **Status (2026-12-09):** built, with unit tests.
 
- — Switch on, on evidence (planned)
+## US quote filter (09/12/2026, not a milestone)
+
+**Goal:** stop US quote updates that no signal uses from loading the event loop and the
+database.
+
+**Built:** `feed/alpaca.py:TickMaker` sends every trade and every quote that moves the bid
+or ask. A quote that moves only the sizes updates the symbol's state and is held back,
+except a 10 s heartbeat that keeps thin symbols fresh. About 73% fewer US ticks and rows.
+Enhancement 44; design: spec §6.8.
+
+**Status (2026-12-09):** built, with unit tests; to be re-measured in US hours.
+
+## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and
   tune the flow parameters and `setup_threshold` with the headless tool.

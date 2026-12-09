@@ -1229,6 +1229,44 @@ Builder's calls:
 - **Display.** The hover card shows NSE, MCX and US side by side. The `?debug=1` overlay
   has a section per market. Both use the same budgets.
 
+### 44. Performance: drop US quotes no signal uses
+
+Asked for (2026-12-09): how to improve performance; give suggestions.
+
+Status: built, with unit tests. Design in [spec.md](spec.md) §6.8 (US prices); noted in
+[plan.md](plan.md) under "US quote filter".
+
+Measured (enhancement 43's first evening, 09/12 20:19–21:23 IST):
+- **Fast enough.** The browser hops and the NSE and MCX paths are well inside the budget.
+- **The US quote flood.**
+  - Alpaca sent about 133 US ticks a second, and 99.6% of them were bid/ask quote updates.
+    In 30 minutes GDX sent 134,315 quotes against 560 trades.
+  - That was 471,520 US rows in an hour, about 3 million a night, three times all of NSE's
+    day.
+  - Event-loop lag p95 rose from 1–2 ms before the first US tick to 11–21 ms.
+  - US app → WS sent sat at 45 ms against a 50 ms budget, because the ticks never stopped.
+- **The freezes seen in the day.** These were the Mac asleep on battery, 13:02–15:00, not
+  the app.
+
+Decided with the owner on 2026-12-09:
+- **Cut only data that no signal uses, and not drastically.** A 5-second heartbeat for all
+  quotes, which would have cut about 98% of US ticks, was turned down.
+  - Among the remaining options (exact repeats only, about 8%; keep every quote), the
+    owner chose to drop quotes that move only the sizes, about 73% of US rows. Every trade
+    and every bid/ask price change is still recorded.
+- **Leave out keeping the Mac awake** (`caffeinate`, an "app suspended" event).
+
+Builder's calls:
+- **A heartbeat for freshness.** Without one, UUP would have gone more than 3 minutes
+  without a tick 5 times in the last hour instead of 2, and each time its vote turns off.
+  A size-only quote is therefore still sent once 10 s have passed since the symbol's last
+  tick.
+  - That is well under the 30 s floor of `macro.max_age_seconds`, so the votes' freshness
+    and the page's dimming are as before.
+- **Re-check MCX after this.** MCX's source → app delay (about 100 ms at p50 against NSE's
+  5–8 ms) is to be measured again once the event loop is quieter. If it stays, it is on
+  Upstox's side.
+
 ## Deferred
 
 ### Strike ladder (ATM ±3)

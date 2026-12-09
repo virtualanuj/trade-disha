@@ -584,8 +584,18 @@ currency futures.
   are set and the provider is `upstox`. At start `/v2/stocks/snapshots` gives each
   symbol's previous close and `/v2/stocks/bars` today's 1-minute bars (backfill); then
   one WebSocket (`wss://stream.data.alpaca.markets/v2/iex`) streams trades and quotes,
-  reconnecting with backoff (a refused key stops it, logged). Each becomes a `Tick` keyed
-  `US|<symbol>` on the same tick bus: `"US|"` is a side-market segment, recorded in
+  reconnecting with backoff (a refused key stops it, logged).
+
+  What becomes a `Tick`:
+  - every trade;
+  - every quote, once a trade has set the price, that moves the bid or the ask.
+
+  A quote that moves only the sizes is about three in four on IEX. It is folded into the
+  symbol's state, so the next tick carries the newest sizes, and is not sent on. The
+  exception is a heartbeat: once 10 s (`QUOTE_HEARTBEAT_MS`) have passed since the
+  symbol's last tick, it is sent, so a thin symbol stays fresh for the votes and the page.
+
+  Each tick is keyed `US|<symbol>` on the same tick bus: `"US|"` is a side-market segment, recorded in
   `bullion_ticks`, and read by `market/us.py:UsTracker` (its own candles, the latest quote,
   the previous close). Replay with `replay_bullion` builds the tracker from the recorded
   ticks. Every step fails soft. Only prices are used (IEX has a few % of US volume).

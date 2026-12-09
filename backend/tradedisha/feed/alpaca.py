@@ -6,9 +6,13 @@ checks every address used here. The free plan streams IEX, one exchange carrying
 US volume, so its prices track the market and its volumes are partial: only prices are used.
 
 The stream sends JSON arrays of messages. After `connected` the client authenticates with
-the key and secret, then subscribes to trades and quotes. Each trade, and each quote once a
-trade has set the last price, becomes a `Tick` keyed `US|<symbol>`. A drop reconnects with
-backoff; a rejected key stops the stream (logged), since retrying cannot fix it.
+the key and secret, then subscribes to trades and quotes. Each trade becomes a `Tick` keyed
+`US|<symbol>`, and so does each quote, once a trade has set the last price, that moves the
+bid or the ask. A quote that moves only the sizes (about three in four on IEX) is folded into
+the symbol's state for its next tick but not sent on, except as a heartbeat once
+`QUOTE_HEARTBEAT_MS` has passed since that symbol's last tick: no signal reads a US bid, ask
+or size, but a quiet symbol must still count as live (enhancement 44). A drop reconnects
+with backoff; a rejected key stops the stream (logged), since retrying cannot fix it.
 """
 
 from __future__ import annotations
@@ -34,6 +38,9 @@ DATA_HOSTS = frozenset({STREAM_HOST, REST_HOST})  # never the trading API (no or
 BACKOFF_START_S = 1.0
 BACKOFF_CAP_S = 60.0
 MINUTE_MS = 60_000
+# a quote that moves only the sizes still ticks after this long without a tick, so a thin
+# symbol stays fresh for the votes (`macro.max_age_seconds`, at least 30 s) and the page
+QUOTE_HEARTBEAT_MS = 10_000
 KEY_PREFIX = "US|"  # a US symbol's tick key: a side market (spec §6.8)
 
 
@@ -96,11 +103,20 @@ def _messages(raw: str | bytes) -> list[dict[str, Any]]:
     return [m for m in items if isinstance(m, dict)]
 
 
+def _price(v: object) -> float | None:
+    return float(v) if isinstance(v, int | float) and v > 0 else None
+
+
 class TickMaker:
-    """Turns stream messages into ticks, carrying each symbol's last trade and quote."""
+    """Turns stream messages into ticks, carrying each symbol's last trade and quote.
+
+    `_last` is the symbol's newest state, including quotes held back; `_sent_at` the time of
+    the last tick made from it, for the heartbeat.
+    """
 
     def __init__(self) -> None:
         self._last: dict[str, Tick] = {}
+        self._sent_at: dict[str, int] = {}
 
     def on_message(self, m: Mapping[str, Any]) -> Tick | None:
         kind, symbol = m.get("T"), m.get("S")
@@ -119,20 +135,26 @@ class TickMaker:
             tick = replace(
                 base, ts=ts, ltp=float(price), ltq=int(size) if isinstance(size, int) else None
             )
+            send = True
         else:
             if prev is None:
                 return None  # no trade yet: a quote alone sets no last price
-            bid, ask = m.get("bp"), m.get("ap")
+            bid, ask = _price(m.get("bp")), _price(m.get("ap"))
             tick = replace(
                 prev,
                 ts=max(ts, prev.ts),
-                bid=float(bid) if isinstance(bid, int | float) and bid > 0 else None,
-                ask=float(ask) if isinstance(ask, int | float) and ask > 0 else None,
+                bid=bid,
+                ask=ask,
                 bid_qty=m.get("bs") if isinstance(m.get("bs"), int) else None,
                 ask_qty=m.get("as") if isinstance(m.get("as"), int) else None,
                 ltq=None,
             )
+            moved = (bid, ask) != (prev.bid, prev.ask)
+            send = moved or ts - self._sent_at.get(symbol, 0) >= QUOTE_HEARTBEAT_MS
         self._last[symbol] = tick
+        if not send:
+            return None  # sizes only: kept for the next tick (enhancement 44)
+        self._sent_at[symbol] = tick.ts
         return tick
 
 

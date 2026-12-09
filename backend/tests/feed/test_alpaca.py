@@ -66,8 +66,18 @@ def _trade(symbol: str, price: float, t: str = T0) -> dict[str, object]:
     return {"T": "t", "S": symbol, "p": price, "s": 100, "t": t}
 
 
-def _quote(symbol: str, bid: float, ask: float, t: str = T0) -> dict[str, object]:
-    return {"T": "q", "S": symbol, "bp": bid, "bs": 3, "ap": ask, "as": 4, "t": t}
+def _quote(
+    symbol: str, bid: float, ask: float, t: str = T0, *, sizes: tuple[int, int] = (3, 4)
+) -> dict[str, object]:
+    return {"T": "q", "S": symbol, "bp": bid, "bs": sizes[0], "ap": ask, "as": sizes[1], "t": t}
+
+
+def _at(seconds: int) -> str:
+    """A stream time `seconds` after 15:00:00 UTC (under a minute)."""
+    return f"2026-12-09T15:00:{seconds:02d}.000Z"
+
+
+S0_MS = T0_MS - 123  # 15:00:00.000 UTC
 
 
 def test_parse_ts_keeps_milliseconds_from_nanoseconds() -> None:
@@ -86,6 +96,66 @@ def test_a_trade_sets_the_price_and_a_quote_then_adds_the_book() -> None:
     assert (q.ltp, q.bid, q.ask, q.bid_qty, q.ask_qty, q.ltq) == (250.5, 250.4, 250.6, 3, 4, None)
     assert m.on_message({"T": "b", "S": "GLD"}) is None
     assert m.on_message(_trade("GLD", 0)) is None
+
+
+# -- which quotes become ticks (enhancement 44) ------------------------------------------
+# No signal reads a US bid, ask or size: a quote that moves only the sizes is held back,
+# except as the freshness heartbeat, so a quiet symbol still counts as live.
+
+
+def _book(m: TickMaker, symbol: str = "GLD") -> None:
+    """A trade at 0 s and the first book at 1 s: both tick."""
+    assert m.on_message(_trade(symbol, 250.5, _at(0))) is not None
+    assert m.on_message(_quote(symbol, 250.4, 250.6, _at(1))) is not None
+
+
+def test_a_quote_that_moves_the_bid_or_the_ask_ticks() -> None:
+    m = TickMaker()
+    _book(m)
+    bid = m.on_message(_quote("GLD", 250.45, 250.6, _at(2)))
+    ask = m.on_message(_quote("GLD", 250.45, 250.65, _at(3)))
+    assert bid is not None
+    assert ask is not None
+    assert (ask.bid, ask.ask, ask.ts) == (250.45, 250.65, S0_MS + 3_000)
+
+
+def test_a_size_only_quote_is_held_back_but_its_sizes_reach_the_next_tick() -> None:
+    m = TickMaker()
+    _book(m)
+    assert m.on_message(_quote("GLD", 250.4, 250.6, _at(2), sizes=(7, 9))) is None
+    assert m.on_message(_quote("GLD", 250.4, 250.6, _at(3), sizes=(7, 9))) is None  # a repeat
+    t = m.on_message(_trade("GLD", 250.55, _at(4)))
+    assert t is not None
+    assert (t.ltp, t.bid, t.ask, t.bid_qty, t.ask_qty) == (250.55, 250.4, 250.6, 7, 9)
+
+
+def test_a_size_only_quote_ticks_as_the_heartbeat_after_ten_seconds() -> None:
+    m = TickMaker()
+    _book(m)  # last tick at 1 s
+    assert m.on_message(_quote("GLD", 250.4, 250.6, _at(10), sizes=(5, 5))) is None  # 9 s
+    beat = m.on_message(_quote("GLD", 250.4, 250.6, _at(11), sizes=(6, 6)))  # 10 s
+    assert beat is not None
+    assert (beat.ts, beat.ltp, beat.bid_qty, beat.ltq) == (S0_MS + 11_000, 250.5, 6, None)
+    assert m.on_message(_quote("GLD", 250.4, 250.6, _at(12), sizes=(7, 7))) is None
+
+
+def test_a_trade_or_a_moved_book_resets_the_heartbeat() -> None:
+    m = TickMaker()
+    _book(m)
+    assert m.on_message(_trade("GLD", 250.5, _at(9))) is not None
+    assert m.on_message(_quote("GLD", 250.4, 250.6, _at(12), sizes=(1, 1))) is None  # 3 s
+    assert m.on_message(_quote("GLD", 250.3, 250.6, _at(15))) is not None  # moved: ticks
+    assert m.on_message(_quote("GLD", 250.3, 250.6, _at(24), sizes=(2, 2))) is None  # 9 s
+    assert m.on_message(_quote("GLD", 250.3, 250.6, _at(25), sizes=(3, 3))) is not None
+
+
+def test_each_symbol_has_its_own_heartbeat() -> None:
+    m = TickMaker()
+    _book(m, "GLD")
+    assert m.on_message(_trade("UUP", 28.0, _at(8))) is not None
+    assert m.on_message(_quote("UUP", 27.99, 28.01, _at(9))) is not None
+    assert m.on_message(_quote("GLD", 250.4, 250.6, _at(11), sizes=(1, 1))) is not None
+    assert m.on_message(_quote("UUP", 27.99, 28.01, _at(11), sizes=(1, 1))) is None  # 2 s
 
 
 async def _collect(stream: AlpacaStream, n: int) -> list[Tick]:

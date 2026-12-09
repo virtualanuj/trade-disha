@@ -324,7 +324,7 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | `paper_trade_levels` | one set of target and stop a paper trade has had: the ones it opened with (`entry`), then each change (`edit`), with the time and the price then |
 | `bank_ledger` | one paper bank cash move: the opening deposit, a deposit or a withdrawal |
 | `app_state` | one key/value of application state; unused (migration 014 removed its old `factors_off` row; the schema version itself is SQLite's `PRAGMA user_version`) |
-| `bullion_ticks` | one bullion (MCX) tick: the `ticks` columns plus the feed's day open, high and low |
+| `bullion_ticks` | one bullion (MCX) tick: the `ticks` columns plus the feed's day open, high and low; also the side markets' ticks (currency futures, MCX crude, and `US|<symbol>`: each trade, each quote that moves the bid or ask, and a 10 s heartbeat of size-only quotes) |
 | `gift_nifty` | one NSE trading day's GIFT Nifty reading: its close before the previous 15:30 and before 09:15 |
 | `feed_events` | one operational event (session start, disconnect, gap, bullion gap, re-centre, backfill, ticks pruned) |
 | `latency_samples` | one hop's latency percentiles for one minute; `hop` is `src_to_in`, `in_to_out`, `out_to_recv`, `recv_to_paint` (NSE), the same with `_mcx` or `_us` for MCX and US prices, `loop_lag` |
