@@ -110,12 +110,11 @@ function useView(): [View, (view: View) => void] {
       window.removeEventListener('hashchange', sync)
     }
   }, [])
-  return [
-    view,
-    (next: View) => {
-      location.hash = hashFor(next)
-    },
-  ]
+  /** stable: the rates strip's memoised entries take a callback built on it */
+  const show = useCallback((next: View) => {
+    location.hash = hashFor(next)
+  }, [])
+  return [view, show]
 }
 
 /**
@@ -144,8 +143,9 @@ export default function App() {
   const parameters = useMarketStore((s) => s.parameters)
   const parametersEffectiveFrom = useMarketStore((s) => s.parametersEffectiveFrom)
   const applyParameters = useMarketStore((s) => s.applyParameters)
-  const bullionCandles = useMarketStore((s) => s.bullionCandles)
-  const bullionOverlays = useMarketStore((s) => s.bullionOverlays)
+  /** the selected metal's candles; none on an NSE tab, so an MCX candle does not re-render it */
+  const metalCandles = useMarketStore((s) => s.bullionCandles[s.selectedIndex])
+  const metalOverlays = useMarketStore((s) => s.bullionOverlays[s.selectedIndex])
   const news = useMarketStore((s) => s.news)
   /** the metals' names only: the bullion snapshot itself changes with every MCX frame */
   const metalNames = useMarketStore(
@@ -172,8 +172,8 @@ export default function App() {
   )
   /** what the panels show: the selected index, or on an MCX tab its metal (spec §9a) */
   const focus = selected
-  const candles = onBullion ? (bullionCandles[metal] ?? EMPTY) : indexCandles
-  const overlays = onBullion ? (bullionOverlays[metal] ?? EMPTY) : indexOverlays
+  const candles = onBullion ? (metalCandles ?? EMPTY) : indexCandles
+  const overlays = onBullion ? (metalOverlays ?? EMPTY) : indexOverlays
   /** net volume comes from a traded future: the index's, or the metal itself */
   const netVolume = onBullion ? candles : indexFutCandles
   const groups = useMemo(

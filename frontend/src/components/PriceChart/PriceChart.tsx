@@ -21,6 +21,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import type { CandleOut, OverlayOut, SignalBriefOut } from '../../api/types'
+import { extendsSeries } from '../../lib/chartSeries'
 import { instrumentLabel, isLong } from '../../lib/direction'
 import { fmtCount } from '../../lib/format'
 import { netVolumeAt, netVolumeBars } from '../../lib/netVolume'
@@ -37,6 +38,15 @@ function toTime(ms: number): UTCTimestamp {
 function fromTime(t: Time): number {
   return ((t as number) - IST_OFFSET_S) * 1000
 }
+
+interface Drawn {
+  candles: number
+  overlays: number
+  candleT: number | null
+  overlayT: number | null
+  key: string
+}
+const NOTHING_DRAWN: Drawn = { candles: 0, overlays: 0, candleT: null, overlayT: null, key: '' }
 
 function cssVar(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
@@ -121,7 +131,8 @@ export function PriceChart({
   const host = useRef<HTMLDivElement>(null)
   const chart = useRef<IChartApi | null>(null)
   const series = useRef<Series | null>(null)
-  const lastCount = useRef({ candles: 0, overlays: 0, key: '' })
+  /** what the series hold now: their lengths, their last bars' times and whose data */
+  const lastCount = useRef<Drawn>(NOTHING_DRAWN)
   const withVolume = netVolume !== undefined
   const bars = useMemo(() => netVolumeBars(netVolume ?? []), [netVolume])
   /** the minute under the crosshair, epoch ms; null = the latest */
@@ -204,7 +215,7 @@ export function PriceChart({
     c.subscribeCrosshairMove(onMove)
     chart.current = c
     series.current = s
-    lastCount.current = { candles: 0, overlays: 0, key: '' }
+    lastCount.current = NOTHING_DRAWN
     return () => {
       c.unsubscribeCrosshairMove(onMove)
       c.remove()
@@ -213,29 +224,20 @@ export function PriceChart({
     }
   }, [theme, withVolume, barMs])
 
-  // data: full set on (re)mount or when history shrinks/replaces; incremental otherwise
+  // data: the full set on (re)mount or when the series was replaced (shorter, or not the
+  // drawn one with its last bar replaced or one added); otherwise only the last bar
   useEffect(() => {
     const s = series.current
     if (!s) return
     const prev = lastCount.current
     const reset = prev.key !== dataKey
-    if (
-      reset ||
-      candles.length < prev.candles ||
-      prev.candles === 0 ||
-      candles.length - prev.candles > 1
-    ) {
+    if (reset || candles.length < prev.candles || !extendsSeries(candles, prev.candleT)) {
       s.candles.setData(candles.map(toCandle))
     } else {
       const last = candles[candles.length - 1]
       if (last) s.candles.update(toCandle(last))
     }
-    if (
-      reset ||
-      overlays.length < prev.overlays ||
-      prev.overlays === 0 ||
-      overlays.length - prev.overlays > 1
-    ) {
+    if (reset || overlays.length < prev.overlays || !extendsSeries(overlays, prev.overlayT)) {
       s.emaFast.setData(line(overlays, (o) => o.ema_fast))
       s.emaSlow.setData(line(overlays, (o) => o.ema_slow))
       s.vwap.setData(line(overlays, (o) => o.vwap))
@@ -251,7 +253,13 @@ export function PriceChart({
       }
     }
     if ((reset || prev.candles === 0) && candles.length) chart.current?.timeScale().fitContent()
-    lastCount.current = { candles: candles.length, overlays: overlays.length, key: dataKey }
+    lastCount.current = {
+      candles: candles.length,
+      overlays: overlays.length,
+      candleT: candles[candles.length - 1]?.t ?? null,
+      overlayT: overlays[overlays.length - 1]?.t ?? null,
+      key: dataKey,
+    }
   }, [candles, overlays, dataKey, theme, barMs])
 
   useEffect(() => {

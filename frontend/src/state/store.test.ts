@@ -89,6 +89,14 @@ describe('market store', () => {
     expect(s.signalHistory.every((x) => !('breakdown' in x))).toBe(true)
   })
 
+  it('keeps a new signal’s evidence on the card only, not in the history', () => {
+    const evidence = { group_scores: { trend: 0.6 } }
+    useMarketStore.getState().applySignal(sig({ id: 'a', breakdown: evidence }), [])
+    const s = useMarketStore.getState()
+    expect(s.signals.NIFTY?.breakdown).toEqual(evidence)
+    expect(s.signalHistory.map((x) => 'breakdown' in x)).toEqual([false])
+  })
+
   it('keeps the latest order-flow reading per index', () => {
     const flow = { index: 'NIFTY', score: 0.2 } as FlowOut
     useMarketStore.getState().applyFlow(flow)
@@ -243,6 +251,65 @@ describe('the chart at other intervals (E27)', () => {
       overlay: line(20_000),
     })
     expect(series()).toBeUndefined()
+  })
+
+  const priceBar = (t: number) => ({
+    name: 'NIFTY',
+    interval: '10s' as const,
+    role: 'price' as const,
+    candle: bar(t),
+    overlay: line(t),
+  })
+  const fetched = {
+    name: 'NIFTY',
+    interval: '10s' as const,
+    candles: [bar(0), bar(10_000)],
+    overlays: [line(0), line(10_000)],
+    vol_candles: [],
+  }
+
+  it('keeps a bar that closes while the chart is being fetched', () => {
+    useMarketStore.setState({ chartBars: {} })
+    const s = useMarketStore.getState()
+    const token = s.beginChart(chartKey('NIFTY', '10s'))
+    s.applyChartBar(priceBar(20_000)) // arrives before the fetched bars do
+    s.loadChart(fetched, token)
+    expect(series()?.candles.map((c) => c.t)).toEqual([0, 10_000, 20_000])
+    expect(series()?.overlays.map((o) => o.t)).toEqual([0, 10_000, 20_000])
+  })
+
+  it('drops a fetch a reconnect has overtaken, and counts each hello', () => {
+    useMarketStore.setState({ chartBars: {} })
+    const s = useMarketStore.getState()
+    const token = s.beginChart(chartKey('NIFTY', '10s'))
+    const seq = useMarketStore.getState().helloSeq
+    s.applyHello(
+      {} as HealthResponse,
+      [],
+      [],
+      [],
+      [],
+      [],
+      {} as ParametersOut,
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+    )
+    expect(useMarketStore.getState().helloSeq).toBe(seq + 1)
+    s.loadChart(fetched, token) // its bars are from before the reconnect
+    expect(series()).toBeUndefined()
+  })
+
+  it('stops holding bars for a fetch given up', () => {
+    useMarketStore.setState({ chartBars: {} })
+    const s = useMarketStore.getState()
+    const key = chartKey('NIFTY', '10s')
+    s.endChart(key, s.beginChart(key))
+    s.applyChartBar(priceBar(20_000))
+    expect(useMarketStore.getState().chartLoading[key]).toBeUndefined()
   })
 
   it('appends price bars with their line, and volume bars apart', () => {

@@ -275,6 +275,12 @@ manual step.
   so this is each trading morning's first login. The WebSocket hub then follows the new
   session (`SessionReplaced`) and sends every open page a fresh `hello`. Left running
   overnight, a session would otherwise open on yesterday's instruments.
+  - The hub follows even when the fresh session fails to start: the old one is already
+    stopped, and a retried login starts the new one in place.
+  - Logins are taken one at a time (`AppState.start_session`), so two that finish
+    together replace the session once.
+  - The day recorded is the one the start began on, so a start that runs past midnight
+    is still seen as stale at the next morning's login.
 - `POST /auth/logout` ends the login before 03:30: the token is revoked at
   Upstox (`DELETE /v2/logout`, best effort: a failure is logged and the local logout
   still happens), every `sessions` row is deleted, `AuthChanged("missing")` is published,
@@ -630,7 +636,10 @@ currency futures.
   `[open, close)` on a trading day, including the pre-open, it opens no candle, fills no
   gap and seeds no backfilled candle.
   - A tick outside the session still closes the candle in progress and still moves the
-    volume and quote state.
+    volume and quote state. It also carries the last candle over any quiet minutes left
+    before the close, as an in-session tick would have, so a feed silent from 15:25 has
+    no hole when the next tick is the snapshot after 15:30. It never carries past the
+    close.
   - The session's last minute (15:29) closes as usual, on the next tick or the 2 s
     fallback.
   - So the snapshot of every key that Upstox sends when the app subscribes again after
@@ -1474,8 +1483,20 @@ and the "applies from" minute. Headlines and latency stay on the wall clock. Fra
 serialised with pydantic and the standard `json` module; throttled channels send only the
 latest state of the window.
 
+One pusher task sends them all.
+- A pass that fails is logged, and the next pass carries on.
+- An index the session no longer has is skipped: one queued before a new day's session
+  replaced the old.
+- With no page connected nothing waits to be sent (prices, chains, flow), because the next
+  `hello` carries it all.
+
 Client → server: `{"type":"ping"}` only, answered with a `pong` frame. All mutations go
-through REST.
+through REST. The client pings every 5 s and drops a socket whose ping has gone 15 s
+without a frame, then connects again: a socket the network left half-open never reports
+its close, and the page would otherwise show frozen prices with no banner. Silence is
+counted from the ping sent, so a hidden tab's slowed timers are not taken for it. A
+dropped or stopped socket's handlers are detached, so its late close event cannot touch
+the next socket's state.
 
 On reconnect the client receives a fresh `hello`, so no event replay is needed.
 
@@ -1601,7 +1622,9 @@ NIFTY / BANK NIFTY tab               Chain minimised        MCX tab, NSE BULLION
   are red with ⚠. A market's session state (closed, holiday, pre-open; NSE, or MCX on an
   MCX tab) is an amber band with ⏸ and a bold title such as "NSE MARKET CLOSED", so it is
   never mistaken for a quiet feed. On an MCX tab the bullion status decides the banner;
-  login and connection problems still come first.
+  login and connection problems still come first. A page reconnecting after it was
+  connected shows the lost-backend band at once, not only once the retry fails; the first
+  connect of a page load shows none.
 - **IndexTabs**: the tabs grouped by exchange, each group behind a small muted label
   with a thin rule between (`lib/tabs.ts:tabGroups`): **NSE** — NIFTY, BANKNIFTY, and
   BULLION (the gold and silver ETFs) while there are ETFs; **MCX** — GOLD, GOLDM, SILVER
@@ -1761,7 +1784,12 @@ NIFTY / BANK NIFTY tab               Chain minimised        MCX tab, NSE BULLION
   the browser as `tradedisha.chartInterval`, one choice for every tab) sets the bar size
   (§7.1). At 1m the chart is drawn from the frames it always had. At the others,
   `LiveIntervalChart` loads `GET /chart/{name}` once (again after a reconnect, since
-  `hello` clears those series), then keeps it from `chart_bar` frames. Lines and net
+  `hello` clears those series), then keeps it from `chart_bar` frames. Bars that arrive
+  while it loads are held (up to 100) and merged over the loaded series, and an answer for
+  an older request (the interval changed meanwhile) is dropped. A failed load is tried
+  again after the next `hello`. The chart redraws in full only when a series stops
+  extending the one drawn (its last bar is neither the drawn last bar nor the next), so a
+  load that replaces the series cannot be mistaken for one more bar. Lines and net
   volume are those of the chosen bars, the axis shows seconds below a minute, and signal
   markers sit on the bar that holds their minute.
 - **SignalCard**: direction, symbol, the Fired and Live rows of entry/target/stop (§9.3;
@@ -1926,9 +1954,10 @@ NIFTY / BANK NIFTY tab               Chain minimised        MCX tab, NSE BULLION
 ### 13.4 State and data flow
 - WS client with exponential reconnect; on `hello` replaces all live stores.
 - One Zustand store (`state/store.ts`), keyed by index name where it varies: `prices`,
-  `lastFrameAt`, `chains`, `candles`, `futCandles`, `overlays`, `bias`, `signals` (the
+  `chains`, `candles`, `futCandles`, `overlays`, `bias`, `signals` (the
   active one, with `live` levels), `gates`, `flow`, `stats`; plus `ws`, `instruments`,
-  `selectedIndex`, `trades`, `signalHistory`, `health`, `parameters`,
+  `selectedIndex`, `trades`, `signalHistory` (briefs: a `signal` frame's evidence is not
+  kept there), `health`, `parameters`,
   `parametersEffectiveFrom`, `bullion`, `bullionCandles`, `bullionOverlays`, `quotes`,
   `news` and `bank`. `selectedIndex` is an index, NSE's `ETF_TAB` or a metal.
   GOLD and SILVER use the same per-name maps as the indices. A slice that changes with
@@ -2069,6 +2098,9 @@ See §13.3 Performance. Additionally:
   time, so it covers the whole trip from the exchange, IEX's delay included. Currency
   futures and MCX crude are macro inputs, not tickers, and are not measured.
   `loop_lag` is shared.
+- `bullion_eval_lag` is the time from an MCX minute close to its bullion evaluation
+  (§6.6). That is the configured offset plus any delay. It is in `/api/metrics`,
+  `latency_samples` and the full overlay, with no budget.
 - Per-minute summaries are stored in `latency_samples` so a slow afternoon can be
   diagnosed afterwards.
 

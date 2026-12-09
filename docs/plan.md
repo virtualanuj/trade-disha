@@ -1020,6 +1020,14 @@ Enhancement 45; design: spec §7.1, §4, §14.
 
 **Status (2026-12-09):** built, with unit tests.
 
+**Review fixes (2026-12-10):**
+- the new-day swap is serialised, and the hub follows a fresh session even if its start
+  fails;
+- `started_day` is the day the start began;
+- the pusher survives stale entries and drops queued flow with no page open;
+- a tick after the close carries quiet minutes up to the close;
+- `bullion_eval_lag` is reported (enhancement 43).
+
 ## A smaller hello (09/12/2026, not a milestone)
 
 **Goal:** a smaller first frame, sent at every page load and reconnect.
@@ -1030,6 +1038,23 @@ and the stored evidence is no longer decoded for the list. Enhancement 46; desig
 §12.2.
 
 **Status (2026-12-09):** built, with unit tests.
+
+## Frontend review fixes (10/12/2026, not a milestone)
+
+**Goal:** the findings of a full frontend code review, fixed. Enhancement 47.
+
+**Built:**
+- the theme applies before the chart reads its colours;
+- the lost-backend band shows as soon as a connected page reconnects;
+- a ping watchdog drops a half-open socket;
+- the chart redraws in full when a series is replaced;
+- an outcome still being scored is refetched;
+- interval charts hold the bars that arrive while they load, drop a superseded answer
+  and retry a failed load;
+- nits: the version chip, re-renders, the ticket's re-quote and stale price, the history's
+  evidence, and the `bullion_eval_lag` row (enhancement 43).
+
+**Status (2026-12-10):** built, with unit tests. Item 13 (what R means) waits for the owner.
 
 ## Milestone S3 — Switch on, on evidence (planned)
 

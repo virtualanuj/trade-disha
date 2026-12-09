@@ -10,8 +10,10 @@ replay close the same minutes), but only within one IST day and never from a see
 A builder may be given the trading session (`session(key, bar_start_ms)`, enhancement 45):
 outside it no candle opens, none is carried forward and none is seeded, so the snapshot a
 reconnect brings after the close cannot fill the evening with copies of the last minute.
-A tick outside the session still closes the candle in progress and still moves the volume
-and quote state; the NSE builder is given NSE hours, the metals' builders keep their own.
+A tick outside the session still closes the candle in progress, carries the last candle
+over the quiet minutes left before the close (as an in-session tick would have) and still
+moves the volume and quote state; the NSE builder is given NSE hours, the metals' builders
+keep their own.
 
 Net volume (Milestone E8): Upstox does not say which side started a trade, so each tick's
 volume is signed here. A print at or above the ask, as it stood before the tick, is a buy;
@@ -157,10 +159,13 @@ class CandleBuilder:
         closed: list[Candle] = []
         cur = s.current
         if not self._in_session(t.key, minute):
-            # outside the session: end the candle in progress, open and fill nothing
+            # outside the session: end the candle in progress and carry the last one to the
+            # close; open nothing
             if cur is not None and minute > cur.minute_ts:
                 closed.append(self._close(s, cur))
                 s.current = None
+            if s.current is None and s.last_live is not None:
+                closed += self._fill_to_close(s, s.last_live, minute)
             return closed
         if cur is None:
             if s.closed and minute <= s.closed[-1].minute_ts:
@@ -196,6 +201,15 @@ class CandleBuilder:
                 out.append(self._close(s, gap))
             m += self.bar_ms
         return out
+
+    def _fill_to_close(self, s: _Series, last: Candle, minute: int) -> list[Candle]:
+        """Carry `last` over the quiet minutes left in its session before `minute`, a tick
+        outside the session. The scan stops at the session's end, so the ticks after the
+        close cost one test each."""
+        end = last.minute_ts + self.bar_ms
+        while end < minute and self._in_session(last.key, end):
+            end += self.bar_ms
+        return self._fill_gap(s, last, end)
 
     @staticmethod
     def _side(s: _Series, t: Tick, dvol: int) -> int:

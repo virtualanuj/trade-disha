@@ -90,6 +90,14 @@ describe('StatusBanner', () => {
     expect(b?.stale).toBe(true)
   })
 
+  it('keeps the lost connection showing while it tries again', () => {
+    // each retry is "connecting": the data on screen is still the last known
+    const b = currentBanner(health(null), 'connecting')
+    expect(b?.text).toMatch(/Lost connection to the TradeDisha backend/)
+    expect(b?.stale).toBe(true)
+    expect(currentBanner(null, 'connecting')).toBeNull() // the first load: nothing shown yet
+  })
+
   describe('on the BULLION tab (MCX keeps its own hours)', () => {
     const closed: BannerOut = { code: 'market_closed', level: 'info', since_ms: null }
 

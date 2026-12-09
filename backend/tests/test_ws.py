@@ -1,5 +1,6 @@
 """WebSocket contract: hello snapshot, then tick frames with latency stamps."""
 
+import asyncio
 import json
 import time
 from typing import Any
@@ -7,8 +8,11 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from tradedisha.api.ws import WsHub
+from tradedisha.clock import epoch_ms_now
 from tradedisha.engine.aggregator import Bias
 from tradedisha.engine.bias_engine import BiasComputed, OverlayPoint
+from tradedisha.market.flow import FlowReading
 from tradedisha.market.news import Headline
 from tradedisha.market.session import FeedSession
 
@@ -126,3 +130,48 @@ def test_every_frame_carries_the_market_clock(
     assert hello["t_mkt"] == replayed
     assert tick["t_mkt"] == replayed
     assert tick["ts"] != replayed  # `ts` stays the wall-clock send time
+
+
+# -- review fixes (10/12/2026) -----------------------------------------------------------
+
+
+def _hub(client: TestClient) -> WsHub:
+    hub: WsHub = client.app.state.ws_hub  # type: ignore[attr-defined]
+    return hub
+
+
+def test_the_pusher_survives_an_index_the_session_no_longer_has(client: TestClient) -> None:
+    """A price or chain queued by a session since replaced (enhancement 45) must not end
+    the pusher: it had no guard, so no page got another frame until a restart."""
+    hub = _hub(client)
+    assert client.portal is not None
+
+    def queue_ghosts() -> None:
+        hub._dirty["GONE"] = epoch_ms_now()
+        hub._chain_dirty["GONE"] = epoch_ms_now()
+
+    with client.websocket_connect("/ws") as ws:
+        assert json.loads(ws.receive_text())["type"] == "hello"
+        client.portal.call(queue_ghosts)
+        client.portal.call(asyncio.sleep, 0.1)  # several pusher passes
+        assert hub._task is not None
+        assert not hub._task.done()
+        for _ in range(600):
+            if json.loads(ws.receive_text())["type"] == "tick":
+                break
+        else:
+            raise AssertionError("no tick frame after the stale entries")
+
+
+def test_flow_queued_while_no_page_is_open_is_not_sent_later(client: TestClient) -> None:
+    """With nobody connected, the next hello carries the flow: a reading queued meanwhile
+    (yesterday's, across a new-day login) must not follow that hello."""
+    hub = _hub(client)
+    assert client.portal is not None
+    # an index no tracker of this session writes, so only the drop can clear it
+    stale = FlowReading(
+        index="FINNIFTY", ts=1, score=0.9, fut_book=None, fut_trades=None, options=None
+    )
+    client.portal.call(hub._flow_pending.__setitem__, "FINNIFTY", stale)
+    client.portal.call(asyncio.sleep, 0.1)  # pusher passes with no page open
+    assert "FINNIFTY" not in hub._flow_pending

@@ -12,6 +12,7 @@ import contextlib
 import json
 import logging
 from collections.abc import Callable
+from dataclasses import dataclass, field
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
@@ -65,6 +66,18 @@ router = APIRouter()
 SLOW_CLIENT_LIMIT = 64  # queued frames before we drop the client
 OPEN_TRADES_PUSH_MS = 1000
 STRIP_KEYS = frozenset(k for _, k in STRIP_QUOTES)  # SENSEX: the `quotes` frame
+
+
+@dataclass
+class _Throttle:
+    """The pusher's leading-edge throttle, kept from one pass to the next."""
+
+    tick_ms: float
+    chain_ms: float
+    last_push: dict[str, float] = field(default_factory=dict)
+    last_chain_push: dict[str, float] = field(default_factory=dict)
+    last_trades_push: float = 0.0
+    last_stats: dict[str, str] = field(default_factory=dict)
 
 
 class WsHub:
@@ -274,8 +287,12 @@ class WsHub:
             body["lat"] = lat
         return json.dumps(body, separators=(",", ":"))
 
-    def _prices_payload(self, index: str) -> dict[str, object]:
-        r = self._state.session.resolved[index]
+    def _prices_payload(self, index: str) -> dict[str, object] | None:
+        """None for an index the session does not have (one queued before a new day's
+        session replaced the old, enhancement 45)."""
+        r = self._state.session.resolved.get(index)
+        if r is None:
+            return None
         p = self._state.session.prices
         sk, fk = r.spot.instrument_key, r.future.instrument_key
         return {
@@ -298,7 +315,7 @@ class WsHub:
         payload = {
             "health": build_health(s).model_dump(),
             "instruments": [resolved_out(r).model_dump() for r in s.session.resolved.values()],
-            "prices": [self._prices_payload(i) for i in s.session.resolved],
+            "prices": [p for i in s.session.resolved if (p := self._prices_payload(i))],
             "chains": [chain_out(c).model_dump() for c in self._chains().values()],
             "candles": [candles_response(s, i, 400).model_dump() for i in s.session.resolved],
             "bias": [bias_out(b).model_dump() for b in latest],
@@ -396,59 +413,79 @@ class WsHub:
         self._quotes_dirty = None
         self._mcx_t_in = self._us_t_in = None
         self._immediate.clear()
+        self._flow_pending.clear()
         self._health_dirty = False
 
     async def _pusher(self) -> None:
-        """Leading-edge throttle per channel; immediate frames go out on the next pass."""
-        interval_ms = 1000.0 / self._state.settings.ws_tick_hz
-        chain_interval_ms = 1000.0 / self._state.settings.ws_chain_hz
-        last_push: dict[str, float] = {}
-        last_chain_push: dict[str, float] = {}
-        last_trades_push = 0.0
-        last_stats: dict[str, str] = {}
+        """Leading-edge throttle per channel; immediate frames go out on the next pass.
+
+        A pass that fails is logged and the next one carries on: one frame that cannot be
+        built must not end the task, or no page gets another frame until a restart.
+        """
+        th = _Throttle(
+            tick_ms=1000.0 / self._state.settings.ws_tick_hz,
+            chain_ms=1000.0 / self._state.settings.ws_chain_hz,
+        )
         while True:
-            await asyncio.sleep(interval_ms / 4000)
+            await asyncio.sleep(th.tick_ms / 4000)
             if not self._clients:
                 self._drop_pending()
                 continue
-            now = epoch_ms_now()
-            if self._immediate:
-                frames, self._immediate = self._immediate, []
-                for f in frames:
-                    self._broadcast_built(f)
-            for index in list(self._dirty):
-                if now - last_push.get(index, 0.0) < interval_ms:
-                    continue
-                t_in = self._dirty.pop(index)
-                last_push[index] = now
-                payload = self._prices_payload(index)
-                stamps = [v for v in (payload["spot_ts"], payload["fut_ts"]) if isinstance(v, int)]
-                frame = self._frame("tick", payload, t_src=max(stamps, default=None), t_in=t_in)
-                self._broadcast(frame)
-                self._state.latency.record("in_to_out", epoch_ms_now() - t_in)
-            self._push_bullion(now, interval_ms)
-            self._push_quotes(now, interval_ms)
-            mgr = self._state.session.chains
-            for index in list(self._chain_dirty):
-                if mgr is None or now - last_chain_push.get(index, 0.0) < chain_interval_ms:
-                    continue
-                t_in = self._chain_dirty.pop(index)
-                last_chain_push[index] = now
-                chain = mgr.chains[index]
-                payload = chain_out(chain).model_dump()
-                self._broadcast(self._frame("chain", payload, t_src=chain.updated_ts, t_in=t_in))
-            if now - last_trades_push >= OPEN_TRADES_PUSH_MS:
-                last_trades_push = now
-                self._push_every_second(last_stats)
-            if self._flow_pending:
-                pending, self._flow_pending = self._flow_pending, {}
-                for r in pending.values():
-                    payload = flow_out(self._state, r).model_dump()
-                    self._broadcast(self._frame("flow", payload, t_src=r.ts, t_in=None))
-            if self._health_dirty:
-                self._health_dirty = False
-                payload = build_health(self._state).model_dump()
-                self._broadcast(self._frame("health", payload, t_src=None, t_in=None))
+            try:
+                self._push_pass(th, epoch_ms_now())
+            except Exception:
+                log.exception("a websocket push pass failed")
+
+    def _push_pass(self, th: _Throttle, now: int) -> None:
+        if self._immediate:
+            frames, self._immediate = self._immediate, []
+            for f in frames:
+                self._broadcast_built(f)
+        self._push_prices(th, now)
+        self._push_bullion(now, th.tick_ms)
+        self._push_quotes(now, th.tick_ms)
+        self._push_chains(th, now)
+        if now - th.last_trades_push >= OPEN_TRADES_PUSH_MS:
+            th.last_trades_push = now
+            self._push_every_second(th.last_stats)
+        if self._flow_pending:
+            pending, self._flow_pending = self._flow_pending, {}
+            for r in pending.values():
+                payload = flow_out(self._state, r).model_dump()
+                self._broadcast(self._frame("flow", payload, t_src=r.ts, t_in=None))
+        if self._health_dirty:
+            self._health_dirty = False
+            payload = build_health(self._state).model_dump()
+            self._broadcast(self._frame("health", payload, t_src=None, t_in=None))
+
+    def _push_prices(self, th: _Throttle, now: int) -> None:
+        """A `tick` frame per index whose prices moved, at most `ws_tick_hz` a second."""
+        for index in list(self._dirty):
+            if now - th.last_push.get(index, 0.0) < th.tick_ms:
+                continue
+            t_in = self._dirty.pop(index)
+            th.last_push[index] = now
+            payload = self._prices_payload(index)
+            if payload is None:
+                continue
+            stamps = [v for v in (payload["spot_ts"], payload["fut_ts"]) if isinstance(v, int)]
+            frame = self._frame("tick", payload, t_src=max(stamps, default=None), t_in=t_in)
+            self._broadcast(frame)
+            self._state.latency.record("in_to_out", epoch_ms_now() - t_in)
+
+    def _push_chains(self, th: _Throttle, now: int) -> None:
+        """A `chain` frame per index whose options moved, at most `ws_chain_hz` a second."""
+        mgr = self._state.session.chains
+        for index in list(self._chain_dirty):
+            if mgr is None or now - th.last_chain_push.get(index, 0.0) < th.chain_ms:
+                continue
+            t_in = self._chain_dirty.pop(index)
+            th.last_chain_push[index] = now
+            chain = mgr.chains.get(index)
+            if chain is None:  # an index of a session since replaced
+                continue
+            payload = chain_out(chain).model_dump()
+            self._broadcast(self._frame("chain", payload, t_src=chain.updated_ts, t_in=t_in))
 
     # -- per-connection ----------------------------------------------------
 

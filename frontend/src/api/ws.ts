@@ -5,18 +5,41 @@ import type { Frame } from './types'
 
 const MIN_BACKOFF = 500
 const MAX_BACKOFF = 10_000
+/** how often a quiet socket is asked for a frame; the server answers every ping */
+export const PING_MS = 5_000
+/** how long a ping may go unanswered before the socket is taken for dead */
+export const SILENT_MS = 15_000
+
+/** A socket's handlers off: nothing it reports any more reaches the store. */
+function detach(ws: WebSocket) {
+  ws.onopen = null
+  ws.onmessage = null
+  ws.onclose = null
+  ws.onerror = null
+}
 
 function wsUrl(): string {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws'
   return `${proto}://${location.host}/ws`
 }
 
-/** Keeps one WebSocket open, with exponential reconnect, feeding the market store. */
+/**
+ * Keeps one WebSocket open, with exponential reconnect, feeding the market store.
+ *
+ * A socket can stay open and go silent (a stalled backend, a dead network path): the page
+ * would show frozen prices as live. So a quiet socket is pinged, and one that leaves a
+ * ping unanswered for `SILENT_MS` is dropped and treated as closed at once (a dead
+ * connection may never report its close), and the usual reconnect follows.
+ */
 export class MarketSocket {
   private socket: WebSocket | null = null
   private backoff = MIN_BACKOFF
   private stopped = false
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null
+  private pingTimer: ReturnType<typeof setInterval> | null = null
+  private lastRecv = 0
+  /** when the unanswered ping was sent; null when none is awaited */
+  private pingSentAt: number | null = null
 
   start() {
     this.stopped = false
@@ -27,7 +50,12 @@ export class MarketSocket {
   stop() {
     this.stopped = true
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer)
-    this.socket?.close()
+    this.stopWatchdog()
+    if (this.socket) {
+      // its close event comes later, maybe after the next socket opened: it must not count
+      detach(this.socket)
+      this.socket.close()
+    }
     this.socket = null
     clientLatency.stop()
   }
@@ -41,17 +69,58 @@ export class MarketSocket {
     ws.onopen = () => {
       this.backoff = MIN_BACKOFF
       useMarketStore.getState().setWs('open')
+      this.startWatchdog(ws)
     }
     ws.onmessage = (ev: MessageEvent<string>) => {
+      this.lastRecv = Date.now()
       this.handle(JSON.parse(ev.data) as Frame)
     }
     ws.onclose = () => {
-      useMarketStore.getState().setWs('closed')
-      this.scheduleReconnect()
+      this.closed()
     }
     ws.onerror = () => {
       ws.close()
     }
+  }
+
+  private closed() {
+    this.stopWatchdog()
+    useMarketStore.getState().setWs('closed')
+    this.scheduleReconnect()
+  }
+
+  private startWatchdog(ws: WebSocket) {
+    this.stopWatchdog()
+    this.lastRecv = Date.now()
+    this.pingTimer = setInterval(() => {
+      this.watch(ws)
+    }, PING_MS)
+  }
+
+  private stopWatchdog() {
+    if (this.pingTimer) clearInterval(this.pingTimer)
+    this.pingTimer = null
+    this.pingSentAt = null
+  }
+
+  /**
+   * Ping, unless a ping is still unanswered; drop the socket once one has been for
+   * `SILENT_MS`. Judged from the ping, not the last frame: a timer slowed in a hidden tab
+   * must not take its own delay for the server's silence.
+   */
+  private watch(ws: WebSocket) {
+    const now = Date.now()
+    const sent = this.pingSentAt
+    if (sent !== null && this.lastRecv < sent) {
+      if (now - sent < SILENT_MS) return
+      detach(ws)
+      ws.close()
+      this.socket = null
+      this.closed()
+      return
+    }
+    ws.send('{"type":"ping"}')
+    this.pingSentAt = now
   }
 
   private scheduleReconnect() {
@@ -110,7 +179,7 @@ export class MarketSocket {
         break
       case 'tick':
         clientLatency.recordFrame(frame.t_out, recvAt)
-        s.applyTick(frame.payload, recvAt)
+        s.applyTick(frame.payload)
         break
       case 'health':
         s.applyHealth(frame.payload)

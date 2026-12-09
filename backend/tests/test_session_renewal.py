@@ -5,12 +5,16 @@ instruments and last evening's candles. The Upstox login (needed every morning: 
 ends at 03:30) is where it is replaced, as a process restart would.
 """
 
+import asyncio
 import json
 from datetime import timedelta
 
+import pytest
 from fastapi.testclient import TestClient
 
+from tradedisha.api.ws import WsHub
 from tradedisha.app_state import AppState
+from tradedisha.market.session import FeedSession
 
 
 def _td(client: TestClient) -> AppState:
@@ -21,6 +25,15 @@ def _td(client: TestClient) -> AppState:
 def _login(client: TestClient) -> None:
     assert client.portal is not None
     client.portal.call(_td(client).start_session)
+
+
+def _hub(client: TestClient) -> WsHub:
+    hub: WsHub = client.app.state.ws_hub  # type: ignore[attr-defined]
+    return hub
+
+
+def _left_running_overnight(td: AppState) -> None:
+    td.session.started_day = td.clock.today() - timedelta(days=1)
 
 
 def test_a_login_on_a_later_day_replaces_the_session(client: TestClient) -> None:
@@ -67,3 +80,88 @@ def test_a_second_login_the_same_day_keeps_the_session(client: TestClient) -> No
     _login(client)
     assert td.session is old
     assert not any(t.done() for t in old._tasks)
+
+
+# -- review fixes (10/12/2026) -----------------------------------------------------------
+
+
+def test_a_failed_fresh_start_still_moves_the_hub_so_a_retry_works(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The fresh session fails to start (a network blip at the morning login): the hub must
+    follow it anyway, or the retry's feed never reaches a page."""
+    td, hub = _td(client), _hub(client)
+    _left_running_overnight(td)
+    real_start = FeedSession._start
+    calls = 0
+
+    async def flaky(self: FeedSession) -> None:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise RuntimeError("instrument file not ready")
+        await real_start(self)
+
+    monkeypatch.setattr(FeedSession, "_start", flaky)
+    with pytest.raises(RuntimeError):
+        _login(client)
+    assert not td.session.started
+    assert hub._on_candle in td.session.candle_listeners  # already on the new session
+
+    _login(client)  # the trader tries again
+    retried = td.session
+    assert retried.started
+    assert retried.candle_listeners.count(hub._on_candle) == 1
+    with client.websocket_connect("/ws") as ws:
+        assert json.loads(ws.receive_text())["type"] == "hello"
+        for _ in range(600):
+            if json.loads(ws.receive_text())["type"] == "tick":
+                break
+        else:
+            raise AssertionError("no tick frame after the retry")
+
+
+def test_two_logins_at_once_on_a_new_day_replace_the_session_once(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two tabs, or a double click, finish the login together: one fresh session, one hub."""
+    td, hub = _td(client), _hub(client)
+    _left_running_overnight(td)
+    made: list[FeedSession] = []
+    real_fresh = FeedSession.fresh
+
+    def counted(self: FeedSession) -> FeedSession:
+        s = real_fresh(self)
+        made.append(s)
+        return s
+
+    monkeypatch.setattr(FeedSession, "fresh", counted)
+
+    async def both() -> None:
+        await asyncio.gather(td.start_session(), td.start_session())
+
+    assert client.portal is not None
+    client.portal.call(both)
+    assert len(made) == 1
+    assert td.session is made[0]
+    assert td.session.started
+    assert td.session.candle_listeners.count(hub._on_candle) == 1
+
+
+def test_a_start_that_runs_past_midnight_keeps_the_day_it_began(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The instruments are resolved for the day the start began; a start that ends after
+    midnight must not be taken for the next day's, or that morning's login keeps it."""
+    td = _td(client)
+    _left_running_overnight(td)
+    day = td.clock.today()
+    real_start = FeedSession._start
+
+    async def past_midnight(self: FeedSession) -> None:
+        await real_start(self)
+        monkeypatch.setattr(td.clock, "today", lambda: day + timedelta(days=1))
+
+    monkeypatch.setattr(FeedSession, "_start", past_midnight)
+    _login(client)
+    assert td.session.started_day == day

@@ -307,12 +307,23 @@ export function ChainPanel({ frame, index }: { frame: FrameProps; index: string 
     },
     [index, setTicket],
   )
-  const row = ticket ? chain?.rows.find((r) => r.strike === ticket.strike) : undefined
+  // the ticket's own chain: it stays open when the tab changes, and its strike may leave
+  // the window as the chain re-centres
+  const ticketChain = useMarketStore((s) => (ticket ? s.chains[ticket.index] : undefined))
+  const row = ticket ? ticketChain?.rows.find((r) => r.strike === ticket.strike) : undefined
   const ltp = row ? (ticket?.direction === 'BUY_CE' ? row.ce.ltp : row.pe.ltp) : null
   return (
     <PanelFrame {...frame} title="Option chain" summary={chainSummary(chain)} fill>
       <OptionChain chain={chain} onTrade={onTrade} />
-      {ticket ? <TradeTicket target={ticket} ltp={ltp} onClose={close} onOpened={opened} /> : null}
+      {ticket ? (
+        <TradeTicket
+          target={ticket}
+          ltp={ltp}
+          ltpGone={row === undefined}
+          onClose={close}
+          onOpened={opened}
+        />
+      ) : null}
     </PanelFrame>
   )
 }
@@ -382,27 +393,34 @@ export function LiveIntervalChart({
   const key = chartKey(name, interval)
   const series = useMarketStore((s) => s.chartBars[key])
   const loadChart = useMarketStore((s) => s.loadChart)
+  const beginChart = useMarketStore((s) => s.beginChart)
+  const endChart = useMarketStore((s) => s.endChart)
+  /** a hello (a reconnect) clears the charts, and is a reason to try a failed one again */
+  const helloSeq = useMarketStore((s) => s.helloSeq)
   const loaded = series !== undefined
-  /** why this chart could not be loaded; kept per chart, so another starts clean */
-  const [failed, setFailed] = useState<{ key: string; text: string } | null>(null)
-  const error = failed?.key === key ? failed.text : null
+  /** why this chart could not be loaded; kept per chart and per hello, so a retry starts clean */
+  const [failed, setFailed] = useState<{ key: string; seq: number; text: string } | null>(null)
+  const error = failed?.key === key && failed.seq === helloSeq ? failed.text : null
 
   useEffect(() => {
     if (loaded) return
     const ctl = new AbortController()
+    const chart = chartKey(name, interval)
+    // bars that close while this is fetched are held, then merged in (store `chartLoading`)
+    const token = beginChart(chart)
     load(name, interval, ctl.signal)
-      .then(loadChart)
+      .then((c) => {
+        loadChart(c, token)
+      })
       .catch((e: unknown) => {
         if (ctl.signal.aborted) return
-        setFailed({
-          key: chartKey(name, interval),
-          text: e instanceof Error ? e.message : 'failed',
-        })
+        setFailed({ key: chart, seq: helloSeq, text: e instanceof Error ? e.message : 'failed' })
       })
     return () => {
       ctl.abort()
+      endChart(chart, token) // nothing once it has loaded; else its held bars go
     }
-  }, [name, interval, loaded, load, loadChart])
+  }, [name, interval, loaded, load, loadChart, beginChart, endChart, helloSeq])
 
   if (!series) {
     return (

@@ -154,16 +154,17 @@ export function TradeLog({
     }
   }, [market, from, to, revision, load])
 
+  /** `quiet`: a refresh of a detail on screen, which stays shown while it loads or fails */
   const fetchDetail = useCallback(
-    (id: string) => {
+    (id: string, quiet = false) => {
       const signal = detailCtl.current?.signal
-      setDetails((d) => ({ ...d, [id]: { kind: 'loading' } }))
+      if (!quiet) setDetails((d) => ({ ...d, [id]: { kind: 'loading' } }))
       loadDetail(id, signal)
         .then((detail) => {
           setDetails((d) => ({ ...d, [id]: { kind: 'ok', detail } }))
         })
         .catch((e: unknown) => {
-          if (signal?.aborted) return
+          if (signal?.aborted || quiet) return
           const text = e instanceof Error ? e.message : 'failed to load'
           setDetails((d) => ({ ...d, [id]: { kind: 'error', text } }))
         })
@@ -182,7 +183,11 @@ export function TradeLog({
         return next
       })
       const known = details[id]
-      if (opening && (known === undefined || known.kind === 'error')) fetchDetail(id)
+      if (!opening) return
+      if (known === undefined || known.kind === 'error') fetchDetail(id)
+      // what the option did next is scored after the signal: fetch it again until final
+      else if (known.kind === 'ok' && known.detail.signal?.outcome?.final === false)
+        fetchDetail(id, true)
     },
     [expanded, details, fetchDetail],
   )

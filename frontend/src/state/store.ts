@@ -47,6 +47,18 @@ function gatesByIndex(gates: GateOut[]): Record<string, GateOut> {
   return out
 }
 
+/** a signal without its evidence, for the history (enhancement 46) */
+function brief(sig: SignalOut): SignalBriefOut {
+  const out: Partial<SignalOut> = { ...sig }
+  delete out.breakdown
+  return out as SignalBriefOut
+}
+
+/** `record` less one key */
+function without<T>(record: Record<string, T>, key: string): Record<string, T> {
+  return Object.fromEntries(Object.entries(record).filter(([k]) => k !== key))
+}
+
 function pushCapped<T extends { t: number }>(list: T[], item: T, max = MAX_CANDLES): T[] {
   const last = list[list.length - 1]
   const next = last && last.t === item.t ? [...list.slice(0, -1), item] : [...list, item]
@@ -72,6 +84,28 @@ function appendBar<T extends { t: number }>(list: T[], item: T): T[] {
   return pushCapped(list, item, MAX_CHART_BARS)
 }
 
+type ChartBar = ChartBarFrame['payload']
+
+/** a `chart_bar` frame onto its series */
+function withBar(cur: ChartSeries, b: ChartBar): ChartSeries {
+  return b.role === 'vol'
+    ? { ...cur, vol: appendBar(cur.vol, b.candle) }
+    : {
+        ...cur,
+        candles: appendBar(cur.candles, b.candle),
+        overlays: b.overlay ? appendBar(cur.overlays, b.overlay) : cur.overlays,
+      }
+}
+
+/** a chart being fetched: which fetch, and the frames that came meanwhile */
+interface ChartLoad {
+  token: number
+  bars: ChartBar[]
+}
+/** more than a fetch ever waits for; only a safety cap */
+const MAX_HELD_BARS = 100
+let chartTokens = 0
+
 export type WsState = 'connecting' | 'open' | 'closed'
 
 interface MarketStore {
@@ -79,8 +113,6 @@ interface MarketStore {
   health: HealthResponse | null
   instruments: ResolvedIndexOut[]
   prices: Record<string, IndexPrices>
-  /** wall-clock ms when the latest tick frame for each index arrived */
-  lastFrameAt: Record<string, number>
   chains: Record<string, ChainOut>
   candles: Record<string, CandleOut[]>
   /** the near-month future's candles per index: their buy/sell split is the net volume */
@@ -140,12 +172,24 @@ interface MarketStore {
   applyBullionCandle: (metal: string, c: CandleOut, o: OverlayOut) => void
   /** the chart at other intervals, by `chartKey`; only loaded series take frames */
   chartBars: Record<string, ChartSeries>
-  loadChart: (c: ChartOut) => void
-  applyChartBar: (b: ChartBarFrame['payload']) => void
+  /**
+   * charts being fetched, by `chartKey`: a bar that closes meanwhile waits here, so one
+   * the response was built before is not lost (it is merged in by `loadChart`)
+   */
+  chartLoading: Record<string, ChartLoad>
+  /** counts the hellos: a chart fetched before one may be older, so it is fetched again */
+  helloSeq: number
+  /** a fetch starts: returns its token, for `loadChart` and `endChart` */
+  beginChart: (key: string) => number
+  /** a fetch given up (aborted, failed): its held bars go */
+  endChart: (key: string, token: number) => void
+  /** a fetched chart; with a token, only while that fetch is the chart's current one */
+  loadChart: (c: ChartOut, token?: number) => void
+  applyChartBar: (b: ChartBar) => void
   applyNews: (news: NewsOut) => void
   applyBank: (bank: BankOut) => void
   applyTrades: (t: PaperTradeOut[]) => void
-  applyTick: (p: IndexPrices, recvAt: number) => void
+  applyTick: (p: IndexPrices) => void
   applyHealth: (h: HealthResponse) => void
   applyChain: (c: ChainOut) => void
   applyCandle: (index: string, role: 'spot' | 'fut', c: CandleOut) => void
@@ -162,7 +206,6 @@ export const useMarketStore = create<MarketStore>((set) => ({
   health: null,
   instruments: [],
   prices: {},
-  lastFrameAt: {},
   chains: {},
   candles: {},
   futCandles: {},
@@ -181,6 +224,8 @@ export const useMarketStore = create<MarketStore>((set) => ({
   bullionCandles: {},
   bullionOverlays: {},
   chartBars: {},
+  chartLoading: {},
+  helloSeq: 0,
   news: null,
   bank: null,
   selectedIndex: 'NIFTY',
@@ -243,6 +288,8 @@ export const useMarketStore = create<MarketStore>((set) => ({
       overlays: overlaysByIndex,
       // a reconnect may have missed bars: the charts at other intervals load afresh
       chartBars: {},
+      chartLoading: {},
+      helloSeq: s.helloSeq + 1,
       bias: biasByIndex,
       parameters,
       signals: signalsByIndex,
@@ -278,28 +325,44 @@ export const useMarketStore = create<MarketStore>((set) => ({
   applyQuotes: (quotes) => {
     set({ quotes })
   },
-  loadChart: (c) => {
-    const series: ChartSeries = {
-      candles: c.candles.slice(-MAX_CHART_BARS),
-      overlays: c.overlays.slice(-MAX_CHART_BARS),
-      vol: c.vol_candles.slice(-MAX_CHART_BARS),
-    }
-    set((s) => ({ chartBars: { ...s.chartBars, [chartKey(c.name, c.interval)]: series } }))
+  beginChart: (key) => {
+    const token = ++chartTokens
+    set((s) => ({ chartLoading: { ...s.chartLoading, [key]: { token, bars: [] } } }))
+    return token
+  },
+  endChart: (key, token) => {
+    set((s) => {
+      if (s.chartLoading[key]?.token !== token) return {}
+      return { chartLoading: without(s.chartLoading, key) }
+    })
+  },
+  loadChart: (c, token) => {
+    set((s) => {
+      const key = chartKey(c.name, c.interval)
+      const load = s.chartLoading[key]
+      // overtaken: by a newer fetch, or by a hello (its bars may be from before it)
+      if (token !== undefined && load?.token !== token) return {}
+      let series: ChartSeries = {
+        candles: c.candles.slice(-MAX_CHART_BARS),
+        overlays: c.overlays.slice(-MAX_CHART_BARS),
+        vol: c.vol_candles.slice(-MAX_CHART_BARS),
+      }
+      for (const b of load?.bars ?? []) series = withBar(series, b)
+      return {
+        chartBars: { ...s.chartBars, [key]: series },
+        chartLoading: without(s.chartLoading, key),
+      }
+    })
   },
   applyChartBar: (b) => {
     set((s) => {
       const key = chartKey(b.name, b.interval)
       const cur = s.chartBars[key]
-      if (!cur) return {} // not on screen: fetched when it is
-      const next: ChartSeries =
-        b.role === 'vol'
-          ? { ...cur, vol: appendBar(cur.vol, b.candle) }
-          : {
-              ...cur,
-              candles: appendBar(cur.candles, b.candle),
-              overlays: b.overlay ? appendBar(cur.overlays, b.overlay) : cur.overlays,
-            }
-      return { chartBars: { ...s.chartBars, [key]: next } }
+      if (cur) return { chartBars: { ...s.chartBars, [key]: withBar(cur, b) } }
+      const load = s.chartLoading[key]
+      if (!load) return {} // not on screen: fetched when it is
+      const bars = [...load.bars, b].slice(-MAX_HELD_BARS)
+      return { chartLoading: { ...s.chartLoading, [key]: { ...load, bars } } }
     })
   },
   applyBullionCandle: (metal, c, o) => {
@@ -324,11 +387,8 @@ export const useMarketStore = create<MarketStore>((set) => ({
       return { trades: [...byId.values()].sort((a, b) => b.entry_ts - a.entry_ts) }
     })
   },
-  applyTick: (p, recvAt) => {
-    set((s) => ({
-      prices: { ...s.prices, [p.index]: p },
-      lastFrameAt: { ...s.lastFrameAt, [p.index]: recvAt },
-    }))
+  applyTick: (p) => {
+    set((s) => ({ prices: { ...s.prices, [p.index]: p } }))
   },
   applyHealth: (health) => {
     set({ health })
@@ -365,7 +425,7 @@ export const useMarketStore = create<MarketStore>((set) => ({
       const rest = s.signalHistory.filter((x) => x.id !== sig.id)
       return {
         signals,
-        signalHistory: [sig, ...rest].sort((a, b) => b.ts_fired - a.ts_fired),
+        signalHistory: [brief(sig), ...rest].sort((a, b) => b.ts_fired - a.ts_fired),
         gates: { ...s.gates, ...gatesByIndex(gates) },
       }
     })

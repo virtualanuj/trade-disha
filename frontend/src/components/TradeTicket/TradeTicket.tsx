@@ -11,6 +11,9 @@ interface Props {
   target: TicketTarget
   /** the instrument's price now, from the socket; the ticket's own until it has one */
   ltp: number | null
+  /** the instrument has left the live feed (a strike gone from the chain's window): the
+   * price shown is the ticket's, marked so, and no quote is sent with the order */
+  ltpGone?: boolean
   onClose: () => void
   /** the trade the server opened */
   onOpened: (trade: PaperTradeOut) => void
@@ -18,8 +21,11 @@ interface Props {
   open?: typeof openManualTrade
 }
 
+/** `requote`: why asking again (for typed lots) failed; the last ticket stays meanwhile */
 type Loaded =
-  { kind: 'loading' } | { kind: 'error'; text: string } | { kind: 'ok'; ticket: TicketOut }
+  | { kind: 'loading' }
+  | { kind: 'error'; text: string }
+  | { kind: 'ok'; ticket: TicketOut; requote?: string }
 
 /**
  * Open a paper trade by hand, with no signal (E23): an option from the chain, or a metal's
@@ -30,6 +36,7 @@ type Loaded =
 export function TradeTicket({
   target,
   ltp,
+  ltpGone = false,
   onClose,
   onOpened,
   load = fetchTicket,
@@ -58,8 +65,12 @@ export function TradeTicket({
         if (!ctl.signal.aborted) setLoaded({ kind: 'ok', ticket })
       },
       (e: unknown) => {
-        if (!ctl.signal.aborted)
-          setLoaded({ kind: 'error', text: e instanceof Error ? e.message : String(e) })
+        if (ctl.signal.aborted) return
+        const text = e instanceof Error ? e.message : String(e)
+        // a re-quote that fails keeps the form, so the lots can be changed or the ticket closed
+        setLoaded((was) =>
+          was.kind === 'ok' ? { ...was, requote: text } : { kind: 'error', text },
+        )
       },
     )
     return () => {
@@ -102,7 +113,7 @@ export function TradeTicket({
     }
     setBusy(true)
     setError(null)
-    open(asked, { quoted: price, target: typedTarget, stop: typedStop })
+    open(asked, { quoted: ltpGone ? null : price, target: typedTarget, stop: typedStop })
       .then((trade) => {
         onOpened(trade)
         onClose()
@@ -145,6 +156,11 @@ export function TradeTicket({
             {loaded.text}
           </p>
         ) : null}
+        {loaded.kind === 'ok' && loaded.requote ? (
+          <p className="mb-2 text-bear" role="alert">
+            {loaded.requote}
+          </p>
+        ) : null}
         {ticket ? (
           <form
             noValidate // the server rounds to the rupee; the step only sets the arrows
@@ -162,6 +178,11 @@ export function TradeTicket({
               <dt className="text-fg-muted">Price now</dt>
               <dd className="text-right font-mono text-sm" data-testid="ticket-ltp">
                 {fmtPrice(price)}
+                {ltpGone ? (
+                  <span className="ml-1 text-xs text-warn" data-testid="ticket-ltp-gone">
+                    (not live)
+                  </span>
+                ) : null}
               </dd>
               <dt className="text-fg-muted">Quantity</dt>
               <dd className="text-right font-mono">

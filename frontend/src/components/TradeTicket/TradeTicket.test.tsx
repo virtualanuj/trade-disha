@@ -70,6 +70,29 @@ describe('TradeTicket', () => {
     expect(onClose).toHaveBeenCalled()
   })
 
+  it('says when the price is no longer live, and records no quote', async () => {
+    const load = vi.fn().mockResolvedValue(ticket)
+    const open = vi.fn().mockResolvedValue({ ...trade, manual: true })
+    render(
+      <TradeTicket
+        target={target}
+        ltp={null}
+        ltpGone // the strike left the chain's window
+        onClose={vi.fn()}
+        onOpened={vi.fn()}
+        load={load}
+        open={open}
+      />,
+    )
+    expect(await screen.findByTestId('ticket-ltp')).toHaveTextContent('80.00')
+    expect(screen.getByTestId('ticket-ltp-gone')).toHaveTextContent('not live')
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Open paper trade' }))
+      await Promise.resolve()
+    })
+    expect(open).toHaveBeenCalledWith(target, { quoted: null, target: null, stop: null })
+  })
+
   it('sends typed levels as typed', async () => {
     const { open } = await show()
     fireEvent.change(box('Target'), { target: { value: '120' } })
@@ -203,6 +226,17 @@ describe('TradeTicket lots for a future (E28)', () => {
       await Promise.resolve()
     })
     expect(open).toHaveBeenCalledWith({ ...mini, lots: 5 }, expect.anything())
+  })
+
+  it('keeps the form when a re-quote for typed lots fails, so the lots can be fixed', async () => {
+    const { load } = await showFuture()
+    load.mockRejectedValueOnce(new Error('ticket refused'))
+    fireEvent.change(box('Lots'), { target: { value: '5' } })
+    expect(await screen.findByRole('alert')).toHaveTextContent('ticket refused')
+    expect(box('Lots')).toHaveValue(5) // still there to change
+    fireEvent.change(box('Lots'), { target: { value: '4' } })
+    expect(await screen.findByText('4 lots · 40')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('will not open with lots that are not a whole number from 1 to 100', async () => {

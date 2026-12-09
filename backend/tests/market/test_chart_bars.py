@@ -127,6 +127,8 @@ def test_no_index_bars_after_the_close_and_the_metals_carry_on() -> None:
     r.tick(GOLD, T0 + 1_000, 135_000.0, vol=10)
     r.tick(GOLD, T0 + 30 * M, 135_010.0, vol=12)
     nifty = [b.candle.minute_ts for b in r.seen if b.name == "NIFTY" and b.interval == "10s"]
-    assert nifty == [T0]  # the last bar closed; nothing carried over the evening
+    # the last bar closed and carried to the close, as the 1-minute candles are; nothing
+    # over the evening
+    assert nifty == [T0 + i * 10_000 for i in range(6)]
     gold = [b for b in r.seen if b.name == "GOLD" and b.interval == "10s"]
     assert len(gold) > 100  # MCX bars are carried forward as before

@@ -248,9 +248,11 @@ class FeedSession:
         a later day replaces the whole session instead (`AppState.start_session`)."""
         async with self._start_lock:
             if not self.started:
+                # the day the instruments are resolved for: `_start` can run past midnight
+                day = self.clock.today()
                 await self._start()
                 self.started = True
-                self.started_day = self.clock.today()
+                self.started_day = day
 
     def fresh(self) -> FeedSession:
         """A new, unstarted session built as this one was: a new day's clean start."""

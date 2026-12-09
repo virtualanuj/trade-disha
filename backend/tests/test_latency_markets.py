@@ -29,6 +29,21 @@ def test_hop_names_keep_nse_unsuffixed() -> None:
     assert HOPS[-1] == "loop_lag"  # shared, last
 
 
+def test_the_bullion_evaluation_lag_is_summarised_and_persisted() -> None:
+    """Recorded each bullion minute since the desk was built, but never summarised: it was
+    missing from `HOPS`, so neither `/metrics` nor `latency_samples` had it."""
+    assert "bullion_eval_lag" in HOPS
+    t = LatencyTracker()
+    t.record("bullion_eval_lag", 20_400.0)
+    by = {s.hop: s for s in t.summaries()}
+    assert by["bullion_eval_lag"].p50 == 20_400.0
+
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE latency_samples (ts, hop, p50, p95, p99, n)")
+    t.persist_minute(conn, 0)
+    assert [r[0] for r in conn.execute("SELECT hop FROM latency_samples")] == ["bullion_eval_lag"]
+
+
 def test_market_hops_are_summarised_and_persisted() -> None:
     t = LatencyTracker()
     t.record("in_to_out_mcx", 4.0)

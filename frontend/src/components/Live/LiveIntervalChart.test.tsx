@@ -74,6 +74,29 @@ describe('LiveIntervalChart', () => {
     expect(useMarketStore.getState().chartBars[chartKey('GOLD', '5m')]).toBeDefined()
   })
 
+  it('tries a chart that failed again after a reconnect', async () => {
+    const load = vi
+      .fn<(name: string, iv: ChartInterval) => Promise<ChartOut>>()
+      .mockRejectedValueOnce(new Error('502'))
+      .mockImplementation((_, iv) => Promise.resolve(out(iv)))
+    render(
+      <LiveIntervalChart
+        name="GOLD"
+        interval="30s"
+        signals={[]}
+        theme="dark"
+        height={200}
+        load={load}
+      />,
+    )
+    expect(await screen.findByRole('alert')).toHaveTextContent('502')
+    act(() => {
+      useMarketStore.setState((s) => ({ chartBars: {}, helloSeq: s.helloSeq + 1 })) // a hello
+    })
+    await screen.findByTestId('price-chart')
+    expect(load).toHaveBeenCalledTimes(2)
+  })
+
   it('says when the chart cannot be loaded', async () => {
     const load = vi.fn(() => Promise.reject(new Error('boom')))
     render(

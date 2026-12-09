@@ -128,5 +128,7 @@ describe('splitHop', () => {
     expect(splitHop('in_to_out_mcx')).toEqual({ base: 'in_to_out', market: 'mcx' })
     expect(splitHop('recv_to_paint_us')).toEqual({ base: 'recv_to_paint', market: 'us' })
     expect(splitHop('loop_lag')).toEqual({ base: 'loop_lag', market: 'nse' })
+    // the overlay reads it there and shows it under MCX
+    expect(splitHop('bullion_eval_lag')).toEqual({ base: 'bullion_eval_lag', market: 'nse' })
   })
 })

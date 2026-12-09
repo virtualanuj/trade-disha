@@ -48,7 +48,7 @@ describe('App', () => {
     render(<App />)
     const before = chartRenders.n
     act(() => {
-      for (let i = 1; i <= 20; i++) useMarketStore.getState().applyTick(tick(i), i)
+      for (let i = 1; i <= 20; i++) useMarketStore.getState().applyTick(tick(i))
       useMarketStore.getState().applyFlow({ index: 'NIFTY', ts: 1, score: 0.4 } as FlowOut)
     })
     expect(chartRenders.n).toBe(before)
@@ -64,10 +64,20 @@ describe('App', () => {
     expect(chartRenders.n).toBe(before + 1)
   })
 
+  it('does not re-render an NSE tab for a metal’s candle, which it does not show', () => {
+    render(<App />)
+    const before = chartRenders.n
+    const candle = { t: 60_000, o: 1, h: 2, l: 1, c: 2 } as unknown as CandleOut
+    act(() => {
+      useMarketStore.getState().applyBullionCandle('GOLD', candle, { t: 60_000 } as never)
+    })
+    expect(chartRenders.n).toBe(before)
+  })
+
   it('still shows the tick: the tiles read it themselves', () => {
     render(<App />)
     act(() => {
-      useMarketStore.getState().applyTick(tick(5), 5)
+      useMarketStore.getState().applyTick(tick(5))
     })
     expect(screen.getByTestId('price-chart')).toBeInTheDocument()
     expect(useMarketStore.getState().prices.NIFTY?.spot_ts).toBe(5)
@@ -77,7 +87,7 @@ describe('App', () => {
     render(<App />)
     const before = chartRenders.n
     act(() => {
-      useMarketStore.getState().applyTick(tick(5), 5)
+      useMarketStore.getState().applyTick(tick(5))
       useMarketStore.getState().applyQuotes([
         {
           name: 'SENSEX',
@@ -167,7 +177,7 @@ describe('App', () => {
 
     const before = chartRenders.n
     act(() => {
-      useMarketStore.getState().applyTick(tick(7), 7)
+      useMarketStore.getState().applyTick(tick(7))
       useMarketStore.getState().applyChartBar({
         name: 'NIFTY',
         interval: '10s',

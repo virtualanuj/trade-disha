@@ -1,7 +1,9 @@
 """Per-hop latency samples with percentile summaries.
 
 Hops (spec §14a): src_to_in (exchange ts → ingest), in_to_out (ingest → WS frame sent),
-out_to_recv and recv_to_paint (reported by the browser), loop_lag (asyncio scheduling).
+out_to_recv and recv_to_paint (reported by the browser), bullion_eval_lag (an MCX minute
+close to its bullion evaluation, the configured offset and any delay on top; not budgeted)
+and loop_lag (asyncio scheduling).
 The first four are kept per market (enhancement 43): NSE under the plain names, MCX and US
 suffixed (`in_to_out_mcx`, `src_to_in_us`), so the stored NSE history carries on.
 """
@@ -27,7 +29,7 @@ def hop(base: str, market: Market) -> str:
     return base if market == "nse" else f"{base}_{market}"
 
 
-HOPS = (*(hop(b, m) for m in MARKETS for b in MARKET_HOPS), "loop_lag")
+HOPS = (*(hop(b, m) for m in MARKETS for b in MARKET_HOPS), "bullion_eval_lag", "loop_lag")
 
 
 @dataclass(frozen=True)

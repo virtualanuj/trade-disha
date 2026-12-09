@@ -1229,6 +1229,13 @@ Builder's calls:
 - **Display.** The hover card shows NSE, MCX and US side by side. The `?debug=1` overlay
   has a section per market. Both use the same budgets.
 
+Fixed after a code review (2026-12-10, item 7 of the review):
+- **The bullion evaluation lag is reported.** `bullion_eval_lag` (spec §6.6) has been
+  recorded every bullion minute but was never in `HOPS`. Neither `/api/metrics` nor
+  `latency_samples` had it, so a slow bullion evaluation could not be seen. It is now a
+  hop, shown in the full latency overlay with no budget, since it is the 20 s offset by
+  design.
+
 ### 44. Performance: drop US quotes no signal uses
 
 Asked for (2026-12-09): how to improve performance; give suggestions.
@@ -1346,6 +1353,32 @@ Builder's calls:
 - **NSE ticks are still recorded after the close.** About 2,500 rows an evening, the
   snapshots; dropping them would save little.
 
+Fixed after a code review (2026-12-10). The owner asked for the review's items 1–7; 1–6 are
+here, and 7 is under enhancement 43:
+1. **A failed new-day start no longer leaves the pages without a feed.** The hub followed
+   the fresh session only when its start succeeded. After a failure (a network blip at
+   the morning login), a retried login started the new session without the hub, and no
+   frame reached a page until a restart. The hub now follows in a `finally`.
+2. **Two logins at once replace the session once.** Both used to stop the old session and
+   start their own fresh one, leaving two feeds that recorded every tick twice and two hub
+   attachments that sent every frame twice. `AppState.start_session` now takes a lock and
+   checks the day again inside it.
+3. **Quiet minutes before the close are carried forward again.** The session rule
+   returned before the gap fill, so a feed silent from 15:25 whose next tick came after
+   15:30 left 15:26–15:29 out. That was a hole in the candles and the chart, and the 15:25
+   five-minute block never completed. A tick outside the session now carries the last
+   candle up to the close and stops there.
+4. **The pusher survives a stale entry.** A price or chain queued by the old session could
+   reach the pusher after the swap, when the new session had no such index yet. The
+   `KeyError` ended the task, and no page got another frame. Unknown indices are now
+   skipped, and a failed pass is logged and the next carries on.
+5. **No stale flow after a reconnect.** Flow readings queued while no page was connected
+   (during the Upstox login redirect) were sent after the fresh `hello`, so yesterday's
+   flow score showed as current. They are now dropped with the rest.
+6. **A start that runs past midnight keeps its day.** `started_day` was read after
+   `_start()`, which can take many seconds, so a start that began at 23:59:50 counted as
+   the next day's, and that morning's login kept it. The day is now read before.
+
 ### 46. UI performance: a smaller `hello`
 
 Asked for (2026-12-09): UI performance improvements. What was measured is below; the owner
@@ -1385,9 +1418,65 @@ Builder's calls:
 - **A type of its own.** The list is `SignalBriefOut` (`SignalOut` without `breakdown`),
   on both sides: TypeScript refuses code that reads evidence from the history, and
   `today_signals` skips decoding the stored evidence JSON as well as sending it.
-- **Only the `hello` changes.** A `signal` frame still carries the whole signal, which the
-  history then holds with its evidence. That is one signal at a time, and the store treats
-  every history entry as a brief. REST (`/api/signals`, `/api/signals/{id}`) is unchanged.
+- **Only the `hello` changes.** A `signal` frame still carries the whole signal, for the
+  signal card; the store keeps only its brief in the history (since the review fixes in
+  enhancement 47), so the history does not grow its evidence back through the day. REST
+  (`/api/signals`, `/api/signals/{id}`) is unchanged.
+
+### 47. Fixes from a frontend code review
+
+Asked for (2026-12-10): a full frontend code review. The owner then said "fix": the
+review's items 1–7, its nits 8–12, 14 and 15, and four corrections to the backend review's
+item 7 (enhancement 43). Item 13 waits for the owner (below).
+
+Status: built, with unit tests. Design in [spec.md](spec.md) §12.2 (the socket), §13
+(StatusBanner, the price chart) and §13.4 (the store); noted in [plan.md](plan.md) under
+"Frontend review fixes".
+
+Fixed:
+1. **The theme is applied before the chart reads its colours.** `useTheme` set the page's
+   `data-theme` in a passive effect, which runs after its children's, so the chart drew
+   its first colours, and the colours after each toggle, from the theme before. It now
+   uses a layout effect.
+2. **A lost connection shows at once.** The lost-backend band waited for a failed retry;
+   it now shows as soon as a page that was connected starts reconnecting. The first
+   connect of a page load still shows none.
+3. **A half-open socket is dropped.** Nothing noticed a socket the network left open but
+   silent: prices froze with no banner. The page now pings every 5 s and drops the socket
+   after 15 s without a frame, then reconnects (spec §12.2). A dropped or stopped
+   socket's late close event no longer changes the next one's state.
+4. **The chart redraws when a series is replaced.** It drew a new bar with `update` when
+   the series had grown by one, even when a load had replaced it with a different series
+   of that length. It now checks that the new series extends the drawn one (by the last
+   bar's time).
+5. **A trade's outcome stays current.** The trade log cached a trade's detail on first
+   open, so an outcome still being scored was shown as it was then. Opening it again now
+   refetches quietly while the outcome is not final.
+6. **The config version chip says "same as in force" only when it is.** For a version
+   with no changed fields that was not the one in force, it said so wrongly.
+7. **Interval charts keep the bars that arrive while they load, and retry.** A
+   `chart_bar` frame that came during `GET /chart` was lost when the load landed, a slow
+   answer for an earlier interval could overwrite the chosen one, and a failed load never
+   tried again. Bars are now held (up to 100) and merged, a superseded answer is dropped,
+   and a failed load retries after the next `hello`.
+
+Nits fixed: an MCX tab's candles no longer re-render an NSE tab (8); the `useView` setter
+is stable (15); the per-index `lastFrameAt`, which nothing read, is gone (10 and 14); a
+`signal` frame's evidence is not kept in the history (12, enhancement 46); a failed
+re-quote for typed lots keeps the ticket and shows the reason beside it (9); and the
+option-chain ticket reads its price from its own index's chain and, when the strike has
+left the chain's window, marks the price "not live" and sends no quote (11).
+
+Corrections to enhancement 43's `bullion_eval_lag` row: it sits in the MCX section of the
+latency overlay, is read from its MCX column, shows no budget, and is never coloured as
+over budget.
+
+Waiting for the owner:
+- **Item 13, what R means.** The trades summary (`lib/tradeStats.ts`) takes the risk as
+  `|entry − stop|`. The trade detail takes it signed by side and shows no R when it is not
+  positive. They agree for every normal trade and differ only for one whose stop is on
+  the wrong side of its entry (a typed stop, or a fill past the stop). Which one is meant
+  is the owner's call.
 
 ## Deferred
 

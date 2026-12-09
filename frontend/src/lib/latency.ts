@@ -10,7 +10,8 @@ export type LatMarket = 'nse' | 'mcx' | 'us'
 export const LAT_MARKETS: readonly LatMarket[] = ['nse', 'mcx', 'us']
 
 /** A hop name from `/metrics` as its base and market: NSE's are unsuffixed, `in_to_out_mcx`
- * is MCX's `in_to_out`. `loop_lag` is shared and reads as NSE's. */
+ * is MCX's `in_to_out`. The unsuffixed others read as NSE's too: `loop_lag` (shared) and
+ * `bullion_eval_lag` (MCX's, which the overlay shows in the MCX section). */
 export function splitHop(hop: string): { base: string; market: LatMarket } {
   for (const m of ['mcx', 'us'] as const) {
     if (hop.endsWith(`_${m}`)) return { base: hop.slice(0, -m.length - 1), market: m }

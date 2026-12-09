@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useLayoutEffect, useState } from 'react'
 
 export type Theme = 'dark' | 'light'
 
@@ -15,7 +15,9 @@ function readStored(): Theme {
 export function useTheme(): [Theme, () => void] {
   const [theme, setTheme] = useState<Theme>(readStored)
 
-  useEffect(() => {
+  // a layout effect: React runs it before any child's effects, and the price chart's read
+  // the theme's colours from the CSS variables, so they must see the new theme
+  useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme
     try {
       localStorage.setItem(STORAGE_KEY, theme)

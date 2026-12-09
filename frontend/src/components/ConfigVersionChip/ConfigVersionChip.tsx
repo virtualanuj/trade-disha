@@ -154,7 +154,7 @@ function Values({
       <div className="text-[11px] text-fg-muted">
         saved {fmtDate(detail.created_ts)} {fmtIstTime(detail.created_ts)}
         {current
-          ? detail.active || differs.size === 0
+          ? differs.size === 0 // not `detail.active`: cached, it goes stale with a newer save
             ? ' · same values as the config in force'
             : ` · ${String(differs.size)} value${differs.size === 1 ? ' differs' : 's differ'} from the config in force`
           : ''}

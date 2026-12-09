@@ -475,6 +475,29 @@ describe('TradeLog', () => {
     expect(loadDetail).toHaveBeenCalledTimes(1)
   })
 
+  it('fetches the detail again while its outcome is still being scored', async () => {
+    const { loadDetail } = setup()
+    const following = signal.outcome && { ...signal.outcome, result: 'open' as const, final: false }
+    loadDetail.mockResolvedValueOnce({
+      trade: win,
+      signal: { ...signal, outcome: following },
+      levels: [],
+    })
+    await screen.findByTestId('trade-w1')
+    fireEvent.click(toggle('w1'))
+    expect(await screen.findByTestId('fact-result')).toHaveTextContent('following')
+    fireEvent.click(toggle('w1'))
+    fireEvent.click(toggle('w1')) // later: the outcome may have been scored since
+    expect(screen.getByTestId('fact-result')).toHaveTextContent('following') // kept meanwhile
+    await waitFor(() => {
+      expect(screen.getByTestId('fact-result')).toHaveTextContent('target')
+    })
+    expect(loadDetail).toHaveBeenCalledTimes(2)
+    fireEvent.click(toggle('w1'))
+    fireEvent.click(toggle('w1'))
+    expect(loadDetail).toHaveBeenCalledTimes(2) // final now: kept
+  })
+
   it('shows a failed detail and tries again on request', async () => {
     const { loadDetail } = setup()
     await screen.findByTestId('trade-w1')

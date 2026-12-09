@@ -115,7 +115,8 @@ export function currentBanner(
   ws: WsState,
   onBullion = false,
 ): Banner | null {
-  if (ws === 'closed') {
+  // once a hello has come (health is set), "connecting" is a retry: still disconnected
+  if (ws === 'closed' || (ws === 'connecting' && health !== null)) {
     return {
       level: 'error',
       text: 'Lost connection to the TradeDisha backend. Retrying. What you see is the last known data.',

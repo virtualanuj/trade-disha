@@ -15,6 +15,7 @@ const HOP_LABEL: Record<string, string> = {
   in_to_out: 'app ingest → WS sent',
   out_to_recv: 'WS sent → browser recv',
   recv_to_paint: 'browser recv → painted',
+  bullion_eval_lag: 'MCX close → bullion worked out (not budgeted)',
   loop_lag: 'backend event-loop lag',
 }
 
@@ -171,7 +172,8 @@ export function LatencyPeek() {
   )
 }
 
-/** One section per market (enhancement 43), its four hops; the shared loop lag last. */
+/** One section per market (enhancement 43), its four hops (MCX's then the bullion
+ * evaluation lag); the shared loop lag last. */
 function OverlayBody({ grid }: { grid: Map<string, Partial<Record<LatMarket, HopOut>>> }) {
   return (
     <>
@@ -185,6 +187,10 @@ function OverlayBody({ grid }: { grid: Map<string, Partial<Record<LatMarket, Hop
           {MARKET_HOPS.map((base) => (
             <Row key={base} base={base} market={mk} h={grid.get(base)?.[mk]} />
           ))}
+          {mk === 'mcx' ? (
+            // unsuffixed, so `splitHop` files it under NSE; it is MCX's
+            <Row base="bullion_eval_lag" market="mcx" h={grid.get('bullion_eval_lag')?.nse} />
+          ) : null}
         </tbody>
       ))}
       <tbody>

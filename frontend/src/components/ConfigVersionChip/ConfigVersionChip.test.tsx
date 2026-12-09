@@ -68,6 +68,16 @@ describe('ConfigVersionChip', () => {
     )
   })
 
+  it('judges "in force" by the values, not a flag cached before a newer save', async () => {
+    current(0.5) // since this version was fetched (in force then), v5 has changed a value
+    const cached = { ...v3, active: true }
+    render(<ConfigVersionChip version={3} load={vi.fn().mockResolvedValue(cached)} />)
+    fireEvent.focus(screen.getByRole('button', { name: 'Config version 3' }))
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      '1 value differs from the config in force',
+    )
+  })
+
   it('closes shortly after the pointer leaves', async () => {
     current(0.5)
     render(<ConfigVersionChip version={3} load={vi.fn().mockResolvedValue(v3)} />)

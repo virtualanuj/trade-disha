@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from tradedisha.auth import AuthService
 from tradedisha.clock import MarketClock
@@ -29,6 +30,8 @@ class AppState:
     session: FeedSession
     params: ParameterService
     news: NewsService  # headlines (spec §6.7), apart from the feed
+    # one start or swap at a time: two logins together must not both replace the session
+    _start_lock: asyncio.Lock = field(default_factory=asyncio.Lock, init=False, repr=False)
 
     async def start_session(self) -> None:
         """Start the feed, as the Upstox login callback does (spec §4).
@@ -37,15 +40,21 @@ class AppState:
         running overnight it would open the next morning on yesterday's instruments and a
         candle window of last evening's minutes. The fresh session starts as a process
         restart would (today's instrument file, expiries and strikes, the day's candles
-        backfilled), and the WebSocket hub is told to follow it. Within a day `start`
-        stays idempotent: a second login keeps the running session.
+        backfilled), and the WebSocket hub is told to follow it, even when that start
+        fails: the old session is already stopped, and a retried login then starts the new
+        one in place. Within a day `start` stays idempotent: a second login keeps the
+        running session. Logins are taken one at a time, so two at once replace it once.
         """
-        old = self.session
-        if old.started and old.started_day is not None and old.started_day < self.clock.today():
-            log.info("new trading day: replacing the session started %s", old.started_day)
+        async with self._start_lock:
+            old = self.session
+            day = old.started_day
+            if not old.started or day is None or day >= self.clock.today():
+                await old.start()
+                return
+            log.info("new trading day: replacing the session started %s", day)
             await old.stop()
             self.session = old.fresh()
-            await self.session.start()
-            await self.events.publish(SessionReplaced())
-            return
-        await self.session.start()
+            try:
+                await self.session.start()
+            finally:
+                await self.events.publish(SessionReplaced())

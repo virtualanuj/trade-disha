@@ -308,6 +308,34 @@ def test_after_the_closing_flush_a_later_tick_fills_nothing() -> None:
     assert [c.minute_ts for c in b.closed("F")] == [T0 + 2 * M]
 
 
+def test_a_tick_after_the_close_carries_the_quiet_minutes_up_to_the_close() -> None:
+    """Silent from the first minute (closed by the flush), the next tick comes after the
+    close: the minutes left before the close are carried forward, as an in-session tick
+    would have done, so the day has no hole (review of enhancement 45)."""
+    b = CandleBuilder(session=_session)
+    b.apply(tick(T0 + 1_000, 100.0))
+    assert [c.minute_ts for c in b.flush_stale(T0 + M + 2_000)] == [T0]
+    closed = b.apply(tick(T0 + 40 * M, 101.0))  # the snapshot after the close
+    assert [(c.minute_ts, c.synthetic, c.close) for c in closed] == [
+        (T0 + M, True, 100.0),
+        (T0 + 2 * M, True, 100.0),
+    ]
+    assert b.current("F") is None
+    assert b.apply(tick(T0 + 41 * M, 102.0)) == []  # carried once, never past the close
+    assert [c.minute_ts for c in b.closed("F")] == [T0, T0 + M, T0 + 2 * M]
+
+
+def test_a_candle_open_at_a_quiet_close_is_carried_to_the_close() -> None:
+    b = CandleBuilder(session=_session)
+    b.apply(tick(T0 + 1_000, 100.0))
+    closed = b.apply(tick(T0 + 40 * M, 101.0))  # no flush ran: the first minute is open
+    assert [(c.minute_ts, c.synthetic) for c in closed] == [
+        (T0, False),
+        (T0 + M, True),
+        (T0 + 2 * M, True),
+    ]
+
+
 def test_no_candle_before_the_open() -> None:
     b = CandleBuilder(session=_session)
     assert b.apply(tick(T0 - 5 * M, 99.0, vol=1_000)) == []  # pre-open
