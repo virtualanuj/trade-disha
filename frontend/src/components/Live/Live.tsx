@@ -7,6 +7,7 @@ import type {
   ChartInterval,
   NewsOut,
   PaperTradeOut,
+  SignalBriefOut,
   SignalOut,
   TicketTarget,
 } from '../../api/types'
@@ -360,7 +361,7 @@ interface IntervalChartProps {
   /** the index or metal in focus */
   name: string
   interval: Exclude<ChartInterval, '1m'>
-  signals: SignalOut[]
+  signals: SignalBriefOut[]
   theme: Theme
   height: number
   load?: typeof fetchChart

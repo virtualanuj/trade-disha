@@ -1020,6 +1020,17 @@ Enhancement 45; design: spec §7.1, §4, §14.
 
 **Status (2026-12-09):** built, with unit tests.
 
+## A smaller hello (09/12/2026, not a milestone)
+
+**Goal:** a smaller first frame, sent at every page load and reconnect.
+
+**Built:** today's signals in `hello` are `SignalBriefOut`, the signal without its evidence;
+the active signals keep theirs for the signal card. About 340 KB of the evening's 1.5 MB,
+and the stored evidence is no longer decoded for the list. Enhancement 46; design: spec
+§12.2.
+
+**Status (2026-12-09):** built, with unit tests.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

@@ -135,7 +135,8 @@ export interface HelloFrame extends FrameBase {
     bias: BiasOut[]
     parameters: ParametersOut
     signals_active: SignalOut[]
-    signals_today: SignalOut[]
+    /** without evidence: only the signal card reads it, from `signals_active` */
+    signals_today: SignalBriefOut[]
     gates: GateOut[]
     flow: FlowOut[]
     paper_trades: PaperTradeOut[]
@@ -418,7 +419,8 @@ export type SignalStatus = 'active' | 'traded' | 'lapsed' | 'reversed'
 /** index options are bought; a bullion future is bought or sold (spec §9a) */
 export type SignalDirection = 'BUY_CE' | 'BUY_PE' | 'BUY_FUT' | 'SELL_FUT'
 
-export interface SignalOut {
+/** A signal without its evidence: today's list in `hello` (enhancement 46). */
+export interface SignalBriefOut {
   id: string
   index: string
   minute_ts: number
@@ -438,13 +440,6 @@ export interface SignalOut {
   delta_used: number | null
   bias: number
   strength: number
-  /** the market view at the minute it fired, as the bias engine stored it */
-  breakdown: {
-    indicators?: IndicatorOut[]
-    group_scores?: Record<string, number>
-    group_weights?: Record<string, number>
-    is_expiry_day?: boolean
-  }
   expires_at: number
   status: SignalStatus
   status_ts: number
@@ -464,6 +459,17 @@ export interface SignalOut {
   live: LiveLevelsOut | null
   /** an active bullion signal: the contract and lots its trade opens (E28) */
   trade: SignalTradeOut | null
+}
+
+/** A signal with the evidence it fired on: the ones on offer, frames, REST. */
+export interface SignalOut extends SignalBriefOut {
+  /** the market view at the minute it fired, as the bias engine stored it */
+  breakdown: {
+    indicators?: IndicatorOut[]
+    group_scores?: Record<string, number>
+    group_weights?: Record<string, number>
+    is_expiry_day?: boolean
+  }
 }
 
 export type OutcomeResult = 'open' | 'target' | 'stop' | 'neither'

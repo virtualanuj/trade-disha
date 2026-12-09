@@ -22,6 +22,7 @@ import type {
   ParametersOut,
   QuoteOut,
   ResolvedIndexOut,
+  SignalBriefOut,
   SignalOut,
 } from '../api/types'
 
@@ -90,8 +91,11 @@ interface MarketStore {
   parametersEffectiveFrom: number | null
   /** active signal per index */
   signals: Record<string, SignalOut>
-  /** today's signals, newest first */
-  signalHistory: SignalOut[]
+  /**
+   * today's signals, newest first; the evidence is not kept here (enhancement 46): only the
+   * signal card reads it, from `signals`
+   */
+  signalHistory: SignalBriefOut[]
   gates: Record<string, GateOut>
   /** latest order-flow reading per index */
   flow: Record<string, FlowOut>
@@ -122,7 +126,7 @@ interface MarketStore {
     bias: BiasOut[],
     parameters: ParametersOut,
     signalsActive: SignalOut[],
-    signalsToday: SignalOut[],
+    signalsToday: SignalBriefOut[],
     gates: GateOut[],
     trades: PaperTradeOut[],
     stats: IndexStatsOut[],

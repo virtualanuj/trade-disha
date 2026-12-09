@@ -1346,6 +1346,49 @@ Builder's calls:
 - **NSE ticks are still recorded after the close.** About 2,500 rows an evening, the
   snapshots; dropping them would save little.
 
+### 46. UI performance: a smaller `hello`
+
+Asked for (2026-12-09): UI performance improvements. What was measured is below; the owner
+approved building suggestion 1a.
+
+Status: built, with unit tests. Design in [spec.md](spec.md) §12.2 (the `hello` frame);
+noted in [plan.md](plan.md) under "A smaller hello".
+
+Measured (the running app, 09/12 evening; NSE closed, MCX and US live):
+- **The page is fast.**
+  - Main-thread script was 11–16 ms a second while prices streamed (about 1.5%), and layout
+    about 1 ms a second.
+  - There were no long tasks, except one 51 ms task when the Config drawer opens.
+  - A tab switch was handled in 7–22 ms. Trades, Bank and Data each opened in under 100 ms.
+  - Tabs painted about 90 ms after a cold load.
+  - The heap was 11–13 MB, with every live list in the store capped.
+  - Receive → paint was under 8 ms p95 for every market.
+- **The `hello` was 1.5 MB, and it grows through the day.**
+  - Bullion candles were 706 KB (824 for each of 4 contracts). Today's 134 signals were
+    433 KB, 341 KB of it their evidence (`breakdown`). Index candles were 273 KB.
+  - It is sent at every page load and reconnect, and to every page after a new-day login.
+    The backend took 48–69 ms to build it, on the event loop that handles the ticks.
+- **Most of that evidence is never read.** The page reads a signal's evidence only for the
+  signal card, from `signals_active`. The "Signals today" list and the chart markers do
+  not read it, and the Trades page fetches a trade's signal over REST.
+
+Decided with the owner on 2026-12-09:
+1. **Built: today's list in `hello` comes without its evidence.** The signals on offer
+   (`signals_active`) keep theirs, so the page looks exactly as before.
+2. **Not built: loading a metal tab's candles on first open.** It would cut the `hello` by
+   about half again, but it would show a brief "loading" on a tab's first open and break
+   the rule that `hello` replaces all live state.
+3. **Not built: drawing only the Config drawer's open tab** (about 30 ms saved on a click
+   that already feels instant).
+
+Builder's calls:
+- **A type of its own.** The list is `SignalBriefOut` (`SignalOut` without `breakdown`),
+  on both sides: TypeScript refuses code that reads evidence from the history, and
+  `today_signals` skips decoding the stored evidence JSON as well as sending it.
+- **Only the `hello` changes.** A `signal` frame still carries the whole signal, which the
+  history then holds with its evidence. That is one signal at a time, and the store treats
+  every history entry as a brief. REST (`/api/signals`, `/api/signals/{id}`) is unchanged.
+
 ## Deferred
 
 ### Strike ladder (ATM ±3)

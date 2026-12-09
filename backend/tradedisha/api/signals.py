@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from dataclasses import asdict
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
@@ -74,7 +74,10 @@ class TradeOut(BaseModel):
     qty: int
 
 
-class SignalOut(BaseModel):
+class SignalBriefOut(BaseModel):
+    """A signal without its evidence: today's list in `hello`, which the page shows only as
+    the "Signals today" rows and the chart markers (enhancement 46)."""
+
     id: str
     index: str
     minute_ts: int
@@ -94,7 +97,6 @@ class SignalOut(BaseModel):
     delta_used: float | None
     bias: float
     strength: int
-    breakdown: dict[str, object]
     expires_at: int
     status: str
     status_ts: int
@@ -107,6 +109,12 @@ class SignalOut(BaseModel):
     outcome: OutcomeOut | None
     live: LiveLevelsOut | None = None  # while active; a paper trade takes these at its fill
     trade: TradeOut | None = None  # an active bullion signal's contract and lots
+
+
+class SignalOut(SignalBriefOut):
+    """A signal with the evidence breakdown it fired on (spec §9)."""
+
+    breakdown: dict[str, object]
 
 
 class FlowOut(BaseModel):
@@ -152,18 +160,27 @@ def outcome_out(s: Signal, o: Outcome) -> OutcomeOut:
     )
 
 
-def signal_out(state: AppState, s: Signal) -> SignalOut:
+def _signal_fields(state: AppState, s: Signal) -> dict[str, Any]:
+    """Every output field but the evidence, which only `signal_out` decodes."""
     tracker = state.session.outcomes
     # before the feed starts there is no tracker, but past outcomes are stored
     o = tracker.get(s.id) if tracker is not None else OutcomeStore(state.conn).get(s.id)
-    fields = asdict(s)
-    return SignalOut(
-        **{k: v for k, v in fields.items() if k != "breakdown_json"},
-        breakdown=json.loads(s.breakdown_json),
-        outcome=outcome_out(s, o) if o is not None else None,
-        live=live_out(state, s),
-        trade=trade_out(state, s),
-    )
+    fields = {k: v for k, v in asdict(s).items() if k != "breakdown_json"}
+    return {
+        **fields,
+        "outcome": outcome_out(s, o) if o is not None else None,
+        "live": live_out(state, s),
+        "trade": trade_out(state, s),
+    }
+
+
+def signal_out(state: AppState, s: Signal) -> SignalOut:
+    return SignalOut(**_signal_fields(state, s), breakdown=json.loads(s.breakdown_json))
+
+
+def signal_brief(state: AppState, s: Signal) -> SignalBriefOut:
+    """The signal without its evidence; its stored breakdown is not even decoded."""
+    return SignalBriefOut(**_signal_fields(state, s))
 
 
 def trade_out(state: AppState, s: Signal) -> TradeOut | None:
@@ -222,12 +239,14 @@ def gates(state: AppState) -> list[GateOut]:
     return [gate_out(g) for g in out]
 
 
-def today_signals(state: AppState, index: str | None = None) -> list[SignalOut]:
+def today_signals(state: AppState, index: str | None = None) -> list[SignalBriefOut]:
+    """Today's signals for `hello`, without their evidence (enhancement 46): the page reads
+    evidence only from the signals on offer (`active_signals`)."""
     eng = state.session.signals
     if eng is None:
         return []
     start, end = day_bounds_ms(state.clock.today())
-    return [signal_out(state, s) for s in eng.store.read(start, end, index)]
+    return [signal_brief(state, s) for s in eng.store.read(start, end, index)]
 
 
 @router.get("/signals", response_model=list[SignalOut])

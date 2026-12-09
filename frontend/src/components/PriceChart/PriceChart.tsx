@@ -20,7 +20,7 @@ import {
 } from 'lightweight-charts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import type { CandleOut, OverlayOut, SignalOut } from '../../api/types'
+import type { CandleOut, OverlayOut, SignalBriefOut } from '../../api/types'
 import { instrumentLabel, isLong } from '../../lib/direction'
 import { fmtCount } from '../../lib/format'
 import { netVolumeAt, netVolumeBars } from '../../lib/netVolume'
@@ -58,7 +58,7 @@ function line(points: OverlayOut[], pick: (o: OverlayOut) => number | null): Lin
 interface Props {
   candles: CandleOut[]
   overlays: OverlayOut[]
-  signals?: SignalOut[]
+  signals?: SignalBriefOut[]
   /** identifies the series; changing it resets the chart data */
   dataKey: string
   theme: Theme
@@ -74,14 +74,14 @@ interface Props {
   barText?: string
 }
 
-const STATUS_SHAPE: Record<SignalOut['status'], string> = {
+const STATUS_SHAPE: Record<SignalBriefOut['status'], string> = {
   active: '',
   traded: ' (traded)',
   lapsed: ' (lapsed)',
   reversed: ' (reversed)',
 }
 
-function toMarker(s: SignalOut, barMs: number): SeriesMarker<Time> {
+function toMarker(s: SignalBriefOut, barMs: number): SeriesMarker<Time> {
   const call = isLong(s.direction)
   return {
     time: toTime(Math.floor(s.minute_ts / barMs) * barMs),

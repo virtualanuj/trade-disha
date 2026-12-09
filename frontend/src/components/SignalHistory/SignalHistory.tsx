@@ -1,4 +1,4 @@
-import type { OutcomeResult, SignalOut, SignalStatus } from '../../api/types'
+import type { OutcomeResult, SignalBriefOut, SignalStatus } from '../../api/types'
 import { instrumentLabel, isLong } from '../../lib/direction'
 import { fmtIstTime, fmtPrice, fmtSigned } from '../../lib/format'
 import { ConfigVersionChip } from '../ConfigVersionChip/ConfigVersionChip'
@@ -18,7 +18,7 @@ const RESULT_CLS: Record<OutcomeResult, string> = {
 }
 
 /** How the day's scored signals turned out; null until one has a result. */
-function scoreLine(rows: SignalOut[]): string | null {
+function scoreLine(rows: SignalBriefOut[]): string | null {
   const results = rows.map((s) => s.outcome?.result).filter((r) => r && r !== 'open')
   if (results.length === 0) return null
   const count = (r: OutcomeResult) => String(results.filter((x) => x === r).length)
@@ -28,7 +28,7 @@ function scoreLine(rows: SignalOut[]): string | null {
   )
 }
 
-function Outcome({ signal }: { signal: SignalOut }) {
+function Outcome({ signal }: { signal: SignalBriefOut }) {
   const o = signal.outcome
   if (!o) return <span className="text-fg-muted">—</span>
   return (
@@ -47,7 +47,7 @@ function Outcome({ signal }: { signal: SignalOut }) {
   )
 }
 
-export function SignalHistory({ signals, index }: { signals: SignalOut[]; index: string }) {
+export function SignalHistory({ signals, index }: { signals: SignalBriefOut[]; index: string }) {
   const rows = signals.filter((s) => s.index === index)
   const score = scoreLine(rows.filter((s) => !s.shadow))
   const shadowRows = rows.filter((s) => s.shadow)

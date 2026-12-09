@@ -9,6 +9,7 @@ import type {
   OverlayOut,
   ParametersOut,
   ResolvedIndexOut,
+  SignalBriefOut,
   SignalOut,
 } from '../api/types'
 import { ETF_TAB, chartKey, useMarketStore } from './store'
@@ -57,6 +58,35 @@ describe('market store', () => {
     expect(s.signals.NIFTY?.live).toEqual({ ltp: 160, target: 208, stop: 136 })
     expect(s.signals.BANKNIFTY).toBeUndefined() // never brings back a signal that has ended
     expect(s.signalHistory[0]?.live).toBeNull() // history keeps what it had
+  })
+
+  it('takes today’s list from a hello without evidence; the card’s signal keeps its own', () => {
+    const evidence = { group_scores: { trend: 0.6 } }
+    const full = sig({ id: 'a', breakdown: evidence })
+    const brief = Object.fromEntries(
+      Object.entries(full).filter(([k]) => k !== 'breakdown'),
+    ) as SignalBriefOut
+    useMarketStore
+      .getState()
+      .applyHello(
+        {} as HealthResponse,
+        [{ index: 'NIFTY' } as ResolvedIndexOut],
+        [],
+        [],
+        [],
+        [],
+        {} as ParametersOut,
+        [full],
+        [brief, { ...brief, id: 'ended', status: 'lapsed', ts_fired: 500 }],
+        [],
+        [],
+        [],
+        [],
+      )
+    const s = useMarketStore.getState()
+    expect(s.signals.NIFTY?.breakdown).toEqual(evidence) // what the signal card reads
+    expect(s.signalHistory.map((x) => x.id)).toEqual(['a', 'ended'])
+    expect(s.signalHistory.every((x) => !('breakdown' in x))).toBe(true)
   })
 
   it('keeps the latest order-flow reading per index', () => {

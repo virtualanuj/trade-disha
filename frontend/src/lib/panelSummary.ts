@@ -7,6 +7,7 @@ import type {
   IndexPrices,
   IndexStatsOut,
   PaperTradeOut,
+  SignalBriefOut,
   SignalOut,
 } from '../api/types'
 import { instrumentLabel } from './direction'
@@ -52,7 +53,7 @@ export function chartSummary(candles: CandleOut[]): string {
   return last ? `last ${fmtPrice(last.c)}` : '—'
 }
 
-export function historySummary(signals: SignalOut[], index: string): string {
+export function historySummary(signals: SignalBriefOut[], index: string): string {
   const mine = signals.filter((s) => s.index === index)
   const shadow = mine.filter((s) => s.shadow).length
   return `${String(mine.length - shadow)} today` + (shadow ? ` · ${String(shadow)} shadow` : '')
