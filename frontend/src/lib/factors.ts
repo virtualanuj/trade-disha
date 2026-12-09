@@ -21,6 +21,10 @@ export const FACTOR_LABEL: Record<string, string> = {
   net_volume: 'Net traded volume',
   book_imbalance: 'Order-book lean',
   peer_metal: 'Other metal’s trend',
+  us_metal: 'US ETF (GLD / SLV)',
+  us_dollar: 'US dollar (UUP)',
+  us_real_yield: 'US real yields (TIP)',
+  us_miners: 'US miners (GDX / SIL)',
 }
 
 /** The scopes with factor switches, as the engines name them and as `factors` keys them. */
@@ -83,4 +87,12 @@ export const FACTOR_HELP: Record<string, string> = {
   net_volume: 'Volume traded at the ask minus volume at the bid. Buyers lifting offers is bullish.',
   book_imbalance: 'Which way the order book leans: more bids than offers is bullish.',
   peer_metal: 'The trend of the other metal (silver for gold, gold for silver), read as support.',
+  us_metal:
+    'The metal’s US ETF (GLD for gold, SLV for silver) over 15 minutes, in US hours. Rising is bullish.',
+  us_dollar:
+    'The US dollar ETF (UUP) over 15 minutes, in US hours. A stronger dollar is bearish for the metals.',
+  us_real_yield:
+    'The inflation-protected Treasury ETF (TIP) over 15 minutes, in US hours. TIP rising means real yields falling: bullish for the metals.',
+  us_miners:
+    'The miners’ ETF (GDX for gold, SIL for silver) over 15 minutes, in US hours. Miners rising is bullish; they often move first.',
 }

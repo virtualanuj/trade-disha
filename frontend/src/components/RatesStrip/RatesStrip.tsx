@@ -66,8 +66,20 @@ const RateEntry = memo(function RateEntry({
   )
   const { tab } = r
   if (tab == null) {
+    const stale = r.live === false
     return (
-      <span className="flex items-baseline gap-1.5" data-testid={`rate-${r.name}`}>
+      <span
+        className={`flex items-baseline gap-1.5 ${stale ? 'opacity-50' : ''}`}
+        data-testid={`rate-${r.name}`}
+        data-stale={stale ? 'true' : undefined}
+        title={
+          r.live === undefined
+            ? undefined
+            : stale
+              ? `${r.name} (US): no recent trade; the US market is shut or quiet`
+              : `${r.name} (US, IEX): live`
+        }
+      >
         {body}
       </span>
     )

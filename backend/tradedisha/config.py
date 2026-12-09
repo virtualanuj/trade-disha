@@ -107,6 +107,21 @@ class Settings(BaseSettings):
     upstox_api_secret: str = ""
     upstox_redirect_uri: str = "http://127.0.0.1:8000/api/auth/callback"
 
+    # Alpaca market data (E30): US prices for bullion, the free IEX feed. Empty key = off.
+    # Market data only: TradeDisha never calls Alpaca's trading API (there is no order path).
+    alpaca_key_id: str = ""
+    alpaca_secret_key: str = ""
+    alpaca_feed: str = "iex"
+    # the name the bullion bias reads -> US symbol (gold, silver, dollar)
+    us_symbols: dict[str, str] = {
+        "gold": "GLD",
+        "silver": "SLV",
+        "dollar": "UUP",
+        "real_yield": "TIP",  # E31: TIP up = real yields down
+        "gold_miners": "GDX",
+        "silver_miners": "SIL",
+    }
+
     # WebSocket push
     ws_tick_hz: float = 20.0  # max tick frames per second per index (50 ms gap)
     ws_chain_hz: float = 2.0  # max chain frames per second per index

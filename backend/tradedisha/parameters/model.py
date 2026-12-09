@@ -385,6 +385,51 @@ class Macro(BaseModel):
             "(the gap fills)."
         ),
     )
+    us_window_minutes: int = Field(
+        15,
+        ge=1,
+        le=240,
+        description=(
+            "Bullion only: minutes over which the US ETFs' moves (GLD, SLV, UUP) are measured. "
+            "They trade in US hours, about 19:00 to 01:30 IST, so votes rest outside them."
+        ),
+    )
+    us_metal_full_pct: float = Field(
+        0.30,
+        gt=0,
+        le=10,
+        description=(
+            "Bullion only: the metal's US ETF move (%) over the window (GLD for gold, SLV for "
+            "silver) that counts as full strength. A rising ETF is bullish."
+        ),
+    )
+    us_dollar_full_pct: float = Field(
+        0.10,
+        gt=0,
+        le=10,
+        description=(
+            "Bullion only: the US dollar ETF (UUP) move (%) over the window that counts as "
+            "full strength. A rising dollar is bearish for the metals."
+        ),
+    )
+    us_real_yield_full_pct: float = Field(
+        0.20,
+        gt=0,
+        le=10,
+        description=(
+            "Bullion only: the inflation-protected Treasury ETF (TIP) move (%) over the window "
+            "that counts as full strength. TIP rising means real yields falling: bullish."
+        ),
+    )
+    us_miners_full_pct: float = Field(
+        0.60,
+        gt=0,
+        le=20,
+        description=(
+            "Bullion only: the miners' ETF move (%) over the window (GDX for gold, SIL for "
+            "silver) that counts as full strength. Miners rising is bullish."
+        ),
+    )
 
 
 class Chain(BaseModel):
@@ -754,6 +799,10 @@ class BullionFactors(BaseModel):
     dollar_index: OnOff = _switch("Dollar index proxy (macro)")
     usd_inr: OnOff = _switch("USD/INR (macro)")
     peer_metal: OnOff = _switch("Other metal's trend (macro)")
+    us_metal: OnOff = _switch("The metal's US ETF, GLD or SLV (macro)")
+    us_dollar: OnOff = _switch("US dollar ETF, UUP (macro)")
+    us_real_yield: OnOff = _switch("US real yields, TIP (macro)")
+    us_miners: OnOff = _switch("US miners, GDX or SIL (macro)")
 
 
 # scope as the engines name it -> the field of `Factors` holding its switches

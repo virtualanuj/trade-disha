@@ -1102,6 +1102,78 @@ Builder's calls:
 - The API keeps its names (`/journal/stats`, `JournalQuery`), and the summary statistics,
   already on the Trades page, are untouched. The component is now `BankPage`.
 
+### 40. US prices for bullion: GLD, SLV and UUP
+
+Asked for (2026-12-09): a real-time bullion price feed from the US market.
+
+Status: built in Milestone E30, with unit tests; not yet run against a live Alpaca key.
+Design in [spec.md](spec.md) §6.8 (US prices), §9a, §13.2 and §16;
+[signal.md](signal.md) §13.3 and §13.10; planned in [plan.md](plan.md) Milestone E30.
+
+What is available (checked 2026-12-09): Upstox has no US data apart from 20-second
+index snapshots in its global instrument file (Dow, S&P 500, US Tech 100, Dow futures) and
+no COMEX. Real-time COMEX gold and silver futures are paid (CME). The free real-time
+option is a US exchange feed: IEX, through Alpaca's market-data API, which has the US
+ETFs that track the metals.
+
+Decided with the owner on 2026-12-09:
+- Source: Alpaca's free IEX feed (a free account's key and secret in `.env`).
+- Symbols: GLD (gold), SLV (silver) and UUP (the US dollar). UUP fills the evening gap
+  of the bullion dollar vote, which goes dark when NSE currency futures shut at 17:00.
+- Use: a vote in the bullion bias, each with its own factor switch; shown on the rates
+  strip and the metal's card; recorded so replays and scoring see it.
+
+Builder's calls:
+- Market data only: Alpaca is also a broker, and only its market-data hosts are
+  called (a test checks every address; there is no order path).
+- Two votes in the bullion **macro** group, not a new group: `us_metal` (the metal's ETF;
+  GOLD and GOLDM read GLD, SILVER and SILVERM read SLV; rising is bullish) and `us_dollar`
+  (UUP; rising is bearish), each `clamp(move% / full%)` over `macro.us_window_minutes`
+  (15). `bullion.macro_weight` stays 0.10, to be raised by hand if they earn it.
+- No US hours table: a price older than `macro.max_age_seconds` is not live and its vote
+  carries no weight, so outside US trading the votes rest and their share goes back.
+- IEX carries a few % of US volume, so only prices are used, never its volume.
+- US ticks go on the same tick bus as `US|<symbol>` keys, a side market like MCX: never the
+  index candles, NSE or MCX liveness, or `ticks`; recorded in `bullion_ticks`, so a replay
+  with `TRADEDISHA_REPLAY_BULLION=true` has them.
+- The frontend names GLD/SLV/UUP (and since item 41 TIP, GDX, SIL) itself (the backend's
+  `us_symbols` default); changing that setting would also need `lib/rates.ts`.
+
+### 41. More US evidence for bullion: real yields and miners
+
+Asked for (2026-12-09): which Alpaca data could make bullion signals better; the owner said go
+ahead with the builder's recommendation.
+
+Status: built in Milestone E31, with unit tests; not yet run against a live Alpaca key.
+Design in [spec.md](spec.md) §6.8 and §9a, [signal.md](signal.md) §13.3 and §13.10;
+noted in [plan.md](plan.md) Milestone E31. Builds on item 40.
+
+What Alpaca has (checked 2026-12-09 in its docs, and its public crypto endpoint):
+- Free stock feed: real-time IEX for any US stock or ETF, up to 30 symbols on the one
+  socket; history back to 2016 with only the last 15 minutes withheld.
+- Options: snapshots with implied volatility and greeks. The free feed is "indicative"
+  (trades delayed, quotes modified); the accurate OPRA feed is a paid plan. No open interest
+  in the docs.
+- News articles (stocks and crypto); fixed-income latest prices (no yield fields
+  documented); crypto 24/7, including PAXG (gold-backed), but only a handful of trades an
+  hour.
+- Not available: COMEX futures, the dollar index, an economic calendar, stock depth past
+  the best bid and offer.
+
+Decided (the builder's recommendation, which the owner accepted on 2026-12-09):
+- **Real yields:** TIP, the inflation-protected Treasury ETF, a new vote `us_real_yield`
+  for every metal: TIP rising (real yields falling) is bullish. The strongest known macro
+  driver of gold.
+- **Miners:** GDX for GOLD and GOLDM, SIL for SILVER and SILVERM, a new vote `us_miners`:
+  miners rising is bullish. They often lead the metal during the day.
+- Both in the bullion macro group with factor switches, over `macro.us_window_minutes`,
+  each with its own full-strength parameter; warming outside US hours like items 40's votes.
+- Shown on the metal's card (TIP and its miners beside the ETF); the rates strip keeps GLD,
+  SLV and UUP so it does not grow too long.
+- Later, not in E31: a volatility gauge from GLD/SLV options' implied volatility, to size
+  targets and stops, once bullion signals are scored (the free options feed is rough);
+  FXE/FXY to widen the US-hours dollar; Alpaca news on the page; CPER for silver.
+
 ## Deferred
 
 ### Strike ladder (ATM ±3)

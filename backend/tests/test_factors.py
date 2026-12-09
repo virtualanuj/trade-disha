@@ -22,6 +22,7 @@ from tradedisha.indicators.macro import (
     bullion_macro_indicators,
     index_macro_indicators,
     peer_metal,
+    us_bullion_indicators,
 )
 from tradedisha.instruments.resolve import resolve_index
 from tradedisha.instruments.synthetic_master import SPEC, build_synthetic_master
@@ -82,6 +83,7 @@ def _bullion_names() -> set[str]:
     out += [futures_oi_buildup([], p.bullion), net_volume([], p.bullion)]
     out += [book_imbalance([], p.bullion), peer_metal("SILVER", [])]
     out += bullion_macro_indicators({}, p.macro)
+    out += us_bullion_indicators(None, "GLD", None, p.macro)
     return {x.name for x in out}
 
 

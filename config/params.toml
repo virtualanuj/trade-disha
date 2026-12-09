@@ -130,6 +130,11 @@ gold_full_pct = 0.40
 gift_full_pct = 0.50           # NIFTY only: GIFT Nifty's overnight move (%) that counts as full strength
 gift_fade_minutes = 30         # the gap vote fades to nothing over this many minutes after 09:15
 gift_direction = "follow"      # follow: a gap up is bullish; fade: a gap up is bearish
+us_window_minutes = 15         # bullion only: window of the US ETF moves (GLD, SLV, UUP), US hours
+us_metal_full_pct = 0.30       # the metal's US ETF move (%) at full strength; rising is bullish
+us_dollar_full_pct = 0.10      # UUP move (%) at full strength; a rising dollar is bearish
+us_real_yield_full_pct = 0.20  # TIP move (%) at full strength; TIP up = real yields down = bullish
+us_miners_full_pct = 0.60      # miners (GDX gold, SIL silver) move (%) at full strength; rising is bullish
 
 # Factor switches (E16): "off" leaves a factor out of that index's or metal's bias. Flipped
 # one at a time in the Config drawer's Factors tab, each flip a new version; here only for
@@ -177,6 +182,10 @@ book_imbalance = "on"
 dollar_index = "on"
 usd_inr = "on"
 peer_metal = "on"
+us_metal = "on"
+us_dollar = "on"
+us_real_yield = "on"
+us_miners = "on"
 
 [factors.goldm]
 ema_cross = "on"
@@ -188,6 +197,10 @@ book_imbalance = "on"
 dollar_index = "on"
 usd_inr = "on"
 peer_metal = "on"
+us_metal = "on"
+us_dollar = "on"
+us_real_yield = "on"
+us_miners = "on"
 
 [factors.silver]
 ema_cross = "on"
@@ -199,6 +212,10 @@ book_imbalance = "on"
 dollar_index = "on"
 usd_inr = "on"
 peer_metal = "on"
+us_metal = "on"
+us_dollar = "on"
+us_real_yield = "on"
+us_miners = "on"
 
 [factors.silverm]
 ema_cross = "on"
@@ -210,3 +227,7 @@ book_imbalance = "on"
 dollar_index = "on"
 usd_inr = "on"
 peer_metal = "on"
+us_metal = "on"
+us_dollar = "on"
+us_real_yield = "on"
+us_miners = "on"

@@ -9,6 +9,7 @@ import type {
   TicketTarget,
 } from '../../api/types'
 import { fmtCount, fmtDate, fmtOi, fmtPrice, fmtSigned, pnlColour } from '../../lib/format'
+import type { UsRead } from '../../lib/rates'
 import { usePref } from '../../lib/usePref'
 import { Fact, Group, Price, RangeBar } from '../Facts/Facts'
 
@@ -36,11 +37,14 @@ export function BullionCards({
   bullion,
   metal,
   onTrade,
+  us = null,
 }: {
   bullion: BullionOut | null
   /** the metal tab; left out, every metal side by side */
   metal?: string
   onTrade?: (t: TicketTarget) => void
+  /** the focused metal's US ETF (E30), on its card; null without the US feed */
+  us?: UsRead | null
 }) {
   const all = bullion?.metals ?? EMPTY
   const focused = metal === undefined ? undefined : all.find((m) => m.metal === metal)
@@ -57,7 +61,7 @@ export function BullionCards({
       <div className="grid gap-3 lg:grid-cols-2">
         {metals.map((m) => (
           <Box key={m.metal}>
-            <MetalCard m={m} onTrade={onTrade} />
+            <MetalCard m={m} onTrade={onTrade} us={focused ? us : null} />
           </Box>
         ))}
       </div>
@@ -134,9 +138,11 @@ function awayPct(price: number | null, ref: number | null): string {
 const MetalCard = memo(function MetalCard({
   m,
   onTrade,
+  us,
 }: {
   m: BullionMetalOut
   onTrade: ((t: TicketTarget) => void) | undefined
+  us: UsRead | null
 }) {
   const [open, onToggle] = useDetails(m.metal)
   const yearPos = rangePos(m.ltp, m.range_high, m.range_low)
@@ -158,6 +164,29 @@ const MetalCard = memo(function MetalCard({
         </span>
         {onTrade ? <TradeButtons contract={m.metal} onTrade={onTrade} /> : null}
       </div>
+      {us ? (
+        <div
+          className={`text-xs ${us.live ? 'text-fg-muted' : 'text-fg-muted/60'}`}
+          data-testid={`us-${m.metal}`}
+          title="The metal's US ETF (Alpaca, IEX): a vote in this metal's bias in US hours"
+        >
+          US: <span className="font-medium">{us.symbol}</span>{' '}
+          <span className="font-mono text-fg">${fmtPrice(us.ltp)}</span>{' '}
+          <span className={`font-mono ${pnlColour(us.changePct)}`}>
+            {us.changePct == null ? '' : `${fmtSigned(us.changePct, 2)}%`}
+          </span>
+          {us.others.map((o) => (
+            <span key={o.symbol}>
+              {' '}
+              · <span className="font-medium">{o.symbol}</span>{' '}
+              <span className={`font-mono ${pnlColour(o.changePct)}`}>
+                {o.changePct == null ? '—' : `${fmtSigned(o.changePct, 2)}%`}
+              </span>
+            </span>
+          ))}{' '}
+          · {us.live ? 'live' : 'closed'}
+        </div>
+      ) : null}
       <DetailsToggle open={open} onToggle={onToggle} />
       {open ? <MetalDetails m={m} yearPos={yearPos} /> : null}
     </div>

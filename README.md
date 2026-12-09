@@ -30,7 +30,9 @@ milestone, is in [docs/plan.md](docs/plan.md).
   to buy or sell the future, with entry, target and stop (whole rupees; index points via
   delta on expiry day) shown as fired and live while it waits. Every index signal is
   scored by what its option did next; an order-flow trigger runs in shadow beside the
-  minute-close rule. Bullion signals pause around hand-listed US data releases.
+  minute-close rule. Bullion signals pause around hand-listed US data releases, and in US
+  hours read the metal's US ETF, the US dollar, real yields and the miners (GLD, SLV, UUP, TIP,
+  GDX, SIL, from Alpaca's free feed).
 - **Paper trading:** one click to open from a signal, or by hand with no signal: any
   option from the chain or a bullion future, bought or sold, from a ticket with the signal
   rule's target and stop (or your own) and, for a future, its lots. GOLD, GOLDM, SILVER and
@@ -122,7 +124,7 @@ Set `TRADEDISHA_FEED_PROVIDER` in `.env`:
 |---|---|
 | `synthetic` (default) | Random-walk prices for both indices, ticking regardless of market hours. Ticks are recorded to SQLite. `TRADEDISHA_SYNTHETIC_TREND_PER_TICK=0.02` adds an upward drift (in strike steps per spot tick) to exercise re-centring. |
 | `replay` | Replays a recorded day from SQLite, driving the app clock from tick timestamps. `TRADEDISHA_REPLAY_DATE=YYYY-MM-DD` picks the day (default: latest); `TRADEDISHA_REPLAY_SPEED=0` runs as fast as possible. `TRADEDISHA_REPLAY_DROP='["10:05:00-10:07:30"]'` withholds the ticks in those IST time ranges, to see how the app behaves through a feed outage. |
-| `upstox` | Live market data. Needs `TRADEDISHA_UPSTOX_API_KEY` / `_SECRET` in `.env` and an Upstox app whose redirect URL is `http://127.0.0.1:8000/api/auth/callback`. Press **Login** in the top bar once a day (the token ends at 03:30 IST); **Logout** ends it sooner. Set `TRADEDISHA_DB_PATH=data/live.sqlite` so live recordings stay apart from synthetic ones; replay with the same path replays a live day against that day's real instruments. The MCX tabs (GOLD, GOLDM, SILVER, SILVERM) come from this feed; a replay shows them only with `TRADEDISHA_REPLAY_BULLION=true`, which also replays that day's recorded bullion ticks. SENSEX and the NSE ETFs are recorded with the NSE ticks, so a replay of a day recorded with them shows them. The macro ticks (currency futures, crude) are recorded with the bullion ticks, so a replay has macro evidence only with that flag too; NIFTY's GIFT Nifty gap replays either way. MCX closes at 23:30, or 23:55 while the US is on standard time: set `TRADEDISHA_MCX_CLOSE=23:55` for those months. |
+| `upstox` | Live market data. Needs `TRADEDISHA_UPSTOX_API_KEY` / `_SECRET` in `.env` and an Upstox app whose redirect URL is `http://127.0.0.1:8000/api/auth/callback`. Press **Login** in the top bar once a day (the token ends at 03:30 IST); **Logout** ends it sooner. Set `TRADEDISHA_DB_PATH=data/live.sqlite` so live recordings stay apart from synthetic ones; replay with the same path replays a live day against that day's real instruments. The MCX tabs (GOLD, GOLDM, SILVER, SILVERM) come from this feed; a replay shows them only with `TRADEDISHA_REPLAY_BULLION=true`, which also replays that day's recorded bullion ticks. SENSEX and the NSE ETFs are recorded with the NSE ticks, so a replay of a day recorded with them shows them. The macro ticks (currency futures, crude) and the US prices (GLD, SLV, UUP; with `TRADEDISHA_ALPACA_KEY_ID` / `_SECRET_KEY` from a free Alpaca account, market data only) are recorded with the bullion ticks, so a replay has macro evidence only with that flag too; NIFTY's GIFT Nifty gap replays either way. MCX closes at 23:30, or 23:55 while the US is on standard time: set `TRADEDISHA_MCX_CLOSE=23:55` for those months. |
 
 Trading holidays are read from `config/nse-holidays.txt`, and MCX's (which differ, and
 include evening-only days) from `config/mcx-holidays.txt`. US data releases (CPI, payrolls)

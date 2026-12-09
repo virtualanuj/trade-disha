@@ -579,6 +579,16 @@ currency futures.
   close before today's 09:15 in `gift_nifty` (migration 013), one row per day. Replay reads
   that row whatever `replay_bullion` says; `tools/score.py` copies it with the ticks. On
   synthetic there is none.
+- **US prices (GLD, SLV, UUP; TIP, GDX, SIL):** Upstox has none, so they come from Alpaca's free IEX
+  market-data feed (`feed/alpaca.py`), when `TRADEDISHA_ALPACA_KEY_ID` / `_SECRET_KEY`
+  are set and the provider is `upstox`. At start `/v2/stocks/snapshots` gives each
+  symbol's previous close and `/v2/stocks/bars` today's 1-minute bars (backfill); then
+  one WebSocket (`wss://stream.data.alpaca.markets/v2/iex`) streams trades and quotes,
+  reconnecting with backoff (a refused key stops it, logged). Each becomes a `Tick` keyed
+  `US|<symbol>` on the same tick bus: `"US|"` is a side-market segment, recorded in
+  `bullion_ticks`, and read by `market/us.py:UsTracker` (its own candles, the latest quote,
+  the previous close). Replay with `replay_bullion` builds the tracker from the recorded
+  ticks. Every step fails soft. Only prices are used (IEX has a few % of US volume).
 
 ---
 
@@ -1070,7 +1080,13 @@ and bullion liveness (§6.6).
     five-level quantities) against its own average over `flow_book_minutes` readings,
     because MCX books lean one way for hours;
   - *macro*: `dollar_index` and `usd_inr` with the bullion signs of §8.6, and
-    `peer_metal`, the other metal's trend (the mean of its `ok` trend votes).
+    `peer_metal`, the other metal's trend (the mean of its `ok` trend votes); and, with
+    the US prices (§6.8), `us_metal` (the metal's US ETF, GLD or SLV, rising is bullish)
+    and `us_dollar` (UUP, rising is bearish), `us_real_yield` (TIP, the inflation-protected
+    Treasury ETF: rising means real yields falling, bullish, for every metal) and
+    `us_miners` (GDX for GOLD and GOLDM, SIL for SILVER and SILVERM, rising is bullish),
+    each `clamp(move% / full%)` over `macro.us_window_minutes`, not live outside US
+    trading. The metal's card shows the ETF with TIP and its miners beside it.
 
   OI and book readings come from `BullionTracker.minute_book()`: the near contract as it
   stood at the end of each minute (its last tick), kept 900 minutes. Weights from
@@ -1351,7 +1367,7 @@ only SQLite, and `GET /auth/login`; a test lists them.
 | GET | `/instruments` | resolved spot/futures/expiry/window per index |
 | GET | `/chain/{index}` | current `ChainState` snapshot + derived values |
 | GET | `/stats/{index}` | `IndexStats` for the details view (§7.4) |
-| GET | `/quotes` | the rates strip's market-wide quotes: SENSEX (§7.4) |
+| GET | `/quotes` | the rates strip's market-wide quotes: SENSEX (§7.4), then GLD, SLV and UUP with the US prices (§6.8) |
 | GET | `/chart/{name}?interval=10s\|30s\|1m\|5m` | a chart (an index or a metal) at one interval: closed bars, the lines at each, `vol_candles` for VWAP and net volume (§7.1); 404 for no such chart |
 | GET | `/candles/{index}?minutes=375` | today's spot candles with EMA/VWAP/supertrend series, and `fut_candles` (the near-month future's, whose `bv`/`sv` give net volume) |
 | GET | `/bias/{index}` | latest bias + breakdown |
@@ -1537,7 +1553,9 @@ NIFTY / BANK NIFTY tab               Chain minimised        MCX tab, NSE BULLION
       the browser's live receive and paint times, refreshed every 2 s while open
       (`LatencyPeek`, sharing the overlay's fetch).
 - **RatesStrip**: a thin strip under the top bar on every page: NIFTY, SENSEX, GOLD,
-  SILVER, GOLDBEES and SILVERBEES, always all six in that order, each with its price and
+  SILVER, GOLDBEES and SILVERBEES, always all six in that order, then GLD, SLV and UUP once
+  priced (the US prices, §6.8; not clickable, dimmed with "no recent trade" when the last
+  is older than 3 minutes), each with its price and
   day change % (green up, red down by sign, muted flat). NIFTY is the live spot against
   the stats' previous close; SENSEX comes from `quotes`; the metals and ETFs from
   `bullion`. A rate not known yet (synthetic has only NIFTY) shows "—". A click opens the
@@ -2046,6 +2064,9 @@ Live verification per milestone is described in plan.md.
 - The backend binds to `127.0.0.1` only.
 - There is no order-placement code. The Upstox client wrapper exposes only auth, market
   data, instrument, and candle endpoints; order endpoints are not implemented.
+- Alpaca (US prices, §6.8) is also a broker: `feed/alpaca.py` calls only its market-data
+  hosts (`stream.data.alpaca.markets`, `data.alpaca.markets`), never the trading API, and a
+  test checks every address in it. Its key and secret live in `.env` and are never logged.
 
 ---
 

@@ -34,6 +34,8 @@ from tradedisha.engine.outcomes import Outcome, OutcomeTracker
 from tradedisha.engine.paper import PaperTrade, PaperTradeManager, Price
 from tradedisha.engine.signals import Signal, SignalEngine
 from tradedisha.events import EventBus, FeedHealthChanged
+from tradedisha.feed import alpaca
+from tradedisha.feed.alpaca import AlpacaStream, Credentials
 from tradedisha.feed.bus import StampedTick, TickBus
 from tradedisha.feed.provider import FeedHealth, MarketDataProvider, Tick
 from tradedisha.feed.replay import ReplayProvider
@@ -45,6 +47,7 @@ from tradedisha.indicators.macro import (
     MacroSeries,
     bullion_macro_indicators,
     index_macro_indicators,
+    us_bullion_indicators,
 )
 from tradedisha.instruments.models import Instrument, ResolvedIndex
 from tradedisha.instruments.resolve import INDEX_SPOT_NAMES, ResolutionError, resolve_index
@@ -59,13 +62,14 @@ from tradedisha.instruments.upstox_master import (
 from tradedisha.market import bullion as bullion_mod
 from tradedisha.market import etfs as etfs_mod
 from tradedisha.market import macro as macro_mod
+from tradedisha.market import us as us_mod
 from tradedisha.market.backfill import (
     apply_baseline,
     fetch_52w_range,
     fetch_intraday_candles,
     fetch_option_chain,
 )
-from tradedisha.market.bullion import BullionTracker
+from tradedisha.market.bullion import BullionTracker, family
 from tradedisha.market.candles import MINUTE_MS, Candle, CandleBuilder, CandleStore
 from tradedisha.market.chain_manager import ChainManager, SubscriptionChange
 from tradedisha.market.chart_bars import ChartBar, ChartBars
@@ -100,7 +104,7 @@ def _chore(name: str) -> Iterator[None]:
 
 
 # MCX and NSE currency: side markets with their own trackers (spec §6.6, §6.8)
-SIDE_MARKET_SEGMENTS = ("MCX_FO|", "NCD_FO|")
+SIDE_MARKET_SEGMENTS = ("MCX_FO|", "NCD_FO|", us_mod.KEY_PREFIX)  # US: E30, spec §6.8
 
 
 @dataclass
@@ -162,6 +166,8 @@ class FeedSession:
     macro: MacroTracker | None = None  # dollar legs and crude, live feed only (§6.8)
     gift: GiftNifty | None = None  # GIFT Nifty's overnight move: live, or stored for replay
     etfs: EtfTracker | None = None  # GOLDBEES / SILVERBEES: NSE ETFs on the BULLION tab (§6.6)
+    us_prices: us_mod.UsTracker | None = None  # GLD, SLV, UUP for the bullion bias (E30)
+    _alpaca: AlpacaStream | None = None  # the live US stream; None without a key or in replay
 
     def __init__(
         self,
@@ -333,6 +339,8 @@ class FeedSession:
         ]
         if self.settings.feed_provider == "upstox" and self.gift is not None:
             self._tasks.append(asyncio.create_task(self._gift_poll(), name="gift-nifty"))
+        if self._alpaca is not None:
+            self._tasks.append(asyncio.create_task(self._us_pump(), name="us-prices"))
 
     async def _load_side_markets(self, today: date) -> None:
         """Bullion, macro, the ETFs and GIFT Nifty; each fails soft (§6.6, §6.8)."""
@@ -353,6 +361,9 @@ class FeedSession:
         etfs = await self._load_etfs(today)
         if etfs is not None:
             self.attach_etfs(etfs)
+        us = await self._load_us()
+        if us is not None:
+            self.attach_us(us)
         if self.settings.feed_provider in ("upstox", "replay"):
             self.gift = GiftNifty(GiftStore(self._conn), self.clock)
 
@@ -364,6 +375,8 @@ class FeedSession:
                 await t
         if self.provider is not None:
             await self.provider.close()
+        if self._alpaca is not None:
+            await self._alpaca.close()
         self.tick_store.flush()
         self.bullion_tick_store.flush()
         if self.outcomes is not None:
@@ -453,7 +466,9 @@ class FeedSession:
                 drop_ranges=parse_drop_ranges(s.replay_drop, day),
                 extra=(
                     self.bullion_tick_store
-                    if self.bullion is not None or self.macro is not None
+                    if self.bullion is not None
+                    or self.macro is not None
+                    or self.us_prices is not None
                     else None
                 ),
             )
@@ -750,6 +765,10 @@ class FeedSession:
         return self.etfs.keys if self.etfs is not None else frozenset()
 
     @property
+    def us_keys(self) -> frozenset[str]:
+        return self.us_prices.keys if self.us_prices is not None else frozenset()
+
+    @property
     def macro_keys(self) -> frozenset[str]:
         return self.macro.keys if self.macro is not None else frozenset()
 
@@ -809,6 +828,90 @@ class FeedSession:
         if self.macro is None:
             return []
         return bullion_macro_indicators(self.macro_view(minute_ts), self.params().macro)
+
+    # -- US prices for bullion (E30, spec §6.8) -----------------------------------
+
+    def _alpaca_creds(self) -> Credentials | None:
+        s = self.settings
+        if not s.alpaca_key_id or not s.alpaca_secret_key:
+            return None
+        return Credentials(s.alpaca_key_id, s.alpaca_secret_key)
+
+    async def _load_us(self) -> us_mod.UsTracker | None:
+        """Live with a key: the tracker, the previous close and today's bars, and the stream
+        to start. Replay with bullion: the tracker alone, fed by the recorded `US|` ticks.
+        Fails soft: the index and MCX feeds start whatever happens here."""
+        s = self.settings
+        if s.feed_provider == "replay":
+            return us_mod.UsTracker(s.us_symbols) if s.replay_bullion else None
+        creds = self._alpaca_creds()
+        if s.feed_provider != "upstox" or creds is None:
+            return None
+        tracker = us_mod.UsTracker(s.us_symbols)
+        if not tracker.symbols:
+            return None
+        symbols = list(tracker.symbols.values())
+        try:
+            async with httpx.AsyncClient(timeout=20, transport=self.http_transport) as client:
+                snaps = await alpaca.fetch_snapshots(client, creds, symbols, s.alpaca_feed)
+                now = self.clock.now_ms()
+                bars = await alpaca.fetch_minute_bars(
+                    client,
+                    creds,
+                    symbols,
+                    start_ms=now - us_mod.CANDLE_HISTORY * MINUTE_MS,
+                    before_ms=now - now % MINUTE_MS,
+                    feed=s.alpaca_feed,
+                )
+            for name, symbol in tracker.symbols.items():
+                snap = snaps.get(symbol)
+                if snap is not None and snap.prev_close is not None:
+                    tracker.set_prev_close(name, snap.prev_close)
+                if bars.get(symbol):
+                    tracker.seed(name, bars[symbol])
+        except Exception as exc:
+            log.warning("US prices: start-up fetch failed: %s", type(exc).__name__)
+        self._alpaca = AlpacaStream(creds, symbols, feed=s.alpaca_feed)
+        return tracker
+
+    def attach_us(self, tracker: us_mod.UsTracker) -> None:
+        self.us_prices = tracker
+        self.tick_bus.subscribe(tracker.on_tick)
+
+    async def _us_pump(self) -> None:
+        """The US stream onto the tick bus, beside the Upstox ticks; never stops the feed."""
+        stream = self._alpaca
+        if stream is None:
+            return
+        try:
+            async for tick in stream.ticks():
+                self.tick_bus.publish(StampedTick(tick, epoch_ms_now()))
+        except Exception:
+            log.exception("US prices stream failed")
+
+    def bullion_us(self, metal: str, minute_ts: int) -> list[IndicatorResult]:
+        """A metal's US read: its ETF (GLD for GOLD and GOLDM, SLV for SILVER and SILVERM)
+        and the US dollar. Nothing without the US prices."""
+        us = self.us_prices
+        if us is None:
+            return []
+        p = self.params().macro
+        name = family(metal).lower()
+        kw = {
+            "upto_minute_ts": minute_ts,
+            "now_ms": self.clock.now_ms(),
+            "max_age_ms": p.max_age_seconds * 1000,
+        }
+        miners = f"{name}_miners"
+        return us_bullion_indicators(
+            us.series(name, **kw),
+            us.symbols.get(name, name.upper()),
+            us.series("dollar", **kw),
+            p,
+            real_yield=us.series("real_yield", **kw),
+            miners=us.series(miners, **kw),
+            miners_symbol=us.symbols.get(miners, "miners"),
+        )
 
     async def _load_macro(self, today: date) -> MacroTracker | None:
         """Currency and crude contracts and today's candles; every step fails soft."""
@@ -910,6 +1013,7 @@ class FeedSession:
             on_trade=self._on_trade,
             config_version=self.config_version,
             macro=self.bullion_macro,
+            us=self.bullion_us,
             bank=self.bank,
             events=self.us_events,
         )

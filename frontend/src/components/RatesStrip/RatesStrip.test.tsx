@@ -30,3 +30,21 @@ describe('RatesStrip', () => {
     expect(screen.getByTestId('rate-SENSEX').tagName).toBe('SPAN')
   })
 })
+
+describe('RatesStrip US prices (E30)', () => {
+  it('dims a US price with no recent trade and says why', () => {
+    render(
+      <RatesStrip
+        rates={[
+          { name: 'GLD', ltp: 251.2, changePct: 0.4, tab: null, live: true },
+          { name: 'SLV', ltp: 29.9, changePct: -0.1, tab: null, live: false },
+        ]}
+        onOpen={vi.fn()}
+      />,
+    )
+    expect(screen.getByTestId('rate-GLD')).not.toHaveAttribute('data-stale')
+    expect(screen.getByTestId('rate-GLD')).toHaveAttribute('title', 'GLD (US, IEX): live')
+    expect(screen.getByTestId('rate-SLV')).toHaveAttribute('data-stale', 'true')
+    expect(screen.getByTestId('rate-SLV')).toHaveClass('opacity-50')
+  })
+})

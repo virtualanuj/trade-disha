@@ -55,8 +55,24 @@ class QuoteOut(BaseModel):
 
 
 def all_quotes(state: AppState) -> list[QuoteOut]:
+    """SENSEX, then the US symbols (GLD, SLV, UUP) once the US prices are loaded (E30)."""
     p = state.session.prices
-    return [QuoteOut(**asdict(q)) for q in market_quotes(p.ltp, p.close_prev, p.ts)]
+    out = [QuoteOut(**asdict(q)) for q in market_quotes(p.ltp, p.close_prev, p.ts)]
+    us = state.session.us_prices
+    for q in us.quotes() if us is not None else []:
+        change = round(q.ltp - q.prev_close, 2) if q.ltp is not None and q.prev_close else None
+        pct = round(change / q.prev_close * 100, 2) if change is not None and q.prev_close else None
+        out.append(
+            QuoteOut(
+                name=q.symbol,
+                ltp=q.ltp,
+                prev_close=q.prev_close,
+                change=change,
+                change_pct=pct,
+                updated_ts=q.ts,
+            )
+        )
+    return out
 
 
 @router.get("/quotes", response_model=list[QuoteOut])

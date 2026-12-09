@@ -113,7 +113,7 @@ class WsHub:
         if st.tick.key in session.bullion_keys or st.tick.key in session.etf_keys:
             self._bullion_dirty = st.t_in
             return
-        if st.tick.key in STRIP_KEYS:
+        if st.tick.key in STRIP_KEYS or st.tick.key in session.us_keys:
             self._quotes_dirty = st.t_in
             return
         index = self._index_for(st.tick.key)

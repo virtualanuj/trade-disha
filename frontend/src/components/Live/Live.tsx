@@ -34,7 +34,7 @@ import type { Theme } from '../../theme/useTheme'
 import { PriceChart } from '../PriceChart/PriceChart'
 import { Bank } from '../Bank/Bank'
 import { BiasMeter } from '../BiasMeter/BiasMeter'
-import { stripRates } from '../../lib/rates'
+import { stripRates, usRead } from '../../lib/rates'
 import { BullionCards, EtfCards } from '../BullionView/BullionView'
 import { RatesStrip } from '../RatesStrip/RatesStrip'
 import { EvidenceTable } from '../EvidenceTable/EvidenceTable'
@@ -110,9 +110,10 @@ export function LiveRatesStrip({
   const niftyStats = useMarketStore((s) => s.stats.NIFTY)
   const quotes = useMarketStore((s) => s.quotes)
   const bullion = useMarketStore((s) => s.bullion)
+  const now = useMarketNow(5_000) // a US price turns stale with time, not only with frames
   const rates = useMemo(
-    () => stripRates(nifty, niftyStats, quotes, bullion, tabs),
-    [nifty, niftyStats, quotes, bullion, tabs],
+    () => stripRates(nifty, niftyStats, quotes, bullion, tabs, now),
+    [nifty, niftyStats, quotes, bullion, tabs, now],
   )
   return <RatesStrip rates={rates} onOpen={onOpen} />
 }
@@ -153,11 +154,14 @@ function ticketLtp(bullion: BullionOut | null, t: TicketTarget): number | null {
 /** An MCX tab's tiles (E32): its contract's future (GOLD, GOLDM, SILVER or SILVERM, E29). */
 export function BullionTilesPanel({ frame, metal }: { frame: FrameProps; metal: string }) {
   const bullion = useMarketStore((s) => s.bullion)
+  const quotes = useMarketStore((s) => s.quotes)
+  const now = useMarketNow(5_000)
+  const us = usRead(quotes, metal, now)
   const { ticket, setTicket, close, opened } = useTicket()
   const ltp = ticket ? ticketLtp(bullion, ticket) : null
   return (
     <PanelFrame {...frame} title={metal} summary={bullionSummary(bullion, metal)}>
-      <BullionCards bullion={bullion} metal={metal} onTrade={setTicket} />
+      <BullionCards bullion={bullion} metal={metal} onTrade={setTicket} us={us} />
       {ticket ? <TradeTicket target={ticket} ltp={ltp} onClose={close} onOpened={opened} /> : null}
     </PanelFrame>
   )

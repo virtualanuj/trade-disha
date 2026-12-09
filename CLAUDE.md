@@ -88,6 +88,7 @@ MarketDataProvider (feed/synthetic | replay | upstox)
        -> OutcomeTracker (engine/outcomes.py; what each signal's option did next)
        -> PaperTradeManager.on_tick (target / stop)
        -> MacroTracker (market/macro.py; currency futures, MCX crude)
+       -> UsTracker (market/us.py; GLD, SLV, UUP, TIP, GDX, SIL from feed/alpaca.py, own socket)
        -> EtfTracker (market/etfs.py; GOLDBEES / SILVERBEES, NSE, display only)
        -> BullionTracker (market/bullion.py; MCX gold/silver and their minis, own CandleBuilder)
             -> bullion_tick_store (bullion_ticks; skipped in replay)
@@ -101,7 +102,10 @@ MarketDataProvider (feed/synthetic | replay | upstox)
 Bullion is loaded with the `upstox` provider, or in replay with `replay_bullion`.
 `market/macro.py:MacroTracker` is loaded the same way: NSE currency
 futures (the dollar-index proxy, USD/INR) and MCX crude, read by the macro group of both
-biases (`indicators/macro.py`). Every `MCX_FO|` / `NCD_FO|` key is a side market
+biases (`indicators/macro.py`). US prices (`market/us.py:UsTracker`, E30) come from Alpaca's IEX feed on a socket of their
+own (`feed/alpaca.py`, market-data hosts only: Alpaca is also a broker), published on the
+same tick bus as `US|<symbol>` keys; they feed the bullion macro votes `us_metal`,
+`us_dollar`, `us_real_yield` and `us_miners`. Every `MCX_FO|` / `NCD_FO|` / `US|` key is a side market
 (`FeedSession.is_side_market`): never the index candles or liveness, recorded in
 `bullion_ticks`.
 `market/gift.py:GiftNifty` is not on the socket: Upstox has GIFT Nifty only as

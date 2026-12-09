@@ -879,6 +879,15 @@ input is the gold or silver near-month future.
 | Indicator | What it measures | Score |
 |---|---|---|
 | `peer_metal` | The other metal's trend, from its full future: SILVER's for GOLD and GOLDM, GOLD's for SILVER and SILVERM | the mean of its `ok` trend votes, up to the same minute. Its trend, not its bias, so neither metal reads itself. |
+| `us_metal` | The metal's US ETF (GLD for GOLD and GOLDM, SLV for SILVER and SILVERM) over the last 15 minutes (`macro.us_window_minutes`), from Alpaca's IEX feed | `+clamp(move% / 0.30)` (`macro.us_metal_full_pct`): rising in the US is bullish. |
+| `us_dollar` | The US dollar ETF (UUP) over the same window | `−clamp(move% / 0.10)` (`macro.us_dollar_full_pct`): a stronger dollar is bearish for the metals. |
+| `us_real_yield` | The inflation-protected Treasury ETF (TIP) over the same window, for every metal | `+clamp(move% / 0.20)` (`macro.us_real_yield_full_pct`): TIP rising means real yields falling, which lowers the cost of holding a metal that pays no interest. |
+| `us_miners` | The miners' ETF over the same window: GDX for GOLD and GOLDM, SIL for SILVER and SILVERM | `+clamp(move% / 0.60)` (`macro.us_miners_full_pct`): miners rising is bullish; they often move before the metal. |
+
+The four US votes come only with an Alpaca key (spec §6.8). They trade in US hours (about
+19:00 to 01:30 IST, an hour later while the US is on standard time): outside them the last
+price is older than `macro.max_age_seconds` and the votes warm, carrying no weight. In the
+evening, when the NSE currency market has shut, UUP is the bullion bias's only live dollar.
 
 Only candles and readings up to and including the minute being worked out are used, even
 though the evaluation runs 20 seconds into the next minute.
@@ -1094,7 +1103,9 @@ All in the `bullion` section of the Config drawer's Parameters tab:
 | `bullion.event_block_trades` | `off` | `on` refuses opening a bullion paper trade during a pause |
 | `bullion.cost_fixed_per_lot` / `cost_pct_of_value` | ₹60 / 0.012 % | paper-trade cost |
 | `bullion.gold_margin_pct` / `silver_margin_pct` | 10 / 12 | % of the future's value a paper trade blocks in the paper bank (spec §10.5) |
-| `bullion.macro_weight` | 0.10 | other markets' share: the dollar, USD/INR and the other metal |
+| `bullion.macro_weight` | 0.10 | other markets' share: the dollar, USD/INR, the other metal and, in US hours, the US ETFs |
+| `macro.us_window_minutes` / `us_metal_full_pct` / `us_dollar_full_pct` | 15 / 0.30 / 0.10 | the US votes: window, and the GLD/SLV and UUP moves (%) at full strength |
+| `macro.us_real_yield_full_pct` / `us_miners_full_pct` | 0.20 / 0.60 | the TIP and miners (GDX/SIL) moves (%) at full strength |
 | `bullion.oi_weight` / `flow_weight` | 0.15 / 0.15 | the futures OI and order-flow shares; trend has what the three leave, and they must leave it some |
 | `bullion.oi_window_minutes` | 15 | minutes over which price and OI changes are read |
 | `bullion.oi_full_pct` | 0.50 | OI change (%) that is full strength |

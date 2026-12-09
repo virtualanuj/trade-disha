@@ -159,3 +159,52 @@ def bullion_macro_indicators(view: Mapping[str, MacroSeries], p: Macro) -> list[
             "usd_inr", "USD/INR", view.get("usdinr"), sign=1, full_pct=p.usdinr_full_pct, window=w
         ),
     ]
+
+
+def us_bullion_indicators(
+    metal: MacroSeries | None,
+    symbol: str,
+    dollar: MacroSeries | None,
+    p: Macro,
+    *,
+    real_yield: MacroSeries | None = None,
+    miners: MacroSeries | None = None,
+    miners_symbol: str = "miners",
+) -> list[IndicatorResult]:
+    """The US read of a metal (E30, E31).
+
+    `metal` is the metal's ETF (GLD for gold, SLV for silver; `symbol` names it), rising is
+    bullish; `dollar` UUP, rising is bearish; `real_yield` TIP, rising (real yields falling)
+    is bullish; `miners` the metal's miners (GDX, SIL), rising is bullish. They trade only in
+    US hours; outside them the price is not fresh, so each warms.
+    """
+    w = p.us_window_minutes
+    return [
+        macro_move(
+            "us_metal", f"US {symbol}", metal, sign=1, full_pct=p.us_metal_full_pct, window=w
+        ),
+        macro_move(
+            "us_dollar",
+            "US dollar (UUP)",
+            dollar,
+            sign=-1,
+            full_pct=p.us_dollar_full_pct,
+            window=w,
+        ),
+        macro_move(
+            "us_real_yield",
+            "US real yields (TIP)",
+            real_yield,
+            sign=1,
+            full_pct=p.us_real_yield_full_pct,
+            window=w,
+        ),
+        macro_move(
+            "us_miners",
+            f"US miners ({miners_symbol})",
+            miners,
+            sign=1,
+            full_pct=p.us_miners_full_pct,
+            window=w,
+        ),
+    ]

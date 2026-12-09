@@ -1,6 +1,6 @@
 import type { BullionOut, IndexPrices, IndexStatsOut, QuoteOut } from '../api/types'
 import { ETF_TAB } from '../state/store'
-import { stripRates } from './rates'
+import { stripRates, usRead } from './rates'
 
 const nifty: IndexPrices = {
   index: 'NIFTY',
@@ -61,5 +61,59 @@ describe('stripRates', () => {
   it('has no NIFTY change before the previous close is known', () => {
     const [n] = stripRates(nifty, undefined, [], null, ['NIFTY'])
     expect(n).toMatchObject({ ltp: 24_512.3, changePct: null })
+  })
+})
+
+describe('US prices (E30)', () => {
+  const NOW = 1_796_828_400_000
+  const quote = (name: string, ltp: number | null, ageMs: number): QuoteOut => ({
+    name,
+    ltp,
+    prev_close: 100,
+    change: ltp == null ? null : ltp - 100,
+    change_pct: ltp == null ? null : ltp - 100,
+    updated_ts: ltp == null ? null : NOW - ageMs,
+  })
+
+  it('adds GLD, SLV and UUP after the ETFs once priced, dimmed when not live', () => {
+    const quotes = [
+      sensex,
+      quote('GLD', 101, 5_000),
+      quote('SLV', 99, 600_000),
+      quote('UUP', null, 0),
+    ]
+    const got = stripRates(nifty, niftyStats, quotes, bullion, [], NOW)
+    expect(got.slice(6)).toEqual([
+      { name: 'GLD', ltp: 101, changePct: 1, tab: null, live: true },
+      { name: 'SLV', ltp: 99, changePct: -1, tab: null, live: false },
+    ])
+  })
+
+  it('reads a metal’s US ETF for its card, minis too', () => {
+    const quotes = [quote('GLD', 101, 5_000), quote('SLV', 99, 600_000)]
+    expect(usRead(quotes, 'GOLDM', NOW)).toEqual({
+      symbol: 'GLD',
+      ltp: 101,
+      changePct: 1,
+      live: true,
+      others: [],
+    })
+    expect(usRead(quotes, 'SILVER', NOW)?.live).toBe(false)
+    expect(usRead([], 'GOLD', NOW)).toBeNull()
+  })
+
+  it('adds TIP and the metal’s own miners once priced (E31)', () => {
+    const quotes = [
+      quote('GLD', 101, 5_000),
+      quote('SLV', 99, 5_000),
+      { ...quote('TIP', 100.1, 5_000), change_pct: 0.1 },
+      quote('GDX', 102, 5_000),
+      quote('SIL', 98, 5_000),
+    ]
+    expect(usRead(quotes, 'GOLD', NOW)?.others.map((o) => o.symbol)).toEqual(['TIP', 'GDX'])
+    expect(usRead(quotes, 'SILVERM', NOW)?.others).toEqual([
+      { symbol: 'TIP', changePct: 0.1 },
+      { symbol: 'SIL', changePct: -2 },
+    ])
   })
 })

@@ -272,3 +272,40 @@ describe('BullionCards: each mini is its own market (E29)', () => {
     expect(shown()).toHaveLength(4)
   })
 })
+
+describe('BullionCards: the US read (E30)', () => {
+  it('shows the metal’s US ETF on its tab’s card, live or closed', () => {
+    const { rerender } = render(
+      <BullionCards
+        bullion={bullion}
+        metal="GOLD"
+        us={{
+          symbol: 'GLD',
+          ltp: 251.2,
+          changePct: 0.4,
+          live: true,
+          others: [
+            { symbol: 'TIP', changePct: 0.05 },
+            { symbol: 'GDX', changePct: 0.8 },
+          ],
+        }}
+      />,
+    )
+    expect(screen.getByTestId('us-GOLD')).toHaveTextContent(
+      'US: GLD $251.20 +0.40% · TIP +0.05% · GDX +0.80% · live',
+    )
+    rerender(
+      <BullionCards
+        bullion={bullion}
+        metal="GOLD"
+        us={{ symbol: 'GLD', ltp: 251.2, changePct: 0.4, live: false, others: [] }}
+      />,
+    )
+    expect(screen.getByTestId('us-GOLD')).toHaveTextContent('· closed')
+  })
+
+  it('has no US line without the US feed', () => {
+    render(<BullionCards bullion={bullion} metal="GOLD" />)
+    expect(screen.queryByTestId('us-GOLD')).not.toBeInTheDocument()
+  })
+})

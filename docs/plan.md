@@ -906,6 +906,57 @@ trade opens GOLDM with `goldm_lots`; the Trades summary lists GOLDM apart.
 
 **Status (2026-11-27):** built, with unit tests; `make check` green.
 
+## Milestone E30 — US prices for bullion
+
+**Goal:** the bullion bias reads the US market in real time: each metal's US ETF and the
+US dollar (enhancement 40).
+
+- `feed/alpaca.py`: Alpaca's IEX market-data stream (auth, subscribe, trades and quotes
+  as `US|<symbol>` ticks, backoff, a refused key stops it), the snapshot (previous close)
+  and the 1-minute bars; market-data hosts only.
+- `market/us.py:UsTracker`; `FeedSession` loads it (live with a key, replay with
+  `replay_bullion`), pumps the stream onto the tick bus, and `"US|"` is a side market.
+- `indicators/macro.py:us_bullion_indicators` (`us_metal`, `us_dollar`); the bullion bias
+  engine and desk take a per-metal `us` callable; `macro.us_*` parameters with guide
+  entries; factor switches on the four bullion scopes.
+- `/quotes` and the `quotes` frame carry GLD, SLV and UUP; the rates strip and the metal
+  card show them, dimmed when not live; `lib/factors.ts` labels.
+- Tests: `tests/indicators/test_us.py`, `tests/feed/test_alpaca.py` (including the
+  market-data-hosts-only check), `tests/market/test_us.py`; `RatesStrip`, `BullionView`
+  and `rates` tests.
+
+**Demo:** with an Alpaca key, after 19:00 IST the strip shows GLD, SLV and UUP moving;
+GOLD's Evidence has `us_metal` and `us_dollar` as `ok`; `bullion_ticks` gains `US|GLD`;
+a bullion replay of that day shows them again.
+
+**Status (2026-12-09):** built, with unit tests; `make check` green; not yet run against a
+live Alpaca key.
+
+## Milestone E31 — Real yields and miners in the bullion bias
+
+**Goal:** two more US reads in the bullion bias from the same Alpaca stream: real yields
+(TIP) and the miners (GDX for gold, SIL for silver) (enhancement 41).
+
+- `config.py`: `us_symbols` gains `real_yield: TIP`, `gold_miners: GDX`,
+  `silver_miners: SIL` (seven of the free plan's 30 symbols).
+- `market/us.py`: `NAMES` takes the three; `series()` unchanged.
+- `indicators/macro.py`: `us_bullion_indicators` adds `us_real_yield` (+1 sign, every
+  metal) and `us_miners` (+1, the metal family's miners), both through `macro_move`.
+- `parameters/model.py` / `config/params.toml` / `parameters/guide.py`:
+  `macro.us_real_yield_full_pct` (0.20) and `macro.us_miners_full_pct` (0.60); factor
+  switches `us_real_yield` and `us_miners` on the four bullion scopes.
+- Frontend: the metal card's US line lists the ETF, TIP and the miners; `lib/factors.ts`
+  labels and help.
+- Tests: indicator tables and a hypothesis bound; GOLDM reads GDX, SILVERM reads SIL; the
+  factor-switch coverage test; the card line.
+- Docs: spec §6.8, §9a; signal.md §13.3, §13.10; dd.md; README.
+
+**Demo:** with an Alpaca key in US hours, GOLD's Evidence has `us_real_yield` and
+`us_miners` as `ok` beside `us_metal` and `us_dollar`.
+
+**Status (2026-12-09):** built, with unit tests; `make check` green; not yet run against a
+live Alpaca key.
+
 ## Bank page (09/12/2026, not a milestone)
 
 **Goal:** the Journal is called what it shows, the bank, and its statement reads either way.

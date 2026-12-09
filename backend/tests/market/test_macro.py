@@ -223,7 +223,7 @@ def test_gold_and_silver_come_from_the_bullion_tracker() -> None:
 # -- routing in the session -----------------------------------------------------------
 
 
-@pytest.mark.parametrize("key", ["NCD_FO|7074", "MCX_FO|472789"])
+@pytest.mark.parametrize("key", ["NCD_FO|7074", "MCX_FO|472789", "US|GLD"])
 def test_side_market_ticks_never_reach_index_candles_or_liveness(
     client: TestClient, key: str
 ) -> None:

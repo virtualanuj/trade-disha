@@ -374,6 +374,11 @@ GUIDE: dict[str, Guide] = {
         f"{SIG}3.4",
     ),
     "macro.gift_direction": _g(None, None, f"{SIG}3.4"),
+    "macro.us_window_minutes": _g(_WIN_UP, _WIN_DOWN, f"{SIG}13.3"),
+    "macro.us_metal_full_pct": _g(_FULL_UP, _FULL_DOWN, f"{SIG}13.3"),
+    "macro.us_dollar_full_pct": _g(_FULL_UP, _FULL_DOWN, f"{SIG}13.3"),
+    "macro.us_real_yield_full_pct": _g(_FULL_UP, _FULL_DOWN, f"{SIG}13.3"),
+    "macro.us_miners_full_pct": _g(_FULL_UP, _FULL_DOWN, f"{SIG}13.3"),
 }
 
 

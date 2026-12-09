@@ -7,6 +7,43 @@ export interface Rate {
   ltp: number | null
   changePct: number | null
   tab: string | null
+  /** a US price (E30): false when its last trade is old (US market shut or quiet) */
+  live?: boolean
+}
+
+/** The US ETFs the backend streams (E30; its `us_symbols` setting): each metal's, the dollar. */
+const US_METAL: Record<string, string> = { GOLD: 'GLD', SILVER: 'SLV' }
+/** E31: the metal's miners, and real yields (TIP) for both, shown beside the ETF on the card */
+const US_MINERS: Record<string, string> = { GOLD: 'GDX', SILVER: 'SIL' }
+const US_REAL_YIELD = 'TIP'
+const US_ORDER = ['GLD', 'SLV', 'UUP'] as const
+/** A US price older than this is not live: as the backend's `macro.max_age_seconds`. */
+export const US_LIVE_MS = 180_000
+
+/** A metal's US read for its card (GOLDM reads GLD like GOLD). */
+export interface UsRead {
+  symbol: string
+  ltp: number | null
+  changePct: number | null
+  live: boolean
+  /** TIP and the metal's miners (E31), each with its day change, once priced */
+  others: { symbol: string; changePct: number | null }[]
+}
+
+function isLive(q: QuoteOut, nowMs: number): boolean {
+  return q.updated_ts != null && nowMs - q.updated_ts <= US_LIVE_MS
+}
+
+export function usRead(quotes: QuoteOut[], contract: string, nowMs: number): UsRead | null {
+  const family = contract.startsWith('SILVER') ? 'SILVER' : 'GOLD'
+  const symbol = US_METAL[family]
+  const q = quotes.find((x) => x.name === symbol)
+  if (q?.ltp == null || symbol === undefined) return null
+  const others = [US_REAL_YIELD, US_MINERS[family]].flatMap((s) => {
+    const o = quotes.find((x) => x.name === s)
+    return o?.ltp == null ? [] : [{ symbol: o.name, changePct: o.change_pct }]
+  })
+  return { symbol, ltp: q.ltp, changePct: q.change_pct, live: isLive(q, nowMs), others }
 }
 
 const METAL_ORDER = ['GOLD', 'SILVER'] as const
@@ -16,7 +53,8 @@ function pct(ltp: number | null, prev: number | null | undefined): number | null
 }
 
 /**
- * NIFTY, SENSEX, GOLD, SILVER, GOLDBEES, SILVERBEES, in that order, always all six; a rate
+ * NIFTY, SENSEX, GOLD, SILVER, GOLDBEES, SILVERBEES, in that order, always all six, then
+ * the US ETFs GLD, SLV, UUP once priced (E30, not clickable, `live` false when stale); a rate
  * not known yet is null. NIFTY is the live spot against the stats' previous close, so it
  * moves with the Index tile. A click opens the tab (E32): a metal its MCX tab, an ETF NSE's
  * BULLION; a tab not in `tabs` (no data for it) is not offered.
@@ -27,6 +65,8 @@ export function stripRates(
   quotes: QuoteOut[],
   bullion: BullionOut | null,
   tabs: readonly string[],
+  /** the market clock now, to judge whether a US price is live */
+  nowMs = 0,
 ): Rate[] {
   const offered = (tab: string): string | null => (tabs.includes(tab) ? tab : null)
   const ltp = nifty?.spot_ltp ?? null
@@ -61,6 +101,17 @@ export function stripRates(
       ltp: e?.ltp ?? null,
       changePct: e?.change_pct ?? null,
       tab: offered(ETF_TAB),
+    })
+  }
+  for (const symbol of US_ORDER) {
+    const q = quotes.find((x) => x.name === symbol)
+    if (q?.ltp == null) continue // shown once priced: only with the US feed (E30)
+    rates.push({
+      name: symbol,
+      ltp: q.ltp,
+      changePct: q.change_pct,
+      tab: null,
+      live: isLive(q, nowMs),
     })
   }
   return rates

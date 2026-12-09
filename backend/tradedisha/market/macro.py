@@ -75,12 +75,10 @@ class MacroTracker:
 
     def minute_closes(self, name: str, upto_minute_ts: int) -> list[tuple[int, float]]:
         c = self.contracts.get(name)
-        return [] if c is None else _minute_closes(self.candles, c.instrument_key, upto_minute_ts)
+        return [] if c is None else minute_closes(self.candles, c.instrument_key, upto_minute_ts)
 
 
-def _minute_closes(
-    builder: CandleBuilder, key: str, upto_minute_ts: int
-) -> list[tuple[int, float]]:
+def minute_closes(builder: CandleBuilder, key: str, upto_minute_ts: int) -> list[tuple[int, float]]:
     """(minute, close) up to and including `upto_minute_ts`, the forming minute too."""
     out = [(c.minute_ts, c.close) for c in builder.closed(key) if c.minute_ts <= upto_minute_ts]
     forming = builder.current(key)
@@ -127,7 +125,7 @@ def build_view(
         for name, metal in METAL_NAMES.items():
             if metal not in bullion.contracts:
                 continue
-            closes = _minute_closes(bullion.candles, bullion.near_key(metal), upto_minute_ts)
+            closes = minute_closes(bullion.candles, bullion.near_key(metal), upto_minute_ts)
             last = bullion.ltp(metal)
             if closes:
                 view[name] = MacroSeries(

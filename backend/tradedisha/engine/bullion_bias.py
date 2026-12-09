@@ -60,9 +60,11 @@ class BullionBiasEngine:
         conn: sqlite3.Connection,
         on_bias: Callable[[BiasComputed], None] | None = None,
         macro: Callable[[int], list[IndicatorResult]] | None = None,
+        us: Callable[[str, int], list[IndicatorResult]] | None = None,
     ) -> None:
         self._tracker = tracker
         self._macro = macro  # the dollar for a minute (spec §8.6); none without currency data
+        self._us = us  # a metal's US read for a minute (E30); none without the US feed
         self._params = params
         self._store = BiasStore(conn)
         self._on_bias = on_bias
@@ -110,6 +112,8 @@ class BullionBiasEngine:
         ]
         if self._macro is not None:
             results += self._macro(minute_ts)
+        if self._us is not None:
+            results += self._us(metal, minute_ts)
         for peer in self._peers(metal):
             peer_trend = run_bullion_indicators(self._candles(peer, minute_ts), p)
             results.append(peer_metal(peer, peer_trend))
