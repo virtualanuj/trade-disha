@@ -23,38 +23,42 @@ milestone, is in [docs/plan.md](docs/plan.md).
   and holidays, and each is judged live on its own ticks.
 - **Market view:** a per-minute bias for each index from price trend, open interest,
   premium behaviour and a small share of other markets (the dollar, USD/INR, crude, gold;
-  GIFT Nifty's gap at the open for NIFTY). For each metal: trend, the future's
-  open-interest build-up, order flow, and the dollar, USD/INR and the other metal. Every
-  vote is visible, and any factor can be switched off for one index or metal.
+  GIFT Nifty's gap at the open for NIFTY). For each metal contract: trend, its
+  open-interest build-up, order flow, and the dollar, USD/INR, the other metal and, in US
+  hours, the US prices. Every vote is visible, and any factor can be switched off for one
+  index or metal contract.
 - **Signals:** an index signal says which ATM call or put to buy, a bullion signal whether
   to buy or sell the future, with entry, target and stop (whole rupees; index points via
   delta on expiry day) shown as fired and live while it waits. Every index signal is
   scored by what its option did next; an order-flow trigger runs in shadow beside the
   minute-close rule. Bullion signals pause around hand-listed US data releases, and in US
-  hours read the metal's US ETF, the US dollar, real yields and the miners (GLD, SLV, UUP, TIP,
-  GDX, SIL, from Alpaca's free feed).
+  hours read the metal's US ETF, the US dollar, real yields and the miners (GLD, SLV, UUP,
+  TIP, GDX, SIL, from Alpaca's free feed).
 - **Paper trading:** one click to open from a signal, or by hand with no signal: any
   option from the chain or a bullion future, bought or sold, from a ticket with the signal
   rule's target and stop (or your own) and, for a future, its lots. GOLD, GOLDM, SILVER and
   SILVERM each have their own market view and signals, which trade that contract, with
-  default lots per contract set in Config. Funded by a paper bank (an option blocks its premium, a future its margin,
-  plus cost; ₹25 lakh to start, set in Config). Trades close at target, stop, the
+  default lots per contract set in Config. Funded by a paper bank (an option blocks its
+  premium, a future its margin, plus cost; ₹25 lakh to start, set in Config). Trades close at target, stop, the
   square-off or by hand, and the target and stop of an open trade can be changed; P&L is
   net of costs. Trades opened by hand are kept out of the signal stats. The Bank page is the
-  bank's statement, newest or oldest first: every deposit, withdrawal, trade block and settlement with the balance
-  and money free after it. The Trades page lists open trades live and closed ones by day,
-  each opening to its fills, signal, outcome and evidence, headed by a summary (net,
-  hit rate, profit factor, expectancy and R, best and worst, drawdown) that follows the filters.
+  bank's statement, newest or oldest first: every deposit, withdrawal, trade block and
+  settlement with the balance and money free after it. The Trades page lists open trades
+  live and closed ones by day, each opening to its fills, signal, outcome and evidence,
+  headed by a summary (net, hit rate, profit factor, expectancy and R, best and worst,
+  drawdown) that follows the filters.
 - **Screen:** tabs by exchange: NSE (NIFTY, BANK NIFTY, BULLION with the gold and silver
-  ETFs) and MCX (GOLD, GOLDM, SILVER, SILVERM); panels that resize, minimise and re-order; a top bar with
-  the market and feed status, the pages, the tools and Login or Logout (hover Trades, Data
-  or Latency for a quick look); under it a strip of rates (NIFTY, SENSEX, gold, silver and
-  their ETFs, with the day's change; a click opens the tab); DD/MM/YYYY dates; dark and
+  ETFs) and MCX (GOLD, GOLDM, SILVER, SILVERM), each exchange's tabs hidden or shown from
+  its label; panels that resize, minimise and re-order; a top bar with the market and feed
+  status, the pages, the tools and Login or Logout (hover Trades, Data or Latency for a
+  quick look); under it a strip of rates (NIFTY, SENSEX, the ETFs, gold, silver, then GLD,
+  SLV and UUP, with the day's change; a click opens the tab); DD/MM/YYYY dates; dark and
   light themes. A banner says why the screen isn't live. The price chart can be drawn at
   10 s, 30 s, 1 m or 5 m bars, with its lines and net volume on the same bars.
-- **Config:** every tunable value is edited in the app (a drawer with Parameters, Factors
-  and Versions), saved as a numbered, tagged version you can revert to; each signal
-  records the version it fired under.
+- **Config:** every tunable value is edited in the app (a wide drawer with Parameters,
+  each explained with its effect, default and range, Factors and Versions), saved as a
+  numbered, tagged version you can revert to; each signal records the version it fired
+  under.
 - **Data:** a Data panel deletes old raw ticks and gives the space back to the disk.
 
 What is still open: the order-flow trigger goes live only once enough live sessions of
@@ -70,7 +74,7 @@ not read (spec §17).
 | [docs/plan.md](docs/plan.md) | Development plan and build history: the milestones, each ending in a runnable demo. |
 | [docs/spec.md](docs/spec.md) | Architecture and detailed design: components, data model, indicators, signal engine, API, frontend, performance budget, code standards. |
 | [docs/signal.md](docs/signal.md) | How a signal is worked out, end to end, for the indices and for bullion, with worked examples. |
-| [docs/enhancements.md](docs/enhancements.md) | Enhancements, the companion to intent.md: each request as it was asked, what was decided and where it was built. Merged into intent.md by hand from time to time. |
+| [docs/enhancements.md](docs/enhancements.md) | Enhancements, the companion to intent.md: each request as it was asked, what was decided and where it was built. Merged into intent.md by hand from time to time and then taken out (git keeps them); open questions and deferred ideas stay. |
 | [docs/dd.md](docs/dd.md) | Data dictionary: every domain and technical term used in these documents. |
 | [docs/strike_ladder_analysis.md](docs/strike_ladder_analysis.md) | Analysis (not built): what signals for ATM ±3 strikes would take. |
 

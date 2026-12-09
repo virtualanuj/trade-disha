@@ -428,10 +428,10 @@ On startup (or after login) when the market is already open:
    `feed_events` and the 52-week fields stay empty; nothing else depends on them.
 
 ### 6.6 Bullion
-Gold and silver on their own MCX tabs, GOLD and SILVER, beside the NSE tabs (§13.2). Bullion
-has its own bias, long/short signals on the near-month future and paper trades (§9a). It
-never feeds the index bias or signals, it never reaches the shared `CandleBuilder` or the
-`ticks` table, and there is no real-order path for it. The NSE gold and silver ETFs are
+Gold and silver on their own MCX tabs, GOLD, GOLDM, SILVER and SILVERM, beside the NSE tabs
+(§13.2). Each contract has its own bias, long/short signals on the near-month future and
+paper trades (§9a). Bullion never feeds the index bias or signals, it never reaches the
+shared `CandleBuilder` or the `ticks` table, and there is no real-order path for it. The NSE gold and silver ETFs are
 NSE instruments shown on NSE's BULLION tab ("Gold and silver ETFs" below).
 - **Contracts.** Upstox has no spot price for gold or silver, so the prices are MCX
   futures of `GOLD` (₹ per 10 g) and `SILVER` (₹ per kg). Upstox's MCX instrument file
@@ -843,7 +843,7 @@ their share back when idle are an argument of `aggregate()`: macro for the indic
 **Factor switches.** Each factor of each index's and metal's bias can be switched off;
 every factor is on by default. The switches are parameters: `factors.nifty`,
 `factors.banknifty`, `factors.gold`, `factors.goldm`, `factors.silver` and
-`factors.silverm` (each bullion contract its own, E29), one `"on"`/`"off"` value per
+`factors.silverm` (each bullion contract its own), one `"on"`/`"off"` value per
 factor (`IndexFactors`, `NiftyFactors` with `gift_nifty`, `BullionFactors`; a test keeps
 the names equal to what the engines emit). They are flipped only in the Config drawer's
 **Factors** tab (§13.2), and each flip is saved at once as its own version tagged
@@ -1283,7 +1283,7 @@ sends an open or a close to the manager that owns the signal or trade.
 
 ### 10.3 Journal stats
 Overall (index options only), per index, and, when there are bullion trades, a `bullion`
-total and per metal; these count only trades taken from signals, so they measure the
+total and per metal contract; these count only trades taken from signals, so they measure the
 signals. Last, when there are any, `manual`: every trade opened by hand, index and bullion
 together. For each: trades, hits, hit rate, average win (net), average loss (net),
 net total, gross total, average duration, breakdown by exit reason, count of non-`live`
@@ -1308,8 +1308,9 @@ answers on its port.
 A `feed_events` row (`ticks_pruned`, with the date and row count) is written.
 
 ### 10.5 Paper bank
-A fake bank account funds paper trades. There is one account for every
-market: NIFTY, BANK NIFTY, GOLD and SILVER draw on the same money. Nothing is ever deleted.
+A fake bank account funds paper trades. There is one account for every market: NIFTY,
+BANK NIFTY, GOLD, GOLDM, SILVER and SILVERM draw on the same money. Nothing is ever
+deleted.
 
 ```
 blocked   = entry × quantity + cost                                index option (premium paid)
@@ -1344,7 +1345,7 @@ available = balance − held
   realised, balance, blocked, available, open trades and the ledger (oldest first). The
   same object is in `hello` (`bank`) and in a `bank` frame after any paper-trade change
   and after a parameters change. The page shows it as a strip above the open trades and
-  at the top of the journal, with unrealised P&L (the open trades' live net) beside it.
+  at the top of the Bank page, with unrealised P&L (the open trades' live net) beside it.
   Each open trade shows what it blocks.
 - **Statement.** `GET /api/bank/statement?from=&to=&kind=&index=` lists every cash move,
   oldest first. The ledger's rows come first: `OPEN`, `DEPOSIT`, `WITHDRAW`. Then, for each
@@ -1851,9 +1852,10 @@ NIFTY / BANK NIFTY tab               Chain minimised        MCX tab, NSE BULLION
 - **Bank page** (`#bank`, `BankPage`): the paper bank's strip and its statement (§10.5),
   newest first by default: a "Newest first" / "Oldest first" button beside the filters, or
   the Date header (↓ / ↑), flips the order, which is remembered in the browser; only the
-  display flips, the rows keep their figures and nothing is refetched. Each row: date and time, kind (Opening deposit, Deposit, Withdrawal, Blocked, Settled),
-  the trade (linking to the Trades page), held, cash, then balance, blocked and available
-  after the row (available at or below zero in red). It is filtered by market, kind and
+  display flips, the rows keep their figures and nothing is refetched. Each row: date and
+  time, kind (Opening deposit, Deposit, Withdrawal, Blocked, Settled), the trade (linking
+  to the Trades page), held, cash, then balance, blocked and available after the row
+  (available at or below zero in red). It is filtered by market, kind and
   date range on the server, and refetched when a trade changes or the socket's bank shows a
   new cash move.
 - **Trades page** (`#trades`, `TradeLog`): paper trades, index options and bullion,
@@ -1865,12 +1867,12 @@ NIFTY / BANK NIFTY tab               Chain minimised        MCX tab, NSE BULLION
   before the trade's name and on the "Open now" row (still under reduced motion, without
   the pulse). The table
   folds away under "Hide the trades (N)" / "Show the trades (N)", remembered in the
-  browser (`tradedisha.tradeTableOpen`, open by default); the filters and summary cards
+  browser (`tradedisha.tradeTableOpen`, open by default); the filters and the summary
   stay. A trade's first cell is its market and instrument with a neutral side tag
   (call, put, long or short) in place of a bull or bear colour. Each has a
   Close button (`POST /paper-trades/{id}/close`, as on the dashboard), disabled while its
-  own market has no live price: the index feed for NIFTY and BANK NIFTY, MCX for GOLD and
-  SILVER. Closed trades follow by IST entry day (count, won/lost by net, net); the
+  own market has no live price: the index feed for NIFTY and BANK NIFTY, MCX for the
+  metal contracts. Closed trades follow by IST entry day (count, won/lost by net, net); the
   exit-reason and fill-quality filters narrow them on the page and hide the open ones;
   non-`live` fills badged, trades opened by hand badged "manual". An open row has Levels
   beside Close, opening the LevelsEditor as on the dashboard. A trade's row opens its
@@ -1921,8 +1923,9 @@ NIFTY / BANK NIFTY tab               Chain minimised        MCX tab, NSE BULLION
     (a save, a factor flip or a revert), values the trader has not touched follow it and
     unsaved edits are kept.
   - **Factors · N off**: the factor switches (§8.4), one section per index and metal
-    (NIFTY, BANK NIFTY, GOLD, SILVER) with its count of factors off. Each row has the
-    toggle, the factor's name and a one-line plain explanation below it (`FACTOR_HELP` in
+    contract (NIFTY, BANK NIFTY, GOLD, GOLDM, SILVER, SILVERM) with its count of factors
+    off. Each row has the toggle, the factor's name and a one-line plain explanation below
+    it (`FACTOR_HELP` in
     `lib/factors.ts`); a factor switched off is dimmed. A flip is saved at once as its own
     version; "saving…" shows while it is in flight.
   - **Versions**: every version, newest first, with its date, time and
@@ -1944,7 +1947,7 @@ NIFTY / BANK NIFTY tab               Chain minimised        MCX tab, NSE BULLION
   (blue/orange) as a token swap.
 - **Dates**: every date shown is DD/MM/YYYY, produced by one `fmtDate` helper in
   `lib/format.ts` that accepts an ISO date string or epoch ms (IST). This covers the
-  journal's Date column, option and futures expiry on the tiles, signal card and chain
+  Bank and Trades pages' dates, option and futures expiry on the tiles, signal card and chain
   header, the replay day in the top bar, and the Data panel (oldest/newest day, preview,
   result). Dates stay ISO on the wire, in the config file and in file names. Native date
   pickers follow the browser's locale and are not overridden *(my call)*; the Data panel's
@@ -1968,7 +1971,7 @@ NIFTY / BANK NIFTY tab               Chain minimised        MCX tab, NSE BULLION
   `parametersEffectiveFrom`, `bullion`, `bullionCandles`, `bullionOverlays`, `quotes`,
   `news` and `bank`; and, for the interval charts (§13), `chartBars`, `chartLoading` and
   `helloSeq`. `selectedIndex` is an index, NSE's `ETF_TAB` or a metal.
-  GOLD and SILVER use the same per-name maps as the indices. A slice that changes with
+  The metal contracts use the same per-name maps as the indices. A slice that changes with
   the frames is read by the component that shows it (`components/Live/`), not by `App`,
   which selects small values (`lib/marketViews.ts`); `useNow` is one shared clock per
   interval.
@@ -1977,8 +1980,9 @@ NIFTY / BANK NIFTY tab               Chain minimised        MCX tab, NSE BULLION
   `panels` (which panels are minimised; an older `chainOpen` key is read once to carry
   the choice over), `panelOrder` (the order of the main column's units),
   `detailsOpen`, `bullionDetailsOpen.<card>` (one per bullion card), `sectorsOpen`,
-  `newsHidden` and `newsSeen`. All keys are prefixed `tradedisha.`.
-- REST via plain `fetch` (`api/client.ts`) for history, the journal and mutations
+  `newsHidden`, `newsSeen`, `chartInterval`, `hiddenExchanges`, `tradeTableOpen` and
+  `bankOrder`. All keys are prefixed `tradedisha.`.
+- REST via plain `fetch` (`api/client.ts`) for history, the bank statement and mutations
   (`POST /paper-trades`).
 - Optimistic UI is not used for paper trades; the button shows a spinner until the server
   confirms, because the fill price comes from the server.
@@ -2188,7 +2192,7 @@ Live verification per milestone is described in plan.md.
 | India VIX arrives on the feed in `full` mode like the other indices | a live day | poll the quote API once a minute | resolved: checked live |
 | `tbq`, `tsq`, `atp` and all five book levels arrive in `full` mode for index futures and the option window | the first live day recording them | build the trigger on whichever of them do arrive | resolved: recorded live |
 | Growth of the `ticks` table with the eight order-flow columns | the Data panel over live days | record them only for the futures and the strikes near ATM | watch: prune from the Data panel |
-| Whether order flow leads price on these contracts at all | the shadow scorecard (§9.5, §9.6) | keep the minute-close rule; try the alternatives recorded in enhancements.md (item 6) | open: the trigger goes live only once at least five live sessions of shadow scores show it is better |
+| Whether order flow leads price on these contracts at all | the shadow scorecard (§9.5, §9.6) | keep the minute-close rule; try the alternatives under "Deferred" in enhancements.md | open: the trigger goes live only once at least five live sessions of shadow scores show it is better |
 | MCX ticks (and the `1d` OHLC row) arrive for this account in `full` mode | a live MCX session | poll the full quote once a few seconds | resolved: checked live 2026-11-16 |
 | A live bullion signal and paper trade behave as the tests say | a live MCX session | tune `bullion.*` | resolved: signal trades live since 17/11/2026 (GOLD, SILVER, SILVERM) |
 | `chain.strike_window` and `chain.recenter_strikes` are offered in the Parameters tab but nothing reads them (§3.2) | the Parameters tab | wire the chain to them (re-centring at the next minute close; the width changes the subscriptions), or remove them from the model and `params.toml` | open |

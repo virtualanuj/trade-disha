@@ -8,9 +8,10 @@ were not milestones, followed as the enhancements came in. Every milestone ends 
 something that runs and can be looked at, so the direction can be corrected early rather
 than at the end.
 
-Everything built before Milestone E20 is kept short here: its goal, what was built and how
-it stands. The full notes as they were written, with each milestone's file-by-file list,
-tests and demo, are in git: `git show b5d2d13:docs/plan.md`.
+Every milestone is kept short here: its goal, what was built and how it stands. The full
+notes as they were written, with each milestone's file-by-file list, tests and demo, are
+in git: `git show b5d2d13:docs/plan.md` for those before E20, and
+`git show f06ba34:docs/plan.md` for E20 to E31.
 
 ## Approach
 
@@ -107,6 +108,20 @@ In the order they were built; the sections below follow the same order.
 | E23 | Hover previews on Trades, Data and Latency | 2026-11-27 | built; accepted without an end-to-end check |
 | E24 | GOLDM and SILVERM, and lots per contract | 2026-11-27 | built; accepted without an end-to-end check |
 | E25 | Tabs by exchange: NSE and MCX | 2026-11-27 | built; accepted without an end-to-end check |
+| E26 | The Journal as the bank statement; the summary on Trades | 2026-11-27 | built, with unit tests |
+| E27 | Chart intervals: 10 s, 30 s, 1 m, 5 m | 2026-11-27 | built, with unit tests |
+| E28 | Open trades stand out on the Trades page | 2026-11-27 | built, with a unit test |
+| E29 | GOLDM and SILVERM: markets with their own signals | 2026-11-27 | built, with unit tests |
+| — | Config drawer, wider (not a milestone) | 2026-12-09 | built, with unit tests |
+| — | Bank page (not a milestone) | 2026-12-09 | built, with unit tests |
+| E30 | US prices for bullion (GLD, SLV, UUP) | 2026-12-09 | built; run live since 09/12/2026 |
+| E31 | Real yields and miners in the bullion bias (TIP, GDX, SIL) | 2026-12-09 | built; run live since 09/12/2026 |
+| — | Hiding an exchange's tabs (not a milestone) | 2026-12-09 | built, with unit tests |
+| — | MCX and US latency (not a milestone) | 2026-12-09 | built, with unit tests |
+| — | US quote filter (not a milestone) | 2026-12-09 | built, with unit tests; to be re-measured in US hours |
+| — | NSE hours and a new day (not a milestone) | 2026-12-09 | built, with unit tests; review fixes 2026-12-10 |
+| — | A smaller hello (not a milestone) | 2026-12-09 | built, with unit tests |
+| — | Frontend review fixes (not a milestone) | 2026-12-10 | built, with unit tests; one question waits for the owner |
 | S3 | Switch the trigger on, on evidence | — | planned: after five live sessions of shadow data |
 
 ---
@@ -208,7 +223,9 @@ the backfill is in daily use.
 
 Built after release 1.0.0. Each request, with what was decided and the items left for
 later, is documented in [enhancements.md](enhancements.md), the companion to
-[intent.md](intent.md), and merged into intent.md from time to time.
+[intent.md](intent.md), and merged into intent.md from time to time. Merged items are
+taken out of enhancements.md; the "enhancement N" cited below for items 1 to 47 is in
+`git show f06ba34:docs/enhancements.md`.
 
 ## Milestone E1 — Layout, dates and index details
 
@@ -457,19 +474,6 @@ control).
 
 **Status (2026-11-19):** built, with unit tests; checked by the owner in the app.
 
-## Config drawer, wider (09/12/2026, not a milestone)
-
-**Goal:** room to explain each parameter: what moving it does, where it started and where
-it is explained, with the allowed range at the box.
-
-**Built:** the drawer at about two thirds of the window; per parameter a Higher/Lower pair
-(`parameters/guide.py`, a test keeps it complete), the params.toml default and the
-signal.md or spec.md section, sent by `/parameters/schema`; the range hint under each
-input (`rangeHint` in `lib/config.ts`). Enhancement 8c; design: spec §3.2, §13.2 (Config
-control).
-
-**Status (2026-12-09):** built, with unit tests.
-
 ## Milestone E17 — Paper bank account
 
 **Goal:** paper trades are funded by a fake bank account. A trade opens only if the bank
@@ -578,386 +582,158 @@ window, or a metal's future either way, with the signal rule's target and stop o
 trader's own; change the levels of any open trade; keep these trades out of the signal
 stats.
 
-- Migration `016_paper_trade_levels.sql`: `paper_trade_levels` (every set of levels a trade
-  has had) and `paper_trades.levels_edited`. A trade opened by hand stores
-  `MANUAL_SIGNAL_ID = 'manual'` as its `signal_id`, so `paper_trades` needs no new column.
-- `engine/signals.py`: the option level rule moves out of `_fire` into `levels_for` (with
-  `_delta` shared by the live levels); `manual_contract` and `default_levels` serve a trade
-  by hand. `ManualContract` describes what it is in. `engine/bullion_signals.py`: the same
-  through `future_levels`.
-- `engine/paper.py`: the entry gates in one `_entry_gate`, with the signal cut-off from
-  `PaperRules.last_entry` for a trade by hand; `quote_manual` (the ticket, never opens),
-  `open_manual`, `set_levels`; `check_levels` (target and stop either side of the price);
-  each open and change writes a levels row; `journal_stats` adds the `manual` scope and
-  keeps those trades out of the others.
-- `api/paper.py`: `GET /paper-trades/ticket`, `POST /paper-trades/manual`,
-  `PATCH /paper-trades/{id}/levels`; `PaperTradeOut` gains `manual` and `levels_edited`,
-  the detail gains `levels`; `POST /paper-trades` refuses the manual id.
-- Frontend: `TradeTicket` (dialog), `LevelsEditor` (Open paper trades and the Trades page,
-  each open row's Levels button), `lib/ticket.ts`; the option chain's prices and the
-  bullion cards' Buy / Sell open the ticket from `ChainPanel` and `BullionTilesPanel`; a
-  "manual" badge, a `*` on changed levels, "Opened by hand" in the detail and the Journal,
-  and the levels history on the Trades page.
-- Tests: `tests/test_manual_trades.py` (a quote and an open at any strike; slippage from
-  the ticket; typed and partly typed levels; levels the fill has passed; every gate
-  including both cut-offs, the bank and the US pause; levels matching a signal's on a
-  normal and an expiry day; unknown contracts; no price; five-paise options; stop, close
-  and restart; editing a signal trade and a hand trade, refusals, the history; property
-  tests that the default option and future levels bracket the fill; the journal scope;
-  the API routes for an index option and a GOLD future). Vitest for the ticket, the
-  editor, the chain and bullion buttons, Open paper trades, the Journal card and the
-  Trades page detail.
+**Built:** the ticket (`GET /paper-trades/ticket`, which never opens) and
+`POST /paper-trades/manual`, from the option chain's prices and the bullion cards' Buy and
+Sell; `PATCH /paper-trades/{id}/levels` and the LevelsEditor on the dashboard and the
+Trades page; every set of levels a trade has had in `paper_trade_levels` (migration 016),
+with a hand trade stored under `signal_id = 'manual'`; one entry gate for signal and hand
+trades, the signal cut-off included; a `manual` scope in the stats. A follow-up
+(enhancement 24) made targets and stops whole rupees everywhere (`round_levels`: half up,
+a level rounded onto the entry moves a rupee out, the 0.05 stop floor). Design: spec
+§9.3, §10.1, §11, §12, §13.2 (TradeTicket, LevelsEditor).
 
-- Follow-up (enhancement 24): targets and stops in whole rupees everywhere.
-  `signals.py:round_rupee` / `round_levels` (half up; a level rounded onto the entry moves a
-  rupee out; the 0.05 stop floor) used by the percentage and points rules, `rescale_levels`
-  and `future_levels`; typed and edited levels rounded before they are checked. The level
-  boxes step by a rupee. `tests/test_level_rounding.py` (table-driven and a property test
-  that rounded levels are whole and bracket the entry) and the existing level tests
-  updated to whole rupees.
-
-**Demo:** on NIFTY, click a call's price two strikes above ATM in the option chain: the
-ticket shows the price, money and the signal rule's levels; open it. Click a put's price,
-type your own stop, open it. On BULLION, Sell GOLD. In Open paper trades, Levels on a
-trade, change the target; it closes there. The Journal has an "Opened by hand" card; the
-Trades page shows the trades badged "manual", with "Opened by hand" and the levels history
-in the detail.
-
-**Status (2026-11-26):** built, with unit tests; `make check` green. End-to-end check in
-the running app to be asked of the owner.
+**Status (2026-11-26):** built, with unit tests.
 
 ## Milestone E21 — Gold BeES and Silver BeES on the BULLION tab
 
-**Goal:** show the NSE gold and silver ETFs under their metals on the BULLION tab
-(enhancement 25), display only.
+**Goal:** show the NSE gold and silver ETFs beside their metals (enhancement 25), display
+only.
 
-- `config.py`: `bullion_etfs` (metal → symbol and `NSE_EQ` key), GOLDBEES and SILVERBEES.
-- `market/etfs.py`: `EtfQuote`, `EtfSnapshot`, pure `etf_snapshot`, `EtfTracker` (latest
-  merged tick and the day's range), `etfs_from` (none on synthetic) and `enrich_etfs`
-  (start quote and 52-week range, each failing soft). `market/bullion.py` shares
-  `day_position`, `year_range`, `widen_day`, `pct` and `diff` with it.
-- `market/session.py`: `_load_etfs` / `attach_etfs` in a new `_load_side_markets`
-  (bullion, macro, ETFs, GIFT Nifty, moved out of `_start`); the ETF keys are subscribed;
-  their ticks keep the NSE path (`prices`, `ticks`). `api/bullion.py`: `BullionEtfOut`,
-  `BullionOut.etfs`; `api/ws.py`: an ETF tick marks the `bullion` frame due.
-- Frontend: `BullionEtfOut` in `api/types.ts`; `BullionCards` puts an `EtfCard` under each
-  metal (shared Details toggle, `DetailsToggle`; "NSE closed" note from `market_status`,
-  passed by `BullionTilesPanel`).
-- Tests: `tests/market/test_etfs.py` (the default setting, none on synthetic, table-driven
-  snapshot maths, the 52-week range widened by today, the tracker's merge and day range,
-  the start data and its failing soft, the API, `ticks` and the `bullion` frame). Vitest
-  for the ETF cards: order under the metals, details, no trade buttons, the NSE note.
-- Test fixes found on the way: `test_level_rounding`'s property test generated a short
-  future whose target was zero (it failed on main once Hypothesis found it), and
-  `test_net_volume` raced the synthetic feed for the volume baseline.
+**Built:** the `bullion_etfs` setting; `market/etfs.py:EtfTracker` with its start quote
+and 52-week range, each failing soft; the ETF ticks on the NSE path (`prices`, `ticks`);
+the side markets' loading moved out of `_start` into `_load_side_markets`; an ETF card
+with Details and a "NSE closed" note. On the way, two flaky tests were fixed
+(`test_level_rounding`'s property test, `test_net_volume`'s volume baseline). Design: spec
+§6.6 (Gold and silver ETFs), §13.2.
 
-**Demo:** on the live feed during NSE hours, open BULLION: GOLDBEES under GOLD and
-SILVERBEES under SILVER, ticking; Details opens all four cards. After 15:30 the ETFs keep
-their close with "NSE closed" while the futures tick on.
-
-**Status (2026-11-26):** built, with unit tests; `make check` green. Accepted by the owner
-without an end-to-end check in the running app.
+**Status (2026-11-26):** built, with unit tests; accepted by the owner without an
+end-to-end check in the running app.
 
 ## Milestone E22 — Rates strip under the top bar
 
 **Goal:** NIFTY, SENSEX, GOLD, SILVER, GOLDBEES and SILVERBEES with price and day change %
 in a strip under the top bar on every page; a click opens the tab (enhancement 26).
 
-- `market/stats.py`: `SENSEX_KEY` (`BSE_INDEX|SENSEX`), `STRIP_QUOTES`, `MarketQuote`,
-  pure `market_quotes`; `market_wide_keys` subscribes SENSEX.
-- `api/stats.py`: `QuoteOut`, `all_quotes`, `GET /api/quotes`. `api/ws.py`: `quotes` in
-  `hello`; a SENSEX tick marks a throttled `quotes` frame due (`_push_quotes`); the
-  no-client reset moved to `_drop_pending`.
-- Frontend: `QuoteOut` / `QuotesFrame`, the store's `quotes` and `applyQuotes`;
-  `lib/rates.ts:stripRates`; `components/RatesStrip`; `LiveRatesStrip` in `Live.tsx`
-  between the top bar and the banner; `App`'s `openRate` selects the tab and metal and
-  goes to the dashboard.
-- Tests: `tests/market/test_quotes.py` (the key, the change maths with and without a
-  previous close, the API following ticks, the `quotes` frame); the market-wide keys test
-  takes SENSEX. Vitest: `stripRates` (order, changes, click targets, nothing known, no
-  BULLION tab), `RatesStrip` (text, colours by sign, clicks, SENSEX not a button) and
-  `App` (the strip shows ticks and quotes without re-rendering the page).
+**Built:** SENSEX subscribed (`BSE_INDEX|SENSEX`); `GET /api/quotes` and a throttled
+`quotes` frame; `RatesStrip`, read through `LiveRatesStrip` so its frames never re-render
+`App`. Design: spec §12, §13.2 (RatesStrip).
 
-**Demo:** on the live feed, the strip under the top bar shows all six rates ticking; click
-GOLDBEES on the Journal page: the dashboard opens on BULLION with GOLD in focus.
-
-**Status (2026-11-26):** built, with unit tests; `make check` green. Accepted by the owner
-without an end-to-end check in the running app.
+**Status (2026-11-26):** built, with unit tests; accepted by the owner without an
+end-to-end check in the running app.
 
 ## Milestone E23 — Hover previews on Trades, Data and Latency
 
 **Goal:** a read-only card on hovering the Trades tab (open trades), Data (stored data) and
 Latency (latency numbers), with clicks unchanged (enhancement 27).
 
-- `components/HoverCard`: the shared card (`OPEN_DELAY_MS` 250, `CLOSE_DELAY_MS` 150;
-  keyboard focus via `:focus-visible`; Esc and a click close it; `card` null shows none).
-- `OpenTrades.tsx:OpenTradesPeek` (pure) and `LiveTradesPeek` in `Live.tsx` (reads the
-  store's trades, mounted only while open), passed to `TopBar` as `tradesPeek` and put on
-  the Trades tab by `PageTabs`.
-- `DataPanel`: `DataPeek` (fetches the usage once) and `UsageTable`, shared with the panel.
-- `DebugOverlay`: `useMetrics` (the 2 s fetch) shared by the overlay and `LatencyPeek`.
-- Tests (Vitest): `HoverCard` (delay, a pass across opens nothing, moving into the card,
-  Esc, click, nothing to preview); `OpenTradesPeek` (all markets, closed left out, total,
-  none open, no live P&L yet); the Data card's figures and none once the panel is open;
-  `LatencyPeek` (p95 against budget, over budget red, no samples); `TopBar` (the Trades and
-  Latency cards, and none on the Trades page or with the overlay on).
-- Code comments' enhancement tags corrected: the ETF code read `(E21)` and the rates strip
-  `(E22)`, which are other enhancements' numbers; they are `(E25)` and `(E26)`.
+**Built:** one shared `HoverCard` (opens after 250 ms, keyboard focus too, Esc or a click
+closes it), mounted only while open; `OpenTradesPeek`, `DataPeek` and `LatencyPeek`
+reusing the panels' own data. Code comments' wrong enhancement tags on the ETF and rates
+code were corrected. Design: spec §13.2 (TopBar, hover cards).
 
-**Demo:** hover Trades with two trades open: both are listed with live P&L and a total.
-Hover Data: the stored figures. Hover Latency: p95s against budgets. Click Latency: the
-overlay opens and hovering shows no card.
-
-**Status (2026-11-26):** built, with unit tests; `make check` green. Accepted by the owner
-without an end-to-end check in the running app.
+**Status (2026-11-26):** built, with unit tests; accepted by the owner without an
+end-to-end check in the running app.
 
 ## Milestone E24 — GOLDM and SILVERM, and lots per contract
 
 **Goal:** each metal can trade its mini; default lots per contract, changeable on the
 ticket (enhancement 28).
 
-- `parameters/model.py` (`Bullion`): `gold_contract`, `silver_contract` (choices),
-  `gold_lots`, `goldm_lots`, `silver_lots`, `silverm_lots` instead of `lots`;
-  `contract_for`, `lots_for`; a before-validator reads a stored `lots` as all four.
-  `config/params.toml` seeds them.
-- `market/bullion.py`: `MINIS`, `CONTRACTS` (what the MCX file is read for, live and in
-  replay); `BullionContract.mini` / `mini_quote`; the tracker subscribes the mini and
-  `instrument(metal, contract)`; `MiniSnapshot` on `MetalSnapshot.mini`; the start quote
-  covers the minis.
-- Engines: `ManualContract.product`; `manual_contract(..., contract)`; `trade_contract(s)`
-  (the index engine: the signal's option; the bullion engine: the configured contract).
-  `engine/paper.py`: a signal trade opens `trade_contract`; `PaperRules.lots(p, contract)`;
-  `quote_manual` / `open_manual` take `contract` and `lots` (1 to 100).
-- API: ticket `contract`, `lots`; manual body `contract`, `lots`; `BullionMiniOut`;
-  `SignalOut.trade`.
-- Frontend: `BullionMiniOut`, `SignalTradeOut`, `TicketTarget.contract` / `lots`;
-  `MiniCard` and shared `TradeButtons` in `BullionView`; the ticket's Lots box
-  (`lib/ticket.ts:parseLots`) and the mini's live price in `BullionTilesPanel`; "trades
-  GOLDM ×3" on the SignalCard; `instrumentLabel` names a mini.
-- Tests: `tests/test_bullion_contracts_params.py` (defaults, choices per metal, bounds, a
-  stored `lots`, the editor); `tests/market/test_bullion.py` (each metal's mini, none in
-  the file, the mini tracked and shown, its start quote); `tests/test_bullion_minis.py`
-  (a signal opening the mini with its lots and exits on the mini's ticks, default lots
-  for the full contracts, a mini not loaded, hand trades with default and typed lots,
-  bad lots, another metal's contract, the API end to end). Vitest for the mini card, the
-  ticket's lots, the signal card's line and the label.
+**Built:** the minis loaded from the MCX file as contracts of their own; lots per contract
+(`gold_lots`, `goldm_lots`, `silver_lots`, `silverm_lots`, a stored `lots` read as all
+four); the ticket's Lots box; a signal's trade contract on the signal card. Follow-ups:
+the tiles show only the metal in focus (enhancement 29), the mini cards get the metal
+cards' Details (30), and each card's Details opens on its own (31). The per-metal choice of
+contract to trade was retired by E29. A test that failed before about 12:20 IST
+(`test_net_volume`'s ticks 700 minutes ahead) was fixed. Design: spec §6.6 (Minis), §10.1,
+§13.2 (BullionCards, TradeTicket).
 
-- Follow-up (enhancement 29): the BULLION tiles show only the metal in focus.
-  `BullionCards` takes `metal` (passed by `BullionTilesPanel` from `App`'s MetalSwitch
-  choice): that metal's card across the panel, its mini and ETF beside each other under
-  it; every metal when none is given. Vitest: gold only, silver only, no focus.
-
-- Follow-up (enhancement 30): the mini cards get the metal cards' Details. A mini is a
-  `BullionContract` of its own (`mini: BullionContract`, near and next, quote, year range;
-  `enrich` covers it), its day range is tracked apart from the metal's candles and book,
-  and `MetalSnapshot.mini` is a `MetalSnapshot` (`MiniSnapshot` removed), with
-  `point_value` on every snapshot. The frontend renders the mini with `MetalCard`
-  (`metal` = the metal it trades as). Tests: the mini's figures, next month and start
-  quote, `enrich` for the mini, and its Details.
-
-- Follow-up (enhancement 31): each bullion card's Details opens on its own.
-  `BullionView.tsx:useDetails(card)` keeps one remembered choice per card
-  (`tradedisha.bullionDetailsOpen.<card>`) in `MetalCard` and `EtfCard`, in place of the
-  one choice `BullionCards` passed to every card. Vitest: one card opens, the others stay
-  closed, closing one leaves another open, each remembered.
-- Test fix found on the way:
-  `test_net_volume.py::test_the_futures_candle_frame_carries_net_volume` failed when run
-  before about 12:20 IST. Its ticks were 700 minutes ahead within the same day, so the gap
-  fill sent hundreds of candle frames at once and the hub dropped the socket as a slow
-  client. They are now two minutes ahead and fed in one call.
-
-**Demo:** in Config, Bullion, set `gold_contract` GOLDM and `goldm_lots` 3. On BULLION, the
-GOLDM card shows under GOLD; a GOLD signal's card reads "trades GOLDM ×3" and its Paper
-trade opens GOLDM ×3. Sell on the SILVERM card, type 2 lots: the ticket's quantity and
-money follow; open it.
-
-**Status (2026-11-27):** built, with unit tests; `make check` green. Accepted by the owner
-without an end-to-end check in the running app.
+**Status (2026-11-27):** built, with unit tests; accepted by the owner without an
+end-to-end check in the running app.
 
 ## Milestone E25 — Tabs by exchange: NSE and MCX
 
 **Goal:** the dashboard's tabs grouped by exchange, NSE (NIFTY, BANKNIFTY, BULLION with the
-ETFs) and MCX (GOLD, SILVER), in place of one BULLION tab with a metal switch
+ETFs) and MCX (one tab per metal), in place of one BULLION tab with a metal switch
 (enhancement 32). Frontend only.
 
-- `state/store.ts`: `ETF_TAB` and `METAL_TABS` in place of `BULLION_TAB`; a selected
-  bullion tab survives a hello and falls back to the first index once the snapshot lacks
-  its data (`bullionTabGone`).
-- `lib/tabs.ts`: `tabGroups`, `tabIds`. `IndexTabs` draws the groups with their labels.
-- `App.tsx`: the MCX tab is the metal in focus; NSE's BULLION renders `EtfTilesPanel`
-  alone and no chain; `MetalSwitch` and `lib/useBullionMetal.ts` removed.
-- `BullionView`: `BullionCards` without the ETFs (metal and mini side by side);
-  `EtfCards` for NSE's BULLION. `Live.tsx`: `EtfTilesPanel`; `BullionTilesPanel` titled by
-  its metal. `panelSummary.ts`: `bullionSummary(bullion, metal)`, `etfSummary`.
-- `lib/rates.ts`: a rate's `tab` is the metal's or `ETF_TAB` (no `metal`); `RatesStrip`'s
-  `onOpen(tab)`.
-- Tests (Vitest): `lib/tabs.test.ts`, `IndexTabs.test.tsx`, the store's fallbacks, the
-  MCX and ETF cards, the summaries, the rates' tabs, and `App` (the groups; NSE BULLION
-  shows the ETFs alone and no chart; MCX GOLD shows its metal and chart, no switch).
+**Built:** `ETF_TAB` and `METAL_TABS` in the store, with a selected tab falling back when
+its data goes; `lib/tabs.ts` and the grouped `IndexTabs`; NSE's BULLION as the ETF panel
+alone with no chain; the metal switch removed; the rates strip opening the MCX tab or NSE's
+BULLION. Design: spec §13.1, §13.2 (IndexTabs, MCX tabs, NSE BULLION tab, RatesStrip).
 
-**Demo:** on the live feed the tab row reads `NSE [NIFTY] [BANKNIFTY] [BULLION] │ MCX
-[GOLD] [SILVER]`. NSE BULLION shows the two ETF cards alone; MCX SILVER shows the SILVER
-and SILVERM cards, its signal, view, chart and trades. Click GOLDBEES on the rates strip:
-NSE BULLION opens.
-
-**Status (2026-11-27):** built, with unit tests; `make check` green. Accepted by the owner
-without an end-to-end check in the running app.
+**Status (2026-11-27):** built, with unit tests; accepted by the owner without an
+end-to-end check in the running app.
 
 ## Milestone E26 — The Journal as the bank statement; the summary on Trades
 
-**Goal:** the summary cards move from the Journal to the Trades page, under the executed
-trades. The Journal becomes the paper bank's full statement: every cash move with the
-running figures (enhancement 33).
+**Goal:** the Journal becomes the paper bank's full statement, every cash move with the
+running figures, and the summary moves to the Trades page (enhancements 33 to 35).
 
-- `engine/bank.py`: `StatementRow`, pure `build_statement(ledger, trades)` and
-  `PaperBank.statement(start_ms, end_ms, kinds, index)`. It is worked out from `bank_ledger`
-  and the funded `paper_trades`, with no migration.
-- `api/paper.py`: `GET /api/bank/statement` (`StatementRowOut`, `BankStatementOut`).
-- Frontend: `TradeSummary` heads the `TradeLog` table, worked out from the rows shown
-  (`lib/tradeStats.ts`: `summarise`, `summaryScopes`), with headline figures and a by-market
-  table (enhancement 35; it replaced the first build's `JournalStats` cards). `Journal` rewritten as the statement with
-  market, kind and date filters, refetched on a trade change or a new cash move. `Bank`
-  loses its ledger table (`showLedger`). The `TradeLog` table folds away (`usePref`,
-  `tradedisha.tradeTableOpen`), and each trade's first cell carries a neutral call / put /
-  long / short tag (`lib/direction.ts:sideTag`, `instrumentName`) instead of green or red
-  (enhancement 34).
-- Tests: `test_bank.py` (block then settlement, cash moves, the opening deposit first
-  whatever the clocks, unfunded trades left out, filters keep the running figures, a
-  hypothesis property that the statement ends at the summary, the endpoint).
-  `Journal.test.tsx`, `lib/tradeStats.test.ts` (table-driven: hit rate, profit factor,
-  expectancy, R, drawdown, losing run, open trades apart, the groups),
-  `TradeSummary.test.tsx`, and `TradeLog.test.tsx` (the summary follows every filter; the
-  side tags; folding the table).
+**Built:** `PaperBank.statement`, worked out from `bank_ledger` and the funded trades with
+no migration, and `GET /api/bank/statement`; the Journal rewritten as the statement with
+market, kind and date filters. On the Trades page: the summary (`TradeSummary`,
+`lib/tradeStats.ts`) heading the table, worked out from the rows shown, with profit
+factor, expectancy, average R, best and worst, drawdown, the longest losing run and a
+by-market table (it replaced the first build's summary cards); the table folding away;
+neutral call / put / long / short tags in place of green and red. Design: spec §10.5
+(Statement), §13.2 (Bank page, Trades page).
 
-**Demo:** open and close a paper trade, then raise the opening balance in Config. The
-Journal lists Opening deposit, Blocked, Settled and Deposit with the balance and available
-after each. The Trades page's summary heads the table, and picking GOLD or an
-exit reason moves it with the rows.
-
-**Status (2026-11-27):** built, with unit tests; `make check` green.
+**Status (2026-11-27):** built, with unit tests.
 
 ## Milestone E27 — Chart intervals: 10 s, 30 s, 1 m, 5 m
 
 **Goal:** the price chart can be drawn at 10 s, 30 s, 1 m or 5 m, on index and MCX tabs,
 with its lines and net volume recomputed on those bars (enhancement 36). Display only.
 
-- `market/candles.py`: `CandleBuilder(bar_ms=...)`; the 1-minute builder is unchanged.
-- `indicators/chart.py`: `aggregate` (1 m to 5 m) and `overlay_series` (EMAs, supertrend,
-  VWAP over a series), `ChartPoint`.
-- `market/chart_bars.py:ChartBars` on `FeedSession.chart`: 10 s / 30 s builders fed from
-  the tick bus for the chart keys, seeded from today's stored ticks at start (not in
-  replay), 5 m from the 1-minute candles; `chart_bar_listeners`.
-- `api/analysis.py`: `GET /api/chart/{name}?interval=`; `api/ws.py`: the `chart_bar` frame.
-- Frontend: `ChartIntervals` above the chart (`lib/chartIntervals.ts`, pref
-  `tradedisha.chartInterval`); `LiveIntervalChart` in `Live.tsx`; the store's `chartBars`
-  (`loadChart`, `applyChartBar`, cleared by `hello`); `PriceChart` takes `barMs` and
-  `barText`.
-- Tests: `test_candles.py` (10 s bars, gaps, flush, sides, bar sizes),
-  `tests/indicators/test_chart.py` (table-driven, and a hypothesis property that the last
-  point matches the bias engine's), `tests/market/test_chart_bars.py`, `test_chart_api.py`
-  (each interval, bars from ticks, 404/422, the frame); `ChartIntervals.test.tsx`,
-  `LiveIntervalChart.test.tsx`, the store, and `App.test.tsx` (a closed bar redraws only the
-  chart).
+**Built:** `CandleBuilder(bar_ms=...)`; `market/chart_bars.py:ChartBars`, 10 s and 30 s
+bars from the tick bus, seeded from today's stored ticks at start (not in replay), 5 m
+grouping the 1-minute candles; `indicators/chart.py` for the lines on any series;
+`GET /api/chart/{name}?interval=` and the `chart_bar` frame; the interval buttons above the
+chart, remembered in the browser. Design: spec §7.1 (Chart intervals), §12, §13.2
+(PriceChart).
 
-**Demo:** on the synthetic feed pick 10s above the NIFTY chart: 10-second candles with
-their EMA, VWAP and supertrend, a new bar every 10 s, net volume beneath. Restart the
-backend and the day's 10 s bars are still there. 5m groups the minutes; MCX GOLD the same.
-
-**Status (2026-11-27):** built, with unit tests; `make check` green. Seeding a recorded
-day (191,457 ticks over six keys) takes about 1.2 s at start.
+**Status (2026-11-27):** built, with unit tests. Seeding a recorded day (191,457 ticks over
+six keys) takes about 1.2 s at start.
 
 ## Milestone E28 — Open trades stand out on the Trades page
 
 **Goal:** the open trades in the Trades table are easy to notice (enhancement 37).
 Frontend only.
 
-- `TradeLog.tsx`: an open trade's rows get an accent tint and a left accent bar
-  (`OPEN_ROW`, `OPEN_EDGE`; other first cells carry a transparent bar of the same width so
-  the columns line up) and a pulsing `LiveDot` before the name and on "Open now".
-- Test: `TradeLog.test.tsx` (open rows marked, closed rows not).
+**Built:** an open trade's rows tinted in the accent colour with an accent bar down the
+left edge, and a pulsing dot before its name and on "Open now" (still under reduced
+motion). Design: spec §13.2 (Trades page).
 
-**Status (2026-11-27):** built, with a unit test; `make check` green.
+**Status (2026-11-27):** built, with a unit test.
 
 ## Milestone E29 — GOLDM and SILVERM: markets with their own signals
 
 **Goal:** the minis are markets of their own, each with its market view, signals and MCX
 tab, and its signals trade it (enhancement 38).
 
-- `market/bullion.py`: `contracts_from` returns GOLD, GOLDM, SILVER, SILVERM (`MARKETS`,
-  `family`); `BullionContract.mini` and `MetalSnapshot.mini` go; every near key gets
-  candles, book and day range; `instrument(name, contract=None)`.
-- `engine/bullion_bias.py`: per contract; the peer is the other metal's full future
-  (`_peers`). `engine/bullion_signals.py`: a signal trades its own contract.
-  `engine/paper.py`: `METALS` holds the four.
-- `parameters/model.py`: `gold_contract` / `silver_contract` retired (dropped on load);
-  `margin_pct` by family; `factors.goldm` / `factors.silverm`. `config/params.toml`.
-- Frontend: `METAL_TABS` four; `BullionCards` one card per contract (a mini quoted like its
-  metal), tickets for the contract's own index; `lib/factors.ts` scopes; the mini parts of
-  `panelSummary`, `ticketLtp` and the types removed.
-- Tests: `test_bullion_minis.py` rewritten (family, own candles and book, own bias with the
-  full peer, a GOLDM signal trading GOLDM at GOLD's margin, opposite GOLD/GOLDM signals,
-  hand tickets, old versions, factor switches, the API); `test_bullion.py` and
-  `test_bullion_contracts_params.py` for the new shape; `BullionView`, `panelSummary`, and
-  `App.test.tsx` (four MCX tabs; GOLDM shows its own card and chart).
+**Built:** GOLD, GOLDM, SILVER and SILVERM each with candles, book, bias and signals
+(`bullion.py:MARKETS`); the peer each reads is the other metal's full future; a signal
+trades its own contract; `gold_contract` / `silver_contract` retired (dropped when an old
+version loads); margin by metal family; factor switches `factors.goldm` and
+`factors.silverm`; four MCX tabs, one card each. Trades a GOLD signal opened in GOLDM
+before this stay under GOLD. Design: spec §6.6 (Minis), §8.4, §9a, §13.2 (MCX tabs,
+BullionCards).
 
-**Demo:** on the live feed (or a bullion replay) the MCX group reads `[GOLD] [GOLDM]
-[SILVER] [SILVERM]`. GOLDM's market view and signals are its own, and its signal's paper
-trade opens GOLDM with `goldm_lots`; the Trades summary lists GOLDM apart.
+**Status (2026-11-27):** built, with unit tests.
 
-**Status (2026-11-27):** built, with unit tests; `make check` green.
+## Config drawer, wider (09/12/2026, not a milestone)
 
-## Milestone E30 — US prices for bullion
+**Goal:** room to explain each parameter: what moving it does, where it started and where
+it is explained, with the allowed range at the box.
 
-**Goal:** the bullion bias reads the US market in real time: each metal's US ETF and the
-US dollar (enhancement 40).
+**Built:** the drawer at about two thirds of the window, below the top bar and rates
+strip; per parameter a Higher/Lower pair (`parameters/guide.py`, a test keeps it
+complete), the params.toml default and the signal.md or spec.md section, sent by
+`/parameters/schema`; the range hint under each input (`rangeHint` in `lib/config.ts`).
+Enhancement 8c; design: spec §3.2, §13.2 (Config control).
 
-- `feed/alpaca.py`: Alpaca's IEX market-data stream (auth, subscribe, trades and quotes
-  as `US|<symbol>` ticks, backoff, a refused key stops it), the snapshot (previous close)
-  and the 1-minute bars; market-data hosts only.
-- `market/us.py:UsTracker`; `FeedSession` loads it (live with a key, replay with
-  `replay_bullion`), pumps the stream onto the tick bus, and `"US|"` is a side market.
-- `indicators/macro.py:us_bullion_indicators` (`us_metal`, `us_dollar`); the bullion bias
-  engine and desk take a per-metal `us` callable; `macro.us_*` parameters with guide
-  entries; factor switches on the four bullion scopes.
-- `/quotes` and the `quotes` frame carry GLD, SLV and UUP; the rates strip and the metal
-  card show them, dimmed when not live; `lib/factors.ts` labels.
-- Tests: `tests/indicators/test_us.py`, `tests/feed/test_alpaca.py` (including the
-  market-data-hosts-only check), `tests/market/test_us.py`; `RatesStrip`, `BullionView`
-  and `rates` tests.
-
-**Demo:** with an Alpaca key, after 19:00 IST the strip shows GLD, SLV and UUP moving;
-GOLD's Evidence has `us_metal` and `us_dollar` as `ok`; `bullion_ticks` gains `US|GLD`;
-a bullion replay of that day shows them again.
-
-**Status (2026-12-09):** built, with unit tests; `make check` green; not yet run against a
-live Alpaca key. Run live from the evening of 09/12/2026: all six symbols recorded
-(enhancements 43 and 44 measured the feed).
-
-## Milestone E31 — Real yields and miners in the bullion bias
-
-**Goal:** two more US reads in the bullion bias from the same Alpaca stream: real yields
-(TIP) and the miners (GDX for gold, SIL for silver) (enhancement 41).
-
-- `config.py`: `us_symbols` gains `real_yield: TIP`, `gold_miners: GDX`,
-  `silver_miners: SIL` (seven of the free plan's 30 symbols).
-- `market/us.py`: `NAMES` takes the three; `series()` unchanged.
-- `indicators/macro.py`: `us_bullion_indicators` adds `us_real_yield` (+1 sign, every
-  metal) and `us_miners` (+1, the metal family's miners), both through `macro_move`.
-- `parameters/model.py` / `config/params.toml` / `parameters/guide.py`:
-  `macro.us_real_yield_full_pct` (0.20) and `macro.us_miners_full_pct` (0.60); factor
-  switches `us_real_yield` and `us_miners` on the four bullion scopes.
-- Frontend: the metal card's US line lists the ETF, TIP and the miners; `lib/factors.ts`
-  labels and help.
-- Tests: indicator tables and a hypothesis bound; GOLDM reads GDX, SILVERM reads SIL; the
-  factor-switch coverage test; the card line.
-- Docs: spec §6.8, §9a; signal.md §13.3, §13.10; dd.md; README.
-
-**Demo:** with an Alpaca key in US hours, GOLD's Evidence has `us_real_yield` and
-`us_miners` as `ok` beside `us_metal` and `us_dollar`.
-
-**Status (2026-12-09):** built, with unit tests; `make check` green; not yet run against a
-live Alpaca key. Run live from the evening of 09/12/2026: all six symbols recorded
-(enhancements 43 and 44 measured the feed).
+**Status (2026-12-09):** built, with unit tests.
 
 ## Bank page (09/12/2026, not a milestone)
 
@@ -969,6 +745,23 @@ button or the Date header and remembered in the browser. Enhancement 39; design:
 §13.1, §13.2 (Bank page).
 
 **Status (2026-12-09):** built, with unit tests.
+
+## Milestones E30 and E31 — US prices in the bullion bias
+
+**Goal:** the bullion bias reads the US market in real time: each metal's US ETF and the
+US dollar (E30, enhancement 40), then real yields and the miners (E31, enhancement 41).
+
+**Built:** `feed/alpaca.py`, Alpaca's IEX market-data stream (market-data hosts only, a
+test checks every address), the snapshot and the 1-minute bars; `market/us.py:UsTracker`
+with its ticks on the tick bus as `US|<symbol>`, a side market recorded in
+`bullion_ticks`; four votes in the bullion macro group, `us_metal` (GLD, SLV),
+`us_dollar` (UUP), `us_real_yield` (TIP) and `us_miners` (GDX, SIL), each with its
+`macro.us_*` full-strength parameter and a factor switch on the four bullion scopes; GLD,
+SLV and UUP on the rates strip and in `quotes`; the metal card's US line. Design: spec
+§6.8 (US prices), §9a, §13.2, §16; signal.md §13.3, §13.10.
+
+**Status (2026-12-09):** built, with unit tests; run live from the evening of 09/12/2026,
+all six symbols recorded (the latency and quote-filter work below measured the feed).
 
 ## Hiding an exchange's tabs (09/12/2026, not a milestone)
 
@@ -1080,8 +873,9 @@ Not planned in detail yet; listed so the design keeps room for them.
    parameters and prints the scorecard.)
 3. **Back-testing** over the stored history.
 4. **Further instruments**: FINNIFTY, MIDCPNIFTY, SENSEX, BANKEX, then stock options. (MCX
-   gold and silver were added in E4 and E6, and their minis in E24; SENSEX is shown as a
-   rate since E22, not traded.)
+   gold and silver were added in E4 and E6, and their minis in E24, markets of their own
+   since E29; SENSEX is shown as a rate since E22, not traded. The US prices of E30 and
+   E31 are inputs to the bullion bias, not instruments.)
 
 ## Working agreements
 

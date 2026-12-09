@@ -166,22 +166,23 @@ Things that are easy to get wrong:
   its send time, so a price frozen at the source (seen on 2026-11-16: index spot stuck from
   15:15 while futures traded) still counts as live. Check the `ticks` table for distinct
   `ltp` per minute before blaming the app.
-- **Bullion has its own pipeline** (spec §6.6, §9a). GOLD and SILVER MCX futures come
+- **Bullion has its own pipeline** (spec §6.6, §9a). The MCX gold and silver futures come
   from the same Upstox socket but must never reach the shared `CandleBuilder` (it drives
   the index bias engine) or the `ticks` table (MCX trades until 23:30 and would stretch
   replays); they go to `BullionTracker`'s own builder and `bullion_ticks`.
   `engine/bullion_desk.py` runs bullion bias -> signals -> paper trades on `mcx_clock`,
   `eval_offset_seconds` after each minute close. Bullion signals are futures, long or short
   (`BUY_FUT` / `SELL_FUT`); paper P&L is side-aware and each `PaperTradeManager` owns only
-  its market's trades (`PaperRules`). "overall" in the journal is index options only.
-  Every bullion load step fails soft so the index feed always starts. Upstox's full quote
-  returns the live price in `ohlc.close`, and an untraded future's daily candles carry
-  placeholder prices (`parse_range(..., traded_only=True)`). Each metal's mini (GOLDM,
-  SILVERM) is a `BullionContract` of its own on the same tracker, for trading only: never
-  its metal's candles, book, bias or signals. A bullion signal's paper trade opens the
-  contract set in `bullion.gold_contract` / `silver_contract` (`trade_contract`), with
-  that contract's lots. The NSE ETFs (GOLDBEES, SILVERBEES) are not bullion: they are NSE
-  ticks in `ticks`, display only (`market/etfs.py`).
+  its market's trades (`PaperRules`). "overall" in the trades summary is index options
+  only. Every bullion load step fails soft so the index feed always starts. Upstox's full
+  quote returns the live price in `ohlc.close`, and an untraded future's daily candles
+  carry placeholder prices (`parse_range(..., traded_only=True)`). The four contracts
+  GOLD, GOLDM, SILVER and SILVERM (`market/bullion.py:MARKETS`) are each a market of their
+  own: own candles, book, bias, signals and MCX tab. A mini shares its metal's margin rate
+  and unit (`family`), and each contract's peer is the other metal's full future. A
+  bullion signal's paper trade opens its own contract with that contract's lots. The NSE
+  ETFs (GOLDBEES, SILVERBEES) are not bullion: they are NSE ticks in `ticks`, display only
+  (`market/etfs.py`).
 - **Generated code.** `feed/upstox_proto/` is protoc output and is excluded from ruff and
   mypy; do not edit it by hand.
 
@@ -199,16 +200,18 @@ Things that are easy to get wrong:
   checks). `App` selects small values (`lib/marketViews.ts`, `useShallow`). `useNow` is
   one shared timer per interval.
 - The tabs are grouped by exchange (`lib/tabs.ts`): NSE has the indices and `ETF_TAB`
-  (BULLION: the gold and silver ETFs, display only); MCX has one tab per metal (`GOLD`,
-  `SILVER`, `METAL_TABS` in `state/store.ts`). `selectedIndex` is any of those ids, and
-  `ETF_TAB` and the metals are not in `instruments`; code keyed by the selected index
-  must allow for it. A bullion tab shows only while its data exists. The main-column
-  panels show the **focus** (`App.tsx`): the selected tab's index or metal; bias, signals
-  and gates are keyed by that name. On `ETF_TAB` the main column is the ETF panel alone.
+  (BULLION: the gold and silver ETFs, display only); MCX has one tab per contract (`GOLD`,
+  `GOLDM`, `SILVER`, `SILVERM`, `METAL_TABS` in `state/store.ts`). Each exchange's label
+  hides or shows its tabs (`tradedisha.hiddenExchanges`, display only). `selectedIndex`
+  is any of those ids, and `ETF_TAB` and the metals are not in `instruments`; code keyed
+  by the selected index must allow for it. A bullion tab shows only while its data
+  exists. The main-column panels show the **focus** (`App.tsx`): the selected tab's index
+  or metal; bias, signals and gates are keyed by that name. On `ETF_TAB` the main column is the ETF panel alone.
 - A waiting signal carries `live` levels (entry, target, stop at the current price); the
   `signal_live` frame refreshes them once a second and never revives an ended signal.
-- `api/client.ts` is plain `fetch` for history, the journal and mutations. Paper-trade
-  actions wait for the server (no optimistic UI) because the fill price comes from it.
+- `api/client.ts` is plain `fetch` for history, the bank statement and mutations.
+  Paper-trade actions wait for the server (no optimistic UI) because the fill price comes
+  from it.
 - `api/types.ts` is a hand-written mirror of `backend/tradedisha/api/schemas.py` and the
   WS frames. Change both sides together.
 - Every frame carries `t_src`, `t_in`, `t_out`; `lib/latency.ts` adds receive and paint
@@ -235,8 +238,10 @@ Things that are easy to get wrong:
   request gets its own numbered item there: what was asked, what was decided (with the
   owner, and the builder's calls) and where it is built. Do not edit intent.md for it.
   From time to time the owner compacts by hand, merging the enhancements into intent.md
-  as if they had always been requirements; until then intent.md plus enhancements.md
-  together are the requirements. Only change intent.md when the owner asks for that.
+  as if they had always been requirements and taking the merged items out of
+  enhancements.md (git keeps them; the numbers carry on); until then intent.md plus
+  enhancements.md together are the requirements. Only change intent.md when the owner
+  asks for that.
 - spec.md describes the design as it is, as one design: no milestone tags, dates or
   "added later" wording, and its section numbers stay fixed (code cites them).
 - Work is done in milestones; each ends with a runnable demo, one commit

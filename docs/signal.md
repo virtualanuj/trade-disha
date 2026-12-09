@@ -819,7 +819,7 @@ MCX GOLD / SILVER ticks ─> BullionTracker (its own 1-minute candles)
 
 > **Note:** a **contract roll** is the switch from the expiring future to the next one.
 
-For each metal, from the MCX instrument file of the day:
+For each contract, from the MCX instrument file of the day:
 
 | Input | Built from | Used for |
 |---|---|---|
@@ -828,7 +828,7 @@ For each metal, from the MCX instrument file of the day:
 | Latest tick | the near contract | entry price, live levels, paper-trade fills |
 | Signed volume | each candle's buy and sell volume. None for backfilled minutes; a volume jump after more than 30 s of silence is counted but not signed | `net_volume` |
 | Per-minute OI and book | the near contract as it stood at the end of each minute (its last tick): OI, total buy and sell quantity, five-level bid and ask quantity; kept 900 minutes | `futures_oi`, `book_imbalance` |
-| The other metal's candles | its near-month future, up to the same minute | `peer_metal` |
+| The other metal's candles | its full near-month future (GOLD or SILVER), up to the same minute | `peer_metal` |
 | Next-month price | the next contract | display only (calendar spread) |
 | Dollar-index proxy, USD/INR | NSE currency futures, as for the indices (section 3.4) | the macro group |
 
@@ -982,7 +982,7 @@ pauses signals from 18:45 to before 19:15. The bias is still worked out and show
 firing stops. Two switches, off by default, stop more (sections 13.8 and 13.9).
 
 Direction is the sign of the bias: positive fires `BUY_FUT`, negative fires `SELL_FUT`.
-GOLD and SILVER are independent: each has its own bias, active signal and gates. Hours
+The four contracts are independent: each has its own bias, active signal and gates. Hours
 are enforced on the live and replay feeds; there is no bullion on the synthetic feed.
 
 The index feed plays no part: an NSE outage does not stop bullion signals, and a bullion
