@@ -1552,8 +1552,9 @@ NIFTY / BANK NIFTY tab               Chain minimised        MCX tab, NSE BULLION
     - Latency: p95 per hop over the last minute against its budget, over budget in red, and
       the browser's live receive and paint times, refreshed every 2 s while open
       (`LatencyPeek`, sharing the overlay's fetch).
-- **RatesStrip**: a thin strip under the top bar on every page: NIFTY, SENSEX, GOLD,
-  SILVER, GOLDBEES and SILVERBEES, always all six in that order, then GLD, SLV and UUP once
+- **RatesStrip**: a thin strip under the top bar on every page: NIFTY, SENSEX,
+  GOLDBEES and SILVERBEES (the NSE side together), then GOLD and SILVER (MCX), always all
+  six in that order, then GLD, SLV and UUP once
   priced (the US prices, §6.8; not clickable, dimmed with "no recent trade" when the last
   is older than 3 minutes), each with its price and
   day change % (green up, red down by sign, muted flat). NIFTY is the live spot against
@@ -1575,6 +1576,14 @@ NIFTY / BANK NIFTY tab               Chain minimised        MCX tab, NSE BULLION
   assistive tech with its exchange ("MCX GOLD"). Selection drives chart, meter, signal,
   evidence and chain panel. The selected tab survives a reconnect and falls back to the
   first index when its data goes away (a metal not loaded, no ETFs).
+  Each exchange label is also a switch ("NSE ▾"): it hides that exchange's tabs down to the
+  label and their count ("NSE ▸ 3") and shows them again (`lib/tabs.ts:shownGroups`). The
+  choice is kept in the browser. A hidden exchange's rates leave the RatesStrip too (NSE:
+  NIFTY, SENSEX, GOLDBEES, SILVERBEES; MCX: GOLD, SILVER; the US prices always stay,
+  `lib/rates.ts:visibleRates`). It is display only, so a hidden exchange's data, signals
+  and trades carry on. The last open exchange cannot be hidden; its label is then plain
+  text. A selected tab whose exchange is hidden moves to the first open tab
+  (`fallbackTab`).
 - **MCX tabs** (GOLD, GOLDM, SILVER, SILVERM). The main column's panels, the same units in
   the same trader-set order with the same ↑ ↓ and minimise controls as the index tabs, for
   that contract. The tiles unit is `BullionCards` (below) instead of the index tiles; Signal,

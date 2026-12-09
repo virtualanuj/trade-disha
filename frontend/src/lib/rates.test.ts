@@ -1,6 +1,6 @@
 import type { BullionOut, IndexPrices, IndexStatsOut, QuoteOut } from '../api/types'
 import { ETF_TAB } from '../state/store'
-import { stripRates, usRead } from './rates'
+import { stripRates, usRead, visibleRates } from './rates'
 
 const nifty: IndexPrices = {
   index: 'NIFTY',
@@ -30,17 +30,33 @@ const bullion = {
   ],
 } as unknown as BullionOut
 
+describe('visibleRates', () => {
+  const rates = stripRates(undefined, undefined, [{ name: 'GLD', ltp: 1 } as QuoteOut], null, [])
+
+  it('drops a hidden exchange’s rates and keeps the US prices', () => {
+    expect(visibleRates(rates, ['NSE']).map((r) => r.name)).toEqual(['GOLD', 'SILVER', 'GLD'])
+    expect(visibleRates(rates, ['MCX']).map((r) => r.name)).toEqual([
+      'NIFTY',
+      'SENSEX',
+      'GOLDBEES',
+      'SILVERBEES',
+      'GLD',
+    ])
+    expect(visibleRates(rates, [])).toBe(rates)
+  })
+})
+
 describe('stripRates', () => {
   it('lists the six rates in order, each opening its tab (E32)', () => {
     const tabs = ['NIFTY', 'BANKNIFTY', ETF_TAB, 'GOLD', 'SILVER']
     const got = stripRates(nifty, niftyStats, [sensex], bullion, tabs)
     expect(got).toEqual([
-      { name: 'NIFTY', ltp: 24_512.3, changePct: 0.42, tab: 'NIFTY' },
-      { name: 'SENSEX', ltp: 80_911.05, changePct: 0.38, tab: null },
-      { name: 'GOLD', ltp: 134_914, changePct: -1.31, tab: 'GOLD' },
-      { name: 'SILVER', ltp: 170_115, changePct: 0.2, tab: 'SILVER' },
-      { name: 'GOLDBEES', ltp: 108.42, changePct: 0.57, tab: ETF_TAB },
-      { name: 'SILVERBEES', ltp: 150.1, changePct: 0.31, tab: ETF_TAB },
+      { name: 'NIFTY', ltp: 24_512.3, changePct: 0.42, tab: 'NIFTY', exchange: 'NSE' },
+      { name: 'SENSEX', ltp: 80_911.05, changePct: 0.38, tab: null, exchange: 'NSE' },
+      { name: 'GOLDBEES', ltp: 108.42, changePct: 0.57, tab: ETF_TAB, exchange: 'NSE' },
+      { name: 'SILVERBEES', ltp: 150.1, changePct: 0.31, tab: ETF_TAB, exchange: 'NSE' },
+      { name: 'GOLD', ltp: 134_914, changePct: -1.31, tab: 'GOLD', exchange: 'MCX' },
+      { name: 'SILVER', ltp: 170_115, changePct: 0.2, tab: 'SILVER', exchange: 'MCX' },
     ])
   })
 
@@ -49,10 +65,10 @@ describe('stripRates', () => {
     expect(got.map((r) => r.name)).toEqual([
       'NIFTY',
       'SENSEX',
-      'GOLD',
-      'SILVER',
       'GOLDBEES',
       'SILVERBEES',
+      'GOLD',
+      'SILVER',
     ])
     expect(got.every((r) => r.ltp == null && r.changePct == null)).toBe(true)
     expect(got.map((r) => r.tab)).toEqual(['NIFTY', null, null, null, null, null])

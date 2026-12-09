@@ -1,5 +1,6 @@
 import type { BullionOut, IndexPrices, IndexStatsOut, QuoteOut } from '../api/types'
 import { ETF_TAB } from '../state/store'
+import type { Exchange } from './tabs'
 
 /** One entry on the rates strip (E26). `tab` is where a click goes; null: not clickable. */
 export interface Rate {
@@ -7,6 +8,8 @@ export interface Rate {
   ltp: number | null
   changePct: number | null
   tab: string | null
+  /** the exchange whose tabs it belongs with: hidden with them (enhancement 42); US: none */
+  exchange?: Exchange
   /** a US price (E30): false when its last trade is old (US market shut or quiet) */
   live?: boolean
 }
@@ -53,7 +56,7 @@ function pct(ltp: number | null, prev: number | null | undefined): number | null
 }
 
 /**
- * NIFTY, SENSEX, GOLD, SILVER, GOLDBEES, SILVERBEES, in that order, always all six, then
+ * NIFTY, SENSEX, GOLDBEES, SILVERBEES, GOLD, SILVER, in that order, always all six, then
  * the US ETFs GLD, SLV, UUP once priced (E30, not clickable, `live` false when stale); a rate
  * not known yet is null. NIFTY is the live spot against the stats' previous close, so it
  * moves with the Index tile. A click opens the tab (E32): a metal its MCX tab, an ETF NSE's
@@ -77,23 +80,17 @@ export function stripRates(
       ltp,
       changePct: pct(ltp, niftyStats?.prev_close),
       tab: offered('NIFTY'),
+      exchange: 'NSE',
     },
     {
       name: 'SENSEX',
       ltp: sensex?.ltp ?? null,
       changePct: sensex?.change_pct ?? null,
       tab: null,
+      exchange: 'NSE',
     },
   ]
-  for (const metal of METAL_ORDER) {
-    const m = bullion?.metals.find((x) => x.metal === metal)
-    rates.push({
-      name: metal,
-      ltp: m?.ltp ?? null,
-      changePct: m?.change_pct ?? null,
-      tab: offered(metal),
-    })
-  }
+  // the NSE ETFs beside NIFTY and SENSEX, then MCX: each exchange together on the strip
   for (const metal of METAL_ORDER) {
     const e = bullion?.etfs.find((x) => x.metal === metal)
     rates.push({
@@ -101,6 +98,17 @@ export function stripRates(
       ltp: e?.ltp ?? null,
       changePct: e?.change_pct ?? null,
       tab: offered(ETF_TAB),
+      exchange: 'NSE',
+    })
+  }
+  for (const metal of METAL_ORDER) {
+    const m = bullion?.metals.find((x) => x.metal === metal)
+    rates.push({
+      name: metal,
+      ltp: m?.ltp ?? null,
+      changePct: m?.change_pct ?? null,
+      tab: offered(metal),
+      exchange: 'MCX',
     })
   }
   for (const symbol of US_ORDER) {
@@ -115,4 +123,10 @@ export function stripRates(
     })
   }
   return rates
+}
+
+/** The strip without the rates of a hidden exchange (enhancement 42); US prices always stay. */
+export function visibleRates(rates: Rate[], hidden: readonly Exchange[]): Rate[] {
+  if (hidden.length === 0) return rates
+  return rates.filter((r) => r.exchange === undefined || !hidden.includes(r.exchange))
 }

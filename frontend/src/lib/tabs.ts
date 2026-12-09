@@ -30,3 +30,38 @@ export function tabGroups(indices: string[], hasEtfs: boolean, metals: string[])
 export function tabIds(groups: TabGroup[]): string[] {
   return groups.flatMap((g) => g.tabs.map((t) => t.id))
 }
+
+export type Exchange = TabGroup['exchange']
+const EXCHANGES: readonly Exchange[] = ['NSE', 'MCX']
+
+/** Exchanges whose tabs the trader has hidden, remembered in this browser. */
+export const HIDDEN_EXCHANGES_KEY = 'tradedisha.hiddenExchanges'
+
+export function asHiddenExchanges(v: unknown): Exchange[] {
+  if (!Array.isArray(v)) return []
+  return EXCHANGES.filter((e) => v.includes(e))
+}
+
+/** A group as the tab bar draws it: collapsed to its label when hidden. */
+export interface ShownGroup extends TabGroup {
+  collapsed: boolean
+}
+
+/**
+ * Each group, collapsed if hidden, but never all of them: a hidden group stays open when no
+ * other group is open, so there is always a tab to show.
+ */
+export function shownGroups(groups: TabGroup[], hidden: readonly Exchange[]): ShownGroup[] {
+  const open = groups.filter((g) => !hidden.includes(g.exchange))
+  return groups.map((g) => ({
+    ...g,
+    collapsed: hidden.includes(g.exchange) && open.length > 0,
+  }))
+}
+
+/** The first open tab, when `selected` is in a collapsed group; else null (it stays). */
+export function fallbackTab(shown: ShownGroup[], selected: string): string | null {
+  const own = shown.find((g) => g.tabs.some((t) => t.id === selected))
+  if (!own?.collapsed) return null
+  return shown.find((g) => !g.collapsed)?.tabs[0]?.id ?? null
+}

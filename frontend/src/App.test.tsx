@@ -105,7 +105,7 @@ describe('App', () => {
     })
     render(<App />)
     expect(screen.getByRole('tablist', { name: 'Market' })).toHaveTextContent(
-      'NSENIFTYBULLIONMCXGOLD',
+      'NSE ▾NIFTYBULLIONMCX ▾GOLD',
     )
 
     fireEvent.click(screen.getByRole('tab', { name: 'NSE BULLION' }))
@@ -118,6 +118,33 @@ describe('App', () => {
     expect(screen.getByTestId('price-chart')).toBeInTheDocument()
     expect(screen.queryByTestId('etf-view')).not.toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'Metal' })).not.toBeInTheDocument() // no switch
+  })
+
+  it('hides the NSE tabs from their label, moves to MCX, and remembers it (enhancement 42)', () => {
+    localStorage.removeItem('tradedisha.hiddenExchanges')
+    const gold = { metal: 'GOLD', ltp: 134_914, mini: null } as unknown as BullionMetalOut
+    act(() => {
+      useMarketStore.setState({
+        instruments: [{ index: 'NIFTY', future: { expiry: null } } as unknown as ResolvedIndexOut],
+        bullion: { metals: [gold], ratio: null, etfs: [] },
+      })
+    })
+    const { unmount } = render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Hide the NSE tabs' }))
+    expect(screen.queryByRole('tab', { name: 'NSE NIFTY' })).not.toBeInTheDocument()
+    expect(useMarketStore.getState().selectedIndex).toBe('GOLD')
+    expect(screen.queryByTestId('rate-NIFTY')).not.toBeInTheDocument() // the strip as well
+    expect(screen.queryByTestId('rate-GOLDBEES')).not.toBeInTheDocument()
+    expect(screen.getByTestId('rate-GOLD')).toBeInTheDocument()
+    expect(JSON.parse(localStorage.getItem('tradedisha.hiddenExchanges') ?? '[]')).toEqual(['NSE'])
+    unmount()
+
+    render(<App />)
+    expect(screen.queryByRole('tab', { name: 'NSE NIFTY' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Show the NSE tabs (1)' }))
+    expect(screen.getByRole('tab', { name: 'NSE NIFTY' })).toBeInTheDocument()
+    expect(screen.getByTestId('rate-NIFTY')).toBeInTheDocument()
+    localStorage.removeItem('tradedisha.hiddenExchanges')
   })
 
   it('switches the chart interval, remembers it, and a closed bar redraws only the chart (E27)', () => {
@@ -166,7 +193,7 @@ describe('App', () => {
     })
     render(<App />)
     expect(screen.getByRole('tablist', { name: 'Market' })).toHaveTextContent(
-      'NSENIFTYMCXGOLDGOLDMSILVERSILVERM',
+      'NSE ▾NIFTYMCX ▾GOLDGOLDMSILVERSILVERM',
     )
     fireEvent.click(screen.getByRole('tab', { name: 'MCX GOLDM' }))
     expect(useMarketStore.getState().selectedIndex).toBe('GOLDM')

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 
-import { tabGroups } from '../../lib/tabs'
+import { shownGroups, tabGroups } from '../../lib/tabs'
 import { ETF_TAB } from '../../state/store'
 import { IndexTabs } from './IndexTabs'
 
@@ -23,5 +23,54 @@ describe('IndexTabs (E32)', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'NSE BULLION' }))
     fireEvent.click(screen.getByRole('tab', { name: 'MCX SILVER' }))
     expect(onSelect.mock.calls).toEqual([[ETF_TAB], ['SILVER']])
+  })
+})
+
+describe('IndexTabs: showing and hiding an exchange', () => {
+  const groups = tabGroups(['NIFTY', 'BANKNIFTY'], true, ['GOLD', 'SILVER'])
+
+  it('collapses a hidden exchange to its label with its tab count', () => {
+    render(
+      <IndexTabs
+        groups={shownGroups(groups, ['NSE'])}
+        selected="GOLD"
+        onSelect={vi.fn()}
+        onToggle={vi.fn()}
+      />,
+    )
+    expect(screen.queryByRole('tab', { name: 'NSE NIFTY' })).not.toBeInTheDocument()
+    const nse = screen.getByRole('button', { name: 'Show the NSE tabs (3)' })
+    expect(nse).toHaveAttribute('aria-expanded', 'false')
+    expect(nse).toHaveTextContent('NSE ▸ 3')
+    expect(screen.getByRole('tab', { name: 'MCX GOLD' })).toBeInTheDocument()
+  })
+
+  it('toggles an exchange from its label', () => {
+    const onToggle = vi.fn()
+    render(
+      <IndexTabs
+        groups={shownGroups(groups, [])}
+        selected="NIFTY"
+        onSelect={vi.fn()}
+        onToggle={onToggle}
+      />,
+    )
+    const nse = screen.getByRole('button', { name: 'Hide the NSE tabs' })
+    expect(nse).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(nse)
+    expect(onToggle).toHaveBeenCalledWith('NSE')
+  })
+
+  it('cannot hide the only open exchange', () => {
+    render(
+      <IndexTabs
+        groups={shownGroups(tabGroups(['NIFTY'], false, []), [])}
+        selected="NIFTY"
+        onSelect={vi.fn()}
+        onToggle={vi.fn()}
+      />,
+    )
+    expect(screen.queryByRole('button', { name: /NSE tabs/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('tablist')).toHaveTextContent('NSENIFTY')
   })
 })

@@ -968,6 +968,17 @@ button or the Date header and remembered in the browser. Enhancement 39; design:
 
 **Status (2026-12-09):** built, with unit tests.
 
+## Hiding an exchange's tabs (09/12/2026, not a milestone)
+
+**Goal:** a trader watching only MCX (or only NSE) can put the other exchange's tabs away.
+
+**Built:** each exchange label in the tab bar shows or hides that exchange's tabs ("NSE ▸ 3"
+when hidden), remembered in the browser; the last open exchange cannot be hidden; a hidden
+selected tab moves to the first open one; a hidden exchange's rates leave the rates strip
+too (US prices stay), and the strip lists the NSE ETFs before MCX. Display only. Enhancement 42; design: spec §13.2 (IndexTabs).
+
+**Status (2026-12-09):** built, with unit tests.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

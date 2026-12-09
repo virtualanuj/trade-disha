@@ -1174,6 +1174,30 @@ Decided (the builder's recommendation, which the owner accepted on 2026-12-09):
   targets and stops, once bullion signals are scored (the free options feed is rough);
   FXE/FXY to widen the US-hours dollar; Alpaca news on the page; CPER for silver.
 
+### 42. Show or hide all the NSE tabs
+
+Asked for (2026-12-09): show/hide all NSE tabs.
+
+Status: built, with unit tests. Design in [spec.md](spec.md) §13.2 (IndexTabs); noted in
+[plan.md](plan.md) under "Hiding an exchange's tabs".
+
+Builder's calls (the request was one line):
+- The exchange label in the tab bar is the switch: "NSE ▾" hides NIFTY, BANKNIFTY and
+  BULLION, leaving "NSE ▸ 3"; a click shows them again. MCX has the same switch.
+- Display only: the feed, the bias, the signals and the paper trades of a hidden exchange
+  carry on.
+- The choice is remembered in the browser (`tradedisha.hiddenExchanges`).
+- The last open exchange cannot be hidden, so there is always a tab to show; its label is
+  then plain text.
+- Hiding the exchange of the selected tab moves to the first open tab (NIFTY → GOLD), and
+  so does a page that opens with that exchange hidden.
+- Asked for the same day: GOLDBEES and SILVERBEES move two places left on the rates
+  strip, to NIFTY, SENSEX, GOLDBEES, SILVERBEES, GOLD, SILVER, so the NSE prices sit
+  together before MCX's.
+- Asked for next: hiding the NSE tabs hides NIFTY, SENSEX, GOLDBEES and SILVERBEES on the
+  rates strip as well. Builder's call: hiding MCX likewise takes GOLD and SILVER off the
+  strip; the US prices (GLD, SLV, UUP) belong to neither exchange and always stay.
+
 ## Deferred
 
 ### Strike ladder (ATM ±3)

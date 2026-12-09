@@ -39,7 +39,15 @@ import { tradeRevision } from './lib/marketViews'
 import { unitOf, useOpenOnNew, usePanels } from './lib/panels'
 import type { PanelId, UnitId } from './lib/panels'
 import { chartSummary } from './lib/panelSummary'
-import { tabGroups, tabIds } from './lib/tabs'
+import {
+  asHiddenExchanges,
+  fallbackTab,
+  HIDDEN_EXCHANGES_KEY,
+  shownGroups,
+  tabGroups,
+  tabIds,
+} from './lib/tabs'
+import type { Exchange } from './lib/tabs'
 import { useNewsSeen } from './lib/useNewsSeen'
 import { asInterval } from './lib/chartIntervals'
 import { usePref } from './lib/usePref'
@@ -178,6 +186,20 @@ export default function App() {
     [instruments, hasEtfs, metalNames],
   )
   const tabs = useMemo(() => tabIds(groups), [groups])
+  /** exchanges whose tabs are hidden in the tab bar (enhancement 42): display only, remembered */
+  const [hiddenEx, setHiddenEx] = usePref(HIDDEN_EXCHANGES_KEY, asHiddenExchanges)
+  const shown = useMemo(() => shownGroups(groups, hiddenEx), [groups, hiddenEx])
+  const toggleExchange = useCallback(
+    (ex: Exchange) => {
+      setHiddenEx(hiddenEx.includes(ex) ? hiddenEx.filter((e) => e !== ex) : [...hiddenEx, ex])
+    },
+    [hiddenEx, setHiddenEx],
+  )
+  // the selected tab never sits in a hidden group: move to the first open tab
+  useEffect(() => {
+    const next = fallbackTab(shown, selected)
+    if (next !== null) selectIndex(next)
+  }, [shown, selected, selectIndex])
   const applyTrades = useMarketStore((s) => s.applyTrades)
   /** a click on the rates strip: that tab on the dashboard */
   const openRate = useCallback(
@@ -368,7 +390,7 @@ export default function App() {
           />
         }
       />
-      <LiveRatesStrip tabs={tabs} onOpen={openRate} />
+      <LiveRatesStrip tabs={tabs} hidden={hiddenEx} onOpen={openRate} />
       <StatusBanner banner={banner} />
       <main id={DRAWER_HOST} className="relative flex min-h-0 flex-1">
         {view === 'bank' ? (
@@ -386,7 +408,12 @@ export default function App() {
               className={`flex min-w-0 flex-1 flex-col gap-3 overflow-auto p-4 ${staleCls}`}
               data-stale={banner?.stale ? 'true' : undefined}
             >
-              <IndexTabs groups={groups} selected={selected} onSelect={selectIndex} />
+              <IndexTabs
+                groups={shown}
+                selected={selected}
+                onSelect={selectIndex}
+                onToggle={toggleExchange}
+              />
               {onEtfs ? (
                 // the ETFs have no signal, view, chart or trades: their panel alone
                 <EtfTilesPanel frame={frame('tiles')} />

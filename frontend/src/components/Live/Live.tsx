@@ -34,7 +34,8 @@ import type { Theme } from '../../theme/useTheme'
 import { PriceChart } from '../PriceChart/PriceChart'
 import { Bank } from '../Bank/Bank'
 import { BiasMeter } from '../BiasMeter/BiasMeter'
-import { stripRates, usRead } from '../../lib/rates'
+import { stripRates, usRead, visibleRates } from '../../lib/rates'
+import type { Exchange } from '../../lib/tabs'
 import { BullionCards, EtfCards } from '../BullionView/BullionView'
 import { RatesStrip } from '../RatesStrip/RatesStrip'
 import { EvidenceTable } from '../EvidenceTable/EvidenceTable'
@@ -98,12 +99,17 @@ export function LiveTopBar(
   )
 }
 
+const NONE_HIDDEN: readonly Exchange[] = []
+
 /** The rates strip (E26), reading its own prices so their frames re-render only it. */
 export function LiveRatesStrip({
   tabs,
+  hidden = NONE_HIDDEN,
   onOpen,
 }: {
   tabs: readonly string[]
+  /** exchanges whose tabs are hidden: their rates leave the strip too (enhancement 42) */
+  hidden?: readonly Exchange[]
   onOpen: (tab: string) => void
 }) {
   const nifty = useMarketStore((s) => s.prices.NIFTY)
@@ -112,8 +118,8 @@ export function LiveRatesStrip({
   const bullion = useMarketStore((s) => s.bullion)
   const now = useMarketNow(5_000) // a US price turns stale with time, not only with frames
   const rates = useMemo(
-    () => stripRates(nifty, niftyStats, quotes, bullion, tabs, now),
-    [nifty, niftyStats, quotes, bullion, tabs, now],
+    () => visibleRates(stripRates(nifty, niftyStats, quotes, bullion, tabs, now), hidden),
+    [nifty, niftyStats, quotes, bullion, tabs, now, hidden],
   )
   return <RatesStrip rates={rates} onOpen={onOpen} />
 }
