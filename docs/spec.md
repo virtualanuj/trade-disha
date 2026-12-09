@@ -264,9 +264,17 @@ manual step.
   `state`.
 - `GET /auth/callback?code=…&state=…` → exchanges code for access token via Upstox token
   endpoint; stores `{token, obtained_at, expires_at}` in `sessions`; publishes
-  `AuthChanged("valid")`; starts the feed (`FeedSession.start()`, 502 if it fails); then
-  redirects to `/` when the backend serves the frontend, else to `frontend_url`. (Both
+  `AuthChanged("valid")`; starts the feed (`AppState.start_session()`, 502 if it fails);
+  then redirects to `/` when the backend serves the frontend, else to `frontend_url`. (Both
   routes sit under `/api`, like every REST route.)
+
+  Within a day a login keeps the running session (`FeedSession.start()` is idempotent).
+  A login on a later IST day than the session was started on replaces it with a fresh
+  one (`FeedSession.fresh()`), started as a process restart would be: today's instrument
+  file, expiries and strikes, and the day's candles backfilled. The token ends at 03:30,
+  so this is each trading morning's first login. The WebSocket hub then follows the new
+  session (`SessionReplaced`) and sends every open page a fresh `hello`. Left running
+  overnight, a session would otherwise open on yesterday's instruments.
 - `POST /auth/logout` ends the login before 03:30: the token is revoked at
   Upstox (`DELETE /v2/logout`, best effort: a failure is logged and the local logout
   still happens), every `sessions` row is deleted, `AuthChanged("missing")` is published,
@@ -615,8 +623,22 @@ currency futures.
   flagged `synthetic=True`, so indicator windows stay aligned. They are made when the next
   tick arrives, whether the minute before the gap was closed by a tick or by the fallback,
   so a live day and its replay close the same minutes. They are made only within one IST
-  day (an app left running overnight starts the morning afresh) and never from backfilled
-  candles. A tick for a minute that is already closed is dropped.
+  day and never from backfilled candles. A tick for a minute that is already closed is
+  dropped.
+- **The NSE session.** The index builder is given NSE hours (`MarketClock.in_session`,
+  where hours are enforced: live and replay, not the synthetic feed). For a minute outside
+  `[open, close)` on a trading day, including the pre-open, it opens no candle, fills no
+  gap and seeds no backfilled candle.
+  - A tick outside the session still closes the candle in progress and still moves the
+    volume and quote state.
+  - The session's last minute (15:29) closes as usual, on the next tick or the 2 s
+    fallback.
+  - So the snapshot of every key that Upstox sends when the app subscribes again after
+    the close (a restart, a reconnect) makes no evening candles. Nor, with no spot
+    closes, does it make NSE bias rows (§8.4). Signals were already held by their time
+    gates.
+  - The chart's 10 s and 30 s bars keep the same hours for index keys (`ChartBars`
+    `session`). A metal's builders keep MCX's own rules.
 - On each tick the candle builder runs after the chain manager (§7.2), so on a tick that
   opens a new minute the chain has closed its minute before the bias reads it.
 - VWAP is maintained on the futures stream from session open: `Σ(price×vol) / Σvol`.
@@ -1943,7 +1965,8 @@ NIFTY / BANK NIFTY tab               Chain minimised        MCX tab, NSE BULLION
   - **live**: auth valid, market live → feed connected, engine running.
   - **standby**: NSE closed or holiday → no index ticks expected; the UI shows the last
     known state under an amber "NSE market closed" (or holiday) banner, and a quiet index
-    feed is not an outage. With the live feed the socket stays up for MCX bullion until
+    feed is not an outage. No index candles, chart bars or bias are made outside the
+    session (§7.1); the bias meter keeps its last reading of the day. With the live feed the socket stays up for MCX bullion until
     MCX closes. Replay is started by restarting with `feed_provider=replay`.
   - **degraded**: market live but auth missing/expired or feed disconnected → banner with
     the reason; last-known data shown with greyed timestamps; bias still computed from

@@ -1267,6 +1267,85 @@ Builder's calls:
   5–8 ms) is to be measured again once the event loop is quieter. If it stays, it is on
   Upstox's side.
 
+### 45. NSE work stops at the close, and a new day starts clean
+
+Asked for (2026-12-09): does the app pull NSE data after NSE has closed? What was found is
+below; the owner asked for an enhancement to stop NSE work after the close.
+
+Status: built, with unit tests. Design in [spec.md](spec.md) §7.1 (the NSE session), §4
+(the login callback) and §14; noted in [plan.md](plan.md) under "NSE hours and a new day".
+
+Found (live.sqlite):
+- **The socket.** All 116 keys (103 NSE) stay subscribed all evening; nothing unsubscribes
+  at 15:30. Upstox sends nothing new for NSE after the close, only one snapshot of every
+  subscribed key each time the app subscribes again.
+  - On 09/12 there were 24 bursts of 103 rows between 16:00 and 21:40, from app restarts
+    and socket reconnects: about 2,500 rows in `ticks`, all at unchanged prices.
+- **REST.** Each start re-fetches NIFTY's and BANKNIFTY's day candles, baselines and
+  52-week range (the `backfill` event). Headlines are polled every `news.poll_seconds`
+  while logged in, at any hour. GIFT Nifty is fetched only in NSE hours
+  (`GiftNifty.due`).
+- **The NSE pipeline does not stop.**
+  - `CandleBuilder.flush_stale` and the carry-forward close a NIFTY and BANKNIFTY spot and
+    future candle every minute after the close, until midnight. On 09/12 that was 273 per
+    key; 220 of NIFTY 50's were synthetic and there were only 2 distinct closes.
+  - Each spot close runs the bias engine, which stores and pushes NIFTY and BANKNIFTY bias
+    every minute (274 rows each on 09/12, to 21:39).
+  - No NSE signal fires, because the time gates hold, and MCX is not affected.
+  - It happens most days: 290–486 after-close NIFTY candles a day since 26/11.
+- **A process left running overnight opens the next day on a flat window.** A login on a
+  running process does not rebuild the session (`FeedSession.start` is idempotent), and the
+  carry-forward also ran from midnight.
+  - The session ran from 02/12 11:30 to 03/12 20:29. At the 09:15 open on 03/12, 399 of
+    the 400 NIFTY 50 candles the indicators read were flat fillers at one price.
+  - No NSE signal fired before noon that day, against 3–23 on the other weekdays since
+    30/11. That fits the flat window, but does not prove it.
+  - The same run also kept 02/12's instruments: the expiries, strikes and option chain
+    resolved at the start.
+
+Decided with the owner on 2026-12-09: items 1 to 3 below, as proposed; 4 not built.
+1. **No NSE candles outside the session.**
+   - The NSE `CandleBuilder` opens a candle only for a minute inside the trading session,
+     `[open, close)` on a trading day by `MarketClock`, and never carries one forward past
+     the close or before the open. The 15:29 candle still closes, through the tick or the
+     flush.
+   - NSE ticks outside the session still update prices (the tiles keep the last price)
+     and are still recorded.
+   - This applies only where hours are enforced (`hours_enforced`). The synthetic feed
+     keeps ticking around the clock for tests.
+   - MCX candles keep their own hours (`mcx_clock`), unchanged.
+2. **No NSE bias after the close.** This follows from 1, since the bias runs on spot
+   candle closes. The meter keeps the 15:29 reading under the banner's "NSE MARKET
+   CLOSED".
+3. **A new trading day starts a fresh NSE session.**
+   - The first login of a new IST day restarts the session when it was started on an
+     earlier day. The Upstox token ends at 03:30, so each trading morning already needs a
+     login.
+   - The restart does what a process restart does: today's instrument file and expiries,
+     the strikes resolved again, the day's candles backfilled.
+   - `FeedSession.start` stays idempotent within a day.
+4. **Not proposed: unsubscribing the NSE keys at the close.** Upstox sends nothing for
+   them after the close except the snapshot on subscribing, and 3 subscribes afresh every
+   morning, so it would add moving parts for no gain. The owner may still ask for it.
+
+Builder's calls:
+- **The session test lives in the candle builder** (`CandleBuilder(session=...)`,
+  per key), given NSE hours by `MarketClock.in_session`.
+  - The **pre-open** (09:00–09:15) is outside it as well, so the day's first candle is
+    09:15's.
+  - A tick outside the session still ends the candle in progress.
+  - `seed` skips stored candles outside it, so a restart after the close cannot load
+    the evening fillers already in `candles_1m`.
+  - The chart's 10 s and 30 s bars use the same test for index keys; the metals keep MCX's
+    rules.
+- **The new day's restart is a fresh session object, not a rewiring of the old one.**
+  - The old one is stopped and replaced by `FeedSession.fresh()`, built from the same
+    arguments, so nothing of yesterday's wiring can linger.
+  - `AppState.start_session` does it, called from the login callback.
+  - The WS hub re-attaches on `SessionReplaced` and sends each open page a fresh `hello`.
+- **NSE ticks are still recorded after the close.** About 2,500 rows an evening, the
+  snapshots; dropping them would save little.
+
 ## Deferred
 
 ### Strike ladder (ATM ±3)

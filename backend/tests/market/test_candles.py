@@ -277,3 +277,63 @@ def test_a_bar_size_must_divide_a_day(bar_ms: int) -> None:
 def test_a_bar_size_that_does_not_divide_a_minute_is_refused() -> None:
     with pytest.raises(ValueError, match="bar"):
         CandleBuilder(bar_ms=7_000)
+
+
+# -- the trading session (enhancement 45) ------------------------------------------------
+# Outside the session no candle opens and none is carried forward: after the close, a
+# snapshot from a reconnect must not fill the evening with copies of the last minute.
+
+
+def _session(key: str, minute_ts: int) -> bool:
+    """A session of three minutes, T0 to T0 + 3 min, for key "F"; other keys always."""
+    return key != "F" or T0 <= minute_ts < T0 + 3 * M
+
+
+def test_a_tick_after_the_close_closes_the_last_minute_and_opens_nothing() -> None:
+    b = CandleBuilder(session=_session)
+    b.apply(tick(T0 + 2 * M + 10_000, 100.0))  # the session's last minute
+    closed = b.apply(tick(T0 + 40 * M, 101.0))  # a snapshot long after the close
+    assert [(c.minute_ts, c.synthetic) for c in closed] == [(T0 + 2 * M, False)]
+    assert b.current("F") is None
+    assert b.apply(tick(T0 + 41 * M, 102.0)) == []
+    assert b.flush_stale(T0 + 50 * M) == []
+    assert [c.minute_ts for c in b.closed("F")] == [T0 + 2 * M]
+
+
+def test_after_the_closing_flush_a_later_tick_fills_nothing() -> None:
+    b = CandleBuilder(session=_session)
+    b.apply(tick(T0 + 2 * M + 1_000, 100.0))
+    assert [c.minute_ts for c in b.flush_stale(T0 + 3 * M + 2_000)] == [T0 + 2 * M]
+    assert b.apply(tick(T0 + 10 * M, 100.0)) == []
+    assert [c.minute_ts for c in b.closed("F")] == [T0 + 2 * M]
+
+
+def test_no_candle_before_the_open() -> None:
+    b = CandleBuilder(session=_session)
+    assert b.apply(tick(T0 - 5 * M, 99.0, vol=1_000)) == []  # pre-open
+    assert b.current("F") is None
+    b.apply(tick(T0 + 1_000, 100.0, vol=1_200))
+    closed = b.apply(tick(T0 + M + 1_000, 101.0, vol=1_300))
+    assert [c.minute_ts for c in closed] == [T0]  # nothing filled back to the pre-open tick
+    assert closed[0].volume == 200  # the volume baseline still followed the pre-open tick
+
+
+def test_gaps_inside_the_session_are_still_carried_forward() -> None:
+    b = CandleBuilder(session=_session)
+    b.apply(tick(T0, 100.0))
+    closed = b.apply(tick(T0 + 2 * M, 110.0))
+    assert [(c.minute_ts, c.synthetic) for c in closed] == [(T0, False), (T0 + M, True)]
+
+
+def test_the_session_is_asked_per_key() -> None:
+    b = CandleBuilder(session=_session)
+    b.apply(Tick(key="G", ts=T0 + 40 * M, ltp=5.0))
+    assert b.current("G") is not None
+
+
+def test_seeded_candles_outside_the_session_are_left_out() -> None:
+    b = CandleBuilder(session=_session)
+    inside = Candle("F", T0 + M, 1.0, 1.0, 1.0, 1.0)
+    evening = Candle("F", T0 + 30 * M, 1.0, 1.0, 1.0, 1.0, synthetic=True)
+    b.seed("F", [inside, evening])
+    assert [c.minute_ts for c in b.closed("F")] == [T0 + M]

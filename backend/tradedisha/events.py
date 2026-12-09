@@ -44,7 +44,20 @@ class NewsChanged:
     """The headlines list or its status changed (spec §6.7)."""
 
 
-Event = FeedHealthChanged | AuthChanged | WindowChanged | ParametersChanged | NewsChanged
+@dataclass(frozen=True)
+class SessionReplaced:
+    """A login on a new day replaced the earlier day's `FeedSession` with a fresh, started
+    one (enhancement 45): whatever was wired to the old one wires itself to the new."""
+
+
+Event = (
+    FeedHealthChanged
+    | AuthChanged
+    | WindowChanged
+    | ParametersChanged
+    | NewsChanged
+    | SessionReplaced
+)
 E = TypeVar("E", bound=Event)
 Handler = Callable[[Any], Awaitable[None] | None]
 

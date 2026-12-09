@@ -47,6 +47,7 @@ from tradedisha.events import (
     FeedHealthChanged,
     NewsChanged,
     ParametersChanged,
+    SessionReplaced,
     WindowChanged,
 )
 from tradedisha.feed.bus import StampedTick
@@ -54,6 +55,7 @@ from tradedisha.market.candles import Candle
 from tradedisha.market.chain import ChainState
 from tradedisha.market.chart_bars import ChartBar
 from tradedisha.market.flow import FlowReading
+from tradedisha.market.session import FeedSession
 from tradedisha.market.stats import STRIP_QUOTES
 from tradedisha.metrics.latency import Market, hop
 
@@ -85,19 +87,31 @@ class WsHub:
         self._immediate: list[str | Callable[[], str]] = []
         self._flow_pending: dict[str, FlowReading] = {}
         self._task: asyncio.Task[None] | None = None
-        state.session.tick_bus.subscribe(self._on_tick)
-        state.session.candle_listeners.append(self._on_candle)
-        state.session.bias_listeners.append(self._on_bias)
-        state.session.signal_listeners.append(self._on_signal)
-        state.session.trade_listeners.append(self._on_trade)
-        state.session.flow_listeners.append(self._on_flow)
-        state.session.bullion_candle_listeners.append(self._on_bullion_candle)
-        state.session.chart_bar_listeners.append(self._on_chart_bar)
+        self._attach(state.session)
+        state.events.subscribe(SessionReplaced, self._on_session_replaced)
         state.events.subscribe(FeedHealthChanged, self._on_health)
         state.events.subscribe(AuthChanged, self._on_health)
         state.events.subscribe(WindowChanged, self._on_window)
         state.events.subscribe(ParametersChanged, self._on_params)
         state.events.subscribe(NewsChanged, self._on_news)
+
+    def _attach(self, session: FeedSession) -> None:
+        """Listen to a session's ticks and its candle, bias, signal and trade news."""
+        session.tick_bus.subscribe(self._on_tick)
+        session.candle_listeners.append(self._on_candle)
+        session.bias_listeners.append(self._on_bias)
+        session.signal_listeners.append(self._on_signal)
+        session.trade_listeners.append(self._on_trade)
+        session.flow_listeners.append(self._on_flow)
+        session.bullion_candle_listeners.append(self._on_bullion_candle)
+        session.chart_bar_listeners.append(self._on_chart_bar)
+
+    def _on_session_replaced(self, _: SessionReplaced) -> None:
+        """A new day's session (enhancement 45): follow it, and give every page a fresh
+        `hello`, which replaces all its live state."""
+        self._attach(self._state.session)
+        self._drop_pending()
+        self._broadcast(self.hello())
 
     # -- lifecycle ---------------------------------------------------------
 

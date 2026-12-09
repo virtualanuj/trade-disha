@@ -16,7 +16,7 @@ from typing import Literal
 from tradedisha.feed.bus import StampedTick
 from tradedisha.feed.provider import Tick
 from tradedisha.indicators.chart import ChartPoint, aggregate, overlay_series
-from tradedisha.market.candles import MINUTE_MS, Candle, CandleBuilder
+from tradedisha.market.candles import MINUTE_MS, Candle, CandleBuilder, SessionTest
 from tradedisha.parameters.model import ParameterSet
 
 Interval = Literal["10s", "30s", "1m", "5m"]
@@ -50,7 +50,10 @@ class ChartBars:
         params: Callable[[], ParameterSet],
         minutes: Callable[[str], list[Candle]],
         emit: Callable[[ChartBar], None],
+        *,
+        session: SessionTest | None = None,
     ) -> None:
+        self._session = session  # each key's trading session (enhancement 45)
         self._params = params
         self._minutes = minutes  # a key's closed 1-minute candles
         self._emit = emit
@@ -63,7 +66,9 @@ class ChartBars:
         }
 
     def _builder(self, interval: Interval) -> CandleBuilder:
-        b = CandleBuilder(bar_ms=INTERVALS[interval], max_history=_CAPS[interval])
+        b = CandleBuilder(
+            bar_ms=INTERVALS[interval], max_history=_CAPS[interval], session=self._session
+        )
         b.on_close(lambda c: self._closed(interval, c))
         return b
 

@@ -1005,6 +1005,21 @@ Enhancement 44; design: spec §6.8.
 
 **Status (2026-12-09):** built, with unit tests; to be re-measured in US hours.
 
+## NSE hours and a new day (09/12/2026, not a milestone)
+
+**Goal:** no NSE work after the close, and no morning that opens on yesterday's session.
+
+**Built:**
+- The index candle builder and the chart's index bars keep to the NSE session
+  (`MarketClock.in_session`): no evening or pre-open candles or fillers, so no evening
+  NSE bias.
+- A login on a later day replaces the running session with a fresh one
+  (`AppState.start_session`, `FeedSession.fresh()`); the WS hub follows it.
+
+Enhancement 45; design: spec §7.1, §4, §14.
+
+**Status (2026-12-09):** built, with unit tests.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

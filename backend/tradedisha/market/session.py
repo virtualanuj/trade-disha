@@ -168,6 +168,7 @@ class FeedSession:
     etfs: EtfTracker | None = None  # GOLDBEES / SILVERBEES: NSE ETFs on the BULLION tab (§6.6)
     us_prices: us_mod.UsTracker | None = None  # GLD, SLV, UUP for the bullion bias (E30)
     _alpaca: AlpacaStream | None = None  # the live US stream; None without a key or in replay
+    started_day: date | None = None  # the IST day `start` ran on (enhancement 45)
 
     def __init__(
         self,
@@ -215,7 +216,8 @@ class FeedSession:
         self.resolved: dict[str, ResolvedIndex] = {}
         self.bullion: BullionTracker | None = None  # GOLD / SILVER, live feed only (§6.6)
         self.bullion_candle_listeners: list[Callable[[str, Candle], None]] = []
-        self.candles = CandleBuilder()
+        # NSE candles only inside the NSE session (enhancement 45): no evening fillers
+        self.candles = CandleBuilder(session=self._nse_session)
         self.candle_store = CandleStore(conn)
         self.chains: ChainManager | None = None
         self.bias: BiasEngine | None = None
@@ -242,11 +244,37 @@ class FeedSession:
     # -- lifecycle ---------------------------------------------------------
 
     async def start(self) -> None:
-        """Idempotent: the Upstox login callback calls this once a token exists."""
+        """Idempotent: the Upstox login callback calls this once a token exists. A login on
+        a later day replaces the whole session instead (`AppState.start_session`)."""
         async with self._start_lock:
             if not self.started:
                 await self._start()
                 self.started = True
+                self.started_day = self.clock.today()
+
+    def fresh(self) -> FeedSession:
+        """A new, unstarted session built as this one was: a new day's clean start."""
+        s = FeedSession(
+            self.settings,
+            self._conn,
+            self.clock,
+            bus=self.events,
+            latency=self.latency,
+            params=self.params,
+            driven_clock=self._driven_clock,
+            auth=self.auth,
+        )
+        s.config_version = self.config_version
+        s.http_transport = self.http_transport
+        return s
+
+    def _nse_session(self, _key: str, minute_ts: int) -> bool:
+        """The NSE trading session, where market hours are enforced (enhancement 45)."""
+        return not self.enforce_hours or self.clock.in_session(minute_ts)
+
+    def _chart_session(self, key: str, bar_ts: int) -> bool:
+        """NSE keys keep NSE hours on the chart too; a metal's bars keep their own."""
+        return self.is_side_market(key) or self._nse_session(key, bar_ts)
 
     async def _start(self) -> None:
         # Everything that can fail on the network happens first, so a failed start leaves
@@ -1039,7 +1067,9 @@ class FeedSession:
     @functools.cached_property
     def chart(self) -> ChartBars:
         """The chart's 10 s, 30 s and 5 m bars (E27): display only, never the bias."""
-        return ChartBars(self.params, self._chart_minutes, self._on_chart_bar)
+        return ChartBars(
+            self.params, self._chart_minutes, self._on_chart_bar, session=self._chart_session
+        )
 
     @functools.cached_property
     def chart_bar_listeners(self) -> list[Callable[[ChartBar], None]]:

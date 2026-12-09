@@ -103,3 +103,21 @@ def test_load_calendar_reads_late_opens(tmp_path: Path) -> None:
     assert cal.holidays == frozenset({date(2026, 10, 2)})
     assert cal.late_opens == {date(2026, 12, 25): time(17, 0)}
     assert load_calendar(tmp_path / "missing.txt") == MarketCalendar(frozenset(), {})
+
+
+def test_in_session_is_the_trading_session_alone() -> None:
+    """Enhancement 45: the NSE candles are built only inside the session."""
+    thu = date(2026, 11, 12)
+    c = _clock(datetime.combine(thu, time(12, 0), tzinfo=IST), frozenset({date(2026, 11, 13)}))
+
+    def at(day: date, t: time) -> int:
+        return int(datetime.combine(day, t, tzinfo=IST).timestamp() * 1000)
+
+    assert not c.in_session(at(thu, time(9, 0)))  # pre-open
+    assert not c.in_session(at(thu, time(9, 14, 59)))
+    assert c.in_session(at(thu, time(9, 15)))
+    assert c.in_session(at(thu, time(15, 29, 59)))
+    assert not c.in_session(at(thu, time(15, 30)))
+    assert not c.in_session(at(thu, time(21, 39)))
+    assert not c.in_session(at(date(2026, 11, 13), time(11, 0)))  # a holiday
+    assert not c.in_session(at(date(2026, 11, 14), time(11, 0)))  # a Saturday

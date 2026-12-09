@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import pytest
 
 from tradedisha.feed.bus import StampedTick
@@ -16,10 +18,10 @@ SPOT, FUT, GOLD = "NSE_INDEX|Nifty 50", "NSE_FO|FUT", "MCX_FO|GOLD"
 
 
 class Rig:
-    def __init__(self) -> None:
+    def __init__(self, session: Callable[[str, int], bool] | None = None) -> None:
         self.minutes = CandleBuilder()  # the 1-minute candles the 5 m bars come from
         self.seen: list[ChartBar] = []
-        self.chart = ChartBars(ParameterSet, self.minutes.closed, self.seen.append)
+        self.chart = ChartBars(ParameterSet, self.minutes.closed, self.seen.append, session=session)
         self.chart.add("NIFTY", SPOT, FUT)
         self.chart.add("GOLD", GOLD, GOLD)
         self.minutes.on_close(self.chart.on_minute_close)
@@ -110,3 +112,21 @@ def test_flush_closes_a_quiet_bar() -> None:
     r.tick(SPOT, T0 + 1_000, 100.0)
     r.chart.flush_stale(T0 + 13_000)
     assert [b.candle.minute_ts for b in r.seen if b.interval == "10s"] == [T0]
+
+
+def test_no_index_bars_after_the_close_and_the_metals_carry_on() -> None:
+    """Enhancement 45: the chart's NSE bars keep to the session, like the 1-minute ones."""
+    closes = T0 + M
+
+    def session(key: str, bar_ts: int) -> bool:
+        return key == GOLD or bar_ts < closes
+
+    r = Rig(session)
+    r.tick(SPOT, T0 + 1_000, 100.0)
+    r.tick(SPOT, T0 + 30 * M, 100.5)  # a snapshot long after the close
+    r.tick(GOLD, T0 + 1_000, 135_000.0, vol=10)
+    r.tick(GOLD, T0 + 30 * M, 135_010.0, vol=12)
+    nifty = [b.candle.minute_ts for b in r.seen if b.name == "NIFTY" and b.interval == "10s"]
+    assert nifty == [T0]  # the last bar closed; nothing carried over the evening
+    gold = [b for b in r.seen if b.name == "GOLD" and b.interval == "10s"]
+    assert len(gold) > 100  # MCX bars are carried forward as before

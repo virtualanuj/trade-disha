@@ -39,7 +39,7 @@ async def callback(
     except AuthError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     try:
-        await app.session.start()
+        await app.start_session()  # a new day's login starts a fresh session (enh. 45)
     except Exception as exc:
         log.exception("login succeeded but the feed did not start")
         raise HTTPException(

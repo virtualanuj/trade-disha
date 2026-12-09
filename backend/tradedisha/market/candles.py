@@ -7,6 +7,12 @@ minute before them was closed by the next tick or by the flush (so a live day an
 replay close the same minutes), but only within one IST day and never from a seeded
 (backfilled) candle.
 
+A builder may be given the trading session (`session(key, bar_start_ms)`, enhancement 45):
+outside it no candle opens, none is carried forward and none is seeded, so the snapshot a
+reconnect brings after the close cannot fill the evening with copies of the last minute.
+A tick outside the session still closes the candle in progress and still moves the volume
+and quote state; the NSE builder is given NSE hours, the metals' builders keep their own.
+
 Net volume (Milestone E8): Upstox does not say which side started a trade, so each tick's
 volume is signed here. A print at or above the ask, as it stood before the tick, is a buy;
 at or below the bid, a sell; in between, the tick rule decides (`trade_side`). Candles keep
@@ -109,16 +115,28 @@ class _Series:
 
 
 CandleListener = Callable[[Candle], None]
+# whether a key's bar starting at a time falls inside its trading session
+SessionTest = Callable[[str, int], bool]
 
 
 class CandleBuilder:
-    def __init__(self, *, max_history: int = 400, bar_ms: int = MINUTE_MS) -> None:
+    def __init__(
+        self,
+        *,
+        max_history: int = 400,
+        bar_ms: int = MINUTE_MS,
+        session: SessionTest | None = None,
+    ) -> None:
         if bar_ms <= 0 or (MINUTE_MS % bar_ms and bar_ms % MINUTE_MS):
             raise ValueError(f"a bar of {bar_ms} ms does not fit the minute")
         self._series: dict[str, _Series] = {}
         self._listeners: list[CandleListener] = []
         self._max = max_history
         self.bar_ms = bar_ms
+        self._session = session
+
+    def _in_session(self, key: str, bar_ts: int) -> bool:
+        return self._session is None or self._session(key, bar_ts)
 
     def on_close(self, fn: CandleListener) -> None:
         self._listeners.append(fn)
@@ -138,6 +156,12 @@ class CandleBuilder:
         side = self._side(s, t, dvol)
         closed: list[Candle] = []
         cur = s.current
+        if not self._in_session(t.key, minute):
+            # outside the session: end the candle in progress, open and fill nothing
+            if cur is not None and minute > cur.minute_ts:
+                closed.append(self._close(s, cur))
+                s.current = None
+            return closed
         if cur is None:
             if s.closed and minute <= s.closed[-1].minute_ts:
                 return closed  # late tick for a minute already closed (flushed or seeded)
@@ -166,9 +190,10 @@ class CandleBuilder:
         out: list[Candle] = []
         m = last.minute_ts + self.bar_ms
         while m < minute:
-            p = last.close
-            gap = Candle(last.key, m, p, p, p, p, 0, True, buy_volume=sides, sell_volume=sides)
-            out.append(self._close(s, gap))
+            if self._in_session(last.key, m):
+                p = last.close
+                gap = Candle(last.key, m, p, p, p, p, 0, True, buy_volume=sides, sell_volume=sides)
+                out.append(self._close(s, gap))
             m += self.bar_ms
         return out
 
@@ -221,9 +246,12 @@ class CandleBuilder:
     # -- queries -------------------------------------------------------------
 
     def seed(self, key: str, candles: list[Candle]) -> None:
-        """Pre-load closed candles (backfill); no listeners fire."""
+        """Pre-load closed candles (backfill); no listeners fire. A candle outside the
+        session (one stored before the session rule) is left out."""
         s = self._series.setdefault(key, _Series())
         for c in candles:
+            if not self._in_session(key, c.minute_ts):
+                continue
             s.closed.append(c)
             if c.volume:
                 s.pv_sum += c.close * c.volume

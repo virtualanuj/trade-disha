@@ -150,8 +150,11 @@ Things that are easy to get wrong:
   `PRAGMA user_version`. Add a new numbered file; never edit one that has shipped.
   The connection is a single shared `sqlite3` connection in autocommit mode with WAL.
 - **Starting can be deferred.** With `upstox` and no valid token the app comes up without
-  a feed and `FeedSession.start()` is called from the login callback (`api/auth.py`); it
-  is idempotent, and `_start()` does all network work before wiring anything. Parts of
+  a feed and `FeedSession.start()` is called from the login callback (`api/auth.py`,
+  through `AppState.start_session`); it is idempotent within a day, and `_start()` does
+  all network work before wiring anything. A login on a later day replaces the session
+  with `FeedSession.fresh()` and the WS hub follows it (`SessionReplaced`); hold no
+  reference to `state.session` across requests. Parts of
   `FeedSession` (`chains`, `bias`, `signals`, `shadow_signals`, `flow`, `outcomes`,
   `paper`, `provider`, `bullion`, `bullion_desk`, `macro`, `gift`) are `None` until then.
 - **Degraded mode.** When the feed is silent during market hours, signals stop,

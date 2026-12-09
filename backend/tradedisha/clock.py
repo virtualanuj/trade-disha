@@ -143,6 +143,14 @@ class MarketClock:
         end = datetime.combine(d, self._close, tzinfo=IST)
         return ist_to_ms(start), ist_to_ms(end)
 
+    def in_session(self, ts_ms: int) -> bool:
+        """Whether a moment falls inside its day's trading session (not the pre-open)."""
+        day = ms_to_ist(ts_ms).date()
+        if not self.is_trading_day(day):
+            return False
+        start, end = self.session_bounds(day)
+        return start <= ts_ms < end
+
 
 class DrivenClock:
     """A time source advanced explicitly, used by the replay provider."""
