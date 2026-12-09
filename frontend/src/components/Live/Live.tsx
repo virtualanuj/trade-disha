@@ -332,7 +332,7 @@ export function NewsPanel({
   )
 }
 
-/** The paper bank with the open trades' live P&L, for the Journal page. */
+/** The paper bank with the open trades' live P&L, for the Bank page. */
 export function LiveBank() {
   const bank = useMarketStore((s) => s.bank)
   const open = useOpenTrades()

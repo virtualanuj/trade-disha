@@ -1,16 +1,20 @@
 /** The pages, kept in the URL hash so reload and the back button work. */
-export const VIEWS = ['dashboard', 'journal', 'trades'] as const
+export const VIEWS = ['dashboard', 'bank', 'trades'] as const
 export type View = (typeof VIEWS)[number]
 
 export const VIEW_LABEL: Record<View, string> = {
   dashboard: 'Dashboard',
-  journal: 'Journal',
+  bank: 'Bank',
   trades: 'Trades',
 }
 
-/** "#journal" → journal; anything unknown is the dashboard. */
+/** Hashes of pages since renamed, so old links and bookmarks still open them. */
+const RENAMED: Record<string, View> = { journal: 'bank' }
+
+/** "#bank" → bank ("#journal", its old name, too); anything unknown is the dashboard. */
 export function viewFromHash(hash: string): View {
-  const name = hash.replace(/^#/, '')
+  const raw = hash.replace(/^#/, '')
+  const name = RENAMED[raw] ?? raw
   return name !== 'dashboard' && (VIEWS as readonly string[]).includes(name)
     ? (name as View)
     : 'dashboard'

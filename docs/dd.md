@@ -176,7 +176,7 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | **Fill quality** | How trustworthy an exit price is: `live` (feed healthy), `after_gap` (first tick after a feed outage triggered the exit, so the price may have jumped past target or stop), `stale` (square-off fired while the feed was down; the last price seen was used, with its age recorded). Anything other than `live` is badged in the journal. |
 | **Gross P&L** | side × (exit − entry) × quantity, before costs; side is −1 for a short bullion future, else +1. |
 | **Hit / hit rate** | A trade is a hit if net P&L > 0. Hit rate is hits ÷ trades. |
-| **Journal** | The page with the paper bank's statement: every cash move (deposits, withdrawals, each trade's block and settlement) with the balance, blocked and available after it. The trades and the summary statistics are on the Trades page. |
+| **Bank page** | The page (formerly the Journal) with the paper bank's statement, newest or oldest first: every cash move (deposits, withdrawals, each trade's block and settlement) with the balance, blocked and available after it. The trades and the summary statistics are on the Trades page. |
 | **Bank statement** | Every cash move in the paper bank, oldest first: the ledger's OPEN, DEPOSIT and WITHDRAW rows, and for each funded trade a BLOCK at entry and a SETTLE at exit (block released, net settled). Worked out each time from `bank_ledger` and `paper_trades`, never stored. |
 | **Net P&L** | Gross P&L minus cost per trade. The figure hit rate and summaries are based on. |
 | **Open trade** | A paper trade not yet closed. Tracked tick by tick for target/stop. |

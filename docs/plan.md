@@ -906,6 +906,17 @@ trade opens GOLDM with `goldm_lots`; the Trades summary lists GOLDM apart.
 
 **Status (2026-11-27):** built, with unit tests; `make check` green.
 
+## Bank page (09/12/2026, not a milestone)
+
+**Goal:** the Journal is called what it shows, the bank, and its statement reads either way.
+
+**Built:** the Journal renamed Bank (tab, bank icon, `#bank`, with `#journal` still
+opening it; component `BankPage`); the statement newest first by default, flipped from a
+button or the Date header and remembered in the browser. Enhancement 39; design: spec
+§13.1, §13.2 (Bank page).
+
+**Status (2026-12-09):** built, with unit tests.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

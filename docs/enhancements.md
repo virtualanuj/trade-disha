@@ -958,7 +958,8 @@ Status: built in Milestone E26. Design in [spec.md](spec.md) §10.5 (Statement) 
 (Journal page, Trades page); planned in [plan.md](plan.md) Milestone E26.
 
 Decided with the owner on 2026-11-27:
-- The Journal is a full statement: every cash move, oldest first. That is the opening
+- The Journal is a full statement: every cash move, oldest first (since item 39 the Bank
+page, newest first by default). That is the opening
   deposit, deposits and withdrawals, and for each funded trade a "Blocked" row when it
   opened and a "Settled" row when it closed (block released, net P&L settled), each with
   the running balance, blocked and available. Filters: date range, kind, market.
@@ -1079,6 +1080,27 @@ Builder's calls:
 - History is kept as it is: a GOLDM trade a GOLD signal opened before this stays under
   GOLD. New GOLDM signals and trades are GOLDM's own, with their own summary row.
 - The minis stay off the rates strip; the gold/silver ratio stays the two full futures'.
+
+### 39. The Journal is the Bank page, newest first or oldest first
+
+Asked for (2026-12-09): rename Journal to Bank, and let the date order of the Journal (Bank)
+page be changed between ascending and descending.
+
+Status: built, with unit tests. Design in [spec.md](spec.md) §13.1 (TopBar) and §13.2
+(Bank page); noted in [plan.md](plan.md) under "Bank page".
+
+Decided with the owner on 2026-12-09:
+- The page is called Bank everywhere it is shown (the top-bar tab, with a bank icon) and
+  its address is `#bank`; an old `#journal` link or bookmark still opens it.
+- The statement opens newest first; the choice of order is remembered in the browser.
+
+Builder's calls:
+- The order flips from a "Newest first" / "Oldest first" button beside the filters or from
+  the Date column header (↓ / ↑). Only the display flips: the server still sends the rows
+  oldest first, each with the balance, blocked and available after it, so nothing is
+  refetched and the running figures do not change.
+- The API keeps its names (`/journal/stats`, `JournalQuery`), and the summary statistics,
+  already on the Trades page, are untouched. The component is now `BankPage`.
 
 ## Deferred
 

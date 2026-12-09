@@ -6,6 +6,13 @@ import type { StatementQuery } from '../../api/client'
 import type { BankStatementOut, StatementKind, StatementRowOut } from '../../api/types'
 import { instrumentLabel } from '../../lib/direction'
 import { fmtDate, fmtIstTime, fmtMoney, fmtRupees, pnlColour } from '../../lib/format'
+import { usePref } from '../../lib/usePref'
+
+/** The statement's date order, remembered in this browser. */
+export const ORDER_KEY = 'tradedisha.bankOrder'
+type Order = 'asc' | 'desc'
+const asOrder = (v: unknown): Order => (v === 'asc' ? 'asc' : 'desc')
+const ORDER_TEXT: Record<Order, string> = { desc: 'Newest first', asc: 'Oldest first' }
 
 const KIND_TEXT: Record<StatementKind, string> = {
   OPEN: 'Opening deposit',
@@ -36,16 +43,21 @@ interface Props {
 }
 
 /**
- * The paper bank's statement (E26): every cash move, oldest first, with the balance, the
- * money blocked and the money available after it. The summary cards are on the Trades page.
+ * The Bank page: the paper bank's statement (E26), every cash move with the balance, the
+ * money blocked and the money available after it; newest first unless the trader flips the
+ * order. The summary cards are on the Trades page.
  */
-export function Journal({ markets, revision, cashMoves, bank, load = fetchBankStatement }: Props) {
+export function BankPage({ markets, revision, cashMoves, bank, load = fetchBankStatement }: Props) {
   const [index, setIndex] = useState('')
   const [kind, setKind] = useState<StatementKind | ''>('')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [statement, setStatement] = useState<BankStatementOut | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [order, setOrder] = usePref(ORDER_KEY, asOrder)
+  const flip = () => {
+    setOrder(order === 'desc' ? 'asc' : 'desc')
+  }
 
   useEffect(() => {
     const ctl = new AbortController()
@@ -63,11 +75,13 @@ export function Journal({ markets, revision, cashMoves, bank, load = fetchBankSt
   }, [index, kind, from, to, revision, cashMoves, load])
 
   const field = 'rounded border border-border bg-bg px-2 py-1 text-fg'
-  const rows = statement?.rows ?? []
+  // the server sends oldest first, each row with the figures after it: only the display flips
+  const sent = statement?.rows ?? []
+  const rows = order === 'desc' ? [...sent].reverse() : sent
   return (
     <section
       className="flex min-w-0 flex-1 flex-col gap-3 overflow-auto p-4 text-xs"
-      data-testid="journal"
+      data-testid="bank-page"
     >
       {bank ? <div className="rounded border border-border bg-bg-elev p-3">{bank}</div> : null}
       <div className="flex flex-wrap items-end gap-3">
@@ -128,6 +142,14 @@ export function Journal({ markets, revision, cashMoves, bank, load = fetchBankSt
             }}
           />
         </label>
+        <button
+          type="button"
+          className={`${field} hover:border-accent`}
+          title="Flip the date order"
+          onClick={flip}
+        >
+          {ORDER_TEXT[order]}
+        </button>
         <span className="pb-1 text-fg-muted">
           Each trade, and the summary figures, are on the{' '}
           <a href="#trades" className="text-accent hover:underline">
@@ -153,7 +175,19 @@ export function Journal({ markets, revision, cashMoves, bank, load = fetchBankSt
             <table className="w-full font-mono whitespace-nowrap" data-testid="bank-statement">
               <thead className="text-fg-muted">
                 <tr className="h-6 font-sans">
-                  <th className="text-left font-normal">Date</th>
+                  <th
+                    className="text-left font-normal"
+                    aria-sort={order === 'desc' ? 'descending' : 'ascending'}
+                  >
+                    <button
+                      type="button"
+                      className="hover:text-fg"
+                      title={`${ORDER_TEXT[order]}: click to flip`}
+                      onClick={flip}
+                    >
+                      Date {order === 'desc' ? '↓' : '↑'}
+                    </button>
+                  </th>
                   <th className="pl-3 text-left font-normal">Kind</th>
                   <th className="pl-3 text-left font-normal">Trade</th>
                   <th

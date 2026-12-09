@@ -1070,7 +1070,7 @@ a second), so it is not traded into the release.
   with index options. That GOLD lot blocks ₹13.5 lakh + ₹3,300; if the bank cannot cover
   it, the trade is refused.
 - A separate paper-trade manager owns bullion trades, so they square off on MCX time and
-  survive a restart without touching the index trades. In the Journal they appear as
+  survive a restart without touching the index trades. In the Trades page's summary they appear as
   GOLD, SILVER and a Bullion total; "Index options" (the overall line) leaves them out.
 
 ### 13.10 Bullion parameters

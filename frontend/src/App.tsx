@@ -10,7 +10,7 @@ import { DataPanel } from './components/DataPanel/DataPanel'
 import { DebugOverlay } from './components/DebugOverlay/DebugOverlay'
 import { Divider } from './components/Divider/Divider'
 import { IndexTabs } from './components/IndexTabs/IndexTabs'
-import { Journal } from './components/Journal/Journal'
+import { BankPage } from './components/BankPage/BankPage'
 import {
   BiasPanel,
   BullionTilesPanel,
@@ -145,8 +145,8 @@ export default function App() {
   )
   /** whether NSE's BULLION tab has its ETFs (E32) */
   const hasEtfs = useMarketStore((s) => (s.bullion?.etfs.length ?? 0) > 0)
-  /** changes whenever a trade opens or closes, so the journal refetches */
-  const journalRevision = useMarketStore((s) => tradeRevision(s.trades))
+  /** changes whenever a trade opens or closes, so the bank and trades pages refetch */
+  const tradesRevision = useMarketStore((s) => tradeRevision(s.trades))
   /** a deposit or withdrawal adds a ledger row, so the statement refetches */
   const cashMoves = useMarketStore((s) => s.bank?.ledger.length ?? 0)
   /** the headlines list is on screen: dots stay, and the newest is recorded as seen */
@@ -371,15 +371,15 @@ export default function App() {
       <LiveRatesStrip tabs={tabs} onOpen={openRate} />
       <StatusBanner banner={banner} />
       <main id={DRAWER_HOST} className="relative flex min-h-0 flex-1">
-        {view === 'journal' ? (
-          <Journal
+        {view === 'bank' ? (
+          <BankPage
             markets={tradeMarkets}
-            revision={journalRevision}
+            revision={tradesRevision}
             cashMoves={cashMoves}
             bank={<LiveBank />}
           />
         ) : view === 'trades' ? (
-          <LiveTradeLog markets={tradeMarkets} revision={journalRevision} closeBlock={closeBlock} />
+          <LiveTradeLog markets={tradeMarkets} revision={tradesRevision} closeBlock={closeBlock} />
         ) : (
           <>
             <section

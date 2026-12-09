@@ -38,8 +38,8 @@ milestone, is in [docs/plan.md](docs/plan.md).
   default lots per contract set in Config. Funded by a paper bank (an option blocks its premium, a future its margin,
   plus cost; ₹25 lakh to start, set in Config). Trades close at target, stop, the
   square-off or by hand, and the target and stop of an open trade can be changed; P&L is
-  net of costs. Trades opened by hand are kept out of the signal stats. The Journal is the
-  bank's statement: every deposit, withdrawal, trade block and settlement with the balance
+  net of costs. Trades opened by hand are kept out of the signal stats. The Bank page is the
+  bank's statement, newest or oldest first: every deposit, withdrawal, trade block and settlement with the balance
   and money free after it. The Trades page lists open trades live and closed ones by day,
   each opening to its fills, signal, outcome and evidence, headed by a summary (net,
   hit rate, profit factor, expectancy and R, best and worst, drawdown) that follows the filters.

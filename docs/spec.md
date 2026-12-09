@@ -34,7 +34,7 @@ changes.
                                                                                  │
                                                        HTTP + WS (localhost)     ▼
               Frontend (React, single page): top bar, NSE and MCX tabs,
-              panels, option chain, Journal page
+              panels, option chain, Bank page
 ```
 
 Single process, single user, runs on the trader's Mac. All state is in memory during the
@@ -95,7 +95,7 @@ TradeDisha/
 │       └── components/          # one folder per component, test beside it: TopBar,
 │                                # IndexTabs, IndexTiles, BullionView, BiasMeter, PriceChart,
 │                                # SignalCard, EvidenceTable, OpenTrades, SignalHistory,
-│                                # OptionChain, Journal, ConfigControl, DataPanel,
+│                                # OptionChain, BankPage, ConfigControl, DataPanel,
 │                                # StatusBanner, PanelFrame, SidePanel, RightColumn,
 │                                # Headlines, Divider, DebugOverlay, FactorSwitch, FlowLine,
 │                                # ConfigVersionChip, Facts, TradeTicket, LevelsEditor,
@@ -1292,7 +1292,7 @@ available = balance − held
   filtered row still shows the bank as it stood. A market filter keeps trade rows only.
   The opening deposit is always first: ledger rows carry the wall clock and trades the
   market clock, which in a replay is another day. The last row's figures equal the
-  summary's. The Journal page is this statement.
+  summary's. The Bank page is this statement.
 
 ---
 
@@ -1439,7 +1439,7 @@ On reconnect the client receives a fresh `hello`, so no event replay is needed.
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────┐
-│ TradeDisha ● LIVE 11:42:07 ● Feed 0.4s ● Login  [Dashboard|Journal|Trades]   │
+│ TradeDisha ● LIVE 11:42:07 ● Feed 0.4s ● Login  [Dashboard|Bank|Trades]      │
 │ NIFTY 24,512.40 +0.42% │ SENSEX 80,911.05 +0.38% │ GOLD 1,34,914.00 −1.31% │…│
 ├────────────────────────────────────────────────┬─────────────────────────────┤
 │ NSE [NIFTY] BANKNIFTY BULLION │ MCX GOLD SILVER│ OPTION CHAIN             [–]│
@@ -1513,7 +1513,7 @@ NIFTY / BANK NIFTY tab               Chain minimised        MCX tab, NSE BULLION
 - **TopBar**: the brand, a link home to the dashboard; a borderless status strip with the
   market status (pre-open / live / closed / holiday, with clock), feed health with tick
   age colour (green < 2 s, amber < 10 s, red otherwise) and the login state; on the right
-  the pages as tabs, Dashboard · Journal · Trades (`#journal`, `#trades`) with icons, the
+  the pages as tabs, Dashboard · Bank · Trades (`#bank`, `#trades`; the old `#journal` opens Bank) with icons, the
   open-trade count on Trades, then icon tools (Restore panels and Headlines on the
   dashboard; Data, Config with its version, Latency, theme) and Login or Logout last. The
   tick age is fixed-width so nothing moves as it changes; the bar wraps instead of
@@ -1753,8 +1753,10 @@ NIFTY / BANK NIFTY tab               Chain minimised        MCX tab, NSE BULLION
   says which). A refusal is shown and Open is disabled. Open waits for the server
   (`POST /paper-trades/manual`), puts the trade in the store and closes; a refusal is
   shown under the boxes. Escape, Cancel or the backdrop close it.
-- **Journal page** (`#journal`): the paper bank's strip and its statement (§10.5), oldest
-  first: date and time, kind (Opening deposit, Deposit, Withdrawal, Blocked, Settled),
+- **Bank page** (`#bank`, `BankPage`): the paper bank's strip and its statement (§10.5),
+  newest first by default: a "Newest first" / "Oldest first" button beside the filters, or
+  the Date header (↓ / ↑), flips the order, which is remembered in the browser; only the
+  display flips, the rows keep their figures and nothing is refetched. Each row: date and time, kind (Opening deposit, Deposit, Withdrawal, Blocked, Settled),
   the trade (linking to the Trades page), held, cash, then balance, blocked and available
   after the row (available at or below zero in red). It is filtered by market, kind and
   date range on the server, and refetched when a trade changes or the socket's bank shows a

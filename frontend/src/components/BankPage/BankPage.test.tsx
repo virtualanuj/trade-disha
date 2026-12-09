@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 
 import type { StatementQuery } from '../../api/client'
 import type { BankStatementOut, StatementRowOut } from '../../api/types'
-import { Journal } from './Journal'
+import { BankPage, ORDER_KEY } from './BankPage'
 
 const T0 = Date.UTC(2026, 10, 20, 4, 0) // 20/11/2026 09:30 IST
 
@@ -70,7 +70,7 @@ function setup(statement: BankStatementOut = { rows }) {
     Promise.resolve(statement),
   )
   const page = (revision: number, cashMoves: number) => (
-    <Journal
+    <BankPage
       markets={['NIFTY', 'GOLD']}
       revision={revision}
       cashMoves={cashMoves}
@@ -87,8 +87,9 @@ function setup(statement: BankStatementOut = { rows }) {
   }
 }
 
-describe('Journal: the paper bank statement', () => {
+describe('BankPage: the paper bank statement', () => {
   it('lists every cash move with the figures after it, under the bank strip', async () => {
+    localStorage.setItem(ORDER_KEY, JSON.stringify('asc'))
     setup()
     const lines = await screen.findAllByTestId('statement-row')
     expect(screen.getByTestId('bank-strip')).toBeInTheDocument()
@@ -116,6 +117,49 @@ describe('Journal: the paper bank statement', () => {
     expect(lines[3]).toHaveTextContent('Withdrawal')
     expect(lines[3]).toHaveTextContent('−₹26,00,000')
     expect(lines[3]).toHaveTextContent('−₹98,260')
+  })
+
+  it('shows the newest cash move first by default', async () => {
+    setup()
+    const lines = await screen.findAllByTestId('statement-row')
+    expect(lines.map((l) => within(l).getAllByRole('cell')[1]?.textContent)).toEqual([
+      'Withdrawal',
+      'Settled',
+      'Blocked',
+      'Opening deposit',
+    ])
+    expect(screen.getByRole('columnheader', { name: /Date/ })).toHaveAttribute(
+      'aria-sort',
+      'descending',
+    )
+  })
+
+  it('flips the date order from its button or the Date header, and remembers it', async () => {
+    const { load } = setup()
+    await screen.findAllByTestId('statement-row')
+    const order = screen.getByRole('button', { name: 'Newest first' })
+    fireEvent.click(order)
+    let lines = screen.getAllByTestId('statement-row')
+    expect(lines[0]).toHaveTextContent('Opening deposit')
+    expect(screen.getByRole('button', { name: 'Oldest first' })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: /Date/ })).toHaveAttribute(
+      'aria-sort',
+      'ascending',
+    )
+    expect(JSON.parse(localStorage.getItem(ORDER_KEY) ?? 'null')).toBe('asc')
+    expect(load).toHaveBeenCalledTimes(1) // the order is the page's: nothing is refetched
+
+    fireEvent.click(screen.getByRole('button', { name: /Date/ }))
+    lines = screen.getAllByTestId('statement-row')
+    expect(lines[0]).toHaveTextContent('Withdrawal')
+    expect(JSON.parse(localStorage.getItem(ORDER_KEY) ?? 'null')).toBe('desc')
+  })
+
+  it('opens in the order chosen last time', async () => {
+    localStorage.setItem(ORDER_KEY, JSON.stringify('asc'))
+    setup()
+    const lines = await screen.findAllByTestId('statement-row')
+    expect(lines[0]).toHaveTextContent('Opening deposit')
   })
 
   it('no longer shows the summary cards, and points to the Trades page', async () => {
@@ -164,7 +208,7 @@ describe('Journal: the paper bank statement', () => {
 
   it('shows the error from the server', async () => {
     const load = vi.fn().mockRejectedValue(new Error('boom'))
-    render(<Journal markets={[]} revision={0} cashMoves={0} load={load} />)
+    render(<BankPage markets={[]} revision={0} cashMoves={0} load={load} />)
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the statement: boom')
   })
 })
