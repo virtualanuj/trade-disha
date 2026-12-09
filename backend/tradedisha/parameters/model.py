@@ -390,8 +390,9 @@ class Macro(BaseModel):
         ge=1,
         le=240,
         description=(
-            "Bullion only: minutes over which the US ETFs' moves (GLD, SLV, UUP) are measured. "
-            "They trade in US hours, about 19:00 to 01:30 IST, so votes rest outside them."
+            "Bullion only: minutes over which the US ETFs' moves (GLD, SLV, UUP, TIP, GDX, SIL) "
+            "are measured. They trade in US hours, about 19:00 to 01:30 IST, so votes rest "
+            "outside them."
         ),
     )
     us_metal_full_pct: float = Field(
@@ -582,8 +583,9 @@ class Bullion(BaseModel):
         le=0.5,
         description=(
             "Share of the bullion bias carried by other markets: the dollar (dollar-index "
-            "proxy and USD/INR) and the other metal's trend. Trend has what the OI, flow and "
-            "macro shares leave; a share with no live reading goes to the other groups."
+            "proxy and USD/INR), the other metal's trend and, in US hours, the US ETFs. Trend "
+            "has what the OI, flow and macro shares leave; a share with no live reading goes "
+            "to the other groups."
         ),
     )
     oi_weight: float = Field(

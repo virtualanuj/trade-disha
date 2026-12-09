@@ -300,7 +300,8 @@ GUIDE: dict[str, Guide] = {
     "bullion.event_end_waiting": _g(None, None, f"{SIG}13.8"),
     "bullion.event_block_trades": _g(None, None, f"{SIG}13.9"),
     "bullion.macro_weight": _g(
-        "the dollar, rupee and the other metal sway the bullion bias more; trend counts less",
+        "the dollar, rupee, the other metal and the US ETFs sway the bullion bias more; trend "
+        "counts less",
         "other markets count for less; trend takes the share",
         f"{SIG}13.4",
     ),

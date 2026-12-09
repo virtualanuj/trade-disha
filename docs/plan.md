@@ -81,7 +81,7 @@ In the order they were built; the sections below follow the same order.
 | C1 | Editable, versioned config | 2026-11-16 | built; checked in a browser |
 | E4 | BULLION tab | 2026-11-16 | built; checked on the live feed |
 | E5 | NSE and MCX hours apart | 2026-11-16 | built; checked on the live feed |
-| E6 | Bullion signals and paper trades | 2026-11-16 | built; bias and panels checked live, a live bullion trade still to see |
+| E6 | Bullion signals and paper trades | 2026-11-16 | built; checked live, signal trades live since 17/11/2026 |
 | E7 | Live signal levels | 2026-11-16 | built, with unit tests |
 | E8 | Net volume per candle | 2026-11-16 | built, with unit and replay tests |
 | E9 | One Market view panel | 2026-11-16 | built; checked in a browser |
@@ -930,7 +930,8 @@ GOLD's Evidence has `us_metal` and `us_dollar` as `ok`; `bullion_ticks` gains `U
 a bullion replay of that day shows them again.
 
 **Status (2026-12-09):** built, with unit tests; `make check` green; not yet run against a
-live Alpaca key.
+live Alpaca key. Run live from the evening of 09/12/2026: all six symbols recorded
+(enhancements 43 and 44 measured the feed).
 
 ## Milestone E31 — Real yields and miners in the bullion bias
 
@@ -955,7 +956,8 @@ live Alpaca key.
 `us_miners` as `ok` beside `us_metal` and `us_dollar`.
 
 **Status (2026-12-09):** built, with unit tests; `make check` green; not yet run against a
-live Alpaca key.
+live Alpaca key. Run live from the evening of 09/12/2026: all six symbols recorded
+(enhancements 43 and 44 measured the feed).
 
 ## Bank page (09/12/2026, not a milestone)
 

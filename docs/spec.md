@@ -131,6 +131,8 @@ Fields of `config.py:Settings`, set as `TRADEDISHA_<NAME>` in the environment or
 | Setting | Default | Notes |
 |---|---|---|
 | `upstox_api_key`, `upstox_api_secret`, `upstox_redirect_uri` | —, —, `http://127.0.0.1:8000/api/auth/callback` | required for the live feed |
+| `alpaca_key_id`, `alpaca_secret_key`, `alpaca_feed` | —, —, `iex` | the US prices (§6.8); an empty key turns them off; market data only |
+| `us_symbols` | gold GLD, silver SLV, dollar UUP, real_yield TIP, gold_miners GDX, silver_miners SIL | the name each US vote reads → its US symbol (§6.8); JSON in the environment; a change needs a restart |
 | `feed_provider` | `synthetic` | `synthetic`, `replay` or `upstox` |
 | `db_path`, `data_dir` | `data/tradedisha.sqlite`, `data/` | live recordings usually use `data/live.sqlite` |
 | `indices` | `NIFTY, BANKNIFTY` | |
@@ -146,7 +148,7 @@ Fields of `config.py:Settings`, set as `TRADEDISHA_<NAME>` in the environment or
 | `feed_live_max_tick_age_ms` | 5000 | index liveness (§14) |
 | `bullion_live_max_tick_age_ms` | 15000 | bullion liveness (§6.6) |
 | `risk_free_rate` | 0.065 | for computed delta |
-| `strike_window`, `recenter_strikes` | 10, 2 | starting values; the `chain` parameters (§3.2) govern |
+| `strike_window`, `recenter_strikes` | 10, 2 | the option chain's width and re-centring; the `chain` parameters of §3.2 are not read (§17) |
 | `replay_date`, `replay_speed`, `replay_drop`, `replay_bullion` | latest, 1.0, none, false | §6.3, §9a |
 | `synthetic_ticks_per_second`, `synthetic_seed`, `synthetic_trend_per_tick` | 2.0, none, 0.0 | synthetic feed |
 | `ws_tick_hz`, `ws_chain_hz` | 20, 2 | WebSocket throttles (§12.2) |
@@ -174,6 +176,8 @@ field's default, its value in `config/params.toml` (none if the file is missing)
 | Macro | `window_minutes`, `max_age_seconds` | 30, 180 |
 | Macro | `dollar_full_pct`, `usdinr_full_pct`, `crude_full_pct`, `gold_full_pct` | 0.15, 0.10, 0.80, 0.40 (% move over the window that counts as full strength) |
 | Macro | `gift_full_pct`, `gift_fade_minutes`, `gift_direction` | 0.50, 30, `follow` (or `fade`); NIFTY only (§8.6) |
+| Macro | `us_window_minutes` | 15 (bullion only: the window of the US votes, §6.8) |
+| Macro | `us_metal_full_pct`, `us_dollar_full_pct`, `us_real_yield_full_pct`, `us_miners_full_pct` | 0.30, 0.10, 0.20, 0.60 (% move of GLD or SLV, UUP, TIP, and GDX or SIL that counts as full strength) |
 | Bias | `entry_threshold` | 0.50 |
 | Bias | `neutral_band` | 0.20 |
 | Bias | `setup_threshold` | 0.35 (trigger rule; see §9.6) |
@@ -207,9 +211,11 @@ field's default, its value in `config/params.toml` (none if the file is missing)
 | Bullion | `first_signal_time`, `last_signal_time`, `square_off_time` | 09:15, 22:45, 23:00 |
 | Bullion | `target_pct`, `stop_pct` | 0.40, 0.20 (% of the future's price) |
 | Bullion | `gold_lots`, `goldm_lots`, `silver_lots`, `silverm_lots` | 1 each (default lots per contract; a hand ticket can change them) |
+| Bullion | `event_pause_before_minutes`, `event_pause_after_minutes` | 15, 15 (the pause around each US data release, §9a; both 0 = no pause) |
+| Bullion | `event_end_waiting`, `event_block_trades` | `off`, `off` (`on` ends a signal still waiting when a pause starts; `on` refuses a bullion trade opened by hand during one) |
 | Bullion | `cost_fixed_per_lot`, `cost_pct_of_value` | ₹60, 0.012 % |
 | Bullion | `gold_margin_pct`, `silver_margin_pct` | 10, 12 (% of value a future blocks in the paper bank, §10.5) |
-| Bullion | `macro_weight` | 0.10 (other markets' share: the dollar, USD/INR and the other metal) |
+| Bullion | `macro_weight` | 0.10 (other markets' share: the dollar, USD/INR, the other metal and, in US hours, the US votes) |
 | Bullion | `oi_weight`, `flow_weight` | 0.15, 0.15 (trend has what OI, flow and macro leave) |
 | Bullion | `oi_window_minutes`, `oi_full_pct`, `oi_price_flat_pct`, `oi_unwind_factor` | 15, 0.50 %, 0.02 %, 0.5 |
 | Bullion | `flow_window_minutes`, `flow_trades_full`, `flow_book_minutes`, `flow_book_full` | 15, 0.50, 30, 0.20 |
@@ -319,10 +325,11 @@ For each index in `INDICES`:
 
 ### 5.3 ATM and re-centring
 - `ATM = round(spot / step) * step`.
-- `SubscriptionManager` holds the current window. When ATM moves ≥ `recenter_strikes`
-  from the window centre, it subscribes the new strikes, unsubscribes those that fell out,
-  requests a chain REST snapshot for the new strikes (so they have opening-OI baselines),
-  and publishes `WindowChanged`.
+- `ChainManager` (`market/chain_manager.py`) holds the current window. When ATM moves ≥
+  `recenter_strikes` (the setting, §3.1) from the window centre, it resolves the new
+  window, publishes `WindowChanged` and queues the subscription change. The session then
+  subscribes the new strikes, unsubscribes those that fell out, and on the live feed
+  requests a chain REST snapshot for the new strikes, so they have opening-OI baselines.
 
 ### 5.4 Roll-over
 - After market close on an expiry day, the next startup resolves the next expiry
@@ -1959,7 +1966,8 @@ NIFTY / BANK NIFTY tab               Chain minimised        MCX tab, NSE BULLION
   `selectedIndex`, `trades`, `signalHistory` (briefs: a `signal` frame's evidence is not
   kept there), `health`, `parameters`,
   `parametersEffectiveFrom`, `bullion`, `bullionCandles`, `bullionOverlays`, `quotes`,
-  `news` and `bank`. `selectedIndex` is an index, NSE's `ETF_TAB` or a metal.
+  `news` and `bank`; and, for the interval charts (§13), `chartBars`, `chartLoading` and
+  `helloSeq`. `selectedIndex` is an index, NSE's `ETF_TAB` or a metal.
   GOLD and SILVER use the same per-name maps as the indices. A slice that changes with
   the frames is read by the component that shows it (`components/Live/`), not by `App`,
   which selects small values (`lib/marketViews.ts`); `useNow` is one shared clock per
@@ -2013,26 +2021,30 @@ NIFTY / BANK NIFTY tab               Chain minimised        MCX tab, NSE BULLION
 
 ## 14a. Performance and latency
 
-### Budget (p95, measured continuously)
+### Budget (p95)
 
-| Hop | Budget |
-|---|---|
-| Exchange timestamp → backend ingest (network + Upstox) | not under our control; reported |
-| Ingest → tick bus fan-out complete | 2 ms |
-| Ingest → WS frame sent | 50 ms (leading-edge throttle at 20 Hz, polled every 12 ms, so a fresh tick leaves within ~12 ms and a coalesced one within 50 ms) |
-| WS sent → client store updated | 20 ms |
-| Store updated → painted | one animation frame (≤ 16 ms) |
-| **Ingest → painted, total** | **< 250 ms** |
-| Minute close detected → bias + signal computed | 30 ms |
-| Minute close detected → signal painted | **< 100 ms** |
+| Hop | Budget | Measured as |
+|---|---|---|
+| Exchange timestamp → backend ingest (network + Upstox) | not under our control; reported | `src_to_in` |
+| Ingest → WS frame sent | 50 ms (leading-edge throttle at 20 Hz, polled every 12 ms, so a fresh tick leaves within ~12 ms and a coalesced one within 50 ms) | `in_to_out` |
+| WS sent → browser receive | 20 ms | `out_to_recv` |
+| Browser receive → painted | one animation frame (≤ 16 ms) | `recv_to_paint` |
+| **Ingest → painted, total** | **< 250 ms** | the sum of the three |
+| Event-loop lag | 20 ms | `loop_lag` |
+| Ingest → tick bus fan-out complete | 2 ms | not measured (a design target) |
+| Minute close detected → bias + signal computed | 30 ms | not measured |
+| Minute close detected → signal painted | **< 100 ms** | not measured |
+
+The measured hops are sampled continuously (Measurement, below); the overlay marks a p95
+over its budget.
 
 The clock starts at **arrival at the app** (`t_in`), not at the exchange timestamp
 (Anuj's decision): the broker→app hop is reported as its own row in the overlay and
 `/metrics` but is not part of the budget. The same hops and budgets are kept for MCX and
 US prices (Measurement, below). "Minute close detected" is the moment the candle
-builder closes the candle: normally the first tick of the next minute, or the 2 s
-wall-clock fallback when ticks are sparse; the detection delay is reported separately as
-`minute_close_lag`.
+builder closes the candle: normally the first tick of the next minute, or the wall-clock
+fallback (`CandleBuilder.flush_stale`, 2 s after the minute ends) when ticks are sparse. The
+detection delay is not measured.
 
 ### Backend techniques
 - uvicorn's standard event loop (uvloop where installed); JSON through pydantic and the
@@ -2075,9 +2087,10 @@ See §13.3 Performance. Additionally:
   changes.
 
 ### Measurement
-- Every WS frame carries `t_src`, `t_in`, `t_out`; the client stamps `t_recv` and
-  `t_paint` (via `requestAnimationFrame` after store commit) and posts a per-minute
-  summary to `POST /api/metrics/client`. One animation-frame callback stamps every frame
+- Every WS frame carries `t_src`, `t_in`, `t_out`; the client stamps the time each frame
+  arrives and the next animation frame after it (`requestAnimationFrame`), giving
+  `out_to_recv` and `recv_to_paint`, and posts a per-minute summary to
+  `POST /api/metrics/client`. One animation-frame callback stamps every frame
   received since the last paint, and none is queued while the tab is hidden: a hidden tab
   paints nothing, so callbacks queued there would pile up and then report minutes of
   "paint" time.
@@ -2177,6 +2190,6 @@ Live verification per milestone is described in plan.md.
 | Growth of the `ticks` table with the eight order-flow columns | the Data panel over live days | record them only for the futures and the strikes near ATM | watch: prune from the Data panel |
 | Whether order flow leads price on these contracts at all | the shadow scorecard (§9.5, §9.6) | keep the minute-close rule; try the alternatives recorded in enhancements.md (item 6) | open: the trigger goes live only once at least five live sessions of shadow scores show it is better |
 | MCX ticks (and the `1d` OHLC row) arrive for this account in `full` mode | a live MCX session | poll the full quote once a few seconds | resolved: checked live 2026-11-16 |
-| A live bullion signal and paper trade behave as the tests say | a live MCX session | tune `bullion.*` | open: bias and panels checked live, a trade still to see |
+| A live bullion signal and paper trade behave as the tests say | a live MCX session | tune `bullion.*` | resolved: signal trades live since 17/11/2026 (GOLD, SILVER, SILVERM) |
 | `chain.strike_window` and `chain.recenter_strikes` are offered in the Parameters tab but nothing reads them (§3.2) | the Parameters tab | wire the chain to them (re-centring at the next minute close; the width changes the subscriptions), or remove them from the model and `params.toml` | open |
-| SENSEX (`BSE_INDEX|SENSEX`), GOLDBEES and SILVERBEES (`NSE_EQ`), and the GOLDM and SILVERM futures tick for this account in `full` mode, with their day candles and previous close | a live NSE and MCX session | none needed: a key that never ticks shows "—" on its card and the strip | open: built and unit-tested, not yet seen live |
+| SENSEX (`BSE_INDEX|SENSEX`), GOLDBEES and SILVERBEES (`NSE_EQ`), and the GOLDM and SILVERM futures tick for this account in `full` mode, with their day candles and previous close | a live NSE and MCX session | none needed: a key that never ticks shows "—" on its card and the strip | resolved: all recorded live since 02/12/2026, previous close included |

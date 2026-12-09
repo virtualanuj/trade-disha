@@ -166,7 +166,7 @@ class FeedSession:
     macro: MacroTracker | None = None  # dollar legs and crude, live feed only (§6.8)
     gift: GiftNifty | None = None  # GIFT Nifty's overnight move: live, or stored for replay
     etfs: EtfTracker | None = None  # GOLDBEES / SILVERBEES: NSE ETFs on the BULLION tab (§6.6)
-    us_prices: us_mod.UsTracker | None = None  # GLD, SLV, UUP for the bullion bias (E30)
+    us_prices: us_mod.UsTracker | None = None  # the US ETFs for the bullion bias (E30, E31)
     _alpaca: AlpacaStream | None = None  # the live US stream; None without a key or in replay
     started_day: date | None = None  # the IST day `start` ran on (enhancement 45)
 

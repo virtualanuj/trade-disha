@@ -156,7 +156,8 @@ Things that are easy to get wrong:
   with `FeedSession.fresh()` and the WS hub follows it (`SessionReplaced`); hold no
   reference to `state.session` across requests. Parts of
   `FeedSession` (`chains`, `bias`, `signals`, `shadow_signals`, `flow`, `outcomes`,
-  `paper`, `provider`, `bullion`, `bullion_desk`, `macro`, `gift`) are `None` until then.
+  `paper`, `provider`, `bullion`, `bullion_desk`, `macro`, `gift`, `etfs`, `us_prices`) are
+  `None` until then.
 - **Degraded mode.** When the feed is silent during market hours, signals stop,
   paper-trade entry and manual close are refused, and fills after the gap are marked. See
   `feed_live()`, `_track_gap()` and spec §14. Liveness means NSE ticks arriving: bullion
@@ -189,7 +190,7 @@ Things that are easy to get wrong:
 - `api/ws.ts:MarketSocket` keeps one WebSocket with exponential reconnect and feeds the
   Zustand store in `state/store.ts`. The `hello` frame replaces all live state; later
   frames (`tick`, `chain`, `candle`, `bias`, `signal`, `signal_live`, `paper_trade`,
-  `stats`, `flow`, `bullion`, `bullion_candle`, `chart_bar`, `quotes`, `health`,
+  `bank`, `stats`, `flow`, `bullion`, `bullion_candle`, `chart_bar`, `quotes`, `health`,
   `parameters`, `news`) update it; `pong` answers the client's ping. Live data is never
   polled.
 - Read a store slice that changes with the frames (prices, chains, bullion, flow, stats,

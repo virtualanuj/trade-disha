@@ -313,7 +313,7 @@ Asked for (2026-11-16): create signals and paper trades for bullion (gold, silve
 the bullion engines offset from the minute close so all engines do not run at once.
 
 Status: built in Milestone E6; the bias, evidence and panels were checked on the live
-feed. Design in [spec.md](spec.md) §6.6 and §9a, and [signal.md](signal.md) §13; planned in
+feed, and signal trades have run live since 17/11/2026. Design in [spec.md](spec.md) §6.6 and §9a, and [signal.md](signal.md) §13; planned in
 [plan.md](plan.md) Milestone E6.
 
 Decided with the owner on 2026-11-16:
@@ -1106,9 +1106,10 @@ Builder's calls:
 
 Asked for (2026-12-09): a real-time bullion price feed from the US market.
 
-Status: built in Milestone E30, with unit tests; not yet run against a live Alpaca key.
-Design in [spec.md](spec.md) §6.8 (US prices), §9a, §13.2 and §16;
-[signal.md](signal.md) §13.3 and §13.10; planned in [plan.md](plan.md) Milestone E30.
+Status: built in Milestone E30, with unit tests; run live against Alpaca's IEX feed since
+09/12/2026 (enhancements 43 and 44 measured it). Design in [spec.md](spec.md) §6.8 (US
+prices), §9a, §13.2 and §16; [signal.md](signal.md) §13.3 and §13.10; planned in
+[plan.md](plan.md) Milestone E30.
 
 What is available (checked 2026-12-09): Upstox has no US data apart from 20-second
 index snapshots in its global instrument file (Dow, S&P 500, US Tech 100, Dow futures) and
@@ -1144,9 +1145,9 @@ Builder's calls:
 Asked for (2026-12-09): which Alpaca data could make bullion signals better; the owner said go
 ahead with the builder's recommendation.
 
-Status: built in Milestone E31, with unit tests; not yet run against a live Alpaca key.
-Design in [spec.md](spec.md) §6.8 and §9a, [signal.md](signal.md) §13.3 and §13.10;
-noted in [plan.md](plan.md) Milestone E31. Builds on item 40.
+Status: built in Milestone E31, with unit tests; TIP, GDX and SIL recorded live since
+09/12/2026. Design in [spec.md](spec.md) §6.8 and §9a, [signal.md](signal.md) §13.3 and
+§13.10; noted in [plan.md](plan.md) Milestone E31. Builds on item 40.
 
 What Alpaca has (checked 2026-12-09 in its docs, and its public crypto endpoint):
 - Free stock feed: real-time IEX for any US stock or ETF, up to 30 symbols on the one

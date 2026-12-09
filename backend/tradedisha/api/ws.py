@@ -1,5 +1,5 @@
-"""WebSocket push: `hello` snapshot on connect, then `tick`, `chain`, `candle`, `bias`,
-`bullion`, `bullion_candle`, `chart_bar`, `health` and `parameters` frames.
+"""WebSocket push: `hello` snapshot on connect, then the frames of spec §12.2 (prices, chains,
+candles, bias, signals, trades, the bank, bullion, charts, health, parameters, headlines).
 
 Every frame carries t_src (exchange ts of the newest data in it), t_in (backend ingest of
 that data) and t_out (send time) so the browser can compute per-hop latency.
