@@ -14,6 +14,7 @@ from tradedisha.feed.provider import Tick
 from tradedisha.indicators.greeks import bs_delta
 from tradedisha.instruments.resolve import resolve_index
 from tradedisha.instruments.synthetic_master import build_synthetic_master
+from tradedisha.market.candles import Candle
 from tradedisha.market.chain import ChainState
 from tradedisha.parameters.model import ParameterSet
 from tradedisha.store.db import connect
@@ -50,6 +51,7 @@ class Harness:
         self.r = resolve_index(master, "NIFTY", day, 25_000.0, strike_window=3)
         self.chain = ChainState.from_resolved(self.r)
         self.params = ParameterSet.model_validate({"signal": {"entry_mode": entry_mode}})
+        self.spot: list[Candle] = []  # the index's closed 1-minute candles (E55)
         self.feed_live = feed_live
         self.events: list[Signal] = []
         self.clock = MarketClock(
@@ -72,6 +74,7 @@ class Harness:
             risk_free_rate=0.065,
             on_signal=self.events.append,
             shadow=shadow,
+            spot_candles=lambda index: self.spot if index == "NIFTY" else [],
         )
         self.price_atm(ce=150.0, pe=140.0)
 
@@ -453,3 +456,92 @@ def test_shadow_engine_runs_the_rule_that_is_not_live_and_marks_its_signals() ->
     other.minute(10, 0, 0.6)
     s2 = other.engine.active["NIFTY"]
     assert (s2.entry_mode, s2.shadow) == ("minute_close", True)
+
+
+# -- ATR-sized target and stop (E55) -----------------------------------------------------
+
+
+# pinned, so the arithmetic below does not move with the defaults (1.5 : 1)
+ATR = {"atr_stop_mult": 3.0, "reward_risk": 2.0, "atr_min_stop_pct": 8.0, "atr_max_stop_pct": 25.0}
+
+
+def spot_bars(n: int, rng: float) -> list[Candle]:
+    """`n` flat 1-minute bars of the index, each `rng` points high to low: ATR = `rng`."""
+    base = at(TODAY, 9, 30)
+    return [
+        Candle("S", base + i * M, 25_000, 25_000 + rng / 2, 25_000 - rng / 2, 25_000)
+        for i in range(n)
+    ]
+
+
+def _atr_signal(rng: float, **signal: object) -> Signal:
+    h = Harness()
+    h.params = ParameterSet.model_validate({"signal": {**ATR, **signal}})
+    h.spot = spot_bars(20, rng)
+    h.minute(10, 0, 0.62)
+    return h.engine.active["NIFTY"]
+
+
+def test_an_atr_signal_stops_three_atrs_away_through_delta_and_targets_twice_that() -> None:
+    s = _atr_signal(10.0)  # NIFTY's ATR 10 points: the stop 30 points, the target 60
+    assert s.target_basis == "atr"
+    d = s.delta_used
+    assert d is not None
+    assert 0.3 < d < 0.7  # ATM call
+    assert (s.stop_points, s.target_points) == pytest.approx((30.0, 60.0))
+    assert s.stop_price == round_rupee(150 - d * 30)
+    assert s.target_price == round_rupee(150 + d * 60)
+
+
+@pytest.mark.parametrize(
+    ("rng", "dist", "stop", "target"),
+    [
+        (2.0, 12.0, 138.0, 174.0),  # 6 points x delta is under 8 % of 150: ₹12 away
+        (50.0, 37.5, 113.0, 225.0),  # 150 points x delta is over 25 %: ₹37.50 (112.5 -> 113)
+    ],
+)
+def test_an_atr_stop_is_held_between_its_floor_and_cap(
+    rng: float, dist: float, stop: float, target: float
+) -> None:
+    s = _atr_signal(rng)
+    assert (s.stop_price, s.target_price) == (stop, target)
+    d = s.delta_used
+    assert d is not None
+    assert s.stop_points is not None
+    assert s.stop_points * d == pytest.approx(dist)  # the points give back the clamped distance
+    assert s.target_points == pytest.approx(2 * s.stop_points)
+
+
+@pytest.mark.parametrize(
+    ("bars", "signal"),
+    [
+        (5, {}),  # warming: fewer candles than the ATR's period
+        (20, {"levels": "pct"}),  # switched off
+    ],
+)
+def test_without_an_atr_the_percentage_rule_applies(bars: int, signal: dict[str, object]) -> None:
+    h = Harness()
+    h.params = ParameterSet.model_validate({"signal": signal})
+    h.spot = spot_bars(bars, 10.0)
+    h.minute(10, 0, 0.62)
+    s = h.engine.active["NIFTY"]
+    assert (s.target_basis, s.target_price, s.stop_price) == ("pct", 195.0, 128.0)
+
+
+def test_expiry_day_keeps_its_index_points_with_atr_on() -> None:
+    h = Harness(day=EXPIRY)
+    h.spot = spot_bars(20, 10.0)
+    h.minute(10, 0, 0.7, day=EXPIRY)
+    s = h.engine.active["NIFTY"]
+    assert (s.target_basis, s.target_points, s.stop_points) == ("points", 40, 20)
+
+
+def test_a_trade_by_hand_takes_the_atr_rule_too() -> None:
+    h = Harness()
+    h.spot = spot_bars(20, 10.0)
+    c = h.engine.manual_contract("NIFTY", "BUY_CE", h.chain.atm)
+    assert c is not None
+    target, stop = h.engine.default_levels(c, 150.0)
+    h.minute(10, 0, 0.62)
+    s = h.engine.active["NIFTY"]
+    assert (target, stop) == (s.target_price, s.stop_price)

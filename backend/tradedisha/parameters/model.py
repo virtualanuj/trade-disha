@@ -283,6 +283,41 @@ class Signal(BaseModel):
         gt=-100,
         description="Stop, as % below the entry price, written negative (not used on expiry day).",
     )
+    levels: Literal["pct", "atr"] = Field(
+        "atr",
+        description=(
+            "How target and stop are set: atr sizes the stop from the recent 1-minute "
+            "ATR of the index and the target from the stop (reward_risk); pct uses "
+            "target_pct and stop_pct. atr falls back to pct until the ATR is known."
+        ),
+    )
+    atr_period: int = Field(
+        14, ge=5, le=60, description="1-minute candles the ATR is averaged over (Wilder)."
+    )
+    atr_stop_mult: float = Field(
+        3.0,
+        ge=0.5,
+        le=20,
+        description="The stop's distance, in ATRs of the index (through the option's delta).",
+    )
+    reward_risk: float = Field(
+        1.5,
+        ge=0.5,
+        le=5,
+        description="The target's distance as a multiple of the stop's (ATR levels).",
+    )
+    atr_min_stop_pct: float = Field(
+        8.0,
+        gt=0,
+        le=50,
+        description="The ATR stop is never nearer than this, as % of the premium.",
+    )
+    atr_max_stop_pct: float = Field(
+        25.0,
+        gt=0,
+        le=50,
+        description="The ATR stop is never further than this, as % of the premium.",
+    )
     expiry_points: dict[str, ExpiryPoints] = Field(
         description="Expiry-day target and stop per index, in index points.",
         default_factory=lambda: {
@@ -321,6 +356,12 @@ class Signal(BaseModel):
     @classmethod
     def _parse_time(cls, v: object) -> object:
         return _time(v)
+
+    @model_validator(mode="after")
+    def _atr_bounds(self) -> Signal:
+        if self.atr_min_stop_pct > self.atr_max_stop_pct:
+            raise ValueError("signal atr_min_stop_pct must not exceed atr_max_stop_pct")
+        return self
 
 
 # Taken out of the bias (E50): the dollar-index proxy, its strength and its switches. A
@@ -556,6 +597,41 @@ class Bullion(BaseModel):
         gt=0,
         le=10,
         description="Stop, as % of the future's price against the signal.",
+    )
+    levels: Literal["pct", "atr"] = Field(
+        "atr",
+        description=(
+            "How target and stop are set: atr sizes the stop from the recent 1-minute "
+            "ATR of the future and the target from the stop (reward_risk); pct uses "
+            "target_pct and stop_pct. atr falls back to pct until the ATR is known."
+        ),
+    )
+    atr_period: int = Field(
+        14, ge=5, le=60, description="1-minute candles the ATR is averaged over (Wilder)."
+    )
+    atr_stop_mult: float = Field(
+        10.0,
+        ge=0.5,
+        le=20,
+        description="The stop's distance, in ATRs of the future.",
+    )
+    reward_risk: float = Field(
+        2.0,
+        ge=0.5,
+        le=5,
+        description="The target's distance as a multiple of the stop's (ATR levels).",
+    )
+    atr_min_stop_pct: float = Field(
+        0.4,
+        gt=0,
+        le=50,
+        description="The ATR stop is never nearer than this, as % of the future's price.",
+    )
+    atr_max_stop_pct: float = Field(
+        1.2,
+        gt=0,
+        le=50,
+        description="The ATR stop is never further than this, as % of the future's price.",
     )
     gold_lots: int = Field(1, ge=1, le=100, description="Default lots of a GOLD paper trade.")
     goldm_lots: int = Field(1, ge=1, le=100, description="Default lots of a GOLDM paper trade.")
@@ -841,6 +917,8 @@ class Bullion(BaseModel):
             raise ValueError("bullion times must run first signal < last signal <= square-off")
         if self.oi_weight + self.flow_weight + self.macro_weight + self.options_weight >= 1:
             raise ValueError("bullion oi, flow, macro and options weights must leave trend a share")
+        if self.atr_min_stop_pct > self.atr_max_stop_pct:
+            raise ValueError("bullion atr_min_stop_pct must not exceed atr_max_stop_pct")
         if self.option_recenter_strikes + self.option_pcr_strikes > self.option_strike_window:
             raise ValueError(
                 "bullion option_recenter_strikes plus option_pcr_strikes must not exceed "

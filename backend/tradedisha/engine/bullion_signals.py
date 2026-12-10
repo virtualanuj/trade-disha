@@ -27,6 +27,7 @@ from tradedisha.engine.signals import (
     FUTURE_DIRECTIONS,
     Direction,
     Gate,
+    Levels,
     LiveLevels,
     ManualContract,
     NoFireReason,
@@ -36,21 +37,42 @@ from tradedisha.engine.signals import (
     rescale_levels,
     round_levels,
 )
+from tradedisha.indicators.levels import atr_levels, atr_now, clamp_distance
 from tradedisha.market.bullion import BullionTracker
+from tradedisha.market.candles import Candle
 from tradedisha.market.us_events import UsEvent, event_in_window
 from tradedisha.parameters.model import ParameterSet
 
 log = logging.getLogger(__name__)
 
 
-def future_levels(direction: Direction, entry: float, p: ParameterSet) -> tuple[float, float]:
-    """Target and stop for a future entered at `entry`: a percentage of the price in the
-    trade's favour and against it, in whole rupees. Signals and paper trades opened by hand
+def future_level_set(
+    direction: Direction, entry: float, p: ParameterSet, candles: Sequence[Candle] = ()
+) -> Levels:
+    """Target and stop for a future entered at `entry`, in whole rupees: the stop
+    `atr_stop_mult` ATRs of the contract's 1-minute `candles` against the trade, held
+    between `atr_min_stop_pct` and `atr_max_stop_pct` of the price, and the target
+    `reward_risk` times that in its favour (E55); a percentage of the price either way
+    with `levels = pct` or while there is no ATR. Signals and paper trades opened by hand
     use this rule."""
+    b = p.bullion
     side = -1 if direction == "SELL_FUT" else 1
-    target = entry * (1 + side * p.bullion.target_pct / 100)
-    stop = entry * (1 - side * p.bullion.stop_pct / 100)
-    return round_levels(direction, entry, target, stop)
+    a = atr_now(candles, b.atr_period) if b.levels == "atr" else None
+    if a is not None:
+        dist = clamp_distance(b.atr_stop_mult * a, entry, b.atr_min_stop_pct, b.atr_max_stop_pct)
+        target, stop = round_levels(direction, entry, *atr_levels(side, entry, dist, b.reward_risk))
+        return "atr", target, stop, b.reward_risk * dist, dist, None
+    target = entry * (1 + side * b.target_pct / 100)
+    stop = entry * (1 - side * b.stop_pct / 100)
+    return "pct", *round_levels(direction, entry, target, stop), None, None, None
+
+
+def future_levels(
+    direction: Direction, entry: float, p: ParameterSet, candles: Sequence[Candle] = ()
+) -> tuple[float, float]:
+    """(target, stop) of `future_level_set`."""
+    _, target, stop, *_ = future_level_set(direction, entry, p, candles)
+    return target, stop
 
 
 class BullionSignalEngine:
@@ -152,7 +174,9 @@ class BullionSignalEngine:
 
     def default_levels(self, c: ManualContract, price: float) -> tuple[float, float]:
         """The signal rule's target and stop for `c` entered at `price`."""
-        return future_levels(c.direction, price, self._params())
+        return future_levels(
+            c.direction, price, self._params(), self._tracker.closed_candles(c.index)
+        )
 
     def mark_traded(self, signal_id: str, now_ms: int) -> Signal | None:
         for s in list(self.active.values()):
@@ -217,7 +241,9 @@ class BullionSignalEngine:
         near = self._tracker.contracts[metal].near
         direction = self._direction(b.bias.bias)
         entry = tick.ltp
-        target, stop = future_levels(direction, entry, p)
+        basis, target, stop, target_pts, stop_pts, _ = future_level_set(
+            direction, entry, p, self._tracker.closed_candles(metal)
+        )
         spread = (
             round((tick.ask - tick.bid) / ((tick.ask + tick.bid) / 2) * 100, 4)
             if tick.ask and tick.bid
@@ -237,9 +263,9 @@ class BullionSignalEngine:
             entry_price=entry,
             target_price=target,
             stop_price=stop,
-            target_basis="pct",
-            target_points=None,
-            stop_points=None,
+            target_basis=basis,
+            target_points=target_pts,
+            stop_points=stop_pts,
             delta_used=None,
             bias=b.bias.bias,
             strength=b.bias.strength,

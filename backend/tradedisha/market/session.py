@@ -634,7 +634,13 @@ class FeedSession:
             on_signal=self._on_signal,
             shadow=shadow,
             config_version=self.config_version,
+            spot_candles=self._spot_candles,
         )
+
+    def _spot_candles(self, index: str) -> list[Candle]:
+        """An index's closed 1-minute spot candles, for its ATR-sized levels (E55)."""
+        r = self.resolved.get(index)
+        return self.candles.closed(r.spot.instrument_key) if r is not None else []
 
     def _on_flow(self, reading: FlowReading) -> None:
         for engine in (self.signals, self.shadow_signals):

@@ -1,6 +1,7 @@
 import type { GateOut, PaperTradeOut, SignalOut } from '../../api/types'
 import {
   countdown,
+  fmtCount,
   fmtDate,
   fmtDuration,
   fmtIstTime,
@@ -87,6 +88,13 @@ export function SignalCard({ signal, gate, now, openTrades = [], blocked, onPape
           ) : null}
           {signal.target_basis === 'points' ? (
             <span className="ml-2 text-warn">expiry day</span>
+          ) : signal.target_basis === 'atr' ? (
+            <span
+              className="ml-2"
+              title="Stop sized from the 1-minute ATR; target a multiple of it"
+            >
+              ATR levels
+            </span>
           ) : null}
         </span>
       </div>
@@ -104,9 +112,7 @@ export function SignalCard({ signal, gate, now, openTrades = [], blocked, onPape
         {signal.entry_mode === 'trigger'
           ? `Fired at the ask · spread ${signal.spread_pct != null ? signal.spread_pct.toFixed(2) : '—'}%. `
           : ''}
-        {signal.target_points != null && signal.stop_points != null
-          ? `Target +${String(signal.target_points)} pts, stop -${String(signal.stop_points)} pts on the index. `
-          : ''}
+        {levelsNote(signal)}
         {signal.live
           ? 'A paper trade opens at the live price with the live target and stop.'
           : 'Live levels appear with the next price.'}
@@ -247,4 +253,16 @@ function Stat({
       {sub ? <div className="text-[10px] text-fg-muted">{sub}</div> : null}
     </div>
   )
+}
+
+/** How the target and stop were set, when not a plain percentage of the entry. */
+function levelsNote(s: SignalOut): string {
+  const { target_points: tp, stop_points: sp } = s
+  if (tp == null || sp == null) return ''
+  if (s.target_basis === 'atr') {
+    return isFuture(s.direction)
+      ? `Stop ₹${fmtCount(Math.round(sp))}, target ₹${fmtCount(Math.round(tp))} from the entry, sized by the future's ATR. `
+      : `Stop ${sp.toFixed(1)} pts, target ${tp.toFixed(1)} pts on the index, sized by its ATR. `
+  }
+  return `Target +${String(tp)} pts, stop -${String(sp)} pts on the index. `
 }

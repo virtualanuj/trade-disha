@@ -24,12 +24,13 @@ from tests.test_bullion_trading import (
     _desk,
     at,
 )
-from tests.test_signals import EXPIRY, Harness
+from tests.test_signals import ATR, EXPIRY, Harness, spot_bars
 from tradedisha.clock import epoch_ms_now
 from tradedisha.engine.paper import PaperTradeManager, Price
 from tradedisha.engine.signals import rescale_levels, round_rupee
 from tradedisha.feed.bus import StampedTick
 from tradedisha.feed.provider import Tick
+from tradedisha.parameters.model import ParameterSet
 
 
 def test_a_pct_signal_keeps_its_ratios_at_a_new_price() -> None:
@@ -52,6 +53,19 @@ def test_an_expiry_day_signal_reapplies_its_points_through_live_delta() -> None:
     s = h.engine.active["NIFTY"]
     assert rescale_levels(s, 170.0, 0.6) == (round(170 + 0.6 * 40, 2), round(170 - 0.6 * 20, 2))
     assert rescale_levels(s, 170.0, -0.6) == rescale_levels(s, 170.0, 0.6)  # a put's delta
+
+
+def test_an_atr_signal_reapplies_its_points_through_live_delta() -> None:
+    h = Harness()
+    h.params = ParameterSet.model_validate({"signal": ATR})
+    h.spot = spot_bars(20, 10.0)  # ATR 10: stop 30 points, target 60
+    h.minute(10, 0, 0.62)
+    s = h.engine.active["NIFTY"]
+    assert s.target_basis == "atr"
+    assert rescale_levels(s, 170.0, 0.6) == (
+        round_rupee(170 + 0.6 * 60),
+        round_rupee(170 - 0.6 * 30),
+    )
 
 
 def test_the_index_engine_reads_live_levels_from_the_chain() -> None:

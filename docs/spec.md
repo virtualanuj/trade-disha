@@ -194,7 +194,10 @@ field's default, its value in `config/params.toml` (none if the file is missing)
 | Premium | `iv_change_minutes`, `iv_full_change` | 15, 2.0 |
 | Premium | `confirmation_minutes`, `divergence_score` | 5, −0.5 |
 | Signal | `signal_ttl_seconds` | 300 |
-| Signal | `target_pct`, `stop_pct` | +30, −15 |
+| Signal | `levels` | `atr` (or `pct`; see §9.3) |
+| Signal | `atr_period`, `atr_stop_mult`, `reward_risk` | 14, 3, 1.5 |
+| Signal | `atr_min_stop_pct`, `atr_max_stop_pct` | 8, 25 (% of the premium) |
+| Signal | `target_pct`, `stop_pct` | +30, −15 (with `levels = pct`, or while the ATR warms up) |
 | Signal | `expiry_points` (per index: target/stop) | NIFTY 40/20, BANKNIFTY 100/50 |
 | Signal | `outcome_horizon_minutes` | 30 (see §9.5) |
 | Signal | `entry_mode` | `minute_close` (or `trigger`; see §9.6) |
@@ -209,7 +212,10 @@ field's default, its value in `config/params.toml` (none if the file is missing)
 | Bullion | `entry_threshold`, `neutral_band`, `rearm_hysteresis` | 0.60, 0.20, 0 |
 | Bullion | `signal_ttl_seconds`, `eval_offset_seconds` | 300, 20 |
 | Bullion | `first_signal_time`, `last_signal_time`, `square_off_time` | 09:15, 22:45, 23:00 |
-| Bullion | `target_pct`, `stop_pct` | 0.40, 0.20 (% of the future's price) |
+| Bullion | `levels` | `atr` (or `pct`; see §9a) |
+| Bullion | `atr_period`, `atr_stop_mult`, `reward_risk` | 14, 10, 2 |
+| Bullion | `atr_min_stop_pct`, `atr_max_stop_pct` | 0.4, 1.2 (% of the future's price) |
+| Bullion | `target_pct`, `stop_pct` | 0.40, 0.20 (% of the future's price; with `levels = pct`, or while the ATR warms up) |
 | Bullion | `gold_lots`, `goldm_lots`, `silver_lots`, `silverm_lots` | 1 each (default lots per contract; a hand ticket can change them) |
 | Bullion | `event_pause_before_minutes`, `event_pause_after_minutes` | 15, 15 (the pause around each US data release, §9a; both 0 = no pause) |
 | Bullion | `event_end_waiting`, `event_block_trades` | `off`, `off` (`on` ends a signal still waiting when a pause starts; `on` refuses a bullion trade opened by hand during one) |
@@ -1025,8 +1031,9 @@ class Signal:                       # engine/signals.py; table `signals`
     lot_size                        # bullion: rupees per point per lot
     entry_price                     # option LTP (or ask, trigger rule); future's LTP (bullion)
     target_price, stop_price        # as fired; never changed
-    target_basis                    # "pct" | "points"
-    target_points, stop_points, delta_used   # expiry day
+    target_basis                    # "pct" | "atr" | "points"
+    target_points, stop_points, delta_used   # atr and expiry day: index points and delta,
+                                             # or a future's rupees (no delta)
     bias, strength, breakdown_json
     expires_at                      # ts_fired + signal_ttl_seconds
     status: active | traded | lapsed | reversed; status_ts
@@ -1039,8 +1046,17 @@ The API adds `outcome` (§9.5) and, while the signal is active, `live` = {ltp, t
 stop} (§9.3).
 
 ### 9.3 Target and stop
-- **Normal day**: `target = entry × (1 + target_pct/100)`,
-  `stop = entry × (1 + stop_pct/100)`.
+- **Normal day, ATR** (`levels = atr`): the stop is `atr_stop_mult` 1-minute ATRs of the
+  index (Wilder, `atr_period` candles of today's spot, `indicators/levels.py`), turned into
+  premium through |delta| (as on expiry day) and held between `atr_min_stop_pct` and
+  `atr_max_stop_pct` of the entry; the target is `reward_risk` times that distance:
+  `stop = entry − d`, `target = entry + reward_risk × d`. The points (the clamped distance
+  over |delta|) and the delta are stored, `target_basis = atr`. A stop outside the index's
+  ordinary 1-minute noise is not taken out by a spike, and a quiet market's stop is
+  closer.
+- **Normal day, percentage** (`levels = pct`; and while today's spot has fewer than
+  `atr_period` closed candles, or there is no delta): `target = entry × (1 +
+  target_pct/100)`, `stop = entry × (1 + stop_pct/100)`.
 - **Expiry day**: points → premium via delta at fire time:
   `target = entry + |delta| × target_points`, `stop = entry − |delta| × stop_points`,
   floored at `0.05`. `delta` from feed or computed (§7.3). Both the point and premium
@@ -1056,7 +1072,7 @@ stop} (§9.3).
   to the price now (`signals.py:rescale_levels`): a percentage signal keeps its target/entry
   and stop/entry ratios (so a config change after it fired does not move it; the ratios are
   of the rounded fired levels, so they can differ from the percentages by up to half a
-  rupee over the entry); an
+  rupee over the entry); an ATR or
   expiry-day signal re-applies its index points through the option's **current** delta
   (from the feed, else Black-Scholes). `SignalOut.live` = {ltp, target, stop}, `None` once
   the signal has ended; a `signal_live` frame carries every active signal once a second. The
@@ -1218,9 +1234,13 @@ and bullion liveness (§6.6).
   the market clock, so replay times them as live did. The lag is the latency hop
   `bullion_eval_lag`. A changed offset applies from the next minute.
 - **Rule: minute close only** (no trigger, flow or shadow). |bias| >= `entry_threshold`
-  fires `BUY_FUT` (bias > 0) or `SELL_FUT` at the future's latest price; target and stop are
-  `target_pct` / `stop_pct` of that price in and against the signal's favour, in whole
-  rupees (§9.3). One active
+  fires `BUY_FUT` (bias > 0) or `SELL_FUT` at the future's latest price. The stop is
+  `atr_stop_mult` ATRs of the contract's own 1-minute candles against the signal, held
+  between `atr_min_stop_pct` and `atr_max_stop_pct` of the price, and the target
+  `reward_risk` times that in its favour (`target_basis = atr`, the rupee distances
+  stored as `target_points` / `stop_points`; a live level and a fill keep those distances
+  on the signal's side); with `levels = pct` or until the ATR is known, `target_pct` /
+  `stop_pct` of the price. In whole rupees (§9.3). One active
   signal per metal; TTL lapse, reversal (sign flip or inside the neutral band) and re-arm
   as §9.1.
 - **Gates**, in order: `disabled` (`bullion.signals = off`), `below_threshold`,
@@ -1875,7 +1895,9 @@ NIFTY / BANK NIFTY tab               Chain minimised        NSE BULLION
   volume are those of the chosen bars, the axis shows seconds below a minute, and signal
   markers sit on the bar that holds their minute.
 - **SignalCard**: direction, symbol, the Fired and Live rows of entry/target/stop (§9.3;
-  points shown on expiry day; a future shows its rupees per point), countdown, an
+  points shown on expiry day; ATR levels tagged "ATR levels" with the stop and target
+  distances, index points for an option, rupees for a future; a future shows its rupees
+  per point), countdown, an
   open-trades block when there are open trades on that index or metal (each with
   direction, entry, live P&L and minutes open; closing is done from the OpenTrades panel),
   Paper trade button (disabled with reason when market closed, feed not live, or signal

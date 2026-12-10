@@ -104,6 +104,47 @@ describe('SignalCard', () => {
     expect(screen.queryByTestId('signal-trade')).not.toBeInTheDocument()
   })
 
+  it('tags ATR levels on an option, in index points through delta (E55)', () => {
+    const atr: SignalOut = {
+      ...signal,
+      target_basis: 'atr',
+      target_points: 62.4,
+      stop_points: 31.2,
+      delta_used: 0.52,
+    }
+    render(<SignalCard signal={atr} gate={undefined} now={atr.ts_fired} />)
+    const card = screen.getByTestId('signal-card')
+    expect(card).toHaveTextContent('ATR levels')
+    expect(card).not.toHaveTextContent('expiry day')
+    expect(card).toHaveTextContent('Stop 31.2 pts, target 62.4 pts on the index, sized by its ATR.')
+    expect(card).toHaveTextContent('delta 0.52 used for point conversion')
+  })
+
+  it('tags ATR levels on a future, in rupees from the entry (E55)', () => {
+    const atr: SignalOut = {
+      ...signal,
+      index: 'SILVER',
+      direction: 'SELL_FUT',
+      strike: 0,
+      trading_symbol: 'SILVER FUT 04 DEC 26',
+      lot_size: 30,
+      entry_price: 170000,
+      target_price: 169040,
+      stop_price: 170480,
+      target_basis: 'atr',
+      target_points: 960,
+      stop_points: 480,
+      delta_used: null,
+    }
+    render(<SignalCard signal={atr} gate={undefined} now={atr.ts_fired} />)
+    const card = screen.getByTestId('signal-card')
+    expect(card).toHaveTextContent('ATR levels')
+    expect(card).toHaveTextContent(
+      "Stop ₹480, target ₹960 from the entry, sized by the future's ATR.",
+    )
+    expect(card).not.toHaveTextContent('point conversion')
+  })
+
   it('says which contract and how many lots a bullion signal trades (E28)', () => {
     const gold: SignalOut = {
       ...signal,

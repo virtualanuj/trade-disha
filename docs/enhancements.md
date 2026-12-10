@@ -277,6 +277,54 @@ Builder's calls:
 - With no tab's contract (every contract at once) the cards stay two to a row with the
   ratio below; the NSE BULLION tab's ETF cards are unchanged (they already fill the row).
 
+### 55. Target and stop sized from the ATR
+
+Asked for (2026-12-10): suggest target and stop-loss calculations that protect losses
+from sudden highs and lows.
+
+What the recorded trades showed (17/11 to 10/12/2026): 20 silver stops lost ₹4.4 lakh.
+With fixed-percentage levels a 0.2 % stop sat 1.2–4 one-minute ATRs away, and the three
+stopped trades that then reached their target all had stops near 1.2 ATRs; at 1 % every
+stop cost ₹25–53k in a quiet market. Index signals almost never reached +30 % in 30
+minutes. Offered: ATR-sized levels, a spike guard on stops, no stacking with a cooldown
+after a stop, break-even and trailing stops.
+
+Decided (owner): ATR-sized levels, for both the bullion futures and the index options.
+After the replay below, the owner chose the defaults: bullion 10 ATRs, target 2 × the
+stop, stop held between 0.4 % and 1.2 % of the price; index options 3 index ATRs through
+the option's delta, target 1.5 × the stop, held between 8 % and 25 % of the premium.
+
+Status: built, with unit tests. Design in [spec.md](spec.md) §9.3 and §9a; the rule and
+its examples in [signal.md](signal.md) §7 and §13.7.
+
+Builder's calls:
+- One switch per market, `signal.levels` and `bullion.levels` (`atr` or `pct`), on by
+  default; `pct` brings back `target_pct` / `stop_pct`, which also apply until today's
+  candles give an ATR (14 closed minutes) and, for an option, while there is no delta.
+- Wilder's ATR over `atr_period` (14) of today's 1-minute candles: the index's spot, or
+  the contract's own future (`indicators/levels.py`).
+- Expiry day keeps its index points (`signal.expiry_points`).
+- Stored as a new `target_basis`, `atr`, in the existing columns (no migration): index
+  points and the delta for an option, rupee distances for a future. A live level and a
+  paper trade's fill re-apply them: an option's points through its current delta, a
+  future's rupees on its side. Trades opened by hand take the same rule.
+- The signal card tags them "ATR levels" with the two distances.
+- The defaults came from replaying the recorded trades, each left to its levels until the
+  square-off on 1-minute candles (a candle touching both counts as the stop):
+  - bullion, 107 trades: a 3-ATR stop is inside the noise and made ₹3.6 lakh against
+    ₹14.8 lakh for the fixed 1 % / 1 % in force; 10 ATRs at 2 : 1 made ₹16.0 lakh with
+    the worst single loss halved (−₹67k against −₹1.30 lakh). 12 ATRs made more (₹19.6
+    lakh, worst −₹80k) but mostly at the cap, so it was not chosen. One trending month of
+    silver; read again as more days are recorded.
+  - index, 97 scored signals: every rule loses within 30 minutes (the entries, not the
+    levels); 3 ATRs at 1.5 : 1 is a little less bad than +30 % / −15 % and reaches its
+    target (11 against 2). Replaying 10/12 through `tools/score.py`, NIFTY signals now end
+    at target or stop (16.7 % each) instead of all "neither".
+- Not built (offered, not chosen): a spike guard (a stop confirmed for a few seconds, with
+  a hard stop further out), no stacking and a cooldown after a stop (13 of the 20 silver
+  stops were repeats in the same direction on the same day), break-even and trailing
+  stops (a wash on these trades).
+
 ## Open
 
 These came up in merged items and wait for the owner. They are not requirements.

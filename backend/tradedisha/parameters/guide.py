@@ -168,6 +168,32 @@ GUIDE: dict[str, Guide] = {
         "more negative: a wider stop, more room, bigger losses when hit",
         f"{SIG}7",
     ),
+    "signal.levels": _g(None, None, f"{SIG}7"),
+    "signal.atr_period": _g(
+        "a slower ATR: levels follow the day's pace, not the last few minutes",
+        "a faster ATR: levels follow the last few minutes",
+        f"{SIG}7",
+    ),
+    "signal.atr_stop_mult": _g(
+        "a wider stop: fewer stops on ordinary spikes, bigger losses when hit",
+        "a tighter stop: smaller losses, stopped out more often by noise",
+        f"{SIG}7",
+    ),
+    "signal.reward_risk": _g(
+        "a further target for the same stop: bigger wins, reached less often",
+        "a nearer target: smaller wins, reached more often",
+        f"{SIG}7",
+    ),
+    "signal.atr_min_stop_pct": _g(
+        "a quiet market still gets a wider stop",
+        "a quiet market's stop can sit closer",
+        f"{SIG}7",
+    ),
+    "signal.atr_max_stop_pct": _g(
+        "a fast market's stop may sit further away: bigger losses when hit",
+        "a fast market's stop is capped closer: smaller losses, stopped out more often",
+        f"{SIG}7",
+    ),
     "signal.expiry_points.*.target": _g(
         "a further expiry-day target: bigger wins, reached less often",
         "a nearer target: smaller wins, reached more often",
@@ -279,6 +305,32 @@ GUIDE: dict[str, Guide] = {
     "bullion.stop_pct": _g(
         "a wider stop: more room, bigger losses when hit",
         "a tighter stop: smaller losses, stopped out more often",
+        f"{SIG}13.7",
+    ),
+    "bullion.levels": _g(None, None, f"{SIG}13.7"),
+    "bullion.atr_period": _g(
+        "a slower ATR: levels follow the day's pace, not the last few minutes",
+        "a faster ATR: levels follow the last few minutes",
+        f"{SIG}13.7",
+    ),
+    "bullion.atr_stop_mult": _g(
+        "a wider stop: fewer stops on ordinary spikes, bigger losses when hit",
+        "a tighter stop: smaller losses, stopped out more often by noise",
+        f"{SIG}13.7",
+    ),
+    "bullion.reward_risk": _g(
+        "a further target for the same stop: bigger wins, reached less often",
+        "a nearer target: smaller wins, reached more often",
+        f"{SIG}13.7",
+    ),
+    "bullion.atr_min_stop_pct": _g(
+        "a quiet market still gets a wider stop",
+        "a quiet market's stop can sit closer",
+        f"{SIG}13.7",
+    ),
+    "bullion.atr_max_stop_pct": _g(
+        "a fast market's stop may sit further away: bigger losses when hit",
+        "a fast market's stop is capped closer: smaller losses, stopped out more often",
         f"{SIG}13.7",
     ),
     "bullion.gold_lots": _g("bigger GOLD paper trades", "smaller GOLD trades", f"{SIG}13.9"),

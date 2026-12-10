@@ -29,8 +29,9 @@ milestone, is in [docs/plan.md](docs/plan.md).
   OI walls, IV skew), and USD/INR, the other metal and, in US hours, the US prices. Every vote is visible, and any factor can be switched off for one
   index or metal contract.
 - **Signals:** an index signal says which ATM call or put to buy, a bullion signal whether
-  to buy or sell the future, with entry, target and stop (whole rupees; index points via
-  delta on expiry day) shown as fired and live while it waits. Every index signal is
+  to buy or sell the future, with entry, target and stop (whole rupees; the stop sized
+  from the 1-minute ATR and the target a multiple of it, index points via delta on expiry
+  day) shown as fired and live while it waits. Every index signal is
   scored by what its option did next; an order-flow trigger runs in shadow beside the
   minute-close rule. Bullion signals pause around hand-listed US data releases, and in US
   hours read the metal's US ETF, the US dollar, real yields and the miners (GLD, SLV, UUP,

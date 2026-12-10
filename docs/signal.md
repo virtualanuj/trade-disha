@@ -498,7 +498,27 @@ bias stops opposing it. Nothing is closed automatically for that reason.
 
 **Entry price.** The option's LTP under `minute_close`; its ask under `trigger`.
 
-**Target and stop on a normal day** are percentages of the entry price:
+> **Note:** the **ATR** (average true range) is how far the index typically moves in one
+> minute: the average of each 1-minute candle's range, counting a gap from the previous
+> close (Wilder's smoothing over `atr_period` candles).
+
+**Target and stop on a normal day** are sized from the index's ATR (`signal.levels =
+atr`), so a stop sits outside the index's ordinary 1-minute noise when the market is fast
+and closer when it is quiet:
+
+- stop distance = `atr_stop_mult` (3) × the index's ATR, in index points, turned into a
+  premium move through the option's |delta| (as on expiry day, below), then held between
+  `atr_min_stop_pct` (8 %) and `atr_max_stop_pct` (25 %) of the entry
+- stop = entry − that distance, never below ₹0.05
+- target = entry + `reward_risk` (1.5) × that distance
+
+Example: NIFTY's ATR is 10 points and the call at ₹150 has delta 0.5. The stop is
+3 × 10 = 30 points, 0.5 × 30 = ₹15 of premium (10 %, inside 8 % to 25 %): stop ₹135,
+target 150 + 1.5 × 15 = ₹172.50, ₹173 in whole rupees. With an ATR of 4 the ₹6 distance
+is under 8 % and becomes ₹12.
+
+Until the index has `atr_period` (14) closed 1-minute candles today, without a delta, or
+with `levels = pct`, the levels are percentages of the entry price instead:
 
 - target = entry × 1.30 (`target_pct = 30`)
 - stop = entry × 0.85 (`stop_pct = −15`), never below ₹0.05
@@ -538,7 +558,7 @@ entry (₹2), so the stop moves out to ₹1.
 |---|---|
 | `direction`, `trading_symbol`, `strike`, `expiry`, `lot_size` | what to buy |
 | `entry_price`, `target_price`, `stop_price` | the three prices |
-| `target_basis` | `pct` or `points`; with points, `target_points`, `stop_points` and `delta_used` |
+| `target_basis` | `pct`, `atr` or `points` (expiry day); with atr or points, `target_points`, `stop_points` (index points) and `delta_used` |
 | `bias`, `strength`, `breakdown_json` | the bias that produced it, with every indicator's vote |
 | `minute_ts`, `ts_fired` | the minute evaluated and the moment it fired |
 | `expires_at` | `ts_fired` + TTL (300 s) |
@@ -551,8 +571,8 @@ entry (₹2), so the stop moves out to ₹1.
 and are never changed. While the signal is active, the card also shows **live** levels:
 the same rule applied to the option's price now, again in whole rupees. A percentage
 signal keeps the target/entry and stop/entry ratios of its rounded fired levels (so
-editing the config later does not move it); an expiry-day signal re-applies its index
-points through the option's **current** delta. They are sent once a second. When you
+editing the config later does not move it); an ATR or expiry-day signal re-applies its
+index points through the option's **current** delta. They are sent once a second. When you
 paper-trade the signal, the trade opens at the price then and takes the live target and
 stop at that price (`rescale_levels` in `engine/signals.py`).
 
@@ -704,7 +724,10 @@ values and highlights the ones that differ from the current config.
 | `signal.entry_mode` | `minute_close` | the live rule; the other runs in shadow |
 | `signal.max_spread_pct` | 1.0 | widest spread a trigger signal accepts |
 | `signal.signal_ttl_seconds` | 300 | time before an untraded signal lapses |
-| `signal.target_pct` / `stop_pct` | 30 / −15 | normal-day target and stop |
+| `signal.levels` | `atr` | `atr`: stop from the index's 1-minute ATR through delta, target a multiple of it; `pct`: the two below |
+| `signal.atr_period` / `atr_stop_mult` / `reward_risk` | 14 / 3 / 1.5 | the ATR's candles, the stop in index ATRs, the target in stops |
+| `signal.atr_min_stop_pct` / `atr_max_stop_pct` | 8 / 25 | the ATR stop's floor and cap, % of the premium |
+| `signal.target_pct` / `stop_pct` | 30 / −15 | normal-day target and stop with `levels = pct` or while the ATR warms up |
 | `signal.expiry_points.<INDEX>` | 40/20, 100/50 | expiry-day target and stop in index points |
 | `signal.outcome_horizon_minutes` | 30 | how long each signal is scored for |
 | `signal.last_signal_time` / `_expiry` | 15:00 / 13:00 | last time a signal may fire |
@@ -738,7 +761,7 @@ The bullion parameters are in 13.10.
 | Combining votes into the bias | `backend/tradedisha/engine/aggregator.py` |
 | Running indicators each minute, storing the bias | `backend/tradedisha/engine/bias_engine.py` |
 | Order-flow score | `backend/tradedisha/market/flow.py` |
-| Entry rules, gates, target and stop, signal life cycle | `backend/tradedisha/engine/signals.py` |
+| Entry rules, gates, target and stop, signal life cycle | `backend/tradedisha/engine/signals.py`; the ATR maths in `indicators/levels.py` |
 | Live levels while a signal waits | `engine/signals.py` (`rescale_levels`, `SignalEngine.live`), `api/signals.py` (`live_out`), the `signal_live` frame in `api/ws.py` |
 | Outcomes and the scorecard | `backend/tradedisha/engine/outcomes.py` |
 | Wiring (live and shadow engines, flow, outcomes) | `backend/tradedisha/market/session.py` |
@@ -805,7 +828,7 @@ MCX GOLD / SILVER ticks ─> BullionTracker (its own 1-minute candles)
 | Entry threshold | \|bias\| ≥ 0.50 | \|bias\| ≥ 0.60 |
 | Entry rules | `minute_close` and `trigger`, with a shadow engine | `minute_close` only, no shadow |
 | Signal hours | 09:15 to 15:00 (13:00 on expiry day), NSE days | 09:15 to 22:45, MCX open |
-| Target / stop | +30 % / −15 % of the option premium, or index points on expiry day | ±0.40 % / 0.20 % of the future's price |
+| Target / stop | 3 index ATRs through delta, target 1.5 × the stop (8–25 % of the premium); index points on expiry day | 10 ATRs of the future, target 2 × the stop (0.4–1.2 % of its price) |
 | Square-off | 15:15 | 23:00 |
 | Scored by the outcome yardstick | yes | no (it measures NSE spot moves) |
 
@@ -1011,26 +1034,40 @@ outage does not put the index engines into degraded mode.
 
 **Entry** is the near future's last traded price at the evaluation instant.
 
-**Target and stop** are percentages of the entry, on the signal's side:
+**Target and stop** are sized from the contract's own ATR (the average 1-minute range,
+section 7; `bullion.levels = atr`), on the signal's side:
+
+- distance = `atr_stop_mult` (10) × the future's ATR, held between `atr_min_stop_pct`
+  (0.4 %) and `atr_max_stop_pct` (1.2 %) of the entry
+- stop = the distance against the trade; target = `reward_risk` (2) × the distance for it
 
 | | Long (`BUY_FUT`) | Short (`SELL_FUT`) |
 |---|---|---|
-| Target | entry × (1 + 0.40 %) | entry × (1 − 0.40 %) |
-| Stop | entry × (1 − 0.20 %) | entry × (1 + 0.20 %) |
+| Target | entry + 2 × distance | entry − 2 × distance |
+| Stop | entry − distance | entry + distance |
 
-(`bullion.target_pct = 0.40`, `bullion.stop_pct = 0.20`, both rounded to the whole rupee,
-half a rupee up, as in section 7.) That is risking 1 to make 2, as with the index options.
+Both are rounded to the whole rupee, half a rupee up, as in section 7. A quiet market's
+stop sits near 0.4 %, a fast one's at most 1.2 %. Until the contract has
+`atr_period` (14) closed 1-minute candles today, or with `levels = pct`, they are
+percentages of the entry instead: target `bullion.target_pct`, stop `bullion.stop_pct`.
+
+Why so wide: replayed over the 107 bullion paper trades recorded from 17/11 to
+10/12/2026, a 3-ATR stop was hit by ordinary noise and made ₹3.6 lakh where a fixed
+1 % stop and target made ₹14.8 lakh; 10 ATRs at 2 : 1 made ₹16.0 lakh with the worst
+single loss halved (−₹67k against −₹1.30 lakh). Enhancement 55.
 
 **Examples, one lot:**
 
 | | GOLD long | SILVER short |
 |---|---|---|
 | Entry | ₹1,35,000 per 10 g | ₹1,70,000 per kg |
-| Target | ₹1,35,540 (+540) | ₹1,69,320 (−680) |
-| Stop | ₹1,34,730 (−270) | ₹1,70,340 (+340) |
+| ATR | ₹100 | ₹150 |
+| Distance (10 ATRs) | ₹1,000 (0.74 %) | ₹1,500 (0.88 %) |
+| Target | ₹1,37,000 (+2,000) | ₹1,67,000 (−3,000) |
+| Stop | ₹1,34,000 (−1,000) | ₹1,71,500 (+1,500) |
 | Point value | ₹100 | ₹30 |
-| Gross at target | +₹54,000 | +₹20,400 |
-| Gross at stop | −₹27,000 | −₹10,200 |
+| Gross at target | +₹2,00,000 | +₹90,000 |
+| Gross at stop | −₹1,00,000 | −₹45,000 |
 | Cost (13.9) | ₹3,300 | ₹1,284 |
 
 **What the signal records** (the same `signals` table as the indices):
@@ -1043,15 +1080,16 @@ half a rupee up, as in section 7.) That is risking 1 to make 2, as with the inde
 | `strike` | 0 (a future has none) |
 | `lot_size` | the point value: 100 for GOLD, 30 for SILVER |
 | `entry_price`, `target_price`, `stop_price` | as above |
-| `target_basis` | `pct` |
+| `target_basis` | `atr` (with `target_points` and `stop_points`, in rupees) or `pct` |
 | `entry_ask`, `spread_pct` | the ask for a long or the bid for a short, and the spread as % of mid, when the feed sends a quote |
 | `entry_mode`, `shadow` | always `minute_close`, `false` |
 | `bias`, `strength`, `breakdown_json`, `config_version` | as for the indices |
 | `expires_at` | `ts_fired` + `bullion.signal_ttl_seconds` (300 s) |
 
 **Live levels.** While the signal waits, the card shows the fired levels and the live
-ones: the same ratios applied to the future's price now (for the short above, at
-₹1,69,000 the live target is ₹1,68,324 and stop ₹1,69,338).
+ones: an ATR signal keeps its rupee distances from the future's price now (for the short
+above, at ₹1,69,000 the live target is ₹1,66,000 and stop ₹1,70,500); a percentage signal
+keeps its ratios.
 
 ### 13.8 Step 5: how a bullion signal ends
 
@@ -1113,7 +1151,10 @@ All in the `bullion` section of the Config drawer's Parameters tab:
 | `bullion.eval_offset_seconds` | 20 | seconds after the minute close the bias and signal run |
 | `bullion.first_signal_time` / `last_signal_time` | 09:15 / 22:45 | signal hours |
 | `bullion.square_off_time` | 23:00 | open bullion paper trades close |
-| `bullion.target_pct` / `stop_pct` | 0.40 / 0.20 | % of the future's price |
+| `bullion.levels` | `atr` | `atr`: stop from the future's 1-minute ATR, target a multiple of it; `pct`: the two below |
+| `bullion.atr_period` / `atr_stop_mult` / `reward_risk` | 14 / 10 / 2 | the ATR's candles, the stop in ATRs, the target in stops |
+| `bullion.atr_min_stop_pct` / `atr_max_stop_pct` | 0.4 / 1.2 | the ATR stop's floor and cap, % of the future's price |
+| `bullion.target_pct` / `stop_pct` | 0.40 / 0.20 | % of the future's price, with `levels = pct` or while the ATR warms up |
 | `bullion.gold_lots` / `goldm_lots` / `silver_lots` / `silverm_lots` | 1 each | default lots per contract |
 | `bullion.event_pause_before_minutes` / `event_pause_after_minutes` | 15 / 15 | the pause around each US data release in `config/us-events.txt`; both 0 = no pause |
 | `bullion.event_end_waiting` | `off` | `on` ends a signal still waiting when a pause starts |
@@ -1158,7 +1199,7 @@ parameters.
 | The MCX options: series, window, minutes, roll | `backend/tradedisha/market/bullion_chain.py` (`MetalChain`, `BullionChains`); IV from `indicators/greeks.py` (`black76_iv`) |
 | The options votes | `backend/tradedisha/indicators/bullion_options.py`; wired in by `FeedSession.bullion_options` |
 | Group weights and idle groups | `backend/tradedisha/engine/aggregator.py` (`bullion_weights`, `BULLION_IDLE`) |
-| Gates, building the signal, its life cycle, live levels | `backend/tradedisha/engine/bullion_signals.py` |
+| Gates, building the signal, its life cycle, live levels | `backend/tradedisha/engine/bullion_signals.py` (`future_level_set`); the ATR maths in `indicators/levels.py` |
 | US data releases and the pause window | `backend/tradedisha/market/us_events.py`; the file is `config/us-events.txt` |
 | Bias, signals and paper trades wired together | `backend/tradedisha/engine/bullion_desk.py` |
 | Side-aware P&L, bullion cost and square-off rules | `backend/tradedisha/engine/paper.py` (`bullion_rules`) |

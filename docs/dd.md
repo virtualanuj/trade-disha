@@ -115,6 +115,7 @@ ones: nothing of bullion feeds the index market view or recommendations.
 |---|---|
 | **Aggregator** | The function that combines group scores with their weights into one bias value. |
 | **Aggressor side** | Which side initiated a trade by accepting the other's price: the buyer (paying the ask) or the seller (hitting the bid). |
+| **ATR levels** | Target and stop sized from the 1-minute ATR (E55; `levels = atr`): the stop `atr_stop_mult` ATRs away (an index's through the option's delta), held between `atr_min_stop_pct` and `atr_max_stop_pct`, the target `reward_risk` times that. Stored as `target_basis = atr` with the distances in `target_points` / `stop_points` (index points, or a future's rupees). Defaults: options 3 ATRs, 1.5 : 1, 8–25 % of the premium; bullion 10 ATRs, 2 : 1, 0.4–1.2 % of the price. Without an ATR yet, the percentage rule. |
 | **Bias** | TradeDisha's overall view of one index: a number in [−1, +1], negative bearish, positive bullish. Recomputed every minute. |
 | **Bias label** | `Bullish` if bias ≥ `neutral_band`, `Bearish` if bias ≤ −`neutral_band`, else `Neutral`. Default band 0.20. |
 | **Candle (1-minute)** | Open, high, low, close, and volume of an instrument over one minute. Built from ticks; the unit on which indicators run. |
@@ -340,7 +341,7 @@ ones: nothing of bullion feeds the index market view or recommendations.
 |---|---|
 | ATM | at the money |
 | ATP | average traded price |
-| ATR | average true range (used inside supertrend) |
+| ATR | average true range: the average 1-minute range, gaps included (supertrend, and ATR levels) |
 | CE / PE | call European / put European (NSE option suffixes) |
 | CTT | Commodity Transaction Tax |
 | DII | Domestic Institutional Investors |

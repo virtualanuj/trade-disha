@@ -495,7 +495,9 @@ export interface SignalBriefOut {
   entry_price: number
   target_price: number
   stop_price: number
-  target_basis: 'pct' | 'points'
+  /** pct of the entry; points: index points through delta (expiry day); atr: the stop sized
+   * from the 1-minute ATR (E55), kept as points: index points with delta, a future's rupees */
+  target_basis: 'pct' | 'points' | 'atr'
   target_points: number | null
   stop_points: number | null
   delta_used: number | null

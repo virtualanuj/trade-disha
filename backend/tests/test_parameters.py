@@ -353,3 +353,39 @@ def test_a_stored_version_from_before_e53_loads_with_the_options_defaults() -> N
     assert seed == ParameterSet().bullion
     specs = {s.path: s for s in describe(ParameterSet())}
     assert all(specs[f"bullion.{name}"].help for name in E53_FIELDS)
+
+
+# -- ATR-sized target and stop (E55) -------------------------------------------------------
+
+E55_FIELDS = (
+    "levels", "atr_period", "atr_stop_mult", "reward_risk", "atr_min_stop_pct",
+    "atr_max_stop_pct",
+)  # fmt: skip
+
+
+def test_atr_levels_are_on_by_default_for_options_and_futures() -> None:
+    p = ParameterSet()
+    s, b = p.signal, p.bullion
+    assert (s.levels, s.atr_period, s.atr_stop_mult, s.reward_risk) == ("atr", 14, 3.0, 1.5)
+    assert (s.atr_min_stop_pct, s.atr_max_stop_pct) == (8.0, 25.0)  # % of the premium
+    assert (b.levels, b.atr_period, b.atr_stop_mult, b.reward_risk) == ("atr", 14, 10.0, 2.0)
+    assert (b.atr_min_stop_pct, b.atr_max_stop_pct) == (0.4, 1.2)  # % of the future's price
+
+
+@pytest.mark.parametrize("section", ["signal", "bullion"])
+def test_the_atr_stop_floor_cannot_pass_its_cap(section: str) -> None:
+    with pytest.raises(ValueError, match="atr_min_stop_pct"):
+        ParameterSet.model_validate({section: {"atr_min_stop_pct": 2.0, "atr_max_stop_pct": 1.0}})
+
+
+def test_a_stored_version_from_before_e55_loads_with_atr_levels() -> None:
+    stored = ParameterSet().model_dump(mode="json")
+    for section in ("signal", "bullion"):
+        for name in E55_FIELDS:
+            del stored[section][name]
+    p = ParameterSet.model_validate(stored)
+    assert (p.signal.levels, p.bullion.levels) == ("atr", "atr")
+    seed = load_file(REPO_ROOT / "config" / "params.toml")
+    assert (seed.signal, seed.bullion) == (ParameterSet().signal, ParameterSet().bullion)
+    specs = {s.path: s for s in describe(ParameterSet())}
+    assert all(specs[f"{sec}.{n}"].help for sec in ("signal", "bullion") for n in E55_FIELDS)

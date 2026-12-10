@@ -21,7 +21,7 @@ import logging
 import math
 import sqlite3
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import astuple, dataclass, fields, replace
 from datetime import datetime, time
 from typing import Literal
@@ -30,7 +30,9 @@ from tradedisha.clock import IST, MarketClock, ist_to_ms, ms_to_ist
 from tradedisha.engine.aggregator import Bias
 from tradedisha.engine.bias_engine import BiasComputed, breakdown_json
 from tradedisha.indicators.greeks import bs_delta, years_between_ms
+from tradedisha.indicators.levels import atr_levels, atr_now, clamp_distance
 from tradedisha.instruments.models import ResolvedIndex
+from tradedisha.market.candles import Candle
 from tradedisha.market.chain import ChainState, LegState
 from tradedisha.parameters.model import ParameterSet
 
@@ -70,7 +72,7 @@ class Signal:
     entry_price: float
     target_price: float
     stop_price: float
-    target_basis: Literal["pct", "points"]
+    target_basis: Basis
     target_points: float | None
     stop_points: float | None
     delta_used: float | None
@@ -103,7 +105,10 @@ class Gate:
 
 
 # (basis, target, stop, target points, stop points, delta used)
-Levels = tuple[Literal["pct", "points"], float, float, float | None, float | None, float | None]
+# pct: % of the entry; points: index points through delta (expiry day); atr: the stop sized
+# from the 1-minute ATR (E55), kept as points (index points with delta, or a future's rupees)
+Basis = Literal["pct", "points", "atr"]
+Levels = tuple[Basis, float, float, float | None, float | None, float | None]
 
 OPTION_DIRECTIONS: frozenset[str] = frozenset({"BUY_CE", "BUY_PE"})
 FUTURE_DIRECTIONS: frozenset[str] = frozenset({"BUY_FUT", "SELL_FUT"})
@@ -166,13 +171,18 @@ def rescale_levels(s: Signal, price: float, delta: float | None) -> tuple[float,
     """(target, stop) for `s` entered at `price`, by the rule it fired under.
 
     A percentage signal keeps its target/entry and stop/entry ratios, so a config change
-    after it fired does not move it. An expiry-day signal re-applies its index points through
-    `delta` (the option's current one; the delta it fired with if none is known).
+    after it fired does not move it. An expiry-day or ATR signal re-applies its points: an
+    option's through `delta` (its current one; the delta it fired with if none is known), a
+    future's as rupees on its side (E55).
     """
-    if s.target_basis == "points" and s.target_points is not None and s.stop_points is not None:
-        d = abs(delta if delta is not None else (s.delta_used or 0.0))
-        target = price + d * s.target_points
-        stop = price - d * s.stop_points
+    points = s.target_basis in ("points", "atr")
+    if points and s.target_points is not None and s.stop_points is not None:
+        if s.direction in FUTURE_DIRECTIONS:
+            side, d = (-1 if s.direction == "SELL_FUT" else 1), 1.0
+        else:
+            side, d = 1, abs(delta if delta is not None else (s.delta_used or 0.0))
+        target = price + side * d * s.target_points
+        stop = price - side * d * s.stop_points
     elif s.entry_price > 0:
         target = price * s.target_price / s.entry_price
         stop = price * s.stop_price / s.entry_price
@@ -240,9 +250,11 @@ class SignalEngine:
         on_signal: Callable[[Signal], None] | None = None,
         shadow: bool = False,
         config_version: Callable[[], int | None] | None = None,
+        spot_candles: Callable[[str], Sequence[Candle]] | None = None,
     ) -> None:
         self._clock = clock
         self._params = params
+        self._spot_candles = spot_candles  # an index's closed 1-minute candles (E55 ATR)
         self._resolved = resolved
         self._chains = chains
         self.store = SignalStore(conn)
@@ -391,16 +403,47 @@ class SignalEngine:
         now: int,
         p: ParameterSet,
     ) -> Levels:
-        """Target and stop for an option bought at `entry`: a percentage of it, or on
-        expiry day the index's points through the option's delta. Signals and paper trades
-        opened by hand both use this rule."""
+        """Target and stop for an option bought at `entry`: on expiry day the index's
+        points through the option's delta; else sized from the index's ATR (E55), or a
+        percentage of it while there is no ATR. Signals and paper trades opened by hand both
+        use this rule."""
         pts = p.signal.expiry_points.get(index) if self._resolved[index].is_expiry_day else None
         if pts is None:
-            return self._pct(entry, p)
+            atr = self._atr_levels(index, strike, direction, entry, now, p)
+            return atr if atr is not None else self._pct(entry, p)
         delta = self._delta(index, strike, direction, now)
         d = abs(delta or 0.0)
         target, stop = round_levels(direction, entry, entry + d * pts.target, entry - d * pts.stop)
         return "points", target, stop, pts.target, pts.stop, delta
+
+    def _atr_levels(
+        self,
+        index: str,
+        strike: float,
+        direction: Direction,
+        entry: float,
+        now: int,
+        p: ParameterSet,
+    ) -> Levels | None:
+        """The stop `atr_stop_mult` ATRs of the index away through the option's delta, held
+        between `atr_min_stop_pct` and `atr_max_stop_pct` of the premium; the target
+        `reward_risk` times that. None without an ATR or a delta (the caller uses %)."""
+        sg = p.signal
+        if sg.levels != "atr" or self._spot_candles is None:
+            return None
+        a = atr_now(self._spot_candles(index), sg.atr_period)
+        if a is None:
+            return None
+        delta = self._delta(index, strike, direction, now)
+        d = abs(delta or 0.0)
+        if d <= 0:
+            return None
+        dist = clamp_distance(
+            d * sg.atr_stop_mult * a, entry, sg.atr_min_stop_pct, sg.atr_max_stop_pct
+        )
+        target, stop = round_levels(direction, entry, *atr_levels(1, entry, dist, sg.reward_risk))
+        stop_pts = dist / d
+        return "atr", target, stop, sg.reward_risk * stop_pts, stop_pts, delta
 
     # -- paper trades opened by hand (E23) --------------------------------------
 

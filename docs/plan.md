@@ -1354,6 +1354,20 @@ row on a wide screen (`components/BullionView`).
 
 **Status (2026-12-10):** built, with unit tests.
 
+## Target and stop sized from the ATR (10/12/2026, enhancement 55)
+
+**Goal:** stops outside the market's ordinary 1-minute noise, so sudden spikes do not take
+trades out, and closer stops when it is quiet; for the bullion futures and the index
+options.
+
+**Built:** `indicators/levels.py` (ATR now, the clamp, the levels); `signal.levels` and
+`bullion.levels` with the ATR multiple, reward to risk, floor and cap; the index engine
+sizes from the spot's ATR through delta, the bullion engine from the contract's own; the
+new `target_basis = atr` re-applied for live levels and fills; the signal card's "ATR
+levels" tag. Defaults chosen by the owner after a replay of the recorded trades.
+
+**Status (2026-12-10):** built, with unit tests; replayed offline (enhancements.md item 55).
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

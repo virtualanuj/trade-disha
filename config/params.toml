@@ -57,6 +57,12 @@ max_spread_pct = 1.0           # trigger mode: widest bid-ask spread (% of mid) 
 signal_ttl_seconds = 300
 target_pct = 30.0
 stop_pct = -15.0
+levels = "atr"                 # "atr" = stop from the index's 1-min ATR through the option's delta, target = reward_risk x stop; "pct" = target_pct / stop_pct (E55)
+atr_period = 14
+atr_stop_mult = 3.0            # stop distance in index ATRs
+reward_risk = 1.5              # target distance as a multiple of the stop's
+atr_min_stop_pct = 8.0         # the stop is held between these, as % of the premium
+atr_max_stop_pct = 25.0
 outcome_horizon_minutes = 30   # how long each signal's option is followed to score it
 last_signal_time = "15:00"
 last_signal_time_expiry = "13:00"
@@ -93,6 +99,12 @@ last_signal_time = "22:45"
 square_off_time = "23:00"
 target_pct = 0.40              # % of the future's price
 stop_pct = 0.20
+levels = "atr"                 # "atr" = stop from the future's 1-min ATR, target = reward_risk x stop; "pct" = target_pct / stop_pct (E55)
+atr_period = 14
+atr_stop_mult = 10.0           # stop distance in ATRs
+reward_risk = 2.0              # target distance as a multiple of the stop's
+atr_min_stop_pct = 0.4         # the stop is held between these, as % of the future's price
+atr_max_stop_pct = 1.2
 gold_lots = 1                  # default lots per contract; a hand ticket can change them
 goldm_lots = 1
 silver_lots = 1
