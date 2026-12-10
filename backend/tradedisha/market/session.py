@@ -1045,8 +1045,25 @@ class FeedSession:
         async with httpx.AsyncClient(timeout=20, transport=self.http_transport) as client:
             contracts = await bullion_mod.enrich(client, token, contracts, today)
             tracker = BullionTracker(contracts, on_candle=self._on_bullion_candle)
-            await bullion_mod.backfill(client, token, tracker, self.clock.now_ms())
+            now = self.clock.now_ms()
+            await bullion_mod.backfill(client, token, tracker, now)
+        try:
+            self.restore_bullion(tracker, today, before_ms=now - now % MINUTE_MS)
+        except Exception as exc:
+            log.warning("bullion restore from recorded ticks failed: %s", type(exc).__name__)
         return tracker
+
+    def restore_bullion(self, tracker: BullionTracker, day: date, *, before_ms: int) -> int:
+        """After a restart: the day's recorded near-contract ticks rebuild the per-minute
+        book and the buy/sell split, so the OI and order-flow votes need not warm up
+        again (E49); only recording that runs up to the restart, within
+        `bullion.restore_max_gap_minutes`. Live only: a replay feeds the same ticks itself."""
+        keys = sorted(tracker.near_key(m) for m in tracker.contracts)
+        ticks = self.bullion_tick_store.read_day(day, keys)
+        max_gap_ms = self.params().bullion.restore_max_gap_minutes * MINUTE_MS
+        restored = tracker.restore(ticks, before_ms=before_ms, max_gap_ms=max_gap_ms)
+        log.info("bullion: %d minutes of book restored from recorded ticks", restored)
+        return restored
 
     async def _load_recorded_bullion(self, day: date) -> BullionTracker | None:
         """Replay: that day's contracts from its cached MCX file; no network, no backfill."""

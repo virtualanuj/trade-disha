@@ -335,6 +335,11 @@ GUIDE: dict[str, Guide] = {
         f"{SIG}13.3",
     ),
     "bullion.flow_book_full": _g(_FULL_UP, _FULL_DOWN, f"{SIG}13.3"),
+    "bullion.restore_max_gap_minutes": _g(
+        "older recordings rebuild the OI and flow votes after a restart, across longer gaps",
+        "only a recording right up to the restart is used; otherwise the votes warm up afresh",
+        f"{SIG}13.3",
+    ),
     "bullion.cost_fixed_per_lot": _g(
         "bullion paper P&L is charged more per lot", "charged less", f"{SIG}13.9"
     ),

@@ -116,6 +116,7 @@ flow_window_minutes = 15       # minutes of signed traded volume behind the net-
 flow_trades_full = 0.50        # net volume as a share of traded volume that is full strength
 flow_book_minutes = 30         # the book's lean now is read against its average over this
 flow_book_full = 0.20          # lean above that average (on -1..+1) that is full strength
+restore_max_gap_minutes = 5    # after a restart, recorded ticks rebuild OI and flow only up to this gap (E49)
 
 [news]                         # the Headlines panel; display only, never an input to a signal
 poll_seconds = 180             # seconds between asks to Upstox while logged in; applies at once

@@ -657,6 +657,16 @@ class Bullion(BaseModel):
             "the lean now against that average."
         ),
     )
+    restore_max_gap_minutes: int = Field(
+        5,
+        ge=1,
+        le=60,
+        description=(
+            "After a restart, the day's recorded ticks rebuild the OI and order-flow readings "
+            "only if they run up to the restart: the last no more than this many minutes "
+            "before it, and only since the last silence longer than this. Read at start."
+        ),
+    )
     flow_book_full: float = Field(
         0.20,
         gt=0,

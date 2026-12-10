@@ -218,7 +218,7 @@ field's default, its value in `config/params.toml` (none if the file is missing)
 | Bullion | `macro_weight` | 0.10 (other markets' share: the dollar, USD/INR, the other metal and, in US hours, the US votes) |
 | Bullion | `oi_weight`, `flow_weight` | 0.15, 0.15 (trend has what OI, flow and macro leave) |
 | Bullion | `oi_window_minutes`, `oi_full_pct`, `oi_price_flat_pct`, `oi_unwind_factor` | 15, 0.50 %, 0.02 %, 0.5 |
-| Bullion | `flow_window_minutes`, `flow_trades_full`, `flow_book_minutes`, `flow_book_full` | 15, 0.50, 30, 0.20 |
+| Bullion | `flow_window_minutes`, `flow_trades_full`, `flow_book_minutes`, `flow_book_full`, `restore_max_gap_minutes` | 15, 0.50, 30, 0.20, 5 |
 | News | `poll_seconds` | 180 (30–3600; display only, §6.7; applies at once, not at a minute close) |
 | Factors | `factors.nifty`, `factors.banknifty`, `factors.gold`, `factors.goldm`, `factors.silver`, `factors.silverm`: one value per factor | `on` (or `off`; §8.4; flipped in Config → Factors, not in the typed form) |
 
@@ -1158,7 +1158,17 @@ and bullion liveness (§6.6).
     trading. The metal's card shows the ETF with TIP and its miners beside it.
 
   OI and book readings come from `BullionTracker.minute_book()`: the near contract as it
-  stood at the end of each minute (its last tick), kept 900 minutes. Weights from
+  stood at the end of each minute (its last tick), kept 900 minutes. On a live start, after
+  the candle backfill, `FeedSession.restore_bullion` reads the day's recorded near-contract
+  ticks from `bullion_ticks` (before the minute in progress) and `BullionTracker.restore`
+  rebuilds that book and the buy/sell split of the backfilled minutes they traded in
+  (`CandleBuilder.set_sides`); the candles stay Upstox's. Only recording that runs up to
+  the restart is used, contract by contract: its last tick no more than
+  `bullion.restore_max_gap_minutes` (5) before the restart, and only since its last silence
+  longer than that, so no vote reads readings from before a gap as recent. A minute nothing
+  was recorded in keeps no split, so net volume still needs a whole window of recorded
+  minutes.
+  It fails soft; a replay feeds the same ticks itself. Weights from
   `bullion_weights()`: OI `oi_weight` (0.15), flow `flow_weight` (0.15), macro
   `macro_weight` (0.10), trend the rest (0.60). A group with no `ok` reading gives its
   share to the live ones (`BULLION_IDLE`), so at start, before the OI, flow and macro

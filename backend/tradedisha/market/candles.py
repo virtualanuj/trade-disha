@@ -31,7 +31,7 @@ is then the bar's start.
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
 from tradedisha.clock import ms_to_ist
@@ -270,6 +270,20 @@ class CandleBuilder:
             if c.volume:
                 s.pv_sum += c.close * c.volume
                 s.v_sum += c.volume
+
+    def set_sides(self, key: str, sides: Mapping[int, tuple[int, int]]) -> int:
+        """Give closed candles their buy and sell volume, by minute, where they have none
+        (backfilled minutes, from recorded trades: E49). Returns how many were set."""
+        s = self._series.get(key)
+        if s is None:
+            return 0
+        n = 0
+        for c in s.closed:
+            got = sides.get(c.minute_ts)
+            if got is not None and c.buy_volume is None:
+                c.buy_volume, c.sell_volume = got
+                n += 1
+        return n
 
     def closed(self, key: str) -> list[Candle]:
         s = self._series.get(key)

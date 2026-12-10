@@ -46,6 +46,33 @@ Builder's calls:
   yet". A row whose source is not loaded at all (no currency contracts) has no icon.
 - Times on the card are IST; a span or tick on another day than the reading is dated.
 
+### 49. OI and order flow ready after a restart
+
+Asked for (2026-12-10), after the SILVER tab's Open interest and Order flow sections
+showed no data for half an hour after a restart: rebuild today's per-minute OI, order
+book and volume from the ticks already recorded in `bullion_ticks`.
+
+Status: built, with unit tests; dry run on 10/12/2026's recording: 12,328 ticks of the
+four near contracts read and restored in about 0.1 s, and every metal's OI and book votes
+reading at once. Design in [spec.md](spec.md) §9a; [signal.md](signal.md) §13; noted in
+[plan.md](plan.md).
+
+Builder's calls:
+- Live starts only, after Upstox's candle backfill; a replay feeds the same ticks itself.
+- The book is rebuilt the way live builds it (each tick merged into the last, the last
+  reading of each minute kept). The candles stay Upstox's (their OHLC and volume); only
+  the buy/sell split comes from the recorded trades, for the minutes that have them. A
+  minute nothing was recorded in (the app was off) keeps no split, so net volume never
+  reads across a gap.
+- Ticks of the minute in progress at the restart are left out: live finishes that minute.
+- Decided with the owner on 2026-12-10: recorded data is used only if it is recent enough
+  for the indicators to stay accurate. Each contract's recording counts only if its last
+  tick is within `bullion.restore_max_gap_minutes` (default 5, the OI vote's own gap
+  tolerance) of the restart, and only the unbroken stretch since its last longer silence.
+  After a longer stop the votes warm up afresh, as before. (Without this, the book lean,
+  which averages its last 30 readings by count, would mix readings from before a gap.)
+- Fails soft: if the read fails, the votes warm up as before.
+
 ## Open
 
 These came up in merged items and wait for the owner. They are not requirements.

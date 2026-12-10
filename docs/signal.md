@@ -906,8 +906,11 @@ neutral band and the bullion idle groups:
 1. **Group score** = the average of the group's indicators whose quality is `ok`. Warming
    ones are left out, not counted as zero.
 2. **Idle groups.** An OI, flow or macro group with no `ok` reading gives its share to the
-   live groups in proportion to theirs. At start (backfilled candles have no OI, book or
-   sides) the bias is trend alone until the OI, flow and macro votes warm up; after 17:00,
+   live groups in proportion to theirs. At the day's first start (backfilled candles have
+   no OI, book or sides) the bias is trend alone until the OI, flow and macro votes warm
+   up; a restart later in the day rebuilds the OI, book and sides from the ticks already
+   recorded, when they run up to the restart (`restore_max_gap_minutes`), so those votes
+   read at once; after 17:00,
    when the currency market shuts, the other metal carries the macro share alone.
 3. **Bias** = the weighted sum of the group scores, clamped to −1..+1.
 4. **Label**: ≥ +0.20 Bullish, ≤ −0.20 Bearish, otherwise Neutral (`bullion.neutral_band`).
@@ -1115,6 +1118,7 @@ All in the `bullion` section of the Config drawer's Parameters tab:
 | `bullion.flow_trades_full` | 0.50 | net volume share that is full strength |
 | `bullion.flow_book_minutes` | 30 | the readings the book's usual lean is averaged over |
 | `bullion.flow_book_full` | 0.20 | lean above that average that is full strength |
+| `bullion.restore_max_gap_minutes` | 5 | after a restart, the day's recorded ticks rebuild the OI and flow readings only if they run up to the restart within this gap, and only since the last longer silence |
 
 The OI, flow and macro weights and full-strength values are starting values. Replaying
 the 2.5 recorded MCX sessions (16–18/11/2026) with them gives 80 bullion signals against

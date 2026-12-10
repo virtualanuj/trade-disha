@@ -11,7 +11,7 @@ signals (E29). Their ticks go to `bullion_ticks`, never to `ticks`.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, fields, replace
 from datetime import date
 from pathlib import Path
@@ -212,6 +212,17 @@ def gold_silver_ratio(gold: float | None, silver: float | None) -> float | None:
 # -- live state -------------------------------------------------------------------
 
 
+def _recent_run(ticks: list[Tick], before_ms: int, max_gap_ms: int) -> list[Tick]:
+    """The ticks since the last silence longer than `max_gap_ms`, if they run to within
+    `max_gap_ms` of `before_ms`; otherwise none (E49)."""
+    if not ticks or before_ms - ticks[-1].ts > max_gap_ms:
+        return []
+    i = len(ticks) - 1
+    while i > 0 and ticks[i].ts - ticks[i - 1].ts <= max_gap_ms:
+        i -= 1
+    return ticks[i:]
+
+
 class BullionTracker:
     """Latest tick per bullion contract, the day's range, and the near contracts' candles."""
 
@@ -283,6 +294,39 @@ class BullionTracker:
         minutes[minute] = MinuteBook(minute, t.ltp, t.oi, t.tbq, t.tsq, t.bid_qty5, t.ask_qty5)
         while len(minutes) > CANDLE_HISTORY:
             del minutes[next(iter(minutes))]
+
+    def restore(
+        self, ticks: Iterable[Tick], *, before_ms: int, max_gap_ms: int | None = None
+    ) -> int:
+        """Today's recorded ticks before `before_ms` (the minute in progress at a restart),
+        in time order: the near contracts' per-minute book as live built it, and the buy and
+        sell volume of the backfilled minutes they traded in (E49). Only the book and the
+        split are taken: the candles stay Upstox's, and the live state starts afresh.
+
+        With `max_gap_ms`, each contract's recording counts only if it runs up to the
+        restart: its last tick no more than that before `before_ms`, and only the unbroken
+        stretch since its last silence longer than that, so a vote never reads readings from
+        before a gap as if they were recent. Returns the number of book minutes rebuilt."""
+        runs: dict[str, list[Tick]] = {k: [] for k in self._metal_of_near}
+        for t in ticks:
+            if t.ts < before_ms and t.key in runs:
+                runs[t.key].append(t)
+        sides = CandleBuilder(max_history=CANDLE_HISTORY)
+        for recorded in runs.values():
+            run = recorded if max_gap_ms is None else _recent_run(recorded, before_ms, max_gap_ms)
+            latest: Tick | None = None
+            for t in run:
+                latest = merge_tick(latest, t)
+                self._record_book(latest)
+                sides.apply(t)
+        sides.flush_stale(before_ms, grace_ms=0)
+        for key in self._metal_of_near:
+            split: dict[int, tuple[int, int]] = {}
+            for c in sides.closed(key):
+                if not c.synthetic and c.buy_volume is not None and c.sell_volume is not None:
+                    split[c.minute_ts] = (c.buy_volume, c.sell_volume)
+            self.candles.set_sides(key, split)
+        return sum(len(self._book.get(k, {})) for k in self._metal_of_near)
 
     def minute_book(self, metal: str, upto_minute_ts: int) -> list[MinuteBook]:
         """The near contract's per-minute readings up to and including `upto_minute_ts`."""

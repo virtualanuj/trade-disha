@@ -873,6 +873,18 @@ with the bias; an info icon on each Evidence row with a hover card.
 
 **Status (2026-12-10):** built, with unit tests.
 
+## Bullion OI and order flow after a restart (10/12/2026, not a milestone)
+
+**Goal:** a restart in MCX hours does not leave the OI and order-flow votes warming up for
+half an hour. Enhancement 49.
+
+**Built:** `BullionTracker.restore` rebuilds the per-minute book and the backfilled
+minutes' buy/sell split from the day's `bullion_ticks`, called from
+`FeedSession.restore_bullion` after the candle backfill; only recording that runs up to the
+restart (parameter `bullion.restore_max_gap_minutes`, 5).
+
+**Status (2026-12-10):** built, with unit tests and a dry run on the day's recording.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and
