@@ -56,26 +56,44 @@ export function BullionCards({
       </p>
     )
   }
+  const ratio = bullion?.ratio ?? null
+  // A tab's one contract takes the panel's width, with the ratio in its price row (E54);
+  // every contract at once sits two to a row, the ratio below.
   return (
     <div className="flex flex-col gap-3" data-testid="bullion-view">
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div
+        className={focused ? 'grid gap-3' : 'grid gap-3 lg:grid-cols-2'}
+        data-testid="bullion-cards"
+      >
         {metals.map((m) => (
           <Box key={m.metal}>
-            <MetalCard m={m} onTrade={onTrade} us={focused ? us : null} />
+            <MetalCard
+              m={m}
+              onTrade={onTrade}
+              us={focused ? us : null}
+              ratio={focused ? ratio : undefined}
+            />
           </Box>
         ))}
       </div>
-      <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1 text-xs">
-        <span
-          className="text-fg-muted"
-          title="Kilograms of silver one kilogram of gold buys, from the two near-month futures"
-        >
-          Gold / silver ratio
-        </span>
-        <span className="font-mono text-base" data-testid="bullion-ratio">
-          {bullion?.ratio == null ? '—' : bullion.ratio.toFixed(2)}
-        </span>
-      </div>
+      {focused ? null : <Ratio ratio={ratio} />}
+    </div>
+  )
+}
+
+/** The gold/silver ratio of the two near-month futures. */
+function Ratio({ ratio }: { ratio: number | null }) {
+  return (
+    <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1 text-xs">
+      <span
+        className="text-fg-muted"
+        title="Kilograms of silver one kilogram of gold buys, from the two near-month futures"
+      >
+        Gold / silver ratio
+      </span>
+      <span className="font-mono text-base" data-testid="bullion-ratio">
+        {ratio == null ? '—' : ratio.toFixed(2)}
+      </span>
     </div>
   )
 }
@@ -139,12 +157,16 @@ const MetalCard = memo(function MetalCard({
   m,
   onTrade,
   us,
+  ratio,
 }: {
   m: BullionMetalOut
   onTrade: ((t: TicketTarget) => void) | undefined
   us: UsRead | null
+  /** the gold/silver ratio, in the price row, on a tab's one card (E54) */
+  ratio?: number | null | undefined
 }) {
   const [open, onToggle] = useDetails(m.metal)
+  const wide = ratio !== undefined
   const yearPos = rangePos(m.ltp, m.range_high, m.range_low)
   const metal = m.metal.startsWith('SILVER') ? 'SILVER' : 'GOLD'
   return (
@@ -162,7 +184,16 @@ const MetalCard = memo(function MetalCard({
           {m.change == null ? '—' : fmtSigned(m.change, 2)}
           {m.change_pct == null ? '' : ` (${fmtSigned(m.change_pct, 2)}%)`}
         </span>
-        {onTrade ? <TradeButtons contract={m.metal} onTrade={onTrade} /> : null}
+        {wide ? (
+          <span className="ml-auto flex items-end gap-6">
+            <span className="pb-4">
+              <Ratio ratio={ratio ?? null} />
+            </span>
+            {onTrade ? <TradeButtons contract={m.metal} onTrade={onTrade} /> : null}
+          </span>
+        ) : onTrade ? (
+          <TradeButtons contract={m.metal} onTrade={onTrade} />
+        ) : null}
       </div>
       {us ? (
         <div
@@ -188,7 +219,7 @@ const MetalCard = memo(function MetalCard({
         </div>
       ) : null}
       <DetailsToggle open={open} onToggle={onToggle} />
-      {open ? <MetalDetails m={m} yearPos={yearPos} /> : null}
+      {open ? <MetalDetails m={m} yearPos={yearPos} wide={wide} /> : null}
     </div>
   )
 })
@@ -316,10 +347,19 @@ function EtfDetails({ e }: { e: BullionEtfOut }) {
 }
 
 /** The day, liquidity, contract-range and next-month figures, shown when opened. */
-function MetalDetails({ m, yearPos }: { m: BullionMetalOut; yearPos: number | null }) {
+function MetalDetails({
+  m,
+  yearPos,
+  wide,
+}: {
+  m: BullionMetalOut
+  yearPos: number | null
+  /** a tab's one card: the four groups in one row on a wide screen (E54) */
+  wide: boolean
+}) {
   return (
     <div
-      className="grid gap-x-6 gap-y-3 border-t border-border pt-3 text-xs sm:grid-cols-2"
+      className={`grid gap-x-6 gap-y-3 border-t border-border pt-3 text-xs sm:grid-cols-2 ${wide ? 'lg:grid-cols-4' : ''}`}
       data-testid={`bullion-details-${m.metal}`}
     >
       <Group title="Today">

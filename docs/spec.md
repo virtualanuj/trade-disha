@@ -1630,7 +1630,7 @@ them ("Panel order" in §13.2).
 top and Headlines (§6.7) below it, with a horizontal drag divider between them:
 
 ```
-NIFTY / BANK NIFTY tab               Chain minimised        MCX tab, NSE BULLION
+NIFTY / BANK NIFTY tab               Chain minimised        NSE BULLION
 ┌────────────────────────┐           ┌──────────────────┐   ┌──────────────────┐
 │ OPTION CHAIN       [–] │           │ OPTION CHAIN [▾] │   │ HEADLINES  [–][×]│
 │  strikes …             │           ├──────────────────┤   │ TODAY            │
@@ -1651,8 +1651,10 @@ NIFTY / BANK NIFTY tab               Chain minimised        MCX tab, NSE BULLION
   click when lit hides them, otherwise it shows them expanded, minimised or not.
 - Nothing expanded (chain minimised or absent, headlines minimised or hidden): the column
   becomes the 28 px strip; its button expands both and shows headlines again.
-- MCX tabs and NSE's BULLION tab: there is no chain, so the column shows headlines alone;
-  with headlines hidden there is no column.
+- MCX tabs: the metal's MCX options (BullionOptions) take the chain's place and behave
+  as it does.
+- NSE's BULLION tab: there is no chain, so the column shows headlines alone; with
+  headlines hidden there is no column.
 
 ### 13.2 Components
 - **TopBar**: the brand, a link home to the dashboard; a borderless status strip with the
@@ -1726,9 +1728,10 @@ NIFTY / BANK NIFTY tab               Chain minimised        MCX tab, NSE BULLION
   so the main column is one panel, **Bullion ETFs** (`EtfTilesPanel`, the tiles unit's
   frame): `EtfCards`, the GOLDBEES and SILVERBEES cards side by side. No option chain.
   The top bar and banner follow NSE.
-- **BullionCards** (an MCX tab's tiles): the tab's contract's card, then the gold/silver
-  ratio (of the two full futures). Given no contract (or one it has no data for) it shows
-  every contract side by side.
+- **BullionCards** (an MCX tab's tiles): the tab's contract's card, across the panel's
+  full width, with the gold/silver ratio (of the two full futures) in its price row beside
+  Buy and Sell. Given no contract (or one it has no data for) it shows every contract two
+  to a row, with the ratio below them.
   - A card per contract, headed by the contract, expiry, lot and rupees per point a lot:
     - LTP with its metal's unit (a mini is quoted like its metal: ₹ / 10 g, ₹ / kg),
       change and change % (always shown)
@@ -1741,8 +1744,9 @@ NIFTY / BANK NIFTY tab               Chain minimised        MCX tab, NSE BULLION
       ratio
     - Contract, 1 year: high and low with distance and range bar, circuit limits
     - Next month: price, spread over near
+    - the four groups sit in one row on a tab's one card on a wide screen; side by side,
+      two by two
     - Buy and Sell, opening the TradeTicket for that contract
-  - The gold/silver ratio.
   - `Price`, `Group`, `Fact` and `RangeBar` are shared with IndexTiles (`components/Facts`).
 - **EtfCards** (NSE's BULLION tab): a card for each NSE ETF (GOLDBEES, SILVERBEES), side by
   side, headed by the symbol and "NSE ETF":

@@ -1346,6 +1346,14 @@ def bullion_chain_out(chain: MetalChain, p: ParameterSet) -> BullionChainOut
 The calls made while building are in enhancements.md item 53 ("Built"). Not yet seen on a
 live MCX session: whether Upstox sends IV for MCX options, and how thin the strikes are.
 
+## The gold and silver card across the panel (10/12/2026, enhancement 54)
+
+**Built:** on an MCX tab the contract's card spans the main panel, the gold/silver ratio
+sits in its price row beside Buy and Sell, and its Details shows the four groups in one
+row on a wide screen (`components/BullionView`).
+
+**Status (2026-12-10):** built, with unit tests.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

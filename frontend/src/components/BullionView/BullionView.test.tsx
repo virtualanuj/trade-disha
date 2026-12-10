@@ -264,6 +264,25 @@ describe('BullionCards: each mini is its own market (E29)', () => {
     expect(onTrade).toHaveBeenCalledWith({ index: 'GOLDM', direction: 'SELL_FUT', strike: null })
   })
 
+  it('gives a tab’s one card the full width, the ratio inside it and details in a row (E54)', () => {
+    render(<BullionCards bullion={four} metal="SILVER" />)
+    const card = screen.getByTestId('bullion-SILVER')
+    expect(screen.getByTestId('bullion-cards')).not.toHaveClass('lg:grid-cols-2')
+    expect(within(card).getByTestId('bullion-ratio')).toHaveTextContent('79.31')
+    fireEvent.click(within(card).getByRole('button', { name: /Details/ }))
+    expect(screen.getByTestId('bullion-details-SILVER')).toHaveClass('lg:grid-cols-4')
+  })
+
+  it('keeps every contract two to a row, the ratio below and details two by two', () => {
+    render(<BullionCards bullion={four} />)
+    expect(screen.getByTestId('bullion-cards')).toHaveClass('lg:grid-cols-2')
+    const card = screen.getByTestId('bullion-GOLD')
+    expect(within(card).queryByTestId('bullion-ratio')).not.toBeInTheDocument()
+    expect(screen.getByTestId('bullion-ratio')).toHaveTextContent('79.31')
+    fireEvent.click(within(card).getByRole('button', { name: /Details/ }))
+    expect(screen.getByTestId('bullion-details-GOLD')).not.toHaveClass('lg:grid-cols-4')
+  })
+
   it('shows every contract with no focus, or one it does not have', () => {
     const { unmount } = render(<BullionCards bullion={four} />)
     expect(shown()).toEqual(['bullion-GOLD', 'bullion-GOLDM', 'bullion-SILVER', 'bullion-SILVERM'])

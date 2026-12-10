@@ -262,6 +262,21 @@ silver" note under Deferred loses its MCX-options line.
   hands its share on and the bias is what it would be without the options.
 - The panel's OI change is over the votes' window (30 minutes), not since the open.
 
+### 54. The gold and silver card across the panel
+
+Asked for (2026-12-10): use the available space for the SILVER and GOLD main card.
+
+Status: built, with unit tests. Design in [spec.md](spec.md) §13.2 (BullionCards).
+
+Builder's calls:
+- On an MCX tab the contract's card spans the panel (it sat in a two-column grid with the
+  right half empty). The gold/silver ratio moves from its own row under the card into the
+  card's price row, beside Buy and Sell.
+- The card's Details lays out its four groups (Today, Liquidity, Contract, Next month) in
+  one row on a wide screen, instead of two by two.
+- With no tab's contract (every contract at once) the cards stay two to a row with the
+  ratio below; the NSE BULLION tab's ETF cards are unchanged (they already fill the row).
+
 ## Open
 
 These came up in merged items and wait for the owner. They are not requirements.
