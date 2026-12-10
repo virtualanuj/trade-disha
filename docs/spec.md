@@ -1808,9 +1808,11 @@ NIFTY / BANK NIFTY tab               Chain minimised        MCX tab, NSE BULLION
   supertrend as coloured line; signal markers (▲ CE, ▼ PE) with tooltips; paper-trade
   entry/exit markers. A second pane below shows **net volume** per minute: a
   histogram of buy − sell volume, green above zero and red below, from the near-month
-  future on index tabs and the metal's future on an MCX tab. The legend gives net, buy and
+  future on index tabs and the metal's future on an MCX tab; it takes an eighth of the
+  chart's height. The legend gives net, buy and
   sell for the minute under the crosshair (or the latest); minutes without side data have
-  no bar. A switch above the chart (`ChartIntervals`: 10s · 30s · 1m · 5m, remembered in
+  no bar. The legend and the interval switch sit in a narrow column left of the chart
+  (`ChartSide`), so neither takes a row above it. The switch (`ChartIntervals`: 10s · 30s · 1m · 5m, remembered in
   the browser as `tradedisha.chartInterval`, one choice for every tab) sets the bar size
   (§7.1). At 1m the chart is drawn from the frames it always had. At the others,
   `LiveIntervalChart` loads `GET /chart/{name}` once (again after a reconnect, since

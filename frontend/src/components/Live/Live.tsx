@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { ComponentProps } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 
 import type {
   BullionEtfOut,
@@ -32,6 +32,7 @@ import { fetchChart } from '../../api/client'
 import { INTERVAL_MS, INTERVAL_TEXT } from '../../lib/chartIntervals'
 import { chartKey, useMarketStore } from '../../state/store'
 import type { Theme } from '../../theme/useTheme'
+import { ChartSide } from '../ChartSide/ChartSide'
 import { PriceChart } from '../PriceChart/PriceChart'
 import { Bank } from '../Bank/Bank'
 import { BiasMeter } from '../BiasMeter/BiasMeter'
@@ -375,6 +376,8 @@ interface IntervalChartProps {
   signals: SignalBriefOut[]
   theme: Theme
   height: number
+  /** the chart's controls, in its side column (E52) */
+  side?: ReactNode
   load?: typeof fetchChart
 }
 
@@ -388,6 +391,7 @@ export function LiveIntervalChart({
   signals,
   theme,
   height,
+  side,
   load = fetchChart,
 }: IntervalChartProps) {
   const key = chartKey(name, interval)
@@ -424,13 +428,15 @@ export function LiveIntervalChart({
 
   if (!series) {
     return (
-      <div
-        className="flex items-center justify-center text-fg-muted"
-        style={{ height }}
-        data-testid="interval-chart-loading"
-        role={error ? 'alert' : undefined}
-      >
-        {error ? `Could not load the ${INTERVAL_TEXT[interval]} chart: ${error}` : 'Loading…'}
+      <div className="flex w-full" style={{ height }}>
+        <ChartSide side={side} />
+        <div
+          className="flex flex-1 items-center justify-center text-fg-muted"
+          data-testid="interval-chart-loading"
+          role={error ? 'alert' : undefined}
+        >
+          {error ? `Could not load the ${INTERVAL_TEXT[interval]} chart: ${error}` : 'Loading…'}
+        </div>
       </div>
     )
   }
@@ -445,6 +451,7 @@ export function LiveIntervalChart({
       height={height}
       barMs={INTERVAL_MS[interval]}
       barText={INTERVAL_TEXT[interval]}
+      side={side}
     />
   )
 }

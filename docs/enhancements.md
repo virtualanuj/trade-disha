@@ -95,6 +95,32 @@ Builder's calls:
 - Biases and signals stored before keep their dollar row; the Evidence panel labels it
   "Dollar index (proxy, retired)".
 
+### 51. A shorter chart
+
+Asked for (2026-12-10): reduce the height of the chart by 20%.
+
+Status: built. `DEFAULT_LAYOUT.chartHeight` in `frontend/src/lib/layout.ts` (and
+`PriceChart`'s own default) goes from 320 to 256 px.
+
+Builder's calls:
+- Only the default changes; the chart's height divider still drags from 200 to 700 px. A
+  height already dragged and saved in the browser is kept: double-click the divider to
+  take the new default.
+
+### 52. Chart controls and legend beside the chart
+
+Asked for (2026-12-10): move the chart's controls and legends to the left to reduce the
+vertical space needed, and reduce the height of the bottom bar (the volume).
+
+Status: built, with unit tests. Design in [spec.md](spec.md) §13.2 (PriceChart).
+
+Builder's calls:
+- One column, 6 rem wide, left of the chart (`components/ChartSide`): the interval
+  buttons on top, two to a row, then the legend one item a line; net volume shows as
+  three lines (net, buy, sell). The row that held the buttons above the chart is gone.
+- The net-volume pane goes from a fifth of the chart's height to an eighth (stretch 7:1).
+- The time axis under the chart is the chart library's own and is left as it is.
+
 ## Open
 
 These came up in merged items and wait for the owner. They are not requirements.

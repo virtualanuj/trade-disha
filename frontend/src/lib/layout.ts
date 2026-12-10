@@ -8,7 +8,7 @@ export interface Layout {
   newsHeight: number
 }
 
-export const DEFAULT_LAYOUT: Layout = { chainWidth: 640, chartHeight: 320, newsHeight: 280 }
+export const DEFAULT_LAYOUT: Layout = { chainWidth: 640, chartHeight: 256, newsHeight: 280 }
 
 export const LIMITS = {
   chainMin: 420,

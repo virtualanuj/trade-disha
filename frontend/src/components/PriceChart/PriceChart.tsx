@@ -18,13 +18,14 @@ import {
   type Time,
   type UTCTimestamp,
 } from 'lightweight-charts'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { CandleOut, OverlayOut, SignalBriefOut } from '../../api/types'
 import { extendsSeries } from '../../lib/chartSeries'
 import { instrumentLabel, isLong } from '../../lib/direction'
 import { fmtCount } from '../../lib/format'
 import { netVolumeAt, netVolumeBars } from '../../lib/netVolume'
+import { ChartSide } from '../ChartSide/ChartSide'
 import type { Theme } from '../../theme/useTheme'
 
 const IST_OFFSET_S = 5.5 * 3600
@@ -82,6 +83,8 @@ interface Props {
   barMs?: number
   /** the empty text's bar, in words: "1-minute" */
   barText?: string
+  /** controls shown at the top of the side column, above the legend (E52) */
+  side?: ReactNode
 }
 
 const STATUS_SHAPE: Record<SignalBriefOut['status'], string> = {
@@ -123,10 +126,11 @@ export function PriceChart({
   signals = [],
   dataKey,
   theme,
-  height = 320,
+  height = 256,
   netVolume,
   barMs = 60_000,
   barText = '1-minute',
+  side,
 }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const chart = useRef<IChartApi | null>(null)
@@ -204,8 +208,8 @@ export function PriceChart({
         : null,
     }
     if (withVolume) {
-      // price above, net volume below, in a fixed proportion as the chart is resized
-      c.panes()[0]?.setStretchFactor(4)
+      // price above, net volume below (an eighth), in a fixed proportion as it is resized
+      c.panes()[0]?.setStretchFactor(7)
       c.panes()[1]?.setStretchFactor(1)
     }
     s.markers = createSeriesMarkers(s.candles, [])
@@ -284,36 +288,41 @@ export function PriceChart({
   }, [bars, theme, withVolume, barMs])
 
   return (
-    <div className="relative w-full shrink-0" style={{ height }}>
-      <div ref={host} className="h-full w-full" data-testid="price-chart" />
-      <div className="pointer-events-none absolute top-2 left-2 flex gap-3 text-[10px] text-fg-muted">
+    <div className="flex w-full shrink-0" style={{ height }}>
+      <ChartSide side={side}>
         <span style={{ color: '#f5b942' }}>EMA fast</span>
         <span style={{ color: '#5b9cff' }}>EMA slow</span>
         <span style={{ color: '#a78bfa' }}>VWAP</span>
         <span>Supertrend</span>
         {withVolume ? (
-          <span data-testid="net-volume-legend">
+          <span data-testid="net-volume-legend" className="mt-1 flex flex-col">
             {shown ? (
               <>
-                Net vol{' '}
-                <span className={shown.value >= 0 ? 'text-bull' : 'text-bear'}>
-                  {fmtNet(shown.value)}
-                </span>{' '}
-                · buy {fmtCount(shown.buy)} · sell {fmtCount(shown.sell)}
+                <span>
+                  Net vol{' '}
+                  <span className={shown.value >= 0 ? 'text-bull' : 'text-bear'}>
+                    {fmtNet(shown.value)}
+                  </span>
+                </span>
+                <span>buy {fmtCount(shown.buy)}</span>
+                <span>sell {fmtCount(shown.sell)}</span>
               </>
             ) : (
               'Net volume appears from live or replayed ticks'
             )}
           </span>
         ) : null}
+      </ChartSide>
+      <div className="relative h-full min-w-0 flex-1">
+        <div ref={host} className="h-full w-full" data-testid="price-chart" />
+        {candles.length === 0 ? (
+          <div className="absolute inset-0 flex items-center justify-center text-fg-muted">
+            {barText === '1-minute'
+              ? 'Waiting for the first closed minute…'
+              : `Waiting for the first closed ${barText} bar…`}
+          </div>
+        ) : null}
       </div>
-      {candles.length === 0 ? (
-        <div className="absolute inset-0 flex items-center justify-center text-fg-muted">
-          {barText === '1-minute'
-            ? 'Waiting for the first closed minute…'
-            : `Waiting for the first closed ${barText} bar…`}
-        </div>
-      ) : null}
     </div>
   )
 }

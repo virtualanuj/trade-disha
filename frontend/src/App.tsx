@@ -292,6 +292,8 @@ export default function App() {
     [signalHistory, focus],
   )
 
+  const intervals = <ChartIntervals value={chartInterval} onChange={setChartInterval} />
+
   /** the left column's units; drawn in the order the trader has put them in */
   const units: Record<UnitId, ReactNode> = {
     tiles: onBullion ? (
@@ -318,9 +320,6 @@ export default function App() {
           keepMounted
           bodyClassName=""
         >
-          <div className="flex justify-end px-2 pt-1">
-            <ChartIntervals value={chartInterval} onChange={setChartInterval} />
-          </div>
           {chartInterval === '1m' ? (
             <PriceChart
               candles={candles}
@@ -330,6 +329,7 @@ export default function App() {
               dataKey={onBullion ? `bullion-${metal}` : selected}
               theme={theme}
               height={layout.chartHeight}
+              side={intervals}
             />
           ) : (
             <LiveIntervalChart
@@ -338,6 +338,7 @@ export default function App() {
               signals={markers}
               theme={theme}
               height={layout.chartHeight}
+              side={intervals}
             />
           )}
         </PanelFrame>

@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type {
@@ -15,9 +16,13 @@ import { useMarketStore } from './state/store'
  * re-renders exactly when App does, which is what these tests count. */
 const chartRenders = vi.hoisted(() => ({ n: 0 }))
 vi.mock('./components/PriceChart/PriceChart', () => ({
-  PriceChart: () => {
+  PriceChart: ({ side }: { side?: ReactNode }) => {
     chartRenders.n++
-    return <div data-testid="price-chart" />
+    return (
+      <div data-testid="price-chart">
+        {side /* the interval buttons sit in the chart's side column (E52) */}
+      </div>
+    )
   },
 }))
 // no socket in a test; the store is fed by hand

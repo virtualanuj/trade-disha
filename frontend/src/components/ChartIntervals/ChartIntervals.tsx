@@ -6,13 +6,14 @@ interface Props {
   onChange: (next: ChartInterval) => void
 }
 
-/** The chart's bar size (E27): display only; the view and signals stay on 1-minute closes. */
+/** The chart's bar size (E27): display only; the view and signals stay on 1-minute closes.
+ * Two buttons a row, for the chart's side column (E52). */
 export function ChartIntervals({ value, onChange }: Props) {
   return (
     <div
       role="radiogroup"
       aria-label="Chart interval"
-      className="inline-flex overflow-hidden rounded border border-border text-[11px]"
+      className="grid grid-cols-2 overflow-hidden rounded border border-border text-[11px]"
       data-testid="chart-intervals"
     >
       {CHART_INTERVALS.map((iv) => (

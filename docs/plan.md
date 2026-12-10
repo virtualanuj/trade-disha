@@ -894,6 +894,16 @@ EUR/INR, GBP/INR and JPY/INR subscriptions removed; stored versions with them st
 
 **Status (2026-12-10):** built, with unit tests.
 
+## A more compact chart (10/12/2026, not a milestone)
+
+**Goal:** the price chart takes less height. Enhancements 51 and 52.
+
+**Built:** default chart height 320 to 256 px; the interval switch and the legend moved to
+a column left of the chart (`ChartSide`); the net-volume pane down from a fifth of the
+chart to an eighth.
+
+**Status (2026-12-10):** built, with unit tests.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and
