@@ -574,8 +574,9 @@ The data behind the macro group of the bias (§8.6). Upstox has no dollar index 
 the NSE or MCX instrument files, checked 2026-11-18), so the dollar comes from NSE's
 currency futures.
 
-- **Contracts:** the near-month futures of USD/INR, EUR/INR, GBP/INR and JPY/INR (`NCD_FO`
-  rows of the NSE file, `parse_currency_futures`) and MCX CRUDEOIL (`parse_commodities`),
+- **Contracts:** the near-month monthly futures of USD/INR, EUR/INR, GBP/INR and JPY/INR
+  (`NCD_FO` rows of the NSE file, `parse_currency_futures`; rows marked `weekly` are
+  skipped, as they do not trade) and MCX CRUDEOIL (`parse_commodities`),
   each by `resolve_commodity_months` (rolls on expiry day). Gold and silver are the
   bullion tracker's near contracts (§6.6), not subscribed twice.
 - **`market/macro.py:MacroTracker`:** its own `CandleBuilder` and the latest tick time per

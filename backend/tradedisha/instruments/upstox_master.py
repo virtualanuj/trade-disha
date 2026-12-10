@@ -112,13 +112,19 @@ def parse_commodities(
         and r.get("instrument_type") == "FUT"
         and r.get("underlying_symbol") in wanted
         and r.get("expiry")
+        and not r.get("weekly")
     ]
 
 
 def parse_currency_futures(
     records: Iterable[Mapping[str, Any]], names: Iterable[str]
 ) -> list[Instrument]:
-    """NSE currency futures (`NCD_FO`) of each wanted pair, e.g. USDINR (spec §6.8)."""
+    """NSE monthly currency futures (`NCD_FO`) of each wanted pair, e.g. USDINR (spec §6.8).
+
+    Weekly futures (`weekly: true`) are skipped: they do not trade, and being nearer to
+    expiry they would otherwise be picked as the near month and leave the macro group with
+    no price.
+    """
     wanted = set(names)
     return [
         Instrument(
@@ -138,6 +144,7 @@ def parse_currency_futures(
         and r.get("instrument_type") == "FUT"
         and r.get("underlying_symbol") in wanted
         and r.get("expiry")
+        and not r.get("weekly")
     ]
 
 

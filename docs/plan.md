@@ -851,6 +851,17 @@ and the stored evidence is no longer decoded for the list. Enhancement 46; desig
 
 **Status (2026-12-10):** built, with unit tests. Item 13 (what R means) waits for the owner.
 
+## Monthly currency futures (10/12/2026, not a milestone)
+
+**Goal:** the macro group's dollar and USD/INR have a price again. Upstox's NSE file lists
+weekly currency futures too; from 26/11/2026 the nearest of them was picked as the near
+month, never traded, and left Dollar and USD/INR on "no price" for the indices and bullion.
+
+**Built:** `parse_currency_futures` skips rows marked `weekly`, so the near month is the
+monthly contract (live and replay).
+
+**Status (2026-12-10):** built, with a unit test.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

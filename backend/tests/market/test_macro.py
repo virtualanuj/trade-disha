@@ -73,6 +73,7 @@ NSE_RECORDS = [
     _ccy("JPYINR", date(2026, 11, 26), 5),
     _ccy("USDINR", date(2026, 11, 26), 6, kind="CE"),  # an option: not wanted
     {**_ccy("USDINR", date(2026, 11, 26), 7), "segment": "BCD_FO"},  # another exchange
+    {**_ccy("USDINR", date(2026, 11, 20), 8), "weekly": True},  # weekly: does not trade
 ]
 MCX_RECORDS = [
     _crude(date(2026, 11, 18), 10),  # expires today: rolls to the next
