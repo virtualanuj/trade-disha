@@ -136,6 +136,10 @@ class MarketClock:
             return "live"
         return "closed"
 
+    def hours_text(self, day: date | None = None) -> str:
+        """The day's session as shown with the evidence (E48), e.g. "09:15 to 15:30 IST"."""
+        return f"{self.open_time(day):%H:%M} to {self._close:%H:%M} IST"
+
     def session_bounds(self, day: date | None = None) -> tuple[int, int]:
         """Epoch-ms start and end of the trading session on a day."""
         d = day or self.today()

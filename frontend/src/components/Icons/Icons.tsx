@@ -20,6 +20,17 @@ function Svg({ children }: { children: ReactNode }) {
   )
 }
 
+/** "where this comes from", beside an evidence row (E48) */
+export function InfoIcon() {
+  return (
+    <Svg>
+      <circle cx="8" cy="8" r="6" />
+      <path d="M8 7.25v3.75" />
+      <path d="M8 5h.01" />
+    </Svg>
+  )
+}
+
 export function DataIcon() {
   return (
     <Svg>

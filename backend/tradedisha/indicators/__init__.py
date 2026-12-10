@@ -12,6 +12,22 @@ Quality = Literal["ok", "warming", "partial", "info"]
 
 
 @dataclass(frozen=True)
+class EvidenceInfo:
+    """Where a reading's data comes from and what of it there is (E48), shown on hover.
+
+    `source` names the feed and the instrument, `hours` when that market trades. The span
+    is the first and last minute of data the reading had (epoch ms, minute starts), and
+    `last_tick_ts` the latest price seen; each is None when unknown or when there is none.
+    """
+
+    source: str
+    hours: str = ""
+    data_from: int | None = None
+    data_to: int | None = None
+    last_tick_ts: int | None = None
+
+
+@dataclass(frozen=True)
 class IndicatorResult:
     name: str
     group: Group
@@ -19,6 +35,7 @@ class IndicatorResult:
     note: str
     quality: Quality = "ok"
     value: dict[str, float] = field(default_factory=dict)
+    info: EvidenceInfo | None = None  # filled in by the engines (E48)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "score", max(-1.0, min(1.0, float(self.score))))

@@ -23,11 +23,15 @@ function keyboardFocus(el: Element): boolean {
 export function HoverCard({
   card,
   label,
+  align = 'right',
   children,
 }: {
   card: ReactNode
   /** names the card for assistive tech */
   label: string
+  /** which edge of the trigger the card lines up with: right for the top bar, left for a
+   * trigger near the page's left edge (the evidence rows, E48) */
+  align?: 'left' | 'right'
   children: ReactNode
 }) {
   const [open, setOpen] = useState(false)
@@ -81,7 +85,7 @@ export function HoverCard({
         <div
           role="tooltip"
           aria-label={label}
-          className="absolute top-full right-0 z-30 mt-1 w-max max-w-[min(32rem,90vw)] rounded border border-border bg-bg-elev p-3 text-xs whitespace-normal shadow-lg"
+          className={`absolute top-full ${align === 'left' ? 'left-0' : 'right-0'} z-30 mt-1 w-max max-w-[min(32rem,90vw)] rounded border border-border bg-bg-elev p-3 text-xs whitespace-normal shadow-lg`}
           data-testid="hover-card"
         >
           {card}

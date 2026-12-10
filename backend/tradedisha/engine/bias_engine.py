@@ -13,6 +13,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass
 
 from tradedisha.engine.aggregator import Bias, aggregate
+from tradedisha.engine.evidence import index_infos, with_info
 from tradedisha.indicators import IndicatorResult
 from tradedisha.indicators.oi import max_pain_drift, oi_change_atm, pcr_vote
 from tradedisha.indicators.premium import iv_change, premium_confirmation, premium_momentum
@@ -130,8 +131,10 @@ class BiasEngine:
         conn: sqlite3.Connection,
         on_bias: Callable[[BiasComputed], None] | None = None,
         macro: Callable[[str, int], list[IndicatorResult]] | None = None,
+        hours: str = "",
     ) -> None:
         self._candles = candles
+        self._hours = hours  # NSE's session, shown with the evidence (E48)
         self._macro = macro  # an index's macro group for a minute (spec §8.6); none without data
         self._chains = chains
         self._resolved = resolved
@@ -163,6 +166,7 @@ class BiasEngine:
         results = run_indicators(spot, fut, fut_vwap, chain, p)
         if self._macro is not None:
             results += self._macro(index, minute_ts)
+        results = with_info(results, index_infos(r, spot, fut, chain, self._hours))
         off = p.factors.off_for(index)  # switched off in Config (E16)
         bias = aggregate(results, p, is_expiry_day=r.is_expiry_day, off=off)
         overlay = compute_overlays(spot, fut_vwap, p)

@@ -1,7 +1,9 @@
-import type { BiasOut, IndicatorOut } from '../../api/types'
+import type { BiasOut, EvidenceInfo, IndicatorOut } from '../../api/types'
 import { FACTOR_LABEL, offNames, type Switches } from '../../lib/factors'
-import { fmtSigned } from '../../lib/format'
+import { fmtDate, fmtIstTime, fmtSigned } from '../../lib/format'
 import { FactorSwitch } from '../FactorSwitch/FactorSwitch'
+import { HoverCard } from '../HoverCard/HoverCard'
+import { InfoIcon } from '../Icons/Icons'
 
 const GROUP_LABEL: Record<IndicatorOut['group'], string> = {
   trend: 'Price trend',
@@ -31,6 +33,48 @@ function valueTitle(v: Record<string, number>): string {
   return Object.entries(v)
     .map(([k, x]) => `${k}: ${Number.isInteger(x) ? String(x) : x.toFixed(3)}`)
     .join('\n')
+}
+
+const MINUTE_MS = 60_000
+
+/** HH:MM, with the day in front when it is not `day` (US hours, GIFT Nifty). */
+function when(ms: number, day: string, seconds = false): string {
+  const t = seconds ? fmtIstTime(ms) : fmtIstTime(ms).slice(0, 5)
+  return fmtDate(ms) === day ? t : `${fmtDate(ms)} ${t}`
+}
+
+/** A span of minutes; both ends dated when either is not on the reading's day. */
+function spanText(from: number, to: number, day: string): string {
+  const dated = fmtDate(from) !== day || fmtDate(to) !== day ? '' : day
+  const minutes = Math.round((to - from) / MINUTE_MS) + 1
+  return `${when(from, dated)} to ${when(to, dated)} (${String(minutes)} min)`
+}
+
+/** The hover card of one evidence row (E48): source, hours, the data it had. */
+export function InfoCard({ info, minuteTs }: { info: EvidenceInfo; minuteTs: number }) {
+  const day = fmtDate(minuteTs)
+  const { data_from: from, data_to: to, last_tick_ts: tick } = info
+  const span = from != null && to != null ? spanText(from, to, day) : 'none yet'
+  return (
+    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+      <dt className="text-fg-muted">Source</dt>
+      <dd>{info.source}</dd>
+      {info.hours ? (
+        <>
+          <dt className="text-fg-muted">Hours</dt>
+          <dd>{info.hours}</dd>
+        </>
+      ) : null}
+      <dt className="text-fg-muted">Data</dt>
+      <dd>{span}</dd>
+      {tick != null ? (
+        <>
+          <dt className="text-fg-muted">Last tick</dt>
+          <dd>{when(tick, day, true)}</dd>
+        </>
+      ) : null}
+    </dl>
+  )
 }
 
 interface Props {
@@ -94,6 +138,21 @@ export function EvidenceTable({ bias, switches }: Props) {
                           />
                         ) : null}
                         {label}
+                        {r.info ? (
+                          <HoverCard
+                            align="left"
+                            label={`${label}: source and data`}
+                            card={<InfoCard info={r.info} minuteTs={bias.minute_ts} />}
+                          >
+                            <button
+                              type="button"
+                              aria-label={`About ${label}`}
+                              className="flex text-fg-muted hover:text-fg"
+                            >
+                              <InfoIcon />
+                            </button>
+                          </HoverCard>
+                        ) : null}
                       </div>
                     </td>
                     <td className="pr-2" title={valueTitle(r.value)}>

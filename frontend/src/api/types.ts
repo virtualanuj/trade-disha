@@ -317,6 +317,19 @@ export interface CandlesResponse {
   fut_candles: CandleOut[]
 }
 
+/** Where an evidence row's data comes from (E48); absent from biases stored before it. */
+export interface EvidenceInfo {
+  /** the feed and the instrument, e.g. "USDINR FUT 29 DEC 26 · Upstox market feed" */
+  source: string
+  /** when that market trades, e.g. "09:00 to 17:00 IST" */
+  hours: string
+  /** the first and last minute of data the reading had (epoch ms); null: none */
+  data_from: number | null
+  data_to: number | null
+  /** the latest price seen; null when unknown */
+  last_tick_ts: number | null
+}
+
 export interface IndicatorOut {
   name: string
   /** 'macro' since E12: the dollar, USD/INR, crude and gold (spec §8.6), plus NIFTY's
@@ -332,6 +345,8 @@ export interface IndicatorOut {
   contribution: number
   /** false: switched off in Config (`factors`), so weight 0 (E15/E16); true in older rows */
   enabled: boolean
+  /** E48: missing or null in older rows */
+  info?: EvidenceInfo | null
 }
 
 export interface BiasOut {

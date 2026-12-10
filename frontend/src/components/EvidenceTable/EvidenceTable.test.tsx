@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 
 import type { BiasOut, IndicatorOut } from '../../api/types'
+import { OPEN_DELAY_MS } from '../HoverCard/HoverCard'
 import { EvidenceTable } from './EvidenceTable'
 
 const bias: BiasOut = {
@@ -243,6 +244,80 @@ describe('EvidenceTable', () => {
       expect(screen.getByText('EMA crossover').closest('tr')).toHaveTextContent(
         'on from the next minute close',
       )
+    })
+  })
+
+  describe('where each row comes from (E48)', () => {
+    // 10/12/2026 11:35 IST, the minute the bias is for
+    const minute = Date.UTC(2026, 11, 10, 6, 5)
+    const row = (i: number): IndicatorOut => {
+      const r = bias.indicators[i]
+      if (!r) throw new Error('no such row')
+      return r
+    }
+    const withInfo: BiasOut = {
+      ...bias,
+      minute_ts: minute,
+      indicators: [
+        {
+          ...row(0),
+          info: {
+            source: 'NIFTY spot, 1-minute candles · Upstox market feed',
+            hours: '09:15 to 15:30 IST',
+            data_from: minute - 140 * 60_000,
+            data_to: minute,
+            last_tick_ts: minute + 42_000,
+          },
+        },
+        {
+          ...row(1),
+          name: 'us_metal',
+          group: 'macro',
+          info: {
+            source: 'SLV (US ETF) · Alpaca IEX feed',
+            hours: '09:30 to 16:00 New York (20:00 to 02:30 IST)',
+            data_from: Date.UTC(2026, 11, 9, 14, 30),
+            data_to: Date.UTC(2026, 11, 9, 20, 59),
+            last_tick_ts: null,
+          },
+        },
+      ],
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers()
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    const hover = (name: string) => {
+      fireEvent.mouseEnter(screen.getByRole('button', { name }))
+      act(() => {
+        vi.advanceTimersByTime(OPEN_DELAY_MS)
+      })
+      return screen.getByRole('tooltip')
+    }
+
+    it('shows the source, hours, data span and last tick on hover', () => {
+      render(<EvidenceTable bias={withInfo} />)
+      const card = hover('About EMA crossover')
+      expect(card).toHaveTextContent('NIFTY spot, 1-minute candles · Upstox market feed')
+      expect(card).toHaveTextContent('09:15 to 15:30 IST')
+      expect(card).toHaveTextContent('09:15 to 11:35 (141 min)')
+      expect(card).toHaveTextContent('11:35:42')
+    })
+
+    it('dates data from another day and leaves out a tick it never had', () => {
+      render(<EvidenceTable bias={withInfo} />)
+      const card = hover('About US ETF (GLD / SLV)')
+      expect(card).toHaveTextContent('09/12/2026 20:00 to 10/12/2026 02:29')
+      expect(card).not.toHaveTextContent('Last tick')
+    })
+
+    it('has no icon on a row stored before the info existed', () => {
+      render(<EvidenceTable bias={bias} />)
+      expect(screen.queryByRole('button', { name: /^About / })).not.toBeInTheDocument()
     })
   })
 })

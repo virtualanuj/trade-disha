@@ -71,6 +71,16 @@ class CandlesResponse(BaseModel):
     fut_candles: list[CandleOut] = []  # the near-month future's, for net volume
 
 
+class EvidenceInfoOut(BaseModel):
+    """Where an evidence row's data comes from (E48); absent from biases stored before."""
+
+    source: str
+    hours: str = ""
+    data_from: int | None = None
+    data_to: int | None = None
+    last_tick_ts: int | None = None
+
+
 class IndicatorOut(BaseModel):
     name: str
     group: str
@@ -81,6 +91,7 @@ class IndicatorOut(BaseModel):
     weight: float
     contribution: float
     enabled: bool = True  # False: switched off in the Evidence panel (E15); absent before
+    info: EvidenceInfoOut | None = None
 
 
 class BiasOut(BaseModel):

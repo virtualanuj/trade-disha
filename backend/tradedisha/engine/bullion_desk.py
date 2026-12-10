@@ -55,6 +55,7 @@ class BullionDesk:
             on_bias=self._on_bias,
             macro=macro,
             us=us,
+            hours=clock.hours_text(),
         )
         self.signals = BullionSignalEngine(
             tracker=tracker,

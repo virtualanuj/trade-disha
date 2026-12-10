@@ -15,10 +15,11 @@ from __future__ import annotations
 import logging
 import sqlite3
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from tradedisha.engine.aggregator import BULLION_IDLE, aggregate, bullion_weights
 from tradedisha.engine.bias_engine import BiasComputed, BiasStore, OverlayPoint, compute_overlays
+from tradedisha.engine.evidence import bullion_infos, peer_info, with_info
 from tradedisha.indicators import IndicatorResult
 from tradedisha.indicators.futures import book_imbalance, futures_oi_buildup, net_volume
 from tradedisha.indicators.macro import peer_metal
@@ -61,8 +62,10 @@ class BullionBiasEngine:
         on_bias: Callable[[BiasComputed], None] | None = None,
         macro: Callable[[int], list[IndicatorResult]] | None = None,
         us: Callable[[str, int], list[IndicatorResult]] | None = None,
+        hours: str = "",
     ) -> None:
         self._tracker = tracker
+        self._hours = hours  # MCX's session, shown with the evidence (E48)
         self._macro = macro  # the dollar for a minute (spec §8.6); none without currency data
         self._us = us  # a metal's US read for a minute (E30); none without the US feed
         self._params = params
@@ -115,8 +118,15 @@ class BullionBiasEngine:
         if self._us is not None:
             results += self._us(metal, minute_ts)
         for peer in self._peers(metal):
-            peer_trend = run_bullion_indicators(self._candles(peer, minute_ts), p)
-            results.append(peer_metal(peer, peer_trend))
+            peer_candles = self._candles(peer, minute_ts)
+            peer_trend = run_bullion_indicators(peer_candles, p)
+            info = peer_info(self._symbol(peer), peer_candles, self._hours)
+            results.append(replace(peer_metal(peer, peer_trend), info=info))
+        last = self._tracker.ltp(metal)
+        own = bullion_infos(
+            self._symbol(metal), candles, book, self._hours, last.ts if last else None
+        )
+        results = with_info(results, own)
         bias = aggregate(
             results,
             p,
@@ -138,6 +148,9 @@ class BullionBiasEngine:
         if self._on_bias:
             self._on_bias(out)
         return out
+
+    def _symbol(self, metal: str) -> str:
+        return self._tracker.contracts[metal].near.trading_symbol
 
     def _peers(self, name: str) -> list[str]:
         """The other metal's full future, for GOLD and GOLDM alike: it trades the most, and

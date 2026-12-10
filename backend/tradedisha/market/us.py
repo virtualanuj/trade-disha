@@ -11,19 +11,35 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import date, datetime, time
+from zoneinfo import ZoneInfo
 
+from tradedisha.clock import IST
 from tradedisha.feed.alpaca import KEY_PREFIX, Bar, us_key
 from tradedisha.feed.bus import StampedTick
 from tradedisha.feed.provider import Tick
+from tradedisha.indicators import EvidenceInfo
 from tradedisha.indicators.macro import MacroSeries
 from tradedisha.market.candles import Candle, CandleBuilder
-from tradedisha.market.macro import minute_closes
+from tradedisha.market.macro import minute_closes, series_info
 
 __all__ = ["KEY_PREFIX", "UsQuote", "UsTracker", "us_key"]
 
+NEW_YORK = ZoneInfo("America/New_York")
+US_OPEN, US_CLOSE = time(9, 30), time(16, 0)  # the regular session, New York time
 CANDLE_HISTORY = 900  # minutes: the US session and its extended hours
 # the name the bullion bias reads each US symbol by
 NAMES = ("gold", "silver", "dollar", "real_yield", "gold_miners", "silver_miners")
+
+
+def us_hours(day: date) -> str:
+    """The US regular session, and what it is in IST on `day` (it moves with US summer
+    time), as shown with the evidence (E48)."""
+
+    def ist(t: time) -> str:
+        return f"{datetime.combine(day, t, tzinfo=NEW_YORK).astimezone(IST):%H:%M}"
+
+    return f"09:30 to 16:00 New York ({ist(US_OPEN)} to {ist(US_CLOSE)} IST)"
 
 
 @dataclass(frozen=True)
@@ -95,6 +111,18 @@ class UsTracker:
                 )
             )
         return out
+
+    def info(self, name: str, *, upto_minute_ts: int, day: date) -> EvidenceInfo | None:
+        """Where the symbol's evidence comes from and what of it there is (E48)."""
+        key = self.key(name)
+        if key is None:
+            return None
+        return series_info(
+            f"{self.symbols[name]} (US ETF) · Alpaca IEX feed",
+            us_hours(day),
+            minute_closes(self.candles, key, upto_minute_ts),
+            self.last_tick_ts(name),
+        )
 
     def series(
         self, name: str, *, upto_minute_ts: int, now_ms: int, max_age_ms: int

@@ -13,9 +13,9 @@ through their rupee rates. Only its % change is used, so its level does not matt
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
-from tradedisha.indicators import IndicatorResult, clamp, warming
+from tradedisha.indicators import EvidenceInfo, IndicatorResult, clamp, warming
 from tradedisha.parameters.model import Macro
 
 # The real DXY's weights for the currencies NSE trades against the rupee.
@@ -83,44 +83,60 @@ def macro_move(
     full_pct: float,
     window: int,
     scored: bool = True,
+    info: EvidenceInfo | None = None,
 ) -> IndicatorResult:
-    """`sign * clamp(move / full_pct)`; warming without data, history or a live price."""
+    """`sign * clamp(move / full_pct)`; warming without data, history or a live price.
+
+    `info`, where the data comes from (E48), is passed through to the result as it is."""
     if series is None or not series.closes:
-        return IndicatorResult(name, "macro", 0.0, f"{label}: no price", "warming")
+        return IndicatorResult(name, "macro", 0.0, f"{label}: no price", "warming", info=info)
     if not series.fresh:
-        return IndicatorResult(name, "macro", 0.0, f"{label}: price not live", "warming")
+        note = f"{label}: price not live"
+        return IndicatorResult(name, "macro", 0.0, note, "warming", info=info)
     chg = move_pct(series.closes, window)
     if chg is None:
-        return warming(name, "macro", window + 1, len(series.closes))
+        return replace(warming(name, "macro", window + 1, len(series.closes)), info=info)
     note = f"{label} {chg:+.2f}% in {window} min"
     value = {"change_pct": chg, "window": float(window)}
     if not scored:
-        return IndicatorResult(name, "macro", 0.0, f"{note} (shown, not scored)", "info", value)
-    return IndicatorResult(name, "macro", sign * clamp(chg / full_pct), note, value=value)
+        note = f"{note} (shown, not scored)"
+        return IndicatorResult(name, "macro", 0.0, note, "info", value, info)
+    return IndicatorResult(
+        name, "macro", sign * clamp(chg / full_pct), note, value=value, info=info
+    )
 
 
-def index_macro_indicators(view: Mapping[str, MacroSeries], p: Macro) -> list[IndicatorResult]:
-    """For NIFTY and BANK NIFTY: everything rising is bearish; silver is shown only."""
+def index_macro_indicators(
+    view: Mapping[str, MacroSeries],
+    p: Macro,
+    info: Mapping[str, EvidenceInfo] | None = None,
+) -> list[IndicatorResult]:
+    """For NIFTY and BANK NIFTY: everything rising is bearish; silver is shown only.
+
+    `info` is keyed like `view` (E48)."""
     w = p.window_minutes
-    return [
-        macro_move(
-            "dollar_index",
-            "Dollar",
-            view.get("dollar"),
+    info = info or {}
+
+    def move(
+        name: str, label: str, key: str, full_pct: float, *, scored: bool = True
+    ) -> IndicatorResult:
+        return macro_move(
+            name,
+            label,
+            view.get(key),
             sign=-1,
-            full_pct=p.dollar_full_pct,
+            full_pct=full_pct,
             window=w,
-        ),
-        macro_move(
-            "usd_inr", "USD/INR", view.get("usdinr"), sign=-1, full_pct=p.usdinr_full_pct, window=w
-        ),
-        macro_move(
-            "crude", "Crude", view.get("crude"), sign=-1, full_pct=p.crude_full_pct, window=w
-        ),
-        macro_move("gold", "Gold", view.get("gold"), sign=-1, full_pct=p.gold_full_pct, window=w),
-        macro_move(
-            "silver", "Silver", view.get("silver"), sign=-1, full_pct=1.0, window=w, scored=False
-        ),
+            scored=scored,
+            info=info.get(key),
+        )
+
+    return [
+        move("dollar_index", "Dollar", "dollar", p.dollar_full_pct),
+        move("usd_inr", "USD/INR", "usdinr", p.usdinr_full_pct),
+        move("crude", "Crude", "crude", p.crude_full_pct),
+        move("gold", "Gold", "gold", p.gold_full_pct),
+        move("silver", "Silver", "silver", 1.0, scored=False),
     ]
 
 
@@ -143,9 +159,14 @@ def peer_metal(metal: str, trend: Sequence[IndicatorResult]) -> IndicatorResult:
     )
 
 
-def bullion_macro_indicators(view: Mapping[str, MacroSeries], p: Macro) -> list[IndicatorResult]:
+def bullion_macro_indicators(
+    view: Mapping[str, MacroSeries],
+    p: Macro,
+    info: Mapping[str, EvidenceInfo] | None = None,
+) -> list[IndicatorResult]:
     """For GOLD and SILVER: a rising dollar is bearish, a weakening rupee bullish."""
     w = p.window_minutes
+    info = info or {}
     return [
         macro_move(
             "dollar_index",
@@ -154,9 +175,16 @@ def bullion_macro_indicators(view: Mapping[str, MacroSeries], p: Macro) -> list[
             sign=-1,
             full_pct=p.dollar_full_pct,
             window=w,
+            info=info.get("dollar"),
         ),
         macro_move(
-            "usd_inr", "USD/INR", view.get("usdinr"), sign=1, full_pct=p.usdinr_full_pct, window=w
+            "usd_inr",
+            "USD/INR",
+            view.get("usdinr"),
+            sign=1,
+            full_pct=p.usdinr_full_pct,
+            window=w,
+            info=info.get("usdinr"),
         ),
     ]
 
@@ -170,18 +198,27 @@ def us_bullion_indicators(
     real_yield: MacroSeries | None = None,
     miners: MacroSeries | None = None,
     miners_symbol: str = "miners",
+    info: Mapping[str, EvidenceInfo] | None = None,
 ) -> list[IndicatorResult]:
     """The US read of a metal (E30, E31).
 
     `metal` is the metal's ETF (GLD for gold, SLV for silver; `symbol` names it), rising is
     bullish; `dollar` UUP, rising is bearish; `real_yield` TIP, rising (real yields falling)
     is bullish; `miners` the metal's miners (GDX, SIL), rising is bullish. They trade only in
-    US hours; outside them the price is not fresh, so each warms.
+    US hours; outside them the price is not fresh, so each warms. `info` is keyed metal,
+    dollar, real_yield and miners (E48).
     """
     w = p.us_window_minutes
+    info = info or {}
     return [
         macro_move(
-            "us_metal", f"US {symbol}", metal, sign=1, full_pct=p.us_metal_full_pct, window=w
+            "us_metal",
+            f"US {symbol}",
+            metal,
+            sign=1,
+            full_pct=p.us_metal_full_pct,
+            window=w,
+            info=info.get("metal"),
         ),
         macro_move(
             "us_dollar",
@@ -190,6 +227,7 @@ def us_bullion_indicators(
             sign=-1,
             full_pct=p.us_dollar_full_pct,
             window=w,
+            info=info.get("dollar"),
         ),
         macro_move(
             "us_real_yield",
@@ -198,6 +236,7 @@ def us_bullion_indicators(
             sign=1,
             full_pct=p.us_real_yield_full_pct,
             window=w,
+            info=info.get("real_yield"),
         ),
         macro_move(
             "us_miners",
@@ -206,5 +245,6 @@ def us_bullion_indicators(
             sign=1,
             full_pct=p.us_miners_full_pct,
             window=w,
+            info=info.get("miners"),
         ),
     ]

@@ -15,6 +15,37 @@ the owner's decisions and the builder's calls, is in git:
 `git show f06ba34:docs/enhancements.md`. The numbers carry on from 48, so a reference to
 an earlier item (in plan.md or a commit) still names one request.
 
+## Requests
+
+### 48. Where each piece of evidence comes from
+
+Asked for (2026-12-10), after the silver tab's macro rows were seen greyed out (the
+weekly currency futures picked as the near month, fixed the same day, and the US ETFs
+outside US hours): an info icon against each evidence row that shows, on hover, the
+row's source and the time range of data it has.
+
+Status: built, with unit tests. Design in [spec.md](spec.md) §8 and §13 (EvidenceTable);
+noted in [plan.md](plan.md).
+
+Decided with the owner on 2026-12-10: the card shows both when the data can exist (the
+market's trading hours) and what this reading had (its first and last minute of data, and
+the last tick).
+
+Builder's calls:
+- The backend fills it in (`EvidenceInfo` on each `IndicatorResult`), since only it knows
+  the contracts in use (e.g. `USDINR FUT 29 DEC 26`); it is stored with the bias, so the
+  history and a signal's evidence show it too. Biases stored before have no icon.
+- Source names the instrument and the feed (Upstox market feed, Alpaca IEX feed, Upstox
+  REST for GIFT Nifty). Hours: the exchange's session from the clocks (NSE, MCX with
+  `TRADEDISHA_MCX_CLOSE`), 09:00 to 17:00 for NSE currency futures, and the US session in
+  New York time with its IST times for that day (they move with US summer time).
+- The data span is the minutes the series had up to the minute worked out, not only the
+  window the reading used (the note already says that window). The dollar's span is the
+  minutes all four currencies have, and its last tick the stalest of the four.
+- A loaded contract with no price yet still shows its source and hours, with "Data: none
+  yet". A row whose source is not loaded at all (no currency contracts) has no icon.
+- Times on the card are IST; a span or tick on another day than the reading is dated.
+
 ## Open
 
 These came up in merged items and wait for the owner. They are not requirements.

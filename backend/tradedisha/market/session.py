@@ -8,7 +8,7 @@ import functools
 import logging
 import sqlite3
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time
 from pathlib import Path
 from typing import Literal
@@ -41,7 +41,7 @@ from tradedisha.feed.provider import FeedHealth, MarketDataProvider, Tick
 from tradedisha.feed.replay import ReplayProvider
 from tradedisha.feed.synthetic import SyntheticProvider, SyntheticUniverse
 from tradedisha.feed.upstox import UpstoxProvider, fetch_ltp
-from tradedisha.indicators import IndicatorResult
+from tradedisha.indicators import EvidenceInfo, IndicatorResult
 from tradedisha.indicators.gift import gift_gap
 from tradedisha.indicators.macro import (
     MacroSeries,
@@ -76,7 +76,7 @@ from tradedisha.market.chart_bars import ChartBar, ChartBars
 from tradedisha.market.etfs import EtfTracker
 from tradedisha.market.flow import FlowReading, FlowTracker
 from tradedisha.market.gift import GiftNifty
-from tradedisha.market.macro import MacroTracker, build_view
+from tradedisha.market.macro import MacroTracker, build_info, build_view
 from tradedisha.market.stats import (
     VIX_KEY,
     IndexStats,
@@ -310,6 +310,7 @@ class FeedSession:
             conn=self._conn,
             on_bias=self._on_bias,
             macro=self.index_macro,
+            hours=self.clock.hours_text(),
         )
         enforce = self.enforce_hours
         self.signals = self._signal_engine(shadow=False)
@@ -827,6 +828,14 @@ class FeedSession:
 
     # -- macro evidence (spec §6.8, §8.6) ---------------------------------------
 
+    def macro_info(self, minute_ts: int) -> dict[str, EvidenceInfo]:
+        return build_info(
+            self.macro,
+            self.bullion,
+            upto_minute_ts=minute_ts,
+            mcx_hours=self.mcx_clock.hours_text(),
+        )
+
     def macro_view(self, minute_ts: int) -> dict[str, MacroSeries]:
         return build_view(
             self.macro,
@@ -842,12 +851,20 @@ class FeedSession:
         p = self.params().macro
         out: list[IndicatorResult] = []
         if self.macro is not None or self.bullion is not None:
-            out = index_macro_indicators(self.macro_view(minute_ts), p)
+            out = index_macro_indicators(self.macro_view(minute_ts), p, self.macro_info(minute_ts))
         if index == "NIFTY" and self.gift is not None:
             day = ms_to_ist(minute_ts).date()
             open_ms, _ = self.clock.session_bounds(day)
             minutes = (minute_ts + MINUTE_MS - open_ms) / MINUTE_MS  # the minute has closed
-            out.append(gift_gap(self.gift.snapshot(day), minutes, p))
+            snap = self.gift.snapshot(day)
+            info = EvidenceInfo(
+                "GIFT Nifty (Upstox GLOBAL_INDEX|SGX NIFTY, fetched over REST): the previous"
+                " NSE close against just before today's open",
+                f"Read once NSE opens; weighted for the first {p.gift_fade_minutes} minutes",
+                snap.ref_ts if snap else None,
+                snap.preopen_ts if snap else None,
+            )
+            out.append(replace(gift_gap(snap, minutes, p), info=info))
         return out
 
     async def _gift_poll(self) -> None:
@@ -868,7 +885,9 @@ class FeedSession:
         """The bullion bias's macro group: the dollar; nothing without the currency feed."""
         if self.macro is None:
             return []
-        return bullion_macro_indicators(self.macro_view(minute_ts), self.params().macro)
+        return bullion_macro_indicators(
+            self.macro_view(minute_ts), self.params().macro, self.macro_info(minute_ts)
+        )
 
     # -- US prices for bullion (E30, spec §6.8) -----------------------------------
 
@@ -944,6 +963,17 @@ class FeedSession:
             "max_age_ms": p.max_age_seconds * 1000,
         }
         miners = f"{name}_miners"
+        day = ms_to_ist(minute_ts).date()
+        info = {
+            role: i
+            for role, n in (
+                ("metal", name),
+                ("dollar", "dollar"),
+                ("real_yield", "real_yield"),
+                ("miners", miners),
+            )
+            if (i := us.info(n, upto_minute_ts=minute_ts, day=day)) is not None
+        }
         return us_bullion_indicators(
             us.series(name, **kw),
             us.symbols.get(name, name.upper()),
@@ -952,6 +982,7 @@ class FeedSession:
             real_yield=us.series("real_yield", **kw),
             miners=us.series(miners, **kw),
             miners_symbol=us.symbols.get(miners, "miners"),
+            info=info,
         )
 
     async def _load_macro(self, today: date) -> MacroTracker | None:

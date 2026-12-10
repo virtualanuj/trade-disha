@@ -862,6 +862,17 @@ monthly contract (live and replay).
 
 **Status (2026-12-10):** built, with a unit test.
 
+## Evidence info on hover (10/12/2026, not a milestone)
+
+**Goal:** each evidence row says where its data comes from and what of it there is.
+Enhancement 48.
+
+**Built:** `EvidenceInfo` on each indicator result (source, hours, first and last minute
+of data, last tick), filled in by the engines and the session's macro and US reads, stored
+with the bias; an info icon on each Evidence row with a hover card.
+
+**Status (2026-12-10):** built, with unit tests.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

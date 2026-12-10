@@ -787,7 +787,27 @@ class IndicatorResult:
     value: dict[str, float] # raw numbers shown in the evidence table
     note: str               # one-line human reason, e.g. "EMA9 above EMA21 by 0.12%"
     quality: Literal["ok", "warming", "partial", "info"]
+    info: EvidenceInfo | None  # where the data comes from; filled in by the engines
+
+@dataclass(frozen=True)
+class EvidenceInfo:
+    source: str             # instrument and feed, e.g. "USDINR FUT 29 DEC 26 · Upstox market feed"
+    hours: str              # when that market trades, e.g. "09:00 to 17:00 IST"
+    data_from: int | None   # first and last minute of data the reading had (epoch ms)
+    data_to: int | None
+    last_tick_ts: int | None
 ```
+
+**Evidence info.** The engines attach an `EvidenceInfo` to each result that did not bring
+its own (`engine/evidence.py:with_info`): the index engine from its spot and future
+candles and the option chain (its snapshot minutes and last update), the bullion engine
+from the metal's candles and per-minute book, and the other metal's candles for
+`peer_metal`. The macro and US rows bring theirs from the session
+(`market/macro.py:build_info`, `UsTracker.info`), which knows those contracts; GIFT Nifty's
+names its two readings. Hours come from `MarketClock.hours_text()` (NSE, MCX),
+09:00 to 17:00 IST for the currency futures, and the US regular session in New York time
+with its IST times for the day (`market/us.py:us_hours`). It is stored in the breakdown and
+sent as `IndicatorOut.info`; older rows have none.
 
 `quality != ok` indicators are shown greyed and contribute 0 until they have enough data.
 `info` is shown for context and never scored (silver in the index macro group; GIFT Nifty
@@ -1828,6 +1848,9 @@ NIFTY / BANK NIFTY tab               Chain minimised        MCX tab, NSE BULLION
   Last in the main column.
 - **EvidenceTable**: one row per indicator: name, note, raw values on hover, score bar,
   weight, contribution; greyed when `quality != ok`; group subtotals; expiry-day banner.
+  An info icon beside each name opens a `HoverCard` (§8 evidence info): source, hours, the
+  data span in IST (dated when not the reading's day, "none yet" without data) and the last
+  tick. Rows stored without info have no icon.
   Each factor row carries a read-only ON/OFF label (`FactorSwitch` without `onChange`),
   with "(off from the next minute close)" or "(on from …)" while the bias shown predates
   a flip; a footer counts the factors switched off ("Change in Config, Factors.").

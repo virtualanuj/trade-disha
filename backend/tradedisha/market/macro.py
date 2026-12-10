@@ -18,6 +18,7 @@ from pathlib import Path
 import httpx
 
 from tradedisha.feed.bus import StampedTick
+from tradedisha.indicators import EvidenceInfo
 from tradedisha.indicators.macro import MacroSeries, align_closes, dollar_index_proxy
 from tradedisha.instruments.models import Instrument
 from tradedisha.instruments.resolve import resolve_commodity_months
@@ -132,6 +133,72 @@ def build_view(
                     tuple(c for _, c in closes), fresh(last.ts if last else None)
                 )
     return view
+
+
+# NSE currency derivatives trade 09:00 to 17:00 (spec §6.8)
+CURRENCY_HOURS = "09:00 to 17:00 IST"
+UPSTOX = "Upstox market feed"
+
+
+def series_info(
+    source: str, hours: str, closes: list[tuple[int, float]], last_tick_ts: int | None
+) -> EvidenceInfo:
+    """A macro series' info (E48): the minutes it has, and its latest tick."""
+    if not closes:
+        return EvidenceInfo(source, hours, last_tick_ts=last_tick_ts)
+    return EvidenceInfo(source, hours, closes[0][0], closes[-1][0], last_tick_ts)
+
+
+def build_info(
+    macro: MacroTracker | None,
+    bullion: BullionTracker | None,
+    *,
+    upto_minute_ts: int,
+    mcx_hours: str,
+) -> dict[str, EvidenceInfo]:
+    """Where each name of `build_view` comes from, for every contract loaded, with a price
+    or not (E48). The dollar's span is the minutes all four currencies have, and its tick
+    the stalest of the four (all must be live for it to count)."""
+    out: dict[str, EvidenceInfo] = {}
+    if macro is not None:
+        for name, hours in (("usdinr", CURRENCY_HOURS), ("crude", mcx_hours)):
+            c = macro.contracts.get(name)
+            if c is not None:
+                out[name] = series_info(
+                    f"{c.trading_symbol} · {UPSTOX}",
+                    hours,
+                    macro.minute_closes(name, upto_minute_ts),
+                    macro.last_tick_ts(name),
+                )
+        legs = [macro.contracts[n] for n in DOLLAR_LEGS if n in macro.contracts]
+        if len(legs) == len(DOLLAR_LEGS):
+            rows = [macro.minute_closes(n, upto_minute_ts) for n in DOLLAR_LEGS]
+            ticks = [macro.last_tick_ts(n) for n in DOLLAR_LEGS]
+            source = (
+                "Rebuilt from NSE currency futures "
+                + ", ".join(c.trading_symbol for c in legs)
+                + f" · {UPSTOX}"
+            )
+            have = all(rows)
+            out["dollar"] = EvidenceInfo(
+                source,
+                CURRENCY_HOURS,
+                max(r[0][0] for r in rows) if have else None,
+                max(r[-1][0] for r in rows) if have else None,
+                None if None in ticks else min(t for t in ticks if t is not None),
+            )
+    if bullion is not None:
+        for name, metal in METAL_NAMES.items():
+            if metal not in bullion.contracts:
+                continue
+            last = bullion.ltp(metal)
+            out[name] = series_info(
+                f"{bullion.contracts[metal].near.trading_symbol} · {UPSTOX}",
+                mcx_hours,
+                minute_closes(bullion.candles, bullion.near_key(metal), upto_minute_ts),
+                last.ts if last else None,
+            )
+    return out
 
 
 # -- start ------------------------------------------------------------------------
