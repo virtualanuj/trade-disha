@@ -16,6 +16,7 @@ from tradedisha.app_state import AppState
 from tradedisha.config import REPO_ROOT
 from tradedisha.engine.bias_engine import run_indicators
 from tradedisha.engine.bullion_bias import run_bullion_indicators
+from tradedisha.indicators.bullion_options import bullion_option_indicators
 from tradedisha.indicators.futures import book_imbalance, futures_oi_buildup, net_volume
 from tradedisha.indicators.gift import gift_gap
 from tradedisha.indicators.macro import (
@@ -84,6 +85,7 @@ def _bullion_names() -> set[str]:
     out += [book_imbalance([], p.bullion), peer_metal("SILVER", [])]
     out += bullion_macro_indicators({}, p.macro)
     out += us_bullion_indicators(None, "GLD", None, p.macro)
+    out += bullion_option_indicators([], p.bullion)  # E53
     return {x.name for x in out}
 
 

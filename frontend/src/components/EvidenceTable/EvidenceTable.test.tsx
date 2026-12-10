@@ -183,6 +183,39 @@ describe('EvidenceTable', () => {
     expect(t).not.toHaveTextContent('Premium behaviour')
   })
 
+  it('shows the MCX options group for bullion (E53)', () => {
+    const gold: BiasOut = {
+      ...bias,
+      index: 'GOLD',
+      group_scores: { trend: 0.75, oi: 0, premium: 0, flow: 0, macro: 0, options: 0.5 },
+      group_weights: { trend: 0.45, oi: 0.15, premium: 0, flow: 0.15, macro: 0.1, options: 0.15 },
+      indicators: [
+        ...bias.indicators.slice(0, 1),
+        {
+          name: 'option_walls',
+          group: 'options',
+          score: 0.5,
+          note: 'support 2,38,000 (put OI 1,240), resistance 2,43,000 (call OI 980)',
+          quality: 'ok',
+          value: {},
+          weight: 0.05,
+          contribution: 0.025,
+          enabled: true,
+        },
+      ],
+    }
+    render(<EvidenceTable bias={gold} />)
+    const t = screen.getByTestId('evidence')
+    expect(t).toHaveTextContent('Options (MCX)')
+    expect(t).toHaveTextContent('OI walls')
+    expect(t).toHaveTextContent('support 2,38,000')
+  })
+
+  it('leaves the options group out of an index bias', () => {
+    render(<EvidenceTable bias={bias} />)
+    expect(screen.queryByText('Options (MCX)')).not.toBeInTheDocument()
+  })
+
   it('leaves the index without an order-flow group', () => {
     render(<EvidenceTable bias={bias} />)
     expect(screen.queryByText('Order flow')).not.toBeInTheDocument()

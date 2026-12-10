@@ -25,6 +25,9 @@ export const FACTOR_LABEL: Record<string, string> = {
   us_dollar: 'US dollar (UUP)',
   us_real_yield: 'US real yields (TIP)',
   us_miners: 'US miners (GDX / SIL)',
+  option_pcr: 'Put/call ratio change',
+  option_walls: 'OI walls',
+  option_skew: 'Call/put IV skew',
 }
 
 /** The scopes with factor switches, as the engines name them and as `factors` keys them. */
@@ -93,4 +96,10 @@ export const FACTOR_HELP: Record<string, string> = {
     'The inflation-protected Treasury ETF (TIP) over 15 minutes, in US hours. TIP rising means real yields falling: bullish for the metals.',
   us_miners:
     'The miners’ ETF (GDX for gold, SIL for silver) over 15 minutes, in US hours. Miners rising is bullish; they often move first.',
+  option_pcr:
+    'The metal’s MCX options: put OI over call OI near the money, its change over 30 minutes. Puts written under the price (PCR rising) is bullish. GOLDM and SILVERM read their metal’s options.',
+  option_walls:
+    'The strike below the price with the most put OI (support) and the one above with the most call OI (resistance). Walls moving up is bullish; a close through a wall is a full vote that way.',
+  option_skew:
+    'At-the-money call IV minus put IV, its change over 30 minutes. Calls bid up against puts is bullish.',
 }

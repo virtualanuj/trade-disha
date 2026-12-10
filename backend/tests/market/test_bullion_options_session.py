@@ -1,0 +1,214 @@
+"""The session loads, subscribes, re-centres, records and restores the MCX options (E53)."""
+
+from __future__ import annotations
+
+import gzip
+import json
+from datetime import date, datetime
+from pathlib import Path
+from typing import Any
+
+from tests.market.test_bullion import _exp, _fut, _records
+from tradedisha.clock import IST, DrivenClock, MarketClock, ist_to_ms
+from tradedisha.config import Settings
+from tradedisha.events import EventBus
+from tradedisha.feed.bus import StampedTick
+from tradedisha.feed.provider import Tick
+from tradedisha.instruments.upstox_master import mcx_master_path, read_commodities
+from tradedisha.market import bullion as bullion_mod
+from tradedisha.market.bullion import BullionTracker
+from tradedisha.market.candles import MINUTE_MS
+from tradedisha.market.session import FeedSession
+from tradedisha.metrics.latency import LatencyTracker
+from tradedisha.parameters import ParameterService
+from tradedisha.parameters.model import ParameterSet
+from tradedisha.store.db import connect
+from tradedisha.store.ticks import TickStore
+
+DAY = date(2026, 11, 12)
+GOLD = "MCX_FO|495213"  # the near GOLD future that day; the options are written on it
+EXPIRY = date(2026, 11, 26)
+STRIKES = [134_000.0 + 500 * i for i in range(9)]  # 134,000 to 138,000
+
+
+def at(h: int, m: int, s: int = 0) -> int:
+    return ist_to_ms(datetime(DAY.year, DAY.month, DAY.day, h, m, s, tzinfo=IST))
+
+
+def okey(side: str, strike: float) -> str:
+    return f"MCX_FO|9{int(strike)}{1 if side == 'CE' else 2}"
+
+
+def _option(side: str, strike: float) -> dict[str, Any]:
+    return {
+        **_fut("GOLD", "GOLD", EXPIRY, 0),
+        "instrument_type": side,
+        "instrument_key": okey(side, strike),
+        "strike_price": strike,
+        "underlying_key": GOLD,
+        "trading_symbol": f"GOLD {strike:.0f} {side} 26 NOV 26",
+        "expiry": _exp(EXPIRY),
+    }
+
+
+def _file(tmp_path: Path, *, options: bool = True) -> None:
+    rows = _records()
+    if options:
+        rows += [_option(side, s) for s in STRIKES for side in ("CE", "PE")]
+    with gzip.open(mcx_master_path(tmp_path, DAY), "wt", encoding="utf-8") as fh:
+        json.dump(rows, fh)
+
+
+def _session(tmp_path: Path, provider: str = "synthetic", **kw: Any) -> FeedSession:  # noqa: ANN401
+    settings = Settings(
+        _env_file=None,
+        db_path=tmp_path / "live.sqlite",
+        data_dir=tmp_path,
+        feed_provider=provider,
+        indices=["NIFTY"],
+        strike_window=2,
+        **kw,
+    )
+    conn = connect(settings.db_path)
+    driven = DrivenClock(datetime(2026, 11, 12, 19, 0, tzinfo=IST))
+    clock = MarketClock(
+        market_open=settings.market_open,
+        market_close=settings.market_close,
+        pre_open_start=settings.pre_open_start,
+        source=driven,
+    )
+    params = ParameterService(conn, settings.params_path)
+    params.load()
+    return FeedSession(
+        settings,
+        conn,
+        clock,
+        bus=EventBus(),
+        latency=LatencyTracker(),
+        params=lambda: params.params,
+        driven_clock=driven,
+    )
+
+
+def _tracker(tmp_path: Path) -> BullionTracker:
+    master = read_commodities(mcx_master_path(tmp_path, DAY), bullion_mod.CONTRACTS)
+    return BullionTracker(bullion_mod.contracts_from(master, DAY))
+
+
+async def test_without_an_mcx_file_bullion_starts_with_no_options(tmp_path: Path) -> None:
+    s = _session(tmp_path)
+    assert await s._load_bullion_options(DAY, BullionTracker({}), price=None) is None
+    _file(tmp_path, options=False)
+    assert await s._load_bullion_options(DAY, _tracker(tmp_path), price=None) is None
+
+
+async def test_the_option_and_underlying_keys_are_subscribed_at_start(tmp_path: Path) -> None:
+    _file(tmp_path)
+    s = _session(tmp_path)
+    tracker = _tracker(tmp_path)
+    s.attach_bullion(tracker)
+    chains = await s._load_bullion_options(DAY, tracker, price={"GOLD": 136_100.0})
+    assert chains is not None
+    s.attach_bullion_options(chains)
+    keys = s.subscription_keys()
+    assert okey("CE", 136_000.0) in keys
+    assert okey("PE", 134_000.0) in keys
+    assert keys.count(GOLD) == 1  # the near future: already a bullion key, once
+    assert chains.for_market("GOLDM") is chains.for_market("GOLD")
+    assert chains.for_market("SILVER") is None  # no SILVER options in this file
+
+
+async def test_option_ticks_are_recorded_and_never_reach_the_index_pipeline(
+    tmp_path: Path,
+) -> None:
+    _file(tmp_path)
+    s = _session(tmp_path)
+    tracker = _tracker(tmp_path)
+    s.attach_bullion(tracker)
+    chains = await s._load_bullion_options(DAY, tracker, price={"GOLD": 136_100.0})
+    assert chains is not None
+    s.attach_bullion_options(chains)
+    tick = Tick(key=okey("CE", 136_000.0), ts=at(19, 0, 5), ltp=900.0, oi=50)
+    assert s.is_side_market(tick.key)
+    s.tick_bus.publish(StampedTick(tick, at(19, 0, 5)))
+    s.bullion_tick_store.flush()
+    assert TickStore(s._conn, table="bullion_ticks").count() == 1
+    assert TickStore(s._conn).count() == 0
+    assert s.candles.closed(tick.key) == []
+    assert tracker.ltp("GOLD") is None  # the futures' tracker ignores it
+    assert chains.for_market("GOLD").latest(tick.key) is not None  # type: ignore[union-attr]
+
+
+async def test_a_recentre_queues_a_subscription_change_that_keeps_the_futures(
+    tmp_path: Path,
+) -> None:
+    _file(tmp_path)
+    s = _session(tmp_path)
+    tracker = _tracker(tmp_path)
+    s.attach_bullion(tracker)
+    narrow = ParameterSet.model_validate(
+        {"bullion": {"option_strike_window": 4, "option_pcr_strikes": 1}}
+    )
+    s.params = lambda: narrow  # ATM ± 4 of the nine strikes, so a move swaps some
+    chains = await s._load_bullion_options(DAY, tracker, price={"GOLD": 134_000.0})
+    assert chains is not None
+    s.attach_bullion_options(chains)
+    s.subscription_keys()  # what start subscribes
+    s.tick_bus.publish(StampedTick(Tick(key=GOLD, ts=at(19, 0, 1), ltp=138_000.0), 0))
+    s.close_option_minutes(at(19, 1))
+    change = s._sub_changes.get_nowait()
+    assert change.index == "GOLD options"
+    assert GOLD not in change.add
+    assert GOLD not in change.remove  # a futures key is never dropped by the options
+
+
+async def test_a_restart_restores_today_s_option_minutes(tmp_path: Path) -> None:
+    _file(tmp_path)
+    s = _session(tmp_path)
+    store = s.bullion_tick_store
+    for i in range(5):
+        store.add(Tick(key=GOLD, ts=at(19, i), ltp=136_000.0))
+        store.add(Tick(key=okey("CE", 136_000.0), ts=at(19, i, 5), ltp=900.0, oi=50 + i))
+    store.flush()
+    tracker = _tracker(tmp_path)
+    chains = await s._load_bullion_options(DAY, tracker, price={"GOLD": 136_000.0})
+    assert chains is not None
+    assert s.restore_bullion_options(chains, DAY, before_ms=at(19, 5)) == 5
+    gold = chains.for_market("GOLD")
+    assert gold is not None
+    assert len(gold.history(at(19, 5))) == 5
+
+
+async def test_replay_rebuilds_the_chain_from_recorded_option_ticks(tmp_path: Path) -> None:
+    _file(tmp_path)
+    s = _session(
+        tmp_path,
+        "replay",
+        replay_speed=0,
+        replay_date=DAY.isoformat(),
+        replay_bullion=True,
+    )
+    store = TickStore(s._conn, table="bullion_ticks")
+    for i in range(40):
+        t = at(19, 0) + i * MINUTE_MS
+        store.add(Tick(key=GOLD, ts=t, ltp=136_000.0 + i * 10))
+        store.add(Tick(key=okey("CE", 136_000.0), ts=t + 5_000, ltp=900.0, oi=50 + i))
+        store.add(Tick(key=okey("PE", 136_000.0), ts=t + 6_000, ltp=880.0, oi=70 + i))
+    store.flush()
+    nse = TickStore(s._conn)
+    nse.add(Tick(key="NSE_INDEX|Nifty 50", ts=at(15, 29), ltp=25_000.0))
+    nse.flush()
+    await s.start()
+    await s._tasks[0]
+    await s.stop()
+    assert s.bullion_chains is not None
+    gold = s.bullion_chains.for_market("GOLD")
+    assert gold is not None
+    assert len(gold.history(at(19, 40))) >= 35
+    rows = s._conn.execute(
+        "SELECT breakdown_json FROM bias_minutes WHERE idx = 'GOLD' ORDER BY minute_ts DESC"
+    ).fetchall()
+    assert rows
+    last = json.loads(rows[0]["breakdown_json"])
+    pcr = next(i for i in last["indicators"] if i["name"] == "option_pcr")
+    assert pcr["quality"] == "ok"

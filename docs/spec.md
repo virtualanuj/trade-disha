@@ -216,7 +216,9 @@ field's default, its value in `config/params.toml` (none if the file is missing)
 | Bullion | `cost_fixed_per_lot`, `cost_pct_of_value` | ₹60, 0.012 % |
 | Bullion | `gold_margin_pct`, `silver_margin_pct` | 10, 12 (% of value a future blocks in the paper bank, §10.5) |
 | Bullion | `macro_weight` | 0.10 (other markets' share: USD/INR, the other metal and, in US hours, the US votes) |
-| Bullion | `oi_weight`, `flow_weight` | 0.15, 0.15 (trend has what OI, flow and macro leave) |
+| Bullion | `oi_weight`, `flow_weight`, `options_weight` | 0.15, 0.15, 0.15 (trend has what OI, flow, macro and the MCX options leave) |
+| Bullion | `option_roll_days`, `option_strike_window`, `option_recenter_strikes`, `option_pcr_strikes`, `option_window_minutes` | 2, 10, 3, 5, 30 (the MCX options read, §6.6, §9a) |
+| Bullion | `option_pcr_full_change`, `option_wall_full_strikes`, `option_skew_full_pts` | 0.15, 2, 1.5 (the options votes' full strength) |
 | Bullion | `oi_window_minutes`, `oi_full_pct`, `oi_price_flat_pct`, `oi_unwind_factor` | 15, 0.50 %, 0.02 %, 0.5 |
 | Bullion | `flow_window_minutes`, `flow_trades_full`, `flow_book_minutes`, `flow_book_full`, `restore_max_gap_minutes` | 15, 0.50, 30, 0.20, 5 |
 | News | `poll_seconds` | 180 (30–3600; display only, §6.7; applies at once, not at a minute close) |
@@ -501,6 +503,36 @@ NSE instruments shown on NSE's BULLION tab ("Gold and silver ETFs" below).
   live no bullion signal fires and no bullion paper trade opens or closes by hand, and a
   bullion trade's first exit after the gap is marked `after_gap` (§9a, §10.1). The index
   side is untouched: no index degraded mode.
+- **MCX options** (`market/bullion_chain.py`). GOLD and SILVER each have an option
+  chain, read as evidence for the bullion bias (§9a) and shown in the MCX options panel
+  (§13.2); nothing is traded on it. GOLDM and SILVERM read their metal's chain. MCX
+  options are written on a future, and each series expires days to weeks before it,
+  sometimes on a later future than the near month (GOLD's February options on the April
+  future), so the chain is its own, not the index chain of §5.3:
+  - The options come from the same cached MCX file as the futures
+    (`read_commodity_options`: CE and PE rows of the metal, not weekly, each with the
+    `underlying_key` it is written on).
+  - The **series** read is the nearest expiring more than `bullion.option_roll_days` (2)
+    days ahead; on a new day inside that it rolls to the next, and its minutes are
+    cleared, since another expiry's OI is not comparable. Only strikes with both a call and
+    a put count; the strike step is the series' smallest gap.
+  - The **window** is ATM ± `option_strike_window` (10) strikes on the series' *own*
+    future: subscribed for its price if no tab trades it. It is placed on that future's
+    first price and re-centred when the price moves `option_recenter_strikes` (3) strikes
+    from the centre, at a minute's turn, so it follows ticks alone in a flat-out replay.
+    New and dropped keys are subscribed and unsubscribed from housekeeping; a futures key
+    a tab trades is never dropped. A replay subscribes every strike of the series.
+  - At each minute's end the chain keeps the window's OI, IV, premiums and the future's
+    price (`ChainMinute`, 121 minutes). IV, in percent, is the feed's when it sends one
+    (Upstox sends a fraction: 0.22 is 22%), else Black-76 from the last premium
+    (`indicators/greeks.py:black76_iv`, undiscounted, to 23:30 IST on the expiry day); a
+    premium at or below intrinsic has none.
+  - Option ticks are `MCX_FO|` keys, so they are side-market ticks recorded in
+    `bullion_ticks`, never the index pipeline; `BullionTracker` ignores them. After a live
+    restart the day's recorded option ticks rebuild the chain's minutes, under the rule
+    the futures use (`restore_max_gap_minutes`), judged on the chain's recording as a whole.
+  - Everything fails soft: without the file, the rows or a tick the options group is idle
+    and bullion runs as without it.
 - **Gold and silver ETFs.** Nippon's Gold BeES (`GOLDBEES`, `NSE_EQ|INF204KB17I5`) and
   Silver BeES (`SILVERBEES`, `NSE_EQ|INF204KC1402`) are shown on NSE's BULLION tab (§13.2),
   display only: no bias, signals or paper trades. They are listed in the `bullion_etfs`
@@ -530,6 +562,7 @@ NSE instruments shown on NSE's BULLION tab ("Gold and silver ETFs" below).
   - `bullion` and `bullion_candles` in `hello`
   - a `bullion` frame throttled like `tick` (an ETF tick sends one too), and a
     `bullion_candle` frame on each close
+  - `bullion_chains` in `hello` and the `bullion_chain` frame: the MCX options (§12.2)
 
 ### 6.7 News headlines
 
@@ -859,7 +892,7 @@ OI cut is spread over trend, premium and macro in proportion. **If no macro indi
 macro share goes back to the other groups in proportion, so the bias is exactly the
 three-group one. An `info` reading (silver) is shown with weight 0. The groups that give
 their share back when idle are an argument of `aggregate()`: macro for the indices
-(`INDEX_IDLE`), OI, flow and macro for bullion (`BULLION_IDLE`).
+(`INDEX_IDLE`), OI, flow, macro and the MCX options for bullion (`BULLION_IDLE`).
 
 **Factor switches.** Each factor of each index's and metal's bias can be switched off;
 every factor is on by default. The switches are parameters: `factors.nifty`,
@@ -1126,9 +1159,9 @@ and bullion liveness (§6.6).
   symbol, lots, quantity), so the card can say what it opens. Trades stored before this
   that a GOLD signal opened in GOLDM keep `index` GOLD.
 
-- **Evidence.** There is no option chain for bullion. The bias has four groups, all read
-  from the near future up to the minute being worked out (`indicators/futures.py`,
-  except trend):
+- **Evidence.** The bias has five groups, read from the near future up to the minute
+  being worked out (`indicators/futures.py`, except trend), and from the metal's MCX
+  options (§6.6):
   - *trend*: EMA cross, VWAP position and supertrend over the closed 1-minute candles;
   - *oi*: `futures_oi`, the price change against the OI change over
     `oi_window_minutes`. Build-up (OI up) counts fully in the price's direction, short
@@ -1146,7 +1179,19 @@ and bullion liveness (§6.6).
     Treasury ETF: rising means real yields falling, bullish, for every metal) and
     `us_miners` (GDX for GOLD and GOLDM, SIL for SILVER and SILVERM, rising is bullish),
     each `clamp(move% / full%)` over `macro.us_window_minutes`, not live outside US
-    trading. The metal's card shows the ETF with TIP and its miners beside it.
+    trading. The metal's card shows the ETF with TIP and its miners beside it;
+  - *options* (`indicators/bullion_options.py`), each comparing the chain's latest closed
+    minute with the last one `option_window_minutes` (30) before it, and warming until both
+    exist: `option_pcr`, the change in put OI over call OI on the strikes within
+    `option_pcr_strikes` of ATM (a strike with no OI left out), full at
+    `option_pcr_full_change`: rising reads bullish, read on its change because MCX's resting
+    ratio is not NSE's; `option_walls`, the put wall (the strike below the price with the
+    most put OI) and the call wall (above, most call OI): their move in strikes, full when
+    they move `option_wall_full_strikes` on average, and a close beyond the earlier call or
+    put wall a full vote that way; and `option_skew`, the change in ATM call IV minus put
+    IV (ATM and one strike either side, where both are known), full at
+    `option_skew_full_pts`: calls bid up against puts reads bullish. A vote with no readings
+    (no call OI, no wall, no IVs) is `warming`, so the group hands its share on.
 
   OI and book readings come from `BullionTracker.minute_book()`: the near contract as it
   stood at the end of each minute (its last tick), kept 900 minutes. On a live start, after
@@ -1161,9 +1206,9 @@ and bullion liveness (§6.6).
   minutes.
   It fails soft; a replay feeds the same ticks itself. Weights from
   `bullion_weights()`: OI `oi_weight` (0.15), flow `flow_weight` (0.15), macro
-  `macro_weight` (0.10), trend the rest (0.60). A group with no `ok` reading gives its
-  share to the live ones (`BULLION_IDLE`), so at start, before the OI, flow and macro
-  votes warm up, the bias is trend alone. Indicator periods come from `trend`; thresholds
+  `macro_weight` (0.10), options `options_weight` (0.15), trend the rest (0.45). A group
+  with no `ok` reading gives its share to the live ones (`BULLION_IDLE`), so at start,
+  before the OI, flow, macro and options votes warm up, the bias is trend alone. Indicator periods come from `trend`; thresholds
   from the `bullion` section. Stored in `bias_minutes` under GOLD / SILVER and sent in the
   `bias` frame.
 - **Evaluation offset.** A bullion minute is worked out `bullion.eval_offset_seconds`
@@ -1500,6 +1545,7 @@ Server → client JSON frames `{type, ts, payload}`:
 | `bullion` | leading-edge throttle like `tick` | the GOLD / SILVER snapshot, with the ETFs |
 | `quotes` | leading-edge throttle like `tick`, on a SENSEX tick | the market-wide quotes (§7.4) |
 | `bullion_candle` | per closed bullion minute | `{metal, candle, overlay}` |
+| `bullion_chain` | throttled like `chain`, on an MCX option tick or its future's | every metal's MCX options: series, expiry, the future and its price, ATM, step, PCR and its change, skew, the walls, and per strike the call and put LTP, OI, OI change over the window and IV (§6.6) |
 | `chart_bar` | per closed 10 s, 30 s or 5 m bar of each chart | `{name, interval, role (price or vol), candle, overlay (price bars)}` (§7.1) |
 | `parameters` | on a save or revert | version, tag, created_ts, the set, effective-from minute |
 | `news` | on change (at most once per poll, §6.7) | `NewsOut`: status, error, fetched_at, headlines newest first |
@@ -1864,6 +1910,13 @@ NIFTY / BANK NIFTY tab               Chain minimised        MCX tab, NSE BULLION
   shading (log scale of ΔOI), build-up class badge on hover, header with expiry, PCR,
   max pain, last update time. Each call and put LTP is a button ("Paper trade 25000 CE")
   that opens the **TradeTicket** for that option.
+- **BullionOptions**: the MCX options panel, in the right column on an MCX tab where the
+  index tab has its option chain; a mini's tab shows its metal's. A title line (the
+  series, its expiry and the future it is on, at its price), a summary ("PCR 0.84 (+0.06)
+  · skew +0.8 pts · ΔOI over 30 min") and the window's strikes: call OI, ΔOI, LTP and IV,
+  the strike, then the put side mirrored. ATM is highlighted, and the walls the votes read
+  are tagged "resistance" (the call wall) and "support" (the put wall). Display only: no
+  ticket, since bullion signals trade the future. With no chain: "No option data for GOLD".
 - **TradeTicket**: a dialog for a paper trade opened by hand (§10.1), from the option
   chain or a bullion card's Buy / Sell. It loads `GET /paper-trades/ticket` and shows the
   contract and expiry, the price now (the socket's, once it has one), quantity, cost, the

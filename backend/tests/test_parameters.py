@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from tradedisha.config import REPO_ROOT
+from tradedisha.engine.aggregator import bullion_weights
 from tradedisha.parameters import ParameterService, ParameterSet, ParameterValidationError
 from tradedisha.parameters.guide import GUIDE, guide_for
 from tradedisha.parameters.model import Macro
@@ -312,3 +313,43 @@ def test_the_seed_file_carries_the_e13_settings_with_help() -> None:
     assert seed == ParameterSet().bullion
     specs = {s.path: s for s in describe(ParameterSet())}
     assert all(specs[f"bullion.{name}"].help for name in E13_FIELDS)
+
+
+# -- MCX options as evidence (E53) ---------------------------------------------------------
+
+E53_FIELDS = (
+    "options_weight", "option_roll_days", "option_strike_window", "option_recenter_strikes",
+    "option_pcr_strikes", "option_window_minutes", "option_pcr_full_change",
+    "option_wall_full_strikes", "option_skew_full_pts",
+)  # fmt: skip
+
+
+def test_bullion_weights_leave_trend_what_the_four_shares_leave() -> None:
+    w = bullion_weights(ParameterSet())
+    assert w["options"] == 0.15
+    assert w["trend"] == pytest.approx(0.45)
+    assert sum(w.values()) == pytest.approx(1.0)
+
+
+def test_options_weight_cannot_starve_trend() -> None:
+    bullion = {"oi_weight": 0.3, "flow_weight": 0.3, "macro_weight": 0.2, "options_weight": 0.2}
+    with pytest.raises(ValueError, match="options weights must leave trend a share"):
+        ParameterSet.model_validate({"bullion": bullion})
+
+
+def test_pcr_strikes_must_fit_the_window_after_a_recentre() -> None:
+    bullion = {"option_strike_window": 6, "option_recenter_strikes": 3, "option_pcr_strikes": 4}
+    with pytest.raises(ValueError, match="option_pcr_strikes"):
+        ParameterSet.model_validate({"bullion": bullion})
+
+
+def test_a_stored_version_from_before_e53_loads_with_the_options_defaults() -> None:
+    stored = ParameterSet().model_dump(mode="json")
+    for name in E53_FIELDS:
+        del stored["bullion"][name]
+    b = ParameterSet.model_validate(stored).bullion
+    assert (b.options_weight, b.option_window_minutes) == (0.15, 30)
+    seed = load_file(REPO_ROOT / "config" / "params.toml").bullion
+    assert seed == ParameterSet().bullion
+    specs = {s.path: s for s in describe(ParameterSet())}
+    assert all(specs[f"bullion.{name}"].help for name in E53_FIELDS)

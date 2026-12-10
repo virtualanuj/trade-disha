@@ -121,6 +121,147 @@ Builder's calls:
 - The net-volume pane goes from a fifth of the chart's height to an eighth (stretch 7:1).
 - The time axis under the chart is the chart library's own and is left as it is.
 
+### 53. MCX gold and silver options as evidence
+
+Asked for (2026-12-10): build options for MCX gold and silver like NSE's, and use their
+data for better signals.
+
+Status: built, with unit tests (2026-12-10). Design in [spec.md](spec.md) §6.6 (MCX
+options), §9a (the `options` group), §12.2 (`bullion_chain`) and §13.2 (BullionOptions);
+[signal.md](signal.md) §13.3, §13.4 and §13.10; noted in [plan.md](plan.md). The builder's
+calls made while building are listed under "Built" below.
+
+Decided with the owner (2026-12-10):
+- **Evidence only.** The options feed the bullion bias and show in a panel; signals and
+  paper trades stay buy or sell of the near future. Trading the options was not chosen.
+- **A bullion chain of its own**, written for options on futures, not the NSE chain code
+  (`ChainState`, `ChainManager`) reused. Polling Upstox's option-chain REST endpoint was not
+  chosen either.
+- **Scored from the start**, with a share of the bias, rather than shown and not scored
+  until a few sessions had been read.
+
+Why the NSE code is not reused: MCX options are on a future, not on a spot index; each
+series expires days to weeks before its future (SILVER's December options on 28/12, the
+future on 05/03) and some series are written on a later future (GOLD's February options
+on the April future). The NSE chain is keyed by index and runs on the NSE clock.
+
+The design (the builder's calls, for the owner to check):
+
+**Contracts.** A chain for GOLD and one for SILVER. GOLDM and SILVERM read their metal's
+chain: their own options are likely too thin for clean OI changes, and the chain's
+reading is about the metal, not the contract.
+
+**Which series and strikes** (`market/bullion_chain.py`, new):
+- From the MCX instrument file already cached each day (`load_contracts` reads it): the
+  CE/PE rows of the metal (`underlying_symbol`), nearest expiry first.
+- The series in use is the nearest whose expiry is more than
+  `bullion.option_roll_days` (default 2) calendar days away; inside that it rolls to the
+  next one at the next minute close. Expiry week is when OI is closed out, not opened, so
+  it says least about direction.
+- Strikes are read on the series' own underlying future (`underlying_key`), not the tab's
+  future: the two differ by carry when a series is written on a later future. If that
+  future is not already subscribed, it is subscribed for its price alone.
+- ATM ± `bullion.option_strike_window` strikes (default 10: ±5,000 on GOLD's 500 step,
+  ±10,000 on SILVER's 1,000 step), so 42 option keys a metal, 84 in all.
+- Re-centred when the underlying's ATM moves `bullion.option_recenter_strikes` (default 3)
+  from the window's centre: subscribe the new keys, unsubscribe those that fell out.
+- The strike step is taken from the file, not assumed.
+
+**Data.**
+- The option ticks arrive on the same socket. They are `MCX_FO|` keys, so they are
+  already a side market: never the index candles or liveness. They are recorded in
+  `bullion_ticks` (which already has `oi` and `iv`), so replay with `replay_bullion` sees
+  them; the replay picks the same series and strikes from the cached file.
+- The near-future candles in `BullionTracker` must ignore them: the tracker keeps reading
+  only its futures' keys.
+- Per strike and side the chain keeps last price, OI, bid/ask and IV, and closes a minute
+  snapshot (OI and IV per strike, the underlying's price) at each minute close, for the
+  windowed votes. Up to 120 minutes kept in memory.
+- IV is the feed's when it sends one. If Upstox sends none for MCX options, it is worked
+  out from the premium with Black-76 (options on a future; `indicators/greeks.py` gets a
+  `black76_iv` solver), using the days to the option's expiry.
+- After a restart, today's recorded option ticks rebuild the minute snapshots, with the
+  same rule as E49 (only a recording that runs up to the restart, within
+  `bullion.restore_max_gap_minutes`).
+
+**Votes** (`indicators/bullion_options.py`, new; pure functions, test-first, with
+property tests that every score stays in −1..+1). Each warms up until it has its window.
+1. `option_pcr`: put OI ÷ call OI over ATM ± `bullion.option_pcr_strikes` (default 5).
+   Read on its change over `bullion.option_window_minutes` (default 30), not its level:
+   MCX's resting PCR is not NSE's 1.0, and nobody here has seen it yet. Rising PCR
+   (puts written under the price) reads bullish. Full score at a change of
+   `bullion.option_pcr_full_change` (default 0.15).
+2. `option_walls`: the call wall is the strike above the price with the most call OI; the
+   put wall, the strike below with the most put OI. Over the window, a put wall moving up
+   or a call wall moving up reads bullish, and either moving down bearish, each move scored
+   in strikes, full at `bullion.option_wall_full_strikes` (default 2). A price that closes
+   beyond a wall it started inside counts as a full vote that way (a breakout). The note
+   names both walls: "support 129,000 (put OI 1,240), resistance 132,000 (call OI 980)".
+3. `option_skew`: ATM call IV minus ATM put IV (the average over ATM ± 1). Its change over
+   the window: calls bid up against puts reads bullish. Full at
+   `bullion.option_skew_full_pts` (default 1.5 IV points).
+
+**Weight.**
+- A new group, `options`, labelled "Options (MCX)" in the Evidence table, with the three
+  votes sharing it equally.
+- Its share is `bullion.options_weight` (default 0.15); trend has what OI, flow, macro and
+  options leave (0.45 with today's defaults). The check that the shares stay under 1 takes
+  it in.
+- While it warms up, or when the options are not loaded, its share goes to the live groups
+  like any idle group (`BULLION_IDLE`).
+- Each vote has a factor switch in the Config drawer's Factors tab (`option_pcr`,
+  `option_walls`, `option_skew`, under the bullion factors), on by default.
+- The NSE index bias is untouched: `Group` gains `options`, which the index never uses.
+
+**Evidence info (E48).** Each row names the series and strikes:
+"SILVER options expiring 28/12/2026, strikes 230,000 to 250,000 around ATM 240,000 · Upstox
+market feed", with MCX hours, the minutes in its window and the last option tick.
+
+**Panel.**
+- The MCX tabs' right column, empty today, gets an "MCX options" panel
+  (`components/BullionOptions`).
+- It shows the series in use and its expiry, the underlying future and its price, and one
+  row per strike: call OI, call ΔOI over the window, call LTP and IV, the strike, then the
+  same for puts.
+- The ATM row and both walls are marked. A summary line gives PCR and its change, and the
+  skew.
+- A mini's tab shows its metal's chain, titled with the metal.
+- Fed by a new WS frame, `bullion_chain`, throttled like `chain` (once a second at most),
+  with the same data in `hello`. `api/types.ts` mirrors it.
+
+**Where it fails soft.** If the options cannot be resolved (no rows, a new file format) or
+never tick, the bullion pipeline starts as today: the options group stays idle and hands
+its share on, and the panel says "No option data for GOLD". Nothing in it can stop the
+index feed or the bullion futures.
+
+**Docs when built.** spec §6.6 and §9a (the chain, the votes, the parameters table),
+signal.md §13 (the bullion evidence and the weights), dd.md (the `bullion_chain` frame,
+the new evidence rows), plan.md, the README's summary. The "More evidence for gold and
+silver" note under Deferred loses its MCX-options line.
+
+**Left to the builder.**
+- The exact snapshot structure.
+- The wording of notes.
+- How the panel lays out on a narrow column.
+- The Black-76 solver's tolerances.
+
+**Built** (calls made while building):
+- The window is placed on the future's first price and re-centred at a minute's turn, on
+  ticks alone, so a flat-out replay reads it too; housekeeping then subscribes what
+  changed. A futures key a tab trades is never unsubscribed by the options. A replay
+  subscribes every strike of the series.
+- After a restart the chain's recording is judged as a whole (not strike by strike, as a
+  quiet strike's last OI is still its OI).
+- IV from Black-76 is undiscounted and runs to 23:30 IST on the expiry day; a premium at or
+  below intrinsic has none.
+- IV is kept in percent. Upstox sends it as a fraction, so the feed's IV is multiplied by
+  100 and can sit next to a Black-76 one (`market/bullion_chain.py:feed_iv_pct`).
+- `option_recenter_strikes` + `option_pcr_strikes` must not exceed `option_strike_window`,
+  so the PCR's strikes stay inside the window between re-centres.
+- A vote with no readings (no call OI, no wall, no pair of IVs) is `warming`, so the group
+  hands its share on and the bias is what it would be without the options.
+- The panel's OI change is over the votes' window (30 minutes), not since the open.
+
 ## Open
 
 These came up in merged items and wait for the owner. They are not requirements.
@@ -164,8 +305,8 @@ Notes:
 
 ### More evidence for gold and silver
 
-Left for later when US prices were added (2026-12-09, items 17, 40 and 41): MCX options on
-GOLD and SILVER (PCR, OI walls, implied volatility); daily candles with OI (multi-day
+Left for later when US prices were added (2026-12-09, items 17, 40 and 41; the MCX options
+on GOLD and SILVER were then built as item 53): daily candles with OI (multi-day
 levels, a volatility-sized target and stop); a volatility gauge from GLD and SLV options'
 implied volatility to size targets and stops, once bullion signals are scored (the free
 options feed is rough); FXE and FXY to widen the US-hours dollar; Alpaca news on the page;

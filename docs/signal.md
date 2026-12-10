@@ -883,6 +883,23 @@ The four US votes come only with an Alpaca key (spec §6.8). They trade in US ho
 price is older than `macro.max_age_seconds` and the votes warm, carrying no weight. In the
 evening, when the NSE currency market has shut, UUP is the bullion bias's only live dollar.
 
+**The metal's MCX options** (`options`; spec §6.6). GOLD and SILVER each have an option
+chain: the nearest series expiring more than 2 days ahead (`option_roll_days`), ATM ± 10
+strikes (`option_strike_window`) on the future the series is written on, re-centred after a
+3-strike move. GOLDM and SILVERM read their metal's chain. At each minute's end the chain
+keeps every strike's OI and IV (the feed's, or Black-76 from the premium); each vote compares
+the latest minute with the one 30 minutes before (`option_window_minutes`) and warms until it
+has both:
+
+| Indicator | What it measures | Score |
+|---|---|---|
+| `option_pcr` | Put OI over call OI on the strikes within 5 of ATM (`option_pcr_strikes`), a strike with no OI left out: its change over the window | `clamp(change / 0.15)` (`option_pcr_full_change`). Rising (puts written under the price) is bullish. Read on its change, not its level: MCX's resting ratio is not NSE's. |
+| `option_walls` | The put wall (the strike below the price with the most put OI, support) and the call wall (the strike above with the most call OI, resistance), and how far they moved over the window, in strikes | `clamp((put move + call move) / (2 × 2))` (`option_wall_full_strikes`): walls moving up are bullish. A close above the earlier call wall is +1, below the earlier put wall −1 (a breakout). |
+| `option_skew` | ATM call IV minus put IV (ATM and one strike either side, where both are known): its change over the window | `clamp(change / 1.5)` (`option_skew_full_pts`): calls bid up against puts is bullish. |
+
+A vote with no readings (no call OI, no wall either side, no pair of IVs) warms, so a chain
+that never ticks leaves the bias as it would be without it.
+
 Only candles and readings up to and including the minute being worked out are used, even
 though the evaluation runs 20 seconds into the next minute.
 
@@ -890,7 +907,8 @@ though the evaluation runs 20 seconds into the next minute.
 
 > **Note:** the group weights come from `bullion_weights()`: OI 0.15
 > (`bullion.oi_weight`), flow 0.15 (`bullion.flow_weight`), other markets 0.10
-> (`bullion.macro_weight`), and trend the rest, 0.60. `usd_inr` counts for bullion with a
+> (`bullion.macro_weight`), the MCX options 0.15 (`bullion.options_weight`), and trend the
+> rest, 0.45. `usd_inr` counts for bullion with a
 > **plus** sign: MCX prices are world prices × USD/INR, so a weaker rupee lifts them. The
 > dollar itself is read from UUP (`us_dollar`, minus sign) in US hours.
 
@@ -899,10 +917,10 @@ neutral band and the bullion idle groups:
 
 1. **Group score** = the average of the group's indicators whose quality is `ok`. Warming
    ones are left out, not counted as zero.
-2. **Idle groups.** An OI, flow or macro group with no `ok` reading gives its share to the
-   live groups in proportion to theirs. At the day's first start (backfilled candles have
-   no OI, book or sides) the bias is trend alone until the OI, flow and macro votes warm
-   up; a restart later in the day rebuilds the OI, book and sides from the ticks already
+2. **Idle groups.** An OI, flow, macro or options group with no `ok` reading gives its
+   share to the live groups in proportion to theirs. At the day's first start (backfilled
+   candles have no OI, book or sides) the bias is trend alone until the OI, flow, macro and
+   options votes warm up; a restart later in the day rebuilds the OI, book and sides from the ticks already
    recorded, when they run up to the restart (`restore_max_gap_minutes`), so those votes
    read at once; after 17:00,
    when the currency market shuts, the other metal carries the macro share alone.
@@ -910,12 +928,14 @@ neutral band and the bullion idle groups:
 4. **Label**: ≥ +0.20 Bullish, ≤ −0.20 Bearish, otherwise Neutral (`bullion.neutral_band`).
    Strength is `round(|bias| × 100)`.
 
-Trend still carries most of the bias and there is no option chain to temper it, so a
-bullion bias swings further than an index bias. That is why its entry threshold is
+Trend still carries the largest share, and the MCX options are thinner than NSE's index
+chain, so a bullion bias swings further than an index bias. That is why its entry threshold is
 higher, 0.60 against 0.50.
 
 **Worked example** (GOLD, replayed from the recording of 18/11/2026 at 21:46; the replay
-had no currency prices, so macro is the other metal alone):
+had no currency prices, so macro is the other metal alone; it was recorded before the MCX
+options were read, so the options group is idle and its 0.15 is shown here already spread,
+which leaves the weights of the four other groups as they were before it existed):
 
 | Group (weight) | Indicator | Reading | Score |
 |---|---|---|---|
@@ -1103,7 +1123,11 @@ All in the `bullion` section of the Config drawer's Parameters tab:
 | `bullion.macro_weight` | 0.10 | other markets' share: the dollar, USD/INR, the other metal and, in US hours, the US ETFs |
 | `macro.us_window_minutes` / `us_metal_full_pct` / `us_dollar_full_pct` | 15 / 0.30 / 0.10 | the US votes: window, and the GLD/SLV and UUP moves (%) at full strength |
 | `macro.us_real_yield_full_pct` / `us_miners_full_pct` | 0.20 / 0.60 | the TIP and miners (GDX/SIL) moves (%) at full strength |
-| `bullion.oi_weight` / `flow_weight` | 0.15 / 0.15 | the futures OI and order-flow shares; trend has what the three leave, and they must leave it some |
+| `bullion.oi_weight` / `flow_weight` | 0.15 / 0.15 | the futures OI and order-flow shares; trend has what the four (with macro and options) leave, and they must leave it some |
+| `bullion.options_weight` | 0.15 | the MCX options' share (`option_pcr`, `option_walls`, `option_skew`) |
+| `bullion.option_roll_days` / `option_strike_window` / `option_recenter_strikes` | 2 / 10 / 3 | the series read (the nearest expiring more than this many days ahead), the strikes either side of ATM, and the move in strikes that re-centres them |
+| `bullion.option_pcr_strikes` / `option_window_minutes` | 5 / 30 | the strikes in the PCR (with the re-centre strikes, at most the window), and the minutes the options votes compare across |
+| `bullion.option_pcr_full_change` / `option_wall_full_strikes` / `option_skew_full_pts` | 0.15 / 2 / 1.5 | the PCR change, the average wall move in strikes and the IV skew change (points) at full strength |
 | `bullion.oi_window_minutes` | 15 | minutes over which price and OI changes are read |
 | `bullion.oi_full_pct` | 0.50 | OI change (%) that is full strength |
 | `bullion.oi_price_flat_pct` | 0.02 | a smaller price move (%) reads no build-up |
@@ -1131,6 +1155,8 @@ parameters.
 | Contracts, ticks, candles, day range | `backend/tradedisha/market/bullion.py` (`BullionTracker`) |
 | Bias and the offset queue | `backend/tradedisha/engine/bullion_bias.py`; the dollar and the other metal from `indicators/macro.py` (`bullion_macro_indicators`, `peer_metal`) |
 | Futures OI build-up, net volume, book lean | `backend/tradedisha/indicators/futures.py`; the per-minute readings from `BullionTracker.minute_book()` |
+| The MCX options: series, window, minutes, roll | `backend/tradedisha/market/bullion_chain.py` (`MetalChain`, `BullionChains`); IV from `indicators/greeks.py` (`black76_iv`) |
+| The options votes | `backend/tradedisha/indicators/bullion_options.py`; wired in by `FeedSession.bullion_options` |
 | Group weights and idle groups | `backend/tradedisha/engine/aggregator.py` (`bullion_weights`, `BULLION_IDLE`) |
 | Gates, building the signal, its life cycle, live levels | `backend/tradedisha/engine/bullion_signals.py` |
 | US data releases and the pause window | `backend/tradedisha/market/us_events.py`; the file is `config/us-events.txt` |

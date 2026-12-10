@@ -156,6 +156,10 @@ export class MarketSocket {
         s.applyNews(frame.payload.news)
         s.applyBank(frame.payload.bank)
         s.applyQuotes(frame.payload.quotes)
+        s.applyBullionChains(frame.payload.bullion_chains)
+        break
+      case 'bullion_chain':
+        s.applyBullionChains(frame.payload)
         break
       case 'quotes':
         if (frame.lat) clientLatency.recordFrame(frame.t_out, recvAt, frame.lat) // US (enh. 43)

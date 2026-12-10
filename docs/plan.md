@@ -904,6 +904,448 @@ chart to an eighth.
 
 **Status (2026-12-10):** built, with unit tests.
 
+## MCX options as evidence (10/12/2026, enhancement 53)
+
+**Goal:** GOLD and SILVER option chains feed the bullion bias with three votes (PCR
+change, OI walls, IV skew) in a new `options` group, and show in an "MCX options" panel on
+the MCX tabs. Signals and paper trades stay on the future.
+
+**Design:** [enhancements.md](enhancements.md) item 53 (the owner's decisions and every
+default). When built it moves into spec §6.6 and §9a and signal.md §13.
+
+**Demo:** replay a recorded MCX day with `TRADEDISHA_REPLAY_BULLION=true`, or run live in
+MCX hours. The SILVER tab shows the options panel with walls and ATM marked, and the
+Evidence table has an "Options (MCX)" group whose rows read once 30 minutes are recorded.
+The GOLDM tab shows GOLD's chain.
+
+> For agentic workers: use superpowers:executing-plans (or subagent-driven-development).
+> Steps use `- [ ]` checkboxes. Run every `uv` command from `backend/`.
+
+### Global constraints
+
+- No real-order code path, not even behind a flag. The options are read, never traded.
+- uv only; `make check` green before the work is called done; no commit without the
+  owner's yes; the owner is asked about an end-to-end check once `make check` is green.
+- Trading logic test-first: the votes, series choice, window and roll come with failing
+  tests first; the votes also get hypothesis tests that every score is within −1..+1.
+- Every new tunable: in `parameters/model.py` with a description, in `parameters/guide.py`
+  (raise/lower text and doc section `SIG13`), in `config/params.toml`.
+- Every new vote has a factor switch in `BullionFactors` (`tests/test_factors.py` checks).
+- Nothing in the options can stop the index feed or the bullion futures: every load step
+  fails soft and logs a warning.
+- Timestamps are epoch ms; market dates IST; nothing reads the wall clock (use the
+  injected clock, `ms_to_ist`).
+- Dates on the page DD/MM/YYYY.
+
+### Review focus
+
+1. **The series rolls mid-session** (the roll date arrives while MCX is open): history is
+   cleared, the old keys unsubscribed and the new ones subscribed, and the votes warm up
+   again instead of comparing two expiries. Test in Task 3.
+2. **The options never tick** (thin market, Upstox sends nothing for them): the `options`
+   group is idle and hands its share on, so the bias equals today's. Test in Task 6.
+3. **A series written on a later future** (GOLD's Feb options on the April future): the
+   ATM and walls are read on that future's price, which is subscribed even though no tab
+   trades it. Test in Task 3.
+4. **An option tick with no IV** (`iv` None or 0): IV comes from Black-76; a premium below
+   intrinsic or zero gives no IV (None), never an exception. Test in Task 2.
+5. **A window strike with no OI yet** (no tick this session): it counts as absent, not
+   zero, in PCR and the walls. A PCR with no call OI at all is None (warming). Test in Task 4.
+
+### Files
+
+| File | What it holds |
+|---|---|
+| `backend/tradedisha/instruments/models.py` | `Instrument.underlying_key` (new optional field) |
+| `backend/tradedisha/instruments/upstox_master.py` | `parse_commodity_options`, `read_commodity_options` |
+| `backend/tradedisha/indicators/greeks.py` | `black76_price`, `black76_iv` |
+| `backend/tradedisha/market/bullion_chain.py` (new) | series choice, strike window, `MetalChain`, `BullionChains` |
+| `backend/tradedisha/indicators/bullion_options.py` (new) | the three votes |
+| `backend/tradedisha/indicators/__init__.py`, `engine/aggregator.py` | the `options` group |
+| `backend/tradedisha/parameters/model.py`, `guide.py`, `config/params.toml` | parameters and switches |
+| `backend/tradedisha/engine/bullion_bias.py`, `engine/evidence.py`, `engine/bullion_desk.py` | the votes in the bias, their info |
+| `backend/tradedisha/market/session.py` | loading, subscribing, recentre/roll, restore, housekeeping |
+| `backend/tradedisha/api/bullion_chain.py` (new), `api/ws.py`, `api/analysis.py` | `bullion_chain` frame and hello |
+| `frontend/src/api/types.ts`, `state/store.ts` | the frame's types and slice |
+| `frontend/src/components/BullionOptions/` (new), `Live/Live.tsx`, `App.tsx` | the panel |
+| `frontend/src/components/EvidenceTable/EvidenceTable.tsx`, `lib/factors.ts` | the group and labels |
+
+### Task 1: MCX options from the instrument file
+
+**Interfaces.** Produces:
+- `Instrument.underlying_key: str | None = None` (last field, so existing calls are
+  unchanged).
+- `parse_commodity_options(records: Iterable[Mapping[str, Any]], names: Iterable[str]) -> list[Instrument]`:
+  - Takes `MCX_FO` rows with `instrument_type` CE or PE, `underlying_symbol` in `names`, an
+    expiry and a strike, and not `weekly`.
+  - `name` is the `underlying_symbol`, `strike` is `strike_price`, and `underlying_key`
+    comes from the file. `tick_size` and `qty_multiplier` are read as in
+    `parse_commodities`.
+- `read_commodity_options(path: Path, names: list[str]) -> list[Instrument]`.
+
+- [x] Write `tests/instruments/test_mcx_options.py`. It uses records shaped like the real
+      file (the keys listed in the design: `segment`, `instrument_type`,
+      `underlying_symbol`, `underlying_key`, `strike_price`, `expiry`, `lot_size`,
+      `tick_size`, `qty_multiplier`, `trading_symbol`, `weekly`), with these tests:
+  - `test_options_of_the_wanted_metals_are_read_with_strike_and_underlying`: a SILVER
+    238000 PE row gives `strike == 238000.0`, `instrument_type == "PE"`,
+    `underlying_key == "MCX_FO|579304"` and `name == "SILVER"`.
+  - `test_futures_other_metals_and_weekly_rows_are_left_out`: a FUT row, a CRUDEOIL CE row
+    and a `weekly: True` GOLD CE row all give `[]`.
+- [x] Run `uv run pytest tests/instruments/test_mcx_options.py` and confirm it fails with
+      an import error.
+- [x] Implement the field and both functions.
+- [x] Run the tests and confirm they pass. Also run `uv run pytest tests/instruments`
+      (nothing else breaks).
+
+### Task 2: Black-76 implied volatility
+
+**Interfaces.** Produces, in `indicators/greeks.py`:
+- `black76_price(future: float, strike: float, t_years: float, iv_pct: float, *, call: bool) -> float`.
+  Undiscounted: MCX options settle into futures, and a day's discounting is noise here.
+- `black76_iv(premium: float, future: float, strike: float, t_years: float, *, call: bool) -> float | None`.
+  Returns percent. Bisection on 0.1–300 % to a tolerance of 0.01 IV points, at most 100
+  iterations.
+- `black76_iv` returns None when:
+  - the premium is at or below intrinsic (beyond the 0.5 % allowance below),
+  - `t_years <= 0`,
+  - any input is `<= 0`,
+  - or the premium is above the price at 300 %.
+
+- [x] Write the tests in `tests/indicators/test_greeks.py`:
+  - `test_black76_iv_recovers_the_volatility_it_priced`: a parametrised round trip of
+    price then IV at 10, 25 and 60 % for a call and a put, ATM and 3 % either side,
+    `t_years = 20/365`. IV is recovered within 0.05.
+  - `test_black76_iv_is_none_where_no_volatility_fits`: zero premium; a premium below
+    intrinsic (call, F = 105, K = 100, premium 4); expired (`t_years = 0`).
+  - `test_call_and_put_at_the_same_strike_give_the_same_iv`: put-call parity on a future,
+    `C − P = F − K`.
+- [x] Run them and confirm they fail.
+- [x] Implement.
+- [x] Run them and confirm they pass.
+
+### Task 3: The bullion chain (series, window, minutes, roll, re-centre)
+
+**Interfaces.** Consumes Task 1's `Instrument` options and Task 2's `black76_iv`. Produces,
+in `market/bullion_chain.py`:
+
+```python
+@dataclass(frozen=True)
+class OptionSeries:
+    metal: str                     # GOLD or SILVER
+    expiry: date
+    underlying_key: str
+    step: float                    # the smallest gap between its strikes
+    pairs: tuple[StrikePair, ...]  # every strike of the series, ascending
+
+def pick_series(options: list[Instrument], metal: str, today: date, roll_days: int) -> OptionSeries | None
+    # nearest expiry with (expiry - today).days > roll_days; the strikes with both CE and PE
+
+def strike_window(series: OptionSeries, price: float, n: int) -> list[StrikePair]
+    # the strike nearest `price` and n either side (fewer at the series' ends)
+
+@dataclass(frozen=True)
+class StrikeMinute:
+    strike: float
+    call_oi: int | None
+    put_oi: int | None
+    call_iv: float | None
+    put_iv: float | None
+    call_ltp: float | None
+    put_ltp: float | None
+
+@dataclass(frozen=True)
+class ChainMinute:
+    minute_ts: int
+    price: float                   # the series' underlying future at the minute's end
+    step: float
+    strikes: tuple[StrikeMinute, ...]  # the window, ascending
+
+class MetalChain:
+    def __init__(self, metal: str, options: list[Instrument], *, params: Callable[[], ParameterSet]) -> None
+    series: OptionSeries | None
+    keys: frozenset[str]           # the window's CE and PE keys plus the underlying key
+    def start(self, today: date, price: float | None) -> None   # pick the series and window
+    def on_tick(self, t: Tick) -> None                           # merge_tick per key; ignores foreign keys
+    def close_through(self, now_ms: int) -> SubscriptionChange | None
+        # closes each minute that ended before now_ms (one ChainMinute per minute with
+        # ticks); then rolls (a new day reaches roll_days: clear history, new series) or
+        # re-centres (ATM `option_recenter_strikes` from the centre); returns the keys to
+        # add and remove (index = f"{metal} options")
+    def history(self, upto_minute_ts: int) -> list[ChainMinute]  # at most 120 minutes kept
+    def restore(self, ticks: Iterable[Tick], *, before_ms: int, max_gap_ms: int | None) -> int
+        # as BullionTracker.restore (E49): `_recent_run` per key, then close the minutes
+
+class BullionChains:
+    def __init__(self, chains: dict[str, MetalChain]) -> None    # GOLD and SILVER
+    keys: frozenset[str]           # all chains' keys
+    def for_market(self, market: str) -> MetalChain | None       # GOLDM -> GOLD's, via family()
+    def on_tick(self, st: StampedTick) -> None
+    def close_through(self, now_ms: int) -> list[SubscriptionChange]
+```
+
+- A minute's IV is the tick's `iv` when it is above 0. Otherwise it is `black76_iv` from
+  the option's last price, the underlying's last price and the years to the option's
+  expiry at 23:30 IST.
+- The days to expiry, for the roll, come from `ms_to_ist(minute_ts).date()`.
+- `_recent_run` moves from `market/bullion.py` to `market/candles.py` (shared, unchanged).
+
+- [x] Write the tests in `tests/market/test_bullion_chain.py`. They build options with a
+      helper `_opts(metal, expiry, underlying_key, strikes)` and a `ParameterSet` with the
+      defaults.
+  - `test_the_series_is_the_nearest_beyond_the_roll_days`: with 28/12 and 25/01 series:
+    on 20/12 it picks 28/12, and on 26/12 it picks 25/01.
+  - `test_the_window_is_atm_and_n_either_side_trimmed_at_the_ends`.
+  - `test_strikes_are_read_on_the_series_own_future`: ticks on the tab's near future
+    leave `price` unset; ticks on `underlying_key` set it, and `keys` includes that key.
+  - `test_each_closed_minute_holds_the_window_oi_iv_and_price`.
+  - `test_feed_iv_is_used_and_black76_fills_a_missing_one`.
+  - `test_a_move_of_three_strikes_recentres_and_names_the_keys_to_swap`.
+  - `test_the_roll_clears_history_and_swaps_every_option_key` (Review focus 1): the clock
+    crosses into the roll day at a minute close.
+  - `test_a_restart_restores_only_a_recent_unbroken_recording`.
+  - `test_the_minis_read_their_metal_s_chain`: `for_market("GOLDM")` is GOLD's chain, and
+    `for_market("CRUDEOIL")` is None.
+  - `test_ticks_of_other_keys_are_ignored`.
+- [x] Run them and confirm they fail.
+- [x] Implement.
+- [x] Run them and confirm they pass, along with `uv run pytest tests/market` (the moved
+      `_recent_run` breaks nothing).
+
+### Task 4: The parameters, the `options` group and the three votes
+
+**Interfaces.** Consumes Task 3's `ChainMinute` and `StrikeMinute`. Produces:
+
+New parameters on `Bullion` (model with descriptions, guide `SIG13.x`, params.toml):
+
+| Field | Default | Bounds |
+|---|---|---|
+| `options_weight` | 0.15 | 0–0.5 |
+| `option_roll_days` | 2 | 0–10 |
+| `option_strike_window` | 10 | 3–20 |
+| `option_recenter_strikes` | 3 | 1–10 |
+| `option_pcr_strikes` | 5 | 1–10 |
+| `option_window_minutes` | 30 | 5–120 |
+| `option_pcr_full_change` | 0.15 | 0.01–2 |
+| `option_wall_full_strikes` | 2 | 1–10 |
+| `option_skew_full_pts` | 1.5 | 0.1–10 |
+
+`Bullion`'s validator gains two checks:
+- `oi + flow + macro + options < 1`, with the message "bullion oi, flow, macro and options
+  weights must leave trend a share".
+- `option_recenter_strikes + option_pcr_strikes <= option_strike_window`, so the PCR
+  strikes stay inside the window between re-centres.
+
+The `options` group:
+- `Group` gains `"options"`, and `GROUPS` ends with it.
+- `BULLION_IDLE = ("oi", "flow", "macro", "options")`.
+- `bullion_weights` gives `"options": b.options_weight`, and trend gives up that share.
+- Every index weight dict gains `"options": 0.0`.
+
+`BullionFactors` gains three switches: `option_pcr` "Put/call ratio change (MCX options)",
+`option_walls` "OI walls (MCX options)" and `option_skew` "Call/put IV skew (MCX
+options)".
+
+In `indicators/bullion_options.py`, each vote has group `"options"`, a `value` dict for the
+panel and the stored breakdown, and `warming(name, "options", need, have)` until the
+history spans `option_window_minutes`:
+- `option_pcr(history: Sequence[ChainMinute], p: Bullion) -> IndicatorResult`, named
+  `option_pcr`.
+  - PCR at a minute is the sum of put OI over the sum of call OI, over the strikes within
+    `option_pcr_strikes` of that minute's ATM. It is None with no call OI.
+  - Score: `clamp((pcr_now - pcr_then) / option_pcr_full_change)`.
+  - Note: "PCR 0.84, up 0.06 in 30 min".
+- `option_walls(history, p) -> IndicatorResult`, named `option_walls`.
+  - The call wall is the strike above the price with the most call OI. The put wall is the
+    strike below with the most put OI.
+  - Score: `clamp((put_move + call_move) / (2 * option_wall_full_strikes))`, with each move
+    measured in strikes (`/ step`).
+  - A breakout overrides it: a close above the earlier call wall is +1, and a close below
+    the earlier put wall is −1.
+  - Note: "support 129,000 (put OI 1,240), resistance 132,000 (call OI 980)", plus
+    "· walls up 1 strike" or "· broke above 132,000".
+- `option_skew(history, p) -> IndicatorResult`, named `option_skew`.
+  - Skew at a minute is the mean of `call_iv - put_iv` over the ATM strike and one either
+    side, where both IVs are present.
+  - Score: `clamp((skew_now - skew_then) / option_skew_full_pts)`.
+  - Note: "call IV 0.8 pts over put, +0.6 in 30 min".
+- `bullion_option_indicators(history, p) -> list[IndicatorResult]` returns the three in
+  that order.
+
+- [x] Write the tests:
+  - In `tests/test_parameters.py` and `tests/test_factors.py`:
+    - `test_bullion_weights_leave_trend_what_the_four_shares_leave` (0.45 with the
+      defaults).
+    - `test_options_weight_cannot_starve_trend`.
+    - `test_pcr_strikes_must_fit_the_window_after_a_recentre`.
+    - Extend `_bullion_names()` with `bullion_option_indicators([], p.bullion)`; the
+      existing coverage test then fails until the switches exist.
+  - In `tests/indicators/test_bullion_options.py`, table-driven over hand-built
+    `ChainMinute` lists:
+    - `test_warming_until_the_window_is_recorded`.
+    - `test_rising_pcr_reads_bullish_and_falling_bearish`.
+    - `test_pcr_ignores_strikes_with_no_oi_and_is_none_without_call_oi` (Review focus 5).
+    - `test_walls_moving_up_read_bullish`.
+    - `test_a_close_beyond_the_call_wall_is_a_full_bullish_vote`.
+    - `test_calls_bid_over_puts_read_bullish`.
+    - `test_skew_needs_both_ivs_at_a_strike`.
+    - `test_scores_stay_within_one` (hypothesis over random OI, IV and price paths).
+- [x] Run them and confirm they fail.
+- [x] Implement the parameters, guide entries, TOML lines, group changes, switches and
+      votes.
+- [x] Run `uv run pytest tests/test_parameters.py tests/test_factors.py tests/indicators`
+      and confirm they pass, along with the guide test.
+
+### Task 5: The votes in the bullion bias, with their evidence info
+
+**Interfaces.** Consumes Task 3's `BullionChains.for_market` and Task 4's
+`bullion_option_indicators`. Produces:
+- `BullionBiasEngine(..., options: Callable[[str, int], list[IndicatorResult]] | None = None)`.
+  Its results are added after the flow rows. `BullionDesk` passes it through.
+- `evidence.option_info(chain: MetalChain, upto_minute_ts: int, hours: str) -> EvidenceInfo`:
+  - Source: "SILVER options expiring 28/12/2026, strikes 230,000 to 250,000 around ATM
+    240,000 · Upstox market feed".
+  - Span: the window's first and last minute.
+  - `last_tick_ts`: the last option tick.
+- `FeedSession.bullion_options(market: str, minute_ts: int) -> list[IndicatorResult]`:
+  - Returns `[]` without chains or for a market with no chain.
+  - Otherwise, the votes on `for_market(market).history(minute_ts)`, each with the info
+    from `option_info`.
+
+- [x] Write the tests:
+  - In `tests/test_bullion_trading.py` (or a new `tests/test_bullion_options_bias.py`):
+    - `test_the_options_group_carries_its_share_once_the_votes_read`.
+    - `test_with_no_option_data_the_bias_is_what_it_was` (Review focus 2): the same
+      candles with `options=None` and with a chain that never ticked give equal `bias`.
+    - `test_goldm_reads_gold_s_options`.
+    - `test_a_vote_switched_off_weighs_nothing`.
+  - In `tests/test_evidence_info.py`: `test_option_rows_name_the_series_and_strikes`.
+- [x] Run them and confirm they fail.
+- [x] Implement.
+- [x] Run them and confirm they pass.
+
+### Task 6: The session loads, subscribes, rolls and restores the chains
+
+**Interfaces.** Consumes Tasks 1, 3 and 5. Produces on `FeedSession`:
+- `bullion_chains: BullionChains | None`.
+- `_load_bullion_options(day: date, tracker: BullionTracker) -> BullionChains | None`.
+  - It reads the cached MCX file with `read_commodity_options(path, ["GOLD", "SILVER"])`.
+    Live and replay alike, no network.
+  - It starts each chain at the near future's last known price: `tracker.ltp(metal)`, else
+    the quote's `ltp`. A chain with no price starts its window at the first underlying
+    tick.
+  - It fails soft: a warning and None.
+- `attach_bullion_options(chains)` subscribes `chains.on_tick` on the bus.
+- At `_start`, `keys.extend(sorted(self.bullion_option_keys - self.bullion_keys))`. The
+  underlying is often the tab's near future, which is already subscribed.
+- Housekeeping calls `close_through(now)` and puts each change on `self._sub_changes`.
+  `_apply_subscription_changes` already ignores an unknown index for baselining.
+- Live only, after `_load_bullion`'s restore, today's recorded option ticks restore the
+  chains with `bullion.restore_max_gap_minutes`.
+- Option ticks are `MCX_FO|`, so `is_side_market` already keeps them out of the index
+  pipeline and `_on_tick` records them in `bullion_ticks`. Replay already feeds the whole
+  table.
+- `BullionTracker.on_tick` ignores them: they are not in its `keys`.
+
+- [x] Write the tests in `tests/market/test_bullion_options_session.py`, using the
+      `client` fixture and a cached MCX file written to `tmp_path`:
+  - `test_the_option_and_underlying_keys_are_subscribed_at_start`.
+  - `test_option_ticks_are_recorded_and_never_reach_the_index_pipeline`.
+  - `test_a_recentre_queues_a_subscription_change`.
+  - `test_without_an_mcx_file_bullion_starts_with_no_options`.
+  - `test_a_restart_restores_today_s_option_minutes`.
+  - `test_replay_rebuilds_the_chain_from_recorded_option_ticks`.
+- [x] Run them and confirm they fail.
+- [x] Implement.
+- [x] Run them and confirm they pass. Then run the whole backend suite with
+      `uv run pytest`.
+
+### Task 7: The `bullion_chain` frame
+
+**Interfaces.** Consumes Task 3's `MetalChain`. Produces, in `api/bullion_chain.py`:
+
+```python
+class OptionSideOut(BaseModel): ltp: float | None; oi: int | None; oi_chg: int | None; iv: float | None
+class OptionRowOut(BaseModel): strike: float; call: OptionSideOut; put: OptionSideOut
+class BullionChainOut(BaseModel):
+    metal: str; expiry: date; underlying_symbol: str; price: float | None; atm: float | None
+    step: float; minute_ts: int | None; pcr: float | None; pcr_change: float | None
+    skew: float | None; call_wall: float | None; put_wall: float | None
+    window_minutes: int; rows: list[OptionRowOut]; updated_ts: int | None
+def bullion_chain_out(chain: MetalChain, p: ParameterSet) -> BullionChainOut
+```
+
+- `oi_chg` is the change over `option_window_minutes`.
+- PCR, skew and the walls come from the same helpers the votes use: `indicators/bullion_options.py`
+  exposes `pcr_at`, `skew_at` and `walls_at`, so the panel and the vote cannot disagree.
+- `WsHub` marks the chain dirty on any key in `session.bullion_option_keys` and pushes
+  `bullion_chain` (a list, one per metal) at most once a second, like `_push_bullion`.
+- `hello` gains `bullion_chains`.
+
+- [x] Write the tests in `tests/api/test_bullion_chain.py`:
+  - `test_the_frame_marks_atm_walls_and_window_change`.
+  - `test_hello_carries_the_chains_and_an_option_tick_pushes_one_frame_a_second`.
+- [x] Run them and confirm they fail.
+- [x] Implement.
+- [x] Run them and confirm they pass.
+
+### Task 8: The MCX options panel and the Evidence group
+
+**Interfaces.** Consumes Task 7's frame. Produces:
+- **Types:** `api/types.ts` mirrors `BullionChainOut`, `OptionRowOut` and
+  `OptionSideOut`. `IndicatorOut['group']` gains `'options'`.
+- **Store:** `bullionChains: Record<string, BullionChainOut>`, set by `hello` and
+  `bullion_chain`.
+- **Panel:** `components/BullionOptions/BullionOptions.tsx` exports
+  `BullionOptions({ chain }: { chain: BullionChainOut | undefined })`.
+  - The title line: "SILVER options · expiring 28/12/2026 · on SILVER FUT 05 MAR 27
+    240,150".
+  - Then the rows: call OI, ΔOI, LTP, IV | strike | IV, LTP, ΔOI, put OI.
+  - The ATM row is highlighted, and the walls are tagged "resistance" and "support".
+  - The footer: "PCR 0.84 (+0.06) · skew +0.8 pts · ΔOI over 30 min".
+  - With no chain it says "No option data for GOLD".
+- **Wrapper:** `Live.tsx` gets `BullionOptionsPanel({ frame, market })`. It reads
+  `s.bullionChains[family(market)]` (the store slice is read here, never in `App`) and
+  sits in a `PanelFrame` titled "MCX options".
+- **App:** for the right column, `onBullion ? <BullionOptionsPanel frame={frame('chain')} market={selected} /> : …`.
+- **EvidenceTable:** `GROUP_LABEL.options = 'Options (MCX)'`, and the groups list gets
+  `'options'` after `'oi'`.
+- **lib/factors.ts:** `FACTOR_LABEL` and `FACTOR_HELP` entries for the three switches.
+
+- [x] Write the tests:
+  - `BullionOptions.test.tsx`:
+    - `marks the ATM row and both walls`.
+    - `shows OI change and IV per side`.
+    - `says there is no option data`.
+  - `EvidenceTable.test.tsx`: `shows the options group for bullion`.
+  - `App.test.tsx`: `an MCX tab shows the options panel in the right column and GOLDM
+    shows GOLD's`.
+- [x] Run `npx vitest run` and confirm they fail.
+- [x] Implement.
+- [x] Run `npx vitest run`, `npm run typecheck`, `npm run lint` and `npm run format:check`
+      and confirm all pass.
+
+### Task 9: Docs, the full gate, the owner's check
+
+- [x] spec:
+  - §6.6: the chain, the series, the roll, the window, recording and restore.
+  - §9a: the `options` group, the three votes, the weights and the parameters table.
+  - §12.2: the `bullion_chain` frame.
+  - §13.2: the panel.
+- [x] signal.md §13: the bullion evidence and weights (trend 0.45), and the parameter
+      table.
+- [x] dd.md: the frame, the new evidence rows and `Instrument.underlying_key`.
+- [x] Update this section's Status, the README's "What it does", and enhancements item
+      53's Status and "where built". Under Deferred, drop "MCX options on GOLD and SILVER"
+      from the "More evidence for gold and silver" note.
+- [x] Run `make check` and confirm it is green.
+- [x] Ask the owner whether to run an end-to-end check in the running app (MCX hours or a
+      replayed day). Wait for a yes before any commit.
+
+**Status (2026-12-10):** built, with unit tests: the nine tasks above, `make check` green.
+The calls made while building are in enhancements.md item 53 ("Built"). Not yet seen on a
+live MCX session: whether Upstox sends IV for MCX options, and how thin the strikes are.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

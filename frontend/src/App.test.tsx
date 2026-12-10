@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type {
   BullionEtfOut,
+  BullionChainOut,
   BullionMetalOut,
   CandleOut,
   FlowOut,
@@ -192,6 +193,28 @@ describe('App', () => {
       })
     })
     expect(chartRenders.n).toBe(before + 1) // the chart, not the page
+  })
+
+  it('an MCX tab shows its metal’s options in the right column, a mini its metal’s (E53)', () => {
+    const metal = (name: string) => ({ metal: name, ltp: 1 }) as unknown as BullionMetalOut
+    const gold = {
+      metal: 'GOLD',
+      expiry: '2026-12-31',
+      underlying_symbol: 'GOLD FUT 05 FEB 27',
+      rows: [],
+    } as unknown as BullionChainOut
+    act(() => {
+      useMarketStore.setState({
+        instruments: [{ index: 'NIFTY', future: { expiry: null } } as unknown as ResolvedIndexOut],
+        bullion: { metals: ['GOLD', 'GOLDM', 'SILVER'].map(metal), ratio: null, etfs: [] },
+        bullionChains: { GOLD: gold },
+      })
+    })
+    render(<App />)
+    fireEvent.click(screen.getByRole('tab', { name: 'MCX GOLDM' }))
+    expect(screen.getByTestId('bullion-options')).toHaveTextContent('GOLD options')
+    fireEvent.click(screen.getByRole('tab', { name: 'MCX SILVER' }))
+    expect(screen.getByText('No option data for SILVER')).toBeInTheDocument()
   })
 
   it('gives each mini its own MCX tab, with its own card and chart (E29)', () => {

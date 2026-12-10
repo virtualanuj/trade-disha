@@ -2,6 +2,7 @@ import { create } from 'zustand'
 
 import type {
   BullionCandlesOut,
+  BullionChainOut,
   BullionOut,
   FlowOut,
   BiasOut,
@@ -141,6 +142,8 @@ interface MarketStore {
   quotes: QuoteOut[]
   bullionCandles: Record<string, CandleOut[]>
   bullionOverlays: Record<string, OverlayOut[]>
+  /** each metal's MCX options (E53), GOLD and SILVER; a mini's tab reads its metal's */
+  bullionChains: Record<string, BullionChainOut>
   /** headlines (spec §6.7); null until the first hello */
   news: NewsOut | null
   /** the paper bank (spec §10.5); null until the first hello */
@@ -169,6 +172,7 @@ interface MarketStore {
   /** the snapshot; with candles (from hello) the chart series are replaced too */
   applyBullion: (b: BullionOut, candles?: BullionCandlesOut[]) => void
   applyQuotes: (quotes: QuoteOut[]) => void
+  applyBullionChains: (chains: BullionChainOut[]) => void
   applyBullionCandle: (metal: string, c: CandleOut, o: OverlayOut) => void
   /** the chart at other intervals, by `chartKey`; only loaded series take frames */
   chartBars: Record<string, ChartSeries>
@@ -223,6 +227,7 @@ export const useMarketStore = create<MarketStore>((set) => ({
   quotes: [],
   bullionCandles: {},
   bullionOverlays: {},
+  bullionChains: {},
   chartBars: {},
   chartLoading: {},
   helloSeq: 0,
@@ -324,6 +329,9 @@ export const useMarketStore = create<MarketStore>((set) => ({
   },
   applyQuotes: (quotes) => {
     set({ quotes })
+  },
+  applyBullionChains: (chains) => {
+    set({ bullionChains: Object.fromEntries(chains.map((c) => [c.metal, c])) })
   },
   beginChart: (key) => {
     const token = ++chartTokens

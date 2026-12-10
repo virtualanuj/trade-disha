@@ -24,6 +24,8 @@ class Instrument:
     # Rupees per point of price per lot. MCX quotes GOLD per 10 g on a 1 kg lot, so 100;
     # index options are quoted per unit, so the lot size is the multiplier there.
     qty_multiplier: float = 1.0
+    # The future an MCX option is written on (E53); None for everything else.
+    underlying_key: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

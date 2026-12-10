@@ -1,5 +1,6 @@
 import type {
   BankOut,
+  BullionChainOut,
   BullionEtfOut,
   BullionMetalOut,
   CandleOut,
@@ -368,5 +369,16 @@ describe('the chart at other intervals (E27)', () => {
     })
     expect(useMarketStore.getState().chartBars[chartKey('NIFTY', '30s')]).toBeUndefined()
     expect(series()?.candles).toHaveLength(2)
+  })
+})
+
+describe('MCX options in the store (E53)', () => {
+  it('keeps each metal’s chain from the hello and from a frame', () => {
+    const silver = { metal: 'SILVER', rows: [] } as unknown as BullionChainOut
+    const s = useMarketStore.getState()
+    s.applyBullionChains([silver])
+    expect(useMarketStore.getState().bullionChains).toEqual({ SILVER: silver })
+    s.applyBullionChains([])
+    expect(useMarketStore.getState().bullionChains).toEqual({})
   })
 })

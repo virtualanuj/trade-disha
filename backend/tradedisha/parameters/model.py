@@ -680,6 +680,87 @@ class Bullion(BaseModel):
             "before it, and only since the last silence longer than this. Read at start."
         ),
     )
+    options_weight: float = Field(
+        0.15,
+        ge=0,
+        le=0.5,
+        description=(
+            "Share of the bullion bias carried by the metal's MCX options: the put/call "
+            "ratio's change, the OI walls and the call/put IV skew (E53). GOLDM and SILVERM "
+            "read their metal's options. Goes to the other groups while it warms up."
+        ),
+    )
+    option_roll_days: int = Field(
+        2,
+        ge=0,
+        le=10,
+        description=(
+            "The options read are the nearest series expiring more than this many days "
+            "ahead; inside that they roll to the next series. Expiry week is when OI is "
+            "closed out, not opened."
+        ),
+    )
+    option_strike_window: int = Field(
+        10,
+        ge=3,
+        le=20,
+        description=(
+            "Strikes read either side of the at-the-money strike, on the future the "
+            "options are written on. Wider sees walls further out, at more subscriptions."
+        ),
+    )
+    option_recenter_strikes: int = Field(
+        3,
+        ge=1,
+        le=10,
+        description=(
+            "How many strikes the price must move from the window's centre before the "
+            "options window is re-centred on it."
+        ),
+    )
+    option_pcr_strikes: int = Field(
+        5,
+        ge=1,
+        le=10,
+        description=(
+            "Strikes either side of at-the-money summed into the options' put/call ratio."
+        ),
+    )
+    option_window_minutes: int = Field(
+        30,
+        ge=5,
+        le=120,
+        description=(
+            "The options votes compare now with this many minutes ago: the PCR's change, "
+            "the walls' move and the IV skew's change. Also the panel's OI change."
+        ),
+    )
+    option_pcr_full_change: float = Field(
+        0.15,
+        ge=0.01,
+        le=2,
+        description=(
+            "A change in the options' put/call ratio over the window that scores a full vote."
+        ),
+    )
+    option_wall_full_strikes: int = Field(
+        2,
+        ge=1,
+        le=10,
+        description=(
+            "Strikes the put and call walls together must move, on average, over the "
+            "window for a full vote."
+        ),
+    )
+    option_skew_full_pts: float = Field(
+        1.5,
+        ge=0.1,
+        le=10,
+        description=(
+            "A change in at-the-money call IV minus put IV, in IV points, over the window "
+            "that scores a full vote."
+        ),
+    )
     flow_book_full: float = Field(
         0.20,
         gt=0,
@@ -758,8 +839,13 @@ class Bullion(BaseModel):
             raise ValueError("bullion neutral_band must be below entry_threshold")
         if not self.first_signal_time < self.last_signal_time <= self.square_off_time:
             raise ValueError("bullion times must run first signal < last signal <= square-off")
-        if self.oi_weight + self.flow_weight + self.macro_weight >= 1:
-            raise ValueError("bullion oi, flow and macro weights must leave trend a share")
+        if self.oi_weight + self.flow_weight + self.macro_weight + self.options_weight >= 1:
+            raise ValueError("bullion oi, flow, macro and options weights must leave trend a share")
+        if self.option_recenter_strikes + self.option_pcr_strikes > self.option_strike_window:
+            raise ValueError(
+                "bullion option_recenter_strikes plus option_pcr_strikes must not exceed "
+                "option_strike_window: the PCR's strikes must stay inside the window"
+            )
         return self
 
 
@@ -838,6 +924,9 @@ class BullionFactors(BaseModel):
     us_dollar: OnOff = _switch("US dollar ETF, UUP (macro)")
     us_real_yield: OnOff = _switch("US real yields, TIP (macro)")
     us_miners: OnOff = _switch("US miners, GDX or SIL (macro)")
+    option_pcr: OnOff = _switch("Put/call ratio change (MCX options)")
+    option_walls: OnOff = _switch("OI walls (MCX options)")
+    option_skew: OnOff = _switch("Call/put IV skew (MCX options)")
 
 
 # scope as the engines name it -> the field of `Factors` holding its switches

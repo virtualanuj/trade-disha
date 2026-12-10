@@ -45,6 +45,7 @@ import { FlowLine } from '../FlowLine/FlowLine'
 import { Headlines } from '../Headlines/Headlines'
 import { IndexTiles } from '../IndexTiles/IndexTiles'
 import { OpenTrades, OpenTradesPeek } from '../OpenTrades/OpenTrades'
+import { BullionOptions } from '../BullionOptions/BullionOptions'
 import { OptionChain } from '../OptionChain/OptionChain'
 import { PanelFrame } from '../PanelFrame/PanelFrame'
 import { SignalCard } from '../SignalCard/SignalCard'
@@ -295,6 +296,18 @@ export function HistoryPanel({ frame, focus }: { frame: FrameProps; focus: strin
   return (
     <PanelFrame {...frame} title="Signals today" summary={historySummary(signals, focus)}>
       <SignalHistory signals={signals} index={focus} />
+    </PanelFrame>
+  )
+}
+
+/** An MCX tab's options (E53): GOLDM and SILVERM show their metal's chain. */
+export function BullionOptionsPanel({ frame, market }: { frame: FrameProps; market: string }) {
+  const metal = market.startsWith('SILVER') ? 'SILVER' : 'GOLD'
+  const chain = useMarketStore((s) => s.bullionChains[metal])
+  const summary = chain?.pcr != null ? `${metal} PCR ${chain.pcr.toFixed(2)}` : metal
+  return (
+    <PanelFrame {...frame} title="MCX options" summary={summary} fill>
+      <BullionOptions chain={chain} metal={metal} />
     </PanelFrame>
   )
 }

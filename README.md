@@ -16,7 +16,8 @@ milestone, is in [docs/plan.md](docs/plan.md).
 - **Market data:** the live Upstox feed (daily login, Logout at any time), with synthetic
   and replay feeds for testing. Index spot and futures, the option chain around ATM, India
   VIX and the sector indices; SENSEX; MCX GOLD and SILVER near-month futures and their minis
-  (GOLDM, SILVERM); the GOLDBEES and SILVERBEES ETFs on NSE; the currency futures and crude
+  (GOLDM, SILVERM), and the MCX options on GOLD and SILVER; the GOLDBEES and SILVERBEES
+  ETFs on NSE; the currency futures and crude
   behind the macro evidence; GIFT Nifty for the opening gap; headlines for the
   heaviest index stocks. Ticks are recorded (bullion apart from the NSE day) and can be
   replayed; starting after the open backfills the day. NSE and MCX keep their own hours
@@ -24,8 +25,8 @@ milestone, is in [docs/plan.md](docs/plan.md).
 - **Market view:** a per-minute bias for each index from price trend, open interest,
   premium behaviour and a small share of other markets (USD/INR, crude, gold;
   GIFT Nifty's gap at the open for NIFTY). For each metal contract: trend, its
-  open-interest build-up, order flow, and USD/INR, the other metal and, in US
-  hours, the US prices. Every vote is visible, and any factor can be switched off for one
+  open-interest build-up, order flow, its metal's MCX options (put/call ratio change, the
+  OI walls, IV skew), and USD/INR, the other metal and, in US hours, the US prices. Every vote is visible, and any factor can be switched off for one
   index or metal contract.
 - **Signals:** an index signal says which ATM call or put to buy, a bullion signal whether
   to buy or sell the future, with entry, target and stop (whole rupees; index points via
@@ -53,7 +54,8 @@ milestone, is in [docs/plan.md](docs/plan.md).
   status, the pages, the tools and Login or Logout (hover Trades, Data or Latency for a
   quick look); under it a strip of rates (NIFTY, SENSEX, the ETFs, gold, silver, then GLD,
   SLV and UUP, with the day's change; a click opens the tab); DD/MM/YYYY dates; dark and
-  light themes. A banner says why the screen isn't live. The price chart can be drawn at
+  light themes. A banner says why the screen isn't live. An MCX tab shows its metal's
+  options beside the chart, with the support and resistance walls marked. The price chart can be drawn at
   10 s, 30 s, 1 m or 5 m bars, with its lines and net volume on the same bars.
 - **Config:** every tunable value is edited in the app (a wide drawer with Parameters,
   each explained with its effect, default and range, Factors and Versions), saved as a

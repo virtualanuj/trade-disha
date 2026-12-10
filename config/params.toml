@@ -117,6 +117,15 @@ flow_trades_full = 0.50        # net volume as a share of traded volume that is 
 flow_book_minutes = 30         # the book's lean now is read against its average over this
 flow_book_full = 0.20          # lean above that average (on -1..+1) that is full strength
 restore_max_gap_minutes = 5    # after a restart, recorded ticks rebuild OI and flow only up to this gap (E49)
+options_weight = 0.15          # share for the metal's MCX options: PCR change, OI walls, IV skew (E53)
+option_roll_days = 2           # options roll to the next series this many days before expiry
+option_strike_window = 10      # strikes read either side of ATM, on the options' own future
+option_recenter_strikes = 3    # re-centre the options window after the price moves this many strikes
+option_pcr_strikes = 5         # strikes either side of ATM in the options' put/call ratio
+option_window_minutes = 30     # the options votes compare now with this long ago
+option_pcr_full_change = 0.15  # PCR change over the window for a full vote
+option_wall_full_strikes = 2   # average wall move, in strikes, for a full vote
+option_skew_full_pts = 1.5     # change in ATM call IV minus put IV, in points, for a full vote
 
 [news]                         # the Headlines panel; display only, never an input to a signal
 poll_seconds = 180             # seconds between asks to Upstox while logged in; applies at once
@@ -183,6 +192,9 @@ us_metal = "on"
 us_dollar = "on"
 us_real_yield = "on"
 us_miners = "on"
+option_pcr = "on"
+option_walls = "on"
+option_skew = "on"
 
 [factors.goldm]
 ema_cross = "on"
@@ -197,6 +209,9 @@ us_metal = "on"
 us_dollar = "on"
 us_real_yield = "on"
 us_miners = "on"
+option_pcr = "on"
+option_walls = "on"
+option_skew = "on"
 
 [factors.silver]
 ema_cross = "on"
@@ -211,6 +226,9 @@ us_metal = "on"
 us_dollar = "on"
 us_real_yield = "on"
 us_miners = "on"
+option_pcr = "on"
+option_walls = "on"
+option_skew = "on"
 
 [factors.silverm]
 ema_cross = "on"
@@ -225,3 +243,6 @@ us_metal = "on"
 us_dollar = "on"
 us_real_yield = "on"
 us_miners = "on"
+option_pcr = "on"
+option_walls = "on"
+option_skew = "on"

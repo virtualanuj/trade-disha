@@ -43,6 +43,7 @@ class BullionDesk:
         config_version: Callable[[], int | None] | None = None,
         macro: Callable[[int], list[IndicatorResult]] | None = None,
         us: Callable[[str, int], list[IndicatorResult]] | None = None,
+        options: Callable[[str, int], list[IndicatorResult]] | None = None,
         bank: PaperBank | None = None,
         events: Sequence[UsEvent] = (),
     ) -> None:
@@ -55,6 +56,7 @@ class BullionDesk:
             on_bias=self._on_bias,
             macro=macro,
             us=us,
+            options=options,
             hours=clock.hours_text(),
         )
         self.signals = BullionSignalEngine(

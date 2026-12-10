@@ -7,7 +7,7 @@ import contextlib
 import functools
 import logging
 import sqlite3
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time
 from pathlib import Path
@@ -30,6 +30,7 @@ from tradedisha.config import Settings, hours_enforced
 from tradedisha.engine.bank import PaperBank
 from tradedisha.engine.bias_engine import BiasComputed, BiasEngine
 from tradedisha.engine.bullion_desk import BullionDesk
+from tradedisha.engine.evidence import option_info
 from tradedisha.engine.outcomes import Outcome, OutcomeTracker
 from tradedisha.engine.paper import PaperTrade, PaperTradeManager, Price
 from tradedisha.engine.signals import Signal, SignalEngine
@@ -42,6 +43,7 @@ from tradedisha.feed.replay import ReplayProvider
 from tradedisha.feed.synthetic import SyntheticProvider, SyntheticUniverse
 from tradedisha.feed.upstox import UpstoxProvider, fetch_ltp
 from tradedisha.indicators import EvidenceInfo, IndicatorResult
+from tradedisha.indicators.bullion_options import bullion_option_indicators
 from tradedisha.indicators.gift import gift_gap
 from tradedisha.indicators.macro import (
     MacroSeries,
@@ -57,6 +59,7 @@ from tradedisha.instruments.upstox_master import (
     master_path,
     mcx_master_path,
     read_commodities,
+    read_commodity_options,
     read_master,
 )
 from tradedisha.market import bullion as bullion_mod
@@ -70,6 +73,7 @@ from tradedisha.market.backfill import (
     fetch_option_chain,
 )
 from tradedisha.market.bullion import BullionTracker, family
+from tradedisha.market.bullion_chain import CHAIN_METALS, BullionChains, MetalChain
 from tradedisha.market.candles import MINUTE_MS, Candle, CandleBuilder, CandleStore
 from tradedisha.market.chain_manager import ChainManager, SubscriptionChange
 from tradedisha.market.chart_bars import ChartBar, ChartBars
@@ -169,6 +173,7 @@ class FeedSession:
     us_prices: us_mod.UsTracker | None = None  # the US ETFs for the bullion bias (E30, E31)
     _alpaca: AlpacaStream | None = None  # the live US stream; None without a key or in replay
     started_day: date | None = None  # the IST day `start` ran on (enhancement 45)
+    bullion_chains: BullionChains | None = None  # GOLD and SILVER's MCX options (E53)
 
     def __init__(
         self,
@@ -354,11 +359,7 @@ class FeedSession:
                 self._seed_chart(today)
         self.provider = self._build_provider()
         await self.provider.connect()
-        keys = [k for r in self.resolved.values() for k in r.all_keys]
-        keys += market_wide_keys(self.settings)  # India VIX and the sector indices
-        keys.extend(sorted(self.bullion_keys))
-        keys.extend(sorted(self.macro_keys))
-        keys.extend(sorted(self.etf_keys))
+        keys = self.subscription_keys()
         await self.provider.subscribe(keys)
         self.feed_log.write(
             epoch_ms_now(), "session_start", f"provider={self.provider.name} keys={len(keys)}"
@@ -373,6 +374,25 @@ class FeedSession:
         if self._alpaca is not None:
             self._tasks.append(asyncio.create_task(self._us_pump(), name="us-prices"))
 
+    def subscription_keys(self) -> list[str]:
+        """Every key the feed starts with. The options chains count theirs as subscribed
+        from here; a future they are written on that is already a bullion key comes once.
+        A replay takes every strike of each series: its window moves on ticks alone, faster
+        than subscription changes are applied."""
+        keys = [k for r in self.resolved.values() for k in r.all_keys]
+        keys += market_wide_keys(self.settings)  # India VIX and the sector indices
+        keys.extend(sorted(self.bullion_keys))
+        options = self.bullion_option_keys
+        if self.settings.feed_provider == "replay" and self.bullion_chains is not None:
+            options = self.bullion_chains.series_keys  # the window moves on ticks alone
+        keys.extend(sorted(options - self.bullion_keys))
+        keys.extend(sorted(self.macro_keys))
+        keys.extend(sorted(self.etf_keys))
+        if self.bullion_chains is not None:
+            for chain in self.bullion_chains.chains.values():
+                chain.mark_subscribed()
+        return keys
+
     async def _load_side_markets(self, today: date) -> None:
         """Bullion, macro, the ETFs and GIFT Nifty; each fails soft (§6.6, §6.8)."""
         tracker: BullionTracker | None = None
@@ -382,6 +402,7 @@ class FeedSession:
             tracker = await self._load_recorded_bullion(self.replay_day or self._replay_day())
         if tracker is not None:
             self.attach_bullion(tracker)
+            await self._add_bullion_options(today, tracker)
         macro: MacroTracker | None = None
         if self.settings.feed_provider == "upstox":
             macro = await self._load_macro(today)
@@ -795,6 +816,11 @@ class FeedSession:
         return self.bullion.keys if self.bullion is not None else frozenset()
 
     @property
+    def bullion_option_keys(self) -> frozenset[str]:
+        """The MCX options read (E53) and the futures they are written on."""
+        return self.bullion_chains.keys if self.bullion_chains is not None else frozenset()
+
+    @property
     def etf_keys(self) -> frozenset[str]:
         return self.etfs.keys if self.etfs is not None else frozenset()
 
@@ -880,6 +906,17 @@ class FeedSession:
                     await gift.fetch(client, token)
             except Exception as exc:
                 log.warning("GIFT Nifty fetch failed: %s", type(exc).__name__)
+
+    def bullion_options(self, market: str, minute_ts: int) -> list[IndicatorResult]:
+        """A market's MCX options votes (E53): GOLDM and SILVERM read their metal's chain.
+        Nothing without the chains, or for a market with none."""
+        chains = self.bullion_chains
+        chain = chains.for_market(market) if chains is not None else None
+        if chain is None:
+            return []
+        info = option_info(chain, minute_ts, self.mcx_clock.hours_text())
+        votes = bullion_option_indicators(chain.history(minute_ts), self.params().bullion)
+        return [replace(v, info=info) for v in votes]
 
     def bullion_macro(self, minute_ts: int) -> list[IndicatorResult]:
         """The bullion bias's macro group: the dollar; nothing without the currency feed."""
@@ -1065,6 +1102,86 @@ class FeedSession:
         log.info("bullion: %d minutes of book restored from recorded ticks", restored)
         return restored
 
+    # -- MCX options as evidence (E53) ----------------------------------------------------
+
+    async def _add_bullion_options(self, today: date, tracker: BullionTracker) -> None:
+        """The metals' option chains, from the day's cached MCX file; live, today's recorded
+        option ticks rebuild their minutes. Fails soft: bullion runs without them."""
+        day = (
+            today
+            if self.settings.feed_provider != "replay"
+            else self.replay_day or self._replay_day()
+        )
+        chains = await self._load_bullion_options(day, tracker)
+        if chains is None:
+            return
+        if self.settings.feed_provider == "upstox":
+            now = self.clock.now_ms()
+            try:
+                self.restore_bullion_options(chains, day, before_ms=now - now % MINUTE_MS)
+            except Exception as exc:
+                log.warning("bullion options restore failed: %s", type(exc).__name__)
+        self.attach_bullion_options(chains)
+
+    async def _load_bullion_options(
+        self, day: date, tracker: BullionTracker, *, price: Mapping[str, float] | None = None
+    ) -> BullionChains | None:
+        """GOLD's and SILVER's chains, each started at its future's price when that is the
+        tab's near future (`price`, else the last candle's close or the start quote); a
+        series on another future places its window at that future's first tick."""
+        path = mcx_master_path(self.settings.data_dir, day)
+        try:
+            if not await asyncio.to_thread(path.exists):
+                log.warning("no MCX instrument file for %s: no bullion options", day)
+                return None
+            options = await asyncio.to_thread(read_commodity_options, path, CHAIN_METALS)
+        except Exception as exc:
+            log.warning("MCX options unavailable: %s", type(exc).__name__)
+            return None
+        chains: dict[str, MetalChain] = {}
+        for metal in CHAIN_METALS:
+            if metal not in tracker.contracts:
+                continue
+            chain = MetalChain(metal, options, params=self.params)
+            chain.start(day, None)
+            if chain.series is None:
+                continue
+            near = price.get(metal) if price is not None else _near_price(tracker, metal)
+            if chain.series.underlying_key == tracker.near_key(metal) and near is not None:
+                chain.start(day, near)
+            chains[metal] = chain
+        return BullionChains(chains) if chains else None
+
+    def attach_bullion_options(self, chains: BullionChains) -> None:
+        self.bullion_chains = chains
+        self.tick_bus.subscribe(chains.on_tick)
+
+    def restore_bullion_options(self, chains: BullionChains, day: date, *, before_ms: int) -> int:
+        """After a restart, as `restore_bullion` (E49): the day's recorded option ticks,
+        only a recording that runs up to the restart. Returns the minutes rebuilt."""
+        keys = sorted(chains.series_keys)
+        ticks = self.bullion_tick_store.read_day(day, keys) if keys else []
+        max_gap_ms = self.params().bullion.restore_max_gap_minutes * MINUTE_MS
+        restored = chains.restore(ticks, before_ms=before_ms, max_gap_ms=max_gap_ms)
+        if restored:
+            log.info("bullion options: %d minutes restored from recorded ticks", restored)
+        return restored
+
+    def close_option_minutes(self, now_ms: int) -> None:
+        """Close the chains' minutes, then queue the subscription changes of a re-centre or
+        a roll. A futures key the tabs trade is never added or dropped here."""
+        if self.bullion_chains is None:
+            return
+        changes = self.bullion_chains.close_through(now_ms)
+        if self.settings.feed_provider == "replay":
+            return  # a replay subscribed every strike of the series at start
+        futures = self.bullion_keys
+        for change in changes:
+            add = [k for k in change.add if k not in futures]
+            remove = [k for k in change.remove if k not in futures]
+            if add or remove:
+                self._sub_changes.put_nowait(SubscriptionChange(change.index, add, remove))
+
     async def _load_recorded_bullion(self, day: date) -> BullionTracker | None:
         """Replay: that day's contracts from its cached MCX file; no network, no backfill."""
         path = mcx_master_path(self.settings.data_dir, day)
@@ -1103,6 +1220,7 @@ class FeedSession:
             config_version=self.config_version,
             macro=self.bullion_macro,
             us=self.bullion_us,
+            options=self.bullion_options,
             bank=self.bank,
             events=self.us_events,
         )
@@ -1235,6 +1353,9 @@ class FeedSession:
             if self.bullion is not None:
                 with _chore("bullion candles"):
                     self.bullion.candles.flush_stale(self.clock.now_ms())
+            if self.bullion_chains is not None:
+                with _chore("bullion options"):
+                    self.close_option_minutes(self.clock.now_ms())
             if self.bullion_desk is not None:
                 with _chore("bullion desk"):
                     for lag in self.bullion_desk.housekeeping(self.clock.now_ms()):
@@ -1285,3 +1406,12 @@ class FeedSession:
         if self.provider is None:
             return FeedHealth("disconnected", None, 0, 0, self.settings.feed_provider)
         return self.provider.health()
+
+
+def _near_price(tracker: BullionTracker, metal: str) -> float | None:
+    """A metal's near future at start: its last closed candle, else its start quote."""
+    candles = tracker.closed_candles(metal)
+    if candles:
+        return candles[-1].close
+    quote = tracker.contracts[metal].quote
+    return quote.ltp if quote is not None else None

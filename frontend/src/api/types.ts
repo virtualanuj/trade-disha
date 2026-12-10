@@ -144,6 +144,8 @@ export interface HelloFrame extends FrameBase {
     stats: IndexStatsOut[]
     bullion: BullionOut
     bullion_candles: BullionCandlesOut[]
+    /** GOLD's and SILVER's MCX options (E53); empty without them */
+    bullion_chains: BullionChainOut[]
     news: NewsOut
     quotes: QuoteOut[]
   }
@@ -156,6 +158,49 @@ export interface QuoteOut {
   prev_close: number | null
   change: number | null
   change_pct: number | null
+  updated_ts: number | null
+}
+
+/** Every metal's MCX options for the panel (E53), at most once a chain interval. */
+export interface BullionChainFrame extends FrameBase {
+  type: 'bullion_chain'
+  payload: BullionChainOut[]
+}
+
+/** One side of a strike in the MCX options panel; `oi_chg` is over the window. */
+export interface OptionSideOut {
+  ltp: number | null
+  oi: number | null
+  oi_chg: number | null
+  iv: number | null
+}
+
+export interface OptionRowOut {
+  strike: number
+  call: OptionSideOut
+  put: OptionSideOut
+}
+
+/** A metal's MCX options (E53): mirrors `api/bullion_chain.py:BullionChainOut`. */
+export interface BullionChainOut {
+  /** GOLD or SILVER: a mini's tab shows its metal's */
+  metal: string
+  expiry: string | null
+  /** the future the series is written on (its key when no tab trades it) */
+  underlying_symbol: string | null
+  price: number | null
+  atm: number | null
+  step: number | null
+  /** the last closed minute the summary reads */
+  minute_ts: number | null
+  pcr: number | null
+  pcr_change: number | null
+  skew: number | null
+  call_wall: number | null
+  put_wall: number | null
+  window_minutes: number
+  rows: OptionRowOut[]
+  /** the last option tick */
   updated_ts: number | null
 }
 
@@ -200,6 +245,7 @@ export interface PongFrame extends FrameBase {
 export type Frame =
   | HelloFrame
   | QuotesFrame
+  | BullionChainFrame
   | TickFrame
   | HealthFrame
   | PongFrame
@@ -335,7 +381,7 @@ export interface IndicatorOut {
   /** 'macro' since E12: the dollar, USD/INR, crude and gold (spec §8.6), plus NIFTY's
    * GIFT Nifty gap since E14; 'flow' since E13, bullion only: net traded volume and the
    * order book's lean (spec §9a) */
-  group: 'trend' | 'oi' | 'premium' | 'flow' | 'macro'
+  group: 'trend' | 'oi' | 'premium' | 'flow' | 'macro' | 'options'
   score: number
   note: string
   /** 'info': shown with the evidence, never weighted (silver) */

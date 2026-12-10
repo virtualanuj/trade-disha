@@ -1,9 +1,10 @@
 """Bullion bias on each MCX near-month future: GOLD, GOLDM, SILVER, SILVERM (E29). Spec §9a.
 
-There is no option chain for bullion. The evidence is the trend group (EMA cross, VWAP
-position, supertrend on the 1-minute candles), the future's open-interest build-up, order
-flow (net traded volume, the book's lean) and other markets (the dollar, the other metal's
-trend), each group with its `bullion.*_weight` share (Milestone E13). Each minute is worked out
+The evidence is the trend group (EMA cross, VWAP position, supertrend on the 1-minute
+candles), the future's open-interest build-up, order flow (net traded volume, the book's
+lean), other markets (the dollar, the other metal's trend) and the metal's MCX options (put/
+call ratio change, OI walls, IV skew; E53), each group with its `bullion.*_weight` share
+(Milestone E13). Each minute is worked out
 `bullion.eval_offset_seconds` after it closes rather than at the close itself, so bullion
 never competes with the index engines for the same instant: a close only queues the
 minute, and `run_due` (called from the session's housekeeping, on the market clock) runs
@@ -62,12 +63,14 @@ class BullionBiasEngine:
         on_bias: Callable[[BiasComputed], None] | None = None,
         macro: Callable[[int], list[IndicatorResult]] | None = None,
         us: Callable[[str, int], list[IndicatorResult]] | None = None,
+        options: Callable[[str, int], list[IndicatorResult]] | None = None,
         hours: str = "",
     ) -> None:
         self._tracker = tracker
         self._hours = hours  # MCX's session, shown with the evidence (E48)
         self._macro = macro  # the dollar for a minute (spec §8.6); none without currency data
         self._us = us  # a metal's US read for a minute (E30); none without the US feed
+        self._options = options  # the metal's MCX options votes (E53); none without them
         self._params = params
         self._store = BiasStore(conn)
         self._on_bias = on_bias
@@ -113,6 +116,8 @@ class BullionBiasEngine:
             net_volume(candles, p.bullion),
             book_imbalance(book, p.bullion),
         ]
+        if self._options is not None:
+            results += self._options(metal, minute_ts)
         if self._macro is not None:
             results += self._macro(minute_ts)
         if self._us is not None:

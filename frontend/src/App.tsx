@@ -14,6 +14,7 @@ import { BankPage } from './components/BankPage/BankPage'
 import {
   BiasPanel,
   BullionTilesPanel,
+  BullionOptionsPanel,
   ChainPanel,
   EtfTilesPanel,
   HistoryPanel,
@@ -424,7 +425,11 @@ export default function App() {
             </section>
             <RightColumn
               chain={
-                onBullion || onEtfs ? null : <ChainPanel frame={frame('chain')} index={selected} />
+                onEtfs ? null : onBullion ? (
+                  <BullionOptionsPanel frame={frame('chain')} market={selected} />
+                ) : (
+                  <ChainPanel frame={frame('chain')} index={selected} />
+                )
               }
               chainMinimised={panels.minimised.chain}
               news={

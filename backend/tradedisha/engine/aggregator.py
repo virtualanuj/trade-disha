@@ -9,22 +9,24 @@ from tradedisha.indicators import Group, IndicatorResult
 from tradedisha.parameters.model import ParameterSet
 
 Label = Literal["Bullish", "Neutral", "Bearish"]
-GROUPS: tuple[Group, ...] = ("trend", "oi", "premium", "flow", "macro")
+GROUPS: tuple[Group, ...] = ("trend", "oi", "premium", "flow", "macro", "options")
 # Groups whose share goes back to the others while none of their readings is live.
 INDEX_IDLE: tuple[Group, ...] = ("macro",)
-BULLION_IDLE: tuple[Group, ...] = ("oi", "flow", "macro")
+BULLION_IDLE: tuple[Group, ...] = ("oi", "flow", "macro", "options")
 
 
 def bullion_weights(p: ParameterSet) -> dict[Group, float]:
-    """Bullion has no option chain (spec §9a): trend has what the future's OI build-up,
-    order flow and other markets leave."""
+    """Bullion (spec §9a): trend has what the future's OI build-up, order flow, other
+    markets and the metal's MCX options (E53) leave. No premium group: the options are
+    read in their own."""
     b = p.bullion
     return {
-        "trend": 1.0 - b.oi_weight - b.flow_weight - b.macro_weight,
+        "trend": 1.0 - b.oi_weight - b.flow_weight - b.macro_weight - b.options_weight,
         "oi": b.oi_weight,
         "premium": 0.0,
         "flow": b.flow_weight,
         "macro": b.macro_weight,
+        "options": b.options_weight,
     }
 
 
@@ -59,6 +61,7 @@ def effective_group_weights(p: ParameterSet, is_expiry_day: bool) -> dict[Group,
         "premium": p.weights.premium * rest,
         "flow": 0.0,  # the index reads order flow at the trigger, not in the bias
         "macro": p.weights.macro,
+        "options": 0.0,  # bullion's MCX options (E53); the index reads its own chain
     }
     if not is_expiry_day:
         return w

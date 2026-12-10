@@ -340,6 +340,39 @@ GUIDE: dict[str, Guide] = {
         "only a recording right up to the restart is used; otherwise the votes warm up afresh",
         f"{SIG}13.3",
     ),
+    "bullion.options_weight": _g(
+        "the MCX options count for more in the bullion bias, trend for less",
+        "they count for less, trend for more",
+        f"{SIG}13.4",
+    ),
+    "bullion.option_roll_days": _g(
+        "the options roll to the next series earlier before expiry",
+        "they stay on the expiring series closer to its expiry",
+        f"{SIG}13.3",
+    ),
+    "bullion.option_strike_window": _g(
+        "more strikes read: walls further out are seen, at more subscriptions",
+        "fewer strikes read, closer to the price",
+        f"{SIG}13.3",
+    ),
+    "bullion.option_recenter_strikes": _g(
+        "the options window follows the price less often",
+        "it re-centres sooner as the price moves",
+        f"{SIG}13.3",
+    ),
+    "bullion.option_pcr_strikes": _g(
+        "the put/call ratio sums more strikes, further from the price",
+        "it sums only strikes near the price",
+        f"{SIG}13.3",
+    ),
+    "bullion.option_window_minutes": _g(
+        "the options votes compare with longer ago: slower, steadier",
+        "they compare with more recently: quicker, noisier",
+        f"{SIG}13.3",
+    ),
+    "bullion.option_pcr_full_change": _g(_FULL_UP, _FULL_DOWN, f"{SIG}13.3"),
+    "bullion.option_wall_full_strikes": _g(_FULL_UP, _FULL_DOWN, f"{SIG}13.3"),
+    "bullion.option_skew_full_pts": _g(_FULL_UP, _FULL_DOWN, f"{SIG}13.3"),
     "bullion.cost_fixed_per_lot": _g(
         "bullion paper P&L is charged more per lot", "charged less", f"{SIG}13.9"
     ),

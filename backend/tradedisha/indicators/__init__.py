@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 # "flow" is bullion's order flow (Milestone E13); the index reads order flow at the trigger
-Group = Literal["trend", "oi", "premium", "flow", "macro"]
+Group = Literal["trend", "oi", "premium", "flow", "macro", "options"]
 # "info": shown with the evidence, never weighted (silver in the macro group)
 Quality = Literal["ok", "warming", "partial", "info"]
 

@@ -24,6 +24,7 @@ from tradedisha.api.analysis import (
     parameters_out,
 )
 from tradedisha.api.bullion import all_bullion_candles, bullion_out, vwap_overlays
+from tradedisha.api.bullion_chain import all_bullion_chains
 from tradedisha.api.chain import chain_out
 from tradedisha.api.health import build_health
 from tradedisha.api.instruments import resolved_out
@@ -90,6 +91,8 @@ class WsHub:
         self._chain_dirty: dict[str, int] = {}  # index -> t_in of newest option tick
         self._bullion_dirty: int | None = None  # t_in of newest gold / silver tick
         self._last_bullion_push = 0.0
+        self._options_dirty: int | None = None  # t_in of newest MCX option tick (E53)
+        self._last_options_push = 0.0
         self._quotes_dirty: int | None = None  # t_in of newest strip-quote tick (SENSEX)
         # newest MCX / US tick since the last push: what in_to_out times per market (enh. 43)
         self._mcx_t_in: int | None = None
@@ -111,6 +114,7 @@ class WsHub:
     def _attach(self, session: FeedSession) -> None:
         """Listen to a session's ticks and its candle, bias, signal and trade news."""
         session.tick_bus.subscribe(self._on_tick)
+        session.tick_bus.subscribe(self._on_option_tick)
         session.candle_listeners.append(self._on_candle)
         session.bias_listeners.append(self._on_bias)
         session.signal_listeners.append(self._on_signal)
@@ -163,6 +167,11 @@ class WsHub:
                 if st.tick.key in chain.key_set:
                     self._chain_dirty[idx] = st.t_in
                     return
+
+    def _on_option_tick(self, st: StampedTick) -> None:
+        """An MCX option, or the future it is written on: the options panel is due (E53)."""
+        if st.tick.key in self._state.session.bullion_option_keys:
+            self._options_dirty = st.t_in
 
     def _on_candle(self, c: Candle) -> None:
         index = self._index_for(c.key)
@@ -329,6 +338,7 @@ class WsHub:
             "stats": [x.model_dump() for x in all_stats(s)],
             "quotes": [x.model_dump() for x in all_quotes(s)],
             "bullion": bullion_out(s).model_dump(mode="json"),
+            "bullion_chains": [c.model_dump(mode="json") for c in all_bullion_chains(s)],
             "bullion_candles": [x.model_dump() for x in all_bullion_candles(s, 900)],
             "news": news_out(s).model_dump(),
         }
@@ -388,6 +398,20 @@ class WsHub:
         if mcx_t_in is not None:
             self._state.latency.record(hop("in_to_out", "mcx"), epoch_ms_now() - mcx_t_in)
 
+    def _push_options(self, now: float, interval_ms: float) -> None:
+        """Every metal's MCX options in one `bullion_chain` frame (E53), at most once a
+        `ws_chain_hz` interval, like the option chain; display only."""
+        t_in = self._options_dirty
+        if t_in is None or now - self._last_options_push < interval_ms:
+            return
+        self._options_dirty = None
+        self._last_options_push = now
+        chains = all_bullion_chains(self._state)
+        stamps = [c.updated_ts for c in chains if c.updated_ts is not None]
+        payload = [c.model_dump(mode="json") for c in chains]
+        frame = self._frame("bullion_chain", payload, t_src=max(stamps, default=None), t_in=t_in)
+        self._broadcast(frame)
+
     def _push_quotes(self, now: float, interval_ms: float) -> None:
         """The strip's market-wide quotes (SENSEX) in one frame, throttled like `tick`."""
         t_in = self._quotes_dirty
@@ -410,6 +434,7 @@ class WsHub:
         self._dirty.clear()
         self._chain_dirty.clear()
         self._bullion_dirty = None
+        self._options_dirty = None
         self._quotes_dirty = None
         self._mcx_t_in = self._us_t_in = None
         self._immediate.clear()
@@ -443,6 +468,7 @@ class WsHub:
                 self._broadcast_built(f)
         self._push_prices(th, now)
         self._push_bullion(now, th.tick_ms)
+        self._push_options(now, th.chain_ms)
         self._push_quotes(now, th.tick_ms)
         self._push_chains(th, now)
         if now - th.last_trades_push >= OPEN_TRADES_PUSH_MS:

@@ -11,6 +11,7 @@ const GROUP_LABEL: Record<IndicatorOut['group'], string> = {
   premium: 'Premium behaviour',
   flow: 'Order flow',
   macro: 'Macro: dollar, crude, metals',
+  options: 'Options (MCX)',
 }
 
 function ScoreBar({ score }: { score: number }) {
@@ -87,11 +88,11 @@ export function EvidenceTable({ bias, switches }: Props) {
   if (!bias) {
     return <p className="text-xs text-fg-muted">Evidence appears after the first minute closes.</p>
   }
-  // A group with no indicators and no weight plays no part: bullion has no option chain
-  // (spec §9a), the index has no flow group, and without the live feed there is no macro
-  // data (spec §8.6).
+  // A group with no indicators and no weight plays no part: bullion has no premium group
+  // and the index no MCX options (spec §9a), the index has no flow group, and without the
+  // live feed there is no macro data (spec §8.6).
   const offCount = offNames(switches).length
-  const groups = (['trend', 'oi', 'premium', 'flow', 'macro'] as const).filter(
+  const groups = (['trend', 'oi', 'options', 'premium', 'flow', 'macro'] as const).filter(
     (g) => (bias.group_weights[g] ?? 0) > 0 || bias.indicators.some((i) => i.group === g),
   )
   return (

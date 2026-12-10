@@ -116,6 +116,42 @@ def parse_commodities(
     ]
 
 
+def parse_commodity_options(
+    records: Iterable[Mapping[str, Any]], names: Iterable[str]
+) -> list[Instrument]:
+    """The MCX options on each wanted commodity's futures (E53).
+
+    Matched on `underlying_symbol`, like the futures. Each keeps the future it is written
+    on (`underlying_key`): a series can be on a later future than the near month. Weekly
+    rows are left out, as for the futures.
+    """
+    wanted = set(names)
+    return [
+        Instrument(
+            instrument_key=str(r["instrument_key"]),
+            trading_symbol=str(r["trading_symbol"]),
+            exchange="MCX",
+            segment="MCX_FO",
+            name=str(r["underlying_symbol"]),
+            instrument_type=cast(InstrumentType, r["instrument_type"]),
+            expiry=ms_to_ist(int(r["expiry"])).date(),
+            strike=float(r["strike_price"]),
+            lot_size=int(r["lot_size"]),
+            tick_size=float(r.get("tick_size", 100.0)) / PAISE,
+            qty_multiplier=float(r.get("qty_multiplier") or r["lot_size"]),
+            underlying_key=str(r["underlying_key"]),
+        )
+        for r in records
+        if r.get("segment") == "MCX_FO"
+        and r.get("instrument_type") in ("CE", "PE")
+        and r.get("underlying_symbol") in wanted
+        and r.get("expiry")
+        and r.get("strike_price")
+        and r.get("underlying_key")
+        and not r.get("weekly")
+    ]
+
+
 def parse_currency_futures(
     records: Iterable[Mapping[str, Any]], names: Iterable[str]
 ) -> list[Instrument]:
@@ -156,6 +192,11 @@ def read_currency_futures(path: Path, names: Iterable[str]) -> list[Instrument]:
 def read_commodities(path: Path, names: Iterable[str]) -> list[Instrument]:
     with gzip.open(path, "rt", encoding="utf-8") as fh:
         return parse_commodities(json.load(fh), names)
+
+
+def read_commodity_options(path: Path, names: Iterable[str]) -> list[Instrument]:
+    with gzip.open(path, "rt", encoding="utf-8") as fh:
+        return parse_commodity_options(json.load(fh), names)
 
 
 async def _download_once(url: str, path: Path, transport: httpx.AsyncBaseTransport | None) -> None:

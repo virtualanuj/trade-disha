@@ -108,14 +108,14 @@ def test_trend_only_weights_let_a_full_trend_reach_the_ends() -> None:
     assert b.bias == pytest.approx(1.0)  # no OI, flow or macro reading: trend carries it all
     assert b.label == "Bullish"
     assert b.group_weights == pytest.approx(
-        {"trend": 1.0, "oi": 0.0, "premium": 0.0, "flow": 0.0, "macro": 0.0}
+        {"trend": 1.0, "oi": 0.0, "premium": 0.0, "flow": 0.0, "macro": 0.0, "options": 0.0}
     )
 
 
 def test_bullion_weights_share_the_bias_out() -> None:
     p = ParameterSet()
     assert bullion_weights(p) == pytest.approx(
-        {"trend": 0.60, "oi": 0.15, "premium": 0.0, "flow": 0.15, "macro": 0.10}
+        {"trend": 0.45, "oi": 0.15, "premium": 0.0, "flow": 0.15, "macro": 0.10, "options": 0.15}
     )
 
 
@@ -130,11 +130,12 @@ def test_a_warming_group_gives_its_share_to_the_live_ones() -> None:
     b = aggregate(
         results, p, is_expiry_day=False, weights=bullion_weights(p), idle_groups=BULLION_IDLE
     )
-    # flow's 0.15 and macro's 0.10 go to trend and OI in proportion (0.60 : 0.15)
+    # flow's 0.15, macro's 0.10 and the options' 0.15 go to trend and OI in proportion
+    # (0.45 : 0.15)
     assert b.group_weights == pytest.approx(
-        {"trend": 0.80, "oi": 0.20, "premium": 0.0, "flow": 0.0, "macro": 0.0}
+        {"trend": 0.75, "oi": 0.25, "premium": 0.0, "flow": 0.0, "macro": 0.0, "options": 0.0}
     )
-    assert b.bias == pytest.approx(0.80 - 0.20)
+    assert b.bias == pytest.approx(0.75 - 0.25)
 
 
 def test_bullion_weights_must_leave_trend_a_share() -> None:
@@ -246,9 +247,10 @@ def test_bullion_bias_adds_the_rupee_when_there_is_a_reading(tmp_path: Path) -> 
         macro=lambda _m: [IndicatorResult("usd_inr", "macro", -1.0, "USD/INR -0.20%")],
     )
     b = h.engine.evaluate("GOLD", h.seed("GOLD", GOLD_KEY)).bias
-    # OI and flow warming: their 0.30 goes to trend and macro in proportion (0.60 : 0.10)
-    assert b.group_weights["macro"] == pytest.approx(0.10 / 0.70)
-    assert b.group_weights["trend"] == pytest.approx(0.60 / 0.70)
+    # OI and flow warming, no options: their 0.45 goes to trend and macro in proportion
+    # (0.45 : 0.10)
+    assert b.group_weights["macro"] == pytest.approx(0.10 / 0.55)
+    assert b.group_weights["trend"] == pytest.approx(0.45 / 0.55)
     weighted = [c.result.name for c in b.contributions if c.weight > 0]
     assert weighted[-1] == "usd_inr"
 
@@ -269,7 +271,7 @@ def test_backfilled_bullion_bias_is_trend_only_and_stored_per_metal(tmp_path: Pa
     ]
     assert b.bias.bias > 0.6  # a steady climb: every trend vote is bullish
     assert b.bias.group_weights == pytest.approx(
-        {"trend": 1.0, "oi": 0.0, "premium": 0.0, "flow": 0.0, "macro": 0.0}
+        {"trend": 1.0, "oi": 0.0, "premium": 0.0, "flow": 0.0, "macro": 0.0, "options": 0.0}
     )
     rows = h.conn.execute("SELECT idx, minute_ts FROM bias_minutes").fetchall()
     assert [(r["idx"], r["minute_ts"]) for r in rows] == [("GOLD", last)]
@@ -307,7 +309,11 @@ def test_live_bullion_bias_reads_positioning_flow_and_the_other_metal(tmp_path: 
         "net_volume", "book_imbalance", "peer_metal",
     ]  # fmt: skip
     assert {c.result.quality for c in b.contributions} == {"ok"}
-    assert b.group_weights == pytest.approx(bullion_weights(h.params))  # every group live
+    # every group live but the options (no chain here): their share spread over the rest
+    full = bullion_weights(h.params)
+    rest = 1 - full["options"]
+    expected = {g: (0.0 if g == "options" else w / rest) for g, w in full.items()}
+    assert b.group_weights == pytest.approx(expected)
     assert by["futures_oi"].result.note.startswith("long build-up")
     assert by["futures_oi"].result.score == pytest.approx(1.0)
     assert by["net_volume"].result.score == pytest.approx(1.0)  # every trade at the ask
