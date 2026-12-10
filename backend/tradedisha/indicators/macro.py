@@ -1,13 +1,10 @@
-"""Macro group: the dollar, the rupee, crude oil and gold. Spec §8.6.
+"""Macro group: the rupee, crude oil and gold. Spec §8.6.
 
 Each instrument scores its own move over `macro.window_minutes` of 1-minute closes,
-`sign * clamp(change% / full%)`. For the indices a rising dollar, a weakening rupee, rising
-crude and rising gold (risk-off) are bearish; silver is shown but never scored. For bullion
-a rising dollar is bearish and a weakening rupee bullish (MCX price = world price * USD/INR).
-
-There is no dollar index on Upstox, so it is rebuilt from NSE's currency futures: the
-dollar against the euro, yen and pound (the real DXY's three biggest weights, 83 % of it)
-through their rupee rates. Only its % change is used, so its level does not matter.
+`sign * clamp(change% / full%)`. For the indices a weakening rupee, rising crude and rising
+gold (risk-off) are bearish; silver is shown but never scored. For bullion a weakening
+rupee is bullish (MCX price = world price * USD/INR). The US read of the dollar (UUP) is
+in `us_bullion_indicators`.
 """
 
 from __future__ import annotations
@@ -18,10 +15,6 @@ from dataclasses import dataclass, replace
 from tradedisha.indicators import EvidenceInfo, IndicatorResult, clamp, warming
 from tradedisha.parameters.model import Macro
 
-# The real DXY's weights for the currencies NSE trades against the rupee.
-DXY_EUR, DXY_JPY, DXY_GBP = 0.576, 0.136, 0.119
-_DXY_TOTAL = DXY_EUR + DXY_JPY + DXY_GBP
-
 
 @dataclass(frozen=True)
 class MacroSeries:
@@ -29,39 +22,6 @@ class MacroSeries:
 
     closes: tuple[float, ...]
     fresh: bool  # its last tick is recent enough to count
-
-
-def dollar_index_proxy(usdinr: float, eurinr: float, gbpinr: float, jpyinr: float) -> float:
-    """The dollar against the euro, yen and pound, from rupee rates. JPYINR is per 100 yen."""
-    eurusd = eurinr / usdinr
-    gbpusd = gbpinr / usdinr
-    usdjpy = usdinr / (jpyinr / 100)
-    return float(
-        eurusd ** (-DXY_EUR / _DXY_TOTAL)
-        * usdjpy ** (DXY_JPY / _DXY_TOTAL)
-        * gbpusd ** (-DXY_GBP / _DXY_TOTAL)
-    )
-
-
-def align_closes(series: Sequence[Sequence[tuple[int, float]]]) -> list[tuple[float, ...]]:
-    """Per-minute closes of several instruments side by side, from the first minute all have.
-
-    Each input is (minute_ts, close) in time order. A minute one of them did not trade
-    carries its last close forward.
-    """
-    if not series or any(not s for s in series):
-        return []
-    start = max(s[0][0] for s in series)
-    minutes = sorted({m for s in series for m, _ in s if m >= start})
-    by_minute = [dict(s) for s in series]
-    last = [
-        next(c for m, c in reversed(s) if m <= start) for s in series
-    ]  # the close in force at `start`
-    out: list[tuple[float, ...]] = []
-    for m in minutes:
-        last = [d.get(m, prev) for d, prev in zip(by_minute, last, strict=True)]
-        out.append(tuple(last))
-    return out
 
 
 def move_pct(closes: Sequence[float], window: int) -> float | None:
@@ -132,7 +92,6 @@ def index_macro_indicators(
         )
 
     return [
-        move("dollar_index", "Dollar", "dollar", p.dollar_full_pct),
         move("usd_inr", "USD/INR", "usdinr", p.usdinr_full_pct),
         move("crude", "Crude", "crude", p.crude_full_pct),
         move("gold", "Gold", "gold", p.gold_full_pct),
@@ -164,27 +123,16 @@ def bullion_macro_indicators(
     p: Macro,
     info: Mapping[str, EvidenceInfo] | None = None,
 ) -> list[IndicatorResult]:
-    """For GOLD and SILVER: a rising dollar is bearish, a weakening rupee bullish."""
-    w = p.window_minutes
-    info = info or {}
+    """For the metals: a weakening rupee is bullish."""
     return [
-        macro_move(
-            "dollar_index",
-            "Dollar",
-            view.get("dollar"),
-            sign=-1,
-            full_pct=p.dollar_full_pct,
-            window=w,
-            info=info.get("dollar"),
-        ),
         macro_move(
             "usd_inr",
             "USD/INR",
             view.get("usdinr"),
             sign=1,
             full_pct=p.usdinr_full_pct,
-            window=w,
-            info=info.get("usdinr"),
+            window=p.window_minutes,
+            info=(info or {}).get("usdinr"),
         ),
     ]
 

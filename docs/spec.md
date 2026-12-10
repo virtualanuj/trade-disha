@@ -174,7 +174,7 @@ field's default, its value in `config/params.toml` (none if the file is missing)
 | Weights | `expiry_oi_weight_factor` | 0.5 |
 | Weights | `macro` | 0.10 (share of the bias for the macro group; the three above keep their proportions in the rest, so 0.36 / 0.315 / 0.225 / 0.10; §8.6) |
 | Macro | `window_minutes`, `max_age_seconds` | 30, 180 |
-| Macro | `dollar_full_pct`, `usdinr_full_pct`, `crude_full_pct`, `gold_full_pct` | 0.15, 0.10, 0.80, 0.40 (% move over the window that counts as full strength) |
+| Macro | `usdinr_full_pct`, `crude_full_pct`, `gold_full_pct` | 0.10, 0.80, 0.40 (% move over the window that counts as full strength) |
 | Macro | `gift_full_pct`, `gift_fade_minutes`, `gift_direction` | 0.50, 30, `follow` (or `fade`); NIFTY only (§8.6) |
 | Macro | `us_window_minutes` | 15 (bullion only: the window of the US votes, §6.8) |
 | Macro | `us_metal_full_pct`, `us_dollar_full_pct`, `us_real_yield_full_pct`, `us_miners_full_pct` | 0.30, 0.10, 0.20, 0.60 (% move of GLD or SLV, UUP, TIP, and GDX or SIL that counts as full strength) |
@@ -215,7 +215,7 @@ field's default, its value in `config/params.toml` (none if the file is missing)
 | Bullion | `event_end_waiting`, `event_block_trades` | `off`, `off` (`on` ends a signal still waiting when a pause starts; `on` refuses a bullion trade opened by hand during one) |
 | Bullion | `cost_fixed_per_lot`, `cost_pct_of_value` | ₹60, 0.012 % |
 | Bullion | `gold_margin_pct`, `silver_margin_pct` | 10, 12 (% of value a future blocks in the paper bank, §10.5) |
-| Bullion | `macro_weight` | 0.10 (other markets' share: the dollar, USD/INR, the other metal and, in US hours, the US votes) |
+| Bullion | `macro_weight` | 0.10 (other markets' share: USD/INR, the other metal and, in US hours, the US votes) |
 | Bullion | `oi_weight`, `flow_weight` | 0.15, 0.15 (trend has what OI, flow and macro leave) |
 | Bullion | `oi_window_minutes`, `oi_full_pct`, `oi_price_flat_pct`, `oi_unwind_factor` | 15, 0.50 %, 0.02 %, 0.5 |
 | Bullion | `flow_window_minutes`, `flow_trades_full`, `flow_book_minutes`, `flow_book_full`, `restore_max_gap_minutes` | 15, 0.50, 30, 0.20, 5 |
@@ -570,20 +570,20 @@ bias, signals or paper trades, and nothing about it is stored.
 
 ### 6.8 Macro data
 
-The data behind the macro group of the bias (§8.6). Upstox has no dollar index (no DXY in
-the NSE or MCX instrument files, checked 2026-11-18), so the dollar comes from NSE's
-currency futures.
+The data behind the macro group of the bias (§8.6). There is no dollar index: Upstox has
+no DXY (checked 2026-11-18), and a rebuild from NSE's EUR/INR, GBP/INR and JPY/INR futures
+was too thin to be live (JPY/INR trades a few times a day), so it is not used. The US
+dollar is read in US hours from UUP (US prices below).
 
-- **Contracts:** the near-month monthly futures of USD/INR, EUR/INR, GBP/INR and JPY/INR
-  (`NCD_FO` rows of the NSE file, `parse_currency_futures`; rows marked `weekly` are
-  skipped, as they do not trade) and MCX CRUDEOIL (`parse_commodities`),
+- **Contracts:** the near-month monthly USD/INR future (`NCD_FO` rows of the NSE file,
+  `parse_currency_futures`; rows marked `weekly` are skipped, as they do not trade) and
+  MCX CRUDEOIL (`parse_commodities`),
   each by `resolve_commodity_months` (rolls on expiry day). Gold and silver are the
   bullion tracker's near contracts (§6.6), not subscribed twice.
 - **`market/macro.py:MacroTracker`:** its own `CandleBuilder` and the latest tick time per
   contract. `build_view()` gives each indicator its 1-minute closes up to the minute being
   evaluated (the forming minute included) and whether its last tick is within
-  `macro.max_age_seconds`. The dollar series is `dollar_index_proxy()` of the four
-  currencies' closes, side by side per minute (`align_closes`, last close carried forward).
+  `macro.max_age_seconds`.
 - **Side market:** `FeedSession.is_side_market()` treats every `MCX_FO|` and `NCD_FO|` key
   (and the trackers' keys) alike: never the index candle builder, never index liveness,
   recorded in `bullion_ticks` (currency trades to 17:00, crude to 23:30; `ticks` would
@@ -913,7 +913,7 @@ evidence behind them yet; the shadow scorecard is how they get tuned.)*
 
 ### 8.6 Macro group
 
-The dollar, crude and bullion trends, live with a small weight (`weights.macro` 0.10), in
+The rupee, crude and bullion trends, live with a small weight (`weights.macro` 0.10), in
 the index bias and in the bullion bias too. Pure functions in `indicators/macro.py` over
 the data of §6.8.
 
@@ -923,19 +923,10 @@ older than `macro.max_age_seconds` (180) it is `warming` and carries no weight.
 
 | Indicator | Instrument | Index sign | Bullion sign | Full % |
 |---|---|---|---|---|
-| `dollar_index` | dollar-index proxy | − (strong dollar: foreign outflows) | − (gold falls with a strong dollar) | `dollar_full_pct` 0.15 |
 | `usd_inr` | USD/INR future | − (weak rupee) | + (MCX price = world price × USD/INR) | `usdinr_full_pct` 0.10 |
 | `crude` | MCX CRUDEOIL | − (import bill, inflation) | — | `crude_full_pct` 0.80 |
 | `gold` | MCX GOLD | − (money seeking safety) | — | `gold_full_pct` 0.40 |
 | `silver` | MCX SILVER | shown, never scored (`info`) | — | — |
-
-**Dollar-index proxy** (`dollar_index_proxy`): with `EURUSD = EURINR / USDINR`,
-`GBPUSD = GBPINR / USDINR` and `USDJPY = USDINR / (JPYINR / 100)` (JPY/INR is quoted per
-100 yen), proxy = `EURUSD^−0.693 · USDJPY^0.164 · GBPUSD^−0.143`: the real DXY's euro,
-yen and pound weights (0.576, 0.136, 0.119, 83 % of it) renormalised; the Canadian
-dollar, krona and franc are not traded on NSE. Only its % change is used, so its level
-and the futures' forward premium do not matter. A move of the rupee alone leaves it
-unchanged; that is what `usd_inr` reads.
 
 **GIFT Nifty gap (NIFTY only).** During NSE hours
 GIFT Nifty is a 2-minute-late copy of the NIFTY future the bias already reads, so it is
@@ -1125,7 +1116,7 @@ and bullion liveness (§6.6).
   order book, so a metal and its mini can differ and even hold opposite signals. The
   macro group's peer is the *other metal's full future* for both (GOLD and GOLDM read
   SILVER's trend; SILVER and SILVERM read GOLD's), because the full contract trades the
-  most; a market never reads its own metal. The dollar is the same for all four.
+  most; a market never reads its own metal. USD/INR is the same for all four.
   Parameters (thresholds, weights, hours, levels, the US-release pause) are shared, and
   factor switches are per contract (§8.4).
 - **The contract traded.** A signal trades its own contract
@@ -1148,7 +1139,7 @@ and bullion liveness (§6.6).
     `flow_window_minutes` candles, and `book_imbalance`, the book's lean (total and
     five-level quantities) against its own average over `flow_book_minutes` readings,
     because MCX books lean one way for hours;
-  - *macro*: `dollar_index` and `usd_inr` with the bullion signs of §8.6, and
+  - *macro*: `usd_inr` with the bullion sign of §8.6, and
     `peer_metal`, the other metal's trend (the mean of its `ok` trend votes); and, with
     the US prices (§6.8), `us_metal` (the metal's US ETF, GLD or SLV, rising is bullish)
     and `us_dollar` (UUP, rising is bearish), `us_real_yield` (TIP, the inflation-protected

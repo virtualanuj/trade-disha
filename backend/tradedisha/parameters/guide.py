@@ -369,7 +369,6 @@ GUIDE: dict[str, Guide] = {
         "a macro price drops out sooner when its market goes quiet",
         f"{SIG}3.4",
     ),
-    "macro.dollar_full_pct": _g(_FULL_UP, _FULL_DOWN, f"{SIG}3.4"),
     "macro.usdinr_full_pct": _g(_FULL_UP, _FULL_DOWN, f"{SIG}3.4"),
     "macro.crude_full_pct": _g(_FULL_UP, _FULL_DOWN, f"{SIG}3.4"),
     "macro.gold_full_pct": _g(_FULL_UP, _FULL_DOWN, f"{SIG}3.4"),

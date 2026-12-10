@@ -1,52 +1,17 @@
-"""Macro evidence (spec §8.6): the dollar-index proxy and moves over a window."""
+"""Macro evidence (spec §8.6): each instrument's move over a window."""
 
 from __future__ import annotations
-
-import math
 
 import pytest
 
 from tradedisha.indicators.macro import (
     MacroSeries,
-    align_closes,
     bullion_macro_indicators,
-    dollar_index_proxy,
     index_macro_indicators,
     macro_move,
     move_pct,
 )
 from tradedisha.parameters.model import Macro
-
-BASE = {"usdinr": 88.0, "eurinr": 102.0, "gbpinr": 116.0, "jpyinr": 57.0}
-
-
-def _proxy(**over: float) -> float:
-    return dollar_index_proxy(**{**BASE, **over})
-
-
-def test_proxy_matches_the_formula() -> None:
-    eurusd, gbpusd = 102.0 / 88.0, 116.0 / 88.0
-    usdjpy = 88.0 / (57.0 / 100)  # JPYINR is quoted per 100 yen
-    total = 0.576 + 0.136 + 0.119
-    expected = eurusd ** (-0.576 / total) * usdjpy ** (0.136 / total) * gbpusd ** (-0.119 / total)
-    assert math.isclose(_proxy(), expected, rel_tol=1e-12)
-
-
-def test_proxy_rises_when_the_dollar_strengthens_against_each_currency() -> None:
-    assert _proxy(eurinr=101.0) > _proxy()  # euro weaker against the rupee, so vs the dollar
-    assert _proxy(gbpinr=115.0) > _proxy()
-    assert _proxy(jpyinr=56.0) > _proxy()  # fewer rupees per 100 yen: yen weaker
-    # the rupee alone moving leaves the dollar's value against the others unchanged
-    moved = dollar_index_proxy(usdinr=90.0, eurinr=102 * 90 / 88, gbpinr=116 * 90 / 88,
-                               jpyinr=57 * 90 / 88)  # fmt: skip
-    assert math.isclose(moved, _proxy(), rel_tol=1e-12)
-
-
-def test_align_closes_forward_fills_from_the_first_minute_all_have() -> None:
-    a = [(1, 10.0), (2, 11.0), (3, 12.0), (4, 13.0)]
-    b = [(2, 20.0), (4, 21.0)]
-    assert align_closes([a, b]) == [(11.0, 20.0), (12.0, 20.0), (13.0, 21.0)]
-    assert align_closes([a, []]) == []
 
 
 def test_move_pct_over_the_window() -> None:
@@ -95,7 +60,6 @@ def test_a_shown_only_move_is_info_with_no_score() -> None:
 
 
 VIEW = {
-    "dollar": _series(100.0, 100.15),
     "usdinr": _series(88.0, 88.088),
     "crude": _series(70.0, 70.56),
     "gold": _series(1000.0, 1004.0),
@@ -103,21 +67,19 @@ VIEW = {
 }
 
 
-def test_index_macro_signs_rising_dollar_rupee_crude_and_gold_are_bearish() -> None:
+def test_index_macro_signs_rising_rupee_crude_and_gold_are_bearish() -> None:
     p = Macro(window_minutes=1)
     out = {r.name: r for r in index_macro_indicators(VIEW, p)}
-    assert list(out) == ["dollar_index", "usd_inr", "crude", "gold", "silver"]
-    assert out["dollar_index"].score == pytest.approx(-1.0)  # +0.15% at full 0.15
+    assert list(out) == ["usd_inr", "crude", "gold", "silver"]  # no dollar index (E50)
     assert out["usd_inr"].score == pytest.approx(-1.0)  # +0.10% at full 0.10
     assert out["crude"].score == pytest.approx(-1.0)  # +0.80% at full 0.80
     assert out["gold"].score == pytest.approx(-1.0)  # +0.40% at full 0.40
     assert out["silver"].quality == "info"
 
 
-def test_bullion_macro_dollar_bearish_rupee_weakness_bullish() -> None:
+def test_bullion_macro_rupee_weakness_is_bullish() -> None:
     out = {r.name: r for r in bullion_macro_indicators(VIEW, Macro(window_minutes=1))}
-    assert list(out) == ["dollar_index", "usd_inr"]
-    assert out["dollar_index"].score == pytest.approx(-1.0)
+    assert list(out) == ["usd_inr"]  # no dollar index (E50)
     assert out["usd_inr"].score == pytest.approx(1.0)
 
 

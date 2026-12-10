@@ -22,9 +22,9 @@ milestone, is in [docs/plan.md](docs/plan.md).
   replayed; starting after the open backfills the day. NSE and MCX keep their own hours
   and holidays, and each is judged live on its own ticks.
 - **Market view:** a per-minute bias for each index from price trend, open interest,
-  premium behaviour and a small share of other markets (the dollar, USD/INR, crude, gold;
+  premium behaviour and a small share of other markets (USD/INR, crude, gold;
   GIFT Nifty's gap at the open for NIFTY). For each metal contract: trend, its
-  open-interest build-up, order flow, and the dollar, USD/INR, the other metal and, in US
+  open-interest build-up, order flow, and USD/INR, the other metal and, in US
   hours, the US prices. Every vote is visible, and any factor can be switched off for one
   index or metal contract.
 - **Signals:** an index signal says which ATM call or put to buy, a bullion signal whether

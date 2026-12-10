@@ -229,32 +229,26 @@ All three compare the ATM call and put now with N minutes ago, using the chain h
 | `iv_change` | Change in ATM IV over 15 minutes, with the direction of the spot move | Only **rising** IV counts: `sign(spot move) × clamp(IV change / 2, 0, 1)`. IV up 2 points while spot rises is +1; while spot falls, −1. Falling IV scores 0. |
 | `premium_confirmation` | Whether premiums back the 5-minute spot move | Spot up and calls up (by at least as much as puts fell): `+clamp(call ROC / 10)`. Spot down and puts up: `−clamp(put ROC / 10)`. If they disagree: −0.5 on an up-move, +0.5 on a down-move, so a divergence pulls **against** the move. Spot flat: 0. |
 
-### 3.4 Macro group: the dollar, crude and gold
+### 3.4 Macro group: the rupee, crude and gold
 
 > **Note: terms used here**
 >
-> - **Dollar index (DXY)**: the US dollar against six major currencies. Upstox does not
->   carry it, so TradeDisha rebuilds it (below).
 > - **Risk-off**: money leaving shares for safety, such as gold.
 > - **`info`**: a reading shown with the evidence but never given weight.
 
 Each reading is one instrument's move over the last 30 minutes of its 1-minute closes
-(`macro.window_minutes`), scored `sign × clamp(move% / full%)`. Rising dollar, a weaker
-rupee, rising crude and rising gold are all **bearish** for NIFTY and BANK NIFTY.
+(`macro.window_minutes`), scored `sign × clamp(move% / full%)`. A weaker rupee, rising
+crude and rising gold are all **bearish** for NIFTY and BANK NIFTY. There is no
+dollar-index vote: Upstox has no dollar index, and the one rebuilt from NSE's currency
+futures was taken out because JPY/INR trades too rarely for it to be live.
 
 | Indicator | Instrument | Score (index) |
 |---|---|---|
-| `dollar_index` | dollar-index proxy from NSE's USD/INR, EUR/INR, GBP/INR, JPY/INR futures | `−clamp(move / 0.15)`: a strong dollar draws foreign money out |
 | `usd_inr` | USD/INR near-month future | `−clamp(move / 0.10)`: a weaker rupee |
 | `crude` | MCX CRUDEOIL near-month future | `−clamp(move / 0.80)`: a bigger import bill and inflation |
 | `gold` | MCX GOLD near-month future | `−clamp(move / 0.40)`: money seeking safety |
 | `silver` | MCX SILVER near-month future | shown as `info`, never scored: half industrial, its sign is unclear |
 | `gift_nifty` | GIFT Nifty's overnight move, NIFTY only | `+clamp(move / 0.50)` (follow) or `−` (fade), fading to nothing over the first 30 minutes |
-
-**The dollar-index proxy.** From the four rupee rates: euro-dollar = EUR/INR ÷ USD/INR,
-pound-dollar = GBP/INR ÷ USD/INR, dollar-yen = USD/INR ÷ (JPY/INR ÷ 100). The proxy is
-`euro-dollar^−0.693 × dollar-yen^0.164 × pound-dollar^−0.143`, the real DXY's weights for
-those three currencies (83 % of it) scaled to sum to 1. Only its % move is used.
 
 A reading is `warming` (no weight) when there is no price yet, fewer than 31 closes, or
 its last tick is more than 3 minutes old (`macro.max_age_seconds`), for example the
@@ -696,7 +690,7 @@ values and highlights the ones that differ from the current config.
 | `weights.macro` | 0.10 | the macro group's share; the three above keep their proportions in the rest; handed back while no macro price is live |
 | `macro.window_minutes` | 30 | minutes over which each macro move is measured |
 | `macro.max_age_seconds` | 180 | a macro price older than this is not live |
-| `macro.dollar_full_pct` / `usdinr_full_pct` / `crude_full_pct` / `gold_full_pct` | 0.15 / 0.10 / 0.80 / 0.40 | % move that counts as full strength |
+| `macro.usdinr_full_pct` / `crude_full_pct` / `gold_full_pct` | 0.10 / 0.80 / 0.40 | % move that counts as full strength |
 | `factors.<nifty, banknifty, gold, goldm, silver, silverm>.<factor>` | `on` | `off` leaves that factor out of that index's or metal's bias; flipped in Config → Factors, one version per flip |
 | `macro.gift_full_pct` / `gift_fade_minutes` / `gift_direction` | 0.50 / 30 / `follow` | NIFTY's GIFT Nifty gap: overnight % at full strength, minutes it fades over, follow or fade the gap |
 | `bias.entry_threshold` | 0.50 | \|bias\| to fire under `minute_close` |
@@ -830,7 +824,7 @@ For each contract, from the MCX instrument file of the day:
 | Per-minute OI and book | the near contract as it stood at the end of each minute (its last tick): OI, total buy and sell quantity, five-level bid and ask quantity; kept 900 minutes | `futures_oi`, `book_imbalance` |
 | The other metal's candles | its full near-month future (GOLD or SILVER), up to the same minute | `peer_metal` |
 | Next-month price | the next contract | display only (calendar spread) |
-| Dollar-index proxy, USD/INR | NSE currency futures, as for the indices (section 3.4) | the macro group |
+| USD/INR | NSE currency future, as for the indices (section 3.4) | the macro group |
 
 At start the live feed backfills today's 1-minute candles from 09:00, so the indicators
 are not cold. A bullion candle closes on the first tick of the next minute, or 2 seconds
@@ -874,7 +868,7 @@ input is the gold or silver near-month future.
 | `net_volume` | Buyer- less seller-initiated volume over the last 15 candles (`flow_window_minutes`), as a share of the signed volume | `clamp(share / 0.50)` (`flow_trades_full`). Warms until 15 live minutes (backfilled ones have no sides); nothing traded scores 0. |
 | `book_imbalance` | The book lean now (mean of the total-quantity and five-level leans) against its average over the last 30 readings (`flow_book_minutes`) | `clamp((lean − average) / 0.20)` (`flow_book_full`). MCX books lean one way for hours (silver's pending sell quantity often runs well above its buy quantity), so only a change in the lean counts. Warms until 30 readings. |
 
-**Other markets** (`macro`): `dollar_index` and `usd_inr` as in section 3.4, and:
+**Other markets** (`macro`): `usd_inr` as in section 3.4, and:
 
 | Indicator | What it measures | Score |
 |---|---|---|
@@ -896,9 +890,9 @@ though the evaluation runs 20 seconds into the next minute.
 
 > **Note:** the group weights come from `bullion_weights()`: OI 0.15
 > (`bullion.oi_weight`), flow 0.15 (`bullion.flow_weight`), other markets 0.10
-> (`bullion.macro_weight`), and trend the rest, 0.60. The dollar readings for bullion are
-> `dollar_index` with a minus sign (a strong dollar pushes gold down) and `usd_inr` with a
-> **plus** sign: MCX prices are world prices × USD/INR, so a weaker rupee lifts them.
+> (`bullion.macro_weight`), and trend the rest, 0.60. `usd_inr` counts for bullion with a
+> **plus** sign: MCX prices are world prices × USD/INR, so a weaker rupee lifts them. The
+> dollar itself is read from UUP (`us_dollar`, minus sign) in US hours.
 
 `aggregate()` is the same function as for the indices, given those weights, the bullion
 neutral band and the bullion idle groups:

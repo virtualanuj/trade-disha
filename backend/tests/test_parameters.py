@@ -257,9 +257,23 @@ def test_macro_defaults_limits_and_help_text() -> None:
     assert (p.macro.window_minutes, p.macro.max_age_seconds) == (30, 180)
     specs = {s.path: s for s in describe(p)}
     for path in ("weights.macro", "bullion.macro_weight", "macro.window_minutes",
-                 "macro.dollar_full_pct", "macro.crude_full_pct"):  # fmt: skip
+                 "macro.usdinr_full_pct", "macro.crude_full_pct"):  # fmt: skip
         assert specs[path].help
     assert (specs["weights.macro"].ge, specs["weights.macro"].le) == (0, 0.5)
+
+
+def test_a_stored_version_with_the_retired_dollar_index_still_loads() -> None:
+    """The dollar-index proxy was taken out (E50): a version saved with it keeps the rest."""
+    stored = ParameterSet().model_dump(mode="json")
+    stored["macro"]["dollar_full_pct"] = 0.15
+    stored["macro"]["usdinr_full_pct"] = 0.25
+    for scope in ("nifty", "banknifty", "gold", "goldm", "silver", "silverm"):
+        stored["factors"][scope]["dollar_index"] = "off"
+    p = ParameterSet.model_validate(stored)
+    assert p.macro.usdinr_full_pct == 0.25
+    assert "dollar_full_pct" not in p.macro.model_dump()
+    assert "dollar_index" not in p.factors.nifty.model_dump()
+    assert "dollar_index" not in p.factors.silver.model_dump()
 
 
 def test_a_stored_version_from_before_macro_still_loads_with_it_on() -> None:

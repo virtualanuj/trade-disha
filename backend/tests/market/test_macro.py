@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
@@ -15,7 +14,6 @@ from tradedisha.app_state import AppState
 from tradedisha.clock import IST, ist_to_ms
 from tradedisha.feed.bus import StampedTick
 from tradedisha.feed.provider import Tick
-from tradedisha.indicators.macro import dollar_index_proxy
 from tradedisha.instruments.models import Instrument
 from tradedisha.instruments.upstox_master import parse_commodities, parse_currency_futures
 from tradedisha.market.bullion import BullionContract, BullionTracker
@@ -105,10 +103,7 @@ def test_currency_futures_are_parsed_from_the_nse_file() -> None:
 def test_each_macro_name_gets_its_near_month() -> None:
     keys = {name: c.instrument_key for name, c in _contracts().items()}
     assert keys == {
-        "usdinr": "NCD_FO|1",
-        "eurinr": "NCD_FO|3",
-        "gbpinr": "NCD_FO|4",
-        "jpyinr": "NCD_FO|5",
+        "usdinr": "NCD_FO|1",  # the other currencies only made the dollar index (E50)
         "crude": "MCX_FO|11",  # the expiring one is in delivery
     }
 
@@ -146,7 +141,7 @@ def _fed(prices: dict[str, list[float]]) -> MacroTracker:
 def test_the_tracker_builds_minute_candles_for_its_keys_only() -> None:
     tracker = _fed({"crude": [70.0, 71.0, 72.0]})
     tracker.on_tick(_tick("NSE_INDEX|Nifty 50", 3, 25_000.0))
-    assert tracker.keys == {"NCD_FO|1", "NCD_FO|3", "NCD_FO|4", "NCD_FO|5", "MCX_FO|11"}
+    assert tracker.keys == {"NCD_FO|1", "MCX_FO|11"}
     assert [c.close for c in tracker.candles.closed("MCX_FO|11")] == [70.0, 71.0]
     assert tracker.last_tick_ts("crude") == T0 + 2 * MINUTE_MS + 30_000
     assert tracker.last_tick_ts("usdinr") is None
@@ -169,34 +164,6 @@ def test_the_view_has_closes_up_to_the_minute_with_the_forming_one_and_freshness
     )
     assert not stale["crude"].fresh
     assert "usdinr" not in view  # never ticked
-
-
-def test_the_view_builds_the_dollar_from_all_four_currencies() -> None:
-    tracker = _fed(
-        {
-            "usdinr": [88.0, 88.1],
-            "eurinr": [102.0, 102.0],
-            "gbpinr": [116.0, 116.0],
-            "jpyinr": [57.0, 57.0],
-        }
-    )
-    view = build_view(
-        tracker, None, upto_minute_ts=T0 + MINUTE_MS, now_ms=T0 + 2 * MINUTE_MS, max_age_ms=180_000
-    )
-    expected = (
-        dollar_index_proxy(88.0, 102.0, 116.0, 57.0),
-        dollar_index_proxy(88.1, 102.0, 116.0, 57.0),
-    )
-    assert view["dollar"].closes == pytest.approx(expected)
-    assert view["dollar"].closes[1] > view["dollar"].closes[0]  # the rupee alone moved
-    assert view["dollar"].fresh
-    assert math.isclose(view["usdinr"].closes[-1], 88.1)
-
-
-def test_no_dollar_until_all_four_currencies_have_ticked() -> None:
-    tracker = _fed({"usdinr": [88.0], "eurinr": [102.0], "gbpinr": [116.0]})
-    view = build_view(tracker, None, upto_minute_ts=T0, now_ms=T0 + MINUTE_MS, max_age_ms=180_000)
-    assert "dollar" not in view
 
 
 def _metal(metal: str, key: str) -> BullionContract:

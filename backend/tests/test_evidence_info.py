@@ -113,24 +113,14 @@ def test_a_macro_row_carries_its_info_with_a_price_or_without() -> None:
 
 
 def test_macro_info_names_each_contract_and_the_minutes_it_has() -> None:
-    tracker = _fed(
-        {
-            "usdinr": [88.0, 88.1, 88.2],
-            "eurinr": [102.0, 102.0],
-            "gbpinr": [116.0, 116.0],
-            "jpyinr": [57.0, 57.0],
-        }
-    )
+    tracker = _fed({"usdinr": [88.0, 88.1, 88.2]})
     info = build_info(tracker, None, upto_minute_ts=T0 + 2 * M, mcx_hours="09:00 to 23:30 IST")
     usd = info["usdinr"]
     assert usd.source.startswith(tracker.contracts["usdinr"].trading_symbol)
     assert usd.hours == CURRENCY_HOURS
     assert (usd.data_from, usd.data_to) == (T0, T0 + 2 * M)
     assert usd.last_tick_ts == tracker.last_tick_ts("usdinr")
-    dollar = info["dollar"]
-    assert "EURINR" in dollar.source
-    assert (dollar.data_from, dollar.data_to) == (T0, T0 + 2 * M)
-    assert dollar.last_tick_ts == tracker.last_tick_ts("eurinr")  # the stalest leg
+    assert "dollar" not in info  # retired (E50)
     crude = info["crude"]  # loaded, never ticked: the source, no span
     assert crude.hours == "09:00 to 23:30 IST"
     assert (crude.data_from, crude.data_to, crude.last_tick_ts) == (None, None, None)

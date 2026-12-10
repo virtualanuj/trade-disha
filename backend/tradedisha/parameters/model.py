@@ -51,7 +51,7 @@ class Weights(BaseModel):
         ge=0,
         le=0.5,
         description=(
-            "Share of the bias carried by the macro group (dollar, USD/INR, crude, gold). "
+            "Share of the bias carried by the macro group (USD/INR, crude, gold). "
             "Trend, OI and premium keep their proportions within the rest. When no macro "
             "price is live (for example the currency market after 17:00) its share goes back "
             "to the other groups."
@@ -323,10 +323,29 @@ class Signal(BaseModel):
         return _time(v)
 
 
+# Taken out of the bias (E50): the dollar-index proxy, its strength and its switches. A
+# version saved with them still loads; they are dropped.
+RETIRED_MACRO = ("dollar_full_pct",)
+RETIRED_FACTORS = ("dollar_index",)
+
+
+def _drop(data: object, names: tuple[str, ...]) -> object:
+    """A stored version's section without the retired `names`, so it still loads."""
+    if isinstance(data, dict) and any(n in data for n in names):
+        return {k: v for k, v in data.items() if k not in names}
+    return data
+
+
 class Macro(BaseModel):
     """Macro evidence (spec §8.6): each instrument's move over a window of 1-minute closes."""
 
     model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _retired(cls, data: object) -> object:
+        return _drop(data, RETIRED_MACRO)
+
     window_minutes: int = Field(
         30, ge=1, le=240, description="Minutes over which each macro instrument's move is measured."
     )
@@ -338,12 +357,6 @@ class Macro(BaseModel):
             "A macro price older than this is not live (its market is shut or silent) and "
             "carries no weight."
         ),
-    )
-    dollar_full_pct: float = Field(
-        0.15,
-        gt=0,
-        le=10,
-        description="Dollar-index proxy move (%) over the window that counts as full strength.",
     )
     usdinr_full_pct: float = Field(
         0.10,
@@ -480,7 +493,7 @@ class Bullion(BaseModel):
     """MCX GOLD and SILVER near-month futures, long or short. Spec §9a.
 
     Evidence: trend, the future's open-interest build-up, order flow, and other markets
-    (the dollar, the other metal), each with a share of the bias.
+    (the rupee, the other metal, US prices), each with a share of the bias.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -582,8 +595,8 @@ class Bullion(BaseModel):
         ge=0,
         le=0.5,
         description=(
-            "Share of the bullion bias carried by other markets: the dollar (dollar-index "
-            "proxy and USD/INR), the other metal's trend and, in US hours, the US ETFs. Trend "
+            "Share of the bullion bias carried by other markets: USD/INR, the other metal's "
+            "trend and, in US hours, the US ETFs. Trend "
             "has what the OI, flow and macro shares leave; a share with no live reading goes "
             "to the other groups."
         ),
@@ -778,6 +791,12 @@ class IndexFactors(BaseModel):
     """Each factor of an index's bias, on or off. Changed only by a switch in Config."""
 
     model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _retired(cls, data: object) -> object:
+        return _drop(data, RETIRED_FACTORS)
+
     ema_cross: OnOff = _switch("EMA crossover (trend)")
     vwap_position: OnOff = _switch("Futures vs VWAP (trend)")
     supertrend: OnOff = _switch("Supertrend (trend)")
@@ -787,7 +806,6 @@ class IndexFactors(BaseModel):
     premium_momentum: OnOff = _switch("CE vs PE momentum (premium)")
     iv_change: OnOff = _switch("IV change (premium)")
     premium_confirmation: OnOff = _switch("Premium confirmation (premium)")
-    dollar_index: OnOff = _switch("Dollar index proxy (macro)")
     usd_inr: OnOff = _switch("USD/INR (macro)")
     crude: OnOff = _switch("Crude oil (macro)")
     gold: OnOff = _switch("Gold (macro)")
@@ -802,13 +820,18 @@ class BullionFactors(BaseModel):
     """Each factor of a metal's bias, on or off. Changed only by a switch in Config."""
 
     model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _retired(cls, data: object) -> object:
+        return _drop(data, RETIRED_FACTORS)
+
     ema_cross: OnOff = _switch("EMA crossover (trend)")
     vwap_position: OnOff = _switch("Futures vs VWAP (trend)")
     supertrend: OnOff = _switch("Supertrend (trend)")
     futures_oi: OnOff = _switch("Futures OI build-up (open interest)")
     net_volume: OnOff = _switch("Net traded volume (order flow)")
     book_imbalance: OnOff = _switch("Order-book lean (order flow)")
-    dollar_index: OnOff = _switch("Dollar index proxy (macro)")
     usd_inr: OnOff = _switch("USD/INR (macro)")
     peer_metal: OnOff = _switch("Other metal's trend (macro)")
     us_metal: OnOff = _switch("The metal's US ETF, GLD or SLV (macro)")

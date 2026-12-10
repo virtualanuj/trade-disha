@@ -73,6 +73,28 @@ Builder's calls:
   which averages its last 30 readings by count, would mix readings from before a gap.)
 - Fails soft: if the read fails, the votes warm up as before.
 
+### 50. The dollar index taken out of the evidence
+
+Asked for (2026-12-10): remove the dollar index from the evidence and the signal
+calculations. It had shown "price not live" all day: it was rebuilt from four NSE
+currency futures that all had to tick within 3 minutes, and JPY/INR trades only a few
+times a day.
+
+Status: built, with unit tests. Design in [spec.md](spec.md) §6.8 and §8.6,
+[signal.md](signal.md) §3.4 and §13; noted in [plan.md](plan.md). Supersedes what item 48
+says of the dollar row's info.
+
+Builder's calls:
+- Gone for the indices and the metals: the `dollar_index` vote, its strength
+  `macro.dollar_full_pct` and its factor switches. USD/INR stays, and so does the US
+  dollar (UUP, `us_dollar`) for the metals in US hours: a different reading, live.
+- EUR/INR, GBP/INR and JPY/INR were subscribed only for it, so they are no longer loaded.
+- A version saved with the retired fields still loads: they are dropped on reading
+  (`RETIRED_MACRO`, `RETIRED_FACTORS`), so the values in force are kept. A Factors-tab
+  switch of it that was off no longer matters.
+- Biases and signals stored before keep their dollar row; the Evidence panel labels it
+  "Dollar index (proxy, retired)".
+
 ## Open
 
 These came up in merged items and wait for the owner. They are not requirements.

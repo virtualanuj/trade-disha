@@ -11,7 +11,7 @@ export const FACTOR_LABEL: Record<string, string> = {
   premium_momentum: 'CE vs PE momentum',
   iv_change: 'IV change',
   premium_confirmation: 'Premium confirmation',
-  dollar_index: 'Dollar index (proxy)',
+  dollar_index: 'Dollar index (proxy, retired)', // E50: only in biases stored before
   usd_inr: 'USD/INR',
   crude: 'Crude oil',
   gold: 'Gold',
@@ -74,8 +74,6 @@ export const FACTOR_HELP: Record<string, string> = {
     'Rising implied volatility, in the direction spot is moving. Falling IV does not vote.',
   premium_confirmation:
     'Whether option premiums back the 5-minute spot move. A divergence pulls against the move.',
-  dollar_index:
-    'A dollar-index proxy from NSE currency futures. A stronger dollar is bearish for Indian indices.',
   usd_inr: 'The USD/INR future. A weaker rupee is bearish.',
   crude: 'MCX crude oil. Rising crude is bearish: a bigger import bill and inflation.',
   gold: 'MCX gold. Money moving into gold is read as risk-off, so bearish.',

@@ -1,4 +1,4 @@
-"""Macro data: the dollar (through NSE currency futures) and MCX crude. Spec §6.8.
+"""Macro data: USD/INR (an NSE currency future) and MCX crude. Spec §6.8.
 
 Read by the macro group of the index and bullion bias (spec §8.6). Like bullion these are
 side markets: their ticks have their own candle builder and never reach the shared one
@@ -19,7 +19,7 @@ import httpx
 
 from tradedisha.feed.bus import StampedTick
 from tradedisha.indicators import EvidenceInfo
-from tradedisha.indicators.macro import MacroSeries, align_closes, dollar_index_proxy
+from tradedisha.indicators.macro import MacroSeries
 from tradedisha.instruments.models import Instrument
 from tradedisha.instruments.resolve import resolve_commodity_months
 from tradedisha.instruments.upstox_master import (
@@ -37,14 +37,8 @@ from tradedisha.market.candles import MINUTE_MS, Candle, CandleBuilder
 log = logging.getLogger(__name__)
 
 # macro name -> Upstox underlying symbol
-CURRENCIES: dict[str, str] = {
-    "usdinr": "USDINR",
-    "eurinr": "EURINR",
-    "gbpinr": "GBPINR",
-    "jpyinr": "JPYINR",
-}
+CURRENCIES: dict[str, str] = {"usdinr": "USDINR"}
 COMMODITIES: dict[str, str] = {"crude": "CRUDEOIL"}
-DOLLAR_LEGS = ("usdinr", "eurinr", "gbpinr", "jpyinr")
 METAL_NAMES = {"gold": "GOLD", "silver": "SILVER"}
 CANDLE_HISTORY = 900  # minutes: crude runs 09:00 to 23:30
 
@@ -101,8 +95,8 @@ def build_view(
 ) -> dict[str, MacroSeries]:
     """The evidence each macro indicator reads, as of `upto_minute_ts`.
 
-    Names: usdinr, crude, dollar (the proxy, once all four currencies have ticked), gold and
-    silver (from the bullion tracker). A name with no price yet is left out.
+    Names: usdinr, crude, gold and silver (from the bullion tracker). A name with no price
+    yet is left out.
     """
 
     def fresh(ts: int | None) -> bool:
@@ -116,12 +110,6 @@ def build_view(
                 view[name] = MacroSeries(
                     tuple(c for _, c in closes), fresh(macro.last_tick_ts(name))
                 )
-        rows = align_closes([macro.minute_closes(n, upto_minute_ts) for n in DOLLAR_LEGS])
-        if rows:
-            view["dollar"] = MacroSeries(
-                tuple(dollar_index_proxy(*r) for r in rows),
-                all(fresh(macro.last_tick_ts(n)) for n in DOLLAR_LEGS),
-            )
     if bullion is not None:
         for name, metal in METAL_NAMES.items():
             if metal not in bullion.contracts:
@@ -157,8 +145,7 @@ def build_info(
     mcx_hours: str,
 ) -> dict[str, EvidenceInfo]:
     """Where each name of `build_view` comes from, for every contract loaded, with a price
-    or not (E48). The dollar's span is the minutes all four currencies have, and its tick
-    the stalest of the four (all must be live for it to count)."""
+    or not (E48)."""
     out: dict[str, EvidenceInfo] = {}
     if macro is not None:
         for name, hours in (("usdinr", CURRENCY_HOURS), ("crude", mcx_hours)):
@@ -170,23 +157,6 @@ def build_info(
                     macro.minute_closes(name, upto_minute_ts),
                     macro.last_tick_ts(name),
                 )
-        legs = [macro.contracts[n] for n in DOLLAR_LEGS if n in macro.contracts]
-        if len(legs) == len(DOLLAR_LEGS):
-            rows = [macro.minute_closes(n, upto_minute_ts) for n in DOLLAR_LEGS]
-            ticks = [macro.last_tick_ts(n) for n in DOLLAR_LEGS]
-            source = (
-                "Rebuilt from NSE currency futures "
-                + ", ".join(c.trading_symbol for c in legs)
-                + f" · {UPSTOX}"
-            )
-            have = all(rows)
-            out["dollar"] = EvidenceInfo(
-                source,
-                CURRENCY_HOURS,
-                max(r[0][0] for r in rows) if have else None,
-                max(r[-1][0] for r in rows) if have else None,
-                None if None in ticks else min(t for t in ticks if t is not None),
-            )
     if bullion is not None:
         for name, metal in METAL_NAMES.items():
             if metal not in bullion.contracts:

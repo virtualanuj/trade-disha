@@ -125,7 +125,7 @@ def test_a_warming_group_gives_its_share_to_the_live_ones() -> None:
         _trend(1.0),
         IndicatorResult("futures_oi", "oi", -1.0, ""),
         IndicatorResult("net_volume", "flow", 0.0, "", "warming"),
-        IndicatorResult("dollar_index", "macro", 0.0, "", "warming"),
+        IndicatorResult("usd_inr", "macro", 0.0, "", "warming"),
     ]
     b = aggregate(
         results, p, is_expiry_day=False, weights=bullion_weights(p), idle_groups=BULLION_IDLE
@@ -237,20 +237,20 @@ class BiasHarness:
         return candles[-1].minute_ts
 
 
-def test_bullion_bias_adds_the_dollar_when_there_is_a_reading(tmp_path: Path) -> None:
+def test_bullion_bias_adds_the_rupee_when_there_is_a_reading(tmp_path: Path) -> None:
     h = BiasHarness(tmp_path, offset=0)
     h.engine = BullionBiasEngine(
         tracker=h.tracker,
         params=lambda: h.params,
         conn=h.conn,
-        macro=lambda _m: [IndicatorResult("dollar_index", "macro", -1.0, "Dollar +0.20%")],
+        macro=lambda _m: [IndicatorResult("usd_inr", "macro", -1.0, "USD/INR -0.20%")],
     )
     b = h.engine.evaluate("GOLD", h.seed("GOLD", GOLD_KEY)).bias
     # OI and flow warming: their 0.30 goes to trend and macro in proportion (0.60 : 0.10)
     assert b.group_weights["macro"] == pytest.approx(0.10 / 0.70)
     assert b.group_weights["trend"] == pytest.approx(0.60 / 0.70)
     weighted = [c.result.name for c in b.contributions if c.weight > 0]
-    assert weighted[-1] == "dollar_index"
+    assert weighted[-1] == "usd_inr"
 
 
 def test_backfilled_bullion_bias_is_trend_only_and_stored_per_metal(tmp_path: Path) -> None:

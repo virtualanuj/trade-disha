@@ -885,6 +885,15 @@ restart (parameter `bullion.restore_max_gap_minutes`, 5).
 
 **Status (2026-12-10):** built, with unit tests and a dry run on the day's recording.
 
+## Dollar index taken out (10/12/2026, not a milestone)
+
+**Goal:** no dollar-index vote in the index or bullion bias. Enhancement 50.
+
+**Built:** the `dollar_index` vote, `macro.dollar_full_pct`, its factor switches and the
+EUR/INR, GBP/INR and JPY/INR subscriptions removed; stored versions with them still load.
+
+**Status (2026-12-10):** built, with unit tests.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and
