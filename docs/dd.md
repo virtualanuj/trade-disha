@@ -285,7 +285,7 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | **p50 / p95 / p99** | Percentiles: the value below which 50 %, 95 %, 99 % of samples fall. Latency targets are stated at p95. |
 | **Parameter set** | The validated, typed form of the tunable values that shape a signal, as held in the config version in force. |
 | **Pre-commit** | Git hook runner that executes ruff, ruff format, mypy, ESLint, Prettier and tsc over the whole project before each commit. Tests are not run by it (`make check` runs them). |
-| **Prune (ticks)** | Deleting raw tick rows up to and including a date the trader chooses, from the Data panel, after a preview and confirmation. Candles, chain minutes, bias, signals, and paper trades are never pruned. Nothing is pruned automatically. |
+| **Prune (ticks)** | Deleting raw tick rows up to and including a date the trader chooses, from the Data drawer (Tools → Data), after a preview and confirmation. Candles, chain minutes, bias, signals, and paper trades are never pruned. Nothing is pruned automatically. |
 | **Pure function** | A function whose output depends only on its inputs and which has no side effects. All indicator and signal maths is written this way so it is trivially testable. |
 | **Pydantic** | Python library for typed, validated data models; used for settings, the parameter set, DTOs, and boundary objects. |
 | **Quotes (strip quotes)** | The market-wide rates the rates strip needs that no other view carries, SENSEX today: `GET /api/quotes`, `quotes` in `hello` and a throttled `quotes` frame. |

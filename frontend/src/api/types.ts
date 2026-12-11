@@ -983,3 +983,59 @@ export interface NewsFrame extends FrameBase {
   type: 'news'
   payload: NewsOut
 }
+
+/**
+ * One broker tick as its provider decoded it (enhancement 56), for the Data drawer's Broker
+ * ticks tab. Mirrors `api/schemas.py:RawTickOut`; a null means the feed did not send it.
+ */
+export interface RawTickOut {
+  key: string
+  /** trading symbol, or the key when there is none */
+  name: string
+  /** the index (spot, future and its options), MCX, ETF, Macro, US or Other */
+  group: string
+  /** exchange time */
+  ts: number
+  /** when the backend received it (wall clock) */
+  t_in: number
+  ltp: number
+  ltq: number | null
+  volume: number | null
+  oi: number | null
+  bid: number | null
+  ask: number | null
+  bid_qty: number | null
+  ask_qty: number | null
+  bid_qty5: number | null
+  ask_qty5: number | null
+  tbq: number | null
+  tsq: number | null
+  atp: number | null
+  iv: number | null
+  delta: number | null
+  close_prev: number | null
+  day_open: number | null
+  day_high: number | null
+  day_low: number | null
+}
+
+export interface RawTicksPayload {
+  provider: string
+  /** ticks a second over every instrument, filtered or not */
+  rate: number
+  /** matched ticks left out of this batch (more than the server sends at once) */
+  skipped: number
+  /** newest first */
+  ticks: RawTickOut[]
+}
+
+/** The frames of `/ws/raw`, the Data drawer's own socket (spec §12.3). */
+export type RawFrame =
+  | {
+      type: 'raw_hello'
+      t_out: number
+      t_mkt: number
+      payload: RawTicksPayload & { groups: string[] }
+    }
+  | { type: 'raw_ticks'; t_out: number; t_mkt: number; payload: RawTicksPayload }
+  | { type: 'pong'; t_out: number; t_mkt: number; payload: null }

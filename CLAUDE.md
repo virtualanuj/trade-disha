@@ -90,6 +90,7 @@ MarketDataProvider (feed/synthetic | replay | upstox)
        -> MacroTracker (market/macro.py; currency futures, MCX crude)
        -> UsTracker (market/us.py; GLD, SLV, UUP, TIP, GDX, SIL from feed/alpaca.py, own socket)
        -> EtfTracker (market/etfs.py; GOLDBEES / SILVERBEES, NSE, display only)
+       -> RawTap (api/raw.py; the Data drawer's /ws/raw: every tick, display only)
        -> BullionTracker (market/bullion.py; MCX gold/silver and their minis, own CandleBuilder)
             -> bullion_tick_store (bullion_ticks; skipped in replay)
             -> BullionDesk (engine/bullion_desk.py), on mcx_clock:
@@ -194,6 +195,10 @@ Things that are easy to get wrong:
   `bank`, `stats`, `flow`, `bullion`, `bullion_candle`, `chart_bar`, `quotes`, `health`,
   `parameters`, `news`) update it; `pong` answers the client's ping. Live data is never
   polled.
+- The Data drawer (Tools → Data) shows raw broker ticks from a socket of its own,
+  `/ws/raw` (`api/raw.py`, `api/rawFeed.ts`), open only while its tab shows, so its load
+  never touches `/ws`. `MarketSocket` records each frame in `lib/frameLog.ts` (outside the
+  store) for the drawer's Sent to browser tab.
 - Read a store slice that changes with the frames (prices, chains, bullion, flow, stats,
   the live signal or trades) in the component that shows it (`components/Live/Live.tsx`),
   never in `App`: read there, every frame re-renders the whole page (`App.test.tsx`

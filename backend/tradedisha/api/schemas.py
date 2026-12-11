@@ -162,3 +162,36 @@ class NewsOut(BaseModel):
     items: list[HeadlineOut]
     # each listed stock's indices ("NIFTY", "BANKNIFTY"), for the colour of its chip
     stock_indices: dict[str, list[str]]
+
+
+class RawTickOut(BaseModel):
+    """One tick as its provider decoded it, for the Data drawer's Broker ticks tab (`/ws/raw`).
+
+    Every field of `feed.provider.Tick` (`None`: the feed did not send it), the backend's
+    receive time, and the instrument's name and group as the drawer shows and filters them.
+    """
+
+    key: str
+    name: str  # trading symbol, or the key when there is none
+    group: str  # the index (spot, future and its options), MCX, ETF, Macro, US or Other
+    ts: int  # exchange time, epoch ms
+    t_in: int  # when the backend received it, epoch ms
+    ltp: float
+    ltq: int | None
+    volume: int | None
+    oi: int | None
+    bid: float | None
+    ask: float | None
+    bid_qty: int | None
+    ask_qty: int | None
+    bid_qty5: int | None
+    ask_qty5: int | None
+    tbq: int | None
+    tsq: int | None
+    atp: float | None
+    iv: float | None
+    delta: float | None
+    close_prev: float | None
+    day_open: float | None
+    day_high: float | None
+    day_low: float | None

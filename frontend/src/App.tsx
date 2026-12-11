@@ -5,10 +5,9 @@ import { useShallow } from 'zustand/react/shallow'
 import { logout, openPaperTrade } from './api/client'
 import type { PaperTradeOut, SignalOut } from './api/types'
 import { MarketSocket } from './api/ws'
-import { ConfigControl, DRAWER_HOST } from './components/ConfigControl/ConfigControl'
-import { DataPanel } from './components/DataPanel/DataPanel'
 import { DebugOverlay } from './components/DebugOverlay/DebugOverlay'
 import { Divider } from './components/Divider/Divider'
+import { DRAWER_HOST } from './components/Drawer/Drawer'
 import { IndexTabs } from './components/IndexTabs/IndexTabs'
 import { BankPage } from './components/BankPage/BankPage'
 import {
@@ -34,6 +33,7 @@ import { ChartIntervals } from './components/ChartIntervals/ChartIntervals'
 import { RightColumn } from './components/RightColumn/RightColumn'
 import { currentBanner } from './components/StatusBanner/banner'
 import { StatusBanner } from './components/StatusBanner/StatusBanner'
+import { ToolsMenu } from './components/ToolsMenu/ToolsMenu'
 import { clampLayout, DEFAULT_LAYOUT, LIMITS, parseLayout } from './lib/layout'
 import type { Layout } from './lib/layout'
 import { tradeRevision } from './lib/marketViews'
@@ -372,8 +372,6 @@ export default function App() {
         bullionTab={onBullion}
         theme={theme}
         onToggleTheme={toggleTheme}
-        debug={debug}
-        onToggleDebug={toggleDebug}
         view={view}
         onView={showView}
         panelsChanged={panels.changed}
@@ -383,12 +381,13 @@ export default function App() {
           panels.showNews(!panels.newsShown)
         }}
         onLogout={logout}
-        dataControl={<DataPanel />}
-        configControl={
-          <ConfigControl
+        toolsMenu={
+          <ToolsMenu
             parameters={parameters}
             effectiveFrom={parametersEffectiveFrom}
             onSaved={applyParameters}
+            latency={debug}
+            onToggleLatency={toggleDebug}
           />
         }
       />

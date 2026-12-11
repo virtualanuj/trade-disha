@@ -41,8 +41,6 @@ describe('TopBar', () => {
         lastTickTs={1000}
         theme="dark"
         onToggleTheme={noop}
-        debug={false}
-        onToggleDebug={noop}
       />,
     )
     expect(screen.getByTestId('market-pill')).toHaveTextContent('LIVE')
@@ -62,8 +60,6 @@ describe('TopBar', () => {
         lastTickTs={1000}
         theme="dark"
         onToggleTheme={noop}
-        debug={false}
-        onToggleDebug={noop}
       />
     )
     const { rerender } = render(bar(1400))
@@ -100,8 +96,6 @@ describe('TopBar', () => {
         lastTickTs={1000}
         theme="dark"
         onToggleTheme={noop}
-        debug={false}
-        onToggleDebug={noop}
         view="bank"
         onView={onView}
       />,
@@ -114,11 +108,11 @@ describe('TopBar', () => {
     // the tabs come after the status strip, with the tools
     const status = screen.getByRole('group', { name: 'Status' })
     const pages = screen.getByRole('navigation', { name: 'Pages' })
-    const latency = screen.getByRole('button', { name: 'Latency' })
+    const theme = screen.getByRole('button', { name: 'Switch to light theme' })
     const follows = (a: Element, b: Element) =>
       Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
     expect(follows(status, pages)).toBe(true)
-    expect(follows(pages, latency)).toBe(true)
+    expect(follows(pages, theme)).toBe(true)
   })
 
   it('puts Logout last, after the tools, and offers the theme by name', () => {
@@ -130,8 +124,6 @@ describe('TopBar', () => {
         lastTickTs={1000}
         theme="dark"
         onToggleTheme={noop}
-        debug={false}
-        onToggleDebug={noop}
         view="dashboard"
         onView={noop}
         onLogout={() => Promise.resolve()}
@@ -153,8 +145,6 @@ describe('TopBar', () => {
         lastTickTs={1000}
         theme="dark"
         onToggleTheme={noop}
-        debug={false}
-        onToggleDebug={noop}
       />,
     )
     expect(screen.getByTestId('feed-pill')).toHaveTextContent('Feed: disconnected')
@@ -170,8 +160,6 @@ describe('TopBar', () => {
         lastTickTs={null}
         theme="dark"
         onToggleTheme={noop}
-        debug={false}
-        onToggleDebug={noop}
       />,
     )
     expect(screen.getByTestId('feed-pill')).toHaveTextContent('disconnected, retrying')
@@ -186,8 +174,6 @@ describe('TopBar', () => {
         lastTickTs={null}
         theme="dark"
         onToggleTheme={noop}
-        debug={false}
-        onToggleDebug={noop}
       />,
     )
     const login = screen.getByRole('link', { name: 'Login' })
@@ -204,8 +190,6 @@ describe('TopBar', () => {
         lastTickTs={null}
         theme="dark"
         onToggleTheme={noop}
-        debug={false}
-        onToggleDebug={noop}
       />,
     )
     expect(screen.getByText('Login: valid')).toBeInTheDocument()
@@ -228,8 +212,6 @@ describe('TopBar', () => {
         lastTickTs={null}
         theme="dark"
         onToggleTheme={noop}
-        debug={false}
-        onToggleDebug={noop}
         onLogout={onLogout}
       />,
     )
@@ -257,8 +239,6 @@ describe('TopBar', () => {
         lastTickTs={null}
         theme="dark"
         onToggleTheme={noop}
-        debug={false}
-        onToggleDebug={noop}
         onLogout={onLogout}
       />,
     )
@@ -276,8 +256,6 @@ describe('TopBar', () => {
         lastTickTs={null}
         theme="dark"
         onToggleTheme={noop}
-        debug={false}
-        onToggleDebug={noop}
         onLogout={() => Promise.resolve()}
       />,
     )
@@ -290,8 +268,6 @@ describe('TopBar', () => {
         lastTickTs={null}
         theme="dark"
         onToggleTheme={noop}
-        debug={false}
-        onToggleDebug={noop}
       />,
     )
     expect(screen.queryByRole('button', { name: 'Logout' })).not.toBeInTheDocument()
@@ -314,8 +290,6 @@ describe('TopBar', () => {
         lastTickTs={1000}
         theme="dark"
         onToggleTheme={noop}
-        debug={false}
-        onToggleDebug={noop}
         panelsChanged={changed}
         onRestorePanels={onRestorePanels}
       />
@@ -337,8 +311,6 @@ describe('TopBar', () => {
         lastTickTs={1000}
         theme="dark"
         onToggleTheme={noop}
-        debug={false}
-        onToggleDebug={noop}
         view="dashboard"
         newsHidden={hidden}
         onToggleNews={onToggleNews}
@@ -364,8 +336,6 @@ describe('TopBar', () => {
       lastTickTs: 1000,
       theme: 'dark' as const,
       onToggleTheme: noop,
-      debug: false,
-      onToggleDebug: noop,
     }
     const { rerender } = render(<TopBar {...base} view="dashboard" />)
     expect(screen.queryByRole('button', { name: 'Headlines' })).not.toBeInTheDocument()
@@ -384,8 +354,6 @@ describe('TopBar', () => {
       lastTickTs: 1000,
       theme: 'dark' as const,
       onToggleTheme: noop,
-      debug: false,
-      onToggleDebug: noop,
       onView,
       openTradeCount: 2,
     }
@@ -420,8 +388,6 @@ describe('TopBar', () => {
           bullionTab={bullionTab}
           theme="dark"
           onToggleTheme={noop}
-          debug={false}
-          onToggleDebug={noop}
         />,
       )
 
@@ -456,12 +422,8 @@ describe('TopBar', () => {
   })
 })
 
-vi.mock('../DebugOverlay/DebugOverlay', () => ({
-  LatencyPeek: () => <div data-testid="latency-peek" />,
-}))
-
 describe('TopBar hover cards (E27)', () => {
-  const bar = (view: 'dashboard' | 'trades', debug = false) =>
+  const bar = (view: 'dashboard' | 'trades') =>
     render(
       <TopBar
         health={health}
@@ -470,8 +432,6 @@ describe('TopBar hover cards (E27)', () => {
         lastTickTs={1000}
         theme="dark"
         onToggleTheme={noop}
-        debug={debug}
-        onToggleDebug={noop}
         view={view}
         onView={noop}
         tradesPeek={<div data-testid="trades-peek" />}
@@ -501,17 +461,5 @@ describe('TopBar hover cards (E27)', () => {
     bar('trades')
     hover(screen.getByRole('button', { name: /Trades/ }))
     expect(screen.queryByTestId('trades-peek')).not.toBeInTheDocument()
-  })
-
-  it('previews the latency, but not while the overlay is on', () => {
-    const { unmount } = bar('dashboard')
-    hover(screen.getByRole('button', { name: 'Latency' }))
-    expect(screen.getByRole('tooltip', { name: 'Latency' })).toContainElement(
-      screen.getByTestId('latency-peek'),
-    )
-    unmount()
-    bar('dashboard', true)
-    hover(screen.getByRole('button', { name: 'Latency' }))
-    expect(screen.queryByTestId('latency-peek')).not.toBeInTheDocument()
   })
 })

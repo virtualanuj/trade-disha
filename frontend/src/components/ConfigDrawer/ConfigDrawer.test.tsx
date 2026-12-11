@@ -3,7 +3,8 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { ConfigRejected } from '../../api/client'
 import type { ConfigVersionOut, ParameterField, ParametersOut } from '../../api/types'
 import { fmtIstTime } from '../../lib/format'
-import { ConfigControl, DRAWER_HOST, type ConfigApi } from './ConfigControl'
+import { DRAWER_HOST } from '../Drawer/Drawer'
+import { ConfigDrawer, type ConfigApi } from './ConfigDrawer'
 
 const v1: ParametersOut = {
   version: 1,
@@ -93,26 +94,30 @@ function setup(over: Partial<ConfigApi> = {}, parameters: ParametersOut = v1) {
     ...over,
   }
   const onSaved = vi.fn()
+  const onClose = vi.fn()
   const view = render(
-    <ConfigControl parameters={parameters} effectiveFrom={null} onSaved={onSaved} api={api} />,
+    <ConfigDrawer
+      parameters={parameters}
+      effectiveFrom={null}
+      onSaved={onSaved}
+      onClose={onClose}
+      api={api}
+    />,
   )
-  return { api, onSaved, ...view }
+  return { api, onSaved, onClose, ...view }
 }
 
 async function openEditor() {
-  fireEvent.click(screen.getByRole('button', { name: /^Config/ }))
   return screen.findByLabelText('bias.entry_threshold')
 }
 
-describe('ConfigControl', () => {
-  it('shows the version and tag in force', () => {
+describe('ConfigDrawer', () => {
+  it('shows the version and tag in force in its header', async () => {
     setup()
-    const button = screen.getByRole('button', { name: /^Config/ })
-    expect(button).toHaveTextContent('v1')
-    // the tag is in the tooltip, not the bar, so a long one cannot push the bar wide
-    expect(button).not.toHaveTextContent('initial')
-    expect(button).toHaveAttribute('title', 'Config version 1: initial')
-    expect(screen.queryByTestId('config-panel')).not.toBeInTheDocument()
+    await openEditor()
+    const header = screen.getByTitle('Close config')
+    expect(header).toHaveTextContent('in force: v1 initial')
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 
   it('lists every field with its value, help and range hint at the input', async () => {
@@ -204,7 +209,13 @@ describe('ConfigControl', () => {
   it('shows when the version in force applies from, whoever saved it', async () => {
     const { api, onSaved, rerender } = setup()
     const page = (effectiveFrom: number | null) => (
-      <ConfigControl parameters={v1} effectiveFrom={effectiveFrom} onSaved={onSaved} api={api} />
+      <ConfigDrawer
+        parameters={v1}
+        effectiveFrom={effectiveFrom}
+        onSaved={onSaved}
+        onClose={vi.fn()}
+        api={api}
+      />
     )
     const entry = await openEditor()
     fireEvent.change(entry, { target: { value: '0.6' } })
@@ -256,7 +267,8 @@ describe('ConfigControl', () => {
     const entry = await openEditor()
     fireEvent.change(entry, { target: { value: '0.9' } })
     rerender(
-      <ConfigControl
+      <ConfigDrawer
+        onClose={vi.fn()}
         parameters={{
           ...v1,
           version: 2,
@@ -272,24 +284,15 @@ describe('ConfigControl', () => {
     expect(screen.getByText('was 0.6')).toBeInTheDocument()
   })
 
-  it('opens as a drawer that closes on Escape, the backdrop or the close button', async () => {
-    setup()
+  it('is a drawer that asks to close on Escape, the backdrop or either close control', async () => {
+    const { onClose } = setup()
     await openEditor()
     expect(screen.getByRole('dialog', { name: 'Config' })).toBeInTheDocument()
     fireEvent.keyDown(window, { key: 'Escape' })
-    expect(screen.queryByTestId('config-panel')).not.toBeInTheDocument()
-    await openEditor()
     fireEvent.click(screen.getByTestId('config-backdrop'))
-    expect(screen.queryByTestId('config-panel')).not.toBeInTheDocument()
-    await openEditor()
     fireEvent.click(screen.getByRole('button', { name: 'Close config' }))
-    expect(screen.queryByTestId('config-panel')).not.toBeInTheDocument()
-    await openEditor()
-    fireEvent.click(screen.getByRole('button', { name: /^Config v1/ }))
-    expect(screen.queryByTestId('config-panel')).not.toBeInTheDocument()
-    await openEditor()
     fireEvent.click(screen.getByTitle('Close config'))
-    expect(screen.queryByTestId('config-panel')).not.toBeInTheDocument()
+    expect(onClose).toHaveBeenCalledTimes(4)
   })
 
   it('explains each factor on the line below its name', async () => {
@@ -302,7 +305,6 @@ describe('ConfigControl', () => {
 
   it('history lists the versions and reverts to an old one under a tag', async () => {
     const { api, onSaved } = setup({}, { ...v1, version: 2, tag: 'higher bar' })
-    fireEvent.click(screen.getByRole('button', { name: /^Config/ }))
     fireEvent.click(screen.getByRole('tab', { name: 'Versions' }))
 
     const newest = await screen.findByTestId('config-version-2')
@@ -326,7 +328,6 @@ describe('ConfigControl', () => {
 
   describe('factors (E16)', () => {
     async function openFactors() {
-      fireEvent.click(screen.getByRole('button', { name: /^Config/ }))
       fireEvent.click(await screen.findByRole('tab', { name: 'Factors · 1 off' }))
       return screen.getByTestId('factors-tab')
     }

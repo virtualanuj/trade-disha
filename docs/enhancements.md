@@ -325,6 +325,52 @@ Builder's calls:
   stops were repeats in the same direction on the same day), break-even and trailing
   stops (a wash on these trades).
 
+### 56. Tools menu, and a Data drawer with the raw data
+
+Asked for (2026-12-11): a right-hand drawer like Config to view the stream of raw data;
+then, the same day, Latency moved into the Tools menu.
+
+Decided with the owner on 2026-12-11:
+- "Raw data" means the broker's ticks: each tick as the feed sent it, with every field
+  (exchange time, LTP, LTQ, volume, OI, bid and ask with their quantities, IV, delta, ATP,
+  the day's candle), which never reached the page: the page is sent throttled summaries.
+- They travel on a socket of their own, `/ws/raw`, open only while they are on screen, so
+  their load cannot slow or drop the main socket's frames and the hub stays as it is.
+  (Asked why not the main socket: it carries no raw ticks, only summaries; sharing it
+  would need per-page state in the hub, and batches queued ahead of signal frames.)
+- A new top-bar menu, **Tools**, a plain button, holds Config and Data; the version in
+  force and "applies from" move into the Config drawer.
+- Latency moves into the Tools menu too (asked the same day): the item turns the
+  latency overlay on or off, ticked while it is on.
+- The Data pop-over and the raw data merge into one **Data** drawer: the stored figures
+  (and deleting old ticks) across the top, then two tabs, **Broker ticks** and **Sent to
+  browser** (the frames the page's main socket received).
+
+Status: built, with unit tests. Design in [spec.md](spec.md) §12.3 and §13.2 (Tools menu,
+Drawers, Data drawer, Config drawer); noted in [plan.md](plan.md).
+
+Builder's calls:
+- A tick is shown as the provider decoded it (`Tick`), not the Upstox protobuf, so the
+  tab works the same for synthetic, replay, Upstox and Alpaca.
+- The server keeps the last 2,000 ticks, so the tab opens full; it sends every 250 ms, at
+  most 500 ticks a frame (the rest counted as skipped); the page keeps 1,000 rows. A page
+  more than 16 frames behind is dropped.
+- Filters (group chips: each index with its future and options, MCX, ETF, Macro, US,
+  Other; text on the name or key) are applied by the server, so only what is shown is
+  sent. Pause freezes the list and counts what arrives; Clear empties it.
+- The lag column (arrival minus exchange time) is hidden in a replay, whose exchange
+  times are the recorded day's.
+- The Broker ticks socket is open only while its tab shows, not the whole time the
+  drawer is open.
+- Sent to browser reads a log of the last 500 frames kept from page load outside the
+  store, so the tab opens with history and recording re-renders nothing; it redraws at
+  most four times a second and builds a frame's JSON only when its row is opened.
+- The stored figures are read as the drawer opens and on ↻, not on a timer (counting the
+  ticks is not cheap). The Data and Latency hover cards are dropped (a menu item has no
+  hover preview): the figures are one click away, in the drawer or the overlay.
+- The menu opens over an open drawer, and choosing there swaps the drawers; Escape then
+  closes only the menu.
+
 ## Open
 
 These came up in merged items and wait for the owner. They are not requirements.

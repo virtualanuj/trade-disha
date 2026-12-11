@@ -767,7 +767,7 @@ The bullion parameters are in 13.10.
 | Wiring (live and shadow engines, flow, outcomes) | `backend/tradedisha/market/session.py` |
 | Option chain, build-up, PCR, max pain | `backend/tradedisha/market/chain.py` |
 | Parameters | `backend/tradedisha/parameters/model.py` (the fields), `parameters/service.py` (versions), `config/params.toml` (starting values) |
-| Factor switches | `parameters/model.py` (`Factors`, `off_for`), `ParameterService.set_factor`, `PUT /api/parameters/factors/{scope}/{name}` in `api/analysis.py`; on screen `frontend/src/components/ConfigControl/ConfigControl.tsx` (Factors tab, explanations in `lib/factors.ts`) and `EvidenceTable.tsx` (read only) |
+| Factor switches | `parameters/model.py` (`Factors`, `off_for`), `ParameterService.set_factor`, `PUT /api/parameters/factors/{scope}/{name}` in `api/analysis.py`; on screen `frontend/src/components/ConfigDrawer/ConfigDrawer.tsx` (Factors tab, explanations in `lib/factors.ts`) and `EvidenceTable.tsx` (read only) |
 | Tests | `backend/tests/test_signals.py`, `test_outcomes.py`, `test_factors.py`, `tests/market/test_flow.py`, `tests/indicators/` |
 
 ---

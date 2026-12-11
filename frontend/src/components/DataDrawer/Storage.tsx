@@ -3,14 +3,13 @@ import { useEffect, useState } from 'react'
 import { fetchUsage, pruneTicks } from '../../api/client'
 import type { PruneOut, UsageOut } from '../../api/types'
 import { fmtBytes, fmtCount, fmtDate } from '../../lib/format'
-import { toolClass } from '../../lib/toolbar'
-import { HoverCard } from '../HoverCard/HoverCard'
-import { DataIcon } from '../Icons/Icons'
 
-interface Props {
-  usage?: (untilDate?: string, signal?: AbortSignal) => Promise<UsageOut>
-  prune?: (untilDate: string) => Promise<PruneOut>
+export interface StorageApi {
+  usage: (untilDate?: string, signal?: AbortSignal) => Promise<UsageOut>
+  prune: (untilDate: string) => Promise<PruneOut>
 }
+
+const API: StorageApi = { usage: fetchUsage, prune: pruneTicks }
 
 type Result =
   | { kind: 'none' }
@@ -18,9 +17,13 @@ type Result =
   | { kind: 'done'; out: PruneOut }
   | { kind: 'error'; message: string }
 
-/** Storage held, and deleting raw ticks up to and including a chosen date. */
-export function DataPanel({ usage = fetchUsage, prune = pruneTicks }: Props) {
-  const [open, setOpen] = useState(false)
+/**
+ * The top of the Data drawer: what the database holds, read once as the drawer opens
+ * (counting the ticks is not cheap, so there is no timer: ↻ reads it again), and deleting
+ * raw ticks up to and including a chosen date.
+ */
+export function Storage({ api = API }: { api?: StorageApi | undefined }) {
+  const [deleting, setDeleting] = useState(false)
   const [until, setUntil] = useState('')
   const [typed, setTyped] = useState('')
   const [data, setData] = useState<UsageOut | null>(null)
@@ -28,9 +31,9 @@ export function DataPanel({ usage = fetchUsage, prune = pruneTicks }: Props) {
   const [revision, setRevision] = useState(0)
 
   useEffect(() => {
-    if (!open) return
     const ctl = new AbortController()
-    usage(until || undefined, ctl.signal)
+    api
+      .usage(until || undefined, ctl.signal)
       .then(setData)
       .catch(() => {
         if (!ctl.signal.aborted) setData(null)
@@ -38,7 +41,7 @@ export function DataPanel({ usage = fetchUsage, prune = pruneTicks }: Props) {
     return () => {
       ctl.abort()
     }
-  }, [open, until, revision, usage])
+  }, [until, revision, api])
 
   /** the chosen date as it is shown, which is also what must be typed to confirm */
   const shown = fmtDate(until)
@@ -47,7 +50,8 @@ export function DataPanel({ usage = fetchUsage, prune = pruneTicks }: Props) {
 
   const run = () => {
     setResult({ kind: 'busy' })
-    prune(until)
+    api
+      .prune(until)
       .then((out) => {
         setResult({ kind: 'done', out })
         setTyped('')
@@ -60,31 +64,40 @@ export function DataPanel({ usage = fetchUsage, prune = pruneTicks }: Props) {
 
   const field = 'rounded border border-border bg-bg px-2 py-1 font-mono text-fg'
   return (
-    <div className="relative text-xs">
-      {/* hovered, the figures alone (E27); the click opens them with the delete */}
-      <HoverCard card={open ? null : <DataPeek usage={usage} />} label="Stored data">
-        <button
-          type="button"
-          className={toolClass(open)}
-          aria-expanded={open}
-          onClick={() => {
-            setOpen((o) => !o)
-          }}
-        >
-          <DataIcon />
-          Data
-        </button>
-      </HoverCard>
-      {open ? (
-        <div
-          className="absolute top-7 right-0 z-20 w-[380px] rounded border border-border bg-bg-elev p-3 whitespace-normal shadow-lg"
-          data-testid="data-panel"
-        >
-          <div className="font-semibold">Stored data</div>
-          <UsageTable data={data} />
-
-          <div className="mt-3 border-t border-border pt-3 font-semibold">Delete raw ticks</div>
-          <p className="mt-1 text-fg-muted">
+    <div className="shrink-0 border-b border-border/60 px-4 py-2 text-xs" data-testid="storage">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <Figure label="Database" value={fmtBytes(data?.db_bytes)} />
+        <Figure label="Raw ticks" value={fmtCount(data?.tick_rows)} />
+        <Figure label="Days" value={fmtCount(data?.tick_days)} />
+        <Figure label="Oldest" value={fmtDate(data?.oldest)} />
+        <Figure label="Newest" value={fmtDate(data?.newest)} />
+        <span className="ml-auto flex items-center gap-2">
+          <button
+            type="button"
+            className="rounded px-1.5 py-0.5 text-fg-muted hover:bg-bg-row hover:text-fg"
+            title="Read the figures again"
+            aria-label="Refresh the stored figures"
+            onClick={() => {
+              setRevision((r) => r + 1)
+            }}
+          >
+            ↻
+          </button>
+          <button
+            type="button"
+            className="rounded border border-border px-2 py-0.5 text-fg-muted hover:text-fg"
+            aria-expanded={deleting}
+            onClick={() => {
+              setDeleting((d) => !d)
+            }}
+          >
+            Delete old ticks…
+          </button>
+        </span>
+      </div>
+      {deleting ? (
+        <div className="mt-2 max-w-[420px] border-t border-border pt-2" data-testid="prune-form">
+          <p className="text-fg-muted">
             Removes ticks up to and including the chosen date. Candles, option-chain history, market
             views, signals and paper trades are not affected. Days whose ticks are deleted can no
             longer be replayed.
@@ -156,46 +169,11 @@ export function DataPanel({ usage = fetchUsage, prune = pruneTicks }: Props) {
   )
 }
 
-/** The hover card: what is held, fetched once as it opens; no delete here. */
-function DataPeek({ usage }: { usage: NonNullable<Props['usage']> }) {
-  const [data, setData] = useState<UsageOut | null>(null)
-  useEffect(() => {
-    const ctl = new AbortController()
-    usage(undefined, ctl.signal)
-      .then(setData)
-      .catch(() => undefined)
-    return () => {
-      ctl.abort()
-    }
-  }, [usage])
+function Figure({ label, value }: { label: string; value: string }) {
   return (
-    <div className="w-64" data-testid="data-peek">
-      <div className="font-semibold">Stored data</div>
-      <UsageTable data={data} />
-      <div className="mt-2 text-fg-muted">Click to delete old days.</div>
-    </div>
-  )
-}
-
-function UsageTable({ data }: { data: UsageOut | null }) {
-  return (
-    <table className="mt-2 w-full font-mono">
-      <tbody>
-        <Row label="Database size" value={fmtBytes(data?.db_bytes)} />
-        <Row label="Raw ticks" value={fmtCount(data?.tick_rows)} />
-        <Row label="Days of ticks" value={fmtCount(data?.tick_days)} />
-        <Row label="Oldest tick day" value={fmtDate(data?.oldest)} />
-        <Row label="Newest tick day" value={fmtDate(data?.newest)} />
-      </tbody>
-    </table>
-  )
-}
-
-function Row({ label, value }: { label: string; value: string }) {
-  return (
-    <tr className="h-5">
-      <td className="font-sans text-fg-muted">{label}</td>
-      <td className="text-right">{value}</td>
-    </tr>
+    <span className="whitespace-nowrap">
+      <span className="text-fg-muted">{label} </span>
+      <span className="font-mono text-fg">{value}</span>
+    </span>
   )
 }

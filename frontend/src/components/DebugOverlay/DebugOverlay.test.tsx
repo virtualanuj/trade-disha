@@ -19,39 +19,13 @@ vi.mock('../../api/client', () => ({
   fetchMetrics: vi.fn(() => Promise.resolve(metrics)),
 }))
 
-const { DebugOverlay, LatencyPeek } = await import('./DebugOverlay')
+const { DebugOverlay } = await import('./DebugOverlay')
 
 async function loaded() {
   await act(async () => {
     await Promise.resolve()
   })
 }
-
-describe('LatencyPeek (E27)', () => {
-  it('shows p95 per hop against its budget, over budget in red', async () => {
-    render(<LatencyPeek />)
-    await loaded()
-    const peek = screen.getByTestId('latency-peek')
-    expect(peek).toHaveTextContent('app ingest → WS sent12.461.0—/ 50')
-    expect(screen.getByTestId('lat-recv_to_paint-nse')).toHaveClass('text-bear') // 22.5 > 16
-    const lag = screen.getByText('backend event-loop lag').closest('tr')
-    expect(lag).toHaveTextContent('—') // no samples yet
-    expect(screen.getByTestId('lat-loop_lag-nse')).not.toHaveClass('text-bear')
-  })
-
-  it('has a column each for NSE, MCX and US (enhancement 43)', async () => {
-    render(<LatencyPeek />)
-    await loaded()
-    const head = screen.getByTestId('latency-peek').querySelector('thead')
-    expect(head).toHaveTextContent('NSEMCXUSbudget')
-    expect(screen.getByTestId('lat-in_to_out-mcx')).toHaveTextContent('61.0')
-    expect(screen.getByTestId('lat-in_to_out-mcx')).toHaveClass('text-bear') // over 50
-    expect(screen.getByTestId('lat-in_to_out-nse')).not.toHaveClass('text-bear')
-    expect(screen.getByTestId('lat-src_to_in-mcx')).not.toHaveClass('text-bear') // no budget
-    expect(screen.getByTestId('lat-src_to_in-us')).toHaveTextContent('—') // no US samples
-    expect(screen.getByTestId('lat-loop_lag-mcx')).toHaveTextContent('') // shared: NSE column
-  })
-})
 
 describe('DebugOverlay', () => {
   it('has a section per market, each with its four hops; US source is the exchange', async () => {

@@ -4,12 +4,10 @@ import type { HealthResponse } from '../../api/types'
 import { fmtDate, fmtIstTime, fmtTickAge, tickAgeColour } from '../../lib/format'
 import { toolClass } from '../../lib/toolbar'
 import { VIEW_LABEL, VIEWS, type View } from '../../lib/view'
-import { LatencyPeek } from '../DebugOverlay/DebugOverlay'
 import { HoverCard } from '../HoverCard/HoverCard'
 import {
   BankIcon,
   DashboardIcon,
-  LatencyIcon,
   LoginIcon,
   LogoutIcon,
   MoonIcon,
@@ -37,10 +35,8 @@ interface Props {
   bullionTab?: boolean
   theme: Theme
   onToggleTheme: () => void
-  debug: boolean
-  onToggleDebug: () => void
-  configControl?: ReactNode
-  dataControl?: ReactNode
+  /** the Tools menu: Config, Data and Latency (E56) */
+  toolsMenu?: ReactNode
   /** which page is showing; with `onView`, draws the Dashboard · Bank · Trades buttons */
   view?: View
   onView?: (view: View) => void
@@ -314,9 +310,8 @@ function PageTabs({
  * onto a second line rather than scroll, so nothing is ever hidden off the edge.
  */
 export function TopBar(props: Props) {
-  const { health, ws, now, lastTickTs, theme, onToggleTheme, debug, onToggleDebug, configControl } =
-    props
-  const { view, onView, openTradeCount = 0, tradesPeek, dataControl, bullionTab = false } = props
+  const { health, ws, now, lastTickTs, theme, onToggleTheme, toolsMenu } = props
+  const { view, onView, openTradeCount = 0, tradesPeek, bullionTab = false } = props
   const { panelsChanged = false, onRestorePanels, newsHidden = false, onToggleNews } = props
   const { onLogout } = props
   /** panel controls only mean something on the dashboard; no view given is the dashboard */
@@ -397,20 +392,7 @@ export function TopBar(props: Props) {
           </button>
         ) : null}
         {restore || news ? <Rule /> : null}
-        {dataControl}
-        {configControl}
-        {/* hovered, the p95s (E27); the click keeps the full overlay on screen */}
-        <HoverCard card={debug ? null : <LatencyPeek />} label="Latency">
-          <button
-            type="button"
-            onClick={onToggleDebug}
-            className={toolClass(debug)}
-            aria-pressed={debug}
-          >
-            <LatencyIcon />
-            Latency
-          </button>
-        </HoverCard>
+        {toolsMenu}
         <button
           type="button"
           onClick={onToggleTheme}

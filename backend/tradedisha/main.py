@@ -23,6 +23,8 @@ from tradedisha.api.health import serves_frontend
 from tradedisha.api.instruments import router as instruments_router
 from tradedisha.api.metrics import router as metrics_router
 from tradedisha.api.paper import router as paper_router
+from tradedisha.api.raw import RawTap
+from tradedisha.api.raw import router as raw_router
 from tradedisha.api.signals import router as signals_router
 from tradedisha.api.stats import router as stats_router
 from tradedisha.api.ws import WsHub
@@ -133,15 +135,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.td = state
         hub = WsHub(state)
         app.state.ws_hub = hub
+        tap = RawTap(state)  # the Data drawer's broker ticks (enhancement 56)
+        app.state.raw_tap = tap
         lag_task = asyncio.create_task(sample_loop_lag(state.latency), name="loop-lag")
         await start_feed(state)
         hub.start()
+        tap.start()
         state.news.start()
         try:
             yield
         finally:
             await state.news.stop()
             await hub.stop()
+            await tap.stop()
             await state.session.stop()
             lag_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
@@ -167,6 +173,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(stats_router, prefix="/api")
     app.include_router(bullion_router, prefix="/api")
     app.include_router(ws_router)
+    app.include_router(raw_router)
     if serves_frontend(cfg):
         # Last, so /api and /ws win. The web app uses hash routes, so no fallback is needed.
         app.mount("/", StaticFiles(directory=cfg.frontend_dist, html=True), name="web")

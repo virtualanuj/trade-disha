@@ -1,3 +1,4 @@
+import { frameLog } from '../lib/frameLog'
 import { clientLatency } from '../lib/latency'
 import { syncMarketClock } from '../lib/marketClock'
 import { useMarketStore } from '../state/store'
@@ -73,7 +74,9 @@ export class MarketSocket {
     }
     ws.onmessage = (ev: MessageEvent<string>) => {
       this.lastRecv = Date.now()
-      this.handle(JSON.parse(ev.data) as Frame)
+      const frame = JSON.parse(ev.data) as Frame
+      frameLog.record(frame, ev.data.length, this.lastRecv) // the Data drawer's log (E56)
+      this.handle(frame)
     }
     ws.onclose = () => {
       this.closed()

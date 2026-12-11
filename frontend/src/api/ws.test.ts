@@ -1,3 +1,4 @@
+import { frameLog } from '../lib/frameLog'
 import { useMarketStore } from '../state/store'
 import { MarketSocket, PING_MS, SILENT_MS } from './ws'
 
@@ -58,6 +59,15 @@ describe('MarketSocket', () => {
     socket.stop()
     vi.unstubAllGlobals()
     vi.useRealTimers()
+  })
+
+  it('records every frame for the Data drawer (E56)', () => {
+    socket.start()
+    latest().open()
+    latest().frame('pong')
+    const [last] = frameLog.list()
+    expect(last?.type).toBe('pong')
+    expect(last?.bytes).toBeGreaterThan(20) // the frame's length as it came
   })
 
   it('asks a quiet socket for a frame, and an answer keeps it', () => {

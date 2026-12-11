@@ -1,5 +1,4 @@
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import {
   ConfigRejected,
@@ -21,9 +20,8 @@ import {
 } from '../../lib/factors'
 import { fmtDate, fmtIstTime } from '../../lib/format'
 import { marketNow, useMarketNow } from '../../lib/marketClock'
+import { Drawer, DrawerTabs } from '../Drawer/Drawer'
 import { FactorSwitch } from '../FactorSwitch/FactorSwitch'
-import { toolClass } from '../../lib/toolbar'
-import { ConfigIcon } from '../Icons/Icons'
 
 export interface ConfigApi {
   schema: () => Promise<ParameterField[]>
@@ -43,16 +41,13 @@ const API: ConfigApi = {
 }
 
 interface Props {
-  parameters: ParametersOut | null
+  parameters: ParametersOut
   effectiveFrom: number | null
   /** a save or revert went through: the new config and the minute it applies from */
   onSaved: (p: ParametersOut, effectiveFrom: number) => void
+  onClose: () => void
   api?: ConfigApi
 }
-
-/** The id of the element the drawer opens in: the page's main area, below the top bar, the
- * rates band and any status banner, so those stay in view and usable. */
-export const DRAWER_HOST = 'drawer-host'
 
 const MAX_TAG = 60
 const BOX = 'rounded border bg-bg px-1.5 py-0.5 text-fg focus:border-accent focus:outline-none'
@@ -60,6 +55,8 @@ const INPUT = `${BOX} w-28 shrink-0 text-right font-mono`
 const TEXT = `${BOX} min-w-0 flex-1 border-border`
 const BUTTON =
   'rounded border border-border px-2 py-0.5 text-fg-muted hover:text-fg disabled:opacity-50 disabled:hover:text-fg-muted'
+
+type Tab = 'parameters' | 'factors' | 'versions'
 
 /** The next minute close of the market clock, when a save applies (in replay, the day's). */
 function nextMinute(): number {
@@ -71,15 +68,14 @@ function describe(e: unknown): ConfigError[] {
   return [{ field: '<request>', message: e instanceof Error ? e.message : String(e) }]
 }
 
-export function ConfigControl({ parameters, effectiveFrom, onSaved, api = API }: Props) {
-  const [open, setOpen] = useState(false)
-  const [tab, setTab] = useState<'parameters' | 'factors' | 'versions'>('parameters')
+/** The parameters, factor switches and versions, in a drawer opened from the Tools menu. */
+export function ConfigDrawer({ parameters, effectiveFrom, onSaved, onClose, api = API }: Props) {
+  const [tab, setTab] = useState<Tab>('parameters')
   const [fields, setFields] = useState<ParameterField[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const now = useMarketNow(5_000)
 
   useEffect(() => {
-    if (!open || fields) return
     let live = true
     api.schema().then(
       (f) => {
@@ -92,148 +88,58 @@ export function ConfigControl({ parameters, effectiveFrom, onSaved, api = API }:
     return () => {
       live = false
     }
-  }, [open, fields, api])
-
-  useEffect(() => {
-    if (!open) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !document.querySelector('[role="tooltip"]')) setOpen(false)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [open])
+  }, [api])
 
   // The store's minute is the one shown: this save's until the server's parameters frame
   // (which also carries changes made in another tab) replaces it.
   const saved = (p: ParametersOut) => {
     onSaved(p, nextMinute())
   }
-  const pending = effectiveFrom
   const factorsOff = FACTOR_SCOPES.reduce(
-    (n, s) => n + offNames(factorSwitches(parameters?.params, s.scope)).length,
+    (n, s) => n + offNames(factorSwitches(parameters.params, s.scope)).length,
     0,
   )
+  const tabs: { id: Tab; label: string }[] = [
+    { id: 'parameters', label: 'Parameters' },
+    { id: 'factors', label: `Factors${factorsOff > 0 ? ` · ${String(factorsOff)} off` : ''}` },
+    { id: 'versions', label: 'Versions' },
+  ]
 
   return (
-    <div className="relative flex items-center gap-2 text-xs">
-      <button
-        type="button"
-        className={toolClass(open)}
-        aria-expanded={open}
-        title={parameters ? `Config version ${String(parameters.version)}: ${parameters.tag}` : ''}
-        onClick={() => {
-          setOpen((o) => !o)
-        }}
-      >
-        <ConfigIcon />
-        Config {/* the tag is in the title and the drawer: a long one would push the bar wide */}
-        <span className="font-mono text-fg">
-          {parameters ? `v${String(parameters.version)}` : '—'}
-        </span>
-      </button>
-      {pending && pending > now ? (
-        <span className="text-fg-muted" role="status">
-          applies from {fmtIstTime(pending)}
-        </span>
-      ) : null}
-      {open && parameters ? (
-        <InHost>
-          <div
-            className="absolute inset-0 z-30 bg-black/30"
-            aria-hidden="true"
-            data-testid="config-backdrop"
-            onClick={() => {
-              setOpen(false)
-            }}
-          />
-          <aside
-            role="dialog"
-            aria-label="Config"
-            className="absolute inset-y-0 right-0 z-40 flex w-[min(100%,max(600px,66vw))] flex-col whitespace-normal border-l border-border bg-bg-elev text-[13px] shadow-xl"
-            data-testid="config-panel"
-          >
-            <div className="flex shrink-0 items-center gap-2 border-b border-border/60 px-4 py-3">
-              <button
-                type="button"
-                title="Close config"
-                className="flex min-w-0 flex-1 items-baseline gap-2 text-left"
-                onClick={() => {
-                  setOpen(false)
-                }}
-              >
-                <h2 className="text-sm font-semibold text-fg">Config</h2>
-                <span className="truncate text-xs text-fg-muted">
-                  in force: <span className="font-mono text-fg">v{parameters.version}</span>{' '}
-                  {parameters.tag}, saved {fmtDate(parameters.created_ts)}{' '}
-                  {fmtIstTime(parameters.created_ts)}
-                </span>
-              </button>
-              <button
-                type="button"
-                aria-label="Close config"
-                className="flex shrink-0 items-center gap-1 rounded border border-border bg-bg-row px-2.5 py-1 text-xs font-medium text-fg hover:border-accent hover:text-accent"
-                onClick={() => {
-                  setOpen(false)
-                }}
-              >
-                <span aria-hidden="true" className="text-base leading-none">
-                  ✕
-                </span>
-                Close
-              </button>
-            </div>
-            <div className="flex shrink-0 gap-1 border-b border-border/60 px-4 py-2" role="tablist">
-              {(['parameters', 'factors', 'versions'] as const).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === t}
-                  className={`rounded px-3 py-1 ${
-                    tab === t ? 'bg-bg-row text-fg' : 'text-fg-muted hover:text-fg'
-                  }`}
-                  onClick={() => {
-                    setTab(t)
-                  }}
-                >
-                  {t === 'versions'
-                    ? 'Versions'
-                    : t === 'parameters'
-                      ? 'Parameters'
-                      : `Factors${factorsOff > 0 ? ` · ${String(factorsOff)} off` : ''}`}
-                </button>
-              ))}
-            </div>
-            {tab === 'parameters' ? (
-              fields ? (
-                <Editor parameters={parameters} fields={fields} save={api.save} onSaved={saved} />
-              ) : (
-                <div className="p-4 text-fg-muted" role={loadError ? 'alert' : undefined}>
-                  {loadError ? `Could not load the parameters: ${loadError}` : 'Loading…'}
-                </div>
-              )
-            ) : tab === 'factors' ? (
-              <div className="min-h-0 flex-1 overflow-auto px-4 py-3">
-                <FactorsTab parameters={parameters} setFactor={api.setFactor} onSaved={saved} />
-              </div>
-            ) : (
-              <History key={parameters.version} api={api} onSaved={saved} />
-            )}
-          </aside>
-        </InHost>
-      ) : null}
-    </div>
+    <Drawer
+      name="Config"
+      onClose={onClose}
+      subtitle={
+        <>
+          in force: <span className="font-mono text-fg">v{parameters.version}</span>{' '}
+          {parameters.tag}, saved {fmtDate(parameters.created_ts)}{' '}
+          {fmtIstTime(parameters.created_ts)}
+          {effectiveFrom && effectiveFrom > now ? (
+            <span className="ml-2 text-accent" role="status">
+              applies from {fmtIstTime(effectiveFrom)}
+            </span>
+          ) : null}
+        </>
+      }
+    >
+      <DrawerTabs tabs={tabs} active={tab} onSelect={setTab} />
+      {tab === 'parameters' ? (
+        fields ? (
+          <Editor parameters={parameters} fields={fields} save={api.save} onSaved={saved} />
+        ) : (
+          <div className="p-4 text-fg-muted" role={loadError ? 'alert' : undefined}>
+            {loadError ? `Could not load the parameters: ${loadError}` : 'Loading…'}
+          </div>
+        )
+      ) : tab === 'factors' ? (
+        <div className="min-h-0 flex-1 overflow-auto px-4 py-3">
+          <FactorsTab parameters={parameters} setFactor={api.setFactor} onSaved={saved} />
+        </div>
+      ) : (
+        <History key={parameters.version} api={api} onSaved={saved} />
+      )}
+    </Drawer>
   )
-}
-
-/** Renders its children in the drawer host (`DRAWER_HOST`, which is `relative`); with no
- * host on the page, in a box over the whole window. */
-function InHost({ children }: { children: ReactNode }) {
-  const host = document.getElementById(DRAWER_HOST)
-  if (host) return createPortal(children, host)
-  return <div className="fixed inset-0 z-30">{children}</div>
 }
 
 interface EditorProps {

@@ -95,8 +95,8 @@ TradeDisha/
 │       └── components/          # one folder per component, test beside it: TopBar,
 │                                # IndexTabs, IndexTiles, BullionView, BiasMeter, PriceChart,
 │                                # SignalCard, EvidenceTable, OpenTrades, SignalHistory,
-│                                # OptionChain, BankPage, ConfigControl, DataPanel,
-│                                # StatusBanner, PanelFrame, SidePanel, RightColumn,
+│                                # OptionChain, BankPage, ToolsMenu, Drawer, ConfigDrawer,
+│                                # DataDrawer, StatusBanner, PanelFrame, SidePanel, RightColumn,
 │                                # Headlines, Divider, DebugOverlay, FactorSwitch, FlowLine,
 │                                # ConfigVersionChip, Facts, TradeTicket, LevelsEditor,
 │                                # RatesStrip, HoverCard, TradeLog, Bank, …
@@ -595,7 +595,7 @@ bias, signals or paper trades, and nothing about it is stored.
   `NewsService` is built in `build_state`, hung on `AppState.news`, and started and
   stopped in the lifespan. It is independent of `FeedSession`, so a login that has not
   started the feed still gets news, and it can never hold up the feed. Every
-  `news.poll_seconds` (a parameter, §3.2; default 180, edited in the Config control) while
+  `news.poll_seconds` (a parameter, §3.2; default 180, edited in the Config drawer) while
   `AuthService.token` is valid it fetches, and when the list or status changed publishes
   `NewsChanged` on the `EventBus`. `AuthChanged("valid")` makes it fetch at once;
   `ParametersChanged` makes it re-read the interval without fetching early.
@@ -1479,7 +1479,7 @@ Schema managed with plain versioned SQL migrations applied at startup.
 
 Volume estimate: ~45 instruments × ~2 ticks/s × 6.25 h ≈ 2 M tick rows/day ≈ 150 MB/day
 uncompressed. Nothing is pruned automatically; the trader prunes ticks up to a chosen date
-from the Data panel (§10.4). The database uses `auto_vacuum = INCREMENTAL` so pruned space
+from the Data drawer (§10.4). The database uses `auto_vacuum = INCREMENTAL` so pruned space
 is reclaimable without a full rewrite; it is set before `journal_mode = WAL`, since a file
 takes it only before its header is first written.
 
@@ -1596,6 +1596,37 @@ the next socket's state.
 
 On reconnect the client receives a fresh `hello`, so no event replay is needed.
 
+### 12.3 Raw feed (`/ws/raw`)
+
+The Data drawer's Broker ticks (§13.2) on a socket of its own, so its load can neither
+slow nor drop the frames of `/ws` (which drops a page 64 frames behind), and the hub
+stays as it is. Display only: nothing is stored and nothing reaches the engines.
+
+`api/raw.py:RawTap` listens to the tick bus and keeps the last 2,000 ticks; it follows a
+new day's session as the hub does, and starts empty then. While a page is connected, a
+pass every 250 ms takes the ticks that arrived since the last and sends each page one
+frame of those that pass its filter, the newest 500 at most (the rest counted as
+skipped). A page more than 16 frames behind is dropped. Names and groups are read when
+sending, not on each tick: the name is the trading symbol from the session's contracts
+(the instrument master, the indices' strikes, MCX futures and options, the macro
+contracts, the ETFs, SENSEX, the US symbol), otherwise the key; the group is the index for
+its spot, future and option-chain keys, then MCX, ETF, Macro, US, or Other.
+
+Server → client, `{type, t_out, t_mkt, payload}`:
+
+| type | when | payload |
+|---|---|---|
+| `raw_hello` | on connect, and after each filter | `{provider, rate, skipped, ticks, groups}`: the newest 1,000 buffered ticks that pass the filter, and the groups to filter by |
+| `raw_ticks` | every 250 ms while connected | `{provider, rate, skipped, ticks}` |
+| `pong` | answering a ping | none |
+
+A tick (`RawTickOut`) is every field of `Tick` (a null: the feed did not send it), `t_in`,
+`name` and `group`; `ticks` are newest first, and `rate` is ticks a second over every
+instrument across the last 2 s. Client → server: `{"type":"filter", groups, text}` (no
+groups: all; text found in the name or key, case ignored) and `{"type":"ping"}`. The page
+opens the socket while the tab shows, reconnects with backoff, and sends its filter again
+on reconnecting.
+
 ---
 
 ## 13. Frontend
@@ -1682,28 +1713,22 @@ NIFTY / BANK NIFTY tab               Chain minimised        NSE BULLION
   age colour (green < 2 s, amber < 10 s, red otherwise) and the login state; on the right
   the pages as tabs, Dashboard · Bank · Trades (`#bank`, `#trades`; the old `#journal` opens Bank) with icons, the
   open-trade count on Trades, then icon tools (Restore panels and Headlines on the
-  dashboard; Data, Config with its version, Latency, theme) and Login or Logout last. The
+  dashboard; Tools, a menu holding Config, Data and Latency; theme) and Login or Logout last. The
   tick age is fixed-width so nothing moves as it changes; the bar wraps instead of
   scrolling. Both pills follow the tab: on an index tab they read NSE status and the
   newest index tick (NSE's BULLION tab too); on an MCX tab they read `MCX LIVE` /
   `MCX CLOSED` and the newest bullion tick. While that market is closed, a quiet feed is
   shown muted instead of amber or red; a dropped connection is always red.
-  - **Hover cards** (`HoverCard`): Trades, Data and Latency show a read-only preview under
+  - **Hover card** (`HoverCard`): Trades shows a read-only preview under
     the button, after a quarter-second hover (a pass across the bar opens nothing) or on
     keyboard focus; it stays while the pointer moves into it and closes on leaving, Esc or
     a click, which does the button's own thing unchanged. No card while its full view is
-    showing (the Trades page, the Data panel open, the latency overlay on), and the
-    buttons carry no native `title`, which would cover the card. A card is mounted only
+    showing (the Trades page), and the
+    button carries no native `title`, which would cover the card. A card is mounted only
     while open, so what it reads costs nothing otherwise.
     - Trades: every open paper trade in all markets, one line each (market, instrument,
       quantity, entry → now, live net P&L, live from `paper_trade` frames), the total, or
       "No open paper trades." (`OpenTradesPeek`).
-    - Data: the Data panel's "Stored data" figures, fetched as it opens; deleting stays
-      behind the click.
-    - Latency: p95 per hop over the last minute, a column each for NSE, MCX and US (§14a),
-      against its budget, over budget in red, and each market's live receive and paint
-      times, refreshed every 2 s while open
-      (`LatencyPeek`, sharing the overlay's fetch).
 - **RatesStrip**: a thin strip under the top bar on every page: NIFTY, SENSEX,
   GOLDBEES and SILVERBEES (the NSE side together), then GOLD and SILVER (MCX), always all
   six in that order, then GLD, SLV and UUP once
@@ -2004,18 +2029,43 @@ NIFTY / BANK NIFTY tab               Chain minimised        NSE BULLION
   same figures per group: Index options, Bullion and Opened by hand, each split into its
   markets when it has two or more. Signal trades and trades opened by hand are kept
   apart, as in §10.3.
-- **Data panel** (drawer from the TopBar): DB size, tick days held, oldest/newest tick
-  date; a date picker for "delete ticks up to and including"; a preview line ("N days,
-  M rows, ~X MB") fetched from `/data/usage`; a confirm step that requires typing the date;
-  progress and result. Derived data is stated as unaffected.
-- **Config control** (in the TopBar): a button showing the version in force ("Config
-  v7"; the tag is in its tooltip, so a long one cannot widen the bar). It opens a
-  **drawer on the right** over a dimmed backdrop, about two thirds of the window wide
-  (66vw, at least 600px, at most the page). Drawer and backdrop cover only the main area
-  (rendered into `<main>`, `DRAWER_HOST`): the top bar, the rates strip and any status
-  banner stay in view and usable while it is open. Its header reads "Config  in force: v7
-  higher bar, saved DD/MM/YYYY HH:MM". It closes from the header line, the **✕ Close**
-  button, a click on the backdrop, or Escape. Three tabs:
+- **Tools menu** (`ToolsMenu`, in the TopBar): a plain "Tools" button; its menu holds
+  **Config** and **Data**, each opening a drawer, and **Latency**, which turns the latency
+  overlay (§14a) on or off and is ticked while it is on. It opens over an open drawer, and
+  a choice there swaps the drawers. It closes on a choice, a click outside it or Escape (which then
+  leaves the drawer open). Config waits for the parameters.
+- **Drawers** (`Drawer`): a drawer opens **on the right** over a dimmed backdrop, about two
+  thirds of the window wide (66vw, at least 600px, at most the page). Drawer and backdrop
+  cover only the main area (rendered into `<main>`, `DRAWER_HOST`): the top bar, the rates
+  strip and any status banner stay in view and usable while it is open. It closes from the
+  header line, the **✕ Close** button, a click on the backdrop, or Escape (an open tooltip
+  takes Escape first).
+- **Data drawer** (`DataDrawer`): what is stored, and the data as it streams.
+  - Across the top, the stored figures: DB size, raw ticks, tick days held, oldest/newest
+    tick date, read from `/data/usage` as the drawer opens and again on ↻ (no timer:
+    counting ticks is not cheap). **Delete old ticks…** opens a date picker for "delete
+    ticks up to and including"; a preview line ("N days, M rows, ~X MB") from
+    `/data/usage`; a confirm step that requires typing the date; progress and result.
+    Derived data is stated as unaffected.
+  - **Broker ticks**: every tick as its provider decoded it, from `/ws/raw` (§12.3), which
+    is open only while this tab shows. Newest first, at most 1,000 rows. Columns: arrived
+    (`t_in`) and exchange time to the millisecond, the lag between them (hidden in a
+    replay, whose exchange times are the recorded day's), the instrument's name, LTP,
+    LTQ, volume, OI, bid × qty, ask × qty, IV, delta, ATP; a field the feed did not send
+    is blank. A row opens to every field, the key and group among them. Group chips (All,
+    each index with its future and options, MCX, ETF, Macro, US, Other) and a search on
+    name or key are sent to the server, which filters. Pause freezes the list and counts
+    what arrives (the socket stays open); Clear empties it. A status line gives the
+    provider, ticks a second over every instrument, the rows shown and any skipped.
+  - **Sent to browser**: the frames the page's main socket received (§12.2), newest first,
+    from a log of the last 500 kept since page load outside the store (`lib/frameLog.ts`;
+    recording one re-renders nothing). Each row: received time, type, size, the server's
+    ingest-to-send time, and a line on what it carries ("NIFTY spot … · fut …", "BANKNIFTY
+    21 strikes · ATM …"); a row opens to the frame's JSON, built only then. A type filter,
+    Pause and Clear as above; the tab redraws at most four times a second.
+- **Config drawer** (`ConfigDrawer`, from Tools → Config): its header reads "Config  in force: v7
+  higher bar, saved DD/MM/YYYY HH:MM", with "applies from HH:MM" after a save until that
+  minute comes. Three tabs:
   - **Parameters**: a form built from `/parameters/schema`, grouped as in
     §3.2. Each row has two columns. On the left: the field's name, its one-line help, then
     "Higher: …" and "Lower: …" ("Later" / "Earlier" for a time; none for a choice), and a
@@ -2025,7 +2075,7 @@ NIFTY / BANK NIFTY tab               Chain minimised        NSE BULLION
     number", "HH:MM IST"; the input's accessible description). A changed field is
     outlined and shows its previous value ("was 0.5"). Saving needs a tag and at least one change; the server's field errors
     appear beside the field, its group or the tag, and the draft is kept. Discard drops
-    the draft. After a save the bar shows "applies from HH:MM". When a new version arrives
+    the draft. After a save the header shows "applies from HH:MM". When a new version arrives
     (a save, a factor flip or a revert), values the trader has not touched follow it and
     unsaved edits are kept.
   - **Factors · N off**: the factor switches (§8.4), one section per index and metal
@@ -2054,9 +2104,9 @@ NIFTY / BANK NIFTY tab               Chain minimised        NSE BULLION
 - **Dates**: every date shown is DD/MM/YYYY, produced by one `fmtDate` helper in
   `lib/format.ts` that accepts an ISO date string or epoch ms (IST). This covers the
   Bank and Trades pages' dates, option and futures expiry on the tiles, signal card and chain
-  header, the replay day in the top bar, and the Data panel (oldest/newest day, preview,
+  header, the replay day in the top bar, and the Data drawer (oldest/newest day, preview,
   result). Dates stay ISO on the wire, in the config file and in file names. Native date
-  pickers follow the browser's locale and are not overridden *(my call)*; the Data panel's
+  pickers follow the browser's locale and are not overridden *(my call)*; the Data drawer's
   typed confirmation asks for, and accepts, the date as it is displayed.
 - **Density**: tabular numerals, 12–13 px data rows, 4 px vertical rhythm in the chain;
   the whole dashboard fits 1440 × 900 without scrolling.
@@ -2204,7 +2254,7 @@ See §13.3 Performance. Additionally:
   received since the last paint, and none is queued while the tab is hidden: a hidden tab
   paints nothing, so callbacks queued there would pile up and then report minutes of
   "paint" time.
-- `/api/metrics` and the dev overlay (toggle with `?debug=1`) show per-hop p50/p95/p99.
+- `/api/metrics` and the dev overlay (toggle with `?debug=1` or Tools → Latency) show per-hop p50/p95/p99.
 - **Per market.** The four price hops (`src_to_in`, `in_to_out`, `out_to_recv`,
   `recv_to_paint`) are kept for each market's tickers under the same budget:
   - NSE: unsuffixed, measured on `tick` frames.
@@ -2297,7 +2347,7 @@ Live verification per milestone is described in plan.md.
 | 52-week high/low from daily candles matches NSE's published figures | comparison with NSE on a live day | show the values with their source dates on hover | resolved: checked live |
 | India VIX arrives on the feed in `full` mode like the other indices | a live day | poll the quote API once a minute | resolved: checked live |
 | `tbq`, `tsq`, `atp` and all five book levels arrive in `full` mode for index futures and the option window | the first live day recording them | build the trigger on whichever of them do arrive | resolved: recorded live |
-| Growth of the `ticks` table with the eight order-flow columns | the Data panel over live days | record them only for the futures and the strikes near ATM | watch: prune from the Data panel |
+| Growth of the `ticks` table with the eight order-flow columns | the Data drawer over live days | record them only for the futures and the strikes near ATM | watch: prune from the Data drawer |
 | Whether order flow leads price on these contracts at all | the shadow scorecard (§9.5, §9.6) | keep the minute-close rule; try the alternatives under "Deferred" in enhancements.md | open: the trigger goes live only once at least five live sessions of shadow scores show it is better |
 | MCX ticks (and the `1d` OHLC row) arrive for this account in `full` mode | a live MCX session | poll the full quote once a few seconds | resolved: checked live 2026-11-16 |
 | A live bullion signal and paper trade behave as the tests say | a live MCX session | tune `bullion.*` | resolved: signal trades live since 17/11/2026 (GOLD, SILVER, SILVERM) |

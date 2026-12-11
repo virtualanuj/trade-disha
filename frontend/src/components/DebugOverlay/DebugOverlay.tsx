@@ -52,8 +52,6 @@ function byMarket(hops: HopOut[]): Map<string, Partial<Record<LatMarket, HopOut>
   return out
 }
 
-const p95Text = (h: HopOut | undefined): string => (h && h.n > 0 ? fmtMs(h.p95) : '—')
-
 function Row({ base, market, h }: { base: string; market: LatMarket; h: HopOut | undefined }) {
   const budget = BUDGET_P95[base]
   const n = h?.n ?? 0
@@ -110,66 +108,6 @@ function useMetrics(): MetricsResponse | null {
     }
   }, [])
   return m
-}
-
-/** The Latency button's hover card (E27): p95 per hop for NSE, MCX and US (enhancement 43)
- * against the budget, and the live figures. */
-export function LatencyPeek() {
-  const m = useMetrics()
-  const grid = byMarket(m?.last_1m ?? [])
-  return (
-    <div data-testid="latency-peek">
-      <div className="mb-1 font-semibold">Latency, last 1 min: p95 (ms)</div>
-      <table className="font-mono">
-        <thead className="font-sans text-fg-muted">
-          <tr>
-            <th />
-            {LAT_MARKETS.map((mk) => (
-              <th key={mk} className="pr-2 text-right font-normal">
-                {MARKET_NAME[mk]}
-              </th>
-            ))}
-            <th className="text-right font-normal">budget</th>
-          </tr>
-        </thead>
-        <tbody>
-          {m
-            ? [...MARKET_HOPS, 'loop_lag'].map((base) => {
-                const row = grid.get(base) ?? {}
-                const budget = BUDGET_P95[base]
-                const markets = base === 'loop_lag' ? (['nse'] as const) : LAT_MARKETS
-                return (
-                  <tr key={base}>
-                    <td className="pr-3 text-left font-sans text-fg-muted">
-                      {HOP_LABEL[base] ?? base}
-                    </td>
-                    {LAT_MARKETS.map((mk) => (
-                      <td
-                        key={mk}
-                        data-testid={`lat-${base}-${mk}`}
-                        className={`pr-2 text-right ${overBudget(base, row[mk]) ? 'text-bear' : ''}`}
-                      >
-                        {markets.includes(mk) ? p95Text(row[mk]) : ''}
-                      </td>
-                    ))}
-                    <td className="text-right text-fg-muted">
-                      {budget === undefined ? '' : `/ ${String(budget)}`}
-                    </td>
-                  </tr>
-                )
-              })
-            : null}
-        </tbody>
-      </table>
-      <div className="mt-2 font-mono text-fg-muted">
-        <LiveLine />
-      </div>
-      <div className="mt-1 text-fg-muted">
-        US source time is the trade on the exchange; NSE and MCX, Upstox&apos;s send.
-      </div>
-      <div className="mt-1 text-fg-muted">Click to keep the full table on screen.</div>
-    </div>
-  )
 }
 
 /** One section per market (enhancement 43), its four hops (MCX's then the bullion

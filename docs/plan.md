@@ -1368,6 +1368,20 @@ levels" tag. Defaults chosen by the owner after a replay of the recorded trades.
 
 **Status (2026-12-10):** built, with unit tests; replayed offline (enhancements.md item 55).
 
+## Tools menu and the Data drawer (11/12/2026, enhancement 56)
+
+**Goal:** see the raw data as it streams: every tick the broker sent, with all its fields,
+and every frame the page was sent; with Config and Data under one Tools menu.
+
+**Built:** `api/raw.py` (`RawTap` on the tick bus, a buffer of the last 2,000 ticks and
+the `/ws/raw` socket, filtered per page, every 250 ms); the shared `Drawer`; `ToolsMenu`;
+`ConfigControl` became `ConfigDrawer` and `DataPanel` the `Storage` strip of the new
+`DataDrawer`, with its Broker ticks (`api/rawFeed.ts`) and Sent to browser
+(`lib/frameLog.ts`, recorded by `MarketSocket`) tabs. The Latency toggle moved into the menu; its
+hover preview (`LatencyPeek`) went with the top-bar button.
+
+**Status (2026-12-11):** built, with unit tests; `make check` green.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

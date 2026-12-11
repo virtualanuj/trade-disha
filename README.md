@@ -52,17 +52,19 @@ milestone, is in [docs/plan.md](docs/plan.md).
 - **Screen:** tabs by exchange: NSE (NIFTY, BANK NIFTY, BULLION with the gold and silver
   ETFs) and MCX (GOLD, GOLDM, SILVER, SILVERM), each exchange's tabs hidden or shown from
   its label; panels that resize, minimise and re-order; a top bar with the market and feed
-  status, the pages, the tools and Login or Logout (hover Trades, Data or Latency for a
-  quick look); under it a strip of rates (NIFTY, SENSEX, the ETFs, gold, silver, then GLD,
+  status, the pages, the tools (Config, Data and Latency under a Tools menu) and Login or
+  Logout (hover Trades for a quick look); under it a strip of rates (NIFTY, SENSEX, the ETFs, gold, silver, then GLD,
   SLV and UUP, with the day's change; a click opens the tab); DD/MM/YYYY dates; dark and
   light themes. A banner says why the screen isn't live. An MCX tab shows its metal's
   options beside the chart, with the support and resistance walls marked. The price chart can be drawn at
   10 s, 30 s, 1 m or 5 m bars, with its lines and net volume on the same bars.
-- **Config:** every tunable value is edited in the app (a wide drawer with Parameters,
+- **Config:** every tunable value is edited in the app (Tools → Config: a wide drawer with Parameters,
   each explained with its effect, default and range, Factors and Versions), saved as a
   numbered, tagged version you can revert to; each signal records the version it fired
   under.
-- **Data:** a Data panel deletes old raw ticks and gives the space back to the disk.
+- **Data:** Tools → Data shows what the database holds and deletes old raw ticks (giving
+  the space back to the disk), and streams the raw data: every broker tick with all its
+  fields, filtered by market or name, and every frame the page was sent.
 
 What is still open: the order-flow trigger goes live only once enough live sessions of
 shadow scores show it is better; the bullion weights are starting values to be tuned on
@@ -113,14 +115,14 @@ For daily use, one command builds the web app and serves everything from the bac
 make start                 # then open http://127.0.0.1:8000
 ```
 
-Deleting old ticks (Data panel) gives the space back to the disk. A database file whose
+Deleting old ticks (Tools → Data) gives the space back to the disk. A database file whose
 incremental vacuum is off (an older one) needs this once, with the app stopped:
 
 ```bash
 make compact               # the database in .env; needs free disk about the size of the data kept
 ```
 
-In development, open http://localhost:5173. Add `?debug=1` (or press **Latency**) for the
+In development, open http://localhost:5173. Add `?debug=1` (or choose **Tools → Latency**) for the
 per-hop latency overlay.
 
 ### Feed modes

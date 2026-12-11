@@ -15,6 +15,11 @@ export function fmtIstTime(ms: number): string {
   return istClock.format(new Date(ms))
 }
 
+/** HH:MM:SS.mmm IST, for the Data drawer's feeds (E56), where ticks share a second. */
+export function fmtIstMillis(ms: number): string {
+  return `${fmtIstTime(ms)}.${String(((ms % 1000) + 1000) % 1000).padStart(3, '0')}`
+}
+
 export function fmtAge(ms: number | null | undefined): string {
   if (ms == null) return '—'
   if (ms < 1000) return `${String(ms)}ms`

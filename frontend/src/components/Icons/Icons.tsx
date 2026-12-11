@@ -52,6 +52,15 @@ export function ConfigIcon() {
   )
 }
 
+/** the Tools menu (E56): a wrench */
+export function ToolsIcon() {
+  return (
+    <Svg>
+      <path d="M10.5 2.2a3.2 3.2 0 0 0-3.9 4.2L2.4 10.6a1.4 1.4 0 0 0 2 2l4.2-4.2a3.2 3.2 0 0 0 4.2-3.9l-2 2-1.8-.5-.5-1.8z" />
+    </Svg>
+  )
+}
+
 export function LatencyIcon() {
   return (
     <Svg>

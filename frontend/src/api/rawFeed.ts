@@ -1,0 +1,107 @@
+import type { RawFrame, RawTicksPayload } from './types'
+
+const MIN_BACKOFF = 500
+const MAX_BACKOFF = 10_000
+
+export type RawFeedState = 'connecting' | 'open' | 'closed'
+
+/** What the Broker ticks tab asks to see: no groups means every group. */
+export interface RawFilter {
+  groups: string[]
+  text: string
+}
+
+export interface RawFeedHandlers {
+  /** the list starts again: on connecting, and after each filter change */
+  onHello: (p: RawTicksPayload & { groups: string[] }) => void
+  onTicks: (p: RawTicksPayload) => void
+  onState: (s: RawFeedState) => void
+}
+
+export type SocketFactory = (url: string) => WebSocket
+
+function rawUrl(): string {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws'
+  return `${proto}://${location.host}/ws/raw`
+}
+
+/**
+ * The Data drawer's socket to `/ws/raw` (enhancement 56): every broker tick, apart from
+ * the main socket so its load cannot slow or drop the page's live frames. Open only while
+ * the Broker ticks tab is on screen; reconnects with backoff until stopped.
+ */
+export class RawFeedSocket {
+  private socket: WebSocket | null = null
+  private isOpen = false
+  private backoff = MIN_BACKOFF
+  private stopped = true
+  private timer: ReturnType<typeof setTimeout> | null = null
+  private filter: RawFilter = { groups: [], text: '' }
+
+  constructor(
+    private readonly handlers: RawFeedHandlers,
+    private readonly factory: SocketFactory = (url) => new WebSocket(url),
+  ) {}
+
+  start() {
+    this.stopped = false
+    this.connect()
+  }
+
+  stop() {
+    this.stopped = true
+    if (this.timer) clearTimeout(this.timer)
+    this.timer = null
+    const ws = this.socket
+    this.socket = null
+    this.isOpen = false
+    if (ws) {
+      ws.onopen = null
+      ws.onmessage = null
+      ws.onclose = null
+      ws.onerror = null
+      ws.close()
+    }
+  }
+
+  /** Kept for reconnects; the server answers with a fresh `raw_hello`. */
+  setFilter(filter: RawFilter) {
+    this.filter = filter
+    this.sendFilter()
+  }
+
+  private sendFilter() {
+    if (!this.socket || !this.isOpen) return
+    this.socket.send(JSON.stringify({ type: 'filter', ...this.filter }))
+  }
+
+  private connect() {
+    this.handlers.onState('connecting')
+    const ws = this.factory(rawUrl())
+    this.socket = ws
+    ws.onopen = () => {
+      this.isOpen = true
+      this.backoff = MIN_BACKOFF
+      this.handlers.onState('open')
+      if (this.filter.groups.length > 0 || this.filter.text !== '') this.sendFilter()
+    }
+    ws.onmessage = (ev: MessageEvent<string>) => {
+      const frame = JSON.parse(ev.data) as RawFrame
+      if (frame.type === 'raw_hello') this.handlers.onHello(frame.payload)
+      else if (frame.type === 'raw_ticks') this.handlers.onTicks(frame.payload)
+    }
+    ws.onclose = () => {
+      this.socket = null
+      this.isOpen = false
+      this.handlers.onState('closed')
+      if (this.stopped) return
+      this.timer = setTimeout(() => {
+        this.connect()
+      }, this.backoff)
+      this.backoff = Math.min(MAX_BACKOFF, this.backoff * 2)
+    }
+    ws.onerror = () => {
+      ws.close()
+    }
+  }
+}
