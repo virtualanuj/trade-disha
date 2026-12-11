@@ -9,7 +9,7 @@ from pydantic import BaseModel
 
 class FeedHealthOut(BaseModel):
     """The provider's socket: connecting, connected or disconnected. `tick_age_ms` is the
-    wall clock less the last tick's time, so a replay's is the recorded day's age."""
+    market clock less the last tick's time (in a replay, the recorded day's clock)."""
 
     state: str
     last_tick_ts: int | None
@@ -42,7 +42,6 @@ class HealthResponse(BaseModel):
     status: str
     app: str
     version: str
-    milestone: int
     market_status: str
     now_ms: int
     auth: str

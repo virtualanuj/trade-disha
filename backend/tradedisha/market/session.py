@@ -259,9 +259,41 @@ class FeedSession:
             if not self.started:
                 # the day the instruments are resolved for: `_start` can run past midnight
                 day = self.clock.today()
-                await self._start()
+                wired = (len(self.tick_bus), len(self.bias_listeners))
+                try:
+                    await self._start()
+                except BaseException:
+                    await self._undo_start(*wired)
+                    raise
                 self.started = True
                 self.started_day = day
+
+    async def _undo_start(self, consumers: int, bias_listeners: int) -> None:
+        """A failed `_start`, taken back so a retry starts clean: its tasks cancelled, its
+        feeds closed, and what it put on the tick bus, the bias listeners and the chart
+        taken off (each attempt would otherwise add its own, and every tick would reach
+        the engines once per attempt). What was wired before it, such as the WebSocket
+        hub's listeners, stays."""
+        for t in self._tasks:
+            t.cancel()
+        for t in self._tasks:
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await t
+        self._tasks = []
+        for feed in (self.provider, self._alpaca):
+            if feed is not None:
+                with contextlib.suppress(Exception):
+                    await feed.close()
+        self.provider = None
+        self._alpaca = None
+        self.tick_bus.truncate(consumers)
+        del self.bias_listeners[bias_listeners:]
+        self.__dict__.pop("chart", None)  # rebuilt, with no charts, on the next read
+        # the engines and side markets read as "not started", as before the attempt
+        self.chains = self.bias = self.signals = self.shadow_signals = None
+        self.flow = self.paper = self.outcomes = self.bullion = None
+        for name in ("bullion_desk", "macro", "gift", "etfs", "us_prices", "bullion_chains"):
+            self.__dict__.pop(name, None)  # back to the class's None
 
     def fresh(self) -> FeedSession:
         """A new, unstarted session built as this one was: a new day's clean start."""
@@ -291,8 +323,10 @@ class FeedSession:
         """Resolve the day's instruments, wire the index pipeline onto the tick bus, backfill
         and load the side markets, then connect, subscribe and start the background tasks.
         The order of `tick_bus.subscribe` calls is the order consumers see each tick."""
-        # Everything that can fail on the network happens first, so a failed start leaves
-        # nothing half-wired and can simply be tried again.
+        # The instrument file and the spot quotes, the network work most likely to fail,
+        # come first, before anything is wired. A failure after that point (in the side
+        # markets, the feed's connect or subscribe) is taken back by `_undo_start`, so
+        # either way a failed start can simply be tried again.
         today, master, spots = await self._load_instruments()
         self.master = master
         for index in self.settings.indices:

@@ -21,7 +21,7 @@ describe('FlowLine', () => {
     expect(line).toHaveTextContent('Order flow +0.31')
     expect(line).toHaveTextContent('futures book +0.42')
     expect(line).toHaveTextContent('futures trades —')
-    expect(line).toHaveTextContent('options -0.10')
+    expect(line).toHaveTextContent('options −0.10')
     expect(line).toHaveTextContent('recorded only, not used for signals yet')
     expect(screen.getByText('+0.31')).toHaveClass('text-bull')
   })
@@ -30,7 +30,7 @@ describe('FlowLine', () => {
     render(<FlowLine flow={{ ...flow, live: true, score: -0.4 }} />)
 
     expect(screen.getByTestId('flow-line')).not.toHaveTextContent('not used')
-    expect(screen.getByText('-0.40')).toHaveClass('text-bear')
+    expect(screen.getByText('−0.40')).toHaveClass('text-bear')
   })
 
   it('says so when there is no order-flow data', () => {

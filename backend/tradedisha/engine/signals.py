@@ -85,7 +85,9 @@ class Signal:
     expires_at: int
     status: Status
     status_ts: int
-    entry_ask: float | None = None  # best ask when it fired: what a buyer would have paid
+    # the side a fill would have met when it fired: the ask for a buy, the bid for a short
+    # future (bullion `SELL_FUT`)
+    entry_ask: float | None = None
     spread_pct: float | None = None  # bid-ask spread then, as % of the mid price
     entry_mode: EntryMode = "minute_close"  # the rule that fired it
     shadow: bool = False  # fired by the rule that is not live: scored, never offered
@@ -496,7 +498,8 @@ class SignalEngine:
             strike=s.strike,
             expiry=s.expiry,
             lot_size=s.lot_size,
-            is_expiry_day=False,
+            # whether today is the index's expiry day
+            is_expiry_day=self._resolved[s.index].is_expiry_day,
             product=s.index,
         )
 
@@ -527,9 +530,10 @@ class SignalEngine:
     def within_hours(self, now_ms: int, is_expiry_day: bool, p: ParameterSet) -> bool:
         if not self._enforce_hours:
             return True
-        t = self._clock.now().time() if now_ms == 0 else _ist_time(now_ms)
+        # the moment given, its time and its day: never the clock's own now
+        t = _ist_time(now_ms)
         last = p.signal.last_signal_time_expiry if is_expiry_day else p.signal.last_signal_time
-        return self._open <= t < last and self._clock.is_trading_day()
+        return self._open <= t < last and self._clock.is_trading_day(ms_to_ist(now_ms).date())
 
     def _set_up(self, b: BiasComputed, p: ParameterSet, current: Signal | None) -> None:
         """Trigger mode at a minute close: remember or drop the side the bias favours."""

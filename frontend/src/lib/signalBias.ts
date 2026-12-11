@@ -1,5 +1,19 @@
-import type { BiasOut, SignalOut } from '../api/types'
+import type { BiasOut, ParamValues, SignalOut } from '../api/types'
+import { METAL_TABS } from '../state/store'
 import { isLong } from './direction'
+
+/** the `neutral_band` default, used until the parameters have come */
+const DEFAULT_NEUTRAL_BAND = 0.2
+
+/**
+ * The |bias| under which the view reads Neutral, as set for the focus: a metal's from the
+ * bullion parameters, an index's from the bias ones (each is edited on its own).
+ */
+export function neutralBand(params: ParamValues | undefined, focus: string): number {
+  const group = METAL_TABS.includes(focus) ? params?.bullion : params?.bias
+  const band = group?.neutral_band
+  return typeof band === 'number' ? band : DEFAULT_NEUTRAL_BAND
+}
 
 type Fired = Pick<
   SignalOut,

@@ -1420,6 +1420,41 @@ one its close (`update(..., true)`).
 
 **Status (2026-12-11):** built, with unit tests; `make check` green.
 
+## Fixes from the code-comment review (11/12/2026)
+
+**Goal:** fix the faults found while commenting the codebase.
+
+**Built:**
+- **Chain minutes.** The first tick of a new minute closes the chain's minute before it is
+  applied or re-centres the window (`ChainManager.on_tick`). Before, the closed minute's
+  snapshot and `chain_minutes` rows carried the next minute's first price, and after a
+  re-centre its new window and ATM. Replays of earlier days now record slightly different
+  chain minutes from the ones stored live.
+- **A failed start is undone** (`FeedSession._undo_start`). Its tasks are cancelled, its
+  feeds closed, and its tick-bus, bias and chart wiring taken off, so a retried login
+  wires everything once.
+- **Hours gates** judge the moment they are given, its day included. The bullion gate read
+  the clock's own status; the index gate read the clock when given 0.
+- **Sockets.** The main socket's `pong` goes through the page's queue (one sender per
+  socket), and a `ping` is parsed as JSON. A Data drawer joins in the same step as its
+  `raw_hello` is built, so each tick reaches it once.
+- **REST.**
+  - `/signals`, `/signals/{id}` and the scorecard read the signals table, so they work
+    before the feed starts.
+  - `/data/usage` estimates the space freed as one share of the file (it was up to twice
+    the file's size), and counts the days either table has.
+  - `/health` drops the unused `milestone`, and its tick age uses the market clock.
+- **Smaller fixes.**
+  - Outcomes follow bought options only.
+  - A signal's trade contract says whether it is expiry day.
+  - The bias meter draws the focus's own `neutral_band`.
+  - The signal table heads a metal's column "Future".
+  - Signed figures use a true minus.
+  - The frame log counts UTF-8 bytes.
+  - The unused `fmtAge` is removed.
+
+**Status (2026-12-11):** built test-first; `make check` green.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

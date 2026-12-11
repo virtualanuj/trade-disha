@@ -9,7 +9,6 @@ function health(banner: BannerOut | null, bullion: BullionStatusOut | null = nul
     status: 'ok',
     app: 'tradedisha',
     version: '0.1.0',
-    milestone: 1,
     market_status: 'live',
     now_ms: 0,
     auth: 'valid',

@@ -1,20 +1,39 @@
 """REST contracts for Milestone 1."""
 
 import time
+from dataclasses import replace
 
+import pytest
 from fastapi.testclient import TestClient
+
+from tests.test_outcomes import make_signal
+from tradedisha.clock import epoch_ms_now
+from tradedisha.engine.signals import SignalStore
+from tradedisha.feed.provider import Tick
 
 
 def test_health_reports_feed_and_market(client: TestClient) -> None:
     body = client.get("/api/health").json()
 
     assert body["status"] == "ok"
-    assert body["milestone"] == 1
+    assert "milestone" not in body  # a leftover of the first milestone, read by nothing
     assert body["market_status"] in {"pre_open", "live", "closed", "holiday"}
     assert body["auth"] == "not_required"
     assert body["feed"]["provider"] == "synthetic"
     assert body["feed"]["state"] == "connected"
     assert body["feed"]["subscribed"] == 2 * (2 + 5 * 2)
+
+
+def test_the_tick_age_is_on_the_market_clock(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """In a replay the market clock is the recorded day's, so the age reads as it did live."""
+    state = client.app.state.td  # type: ignore[attr-defined]
+    time.sleep(0.2)
+    assert state.session.health().last_tick_ts is not None
+    monkeypatch.setattr(state.clock, "now_ms", lambda: state.session.health().last_tick_ts + 1_234)
+    # a tick may land between the clock read and the age's own read of the last tick
+    assert 1_134 <= client.get("/api/health").json()["feed"]["tick_age_ms"] <= 1_234
 
 
 def test_instruments_resolved_for_both_indices(client: TestClient) -> None:
@@ -113,6 +132,26 @@ def test_data_usage_and_prune(client: TestClient) -> None:
     assert kinds.count("ticks_pruned") == 2
 
 
+def test_the_space_freed_is_one_share_of_the_file_across_both_tables(
+    client: TestClient,
+) -> None:
+    """Index and bullion ticks share one file: deleting all of both frees at most all of it,
+    not each table's estimate of the whole file added together."""
+    state = client.app.state.td  # type: ignore[attr-defined]
+    bullion = state.session.bullion_tick_store
+    now = int(time.time() * 1000)
+    for i in range(200):
+        bullion.add(Tick(key="MCX_FO|GOLD", ts=now + i, ltp=135_000.0 + i))
+    bullion.flush()
+    time.sleep(0.3)
+    state.session.tick_store.flush()
+    usage = client.get("/api/data/usage?until_date=2099-01-01").json()
+    assert usage["prune_rows"] == usage["tick_rows"]
+    assert 0 < usage["prune_bytes_estimate"] <= usage["db_bytes"]
+    half = client.get("/api/data/usage?until_date=2000-01-01").json()
+    assert half["prune_bytes_estimate"] == 0
+
+
 def test_stats_endpoint_shape_on_the_synthetic_feed(client: TestClient) -> None:
     time.sleep(0.3)
     body = client.get("/api/stats/nifty").json()
@@ -137,3 +176,16 @@ def test_stats_endpoint_shape_on_the_synthetic_feed(client: TestClient) -> None:
     with client.websocket_connect("/ws") as ws:
         hello = ws.receive_json()
     assert [s["index"] for s in hello["payload"]["stats"]] == ["NIFTY", "BANKNIFTY"]
+
+
+def test_stored_signals_are_served_before_the_feed_starts(client: TestClient) -> None:
+    """The signals table is there from the start; only live state waits for the feed."""
+    state = client.app.state.td  # type: ignore[attr-defined]
+    now = epoch_ms_now()
+    s = replace(make_signal("stored-1", fired=now), status="lapsed", status_ts=now)
+    SignalStore(state.conn).upsert(s)
+    state.session.signals = None  # as before a login starts the feed
+    state.session.outcomes = None
+    assert "stored-1" in {x["id"] for x in client.get("/api/signals").json()}
+    assert client.get("/api/signals/stored-1").json()["status"] == "lapsed"
+    assert client.get("/api/signals/scorecard").status_code == 200

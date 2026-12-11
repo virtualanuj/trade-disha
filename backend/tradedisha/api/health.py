@@ -8,7 +8,6 @@ from tradedisha import __version__
 from tradedisha.api.deps import State
 from tradedisha.api.schemas import BannerOut, BullionStatusOut, FeedHealthOut, HealthResponse
 from tradedisha.app_state import AppState
-from tradedisha.clock import epoch_ms_now
 from tradedisha.config import Settings
 
 router = APIRouter()
@@ -20,10 +19,10 @@ def serves_frontend(settings: Settings) -> bool:
 
 
 def feed_health_out(state: AppState) -> FeedHealthOut:
-    """The provider's socket state; the tick age is against the wall clock, so in a replay
-    it is the recorded tick's age, not the feed's."""
+    """The provider's socket state; the tick age is against the market clock, so in a
+    replay it reads as it did live."""
     h = state.session.health()
-    age = None if h.last_tick_ts is None else max(0, epoch_ms_now() - h.last_tick_ts)
+    age = None if h.last_tick_ts is None else max(0, state.clock.now_ms() - h.last_tick_ts)
     return FeedHealthOut(
         state=h.state,
         last_tick_ts=h.last_tick_ts,
@@ -66,7 +65,6 @@ def build_health(state: AppState) -> HealthResponse:
         status="ok",
         app="tradedisha",
         version=__version__,
-        milestone=1,
         market_status=state.clock.status(),
         now_ms=state.clock.now_ms(),
         auth=state.auth.state(),

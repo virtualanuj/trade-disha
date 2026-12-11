@@ -13,6 +13,7 @@ import type {
 } from '../../api/types'
 import { isLong } from '../../lib/direction'
 import { factorSwitches } from '../../lib/factors'
+import { neutralBand } from '../../lib/signalBias'
 import { newestBullionTs, newestIndexTickTs, openTradeCount } from '../../lib/marketViews'
 import { newsSummary } from '../../lib/news'
 import {
@@ -257,7 +258,7 @@ export function BiasPanel({
   return (
     <PanelFrame {...frame} title="Market view" summary={biasSummary(bias)}>
       <div className="flex flex-col gap-3">
-        <BiasMeter bias={bias} />
+        <BiasMeter bias={bias} band={neutralBand(params, focus)} />
         <div className="border-t border-border pt-3">
           <EvidenceTable bias={bias} switches={switches} />
           {flowIndex === null ? null : <LiveFlowLine index={flowIndex} />}

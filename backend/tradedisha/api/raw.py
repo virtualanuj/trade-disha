@@ -77,6 +77,8 @@ class RawFilter:
 class _Client:
     queue: asyncio.Queue[str] = field(default_factory=asyncio.Queue)
     filter: RawFilter = field(default_factory=RawFilter)
+    # the newest tick's number in the last `raw_hello` it was sent: batches start after it
+    seen: int = 0
 
 
 def _side_names(session: FeedSession) -> dict[str, str]:
@@ -149,7 +151,8 @@ class RawTap:
         replaces it; nothing is sent until `start()`."""
         self._state = state
         self._buffer: deque[StampedTick] = deque(maxlen=RAW_BUFFER)
-        self._pending: list[StampedTick] = []  # arrived since the last pass, while watched
+        # arrived since the last pass, while watched, each with its number (`_count`)
+        self._pending: list[tuple[int, StampedTick]] = []
         self._clients: list[_Client] = []
         self._count = 0  # ticks heard, for the rate
         self._samples: deque[tuple[int, int]] = deque()  # (epoch ms, count) per pass
@@ -173,7 +176,7 @@ class RawTap:
         self._buffer.append(st)
         self._count += 1
         if self._clients:
-            self._pending.append(st)
+            self._pending.append((self._count, st))
 
     # -- lifecycle ---------------------------------------------------------
 
@@ -240,6 +243,13 @@ class RawTap:
             "ticks": [r.model_dump() for r in reversed(rows)],  # newest first
         }
 
+    def join(self, client: _Client) -> str:
+        """Add a drawer and return its `raw_hello`, in one step with nothing able to run
+        between: every tick is then in the hello or in a later batch, and only once."""
+        client.seen = self._count
+        self._clients.append(client)
+        return self.hello(client.filter)
+
     def hello(self, flt: RawFilter, now: int | None = None) -> str:
         """The newest buffered ticks that pass the filter, and the groups to filter by."""
         rows = [r for r in self._rows(list(self._buffer), now or epoch_ms_now()) if flt.admits(r)]
@@ -253,9 +263,11 @@ class RawTap:
             self._pending.clear()
             return
         pending, self._pending = self._pending, []
-        rows = self._rows(pending, now)
+        numbers = [n for n, _ in pending]
+        rows = list(zip(numbers, self._rows([st for _, st in pending], now), strict=True))
         for client in list(self._clients):
-            matched = [r for r in rows if client.filter.admits(r)]
+            # a tick its hello already carried is not sent again
+            matched = [r for n, r in rows if n > client.seen and client.filter.admits(r)]
             skipped = max(0, len(matched) - RAW_BATCH_MAX)
             frame = self._frame("raw_ticks", self._payload(matched[-RAW_BATCH_MAX:], skipped))
             self._enqueue(client, frame)
@@ -286,6 +298,7 @@ class RawTap:
             self._enqueue(client, self._frame("pong", None))
         elif msg.get("type") == "filter":
             client.filter = RawFilter.parse(msg)
+            client.seen = self._count
             self._enqueue(client, self.hello(client.filter))  # the list starts again
 
     async def serve(self, ws: WebSocket) -> None:
@@ -293,8 +306,8 @@ class RawTap:
         until it closes or falls `RAW_QUEUE_LIMIT` frames behind."""
         await ws.accept()
         client = _Client()
-        await ws.send_text(self.hello(client.filter))
-        self._clients.append(client)
+        # joined before the send: a tick that comes while it is sent waits in `_pending`
+        await ws.send_text(self.join(client))
 
         async def reader() -> None:
             while True:

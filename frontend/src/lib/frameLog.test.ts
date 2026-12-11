@@ -1,5 +1,5 @@
 import type { Frame } from '../api/types'
-import { FrameLog, summarize } from './frameLog'
+import { FrameLog, summarize, utf8Bytes } from './frameLog'
 
 const base = { ts: 0, t_src: null, t_in: null, t_out: 0, t_mkt: 0 }
 
@@ -45,5 +45,19 @@ describe('summarize', () => {
     expect(summarize(flow)).toBe('NIFTY score 0.07')
     const bullionChain = { ...base, type: 'bullion_chain', payload: [{}, {}] } as unknown as Frame
     expect(summarize(bullionChain)).toBe('2 items')
+  })
+})
+
+describe('utf8Bytes: a frame’s size on the wire, not its length in characters', () => {
+  it.each([
+    ['', 0],
+    ['{"a":1}', 7],
+    ['₹', 3], // the rupee sign
+    ['−', 3], // the minus sign
+    ['é', 2],
+    ['😀', 4], // a surrogate pair is one 4-byte character
+  ])('%s is %d bytes', (text, want) => {
+    expect(utf8Bytes(text)).toBe(want)
+    expect(utf8Bytes(text)).toBe(new TextEncoder().encode(text).length)
   })
 })

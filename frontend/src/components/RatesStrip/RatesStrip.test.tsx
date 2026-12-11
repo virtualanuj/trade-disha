@@ -15,7 +15,7 @@ describe('RatesStrip', () => {
     render(<RatesStrip rates={rates} onOpen={vi.fn()} />)
     expect(screen.getByTestId('rate-NIFTY')).toHaveTextContent('NIFTY24,512.30+0.42%')
     expect(screen.getByText('+0.42%')).toHaveClass('text-bull')
-    expect(screen.getByText('-0.38%')).toHaveClass('text-bear')
+    expect(screen.getByText('−0.38%')).toHaveClass('text-bear')
     expect(screen.getByText('0.00%')).toHaveClass('text-fg-muted')
     expect(screen.getByTestId('rate-GOLD')).toHaveTextContent('GOLD—')
     expect(screen.getAllByRole('listitem')).toHaveLength(4)

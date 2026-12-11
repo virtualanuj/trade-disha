@@ -10,7 +10,6 @@ const health: HealthResponse = {
   status: 'ok',
   app: 'tradedisha',
   version: '0.1.0',
-  milestone: 1,
   market_status: 'live',
   now_ms: 0,
   auth: 'not_required',

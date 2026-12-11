@@ -8,9 +8,9 @@ export const REDRAW_MS = 250
 
 const BUTTON = 'rounded border border-border px-2 py-0.5 text-fg-muted hover:text-fg'
 
-/** a frame's length in characters, shown as bytes: the same for JSON in plain ASCII */
-function size(chars: number): string {
-  return chars < 1024 ? `${String(chars)} B` : `${(chars / 1024).toFixed(1)} kB`
+/** a frame's size in UTF-8 bytes, as B or kB */
+function size(bytes: number): string {
+  return bytes < 1024 ? `${String(bytes)} B` : `${(bytes / 1024).toFixed(1)} kB`
 }
 
 /**

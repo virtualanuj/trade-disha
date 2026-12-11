@@ -163,6 +163,41 @@ def test_a_batch_keeps_the_newest_and_counts_the_rest_skipped(client: TestClient
     assert payload["ticks"][0]["ltp"] == float(RAW_BATCH_MAX + 19)  # newest first
 
 
+def test_a_drawer_that_joins_gets_each_tick_once(client: TestClient) -> None:
+    """Joining builds the hello and joins in one step, with nothing able to run between:
+    a tick from then on is in the next batch, and one in the hello is not sent again,
+    though another drawer's batch still carries it."""
+    tap = _tap(client)
+    other = _Client(filter=RawFilter(groups=frozenset({GROUP_OTHER})))
+    new = _Client(filter=RawFilter(groups=frozenset({GROUP_OTHER})))
+
+    def tick(ltp: float) -> None:
+        tap._on_tick(StampedTick(Tick(key="X|1", ts=int(ltp), ltp=ltp), t_in=int(ltp)))
+
+    async def run() -> tuple[list[float], list[float], list[float]]:
+        tap._clients.append(other)
+        tap.push_pass(0)  # whatever the feed sent before this test
+        other.queue.get_nowait()
+        tick(1.0)
+        hello = json.loads(tap.join(new))
+        tick(2.0)
+        tap.push_pass(1)
+        tap._drop(other)
+        tap._drop(new)
+        sent = [json.loads(c.queue.get_nowait())["payload"]["ticks"] for c in (other, new)]
+        return (
+            [r["ltp"] for r in hello["payload"]["ticks"] if r["key"] == "X|1"],
+            [r["ltp"] for r in sent[0]],
+            [r["ltp"] for r in sent[1]],
+        )
+
+    assert client.portal is not None
+    in_hello, to_other, to_new = client.portal.call(run)
+    assert in_hello[0] == 1.0  # newest first
+    assert to_other == [2.0, 1.0]
+    assert to_new == [2.0]
+
+
 def test_a_slow_drawer_is_dropped(client: TestClient) -> None:
     tap = _tap(client)
     slow = _Client()

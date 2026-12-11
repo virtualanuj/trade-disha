@@ -50,6 +50,21 @@ def test_hello_then_ticks(client: TestClient) -> None:
             raise AssertionError("no pong")
 
 
+def test_a_ping_is_answered_however_it_is_spaced_and_junk_is_ignored(client: TestClient) -> None:
+    """The pong goes through the page's queue, the one writer of its socket."""
+    with client.websocket_connect("/ws") as ws:
+        json.loads(ws.receive_text())  # hello
+        ws.send_text("not json")
+        ws.send_text('["a list"]')
+        ws.send_text('{ "type": "ping" }')
+        for _ in range(400):
+            frame = json.loads(ws.receive_text())
+            if frame["type"] == "pong":
+                break
+        else:
+            raise AssertionError("no pong")
+
+
 def test_hello_carries_news_needing_login_on_synthetic(client: TestClient) -> None:
     with client.websocket_connect("/ws") as ws:
         hello = json.loads(ws.receive_text())

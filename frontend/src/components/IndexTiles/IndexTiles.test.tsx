@@ -99,7 +99,7 @@ describe('IndexTiles', () => {
     expect(d).toHaveTextContent('Open25,000.00')
     expect(d).toHaveTextContent('High25,100.00')
     expect(d).toHaveTextContent('Low24,980.00')
-    expect(d).toHaveTextContent('High26,300.00-4.7%')
+    expect(d).toHaveTextContent('High26,300.00−4.7%')
     expect(d).toHaveTextContent('Low21,700.00+15.5%')
     expect(d).toHaveTextContent('Prev close24,900.00')
     expect(d).toHaveTextContent('Premium over spot+35.50')
@@ -168,7 +168,7 @@ describe('IndexTiles', () => {
     const rows = within(block).getAllByTestId('sector')
     expect(rows.map((r) => [...r.children].map((c) => c.textContent))).toEqual([
       ['IT', '37,880.00', '+464.00 (+1.24%)'],
-      ['Auto', '24,512.40', '-200.00 (-0.81%)'],
+      ['Auto', '24,512.40', '−200.00 (−0.81%)'],
       ['Media', '1,800.00', '0.00 (0.00%)'],
     ])
     const change = (row: HTMLElement | undefined) => row?.lastElementChild

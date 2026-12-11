@@ -338,6 +338,9 @@ For each index in `INDICES`:
   window, publishes `WindowChanged` and queues the subscription change. The session then
   subscribes the new strikes, unsubscribes those that fell out, and on the live feed
   requests a chain REST snapshot for the new strikes, so they have opening-OI baselines.
+- A tick that opens a new minute closes the chain's minute before it is applied, and
+  before it can re-centre the window: the closed minute's snapshot and its
+  `chain_minutes` rows are the chain as that minute left it, on its own window and spot.
 
 ### 5.4 Roll-over
 - After market close on an expiry day, the next startup resolves the next expiry
@@ -1389,7 +1392,8 @@ groups and the same win rule.
 Nothing else is deleted; `candles_1m`, `chain_minutes`, `bias_minutes`, `signals`, and
 `paper_trades` are untouched, so replay from candles remains possible. The call first
 returns a preview (`GET /data/usage?until_date=`: day count, row count, estimated MB, both
-tables together) and the UI requires confirmation. Deletion runs in batches of 50 k rows,
+tables together: the days either table has ticks on, and the file's size times the share
+of all tick rows that would go) and the UI requires confirmation. Deletion runs in batches of 50 k rows,
 yielding to the event loop between batches so the feed keeps flowing, followed by
 `PRAGMA incremental_vacuum`, which gives the freed pages back to the disk. Pruning the
 current day while the feed is live is allowed; the tick store simply continues appending.
@@ -1592,8 +1596,8 @@ One pusher task sends them all.
 - With no page connected nothing waits to be sent (prices, chains, flow), because the next
   `hello` carries it all.
 
-Client → server: `{"type":"ping"}` only, answered with a `pong` frame. All mutations go
-through REST. The client pings every 5 s and drops a socket whose ping has gone 15 s
+Client → server: `{"type":"ping"}` only, answered with a `pong` frame (queued like any
+other frame: each socket has one task that sends). All mutations go through REST. The client pings every 5 s and drops a socket whose ping has gone 15 s
 without a frame, then connects again: a socket the network left half-open never reports
 its close, and the page would otherwise show frozen prices with no banner. Silence is
 counted from the ping sent, so a hidden tab's slowed timers are not taken for it. A
@@ -1612,7 +1616,8 @@ stays as it is. Display only: nothing is stored and nothing reaches the engines.
 new day's session as the hub does, and starts empty then. While a page is connected, a
 pass every 250 ms takes the ticks that arrived since the last and sends each page one
 frame of those that pass its filter, the newest 500 at most (the rest counted as
-skipped). A page more than 16 frames behind is dropped. Names and groups are read when
+skipped). A page joins in the same step as its `raw_hello` is built, so each tick reaches
+it once: in the hello, or in a later batch. A page more than 16 frames behind is dropped. Names and groups are read when
 sending, not on each tick: the name is the trading symbol from the session's contracts
 (the instrument master, the indices' strikes, MCX futures and options, the macro
 contracts, the ETFs, SENSEX, the US symbol), otherwise the key; the group is the index for

@@ -36,7 +36,6 @@ export interface HealthResponse {
   status: string
   app: string
   version: string
-  milestone: number
   market_status: MarketStatus
   now_ms: number
   auth: AuthState

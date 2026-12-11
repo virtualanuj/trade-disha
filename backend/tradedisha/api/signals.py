@@ -14,7 +14,7 @@ from tradedisha.api.deps import State
 from tradedisha.app_state import AppState
 from tradedisha.engine.outcomes import Outcome, OutcomeStore, scorecard
 from tradedisha.engine.paper import METALS
-from tradedisha.engine.signals import Gate, Signal
+from tradedisha.engine.signals import Gate, Signal, SignalStore
 from tradedisha.market.flow import FlowReading
 from tradedisha.store.ticks import day_bounds_ms
 
@@ -247,11 +247,8 @@ def gates(state: AppState) -> list[GateOut]:
 def today_signals(state: AppState, index: str | None = None) -> list[SignalBriefOut]:
     """Today's signals for `hello`, without their evidence (enhancement 46): the page reads
     evidence only from the signals on offer (`active_signals`)."""
-    eng = state.session.signals
-    if eng is None:
-        return []
     start, end = day_bounds_ms(state.clock.today())
-    return [signal_brief(state, s) for s in eng.store.read(start, end, index)]
+    return [signal_brief(state, s) for s in SignalStore(state.conn).read(start, end, index)]
 
 
 @router.get("/signals", response_model=list[SignalOut])
@@ -259,14 +256,11 @@ async def list_signals(
     state: State, index: str | None = None, status: str | None = None, day: date | None = None
 ) -> list[SignalOut]:
     """An IST day's signals (today by default), newest first, with their evidence: index
-    and bullion alike, shadow ones included. Empty before the feed starts."""
-    eng = state.session.signals
-    if eng is None:
-        return []
+    and bullion alike, shadow ones included. Read from the table, so a day's signals are
+    there before the feed starts too."""
     start, end = day_bounds_ms(day or state.clock.today())
-    out = [
-        signal_out(state, s) for s in eng.store.read(start, end, index.upper() if index else None)
-    ]
+    stored = SignalStore(state.conn).read(start, end, index.upper() if index else None)
+    out = [signal_out(state, s) for s in stored]
     return [s for s in out if status is None or s.status == status]
 
 
@@ -288,23 +282,23 @@ async def get_scorecard(
     end: Annotated[date | None, Query(alias="to")] = None,
 ) -> list[ScoreRowOut]:
     """How the signals of a date range turned out; today when no range is given."""
-    eng, tracker = state.session.signals, state.session.outcomes
+    tracker = state.session.outcomes
     today = state.clock.today()
     first, last = start or end or today, end or start or today
     if last < first:
         raise HTTPException(status_code=422, detail="'to' is before 'from'")
-    if eng is None or tracker is None:
-        return []
-    tracker.flush()
+    if tracker is not None:
+        tracker.flush()  # outcomes still being followed are written first
     signals = [  # the yardstick scores NSE spot moves: bullion is not scored
         s
-        for s in eng.store.read(
+        for s in SignalStore(state.conn).read(
             day_bounds_ms(first)[0], day_bounds_ms(last)[1], index.upper() if index else None
         )
         if s.index not in METALS
     ]
     return [
-        ScoreRowOut(**asdict(r)) for r in scorecard(signals, tracker.store.for_signals(signals))
+        ScoreRowOut(**asdict(r))
+        for r in scorecard(signals, OutcomeStore(state.conn).for_signals(signals))
     ]
 
 
@@ -315,8 +309,7 @@ async def list_flow(state: State) -> list[FlowOut]:
 
 @router.get("/signals/{signal_id}", response_model=SignalOut)
 async def get_signal(signal_id: str, state: State) -> SignalOut:
-    eng = state.session.signals
-    s = eng.store.get(signal_id) if eng else None
+    s = SignalStore(state.conn).get(signal_id)
     if s is None:
         raise HTTPException(status_code=404, detail="unknown signal")
     return signal_out(state, s)

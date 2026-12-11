@@ -1,5 +1,5 @@
 import type { IndicatorOut, SignalOut } from '../api/types'
-import { biasFromSignal } from './signalBias'
+import { biasFromSignal, neutralBand } from './signalBias'
 
 const ind: IndicatorOut = {
   name: 'ema_cross',
@@ -53,5 +53,20 @@ describe('biasFromSignal', () => {
     expect(b.group_scores).toEqual({})
     expect(b.group_weights).toEqual({})
     expect(b.is_expiry_day).toBe(false)
+  })
+})
+
+describe('neutralBand: the bias meter’s middle band, as set for the focus', () => {
+  const params = { bias: { neutral_band: 0.15 }, bullion: { neutral_band: 0.25 } }
+
+  it('reads the index setting on an index and the bullion one on a metal', () => {
+    expect(neutralBand(params, 'NIFTY')).toBe(0.15)
+    expect(neutralBand(params, 'GOLD')).toBe(0.25)
+    expect(neutralBand(params, 'SILVERM')).toBe(0.25)
+  })
+
+  it('falls back to the default until the parameters have come', () => {
+    expect(neutralBand(undefined, 'NIFTY')).toBe(0.2)
+    expect(neutralBand({ bias: {} }, 'NIFTY')).toBe(0.2)
   })
 })

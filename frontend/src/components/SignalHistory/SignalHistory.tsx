@@ -1,6 +1,7 @@
 import type { OutcomeResult, SignalBriefOut, SignalStatus } from '../../api/types'
 import { instrumentLabel, isLong } from '../../lib/direction'
 import { fmtIstTime, fmtPrice, fmtSigned } from '../../lib/format'
+import { METAL_TABS } from '../../state/store'
 import { ConfigVersionChip } from '../ConfigVersionChip/ConfigVersionChip'
 
 const STATUS_CLS: Record<SignalStatus, string> = {
@@ -83,7 +84,10 @@ export function SignalHistory({ signals, index }: { signals: SignalBriefOut[]; i
           <thead className="text-fg-muted">
             <tr className="h-6 font-sans">
               <th className="text-left font-normal">Fired</th>
-              <th className="text-left font-normal">Option</th>
+              {/* a metal's signals trade its future; an index's, an option */}
+              <th className="text-left font-normal">
+                {METAL_TABS.includes(index) ? 'Future' : 'Option'}
+              </th>
               <th className="text-right font-normal">Entry</th>
               <th className="text-right font-normal">Target</th>
               <th className="text-right font-normal">Stop</th>

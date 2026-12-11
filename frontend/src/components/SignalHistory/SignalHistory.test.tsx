@@ -93,10 +93,10 @@ describe('SignalHistory outcomes', () => {
     )
 
     expect(outcomeCell('t')).toHaveTextContent('target')
-    expect(outcomeCell('t')).toHaveTextContent('+31.2% / -2.0%')
+    expect(outcomeCell('t')).toHaveTextContent('+31.2% / −2.0%')
     expect(within(outcomeCell('t')).getByText('target')).toHaveClass('text-bull')
     expect(within(outcomeCell('s')).getByText('stop')).toHaveClass('text-bear')
-    expect(outcomeCell('s')).toHaveTextContent('+0.6% / -21.4%')
+    expect(outcomeCell('s')).toHaveTextContent('+0.6% / −21.4%')
     expect(outcomeCell('n')).toHaveTextContent('neither')
     expect(outcomeCell('o')).toHaveTextContent('following')
     expect(outcomeCell('old')).toHaveTextContent('—')
@@ -160,5 +160,17 @@ describe('SignalHistory outcomes', () => {
     expect(screen.getByRole('columnheader', { name: 'Config' })).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: /Config version/ })).toHaveLength(1)
     expect(screen.getByRole('button', { name: 'Config version 3' })).toHaveTextContent('v3')
+  })
+})
+
+describe('the instrument column', () => {
+  it('names an option on an index and a future on a metal', () => {
+    const { unmount } = render(<SignalHistory index="NIFTY" signals={[signal('n', null)]} />)
+    expect(screen.getByRole('columnheader', { name: 'Option' })).toBeInTheDocument()
+    unmount()
+    const gold = { ...signal('g', null, 'GOLD'), direction: 'BUY_FUT' as const }
+    render(<SignalHistory index="GOLD" signals={[gold]} />)
+    expect(screen.getByRole('columnheader', { name: 'Future' })).toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: 'Option' })).not.toBeInTheDocument()
   })
 })

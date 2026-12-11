@@ -579,9 +579,9 @@ class WsHub:
 
         async def reader() -> None:
             while True:
-                msg = await ws.receive_text()
-                if msg == '{"type":"ping"}':
-                    await ws.send_text(self._frame("pong", None, t_src=None, t_in=None))
+                if _is_ping(await ws.receive_text()):
+                    # queued, not sent here: the writer is the socket's only sender
+                    q.put_nowait(self._frame("pong", None, t_src=None, t_in=None))
 
         async def writer() -> None:
             """Drains the queue; the empty sentinel means too slow, closed with 1008."""
@@ -606,6 +606,15 @@ class WsHub:
             for t in tasks:
                 with contextlib.suppress(asyncio.CancelledError, Exception):
                     await t
+
+
+def _is_ping(msg: str) -> bool:
+    """A page's `{"type": "ping"}`, however spaced; anything else, or not JSON, is not."""
+    try:
+        body = json.loads(msg)
+    except ValueError:
+        return False
+    return isinstance(body, dict) and body.get("type") == "ping"
 
 
 @router.websocket("/ws")

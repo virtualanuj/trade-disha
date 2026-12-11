@@ -32,3 +32,12 @@ describe('BiasMeter', () => {
     expect(labelColour(undefined)).toBe('text-neutral')
   })
 })
+
+describe('the neutral band', () => {
+  it('is drawn at the band it is given, centred on zero', () => {
+    render(<BiasMeter bias={bias} band={0.3} />)
+    const drawn = screen.getByTestId('neutral-band')
+    expect(drawn.style.left).toBe('35%')
+    expect(drawn.style.width).toBe('30%')
+  })
+})

@@ -487,6 +487,14 @@ def test_bullion_gates(
     assert h.engine.gates["GOLD"].reason == reason
 
 
+def test_the_hours_gate_judges_the_moment_it_is_given(tmp_path: Path) -> None:
+    """Not the clock's own now: a moment in hours is in hours whatever the clock reads."""
+    h = SignalHarness(tmp_path, now=at(23, 40))  # the clock reads MCX closed
+    assert h.engine.within_hours(at(20, 1, 20), h.params)
+    h.now = at(20, 1, 20)  # the clock reads MCX open
+    assert not h.engine.within_hours(at(23, 40), h.params)
+
+
 def test_no_price_yet_means_no_signal(tmp_path: Path) -> None:
     h = SignalHarness(tmp_path, now=at(20, 1, 20))
     h.evaluate("GOLD", 0.8)

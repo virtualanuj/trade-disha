@@ -29,6 +29,13 @@ class TickBus:
     def subscribe(self, consumer: TickConsumer) -> None:
         self._consumers.append(consumer)
 
+    def __len__(self) -> int:
+        return len(self._consumers)
+
+    def truncate(self, n: int) -> None:
+        """Keep only the first `n` consumers: undoes the subscriptions made since."""
+        del self._consumers[n:]
+
     def publish(self, stamped: StampedTick) -> None:
         for consumer in self._consumers:
             try:

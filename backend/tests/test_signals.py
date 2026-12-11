@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 
 import pytest
 
@@ -162,6 +162,14 @@ def test_outside_hours_and_feed_down() -> None:
     assert h.reason() == "feed_down"
 
 
+def test_the_hours_gate_judges_the_day_of_the_moment_given() -> None:
+    """The clock reads a Thursday; a moment on the Saturday after is out of hours."""
+    h = Harness()
+    saturday = TODAY + timedelta(days=2)
+    assert h.engine.within_hours(at(TODAY, 10, 0), False, h.params)
+    assert not h.engine.within_hours(at(saturday, 10, 0), False, h.params)
+
+
 def test_hours_not_enforced_for_dev_feeds() -> None:
     h = Harness(enforce_hours=False)
     h.minute(22, 0, 0.9)
@@ -182,6 +190,15 @@ def test_expiry_day_uses_points_via_delta_and_13_00_cutoff() -> None:
     h.engine.mark_traded(s.id, s.ts_fired + 1000)
     h.minute(13, 1, 0.9, day=EXPIRY)
     assert h.reason() == "outside_hours"
+
+
+def test_a_signal_trade_contract_says_whether_it_is_expiry_day() -> None:
+    for day, expiry in ((TODAY, False), (EXPIRY, True)):
+        h = Harness(day=day)
+        h.minute(10, 0, 0.7, day=day)
+        c = h.engine.trade_contract(h.engine.active["NIFTY"])
+        assert c is not None
+        assert c.is_expiry_day is expiry
 
 
 def test_rearm_hysteresis_when_enabled() -> None:

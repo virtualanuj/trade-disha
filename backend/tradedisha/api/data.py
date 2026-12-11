@@ -42,16 +42,26 @@ def usage(state: State, until_date: date | None = None) -> UsageOut:
     """Index and bullion ticks together: both are raw ticks the trader may delete."""
     nse = state.session.tick_store.usage(until_date)
     mcx = state.session.bullion_tick_store.usage(until_date)
-    days = [d for d in (nse.oldest, nse.newest, mcx.oldest, mcx.newest) if d is not None]
+    # the days either table has ticks on: a day both recorded counts once
+    days = sorted(
+        {
+            *state.session.tick_store.recorded_days(),
+            *state.session.bullion_tick_store.recorded_days(),
+        }
+    )
+    rows = nse.tick_rows + mcx.tick_rows
+    prune_rows = nse.prune_rows + mcx.prune_rows
     return UsageOut(
         db_bytes=nse.db_bytes,
-        tick_rows=nse.tick_rows + mcx.tick_rows,
-        tick_days=max(nse.tick_days, mcx.tick_days),
-        oldest=min(days) if days else None,
-        newest=max(days) if days else None,
-        prune_rows=nse.prune_rows + mcx.prune_rows,
-        prune_days=max(nse.prune_days, mcx.prune_days),
-        prune_bytes_estimate=nse.prune_bytes_estimate + mcx.prune_bytes_estimate,
+        tick_rows=rows,
+        tick_days=len(days),
+        oldest=days[0] if days else None,
+        newest=days[-1] if days else None,
+        prune_rows=prune_rows,
+        prune_days=sum(1 for d in days if until_date is not None and d <= until_date),
+        # one share of the one file both tables live in (each table's own estimate is a
+        # share of the whole file, so the two cannot be added)
+        prune_bytes_estimate=int(nse.db_bytes * prune_rows / rows) if rows else 0,
     )
 
 

@@ -66,26 +66,32 @@ class ChainManager:
         }
         self._spot_keys = {r.spot.instrument_key: idx for idx, r in resolved.items()}
         self._current_minute: dict[str, int] = {}
+        # window changes heard with no event loop running, so not published: in the app a
+        # loop always runs and this stays empty; synchronous tests read it instead
         self.pending_window_events: list[WindowChanged] = []
         self._tasks: set[asyncio.Task[None]] = set()
-        self.minutes_written = 0
+        self.minutes_written = 0  # `chain_minutes` rows written: a count for tests and logs
 
     # -- tick bus consumer ---------------------------------------------------
 
     def on_tick(self, st: StampedTick) -> None:
-        """A spot tick sets the chain's spot and may re-centre before the minute check; an
-        option tick updates its leg. Other keys fall through untouched."""
+        """A spot tick sets the chain's spot and may re-centre; an option tick updates its
+        leg. Other keys fall through untouched. A tick that opens a new minute closes the
+        one before first, so the closed minute (its snapshot and its `chain_minutes` rows)
+        is the chain as that minute left it: not moved by the new minute's first tick, nor
+        re-centred by it."""
         t = st.tick
         idx = self._spot_keys.get(t.key)
         if idx is not None:
             chain = self.chains[idx]
+            self._maybe_close_minute(idx, t.ts)
             chain.set_spot(t.ltp)
             self._maybe_recenter(idx, t.ltp)
-            self._maybe_close_minute(idx, t.ts)
             return
         for idx, chain in self.chains.items():
-            if chain.apply(t):
+            if t.key in chain.key_set:
                 self._maybe_close_minute(idx, t.ts)
+                chain.apply(t)
                 return
 
     # -- minute close ----------------------------------------------------------

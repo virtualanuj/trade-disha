@@ -22,13 +22,6 @@ export function fmtIstMillis(ms: number): string {
   return `${fmtIstTime(ms)}.${String(((ms % 1000) + 1000) % 1000).padStart(3, '0')}`
 }
 
-/** an age as 850ms or 1.2s; a dash when unknown */
-export function fmtAge(ms: number | null | undefined): string {
-  if (ms == null) return '—'
-  if (ms < 1000) return `${String(ms)}ms`
-  return `${(ms / 1000).toFixed(1)}s`
-}
-
 /** a latency figure in ms for the debug overlay: one decimal under 100, whole from there */
 export function fmtMs(v: number): string {
   return v >= 100 ? v.toFixed(0) : v.toFixed(1)
@@ -62,11 +55,13 @@ export function fmtOi(v: number | null | undefined): string {
   return compact.format(v)
 }
 
-/** a change with its sign: +1.5, -0.3 (a plain hyphen); a dash when unknown */
+/** a change with its sign: +1.5, −0.3 (a true minus, as `fmtMoney`); no sign on a figure
+ * that rounds to zero; a dash when unknown */
 export function fmtSigned(v: number | null | undefined, digits = 1): string {
   if (v == null) return '—'
-  const s = v.toFixed(digits)
-  return v > 0 ? `+${s}` : s
+  const s = Math.abs(v).toFixed(digits)
+  if (Number(s) === 0) return s
+  return v > 0 ? `+${s}` : `−${s}`
 }
 
 /** Text colour for a bias label. */

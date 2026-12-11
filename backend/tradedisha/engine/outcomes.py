@@ -146,7 +146,11 @@ class OutcomeTracker:
     # -- inputs ----------------------------------------------------------------
 
     def on_signal(self, s: Signal) -> None:
-        """Start following a newly fired signal. Later status changes do not matter here."""
+        """Start following a newly fired signal. Later status changes do not matter here.
+        Only a bought option is followed: the yardstick (`_sign`, `_price`) is that of an
+        option against its index's spot, so a future (bullion) is never scored."""
+        if s.direction not in ("BUY_CE", "BUY_PE"):
+            return
         if s.status != "active" or s.id in self._open or self.store.get(s.id) is not None:
             return
         spot = self._spot.get(s.index)

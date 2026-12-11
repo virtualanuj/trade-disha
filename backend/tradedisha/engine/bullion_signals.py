@@ -221,7 +221,9 @@ class BullionSignalEngine:
             return True
         t = ms_to_ist(now).time()
         b = p.bullion
-        return self._clock.status() == "live" and b.first_signal_time <= t < b.last_signal_time
+        # the session at `now` itself (not the clock's now): a holiday, a weekend and a
+        # late open are the clock's rules either way
+        return self._clock.in_session(now) and b.first_signal_time <= t < b.last_signal_time
 
     def _gate(
         self, metal: str, bias: float, p: ParameterSet, now: int, current: Signal | None

@@ -105,6 +105,16 @@ def test_a_new_signal_is_open_until_something_happens() -> None:
     assert (o.best_price, o.worst_price) == (100.0, 100.0)
 
 
+@pytest.mark.parametrize("direction", ["BUY_FUT", "SELL_FUT"])
+def test_a_future_signal_is_not_followed(direction: Direction) -> None:
+    """The yardstick is a bought option against the index spot; a future is not scored."""
+    h = Harness()
+    h.fire(make_signal(direction=direction))
+    h.opt(at(10, 1), 200.0)
+    assert h.tracker.store.get("s1") is None
+    assert h.events == []
+
+
 def test_target_first_is_recorded_and_later_prices_do_not_change_the_result() -> None:
     h = Harness()
     h.fire(make_signal())

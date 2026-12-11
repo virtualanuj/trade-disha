@@ -64,3 +64,32 @@ def test_minute_close_persists_rows() -> None:
     assert mgr.minutes_written == 7
     assert mgr.store.count("NIFTY") == 7
     assert len(chain.history) == 1
+
+
+def test_a_new_minutes_first_option_tick_is_not_in_the_minute_it_closes() -> None:
+    mgr = _mgr([])
+    chain = mgr.chains["NIFTY"]
+    ce = chain.rows[25_000].ce.key
+    _tick(mgr, ce, 60_000, 100.0, oi=1_000)
+    _tick(mgr, ce, 120_500, 150.0, oi=2_000)  # the next minute's first tick
+    snap = chain.history[-1]
+    assert snap.minute_ts == 60_000
+    assert snap.atm_ce_ltp == 100.0  # the minute as it closed, not the tick after it
+    assert chain.rows[25_000].ce.ltp == 150.0  # the tick still lands, in the new minute
+
+
+def test_a_new_minutes_first_spot_tick_recentres_after_the_close() -> None:
+    changes: list[SubscriptionChange] = []
+    mgr = _mgr(changes)
+    chain = mgr.chains["NIFTY"]
+    _tick(mgr, SPOT, 60_000, 25_010.0)
+    _tick(mgr, SPOT, 120_500, 25_110.0)  # opens the next minute and moves ATM two strikes
+    snap = chain.history[-1]
+    assert snap.minute_ts == 60_000
+    assert (snap.atm, snap.spot) == (25_000, 25_010.0)  # the closed minute's window and spot
+    rows = mgr.store._conn.execute(
+        "SELECT DISTINCT strike FROM chain_minutes WHERE minute_ts = 60000 ORDER BY strike"
+    ).fetchall()
+    assert [r[0] for r in rows] == [24_850, 24_900, 24_950, 25_000, 25_050, 25_100, 25_150]
+    assert chain.atm == 25_100  # re-centred for the new minute
+    assert len(changes) == 1

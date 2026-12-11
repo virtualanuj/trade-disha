@@ -1,9 +1,16 @@
 import type { BiasOut } from '../../api/types'
 import { fmtIstTime, labelColour } from '../../lib/format'
 
-/** the bias (−1 bearish to +1 bullish) as a marker on a bar, with its strength and label */
-export function BiasMeter({ bias }: { bias: BiasOut | undefined }) {
+/** a share of the bar as a CSS percentage, rounded so 0.3 reads 30%, not 30.000000000000004% */
+const pctOf = (share: number): string => `${String(Number((share * 100).toFixed(4)))}%`
+
+/**
+ * The bias (−1 bearish to +1 bullish) as a marker on a bar, with its strength and label.
+ * `band` is the focus's `neutral_band` (`lib/signalBias.ts:neutralBand`).
+ */
+export function BiasMeter({ bias, band = 0.2 }: { bias: BiasOut | undefined; band?: number }) {
   const value = bias?.bias ?? 0
+  const shown = bias ? band : 0
   const pct = ((value + 1) / 2) * 100
   const colour = labelColour(bias?.label)
   return (
@@ -16,13 +23,11 @@ export function BiasMeter({ bias }: { bias: BiasOut | undefined }) {
       </div>
       <div className="relative h-3 rounded-full bg-bg-row">
         <div className="absolute inset-y-0 left-1/2 w-px bg-border" />
-        {/* the neutral band, drawn at a fixed ±0.2 (the default `neutral_band`, not the set one) */}
+        {/* the neutral band, ±band around zero: the bar is 2 wide, so its width is `band` */}
         <div
+          data-testid="neutral-band"
           className="absolute inset-y-0 rounded-full bg-neutral/30"
-          style={{
-            left: `${String(((1 - (bias ? 0.2 : 0)) / 2) * 100)}%`,
-            width: `${String((bias ? 0.2 : 0) * 100)}%`,
-          }}
+          style={{ left: pctOf((1 - shown) / 2), width: pctOf(shown) }}
           aria-hidden="true"
         />
         <div

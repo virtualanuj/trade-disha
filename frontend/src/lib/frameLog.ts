@@ -1,5 +1,23 @@
 import type { Frame } from '../api/types'
 
+/**
+ * A string's UTF-8 length: what a text frame weighs on the wire. Counted, not encoded, so
+ * nothing is allocated per frame; the frames carry ₹, − and ·, which are 2 to 3 bytes.
+ */
+export function utf8Bytes(text: string): number {
+  let n = 0
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i)
+    if (c < 0x80) n += 1
+    else if (c < 0x800) n += 2
+    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < text.length) {
+      n += 4 // a surrogate pair: one character outside the BMP
+      i++
+    } else n += 3
+  }
+  return n
+}
+
 /** How many of the main socket's frames are kept for the Data drawer (enhancement 56). */
 export const FRAME_LOG_MAX = 500
 
@@ -9,7 +27,7 @@ export interface LoggedFrame {
   /** when the page received it (wall clock) */
   recvAt: number
   type: string
-  /** the frame's length as sent, in characters */
+  /** the frame's size as sent, in UTF-8 bytes (`utf8Bytes`) */
   bytes: number
   frame: Frame
 }

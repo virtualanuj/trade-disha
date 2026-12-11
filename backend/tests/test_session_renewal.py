@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 
 from tradedisha.api.ws import WsHub
 from tradedisha.app_state import AppState
+from tradedisha.feed.provider import MarketDataProvider
 from tradedisha.market.session import FeedSession
 
 
@@ -165,3 +166,50 @@ def test_a_start_that_runs_past_midnight_keeps_the_day_it_began(
     monkeypatch.setattr(FeedSession, "_start", past_midnight)
     _login(client)
     assert td.session.started_day == day
+
+
+def test_a_start_that_fails_after_wiring_is_undone_so_a_retry_wires_once(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The feed's subscribe fails after the engines are on the bus: the retry must not put
+    them on it twice, or every tick would reach the candles, chain and trades twice."""
+    td = _td(client)
+    _left_running_overnight(td)
+    real_start = FeedSession._start
+    calls = 0
+
+    async def fails_late(self: FeedSession) -> None:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            real_subscribe = self._build_provider
+
+            def broken() -> MarketDataProvider:
+                provider = real_subscribe()
+
+                async def refuse(keys: list[str]) -> None:
+                    raise RuntimeError("subscribe refused")
+
+                provider.subscribe = refuse  # type: ignore[method-assign]
+                return provider
+
+            self._build_provider = broken  # type: ignore[method-assign]
+        await real_start(self)
+
+    monkeypatch.setattr(FeedSession, "_start", fails_late)
+    with pytest.raises(RuntimeError):
+        _login(client)
+    failed = td.session
+    assert not failed.started
+    assert failed.provider is None  # the half-started feed is closed, not left open
+    assert failed.signals is None  # reads as not started
+    assert failed.paper is None
+
+    del failed._build_provider  # the trader tries again, and the feed takes the keys
+    _login(client)
+    assert td.session is failed
+    assert td.session.started  # (not `failed.started`: narrowed to False above)
+    consumers = failed.tick_bus._consumers
+    assert len(consumers) == len(set(consumers))
+    assert len(failed.bias_listeners) == len(set(failed.bias_listeners))
+    assert failed.chart.names.count("NIFTY") == 1
