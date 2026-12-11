@@ -26,6 +26,13 @@ describe('OpenTrades', () => {
     expect(panel).toHaveTextContent('bias reversed')
   })
 
+  it('shows the net P&L each trade would make at its target and at its stop (E58)', () => {
+    render(<OpenTrades trades={[trade]} now={trade.entry_ts} canClose />)
+    expect(screen.getByRole('columnheader', { name: 'At target' })).toBeInTheDocument()
+    expect(screen.getByTestId('at-target-t1')).toHaveTextContent('+₹1,825')
+    expect(screen.getByTestId('at-stop-t1')).toHaveTextContent('−₹1,100')
+  })
+
   it('closes on click and reports a refusal', async () => {
     const onClose = vi.fn().mockRejectedValue(new Error('feed is not live'))
     render(<OpenTrades trades={[trade]} now={trade.entry_ts} canClose onClose={onClose} />)

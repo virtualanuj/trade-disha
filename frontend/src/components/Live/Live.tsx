@@ -391,6 +391,8 @@ interface IntervalChartProps {
   height: number
   /** the chart's controls, in its side column (E52) */
   side?: ReactNode
+  /** shade the London and US sessions (E57) */
+  sessions?: boolean
   load?: typeof fetchChart
 }
 
@@ -405,6 +407,7 @@ export function LiveIntervalChart({
   theme,
   height,
   side,
+  sessions = false,
   load = fetchChart,
 }: IntervalChartProps) {
   const key = chartKey(name, interval)
@@ -465,6 +468,7 @@ export function LiveIntervalChart({
       barMs={INTERVAL_MS[interval]}
       barText={INTERVAL_TEXT[interval]}
       side={side}
+      sessions={sessions}
     />
   )
 }

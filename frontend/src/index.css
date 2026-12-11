@@ -17,6 +17,9 @@
   --warn: #f5b942;
   /* a BANK NIFTY stock's chip in the headlines; apart from bull, bear, warn and accent */
   --index-bank: #a78bfa;
+  /* the London and US session bands on the bullion chart (E57), drawn faint */
+  --session-ldn: #2dd4bf;
+  --session-us: #f472b6;
   --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 }
@@ -35,6 +38,8 @@
   --neutral: #64748b;
   --warn: #b45309;
   --index-bank: #7c3aed;
+  --session-ldn: #0d9488;
+  --session-us: #db2777;
 }
 
 @theme inline {

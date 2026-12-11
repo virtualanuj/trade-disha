@@ -136,6 +136,30 @@ describe('App', () => {
     expect(screen.queryByRole('group', { name: 'Metal' })).not.toBeInTheDocument() // no switch
   })
 
+  it('offers the session bands on an MCX chart only, and remembers the choice (E57)', () => {
+    localStorage.removeItem('tradedisha.chartSessions')
+    const gold = { metal: 'GOLD', ltp: 134_914, mini: null } as unknown as BullionMetalOut
+    act(() => {
+      useMarketStore.setState({
+        instruments: [{ index: 'NIFTY', future: { expiry: null } } as unknown as ResolvedIndexOut],
+        bullion: { metals: [gold], ratio: null, etfs: [] },
+      })
+    })
+    const { unmount } = render(<App />)
+    expect(screen.queryByRole('checkbox', { name: 'Sessions' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('tab', { name: 'MCX GOLD' }))
+    const box = screen.getByRole('checkbox', { name: 'Sessions' })
+    expect(box).toBeChecked() // on by default
+    fireEvent.click(box)
+    expect(localStorage.getItem('tradedisha.chartSessions')).toBe('false')
+    unmount()
+
+    render(<App />)
+    expect(screen.getByRole('checkbox', { name: 'Sessions' })).not.toBeChecked()
+    localStorage.removeItem('tradedisha.chartSessions')
+  })
+
   it('hides the NSE tabs from their label, moves to MCX, and remembers it (enhancement 42)', () => {
     localStorage.removeItem('tradedisha.hiddenExchanges')
     const gold = { metal: 'GOLD', ltp: 134_914, mini: null } as unknown as BullionMetalOut

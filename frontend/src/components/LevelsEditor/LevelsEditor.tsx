@@ -4,6 +4,7 @@ import { setTradeLevels } from '../../api/client'
 import type { PaperTradeOut } from '../../api/types'
 import { directionLabel } from '../../lib/direction'
 import { parseLevel } from '../../lib/ticket'
+import { LevelPnl } from '../LevelPnl/LevelPnl'
 
 interface Props {
   trade: PaperTradeOut
@@ -67,6 +68,17 @@ export function LevelsEditor({ trade, onDone, save = setTradeLevels }: Props) {
         value={stop}
         onChange={setStop}
         cls="text-bear"
+      />
+      <LevelPnl
+        basis={{
+          direction: trade.direction,
+          entry: trade.entry_price,
+          qty: trade.qty,
+          cost: trade.cost,
+        }}
+        target={target}
+        stop={stop}
+        from="from the fill"
       />
       <button
         type="submit"

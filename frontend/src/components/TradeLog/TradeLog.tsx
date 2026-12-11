@@ -29,6 +29,7 @@ import {
   fmtSigned,
   pnlColour,
 } from '../../lib/format'
+import { levelPnl } from '../../lib/pnl'
 import { biasFromSignal } from '../../lib/signalBias'
 import { useInFlight } from '../../lib/useInFlight'
 import { usePref } from '../../lib/usePref'
@@ -767,6 +768,11 @@ function riskReward(t: PaperTradeOut): { risk: number; reward: number } {
 function TradeFacts({ t, now }: { t: PaperTradeOut; now: number }) {
   const { risk, reward } = riskReward(t)
   const riskMoney = risk * t.qty
+  const atLevels = levelPnl(
+    { direction: t.direction, entry: t.entry_price, qty: t.qty, cost: t.cost },
+    t.target_price,
+    t.stop_price,
+  )
   const live = t.status === 'open'
   const net = netOf(t)
   const gross = live ? t.live_gross : t.gross
@@ -796,6 +802,15 @@ function TradeFacts({ t, now }: { t: PaperTradeOut; now: number }) {
         </Fact>
         <Fact id="rr" label="Risk : reward" title="From the fill to the stop, and to the target">
           {risk > 0 ? `1 : ${(reward / risk).toFixed(1)}` : '—'}
+        </Fact>
+        <Fact
+          id="level-pnl"
+          label="Net at target / stop"
+          title="Net P&L, after cost, had it closed at its target or at its stop"
+        >
+          <span className={pnlColour(atLevels.target)}>{fmtMoney(atLevels.target)}</span>
+          {' / '}
+          <span className={pnlColour(atLevels.stop)}>{fmtMoney(atLevels.stop)}</span>
         </Fact>
         {live ? (
           <Fact id="exit" label="Now" title="The last price; the trade is still open">

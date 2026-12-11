@@ -22,6 +22,15 @@ describe('LevelsEditor', () => {
     expect(onDone).toHaveBeenCalled()
   })
 
+  it('shows the net P&L at the levels as they are typed, from the fill (E58)', () => {
+    render(<LevelsEditor trade={trade} onDone={vi.fn()} save={vi.fn()} />)
+    const pnl = screen.getByTestId('level-pnl') // entry 101, 65 units, ₹60 cost
+    expect(pnl).toHaveTextContent('At target +₹1,825')
+    expect(pnl).toHaveTextContent('At stop −₹1,100')
+    fireEvent.change(box('Stop'), { target: { value: '95' } })
+    expect(pnl).toHaveTextContent('At stop −₹450')
+  })
+
   it('shows the refusal and stays open', async () => {
     const save = vi.fn().mockRejectedValue(new Error('the stop 120 must be below the price 111'))
     const onDone = vi.fn()

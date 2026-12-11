@@ -38,7 +38,8 @@ milestone, is in [docs/plan.md](docs/plan.md).
   TIP, GDX, SIL, from Alpaca's free feed).
 - **Paper trading:** one click to open from a signal, or by hand with no signal: any
   option from the chain or a bullion future, bought or sold, from a ticket with the signal
-  rule's target and stop (or your own) and, for a future, its lots. GOLD, GOLDM, SILVER and
+  rule's target and stop (or your own) and, for a future, its lots; the ticket, the open
+  trades and a trade's detail show the net profit or loss at the target and at the stop. GOLD, GOLDM, SILVER and
   SILVERM each have their own market view and signals, which trade that contract, with
   default lots per contract set in Config. Funded by a paper bank (an option blocks its
   premium, a future its margin, plus cost; ₹25 lakh to start, set in Config). Trades close at target, stop, the
@@ -57,7 +58,8 @@ milestone, is in [docs/plan.md](docs/plan.md).
   SLV and UUP, with the day's change; a click opens the tab); DD/MM/YYYY dates; dark and
   light themes. A banner says why the screen isn't live. An MCX tab shows its metal's
   options beside the chart, with the support and resistance walls marked. The price chart can be drawn at
-  10 s, 30 s, 1 m or 5 m bars, with its lines and net volume on the same bars.
+  10 s, 30 s, 1 m or 5 m bars, with its lines and net volume on the same bars; on an MCX
+  tab it shades the London and US sessions, with the LBMA gold auctions marked.
 - **Config:** every tunable value is edited in the app (Tools → Config: a wide drawer with Parameters,
   each explained with its effect, default and range, Factors and Versions), saved as a
   numbered, tagged version you can revert to; each signal records the version it fired

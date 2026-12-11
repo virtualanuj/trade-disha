@@ -1382,6 +1382,30 @@ hover preview (`LatencyPeek`) went with the top-bar button.
 
 **Status (2026-12-11):** built, with unit tests; `make check` green.
 
+## London and US sessions on the bullion chart (11/12/2026, enhancement 57)
+
+**Goal:** read gold and silver moves against the hours London and the US market are open.
+
+**Built:** `lib/sessions.ts` (the sessions in each city's own time, converted through its
+time zone; bands for a range, the day's hours in IST); `SessionBands`, a lightweight-charts
+series primitive in `components/PriceChart/sessionBands.ts`, drawing them behind the bars;
+`PriceChart`'s `sessions` prop and legend lines; the `ChartSessions` checkbox under the
+interval switch on MCX tabs, remembered as `tradedisha.chartSessions`. Frontend only.
+
+**Status (2026-12-11):** built, with unit tests; `make check` green.
+
+## P&L at the target and the stop (11/12/2026, enhancement 58)
+
+**Goal:** see what a trade makes at its target and loses at its stop, in rupees after cost,
+before opening it and while it is open.
+
+**Built:** `lib/pnl.ts` (the server's `pnl_at` on the page, side-aware, a typed level
+rounded as the server keeps it); `LevelPnl`, a line under the levels of the
+`TradeTicket` and the `LevelsEditor`; At target and At stop columns in `OpenTrades`; a
+"Net at target / stop" fact in a trade's detail on the Trades page. Frontend only.
+
+**Status (2026-12-11):** built, with unit tests; `make check` green.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

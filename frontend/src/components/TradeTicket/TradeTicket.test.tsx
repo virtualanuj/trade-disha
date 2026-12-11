@@ -59,6 +59,40 @@ describe('TradeTicket', () => {
     )
   })
 
+  it('shows the net P&L at the target and the stop, from the price now (E58)', async () => {
+    await show() // 81 now, 65 units, ₹60 cost; target 104, stop 68
+    const pnl = screen.getByTestId('level-pnl')
+    expect(pnl).toHaveTextContent('At target +₹1,435')
+    expect(pnl).toHaveTextContent('At stop −₹905')
+    fireEvent.change(box('Target'), { target: { value: '110' } })
+    expect(pnl).toHaveTextContent('At target +₹1,825')
+    fireEvent.change(box('Stop'), { target: { value: '' } })
+    expect(pnl).toHaveTextContent('At stop —')
+  })
+
+  it('works a short future’s P&L the other way round (E58)', async () => {
+    const load = vi.fn().mockResolvedValue({
+      ...ticket,
+      index: 'GOLD',
+      direction: 'SELL_FUT',
+      qty: 30,
+      target: 134_000,
+      stop: 135_500,
+    })
+    render(
+      <TradeTicket
+        target={{ index: 'GOLD', direction: 'SELL_FUT', strike: null }}
+        ltp={135_000}
+        onClose={vi.fn()}
+        onOpened={vi.fn()}
+        load={load}
+      />,
+    )
+    const pnl = await screen.findByTestId('level-pnl')
+    expect(pnl).toHaveTextContent('At target +₹29,940')
+    expect(pnl).toHaveTextContent('At stop −₹15,060')
+  })
+
   it('opens with the signal rule left to the server when nothing was typed', async () => {
     const { open, onOpened, onClose } = await show()
     await act(async () => {

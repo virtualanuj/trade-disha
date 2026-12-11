@@ -1919,6 +1919,16 @@ NIFTY / BANK NIFTY tab               Chain minimised        NSE BULLION
   load that replaces the series cannot be mistaken for one more bar. Lines and net
   volume are those of the chosen bars, the axis shows seconds below a minute, and signal
   markers sit on the bar that holds their minute.
+  On an MCX tab the chart also shades the **London and US sessions** behind the bars
+  (`lib/sessions.ts`, drawn by the `SessionBands` series primitive): London 08:00–16:30
+  London time, with the LBMA gold-price auctions (10:30 "AM", 15:00 "PM") as dashed lines,
+  and the US stock market 09:30–16:00 New York time. Each band is labelled at its start
+  and the legend gives the day's hours in IST. Hours are kept in each city's own time and
+  converted through its time zone, so daylight saving needs no edits. Saturdays and Sundays
+  have no band, and foreign holidays are not known. A session's edge that falls in a gap
+  between bars (MCX closed) sits at the end of the bar before the gap, and one still open
+  runs on past the last bar. A **Sessions** checkbox under the interval switch, shown only
+  on MCX tabs and on by default, hides them (`chartSessions`). Display only.
 - **SignalCard**: direction, symbol, the Fired and Live rows of entry/target/stop (§9.3;
   points shown on expiry day; ATR levels tagged "ATR levels" with the stop and target
   distances, index points for an option, rupees for a future; a future shows its rupees
@@ -1931,10 +1941,11 @@ NIFTY / BANK NIFTY tab               Chain minimised        NSE BULLION
   the last minute did not fire.
 - **OpenTrades** (the "Open paper trades" panel): one row per open paper trade on the
   selected index: option and quantity (a mini named, "GOLDM FUT long"), entry, current
-  price, target, stop, live net P&L, time open, a "bias reversed" flag, a "manual" badge
+  price, target, stop, live net P&L, the net P&L at the target and at the stop (from the
+  fill, after cost, side-aware), time open, a "bias reversed" flag, a "manual" badge
   on a trade opened by hand, a Levels button and a Close button (both disabled while that
   market's prices are not live). Levels opens the **LevelsEditor** under the row: target
-  and stop boxes filled with the trade's, Save (`PATCH /paper-trades/{id}/levels`, waits
+  and stop boxes filled with the trade's, the net P&L at each as typed, Save (`PATCH /paper-trades/{id}/levels`, waits
   for the server, shows its refusal) and Cancel. Levels changed since the trade opened
   carry a `*`. Always on the page; with none open it reads "No open paper trades." It sits
   second last in the main column, directly above Signals today *(owner's decisions)*. Its
@@ -1972,7 +1983,9 @@ NIFTY / BANK NIFTY tab               Chain minimised        NSE BULLION
   chain or a bullion card's Buy / Sell. It loads `GET /paper-trades/ticket` and shows the
   contract and expiry, the price now (the socket's, once it has one), quantity, cost, the
   money the bank would hold and the money free, and Target and Stop boxes filled with the
-  signal rule's levels. A future's ticket also has a **Lots** box filled with the
+  signal rule's levels, with the net P&L at each (`LevelPnl`: as typed, if filled at the
+  price now, after cost, a level rounded to the rupee as the server will keep it). A
+  future's ticket also has a **Lots** box filled with the
   contract's default (`bullion.<contract>_lots`); a whole number from 1 to 100 asks the
   server again, so quantity, cost and money held follow, and Open sends it; anything else
   is refused without asking. The heading names a mini (GOLDM). Left as they are, the
@@ -2008,7 +2021,7 @@ NIFTY / BANK NIFTY tab               Chain minimised        NSE BULLION
   non-`live` fills badged, trades opened by hand badged "manual". An open row has Levels
   beside Close, opening the LevelsEditor as on the dashboard. A trade's row opens its
   detail from `GET /paper-trades/{id}`: signal price, fill and slippage; target and stop;
-  risk : reward from the fill; exit with reason and fill quality; gross, cost, net and the
+  risk : reward from the fill; the net P&L at the target and at the stop; exit with reason and fill quality; gross, cost, net and the
   result in R (net over the money from fill to stop); the money held in the bank; the
   signal (time, call, bias and strength, entry rule, order flow, spread, expiry, config
   version chip); what its instrument did after (§9.5 outcome); and the evidence table
@@ -2136,7 +2149,7 @@ NIFTY / BANK NIFTY tab               Chain minimised        NSE BULLION
   `panels` (which panels are minimised; an older `chainOpen` key is read once to carry
   the choice over), `panelOrder` (the order of the main column's units),
   `detailsOpen`, `bullionDetailsOpen.<card>` (one per bullion card), `sectorsOpen`,
-  `newsHidden`, `newsSeen`, `chartInterval`, `hiddenExchanges`, `tradeTableOpen` and
+  `newsHidden`, `newsSeen`, `chartInterval`, `chartSessions`, `hiddenExchanges`, `tradeTableOpen` and
   `bankOrder`. All keys are prefixed `tradedisha.`.
 - REST via plain `fetch` (`api/client.ts`) for history, the bank statement and mutations
   (`POST /paper-trades`).

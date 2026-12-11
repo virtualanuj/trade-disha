@@ -441,6 +441,8 @@ describe('TradeLog', () => {
     expect(facts.getByTestId('fact-fill')).toHaveTextContent('+1.00')
     // risk 101 − 85 = 16, reward 130 − 101 = 29
     expect(facts.getByTestId('fact-rr')).toHaveTextContent('1 : 1.8')
+    // net of the ₹60 cost: 29 × 65 − 60 at the target, −16 × 65 − 60 at the stop (E58)
+    expect(facts.getByTestId('fact-level-pnl')).toHaveTextContent('+₹1,825 / −₹1,100')
     // risk in money 16 × 65 = 1,040; net 1,825 is 1.8 R
     expect(facts.getByTestId('fact-r')).toHaveTextContent('+1.8 R')
     expect(facts.getByTestId('fact-net')).toHaveTextContent('+₹1,825')

@@ -30,6 +30,7 @@ import {
 import { PanelFrame } from './components/PanelFrame/PanelFrame'
 import { PriceChart } from './components/PriceChart/PriceChart'
 import { ChartIntervals } from './components/ChartIntervals/ChartIntervals'
+import { ChartSessions } from './components/ChartSessions/ChartSessions'
 import { RightColumn } from './components/RightColumn/RightColumn'
 import { currentBanner } from './components/StatusBanner/banner'
 import { StatusBanner } from './components/StatusBanner/StatusBanner'
@@ -51,6 +52,7 @@ import {
 import type { Exchange } from './lib/tabs'
 import { useNewsSeen } from './lib/useNewsSeen'
 import { asInterval } from './lib/chartIntervals'
+import { asShowSessions } from './lib/sessions'
 import { usePref } from './lib/usePref'
 import { hashFor, viewFromHash, type View } from './lib/view'
 import { ETF_TAB, METAL_TABS, useMarketStore } from './state/store'
@@ -70,6 +72,7 @@ function useDebugFlag(): [boolean, () => void] {
 
 const LAYOUT_KEY = 'tradedisha.layout'
 const CHART_INTERVAL_KEY = 'tradedisha.chartInterval'
+const CHART_SESSIONS_KEY = 'tradedisha.chartSessions'
 
 function useWindowWidth(): number {
   const [width, setWidth] = useState(() => window.innerWidth)
@@ -130,6 +133,8 @@ export default function App() {
   const [theme, toggleTheme] = useTheme()
   /** the chart's bar size, one choice for every tab (E27) */
   const [chartInterval, setChartInterval] = usePref(CHART_INTERVAL_KEY, asInterval)
+  /** the London and US session bands on a bullion chart (E57) */
+  const [showSessions, setShowSessions] = usePref(CHART_SESSIONS_KEY, asShowSessions)
   const [debug, toggleDebug] = useDebugFlag()
 
   const ws = useMarketStore((s) => s.ws)
@@ -293,7 +298,13 @@ export default function App() {
     [signalHistory, focus],
   )
 
-  const intervals = <ChartIntervals value={chartInterval} onChange={setChartInterval} />
+  const intervals = (
+    <>
+      <ChartIntervals value={chartInterval} onChange={setChartInterval} />
+      {onBullion ? <ChartSessions value={showSessions} onChange={setShowSessions} /> : null}
+    </>
+  )
+  const sessions = onBullion && showSessions
 
   /** the left column's units; drawn in the order the trader has put them in */
   const units: Record<UnitId, ReactNode> = {
@@ -331,6 +342,7 @@ export default function App() {
               theme={theme}
               height={layout.chartHeight}
               side={intervals}
+              sessions={sessions}
             />
           ) : (
             <LiveIntervalChart
@@ -340,6 +352,7 @@ export default function App() {
               theme={theme}
               height={layout.chartHeight}
               side={intervals}
+              sessions={sessions}
             />
           )}
         </PanelFrame>

@@ -26,6 +26,8 @@ import { instrumentLabel, isLong } from '../../lib/direction'
 import { fmtCount } from '../../lib/format'
 import { netVolumeAt, netVolumeBars } from '../../lib/netVolume'
 import { ChartSide } from '../ChartSide/ChartSide'
+import { SESSION_COLOUR_VAR, sessionTimesText } from '../../lib/sessions'
+import { SessionBands, sessionColours } from './sessionBands'
 import type { Theme } from '../../theme/useTheme'
 
 const IST_OFFSET_S = 5.5 * 3600
@@ -85,6 +87,8 @@ interface Props {
   barText?: string
   /** controls shown at the top of the side column, above the legend (E52) */
   side?: ReactNode
+  /** shade the London and US sessions behind the bars (E57); the bullion chart's */
+  sessions?: boolean
 }
 
 const STATUS_SHAPE: Record<SignalBriefOut['status'], string> = {
@@ -112,6 +116,7 @@ interface Series {
   vwap: ISeriesApi<'Line'>
   supertrend: ISeriesApi<'Line'>
   markers: ISeriesMarkersPluginApi<Time>
+  sessions: SessionBands
   netVolume: ISeriesApi<'Histogram'> | null
 }
 
@@ -131,6 +136,7 @@ export function PriceChart({
   barMs = 60_000,
   barText = '1-minute',
   side,
+  sessions = false,
 }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const chart = useRef<IChartApi | null>(null)
@@ -199,6 +205,7 @@ export function PriceChart({
         lastValueVisible: false,
       }),
       markers: undefined as unknown as ISeriesMarkersPluginApi<Time>,
+      sessions: new SessionBands(sessionColours(cssVar)),
       netVolume: withVolume
         ? c.addSeries(
             HistogramSeries,
@@ -213,6 +220,7 @@ export function PriceChart({
       c.panes()[1]?.setStretchFactor(1)
     }
     s.markers = createSeriesMarkers(s.candles, [])
+    s.candles.attachPrimitive(s.sessions)
     const onMove = (p: MouseEventParams) => {
       setHovered(p.time === undefined ? null : fromTime(p.time))
     }
@@ -273,6 +281,13 @@ export function PriceChart({
     s.markers.setMarkers(sorted.map((x) => toMarker(x, barMs)))
   }, [signals, theme, barMs])
 
+  // the session bands follow the bars drawn; off, they draw nothing
+  const barTimes = useMemo(() => (sessions ? candles.map((c) => c.t) : []), [candles, sessions])
+  useEffect(() => {
+    series.current?.sessions.update(barTimes, barMs, sessions)
+  }, [barTimes, barMs, sessions, theme, withVolume])
+  const lastT = candles[candles.length - 1]?.t
+
   // net volume: a few hundred bars at most, so the whole set is simply replaced
   useEffect(() => {
     const s = series.current?.netVolume
@@ -294,6 +309,15 @@ export function PriceChart({
         <span style={{ color: '#5b9cff' }}>EMA slow</span>
         <span style={{ color: '#a78bfa' }}>VWAP</span>
         <span>Supertrend</span>
+        {sessions && lastT !== undefined ? (
+          <span data-testid="session-legend" className="mt-1 flex flex-col" title="IST">
+            {sessionTimesText(lastT).map((x) => (
+              <span key={x.id} style={{ color: `var(${SESSION_COLOUR_VAR[x.id]})` }}>
+                {x.text}
+              </span>
+            ))}
+          </span>
+        ) : null}
         {withVolume ? (
           <span data-testid="net-volume-legend" className="mt-1 flex flex-col">
             {shown ? (

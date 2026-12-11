@@ -371,6 +371,51 @@ Builder's calls:
 - The menu opens over an open drawer, and choosing there swaps the drawers; Escape then
   closes only the menu.
 
+### 57. London and US sessions on the bullion chart
+
+Asked for (2026-12-11): show the open and close times of the major exchanges on the
+bullion chart.
+
+Decided with the owner on 2026-12-11:
+- The sessions are **London** and the **USA**.
+- Shown as faint **shaded bands with labels** behind the bars.
+- A **Sessions** checkbox in the chart's side column turns them off; it is on by default
+  and remembered in the browser.
+
+Status: built, with unit tests. Design in [spec.md](spec.md) §13.2 (PriceChart); noted in
+[plan.md](plan.md).
+
+Builder's calls:
+- London is 08:00–16:30 London time (the LSE/LBMA trading day), with the LBMA gold-price
+  auctions at 10:30 and 15:00 as dashed lines marked AM and PM. The USA is the US stock
+  market, 09:30–16:00 New York time (when US money moves gold; COMEX's 08:20 start was
+  the alternative).
+- Hours are worked out in each city's own time zone, so daylight saving, and the weeks
+  when the UK and US change clocks on different dates, need no hand edits. Saturdays and
+  Sundays have no band; foreign holidays are not known.
+- MCX tabs only, at every bar size; the legend gives the day's hours in IST. Display
+  only: nothing reaches the server, the bias or signals.
+
+### 58. P&L at the target and the stop
+
+Asked for (2026-12-11): show the profit and loss on the buy/sell and trade views, based
+on the stop loss and the target.
+
+Status: built, with unit tests. Design in [spec.md](spec.md) §13.2 (OpenTrades,
+TradeTicket, Trades page); noted in [plan.md](plan.md).
+
+Builder's calls:
+- Shown as **net** P&L, after the trade's round-trip cost, and side-aware (a sold future
+  gains as the price falls): the server's own formula, worked out on the page.
+- The **Buy / Sell ticket** shows it under the Target and Stop boxes, following what is
+  typed, priced as if filled at the price now (the real fill may differ). A typed level
+  counts as the server will keep it, to the nearest rupee.
+- **Open paper trades** gets two columns, At target and At stop, from the fill; the
+  **Levels** editor shows them as the new levels are typed.
+- A trade's **detail** on the Trades page shows "Net at target / stop" beside its risk :
+  reward, for closed trades too (the levels it ended with).
+- The signal card does not show it: a signal has no quantity or cost until it is traded.
+
 ## Open
 
 These came up in merged items and wait for the owner. They are not requirements.

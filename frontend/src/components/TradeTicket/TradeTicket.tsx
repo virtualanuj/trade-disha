@@ -5,6 +5,7 @@ import type { PaperTradeOut, TicketOut, TicketTarget } from '../../api/types'
 import { directionLabel, instrumentLabel, isFuture, isLong } from '../../lib/direction'
 import { fmtDate, fmtPrice, fmtRupees } from '../../lib/format'
 import { parseLevel, parseLots } from '../../lib/ticket'
+import { LevelPnl } from '../LevelPnl/LevelPnl'
 import { LevelInput } from '../LevelsEditor/LevelsEditor'
 
 interface Props {
@@ -238,6 +239,19 @@ export function TradeTicket({
                 cls="text-bear"
               />
             </div>
+            {price !== null && ticket.cost !== null ? (
+              <LevelPnl
+                basis={{
+                  direction: target.direction,
+                  entry: price,
+                  qty: ticket.qty,
+                  cost: ticket.cost,
+                }}
+                target={targetText ?? (ticket.target === null ? '' : String(ticket.target))}
+                stop={stopText ?? (ticket.stop === null ? '' : String(ticket.stop))}
+                from="if filled at the price now"
+              />
+            ) : null}
             <p className="text-fg-muted" data-testid="ticket-levels-note">
               {targetText === null && stopText === null
                 ? 'Signal rule: worked out again at the fill.'

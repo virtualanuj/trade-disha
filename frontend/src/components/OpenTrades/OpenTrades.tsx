@@ -4,6 +4,7 @@ import { closePaperTrade } from '../../api/client'
 import type { PaperTradeOut } from '../../api/types'
 import { instrumentLabel, isLong } from '../../lib/direction'
 import { fmtDuration, fmtIstTime, fmtMoney, fmtPrice, fmtRupees, pnlColour } from '../../lib/format'
+import { levelPnl } from '../../lib/pnl'
 import { useInFlight } from '../../lib/useInFlight'
 import { LevelsEditor } from '../LevelsEditor/LevelsEditor'
 
@@ -17,7 +18,7 @@ interface Props {
   saveLevels?: (tradeId: string, target: number, stop: number) => Promise<unknown>
 }
 
-const COLUMNS = 9
+const COLUMNS = 11
 
 /** Opened by hand, with no signal (E23). */
 export function ManualBadge() {
@@ -67,6 +68,18 @@ export function OpenTrades({
             <th className="text-right font-normal">Net P&amp;L</th>
             <th
               className="text-right font-normal"
+              title="Net P&L, after cost, if it closes at its target"
+            >
+              At target
+            </th>
+            <th
+              className="text-right font-normal"
+              title="Net P&L, after cost, if it closes at its stop"
+            >
+              At stop
+            </th>
+            <th
+              className="text-right font-normal"
               title="Held in the paper bank while open: premium or margin, plus cost"
             >
               Blocked
@@ -76,97 +89,116 @@ export function OpenTrades({
           </tr>
         </thead>
         <tbody>
-          {trades.map((t) => (
-            <Fragment key={t.id}>
-              <tr className="h-7 border-t border-border/60">
-                <td className={isLong(t.direction) ? 'text-bull' : 'text-bear'}>
-                  {instrumentLabel(t)}
-                  <span className="ml-1 text-fg-muted">×{t.qty}</span>
-                  {t.manual ? <ManualBadge /> : null}
-                  {t.warning === 'bias_reversed' ? (
-                    <span
-                      className="ml-2 rounded bg-warn/20 px-1 font-sans text-warn"
-                      title="The current market view opposes this trade. Nothing is closed for you."
-                    >
-                      bias reversed
-                    </span>
-                  ) : null}
-                </td>
-                <td className="text-right" title={`opened ${fmtIstTime(t.entry_ts)}`}>
-                  {fmtPrice(t.entry_price)}
-                </td>
-                <td className="text-right">{fmtPrice(t.ltp)}</td>
-                <td
-                  className="text-right text-bull"
-                  title={t.levels_edited ? 'Changed since the trade opened' : undefined}
-                >
-                  {fmtPrice(t.target_price)}
-                  {t.levels_edited ? '*' : ''}
-                </td>
-                <td
-                  className="text-right text-bear"
-                  title={t.levels_edited ? 'Changed since the trade opened' : undefined}
-                >
-                  {fmtPrice(t.stop_price)}
-                  {t.levels_edited ? '*' : ''}
-                </td>
-                <td
-                  className={`text-right ${pnlColour(t.live_net)}`}
-                  title={`gross ${fmtMoney(t.live_gross)}, cost ₹${String(t.cost)}`}
-                >
-                  {fmtMoney(t.live_net)}
-                </td>
-                <td className="text-right text-fg-muted">{fmtRupees(t.blocked)}</td>
-                <td className="text-right text-fg-muted">{fmtDuration(now - t.entry_ts)}</td>
-                <td className="whitespace-nowrap text-right font-sans">
-                  <button
-                    type="button"
-                    className="mr-1 rounded border border-border px-2 py-0.5 text-fg-muted hover:text-fg disabled:opacity-50"
-                    disabled={!canClose}
-                    aria-expanded={editing === t.id}
-                    title={
-                      canClose
-                        ? 'Change the target and stop'
-                        : 'Feed not live: no price to check against'
-                    }
-                    onClick={() => {
-                      setEditing(editing === t.id ? null : t.id)
-                    }}
+          {trades.map((t) => {
+            const atLevels = levelPnl(
+              { direction: t.direction, entry: t.entry_price, qty: t.qty, cost: t.cost },
+              t.target_price,
+              t.stop_price,
+            )
+            return (
+              <Fragment key={t.id}>
+                <tr className="h-7 border-t border-border/60">
+                  <td className={isLong(t.direction) ? 'text-bull' : 'text-bear'}>
+                    {instrumentLabel(t)}
+                    <span className="ml-1 text-fg-muted">×{t.qty}</span>
+                    {t.manual ? <ManualBadge /> : null}
+                    {t.warning === 'bias_reversed' ? (
+                      <span
+                        className="ml-2 rounded bg-warn/20 px-1 font-sans text-warn"
+                        title="The current market view opposes this trade. Nothing is closed for you."
+                      >
+                        bias reversed
+                      </span>
+                    ) : null}
+                  </td>
+                  <td className="text-right" title={`opened ${fmtIstTime(t.entry_ts)}`}>
+                    {fmtPrice(t.entry_price)}
+                  </td>
+                  <td className="text-right">{fmtPrice(t.ltp)}</td>
+                  <td
+                    className="text-right text-bull"
+                    title={t.levels_edited ? 'Changed since the trade opened' : undefined}
                   >
-                    Levels
-                  </button>
-                  <button
-                    type="button"
-                    className="rounded border border-border px-2 py-0.5 text-fg-muted hover:text-fg disabled:opacity-50"
-                    disabled={!canClose || busy.has(t.id)}
-                    title={
-                      canClose
-                        ? 'Close at the current price'
-                        : 'Feed not live: no price to close at'
-                    }
-                    onClick={() => {
-                      close(t.id)
-                    }}
+                    {fmtPrice(t.target_price)}
+                    {t.levels_edited ? '*' : ''}
+                  </td>
+                  <td
+                    className="text-right text-bear"
+                    title={t.levels_edited ? 'Changed since the trade opened' : undefined}
                   >
-                    {busy.has(t.id) ? 'Closing…' : 'Close'}
-                  </button>
-                </td>
-              </tr>
-              {editing === t.id ? (
-                <tr>
-                  <td colSpan={COLUMNS}>
-                    <LevelsEditor
-                      trade={t}
-                      onDone={() => {
-                        setEditing(null)
+                    {fmtPrice(t.stop_price)}
+                    {t.levels_edited ? '*' : ''}
+                  </td>
+                  <td
+                    className={`text-right ${pnlColour(t.live_net)}`}
+                    title={`gross ${fmtMoney(t.live_gross)}, cost ₹${String(t.cost)}`}
+                  >
+                    {fmtMoney(t.live_net)}
+                  </td>
+                  <td
+                    className={`text-right ${pnlColour(atLevels.target)}`}
+                    data-testid={`at-target-${t.id}`}
+                  >
+                    {fmtMoney(atLevels.target)}
+                  </td>
+                  <td
+                    className={`text-right ${pnlColour(atLevels.stop)}`}
+                    data-testid={`at-stop-${t.id}`}
+                  >
+                    {fmtMoney(atLevels.stop)}
+                  </td>
+                  <td className="text-right text-fg-muted">{fmtRupees(t.blocked)}</td>
+                  <td className="text-right text-fg-muted">{fmtDuration(now - t.entry_ts)}</td>
+                  <td className="whitespace-nowrap text-right font-sans">
+                    <button
+                      type="button"
+                      className="mr-1 rounded border border-border px-2 py-0.5 text-fg-muted hover:text-fg disabled:opacity-50"
+                      disabled={!canClose}
+                      aria-expanded={editing === t.id}
+                      title={
+                        canClose
+                          ? 'Change the target and stop'
+                          : 'Feed not live: no price to check against'
+                      }
+                      onClick={() => {
+                        setEditing(editing === t.id ? null : t.id)
                       }}
-                      {...(saveLevels ? { save: saveLevels } : {})}
-                    />
+                    >
+                      Levels
+                    </button>
+                    <button
+                      type="button"
+                      className="rounded border border-border px-2 py-0.5 text-fg-muted hover:text-fg disabled:opacity-50"
+                      disabled={!canClose || busy.has(t.id)}
+                      title={
+                        canClose
+                          ? 'Close at the current price'
+                          : 'Feed not live: no price to close at'
+                      }
+                      onClick={() => {
+                        close(t.id)
+                      }}
+                    >
+                      {busy.has(t.id) ? 'Closing…' : 'Close'}
+                    </button>
                   </td>
                 </tr>
-              ) : null}
-            </Fragment>
-          ))}
+                {editing === t.id ? (
+                  <tr>
+                    <td colSpan={COLUMNS}>
+                      <LevelsEditor
+                        trade={t}
+                        onDone={() => {
+                          setEditing(null)
+                        }}
+                        {...(saveLevels ? { save: saveLevels } : {})}
+                      />
+                    </td>
+                  </tr>
+                ) : null}
+              </Fragment>
+            )
+          })}
         </tbody>
       </table>
       {refused.map((t) => (
