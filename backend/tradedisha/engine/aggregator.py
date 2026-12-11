@@ -40,6 +40,9 @@ class Contribution:
 
 @dataclass(frozen=True)
 class Bias:
+    """One reading of the view: `bias` in [-1, 1], its label against the neutral band and
+    `strength` 0-100, with the group scores and weights and each indicator's part."""
+
     bias: float
     label: Label
     strength: int

@@ -33,10 +33,13 @@ export interface UsRead {
   others: { symbol: string; changePct: number | null }[]
 }
 
+/** a US quote updated within `US_LIVE_MS` of `nowMs` (market clock, ms) */
 function isLive(q: QuoteOut, nowMs: number): boolean {
   return q.updated_ts != null && nowMs - q.updated_ts <= US_LIVE_MS
 }
 
+/** A contract's US read (E30, E31): its metal's ETF with TIP and the miners; null until the ETF
+ * has a price. */
 export function usRead(quotes: QuoteOut[], contract: string, nowMs: number): UsRead | null {
   const family = contract.startsWith('SILVER') ? 'SILVER' : 'GOLD'
   const symbol = US_METAL[family]
@@ -51,6 +54,7 @@ export function usRead(quotes: QuoteOut[], contract: string, nowMs: number): UsR
 
 const METAL_ORDER = ['GOLD', 'SILVER'] as const
 
+/** the change from `prev` in percent, to two places; null without a price or a previous close */
 function pct(ltp: number | null, prev: number | null | undefined): number | null {
   return ltp == null || !prev ? null : Math.round(((ltp - prev) / prev) * 10000) / 100
 }

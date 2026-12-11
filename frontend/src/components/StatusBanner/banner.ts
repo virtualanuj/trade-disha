@@ -13,6 +13,7 @@ export interface Banner {
   login: boolean
 }
 
+/** the server's banner code (NSE session, login, feed) in words; `since_ms` is epoch ms */
 function fromServer(b: BannerOut): Banner {
   const since = b.since_ms == null ? '' : ` from ${fmtIstTime(b.since_ms)}`
   switch (b.code) {
@@ -71,6 +72,7 @@ function fromServer(b: BannerOut): Banner {
   }
 }
 
+/** MCX's state on a bullion tab; null while live. A stale MCX feed is an open market gone quiet */
 function fromBullion(b: BullionStatusOut): Banner | null {
   switch (b.status) {
     case 'live':

@@ -9,6 +9,8 @@ from tradedisha.indicators.gift import GiftSnapshot
 
 
 class GiftStore:
+    """`gift_nifty`: the day's overnight reading, kept so replay and `tools/score.py` can use it."""
+
     def __init__(self, conn: sqlite3.Connection) -> None:
         self._conn = conn
 
@@ -20,6 +22,7 @@ class GiftStore:
         return GiftSnapshot(day, int(r[0]), float(r[1]), int(r[2]), float(r[3])) if r else None
 
     def put(self, snap: GiftSnapshot, fetched_at: int) -> None:
+        """Store the day's snapshot, replacing any earlier one; `fetched_at` is epoch ms."""
         self._conn.execute(
             "INSERT OR REPLACE INTO gift_nifty"
             " (day, ref_ts, ref_close, preopen_ts, preopen_price, fetched_at)"

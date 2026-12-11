@@ -13,9 +13,13 @@ interface Props {
   trades: PaperTradeOut[]
 }
 
+/** a 0–1 share as a whole percent; null (nothing closed) as a dash */
 const pct = (v: number | null) => (v == null ? '—' : `${(v * 100).toFixed(0)}%`)
+/** profit factor to two places; null (no losing trade to divide by) as a dash */
 const ratio = (v: number | null) => (v == null ? '—' : v.toFixed(2))
+/** a multiple of the risk taken (net over the money from fill to stop), signed */
 const rText = (v: number | null) => (v == null ? '—' : `${fmtSigned(v, 2)}R`)
+/** a trade named for the best / worst figure: market, instrument and side */
 const tradeName = (t: PaperTradeOut) => `${t.index} ${instrumentName(t)} ${sideTag(t.direction)}`
 
 /**
@@ -117,6 +121,7 @@ export const TradeSummary = memo(function TradeSummary({ trades }: Props) {
   )
 })
 
+/** one headline figure: label, value, a muted line under it; `help` is the hover title */
 function Figure({
   label,
   value,
@@ -141,6 +146,7 @@ function Figure({
   )
 }
 
+/** exits counted by reason and the average time held; flags exits filled off a live price */
 function Footnote({ s }: { s: Summary }) {
   const reasons = (Object.keys(REASON_TEXT) as ExitReason[])
     .filter((r) => s.byReason[r])
@@ -161,6 +167,10 @@ function Footnote({ s }: { s: Summary }) {
   )
 }
 
+/**
+ * The figures by market: a bold total row per group (index options, bullion, opened by hand),
+ * then one indented row per market when a group spans more than one.
+ */
 function Breakdown({ scopes }: { scopes: SummaryScope[] }) {
   return (
     <div className="overflow-x-auto">

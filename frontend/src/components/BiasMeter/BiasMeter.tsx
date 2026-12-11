@@ -1,6 +1,7 @@
 import type { BiasOut } from '../../api/types'
 import { fmtIstTime, labelColour } from '../../lib/format'
 
+/** the bias (−1 bearish to +1 bullish) as a marker on a bar, with its strength and label */
 export function BiasMeter({ bias }: { bias: BiasOut | undefined }) {
   const value = bias?.bias ?? 0
   const pct = ((value + 1) / 2) * 100
@@ -8,12 +9,14 @@ export function BiasMeter({ bias }: { bias: BiasOut | undefined }) {
   return (
     <div data-testid="bias-meter">
       <div className="mb-2 flex items-baseline justify-end">
+        {/* `minute_ts` opens the minute; the bias is worked out at its close */}
         <span className="font-mono text-xs text-fg-muted">
           {bias ? `as of ${fmtIstTime(bias.minute_ts + 60_000)}` : 'waiting for first minute'}
         </span>
       </div>
       <div className="relative h-3 rounded-full bg-bg-row">
         <div className="absolute inset-y-0 left-1/2 w-px bg-border" />
+        {/* the neutral band, drawn at a fixed ±0.2 (the default `neutral_band`, not the set one) */}
         <div
           className="absolute inset-y-0 rounded-full bg-neutral/30"
           style={{

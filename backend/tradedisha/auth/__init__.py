@@ -57,6 +57,7 @@ class AuthService:
         now_ms: Callable[[], int] = epoch_ms_now,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
+        """`required` is false for the synthetic and replay feeds; `transport` is for tests."""
         self.required = required
         self._settings = settings
         self._conn = conn
@@ -74,6 +75,7 @@ class AuthService:
         return row
 
     def state(self) -> AuthState:
+        """The latest stored login against the clock: expired once past its 03:30 IST cut-off."""
         if not self.required:
             return "not_required"
         row = self._latest()
@@ -102,6 +104,7 @@ class AuthService:
     # -- login flow --------------------------------------------------------
 
     def _credentials(self) -> tuple[str, str, str]:
+        """Key, secret and redirect URI from `.env`; AuthError if the key or secret is unset."""
         s = self._settings
         if not s.upstox_api_key or not s.upstox_api_secret:
             raise AuthError(

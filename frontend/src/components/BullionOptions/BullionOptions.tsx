@@ -9,6 +9,7 @@ function fmtChange(v: number | null): string {
   return v > 0 ? `+${fmtCount(v)}` : fmtCount(v)
 }
 
+/** one side's OI, OI change over `minutes`, LTP and IV; puts mirrored so the strike is central */
 function Side({ s, side, minutes }: { s: OptionSideOut; side: 'call' | 'put'; minutes: number }) {
   const chgCls = s.oi_chg == null || s.oi_chg === 0 ? '' : s.oi_chg > 0 ? 'text-bull' : 'text-bear'
   const cells = [

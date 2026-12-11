@@ -54,6 +54,9 @@ def run_bullion_indicators(candles: list[Candle], p: ParameterSet) -> list[Indic
 
 
 class BullionBiasEngine:
+    """One bias per bullion contract, worked out `eval_offset_seconds` after each of its
+    minutes closes. Keeps each contract's latest bias and its chart overlays."""
+
     def __init__(
         self,
         *,
@@ -66,6 +69,9 @@ class BullionBiasEngine:
         options: Callable[[str, int], list[IndicatorResult]] | None = None,
         hours: str = "",
     ) -> None:
+        """Each optional source adds its votes when given; an OI, flow, macro or options
+        group with no live reading gives its weight back to the others. Nothing is queued
+        until `attach`."""
         self._tracker = tracker
         self._hours = hours  # MCX's session, shown with the evidence (E48)
         self._macro = macro  # the dollar for a minute (spec §8.6); none without currency data
@@ -107,6 +113,8 @@ class BullionBiasEngine:
         return out
 
     def evaluate(self, metal: str, minute_ts: int) -> BiasComputed:
+        """Compute, store and publish one contract's bias for the minute starting
+        `minute_ts`, from candles and book up to that minute only."""
         p = self._params()
         candles = self._candles(metal, minute_ts)
         book = self._tracker.minute_book(metal, minute_ts)
@@ -122,6 +130,7 @@ class BullionBiasEngine:
             results += self._macro(minute_ts)
         if self._us is not None:
             results += self._us(metal, minute_ts)
+        # the other metal's trend votes, read up to the same minute, as one macro vote
         for peer in self._peers(metal):
             peer_candles = self._candles(peer, minute_ts)
             peer_trend = run_bullion_indicators(peer_candles, p)
@@ -135,7 +144,7 @@ class BullionBiasEngine:
         bias = aggregate(
             results,
             p,
-            is_expiry_day=False,
+            is_expiry_day=False,  # the expiry-day OI cut is the index options' rule
             weights=bullion_weights(p),
             neutral_band=p.bullion.neutral_band,
             idle_groups=BULLION_IDLE,

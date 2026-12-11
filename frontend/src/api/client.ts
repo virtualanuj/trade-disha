@@ -19,6 +19,7 @@ import type {
   UsageOut,
 } from './types'
 
+/** a GET's JSON body; a non-2xx answer throws an Error naming the path and status */
 async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   const res = await fetch(path, signal ? { signal } : undefined)
   if (!res.ok) {
@@ -27,14 +28,18 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   return (await res.json()) as T
 }
 
+/** feed, login and market status: what the `hello` frame's `health` carries */
 export function fetchHealth(signal?: AbortSignal): Promise<HealthResponse> {
   return getJson<HealthResponse>('/api/health', signal)
 }
 
+/** the backend's latency per hop (p50, p95, p99) over the last minute and the last 15 */
 export function fetchMetrics(signal?: AbortSignal): Promise<MetricsResponse> {
   return getJson<MetricsResponse>('/api/metrics', signal)
 }
 
+/** the page's minute of latency samples (`lib/latency.ts`); `keepalive` lets it outlive the
+ * page, and the answer is not checked */
 export async function postClientLatency(body: ClientLatencyIn): Promise<void> {
   await fetch('/api/metrics/client', {
     method: 'POST',
@@ -57,6 +62,10 @@ export class ConfigRejected extends Error {
   }
 }
 
+/**
+ * A config change: the version now in force, or `ConfigRejected` on a 422 with each field's
+ * reason (the app's `{field, message}` or FastAPI's own `{loc, msg}`).
+ */
 async function sendConfig(path: string, method: string, body: unknown): Promise<ParametersOut> {
   const res = await fetch(path, {
     method,
@@ -81,6 +90,7 @@ async function sendConfig(path: string, method: string, body: unknown): Promise<
   return (await res.json()) as ParametersOut
 }
 
+/** every editable parameter with its kind, bounds and help text: what the Config editor draws */
 export function fetchParameterSchema(): Promise<ParameterField[]> {
   return getJson<ParameterField[]>('/api/parameters/schema')
 }
@@ -90,6 +100,7 @@ export function saveParameters(tag: string, params: ParamValues): Promise<Parame
   return sendConfig('/api/parameters', 'PUT', { tag, params })
 }
 
+/** every saved config version, without its values (`getConfigVersion` has those) */
 export function listConfigVersions(): Promise<ConfigVersionOut[]> {
   return getJson<ConfigVersionOut[]>('/api/parameters/versions')
 }
@@ -119,6 +130,7 @@ export function revertConfigVersion(version: number, tag?: string): Promise<Para
 /** The server refused; `message` is its reason, fit to show the trader. */
 export class Refused extends Error {}
 
+/** a mutation's JSON answer; a non-2xx throws `Refused`, with the server's `detail` if text */
 async function postJson<T>(path: string, body?: unknown, method = 'POST'): Promise<T> {
   const res = await fetch(path, {
     method,
@@ -144,14 +156,18 @@ export async function logout(): Promise<void> {
   await postJson<{ auth: string }>('/api/auth/logout')
 }
 
+/** a paper trade on a signal, filled at the server's price now; a refusal (degraded mode,
+ * among others) throws `Refused` */
 export function openPaperTrade(signalId: string): Promise<PaperTradeOut> {
   return postJson<PaperTradeOut>('/api/paper-trades', { signal_id: signalId })
 }
 
+/** close an open trade by hand at the server's price now; refused in degraded mode */
 export function closePaperTrade(tradeId: string): Promise<PaperTradeOut> {
   return postJson<PaperTradeOut>(`/api/paper-trades/${encodeURIComponent(tradeId)}/close`)
 }
 
+/** the ticket's query string; strike, contract and lots only when given */
 function ticketQuery(t: TicketTarget): string {
   const q = new URLSearchParams({ index: t.index, direction: t.direction })
   if (t.strike !== null) q.set('strike', String(t.strike))
@@ -214,6 +230,7 @@ export interface JournalQuery {
   status?: 'open' | 'closed'
 }
 
+/** `?k=v` of the filters set; an empty or missing one is left out */
 function query(q: JournalQuery | StatementQuery): string {
   const params = new URLSearchParams()
   for (const [k, v] of Object.entries(q)) {
@@ -223,6 +240,7 @@ function query(q: JournalQuery | StatementQuery): string {
   return text ? `?${text}` : ''
 }
 
+/** a chart's bars at one interval (E27): price, volume and overlays; 404 for an unknown name */
 export function fetchChart(
   name: string,
   interval: ChartInterval,
@@ -232,10 +250,12 @@ export function fetchChart(
   return getJson<ChartOut>(`/api/chart/${encodeURIComponent(name)}${q}`, signal)
 }
 
+/** the Trades page's rows, by index, ISO date range and status */
 export function fetchPaperTrades(q: JournalQuery, signal?: AbortSignal): Promise<PaperTradeOut[]> {
   return getJson<PaperTradeOut[]>(`/api/paper-trades${query(q)}`, signal)
 }
 
+/** one trade with its signal (null when opened by hand) and every set of levels it has had */
 export function fetchPaperTradeDetail(
   tradeId: string,
   signal?: AbortSignal,
@@ -250,6 +270,7 @@ export interface StatementQuery {
   kind?: StatementKind | ''
 }
 
+/** the Bank page's statement, by index, ISO date range and kind */
 export function fetchBankStatement(
   q: StatementQuery,
   signal?: AbortSignal,
@@ -257,11 +278,13 @@ export function fetchBankStatement(
   return getJson<BankStatementOut>(`/api/bank/statement${query(q)}`, signal)
 }
 
+/** ticks held (index and bullion), and with `untilDate` (ISO) what pruning to it would remove */
 export function fetchUsage(untilDate?: string, signal?: AbortSignal): Promise<UsageOut> {
   const q = untilDate ? `?until_date=${encodeURIComponent(untilDate)}` : ''
   return getJson<UsageOut>(`/api/data/usage${q}`, signal)
 }
 
+/** deletes raw ticks up to and including `untilDate` (ISO); candles, signals and trades stay */
 export function pruneTicks(untilDate: string): Promise<PruneOut> {
   return postJson<PruneOut>('/api/data/prune-ticks', { until_date: untilDate })
 }

@@ -23,6 +23,8 @@ def _time(v: object) -> object:
 
 
 class Weights(BaseModel):
+    """Each group's share of the index bias (spec §8.4); `macro` is carved out first."""
+
     model_config = ConfigDict(extra="forbid")
     trend: float = Field(
         0.40,
@@ -67,6 +69,8 @@ class Weights(BaseModel):
 
 
 class Bias(BaseModel):
+    """The |bias| levels at which the index reads Neutral, sets up and fires (spec §8.4, §9.6)."""
+
     model_config = ConfigDict(extra="forbid")
     entry_threshold: float = Field(
         0.50,
@@ -101,6 +105,7 @@ class Bias(BaseModel):
 
     @model_validator(mode="after")
     def _band_below_threshold(self) -> Bias:
+        """Keeps the levels ordered: neutral_band < setup_threshold <= entry_threshold."""
         if self.neutral_band >= self.entry_threshold:
             raise ValueError("neutral_band must be below entry_threshold")
         if not self.neutral_band < self.setup_threshold <= self.entry_threshold:
@@ -111,6 +116,8 @@ class Bias(BaseModel):
 
 
 class Trend(BaseModel):
+    """The price-trend group's votes on spot and futures candles (spec §8.1)."""
+
     model_config = ConfigDict(extra="forbid")
     ema_fast: int = Field(
         9,
@@ -148,6 +155,8 @@ class Trend(BaseModel):
 
 
 class OI(BaseModel):
+    """The open-interest group's votes on the index option chain (spec §8.2)."""
+
     model_config = ConfigDict(extra="forbid")
     pcr_strike_range: int = Field(
         5, ge=0, le=20, description="Strikes each side of ATM used for the put-call ratio."
@@ -170,6 +179,8 @@ class OI(BaseModel):
 
 
 class Premium(BaseModel):
+    """The premium-behaviour group's votes on the ATM legs' minute history (spec §8.3)."""
+
     model_config = ConfigDict(extra="forbid")
     premium_roc_minutes: int = Field(
         5,
@@ -252,6 +263,8 @@ class Flow(BaseModel):
 
 
 class ExpiryPoints(BaseModel):
+    """One index's expiry-day target and stop, in index points (spec §9.3)."""
+
     model_config = ConfigDict(extra="forbid")
     target: float = Field(
         gt=0,
@@ -270,6 +283,11 @@ class ExpiryPoints(BaseModel):
 
 
 class Signal(BaseModel):
+    """When an index signal may fire, how long it waits, and its target and stop (spec §9).
+
+    Expiry day uses `expiry_points` in place of the percentage or ATR levels (spec §9.3).
+    """
+
     model_config = ConfigDict(extra="forbid")
     signal_ttl_seconds: int = Field(
         300, ge=30, le=3600, description="Seconds an untraded signal stays active before it lapses."
@@ -488,6 +506,8 @@ class Macro(BaseModel):
 
 
 class Chain(BaseModel):
+    """The index option chain's strike window and when it re-centres (spec §5.3)."""
+
     model_config = ConfigDict(extra="forbid")
     strike_window: int = Field(
         10, ge=1, le=40, description="Strikes each side of ATM kept in the option chain."
@@ -501,6 +521,8 @@ class Chain(BaseModel):
 
 
 class Paper(BaseModel):
+    """Index paper trades: lots, costs and the square-off time (spec §10)."""
+
     model_config = ConfigDict(extra="forbid")
     square_off_time: time = Field(
         time(15, 15), description="Open paper trades are closed at this time (IST, HH:MM)."
@@ -911,6 +933,8 @@ class Bullion(BaseModel):
 
     @model_validator(mode="after")
     def _consistent(self) -> Bullion:
+        """Cross-field rules: band below threshold, signal times in order, trend keeps a share
+        of the weights, and the PCR's strikes fit inside the options window."""
         if self.neutral_band >= self.entry_threshold:
             raise ValueError("bullion neutral_band must be below entry_threshold")
         if not self.first_signal_time < self.last_signal_time <= self.square_off_time:

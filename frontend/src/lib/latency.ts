@@ -24,6 +24,7 @@ interface Latest {
   recv_to_paint: number | null
 }
 
+/** one market's sample lists, started afresh after each post */
 const emptySamples = (): MarketLatencyIn => ({ out_to_recv_ms: [], recv_to_paint_ms: [] })
 
 /**
@@ -57,6 +58,7 @@ export class ClientLatency {
     if (document.hidden) this.pending = [] // they would be measured on the tab's return
   }
 
+  /** posts a summary every minute, and drops unpainted frames when the tab hides; idempotent */
   start() {
     if (this.timer) return
     this.timer = setInterval(() => {
@@ -65,12 +67,17 @@ export class ClientLatency {
     document.addEventListener('visibilitychange', this.onVisibility)
   }
 
+  /** no more posts; samples not yet posted stay */
   stop() {
     if (this.timer) clearInterval(this.timer)
     this.timer = null
     document.removeEventListener('visibilitychange', this.onVisibility)
   }
 
+  /**
+   * One price frame: `tOut` the server's send stamp, `tRecv` the page's receipt (wall ms).
+   * A transit outside 0 to 60 s (the two clocks apart) is not sampled; the paint still is.
+   */
   recordFrame(tOut: number, tRecv: number, market: LatMarket = 'nse') {
     const d = tRecv - tOut
     if (d >= 0 && d < 60_000) {
@@ -93,6 +100,8 @@ export class ClientLatency {
     })
   }
 
+  /** posts what was sampled since the last post and starts afresh; nothing to post, no request.
+   * A failed post loses that minute's samples. */
   async flush() {
     const s = this.samples
     const any = LAT_MARKETS.some(

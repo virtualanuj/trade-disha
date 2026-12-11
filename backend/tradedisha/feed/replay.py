@@ -27,6 +27,9 @@ class ReplayProvider:
         drop_ranges: list[tuple[int, int]] | None = None,
         extra: TickStore | None = None,
     ) -> None:
+        """`clock` is moved to each tick's time; `drop_ranges` are epoch-ms [start, end)
+        spans withheld for fault injection; `extra` is a second store replayed alongside.
+        """
         self._store = store
         self._extra = extra  # e.g. bullion ticks, merged in by time
         self._day = day
@@ -53,6 +56,7 @@ class ReplayProvider:
         self._state = "disconnected"
 
     def health(self) -> FeedHealth:
+        """Last emitted tick time and no reconnects: a replay never drops its socket."""
         return FeedHealth(
             self._state,  # type: ignore[arg-type]
             self._last_ts,
@@ -65,6 +69,7 @@ class ReplayProvider:
         return any(lo <= ts < hi for lo, hi in self._drop)
 
     async def ticks(self) -> AsyncIterator[Tick]:
+        """The day's recorded ticks in time order, only subscribed keys once any are set."""
         rows = self._store.read_day(self._day)
         if self._extra is not None:
             rows = list(heapq.merge(rows, self._extra.read_day(self._day), key=lambda t: t.ts))
@@ -79,6 +84,7 @@ class ReplayProvider:
             elif self.emitted % 200 == 0:
                 await asyncio.sleep(0)  # let other tasks run during fast replay
             prev_ts = tick.ts
+            # the clock moves even through a dropped range, so the gap reads as a silent feed
             if self._clock is not None:
                 self._clock.set_ms(tick.ts)
             if self._dropped(tick.ts):

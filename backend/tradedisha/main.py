@@ -131,6 +131,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        """Build the state and start the feed (or leave it waiting for a login), the WS hub,
+        raw tap and headlines; on shutdown stop them all and close the database last."""
         state = build_state(cfg)
         app.state.td = state
         hub = WsHub(state)

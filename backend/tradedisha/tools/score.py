@@ -175,6 +175,7 @@ async def score_days(
 
 
 def format_rows(rows: Sequence[ScoreRow]) -> str:
+    """The scorecard as a text table: shadow rules marked, None as "-", numbers right-aligned."""
     if not rows:
         return "no signals"
     table: list[tuple[str, ...]] = [HEADINGS]
@@ -193,6 +194,7 @@ def format_rows(rows: Sequence[ScoreRow]) -> str:
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    """Score `--days` (default every recorded day) under `--params` and print the table."""
     base = load_settings()
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     parser.add_argument("--days", nargs="*", type=date.fromisoformat, help="default: all recorded")

@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 
+/** the stored value through `parse`; unreadable storage or bad JSON reads as `parse(undefined)` */
 function read<T>(key: string, parse: (v: unknown) => T): T {
   try {
     const raw = localStorage.getItem(key)

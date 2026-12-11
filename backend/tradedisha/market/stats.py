@@ -79,6 +79,10 @@ def market_quotes(
 
 @dataclass(frozen=True)
 class IndexStats:
+    """One index's day statistics for the details view (spec §7.4): the day's range from its
+    spot candles and latest tick, the 52-week range widened by today, the futures premium,
+    VIX and the sectors. A value not known yet is None."""
+
     index: str
     day_open: float | None = None
     day_high: float | None = None

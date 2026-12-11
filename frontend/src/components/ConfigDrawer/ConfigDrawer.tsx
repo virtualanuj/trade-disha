@@ -63,6 +63,7 @@ function nextMinute(): number {
   return (Math.floor(marketNow() / 60_000) + 1) * 60_000
 }
 
+/** a failed call as field errors: the server's own when it rejects one, else a `<request>` one */
 function describe(e: unknown): ConfigError[] {
   if (e instanceof ConfigRejected) return e.errors
   return [{ field: '<request>', message: e instanceof Error ? e.message : String(e) }]
@@ -156,6 +157,10 @@ function rebase(prev: Draft, next: Draft, draft: Draft): Draft {
   return out
 }
 
+/**
+ * The typed parameter form, grouped as the schema groups it. Each field shows its help, what
+ * raising and lowering it does, and its default; a save needs a tag and makes the next version.
+ */
 function Editor({ parameters, fields, save, onSaved }: EditorProps) {
   const base = useMemo(() => flatten(parameters.params), [parameters])
   const [draft, setDraft] = useState<Draft>(base)
@@ -178,6 +183,7 @@ function Editor({ parameters, fields, save, onSaved }: EditorProps) {
     return [...out.entries()]
   }, [fields])
 
+  // an error on a field, a group or the tag shows beside it; any other at the top
   const known = new Set<string>([...fields.map((f) => f.path), ...groups.map(([g]) => g), 'tag'])
   const errorAt = (where: string) => errors.filter((e) => e.field === where)
   const general = errors.filter((e) => !known.has(e.field))
@@ -467,6 +473,10 @@ const SOURCE: Record<ConfigVersionOut['source'], string> = {
   revert: 'revert',
 }
 
+/**
+ * Every version, each but the one in force with a Revert that asks for a tag first.
+ * Keyed by the version in force, so a save or revert reloads it.
+ */
 function History({ api, onSaved }: { api: ConfigApi; onSaved: (p: ParametersOut) => void }) {
   const [rows, setRows] = useState<ConfigVersionOut[] | null>(null)
   const [errors, setErrors] = useState<ConfigError[]>([])
@@ -493,6 +503,7 @@ function History({ api, onSaved }: { api: ConfigApi; onSaved: (p: ParametersOut)
     setBusy(true)
     setErrors([])
     try {
+      // no reset of `busy` on success: the new version remounts this list
       onSaved(await api.revert(target.version, target.tag.trim() || undefined))
     } catch (e: unknown) {
       setErrors(describe(e))

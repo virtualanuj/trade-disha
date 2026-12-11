@@ -16,6 +16,8 @@ _COLS = "version, tag, created_ts, source, reverted_from, params_json"
 
 @dataclass(frozen=True)
 class ConfigVersion:
+    """One saved parameter set; `params_json` is the whole ParameterSet as saved."""
+
     version: int
     tag: str
     created_ts: int
@@ -25,6 +27,8 @@ class ConfigVersion:
 
 
 class ConfigVersionStore:
+    """`config_versions`, append-only: there is no update or delete."""
+
     def __init__(self, conn: sqlite3.Connection) -> None:
         self._conn = conn
 
@@ -54,6 +58,7 @@ class ConfigVersionStore:
         params_json: str,
         reverted_from: int | None = None,
     ) -> ConfigVersion:
+        """Append the next version number (1 for an empty table) and return the stored row."""
         latest = self.latest()
         v = ConfigVersion(
             (latest.version if latest else 0) + 1,

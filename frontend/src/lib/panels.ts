@@ -102,6 +102,7 @@ export function parsePanels(v: unknown, legacyChainOpen?: unknown): Minimised {
   return out
 }
 
+/** `usePref`'s parser: the stored flags, or, with none, the old chain-open key's (E1) choice */
 function parseStored(v: unknown): Minimised {
   let legacy: unknown
   try {

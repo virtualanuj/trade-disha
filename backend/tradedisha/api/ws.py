@@ -66,7 +66,9 @@ router = APIRouter()
 
 SLOW_CLIENT_LIMIT = 64  # queued frames before we drop the client
 OPEN_TRADES_PUSH_MS = 1000
-FORMING_PUSH_MS = 5_000  # the charts' bars still open (E59)
+# The charts' bars still open (E59): the owner's choice of cadence. Wall clock, like the
+# other throttles, so a replay run flat out still sends one every 5 s of real time.
+FORMING_PUSH_MS = 5_000
 STRIP_KEYS = frozenset(k for _, k in STRIP_QUOTES)  # SENSEX: the `quotes` frame
 
 
@@ -87,6 +89,8 @@ class WsHub:
     """Fans backend state out to every connected browser."""
 
     def __init__(self, state: AppState) -> None:
+        """Joins the current session's listener lists and the event bus at once; frames
+        go out only once `start()` runs the pusher."""
         self._state = state
         self._clients: set[asyncio.Queue[str]] = set()
         self._dirty: dict[str, int] = {}  # index -> t_in of newest price tick since last push
@@ -104,6 +108,8 @@ class WsHub:
         # Frames to send on the next pusher pass; a callable is built then (see `_on_bias`).
         self._immediate: list[str | Callable[[], str]] = []
         self._flow_pending: dict[str, FlowReading] = {}
+        # the last `chart_forming` bars sent: when no open bar has moved (a quiet market,
+        # or every market shut) nothing is sent, rather than the same bars every 5 s
         self._last_forming: list[dict[str, object]] = []
         self._task: asyncio.Task[None] | None = None
         self._attach(state.session)
@@ -147,6 +153,8 @@ class WsHub:
     # -- inbound -----------------------------------------------------------
 
     def _on_tick(self, st: StampedTick) -> None:
+        """Mark the frame a tick makes due (bullion, quotes, an index's `tick` or `chain`);
+        the pusher sends it on its next throttled pass. Runs on every tick: no frame here."""
         session = self._state.session
         if st.tick.key in session.bullion_keys:
             self._bullion_dirty = self._mcx_t_in = st.t_in
@@ -170,6 +178,8 @@ class WsHub:
                 if st.tick.key in chain.key_set:
                     self._chain_dirty[idx] = st.t_in
                     return
+        # anything else makes nothing due here: VIX and the sectors reach the page in
+        # `stats`, checked each second; MCX options are `_on_option_tick`'s
 
     def _on_option_tick(self, st: StampedTick) -> None:
         """An MCX option, or the future it is written on: the options panel is due (E53)."""
@@ -177,6 +187,7 @@ class WsHub:
             self._options_dirty = st.t_in
 
     def _on_candle(self, c: Candle) -> None:
+        """An index's spot or future 1-minute candle closed: a `candle` frame next pass."""
         index = self._index_for(c.key)
         if index is None:
             return
@@ -186,6 +197,8 @@ class WsHub:
         self._immediate.append(self._frame("candle", payload, t_src=c.minute_ts, t_in=None))
 
     def _on_bullion_candle(self, metal: str, c: Candle) -> None:
+        """A contract's minute closed: the candle with the day's VWAP through it (the builder
+        has already kept it, so it is the last of `closed_candles`)."""
         bullion = self._state.session.bullion
         day = bullion.closed_candles(metal) if bullion else [c]
         overlay = vwap_overlays(day or [c])[-1]
@@ -256,6 +269,7 @@ class WsHub:
         self._chain_dirty[ev.index] = epoch_ms_now()
 
     def _on_params(self, ev: ParametersChanged) -> None:
+        """A new parameter version: the set, and the minute close it applies from."""
         payload = {
             **parameters_out(self._state).model_dump(mode="json"),
             "effective_from_minute_ts": ev.effective_from_minute_ts,
@@ -285,6 +299,9 @@ class WsHub:
         t_in: int | None,
         lat: Market | None = None,
     ) -> str:
+        """One frame as compact JSON. `t_src` (exchange time of the newest data in it) and
+        `t_in` (when the backend took that data in) are None when the frame carries no
+        tick; `ts` and `t_out` are both the wall-clock send time."""
         body: dict[str, object] = {
             "type": type_,
             "ts": epoch_ms_now(),
@@ -320,6 +337,9 @@ class WsHub:
         return dict(mgr.chains) if mgr else {}
 
     def hello(self) -> str:
+        """The full snapshot a page gets on connecting, and every page on a new day's
+        session; it replaces all the page's live state. 400 minutes of index candles and
+        900 of each bullion contract's."""
         s = self._state
         engine, desk = s.session.bias, s.session.bullion_desk
         latest = list(engine.latest.values()) if engine else []
@@ -360,9 +380,11 @@ class WsHub:
         self._broadcast(built)
 
     def _broadcast(self, frame: str) -> None:
+        """Queue a frame for every page. A page `SLOW_CLIENT_LIMIT` frames behind is dropped:
+        its writer gets the empty sentinel and closes the socket."""
         for q in list(self._clients):
             if q.qsize() >= SLOW_CLIENT_LIMIT:
-                self._clients.discard(q)  # reader will see the sentinel and close
+                self._clients.discard(q)  # the writer will see the sentinel and close
                 q.put_nowait("")
                 continue
             q.put_nowait(frame)
@@ -465,6 +487,8 @@ class WsHub:
                 log.exception("a websocket push pass failed")
 
     def _push_pass(self, th: _Throttle, now: int) -> None:
+        """One pusher pass at wall-clock `now`: the queued event frames first, in the order
+        they happened, then each throttled channel that is due."""
         if self._immediate:
             frames, self._immediate = self._immediate, []
             for f in frames:
@@ -480,6 +504,7 @@ class WsHub:
         if now - th.last_trades_push >= OPEN_TRADES_PUSH_MS:
             th.last_trades_push = now
             self._push_every_second(th.last_stats)
+        # flow: unthrottled, but only the newest reading per index since the last pass
         if self._flow_pending:
             pending, self._flow_pending = self._flow_pending, {}
             for r in pending.values():
@@ -508,6 +533,7 @@ class WsHub:
         if not bars or bars == self._last_forming:
             return
         self._last_forming = bars
+        # the newest bar's start: the frame is no fresher than that (latency, §13.1)
         t_src = max(f.candle.minute_ts for f in forming)
         self._broadcast(self._frame("chart_forming", {"bars": bars}, t_src=t_src, t_in=None))
 
@@ -543,8 +569,11 @@ class WsHub:
     # -- per-connection ----------------------------------------------------
 
     async def serve(self, ws: WebSocket) -> None:
+        """One page's connection: `hello`, then every broadcast frame, until it closes or
+        falls too far behind. A `ping` is answered with `pong`."""
         await ws.accept()
         q: asyncio.Queue[str] = asyncio.Queue()
+        # queued before the snapshot is built: a frame from then on waits behind `hello`
         self._clients.add(q)
         await ws.send_text(self.hello())
 
@@ -555,6 +584,7 @@ class WsHub:
                     await ws.send_text(self._frame("pong", None, t_src=None, t_in=None))
 
         async def writer() -> None:
+            """Drains the queue; the empty sentinel means too slow, closed with 1008."""
             while True:
                 frame = await q.get()
                 if frame == "":

@@ -14,6 +14,9 @@ router = APIRouter()
 
 
 class UsageOut(BaseModel):
+    """What raw ticks are held (index and bullion together) and what pruning up to a date
+    would remove; `db_bytes` is the whole database file, which both tables share."""
+
     db_bytes: int
     tick_rows: int
     tick_days: int
@@ -54,10 +57,12 @@ def usage(state: State, until_date: date | None = None) -> UsageOut:
 
 @router.post("/data/prune-ticks", response_model=PruneOut)
 async def prune_ticks(body: PruneRequest, state: State) -> PruneOut:
+    """Delete index and bullion ticks up to and including `until_date`, and log it in the
+    feed log. Candles, biases, signals and trades are kept."""
     session = state.session
     rows = freed = 0
     for store in (session.tick_store, session.bullion_tick_store):
-        store.flush()
+        store.flush()  # buffered ticks first, so a pruned day leaves none behind
         result = await store.prune(body.until_date)
         rows += result.rows_deleted
         freed += result.bytes_freed

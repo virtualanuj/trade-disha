@@ -37,6 +37,9 @@ class EtfQuote:
 
 @dataclass(frozen=True)
 class EtfSnapshot:
+    """One ETF's card on the BULLION tab: the latest tick, or the start-of-day quote before
+    the first one."""
+
     metal: str
     symbol: str
     ltp: float | None
@@ -94,6 +97,8 @@ class EtfTracker:
     """Latest tick and the day's range per ETF, keyed by the metal it sits under."""
 
     def __init__(self, etfs: dict[str, EtfQuote]) -> None:
+        """The day's range starts from the start-of-day quote, so a late start has the
+        morning's."""
         self.etfs = etfs
         self._metal_of = {e.key: m for m, e in etfs.items()}
         self.keys: frozenset[str] = frozenset(self._metal_of)
@@ -105,6 +110,7 @@ class EtfTracker:
                 self._day[m] = (q.day_open or 0.0, q.day_high or 0.0, q.day_low or 0.0)
 
     def on_tick(self, st: StampedTick) -> None:
+        """Any other key is ignored; a field the tick leaves None keeps its last value."""
         t = st.tick
         metal = self._metal_of.get(t.key)
         if metal is None:

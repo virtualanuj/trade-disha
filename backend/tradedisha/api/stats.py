@@ -26,6 +26,9 @@ class SectorOut(BaseModel):
 
 
 class IndexStatsOut(BaseModel):
+    """An index's day for the details view: the day's range, change on the previous close,
+    52-week range, future premium over spot, India VIX and the sector indices."""
+
     index: str
     day_open: float | None
     day_high: float | None

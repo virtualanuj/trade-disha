@@ -20,6 +20,8 @@ def serves_frontend(settings: Settings) -> bool:
 
 
 def feed_health_out(state: AppState) -> FeedHealthOut:
+    """The provider's socket state; the tick age is against the wall clock, so in a replay
+    it is the recorded tick's age, not the feed's."""
     h = state.session.health()
     age = None if h.last_tick_ts is None else max(0, epoch_ms_now() - h.last_tick_ts)
     return FeedHealthOut(
@@ -59,6 +61,7 @@ def bullion_status_out(state: AppState) -> BullionStatusOut | None:
 
 
 def build_health(state: AppState) -> HealthResponse:
+    """`/health`, the `health` frame and `hello`'s health: one body for all three."""
     return HealthResponse(
         status="ok",
         app="tradedisha",

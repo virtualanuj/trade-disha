@@ -28,6 +28,7 @@ const REASON_TEXT: Record<NonNullable<GateOut['reason']>, string> = {
   event_pause: 'paused around a US data release',
 }
 
+/** notes of the `n` largest `ok` indicators pushing the signal's way (warming, partial, info out) */
 function topReasons(s: SignalOut, n = 3): string[] {
   const inds = s.breakdown.indicators ?? []
   const sign = isLong(s.direction) ? 1 : -1
@@ -50,6 +51,11 @@ interface Props {
   onPaperTrade?: (signal: SignalOut) => Promise<unknown>
 }
 
+/**
+ * The active signal of the market on screen: levels fired and live, expiry countdown, top
+ * reasons, open trades it would add to, and the Paper trade button. With none, why the last
+ * minute gave none. `now` is market time, for the countdown and the trades' held time.
+ */
 export function SignalCard({ signal, gate, now, openTrades = [], blocked, onPaperTrade }: Props) {
   const { busy: opening, errors, run } = useInFlight()
   if (!signal) {
@@ -233,6 +239,7 @@ function Levels({ signal }: { signal: SignalOut }) {
   )
 }
 
+/** a small captioned figure */
 function Stat({
   label,
   value,

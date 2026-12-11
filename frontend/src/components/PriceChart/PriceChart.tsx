@@ -51,14 +51,17 @@ interface Drawn {
 }
 const NOTHING_DRAWN: Drawn = { candles: 0, overlays: 0, candleT: null, overlayT: null, key: '' }
 
+/** a theme colour from the page's CSS variables, read when the chart is built */
 function cssVar(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
 }
 
+/** a candle at its open time, on the chart's IST-shifted axis */
 function toCandle(c: CandleOut): CandlestickData {
   return { time: toTime(c.t), open: c.o, high: c.h, low: c.l, close: c.c }
 }
 
+/** one overlay as a line; a minute with no value is left out, not drawn as zero */
 function line(points: OverlayOut[], pick: (o: OverlayOut) => number | null): LineData[] {
   const out: LineData[] = []
   for (const o of points) {
@@ -98,6 +101,7 @@ const STATUS_SHAPE: Record<SignalBriefOut['status'], string> = {
   reversed: ' (reversed)',
 }
 
+/** a signal's arrow on the bar holding its minute: up below a long, down above a short */
 function toMarker(s: SignalBriefOut, barMs: number): SeriesMarker<Time> {
   const call = isLong(s.direction)
   return {
@@ -125,6 +129,10 @@ function fmtNet(v: number): string {
   return v > 0 ? `+${fmtCount(v)}` : v < 0 ? `−${fmtCount(-v)}` : '0'
 }
 
+/**
+ * Candles with EMA, VWAP and Supertrend overlays, signal arrows, optional session bands and
+ * an optional net-volume pane, drawn with lightweight-charts. The side column is the legend.
+ */
 export function PriceChart({
   candles,
   overlays,
@@ -149,7 +157,7 @@ export function PriceChart({
   const [hovered, setHovered] = useState<number | null>(null)
   const shown = netVolumeAt(bars, hovered)
 
-  // create / destroy
+  // create / destroy; the colours are read once here, so a theme change builds it anew
   useEffect(() => {
     if (!host.current) return
     const el = host.current
@@ -237,7 +245,8 @@ export function PriceChart({
   }, [theme, withVolume, barMs])
 
   // data: the full set on (re)mount or when the series was replaced (shorter, or not the
-  // drawn one with its last bar replaced or one added); otherwise only the last bar
+  // drawn one with its last bar replaced or one added); otherwise only the last bar.
+  // `theme` here and below: a rebuilt chart starts empty and must be filled again
   useEffect(() => {
     const s = series.current
     if (!s) return

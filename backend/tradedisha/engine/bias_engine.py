@@ -37,6 +37,9 @@ class BiasComputed:
 
 @dataclass(frozen=True)
 class OverlayPoint:
+    """The chart's indicator lines at one minute close; None (or a 0 direction) while
+    there are too few candles. `vwap` is the future's day VWAP, drawn on the spot chart."""
+
     minute_ts: int
     ema_fast: float | None
     ema_slow: float | None
@@ -46,6 +49,7 @@ class OverlayPoint:
 
 
 def breakdown_json(b: Bias) -> str:
+    """The bias's full evidence, compact, for `breakdown_json` in `bias_minutes`."""
     return json.dumps(
         {
             "group_scores": b.group_scores,
@@ -66,10 +70,14 @@ def breakdown_json(b: Bias) -> str:
 
 
 class BiasStore:
+    """`bias_minutes`: one row per market and minute, shared by the index and bullion
+    engines (a metal's name is its `idx`)."""
+
     def __init__(self, conn: sqlite3.Connection) -> None:
         self._conn = conn
 
     def write(self, index: str, minute_ts: int, b: Bias) -> None:
+        """Store a minute's bias; a re-evaluated minute replaces the earlier row."""
         with self._conn:
             self._conn.execute(
                 "INSERT OR REPLACE INTO bias_minutes (idx, minute_ts, bias, label, strength,"
@@ -78,6 +86,7 @@ class BiasStore:
             )
 
     def read_day(self, index: str, start_ms: int, end_ms: int) -> list[sqlite3.Row]:
+        """The bias history in [start_ms, end_ms), oldest first, without the breakdown."""
         return list(
             self._conn.execute(
                 "SELECT minute_ts, bias, label, strength FROM bias_minutes"
@@ -88,6 +97,7 @@ class BiasStore:
 
 
 def compute_overlays(spot: list[Candle], fut_vwap: float | None, p: ParameterSet) -> OverlayPoint:
+    """The lines as of the last candle in `spot`, with the same periods as the trend votes."""
     closes = [c.close for c in spot]
     ef = ema(closes, p.trend.ema_fast)[-1] if closes else None
     es = ema(closes, p.trend.ema_slow)[-1] if closes else None
@@ -106,6 +116,8 @@ def run_indicators(
     chain: ChainState,
     p: ParameterSet,
 ) -> list[IndicatorResult]:
+    """An index's trend, OI and premium votes at a minute close (spec §8.1-8.3); the
+    macro group is added by the engine."""
     fut_close = fut[-1].close if fut else None
     return [
         ema_cross(spot, p.trend),
@@ -121,6 +133,9 @@ def run_indicators(
 
 
 class BiasEngine:
+    """The index bias: every indicator at each spot candle's close, aggregated, stored and
+    published through `on_bias`. Keeps each index's latest bias and its chart overlays."""
+
     def __init__(
         self,
         *,
@@ -133,6 +148,7 @@ class BiasEngine:
         macro: Callable[[str, int], list[IndicatorResult]] | None = None,
         hours: str = "",
     ) -> None:
+        """Subscribes to `candles`: only a spot key's close starts an evaluation."""
         self._candles = candles
         self._hours = hours  # NSE's session, shown with the evidence (E48)
         self._macro = macro  # an index's macro group for a minute (spec §8.6); none without data
@@ -148,6 +164,8 @@ class BiasEngine:
         candles.on_close(self._on_candle_close)
 
     def _on_candle_close(self, c: Candle) -> None:
+        """Evaluate the index whose spot closed a minute. A failure is logged and goes no
+        further, so one bad minute never stops the candle builder's other listeners."""
         index = self._spot_keys.get(c.key)
         if index is None:
             return
@@ -157,6 +175,8 @@ class BiasEngine:
             log.exception("bias evaluation failed for %s", index)
 
     def evaluate(self, index: str, minute_ts: int) -> BiasComputed:
+        """Compute, store and publish an index's bias for the minute starting `minute_ts`,
+        under the parameters in force now."""
         p = self._params()
         r = self._resolved[index]
         spot = self._candles.closed(r.spot.instrument_key)
@@ -173,6 +193,7 @@ class BiasEngine:
         out = BiasComputed(index, minute_ts, bias, overlay)
         self.latest[index] = out
         self.overlays[index].append(overlay)
+        # a day's NSE session is 375 minutes, so 400 keeps the whole day
         if len(self.overlays[index]) > 400:
             del self.overlays[index][: len(self.overlays[index]) - 400]
         self._store.write(index, minute_ts, bias)

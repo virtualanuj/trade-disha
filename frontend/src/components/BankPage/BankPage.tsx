@@ -11,6 +11,7 @@ import { usePref } from '../../lib/usePref'
 /** The statement's date order, remembered in this browser. */
 export const ORDER_KEY = 'tradedisha.bankOrder'
 type Order = 'asc' | 'desc'
+/** newest first unless `asc` was stored */
 const asOrder = (v: unknown): Order => (v === 'asc' ? 'asc' : 'desc')
 const ORDER_TEXT: Record<Order, string> = { desc: 'Newest first', asc: 'Oldest first' }
 
@@ -217,6 +218,7 @@ export function BankPage({ markets, revision, cashMoves, bank, load = fetchBankS
   )
 }
 
+/** the trade a row belongs to, e.g. `NIFTY 24500 CE`; empty for a cash move with no trade */
 function tradeText(r: StatementRowOut): string {
   if (r.direction === null || r.index === null) return ''
   const label = instrumentLabel({
@@ -228,6 +230,10 @@ function tradeText(r: StatementRowOut): string {
   return `${r.index} ${label}`
 }
 
+/**
+ * One statement line. A block moves no cash (it only raises Blocked), so its Cash cell is
+ * blank; the opening deposit is shown unsigned, every other move signed.
+ */
 function Row({ r }: { r: StatementRowOut }) {
   const trade = tradeText(r)
   return (

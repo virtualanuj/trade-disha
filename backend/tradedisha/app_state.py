@@ -21,6 +21,11 @@ log = logging.getLogger(__name__)
 
 @dataclass
 class AppState:
+    """The long-lived objects, hung on `app.state.td` and reached through `api/deps.State`.
+
+    `session` is swapped on a new trading day, so hold no reference to it across requests.
+    """
+
     settings: Settings
     conn: sqlite3.Connection
     clock: MarketClock

@@ -19,6 +19,8 @@ Value = float | int | str
 
 @dataclass(frozen=True)
 class FieldSpec:
+    """One editable value as the Config drawer shows it; bounds are pydantic's, None if unset."""
+
     path: str  # "bias.entry_threshold", "signal.expiry_points.NIFTY.target"
     group: str  # "bias"
     key: str  # the path without its group
@@ -36,6 +38,7 @@ class FieldSpec:
 
 
 def _limits(info: FieldInfo) -> dict[str, float]:
+    """The field's numeric bounds by name (ge, gt, le, lt); absent ones are left out."""
     out: dict[str, float] = {}
     for m in info.metadata:  # pydantic keeps each bound as an object with that attribute
         for name in ("ge", "gt", "le", "lt"):
@@ -54,6 +57,8 @@ def _shown(value: object) -> Value | None:
 
 
 def _spec(path: str, info: FieldInfo, help_text: str, default: object) -> FieldSpec:
+    """The field's editor kind from its annotation (a Literal is a choice, a time a time),
+    with the guide's raise/lower text; only numbers carry bounds."""
     group, key = path.split(".", 1)
     annotation: Any = info.annotation
     g = guide_for(path)
@@ -101,6 +106,8 @@ SWITCHED = frozenset({"factors"})
 
 
 def _walk(model: BaseModel, seed: object, prefix: str, inherited: str) -> list[FieldSpec]:
+    """Depth first through nested models and dicts of models; a leaf without a description
+    of its own takes its parent field's (as `expiry_points.NIFTY.target` does)."""
     out: list[FieldSpec] = []
     for name, info in type(model).model_fields.items():
         value = getattr(model, name)

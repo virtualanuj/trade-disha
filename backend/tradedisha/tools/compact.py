@@ -45,6 +45,7 @@ def app_running(host: str, port: int) -> bool:
 
 
 def compact(db: Path) -> CompactResult:
+    """Rewrite the file with VACUUM, incremental vacuum on; sizes include the WAL file."""
     before = _file_bytes(db)
     conn = sqlite3.connect(db, isolation_level=None)
     try:
@@ -58,6 +59,7 @@ def compact(db: Path) -> CompactResult:
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    """Compact the database in `.env` or `--db`; exits early if it is missing or the app is up."""
     base = load_settings()
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n", 1)[0])
     parser.add_argument("--db", type=Path, default=base.db_path, help="database file")

@@ -30,6 +30,9 @@ class OptionRowOut(BaseModel):
 
 
 class BullionChainOut(BaseModel):
+    """A metal's MCX options panel: the window's strikes live, and the summary (PCR,
+    skew, walls) read from the last closed minute, with changes over `window_minutes`."""
+
     metal: str  # GOLD or SILVER: a mini's tab shows its metal's
     expiry: date | None
     underlying_symbol: str | None  # the future the series is on (its key if no tab trades it)
@@ -55,6 +58,9 @@ def _side(
     *,
     call: bool,
 ) -> OptionSideOut:
+    """One side of a strike: price and OI from its latest tick, the OI change since the
+    window's start minute (`then`), and the feed's IV, else the last closed minute's
+    (Black-76 from its premium when the feed sent none)."""
     t = chain.latest(key)
     oi = t.oi if t is not None else None
     live_iv = feed_iv_pct(t)
@@ -75,9 +81,11 @@ def _by_strike(m: ChainMinute | None) -> dict[float, StrikeMinute]:
 def bullion_chain_out(
     chain: MetalChain, p: ParameterSet, underlying_symbol: str | None
 ) -> BullionChainOut:
+    """The panel for one metal's chain. `underlying_symbol` names the future the series is
+    on; None falls back to its instrument key."""
     b = p.bullion
     series = chain.series
-    history = chain.history(2**62)
+    history = chain.history(2**62)  # every closed minute: no upper bound
     last = history[-1] if history else None
     ends = window_ends(history, b.option_window_minutes)
     then = ends[0] if ends is not None else None

@@ -11,6 +11,8 @@ InstrumentType = Literal["INDEX", "FUT", "CE", "PE"]
 
 @dataclass(frozen=True, slots=True)
 class Instrument:
+    """One row of the broker's instrument master, keyed by `instrument_key` (e.g. "NSE_FO|...")."""
+
     instrument_key: str
     trading_symbol: str
     exchange: str
@@ -37,6 +39,10 @@ class StrikePair:
 
 @dataclass(frozen=True, slots=True)
 class ResolvedIndex:
+    """An index's subscription set for the day: spot, the nearest future, and CE/PE pairs
+    ATM ± the strike window at the nearest options expiry (narrower at the chain's edge).
+    """
+
     index: str
     spot: Instrument
     future: Instrument

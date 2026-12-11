@@ -148,6 +148,9 @@ class PaperError(Exception):
 
 @dataclass(frozen=True)
 class PaperTrade:
+    """One paper trade, open or closed: a `paper_trades` row. Prices are the traded
+    instrument's (option premium or future), in rupees; times are epoch ms."""
+
     id: str
     signal_id: str
     index: str
@@ -237,10 +240,13 @@ def check_levels(direction: Direction, price: float, target: float, stop: float)
 
 
 class PaperTradeStore:
+    """`paper_trades` and `paper_trade_levels`, shared by every market's manager."""
+
     def __init__(self, conn: sqlite3.Connection) -> None:
         self._conn = conn
 
     def upsert(self, t: PaperTrade) -> None:
+        """Write the trade's whole row, replacing any earlier state of it."""
         row = asdict(t)
         with self._conn:
             self._conn.execute(
@@ -280,6 +286,7 @@ class PaperTradeStore:
         return [self._row(r) for r in self._conn.execute(sql, args)]
 
     def add_levels(self, change: LevelChange) -> None:
+        """Append a set of levels to the trade's history; rows are never changed."""
         with self._conn:
             self._conn.execute(
                 "INSERT INTO paper_trade_levels (trade_id, ts, target, stop, ltp, source)"
@@ -335,6 +342,9 @@ class ManualQuote:
 
 
 class PaperTradeManager:
+    """One market's paper trades: opens them on the trader's request, closes them at target,
+    stop, square-off or by hand, and publishes every change through `on_trade`."""
+
     def __init__(  # noqa: PLR0913 -- injected collaborators
         self,
         *,
@@ -350,6 +360,11 @@ class PaperTradeManager:
         rules: PaperRules | None = None,
         bank: PaperBank | None = None,
     ) -> None:
+        """`price` is an instrument's latest tick; `last_recorded(key, ms)` its last stored
+        tick at or before `ms`, for squaring off a trade left open on an earlier day.
+        `enforce_hours` False (the synthetic feed, by default) drops the market-hours entry
+        checks and the square-off on time. No `bank`: trades are not funded and nothing is
+        blocked. Open trades are restored here, and an earlier day's squared off."""
         self._clock = clock
         self._params = params
         self.store = PaperTradeStore(conn)
@@ -439,6 +454,7 @@ class PaperTradeManager:
         c = self._contract(index, direction, strike, contract)
         p = self._params()
         bad_lots = _lots_refusal(lots)
+        # bad lots still get a priced ticket, at the default lots, with the refusal shown
         lots = self.rules.lots(p, c) if lots is None or bad_lots else lots
         qty = c.lot_size * lots
         available = self.bank.summary().available if self.bank else None
@@ -577,6 +593,8 @@ class PaperTradeManager:
         return edited
 
     def close_manual(self, trade_id: str) -> PaperTrade:
+        """Close an open trade by hand at the current price. Refused while the feed is not
+        live (spec §14): there would be no fair price to close at."""
         trade = self.open_trades.get(trade_id)
         if trade is None:
             if self.store.get(trade_id) is None:
@@ -668,12 +686,14 @@ class PaperTradeManager:
     def _contract(
         self, index: str, direction: Direction, strike: float | None, contract: str | None
     ) -> ManualContract:
+        """The contract a manual ticket names, if this manager trades it; else not found."""
         c = self._signals.manual_contract(index, direction, strike, contract)
         if c is None or not self.rules.owns(c.index):
             raise PaperError("no such contract to trade here", not_found=True)
         return c
 
     def _opened(self, trade: PaperTrade) -> None:
+        """Track a new trade, record its entry levels and publish it."""
         self.open_trades[trade.id] = trade
         t = trade
         self.store.add_levels(
@@ -718,11 +738,14 @@ class PaperTradeManager:
         quality: FillQuality,
         age_ms: int | None,
     ) -> PaperTrade:
+        """Close at `price`, stamped `ts`; `age_ms` is how old a stale exit price was. The
+        bank settles from the stored row, so saving it is the settlement."""
         gross, net = trade.pnl_at(price)
         closed = replace(
             trade,
             status="closed",
             exit_price=price,
+            # never before entry: a square-off time or tick stamp can be earlier
             exit_ts=max(ts, trade.entry_ts),
             exit_reason=reason,
             exit_fill_quality=quality,
@@ -750,6 +773,8 @@ class PaperTradeManager:
 
 @dataclass(frozen=True)
 class JournalStats:
+    """The trades summary for one scope, over closed trades; money in rupees, net of cost."""
+
     scope: str  # "overall" (index options), an index, "bullion", a metal, or "manual"
     trades: int
     hits: int
@@ -764,6 +789,8 @@ class JournalStats:
 
 
 def _stats(scope: str, closed: list[PaperTrade]) -> JournalStats:
+    """A scope's figures over `closed`; a break-even trade counts as a loss. The averages
+    and hit rate are None with no trades to average."""
     nets = [t.net or 0.0 for t in closed]
     wins = [n for n in nets if n > 0]
     losses = [n for n in nets if n <= 0]

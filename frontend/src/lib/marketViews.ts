@@ -22,6 +22,7 @@ export function newestBullionTs(bullion: BullionOut | null): number | null {
   return stamps.length ? Math.max(...stamps) : null
 }
 
+/** the open paper trades, index and bullion alike, for the top bar */
 export function openTradeCount(trades: PaperTradeOut[]): number {
   return trades.reduce((n, t) => n + (t.status === 'open' ? 1 : 0), 0)
 }

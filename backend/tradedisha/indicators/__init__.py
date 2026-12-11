@@ -29,6 +29,10 @@ class EvidenceInfo:
 
 @dataclass(frozen=True)
 class IndicatorResult:
+    """One vote with its evidence: `score` is clamped to [-1, +1] on construction, and
+    `value` holds the numbers behind `note` for the stored breakdown.
+    """
+
     name: str
     group: Group
     score: float  # in [-1, +1]; + bullish, - bearish
@@ -46,6 +50,7 @@ def clamp(x: float, lo: float = -1.0, hi: float = 1.0) -> float:
 
 
 def warming(name: str, group: Group, need: int, have: int) -> IndicatorResult:
+    """A zero vote marked "warming" while fewer than `need` bars exist."""
     return IndicatorResult(
         name,
         group,

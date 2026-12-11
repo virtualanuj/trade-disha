@@ -131,6 +131,10 @@ class OptionSnapshot:
 
 
 def _side(leg: Mapping[str, Any] | None) -> OptionSnapshot | None:
+    """One call or put leg of a chain row; None when the strike has no contract on that side.
+
+    A missing or negative OI reads as None, never 0, so it cannot become a baseline.
+    """
     if not leg or not leg.get("instrument_key"):
         return None
     md = leg.get("market_data") or {}
@@ -143,6 +147,7 @@ def _side(leg: Mapping[str, Any] | None) -> OptionSnapshot | None:
 
 
 def parse_chain(rows: Iterable[Mapping[str, Any]]) -> dict[str, OptionSnapshot]:
+    """Upstox option-chain rows (one per strike) -> every leg's OI, by instrument key."""
     out: dict[str, OptionSnapshot] = {}
     for row in rows:
         for name in ("call_options", "put_options"):
@@ -155,6 +160,7 @@ def parse_chain(rows: Iterable[Mapping[str, Any]]) -> dict[str, OptionSnapshot]:
 async def fetch_option_chain(
     client: httpx.AsyncClient, token: str, underlying_key: str, expiry: date
 ) -> dict[str, OptionSnapshot]:
+    """The whole chain for one expiry, for `apply_baseline`. Raises `Unauthorized` on a 401."""
     resp = await client.get(
         CHAIN_URL,
         params={"instrument_key": underlying_key, "expiry_date": expiry.isoformat()},

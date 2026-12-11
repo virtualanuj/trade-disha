@@ -39,6 +39,10 @@ uv run pytest tests/test_signals.py::test_name      # one test
 uv run pytest -k "reversal"                         # by keyword
 uv run ruff check . && uv run ruff format --check . && uv run mypy
 
+# replay recorded days through the real pipeline and print how the signals turned out;
+# the recorded database is read-only, so a trial parameter file costs nothing
+uv run python -m tradedisha.tools.score --days 2026-11-12 2026-11-13 --params /path/to/trial.toml
+
 cd frontend
 npx vitest run src/components/SignalCard/SignalCard.test.tsx   # one file
 npx vitest run -t "name of the test"                           # by name
@@ -91,6 +95,8 @@ MarketDataProvider (feed/synthetic | replay | upstox)
        -> UsTracker (market/us.py; GLD, SLV, UUP, TIP, GDX, SIL from feed/alpaca.py, own socket)
        -> EtfTracker (market/etfs.py; GOLDBEES / SILVERBEES, NSE, display only)
        -> RawTap (api/raw.py; the Data drawer's /ws/raw: every tick, display only)
+       -> ChartBars (market/chart_bars.py; the chart's 10 s / 30 s / 5 m bars and the bars
+          still open, display only; never the bias)
        -> BullionTracker (market/bullion.py; MCX gold/silver and their minis, own CandleBuilder)
             -> bullion_tick_store (bullion_ticks; skipped in replay)
             -> BullionDesk (engine/bullion_desk.py), on mcx_clock:
@@ -192,7 +198,7 @@ Things that are easy to get wrong:
 - `api/ws.ts:MarketSocket` keeps one WebSocket with exponential reconnect and feeds the
   Zustand store in `state/store.ts`. The `hello` frame replaces all live state; later
   frames (`tick`, `chain`, `candle`, `bias`, `signal`, `signal_live`, `paper_trade`,
-  `bank`, `stats`, `flow`, `bullion`, `bullion_candle`, `chart_bar`, `quotes`, `health`,
+  `bank`, `stats`, `flow`, `bullion`, `bullion_candle`, `chart_bar`, `chart_forming`, `quotes`, `health`,
   `parameters`, `news`) update it; `pong` answers the client's ping. Live data is never
   polled.
 - The Data drawer (Tools → Data) shows raw broker ticks from a socket of its own,

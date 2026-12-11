@@ -62,6 +62,10 @@ class BullionContract:
 
 @dataclass(frozen=True)
 class MetalSnapshot:
+    """One market's card on its MCX tab: the near future's latest tick, or the start-of-day
+    quote before the first one, with the next month's price for the calendar spread.
+    `metal` is the market's name, so a mini's is GOLDM or SILVERM."""
+
     metal: str
     trading_symbol: str
     expiry: date | None
@@ -231,6 +235,9 @@ class BullionTracker:
         contracts: dict[str, BullionContract],
         on_candle: Callable[[str, Candle], None] | None = None,
     ) -> None:
+        """`on_candle` gets (market, candle) at each near contract's 1-minute close. The
+        day's range starts from the start-of-day quote, so a start mid-session has the
+        morning's open, high and low."""
         self.contracts = contracts
         self.candles = CandleBuilder(max_history=CANDLE_HISTORY)
         self._latest: dict[str, Tick] = {}
@@ -272,6 +279,8 @@ class BullionTracker:
         return self._latest.get(self.near_key(metal))
 
     def on_tick(self, st: StampedTick) -> None:
+        """Any other key is ignored. Both months keep their latest tick; only the near
+        contract widens the day's range, records the minute's book and builds candles."""
         t = st.tick
         if t.key not in self.keys:
             return
@@ -393,6 +402,8 @@ async def enrich(
         quotes = {}
 
     async def one(c: BullionContract) -> BullionContract:
+        """The contract with its quote and its year range over traded days only (untraded
+        days carry placeholder prices, see `parse_range`); a failed range stays None."""
         rng: tuple[float, float] | None = None
         try:
             rng = await fetch_52w_range(

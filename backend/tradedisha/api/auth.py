@@ -18,6 +18,8 @@ router = APIRouter()
 
 @router.get("/auth/login")
 def login(app: State) -> RedirectResponse:
+    """Redirect to Upstox's login page with a one-time `state`; 400 for a feed that needs
+    no login, or when the API key or secret is not set in `.env`."""
     if not app.auth.required:
         raise HTTPException(status_code=400, detail="This feed needs no login.")
     try:
@@ -32,6 +34,9 @@ async def callback(
     code: Annotated[str | None, Query()] = None,
     state: Annotated[str | None, Query()] = None,
 ) -> RedirectResponse:
+    """Upstox's redirect back: trade the code for a token, start the feed, then send the
+    browser home. `state` must be one this app issued (`begin_login`), else 400; a feed
+    that fails to start after a good login is a 502, and the token is kept."""
     if not code or not state:
         raise HTTPException(status_code=400, detail="Upstox did not send a login code.")
     try:

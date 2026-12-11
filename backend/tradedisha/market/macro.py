@@ -54,6 +54,8 @@ class MacroTracker:
         self._last_ts: dict[str, int] = {}
 
     def on_tick(self, st: StampedTick) -> None:
+        """Any other key is ignored. The latest tick time per contract, never moved back by
+        a late tick, is what `build_view` judges freshness by."""
         t = st.tick
         name = self._name_of.get(t.key)
         if name is None:

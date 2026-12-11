@@ -38,6 +38,11 @@ PRUNE_BATCH = 50_000
 
 @dataclass(frozen=True)
 class TickUsage:
+    """One tick table's holding and what a prune up to `until` would take (spec §10.4).
+
+    `db_bytes` is the whole file's used size; `oldest` and `newest` are IST days.
+    """
+
     db_bytes: int
     tick_rows: int
     tick_days: int
@@ -60,6 +65,7 @@ class TickStore:
     def __init__(
         self, conn: sqlite3.Connection, *, batch_size: int = 500, table: TickTable = "ticks"
     ) -> None:
+        """`table` is NSE `ticks` or `bullion_ticks`, which adds the feed's day candle."""
         self._conn = conn
         self._table = table
         self._cols = TABLE_COLS[table]
@@ -73,6 +79,7 @@ class TickStore:
         self.written = 0
 
     def add(self, tick: Tick) -> None:
+        """Buffer a tick; the batch is written once `batch_size` are waiting."""
         # The feed repeats the previous close on every tick; store it only when it changes.
         close_prev = tick.close_prev
         if close_prev is not None:
@@ -85,6 +92,7 @@ class TickStore:
             self.flush()
 
     def flush(self) -> int:
+        """Write every buffered tick in one transaction; returns how many."""
         if not self._buffer:
             return 0
         rows, self._buffer = self._buffer, []
@@ -193,7 +201,8 @@ class TickStore:
     async def prune(self, until: date, *, batch: int = PRUNE_BATCH) -> PruneResult:
         """Delete ticks up to and including `until`, in batches so live ticks keep flowing.
 
-        Only `ticks` is touched; candles, chain history, bias, signals and trades stay.
+        Only this store's table is touched; candles, chain history, bias, signals and trades
+        stay.
         """
         end = day_bounds_ms(until)[1]
         before = self.db_bytes()
@@ -215,6 +224,8 @@ class TickStore:
 
 
 class FeedEventLog:
+    """`feed_events`: feed gaps, backfills, logouts and prunes, each a kind and free text."""
+
     def __init__(self, conn: sqlite3.Connection) -> None:
         self._conn = conn
 

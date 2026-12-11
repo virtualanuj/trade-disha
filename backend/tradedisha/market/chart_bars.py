@@ -5,6 +5,12 @@ paper trades read the 1-minute candles alone (spec §7.1).
 Each chart is a name (an index or a metal) with a price key and a volume key: an index's
 spot and its near future (whose VWAP and net volume the chart shows), a metal's near
 future for both. Only those keys are read, so side markets never reach the index candles.
+
+The bars still open (E59) are read, not sent: `forming` gives each chart's bar in progress
+at every interval, and the socket hub polls it on its own cadence. Nothing here is built
+for them; they are the builders' current candles (the 1-minute one from the index or
+metal builder through `current`), so a forming bar and the bar that closes are the same
+candle seen at two times.
 """
 
 from __future__ import annotations
@@ -55,6 +61,9 @@ class _Chart:
 
 
 class ChartBars:
+    """Every chart's bars by interval: 10 s and 30 s from tick builders of their own, 1 m
+    read from the index or metal builder, 5 m aggregated from those minutes."""
+
     def __init__(
         self,
         params: Callable[[], ParameterSet],
@@ -64,6 +73,9 @@ class ChartBars:
         session: SessionTest | None = None,
         current: Callable[[str], Candle | None] | None = None,
     ) -> None:
+        """`minutes` and `current` read a key's 1-minute candles from the builder that owns
+        it (the session sends a metal's to the bullion builder); `emit` gets each closed bar
+        at 10 s, 30 s and 5 m, never while seeding."""
         self._session = session  # each key's trading session (enhancement 45)
         self._current = current  # a key's 1-minute candle in progress (E59)
         self._params = params
@@ -91,6 +103,7 @@ class ChartBars:
 
     @property
     def names(self) -> tuple[str, ...]:
+        """Every chart, in the order added: the indices, then the metals once loaded."""
         return tuple(self._charts)
 
     @property
@@ -139,6 +152,7 @@ class ChartBars:
         return price, vol, overlay_series(price, vol, self._params().trend)
 
     def _series(self, key: str, interval: str) -> list[Candle]:
+        """A key's closed bars at `interval`; the 5 m ones are aggregated anew on each call."""
         if interval in self._builders:
             return self._builders[interval].closed(key)
         minutes = self._minutes(key)
@@ -160,12 +174,18 @@ class ChartBars:
         return out
 
     def _forming(self, key: str) -> dict[Interval, Candle]:
+        """One key's open bars by interval. The candles are the builders' own (live
+        objects, not copies): read them now, do not keep them."""
         out: dict[Interval, Candle] = {}
         for interval, b in self._builders.items():
             c = b.current(key)
             if c is not None:
                 out[interval] = c
         minute = self._current(key) if self._current else None
+        # The 5 m bar is built from minutes alone, never ticks, so it matches the 5 m bar
+        # `on_minute_close` sends; between a minute's close and the next tick there is
+        # no minute in progress, and the block's bar waits for one rather than showing
+        # the closed minutes as if the block had ended.
         if minute is not None:
             out["1m"] = minute
             block = minute.minute_ts // FIVE_MIN
@@ -176,6 +196,8 @@ class ChartBars:
     # -- output ------------------------------------------------------------------------
 
     def _closed(self, interval: Interval, c: Candle) -> None:
+        """Send a closed bar once per (chart, role) reading its key: a metal's key is its
+        price and volume both, so twice. A price bar carries the lines at that bar, if any."""
         if self._seeding:
             return
         for name, role in self._roles.get(c.key, []):

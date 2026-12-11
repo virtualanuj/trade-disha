@@ -28,6 +28,7 @@ function scoreLine(rows: SignalBriefOut[]): string | null {
   )
 }
 
+/** what the signal's instrument did next: which level it reached first and when, best / worst % */
 function Outcome({ signal }: { signal: SignalBriefOut }) {
   const o = signal.outcome
   if (!o) return <span className="text-fg-muted">—</span>
@@ -47,6 +48,10 @@ function Outcome({ signal }: { signal: SignalBriefOut }) {
   )
 }
 
+/**
+ * The day's signals for one index or metal, with a scorecard of how they turned out.
+ * Shadow signals (the entry rule not in force) are dimmed and scored on a line of their own.
+ */
 export function SignalHistory({ signals, index }: { signals: SignalBriefOut[]; index: string }) {
   const rows = signals.filter((s) => s.index === index)
   const score = scoreLine(rows.filter((s) => !s.shadow))

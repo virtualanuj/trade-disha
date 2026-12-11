@@ -213,11 +213,13 @@ export function BrokerTicks({ socketFactory }: { socketFactory?: SocketFactory |
   )
 }
 
+/** a tick field: a count with separators, or to `digits` places; blank when the broker sent none */
 function n(v: number | null, digits?: number): string {
   if (v == null) return ''
   return digits === undefined ? fmtCount(v) : v.toFixed(digits)
 }
 
+/** a best bid or ask as price × quantity; blank with no price */
 function side(px: number | null, qty: number | null): string {
   if (px == null) return ''
   return qty == null ? fmtPrice(px) : `${fmtPrice(px)} × ${fmtCount(qty)}`

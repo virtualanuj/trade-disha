@@ -37,6 +37,7 @@ const EXCHANGES: readonly Exchange[] = ['NSE', 'MCX']
 /** Exchanges whose tabs the trader has hidden, remembered in this browser. */
 export const HIDDEN_EXCHANGES_KEY = 'tradedisha.hiddenExchanges'
 
+/** `usePref`'s parser: the known exchanges in the stored list, in tab order; anything else: none */
 export function asHiddenExchanges(v: unknown): Exchange[] {
   if (!Array.isArray(v)) return []
   return EXCHANGES.filter((e) => v.includes(e))

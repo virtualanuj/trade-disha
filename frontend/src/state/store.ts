@@ -43,6 +43,7 @@ function bullionTabGone(selected: string, bullion: BullionOut): boolean {
   return METAL_TABS.includes(selected) && !bullion.metals.some((m) => m.metal === selected)
 }
 
+/** gates keyed by index, to merge over the ones held; a later entry for an index wins */
 function gatesByIndex(gates: GateOut[]): Record<string, GateOut> {
   const out: Record<string, GateOut> = {}
   for (const g of gates) out[g.index] = g
@@ -61,6 +62,7 @@ function without<T>(record: Record<string, T>, key: string): Record<string, T> {
   return Object.fromEntries(Object.entries(record).filter(([k]) => k !== key))
 }
 
+/** a bar onto a series: one with the last bar's `t` replaces it; only the newest `max` are kept */
 function pushCapped<T extends { t: number }>(list: T[], item: T, max = MAX_CANDLES): T[] {
   const last = list[list.length - 1]
   const next = last && last.t === item.t ? [...list.slice(0, -1), item] : [...list, item]
@@ -77,6 +79,7 @@ export interface ChartSeries {
   vol: CandleOut[]
 }
 
+/** one chart at one interval: the key of `chartBars`, `chartLoading` and `forming` */
 export const chartKey = (name: string, interval: ChartInterval): string => `${name}|${interval}`
 
 /** a closed bar onto its series: a repeat of the last replaces it, an older one is dropped */
@@ -386,6 +389,8 @@ export const useMarketStore = create<MarketStore>((set) => ({
     })
   },
   applyForming: (bars) => {
+    // Rebuilt, not merged: a chart missing from the frame has no bar open now (its
+    // market shut, or its minute closed with no tick since), so its old one must go.
     const forming: Record<string, FormingBars> = {}
     for (const b of bars) {
       const key = chartKey(b.name, b.interval)

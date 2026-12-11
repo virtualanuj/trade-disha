@@ -57,6 +57,7 @@ class RawFilter:
 
     @classmethod
     def parse(cls, msg: dict[str, object]) -> RawFilter:
+        """A page's `filter` message; a missing or malformed part admits everything."""
         groups = msg.get("groups")
         text = msg.get("text")
         return cls(
@@ -129,6 +130,8 @@ def instrument_groups(session: FeedSession) -> dict[str, str]:
 
 
 def raw_row(st: StampedTick, names: dict[str, str], groups: dict[str, str]) -> RawTickOut:
+    """A tick with every field, named and grouped for the drawer; an unknown key is named
+    by itself and grouped as `Other`."""
     t = st.tick
     return RawTickOut(
         **dataclasses.asdict(t),
@@ -142,6 +145,8 @@ class RawTap:
     """Listens to the tick bus, keeps the newest ticks and sends them to open drawers."""
 
     def __init__(self, state: AppState) -> None:
+        """Listens to the current session's tick bus at once, and to a new day's once it
+        replaces it; nothing is sent until `start()`."""
         self._state = state
         self._buffer: deque[StampedTick] = deque(maxlen=RAW_BUFFER)
         self._pending: list[StampedTick] = []  # arrived since the last pass, while watched
@@ -216,6 +221,7 @@ class RawTap:
         return [*self._state.session.resolved, *SIDE_GROUPS]
 
     def _frame(self, type_: str, payload: object) -> str:
+        """The main socket's envelope less `t_src` and `t_in`: each tick row has its own."""
         body = {
             "type": type_,
             "t_out": epoch_ms_now(),
@@ -225,6 +231,8 @@ class RawTap:
         return json.dumps(body, separators=(",", ":"))
 
     def _payload(self, rows: list[RawTickOut], skipped: int) -> dict[str, object]:
+        """Rows given oldest first go out newest first; `skipped` counts the matched ticks
+        left out of a batch over `RAW_BATCH_MAX`."""
         return {
             "provider": self._state.settings.feed_provider,
             "rate": self.rate(),
@@ -266,6 +274,8 @@ class RawTap:
     # -- per-connection ----------------------------------------------------
 
     def _on_message(self, client: _Client, text: str) -> None:
+        """A page's `ping` or `filter`; anything else, or text that is not JSON, is ignored.
+        Replies go through the queue, so only the writer sends on the socket."""
         try:
             msg = json.loads(text)
         except json.JSONDecodeError:
@@ -279,6 +289,8 @@ class RawTap:
             self._enqueue(client, self.hello(client.filter))  # the list starts again
 
     async def serve(self, ws: WebSocket) -> None:
+        """One drawer's connection: an unfiltered `raw_hello`, then `raw_ticks` every pass
+        until it closes or falls `RAW_QUEUE_LIMIT` frames behind."""
         await ws.accept()
         client = _Client()
         await ws.send_text(self.hello(client.filter))
@@ -289,6 +301,7 @@ class RawTap:
                 self._on_message(client, await ws.receive_text())
 
         async def writer() -> None:
+            """Drains the queue; the empty sentinel means too slow, closed with 1008."""
             while True:
                 frame = await client.queue.get()
                 if frame == "":

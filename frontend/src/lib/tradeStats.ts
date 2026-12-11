@@ -36,15 +36,18 @@ export interface TradeSummary {
   unrealised: number
 }
 
+/** null for no values (shown as a dash), not 0 */
 const mean = (xs: number[]): number | null =>
   xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null
 const sum = (xs: number[]): number => xs.reduce((a, b) => a + b, 0)
 
+/** a closed trade's net in R: over its risk (fill to stop, times quantity); null with no risk */
 function rOf(t: PaperTradeOut): number | null {
   const risk = Math.abs(t.entry_price - t.stop_price) * t.qty
   return risk > 0 && t.net != null ? t.net / risk : null
 }
 
+/** The summary of `trades`; closed ones are taken in exit order, for the drawdown and streak. */
 export function summarise(trades: PaperTradeOut[]): TradeSummary {
   const open = trades.filter((t) => t.status === 'open')
   const closed = trades
@@ -52,6 +55,8 @@ export function summarise(trades: PaperTradeOut[]): TradeSummary {
     .sort((a, b) => (a.exit_ts ?? a.entry_ts) - (b.exit_ts ?? b.entry_ts))
   const nets = closed.map((t) => t.net ?? 0)
   const won = nets.filter((n) => n > 0)
+  // a break-even trade counts as a loss (a win is a positive net), but adds nothing to the
+  // average loss or the profit factor
   const lost = nets.filter((n) => n <= 0)
 
   let run = 0

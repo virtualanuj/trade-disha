@@ -25,6 +25,7 @@ export class FrameLog {
 
   constructor(readonly max = FRAME_LOG_MAX) {}
 
+  /** keeps the frame, dropping the oldest past `max`, and tells every subscriber */
   record(frame: Frame, bytes: number, recvAt = Date.now()) {
     this.seq += 1
     this.items.push({ seq: this.seq, recvAt, type: frame.type, bytes, frame })
@@ -47,6 +48,7 @@ export class FrameLog {
 
 export const frameLog = new FrameLog()
 
+/** a field that may be null or missing: a dash, not "null" */
 function num(v: unknown): string {
   return typeof v === 'number' ? String(v) : '—'
 }
@@ -87,6 +89,7 @@ export function summarize(frame: Frame): string {
   }
 }
 
+/** a frame type with no line of its own: an array's length, or an object's first five keys */
 function describe(payload: unknown): string {
   if (Array.isArray(payload)) return `${String(payload.length)} items`
   if (payload === null || typeof payload !== 'object') return String(payload)

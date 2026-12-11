@@ -28,6 +28,9 @@ def classify_buildup(d_price: float, d_oi: float) -> BuildUp:
 
 @dataclass
 class LegState:
+    """One option of the window (a strike's call or put) as seen this session; the `_prev_min`
+    fields are the last minute close's, compared at the next for the build-up."""
+
     key: str
     ltp: float | None = None
     open_ltp: float | None = None  # first LTP seen this session
@@ -47,6 +50,8 @@ class LegState:
     ltp_delta_min: float = 0.0
 
     def apply(self, t: Tick) -> None:
+        """A field the tick leaves None keeps its last value. The first price and OI seen
+        become the opening ones, until a snapshot baseline replaces the OI."""
         self.ltp = t.ltp
         if self.open_ltp is None:
             self.open_ltp = t.ltp
@@ -93,6 +98,8 @@ class LegState:
         return self.oi - self.oi_prev_min
 
     def close_minute(self) -> None:
+        """The build-up and the price and OI change since the last close; this minute then
+        becomes the comparison. With no previous close the changes are 0 and "none"."""
         d_price = (self.ltp or 0) - (
             self.ltp_prev_min if self.ltp_prev_min is not None else (self.ltp or 0)
         )
@@ -115,6 +122,8 @@ class StrikeRow:
 
 @dataclass(frozen=True)
 class ChainDerived:
+    """The chain's headline numbers: PCR over ATM ± 5 strikes, totals over the window."""
+
     atm: float
     pcr: float | None
     max_pain: float | None
@@ -126,6 +135,9 @@ class ChainDerived:
 
 @dataclass(frozen=True)
 class ChainSnapshotMinute:
+    """The chain at a minute's close; the last 60 are kept in `ChainState.history` for the
+    OI and premium indicators."""
+
     minute_ts: int
     atm: float
     pcr: float | None
@@ -138,6 +150,10 @@ class ChainSnapshotMinute:
 
 @dataclass
 class ChainState:
+    """One index's chain over the strike window, rows ascending by strike. `oi_baseline` is
+    "partial" while some leg's opening OI is only the first value seen after a late start,
+    not the previous close from the snapshot (`backfill.apply_baseline`)."""
+
     index: str
     expiry: date
     step: float
@@ -216,6 +232,8 @@ class ChainState:
         self.spot = spot
 
     def close_minute(self, minute_ts: int) -> ChainSnapshotMinute:
+        """Close the minute on every leg, then record the chain's summary at `minute_ts` in
+        `history` and return it. ATM IV is the mean of the sides that have one."""
         for row in self.rows.values():
             row.ce.close_minute()
             row.pe.close_minute()
@@ -263,6 +281,7 @@ class ChainState:
         return best[0] if best else None
 
     def derived(self) -> ChainDerived:
+        """The headline numbers as of the last tick, not the last minute close."""
         return ChainDerived(
             atm=self.atm,
             pcr=self.pcr(),

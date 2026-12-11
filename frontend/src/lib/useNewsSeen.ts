@@ -7,6 +7,7 @@ import { usePref } from './usePref'
 /** time of the newest headline seen with the panel open, remembered in this browser */
 export const NEWS_SEEN_KEY = 'tradedisha.newsSeen'
 
+/** a stored epoch-ms time, or null (a first visit: nothing counts as new) */
 function parseSeen(v: unknown): number | null {
   return typeof v === 'number' && Number.isFinite(v) ? v : null
 }

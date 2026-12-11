@@ -133,6 +133,7 @@ class TokenSource(Protocol):
 
 
 def _describe(exc: Exception) -> str:
+    """A failed fetch as the line the page shows in place of the headlines."""
     if isinstance(exc, httpx.HTTPStatusError):
         return f"Upstox replied HTTP {exc.response.status_code}"
     if isinstance(exc, httpx.TimeoutException):
@@ -155,6 +156,8 @@ class NewsService:
         config_error: str | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
+        """With `config_error` (the stocks file could not be read) the status stays "error"
+        and nothing is fetched. Nothing polls until `start`."""
         self._auth = auth
         self._events = events
         self._stocks = stocks
@@ -217,6 +220,8 @@ class NewsService:
         self._reschedule.set()
 
     async def _run(self) -> None:
+        """Fetch, then wait out the interval from the fetch's start; a failed refresh is
+        logged and waits like any other. Runs until cancelled by `stop`."""
         loop = asyncio.get_running_loop()
         while True:
             self._fetch_now.clear()
@@ -235,6 +240,8 @@ class NewsService:
                 await self._sleep_or_wake(wait)
 
     async def _sleep_or_wake(self, seconds: float) -> None:
+        """Sleep `seconds`, or until a login or a config save; neither event is cleared here,
+        and both waiters are cancelled on the way out."""
         waiters = [
             asyncio.ensure_future(self._fetch_now.wait()),
             asyncio.ensure_future(self._reschedule.wait()),

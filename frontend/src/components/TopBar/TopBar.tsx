@@ -73,6 +73,7 @@ function ticksExpected(health: HealthResponse | null, bullionTab: boolean): bool
   return health?.market_status === 'live' || health?.feed_live === true
 }
 
+/** NSE's session, or MCX's on a bullion tab, and the IST clock (`now` is market time) */
 function MarketPill({
   health,
   now,
@@ -97,6 +98,10 @@ function MarketPill({
   )
 }
 
+/**
+ * Backend socket first (red while it is down), then the broker feed's state and the age of
+ * the newest tick, coloured by age only while ticks are expected.
+ */
 function FeedPill({
   health,
   ws,
@@ -147,6 +152,7 @@ function FeedPill({
 
 const CONFIRM_MS = 4000
 
+/** the Upstox login's state; the synthetic and replay feeds need none */
 function AuthPill({ health }: { health: HealthResponse | null }) {
   const auth = health?.auth
   if (auth === 'not_required') {

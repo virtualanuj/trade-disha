@@ -8,6 +8,9 @@ from pydantic import BaseModel
 
 
 class FeedHealthOut(BaseModel):
+    """The provider's socket: connecting, connected or disconnected. `tick_age_ms` is the
+    wall clock less the last tick's time, so a replay's is the recorded day's age."""
+
     state: str
     last_tick_ts: int | None
     tick_age_ms: int | None
@@ -32,6 +35,10 @@ class BullionStatusOut(BaseModel):
 
 
 class HealthResponse(BaseModel):
+    """`/health`, the `health` frame and `hello`'s health. `market_status` and `now_ms` are
+    the market clock's (in replay, the recorded day's); `feed_live` is NSE ticks arriving
+    (spec §14); `auth` is not_required, missing, valid or expired."""
+
     status: str
     app: str
     version: str
@@ -48,6 +55,8 @@ class HealthResponse(BaseModel):
 
 
 class InstrumentOut(BaseModel):
+    """An instrument as the page needs it; `expiry` is an ISO date, None for the spot."""
+
     instrument_key: str
     trading_symbol: str
     instrument_type: str
@@ -63,6 +72,9 @@ class StrikePairOut(BaseModel):
 
 
 class ResolvedIndexOut(BaseModel):
+    """An index's instruments for the day: spot, future, the options expiry and the strike
+    window around `atm`, a call and a put per strike."""
+
     index: str
     spot: InstrumentOut
     future: InstrumentOut
@@ -75,6 +87,9 @@ class ResolvedIndexOut(BaseModel):
 
 
 class HopOut(BaseModel):
+    """One latency hop's percentiles over a window, in ms; MCX and US hops are suffixed
+    `_mcx` / `_us`."""
+
     hop: str
     n: int
     p50: float
@@ -114,6 +129,10 @@ class IndexPrices(BaseModel):
 
 
 class LegOut(BaseModel):
+    """A call or put of one chain row. `chg_pct` is since the first price this session,
+    `oi_chg_open` since the session's OI baseline, `oi_chg_min` since the last minute's
+    close; `buildup` is read from the last closed minute."""
+
     ltp: float | None
     chg_pct: float | None
     oi: int | None
@@ -130,6 +149,10 @@ class ChainRowOut(BaseModel):
 
 
 class ChainOut(BaseModel):
+    """An index's option chain over its strike window. `oi_baseline` is "partial" when OI
+    change is measured from app start, not the market open; `max_abs_oi_chg` scales the
+    OI change bars."""
+
     index: str
     expiry: str
     step: float

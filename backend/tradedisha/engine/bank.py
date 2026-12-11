@@ -36,6 +36,9 @@ StatementKind = Literal["OPEN", "DEPOSIT", "WITHDRAW", "BLOCK", "SETTLE"]
 
 @dataclass(frozen=True)
 class LedgerEntry:
+    """A `bank_ledger` row: the opening deposit, or a deposit or withdrawal made by changing
+    the opening-balance parameter."""
+
     id: int
     ts: int  # wall clock
     kind: LedgerKind
@@ -46,6 +49,9 @@ class LedgerEntry:
 
 @dataclass(frozen=True)
 class BankSummary:
+    """The bank's figures now, worked out from the ledger and the trades; rupees, to the
+    paisa."""
+
     opening_balance: float  # the parameter in force: cash put in, net of withdrawals
     opened_ts: int  # when the opening deposit was recorded
     deposited: float  # cash deposited after the opening
@@ -131,12 +137,16 @@ def rupees(amount: float) -> str:
 
 
 class PaperBank:
+    """The one account behind every market's paper trades. Holds no state of its own: each
+    read syncs the opening-balance parameter into `bank_ledger` and sums the trades."""
+
     def __init__(
         self,
         conn: sqlite3.Connection,
         params: Callable[[], ParameterSet],
         config_version: Callable[[], int | None] = lambda: None,
     ) -> None:
+        """`config_version` stamps each ledger row with the parameter version in force."""
         self._conn = conn
         self._params = params
         self._config_version = config_version
@@ -147,6 +157,8 @@ class PaperBank:
         return self._entries()
 
     def summary(self) -> BankSummary:
+        """Balance, blocked and available now, over every market. Records a changed opening
+        balance first, so the ledger is never empty here."""
         ledger = self.ledger()
         realised = float(
             self._conn.execute(
@@ -157,6 +169,7 @@ class PaperBank:
         blocked_sum, n_open = self._conn.execute(
             "SELECT COALESCE(SUM(blocked), 0), COUNT(*) FROM paper_trades WHERE status = 'open'"
         ).fetchone()
+        # the last row carries the parameter in force; deposits and withdrawals are in it
         opening = ledger[-1].opening_balance
         balance = round(opening + realised, 2)
         blocked = round(float(blocked_sum), 2)
@@ -204,6 +217,7 @@ class PaperBank:
     # -- internals -------------------------------------------------------------------
 
     def _entries(self) -> list[LedgerEntry]:
+        """The ledger as stored, oldest first, with no sync."""
         rows = self._conn.execute(
             "SELECT id, ts, kind, amount, opening_balance, config_version"
             " FROM bank_ledger ORDER BY id"

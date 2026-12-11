@@ -9,6 +9,7 @@ export interface InFlight {
   run: (id: string, request: () => Promise<unknown>, fallback: string) => void
 }
 
+/** `errors` less `id`'s, as a new object */
 function without(errors: Readonly<Record<string, string>>, id: string): Record<string, string> {
   return Object.fromEntries(Object.entries(errors).filter(([k]) => k !== id))
 }

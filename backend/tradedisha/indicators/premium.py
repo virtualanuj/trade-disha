@@ -12,6 +12,7 @@ from tradedisha.parameters.model import Premium
 
 
 def premium_momentum(chain: ChainState, p: Premium) -> IndicatorResult:
+    """ATM call % change minus put % change over `premium_roc_minutes`; calls ahead is bullish."""
     hist = list(chain.history)
     need = p.premium_roc_minutes + 1
     if len(hist) < need:
@@ -33,6 +34,7 @@ def premium_momentum(chain: ChainState, p: Premium) -> IndicatorResult:
 
 
 def iv_change(chain: ChainState, p: Premium) -> IndicatorResult:
+    """Rising ATM IV backs the spot move's direction; falling IV or a flat spot votes 0."""
     hist = list(chain.history)
     need = p.iv_change_minutes + 1
     if len(hist) < need:
@@ -56,6 +58,10 @@ def iv_change(chain: ChainState, p: Premium) -> IndicatorResult:
 
 
 def premium_confirmation(chain: ChainState, p: Premium) -> IndicatorResult:
+    """Whether the move's own leg (calls on an up-move, puts on a down-move) rose with spot.
+
+    Agreement votes with the move; a lagging leg votes `divergence_score` against it.
+    """
     hist = list(chain.history)
     need = p.confirmation_minutes + 1
     if len(hist) < need:
@@ -72,6 +78,7 @@ def premium_confirmation(chain: ChainState, p: Premium) -> IndicatorResult:
         return IndicatorResult(
             "premium_confirmation", "premium", 0.0, "spot flat; nothing to confirm", value={}
         )
+    # the leg must rise, and by at least as much as the other leg fell; a 10% rise is full
     if d_spot > 0:
         agrees = roc_ce > 0 and roc_ce >= -roc_pe
         score = clamp(roc_ce / 10) if agrees else p.divergence_score

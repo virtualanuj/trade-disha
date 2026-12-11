@@ -8,10 +8,12 @@ export function isLong(d: SignalDirection): boolean {
   return d === 'BUY_CE' || d === 'BUY_FUT'
 }
 
+/** a bullion signal: the MCX future bought or sold, not an option */
 export function isFuture(d: SignalDirection): boolean {
   return d === 'BUY_FUT' || d === 'SELL_FUT'
 }
 
+/** the order's side: every index signal buys (a call or a put); only a short future sells */
 export function directionLabel(d: SignalDirection): 'BUY' | 'SELL' {
   return d === 'SELL_FUT' ? 'SELL' : 'BUY'
 }

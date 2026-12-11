@@ -47,6 +47,9 @@ class OptionSeries:
 
 @dataclass(frozen=True)
 class StrikeMinute:
+    """One strike of the window at a minute's end: each side's last OI, IV (percent) and
+    premium, None where that side has had no tick or the tick did not say."""
+
     strike: float
     call_oi: int | None
     put_oi: int | None
@@ -108,6 +111,8 @@ class MetalChain:
     def __init__(
         self, metal: str, options: list[Instrument], *, params: Callable[[], ParameterSet]
     ) -> None:
+        """`options` may be every MCX option: only this metal's are kept. No series or
+        window until `start`."""
         self.metal = metal
         self._options = [o for o in options if o.name == metal]
         self._params = params
@@ -170,6 +175,8 @@ class MetalChain:
         self._reported = self.keys
 
     def on_tick(self, t: Tick) -> None:
+        """Only the window's options and the series' future are read. The first tick of a
+        later minute closes the one before; a quiet window waits for `close_through`."""
         if t.key not in self.keys:
             return
         minute = t.ts - t.ts % MINUTE_MS
@@ -264,6 +271,9 @@ class MetalChain:
         self._latest = {k: t for k, t in self._latest.items() if k == old_future}
 
     def _close(self, minute_ts: int) -> None:
+        """The window's last readings into the history as `minute_ts`'s `ChainMinute`;
+        nothing without a future price or a window. IV's time to expiry runs from the
+        minute's end to 23:30 IST on the expiry day."""
         price = self.price
         if self.series is None or price is None or not self.window:
             return
@@ -340,6 +350,8 @@ class BullionChains:
     def restore(
         self, ticks: Iterable[Tick], *, before_ms: int, max_gap_ms: int | None = None
     ) -> int:
+        """Each metal's chain rebuilt from the same ticks (listed once, as each reads them
+        all). Returns the minutes rebuilt across both."""
         recorded = list(ticks)
         return sum(
             c.restore(recorded, before_ms=before_ms, max_gap_ms=max_gap_ms)

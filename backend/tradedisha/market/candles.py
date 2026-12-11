@@ -65,6 +65,9 @@ def trade_side(
 
 @dataclass
 class Candle:
+    """One bar of one key. A `synthetic` bar is a carried-forward minute with no ticks:
+    every price the last close, no volume. The bar in progress is updated in place."""
+
     key: str
     minute_ts: int  # start of the minute (or of the bar, for another bar size), epoch ms
     open: float
@@ -96,10 +99,15 @@ class Candle:
 
 @dataclass
 class _Series:
+    """One key's state in a builder: the bar in progress, the closed bars kept, the running
+    VWAP sums and what signing the next tick's volume needs."""
+
     current: Candle | None = None
     closed: list[Candle] = field(default_factory=list)
     last_cum_volume: int | None = None
-    pv_sum: float = 0.0  # sum of close x volume over closed candles, for VWAP
+    # sum of close x volume over every candle closed or seeded, for VWAP: not trimmed with
+    # `closed`, so the VWAP covers more than the history kept
+    pv_sum: float = 0.0
     v_sum: int = 0
     # The quote standing before the next tick, and the last trade, for `trade_side`.
     bid: float | None = None
@@ -122,6 +130,9 @@ SessionTest = Callable[[str, int], bool]
 
 
 class CandleBuilder:
+    """Ticks -> bars per key. Listeners get each bar as it closes, carried-forward ones
+    included, synchronously and in time order; seeded bars reach no listener."""
+
     def __init__(
         self,
         *,
@@ -129,6 +140,8 @@ class CandleBuilder:
         bar_ms: int = MINUTE_MS,
         session: SessionTest | None = None,
     ) -> None:
+        """`bar_ms` must divide a minute or be whole minutes; `max_history` closed bars are
+        kept per key; with no `session`, every bar is in session."""
         if bar_ms <= 0 or (MINUTE_MS % bar_ms and bar_ms % MINUTE_MS):
             raise ValueError(f"a bar of {bar_ms} ms does not fit the minute")
         self._series: dict[str, _Series] = {}
@@ -246,6 +259,8 @@ class CandleBuilder:
         return out
 
     def _close(self, s: _Series, c: Candle) -> Candle:
+        """Every bar the builder closes passes here, a carried-forward one too: kept, added
+        to the VWAP if it traded, remembered as `last_live` and sent to the listeners."""
         s.closed.append(c)
         s.last_live = c
         if len(s.closed) > self._max:
@@ -299,6 +314,9 @@ class CandleBuilder:
 
 
 class CandleStore:
+    """The `candles_1m` table: the index and bullion builders' closed 1-minute candles and
+    the backfill, one row per key and minute (a second write of a minute replaces it)."""
+
     INSERT = (
         "INSERT OR REPLACE INTO candles_1m (key, minute_ts, o, h, l, c, v, synthetic, bv, sv)"
         " VALUES (?,?,?,?,?,?,?,?,?,?)"
@@ -306,6 +324,7 @@ class CandleStore:
 
     @staticmethod
     def _row(c: Candle) -> tuple[object, ...]:
+        """In `INSERT`'s column order; unknown sides stay NULL."""
         return (
             c.key,
             c.minute_ts,
@@ -332,6 +351,8 @@ class CandleStore:
             self._conn.executemany(self.INSERT, [self._row(c) for c in candles])
 
     def read(self, key: str, start_ms: int, end_ms: int) -> list[Candle]:
+        """`key`'s stored candles starting in [start_ms, end_ms), oldest first: the fallback
+        when the candle backfill fails."""
         rows = self._conn.execute(
             "SELECT * FROM candles_1m WHERE key = ? AND minute_ts >= ? AND minute_ts < ?"
             " ORDER BY minute_ts",

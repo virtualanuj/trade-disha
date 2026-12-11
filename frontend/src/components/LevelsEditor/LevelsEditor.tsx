@@ -103,6 +103,10 @@ export function LevelsEditor({ trade, onDone, save = setTradeLevels }: Props) {
   )
 }
 
+/**
+ * A target or stop price box, also used by the trade ticket. The value stays text so a
+ * half-typed number is kept; `cls` colours the label, `hint` is its hover title.
+ */
 export function LevelInput({
   label,
   hint,

@@ -32,6 +32,10 @@ CHECKPOINTS = (("px_1m", 1), ("px_5m", 5), ("px_15m", 15))
 
 @dataclass(frozen=True)
 class Outcome:
+    """What a signal's option did between firing and `end_ts`: the first of target or stop,
+    the best and worst prices, and checkpoint prices. The `spot_*` moves are index points in
+    the signal's favour; `final` once `end_ts` has passed."""
+
     signal_id: str
     end_ts: int
     result: Result
@@ -61,10 +65,13 @@ _COLS = [f.name for f in fields(Outcome)]
 
 
 class OutcomeStore:
+    """The `signal_outcomes` table: one row per signal, rewritten as it is followed."""
+
     def __init__(self, conn: sqlite3.Connection) -> None:
         self._conn = conn
 
     def upsert(self, o: Outcome) -> None:
+        """Write the outcome's whole row, replacing the signal's earlier one."""
         with self._conn:
             self._conn.execute(
                 f"INSERT OR REPLACE INTO signal_outcomes ({', '.join(_COLS)})"
@@ -83,6 +90,7 @@ class OutcomeStore:
         return [self._row(r) for r in self._conn.execute(sql)]
 
     def for_signals(self, signals: Iterable[Signal]) -> dict[str, Outcome]:
+        """Stored outcomes by signal id; a signal with none yet is left out."""
         out: dict[str, Outcome] = {}
         for s in signals:
             o = self.get(s.id)
@@ -104,6 +112,10 @@ class _Tracked:
 
 
 class OutcomeTracker:
+    """Follows each index signal's option and spot tick by tick until its end, keeping the
+    outcome in memory and writing it when it starts, on a result, at the end and on
+    `flush`. Index options only: bullion signals are never passed in."""
+
     def __init__(
         self,
         *,
@@ -113,6 +125,9 @@ class OutcomeTracker:
         spot_before: Callable[[str, int], float | None],
         on_outcome: Callable[[Outcome], None] | None = None,
     ) -> None:
+        """`spot_keys` maps each index to its spot instrument key; `spot_before(index, ms)`
+        is the spot at the last minute close by `ms`. Outcomes left unfinished by a restart
+        are picked up again."""
         self._params = params
         self.store = OutcomeStore(conn)
         self._spot_keys = spot_keys
@@ -158,6 +173,8 @@ class OutcomeTracker:
         self._publish(self._open[s.id])
 
     def on_tick(self, st: StampedTick) -> None:
+        """A spot tick moves the spot figures and an option tick the prices of the signals
+        on it. Checkpoints and ends due before the tick's time are settled first."""
         t = st.tick
         index = self._index_of_spot.get(t.key)
         if index is not None:
@@ -166,7 +183,7 @@ class OutcomeTracker:
             return
         self._advance(t.ts)
         for tr in self._open.values():
-            if t.ts < tr.signal.ts_fired:
+            if t.ts < tr.signal.ts_fired:  # stamped before the signal fired: not its future
                 continue
             if t.key == tr.signal.instrument_key:
                 self._price(tr, t.ltp, t.ts)
@@ -198,11 +215,14 @@ class OutcomeTracker:
         return min(horizon, square_off) if square_off > s.ts_fired else horizon
 
     def _advance(self, now: int) -> None:
+        """Record each checkpoint `now` has passed at the last price seen, and finish the
+        outcomes whose end has come (`neither` if no target or stop was touched)."""
         for tr in list(self._open.values()):
             o = tr.outcome
             marks: dict[str, Any] = {}
             for name, minutes in CHECKPOINTS:
                 due = tr.signal.ts_fired + minutes * MINUTE_MS
+                # a checkpoint past the end is never marked; after a restart, none until a tick
                 if (
                     tr.last_ltp is not None
                     and getattr(o, name) is None
@@ -220,6 +240,9 @@ class OutcomeTracker:
                 self._publish(tr)
 
     def _price(self, tr: _Tracked, ltp: float, ts: int) -> None:
+        """An option price at `ts`: moves best and worst (a bought option, so higher is
+        better) and settles the result on the first touch of target or stop. Published only
+        then; otherwise saved at the next flush."""
         o = tr.outcome
         tr.last_ltp = ltp
         if ltp > o.best_price:
@@ -239,6 +262,7 @@ class OutcomeTracker:
             self._publish(tr)
 
     def _spot_move(self, tr: _Tracked, spot: float) -> None:
+        """Keep the largest spot move in the signal's favour since it fired."""
         o = tr.outcome
         if o.spot_at_fire is None or o.spot_best_move is None:
             return
@@ -263,6 +287,8 @@ def _sign(s: Signal) -> float:
 
 @dataclass(frozen=True)
 class ScoreRow:
+    """One scorecard line: how one entry rule's signals in one scope turned out."""
+
     rule: str  # the entry rule that fired these signals: minute_close | trigger
     shadow: bool  # fired by the rule that was not live at the time
     scope: str  # "all" or an index
@@ -283,6 +309,8 @@ def _mean(values: list[float]) -> float | None:
 def _score(
     rule: str, shadow: bool, scope: str, signals: list[Signal], outcomes: dict[str, Outcome]
 ) -> ScoreRow:
+    """Score `signals` over those with a result (still-open and unscored ones only count in
+    `signals`). Rates are percentages, None with nothing scored."""
     done = [(s, o) for s in signals if (o := outcomes.get(s.id)) and o.result != "open"]
 
     def rate(result: Result) -> float | None:

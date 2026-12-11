@@ -62,6 +62,7 @@ const IST_MS = 19_800_000
 
 const formatters = new Map<string, Intl.DateTimeFormat>()
 
+/** one formatter per zone, made once: `wallClock` runs several times for every band */
 function formatter(zone: string): Intl.DateTimeFormat {
   let f = formatters.get(zone)
   if (!f) {
@@ -136,6 +137,7 @@ export function sessionBands(fromMs: number, toMs: number): Band[] {
   return out.sort((a, b) => a.startMs - b.startMs)
 }
 
+/** HH:MM IST of epoch ms; IST has no daylight saving, so a fixed offset will do */
 function istHhmm(ms: number): string {
   return new Date(ms + IST_MS).toISOString().slice(11, 16)
 }

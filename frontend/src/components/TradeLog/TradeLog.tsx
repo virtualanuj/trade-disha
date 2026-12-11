@@ -41,6 +41,7 @@ import { ManualBadge } from '../OpenTrades/OpenTrades'
 import { TradeSummary } from '../TradeSummary/TradeSummary'
 
 const TABLE_OPEN_KEY = 'tradedisha.tradeTableOpen'
+/** the table starts open: only a stored `false` folds it */
 const asOpenByDefault = (v: unknown): boolean => v !== false
 
 /** an open trade's rows: tinted, with the accent down their left edge, so they stand out */
@@ -420,6 +421,7 @@ function byDay(trades: PaperTradeOut[]): { day: string; trades: PaperTradeOut[] 
   return out
 }
 
+/** a closed day's heading: its count, won and lost (a zero net counts as lost), and its net */
 function DayRow({ day, trades }: { day: string; trades: PaperTradeOut[] }) {
   const net = trades.reduce((sum, t) => sum + (t.net ?? 0), 0)
   const won = trades.filter((t) => (t.net ?? 0) > 0).length
@@ -462,6 +464,7 @@ function netOf(t: PaperTradeOut): number | null {
   return t.status === 'open' ? t.live_net : t.net
 }
 
+/** time held: to `now` while open, to the exit once closed; null if a closed one has no exit */
 function heldMs(t: PaperTradeOut, now: number): number | null {
   if (t.status === 'open') return now - t.entry_ts
   return t.exit_ts == null ? null : t.exit_ts - t.entry_ts
@@ -624,6 +627,10 @@ const TradeRows = memo(function TradeRows({
   )
 })
 
+/**
+ * A trade's opened detail: loading, an error with a retry, or the trade, the signal behind
+ * it and what followed, the level changes and the evidence when it fired.
+ */
 function DetailBody({
   t,
   now,
@@ -732,10 +739,12 @@ function SideTag({ direction }: { direction: PaperTradeOut['direction'] }) {
   )
 }
 
+/** a detail column's small caps caption */
 function Heading({ children }: { children: ReactNode }) {
   return <div className="mb-1 text-[10px] uppercase tracking-wide text-fg-muted">{children}</div>
 }
 
+/** one term–value line of a detail list; `title` is the term's hover help */
 function Fact({
   id,
   label,
@@ -765,6 +774,7 @@ function riskReward(t: PaperTradeOut): { risk: number; reward: number } {
   return { risk, reward }
 }
 
+/** the trade itself: slippage, levels and what they risk, the exit or price now, net and R */
 function TradeFacts({ t, now }: { t: PaperTradeOut; now: number }) {
   const { risk, reward } = riskReward(t)
   const riskMoney = risk * t.qty
@@ -861,6 +871,7 @@ function TradeFacts({ t, now }: { t: PaperTradeOut; now: number }) {
   )
 }
 
+/** the signal the trade was taken on, as it stood when it fired */
 function SignalFacts({ s }: { s: SignalOut }) {
   return (
     <div>
@@ -904,6 +915,7 @@ function SignalFacts({ s }: { s: SignalOut }) {
   )
 }
 
+/** what the signal's instrument did next, traded or not (`outcome`); null until scored */
 function OutcomeFacts({ s }: { s: SignalOut }) {
   const o = s.outcome
   return (

@@ -130,6 +130,10 @@ export function ConfigVersionChip({ version, load = getConfigVersion }: Props) {
   )
 }
 
+/**
+ * A version's values by top-level section (every path is `section.key`), those that differ
+ * from the config in force in the accent colour, with the value in force as their title.
+ */
 function Values({
   detail,
   current,

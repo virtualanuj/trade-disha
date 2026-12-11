@@ -5,6 +5,7 @@ export type Draft = Record<string, string>
 
 const TIME = /^(\d{2}:\d{2}):00$/
 
+/** a config value as the editor shows it: "09:20:00" as "09:20", a list (or null) as JSON */
 function text(v: unknown): string {
   if (typeof v === 'string') return TIME.exec(v)?.[1] ?? v
   if (typeof v === 'number' || typeof v === 'boolean') return String(v)
@@ -64,6 +65,7 @@ export function toValues(base: ParamValues, fields: ParameterField[], draft: Dra
   return out
 }
 
+/** a bound with a true minus sign and Indian grouping, up to six places */
 const num = (n: number): string =>
   (n < 0 ? '−' : '') + Math.abs(n).toLocaleString('en-IN', { maximumFractionDigits: 6 })
 

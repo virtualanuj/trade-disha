@@ -19,6 +19,7 @@ function detach(ws: WebSocket) {
   ws.onerror = null
 }
 
+/** `/ws` on the page's own host (Vite proxies it under `make dev`) */
 function wsUrl(): string {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws'
   return `${proto}://${location.host}/ws`
@@ -42,12 +43,14 @@ export class MarketSocket {
   /** when the unanswered ping was sent; null when none is awaited */
   private pingSentAt: number | null = null
 
+  /** connects, and starts the latency summary; reconnects until `stop` */
   start() {
     this.stopped = false
     this.connect()
     clientLatency.start()
   }
 
+  /** closes for good: no reconnect, and the old socket's late close is ignored */
   stop() {
     this.stopped = true
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer)
@@ -61,6 +64,7 @@ export class MarketSocket {
     clientLatency.stop()
   }
 
+  /** a new socket; each message is logged for the Data drawer (E56), then applied */
   private connect() {
     const store = useMarketStore.getState()
     store.setWs('connecting')
@@ -86,12 +90,14 @@ export class MarketSocket {
     }
   }
 
+  /** the socket is gone, closed or dropped by the watchdog: 'closed' state, then a reconnect */
   private closed() {
     this.stopWatchdog()
     useMarketStore.getState().setWs('closed')
     this.scheduleReconnect()
   }
 
+  /** checks `ws` every `PING_MS`; the open counts as the last receipt */
   private startWatchdog(ws: WebSocket) {
     this.stopWatchdog()
     this.lastRecv = Date.now()
@@ -100,6 +106,7 @@ export class MarketSocket {
     }, PING_MS)
   }
 
+  /** no more checks, and no ping awaited */
   private stopWatchdog() {
     if (this.pingTimer) clearInterval(this.pingTimer)
     this.pingTimer = null
@@ -126,6 +133,7 @@ export class MarketSocket {
     this.pingSentAt = now
   }
 
+  /** reconnects after the backoff, which doubles up to `MAX_BACKOFF` and resets on an open */
   private scheduleReconnect() {
     if (this.stopped) return
     this.reconnectTimer = setTimeout(() => {
@@ -134,6 +142,10 @@ export class MarketSocket {
     this.backoff = Math.min(MAX_BACKOFF, this.backoff * 2)
   }
 
+  /**
+   * One frame into the store. Every frame re-bases the market clock on its `t_mkt` first;
+   * price frames (`tick`, and `bullion` / `quotes` set off by a tick) are timed for latency.
+   */
   private handle(frame: Frame) {
     const recvAt = Date.now()
     syncMarketClock(frame.t_mkt, recvAt)

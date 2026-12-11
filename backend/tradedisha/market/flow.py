@@ -41,6 +41,8 @@ class KeyFlow:
     """Order-flow memory for one instrument."""
 
     def __init__(self) -> None:
+        """The quote and the cumulative totals as last sent, and the book and trade readings
+        of the last `KEEP_MS`, stamped with tick time."""
         self._bid: float | None = None
         self._ask: float | None = None
         self._bid_qty5: int | None = None
@@ -52,6 +54,8 @@ class KeyFlow:
         self._trades: deque[tuple[int, int, int]] = deque()  # (ts, signed qty, qty)
 
     def apply(self, t: Tick) -> None:
+        """A field the tick leaves None keeps its last value. A book reading (the mean of the
+        top-five depth and total buy/sell imbalances) is taken only when the tick brought one."""
         self._trade(t)  # judged against the quote as it stood before this tick
         if t.bid is not None:
             self._bid = t.bid
@@ -77,6 +81,9 @@ class KeyFlow:
         self._drop_old(t.ts)
 
     def _trade(self, t: Tick) -> None:
+        """The volume since the last tick: at or above the ask a buy, at or below the bid a
+        sell, in between no side (still in the total). The first volume only sets the base;
+        a trade before a two-sided quote, or a fall in volume, is not recorded."""
         if t.volume is None:
             return
         last, self._volume = self._volume, t.volume
@@ -111,6 +118,9 @@ class KeyFlow:
 
 @dataclass(frozen=True)
 class FlowReading:
+    """One index's order flow at `ts` (tick time); each part -1 (selling) to +1 (buying),
+    None when it had no data in the window."""
+
     index: str
     ts: int
     score: float | None  # None when no part has data
@@ -120,6 +130,8 @@ class FlowReading:
 
 
 class FlowTracker:
+    """Order flow per index, from its near future and its chain's ATM call and put."""
+
     def __init__(
         self,
         *,
@@ -128,6 +140,8 @@ class FlowTracker:
         chains: dict[str, ChainState],
         on_flow: Callable[[FlowReading], None] | None = None,
     ) -> None:
+        """`chains` is the chain manager's own dict, so the ATM followed is the re-centred
+        one; the futures' keys are read from `resolved` once."""
         self._params = params
         self._chains = chains
         self._on_flow = on_flow
@@ -138,6 +152,9 @@ class FlowTracker:
         self.latest: dict[str, FlowReading] = {}
 
     def on_tick(self, st: StampedTick) -> None:
+        """Read an index's future and its window's options; other keys are ignored. Every
+        tick is remembered, but an index is read and sent at most once per `EVAL_MS` of
+        tick time."""
         t = st.tick
         index = self._index_of_fut.get(t.key)
         if index is None:
@@ -157,6 +174,8 @@ class FlowTracker:
             self._on_flow(reading)
 
     def reading(self, index: str, now: int) -> FlowReading:
+        """The index's flow over `flow.window_seconds` to `now`: the score is the weighted
+        mean of the parts with data and a weight above 0; None when there are none."""
         p = self._params().flow
         window = p.window_seconds * 1000
         fut = self._keys.get(self._fut[index])
@@ -177,6 +196,7 @@ class FlowTracker:
         return FlowReading(index, now, score, fut_book, fut_trades, options)
 
     def _options(self, index: str, now: int, window: float) -> float | None:
+        """None unless the ATM call and put both have flow in the window."""
         chain = self._chains[index]
         row = chain.rows.get(chain.atm)
         if row is None:

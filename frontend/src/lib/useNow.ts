@@ -9,6 +9,7 @@ interface Ticker {
 /** One clock per interval, shared by every reader of it. */
 const tickers = new Map<number, Ticker>()
 
+/** the shared clock for `everyMs`, made on first use; its timer runs only while it has readers */
 function ticker(everyMs: number): Ticker {
   let t = tickers.get(everyMs)
   if (!t) {
@@ -18,6 +19,7 @@ function ticker(everyMs: number): Ticker {
   return t
 }
 
+/** adds a reader: the first starts the interval, and the last to leave stops it */
 function subscribe(everyMs: number, onChange: () => void): () => void {
   const t = ticker(everyMs)
   t.listeners.add(onChange)
@@ -37,6 +39,7 @@ function subscribe(everyMs: number, onChange: () => void): () => void {
   }
 }
 
+/** the clock's moment as of its last tick: every reader sees the same value between ticks */
 function snapshot(everyMs: number): number {
   const t = ticker(everyMs)
   // an idle clock (no reader since a while) would hand the next reader a stale first value

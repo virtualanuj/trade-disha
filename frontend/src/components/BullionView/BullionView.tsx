@@ -25,6 +25,7 @@ const NSE_NOTE: Record<MarketStatus, string> = {
 }
 /** each card's Details open or closed, remembered apart (E31): `<key>.GOLD`, `<key>.GOLDBEES` */
 const DETAILS_KEY = 'tradedisha.bullionDetailsOpen'
+/** Details start closed: only a stored `true` opens them */
 const asOpen = (v: unknown): boolean => v === true
 
 /**
@@ -128,10 +129,12 @@ export function EtfCards({
   )
 }
 
+/** a card's bordered frame */
 function Box({ children }: { children: ReactNode }) {
   return <section className="rounded border border-border bg-bg-elev p-3">{children}</section>
 }
 
+/** a best bid or ask as price × quantity, or the price alone when no quantity came */
 function withQty(price: number | null, qty: number | null): string {
   return qty == null ? fmtPrice(price) : `${fmtPrice(price)} × ${fmtCount(qty)}`
 }
@@ -267,6 +270,7 @@ function useDetails(card: string): [boolean, () => void] {
   return [open, toggle]
 }
 
+/** the ▸ Details / ▾ Details button that folds a card's extra facts */
 function DetailsToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {
   return (
     <button

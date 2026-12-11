@@ -52,6 +52,10 @@ class Renderer implements IPrimitivePaneRenderer {
     private readonly colours: Record<SessionId, string>,
   ) {}
 
+  /**
+   * Each band clipped to the pane, its label only when its start is on screen; the auction
+   * lines start below the label row (y 14) so they never strike through a name.
+   */
   draw(target: Target): void {
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
       ctx.save()
@@ -88,10 +92,12 @@ class Renderer implements IPrimitivePaneRenderer {
 class View implements IPrimitivePaneView {
   constructor(private readonly layer: SessionBands) {}
 
+  /** drawn under the series, so the bands sit behind the candles */
   zOrder(): 'bottom' {
     return 'bottom'
   }
 
+  /** the layer's renderer, worked out from the time scale as it stands */
   renderer(): IPrimitivePaneRenderer | null {
     return this.layer.renderer()
   }
@@ -113,11 +119,13 @@ export class SessionBands implements ISeriesPrimitive {
 
   constructor(private readonly colours: Record<SessionId, string>) {}
 
+  /** keeps the chart (for its time scale) and the hook that asks for a repaint */
   attached(param: SeriesAttachedParameter): void {
     this.chart = param.chart
     this.requestUpdate = param.requestUpdate
   }
 
+  /** the chart is gone: later `update` calls repaint nothing */
   detached(): void {
     this.chart = null
     this.requestUpdate = null
@@ -142,10 +150,12 @@ export class SessionBands implements ISeriesPrimitive {
     this.requestUpdate?.()
   }
 
+  /** the single view, kept so every call returns the same array */
   paneViews(): readonly IPrimitivePaneView[] {
     return this.views
   }
 
+  /** the bands in pixels for this paint; null (nothing drawn) with no chart or no bands */
   renderer(): IPrimitivePaneRenderer | null {
     const scale = this.chart?.timeScale()
     if (!scale || this.bands.length === 0) return null

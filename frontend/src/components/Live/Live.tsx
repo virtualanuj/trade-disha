@@ -69,12 +69,12 @@ export type FrameProps = Pick<
   'id' | 'minimised' | 'onToggle' | 'move'
 >
 
+/** the open trades, a new list only when the trades slice changes, so memos on it hold */
 function useOpenTrades() {
   const trades = useMarketStore((s) => s.trades)
   return useMemo(() => trades.filter((t) => t.status === 'open'), [trades])
 }
 
-/** The top bar's clock, feed age and open-trade count move here, not in `App`. */
 /** The Trades tab's hover card: mounted only while it is open, so trades cost nothing else. */
 function LiveTradesPeek() {
   const trades = useMarketStore((s) => s.trades)
@@ -83,6 +83,10 @@ function LiveTradesPeek() {
 
 const TRADES_PEEK = <LiveTradesPeek />
 
+/**
+ * The top bar's clock, feed age and open-trade count move here, not in `App`. On a bullion
+ * tab the feed age is the newest MCX tick's, else the newest index tick's.
+ */
 export function LiveTopBar(
   props: Omit<ComponentProps<typeof TopBar>, 'now' | 'lastTickTs' | 'openTradeCount'>,
 ) {
@@ -128,6 +132,7 @@ export function LiveRatesStrip({
   return <RatesStrip rates={rates} onOpen={onOpen} />
 }
 
+/** An index tab's Index panel: its tile, and price and change as the minimised summary. */
 export function IndexTilesPanel({ frame, index }: { frame: FrameProps; index: string }) {
   const instruments = useMarketStore((s) => s.instruments)
   const prices = useMarketStore((s) => s.prices)
@@ -190,6 +195,10 @@ export function EtfTilesPanel({ frame }: { frame: FrameProps }) {
 
 const NO_ETFS: BullionEtfOut[] = []
 
+/**
+ * The focus's signal card, its border green or red with a live signal, dashed without.
+ * `blocked` (the focus's prices not live) disables Paper trade; the clock is for the countdown.
+ */
 export function SignalPanel({
   frame,
   focus,
@@ -264,6 +273,10 @@ function LiveFlowLine({ index }: { index: string }) {
   return <FlowLine flow={flow} />
 }
 
+/**
+ * The paper bank (every open trade) over the focus's own open trades; `canClose` is false
+ * while the focus's prices are not live (NSE feed, or MCX on a bullion tab; spec §14).
+ */
 export function TradesPanel({
   frame,
   focus,
@@ -292,6 +305,7 @@ export function TradesPanel({
   )
 }
 
+/** The day's signals for the focus, from the store's signal history. */
 export function HistoryPanel({ frame, focus }: { frame: FrameProps; focus: string }) {
   const signals = useMarketStore((s) => s.signalHistory)
   return (
@@ -313,6 +327,7 @@ export function BullionOptionsPanel({ frame, market }: { frame: FrameProps; mark
   )
 }
 
+/** An index's option chain; an LTP click opens a ticket for a trade by hand (E23). */
 export function ChainPanel({ frame, index }: { frame: FrameProps; index: string }) {
   const chain = useMarketStore((s) => s.chains[index])
   const { ticket, setTicket, close, opened } = useTicket()
@@ -343,6 +358,10 @@ export function ChainPanel({ frame, index }: { frame: FrameProps; index: string 
   )
 }
 
+/**
+ * The Headlines panel, which can be closed. Its clock is the wall clock (`useNow`):
+ * headline ages are real time, even in a replay.
+ */
 export function NewsPanel({
   frame,
   news,
@@ -405,6 +424,7 @@ export function LiveMinuteChart({
     () => (netVolume ? withForming(netVolume, forming?.vol) : undefined),
     [netVolume, forming],
   )
+  // no `netVolume` at all, not `undefined`, means no volume pane (exactOptionalPropertyTypes)
   return <PriceChart candles={shown} {...(vol ? { netVolume: vol } : {})} {...rest} />
 }
 
@@ -438,6 +458,7 @@ export function LiveIntervalChart({
 }: IntervalChartProps) {
   const key = chartKey(name, interval)
   const series = useMarketStore((s) => s.chartBars[key])
+  // before the early return below: hooks run on every render, loaded or not
   const forming = useForming(name, interval)
   const candles = useMemo(
     () => (series ? withForming(series.candles, forming?.price) : []),

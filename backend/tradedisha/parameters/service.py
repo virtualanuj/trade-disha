@@ -41,6 +41,7 @@ class LoadedParameters:
 
 
 def _format_errors(exc: ValidationError) -> list[dict[str, str]]:
+    """Pydantic's errors as the editor shows them: a dotted field path and a plain message."""
     return [
         {
             "field": ".".join(str(p) for p in e["loc"]) or "<root>",
@@ -77,6 +78,7 @@ def _dump(params: ParameterSet) -> str:
 
 
 def _clean_tag(tag: str) -> str:
+    """The tag trimmed; refused when empty or over MAX_TAG characters."""
     tag = tag.strip()
     if not tag:
         raise ParameterValidationError([{"field": "tag", "message": "a tag is required"}])
@@ -88,6 +90,11 @@ def _clean_tag(tag: str) -> str:
 
 
 class ParameterService:
+    """The version in force, read through `params` after `load()`; components take that as a
+    callable, so a save applies at the next minute close. Every save, revert or factor flip
+    is a new version: none is ever rewritten.
+    """
+
     def __init__(self, conn: sqlite3.Connection, seed_path: Path) -> None:
         self.seed_path = seed_path
         self._store = ConfigVersionStore(conn)
@@ -183,6 +190,7 @@ class ParameterService:
     def _insert(
         self, params: ParameterSet, tag: str, source: Source, reverted_from: int | None
     ) -> LoadedParameters:
+        """Write the next version and put it in force; `created_ts` is wall-clock epoch ms."""
         v = self._store.insert(
             tag=tag,
             created_ts=epoch_ms_now(),

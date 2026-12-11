@@ -20,6 +20,7 @@ export interface RawFeedHandlers {
 
 export type SocketFactory = (url: string) => WebSocket
 
+/** `/ws/raw` on the page's own host (Vite proxies it under `make dev`) */
 function rawUrl(): string {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws'
   return `${proto}://${location.host}/ws/raw`
@@ -43,11 +44,13 @@ export class RawFeedSocket {
     private readonly factory: SocketFactory = (url) => new WebSocket(url),
   ) {}
 
+  /** connects, and keeps reconnecting with backoff until `stop` */
   start() {
     this.stopped = false
     this.connect()
   }
 
+  /** closes for good: the handlers come off first, so no 'closed' state and no reconnect */
   stop() {
     this.stopped = true
     if (this.timer) clearTimeout(this.timer)
@@ -70,11 +73,13 @@ export class RawFeedSocket {
     this.sendFilter()
   }
 
+  /** the filter to the server, once open; before that, the open sends it */
   private sendFilter() {
     if (!this.socket || !this.isOpen) return
     this.socket.send(JSON.stringify({ type: 'filter', ...this.filter }))
   }
 
+  /** a new socket; on open it sends the filter again, as a new connection starts unfiltered */
   private connect() {
     this.handlers.onState('connecting')
     const ws = this.factory(rawUrl())

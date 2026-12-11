@@ -73,6 +73,11 @@ def _qty(value: float) -> int | None:
 
 
 def _tick(key: str, ts: int, feed: pb.Feed) -> Tick | None:
+    """One instrument's feed entry as a Tick; None for another feed kind or no last price.
+
+    An index sends only its LTPC; a full market feed adds the day's OHLC and the book's
+    five-level and total buy/sell quantities.
+    """
     kind = feed.WhichOneof("FeedUnion")
     if kind == "ltpc":
         return _from_ltpc(key, ts, feed.ltpc)
@@ -85,7 +90,7 @@ def _tick(key: str, ts: int, feed: pb.Feed) -> Tick | None:
     if full.WhichOneof("FullFeedUnion") == "indexFF":
         return _from_ltpc(key, ts, full.indexFF.ltpc)
     m = full.marketFF
-    book = m.marketLevel.bidAskQuote
+    book = m.marketLevel.bidAskQuote  # five levels, best first
     tick = _from_market(
         key, ts, m.ltpc, book[0] if book else None, m.optionGreeks, m.vtt, m.oi, m.iv
     )
@@ -115,6 +120,9 @@ def _from_market(
     oi: float,
     iv: float,
 ) -> Tick | None:
+    """A traded instrument's tick from its best quote, greeks, volume and OI; None until it has
+    a last price. Fields sent as 0 become None, and `ts` 0 falls back to the last trade time.
+    """
     if ltpc.ltp <= 0:
         return None
     return Tick(
@@ -212,6 +220,7 @@ def _num(v: object) -> float | None:
 
 
 def parse_full_quote(row: dict[str, Any]) -> FullQuote:
+    """One `data` row of the full quote; absent or non-positive prices are None."""
     ohlc = row.get("ohlc") or {}
     ltp = _num(row.get("last_price"))
     change = row.get("net_change")
@@ -292,6 +301,9 @@ class UpstoxProvider:
         socket_factory: SocketFactory = _open_socket,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
+        """`token` gives None while logged out; `on_unauthorized` is awaited when Upstox rejects
+        it (the app marks the login expired). The other arguments are seams for tests.
+        """
         self._token = token
         self._on_unauthorized = on_unauthorized
         self._transport = transport
@@ -344,6 +356,10 @@ class UpstoxProvider:
         )
 
     async def ticks(self) -> AsyncIterator[Tick]:
+        """Decoded ticks across drops and logins until `close()`; never raises on a drop.
+
+        Reconnects back off from 1 s to 30 s, reset as soon as data flows again.
+        """
         delay = BACKOFF_START_S
         while not self._closed:
             ws = self._ws
@@ -361,7 +377,7 @@ class UpstoxProvider:
             try:
                 async for raw in ws:
                     if isinstance(raw, str):
-                        continue
+                        continue  # the feed is protobuf; a text frame carries no ticks
                     delay = BACKOFF_START_S  # data is flowing; next drop retries quickly
                     for tick in decode(pb.FeedResponse.FromString(raw)):
                         self._last_ts = tick.ts
@@ -377,6 +393,7 @@ class UpstoxProvider:
     # -- internals ---------------------------------------------------------
 
     async def _authorized_url(self, token: str) -> str:
+        """The one-time websocket address Upstox hands out per connect; Unauthorized on 401."""
         async with httpx.AsyncClient(transport=self._transport, timeout=15) as client:
             resp = await client.get(AUTHORIZE_URL, headers=_bearer(token))
         if resp.status_code == 401:
@@ -388,6 +405,10 @@ class UpstoxProvider:
         return url
 
     async def _try_open(self) -> bool:
+        """One connect with the current token, re-subscribing every key; False if it failed.
+
+        A rejected token calls `on_unauthorized`; any failure leaves `ticks()` to retry.
+        """
         drops = self._drops
         token = self._token()
         if token is None:

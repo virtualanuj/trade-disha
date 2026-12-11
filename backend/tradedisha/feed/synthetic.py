@@ -34,6 +34,7 @@ class SyntheticUniverse:
 
     @classmethod
     def from_master(cls, master: list[Instrument], r: ResolvedIndex) -> SyntheticUniverse:
+        """Every listed CE and PE at the resolved options expiry, so re-centring can subscribe."""
         opts = tuple(
             (i.instrument_key, float(i.strike), i.instrument_type)
             for i in master
@@ -61,6 +62,8 @@ class SyntheticUniverse:
 
 @dataclass
 class _Underlying:
+    """One index's walk state, shared by its spot, future and options."""
+
     price: float
     anchor: float
     vol_per_tick: float
@@ -85,6 +88,9 @@ class SyntheticProvider:
         clock_ms: Callable[[], int] = epoch_ms_now,
         trend_per_tick: float = 0.0,
     ) -> None:
+        """`seed` makes a run repeatable; `trend_per_tick` is a drift in strike steps per spot
+        tick, and a non-zero one turns off the pull back to the anchor.
+        """
         self._rng = random.Random(seed)
         self._interval = 1.0 / max(ticks_per_second, 0.01)
         self._clock_ms = clock_ms
@@ -99,7 +105,7 @@ class SyntheticProvider:
             under = _Underlying(
                 price=u.anchor,
                 anchor=u.anchor,
-                vol_per_tick=u.step * 0.004,
+                vol_per_tick=u.step * 0.004,  # 0.4% of a strike step per spot tick
                 drift=trend_per_tick * u.step,
             )
             self._key_owner[u.spot_key] = (u.index, "spot")
@@ -135,6 +141,9 @@ class SyntheticProvider:
         return self._closed
 
     async def ticks(self) -> AsyncIterator[Tick]:
+        """Rounds over the subscribed keys in shuffled order, each key once per interval,
+        stamped by `clock_ms`; runs until `close()`.
+        """
         while not self._is_closed():
             if not self._subscribed:
                 await asyncio.sleep(self._interval)
@@ -153,6 +162,9 @@ class SyntheticProvider:
     # -- internals ---------------------------------------------------------
 
     def _make_tick(self, key: str) -> Tick:
+        """The key's next tick: only a spot tick steps the walk; futures and options price
+        from the index's current level.
+        """
         index, role = self._key_owner[key]
         u = self._under[index]
         ts = int(self._clock_ms())
@@ -161,6 +173,7 @@ class SyntheticProvider:
             u.price = self._step(u)
             return Tick(key=key, ts=ts, ltp=round(u.price, 2))
         if role == "fut":
+            # a fixed 0.15% premium over spot; `atp` is the running volume-weighted price
             basis = u.anchor * 0.0015
             ltq = self._rng.randint(50, 400)
             ltp = round(u.price + basis + self._rng.uniform(-1, 1), 2)
@@ -180,7 +193,7 @@ class SyntheticProvider:
         strike, kind = self._opt_meta[key]
         ltp = self._option_price(u.price, strike, kind, u.anchor)
         u.oi[key] = max(0, u.oi[key] + self._rng.randint(-2_000, 2_500))
-        iv = round(12 + 6 * abs(strike - u.price) / u.anchor * 100, 2)
+        iv = round(12 + 6 * abs(strike - u.price) / u.anchor * 100, 2)  # a smile around spot
         return Tick(
             key=key,
             ts=ts,
@@ -190,6 +203,7 @@ class SyntheticProvider:
             ask=round(ltp + 0.05, 2),
             iv=iv,
             ltq=self._rng.randint(1, 8) * 75,
+            # a rising index tilts the call's book to the bid and the put's to the offer
             **self._book(u.lean if kind == "CE" else -u.lean, 5_000),
         )
 

@@ -14,10 +14,14 @@ INSERT = (
 
 
 class ChainMinuteStore:
+    """`chain_minutes`: one row per strike of an index's chain at each closed minute."""
+
     def __init__(self, conn: sqlite3.Connection) -> None:
         self._conn = conn
 
     def write(self, chain: ChainState, snap: ChainSnapshotMinute) -> int:
+        """Every strike now in the chain, with the minute's ATM, PCR and max pain on each row;
+        a minute written again replaces its rows. Returns the rows written."""
         rows = [
             (
                 chain.index,
@@ -44,6 +48,7 @@ class ChainMinuteStore:
         return len(rows)
 
     def count(self, index: str | None = None) -> int:
+        """Rows stored, for one index or (None) all of them."""
         if index is None:
             return int(self._conn.execute("SELECT COUNT(*) FROM chain_minutes").fetchone()[0])
         return int(

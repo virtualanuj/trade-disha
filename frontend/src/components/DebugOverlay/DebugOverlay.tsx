@@ -26,6 +26,7 @@ const SRC_LABEL: Record<LatMarket, string> = {
   us: 'US exchange → app, IEX (not budgeted)',
 }
 
+/** a hop's row label; the source hop's says whose clock stamps the tick */
 const label = (base: string, market: LatMarket): string =>
   base === 'src_to_in' ? SRC_LABEL[market] : (HOP_LABEL[base] ?? base)
 
@@ -37,6 +38,7 @@ const BUDGET_P95: Record<string, number> = {
   loop_lag: 20,
 }
 
+/** p95 above the hop's budget; a hop with no budget or no samples never is */
 const overBudget = (base: string, h: HopOut | undefined): boolean => {
   const budget = BUDGET_P95[base]
   return budget !== undefined && h !== undefined && h.n > 0 && h.p95 > budget
@@ -52,6 +54,7 @@ function byMarket(hops: HopOut[]): Map<string, Partial<Record<LatMarket, HopOut>
   return out
 }
 
+/** one hop for one market: sample count, p50 / p95 / p99 and budget, red when over budget */
 function Row({ base, market, h }: { base: string; market: LatMarket; h: HopOut | undefined }) {
   const budget = BUDGET_P95[base]
   const n = h?.n ?? 0
@@ -138,6 +141,7 @@ function OverlayBody({ grid }: { grid: Map<string, Partial<Record<LatMarket, Hop
   )
 }
 
+/** the latency table per market and hop, the backend's last minute; Tools, Latency or `?debug` */
 export function DebugOverlay() {
   const m = useMetrics()
 

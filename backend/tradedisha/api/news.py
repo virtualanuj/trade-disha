@@ -7,6 +7,7 @@ from tradedisha.app_state import AppState
 
 
 def news_out(state: AppState) -> NewsOut:
+    """The Headlines panel from `NewsService`'s current state, for `hello` and `news`."""
     news = state.news
     return NewsOut(
         status=news.status,

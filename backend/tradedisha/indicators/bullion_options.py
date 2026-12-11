@@ -56,6 +56,7 @@ def pcr_at(m: ChainMinute, n: int) -> float | None:
 
 
 def walls_at(m: ChainMinute) -> Walls:
+    """The minute's support and resistance strikes; a side with no OI on it is None."""
     below = [s for s in m.strikes if s.strike < m.price and s.put_oi]
     above = [s for s in m.strikes if s.strike > m.price and s.call_oi]
     put = max(below, key=lambda s: s.put_oi or 0, default=None)
@@ -79,8 +80,8 @@ def skew_at(m: ChainMinute) -> float | None:
 def window_ends(
     history: Sequence[ChainMinute], minutes: int
 ) -> tuple[ChainMinute, ChainMinute] | None:
-    """The latest minute and the last one at least `minutes` before it; None until both
-    exist. The votes and the panel's OI change compare these two."""
+    """`(earlier, latest)`: the last minute at least `minutes` before the latest, and the
+    latest; None until both exist. The votes and the panel's OI change compare these two."""
     if not history:
         return None
     now = history[-1]
@@ -108,6 +109,8 @@ def _no_data(name: str, note: str) -> IndicatorResult:
 
 
 def option_pcr(history: Sequence[ChainMinute], p: Bullion) -> IndicatorResult:
+    """The change in near-the-money PCR over the window; a rise of `option_pcr_full_change`
+    is a full bullish vote."""
     name = "option_pcr"
     ends = _ends(history, name, p)
     if isinstance(ends, IndicatorResult):
@@ -134,6 +137,8 @@ def _strikes(n: float) -> str:
 
 
 def option_walls(history: Sequence[ChainMinute], p: Bullion) -> IndicatorResult:
+    """How far both walls moved over the window, in strikes; a price beyond the earlier wall
+    is a full vote that way."""
     name = "option_walls"
     ends = _ends(history, name, p)
     if isinstance(ends, IndicatorResult):
@@ -151,6 +156,7 @@ def option_walls(history: Sequence[ChainMinute], p: Bullion) -> IndicatorResult:
         return IndicatorResult(name, GROUP, 1.0, f"{note} · broke above {a.call:,.0f}", value=value)
     if now.price < a.put:
         return IndicatorResult(name, GROUP, -1.0, f"{note} · broke below {a.put:,.0f}", value=value)
+    # the two walls' moves summed, so both up `option_wall_full_strikes` is a full vote
     step = now.step or 1.0
     moved = ((b.put - a.put) + (b.call - a.call)) / step
     if moved:
@@ -161,6 +167,8 @@ def option_walls(history: Sequence[ChainMinute], p: Bullion) -> IndicatorResult:
 
 
 def option_skew(history: Sequence[ChainMinute], p: Bullion) -> IndicatorResult:
+    """The change in ATM call-minus-put IV over the window, in IV points; a rise of
+    `option_skew_full_pts` is a full bullish vote."""
     name = "option_skew"
     ends = _ends(history, name, p)
     if isinstance(ends, IndicatorResult):

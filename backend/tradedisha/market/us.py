@@ -57,6 +57,7 @@ class UsTracker:
     """Latest tick, previous close and 1-minute candles of each US symbol."""
 
     def __init__(self, symbols: Mapping[str, str]) -> None:
+        """`symbols` is name -> ticker; a name not in `NAMES`, or with no ticker, is dropped."""
         self.symbols = {n: s for n, s in symbols.items() if n in NAMES and s}
         self._name_of = {us_key(s): n for n, s in self.symbols.items()}
         self.keys: frozenset[str] = frozenset(self._name_of)
@@ -69,6 +70,8 @@ class UsTracker:
         return None if symbol is None else us_key(symbol)
 
     def on_tick(self, st: StampedTick) -> None:
+        """Any other key is ignored. An older tick never replaces the last one; a tick with
+        no previous close keeps the one already known."""
         t = st.tick
         name = self._name_of.get(t.key)
         if name is None:
@@ -98,6 +101,7 @@ class UsTracker:
         return None if t is None else t.ts
 
     def quotes(self) -> list[UsQuote]:
+        """Every symbol loaded, priced or not: price and time are None before its first tick."""
         out: list[UsQuote] = []
         for name, symbol in self.symbols.items():
             t = self._last.get(name)

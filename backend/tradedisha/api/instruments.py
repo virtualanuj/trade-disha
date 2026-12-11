@@ -12,6 +12,7 @@ router = APIRouter()
 
 
 def _inst(i: Instrument) -> InstrumentOut:
+    """An instrument as the page needs it; expiry as an ISO date."""
     return InstrumentOut(
         instrument_key=i.instrument_key,
         trading_symbol=i.trading_symbol,
@@ -23,6 +24,7 @@ def _inst(i: Instrument) -> InstrumentOut:
 
 
 def resolved_out(r: ResolvedIndex) -> ResolvedIndexOut:
+    """An index's instruments for the day: spot, future and the strike window's options."""
     return ResolvedIndexOut(
         index=r.index,
         spot=_inst(r.spot),

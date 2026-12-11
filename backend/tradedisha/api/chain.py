@@ -13,6 +13,7 @@ router = APIRouter()
 
 
 def _leg(leg: LegState) -> LegOut:
+    """One side of a strike row; the change % is since the first price this session."""
     return LegOut(
         ltp=leg.ltp,
         chg_pct=None if leg.chg_pct is None else round(leg.chg_pct, 2),
@@ -25,6 +26,8 @@ def _leg(leg: LegState) -> LegOut:
 
 
 def chain_out(c: ChainState) -> ChainOut:
+    """An index's chain as the `chain` frame and `/chain` send it: the strike window, its
+    PCR and max pain, and the largest OI change since the open, which scales the bars."""
     d = c.derived()
     return ChainOut(
         index=c.index,

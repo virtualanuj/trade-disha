@@ -16,6 +16,7 @@ BULLISH_PE, BEARISH_PE = PREMIUM_DOWN, PREMIUM_UP
 
 
 def pcr_vote(chain: ChainState, p: OI) -> IndicatorResult:
+    """Put-call ratio near ATM against `pcr_centre`: more puts written reads bullish."""
     pcr = chain.pcr(p.pcr_strike_range)
     if pcr is None:
         return warming("pcr", "oi", 1, 0)
@@ -25,6 +26,8 @@ def pcr_vote(chain: ChainState, p: OI) -> IndicatorResult:
 
 
 def oi_change_atm(chain: ChainState, p: OI) -> IndicatorResult:
+    """The last minute's OI build-up near ATM, bullish legs against bearish, weighted by the
+    OI each moved; warming until any leg has a build-up."""
     rows = chain.strikes_within(p.oi_change_strike_range)
     bull = 0
     bear = 0
@@ -56,6 +59,7 @@ def oi_change_atm(chain: ChainState, p: OI) -> IndicatorResult:
 
 
 def max_pain_drift(chain: ChainState, p: OI) -> IndicatorResult:
+    """Max pain's move over `maxpain_drift_minutes`, in strike steps; up reads bullish."""
     hist = list(chain.history)
     need = p.maxpain_drift_minutes + 1
     if len(hist) < need:

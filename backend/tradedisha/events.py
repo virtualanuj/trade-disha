@@ -74,6 +74,7 @@ class EventBus:
         self._handlers[event_type].append(handler)
 
     async def publish(self, event: Event) -> None:
+        """Run the handlers for the event's exact type in subscription order, awaiting each."""
         for handler in list(self._handlers[type(event)]):
             try:
                 result = handler(event)

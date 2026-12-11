@@ -12,6 +12,7 @@ from tradedisha.parameters.model import Trend
 
 
 def ema_cross(spot: Sequence[Candle], p: Trend) -> IndicatorResult:
+    """Fast EMA's distance above the slow, in % of the slow, through tanh (`ema_k`)."""
     closes = [c.close for c in spot]
     if len(closes) < p.ema_slow:
         return warming("ema_cross", "trend", p.ema_slow, len(closes))
@@ -32,6 +33,7 @@ def ema_cross(spot: Sequence[Candle], p: Trend) -> IndicatorResult:
 
 
 def vwap_position(fut_close: float | None, vwap: float | None, p: Trend) -> IndicatorResult:
+    """The future's close against the day's VWAP, in %; above reads bullish."""
     if fut_close is None or vwap is None or vwap == 0:
         return warming("vwap_position", "trend", 1, 0)
     dev_pct = (fut_close - vwap) / vwap * 100
@@ -47,6 +49,7 @@ def vwap_position(fut_close: float | None, vwap: float | None, p: Trend) -> Indi
 
 
 def supertrend_vote(spot: Sequence[Candle], p: Trend) -> IndicatorResult:
+    """The supertrend's side, ramped to full over `supertrend_ramp_bars` after a flip."""
     need = p.supertrend_period + 1
     if len(spot) < need:
         return warming("supertrend", "trend", need, len(spot))

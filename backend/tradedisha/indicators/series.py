@@ -23,6 +23,7 @@ def ema(values: Sequence[float], period: int) -> list[float | None]:
 
 
 def true_ranges(candles: Sequence[Candle]) -> list[float]:
+    """Each candle's true range; the first has no previous close, so its range is high - low."""
     out: list[float] = []
     for i, c in enumerate(candles):
         if i == 0:

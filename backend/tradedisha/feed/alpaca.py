@@ -119,6 +119,9 @@ class TickMaker:
         self._sent_at: dict[str, int] = {}
 
     def on_message(self, m: Mapping[str, Any]) -> Tick | None:
+        """The tick a trade or quote message makes, or None: another message type, a quote
+        before the symbol's first trade, or a sizes-only quote inside the heartbeat (E44).
+        """
         kind, symbol = m.get("T"), m.get("S")
         if not isinstance(symbol, str) or kind not in ("t", "q"):
             return None
@@ -140,6 +143,7 @@ class TickMaker:
             if prev is None:
                 return None  # no trade yet: a quote alone sets no last price
             bid, ask = _price(m.get("bp")), _price(m.get("ap"))
+            # a quote stamped before the last trade does not move the symbol back in time
             tick = replace(
                 prev,
                 ts=max(ts, prev.ts),
@@ -172,6 +176,9 @@ class AlpacaStream:
         socket_factory: SocketFactory = _open_socket,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
+        """`socket_factory` and `sleep` are seams for tests; `rejected` is set once Alpaca
+        refuses the key, and `reconnects` counts the retries after the first connect.
+        """
         self._creds = creds
         self._symbols = sorted(set(symbols))
         self._url = stream_url(feed)
@@ -190,6 +197,10 @@ class AlpacaStream:
             await _close_quietly(ws)
 
     async def ticks(self) -> AsyncIterator[Tick]:
+        """Ticks across reconnects until `close()` or a rejected key ends the stream.
+
+        The backoff doubles from 1 s to 60 s between attempts and resets on each tick.
+        """
         delay = BACKOFF_START_S
         first = True
         while not self._closed:
@@ -207,6 +218,7 @@ class AlpacaStream:
             except Exception as exc:
                 log.warning("Alpaca connect failed: %s", type(exc).__name__)
                 continue
+            # fresh state per connection: quotes wait for the symbol's next trade
             maker = TickMaker()
             try:
                 async for raw in ws:
@@ -226,6 +238,7 @@ class AlpacaStream:
                 self._ws = None
 
     async def _open(self) -> AlpacaSocket:
+        """A socket past Alpaca's handshake (connected, auth, subscribe); closed on any failure."""
         ws = await self._socket_factory(self._url)
         try:
             await self._expect(ws, "connected")
@@ -249,6 +262,11 @@ class AlpacaStream:
 
     @staticmethod
     async def _expect(ws: AlpacaSocket, msg: str) -> None:
+        """Read one frame and require Alpaca's `success` reply `msg` in it.
+
+        Codes 401 to 404, Alpaca's auth failures, raise AuthRejectedError (no retry); any other
+        error is a RuntimeError, which the stream retries.
+        """
         for m in _messages(await ws.recv()):
             if m.get("T") == "success" and m.get("msg") == msg:
                 return

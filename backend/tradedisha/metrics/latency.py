@@ -34,6 +34,8 @@ HOPS = (*(hop(b, m) for m in MARKETS for b in MARKET_HOPS), "bullion_eval_lag", 
 
 @dataclass(frozen=True)
 class HopSummary:
+    """Percentiles of one hop's samples, in ms; all 0 when `n` is 0."""
+
     hop: str
     n: int
     p50: float
@@ -70,6 +72,7 @@ class LatencyTracker:
         return sorted(v for ts, v in dq if ts >= since_ms)
 
     def summary(self, hop: str, *, last_ms: int | None = None) -> HopSummary:
+        """The hop over the last `last_ms` of wall-clock time (default the whole window)."""
         now = epoch_ms_now()
         values = self._recent(hop, now - (last_ms or self._window))
         return HopSummary(
@@ -85,6 +88,8 @@ class LatencyTracker:
         return [self.summary(h, last_ms=last_ms) for h in HOPS]
 
     def persist_minute(self, conn: sqlite3.Connection, minute_ts: int) -> None:
+        """Store the last 60 s of each hop with samples as one `latency_samples` row,
+        stamped `minute_ts` (a wall-clock minute, epoch ms)."""
         rows = [
             (minute_ts, s.hop, s.p50, s.p95, s.p99, s.n)
             for s in self.summaries(last_ms=60_000)

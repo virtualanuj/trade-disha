@@ -11,6 +11,7 @@ interface Props {
   onToggle?: (exchange: Exchange) => void
 }
 
+/** only a shown group carries `collapsed`; a plain one is always open */
 const collapsedOf = (g: TabGroup | ShownGroup): boolean => 'collapsed' in g && g.collapsed
 
 /**

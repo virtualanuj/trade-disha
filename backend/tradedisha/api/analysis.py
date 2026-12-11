@@ -30,6 +30,9 @@ router = APIRouter()
 
 
 class CandleOut(BaseModel):
+    """A closed (or forming) bar as the page draws it; `t` is the bar's start, epoch ms.
+    `synthetic`: a carried-forward bar for a minute with no ticks (spec §7.1)."""
+
     t: int
     o: float
     h: float
@@ -44,6 +47,9 @@ class CandleOut(BaseModel):
 
 
 class OverlayOut(BaseModel):
+    """The chart lines at one bar: EMAs, VWAP and Supertrend, None while warming up.
+    `supertrend_dir`: +1 price above the line, -1 below, 0 not yet known."""
+
     t: int
     ema_fast: float | None
     ema_slow: float | None
@@ -82,6 +88,9 @@ class EvidenceInfoOut(BaseModel):
 
 
 class IndicatorOut(BaseModel):
+    """One evidence row of a bias: the indicator's score (-1 bearish to +1 bullish), its
+    effective weight and what it added (0 unless `quality` is ok and it is switched on)."""
+
     name: str
     group: str
     score: float
@@ -95,6 +104,9 @@ class IndicatorOut(BaseModel):
 
 
 class BiasOut(BaseModel):
+    """An index's or metal's bias at a minute close with its full evidence (spec §8.4):
+    `bias` in [-1, +1], `strength` its size as 0 to 100."""
+
     index: str
     minute_ts: int
     bias: float
@@ -121,6 +133,9 @@ class ParametersOut(BaseModel):
 
 
 class ParameterFieldOut(BaseModel):
+    """One editable value for the Config drawer's typed editor: bounds, choices, the seed's
+    default, and the raise / lower help (`parameters/guide.py`)."""
+
     path: str
     group: str
     key: str
@@ -147,6 +162,9 @@ class RevertIn(BaseModel):
 
 
 class ConfigVersionOut(BaseModel):
+    """A stored parameter version without its values; `active`: the one in force (the
+    highest). `source` is seed, edit or revert."""
+
     version: int
     tag: str
     created_ts: int
@@ -168,6 +186,7 @@ class ReloadError(BaseModel):
 
 
 def candle_out(c: Candle) -> CandleOut:
+    """A candle in the short field names every frame and chart response uses."""
     return CandleOut(
         t=c.minute_ts,
         o=c.open,
@@ -182,6 +201,7 @@ def candle_out(c: Candle) -> CandleOut:
 
 
 def overlay_out(o: OverlayPoint | ChartPoint) -> OverlayOut:
+    """The bias engine's minute lines or a chart interval's (E27): the same shape."""
     return OverlayOut(
         t=o.minute_ts,
         ema_fast=o.ema_fast,
@@ -193,6 +213,7 @@ def overlay_out(o: OverlayPoint | ChartPoint) -> OverlayOut:
 
 
 def bias_out(b: BiasComputed) -> BiasOut:
+    """A computed bias with each contribution flattened into its evidence row."""
     return BiasOut(
         index=b.index,
         minute_ts=b.minute_ts,
@@ -215,6 +236,8 @@ def bias_out(b: BiasComputed) -> BiasOut:
 
 
 def candles_response(state: AppState, index: str, minutes: int) -> CandlesResponse:
+    """The last `minutes` closed 1-minute candles of an index's spot and future, and the
+    bias engine's lines (none before the feed starts). `index` must be resolved."""
     r = state.session.resolved[index]
     candles = state.session.candles.closed(r.spot.instrument_key)[-minutes:]
     fut = state.session.candles.closed(r.future.instrument_key)[-minutes:]
@@ -237,6 +260,7 @@ def parameters_out(state: AppState) -> ParametersOut:
 
 
 def _version_out(state: AppState, v: ConfigVersion) -> ConfigVersionOut:
+    """A stored version, marked active when it is the one in force."""
     return ConfigVersionOut(
         version=v.version,
         tag=v.tag,
@@ -274,6 +298,8 @@ async def candles(index: str, state: State, minutes: int = 375) -> CandlesRespon
 async def chart(
     name: str, state: State, interval: Literal["10s", "30s", "1m", "5m"] = "1m"
 ) -> ChartOut:
+    """A chart's closed bars at one interval (E27), an index or a metal; 404 for a name
+    the session has no chart for. The bar still forming comes only over the socket."""
     try:
         price, vol, lines = state.session.chart.bars(name.upper(), interval)
     except KeyError:
@@ -297,6 +323,8 @@ async def bias(index: str, state: State) -> BiasOut | None:
 
 @router.get("/bias/{index}/history", response_model=list[BiasPoint])
 async def bias_history(index: str, state: State, day: date | None = None) -> list[BiasPoint]:
+    """An index's stored bias per minute over an IST day (today by the market clock);
+    empty before the feed starts."""
     key = _index(state, index)
     engine = state.session.bias
     if engine is None:
@@ -343,6 +371,7 @@ async def parameter_versions(state: State) -> list[ConfigVersionOut]:
 
 @router.get("/parameters/versions/{version}", response_model=ConfigVersionDetail)
 async def parameter_version(version: int, state: State) -> ConfigVersionDetail:
+    """One version with its values as stored, not re-validated against today's model."""
     v = state.params.get(version)
     if v is None:
         raise HTTPException(status_code=404, detail=f"there is no config version {version}")

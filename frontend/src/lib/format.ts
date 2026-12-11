@@ -7,10 +7,12 @@ const istClock = new Intl.DateTimeFormat('en-IN', {
   hour12: false,
 })
 
+/** a price to two places with Indian digit grouping (1,23,456.78); a dash when unknown */
 export function fmtPrice(v: number | null | undefined): string {
   return v == null ? '—' : inr.format(v)
 }
 
+/** HH:MM:SS IST of epoch ms */
 export function fmtIstTime(ms: number): string {
   return istClock.format(new Date(ms))
 }
@@ -20,12 +22,14 @@ export function fmtIstMillis(ms: number): string {
   return `${fmtIstTime(ms)}.${String(((ms % 1000) + 1000) % 1000).padStart(3, '0')}`
 }
 
+/** an age as 850ms or 1.2s; a dash when unknown */
 export function fmtAge(ms: number | null | undefined): string {
   if (ms == null) return '—'
   if (ms < 1000) return `${String(ms)}ms`
   return `${(ms / 1000).toFixed(1)}s`
 }
 
+/** a latency figure in ms for the debug overlay: one decimal under 100, whole from there */
 export function fmtMs(v: number): string {
   return v >= 100 ? v.toFixed(0) : v.toFixed(1)
 }
@@ -58,6 +62,7 @@ export function fmtOi(v: number | null | undefined): string {
   return compact.format(v)
 }
 
+/** a change with its sign: +1.5, -0.3 (a plain hyphen); a dash when unknown */
 export function fmtSigned(v: number | null | undefined, digits = 1): string {
   if (v == null) return '—'
   const s = v.toFixed(digits)
@@ -139,6 +144,7 @@ export function fmtBytes(v: number | null | undefined): string {
 
 const count = new Intl.NumberFormat('en-IN')
 
+/** a count or strike with Indian digit grouping (12,34,567); a dash when unknown */
 export function fmtCount(v: number | null | undefined): string {
   return v == null ? '—' : count.format(v)
 }

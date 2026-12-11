@@ -87,12 +87,14 @@ const Tile = memo(function Tile({ meta, prices, stats }: TileProps) {
   )
 })
 
+/** a sector box's hover: full name, previous close and points change, once there is a close */
 function sectorTitle(s: SectorOut): string {
   if (s.prev_close == null) return s.name
   const pts = s.change == null ? '' : ` · ${fmtSigned(s.change, 2)}`
   return `${s.name} · prev close ${fmtPrice(s.prev_close)}${pts}`
 }
 
+/** points and percent change on the day; a dash until both are known */
 function fmtChange(s: SectorOut): string {
   if (s.change == null || s.change_pct == null) return '—'
   return `${fmtSigned(s.change, 2)} (${fmtSigned(s.change_pct, 2)}%)`
@@ -172,6 +174,7 @@ interface DetailsProps {
   spot: number | null
 }
 
+/** an index's extra facts: strikes, day and 52-week ranges, change, futures premium, VIX */
 function Details({ meta, stats, spot }: DetailsProps) {
   const s = stats
   const pos52 =
@@ -232,6 +235,7 @@ function Details({ meta, stats, spot }: DetailsProps) {
   )
 }
 
+/** a tile per index given (one on an index tab), side by side from medium width */
 export function IndexTiles({
   instruments,
   prices,

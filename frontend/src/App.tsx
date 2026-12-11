@@ -60,6 +60,7 @@ import { useTheme } from './theme/useTheme'
 
 const EMPTY: never[] = []
 
+/** the latency overlay: on when the URL has `?debug`, toggled from the Tools menu; not kept */
 function useDebugFlag(): [boolean, () => void] {
   const [debug, setDebug] = useState(() => new URLSearchParams(location.search).has('debug'))
   return [
@@ -74,6 +75,7 @@ const LAYOUT_KEY = 'tradedisha.layout'
 const CHART_INTERVAL_KEY = 'tradedisha.chartInterval'
 const CHART_SESSIONS_KEY = 'tradedisha.chartSessions'
 
+/** the window's inner width in px, following resizes: what the panel sizes are clamped to */
 function useWindowWidth(): number {
   const [width, setWidth] = useState(() => window.innerWidth)
   useEffect(() => {

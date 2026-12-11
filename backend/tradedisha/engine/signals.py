@@ -59,6 +59,9 @@ NoFireReason = Literal[
 
 @dataclass(frozen=True)
 class Signal:
+    """One signal, active or ended: a `signals` row with its evidence. Prices are the
+    traded instrument's (option premium, or future for bullion); times are epoch ms."""
+
     id: str
     index: str
     minute_ts: int
@@ -196,10 +199,13 @@ _DB_COLS = ", ".join("idx" if c == "index" else c for c in _COLS)
 
 
 class SignalStore:
+    """The `signals` table, shared by the index, shadow and bullion engines."""
+
     def __init__(self, conn: sqlite3.Connection) -> None:
         self._conn = conn
 
     def upsert(self, s: Signal) -> None:
+        """Write the signal's whole row; a status change replaces the fired row."""
         with self._conn:
             self._conn.execute(
                 f"INSERT OR REPLACE INTO signals ({_DB_COLS})"
@@ -208,6 +214,7 @@ class SignalStore:
             )
 
     def read(self, start_ms: int, end_ms: int, index: str | None = None) -> list[Signal]:
+        """Signals fired in [start_ms, end_ms), newest first, shadow ones included."""
         sql = f"SELECT {_DB_COLS} FROM signals WHERE ts_fired >= ? AND ts_fired < ?"
         args: list[object] = [start_ms, end_ms]
         if index:
@@ -234,6 +241,9 @@ def expiry_close_ms(expiry_iso: str, market_close: time) -> int:
 
 
 class SignalEngine:
+    """The index signals: one active signal per index, fired by the entry rule in force
+    (or, with `shadow`, the other one) and ended by lapse, reversal or a paper trade."""
+
     def __init__(  # noqa: PLR0913 -- injected collaborators and market rules
         self,
         *,
@@ -252,6 +262,9 @@ class SignalEngine:
         config_version: Callable[[], int | None] | None = None,
         spot_candles: Callable[[str], Sequence[Candle]] | None = None,
     ) -> None:
+        """`market_open` starts signal hours; `market_close` with `risk_free_rate` prices an
+        option's delta when the feed has none. `feed_live` and the hours gate every fire;
+        `enforce_hours` False drops the hours gate."""
         self._clock = clock
         self._params = params
         self._spot_candles = spot_candles  # an index's closed 1-minute candles (E55 ATR)
@@ -495,6 +508,7 @@ class SignalEngine:
         return target, stop
 
     def mark_traded(self, signal_id: str, now_ms: int) -> Signal | None:
+        """End an active signal as paper-traded; None if it is no longer active."""
         for index, s in list(self.active.items()):
             if s.id == signal_id:
                 ended = self._end(s, "traded", now_ms)
@@ -535,6 +549,7 @@ class SignalEngine:
     def _gate(
         self, index: str, bias: Bias, p: ParameterSet, now: int, current: Signal | None
     ) -> NoFireReason | None:
+        """The minute-close rule's first reason not to fire, if any."""
         if abs(bias.bias) < p.bias.entry_threshold:
             return "below_threshold"
         if current is not None:
@@ -574,6 +589,8 @@ class SignalEngine:
         at_ask: bool = False,
         flow_score: float | None = None,
     ) -> Signal | None:
+        """Fire on the ATM option of the side `b` favours: at its last price, or at the ask
+        for a trigger signal. Stores and publishes it; None while the ATM option has no price."""
         r = self._resolved[index]
         chain = self._chains[index]
         row = chain.rows.get(chain.atm)
@@ -585,6 +602,7 @@ class SignalEngine:
         if leg.ltp is None or pair is None:
             return None
         inst = pair.ce if direction == "BUY_CE" else pair.pe
+        # a trigger signal with no ask quoted falls back to the last price
         entry = leg.ask if at_ask and leg.ask is not None else leg.ltp
 
         basis, target, stop, tp, sp, delta = self.levels_for(
@@ -639,6 +657,8 @@ class SignalEngine:
 
     @staticmethod
     def _pct(entry: float, p: ParameterSet) -> Levels:
+        """Levels as a percentage of the premium. `stop_pct` is negative (below entry),
+        hence the same `1 +` for both."""
         # an option is always bought, so the long rounding applies to a call and a put
         target, stop = round_levels(
             "BUY_CE",
@@ -655,6 +675,8 @@ class SignalEngine:
                 self.active.pop(index, None)
 
     def _end(self, s: Signal, status: Status, now: int) -> Signal:
+        """End `s` with `status`, store and publish it. With `rearm_hysteresis` set, the
+        same side may not fire again until |bias| falls that far below the threshold."""
         ended = replace(s, status=status, status_ts=now)
         if self.active.get(s.index) is s:
             self.active.pop(s.index, None)

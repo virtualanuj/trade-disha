@@ -38,6 +38,8 @@ class GiftNifty:
         self._last_try_ms: int | None = None
 
     def snapshot(self, day: date) -> GiftSnapshot | None:
+        """`day`'s stored snapshot, cached once found; a miss is not cached, so the store
+        is read again until a fetch fills it."""
         if day not in self._cache:
             snap = self._store.get(day)
             if snap is None:
@@ -46,6 +48,8 @@ class GiftNifty:
         return self._cache[day]
 
     def previous_trading_day(self, day: date) -> date | None:
+        """The NSE trading day before `day` by the clock's calendar; None if none within
+        `MAX_LOOKBACK_DAYS`."""
         d = day
         for _ in range(MAX_LOOKBACK_DAYS):
             d -= timedelta(days=1)

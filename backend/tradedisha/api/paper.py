@@ -33,6 +33,9 @@ router = APIRouter()
 
 
 class PaperTradeOut(BaseModel):
+    """A paper trade, open or closed: prices are the traded option's premium or future's, in
+    rupees. An open one also carries its live P&L at the last price."""
+
     id: str
     signal_id: str
     index: str
@@ -71,6 +74,9 @@ class PaperTradeOut(BaseModel):
 
 
 class JournalStatsOut(BaseModel):
+    """The trades summary for one scope over closed trades, net of cost: "overall" is index
+    options only; bullion, each metal and "manual" have their own rows."""
+
     scope: str
     trades: int
     hits: int
@@ -90,6 +96,9 @@ class JournalOut(BaseModel):
 
 
 class LedgerEntryOut(BaseModel):
+    """The opening deposit, or a deposit or withdrawal made by changing the opening-balance
+    parameter (in `config_version`). `amount` is always positive; `ts` is wall clock."""
+
     id: int
     ts: int
     kind: str  # OPEN, DEPOSIT, WITHDRAW
@@ -114,6 +123,9 @@ class BankOut(BaseModel):
 
 
 class StatementRowOut(BaseModel):
+    """One cash move and the bank's figures after it; the trade fields are None for a
+    deposit or withdrawal."""
+
     ts: int
     kind: StatementKind
     held: float  # change in what is blocked
@@ -203,6 +215,7 @@ class LevelsRequest(BaseModel):
 
 
 def trade_out(state: AppState, t: PaperTrade) -> PaperTradeOut:
+    """A trade, with an open one's live P&L at the instrument's last price, if it has one."""
     out = PaperTradeOut(**asdict(t), manual=t.is_manual)
     if t.is_open:
         prices = state.session.prices
@@ -271,6 +284,8 @@ def _read(
 
 @router.post("/paper-trades", response_model=PaperTradeOut, status_code=201)
 async def open_trade(body: OpenRequest, state: State) -> PaperTradeOut:
+    """Open a trade from an active signal at the current price; the signal's market picks
+    the manager. 404 for an unknown signal, 409 for any refusal."""
     try:
         known = SignalStore(state.conn).get(body.signal_id)
         index = known.index if known else None
@@ -288,6 +303,9 @@ async def ticket(
     contract: str | None = None,
     lots: int | None = None,
 ) -> TicketOut:
+    """What a trade opened by hand would be now (E23): price, levels, cost and why an open
+    would be refused, in the ticket rather than as an error (an unknown contract is a 404).
+    Nothing is opened or held."""
     try:
         quote = _manager(state, index.upper()).quote_manual(
             index.upper(),
@@ -303,6 +321,7 @@ async def ticket(
 
 @router.post("/paper-trades/manual", response_model=PaperTradeOut, status_code=201)
 async def open_manual(body: ManualOpenRequest, state: State) -> PaperTradeOut:
+    """Open a trade by hand, with no signal, at the current price (E23); 409 when refused."""
     index = body.index.upper()
     try:
         trade = _manager(state, index).open_manual(
@@ -322,6 +341,8 @@ async def open_manual(body: ManualOpenRequest, state: State) -> PaperTradeOut:
 
 @router.patch("/paper-trades/{trade_id}/levels", response_model=PaperTradeOut)
 async def set_levels(trade_id: str, body: LevelsRequest, state: State) -> PaperTradeOut:
+    """Change an open trade's target and stop (E23), rounded to the rupee and checked
+    against the current price; refused while the feed is not live."""
     try:
         known = PaperTradeStore(state.conn).get(trade_id)
         if known is None:
@@ -334,6 +355,8 @@ async def set_levels(trade_id: str, body: LevelsRequest, state: State) -> PaperT
 
 @router.post("/paper-trades/{trade_id}/close", response_model=PaperTradeOut)
 async def close_trade(trade_id: str, state: State) -> PaperTradeOut:
+    """Close an open trade by hand at the current price; refused while the feed is not
+    live (spec §14)."""
     try:
         known = PaperTradeStore(state.conn).get(trade_id)
         index = known.index if known else None
@@ -350,6 +373,8 @@ async def list_trades(
     start: Annotated[date | None, Query(alias="from")] = None,
     end: Annotated[date | None, Query(alias="to")] = None,
 ) -> list[PaperTradeOut]:
+    """Trades from the store, index and bullion, newest first; `from` and `to` are IST
+    days of entry, inclusive."""
     return [trade_out(state, t) for t in _read(state, start, end, index, status)]
 
 
@@ -389,6 +414,8 @@ async def bank_statement(
     start: Annotated[date | None, Query(alias="from")] = None,
     end: Annotated[date | None, Query(alias="to")] = None,
 ) -> BankStatementOut:
+    """The bank statement, oldest first. The running figures are worked out over all
+    history before the filters apply; a market filter keeps trade rows only."""
     lo, hi = _range(start, end)
     rows = state.session.bank.statement(
         start_ms=lo, end_ms=hi, kinds=kind, index=index.upper() if index else None
@@ -403,6 +430,7 @@ async def stats(
     start: Annotated[date | None, Query(alias="from")] = None,
     end: Annotated[date | None, Query(alias="to")] = None,
 ) -> JournalOut:
+    """The trades summary over trades entered in the range; open ones are only counted."""
     trades = _read(state, start, end, index, None)
     return JournalOut(
         stats=[JournalStatsOut(**asdict(s)) for s in journal_stats(trades)],

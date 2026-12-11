@@ -43,6 +43,9 @@ class OutcomeOut(BaseModel):
 
 
 class ScoreRowOut(BaseModel):
+    """How one entry rule's signals turned out, over every index or one: the rates and
+    averages are over the `scored` ones; `shadow` rows are the rule that was not live."""
+
     rule: str
     shadow: bool
     scope: str
@@ -137,6 +140,8 @@ class GateOut(BaseModel):
 
 
 def outcome_out(s: Signal, o: Outcome) -> OutcomeOut:
+    """An outcome with its best and worst prices also as % over the signal's entry."""
+
     def pct(price: float) -> float:
         return round((price / s.entry_price - 1) * 100, 2)
 
@@ -253,6 +258,8 @@ def today_signals(state: AppState, index: str | None = None) -> list[SignalBrief
 async def list_signals(
     state: State, index: str | None = None, status: str | None = None, day: date | None = None
 ) -> list[SignalOut]:
+    """An IST day's signals (today by default), newest first, with their evidence: index
+    and bullion alike, shadow ones included. Empty before the feed starts."""
     eng = state.session.signals
     if eng is None:
         return []

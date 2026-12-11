@@ -26,6 +26,9 @@ from tradedisha.parameters.model import ParameterSet
 
 
 class BullionDesk:
+    """Wires bullion bias, signals and paper trades together and drives them on the MCX
+    clock. Signals and trades are gated on bullion liveness (`feed_live`), not NSE's."""
+
     def __init__(  # noqa: PLR0913 -- injected collaborators
         self,
         *,
@@ -47,6 +50,8 @@ class BullionDesk:
         bank: PaperBank | None = None,
         events: Sequence[UsEvent] = (),
     ) -> None:
+        """`events` are the US data releases that pause bullion signals and entries (E18).
+        Construction attaches the bias engine to the tracker's candle builder."""
         self._clock = clock
         self._on_bias_out = on_bias
         self.bias = BullionBiasEngine(
@@ -87,6 +92,8 @@ class BullionDesk:
         self.eval_lags_ms: list[int] = []  # since the last `housekeeping` call
 
     def _on_bias(self, b: BiasComputed) -> None:
+        """A contract's new bias, in order: note how late it ran, let signals fire or end,
+        flag opposed trades, then send it on."""
         now = self._clock.now_ms()
         self.eval_lags_ms.append(now - (b.minute_ts + MINUTE_MS))
         self.signals.on_bias(b, now)

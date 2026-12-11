@@ -31,6 +31,7 @@ export function InfoIcon() {
   )
 }
 
+/** the Tools menu's Data drawer: a database */
 export function DataIcon() {
   return (
     <Svg>
@@ -41,6 +42,7 @@ export function DataIcon() {
   )
 }
 
+/** the Tools menu's Config drawer: sliders */
 export function ConfigIcon() {
   return (
     <Svg>
@@ -61,6 +63,7 @@ export function ToolsIcon() {
   )
 }
 
+/** the Tools menu's latency overlay: a pulse trace */
 export function LatencyIcon() {
   return (
     <Svg>
@@ -69,6 +72,7 @@ export function LatencyIcon() {
   )
 }
 
+/** the theme toggle in the dark theme: switch to light */
 export function SunIcon() {
   return (
     <Svg>
@@ -78,6 +82,7 @@ export function SunIcon() {
   )
 }
 
+/** the theme toggle in the light theme: switch to dark */
 export function MoonIcon() {
   return (
     <Svg>
@@ -86,6 +91,7 @@ export function MoonIcon() {
   )
 }
 
+/** brings back minimised panels: arrows out to the corners */
 export function RestoreIcon() {
   return (
     <Svg>
@@ -94,6 +100,7 @@ export function RestoreIcon() {
   )
 }
 
+/** the Headlines toggle: a page of lines */
 export function NewsIcon() {
   return (
     <Svg>
@@ -103,6 +110,7 @@ export function NewsIcon() {
   )
 }
 
+/** ends the Upstox login: an arrow out of a frame */
 export function LogoutIcon() {
   return (
     <Svg>
@@ -111,6 +119,7 @@ export function LogoutIcon() {
   )
 }
 
+/** starts the Upstox login: an arrow into a frame */
 export function LoginIcon() {
   return (
     <Svg>
@@ -119,6 +128,7 @@ export function LoginIcon() {
   )
 }
 
+/** the Dashboard view: tiles */
 export function DashboardIcon() {
   return (
     <Svg>
@@ -130,6 +140,7 @@ export function DashboardIcon() {
   )
 }
 
+/** the Bank view: a pillared building */
 export function BankIcon() {
   return (
     <Svg>
@@ -139,6 +150,7 @@ export function BankIcon() {
   )
 }
 
+/** the Trades view: a rising line */
 export function TradesIcon() {
   return (
     <Svg>

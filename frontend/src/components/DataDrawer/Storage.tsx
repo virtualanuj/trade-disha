@@ -169,6 +169,7 @@ export function Storage({ api = API }: { api?: StorageApi | undefined }) {
   )
 }
 
+/** one inline label and value of the storage summary */
 function Figure({ label, value }: { label: string; value: string }) {
   return (
     <span className="whitespace-nowrap">

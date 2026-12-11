@@ -53,6 +53,7 @@ export function factorSwitches(
   return value && typeof value === 'object' ? (value as Switches) : undefined
 }
 
+/** the names set to 'off' in `switches`; none for a scope that has no switches */
 export function offNames(switches: Switches | undefined): string[] {
   return Object.entries(switches ?? {})
     .filter(([, v]) => v === 'off')

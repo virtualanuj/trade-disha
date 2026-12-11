@@ -21,6 +21,7 @@ export const LIMITS = {
   newsMax: 900,
 } as const
 
+/** `v` within lo..hi; when a narrow window puts `hi` below `lo`, `lo` wins */
 function clamp(v: number, lo: number, hi: number): number {
   return Math.min(Math.max(v, lo), Math.max(lo, hi))
 }

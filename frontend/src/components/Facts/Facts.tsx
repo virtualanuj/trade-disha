@@ -5,6 +5,7 @@ import { useFlash } from '../../lib/useFlash'
 
 /** The small building blocks of the index and bullion detail views. */
 
+/** a live price that flashes green or red as it moves; `ts` (epoch ms) shown as IST time */
 export function Price({
   label,
   value,
@@ -27,6 +28,7 @@ export function Price({
   )
 }
 
+/** a captioned column of facts */
 export function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-1">
@@ -36,6 +38,7 @@ export function Group({ title, children }: { title: string; children: ReactNode 
   )
 }
 
+/** one label–value line; `sub` is a muted note after the value */
 export function Fact({
   label,
   value,

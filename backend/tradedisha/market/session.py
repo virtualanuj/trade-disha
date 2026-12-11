@@ -187,6 +187,9 @@ class FeedSession:
         driven_clock: DrivenClock | None = None,
         auth: AuthService | None = None,
     ) -> None:
+        # Only what needs no network: the tick bus, the stores, the clocks and the NSE candle
+        # builder; the chains, engines and side markets wait for `_start`. `_on_tick` is the
+        # bus's first consumer, so liveness and prices are current before anything reads them.
         self.settings = settings
         self.auth = auth
         self.started = False
@@ -203,6 +206,7 @@ class FeedSession:
         self._start_lock = asyncio.Lock()
         self.feed_ended = asyncio.Event()  # set when the provider has no more ticks (replay)
         self.clock = clock
+        # MCX hours and holidays on the same time source, so a replay drives both clocks
         self.mcx_clock = clock.with_hours(
             market_open=settings.mcx_open,
             market_close=settings.mcx_close,
@@ -284,6 +288,9 @@ class FeedSession:
         return self.is_side_market(key) or self._nse_session(key, bar_ts)
 
     async def _start(self) -> None:
+        """Resolve the day's instruments, wire the index pipeline onto the tick bus, backfill
+        and load the side markets, then connect, subscribe and start the background tasks.
+        The order of `tick_bus.subscribe` calls is the order consumers see each tick."""
         # Everything that can fail on the network happens first, so a failed start leaves
         # nothing half-wired and can simply be tried again.
         today, master, spots = await self._load_instruments()
@@ -318,6 +325,7 @@ class FeedSession:
             hours=self.clock.hours_text(),
         )
         enforce = self.enforce_hours
+        # the live entry rule and the other one in shadow, both fed every bias
         self.signals = self._signal_engine(shadow=False)
         self.shadow_signals = self._signal_engine(shadow=True)
         self.bias_listeners.append(self.signals.on_bias)
@@ -364,6 +372,7 @@ class FeedSession:
         self.feed_log.write(
             epoch_ms_now(), "session_start", f"provider={self.provider.name} keys={len(keys)}"
         )
+        # no tick reaches the bus before this: `_pump` is what reads the provider
         self._tasks = [
             asyncio.create_task(self._pump(), name="feed-pump"),
             asyncio.create_task(self._housekeeping(), name="feed-housekeeping"),
@@ -420,6 +429,8 @@ class FeedSession:
             self.gift = GiftNifty(GiftStore(self._conn), self.clock)
 
     async def stop(self) -> None:
+        """Cancel the tasks (an error on the way out is swallowed), close both feeds, then
+        flush the buffered ticks and outcomes so nothing received is lost."""
         for t in self._tasks:
             t.cancel()
         for t in self._tasks:
@@ -456,6 +467,7 @@ class FeedSession:
         return PaperBank(self._conn, self.params, lambda: self.config_version())  # noqa: PLW0108
 
     def _replay_day(self) -> date:
+        """`replay_date` if set, else the latest day with recorded NSE ticks."""
         if self.settings.replay_date:
             return date.fromisoformat(self.settings.replay_date)
         days = self.tick_store.recorded_days()
@@ -495,6 +507,9 @@ class FeedSession:
         )
 
     def _build_provider(self) -> MarketDataProvider:
+        """The feed `feed_provider` names, not yet connected. A replay plays the day's
+        `bullion_ticks` too when a side market was loaded for it; Upstox reads the token
+        afresh each time it connects."""
         s = self.settings
         if s.feed_provider == "synthetic":
             universes = [
@@ -530,6 +545,8 @@ class FeedSession:
         return UpstoxProvider(token=lambda: auth.token, on_unauthorized=auth.mark_expired)
 
     async def _pump(self) -> None:
+        """Each tick onto the bus, stamped with its arrival (wall clock). When the provider
+        runs out (a replay's end), `feed_ended` is set and health is published once more."""
         assert self.provider is not None
         async for tick in self.provider.ticks():
             t_in = epoch_ms_now()
@@ -538,6 +555,9 @@ class FeedSession:
         await self._publish_health()
 
     def _on_tick(self, st: StampedTick) -> None:
+        """Prices, recording, latency and NSE liveness for every tick. A side market's tick
+        goes to `bullion_ticks` and never moves `last_index_tick_ts`. A replay records
+        nothing: its ticks are the recording."""
         t = st.tick
         if self.is_side_market(t.key):  # bullion and macro have their own candles (§6.6, §6.8)
             self.prices.update(t)
@@ -625,6 +645,8 @@ class FeedSession:
             fn(s)
 
     def _signal_engine(self, *, shadow: bool) -> SignalEngine:
+        """An index signal engine; with `shadow`, the entry rule that is not live (its
+        signals are scored, never offered)."""
         assert self.chains is not None
         return SignalEngine(
             clock=self.clock,
@@ -867,6 +889,8 @@ class FeedSession:
     # -- macro evidence (spec §6.8, §8.6) ---------------------------------------
 
     def macro_info(self, minute_ts: int) -> dict[str, EvidenceInfo]:
+        """Where each macro series comes from and the minutes it holds, for the evidence
+        (E48)."""
         return build_info(
             self.macro,
             self.bullion,
@@ -875,6 +899,8 @@ class FeedSession:
         )
 
     def macro_view(self, minute_ts: int) -> dict[str, MacroSeries]:
+        """The macro series to `minute_ts`; one is fresh only if its last tick is within
+        `macro.max_age_seconds` of market time now."""
         return build_view(
             self.macro,
             self.bullion,
@@ -1339,6 +1365,8 @@ class FeedSession:
             b.was_live = False
 
     async def _apply_subscription_changes(self) -> None:
+        """The re-centres queued from the tick path, applied in order: subscribe, drop, then
+        fetch the new strikes' opening OI. Dropped while no provider exists."""
         while True:
             change = await self._sub_changes.get()
             if self.provider is None:
@@ -1356,6 +1384,9 @@ class FeedSession:
             )
 
     async def _housekeeping(self) -> None:
+        """Every half second: flush the tick stores, close quiet bars, run the timers of the
+        engines and trades, track gaps and push health. Each step is a `_chore`, so one
+        failing never stops the others."""
         last_minute = None
         while True:
             await asyncio.sleep(0.5)
@@ -1390,6 +1421,7 @@ class FeedSession:
                 self._track_gap()
             with _chore("health"):
                 await self._publish_health()
+            # latency is summarised per wall-clock minute, not market minute
             minute = epoch_ms_now() // 60_000
             if minute != last_minute:
                 last_minute = minute
@@ -1397,6 +1429,8 @@ class FeedSession:
                     self.latency.persist_minute(self._conn, minute * 60_000)
 
     async def _publish_health(self) -> None:
+        """Publish `FeedHealthChanged` only when something the status banner shows has
+        changed, so the half-second housekeeping does not flood the socket."""
         if self.provider is None:
             return
         h = self.provider.health()

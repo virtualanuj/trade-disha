@@ -86,6 +86,7 @@ class MarketClock:
         late_opens: Mapping[date, time] | None = None,
         source: Callable[[], datetime] | None = None,
     ) -> None:
+        """Times are IST; `source` defaults to the wall clock (replay passes a DrivenClock)."""
         self._open = market_open
         self._close = market_close
         self._pre_open = pre_open_start
@@ -125,11 +126,13 @@ class MarketClock:
         return self._late_opens.get(day or self.today(), self._open)
 
     def status(self) -> MarketStatus:
+        """The market's state now; weekends count as "holiday"."""
         now = self.now()
         if not self.is_trading_day(now.date()):
             return "holiday"
         t = now.time()
         opens = self.open_time(now.date())
+        # a late-open day has no pre-open: it reads "closed" until the late open
         if self._pre_open <= t < opens and opens == self._open:
             return "pre_open"
         if opens <= t < self._close:

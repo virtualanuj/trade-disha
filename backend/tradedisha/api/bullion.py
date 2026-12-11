@@ -18,6 +18,10 @@ router = APIRouter()
 
 
 class BullionMetalOut(BaseModel):
+    """One MCX contract's card (`market/bullion.py:MetalSnapshot`): the near future's quote,
+    the next month's for the calendar spread, and the year's range. `metal` is the
+    contract, so a mini's is GOLDM or SILVERM."""
+
     metal: str
     trading_symbol: str
     expiry: date | None
@@ -92,6 +96,9 @@ class BullionCandlesOut(BaseModel):
 
 
 def bullion_out(state: AppState) -> BullionOut:
+    """Every contract's card, the gold/silver ratio and the NSE ETFs. The ETFs show even
+    without bullion loaded (they are NSE ticks); the metals need it (live, or a bullion
+    replay)."""
     etf_tracker = state.session.etfs
     etfs = [BullionEtfOut(**asdict(e)) for e in etf_tracker.snapshot()] if etf_tracker else []
     tracker = state.session.bullion
@@ -104,6 +111,8 @@ def bullion_out(state: AppState) -> BullionOut:
 
 
 def vwap_overlays(candles: list[Candle]) -> list[OverlayOut]:
+    """A VWAP-only line per candle, running from the first one given: pass the whole day
+    and slice after, or the line restarts at the slice."""
     return [
         OverlayOut(
             t=c.minute_ts, ema_fast=None, ema_slow=None, vwap=v, supertrend=None, supertrend_dir=0

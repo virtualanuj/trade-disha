@@ -76,6 +76,9 @@ def future_levels(
 
 
 class BullionSignalEngine:
+    """Bullion signals, one active per contract, on the minute-close rule only. Also the
+    `SignalSource` the bullion paper-trade manager opens trades from."""
+
     def __init__(  # noqa: PLR0913 -- injected collaborators
         self,
         *,
@@ -89,6 +92,8 @@ class BullionSignalEngine:
         config_version: Callable[[], int | None] | None = None,
         events: Sequence[UsEvent] = (),
     ) -> None:
+        """`feed_live` is bullion liveness, not NSE's. `events` are the US data releases
+        that pause signals (E18). `enforce_hours` False drops the MCX hours gate."""
         self._tracker = tracker
         self._events = events
         self._clock = clock
@@ -235,6 +240,8 @@ class BullionSignalEngine:
         return next((reason for failed, reason in checks if failed), None)
 
     def _fire(self, metal: str, b: BiasComputed, p: ParameterSet, now: int) -> Signal | None:
+        """Fire on the contract's near-month future at its last price, long or short by the
+        bias's sign. Stores and publishes it; None while the future has no price."""
         tick = self._tracker.ltp(metal)
         if tick is None:
             return None
@@ -273,6 +280,7 @@ class BullionSignalEngine:
             expires_at=now + p.bullion.signal_ttl_seconds * 1000,
             status="active",
             status_ts=now,
+            # the touch the trade would cross: the ask to buy, the bid to sell
             entry_ask=tick.ask if direction == "BUY_FUT" else tick.bid,
             spread_pct=spread,
             config_version=self._config_version() if self._config_version else None,
@@ -303,6 +311,8 @@ class BullionSignalEngine:
                 self._end(s, "lapsed", now)
 
     def _end(self, s: Signal, status: Status, now: int) -> Signal:
+        """End `s` with `status`, store and publish it. With `rearm_hysteresis` set, the
+        same side may not fire again until |bias| falls that far below the threshold."""
         ended = replace(s, status=status, status_ts=now)
         if self.active.get(s.index) is s:
             self.active.pop(s.index, None)

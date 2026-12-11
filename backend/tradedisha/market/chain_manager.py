@@ -27,12 +27,17 @@ log = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class SubscriptionChange:
+    """Instrument keys to subscribe and drop after a window moved; `index` is a label."""
+
     index: str
     add: list[str]
     remove: list[str]
 
 
 class ChainManager:
+    """The index chains: option ticks into their `ChainState`, the spot moves the window,
+    and each closed minute is written to `chain_minutes`."""
+
     def __init__(
         self,
         *,
@@ -45,6 +50,9 @@ class ChainManager:
         events: EventBus,
         on_subscription_change: Callable[[SubscriptionChange], None] | None = None,
     ) -> None:
+        """`resolved` is the session's own dict: a re-centre replaces its entry, so the bias
+        and flow see the new window. `on_subscription_change` runs on the tick path and must
+        only queue (the session applies changes in a task of its own)."""
         self._master = master
         self.resolved = resolved
         self._today = today
@@ -65,6 +73,8 @@ class ChainManager:
     # -- tick bus consumer ---------------------------------------------------
 
     def on_tick(self, st: StampedTick) -> None:
+        """A spot tick sets the chain's spot and may re-centre before the minute check; an
+        option tick updates its leg. Other keys fall through untouched."""
         t = st.tick
         idx = self._spot_keys.get(t.key)
         if idx is not None:
@@ -81,6 +91,9 @@ class ChainManager:
     # -- minute close ----------------------------------------------------------
 
     def _maybe_close_minute(self, idx: str, ts: int) -> None:
+        """The index's first tick of a later minute closes the one before. There is no
+        wall-clock flush: a quiet chain's minute waits for its next tick, and of a run of
+        skipped minutes only the open one is closed."""
         minute = ts // 60_000
         current = self._current_minute.get(idx)
         if current is None:
@@ -94,6 +107,8 @@ class ChainManager:
     # -- re-centring -----------------------------------------------------------
 
     def _maybe_recenter(self, idx: str, spot: float) -> None:
+        """Once the ATM has moved `recenter_strikes`: a new window around `spot` (state kept
+        for strikes that stay), the key change queued, and `WindowChanged` published."""
         chain = self.chains[idx]
         new_atm = atm_strike(spot, chain.step)
         if not needs_recenter(chain.atm, new_atm, chain.step, self._recenter):
@@ -117,6 +132,8 @@ class ChainManager:
         if self._on_change:
             self._on_change(change)
         event = WindowChanged(idx, new.atm, tuple(p.strike for p in new.strikes))
+        # The tick path is synchronous: publish from a task, held in `_tasks` until done so it
+        # is not collected mid-flight. Without a running loop the event is only kept.
         try:
             loop = asyncio.get_running_loop()
         except RuntimeError:

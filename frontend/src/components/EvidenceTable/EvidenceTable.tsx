@@ -14,6 +14,7 @@ const GROUP_LABEL: Record<IndicatorOut['group'], string> = {
   options: 'Options (MCX)',
 }
 
+/** a score from −1 to +1 as a bar growing right (bullish) or left (bearish) from the centre */
 function ScoreBar({ score }: { score: number }) {
   const w = Math.abs(score) * 50
   const pos = score >= 0
@@ -30,6 +31,7 @@ function ScoreBar({ score }: { score: number }) {
   )
 }
 
+/** an indicator's raw inputs, one `name: value` per line, for the reading's hover title */
 function valueTitle(v: Record<string, number>): string {
   return Object.entries(v)
     .map(([k, x]) => `${k}: ${Number.isInteger(x) ? String(x) : x.toFixed(3)}`)
@@ -84,6 +86,11 @@ interface Props {
   switches?: Switches | undefined
 }
 
+/**
+ * A bias's full breakdown: each group's score, weight and contribution, then its indicators.
+ * A row that is off or not `ok` is dimmed and its bar drawn empty; a switch flipped since
+ * this bias was worked out is marked as applying from the next minute close.
+ */
 export function EvidenceTable({ bias, switches }: Props) {
   if (!bias) {
     return <p className="text-xs text-fg-muted">Evidence appears after the first minute closes.</p>

@@ -80,6 +80,7 @@ def index_macro_indicators(
     def move(
         name: str, label: str, key: str, full_pct: float, *, scored: bool = True
     ) -> IndicatorResult:
+        """One series' vote over the window, signed for the index: a rise reads bearish."""
         return macro_move(
             name,
             label,

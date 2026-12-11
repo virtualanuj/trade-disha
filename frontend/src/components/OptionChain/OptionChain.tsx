@@ -12,6 +12,7 @@ const BUILDUP_LABEL: Record<BuildUp, string> = {
   none: '',
 }
 
+/** an OI cell's tint: green for OI added since the open, red for shed, at most 28% strong */
 function heatStyle(leg: LegOut, maxAbs: number): React.CSSProperties {
   const h = oiHeat(leg.oi_chg_open, maxAbs)
   if (h === 0) return {}
@@ -22,6 +23,10 @@ function heatStyle(leg: LegOut, maxAbs: number): React.CSSProperties {
 /** opens the ticket for a trade by hand on one leg (E23) */
 type OnTrade = (strike: number, side: 'ce' | 'pe') => void
 
+/**
+ * One side of a strike, its cells mirrored for puts so the strike sits in the middle. With
+ * `onTrade` the LTP is a button that opens the ticket; the build-up is the OI cells' title.
+ */
 function Leg({
   leg,
   side,
@@ -187,6 +192,7 @@ export function OptionChain({
   )
 }
 
+/** a boxed figure in the chain's header */
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded border border-border bg-bg px-2 py-1">

@@ -31,6 +31,7 @@ def aggregate(candles: Sequence[Candle], bar_ms: int) -> list[Candle]:
     group: list[Candle] = []
 
     def close() -> None:
+        """The candles gathered in `group` as one bar on `out`."""
         first, last = group[0], group[-1]
         sided = all(g.buy_volume is not None and g.sell_volume is not None for g in group)
         out.append(

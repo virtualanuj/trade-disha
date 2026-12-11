@@ -4,6 +4,7 @@ export type Theme = 'dark' | 'light'
 
 const STORAGE_KEY = 'tradedisha.theme'
 
+/** the theme last chosen in this browser: dark unless 'light' was stored or storage fails */
 function readStored(): Theme {
   try {
     return localStorage.getItem(STORAGE_KEY) === 'light' ? 'light' : 'dark'
@@ -12,6 +13,10 @@ function readStored(): Theme {
   }
 }
 
+/**
+ * The page's theme and its toggle. Set as `data-theme` on `<html>`, which the CSS variables
+ * follow, and remembered in this browser.
+ */
 export function useTheme(): [Theme, () => void] {
   const [theme, setTheme] = useState<Theme>(readStored)
 

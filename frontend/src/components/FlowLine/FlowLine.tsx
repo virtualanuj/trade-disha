@@ -7,6 +7,7 @@ const HELP =
   'Futures trades: volume traded at the ask against volume at the bid. ' +
   'Options: flow in the ATM call minus flow in the ATM put.'
 
+/** green for buying, red for selling; muted at zero or with no value */
 function colour(v: number | null): string {
   if (v == null || v === 0) return 'text-fg-muted'
   return v > 0 ? 'text-bull' : 'text-bear'
