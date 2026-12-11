@@ -234,3 +234,11 @@ class FeedEventLog:
             self._conn.execute(
                 "INSERT INTO feed_events (ts, kind, detail) VALUES (?, ?, ?)", (ts, kind, detail)
             )
+
+    def recent(self, limit: int) -> list[tuple[int, str, str]]:
+        """The newest `limit` events as (ts, kind, detail), oldest first."""
+        rows = self._conn.execute(
+            "SELECT ts, kind, detail FROM feed_events ORDER BY ts DESC, rowid DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+        return [(int(ts), str(kind), str(detail)) for ts, kind, detail in reversed(rows)]

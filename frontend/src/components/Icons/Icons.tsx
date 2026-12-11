@@ -42,6 +42,16 @@ export function DataIcon() {
   )
 }
 
+/** the Tools menu's Logs drawer (E60): a page of lines */
+export function LogsIcon() {
+  return (
+    <Svg>
+      <path d="M3.5 1.5h9v13h-9z" />
+      <path d="M5.5 5h5M5.5 8h5M5.5 11h3" />
+    </Svg>
+  )
+}
+
 /** the Tools menu's Config drawer: sliders */
 export function ConfigIcon() {
   return (

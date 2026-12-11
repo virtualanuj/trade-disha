@@ -4,9 +4,10 @@ import type { ParametersOut } from '../../api/types'
 import { toolClass } from '../../lib/toolbar'
 import { ConfigDrawer } from '../ConfigDrawer/ConfigDrawer'
 import { DataDrawer } from '../DataDrawer/DataDrawer'
-import { ConfigIcon, DataIcon, LatencyIcon, ToolsIcon } from '../Icons/Icons'
+import { ConfigIcon, DataIcon, LatencyIcon, LogsIcon, ToolsIcon } from '../Icons/Icons'
+import { LogsDrawer } from '../LogsDrawer/LogsDrawer'
 
-type Open = 'config' | 'data' | null
+type Open = 'config' | 'data' | 'logs' | null
 
 interface Props {
   parameters: ParametersOut | null
@@ -22,9 +23,9 @@ const ITEM =
   'flex w-full items-center gap-2 rounded px-2 py-1 text-left text-fg hover:bg-bg-row disabled:opacity-50 disabled:hover:bg-transparent'
 
 /**
- * The top bar's Tools menu (enhancement 56): Config and Data, each a right-hand drawer, and
- * Latency, which turns the latency overlay on or off (ticked while it is on). A plain
- * button; the version in force and when a save applies are in the Config drawer.
+ * The top bar's Tools menu (enhancement 56): Config, Data and Logs (E60), each a right-hand
+ * drawer, and Latency, which turns the latency overlay on or off (ticked while it is on). A
+ * plain button; the version in force and when a save applies are in the Config drawer.
  */
 export function ToolsMenu(props: Props) {
   const { parameters, effectiveFrom, onSaved, latency, onToggleLatency } = props
@@ -103,6 +104,17 @@ export function ToolsMenu(props: Props) {
           </button>
           <button
             type="button"
+            role="menuitem"
+            className={ITEM}
+            onClick={() => {
+              choose('logs')
+            }}
+          >
+            <LogsIcon />
+            Logs
+          </button>
+          <button
+            type="button"
             role="menuitemcheckbox"
             aria-checked={latency}
             className={ITEM}
@@ -130,6 +142,7 @@ export function ToolsMenu(props: Props) {
         />
       ) : null}
       {open === 'data' ? <DataDrawer onClose={close} /> : null}
+      {open === 'logs' ? <LogsDrawer onClose={close} /> : null}
     </div>
   )
 }

@@ -21,6 +21,7 @@ from tradedisha.api.data import router as data_router
 from tradedisha.api.health import router as health_router
 from tradedisha.api.health import serves_frontend
 from tradedisha.api.instruments import router as instruments_router
+from tradedisha.api.logs import router as logs_router
 from tradedisha.api.metrics import router as metrics_router
 from tradedisha.api.paper import router as paper_router
 from tradedisha.api.raw import RawTap
@@ -34,6 +35,7 @@ from tradedisha.auth import AuthService
 from tradedisha.clock import IST, DrivenClock, MarketClock, load_holidays
 from tradedisha.config import Settings, load_settings
 from tradedisha.events import EventBus
+from tradedisha.logs import setup_logging
 from tradedisha.market.news import NewsService, load_news_stocks
 from tradedisha.market.session import FeedSession
 from tradedisha.metrics.latency import LatencyTracker, sample_loop_lag
@@ -126,8 +128,17 @@ async def start_feed(state: AppState) -> None:
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
-    """Build the application. Settings can be injected for tests."""
-    cfg = settings or load_settings()
+    """Build the application. Settings can be injected for tests.
+
+    Run for real (no settings: `uvicorn` calls the factory, in the reload worker too), it
+    sets up the log: the terminal and the rotating file under `log_dir` (E60). Tests
+    inject settings and leave the process's logging as it is.
+    """
+    if settings is None:
+        cfg = load_settings()
+        setup_logging(cfg.log_dir)
+    else:
+        cfg = settings
 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -172,6 +183,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(paper_router, prefix="/api")
     app.include_router(metrics_router, prefix="/api")
     app.include_router(data_router, prefix="/api")
+    app.include_router(logs_router, prefix="/api")
     app.include_router(stats_router, prefix="/api")
     app.include_router(bullion_router, prefix="/api")
     app.include_router(ws_router)
@@ -184,7 +196,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
 def run() -> None:
     """Start the development server."""
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     settings = load_settings()
     uvicorn.run(
         "tradedisha.main:create_app",

@@ -820,6 +820,51 @@ export interface PruneOut {
   bytes_freed: number
 }
 
+/** A level of the app's log, lowest first (E60). */
+export type LogLevel = 'DEBUG' | 'INFO' | 'WARNING' | 'ERROR' | 'CRITICAL'
+
+/** One line of the app's log file. */
+export interface LogEntryOut {
+  /** epoch ms, wall clock */
+  t: number
+  level: LogLevel
+  /** the module that logged it, as `tradedisha.market.session` */
+  logger: string
+  msg: string
+  /** the traceback, when it logged one */
+  exc: string | null
+}
+
+/** `GET /api/logs`: the newest entries that match, newest first. */
+export interface LogsOut {
+  /** the log file on the server */
+  path: string
+  entries: LogEntryOut[]
+  /** older entries also match: narrow the search to see them */
+  more: boolean
+}
+
+/** How a feed gap ended: the ticks came back, the market closed, or the app stopped. */
+export type GapEnd = 'feed_back' | 'market_closed' | 'app_stopped'
+
+/** `GET /api/logs/feed-events`: a `feed_events` row as the Logs drawer shows it. A gap's
+ * start and end are one row of kind `gap`. */
+export interface FeedEventOut {
+  t: number
+  /** `gap`, or the stored kind: `feed_gap`, `logout`, `session_start`, `recentre` … */
+  kind: string
+  detail: string
+  market: 'NSE' | 'MCX' | null
+  /** a gap's last tick */
+  from_ms: number | null
+  duration_ms: number | null
+  /** null on a gap still going on */
+  ended: GapEnd | null
+  /** the gap was noted long after its last tick: the app was not running (asleep) */
+  asleep: boolean
+  problem: boolean
+}
+
 /** Day statistics for the index details view. A null means the feed has no source for it. */
 export interface IndexStatsOut {
   index: string

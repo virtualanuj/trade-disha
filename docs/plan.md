@@ -1455,6 +1455,20 @@ one its close (`update(..., true)`).
 
 **Status (2026-12-11):** built test-first; `make check` green.
 
+## A log file, and a Logs drawer (11/12/2026, enhancement 60)
+
+**Goal:** keep the app's warnings and errors once the terminal closes, and read them, with
+the feed's gaps, in the app.
+
+**Built:** `tradedisha/logs.py` (`setup_logging`: the terminal and a rotating file of JSON
+lines under `log_dir`, called by `create_app` when it runs for real; `read_entries`: the
+file read backwards, newest first, by level and text); `api/logs.py` (`GET /logs`, and
+`GET /logs/feed-events` with `feed_events_out` pairing each gap's start and end and
+marking the ones noted when the app ran again); `FeedEventLog.recent`. Frontend: the
+Logs drawer (`LogsDrawer`, `AppLog`, `FeedEvents`) under Tools → Logs.
+
+**Status (2026-12-11):** built test-first; `make check` green.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

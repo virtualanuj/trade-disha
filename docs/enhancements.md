@@ -436,6 +436,48 @@ Builder's calls:
 - Display only: the bias, signals and paper trades still run on the minute's close. The
   close replaces the forming bar with its final values.
 
+### 60. A log file, and a Logs drawer
+
+Asked for (2026-12-11): where does the app log errors, and what are the top ones? It
+logged only to the terminal it was started from, so nothing was kept once that window
+closed; the one lasting record was `feed_events`, whose gaps (about two hours a day of
+NSE silence) all began as the computer woke from sleep. Offered a rotating log file, or a
+log in the database with a view in the Tools menu; the owner took the recommendation: the
+file, with the view built on it.
+
+Decided with the owner on 2026-12-11:
+- The log goes to a **rotating file** as well as the terminal, not to the database: the
+  file still works when the database is the fault or before it opens, and keeps log
+  writes off the shared connection the ticks use.
+- A **Logs** drawer in the Tools menu shows it in a readable form, beside the feed's
+  events from `feed_events`.
+
+Status: built, with unit tests. Design in [spec.md](spec.md) §3.1 (`log_dir`), §12.1
+(`/logs`, `/logs/feed-events`), §13.2 (Tools menu, Logs drawer) and §14 (the log);
+noted in [plan.md](plan.md).
+
+Builder's calls:
+- The file is `data/logs/tradedisha.log` (`TRADEDISHA_LOG_DIR`), 10 MB a file with five
+  older ones kept, INFO and up. Each line is one JSON record (time, level, module,
+  message, traceback), so a traceback stays on one line and the drawer reads it reliably.
+  The terminal keeps the plain text it showed before.
+- The app sets the log up when it runs for real (`make backend`, `make start`); tests
+  leave the process's logging alone. The server's own errors (uvicorn's "Exception in
+  ASGI application") reach the file; its access lines do not.
+- **App log** tab: warnings and errors to start with (Errors · Warnings · Everything), a
+  search on message, module or traceback, newest first, at most 200 rows (it says when
+  older ones also match); a row opens to the whole message and traceback. Read when the
+  tab opens, on a change and on ↻, not on a timer: the log is not market data and is not
+  pushed.
+- **Feed events** tab: `feed_events` in words, newest first. A gap's start and end are one
+  line ("NSE feed silent · 8m from 14:23:01 until the feed came back"). A gap noted more
+  than 30 s after its last tick was noted when the app ran again, so the line says the app
+  was not running (the computer was probably asleep). Problems (gaps and logouts) to start
+  with, All for starts, stops, backfills, re-centres and prunes; a line sums the gaps
+  shown.
+- Keeping the computer awake while the app runs (the cause of the gaps) is not part of
+  this item.
+
 ## Open
 
 These came up in merged items and wait for the owner. They are not requirements.

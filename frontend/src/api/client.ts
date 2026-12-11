@@ -5,7 +5,10 @@ import type {
   ChartOut,
   ConfigVersionDetail,
   ConfigVersionOut,
+  FeedEventOut,
   HealthResponse,
+  LogLevel,
+  LogsOut,
   MetricsResponse,
   PaperTradeDetailOut,
   PaperTradeOut,
@@ -287,6 +290,26 @@ export function fetchUsage(untilDate?: string, signal?: AbortSignal): Promise<Us
 /** deletes raw ticks up to and including `untilDate` (ISO); candles, signals and trades stay */
 export function pruneTicks(untilDate: string): Promise<PruneOut> {
   return postJson<PruneOut>('/api/data/prune-ticks', { until_date: untilDate })
+}
+
+export interface LogQuery {
+  /** the lowest level shown */
+  level: LogLevel
+  /** text in the message, module or traceback; any case */
+  q: string
+  limit?: number
+}
+
+/** the app's log file, newest first (E60) */
+export function fetchLogs(query: LogQuery, signal?: AbortSignal): Promise<LogsOut> {
+  const p = new URLSearchParams({ level: query.level, limit: String(query.limit ?? 200) })
+  if (query.q.trim()) p.set('q', query.q.trim())
+  return getJson<LogsOut>(`/api/logs?${p.toString()}`, signal)
+}
+
+/** the feed's events, newest first, gaps paired; `problems` keeps gaps and logouts only */
+export function fetchFeedEvents(problems: boolean, signal?: AbortSignal): Promise<FeedEventOut[]> {
+  return getJson<FeedEventOut[]>(`/api/logs/feed-events?problems=${String(problems)}`, signal)
 }
 
 /** Switch one factor of an index's or metal's bias on or off: a new config version tagged

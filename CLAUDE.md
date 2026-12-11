@@ -201,6 +201,10 @@ Things that are easy to get wrong:
   `bank`, `stats`, `flow`, `bullion`, `bullion_candle`, `chart_bar`, `chart_forming`, `quotes`, `health`,
   `parameters`, `news`) update it; `pong` answers the client's ping. Live data is never
   polled.
+- Tools → Logs reads the server's log, `data/logs/tradedisha.log` (rotating JSON lines;
+  `tradedisha/logs.py`, set up by `create_app` only when it builds its own settings, so
+  tests leave logging alone), and `feed_events` (`api/logs.py`). Check that file first
+  when asked about errors.
 - The Data drawer (Tools → Data) shows raw broker ticks from a socket of its own,
   `/ws/raw` (`api/raw.py`, `api/rawFeed.ts`), open only while its tab shows, so its load
   never touches `/ws`. `MarketSocket` records each frame in `lib/frameLog.ts` (outside the

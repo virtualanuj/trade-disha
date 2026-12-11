@@ -135,6 +135,7 @@ Fields of `config.py:Settings`, set as `TRADEDISHA_<NAME>` in the environment or
 | `us_symbols` | gold GLD, silver SLV, dollar UUP, real_yield TIP, gold_miners GDX, silver_miners SIL | the name each US vote reads → its US symbol (§6.8); JSON in the environment; a change needs a restart |
 | `feed_provider` | `synthetic` | `synthetic`, `replay` or `upstox` |
 | `db_path`, `data_dir` | `data/tradedisha.sqlite`, `data/` | live recordings usually use `data/live.sqlite` |
+| `log_dir` | `data/logs/` | the rotating log file, `tradedisha.log` (§14) |
 | `indices` | `NIFTY, BANKNIFTY` | |
 | `sector_indices` | NIFTY: Auto, FMCG, IT, Pharma, Metal, Energy, Realty, Media, Fin Service, PSU Bank; BANKNIFTY: PSU Bank, Pvt Bank, Fin Service | Upstox `NSE_INDEX` names (`"Nifty Auto"`) per index; JSON in the environment; subscribed at start, so a change needs a restart (§7.4) |
 | `bullion_etfs` | GOLD: GOLDBEES `NSE_EQ|INF204KB17I5`; SILVER: SILVERBEES `NSE_EQ|INF204KC1402` | metal → (symbol, instrument key) of the NSE ETF shown on NSE's BULLION tab; subscribed at start, so a change needs a restart (§6.6) |
@@ -1544,6 +1545,8 @@ only SQLite, and `GET /auth/login`; a test lists them.
 | PUT | `/parameters/factors/{scope}/{name}` | `{enabled}`: flips one factor switch as its own version (§8.4); 422 for an unknown scope or factor; no new version when already so |
 | GET | `/data/usage?until_date=` | DB size, tick rows/days total, and what a prune up to `until_date` would remove |
 | POST | `/data/prune-ticks` | body `{until_date}` → deletes ticks up to and including that date; returns rows removed |
+| GET | `/logs?level=&q=&limit=` | the log file's newest entries (§14) at `level` and up (default `WARNING`) containing `q` in message, module or traceback, newest first, at most `limit` (200, up to 1000); `path` and `more` (older entries also match). The file is read in a worker thread |
+| GET | `/logs/feed-events?problems=&limit=` | `feed_events` for the Logs drawer, newest first: a gap's start and end as one `gap` row (market, `from_ms`, `duration_ms`, `ended`, `asleep`); with `problems` (the default) gaps and logouts only |
 | GET | `/metrics` | latency p50/p95/p99 per hop (last 1 and 15 min), event-loop lag |
 | POST | `/metrics/client` | the browser's per-minute latency summary (receive and paint hops) |
 
@@ -2061,7 +2064,7 @@ NIFTY / BANK NIFTY tab               Chain minimised        NSE BULLION
   markets when it has two or more. Signal trades and trades opened by hand are kept
   apart, as in §10.3.
 - **Tools menu** (`ToolsMenu`, in the TopBar): a plain "Tools" button; its menu holds
-  **Config** and **Data**, each opening a drawer, and **Latency**, which turns the latency
+  **Config**, **Data** and **Logs**, each opening a drawer, and **Latency**, which turns the latency
   overlay (§14a) on or off and is ticked while it is on. It opens over an open drawer, and
   a choice there swaps the drawers. It closes on a choice, a click outside it or Escape (which then
   leaves the drawer open). Config waits for the parameters.
@@ -2094,6 +2097,22 @@ NIFTY / BANK NIFTY tab               Chain minimised        NSE BULLION
     ingest-to-send time, and a line on what it carries ("NIFTY spot … · fut …", "BANKNIFTY
     21 strikes · ATM …"); a row opens to the frame's JSON, built only then. A type filter,
     Pause and Clear as above; the tab redraws at most four times a second.
+- **Logs drawer** (`LogsDrawer`): what went wrong, readably. Two tabs, each read when it
+  shows, on a change and on ↻ (no timer, nothing pushed):
+  - **App log**: the log file (§14) from `/logs`, newest first, at most 200 rows. Level
+    chips Errors · Warnings (the default: warnings and errors) · Everything (INFO and up),
+    and a search on message, module or traceback. Each row: date and time, level
+    (coloured), module (the app's own without `tradedisha.`), the message's first line; a
+    row opens to the whole message and its traceback. A status line names the file and
+    says when older entries also match.
+  - **Feed events**: `feed_events` from `/logs/feed-events`, newest first, as time, what
+    and details. A gap is one line: its market, length, last tick and how it ended (the
+    feed came back, the market closed, the app stopped) or "still silent"; a gap noted
+    late says the app was not running then (the computer was probably asleep). Other
+    kinds have names (Logged out, Feed started, Feed stopped, Candles filled in, Strikes
+    re-centred, Old ticks deleted) and their stored detail. Problems (gaps and logouts)
+    by default, All events for the rest; a status line counts the gaps shown, their total
+    length and how many were while the app was not running.
 - **Config drawer** (`ConfigDrawer`, from Tools → Config): its header reads "Config  in force: v7
   higher bar, saved DD/MM/YYYY HH:MM", with "applies from HH:MM" after a save until that
   minute comes. Three tabs:
@@ -2203,6 +2222,15 @@ NIFTY / BANK NIFTY tab               Chain minimised        NSE BULLION
     (then marked `after_gap`); the square-off timer still fires and closes at the last
     known LTP marked `stale`. Entering and leaving degraded mode are recorded in
     `feed_events` with the gap duration.
+  - **The log.** The app logs INFO and up to the terminal (text) and to
+    `<log_dir>/tradedisha.log` (§3.1), one JSON record a line (`t` epoch ms, `level`,
+    `logger`, `msg`, `exc` with the traceback), 10 MB a file with five older ones kept
+    (`.1` the newest of them). It is set up by the app factory when it runs for real, in
+    the dev server's reload worker too; tests leave logging alone. uvicorn's own errors
+    reach the file, its access lines do not. The Logs drawer reads it (§13.2). A gap in
+    `feed_events` noted more than 30 s after its last tick was noted when the app ran
+    again (housekeeping notes one within the liveness limit plus half a second): the
+    process was not running, usually because the computer slept.
   - "Feed live" means connected and an **index-side** tick within
     `feed_live_max_tick_age_ms`: the indices and their chains, the market-wide keys of §7.4
     (SENSEX among them) and the NSE ETFs. MCX bullion and the currency futures on the same

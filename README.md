@@ -53,7 +53,7 @@ milestone, is in [docs/plan.md](docs/plan.md).
 - **Screen:** tabs by exchange: NSE (NIFTY, BANK NIFTY, BULLION with the gold and silver
   ETFs) and MCX (GOLD, GOLDM, SILVER, SILVERM), each exchange's tabs hidden or shown from
   its label; panels that resize, minimise and re-order; a top bar with the market and feed
-  status, the pages, the tools (Config, Data and Latency under a Tools menu) and Login or
+  status, the pages, the tools (Config, Data, Logs and Latency under a Tools menu) and Login or
   Logout (hover Trades for a quick look); under it a strip of rates (NIFTY, SENSEX, the ETFs, gold, silver, then GLD,
   SLV and UUP, with the day's change; a click opens the tab); DD/MM/YYYY dates; dark and
   light themes. A banner says why the screen isn't live. An MCX tab shows its metal's
@@ -68,6 +68,9 @@ milestone, is in [docs/plan.md](docs/plan.md).
 - **Data:** Tools → Data shows what the database holds and deletes old raw ticks (giving
   the space back to the disk), and streams the raw data: every broker tick with all its
   fields, filtered by market or name, and every frame the page was sent.
+- **Logs:** the app logs to `data/logs/tradedisha.log` (rotating) as well as the terminal;
+  Tools → Logs shows its warnings and errors with their tracebacks, searchable, and the
+  feed's gaps in words: how long, from when, and whether the computer was asleep.
 
 What is still open: the order-flow trigger goes live only once enough live sessions of
 shadow scores show it is better; the bullion weights are starting values to be tuned on

@@ -18,6 +18,11 @@ vi.mock('../../api/client', async (importOriginal) => {
       prune_days: 0,
       prune_bytes_estimate: 0,
     }),
+    fetchLogs: vi.fn().mockResolvedValue({
+      path: 'data/logs/tradedisha.log',
+      entries: [],
+      more: false,
+    }),
   }
 })
 
@@ -61,14 +66,14 @@ describe('ToolsMenu', () => {
     return screen.getByRole('button', { name: 'Tools' })
   }
 
-  it('is a plain Tools button whose menu holds Config, Data and Latency', () => {
+  it('is a plain Tools button whose menu holds Config, Data, Logs and Latency', () => {
     const button = setup()
     expect(button).toHaveTextContent(/^Tools$/)
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
     fireEvent.click(button)
     expect(button).toHaveAttribute('aria-expanded', 'true')
     const items = screen.getAllByRole('menuitem')
-    expect(items.map((i) => i.textContent)).toEqual(['Config', 'Data'])
+    expect(items.map((i) => i.textContent)).toEqual(['Config', 'Data', 'Logs'])
     expect(screen.getByRole('menuitemcheckbox', { name: 'Latency' })).toHaveAttribute(
       'aria-checked',
       'false',
@@ -111,6 +116,16 @@ describe('ToolsMenu', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Sent to browser' }))
     expect(screen.getByTestId('sent-frames')).toBeInTheDocument()
     expect(screen.queryByTestId('broker-ticks')).not.toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('opens the Logs drawer on the app log', async () => {
+    fireEvent.click(setup())
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Logs' }))
+    const drawer = await screen.findByRole('dialog', { name: 'Logs' })
+    expect(drawer).toContainElement(await screen.findByTestId('app-log'))
+    expect(await screen.findByText('Nothing logged at this level.')).toBeInTheDocument()
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
