@@ -1406,6 +1406,20 @@ rounded as the server keeps it); `LevelPnl`, a line under the levels of the
 
 **Status (2026-12-11):** built, with unit tests; `make check` green.
 
+## The chart's last bar moves while it forms (11/12/2026, enhancement 59)
+
+**Goal:** see the bar in progress on the chart, refreshed every 5 seconds, instead of
+waiting for the minute to close.
+
+**Built:** `ChartBars.forming` (each chart's open bars at every interval; the 5 m bar from
+its closed minutes plus the one in progress) fed by `FeedSession._chart_current`; the
+hub's `chart_forming` frame every 5 s when one moved; the store's `forming`,
+`lib/chartSeries.ts:withForming`, `LiveMinuteChart` (the 1-minute chart) and
+`LiveIntervalChart` drawing the open bar last; `PriceChart` gives the bar before a new
+one its close (`update(..., true)`).
+
+**Status (2026-12-11):** built, with unit tests; `make check` green.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

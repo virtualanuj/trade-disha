@@ -246,6 +246,9 @@ export function PriceChart({
     if (reset || candles.length < prev.candles || !extendsSeries(candles, prev.candleT)) {
       s.candles.setData(candles.map(toCandle))
     } else {
+      // one added: the bar before it was drawn while forming (E59), so it gets its close
+      const before = candles[candles.length - 2]
+      if (before?.t === prev.candleT) s.candles.update(toCandle(before), true)
       const last = candles[candles.length - 1]
       if (last) s.candles.update(toCandle(last))
     }

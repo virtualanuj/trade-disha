@@ -1,4 +1,4 @@
-import { extendsSeries } from './chartSeries'
+import { extendsSeries, withForming } from './chartSeries'
 
 const bars = (...ts: number[]) => ts.map((t) => ({ t }))
 
@@ -18,5 +18,26 @@ describe('extendsSeries: whether a chart may update its last bar instead of redr
     expect(extendsSeries(bars(1, 2), null)).toBe(false)
     expect(extendsSeries([], 3)).toBe(false)
     expect(extendsSeries(bars(1, 2), 3)).toBe(false)
+  })
+})
+
+describe('withForming: the bar still open after the closed ones (E59)', () => {
+  const closed = [
+    { t: 0, c: 1 },
+    { t: 60, c: 2 },
+  ]
+
+  it('adds a bar newer than the last closed one', () => {
+    expect(withForming(closed, { t: 120, c: 3 })).toEqual([...closed, { t: 120, c: 3 }])
+  })
+
+  it('drops one its close has already replaced, or an older one', () => {
+    expect(withForming(closed, { t: 60, c: 9 })).toBe(closed)
+    expect(withForming(closed, { t: 0, c: 9 })).toBe(closed)
+  })
+
+  it('takes it alone before any bar has closed, and leaves the bars as they are without one', () => {
+    expect(withForming([], { t: 0, c: 1 })).toEqual([{ t: 0, c: 1 }])
+    expect(withForming(closed, undefined)).toBe(closed)
   })
 })

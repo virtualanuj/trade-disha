@@ -261,6 +261,7 @@ export type Frame =
   | BullionFrame
   | BullionCandleFrame
   | ChartBarFrame
+  | ChartFormingFrame
   | NewsFrame
   | BankFrame
 
@@ -352,6 +353,20 @@ export interface ChartBarFrame extends FrameBase {
     /** the lines at this bar, on price bars only */
     overlay: OverlayOut | null
   }
+}
+
+/** a bar still open (E59): drawn as the chart's last bar until its close arrives */
+export interface FormingBarOut {
+  name: string
+  interval: ChartInterval
+  role: 'price' | 'vol'
+  candle: CandleOut
+}
+
+/** every chart's open bars, every few seconds while any moves */
+export interface ChartFormingFrame extends FrameBase {
+  type: 'chart_forming'
+  payload: { bars: FormingBarOut[] }
 }
 
 export interface CandlesResponse {

@@ -594,6 +594,12 @@ class FeedSession:
             return self.bullion.candles.closed(key)
         return self.candles.closed(key)
 
+    def _chart_current(self, key: str) -> Candle | None:
+        """A chart key's 1-minute candle in progress (E59): a metal's from its own builder."""
+        if self.bullion is not None and self.bullion.metal_of(key) is not None:
+            return self.bullion.candles.current(key)
+        return self.candles.current(key)
+
     def _seed_chart(self, today: date) -> None:
         """Today's stored ticks through the chart's 10 s and 30 s builders, so a restart
         keeps the day's bars (E27)."""
@@ -1242,7 +1248,11 @@ class FeedSession:
     def chart(self) -> ChartBars:
         """The chart's 10 s, 30 s and 5 m bars (E27): display only, never the bias."""
         return ChartBars(
-            self.params, self._chart_minutes, self._on_chart_bar, session=self._chart_session
+            self.params,
+            self._chart_minutes,
+            self._on_chart_bar,
+            session=self._chart_session,
+            current=self._chart_current,
         )
 
     @functools.cached_property

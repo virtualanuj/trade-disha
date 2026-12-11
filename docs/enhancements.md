@@ -416,6 +416,26 @@ Builder's calls:
   reward, for closed trades too (the levels it ended with).
 - The signal card does not show it: a signal has no quantity or cost until it is traded.
 
+### 59. The chart's last bar moves while it forms
+
+Asked for (2026-12-11): the chart only updates once a minute is over; update the current
+candle every 5 seconds and conclude it once the minute is over.
+
+Status: built, with unit tests. Design in [spec.md](spec.md) §7.1 (chart intervals),
+§13.1 (`chart_forming` frame) and §13.2 (PriceChart); noted in [plan.md](plan.md).
+
+Builder's calls:
+- The bar in progress comes from the **server**, which already holds it in its candle
+  builders, so its open is right even on a page opened mid-minute. A `chart_forming`
+  frame carries every chart's open bars every 5 s, and only when one has moved.
+- It applies at **every interval** (10 s, 30 s, 1 m, 5 m), on the index and MCX tabs, with
+  the volume bar under it. A 5-minute bar in progress is its closed minutes plus the
+  minute in progress.
+- The lines (EMAs, VWAP, Supertrend) stay on closed bars: they are drawn to the last
+  closed bar, as the bias reads them.
+- Display only: the bias, signals and paper trades still run on the minute's close. The
+  close replaces the forming bar with its final values.
+
 ## Open
 
 These came up in merged items and wait for the owner. They are not requirements.

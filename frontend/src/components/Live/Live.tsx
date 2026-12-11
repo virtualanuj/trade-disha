@@ -30,6 +30,7 @@ import { chainTicket } from '../../lib/ticket'
 import { useNow } from '../../lib/useNow'
 import { fetchChart } from '../../api/client'
 import { INTERVAL_MS, INTERVAL_TEXT } from '../../lib/chartIntervals'
+import { withForming } from '../../lib/chartSeries'
 import { chartKey, useMarketStore } from '../../state/store'
 import type { Theme } from '../../theme/useTheme'
 import { ChartSide } from '../ChartSide/ChartSide'
@@ -382,6 +383,31 @@ export function LiveTradeLog(props: Omit<ComponentProps<typeof TradeLog>, 'lates
   return <TradeLog {...props} latest={trades} now={now} />
 }
 
+/** a chart's bars still open (E59), from the `chart_forming` frames */
+function useForming(name: string, interval: ChartInterval) {
+  return useMarketStore((s) => s.forming[chartKey(name, interval)])
+}
+
+/**
+ * The 1-minute chart with the minute in progress as its last bar (E59): it moves with each
+ * `chart_forming` frame (every 5 s) and the minute's close replaces it. Read here, so those
+ * frames re-render the chart alone.
+ */
+export function LiveMinuteChart({
+  name,
+  candles,
+  netVolume,
+  ...rest
+}: ComponentProps<typeof PriceChart> & { name: string }) {
+  const forming = useForming(name, '1m')
+  const shown = useMemo(() => withForming(candles, forming?.price), [candles, forming])
+  const vol = useMemo(
+    () => (netVolume ? withForming(netVolume, forming?.vol) : undefined),
+    [netVolume, forming],
+  )
+  return <PriceChart candles={shown} {...(vol ? { netVolume: vol } : {})} {...rest} />
+}
+
 interface IntervalChartProps {
   /** the index or metal in focus */
   name: string
@@ -412,6 +438,15 @@ export function LiveIntervalChart({
 }: IntervalChartProps) {
   const key = chartKey(name, interval)
   const series = useMarketStore((s) => s.chartBars[key])
+  const forming = useForming(name, interval)
+  const candles = useMemo(
+    () => (series ? withForming(series.candles, forming?.price) : []),
+    [series, forming],
+  )
+  const vol = useMemo(
+    () => (series ? withForming(series.vol, forming?.vol) : []),
+    [series, forming],
+  )
   const loadChart = useMarketStore((s) => s.loadChart)
   const beginChart = useMarketStore((s) => s.beginChart)
   const endChart = useMarketStore((s) => s.endChart)
@@ -458,10 +493,10 @@ export function LiveIntervalChart({
   }
   return (
     <PriceChart
-      candles={series.candles}
+      candles={candles}
       overlays={series.overlays}
       signals={signals}
-      netVolume={series.vol}
+      netVolume={vol}
       dataKey={key}
       theme={theme}
       height={height}

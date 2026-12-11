@@ -66,6 +66,7 @@ router = APIRouter()
 
 SLOW_CLIENT_LIMIT = 64  # queued frames before we drop the client
 OPEN_TRADES_PUSH_MS = 1000
+FORMING_PUSH_MS = 5_000  # the charts' bars still open (E59)
 STRIP_KEYS = frozenset(k for _, k in STRIP_QUOTES)  # SENSEX: the `quotes` frame
 
 
@@ -78,6 +79,7 @@ class _Throttle:
     last_push: dict[str, float] = field(default_factory=dict)
     last_chain_push: dict[str, float] = field(default_factory=dict)
     last_trades_push: float = 0.0
+    last_forming_push: float = 0.0
     last_stats: dict[str, str] = field(default_factory=dict)
 
 
@@ -102,6 +104,7 @@ class WsHub:
         # Frames to send on the next pusher pass; a callable is built then (see `_on_bias`).
         self._immediate: list[str | Callable[[], str]] = []
         self._flow_pending: dict[str, FlowReading] = {}
+        self._last_forming: list[dict[str, object]] = []
         self._task: asyncio.Task[None] | None = None
         self._attach(state.session)
         state.events.subscribe(SessionReplaced, self._on_session_replaced)
@@ -471,6 +474,9 @@ class WsHub:
         self._push_options(now, th.chain_ms)
         self._push_quotes(now, th.tick_ms)
         self._push_chains(th, now)
+        if now - th.last_forming_push >= FORMING_PUSH_MS:
+            th.last_forming_push = now
+            self._push_forming()
         if now - th.last_trades_push >= OPEN_TRADES_PUSH_MS:
             th.last_trades_push = now
             self._push_every_second(th.last_stats)
@@ -483,6 +489,27 @@ class WsHub:
             self._health_dirty = False
             payload = build_health(self._state).model_dump()
             self._broadcast(self._frame("health", payload, t_src=None, t_in=None))
+
+    def _push_forming(self) -> None:
+        """Every chart's bars still open (E59), when any has moved since the last frame.
+        The bar's close comes later in its own frame (`candle`, `bullion_candle` or
+        `chart_bar`), which the page keeps in place of this one."""
+        chart = self._state.session.chart
+        forming = [f for name in chart.names for f in chart.forming(name)]
+        bars: list[dict[str, object]] = [
+            {
+                "name": f.name,
+                "interval": f.interval,
+                "role": f.role,
+                "candle": candle_out(f.candle).model_dump(),
+            }
+            for f in forming
+        ]
+        if not bars or bars == self._last_forming:
+            return
+        self._last_forming = bars
+        t_src = max(f.candle.minute_ts for f in forming)
+        self._broadcast(self._frame("chart_forming", {"bars": bars}, t_src=t_src, t_in=None))
 
     def _push_prices(self, th: _Throttle, now: int) -> None:
         """A `tick` frame per index whose prices moved, at most `ws_tick_hz` a second."""

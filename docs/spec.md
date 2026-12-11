@@ -713,6 +713,11 @@ dollar is read in US hours from UUP (US prices below).
   with the same functions and parameters (`overlay_series`; periods count bars, so a
   9-bar EMA is 90 s at 10 s). An index's VWAP comes from its future's bars, a metal's from
   its own, at the latest volume bar at or before each price bar.
+  The bars still open are shown too (`ChartBars.forming`): at 10 s and 30 s each
+  builder's bar in progress, at 1 m the minute in progress (from the index or the metal's
+  own 1-minute builder), at 5 m its block's closed minutes plus that minute; price and
+  volume both. The hub sends them every 5 s, when any has moved (`chart_forming`). Their
+  lines are not worked out: the lines stop at the last closed bar.
 - **Net volume.** Upstox does not say which side started a trade, so each
   tick's volume change is signed (`trade_side`): at or above the ask as it stood before the
   tick is a buy; at or below the bid, a sell; in between, the **tick rule** (up from the
@@ -1567,6 +1572,7 @@ Server → client JSON frames `{type, ts, payload}`:
 | `bullion_candle` | per closed bullion minute | `{metal, candle, overlay}` |
 | `bullion_chain` | throttled like `chain`, on an MCX option tick or its future's | every metal's MCX options: series, expiry, the future and its price, ATM, step, PCR and its change, skew, the walls, and per strike the call and put LTP, OI, OI change over the window and IV (§6.6) |
 | `chart_bar` | per closed 10 s, 30 s or 5 m bar of each chart | `{name, interval, role (price or vol), candle, overlay (price bars)}` (§7.1) |
+| `chart_forming` | every 5 s, when an open bar moved | `{bars: [{name, interval, role, candle}]}`: every chart's bars still open, at every interval (§7.1) |
 | `parameters` | on a save or revert | version, tag, created_ts, the set, effective-from minute |
 | `news` | on change (at most once per poll, §6.7) | `NewsOut`: status, error, fetched_at, headlines newest first |
 
@@ -1919,6 +1925,13 @@ NIFTY / BANK NIFTY tab               Chain minimised        NSE BULLION
   load that replaces the series cannot be mistaken for one more bar. Lines and net
   volume are those of the chosen bars, the axis shows seconds below a minute, and signal
   markers sit on the bar that holds their minute.
+  At every interval the bar still open is drawn after the closed ones
+  (`lib/chartSeries.ts:withForming`, from the store's `forming`, which each
+  `chart_forming` frame replaces and `hello` clears), so the last bar moves every 5 s; one
+  not newer than the last closed bar is left out, so the close replaces it. The 1-minute
+  chart reads it in `LiveMinuteChart`, so those frames re-render the chart alone. When a
+  bar is added, the one before it is updated too (`update(bar, true)`): it was drawn while
+  forming and gets its close.
   On an MCX tab the chart also shades the **London and US sessions** behind the bars
   (`lib/sessions.ts`, drawn by the `SessionBands` series primitive): London 08:00–16:30
   London time, with the LBMA gold-price auctions (10:30 "AM", 15:00 "PM") as dashed lines,

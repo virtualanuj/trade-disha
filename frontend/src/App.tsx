@@ -20,6 +20,7 @@ import {
   IndexTilesPanel,
   LiveBank,
   LiveIntervalChart,
+  LiveMinuteChart,
   LiveRatesStrip,
   LiveTopBar,
   LiveTradeLog,
@@ -28,7 +29,6 @@ import {
   TradesPanel,
 } from './components/Live/Live'
 import { PanelFrame } from './components/PanelFrame/PanelFrame'
-import { PriceChart } from './components/PriceChart/PriceChart'
 import { ChartIntervals } from './components/ChartIntervals/ChartIntervals'
 import { ChartSessions } from './components/ChartSessions/ChartSessions'
 import { RightColumn } from './components/RightColumn/RightColumn'
@@ -333,7 +333,8 @@ export default function App() {
           bodyClassName=""
         >
           {chartInterval === '1m' ? (
-            <PriceChart
+            <LiveMinuteChart
+              name={onBullion ? metal : selected}
               candles={candles}
               overlays={overlays}
               signals={markers}

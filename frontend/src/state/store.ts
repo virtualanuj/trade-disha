@@ -8,6 +8,7 @@ import type {
   BiasOut,
   CandleOut,
   ChartBarFrame,
+  FormingBarOut,
   ChartInterval,
   ChartOut,
   CandlesResponse,
@@ -96,6 +97,12 @@ function withBar(cur: ChartSeries, b: ChartBar): ChartSeries {
         candles: appendBar(cur.candles, b.candle),
         overlays: b.overlay ? appendBar(cur.overlays, b.overlay) : cur.overlays,
       }
+}
+
+/** a chart's bars still open (E59): its own, and the volume bar under it */
+export interface FormingBars {
+  price?: CandleOut
+  vol?: CandleOut
 }
 
 /** a chart being fetched: which fetch, and the frames that came meanwhile */
@@ -190,6 +197,9 @@ interface MarketStore {
   /** a fetched chart; with a token, only while that fetch is the chart's current one */
   loadChart: (c: ChartOut, token?: number) => void
   applyChartBar: (b: ChartBar) => void
+  /** every chart's open bars, by `chartKey` (E59); each frame replaces the last */
+  forming: Record<string, FormingBars>
+  applyForming: (bars: FormingBarOut[]) => void
   applyNews: (news: NewsOut) => void
   applyBank: (bank: BankOut) => void
   applyTrades: (t: PaperTradeOut[]) => void
@@ -230,6 +240,7 @@ export const useMarketStore = create<MarketStore>((set) => ({
   bullionChains: {},
   chartBars: {},
   chartLoading: {},
+  forming: {},
   helloSeq: 0,
   news: null,
   bank: null,
@@ -294,6 +305,7 @@ export const useMarketStore = create<MarketStore>((set) => ({
       // a reconnect may have missed bars: the charts at other intervals load afresh
       chartBars: {},
       chartLoading: {},
+      forming: {},
       helloSeq: s.helloSeq + 1,
       bias: biasByIndex,
       parameters,
@@ -372,6 +384,14 @@ export const useMarketStore = create<MarketStore>((set) => ({
       const bars = [...load.bars, b].slice(-MAX_HELD_BARS)
       return { chartLoading: { ...s.chartLoading, [key]: { ...load, bars } } }
     })
+  },
+  applyForming: (bars) => {
+    const forming: Record<string, FormingBars> = {}
+    for (const b of bars) {
+      const key = chartKey(b.name, b.interval)
+      forming[key] = { ...forming[key], [b.role]: b.candle }
+    }
+    set({ forming })
   },
   applyBullionCandle: (metal, c, o) => {
     set((s) => ({

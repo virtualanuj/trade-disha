@@ -59,7 +59,8 @@ milestone, is in [docs/plan.md](docs/plan.md).
   light themes. A banner says why the screen isn't live. An MCX tab shows its metal's
   options beside the chart, with the support and resistance walls marked. The price chart can be drawn at
   10 s, 30 s, 1 m or 5 m bars, with its lines and net volume on the same bars; on an MCX
-  tab it shades the London and US sessions, with the LBMA gold auctions marked.
+  tab it shades the London and US sessions, with the LBMA gold auctions marked. The bar in
+  progress is drawn too, refreshed every 5 seconds, and settles when it closes.
 - **Config:** every tunable value is edited in the app (Tools → Config: a wide drawer with Parameters,
   each explained with its effect, default and range, Factors and Versions), saved as a
   numbered, tagged version you can revert to; each signal records the version it fired

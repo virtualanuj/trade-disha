@@ -382,3 +382,54 @@ describe('MCX options in the store (E53)', () => {
     expect(useMarketStore.getState().bullionChains).toEqual({})
   })
 })
+
+describe('forming bars (E59)', () => {
+  const candle = (t: number, c: number): CandleOut => ({
+    t,
+    o: c,
+    h: c,
+    l: c,
+    c,
+    v: 0,
+    synthetic: false,
+    bv: null,
+    sv: null,
+  })
+  const forming = () => useMarketStore.getState().forming
+
+  it('keeps each chart’s open bars by chart and role, the newest frame replacing the last', () => {
+    const s = useMarketStore.getState()
+    s.applyForming([
+      { name: 'NIFTY', interval: '1m', role: 'price', candle: candle(60_000, 100) },
+      { name: 'NIFTY', interval: '1m', role: 'vol', candle: candle(60_000, 101) },
+      { name: 'GOLD', interval: '5m', role: 'price', candle: candle(0, 135_000) },
+    ])
+    expect(forming()[chartKey('NIFTY', '1m')]?.price?.c).toBe(100)
+    expect(forming()[chartKey('NIFTY', '1m')]?.vol?.c).toBe(101)
+    expect(forming()[chartKey('GOLD', '5m')]?.price?.c).toBe(135_000)
+    s.applyForming([{ name: 'NIFTY', interval: '1m', role: 'price', candle: candle(60_000, 99) }])
+    expect(forming()[chartKey('NIFTY', '1m')]).toEqual({ price: candle(60_000, 99) })
+    expect(forming()[chartKey('GOLD', '5m')]).toBeUndefined()
+  })
+
+  it('a reconnect forgets them', () => {
+    const s = useMarketStore.getState()
+    s.applyForming([{ name: 'NIFTY', interval: '1m', role: 'price', candle: candle(0, 1) }])
+    s.applyHello(
+      {} as HealthResponse,
+      [],
+      [],
+      [],
+      [],
+      [],
+      {} as ParametersOut,
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+    )
+    expect(forming()).toEqual({})
+  })
+})

@@ -39,6 +39,16 @@ class ChartBar:
 
 
 @dataclass(frozen=True)
+class FormingBar:
+    """A bar still open (E59): the chart draws it as the last bar until it closes."""
+
+    name: str
+    interval: Interval
+    role: Role
+    candle: Candle
+
+
+@dataclass(frozen=True)
 class _Chart:
     price_key: str
     vol_key: str
@@ -52,15 +62,17 @@ class ChartBars:
         emit: Callable[[ChartBar], None],
         *,
         session: SessionTest | None = None,
+        current: Callable[[str], Candle | None] | None = None,
     ) -> None:
         self._session = session  # each key's trading session (enhancement 45)
+        self._current = current  # a key's 1-minute candle in progress (E59)
         self._params = params
         self._minutes = minutes  # a key's closed 1-minute candles
         self._emit = emit
         self._charts: dict[str, _Chart] = {}
         self._roles: dict[str, list[tuple[str, Role]]] = {}
         self._seeding = False
-        self._builders: dict[str, CandleBuilder] = {
+        self._builders: dict[Interval, CandleBuilder] = {
             "10s": self._builder("10s"),
             "30s": self._builder("30s"),
         }
@@ -76,6 +88,10 @@ class ChartBars:
         self._charts[name] = _Chart(price_key, vol_key)
         for key, role in ((price_key, "price"), (vol_key, "vol")):
             self._roles.setdefault(key, []).append((name, role))  # type: ignore[arg-type]
+
+    @property
+    def names(self) -> tuple[str, ...]:
+        return tuple(self._charts)
 
     @property
     def keys(self) -> frozenset[str]:
@@ -131,6 +147,31 @@ class ChartBars:
         # only whole 5-minute blocks: the last one is still forming until its fifth minute
         end = (minutes[-1].minute_ts + MINUTE_MS) // FIVE_MIN * FIVE_MIN
         return aggregate([m for m in minutes if m.minute_ts < end], FIVE_MIN)
+
+    def forming(self, name: str) -> list[FormingBar]:
+        """The bars still open at each interval, price and volume (E59). The 5 m bar is
+        its block's closed minutes plus the minute in progress; with no minute in progress
+        nothing is forming at 1 m or 5 m."""
+        chart = self._charts[name]
+        out: list[FormingBar] = []
+        roles: tuple[tuple[str, Role], ...] = ((chart.price_key, "price"), (chart.vol_key, "vol"))
+        for key, role in roles:
+            out += [FormingBar(name, i, role, c) for i, c in self._forming(key).items()]
+        return out
+
+    def _forming(self, key: str) -> dict[Interval, Candle]:
+        out: dict[Interval, Candle] = {}
+        for interval, b in self._builders.items():
+            c = b.current(key)
+            if c is not None:
+                out[interval] = c
+        minute = self._current(key) if self._current else None
+        if minute is not None:
+            out["1m"] = minute
+            block = minute.minute_ts // FIVE_MIN
+            done = [m for m in self._minutes(key) if m.minute_ts // FIVE_MIN == block]
+            out["5m"] = aggregate([*done, minute], FIVE_MIN)[-1]
+        return out
 
     # -- output ------------------------------------------------------------------------
 

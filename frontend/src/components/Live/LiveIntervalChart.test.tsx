@@ -12,7 +12,7 @@ vi.mock('../PriceChart/PriceChart', () => ({
   },
 }))
 
-const { LiveIntervalChart } = await import('./Live')
+const { LiveIntervalChart, LiveMinuteChart } = await import('./Live')
 
 const out = (interval: ChartInterval): ChartOut => ({
   name: 'GOLD',
@@ -112,5 +112,57 @@ describe('LiveIntervalChart', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Could not load the 10-second chart: boom',
     )
+  })
+})
+
+describe('the bar still forming (E59)', () => {
+  const c = (t: number, close: number) => ({
+    t,
+    o: close,
+    h: close,
+    l: close,
+    c: close,
+    v: 1,
+    synthetic: false,
+    bv: 1,
+    sv: 0,
+  })
+  beforeEach(() => {
+    useMarketStore.setState({ chartBars: {}, forming: {} })
+    chartProps.last = null
+  })
+
+  it('draws the 1-minute chart with the minute in progress after the closed ones', () => {
+    render(
+      <LiveMinuteChart
+        name="NIFTY"
+        candles={[c(0, 1)]}
+        overlays={[]}
+        signals={[]}
+        netVolume={[c(0, 5)]}
+        dataKey="NIFTY"
+        theme="dark"
+      />,
+    )
+    expect(chartProps.last?.candles).toEqual([c(0, 1)])
+    act(() => {
+      useMarketStore.getState().applyForming([
+        { name: 'NIFTY', interval: '1m', role: 'price', candle: c(60_000, 2) },
+        { name: 'NIFTY', interval: '1m', role: 'vol', candle: c(60_000, 6) },
+        { name: 'GOLD', interval: '1m', role: 'price', candle: c(60_000, 9) },
+      ])
+    })
+    expect(chartProps.last?.candles).toEqual([c(0, 1), c(60_000, 2)])
+    expect(chartProps.last?.netVolume).toEqual([c(0, 5), c(60_000, 6)])
+  })
+
+  it('adds the forming bar to a chart at another interval', async () => {
+    useMarketStore.getState().loadChart(out('30s'))
+    useMarketStore
+      .getState()
+      .applyForming([{ name: 'GOLD', interval: '30s', role: 'price', candle: c(30_000, 3) }])
+    render(<LiveIntervalChart name="GOLD" interval="30s" signals={[]} theme="dark" height={200} />)
+    await screen.findByTestId('price-chart')
+    expect(chartProps.last?.candles).toEqual([...out('30s').candles, c(30_000, 3)])
   })
 })

@@ -4,6 +4,14 @@
  * length: a capped series keeps its length as it moves on, and a reconnect's `hello` can
  * bring one of the same length with bars the page missed.
  */
+/** The closed bars with the bar still open after them (E59); one that is not newer than
+ * the last closed bar (its close has come) is left out. */
+export function withForming<T extends { t: number }>(closed: T[], forming: T | undefined): T[] {
+  if (!forming) return closed
+  const last = closed[closed.length - 1]
+  return last && forming.t <= last.t ? closed : [...closed, forming]
+}
+
 export function extendsSeries(next: readonly { t: number }[], lastT: number | null): boolean {
   if (lastT === null) return false
   const n = next.length

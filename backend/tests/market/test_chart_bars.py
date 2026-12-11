@@ -21,7 +21,13 @@ class Rig:
     def __init__(self, session: Callable[[str, int], bool] | None = None) -> None:
         self.minutes = CandleBuilder()  # the 1-minute candles the 5 m bars come from
         self.seen: list[ChartBar] = []
-        self.chart = ChartBars(ParameterSet, self.minutes.closed, self.seen.append, session=session)
+        self.chart = ChartBars(
+            ParameterSet,
+            self.minutes.closed,
+            self.seen.append,
+            session=session,
+            current=self.minutes.current,
+        )
         self.chart.add("NIFTY", SPOT, FUT)
         self.chart.add("GOLD", GOLD, GOLD)
         self.minutes.on_close(self.chart.on_minute_close)
@@ -132,3 +138,78 @@ def test_no_index_bars_after_the_close_and_the_metals_carry_on() -> None:
     assert nifty == [T0 + i * 10_000 for i in range(6)]
     gold = [b for b in r.seen if b.name == "GOLD" and b.interval == "10s"]
     assert len(gold) > 100  # MCX bars are carried forward as before
+
+
+# -- the bar still forming (E59) -------------------------------------------------------
+
+
+def _forming(r: Rig, name: str) -> dict[tuple[str, str], tuple[int, float, float, float, float]]:
+    return {
+        (f.interval, f.role): (
+            f.candle.minute_ts,
+            f.candle.open,
+            f.candle.high,
+            f.candle.low,
+            f.candle.close,
+        )
+        for f in r.chart.forming(name)
+    }
+
+
+def test_nothing_forms_before_the_first_tick() -> None:
+    assert Rig().chart.forming("NIFTY") == []
+
+
+def test_the_forming_bar_at_each_interval() -> None:
+    r = Rig()
+    for i in range(2):  # two closed minutes of the 5-minute block
+        r.tick(SPOT, T0 + i * M + 1, 100.0 + i)
+    r.tick(SPOT, T0 + 2 * M + 1_000, 103.0)
+    r.tick(SPOT, T0 + 2 * M + 12_000, 99.0)
+    r.tick(SPOT, T0 + 2 * M + 25_000, 101.5)
+    got = _forming(r, "NIFTY")
+    assert got[("1m", "price")] == (T0 + 2 * M, 103.0, 103.0, 99.0, 101.5)
+    assert got[("5m", "price")] == (T0, 100.0, 103.0, 99.0, 101.5)
+    assert got[("30s", "price")] == (T0 + 2 * M, 103.0, 103.0, 99.0, 101.5)
+    assert got[("10s", "price")] == (T0 + 2 * M + 20_000, 101.5, 101.5, 101.5, 101.5)
+
+
+def test_an_index_forms_its_volume_bars_from_the_future() -> None:
+    r = Rig()
+    r.tick(SPOT, T0 + 1_000, 100.0)
+    r.tick(FUT, T0 + 2_000, 101.0, vol=1_000)
+    r.tick(FUT, T0 + 3_000, 101.5, vol=1_100)
+    vol = {f.interval: f for f in r.chart.forming("NIFTY") if f.role == "vol"}
+    assert vol["1m"].candle.key == FUT
+    assert vol["1m"].candle.volume == 100
+    assert vol["5m"].candle.volume == 100
+
+
+def test_a_metal_forms_one_bar_per_interval_for_price_and_volume() -> None:
+    r = Rig()
+    r.tick(GOLD, T0 + 1_000, 135_000.0, vol=10)
+    got = r.chart.forming("GOLD")
+    assert sorted((f.interval, f.role) for f in got) == sorted(
+        (i, role) for i in ("10s", "30s", "1m", "5m") for role in ("price", "vol")
+    )
+
+
+def test_a_closed_minute_leaves_only_the_next_one_forming() -> None:
+    r = Rig()
+    r.tick(SPOT, T0 + 1_000, 100.0)
+    r.chart.flush_stale(T0 + M + 5_000)
+    r.minutes.flush_stale(T0 + M + 5_000)
+    got = _forming(r, "NIFTY")
+    assert ("1m", "price") not in got
+    assert ("5m", "price") not in got  # no minute forming: the 5 m bar waits for one
+
+
+def test_without_the_minute_source_only_the_tick_bars_form() -> None:
+    seen: list[ChartBar] = []
+    minutes = CandleBuilder()
+    chart = ChartBars(ParameterSet, minutes.closed, seen.append)
+    chart.add("NIFTY", SPOT, FUT)
+    t = Tick(key=SPOT, ts=T0 + 1_000, ltp=100.0)
+    minutes.apply(t)
+    chart.on_tick(StampedTick(t, t.ts))
+    assert sorted(f.interval for f in chart.forming("NIFTY")) == ["10s", "30s"]

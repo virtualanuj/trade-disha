@@ -181,6 +181,9 @@ export class MarketSocket {
       case 'chart_bar':
         s.applyChartBar(frame.payload)
         break
+      case 'chart_forming':
+        s.applyForming(frame.payload.bars)
+        break
       case 'bullion_candle':
         s.applyBullionCandle(frame.payload.metal, frame.payload.candle, frame.payload.overlay)
         break
