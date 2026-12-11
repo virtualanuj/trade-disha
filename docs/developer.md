@@ -1,0 +1,499 @@
+# Developer guide
+
+A guided reading of the code, one topic per section. Each section opens with a plain
+explanation of what the feature does and why, for anyone who needs the idea without the
+code. It then walks the code in the order the data flows, so you can open the files one
+after another and follow along.
+
+Companion documents:
+
+- [signal.md](signal.md): every vote, rule and parameter explained in depth for a
+  non-developer.
+- [spec.md](spec.md): the design (§6 feed, §7 market state, §8 indicators, §9 signals,
+  §9a bullion).
+- [dd.md](dd.md): the data dictionary.
+
+Paths are relative to `backend/tradedisha/` unless they start with `frontend/`, `config/`
+or `docs/`. Numbers quoted are the defaults in `config/params.toml`. That file only seeds
+version 1 of the parameters, so the values in force are whatever the Config drawer last
+saved.
+
+---
+
+## 1. Signal
+
+### What a signal is, and how one comes about
+
+A **signal** is TradeDisha's suggestion to make one specific trade now. On NIFTY or BANK
+NIFTY it says *buy this call* (`BUY_CE`, expecting the index to rise) or *buy this put*
+(`BUY_PE`, expecting it to fall). It names the exact option (the strike nearest the
+market), the price to enter at, a **target** to take profit and a **stop** to cut a loss.
+It also says how long the offer stands (5 minutes) and shows all the evidence behind it.
+On the MCX gold and silver tabs a signal buys or sells the near-month **future** instead
+of an option.
+
+**A signal never places an order.** It is advice on screen. The trader decides whether to
+take it as a **paper trade**, which the app then tracks as if it were real. There is no
+real-order path in the code at all.
+
+**Where the evidence comes from.** The app listens to the broker's live feed (Upstox), a
+stream of price updates called **ticks**. For each index it follows:
+
+- the index itself (the **spot**);
+- the index's near-month **future**, which has real traded volume and an order book;
+- the **option chain**: the calls and puts at the 10 strikes either side of the
+  at-the-money strike, with their prices, open interest, implied volatility and best
+  bid/ask;
+- a few **other markets** that move the Indian index: the dollar against the rupee, crude
+  oil, gold, and (for NIFTY) GIFT Nifty's overnight move.
+
+Every tick is also recorded, so a past day can be replayed through exactly the same code.
+
+**The rhythm is one minute.** Ticks are rolled up into 1-minute price bars (**candles**).
+When a minute closes, the app looks at everything again and forms a view.
+
+**The view is a vote.** Nine indicators look at the market from three angles, and each
+casts a vote between −1 (bearish) and +1 (bullish):
+
+- **Trend** (40 % of the vote): is the price going up or down? Short against long moving
+  averages, price against the day's average traded price (VWAP), and the supertrend line.
+- **Open interest** (35 %): what positions are traders building in the options? The
+  put-call ratio, which options are seeing new buyers or sellers right now, and where
+  "max pain" is drifting.
+- **Premium** (25 %): are option prices confirming the move? Are calls outpacing puts? Is
+  implied volatility rising with the move? Did the right side's premium actually go up?
+
+A fourth, smaller **macro** group (10 %, taken proportionally from the other three) reads
+the other markets. An indicator without enough history yet (a 21-minute average in the
+first 20 minutes) is **warming**: it sits out rather than voting zero.
+
+The votes are averaged within each group, and the groups are blended by their weights into
+one number, the **bias**, from −1 to +1. Above +0.20 the view reads Bullish, below −0.20
+Bearish, and in between Neutral.
+
+**When the view becomes a signal.** Two entry rules exist. One is live and the other runs
+in **shadow**: its signals are recorded and scored for comparison but never offered.
+
+- **Minute close** (the default): fire when |bias| reaches 0.50 at a minute's close.
+- **Trigger**: a bias of 0.35 sets the trade up. The engine then watches **order flow**
+  (who is buying and selling right now, about once a second). It fires as soon as flow has
+  agreed with the setup for 5 seconds and the option's bid-ask spread is tight.
+
+Either rule also needs these to hold:
+
+- no signal already active on that index;
+- inside signal hours (09:15 to 15:00, or to 13:00 on expiry day);
+- a feed that is actually delivering ticks;
+- a price for the option.
+
+**The target and stop** are sized from how much the index typically moves in a minute (its
+ATR): the stop is 3 ATRs of index movement, converted into option rupees through the
+option's delta. The stop is kept between 8 % and 25 % of the premium, and the target is
+1.5 times the stop. On expiry day, fixed index points are used instead (NIFTY 40 target /
+20 stop). When there isn't enough data for either, the fallback is +30 % / −15 % of the
+premium.
+
+**How a signal ends.** It is **traded** (the trader took it), **lapsed** (5 minutes passed),
+or **reversed** (the bias went neutral or flipped side before anyone acted).
+
+**Every signal is scored**, traded or not. For 30 minutes the app follows the option and
+records whether it touched the target or the stop first, and its best and worst price.
+The scorecard is how the rules and parameters are judged and tuned (`tools/score.py`
+replays recorded days with trial parameters).
+
+**Gold and silver** run a smaller engine of their own on MCX hours. It uses the same trend
+votes, plus the future's open-interest build-up, order flow, the metal's MCX options and
+US markets. The threshold is 0.60, and the evaluation runs 20 seconds after each minute
+close. The signal buys or sells the future (step 13).
+
+---
+
+### The steps, in code order
+
+Read the steps in order. Each one names the files and functions to open, what goes in,
+what comes out, and the tests that pin the behaviour down.
+
+#### Step 0: start-up, before the first tick
+
+The session decides **what to listen to** before any data flows.
+
+1. `main.py:build_state` builds every long-lived object once and hangs it on
+   `app.state.td` (an `AppState`).
+2. `market/session.py:FeedSession.start` runs `_start` once per day. The Upstox login
+   callback calls it (`api/auth.py`, through `AppState.start_session`). The synthetic and
+   replay feeds start at once.
+3. `FeedSession._start`, in order:
+   - `_load_instruments`: the day's instrument master and each index's spot price.
+   - `instruments/resolve.py:resolve_index`: per index, the spot key, the near future, the
+     options expiry and the **strike window**. That window is ATM ±
+     `TRADEDISHA_STRIKE_WINDOW` (10) strikes, where `atm_strike = round(spot / step) * step`.
+     The result is a `ResolvedIndex` (`instruments/models.py`). The window and the
+     re-centring distance are process settings; the `chain.*` parameters of the same names
+     are not read (enhancements.md, open item 8b).
+   - Each consumer is subscribed to the tick bus **in the order it must see a tick**: the
+     chain manager, then the candles (so a minute's chain closes before its bias reads
+     it), the chart bars, flow, outcomes and paper trades.
+   - The engines are built and chained:
+     - `BiasEngine` subscribes itself to the candle builder's closes.
+     - `SignalEngine` (live) and a second one with `shadow=True` go on `bias_listeners`.
+     - `FlowTracker` feeds both engines' `on_flow`.
+   - `_backfill`: today's earlier 1-minute candles, so the indicators are warm after a
+     restart.
+   - `_load_side_markets`: bullion, the macro trackers, the ETFs and the US prices. Each
+     fails soft, so the index feed always starts.
+   - `provider.connect()` and `subscribe(subscription_keys())`, then the background tasks:
+     `_pump` (the ticks), `_housekeeping` (every 0.5 s) and the resubscribe queue.
+4. A start that fails after the wiring is undone by `_undo_start`, so a retried login
+   wires everything once.
+
+Tests: `tests/market/test_session_order.py`, `tests/test_session_renewal.py`.
+
+#### Step 1: data collection
+
+**In:** a broker socket. **Out:** `Tick` objects on the `TickBus`.
+
+1. **The tick.** `feed/provider.py:Tick` is the one shape every source produces:
+   - `key` (the instrument), `ts` (exchange time, epoch ms) and `ltp`;
+   - when known: cumulative `volume`, `oi`, best `bid` / `ask` with their quantities,
+     five-level book totals, `iv`, `delta`, `atp` (the exchange VWAP) and `ltq`.
+   - `None` means "not sent this time", not zero.
+2. **The sources.** Three implement `MarketDataProvider` (`connect`, `subscribe`, `ticks`,
+   `close`, `health`), chosen by `TRADEDISHA_FEED_PROVIDER`:
+   - `feed/upstox.py:UpstoxProvider`: the live socket. Protobuf messages
+     (`feed/upstox_proto/`, generated) are turned into ticks by `decode` → `_tick` →
+     `_from_market` / `_from_ltpc`. It reconnects with backoff inside `ticks()`.
+   - `feed/synthetic.py`: a seeded random walk, for development and tests.
+   - `feed/replay.py`: a recorded day from SQLite. It drives the `DrivenClock`, so every
+     time rule behaves as it did live.
+3. **Onto the bus.** `FeedSession._pump` reads `provider.ticks()`, stamps each with its
+   arrival time (`StampedTick(tick, t_in)`) and calls `feed/bus.py:TickBus.publish`. That
+   is a synchronous fan-out: every consumer runs on that tick before the next one is read.
+   A consumer that raises is logged and skipped.
+4. **First consumer, `FeedSession._on_tick`:**
+   - updates the latest prices (`prices`);
+   - records the tick (`store/ticks.py:TickStore`, batched; a side market goes to
+     `bullion_ticks`; a replay records nothing);
+   - tracks NSE liveness (`last_index_tick_ts`, gaps), which gates signals later
+     (`feed_live`, spec §14).
+
+What is collected, per index:
+
+| Data | Instruments | Read by |
+|---|---|---|
+| Spot price | the index (`NSE_INDEX`) | candles → trend votes, chain spot, ATM, outcomes |
+| Future price, volume, book | near-month future | candles → VWAP vote; order flow |
+| Option prices, OI, IV, delta, bid/ask | CE and PE at ATM ± 10 strikes | chain → OI and premium votes, the signal's option, its levels |
+| USD/INR, crude, gold | NSE currency future, MCX crude, MCX gold (`market/macro.py`, `market/bullion.py`) | macro votes |
+| GIFT Nifty | REST, once after the open (`market/gift.py`) | NIFTY's gap vote |
+
+Tests: `tests/feed/test_upstox.py` (decoding), `tests/feed/test_providers.py`.
+
+#### Step 2: the option chain
+
+**In:** spot and option ticks. **Out:** a live `ChainState` per index and one
+`ChainSnapshotMinute` per closed minute.
+
+1. `market/chain_manager.py:ChainManager.on_tick`:
+   - **A spot tick:** `_maybe_close_minute`, then `ChainState.set_spot`, then
+     `_maybe_recenter`.
+   - **An option tick:** `_maybe_close_minute`, then `ChainState.apply`.
+   - The minute closes **first**, so a closed minute never carries the next minute's
+     first price.
+2. `market/chain.py:LegState.apply` keeps each leg's last price, OI, IV, delta and quote.
+   `spread_pct` is the bid-ask spread as a % of the mid price.
+3. `ChainState.close_minute` (called on the first tick of a later minute):
+   - Each leg gets its minute's OI change and its **build-up** (long or short build-up,
+     covering, unwinding) from the signs of Δprice and ΔOI.
+   - The chain appends a `ChainSnapshotMinute` to `history` (the last 60 minutes): ATM,
+     PCR, max pain, spot, the ATM call and put prices, and the ATM IV.
+   - Each minute is also written to `chain_minutes` (`store/chain.py`).
+4. **Re-centring.** When the ATM moves `TRADEDISHA_RECENTER_STRIKES` (2) strikes from the
+   window's centre, `_maybe_recenter`:
+   - resolves a new window, keeping the state of strikes that stay;
+   - queues the subscription change;
+   - publishes `WindowChanged`.
+
+   The signal's option is always the window's centre strike (`chain.atm`), so it can be
+   up to ~2 strikes from the true nearest strike.
+
+Tests: `tests/market/test_chain.py`, `tests/market/test_chain_manager.py`.
+
+#### Step 3: 1-minute candles
+
+**In:** spot and future ticks. **Out:** closed `Candle`s, and a running VWAP.
+
+1. `FeedSession._apply_candles` passes spot and future keys to
+   `market/candles.py:CandleBuilder.apply`. It is subscribed **after** the chain manager.
+2. `CandleBuilder.apply` groups ticks by the minute of their exchange `ts`. The first tick
+   of a later minute closes the bar in progress (`_close`). A minute with no ticks is
+   carried forward as a flat `synthetic` candle, so indicator windows stay aligned.
+   `flush_stale`, run from housekeeping, closes a quiet minute 2 s after it ends.
+3. Each close adds to the key's VWAP sums (`Σ close×volume / Σ volume`, read by
+   `vwap(key)` for the future) and calls the listeners in order:
+   - `FeedSession._on_candle_close` stores the candle (`candles_1m`);
+   - then `BiasEngine._on_candle_close` runs.
+
+Tests: `tests/market/test_candles.py`.
+
+#### Step 4: the minute close starts an evaluation
+
+`engine/bias_engine.py:BiasEngine._on_candle_close` reacts only to a **spot** key's close.
+It calls `evaluate(index, minute_ts)`:
+
+1. `p = self._params()`: the parameters in force **now**. A save in the Config drawer
+   applies from the next minute close, never mid-evaluation.
+2. It gathers the inputs:
+   - closed spot candles and closed future candles;
+   - the future's VWAP;
+   - the index's `ChainState`, with its 60-minute history.
+3. `run_indicators(...)` gives the nine votes (step 5). `self._macro(index, minute_ts)`
+   (`FeedSession.index_macro`) adds the macro group.
+4. `engine/evidence.py:with_info` attaches each reading's source and data span, shown on
+   hover (E48).
+5. `p.factors.off_for(index)`: the factors switched off in the Config drawer's Factors tab.
+6. `engine/aggregator.py:aggregate` gives the `Bias` (step 6).
+7. The chart lines (`compute_overlays`) are computed, the bias is written to `bias_minutes`
+   (`BiasStore`), and a `BiasComputed` goes to `on_bias` → `FeedSession._on_bias` → every
+   `bias_listeners` entry (the two signal engines, paper trades, the WebSocket hub).
+
+`minute_ts` is the **start** of the minute; it is evaluated at its close,
+`minute_ts + 60_000`.
+
+Tests: `tests/test_bias_engine.py`.
+
+#### Step 5: the votes
+
+Every indicator is a **pure function** in `indicators/`: candles or a chain in, an
+`indicators/__init__.py:IndicatorResult` out. A result has:
+
+- `name` and `group`;
+- `score`, clamped to [−1, +1] on construction;
+- `note`, the text shown;
+- `quality`: `ok` votes; `warming` sits out; `info` is shown but never weighted;
+- `value`, the numbers behind the note.
+
+They never touch I/O or the clock, which is what makes them easy to test and replay.
+
+| Group | Vote | Function | Reads | Score (defaults) |
+|---|---|---|---|---|
+| trend | `ema_cross` | `indicators/trend.py:ema_cross` | spot closes | `tanh(8 × (EMA9 − EMA21) / EMA21 × 100)`; warming under 21 bars |
+| trend | `vwap_position` | `trend.py:vwap_position` | future close, future VWAP | `clamp(distance% / 0.3)` |
+| trend | `supertrend` | `trend.py:supertrend_vote` | spot candles | ±1 by side of the line (10, ×3), ramped over 3 bars after a flip |
+| oi | `pcr` | `indicators/oi.py:pcr_vote` | chain OI, ATM ± 5 | `clamp((PCR − 1.0) / 0.5)`; more puts reads bullish |
+| oi | `oi_change_atm` | `oi.py:oi_change_atm` | each leg's build-up, ATM ± 2 | (bullish ΔOI − bearish ΔOI) / total |
+| oi | `max_pain_drift` | `oi.py:max_pain_drift` | `history`, 15 min | `clamp(steps moved / 2)` |
+| premium | `premium_momentum` | `indicators/premium.py:premium_momentum` | `history`, 5 min | `clamp((CE% − PE%) / 20)` |
+| premium | `iv_change` | `premium.py:iv_change` | `history`, 15 min | sign(Δspot) × `clamp(ΔIV / 2 pts, 0, 1)` |
+| premium | `premium_confirmation` | `premium.py:premium_confirmation` | `history`, 5 min | the move's own leg rising: `clamp(roc / 10)`; lagging: −0.5 against the move |
+| macro | `usd_inr`, `crude`, `gold` | `indicators/macro.py:index_macro_indicators` | each market's closes, 30 min | `−clamp(move% / full%)`: a rise reads bearish for the index |
+| macro | `silver` | same | silver closes | `info` only, never weighted |
+| macro | `gift_nifty` (NIFTY) | `indicators/gift.py` via `FeedSession.index_macro` | the overnight gap | the gap, fading over 30 min after 09:15 |
+
+The helpers are in `indicators/series.py` (`ema`, `atr`, `supertrend`, `bars_since_flip`,
+`roc_pct`). Each vote's reasoning and its known weaknesses are in
+[signal.md](signal.md) §3.
+
+Tests: `tests/indicators/test_indicators.py`, `tests/indicators/test_macro.py`.
+
+#### Step 6: the votes become one bias
+
+`engine/aggregator.py:aggregate(results, p, is_expiry_day=..., off=...)`:
+
+1. **Group weights** (`effective_group_weights`): macro takes `weights.macro` (0.10) and
+   the others keep their proportions in the rest, giving trend 0.36, OI 0.315, premium
+   0.225 and macro 0.10. On expiry day OI's weight is halved
+   (`expiry_oi_weight_factor` 0.5) and the cut is spread over the other groups.
+2. **Idle groups give their share back** (`_return_idle`). Two cases:
+   - the macro group with no live reading (its markets shut, no data);
+   - any group whose every factor is switched off.
+
+   That share is spread over the remaining groups in proportion.
+3. **Group score** is the mean of the group's `ok`, switched-on votes. Warming votes are
+   left out, not counted as 0.
+4. **Bias** = Σ weight × group score, clamped to [−1, 1]. The label is Bullish at
+   ≥ `neutral_band` (0.20), Bearish at ≤ −0.20, otherwise Neutral. `strength` =
+   round(|bias| × 100).
+5. Each vote's `Contribution` (its weight and score × weight) is kept, so the Evidence
+   panel and the stored `breakdown_json` show exactly how the number was made.
+
+A worked example (not expiry day):
+
+| Group | Votes | Group score | Weight | Part |
+|---|---|---|---|---|
+| trend | 0.8, 0.6, 1.0 | 0.80 | 0.36 | 0.288 |
+| oi | 0.2, 0.5, warming | 0.35 | 0.315 | 0.110 |
+| premium | 0.4, 0.0, 0.5 | 0.30 | 0.225 | 0.068 |
+| macro | −0.2, 0.1, warming | −0.05 | 0.10 | −0.005 |
+| | | | **bias** | **0.46**: Bullish, strength 46 |
+
+At 0.46 the minute-close rule does not fire (below 0.50), but the trigger rule sets up
+(above 0.35).
+
+Tests: `tests/test_bias_engine.py`; factor switches in `tests/test_factors.py`.
+
+#### Step 7: order flow (the trigger rule's input)
+
+`market/flow.py:FlowTracker.on_tick` reads the future and the window's options on every
+tick, and at most once per second of tick time (`EVAL_MS`) per index produces a
+`FlowReading`. Its score, −1 (selling) to +1 (buying), is a weighted mix over the last
+`flow.window_seconds` (15 s) of three parts:
+
+- the future's book imbalance (0.4);
+- its signed traded volume (0.3);
+- the ATM call's flow minus the ATM put's (0.3).
+
+`FeedSession._on_flow` passes it to both signal engines' `on_flow`. Order flow is not a
+vote in the index bias; it only times the trigger rule.
+
+Tests: `tests/market/test_flow.py`.
+
+#### Step 8: the entry rules and their gates
+
+`engine/signals.py:SignalEngine`. Each engine runs one rule (`mode`): the live engine runs
+`signal.entry_mode`, and the shadow engine the other one.
+
+**At every minute close, `on_bias(b)`:**
+
+1. `now = b.minute_ts + 60_000`. `_expire_lapsed(now)` ends signals past their TTL.
+2. **Reversal check** (`_reversed`): an active signal ends `reversed` when |bias| falls
+   inside the neutral band or the bias changes sign.
+3. **Re-arm** (`rearm_hysteresis`, off by default): after a signal ends, the same side
+   waits until |bias| dips that far below the threshold.
+4. **Minute-close rule:** `_gate` returns the first reason not to fire, or None, and then
+   `_fire`. The order is:
+   - `below_threshold` (|bias| < 0.50);
+   - `active_exists`;
+   - then `_common_gate`: `rearm`, `outside_hours` (`within_hours`: from the market open
+     to `last_signal_time`, 15:00, or 13:00 on expiry day; trading days only), and
+     `feed_down` (`feed_live()`).
+5. **Trigger rule:** `_set_up` keeps the bias as the setup when |bias| ≥ 0.35, otherwise
+   drops it (`no_setup`).
+
+**About once a second, `on_flow(index, now, score)` (trigger rule only):** with a setup
+and no active signal, flow must agree with the setup's side at ≥ `trigger_score` (0.25)
+for `hold_seconds` (5 s) (`flow_not_confirmed`). Then `_common_gate`, then `_quote_gate`:
+the ATM leg needs a two-sided quote no wider than `max_spread_pct`, 1 % (`spread_wide`).
+Then `_fire(..., at_ask=True)`.
+
+Every evaluation leaves a `Gate` in `engine.gates[index]`: fired, or the reason not. This
+is what the signal panel shows as "why no signal".
+
+Tests: `tests/test_signals.py` (table-driven lifecycle).
+
+#### Step 9: building the signal
+
+`SignalEngine._fire(index, b, p, now, at_ask=...)`:
+
+1. **The option:** the chain's centre strike, `chain.atm`. A positive bias gives the call
+   (`BUY_CE`) and a negative one the put (`BUY_PE`). The instrument and trading symbol
+   come from the `ResolvedIndex` strike pair. No price yet means no signal (`no_price`).
+2. **The entry price:** the leg's last price. A trigger signal buys at the ask, falling
+   back to the last price when no ask is quoted.
+3. **The levels:** `levels_for(index, strike, direction, entry, now, p)`, the same rule a
+   hand ticket uses. It returns `(basis, target, stop, target_points, stop_points,
+   delta)`:
+   - **expiry day:** `points`. The index points (`signal.expiry_points`) are converted
+     into option rupees through the option's delta. The delta is the feed's, otherwise
+     Black-Scholes (`indicators/greeks.py:bs_delta`, using the leg's IV or 15 %).
+   - **otherwise, `levels = "atr"`:** `_atr_levels`:
+     - the stop distance = |delta| × `atr_stop_mult` (3) × the index's 1-minute ATR
+       (`indicators/levels.py:atr_now`, 14 bars);
+     - that distance is held between 8 % and 25 % of the premium (`clamp_distance`);
+     - the target is `reward_risk` (1.5) × the stop distance (`atr_levels`).
+   - **no ATR or delta yet:** `pct` (`_pct`): +30 % / −15 % of the premium.
+   - Levels are rounded to the rupee (`round_levels`).
+4. **The `Signal`** (a frozen dataclass) is built. It carries:
+   - the entry, target and stop, and the basis behind them;
+   - the bias, strength and full `breakdown_json`;
+   - `expires_at = now + 300 s`;
+   - `entry_ask`, `spread_pct`, `entry_mode`, `shadow` and `flow_score`;
+   - the `config_version` it fired under.
+5. The signal is stored with `SignalStore.upsert` (the `signals` table), held as
+   `self.active[index]` and published through `on_signal` → `FeedSession._on_signal`:
+   - `OutcomeTracker.on_signal` starts scoring it (step 12);
+   - `signal_listeners` passes it on to the WebSocket hub.
+
+Tests: `tests/test_signals.py`, `tests/test_level_rounding.py`, `tests/test_live_levels.py`.
+
+#### Step 10: to the screen
+
+1. `api/ws.py:WsHub._on_signal` queues a `signal` frame, with the gates read at send time.
+   `hello` carries the active signals and today's history on (re)connect.
+2. While a signal waits, the hub sends `signal_live` once a second. It carries the
+   option's price now, with the target and stop recomputed from it
+   (`SignalEngine.live` → `levels_at` → `rescale_levels`).
+3. The browser side:
+   - `frontend/src/api/ws.ts:MarketSocket` dispatches the frames into
+     `frontend/src/state/store.ts` (`applySignal`, `applySignalLive`);
+   - `frontend/src/components/SignalCard/SignalCard.tsx` shows the signal;
+   - `frontend/src/components/EvidenceTable/EvidenceTable.tsx` shows the votes, from the
+     breakdown (`frontend/src/lib/signalBias.ts:biasFromSignal`).
+4. Taking it: `POST /api/paper-trades` → `engine/paper.py:PaperTradeManager.open`, which
+   fills at the price now with the live levels and calls `SignalEngine.mark_traded`.
+
+#### Step 11: how a signal ends
+
+`SignalEngine._end(s, status, now)` stores and publishes the ended signal, and arms the
+re-arm block for that side.
+
+| Status | When | Where |
+|---|---|---|
+| `traded` | the trader paper-trades it | `mark_traded` |
+| `lapsed` | `expires_at` passed (5 min) | `_expire_lapsed`, at each minute close and from housekeeping (`SignalEngine.tick`, every 0.5 s) |
+| `reversed` | bias inside the neutral band or on the other side | `on_bias` → `_reversed` |
+
+Only one signal can be active per index; the next one can fire once it has ended.
+
+#### Step 12: shadow signals and scoring
+
+- **Shadow.** The second engine (`shadow=True`) runs the rule that is not live, on the
+  same bias and flow. Its signals are stored with `shadow = 1`, scored, and never
+  offered; opening one is refused.
+- **Outcomes.** `engine/outcomes.py:OutcomeTracker` follows every bought-option signal
+  (live and shadow, traded or not) for `outcome_horizon_minutes` (30):
+  - whether the option touched the target or the stop first;
+  - its best and worst price;
+  - how far the index had already moved in the 10 minutes before the signal (lateness).
+
+  Results go to `signal_outcomes`. `scorecard()` summarises them per rule and scope for
+  `GET /api/signals/scorecard`.
+- **Offline.** `uv run python -m tradedisha.tools.score --days … --params trial.toml`
+  replays recorded days through this same pipeline with trial parameters. It is the way
+  to test a change before saving it.
+
+Tests: `tests/test_outcomes.py`, `tests/test_scorecard_api.py`, `tests/tools/`.
+
+#### Step 13: gold and silver, what differs
+
+The bullion pipeline mirrors the index one on its own objects, so an MCX tick never
+reaches the index candles (spec §6.6, §9a).
+
+| | Index | Bullion |
+|---|---|---|
+| Data | `FeedSession` keys | `market/bullion.py:BullionTracker` (own `CandleBuilder`, the book per minute) |
+| When | at the spot candle's close | `eval_offset_seconds` (20 s) after the close, on `mcx_clock` (`engine/bullion_bias.py:BullionBiasEngine.queue` / `run_due`, driven from `engine/bullion_desk.py:BullionDesk`) |
+| Votes | 9 + macro | trend on the future, futures OI build-up, order flow (net volume, book lean), macro (rupee, the other metal, US ETFs), the metal's MCX options (PCR change, OI walls, IV skew); weights `aggregator.bullion_weights` |
+| Threshold | 0.50 | `bullion.entry_threshold` 0.60 |
+| Signal | buy the ATM CE or PE | `BUY_FUT` or `SELL_FUT` on the near-month future (`engine/bullion_signals.py:BullionSignalEngine`) |
+| Levels | ATR via delta, % of premium | ATR of the future (10 ATRs, held to 0.4–1.2 % of the price), target 2 × stop |
+| Extra gates | trigger rule, spread | `disabled`, `event_pause` around US data releases (`config/us-events.txt`) |
+| Scored | yes | no (outcomes follow options only) |
+
+Tests: `tests/test_bullion_trading.py`, `tests/test_bullion_atr_levels.py`,
+`tests/test_bullion_options_bias.py`.
+
+#### Step 14: tracing a signal yourself
+
+- **Replay a day:** set `TRADEDISHA_FEED_PROVIDER=replay` and the day in `.env`, then run
+  `make dev`. `TRADEDISHA_REPLAY_SPEED=0` runs flat out. The clock follows the ticks, so
+  hours, lapses and square-offs happen as they did.
+- **Read a stored signal:** the `signals` row has the whole `breakdown_json`, its gate
+  history is in the evidence, and `bias_minutes` has each minute's bias. The Signal
+  history panel's Config chip shows the parameter version it fired under.
+- **Set a breakpoint** in `BiasEngine.evaluate` and step through `run_indicators` →
+  `aggregate` → `SignalEngine.on_bias` → `_gate` → `_fire`. That is the whole decision in
+  one call stack, on one minute close.
+- **Change a rule:** these parts are written test-first. Start from the table-driven cases
+  in `tests/test_signals.py` or `tests/indicators/test_indicators.py`. A new tunable goes in
+  `parameters/model.py` (with its `description`), `parameters/guide.py` and
+  `config/params.toml`. A new vote also needs a factor switch.

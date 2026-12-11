@@ -242,7 +242,8 @@ Things that are easy to get wrong:
 
 - `docs/intent.md` requirements, `docs/spec.md` design (section numbers are cited in code
   comments), `docs/plan.md` milestones, `docs/signal.md` how a signal is worked out
-  (indices and bullion), `docs/dd.md` data dictionary, `docs/enhancements.md`
+  (indices and bullion), `docs/developer.md` a guided reading of the code in data-flow
+  order (section 1: the signal, tick to screen), `docs/dd.md` data dictionary, `docs/enhancements.md`
   enhancements (the companion to intent.md), `docs/strike_ladder_analysis.md` an analysis
   of ATM ±3 signals (not built).
 - **Enhancements are documented in enhancements.md, as a companion to intent.md.** A new
