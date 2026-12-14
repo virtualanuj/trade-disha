@@ -396,7 +396,7 @@ function useForming(name: string, interval: ChartInterval) {
 /**
  * The 1-minute chart with the minute in progress as its last bar (E59): it moves with each
  * `chart_forming` frame (every 5 s) and the minute's close replaces it. Read here, so those
- * frames re-render the chart alone.
+ * frames re-render the chart alone. The bias per minute (E63) is read here too, for the hover.
  */
 export function LiveMinuteChart({
   name,
@@ -405,13 +405,22 @@ export function LiveMinuteChart({
   ...rest
 }: ComponentProps<typeof PriceChart> & { name: string }) {
   const forming = useForming(name, '1m')
+  // the bias at each minute close, shown by the cursor (E63): this chart only
+  const bias = useMarketStore((s) => s.biasPoints[name])
   const shown = useMemo(() => withForming(candles, forming?.price), [candles, forming])
   const vol = useMemo(
     () => (netVolume ? withForming(netVolume, forming?.vol) : undefined),
     [netVolume, forming],
   )
   // no `netVolume` at all, not `undefined`, means no volume pane (exactOptionalPropertyTypes)
-  return <PriceChart candles={shown} {...(vol ? { netVolume: vol } : {})} {...rest} />
+  return (
+    <PriceChart
+      candles={shown}
+      {...(vol ? { netVolume: vol } : {})}
+      {...(bias ? { bias } : {})}
+      {...rest}
+    />
+  )
 }
 
 interface IntervalChartProps {

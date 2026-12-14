@@ -1513,7 +1513,7 @@ only SQLite, and `GET /auth/login`; a test lists them.
 | GET | `/stats/{index}` | `IndexStats` for the details view (§7.4) |
 | GET | `/quotes` | the rates strip's market-wide quotes: SENSEX (§7.4), then GLD, SLV and UUP with the US prices (§6.8) |
 | GET | `/chart/{name}?interval=10s\|30s\|1m\|5m` | a chart (an index or a metal) at one interval: closed bars, the lines at each, `vol_candles` for VWAP and net volume (§7.1); 404 for no such chart |
-| GET | `/candles/{index}?minutes=375` | today's spot candles with EMA/VWAP/supertrend series, and `fut_candles` (the near-month future's, whose `bv`/`sv` give net volume) |
+| GET | `/candles/{index}?minutes=375` | today's spot candles with EMA/VWAP/supertrend series, `fut_candles` (the near-month future's, whose `bv`/`sv` give net volume), and `bias`: today's bias per minute (`t`, `bias`, `label`, `strength`) for the chart's hover |
 | GET | `/bias/{index}` | latest bias + breakdown |
 | GET | `/bias/{index}/history?day=` | per-minute bias for a day |
 | GET | `/signals?index=&status=&day=` | signals of a day (index and bullion) |
@@ -1533,7 +1533,7 @@ only SQLite, and `GET /auth/login`; a test lists them.
 | GET | `/bank` | the paper bank: balance, held, available and the ledger (§10.5) |
 | GET | `/bank/statement?from=&to=&kind=&index=` | every cash move with the bank's figures after it: deposits, withdrawals, each trade's block and settlement (§10.5) |
 | GET | `/bullion` | the GOLD, GOLDM, SILVER and SILVERM snapshot, and the ETFs (§6.6) |
-| GET | `/bullion/{metal}/candles` | today's bullion candles with VWAP |
+| GET | `/bullion/{metal}/candles` | today's bullion candles with VWAP, and `bias`: the contract's bias per minute today |
 | GET | `/parameters` | the config in force: version, tag, created_ts and the `ParameterSet` |
 | GET | `/parameters/schema` | one entry per editable value: path, group, kind (number, integer, choice, time), limits, choices, help |
 | PUT | `/parameters` | `{tag, params}`: saves a new version; 200 with it, or 422 with field errors (nothing saved) |
@@ -1912,6 +1912,14 @@ NIFTY tab                           Chain minimised
   load that replaces the series cannot be mistaken for one more bar. Lines and net
   volume are those of the chosen bars, the axis shows seconds below a minute, and signal
   markers sit on the bar that holds their minute.
+  On the 1-minute chart, hovering a bar shows that minute's bias by the cursor
+  (`Bias +0.42 Bullish · 42`, coloured by its label; it moves to the left of the cursor
+  near the right edge and goes when the mouse leaves). The points are today's
+  `bias_minutes` rows, sent as `bias` in each `/candles/{index}` and
+  `/bullion/{metal}/candles` answer (and so in `hello`), then added from each `bias` frame
+  (store `biasPoints`, per index or metal). A minute with no stored bias (a backfilled
+  candle, the bar still forming) shows nothing; the other intervals show none, since the
+  bias is worked out per minute.
   At every interval the bar still open is drawn after the closed ones
   (`lib/chartSeries.ts:withForming`, from the store's `forming`, which each
   `chart_forming` frame replaces and `hello` clears), so the last bar moves every 5 s; one

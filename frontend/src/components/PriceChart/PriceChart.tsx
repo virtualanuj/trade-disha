@@ -20,10 +20,10 @@ import {
 } from 'lightweight-charts'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 
-import type { CandleOut, OverlayOut, SignalBriefOut } from '../../api/types'
+import type { BiasPoint, CandleOut, OverlayOut, SignalBriefOut } from '../../api/types'
 import { extendsSeries } from '../../lib/chartSeries'
 import { instrumentLabel, isLong } from '../../lib/direction'
-import { fmtCount } from '../../lib/format'
+import { biasHoverText, fmtCount, labelColour } from '../../lib/format'
 import { netVolumeAt, netVolumeBars } from '../../lib/netVolume'
 import { ChartSide } from '../ChartSide/ChartSide'
 import { SESSION_COLOUR_VAR, sessionTimesText } from '../../lib/sessions'
@@ -92,7 +92,23 @@ interface Props {
   side?: ReactNode
   /** shade the London and US sessions behind the bars (E57); the bullion chart's */
   sessions?: boolean
+  /** the bias at each minute close, shown by the cursor over that minute's bar (E63); the
+   * 1-minute chart's. Omitted: no bias on hover. */
+  bias?: BiasPoint[]
 }
+
+/** the crosshair: the bar's time (epoch ms), the cursor in the chart (px), and whether the
+ * hover card goes left of it (near the right edge) */
+interface Hover {
+  t: number
+  x: number
+  y: number
+  flip: boolean
+}
+
+/** how far the hover card sits from the cursor, and the room it needs on the right */
+const HOVER_GAP = 12
+const HOVER_ROOM = 180
 
 const STATUS_SHAPE: Record<SignalBriefOut['status'], string> = {
   active: '',
@@ -145,6 +161,7 @@ export function PriceChart({
   barText = '1-minute',
   side,
   sessions = false,
+  bias,
 }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const chart = useRef<IChartApi | null>(null)
@@ -153,9 +170,11 @@ export function PriceChart({
   const lastCount = useRef<Drawn>(NOTHING_DRAWN)
   const withVolume = netVolume !== undefined
   const bars = useMemo(() => netVolumeBars(netVolume ?? []), [netVolume])
-  /** the minute under the crosshair, epoch ms; null = the latest */
-  const [hovered, setHovered] = useState<number | null>(null)
-  const shown = netVolumeAt(bars, hovered)
+  /** the crosshair over a bar; null = off the chart (the legend shows the latest) */
+  const [hover, setHover] = useState<Hover | null>(null)
+  const shown = netVolumeAt(bars, hover?.t ?? null)
+  const biasByMinute = useMemo(() => new Map(bias?.map((p) => [p.t, p])), [bias])
+  const hoverBias = hover ? biasByMinute.get(hover.t) : undefined
 
   // create / destroy; the colours are read once here, so a theme change builds it anew
   useEffect(() => {
@@ -230,7 +249,13 @@ export function PriceChart({
     s.markers = createSeriesMarkers(s.candles, [])
     s.candles.attachPrimitive(s.sessions)
     const onMove = (p: MouseEventParams) => {
-      setHovered(p.time === undefined ? null : fromTime(p.time))
+      if (p.time === undefined || p.point === undefined) {
+        setHover(null)
+        return
+      }
+      const { x, y } = p.point
+      const width = el.clientWidth
+      setHover({ t: fromTime(p.time), x, y, flip: width > 0 && x > width - HOVER_ROOM })
     }
     c.subscribeCrosshairMove(onMove)
     chart.current = c
@@ -351,6 +376,21 @@ export function PriceChart({
       </ChartSide>
       <div className="relative h-full min-w-0 flex-1">
         <div ref={host} className="h-full w-full" data-testid="price-chart" />
+        {hover && hoverBias ? (
+          <div
+            data-testid="bias-tooltip"
+            className={`pointer-events-none absolute z-10 whitespace-nowrap rounded border border-border bg-bg-elev px-1.5 py-0.5 text-[11px] shadow ${labelColour(hoverBias.label)}`}
+            style={{
+              left: hover.x + HOVER_GAP,
+              top: hover.y + HOVER_GAP,
+              ...(hover.flip
+                ? { transform: `translateX(calc(-100% - ${String(2 * HOVER_GAP)}px))` }
+                : {}),
+            }}
+          >
+            {biasHoverText(hoverBias)}
+          </div>
+        ) : null}
         {candles.length === 0 ? (
           <div className="absolute inset-0 flex items-center justify-center text-fg-muted">
             {barText === '1-minute'

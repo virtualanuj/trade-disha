@@ -1,5 +1,6 @@
 import type {
   BankOut,
+  BiasOut,
   BullionChainOut,
   BullionMetalOut,
   CandleOut,
@@ -123,6 +124,63 @@ describe('futures candles for net volume', () => {
   })
 })
 
+describe('bias per minute, for the chart hover (E63)', () => {
+  const bias = (index: string, t: number, value: number) =>
+    ({ index, minute_ts: t, bias: value, label: 'Neutral', strength: 5 }) as BiasOut
+  const overlay = (t: number) => ({ t }) as OverlayOut
+
+  it('takes today’s points from hello and the bullion candles, then adds each bias frame', () => {
+    const s = useMarketStore.getState()
+    s.applyHello(
+      {} as HealthResponse,
+      [{ index: 'NIFTY' } as ResolvedIndexOut],
+      [],
+      [],
+      [
+        {
+          index: 'NIFTY',
+          spot_key: 'k',
+          candles: [],
+          overlays: [],
+          fut_candles: [],
+          bias: [{ t: 1, bias: 0.4, label: 'Bullish', strength: 40 }],
+        },
+      ],
+      [],
+      {} as ParametersOut,
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+    )
+    s.applyBullion({ metals: [], ratio: null, etfs: [] }, [
+      {
+        metal: 'GOLD',
+        candles: [],
+        overlays: [],
+        bias: [{ t: 7, bias: -0.3, label: 'Bearish', strength: 30 }],
+      },
+    ])
+    s.applyBias(bias('NIFTY', 2, 0.1), overlay(2))
+    s.applyBias(bias('NIFTY', 2, 0.15), overlay(2)) // the same minute again: replaced
+    s.applyBias(bias('GOLD', 8, 0.2), overlay(8))
+    const after = useMarketStore.getState().biasPoints
+    expect(after.NIFTY).toEqual([
+      { t: 1, bias: 0.4, label: 'Bullish', strength: 40 },
+      { t: 2, bias: 0.15, label: 'Neutral', strength: 5 },
+    ])
+    expect(after.GOLD?.map((p) => p.t)).toEqual([7, 8])
+  })
+
+  it('keeps the metals’ points when a bullion snapshot comes without candles', () => {
+    const s = useMarketStore.getState()
+    s.applyBullion({ metals: [], ratio: null, etfs: [] })
+    expect(useMarketStore.getState().biasPoints.GOLD?.map((p) => p.t)).toEqual([7, 8])
+  })
+})
+
 describe('bullion in the store', () => {
   const metal = { metal: 'GOLD' } as BullionMetalOut
 
@@ -155,7 +213,7 @@ describe('bullion in the store', () => {
       [],
     )
     s.applyBullion({ metals: [metal], ratio: null, etfs: [] }, [
-      { metal: 'GOLD', candles: [{ t: 1 } as CandleOut], overlays: [] },
+      { metal: 'GOLD', candles: [{ t: 1 } as CandleOut], overlays: [], bias: [] },
     ])
     const after = useMarketStore.getState()
     expect(after.selectedIndex).toBe('GOLD')

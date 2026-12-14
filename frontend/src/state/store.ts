@@ -6,6 +6,7 @@ import type {
   BullionOut,
   FlowOut,
   BiasOut,
+  BiasPoint,
   CandleOut,
   ChartBarFrame,
   FormingBarOut,
@@ -127,6 +128,8 @@ interface MarketStore {
   futCandles: Record<string, CandleOut[]>
   overlays: Record<string, OverlayOut[]>
   bias: Record<string, BiasOut>
+  /** today's bias at each minute close, per index or metal: the 1-minute chart's hover (E63) */
+  biasPoints: Record<string, BiasPoint[]>
   parameters: ParametersOut | null
   parametersEffectiveFrom: number | null
   /** active signal per index */
@@ -225,6 +228,7 @@ export const useMarketStore = create<MarketStore>((set) => ({
   futCandles: {},
   overlays: {},
   bias: {},
+  biasPoints: {},
   parameters: null,
   parametersEffectiveFrom: null,
   signals: {},
@@ -281,10 +285,12 @@ export const useMarketStore = create<MarketStore>((set) => ({
     const candlesByIndex: Record<string, CandleOut[]> = {}
     const futCandlesByIndex: Record<string, CandleOut[]> = {}
     const overlaysByIndex: Record<string, OverlayOut[]> = {}
+    const biasPointsByIndex: Record<string, BiasPoint[]> = {}
     for (const c of candles) {
       candlesByIndex[c.index] = c.candles
       futCandlesByIndex[c.index] = c.fut_candles
       overlaysByIndex[c.index] = c.overlays
+      biasPointsByIndex[c.index] = c.bias
     }
     const biasByIndex: Record<string, BiasOut> = {}
     for (const b of bias) {
@@ -308,6 +314,8 @@ export const useMarketStore = create<MarketStore>((set) => ({
       forming: {},
       helloSeq: s.helloSeq + 1,
       bias: biasByIndex,
+      // the metals' points come with the bullion candles, just after
+      biasPoints: { ...s.biasPoints, ...biasPointsByIndex },
       parameters,
       signals: signalsByIndex,
       signalHistory: signalsToday,
@@ -329,6 +337,10 @@ export const useMarketStore = create<MarketStore>((set) => ({
         ? {
             bullionCandles: Object.fromEntries(candles.map((c) => [c.metal, c.candles])),
             bullionOverlays: Object.fromEntries(candles.map((c) => [c.metal, c.overlays])),
+            biasPoints: {
+              ...s.biasPoints,
+              ...Object.fromEntries(candles.map((c) => [c.metal, c.bias])),
+            },
           }
         : {}),
       // no data for the tab (synthetic, replay, or the file failed): back to the first index
@@ -436,6 +448,14 @@ export const useMarketStore = create<MarketStore>((set) => ({
   applyBias: (b, o, gates) => {
     set((s) => ({
       bias: { ...s.bias, [b.index]: b },
+      biasPoints: {
+        ...s.biasPoints,
+        [b.index]: pushCapped(
+          s.biasPoints[b.index] ?? [],
+          { t: b.minute_ts, bias: b.bias, label: b.label, strength: b.strength },
+          MAX_BULLION_CANDLES,
+        ),
+      },
       overlays: { ...s.overlays, [b.index]: pushCapped(s.overlays[b.index] ?? [], o) },
       gates: gates ? { ...s.gates, ...gatesByIndex(gates) } : s.gates,
     }))

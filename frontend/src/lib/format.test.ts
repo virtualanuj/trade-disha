@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { fmtMoney, fmtSigned } from './format'
+import { biasHoverText, fmtMoney, fmtSigned } from './format'
 
 describe('fmtSigned: a signed figure, with the minus sign the money figures use', () => {
   it.each([
@@ -25,5 +25,19 @@ describe('fmtSigned: a signed figure, with the minus sign the money figures use'
 
   it('writes a loss the way the rupee figures do', () => {
     expect(fmtSigned(-5, 0).charAt(0)).toBe(fmtMoney(-5).charAt(0))
+  })
+})
+
+describe('biasHoverText: a minute’s bias on the chart hover (E63)', () => {
+  it('reads signed to two places, with the label and strength', () => {
+    expect(biasHoverText({ t: 0, bias: 0.4234, label: 'Bullish', strength: 42 })).toBe(
+      'Bias +0.42 Bullish · 42',
+    )
+    expect(biasHoverText({ t: 0, bias: -0.3, label: 'Bearish', strength: 30 })).toBe(
+      'Bias −0.30 Bearish · 30',
+    )
+    expect(biasHoverText({ t: 0, bias: 0, label: 'Neutral', strength: 0 })).toBe(
+      'Bias 0.00 Neutral · 0',
+    )
   })
 })

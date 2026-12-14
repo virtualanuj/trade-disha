@@ -1,3 +1,5 @@
+import type { BiasPoint } from '../api/types'
+
 const inr = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const istClock = new Intl.DateTimeFormat('en-IN', {
   timeZone: 'Asia/Kolkata',
@@ -62,6 +64,11 @@ export function fmtSigned(v: number | null | undefined, digits = 1): string {
   const s = Math.abs(v).toFixed(digits)
   if (Number(s) === 0) return s
   return v > 0 ? `+${s}` : `−${s}`
+}
+
+/** A minute's bias as the chart's hover shows it (E63): "Bias +0.42 Bullish · 42". */
+export function biasHoverText(p: BiasPoint): string {
+  return `Bias ${fmtSigned(p.bias, 2)} ${p.label} · ${String(p.strength)}`
 }
 
 /** Text colour for a bias label. */

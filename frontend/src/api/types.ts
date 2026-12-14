@@ -375,6 +375,17 @@ export interface CandlesResponse {
   overlays: OverlayOut[]
   /** the near-month future's candles, for net volume under the index chart */
   fut_candles: CandleOut[]
+  /** today's bias per minute, for the 1-minute chart's hover (E63) */
+  bias: BiasPoint[]
+}
+
+/** A market's bias at one minute close, without the evidence. Mirrors api BiasPoint. */
+export interface BiasPoint {
+  /** the minute's start, epoch ms */
+  t: number
+  bias: number
+  label: 'Bullish' | 'Neutral' | 'Bearish'
+  strength: number
 }
 
 /** Where an evidence row's data comes from (E48); absent from biases stored before it. */
@@ -996,6 +1007,8 @@ export interface BullionCandlesOut {
   candles: CandleOut[]
   /** only `vwap` is set */
   overlays: OverlayOut[]
+  /** today's bias per minute, for the 1-minute chart's hover (E63) */
+  bias: BiasPoint[]
 }
 
 export interface BullionFrame extends FrameBase {

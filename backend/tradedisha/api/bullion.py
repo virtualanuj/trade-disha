@@ -9,11 +9,12 @@ from datetime import date
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from tradedisha.api.analysis import CandleOut, OverlayOut, candle_out
+from tradedisha.api.analysis import BiasPoint, CandleOut, OverlayOut, bias_points, candle_out
 from tradedisha.api.deps import State
 from tradedisha.app_state import AppState
 from tradedisha.indicators.series import vwap_series
 from tradedisha.market.candles import Candle
+from tradedisha.store.ticks import day_bounds_ms
 
 router = APIRouter()
 
@@ -94,6 +95,7 @@ class BullionCandlesOut(BaseModel):
     metal: str
     candles: list[CandleOut]
     overlays: list[OverlayOut]
+    bias: list[BiasPoint] = []  # today's stored bias per minute, for the chart's hover (E63)
 
 
 def bullion_out(state: AppState) -> BullionOut:
@@ -123,12 +125,19 @@ def vwap_overlays(candles: list[Candle]) -> list[OverlayOut]:
 
 
 def bullion_candles(state: AppState, metal: str, minutes: int) -> BullionCandlesOut:
-    """The near contract's closed candles with a VWAP line from the first one of the day."""
+    """The near contract's closed candles with a VWAP line from the first one of the day,
+    and the contract's bias at each minute stored today."""
     tracker = state.session.bullion
     day = tracker.closed_candles(metal) if tracker else []
     overlays = vwap_overlays(day)[-minutes:]
+    desk = state.session.bullion_desk
+    today = day_bounds_ms(state.clock.today())
+    points = bias_points(desk.bias.history(metal, *today))[-minutes:] if desk else []
     return BullionCandlesOut(
-        metal=metal, candles=[candle_out(c) for c in day[-minutes:]], overlays=overlays
+        metal=metal,
+        candles=[candle_out(c) for c in day[-minutes:]],
+        overlays=overlays,
+        bias=points,
     )
 
 

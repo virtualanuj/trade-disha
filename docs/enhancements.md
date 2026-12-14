@@ -526,6 +526,27 @@ Builder's calls:
   sends them in the bullion snapshot, which the strip reads.
 - A browser that had the BULLION tab selected falls back to the first tab.
 
+### 63. Bias on hover
+
+Asked for (2026-12-14): show the bias number on hover for each minute bar in the chart.
+
+Status: built. Design in [spec.md](spec.md) §13.2 (PriceChart) and the REST table; noted
+in [plan.md](plan.md).
+
+Decided with the owner:
+- A small card beside the cursor (`Bias +0.42 Bullish · 42`), gone when the mouse leaves;
+  not a line in the legend.
+- The 1-minute chart only: the bias is worked out per minute, so the 10 s, 30 s and 5 m
+  charts show none.
+
+Builder's calls:
+- The points are today's stored biases (`bias_minutes`), so a reload or reconnect shows
+  the earlier minutes too; they ride on the candle answers and `hello` rather than a new
+  request, and each `bias` frame adds the next. The same for the MCX contracts.
+- A minute with no stored bias (backfilled candles, the bar still forming) shows no card.
+- The card is coloured by the label and moves to the left of the cursor near the chart's
+  right edge.
+
 ## Open
 
 These came up in merged items and wait for the owner. They are not requirements.

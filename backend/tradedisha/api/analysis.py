@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 from dataclasses import asdict
 from datetime import date
 from typing import Any, Literal
@@ -69,12 +70,22 @@ class ChartOut(BaseModel):
     vol_candles: list[CandleOut]
 
 
+class BiasPoint(BaseModel):
+    """A market's bias at one minute close, without the evidence."""
+
+    t: int
+    bias: float
+    label: str
+    strength: int
+
+
 class CandlesResponse(BaseModel):
     index: str
     spot_key: str
     candles: list[CandleOut]
     overlays: list[OverlayOut]
     fut_candles: list[CandleOut] = []  # the near-month future's, for net volume
+    bias: list[BiasPoint] = []  # today's stored bias per minute, for the chart's hover (E63)
 
 
 class EvidenceInfoOut(BaseModel):
@@ -116,13 +127,6 @@ class BiasOut(BaseModel):
     group_scores: dict[str, float]
     group_weights: dict[str, float]
     indicators: list[IndicatorOut]
-
-
-class BiasPoint(BaseModel):
-    t: int
-    bias: float
-    label: str
-    strength: int
 
 
 class ParametersOut(BaseModel):
@@ -235,6 +239,14 @@ def bias_out(b: BiasComputed) -> BiasOut:
     )
 
 
+def bias_points(rows: list[sqlite3.Row]) -> list[BiasPoint]:
+    """Stored `bias_minutes` rows (`BiasStore.read_day`) as the page's points."""
+    return [
+        BiasPoint(t=r["minute_ts"], bias=r["bias"], label=r["label"], strength=r["strength"])
+        for r in rows
+    ]
+
+
 def candles_response(state: AppState, index: str, minutes: int) -> CandlesResponse:
     """The last `minutes` closed 1-minute candles of an index's spot and future, and the
     bias engine's lines (none before the feed starts). `index` must be resolved."""
@@ -243,12 +255,15 @@ def candles_response(state: AppState, index: str, minutes: int) -> CandlesRespon
     fut = state.session.candles.closed(r.future.instrument_key)[-minutes:]
     engine = state.session.bias
     overlays = engine.overlays.get(index, [])[-minutes:] if engine else []
+    today = day_bounds_ms(state.clock.today())
+    points = bias_points(engine.history(index, *today))[-minutes:] if engine else []
     return CandlesResponse(
         index=index,
         spot_key=r.spot.instrument_key,
         candles=[candle_out(c) for c in candles],
         overlays=[overlay_out(o) for o in overlays],
         fut_candles=[candle_out(c) for c in fut],
+        bias=points,
     )
 
 
@@ -330,10 +345,7 @@ async def bias_history(index: str, state: State, day: date | None = None) -> lis
     if engine is None:
         return []
     start, end = day_bounds_ms(day or state.clock.today())
-    return [
-        BiasPoint(t=r["minute_ts"], bias=r["bias"], label=r["label"], strength=r["strength"])
-        for r in engine.history(key, start, end)
-    ]
+    return bias_points(engine.history(key, start, end))
 
 
 @router.get("/parameters", response_model=ParametersOut)

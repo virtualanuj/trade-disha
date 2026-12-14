@@ -1495,6 +1495,19 @@ Backend unchanged.
 
 **Status (2026-12-14):** `make check` green.
 
+## Bias on hover (14/12/2026, enhancement 63)
+
+**Goal:** hovering a bar on the 1-minute chart shows the bias worked out at that minute.
+
+**Built:** `CandlesResponse` and `BullionCandlesOut` carry `bias`, today's `bias_minutes`
+rows as `BiasPoint`s (`api/analysis.py:bias_points`, shared with `/bias/{index}/history`),
+so `hello` has them; the store keeps `biasPoints` per index or metal, seeded from those
+and added to by each `bias` frame. `LiveMinuteChart` passes them to `PriceChart`, which
+shows a card by the cursor from the crosshair it already followed for net volume. The
+other intervals pass none. No new frame, table or migration.
+
+**Status (2026-12-14):** built test-first; `make check` green.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and
