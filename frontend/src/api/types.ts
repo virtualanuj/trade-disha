@@ -713,11 +713,32 @@ export interface PaperTradeOut {
   levels_edited: boolean
   /** opened by hand, with no signal (E23) */
   manual: boolean
+  /** the hint (E64): what to do now, and why; a closed trade's is the one it closed under */
+  hint: HintKind | null
+  hint_reason: string | null
+  hint_ts: number | null
+  /** the first Book profit or Cut loss, its time and price, and the net had it closed then */
+  first_exit_hint: HintKind | null
+  first_exit_hint_ts: number | null
+  first_exit_hint_price: number | null
+  first_exit_hint_net: number | null
   /** live view while open */
   ltp: number | null
   ltp_ts: number | null
   live_gross: number | null
   live_net: number | null
+}
+
+/** An open paper trade's hint (E64). Advice only: nothing is closed for the trader. */
+export type HintKind = 'BOOK_PROFIT' | 'CUT_LOSS' | 'HOLD'
+
+/** One change of a trade's hint (E64). */
+export interface HintChangeOut {
+  ts: number
+  hint: HintKind
+  reason: string
+  /** the traded instrument's price then */
+  price: number
 }
 
 /** One set of levels a trade has had: at entry, then after each edit (E23). */
@@ -737,6 +758,8 @@ export interface PaperTradeDetailOut {
   signal: SignalOut | null
   /** oldest first; empty for trades from before E23 */
   levels: LevelChangeOut[]
+  /** every hint, oldest first (E64) */
+  hints: HintChangeOut[]
 }
 
 /** What a trade opened by hand would be now (`GET /api/paper-trades/ticket`, E23). */

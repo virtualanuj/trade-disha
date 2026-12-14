@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import time
+from dataclasses import replace
 
 import pytest
 from fastapi.testclient import TestClient
 
 from tests.test_bullion_trading import GOLD_KEY, M, _b, _desk
 from tests.test_scorecard_api import _fire
+from tradedisha.api.paper import trade_out
 from tradedisha.clock import epoch_ms_now
 from tradedisha.feed.bus import StampedTick
 from tradedisha.feed.provider import Tick
@@ -88,3 +90,28 @@ def test_a_bullion_trade_resolves_through_the_same_endpoint(client: TestClient) 
     body = client.get(f"/api/paper-trades/{r.json()['id']}").json()
     assert (body["trade"]["index"], body["trade"]["direction"]) == ("GOLD", "BUY_FUT")
     assert (body["signal"]["id"], body["signal"]["index"]) == (sid, "GOLD")
+
+
+def test_a_trade_carries_its_hint_and_the_detail_its_hint_history(client: TestClient) -> None:
+    """Enhancement 64: the hint in force, every change, and what the first Book profit or Cut
+    loss would have netted."""
+    tid, _ = _open_index_trade(client)
+    paper = _session(client).paper
+    assert paper is not None
+    assert client.portal is not None
+    client.portal.call(paper.tick, epoch_ms_now())
+
+    body = client.get(f"/api/paper-trades/{tid}").json()
+    assert body["trade"]["hint"] in ("BOOK_PROFIT", "CUT_LOSS", "HOLD")
+    assert body["trade"]["hint_reason"]
+    (first, *_) = body["hints"]
+    assert (first["hint"], first["reason"]) == (body["trade"]["hint"], body["trade"]["hint_reason"])
+    assert set(first) == {"ts", "hint", "reason", "price"}
+
+    trade = paper.open_trades[tid]
+    hinted = replace(
+        trade, first_exit_hint="BOOK_PROFIT", first_exit_hint_price=trade.entry_price + 10
+    )
+    out = trade_out(client.app.state.td, hinted)  # type: ignore[attr-defined]
+    assert out.first_exit_hint_net == hinted.pnl_at(trade.entry_price + 10)[1]
+    assert trade_out(client.app.state.td, trade).first_exit_hint_net is None  # type: ignore[attr-defined]

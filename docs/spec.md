@@ -1096,7 +1096,8 @@ Independently of signals, on every `BiasComputed` the `PaperTradeManager` sets
 (CE trade with `Bearish` label, PE trade with `Bullish` label) and clears the warning when
 the label no longer opposes it (for bullion: a long future while Bearish, a short while
 Bullish). Each change goes to the trade listeners and out as a `paper_trade` frame. The
-warning is informational; it never closes a trade.
+warning is informational; it never closes a trade. The page does not show it as a flag of
+its own: the bias reversal is one of the trade's hint reasons (§10.6).
 
 ### 9.5 Outcomes and the scorecard
 
@@ -1454,6 +1455,45 @@ available = balance − held
   market clock, which in a replay is another day. The last row's figures equal the
   summary's. The Bank page is this statement.
 
+### 10.6 Trade hints
+Each open paper trade, index or bullion, carries a hint: **Book profit**, **Cut loss** or
+**Hold**, with a one-line reason. It is advice only: no trade is closed, and no target or
+stop is moved, because of a hint.
+
+`engine/hints.py:trade_hint` is a pure function of the trade (side, the view it backs, entry,
+target, stop), its instrument's latest price, its best price since entry, the cost per unit,
+its market's latest bias label and the minutes left to its square-off (none when the
+square-off is not enforced). "In profit" is after cost. The first reason that applies wins:
+
+| | in profit | otherwise |
+|---|---|---|
+| 1 | Book profit: within `hints.square_off_minutes` of the square-off | Cut loss: the bias reversed against it |
+| 2 | Book profit: past `hints.target_share` of the way from entry to target | Cut loss: past `hints.stop_share` of the way from entry to stop |
+| 3 | Book profit: given back `hints.giveback_share` of its best move, once that best move reached `hints.giveback_min_share` of the way to target | Cut loss: within the square-off minutes, with the bias Neutral |
+| 4 | Book profit: the bias reversed or turned Neutral | Hold, with the stop |
+| 5 | Hold: the bias still backs it (or none yet) | |
+
+A call or a long future backs a Bullish view, a put or a short future a Bearish one. A
+reason names the threshold crossed ("Past 80% of the way to target", "Square-off at
+15:15"), not the live figure, so it changes only when the situation does.
+
+`PaperTradeManager` keeps each market's latest bias label and each trade's best price (set
+on every tick, stored at the next housekeeping pass). It works the hints out on its
+housekeeping pass, twice a second, and when its market's bias arrives; not while the feed
+is silent (the price is stale). A change of hint or reason updates `hint`, `hint_reason`
+and `hint_ts` on the trade, appends a row to `paper_trade_hints` (time, hint, reason, the
+price then) and goes out as a `paper_trade` frame. The first Book profit or Cut loss is
+also kept on the trade (`first_exit_hint`, its time and price) and stays; the API adds
+`first_exit_hint_net`, the net had the trade closed at that price, to judge later what
+following the hint would have made. A closed trade keeps the hint it closed under.
+
+The page shows the hint wherever a trade is shown, as one bold, bordered badge (green Book
+profit, red Cut loss, blue Hold) with the reason on hover: the Open trades panel, the
+open-trades peek and the open trades on the signal card (each with the reason beside it),
+and the Trades page rows. The Trades page detail adds the hint and reason ("Hint at close" for a closed
+trade), the first Book profit or Cut loss with its time, price and net, and every change
+(`GET /paper-trades/{id}` returns them as `hints`).
+
 ---
 
 ## 11. Persistence (SQLite)
@@ -1474,8 +1514,9 @@ applied in order at startup and tracked by `PRAGMA user_version`.
 | `signals` | the `Signal` fields (§9.2), with `index` stored as `idx` | every signal, live and shadow, index and bullion |
 | `signal_outcomes` | signal_id, end_ts, result, result_ts, best/worst price and ts, px_1m/5m/15m, spot_at_fire, spot_pre_move, spot_best_move, final | what each index signal's option did next (§9.5) |
 | `config_versions` | version, tag, created_ts, source, reverted_from, params_json | every saved parameter set (§3.2) |
-| `paper_trades` | id, signal_id, idx, instrument_key, trading_symbol, direction, strike, expiry, lots, qty, signal_entry, entry_price, entry_ts, slippage, target_price, stop_price, cost, status, exit_price, exit_ts, exit_reason, exit_fill_quality, exit_price_age_ms, gross, net, warning, blocked, banked, levels_edited | index and bullion paper trades; `blocked` and `banked` are the paper bank's (§10.5); `signal_id` is `manual` for a trade opened by hand, and `levels_edited` marks a target or stop changed after the fill (§10.1) |
+| `paper_trades` | id, signal_id, idx, instrument_key, trading_symbol, direction, strike, expiry, lots, qty, signal_entry, entry_price, entry_ts, slippage, target_price, stop_price, cost, status, exit_price, exit_ts, exit_reason, exit_fill_quality, exit_price_age_ms, gross, net, warning, blocked, banked, levels_edited, hint, hint_reason, hint_ts, best_price, first_exit_hint, first_exit_hint_ts, first_exit_hint_price | index and bullion paper trades; `blocked` and `banked` are the paper bank's (§10.5); `signal_id` is `manual` for a trade opened by hand, and `levels_edited` marks a target or stop changed after the fill (§10.1); the hint fields and `best_price` are §10.6's |
 | `paper_trade_levels` | id, trade_id, ts, target, stop, ltp, source | every set of levels a paper trade has had: `entry`, then each `edit`, with the time and the price then (§10.1) |
+| `paper_trade_hints` | id, trade_id, ts, hint, reason, price | every change of a paper trade's hint, with the time and the price then (§10.6) |
 | `bank_ledger` | id, ts, kind, amount, opening_balance, config_version | one cash move in the paper bank: the opening deposit, then a deposit or withdrawal per change of the opening balance (§10.5) |
 | `app_state` | key, value | small application state; unused (migration 014 removed its `factors_off` row, §8.4) |
 | `gift_nifty` | day, ref_ts, ref_close, preopen_ts, preopen_price, fetched_at | GIFT Nifty's previous-close and pre-open prices per NSE day (§6.8); read by replay and `tools/score.py` |
@@ -1528,7 +1569,7 @@ only SQLite, and `GET /auth/login`; a test lists them.
 | PATCH | `/paper-trades/{id}/levels` | body `{target, stop}` → the open trade with its new levels (§10.1) |
 | POST | `/paper-trades/{id}/close` | manual close |
 | GET | `/paper-trades?index=&status=&from=&to=` | trades |
-| GET | `/paper-trades/{id}` | one trade (live P&L while open), the signal it was taken on with breakdown and outcome (none when opened by hand), and every set of levels it has had |
+| GET | `/paper-trades/{id}` | one trade (live P&L while open), the signal it was taken on with breakdown and outcome (none when opened by hand), every set of levels it has had, and every hint (`hints`, §10.6) |
 | GET | `/journal/stats?from=&to=&index=` | summary stats: overall (index options), per index, `bullion` and per metal, from signal trades; `manual` for trades opened by hand |
 | GET | `/bank` | the paper bank: balance, held, available and the ledger (§10.5) |
 | GET | `/bank/statement?from=&to=&kind=&index=` | every cash move with the bank's figures after it: deposits, withdrawals, each trade's block and settlement (§10.5) |
@@ -1737,8 +1778,10 @@ NIFTY tab                           Chain minimised
     button carries no native `title`, which would cover the card. A card is mounted only
     while open, so what it reads costs nothing otherwise.
     - Trades: every open paper trade in all markets, one line each (market, instrument,
-      quantity, entry → now, live net P&L, live from `paper_trade` frames), the total, or
-      "No open paper trades." (`OpenTradesPeek`).
+      quantity, entry → now, live net P&L and the hint with its reason (§10.6), live from
+      `paper_trade` frames), the total, or "No open paper trades." (`OpenTradesPeek`). The
+      card is wider than others (up to 42rem, `HoverCard wide`) so each trade stays on one
+      line.
 - **RatesStrip**: a thin strip under the top bar on every page: NIFTY, SENSEX,
   GOLDBEES and SILVERBEES (the NSE side together), then GOLD and SILVER (MCX), always all
   six in that order, then GLD, SLV and UUP once
@@ -1913,7 +1956,7 @@ NIFTY tab                           Chain minimised
   volume are those of the chosen bars, the axis shows seconds below a minute, and signal
   markers sit on the bar that holds their minute.
   On the 1-minute chart, hovering a bar shows that minute's bias by the cursor
-  (`Bias +0.42 Bullish · 42`, coloured by its label; it moves to the left of the cursor
+  (`Bias +0.42 Bullish · 42`, 13 px, coloured by its label; it moves to the left of the cursor
   near the right edge and goes when the mouse leaves). The points are today's
   `bias_minutes` rows, sent as `bias` in each `/candles/{index}` and
   `/bullion/{metal}/candles` answer (and so in `hello`), then added from each `bias` frame
@@ -1950,7 +1993,7 @@ NIFTY tab                           Chain minimised
 - **OpenTrades** (the "Open paper trades" panel): one row per open paper trade on the
   selected index: option and quantity (a mini named, "GOLDM FUT long"), entry, current
   price, target, stop, live net P&L, the net P&L at the target and at the stop (from the
-  fill, after cost, side-aware), time open, a "bias reversed" flag, a "manual" badge
+  fill, after cost, side-aware), time open, the trade's hint (§10.6), a "manual" badge
   on a trade opened by hand, a Levels button and a Close button (both disabled while that
   market's prices are not live). Levels opens the **LevelsEditor** under the row: target
   and stop boxes filled with the trade's, the net P&L at each as typed, Save (`PATCH /paper-trades/{id}/levels`, waits

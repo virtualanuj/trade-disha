@@ -80,6 +80,13 @@ square_off_time = "15:15"
 cost_per_trade = 60.0          # rupees per round trip per lot
 lots = 1
 
+[hints]                        # Book profit / Cut loss / Hold on open paper trades; advice only (spec §10.6)
+target_share = 0.8             # of the way from entry to target: book profit
+stop_share = 0.6               # of the way from entry to stop: cut loss
+giveback_share = 0.5           # of the best move given back: book profit
+giveback_min_share = 0.4       # ...once the best move reached this share of the way to target
+square_off_minutes = 10        # before the square-off: book a profit, cut an unbacked loss
+
 [bank]                         # the paper bank that funds paper trades (E17, spec §10.5)
 opening_balance = 2500000.0    # rupees; more later is a deposit, less a withdrawal
 

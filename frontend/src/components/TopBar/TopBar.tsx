@@ -298,7 +298,7 @@ function PageTabs({
         )
         // hovered, the open trades (E27); not on the Trades page, which lists them
         return v === 'trades' && tradesPeek != null ? (
-          <HoverCard key={v} card={view === 'trades' ? null : tradesPeek} label="Open trades">
+          <HoverCard key={v} card={view === 'trades' ? null : tradesPeek} label="Open trades" wide>
             {tab}
           </HoverCard>
         ) : (

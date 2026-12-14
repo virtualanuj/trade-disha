@@ -38,6 +38,17 @@ describe('HoverCard', () => {
     expect(screen.getByRole('tooltip', { name: 'Preview' })).toHaveTextContent('preview')
   })
 
+  it('can be 30% wider, for rows that should fit one line', () => {
+    render(
+      <HoverCard card="preview" label="Preview" wide>
+        <button type="button">Tool</button>
+      </HoverCard>,
+    )
+    fireEvent.mouseEnter(screen.getByRole('button', { name: 'Tool' }))
+    wait(OPEN_DELAY_MS)
+    expect(screen.getByRole('tooltip')).toHaveClass('max-w-[min(42rem,95vw)]')
+  })
+
   it('stays open while the mouse moves into the card, and closes after leaving', () => {
     show()
     const tool = screen.getByRole('button', { name: 'Tool' })

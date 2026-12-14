@@ -27,7 +27,9 @@ from datetime import datetime, time
 from typing import TYPE_CHECKING, Literal, Protocol
 
 from tradedisha.clock import IST, MarketClock, ist_to_ms, ms_to_ist
+from tradedisha.engine.aggregator import Label
 from tradedisha.engine.bias_engine import BiasComputed
+from tradedisha.engine.hints import HintInputs, HintKind, trade_hint
 from tradedisha.engine.signals import (
     Direction,
     ManualContract,
@@ -180,6 +182,16 @@ class PaperTrade:
     blocked: float = 0.0  # held in the paper bank while open (E17)
     banked: bool = False  # funded by the paper bank, so its P&L settles there
     levels_edited: bool = False  # target or stop changed after it opened (E23)
+    # the hint in force (E64): Book profit, Cut loss or Hold, why, and since when; a closed
+    # trade keeps the one it closed under
+    hint: HintKind | None = None
+    hint_reason: str | None = None
+    hint_ts: int | None = None
+    best_price: float | None = None  # the most favourable price since entry
+    # the first Book profit or Cut loss, and the price then: what following it would have made
+    first_exit_hint: HintKind | None = None
+    first_exit_hint_ts: int | None = None
+    first_exit_hint_price: float | None = None
 
     @property
     def is_open(self) -> bool:
@@ -189,6 +201,11 @@ class PaperTrade:
     def is_manual(self) -> bool:
         """Opened by hand, with no signal (E23)."""
         return self.signal_id == MANUAL_SIGNAL_ID
+
+    @property
+    def bullish(self) -> bool:
+        """Backs a rise: a call or a long future (a bought put backs a fall)."""
+        return self.direction in ("BUY_CE", "BUY_FUT")
 
     @property
     def side(self) -> int:
@@ -209,6 +226,17 @@ class PaperTrade:
 
 _COLS = [f.name for f in fields(PaperTrade)]
 _DB_COLS = ["idx" if c == "index" else c for c in _COLS]
+
+
+@dataclass(frozen=True)
+class HintChange:
+    """A trade's hint changed (E64): a `paper_trade_hints` row."""
+
+    trade_id: str
+    ts: int
+    hint: HintKind
+    reason: str
+    price: float
 
 
 @dataclass(frozen=True)
@@ -240,7 +268,8 @@ def check_levels(direction: Direction, price: float, target: float, stop: float)
 
 
 class PaperTradeStore:
-    """`paper_trades` and `paper_trade_levels`, shared by every market's manager."""
+    """`paper_trades`, `paper_trade_levels` and `paper_trade_hints`, shared by every
+    market's manager."""
 
     def __init__(self, conn: sqlite3.Connection) -> None:
         self._conn = conn
@@ -302,6 +331,24 @@ class PaperTradeStore:
             (trade_id,),
         )
         return [LevelChange(*r) for r in rows]
+
+    def add_hint(self, change: HintChange) -> None:
+        """Append a hint change to the trade's history; rows are never changed."""
+        with self._conn:
+            self._conn.execute(
+                "INSERT INTO paper_trade_hints (trade_id, ts, hint, reason, price)"
+                " VALUES (?, ?, ?, ?, ?)",
+                astuple(change),
+            )
+
+    def hints(self, trade_id: str) -> list[HintChange]:
+        """Every hint the trade has had, oldest first."""
+        rows = self._conn.execute(
+            "SELECT trade_id, ts, hint, reason, price FROM paper_trade_hints"
+            " WHERE trade_id = ? ORDER BY id",
+            (trade_id,),
+        )
+        return [HintChange(*r) for r in rows]
 
     @staticmethod
     def _row(r: sqlite3.Row) -> PaperTrade:
@@ -378,6 +425,8 @@ class PaperTradeManager:
         self.bank = bank
         self.open_trades: dict[str, PaperTrade] = {}
         self._gap: set[str] = set()  # open trades that lived through a feed outage
+        self._labels: dict[str, Label] = {}  # each market's latest bias label, for hints
+        self._best_unsaved: set[str] = set()  # open trades whose best price is not stored
         self._restore()
 
     # -- trader actions --------------------------------------------------------
@@ -615,6 +664,11 @@ class PaperTradeManager:
             return
         t = st.tick
         for trade in [x for x in self.open_trades.values() if x.instrument_key == t.key]:
+            best = trade.best_price
+            if best is None or trade.side * (t.ltp - best) > 0:
+                trade = replace(trade, best_price=t.ltp)  # noqa: PLW2901 -- the newer state
+                self.open_trades[trade.id] = trade
+                self._best_unsaved.add(trade.id)
             quality: FillQuality = "after_gap" if trade.id in self._gap else "live"
             self._gap.discard(trade.id)  # only the first tick after an outage is "after gap"
             if trade.hit_target(t.ltp):
@@ -623,7 +677,9 @@ class PaperTradeManager:
                 self._close(trade, t.ltp, t.ts, "STOP", quality, None)
 
     def on_bias(self, b: BiasComputed) -> None:
-        """Flag open trades the current view opposes; clear the flag when it no longer does."""
+        """Flag open trades the current view opposes; clear the flag when it no longer does.
+        Then hint that market's trades with the new label."""
+        self._labels[b.index] = b.bias.label
         opposing = {
             "Bearish": {"BUY_CE", "BUY_FUT"},
             "Bullish": {"BUY_PE", "SELL_FUT"},
@@ -634,18 +690,29 @@ class PaperTradeManager:
                 updated = replace(trade, warning=warning)
                 self.open_trades[trade.id] = updated
                 self._save(updated)
+        if self._feed_live():
+            now = self._clock.now_ms()
+            for trade in [x for x in self.open_trades.values() if x.index == b.index]:
+                self._hint(trade, now)
 
     def mark_gap(self) -> None:
         """The feed was silent for a while: the next tick of each open trade is `after_gap`."""
         self._gap.update(self.open_trades)
 
     def tick(self, now_ms: int) -> None:
-        """Housekeeping twice a second: note feed outages, and square off on time."""
+        """Housekeeping twice a second: note feed outages, hint each trade, store new best
+        prices, and square off on time."""
         if not self.open_trades:
             return
         live = self._feed_live()
         if not live:
             self._gap.update(self.open_trades)
+        else:
+            for trade in list(self.open_trades.values()):
+                self._hint(trade, now_ms)
+        for trade_id in self._best_unsaved & self.open_trades.keys():
+            self.store.upsert(self.open_trades[trade_id])  # nothing to tell the page
+        self._best_unsaved.clear()
         if not self._enforce_hours:
             return
         if ms_to_ist(now_ms).time() < self.rules.square_off(self._params()):
@@ -661,6 +728,49 @@ class PaperTradeManager:
                 self._close(trade, price.ltp, now_ms, "SQUARE_OFF", "stale", age)
 
     # -- internals -------------------------------------------------------------
+
+    def _hint(self, trade: PaperTrade, now: int) -> None:
+        """Work out the trade's hint at its latest price; a change is recorded and published
+        (E64). Advice only: the trade is not touched otherwise."""
+        price = self._price(trade.instrument_key)
+        if price is None:
+            return
+        p = self._params()
+        sq = self.rules.square_off(p)
+        minutes_left = None
+        if self._enforce_hours:
+            sq_ms = ist_to_ms(datetime.combine(ms_to_ist(now).date(), sq, tzinfo=IST))
+            minutes_left = (sq_ms - now) / 60_000
+        h = trade_hint(
+            HintInputs(
+                side=trade.side,
+                bullish=trade.bullish,
+                entry=trade.entry_price,
+                price=price.ltp,
+                target=trade.target_price,
+                stop=trade.stop_price,
+                best=trade.best_price if trade.best_price is not None else trade.entry_price,
+                cost_per_unit=trade.cost / trade.qty if trade.qty else 0.0,
+                bias_label=self._labels.get(trade.index),
+                minutes_left=minutes_left,
+                square_off_at=sq,
+            ),
+            p.hints,
+        )
+        if (h.kind, h.reason) == (trade.hint, trade.hint_reason):
+            return
+        updated = replace(trade, hint=h.kind, hint_reason=h.reason, hint_ts=now)
+        if trade.first_exit_hint is None and h.kind != "HOLD":
+            updated = replace(
+                updated,
+                first_exit_hint=h.kind,
+                first_exit_hint_ts=now,
+                first_exit_hint_price=price.ltp,
+            )
+        self.open_trades[trade.id] = updated
+        self.store.add_hint(HintChange(trade.id, now, h.kind, h.reason, price.ltp))
+        self._best_unsaved.discard(trade.id)
+        self._save(updated)
 
     def _entry_gate(self, now: int, p: ParameterSet, *, cutoff: time | None) -> str | None:
         """Why no trade may be opened now, if anything. `cutoff` is the signal cut-off a

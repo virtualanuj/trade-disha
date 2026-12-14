@@ -124,7 +124,12 @@ const signal: SignalOut = {
   trade: null,
 }
 
-const detailOf = (t: PaperTradeOut): PaperTradeDetailOut => ({ trade: t, signal, levels: [] })
+const detailOf = (t: PaperTradeOut): PaperTradeDetailOut => ({
+  trade: t,
+  signal,
+  levels: [],
+  hints: [],
+})
 
 /** still open: entered two hours after `win`, 111 now, +₹590 net so far */
 const opened: PaperTradeOut = { ...trade, id: 'o1', entry_ts: win.entry_ts + 2 * 3_600_000 }
@@ -422,6 +427,58 @@ describe('TradeLog', () => {
     expect(detail.getByTestId('fact-net')).toHaveTextContent('+₹1,175')
   })
 
+  it('shows the hint on the row and in the detail, with every change (E64)', async () => {
+    const hinted: PaperTradeOut = {
+      ...opened,
+      warning: 'bias_reversed',
+      hint: 'BOOK_PROFIT',
+      hint_reason: 'Bias reversed to Bearish',
+      hint_ts: opened.entry_ts + 20 * 60_000,
+      first_exit_hint: 'BOOK_PROFIT',
+      first_exit_hint_ts: opened.entry_ts + 10 * 60_000,
+      first_exit_hint_price: 125,
+      first_exit_hint_net: 1500,
+    }
+    const loadDetail = vi.fn(() =>
+      Promise.resolve({
+        trade: hinted,
+        signal,
+        levels: [],
+        hints: [
+          { ts: opened.entry_ts + 60_000, hint: 'HOLD' as const, reason: 'In profit', price: 104 },
+          {
+            ts: opened.entry_ts + 10 * 60_000,
+            hint: 'BOOK_PROFIT' as const,
+            reason: 'Past 80% of the way to target',
+            price: 125,
+          },
+        ],
+      }),
+    )
+    render(
+      <TradeLog
+        markets={['NIFTY']}
+        revision={0}
+        latest={[hinted]}
+        now={NOW}
+        load={() => Promise.resolve([hinted])}
+        loadDetail={loadDetail}
+      />,
+    )
+    const row = await screen.findByTestId('trade-o1')
+    expect(within(row).getByTestId('trade-hint-o1')).toHaveTextContent('Book profit')
+    expect(row).not.toHaveTextContent('bias reversed')
+    fireEvent.click(toggle('o1'))
+    const detail = within(await screen.findByTestId('trade-detail-o1'))
+    expect(detail.getByTestId('fact-hint')).toHaveTextContent('Book profit')
+    expect(detail.getByTestId('fact-hint')).toHaveTextContent('Bias reversed to Bearish')
+    expect(detail.getByTestId('fact-first-exit-hint')).toHaveTextContent('125.00')
+    expect(detail.getByTestId('fact-first-exit-hint')).toHaveTextContent('+₹1,500')
+    const history = within(detail.getByTestId('hint-history'))
+    expect(history.getAllByRole('row')).toHaveLength(3) // the heading and two changes
+    expect(history.getByText('Past 80% of the way to target')).toBeInTheDocument()
+  })
+
   it('says so when no trade matches', async () => {
     setup([])
     expect(await screen.findByText('No paper trades match.')).toBeInTheDocument()
@@ -484,6 +541,7 @@ describe('TradeLog', () => {
       trade: win,
       signal: { ...signal, outcome: following },
       levels: [],
+      hints: [],
     })
     await screen.findByTestId('trade-w1')
     fireEvent.click(toggle('w1'))
@@ -513,7 +571,9 @@ describe('TradeLog', () => {
 
   it('still shows the trade when its signal is missing', async () => {
     const load = vi.fn(() => Promise.resolve([win]))
-    const loadDetail = vi.fn(() => Promise.resolve({ trade: win, signal: null, levels: [] }))
+    const loadDetail = vi.fn(() =>
+      Promise.resolve({ trade: win, signal: null, levels: [], hints: [] }),
+    )
     render(
       <TradeLog markets={['NIFTY']} now={NOW} revision={0} load={load} loadDetail={loadDetail} />,
     )
@@ -556,6 +616,7 @@ describe('TradeLog trades opened by hand and changed levels', () => {
           { ts: manual.entry_ts, target: 130, stop: 85, ltp: 101, source: 'entry' },
           { ts: manual.entry_ts + 60_000, target: 140, stop: 95, ltp: 110, source: 'edit' },
         ],
+        hints: [],
       }),
     )
     render(

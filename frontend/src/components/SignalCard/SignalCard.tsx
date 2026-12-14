@@ -13,6 +13,7 @@ import {
 import { directionLabel, instrumentLabel, isFuture, isLong } from '../../lib/direction'
 import { useInFlight } from '../../lib/useInFlight'
 import { ConfigVersionChip } from '../ConfigVersionChip/ConfigVersionChip'
+import { TradeHint } from '../TradeHint/TradeHint'
 
 const REASON_TEXT: Record<NonNullable<GateOut['reason']>, string> = {
   below_threshold: 'bias below the entry threshold',
@@ -151,6 +152,7 @@ export function SignalCard({ signal, gate, now, openTrades = [], blocked, onPape
                 {t.direction !== signal.direction ? (
                   <span className="ml-2 font-sans text-warn">opposite side</span>
                 ) : null}
+                <TradeHint trade={t} withReason />
               </li>
             ))}
           </ul>

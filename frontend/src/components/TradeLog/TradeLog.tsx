@@ -6,6 +6,7 @@ import type { JournalQuery } from '../../api/client'
 import type {
   ExitReason,
   FillQuality,
+  HintChangeOut,
   LevelChangeOut,
   OutcomeOut,
   PaperTradeDetailOut,
@@ -33,11 +34,12 @@ import { levelPnl } from '../../lib/pnl'
 import { biasFromSignal } from '../../lib/signalBias'
 import { useInFlight } from '../../lib/useInFlight'
 import { usePref } from '../../lib/usePref'
-import { QUALITY_TEXT, REASON_TEXT } from '../../lib/tradeText'
+import { HINT_BADGE, HINT_STYLE, HINT_TEXT, QUALITY_TEXT, REASON_TEXT } from '../../lib/tradeText'
 import { ConfigVersionChip } from '../ConfigVersionChip/ConfigVersionChip'
 import { EvidenceTable } from '../EvidenceTable/EvidenceTable'
 import { LevelsEditor } from '../LevelsEditor/LevelsEditor'
 import { ManualBadge } from '../OpenTrades/OpenTrades'
+import { TradeHint } from '../TradeHint/TradeHint'
 import { TradeSummary } from '../TradeSummary/TradeSummary'
 
 const TABLE_OPEN_KEY = 'tradedisha.tradeTableOpen'
@@ -539,14 +541,7 @@ const TradeRows = memo(function TradeRows({
             ((t.exit_reason && REASON_TEXT[t.exit_reason]) ?? '—')
           )}
           {t.manual ? <ManualBadge /> : null}
-          {live && t.warning === 'bias_reversed' ? (
-            <span
-              className="ml-2 rounded bg-warn/20 px-1 text-warn"
-              title="The current market view opposes this trade. Nothing is closed for you."
-            >
-              bias reversed
-            </span>
-          ) : null}
+          <TradeHint trade={t} />
           {badge ? (
             <span className="ml-2 rounded bg-warn/20 px-1 text-warn" title={badge.title}>
               {badge.label}
@@ -664,6 +659,7 @@ function DetailBody({
   // the row's trade, not the fetched copy: it carries the live price while the trade is open
   const signal = detail.detail.signal
   const levels = detail.detail.levels
+  const hints = detail.detail.hints
   return (
     <div
       id={panelId}
@@ -686,6 +682,7 @@ function DetailBody({
         )}
       </div>
       {levels.length > 1 ? <LevelHistory levels={levels} /> : null}
+      {hints.length > 0 ? <HintHistory hints={hints} /> : null}
       {signal ? (
         <div>
           <Heading>Evidence when it fired</Heading>
@@ -719,6 +716,37 @@ function LevelHistory({ levels }: { levels: LevelChangeOut[] }) {
               <td className="pr-4 text-right">{fmtPrice(lv.ltp)}</td>
               <td className="pr-4 text-right text-bull">{fmtPrice(lv.target)}</td>
               <td className="text-right text-bear">{fmtPrice(lv.stop)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+/** Every hint the trade has had (E64), oldest first. */
+function HintHistory({ hints }: { hints: HintChangeOut[] }) {
+  return (
+    <div data-testid="hint-history">
+      <Heading>Hints</Heading>
+      <table className="font-mono">
+        <thead className="font-sans text-fg-muted">
+          <tr>
+            <th className="pr-4 text-left font-normal">At</th>
+            <th className="pr-4 text-right font-normal">Price then</th>
+            <th className="pr-4 text-left font-normal">Hint</th>
+            <th className="text-left font-normal">Why</th>
+          </tr>
+        </thead>
+        <tbody>
+          {hints.map((h, i) => (
+            <tr key={`${String(h.ts)}-${String(i)}`}>
+              <td className="pr-4">{fmtIstTime(h.ts)}</td>
+              <td className="pr-4 text-right">{fmtPrice(h.price)}</td>
+              <td className="pr-4 font-sans">
+                <span className={`${HINT_BADGE} ${HINT_STYLE[h.hint]}`}>{HINT_TEXT[h.hint]}</span>
+              </td>
+              <td className="font-sans">{h.reason}</td>
             </tr>
           ))}
         </tbody>
@@ -842,6 +870,29 @@ function TradeFacts({ t, now }: { t: PaperTradeOut; now: number }) {
             <span className="text-warn">
               {badge.label}
               {t.exit_price_age_ms != null ? `, ${fmtDuration(t.exit_price_age_ms)} old` : ''}
+            </span>
+          </Fact>
+        ) : null}
+        {t.hint ? (
+          <Fact
+            id="hint"
+            label={live ? 'Hint' : 'Hint at close'}
+            title="Advice only: nothing is closed for you"
+          >
+            <span className={`${HINT_BADGE} ${HINT_STYLE[t.hint]}`}>{HINT_TEXT[t.hint]}</span>
+            <span className="ml-2 font-sans text-fg-muted">{t.hint_reason}</span>
+          </Fact>
+        ) : null}
+        {t.first_exit_hint ? (
+          <Fact
+            id="first-exit-hint"
+            label={`First ${HINT_TEXT[t.first_exit_hint].toLowerCase()}`}
+            title="The first Book profit or Cut loss hint: its time and price, and the net had the trade closed then"
+          >
+            {t.first_exit_hint_ts != null ? fmtIstTime(t.first_exit_hint_ts) : ''}{' '}
+            {fmtPrice(t.first_exit_hint_price)}{' '}
+            <span className={pnlColour(t.first_exit_hint_net)}>
+              {fmtMoney(t.first_exit_hint_net)}
             </span>
           </Fact>
         ) : null}

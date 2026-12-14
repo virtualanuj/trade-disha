@@ -24,6 +24,7 @@ export function HoverCard({
   card,
   label,
   align = 'right',
+  wide = false,
   children,
 }: {
   card: ReactNode
@@ -32,6 +33,9 @@ export function HoverCard({
   /** which edge of the trigger the card lines up with: right for the top bar, left for a
    * trigger near the page's left edge (the evidence rows, E48) */
   align?: 'left' | 'right'
+  /** 30% wider (42rem, not 32rem), for a card whose rows should each fit one line: the
+   * open trades with their hints (E64) */
+  wide?: boolean
   children: ReactNode
 }) {
   const [open, setOpen] = useState(false)
@@ -85,7 +89,7 @@ export function HoverCard({
         <div
           role="tooltip"
           aria-label={label}
-          className={`absolute top-full ${align === 'left' ? 'left-0' : 'right-0'} z-30 mt-1 w-max max-w-[min(32rem,90vw)] rounded border border-border bg-bg-elev p-3 text-xs whitespace-normal shadow-lg`}
+          className={`absolute top-full ${align === 'left' ? 'left-0' : 'right-0'} z-30 mt-1 w-max ${wide ? 'max-w-[min(42rem,95vw)]' : 'max-w-[min(32rem,90vw)]'} rounded border border-border bg-bg-elev p-3 text-xs whitespace-normal shadow-lg`}
           data-testid="hover-card"
         >
           {card}

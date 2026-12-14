@@ -11,10 +11,18 @@ describe('OpenTrades', () => {
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
   })
 
-  it('shows live net P&L, time open and the bias-reversed flag', () => {
+  it('shows live net P&L, time open and the hint, which folds in the bias reversal (E64)', () => {
     render(
       <OpenTrades
-        trades={[{ ...trade, warning: 'bias_reversed' }]}
+        trades={[
+          {
+            ...trade,
+            warning: 'bias_reversed',
+            hint: 'CUT_LOSS',
+            hint_reason: 'Bias reversed to Bearish',
+            hint_ts: trade.entry_ts,
+          },
+        ]}
         now={trade.entry_ts + 18 * 60_000}
         canClose
       />,
@@ -23,7 +31,9 @@ describe('OpenTrades', () => {
     expect(panel).toHaveTextContent('25000 CE')
     expect(panel).toHaveTextContent('+₹590')
     expect(panel).toHaveTextContent('18m')
-    expect(panel).toHaveTextContent('bias reversed')
+    expect(screen.getByTestId('trade-hint-t1')).toHaveTextContent('Cut loss')
+    expect(screen.getByTestId('trade-hint-t1').title).toContain('Bias reversed to Bearish')
+    expect(panel).not.toHaveTextContent('bias reversed') // one badge, not two
   })
 
   it('shows the net P&L each trade would make at its target and at its stop (E58)', () => {
@@ -134,6 +144,24 @@ describe('OpenTradesPeek (E27)', () => {
     expect(peek).toHaveTextContent('GOLD FUT short×11,34,914.00 → 1,34,700.00−₹669')
     expect(peek).toHaveTextContent('Total net P&L−₹79')
     expect(screen.getAllByRole('row')).toHaveLength(3) // two trades and the total
+  })
+
+  it('shows each trade’s hint with its reason (E64)', () => {
+    render(
+      <OpenTradesPeek
+        trades={[
+          {
+            ...trade,
+            hint: 'BOOK_PROFIT',
+            hint_reason: 'Past 80% of the way to target',
+            hint_ts: 0,
+          },
+        ]}
+      />,
+    )
+    expect(screen.getByTestId('trades-peek')).toHaveTextContent(
+      'Book profit Past 80% of the way to target',
+    )
   })
 
   it('says so when none is open', () => {

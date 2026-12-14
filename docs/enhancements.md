@@ -547,6 +547,44 @@ Builder's calls:
 - The card is coloured by the label and moves to the left of the cursor near the chart's
   right edge.
 
+### 64. Trade hints
+
+Asked for (2026-12-14): monitor trades and give a hint for each, book profit, minimise the
+loss or hold the trade, shown in every view where a trade is shown.
+
+Status: built. Design in [spec.md](spec.md) §10.6 and §11; noted in [plan.md](plan.md).
+
+Decided with the owner:
+- The hint comes from the trade's P&L against its target and stop, the bias (does it still
+  back the trade?), how much of its best move it has given back, and the time to the
+  square-off. The thresholds are parameters (`hints.*`) in Config. Order flow is not used.
+- Advice only: a hint never closes a trade or moves its levels.
+- Every change of hint is stored, so it can be judged later what following the hints would
+  have made; a closed trade shows the hint it closed under and what the first Book profit
+  or Cut loss would have netted.
+- The "bias reversed" flag folds into the hint: one badge per trade, with the bias
+  reversal as one of its reasons.
+
+Builder's calls:
+- The hints are Book profit, Cut loss and Hold; "in profit" is after cost. The order of
+  the reasons is spec §10.6's table. Defaults: book past 80% of the way to target, cut past
+  60% of the way to the stop, book after giving back 50% of a best move that reached 40%
+  of the way to target, and book (or cut, with the bias Neutral) within 10 minutes of the
+  square-off.
+- A reason names the threshold crossed, not the live figure ("Past 80% of the way to
+  target"), so it changes, and is stored, only when the situation does.
+- Worked out on the paper manager's twice-a-second pass and at each bias; not while the
+  feed is silent. Index and bullion trades alike, each against its own market's bias.
+- The stored `warning` column stays as it was (spec §9.4); only the page stopped showing
+  it on its own.
+- Shown on the Open trades panel, the open-trades peek and the signal card's open trades
+  (each with the reason beside the badge), and the Trades page rows and detail (with the
+  history). Asked the same day to make it easy to spot: the badge is bold, bordered and
+  12 px, and Hold is blue rather than grey. The 1-minute chart's bias tooltip (E63) went
+  from 11 to 13 px at the same request. Then the Trades hover card was made 30% wider
+  (42rem rather than 32rem), with each row kept on one line. The Bank page
+  shows no trades one by one, so it has no hint.
+
 ## Open
 
 These came up in merged items and wait for the owner. They are not requirements.

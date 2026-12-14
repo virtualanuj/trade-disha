@@ -7,6 +7,7 @@ import { fmtDuration, fmtIstTime, fmtMoney, fmtPrice, fmtRupees, pnlColour } fro
 import { levelPnl } from '../../lib/pnl'
 import { useInFlight } from '../../lib/useInFlight'
 import { LevelsEditor } from '../LevelsEditor/LevelsEditor'
+import { TradeHint } from '../TradeHint/TradeHint'
 
 interface Props {
   /** open trades on the selected index */
@@ -102,14 +103,7 @@ export function OpenTrades({
                     {instrumentLabel(t)}
                     <span className="ml-1 text-fg-muted">×{t.qty}</span>
                     {t.manual ? <ManualBadge /> : null}
-                    {t.warning === 'bias_reversed' ? (
-                      <span
-                        className="ml-2 rounded bg-warn/20 px-1 font-sans text-warn"
-                        title="The current market view opposes this trade. Nothing is closed for you."
-                      >
-                        bias reversed
-                      </span>
-                    ) : null}
+                    <TradeHint trade={t} withReason />
                   </td>
                   <td className="text-right" title={`opened ${fmtIstTime(t.entry_ts)}`}>
                     {fmtPrice(t.entry_price)}
@@ -231,7 +225,7 @@ export function OpenTradesPeek({ trades }: { trades: PaperTradeOut[] }) {
       <table className="font-mono">
         <tbody>
           {open.map((t) => (
-            <tr key={t.id} className="h-5">
+            <tr key={t.id} className="h-5 whitespace-nowrap">
               <td className={`pr-3 ${isLong(t.direction) ? 'text-bull' : 'text-bear'}`}>
                 {t.index} {instrumentLabel(t)}
                 <span className="ml-1 text-fg-muted">×{t.qty}</span>
@@ -240,6 +234,9 @@ export function OpenTradesPeek({ trades }: { trades: PaperTradeOut[] }) {
                 {fmtPrice(t.entry_price)} → {fmtPrice(t.ltp)}
               </td>
               <td className={`text-right ${pnlColour(t.live_net)}`}>{fmtMoney(t.live_net)}</td>
+              <td>
+                <TradeHint trade={t} withReason />
+              </td>
             </tr>
           ))}
           <tr className="h-6 border-t border-border/60">

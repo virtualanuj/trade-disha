@@ -253,7 +253,16 @@ describe('SignalCard', () => {
         signal={signal}
         gate={undefined}
         now={trade.entry_ts + 18 * 60_000}
-        openTrades={[{ ...trade, direction: 'BUY_PE', live_net: -812 }]}
+        openTrades={[
+          {
+            ...trade,
+            direction: 'BUY_PE',
+            live_net: -812,
+            hint: 'HOLD',
+            hint_reason: 'Stop 85',
+            hint_ts: 0,
+          },
+        ]}
         onPaperTrade={vi.fn()}
       />,
     )
@@ -263,6 +272,7 @@ describe('SignalCard', () => {
     expect(block).toHaveTextContent('−₹812')
     expect(block).toHaveTextContent('18m')
     expect(block).toHaveTextContent('opposite side')
+    expect(screen.getByTestId('trade-hint-t1')).toHaveTextContent('Hold') // E64
   })
 
   it('explains why nothing fired', () => {

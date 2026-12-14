@@ -108,7 +108,7 @@ interface Hover {
 
 /** how far the hover card sits from the cursor, and the room it needs on the right */
 const HOVER_GAP = 12
-const HOVER_ROOM = 180
+const HOVER_ROOM = 220
 
 const STATUS_SHAPE: Record<SignalBriefOut['status'], string> = {
   active: '',
@@ -379,7 +379,7 @@ export function PriceChart({
         {hover && hoverBias ? (
           <div
             data-testid="bias-tooltip"
-            className={`pointer-events-none absolute z-10 whitespace-nowrap rounded border border-border bg-bg-elev px-1.5 py-0.5 text-[11px] shadow ${labelColour(hoverBias.label)}`}
+            className={`pointer-events-none absolute z-10 whitespace-nowrap rounded border border-border bg-bg-elev px-2 py-1 text-[13px] font-medium shadow-md ${labelColour(hoverBias.label)}`}
             style={{
               left: hover.x + HOVER_GAP,
               top: hover.y + HOVER_GAP,

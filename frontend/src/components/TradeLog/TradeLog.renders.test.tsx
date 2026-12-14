@@ -63,7 +63,7 @@ const signal: SignalOut = {
 async function openRow(t: PaperTradeOut, now: number) {
   const load = vi.fn(() => Promise.resolve([t]))
   const loadDetail = vi.fn(() =>
-    Promise.resolve<PaperTradeDetailOut>({ trade: t, signal, levels: [] }),
+    Promise.resolve<PaperTradeDetailOut>({ trade: t, signal, levels: [], hints: [] }),
   )
   const page = (at: number) => (
     <TradeLog markets={['NIFTY']} revision={0} now={at} load={load} loadDetail={loadDetail} />

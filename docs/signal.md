@@ -474,7 +474,9 @@ new one fires at the next minute close.
 
 Open paper trades never block a new signal. The only link is a warning: if the bias turns
 against an open paper trade's direction, the trade is flagged `bias_reversed` until the
-bias stops opposing it. Nothing is closed automatically for that reason.
+bias stops opposing it. Nothing is closed automatically for that reason. On the page that
+flag is one of the trade's hint reasons: each open trade is hinted Book profit, Cut loss or
+Hold (spec §10.6), advice only.
 
 ---
 

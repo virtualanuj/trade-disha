@@ -66,6 +66,16 @@ class PaperTradeOut(BaseModel):
     banked: bool
     levels_edited: bool  # target or stop changed after it opened (E23)
     manual: bool = False  # opened by hand, with no signal (E23)
+    # the hint (E64): Book profit, Cut loss or Hold and why; a closed trade's is the one it
+    # closed under
+    hint: str | None = None
+    hint_reason: str | None = None
+    hint_ts: int | None = None
+    # the first Book profit or Cut loss, and the net P&L had the trade closed at its price
+    first_exit_hint: str | None = None
+    first_exit_hint_ts: int | None = None
+    first_exit_hint_price: float | None = None
+    first_exit_hint_net: float | None = None
     # live view of an open trade
     ltp: float | None = None
     ltp_ts: int | None = None
@@ -158,13 +168,21 @@ class LevelChangeOut(BaseModel):
     source: str  # entry, edit
 
 
+class HintChangeOut(BaseModel):
+    ts: int
+    hint: str  # BOOK_PROFIT, CUT_LOSS, HOLD
+    reason: str
+    price: float  # the traded instrument's price then
+
+
 class PaperTradeDetailOut(BaseModel):
-    """One trade, the signal it was taken from (none when opened by hand) and every set of
-    levels it has had, for the Trades page (E19, E23)."""
+    """One trade, the signal it was taken from (none when opened by hand), every set of
+    levels it has had and every hint, for the Trades page (E19, E23, E64)."""
 
     trade: PaperTradeOut
     signal: SignalOut | None
     levels: list[LevelChangeOut]
+    hints: list[HintChangeOut] = []
 
 
 class OpenRequest(BaseModel):
@@ -217,6 +235,8 @@ class LevelsRequest(BaseModel):
 def trade_out(state: AppState, t: PaperTrade) -> PaperTradeOut:
     """A trade, with an open one's live P&L at the instrument's last price, if it has one."""
     out = PaperTradeOut(**asdict(t), manual=t.is_manual)
+    if t.first_exit_hint_price is not None:
+        out.first_exit_hint_net = t.pnl_at(t.first_exit_hint_price)[1]
     if t.is_open:
         prices = state.session.prices
         ltp = prices.ltp.get(t.instrument_key)
@@ -394,6 +414,10 @@ async def get_trade(trade_id: str, state: State) -> PaperTradeDetailOut:
         trade=trade_out(state, t),
         signal=signal_out(state, s) if s is not None else None,
         levels=[_level_out(c) for c in store.levels(t.id)],
+        hints=[
+            HintChangeOut(ts=c.ts, hint=c.hint, reason=c.reason, price=c.price)
+            for c in store.hints(t.id)
+        ],
     )
 
 

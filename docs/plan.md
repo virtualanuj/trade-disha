@@ -1508,6 +1508,24 @@ other intervals pass none. No new frame, table or migration.
 
 **Status (2026-12-14):** built test-first; `make check` green.
 
+## Trade hints (14/12/2026, enhancement 64)
+
+**Goal:** every open paper trade is hinted Book profit, Cut loss or Hold, with a reason,
+wherever a trade is shown. Advice only.
+
+**Built:** `engine/hints.py:trade_hint`, a pure rule (table and property tests) over the
+trade's progress to target or stop, give-back from its best price, the market's bias label
+and the time to square-off, tuned by the new `hints` parameter group. `PaperTradeManager`
+tracks the best price on ticks and each market's label on its bias, works the hint out on
+its housekeeping pass and at each bias, and records a change on the trade and in
+`paper_trade_hints` (migration 017), keeping the first Book profit or Cut loss.
+`PaperTradeOut` carries the hint and `first_exit_hint_net`; the trade detail its history.
+Frontend: a `TradeHint` badge on the Open trades panel, the peek, the Trades page rows and
+the signal card's open trades, replacing the "bias reversed" flag; the Trades detail shows
+the hint, the first Book profit or Cut loss with its net, and the history.
+
+**Status (2026-12-14):** built test-first; `make check` green.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

@@ -194,7 +194,10 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | **Trades page** | The page (`#trades`) listing every paper trade: open ones first at the live price with Close, closed ones by day; each opens to its levels, fills, signal, outcome and evidence. A summary heads the table, worked out from the rows shown: net, hit rate, profit factor, per trade and average R, average win and loss, best and worst, max drawdown and losing run, open P&L, and the same by market. |
 | **Profit factor** | Money won over money lost on closed trades; above 1 makes money. |
 | **Max drawdown** | The deepest fall of the running net of closed trades, in exit order, from a peak (the start counts as 0). |
-| **Warning (bias reversed)** | A flag on an open paper trade whose direction opposes the current bias label (a CE or long-future trade while Bearish, a PE or short-future trade while Bullish). Set and cleared every minute as the label changes. Informational; does not close the trade. |
+| **Warning (bias reversed)** | A flag on an open paper trade whose direction opposes the current bias label (a CE or long-future trade while Bearish, a PE or short-future trade while Bullish). Set and cleared every minute as the label changes. Informational; does not close the trade. Not shown as a flag of its own: it is one of the **Trade hint** reasons. |
+| **Trade hint** | Book profit, Cut loss or Hold on an open paper trade, with a one-line reason, from how far it has gone to its target or stop, how much of its best move it has given back, whether the bias still backs it, and how near the square-off is (spec §10.6). Advice only; nothing is closed for it. Every change is kept in `paper_trade_hints`; a closed trade keeps the hint it closed under. |
+| **First exit hint** | An open paper trade's first Book profit or Cut loss hint, with its time and price, kept on the trade; the net had it closed then shows what following the hint would have made. |
+| **Best price** | The most favourable price an open paper trade's instrument has traded at since entry (highest when long, lowest when short); the give-back hint is measured from it. |
 | **Whole-rupee levels** | Every target and stop, as fired, live, at a fill or typed, is rounded to the nearest rupee (half up); a level rounded onto the entry moves a rupee further out, and an option's stop never goes below ₹0.05. |
 
 ---
@@ -322,7 +325,8 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | `signals` | one signal (index or bullion) with its evidence, final status and the config version it fired under |
 | `signal_outcomes` | what one index signal's option did next: result, best/worst price, spot moves |
 | `config_versions` | one saved set of tunable parameters, numbered and tagged |
-| `paper_trades` | one paper trade from open to close, including exit fill quality, the money it blocked, whether the paper bank funded it and whether its levels were changed. A trade opened by hand has `signal_id = 'manual'`, and its `signal_entry` is the price the ticket showed |
+| `paper_trades` | one paper trade from open to close, including exit fill quality, the money it blocked, whether the paper bank funded it, whether its levels were changed, and its hint, best price and first exit hint. A trade opened by hand has `signal_id = 'manual'`, and its `signal_entry` is the price the ticket showed |
+| `paper_trade_hints` | one change of a paper trade's hint: the time, Book profit / Cut loss / Hold, the reason and the price then |
 | `paper_trade_levels` | one set of target and stop a paper trade has had: the ones it opened with (`entry`), then each change (`edit`), with the time and the price then |
 | `bank_ledger` | one paper bank cash move: the opening deposit, a deposit or a withdrawal |
 | `app_state` | one key/value of application state; unused (migration 014 removed its old `factors_off` row; the schema version itself is SQLite's `PRAGMA user_version`) |

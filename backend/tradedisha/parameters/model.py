@@ -535,6 +535,54 @@ class Paper(BaseModel):
         return _time(v)
 
 
+class Hints(BaseModel):
+    """When an open paper trade is hinted Book profit, Cut loss or Hold (enhancement 64,
+    spec §10.6). Advice only: no trade is closed or changed. Index and bullion alike."""
+
+    model_config = ConfigDict(extra="forbid")
+    target_share: float = Field(
+        0.8,
+        gt=0,
+        le=1,
+        description=(
+            "Book profit once the price has gone this share of the way from entry to target."
+        ),
+    )
+    stop_share: float = Field(
+        0.6,
+        gt=0,
+        le=1,
+        description="Cut loss once the price has gone this share of the way from entry to stop.",
+    )
+    giveback_share: float = Field(
+        0.5,
+        gt=0,
+        le=1,
+        description=(
+            "Book profit once the trade has given back this share of its best move since "
+            "entry (still in profit)."
+        ),
+    )
+    giveback_min_share: float = Field(
+        0.4,
+        gt=0,
+        le=1,
+        description=(
+            "A give-back counts only after the best move reached this share of the way to "
+            "target, so a small wobble near entry is not a reason to book."
+        ),
+    )
+    square_off_minutes: int = Field(
+        10,
+        ge=0,
+        le=120,
+        description=(
+            "Within this many minutes of the square-off: book a trade in profit, and cut one "
+            "in loss that the bias no longer backs."
+        ),
+    )
+
+
 class Bank(BaseModel):
     """The paper bank that funds paper trades (Milestone E17). Spec §10.5."""
 
@@ -1087,6 +1135,7 @@ class ParameterSet(BaseModel):
     signal: Signal = Field(default_factory=Signal)
     chain: Chain = Field(default_factory=Chain)
     paper: Paper = Field(default_factory=Paper)
+    hints: Hints = Field(default_factory=Hints)
     bank: Bank = Field(default_factory=Bank)
     bullion: Bullion = Field(default_factory=Bullion)
     news: News = Field(default_factory=News)
