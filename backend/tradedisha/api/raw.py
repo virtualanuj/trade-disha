@@ -44,8 +44,9 @@ GROUP_MCX = "MCX"
 GROUP_ETF = "ETF"
 GROUP_MACRO = "Macro"
 GROUP_US = "US"
+GROUP_CTRADER = "cTrader"  # spot gold and silver (E65)
 GROUP_OTHER = "Other"
-SIDE_GROUPS = (GROUP_MCX, GROUP_ETF, GROUP_MACRO, GROUP_US, GROUP_OTHER)
+SIDE_GROUPS = (GROUP_MCX, GROUP_ETF, GROUP_MACRO, GROUP_US, GROUP_CTRADER, GROUP_OTHER)
 
 
 @dataclass(frozen=True)
@@ -106,6 +107,7 @@ def instrument_names(session: FeedSession) -> dict[str, str]:
     names.update(_side_names(session))
     names.update((key, label) for label, key in STRIP_QUOTES)
     names.update((key, key.partition("|")[2] or key) for key in session.us_keys)  # US|GLD
+    names.update((key, key.partition("|")[2] or key) for key in session.world_keys)  # CT|XAUUSD
     return names
 
 
@@ -115,6 +117,8 @@ def instrument_groups(session: FeedSession) -> dict[str, str]:
     out: dict[str, str] = {}
     for key in session.us_keys:
         out[key] = GROUP_US
+    for key in session.world_keys:
+        out[key] = GROUP_CTRADER
     for key in session.macro_keys:
         out[key] = GROUP_MACRO
     for key in session.etf_keys:

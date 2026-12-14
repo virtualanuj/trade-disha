@@ -179,6 +179,7 @@ field's default, its value in `config/params.toml` (none if the file is missing)
 | Macro | `gift_full_pct`, `gift_fade_minutes`, `gift_direction` | 0.50, 30, `follow` (or `fade`); NIFTY only (§8.6) |
 | Macro | `us_window_minutes` | 15 (bullion only: the window of the US votes, §6.8) |
 | Macro | `us_metal_full_pct`, `us_dollar_full_pct`, `us_real_yield_full_pct`, `us_miners_full_pct` | 0.30, 0.10, 0.20, 0.60 (% move of GLD or SLV, UUP, TIP, and GDX or SIL that counts as full strength) |
+| Macro | `world_metal_full_pct` | 0.25 (% move of spot XAUUSD or XAGUSD, from cTrader, that counts as full strength) |
 | Bias | `entry_threshold` | 0.50 |
 | Bias | `neutral_band` | 0.20 |
 | Bias | `setup_threshold` | 0.35 (trigger rule; see §9.6) |
@@ -309,6 +310,34 @@ manual step.
   confirmed by a cheap profile call at startup.
 - When `AuthState != valid`, the feed adapter does not connect, the top bar shows
   "Login required", and the rest of the app continues on last-known state.
+
+### 4.1 cTrader credentials (spot gold and silver)
+
+The spot prices of §6.8 come from cTrader's Open API, which needs an application (client id
+and secret) and an access token for a cTrader account. The owner gets the tokens from the
+application's Playground on `openapi.ctrader.com` (its only registered redirect URI), so
+TradeDisha has no login route for cTrader: the credentials are entered in the app, in the
+**cTrader drawer** (§13.2), and take effect at once.
+
+- `auth/ctrader.py:CtraderCredentials` keeps them in `ctrader_credentials` (§11). Each save,
+  refresh or forget is a new row holding the whole set, and the latest is in force. A blank
+  client id or secret falls back to `TRADEDISHA_CTRADER_CLIENT_ID` / `_CLIENT_SECRET`, which
+  are not copied into the table. Nothing of them is logged, and the page sees each secret
+  masked to its last four characters.
+- `state()` is `not_configured` (no client id or secret), `missing` (no access token),
+  `valid` or `expired`. An access token lasts 2,628,000 s (about 30 days); a pasted one is
+  dated from its save, a refreshed one by cTrader's `expiresIn`. The refresh token does not
+  expire.
+- **Refresh.** `POST https://openapi.ctrader.com/apps/token?grant_type=refresh_token…`
+  swaps the refresh token for a new pair. It is done at session start and from an hourly
+  housekeeping check when under three days are left, on **Refresh token now**, and once
+  when cTrader refuses the token mid-stream; each is followed by a new connection.
+- **Save, refresh, forget** (`PUT`/`DELETE /ctrader/credentials`, `POST /ctrader/refresh`)
+  each end in `FeedSession.restart_world()`: the stream is closed and started again on the
+  credentials in force, with no app restart. The tracker and its candles stay. Each change
+  publishes `CtraderChanged`, so the `health` frame (`ctrader`) follows.
+- TradeDisha never builds a consent URL. The token's scope is whatever the Playground gave
+  (shown in the drawer); either way the client sends no trading message (§6.8).
 
 ---
 
@@ -663,6 +692,39 @@ dollar is read in US hours from UUP (US prices below).
   `bullion_ticks`, and read by `market/us.py:UsTracker` (its own candles, the latest quote,
   the previous close). Replay with `replay_bullion` builds the tracker from the recorded
   ticks. Every step fails soft. Only prices are used (IEX has a few % of US volume).
+- **Spot gold and silver (XAUUSD, XAGUSD):** world spot prices, which trade about 23 hours
+  a day, so the bullion bias has a world read through most of the MCX session, not only in
+  US hours. They come from cTrader's Open API (`feed/ctrader.py`), JSON over one WebSocket
+  to `demo.ctraderapi.com:5036` (`TRADEDISHA_CTRADER_HOST=live` for the live server), when
+  the provider is `upstox` and cTrader's credentials are valid (§4.1). Symbols are
+  `ctrader_symbols` (gold XAUUSD, silver XAGUSD).
+
+  **Market data only.** cTrader's API can trade; this client cannot. It sends only the
+  messages in `SENDABLE`: application auth (2100), the accounts for the token (2149),
+  account auth (2102), the symbol list (2114), the spot subscription (2127), trend bars
+  (2137) and the heartbeat (51). `_frame` refuses any other type, and a test checks that no
+  order, position, deal or margin message is in the set and that every address is in
+  `DATA_HOSTS` (the two API servers and the token host).
+
+  The handshake: application auth, then the token's accounts (the first of the server's
+  kind, demo or live), account auth, and the symbol list, matched by name. The first
+  connect then fetches each symbol's 1-minute bars up to the last closed minute (900
+  minutes; only into an empty series, so a reconnect never adds them twice) and its daily
+  bars, whose last closed close is the previous close. Then spot prices are subscribed,
+  with their timestamps. Bar and spot prices are integers in 1/100000; a bar is a low and
+  deltas above it.
+
+  What becomes a `Tick`: each spot event, keyed `CT|<symbol>`, its price the mid of bid and
+  ask. An event may carry one side only, so each symbol's last bid and ask are kept. A
+  heartbeat goes every 10 s. A drop reconnects with backoff (1 s doubling to 60 s); a
+  refused token or account (`CH_ACCESS_TOKEN_INVALID`, `OA_AUTH_TOKEN_EXPIRED` and the
+  like, or a token-invalidated event) stops the stream until new credentials or a refresh.
+
+  `"CT|"` is a side-market segment: never the index candles or liveness, recorded in
+  `bullion_ticks`, and read by `market/world.py:WorldTracker` (the US tracker's shape: its
+  own candles, the latest quote, the previous close). Replay with `replay_bullion` builds
+  the tracker from the recorded ticks. Every step fails soft. Bid and ask are a broker's
+  CFD quotes, so only the price is used.
 
 ---
 
@@ -1203,7 +1265,10 @@ and bullion liveness (§6.6).
     Treasury ETF: rising means real yields falling, bullish, for every metal) and
     `us_miners` (GDX for GOLD and GOLDM, SIL for SILVER and SILVERM, rising is bullish),
     each `clamp(move% / full%)` over `macro.us_window_minutes`, not live outside US
-    trading. The metal's card shows the ETF with TIP and its miners beside it;
+    trading. The metal's card shows the ETF with TIP and its miners beside it. With
+    cTrader's spot prices (§6.8), `world_metal`: spot XAUUSD for GOLD and GOLDM, XAGUSD for
+    SILVER and SILVERM, rising is bullish, `clamp(move% / macro.world_metal_full_pct)` over
+    the same window, live about 23 hours a day;
   - *options* (`indicators/bullion_options.py`), each comparing the chain's latest closed
     minute with the last one `option_window_minutes` (30) before it, and warming until both
     exist: `option_pcr`, the change in put OI over call OI on the strikes within
@@ -1505,6 +1570,7 @@ applied in order at startup and tracked by `PRAGMA user_version`.
 | Table | Key columns | Purpose |
 |---|---|---|
 | `sessions` | id, token, obtained_at, expires_at | daily auth |
+| `ctrader_credentials` | id, client_id, client_secret, access_token, refresh_token, expires_at, saved_at, source | cTrader's credentials as entered in the app (§4.1); each save, refresh or forget a new row, the latest in force; a blank client id or secret means `.env`'s |
 | `instruments` | instrument_key, trading_symbol, exchange, segment, name, instrument_type, expiry, strike, lot_size, tick_size, loaded_on (key: instrument_key, loaded_on) | daily master subset |
 | `ticks` | key, ts, ltp, volume, oi, bid, ask, iv, delta, close_prev, bid_qty, ask_qty, bid_qty5, ask_qty5, tbq, tsq, atp, ltq | raw NSE feed, replay source |
 | `bullion_ticks` | the `ticks` columns plus day_open, day_high, day_low | raw MCX bullion feed, kept apart so evening ticks never stretch an NSE replay |
@@ -1545,14 +1611,18 @@ only SQLite, and `GET /auth/login`; a test lists them.
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | `/health` | app, auth state, feed health, NSE market status, feed live, the banner, and the `bullion` status (§6.6) |
+| GET | `/health` | app, auth state, cTrader's credential state (`ctrader`, §4.1), feed health, NSE market status, feed live, the banner, and the `bullion` status (§6.6) |
 | GET | `/auth/login` | 302 to Upstox |
 | GET | `/auth/callback` | handles code, starts the feed, 302 to `/` or `frontend_url` (§4) |
 | POST | `/auth/logout` | revokes and forgets the token, closes the feed socket (§4) |
+| GET | `/ctrader` | the cTrader drawer's status (§4.1): `state`, host, the client id, each secret masked (`••••ab12`), expiry, and the stream (connected, refused with its error, reconnects, account, broker, token scope, symbols not listed, each symbol's last price and time) |
+| PUT | `/ctrader/credentials` | save `{client_id?, client_secret?, access_token?, refresh_token?}` (a blank keeps the value in force), reconnect on them; the status |
+| POST | `/ctrader/refresh` | a new access token for the refresh token now, then reconnect; 400 with cTrader's reason; the status |
+| DELETE | `/ctrader/credentials` | forget both tokens and stop the stream; the status |
 | GET | `/instruments` | resolved spot/futures/expiry/window per index |
 | GET | `/chain/{index}` | current `ChainState` snapshot + derived values |
 | GET | `/stats/{index}` | `IndexStats` for the details view (§7.4) |
-| GET | `/quotes` | the rates strip's market-wide quotes: SENSEX (§7.4), then GLD, SLV and UUP with the US prices (§6.8) |
+| GET | `/quotes` | the rates strip's market-wide quotes: SENSEX (§7.4), then GLD, SLV and UUP with the US prices, then XAUUSD and XAGUSD with cTrader's spot prices (§6.8) |
 | GET | `/chart/{name}?interval=10s\|30s\|1m\|5m` | a chart (an index or a metal) at one interval: closed bars, the lines at each, `vol_candles` for VWAP and net volume (§7.1); 404 for no such chart |
 | GET | `/candles/{index}?minutes=375` | today's spot candles with EMA/VWAP/supertrend series, `fut_candles` (the near-month future's, whose `bv`/`sv` give net volume), and `bias`: today's bias per minute (`t`, `bias`, `label`, `strength`) for the chart's hover |
 | GET | `/bias/{index}` | latest bias + breakdown |
@@ -1612,9 +1682,9 @@ Server → client JSON frames `{type, ts, payload}`:
 | `flow` | about 1/s per index | order-flow score and its three parts (§8.5) |
 | `paper_trade` | on change, and 1/s while open | trade with live P&L |
 | `bank` | after any paper-trade change and after a parameters change | the paper bank, as `GET /bank` (§10.5) |
-| `health` | on change | feed/auth/market status, banner, bullion status |
+| `health` | on change | feed/auth/market status, cTrader's credential state, banner, bullion status |
 | `bullion` | leading-edge throttle like `tick` | the GOLD / SILVER snapshot, with the ETFs |
-| `quotes` | leading-edge throttle like `tick`, on a SENSEX tick | the market-wide quotes (§7.4) |
+| `quotes` | leading-edge throttle like `tick`, on a SENSEX, US or cTrader spot tick | the market-wide quotes (§7.4) |
 | `bullion_candle` | per closed bullion minute | `{metal, candle, overlay}` |
 | `bullion_chain` | throttled like `chain`, on an MCX option tick or its future's | every metal's MCX options: series, expiry, the future and its price, ATM, step, PCR and its change, skew, the walls, and per strike the call and put LTP, OI, OI change over the window and IV (§6.6) |
 | `chart_bar` | per closed 10 s, 30 s or 5 m bar of each chart | `{name, interval, role (price or vol), candle, overlay (price bars)}` (§7.1) |
@@ -1784,9 +1854,9 @@ NIFTY tab                           Chain minimised
       line.
 - **RatesStrip**: a thin strip under the top bar on every page: NIFTY, SENSEX,
   GOLDBEES and SILVERBEES (the NSE side together), then GOLD and SILVER (MCX), always all
-  six in that order, then GLD, SLV and UUP once
-  priced (the US prices, §6.8; not clickable, dimmed with "no recent trade" when the last
-  is older than 3 minutes), each with its price and
+  six in that order, then GLD, SLV and UUP, then spot XAUUSD and XAGUSD, each once
+  priced (the US prices and cTrader's spot prices, §6.8; not clickable, dimmed with "no
+  recent trade" when the last is older than 3 minutes), each with its price and
   day change % (green up, red down by sign, muted flat). NIFTY is the live spot against
   the stats' previous close; SENSEX comes from `quotes`; the metals and ETFs from
   `bullion`. A rate not known yet (synthetic has only NIFTY) shows "—". A click opens the
@@ -2094,7 +2164,7 @@ NIFTY tab                           Chain minimised
   markets when it has two or more. Signal trades and trades opened by hand are kept
   apart, as in §10.3.
 - **Tools menu** (`ToolsMenu`, in the TopBar): a plain "Tools" button; its menu holds
-  **Config**, **Data** and **Logs**, each opening a drawer, and **Latency**, which turns the latency
+  **Config**, **Data**, **Logs** and **cTrader**, each opening a drawer, and **Latency**, which turns the latency
   overlay (§14a) on or off and is ticked while it is on. It opens over an open drawer, and
   a choice there swaps the drawers. It closes on a choice, a click outside it or Escape (which then
   leaves the drawer open). Config waits for the parameters.
@@ -2117,7 +2187,7 @@ NIFTY tab                           Chain minimised
     replay, whose exchange times are the recorded day's), the instrument's name, LTP,
     LTQ, volume, OI, bid × qty, ask × qty, IV, delta, ATP; a field the feed did not send
     is blank. A row opens to every field, the key and group among them. Group chips (All,
-    each index with its future and options, MCX, ETF, Macro, US, Other) and a search on
+    each index with its future and options, MCX, ETF, Macro, US, cTrader, Other) and a search on
     name or key are sent to the server, which filters. Pause freezes the list and counts
     what arrives (the socket stays open); Clear empties it. A status line gives the
     provider, ticks a second over every instrument, the rows shown and any skipped.
@@ -2127,6 +2197,22 @@ NIFTY tab                           Chain minimised
     ingest-to-send time, and a line on what it carries ("NIFTY spot … · fut …", "NIFTY
     21 strikes · ATM …"); a row opens to the frame's JSON, built only then. A type filter,
     Pause and Clear as above; the tab redraws at most four times a second.
+- **cTrader drawer** (`CtraderDrawer`): the credentials for spot gold and silver (§4.1) and
+  how the stream is doing, read from `/ctrader` as it opens and every 2 s while open (a
+  pull only while it shows; nothing reads it while closed).
+  - Status: a badge (Token valid, Token expired, No token, Not set up), the expiry ("expires
+    12/01/2027 · 28 days"), the server (demo or live); the stream (Connected, Connecting…,
+    Refused: and cTrader's reason, Not running) and its reconnects; the account, broker and
+    token scope; any symbol the account does not list; each symbol's last price and time.
+  - Credentials: client id (text), client secret, access token and refresh token (password
+    fields). A stored value shows only as the placeholder "set ••••ab12 · blank keeps it";
+    a blank field keeps it. **Save and connect** sends the fields filled in and clears them;
+    **Refresh token now**; **Forget tokens** (the client id and secret stay). Each waits for
+    the server and says what happened, or cTrader's reason.
+  - A line on getting the tokens from the Playground, with a link to
+    `openapi.ctrader.com/apps`.
+  - While the state is `missing` or `expired` (and cTrader is set up), a warn chip beside
+    Tools, "cTrader token" or "cTrader expired", opens this drawer.
 - **Logs drawer** (`LogsDrawer`): what went wrong, readably. Two tabs, each read when it
   shows, on a change and on ↻ (no timer, nothing pushed):
   - **App log**: the log file (§14) from `/logs`, newest first, at most 200 rows. Level

@@ -104,6 +104,18 @@ describe('US prices (E30)', () => {
     ])
   })
 
+  it('adds cTrader’s spot XAUUSD and XAGUSD after the US ETFs once priced (E65)', () => {
+    const quotes = [
+      sensex,
+      quote('XAGUSD', null, 0),
+      quote('XAUUSD', 102, 1_000),
+      quote('UUP', 99, 1_000),
+    ]
+    const got = stripRates(nifty, niftyStats, quotes, bullion, [], NOW)
+    expect(got.slice(6).map((r) => r.name)).toEqual(['UUP', 'XAUUSD'])
+    expect(got[7]).toEqual({ name: 'XAUUSD', ltp: 102, changePct: 2, tab: null, live: true })
+  })
+
   it('reads a metal’s US ETF for its card, minis too', () => {
     const quotes = [quote('GLD', 101, 5_000), quote('SLV', 99, 600_000)]
     expect(usRead(quotes, 'GOLDM', NOW)).toEqual({

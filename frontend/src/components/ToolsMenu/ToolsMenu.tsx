@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import type { ParametersOut } from '../../api/types'
+import type { CtraderState, ParametersOut } from '../../api/types'
 import { toolClass } from '../../lib/toolbar'
 import { ConfigDrawer } from '../ConfigDrawer/ConfigDrawer'
+import { CtraderDrawer } from '../CtraderDrawer/CtraderDrawer'
 import { DataDrawer } from '../DataDrawer/DataDrawer'
-import { ConfigIcon, DataIcon, LatencyIcon, LogsIcon, ToolsIcon } from '../Icons/Icons'
+import { ConfigIcon, DataIcon, KeyIcon, LatencyIcon, LogsIcon, ToolsIcon } from '../Icons/Icons'
 import { LogsDrawer } from '../LogsDrawer/LogsDrawer'
 
-type Open = 'config' | 'data' | 'logs' | null
+type Open = 'config' | 'data' | 'logs' | 'ctrader' | null
 
 interface Props {
   parameters: ParametersOut | null
@@ -17,18 +18,20 @@ interface Props {
   /** the latency overlay is on screen (`?debug=1`) */
   latency: boolean
   onToggleLatency: () => void
+  /** cTrader's credentials (E65): a lapsed or missing token shows a chip that opens its drawer */
+  ctrader?: CtraderState | undefined
 }
 
 const ITEM =
   'flex w-full items-center gap-2 rounded px-2 py-1 text-left text-fg hover:bg-bg-row disabled:opacity-50 disabled:hover:bg-transparent'
 
 /**
- * The top bar's Tools menu (enhancement 56): Config, Data and Logs (E60), each a right-hand
+ * The top bar's Tools menu (enhancement 56): Config, Data, Logs (E60) and cTrader (E65), each a right-hand
  * drawer, and Latency, which turns the latency overlay on or off (ticked while it is on). A
  * plain button; the version in force and when a save applies are in the Config drawer.
  */
 export function ToolsMenu(props: Props) {
-  const { parameters, effectiveFrom, onSaved, latency, onToggleLatency } = props
+  const { parameters, effectiveFrom, onSaved, latency, onToggleLatency, ctrader } = props
   const [menu, setMenu] = useState(false)
   const [open, setOpen] = useState<Open>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -57,8 +60,25 @@ export function ToolsMenu(props: Props) {
     setOpen(which)
   }
 
+  const lapsed = ctrader === 'missing' || ctrader === 'expired'
   return (
-    <div className="relative text-xs" ref={box}>
+    <div className="relative flex items-center gap-1.5 text-xs" ref={box}>
+      {lapsed ? (
+        <button
+          type="button"
+          className="rounded border border-warn/60 px-1.5 py-0.5 text-warn hover:bg-warn/10"
+          title={
+            ctrader === 'expired'
+              ? 'The cTrader token has expired: spot gold and silver are off. Open to paste a new one.'
+              : 'No cTrader token: spot gold and silver are off. Open to paste one.'
+          }
+          onClick={() => {
+            choose('ctrader')
+          }}
+        >
+          cTrader {ctrader === 'expired' ? 'expired' : 'token'}
+        </button>
+      ) : null}
       <button
         type="button"
         className={toolClass(menu || open !== null)}
@@ -115,6 +135,17 @@ export function ToolsMenu(props: Props) {
           </button>
           <button
             type="button"
+            role="menuitem"
+            className={ITEM}
+            onClick={() => {
+              choose('ctrader')
+            }}
+          >
+            <KeyIcon />
+            cTrader
+          </button>
+          <button
+            type="button"
             role="menuitemcheckbox"
             aria-checked={latency}
             className={ITEM}
@@ -143,6 +174,7 @@ export function ToolsMenu(props: Props) {
       ) : null}
       {open === 'data' ? <DataDrawer onClose={close} /> : null}
       {open === 'logs' ? <LogsDrawer onClose={close} /> : null}
+      {open === 'ctrader' ? <CtraderDrawer onClose={close} /> : null}
     </div>
   )
 }

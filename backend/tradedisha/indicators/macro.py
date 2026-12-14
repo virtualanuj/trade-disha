@@ -197,3 +197,26 @@ def us_bullion_indicators(
             info=info.get("miners"),
         ),
     ]
+
+
+def world_bullion_indicators(
+    metal: MacroSeries | None,
+    symbol: str,
+    p: Macro,
+    *,
+    info: EvidenceInfo | None = None,
+) -> list[IndicatorResult]:
+    """The world spot price of a metal (E65): XAUUSD for gold, XAGUSD for silver, from
+    cTrader. Rising is bullish. Spot trades about 23 hours a day, so unlike the US ETFs it
+    has a say through most of the MCX session. Measured over the US window."""
+    return [
+        macro_move(
+            "world_metal",
+            f"Spot {symbol}",
+            metal,
+            sign=1,
+            full_pct=p.world_metal_full_pct,
+            window=p.us_window_minutes,
+            info=info,
+        )
+    ]

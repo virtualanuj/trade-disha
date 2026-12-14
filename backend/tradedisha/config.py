@@ -122,6 +122,15 @@ class Settings(BaseSettings):
         "silver_miners": "SIL",
     }
 
+    # cTrader Open API (E65): spot gold and silver (XAUUSD, XAGUSD) for bullion. The client id
+    # and secret here are defaults; what is saved in Tools -> cTrader wins, and the tokens
+    # are entered there only. Market data only: TradeDisha never sends a trading message.
+    ctrader_client_id: str = ""
+    ctrader_client_secret: str = ""
+    ctrader_host: Literal["demo", "live"] = "demo"
+    # the metal the bullion bias reads -> cTrader symbol
+    ctrader_symbols: dict[str, str] = {"gold": "XAUUSD", "silver": "XAGUSD"}
+
     # WebSocket push
     ws_tick_hz: float = 20.0  # max tick frames per second per index (50 ms gap)
     ws_chain_hz: float = 2.0  # max chain frames per second per index

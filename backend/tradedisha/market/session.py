@@ -16,6 +16,7 @@ from typing import Literal
 import httpx
 
 from tradedisha.auth import AuthService
+from tradedisha.auth.ctrader import CtraderCredentials
 from tradedisha.clock import (
     IST,
     DrivenClock,
@@ -34,10 +35,12 @@ from tradedisha.engine.evidence import option_info
 from tradedisha.engine.outcomes import Outcome, OutcomeTracker
 from tradedisha.engine.paper import PaperTrade, PaperTradeManager, Price
 from tradedisha.engine.signals import Signal, SignalEngine
-from tradedisha.events import EventBus, FeedHealthChanged
+from tradedisha.events import CtraderChanged, EventBus, FeedHealthChanged
 from tradedisha.feed import alpaca
 from tradedisha.feed.alpaca import AlpacaStream, Credentials
 from tradedisha.feed.bus import StampedTick, TickBus
+from tradedisha.feed.ctrader import CtraderStream, History
+from tradedisha.feed.ctrader import SocketFactory as CtraderSocketFactory
 from tradedisha.feed.provider import FeedHealth, MarketDataProvider, Tick
 from tradedisha.feed.replay import ReplayProvider
 from tradedisha.feed.synthetic import SyntheticProvider, SyntheticUniverse
@@ -50,6 +53,7 @@ from tradedisha.indicators.macro import (
     bullion_macro_indicators,
     index_macro_indicators,
     us_bullion_indicators,
+    world_bullion_indicators,
 )
 from tradedisha.instruments.models import Instrument, ResolvedIndex
 from tradedisha.instruments.resolve import INDEX_SPOT_NAMES, ResolutionError, resolve_index
@@ -66,6 +70,7 @@ from tradedisha.market import bullion as bullion_mod
 from tradedisha.market import etfs as etfs_mod
 from tradedisha.market import macro as macro_mod
 from tradedisha.market import us as us_mod
+from tradedisha.market import world as world_mod
 from tradedisha.market.backfill import (
     apply_baseline,
     fetch_52w_range,
@@ -108,7 +113,8 @@ def _chore(name: str) -> Iterator[None]:
 
 
 # MCX and NSE currency: side markets with their own trackers (spec §6.6, §6.8)
-SIDE_MARKET_SEGMENTS = ("MCX_FO|", "NCD_FO|", us_mod.KEY_PREFIX)  # US: E30, spec §6.8
+# US: E30; cTrader spot metals: E65 (spec §6.8)
+SIDE_MARKET_SEGMENTS = ("MCX_FO|", "NCD_FO|", us_mod.KEY_PREFIX, world_mod.KEY_PREFIX)
 
 
 @dataclass
@@ -172,6 +178,13 @@ class FeedSession:
     etfs: EtfTracker | None = None  # GOLDBEES / SILVERBEES: NSE ETFs on the rates strip (§6.6)
     us_prices: us_mod.UsTracker | None = None  # the US ETFs for the bullion bias (E30, E31)
     _alpaca: AlpacaStream | None = None  # the live US stream; None without a key or in replay
+    world_prices: world_mod.WorldTracker | None = None  # spot gold and silver, cTrader (E65)
+    _world: CtraderStream | None = None  # the cTrader stream; None without a valid token
+    _world_task: asyncio.Task[None] | None = None
+    _ctrader_refresh: asyncio.Task[None] | None = None  # the hourly check's refresh
+    _ctrader_checked_ms = 0  # the last hourly check of the token's age
+    ctrader: CtraderCredentials | None = None  # cTrader's credentials, set by `build_state`
+    ctrader_socket_factory: CtraderSocketFactory | None = None  # tests inject a fake socket
     started_day: date | None = None  # the IST day `start` ran on (enhancement 45)
     bullion_chains: BullionChains | None = None  # GOLD and SILVER's MCX options (E53)
 
@@ -286,13 +299,22 @@ class FeedSession:
                     await feed.close()
         self.provider = None
         self._alpaca = None
+        await self._stop_world_stream()
         self.tick_bus.truncate(consumers)
         del self.bias_listeners[bias_listeners:]
         self.__dict__.pop("chart", None)  # rebuilt, with no charts, on the next read
         # the engines and side markets read as "not started", as before the attempt
         self.chains = self.bias = self.signals = self.shadow_signals = None
         self.flow = self.paper = self.outcomes = self.bullion = None
-        for name in ("bullion_desk", "macro", "gift", "etfs", "us_prices", "bullion_chains"):
+        for name in (
+            "bullion_desk",
+            "macro",
+            "gift",
+            "etfs",
+            "us_prices",
+            "world_prices",
+            "bullion_chains",
+        ):
             self.__dict__.pop(name, None)  # back to the class's None
 
     def fresh(self) -> FeedSession:
@@ -308,6 +330,8 @@ class FeedSession:
             auth=self.auth,
         )
         s.config_version = self.config_version
+        s.ctrader = self.ctrader
+        s.ctrader_socket_factory = self.ctrader_socket_factory
         s.http_transport = self.http_transport
         return s
 
@@ -416,6 +440,7 @@ class FeedSession:
             self._tasks.append(asyncio.create_task(self._gift_poll(), name="gift-nifty"))
         if self._alpaca is not None:
             self._tasks.append(asyncio.create_task(self._us_pump(), name="us-prices"))
+        self._start_world_stream()
 
     def subscription_keys(self) -> list[str]:
         """Every key the feed starts with. The options chains count theirs as subscribed
@@ -459,6 +484,9 @@ class FeedSession:
         us = await self._load_us()
         if us is not None:
             self.attach_us(us)
+        world = await self._load_world()
+        if world is not None:
+            self.attach_world(world)
         if self.settings.feed_provider in ("upstox", "replay"):
             self.gift = GiftNifty(GiftStore(self._conn), self.clock)
 
@@ -474,6 +502,7 @@ class FeedSession:
             await self.provider.close()
         if self._alpaca is not None:
             await self._alpaca.close()
+        await self._stop_world_stream()
         self.tick_store.flush()
         self.bullion_tick_store.flush()
         if self.outcomes is not None:
@@ -897,6 +926,10 @@ class FeedSession:
         return self.us_prices.keys if self.us_prices is not None else frozenset()
 
     @property
+    def world_keys(self) -> frozenset[str]:
+        return self.world_prices.keys if self.world_prices is not None else frozenset()
+
+    @property
     def macro_keys(self) -> frozenset[str]:
         return self.macro.keys if self.macro is not None else frozenset()
 
@@ -904,8 +937,8 @@ class FeedSession:
         """The market a side-market tick is timed under (enhancement 43): MCX bullion, US."""
         if key in self.bullion_keys:
             return "mcx"
-        if key in self.us_keys:
-            return "us"
+        if key in self.us_keys or key in self.world_keys:
+            return "us"  # cTrader's spot metals are timed with the US prices (E65)
         return None
 
     def is_side_market(self, key: str) -> bool:
@@ -1059,13 +1092,34 @@ class FeedSession:
             log.exception("US prices stream failed")
 
     def bullion_us(self, metal: str, minute_ts: int) -> list[IndicatorResult]:
-        """A metal's US read: its ETF (GLD for GOLD and GOLDM, SLV for SILVER and SILVERM)
-        and the US dollar. Nothing without the US prices."""
+        """A metal's read from abroad: its US ETF (GLD for GOLD and GOLDM, SLV for SILVER
+        and SILVERM), the US dollar, real yields and miners (E30, E31), and its world spot
+        price from cTrader (E65). Each part only when its prices are loaded."""
+        name = family(metal).lower()
+        return [*self._us_read(name, minute_ts), *self.bullion_world(metal, minute_ts)]
+
+    def bullion_world(self, metal: str, minute_ts: int) -> list[IndicatorResult]:
+        """The `world_metal` vote: XAUUSD for gold and its mini, XAGUSD for silver's."""
+        world = self.world_prices
+        name = family(metal).lower()
+        if world is None or name not in world.symbols:
+            return []
+        p = self.params().macro
+        series = world.series(
+            name,
+            upto_minute_ts=minute_ts,
+            now_ms=self.clock.now_ms(),
+            max_age_ms=p.max_age_seconds * 1000,
+        )
+        day = ms_to_ist(minute_ts).date()
+        info = world.info(name, upto_minute_ts=minute_ts, day=day)
+        return world_bullion_indicators(series, world.symbols[name], p, info=info)
+
+    def _us_read(self, name: str, minute_ts: int) -> list[IndicatorResult]:
         us = self.us_prices
         if us is None:
             return []
         p = self.params().macro
-        name = family(metal).lower()
         kw = {
             "upto_minute_ts": minute_ts,
             "now_ms": self.clock.now_ms(),
@@ -1093,6 +1147,154 @@ class FeedSession:
             miners_symbol=us.symbols.get(miners, "miners"),
             info=info,
         )
+
+    # -- spot gold and silver from cTrader (E65, spec §6.8) ------------------------
+
+    def _world_wanted(self) -> bool:
+        """cTrader is set up (a client id and secret, saved or in `.env`)."""
+        return self.ctrader is not None and self.ctrader.state() != "not_configured"
+
+    def _new_world_tracker(self) -> world_mod.WorldTracker | None:
+        tracker = world_mod.WorldTracker(self.settings.ctrader_symbols, self.settings.ctrader_host)
+        return tracker if tracker.symbols else None
+
+    async def _load_world(self) -> world_mod.WorldTracker | None:
+        """Live and set up: the tracker, with the token refreshed if it is due (the stream
+        starts with the other tasks). Replay with bullion: the tracker alone, fed by the
+        recorded `CT|` ticks. Fails soft: the other feeds start whatever happens here."""
+        s = self.settings
+        if s.feed_provider == "replay":
+            return self._new_world_tracker() if s.replay_bullion else None
+        if s.feed_provider != "upstox" or not self._world_wanted():
+            return None
+        assert self.ctrader is not None
+        try:
+            await self.ctrader.ensure_fresh()
+        except Exception as exc:
+            log.warning("cTrader token check failed: %s", type(exc).__name__)
+        return self._new_world_tracker()
+
+    def attach_world(self, tracker: world_mod.WorldTracker) -> None:
+        self.world_prices = tracker
+        self.tick_bus.subscribe(tracker.on_tick)
+
+    def _start_world_stream(self) -> None:
+        """Start the cTrader stream when there is a tracker and a valid token."""
+        tracker = self.world_prices
+        creds = self.ctrader.stream_credentials() if self.ctrader is not None else None
+        if tracker is None or creds is None or self._world is not None:
+            return
+        self._world = (
+            CtraderStream(
+                creds,
+                tracker.symbols.values(),
+                host=self.settings.ctrader_host,
+                on_history=self._world_history,
+            )
+            if self.ctrader_socket_factory is None
+            else CtraderStream(
+                creds,
+                tracker.symbols.values(),
+                host=self.settings.ctrader_host,
+                on_history=self._world_history,
+                socket_factory=self.ctrader_socket_factory,
+            )
+        )
+        self._world_task = asyncio.create_task(self._world_pump(), name="ctrader-spot")
+
+    async def _stop_world_stream(self) -> None:
+        stream, task = self._world, self._world_task
+        self._world = self._world_task = None
+        if stream is not None:
+            await stream.close()
+        if task is not None:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await task
+
+    async def restart_world(self) -> None:
+        """New credentials: drop the stream and start again with them, no app restart.
+
+        The tracker and its candles stay. A session that has not started does nothing
+        (its start loads cTrader anyway); one started before cTrader was set up gains
+        the tracker now, on the live feed."""
+        await self._stop_world_stream()
+        if not self.started:
+            return
+        if (
+            self.world_prices is None
+            and self.settings.feed_provider == "upstox"
+            and self._world_wanted()
+        ):
+            tracker = self._new_world_tracker()
+            if tracker is not None:
+                self.attach_world(tracker)
+        self._start_world_stream()
+        await self.events.publish(CtraderChanged(self.ctrader_state()))
+
+    def ctrader_state(self) -> str:
+        return self.ctrader.state() if self.ctrader is not None else "not_configured"
+
+    @property
+    def world_stream(self) -> CtraderStream | None:
+        return self._world
+
+    def _world_history(self, symbol: str, h: History) -> None:
+        """The first connect's backfill: closed minutes (only into an empty series, so a
+        reconnect never adds them twice) and the previous close."""
+        tracker = self.world_prices
+        if tracker is None:
+            return
+        for name, sym in tracker.symbols.items():
+            if sym != symbol:
+                continue
+            key = tracker.key(name)
+            if h.bars and key is not None and not tracker.candles.closed(key):
+                tracker.seed(name, h.bars)
+            if h.prev_close is not None:
+                tracker.set_prev_close(name, h.prev_close)
+
+    async def _world_pump(self) -> None:
+        """The cTrader stream onto the tick bus. When cTrader refuses the token, one
+        refresh is tried and the stream started again with the new one."""
+        stream = self._world
+        if stream is None:
+            return
+        try:
+            async for tick in stream.ticks():
+                self.tick_bus.publish(StampedTick(tick, epoch_ms_now()))
+        except Exception:
+            log.exception("cTrader spot stream failed")
+        if stream is not self._world or not stream.rejected:
+            return
+        await self.events.publish(CtraderChanged(self.ctrader_state()))
+        if self.ctrader is None or not self.ctrader.current().refresh_token:
+            return
+        try:
+            await self.ctrader.refresh()
+        except Exception as exc:
+            log.warning("cTrader token not refreshed after a refusal: %s", exc)
+            return
+        self._world = self._world_task = None  # this task ends; the next one takes over
+        self._start_world_stream()
+
+    def _check_ctrader_token(self) -> None:
+        """Hourly: refresh the cTrader token when under three days are left, then restart
+        the stream on the new one."""
+        now = epoch_ms_now()
+        if self.ctrader is None or now - self._ctrader_checked_ms < 3_600_000:
+            return
+        self._ctrader_checked_ms = now
+        busy = self._ctrader_refresh is not None and not self._ctrader_refresh.done()
+        if self.ctrader.due() and not busy:
+            self._ctrader_refresh = asyncio.create_task(
+                self._refresh_world_token(), name="ctrader-refresh"
+            )
+
+    async def _refresh_world_token(self) -> None:
+        assert self.ctrader is not None
+        if await self.ctrader.ensure_fresh():
+            await self.restart_world()
 
     async def _load_macro(self, today: date) -> MacroTracker | None:
         """Currency and crude contracts and today's candles; every step fails soft."""
@@ -1453,6 +1655,7 @@ class FeedSession:
                     self.outcomes.tick(self.clock.now_ms())
             with _chore("feed gap"):
                 self._track_gap()
+            self._check_ctrader_token()
             with _chore("health"):
                 await self._publish_health()
             # latency is summarised per wall-clock minute, not market minute

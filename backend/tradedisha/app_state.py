@@ -8,6 +8,7 @@ import sqlite3
 from dataclasses import dataclass, field
 
 from tradedisha.auth import AuthService
+from tradedisha.auth.ctrader import CtraderCredentials
 from tradedisha.clock import MarketClock
 from tradedisha.config import Settings
 from tradedisha.events import EventBus, SessionReplaced
@@ -32,6 +33,7 @@ class AppState:
     events: EventBus
     latency: LatencyTracker
     auth: AuthService
+    ctrader: CtraderCredentials  # cTrader's credentials, entered in the app (E65)
     session: FeedSession
     params: ParameterService
     news: NewsService  # headlines (spec §6.7), apart from the feed

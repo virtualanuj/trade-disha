@@ -585,6 +585,44 @@ Builder's calls:
   (42rem rather than 32rem), with each row kept on one line. The Bank page
   shows no trades one by one, so it has no hint.
 
+### 65. Spot gold and silver from cTrader
+
+Asked for (2026-12-14): the owner opened a cTrader account and wants its bullion data, the
+US market's gold and silver, in TradeDisha.
+
+Status: built. Design in [spec.md](spec.md) §4.1, §6.8, §9a, §11, §12.1 and §13.2, and
+[signal.md](signal.md) §13.3; noted in [plan.md](plan.md).
+
+Decided with the owner:
+- The spot prices, XAUUSD and XAGUSD, are a new bullion macro vote, `world_metal` (spot
+  rising is bullish), beside the US ETF votes, which are unchanged. It has its own factor
+  switch and full-strength parameter.
+- The demo server (a demo account), with prices only.
+- The credentials are entered in the app, Tools → cTrader, where the tokens from cTrader's
+  Playground can be pasted and refreshed without a restart. (An in-app OAuth login was
+  planned first; the owner chose this instead, since the app's only registered redirect URI
+  is the Playground's.)
+- XAUUSD and XAGUSD are on the rates strip, after GLD, SLV and UUP.
+
+Builder's calls:
+- Market data only, by construction: the client can send only seven message types (auth,
+  accounts, symbols, spot subscription, trend bars, heartbeat), and a test checks that no
+  order, position, deal or margin type is among them and that no other host is addressed.
+  The token's scope is whatever the Playground gave; it is shown in the drawer.
+- JSON over a WebSocket (port 5036), an asyncio client of our own, rather than Spotware's
+  Twisted-based SDK.
+- The price is the mid of bid and ask (a broker's CFD quotes, no real volume); the
+  previous close is the last closed daily bar; the first connect backfills up to 900
+  1-minute bars.
+- The vote uses the US window (`macro.us_window_minutes`, 15) with full strength at 0.25%.
+- A pasted token is dated 30 days from its save; the app refreshes it within three days of
+  expiry (hourly check), on request, and once when cTrader refuses it mid-stream.
+- The client id and secret default to `.env` and are not copied into the database unless
+  changed in the app. Secrets are masked to their last four characters on the page.
+- `CT|<symbol>` ticks are a side market recorded in `bullion_ticks`, so a bullion replay
+  has them; the Data drawer shows them under a cTrader group.
+- While the token is missing or expired, a chip beside Tools opens the drawer.
+
 ## Open
 
 These came up in merged items and wait for the owner. They are not requirements.

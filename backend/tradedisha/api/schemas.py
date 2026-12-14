@@ -37,7 +37,8 @@ class BullionStatusOut(BaseModel):
 class HealthResponse(BaseModel):
     """`/health`, the `health` frame and `hello`'s health. `market_status` and `now_ms` are
     the market clock's (in replay, the recorded day's); `feed_live` is NSE ticks arriving
-    (spec §14); `auth` is not_required, missing, valid or expired."""
+    (spec §14); `auth` is not_required, missing, valid or expired; `ctrader` is cTrader's
+    credentials (E65): not_configured, missing, valid or expired."""
 
     status: str
     app: str
@@ -45,6 +46,7 @@ class HealthResponse(BaseModel):
     market_status: str
     now_ms: int
     auth: str
+    ctrader: str = "not_configured"
     feed: FeedHealthOut
     replay_day: str | None
     feed_live: bool = False

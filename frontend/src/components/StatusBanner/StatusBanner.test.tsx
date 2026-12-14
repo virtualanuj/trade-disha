@@ -12,6 +12,7 @@ function health(banner: BannerOut | null, bullion: BullionStatusOut | null = nul
     market_status: 'live',
     now_ms: 0,
     auth: 'valid',
+    ctrader: 'not_configured',
     feed: {
       state: 'connected',
       last_tick_ts: null,

@@ -489,6 +489,7 @@ GUIDE: dict[str, Guide] = {
     "macro.us_dollar_full_pct": _g(_FULL_UP, _FULL_DOWN, f"{SIG}13.3"),
     "macro.us_real_yield_full_pct": _g(_FULL_UP, _FULL_DOWN, f"{SIG}13.3"),
     "macro.us_miners_full_pct": _g(_FULL_UP, _FULL_DOWN, f"{SIG}13.3"),
+    "macro.world_metal_full_pct": _g(_FULL_UP, _FULL_DOWN, f"{SIG}13.3"),
 }
 
 

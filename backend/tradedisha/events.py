@@ -27,6 +27,13 @@ class AuthChanged:
 
 
 @dataclass(frozen=True)
+class CtraderChanged:
+    """cTrader's credentials or its spot stream changed (E65): the health frame follows."""
+
+    state: str
+
+
+@dataclass(frozen=True)
 class WindowChanged:
     index: str
     atm: float
@@ -53,6 +60,7 @@ class SessionReplaced:
 Event = (
     FeedHealthChanged
     | AuthChanged
+    | CtraderChanged
     | WindowChanged
     | ParametersChanged
     | NewsChanged

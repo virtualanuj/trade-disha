@@ -901,6 +901,11 @@ input is the gold or silver near-month future.
 | `us_dollar` | The US dollar ETF (UUP) over the same window | `−clamp(move% / 0.10)` (`macro.us_dollar_full_pct`): a stronger dollar is bearish for the metals. |
 | `us_real_yield` | The inflation-protected Treasury ETF (TIP) over the same window, for every metal | `+clamp(move% / 0.20)` (`macro.us_real_yield_full_pct`): TIP rising means real yields falling, which lowers the cost of holding a metal that pays no interest. |
 | `us_miners` | The miners' ETF over the same window: GDX for GOLD and GOLDM, SIL for SILVER and SILVERM | `+clamp(move% / 0.60)` (`macro.us_miners_full_pct`): miners rising is bullish; they often move before the metal. |
+| `world_metal` | The metal's world spot price over the same window: XAUUSD for GOLD and GOLDM, XAGUSD for SILVER and SILVERM, from cTrader | `+clamp(move% / 0.25)` (`macro.world_metal_full_pct`): spot rising is bullish. MCX bullion is the world price in rupees, so this is the most direct world read. |
+
+`world_metal` comes only with cTrader's credentials, entered in Tools → cTrader (spec §4.1,
+§6.8). Spot trades about 23 hours a day, so unlike the US votes it is live through most of
+the MCX session; it rests only in spot's short daily break and at weekends.
 
 The four US votes come only with an Alpaca key (spec §6.8). They trade in US hours (about
 19:00 to 01:30 IST, an hour later while the US is on standard time): outside them the last
@@ -1165,6 +1170,7 @@ All in the `bullion` section of the Config drawer's Parameters tab:
 | `bullion.macro_weight` | 0.10 | other markets' share: the dollar, USD/INR, the other metal and, in US hours, the US ETFs |
 | `macro.us_window_minutes` / `us_metal_full_pct` / `us_dollar_full_pct` | 15 / 0.30 / 0.10 | the US votes: window, and the GLD/SLV and UUP moves (%) at full strength |
 | `macro.us_real_yield_full_pct` / `us_miners_full_pct` | 0.20 / 0.60 | the TIP and miners (GDX/SIL) moves (%) at full strength |
+| `macro.world_metal_full_pct` | 0.25 | the spot XAUUSD or XAGUSD move (%) at full strength, over `us_window_minutes` |
 | `bullion.oi_weight` / `flow_weight` | 0.15 / 0.15 | the futures OI and order-flow shares; trend has what the four (with macro and options) leave, and they must leave it some |
 | `bullion.options_weight` | 0.15 | the MCX options' share (`option_pcr`, `option_walls`, `option_skew`) |
 | `bullion.option_roll_days` / `option_strike_window` / `option_recenter_strikes` | 2 / 10 / 3 | the series read (the nearest expiring more than this many days ahead), the strikes either side of ATM, and the move in strikes that re-centres them |

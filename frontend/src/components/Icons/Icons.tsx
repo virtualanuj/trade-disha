@@ -42,6 +42,16 @@ export function DataIcon() {
   )
 }
 
+/** the Tools menu's cTrader drawer (E65): a key */
+export function KeyIcon() {
+  return (
+    <Svg>
+      <circle cx="5" cy="8" r="2.75" />
+      <path d="M7.75 8H14M11.5 8v2.5M13.5 8v2" />
+    </Svg>
+  )
+}
+
 /** the Tools menu's Logs drawer (E60): a page of lines */
 export function LogsIcon() {
   return (

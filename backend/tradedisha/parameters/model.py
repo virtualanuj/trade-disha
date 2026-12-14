@@ -462,8 +462,8 @@ class Macro(BaseModel):
         le=240,
         description=(
             "Bullion only: minutes over which the US ETFs' moves (GLD, SLV, UUP, TIP, GDX, SIL) "
-            "are measured. They trade in US hours, about 19:00 to 01:30 IST, so votes rest "
-            "outside them."
+            "and spot gold and silver's (XAUUSD, XAGUSD) are measured. The ETFs trade in US "
+            "hours, about 19:00 to 01:30 IST, so their votes rest outside them."
         ),
     )
     us_metal_full_pct: float = Field(
@@ -500,6 +500,16 @@ class Macro(BaseModel):
         description=(
             "Bullion only: the miners' ETF move (%) over the window (GDX for gold, SIL for "
             "silver) that counts as full strength. Miners rising is bullish."
+        ),
+    )
+    world_metal_full_pct: float = Field(
+        0.25,
+        gt=0,
+        le=10,
+        description=(
+            "Bullion only: spot gold or silver's move (%) over the US window (XAUUSD for "
+            "gold, XAGUSD for silver, from cTrader) that counts as full strength. A rising "
+            "spot price is bullish."
         ),
     )
 
@@ -1073,6 +1083,7 @@ class BullionFactors(BaseModel):
     us_dollar: OnOff = _switch("US dollar ETF, UUP (macro)")
     us_real_yield: OnOff = _switch("US real yields, TIP (macro)")
     us_miners: OnOff = _switch("US miners, GDX or SIL (macro)")
+    world_metal: OnOff = _switch("Spot gold or silver, XAUUSD or XAGUSD, cTrader (macro)")
     option_pcr: OnOff = _switch("Put/call ratio change (MCX options)")
     option_walls: OnOff = _switch("OI walls (MCX options)")
     option_skew: OnOff = _switch("Call/put IV skew (MCX options)")

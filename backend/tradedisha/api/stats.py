@@ -58,11 +58,15 @@ class QuoteOut(BaseModel):
 
 
 def all_quotes(state: AppState) -> list[QuoteOut]:
-    """SENSEX, then the US symbols (GLD, SLV, UUP) once the US prices are loaded (E30)."""
+    """SENSEX, then the US symbols (GLD, SLV, UUP) once the US prices are loaded (E30),
+    then spot gold and silver once cTrader is (E65)."""
     p = state.session.prices
     out = [QuoteOut(**asdict(q)) for q in market_quotes(p.ltp, p.close_prev, p.ts)]
-    us = state.session.us_prices
-    for q in us.quotes() if us is not None else []:
+    us, world = state.session.us_prices, state.session.world_prices
+    for q in [
+        *(us.quotes() if us is not None else []),
+        *(world.quotes() if world is not None else []),  # XAUUSD, XAGUSD (E65)
+    ]:
         change = round(q.ltp - q.prev_close, 2) if q.ltp is not None and q.prev_close else None
         pct = round(change / q.prev_close * 100, 2) if change is not None and q.prev_close else None
         out.append(

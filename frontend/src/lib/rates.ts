@@ -19,6 +19,8 @@ const US_METAL: Record<string, string> = { GOLD: 'GLD', SILVER: 'SLV' }
 const US_MINERS: Record<string, string> = { GOLD: 'GDX', SILVER: 'SIL' }
 const US_REAL_YIELD = 'TIP'
 const US_ORDER = ['GLD', 'SLV', 'UUP'] as const
+/** E65: spot gold and silver from cTrader, after the US ETFs (the backend's `ctrader_symbols`) */
+const SPOT_ORDER = ['XAUUSD', 'XAGUSD'] as const
 /** A US price older than this is not live: as the backend's `macro.max_age_seconds`. */
 export const US_LIVE_MS = 180_000
 
@@ -60,7 +62,8 @@ function pct(ltp: number | null, prev: number | null | undefined): number | null
 
 /**
  * NIFTY, SENSEX, GOLDBEES, SILVERBEES, GOLD, SILVER, in that order, always all six, then
- * the US ETFs GLD, SLV, UUP once priced (E30, not clickable, `live` false when stale); a rate
+ * the US ETFs GLD, SLV, UUP and cTrader's spot XAUUSD, XAGUSD once priced (E30, E65; not
+ * clickable, `live` false when stale); a rate
  * not known yet is null. NIFTY is the live spot against the stats' previous close, so it
  * moves with the Index tile. A click opens the tab (E32): NIFTY its tab, a metal its MCX tab;
  * the ETFs have no tab (E62), and a tab not in `tabs` (no data for it) is not offered.
@@ -114,9 +117,9 @@ export function stripRates(
       exchange: 'MCX',
     })
   }
-  for (const symbol of US_ORDER) {
+  for (const symbol of [...US_ORDER, ...SPOT_ORDER]) {
     const q = quotes.find((x) => x.name === symbol)
-    if (q?.ltp == null) continue // shown once priced: only with the US feed (E30)
+    if (q?.ltp == null) continue // shown once priced: only with the US feed (E30) or cTrader (E65)
     rates.push({
       name: symbol,
       ltp: q.ltp,

@@ -1526,6 +1526,33 @@ the hint, the first Book profit or Cut loss with its net, and the history.
 
 **Status (2026-12-14):** built test-first; `make check` green.
 
+## Spot gold and silver from cTrader (14/12/2026, enhancement 65)
+
+**Goal:** the bullion bias reads the world spot price (XAUUSD, XAGUSD), which trades about
+23 hours a day, from the owner's cTrader account; the credentials are entered in the app
+and take effect without a restart.
+
+**Built:** `feed/ctrader.py`, an asyncio client of cTrader's Open API (JSON over a
+WebSocket, port 5036) that can send only the messages in `SENDABLE` (auth, accounts,
+symbols, spot subscription, trend bars, heartbeat; a test checks no trading message is
+there): handshake, a first-connect backfill of 1-minute and daily bars, spot events as
+`CT|<symbol>` ticks at the mid, heartbeat, reconnect with backoff, stop on a refused token;
+`refresh_tokens` for the token endpoint. `auth/ctrader.py:CtraderCredentials` keeps each
+save, refresh or forget in `ctrader_credentials` (migration 018) over `.env`'s client id and
+secret, and refreshes within three days of expiry. `market/world.py:WorldTracker` is the US
+tracker's shape (`UsTracker` gained `_key`, `_source`, `_hours` hooks). `FeedSession` loads
+it on the live feed, runs the stream as a task, restarts it on new credentials
+(`restart_world`), refreshes once when cTrader refuses the token, and checks the token's age
+hourly; `"CT|"` is a side-market segment. The bullion `us=` read gains the `world_metal`
+vote (`indicators/macro.py:world_bullion_indicators`, parameter
+`macro.world_metal_full_pct`, its own factor switch). `api/ctrader.py`: `GET /ctrader`, `PUT`
+and `DELETE /ctrader/credentials`, `POST /ctrader/refresh`; `health.ctrader`; `CtraderChanged`
+pushes the health frame; XAUUSD and XAGUSD join `quotes` and the Data drawer's new cTrader
+group. Frontend: Tools → cTrader (`CtraderDrawer`), a warn chip beside Tools while the token
+is missing or expired, and the two spot prices on the rates strip.
+
+**Status (2026-12-14):** built test-first; `make check` green.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

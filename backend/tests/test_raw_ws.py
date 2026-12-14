@@ -22,7 +22,7 @@ from tradedisha.app_state import AppState
 from tradedisha.feed.bus import StampedTick
 from tradedisha.feed.provider import Tick
 
-GROUPS = ["NIFTY", "MCX", "ETF", "Macro", "US", "Other"]
+GROUPS = ["NIFTY", "MCX", "ETF", "Macro", "US", "cTrader", "Other"]
 
 
 def _td(client: TestClient) -> AppState:

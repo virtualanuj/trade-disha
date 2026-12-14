@@ -54,20 +54,35 @@ class UsQuote:
 
 
 class UsTracker:
-    """Latest tick, previous close and 1-minute candles of each US symbol."""
+    """Latest tick, previous close and 1-minute candles of each US symbol.
+
+    `market/world.py:WorldTracker` is the same for cTrader's spot metals: a subclass sets
+    `NAMES`, `_key`, `_source` and `_hours`."""
+
+    NAMES: tuple[str, ...] = NAMES
 
     def __init__(self, symbols: Mapping[str, str]) -> None:
         """`symbols` is name -> ticker; a name not in `NAMES`, or with no ticker, is dropped."""
-        self.symbols = {n: s for n, s in symbols.items() if n in NAMES and s}
-        self._name_of = {us_key(s): n for n, s in self.symbols.items()}
+        self.symbols = {n: s for n, s in symbols.items() if n in self.NAMES and s}
+        self._name_of = {self._key(s): n for n, s in self.symbols.items()}
         self.keys: frozenset[str] = frozenset(self._name_of)
         self.candles = CandleBuilder(max_history=CANDLE_HISTORY)
         self._last: dict[str, Tick] = {}
         self._prev_close: dict[str, float] = {}
 
+    @staticmethod
+    def _key(symbol: str) -> str:
+        return us_key(symbol)
+
+    def _source(self, symbol: str) -> str:
+        return f"{symbol} (US ETF) · Alpaca IEX feed"
+
+    def _hours(self, day: date) -> str:
+        return us_hours(day)
+
     def key(self, name: str) -> str | None:
         symbol = self.symbols.get(name)
-        return None if symbol is None else us_key(symbol)
+        return None if symbol is None else self._key(symbol)
 
     def on_tick(self, st: StampedTick) -> None:
         """Any other key is ignored. An older tick never replaces the last one; a tick with
@@ -122,8 +137,8 @@ class UsTracker:
         if key is None:
             return None
         return series_info(
-            f"{self.symbols[name]} (US ETF) · Alpaca IEX feed",
-            us_hours(day),
+            self._source(self.symbols[name]),
+            self._hours(day),
             minute_closes(self.candles, key, upto_minute_ts),
             self.last_tick_ts(name),
         )

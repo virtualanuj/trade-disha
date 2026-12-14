@@ -398,6 +398,7 @@ export default function App() {
             onSaved={applyParameters}
             latency={debug}
             onToggleLatency={toggleDebug}
+            ctrader={health?.ctrader}
           />
         }
       />

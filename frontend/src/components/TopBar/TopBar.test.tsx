@@ -13,6 +13,7 @@ const health: HealthResponse = {
   market_status: 'live',
   now_ms: 0,
   auth: 'not_required',
+  ctrader: 'not_configured',
   feed: {
     state: 'connected',
     last_tick_ts: 1000,

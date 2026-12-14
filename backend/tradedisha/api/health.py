@@ -68,6 +68,7 @@ def build_health(state: AppState) -> HealthResponse:
         market_status=state.clock.status(),
         now_ms=state.clock.now_ms(),
         auth=state.auth.state(),
+        ctrader=state.ctrader.state(),
         feed=feed_health_out(state),
         replay_day=state.session.replay_day.isoformat() if state.session.replay_day else None,
         feed_live=state.session.feed_live(),

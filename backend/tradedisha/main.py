@@ -17,6 +17,7 @@ from tradedisha.api.analysis import router as analysis_router
 from tradedisha.api.auth import router as auth_router
 from tradedisha.api.bullion import router as bullion_router
 from tradedisha.api.chain import router as chain_router
+from tradedisha.api.ctrader import router as ctrader_router
 from tradedisha.api.data import router as data_router
 from tradedisha.api.health import router as health_router
 from tradedisha.api.health import serves_frontend
@@ -32,6 +33,7 @@ from tradedisha.api.ws import WsHub
 from tradedisha.api.ws import router as ws_router
 from tradedisha.app_state import AppState
 from tradedisha.auth import AuthService
+from tradedisha.auth.ctrader import CtraderCredentials
 from tradedisha.clock import IST, DrivenClock, MarketClock, load_holidays
 from tradedisha.config import Settings, load_settings
 from tradedisha.events import EventBus
@@ -67,6 +69,7 @@ def build_state(settings: Settings) -> AppState:
     auth = AuthService(
         required=settings.feed_provider == "upstox", settings=settings, conn=conn, events=events
     )
+    ctrader = CtraderCredentials(settings, conn, events)
     session = FeedSession(
         settings,
         conn,
@@ -78,6 +81,7 @@ def build_state(settings: Settings) -> AppState:
         auth=auth,
     )
     session.config_version = lambda: params.current.version
+    session.ctrader = ctrader
     return AppState(
         settings=settings,
         conn=conn,
@@ -85,6 +89,7 @@ def build_state(settings: Settings) -> AppState:
         events=events,
         latency=latency,
         auth=auth,
+        ctrader=ctrader,
         session=session,
         params=params,
         news=build_news(settings, auth, events, params),
@@ -176,6 +181,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.include_router(health_router, prefix="/api")
     app.include_router(auth_router, prefix="/api")
+    app.include_router(ctrader_router, prefix="/api")
     app.include_router(instruments_router, prefix="/api")
     app.include_router(chain_router, prefix="/api")
     app.include_router(analysis_router, prefix="/api")

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 
-import type { ParametersOut } from '../../api/types'
+import type { CtraderState, ParametersOut } from '../../api/types'
 import { ToolsMenu } from './ToolsMenu'
 
 vi.mock('../../api/client', async (importOriginal) => {
@@ -17,6 +17,27 @@ vi.mock('../../api/client', async (importOriginal) => {
       prune_rows: 0,
       prune_days: 0,
       prune_bytes_estimate: 0,
+    }),
+    fetchCtrader: vi.fn().mockResolvedValue({
+      state: 'missing',
+      host: 'demo',
+      client_id: 'app-id',
+      client_secret: '••••cret',
+      access_token: null,
+      refresh_token: null,
+      expires_at: null,
+      saved_at: null,
+      source: null,
+      streaming: false,
+      connected: false,
+      rejected: false,
+      error: null,
+      reconnects: 0,
+      account_id: null,
+      broker: null,
+      scope: null,
+      missing: [],
+      symbols: [],
     }),
     fetchLogs: vi.fn().mockResolvedValue({
       path: 'data/logs/tradedisha.log',
@@ -53,6 +74,7 @@ describe('ToolsMenu', () => {
     parameters: ParametersOut | null = params,
     latency = false,
     onToggleLatency = vi.fn(),
+    ctrader: CtraderState = 'valid',
   ) {
     render(
       <ToolsMenu
@@ -61,19 +83,20 @@ describe('ToolsMenu', () => {
         onSaved={vi.fn()}
         latency={latency}
         onToggleLatency={onToggleLatency}
+        ctrader={ctrader}
       />,
     )
     return screen.getByRole('button', { name: 'Tools' })
   }
 
-  it('is a plain Tools button whose menu holds Config, Data, Logs and Latency', () => {
+  it('is a plain Tools button whose menu holds Config, Data, Logs, cTrader and Latency', () => {
     const button = setup()
     expect(button).toHaveTextContent(/^Tools$/)
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
     fireEvent.click(button)
     expect(button).toHaveAttribute('aria-expanded', 'true')
     const items = screen.getAllByRole('menuitem')
-    expect(items.map((i) => i.textContent)).toEqual(['Config', 'Data', 'Logs'])
+    expect(items.map((i) => i.textContent)).toEqual(['Config', 'Data', 'Logs', 'cTrader'])
     expect(screen.getByRole('menuitemcheckbox', { name: 'Latency' })).toHaveAttribute(
       'aria-checked',
       'false',
@@ -128,6 +151,26 @@ describe('ToolsMenu', () => {
     expect(await screen.findByText('Nothing logged at this level.')).toBeInTheDocument()
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('opens the cTrader drawer from the menu', async () => {
+    fireEvent.click(setup())
+    fireEvent.click(screen.getByRole('menuitem', { name: 'cTrader' }))
+    const drawer = await screen.findByRole('dialog', { name: 'cTrader' })
+    expect(await screen.findByTestId('ctrader-state')).toHaveTextContent('No token')
+    expect(drawer).toContainElement(screen.getByTestId('ctrader-access_token'))
+  })
+
+  it('shows a cTrader chip only while the token is missing or expired, and it opens the drawer', async () => {
+    setup(params, false, vi.fn(), 'expired')
+    const chip = screen.getByRole('button', { name: 'cTrader expired' })
+    fireEvent.click(chip)
+    expect(await screen.findByRole('dialog', { name: 'cTrader' })).toBeInTheDocument()
+  })
+
+  it.each<CtraderState>(['valid', 'not_configured'])('shows no chip when cTrader is %s', (st) => {
+    setup(params, false, vi.fn(), st)
+    expect(screen.queryByRole('button', { name: /^cTrader/ })).not.toBeInTheDocument()
   })
 
   it('reaches Data from the menu while Config is open, and swaps the drawers', async () => {

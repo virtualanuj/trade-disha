@@ -46,6 +46,7 @@ from tradedisha.engine.paper import PaperTrade
 from tradedisha.engine.signals import Signal
 from tradedisha.events import (
     AuthChanged,
+    CtraderChanged,
     FeedHealthChanged,
     NewsChanged,
     ParametersChanged,
@@ -116,6 +117,7 @@ class WsHub:
         state.events.subscribe(SessionReplaced, self._on_session_replaced)
         state.events.subscribe(FeedHealthChanged, self._on_health)
         state.events.subscribe(AuthChanged, self._on_health)
+        state.events.subscribe(CtraderChanged, self._on_health)
         state.events.subscribe(WindowChanged, self._on_window)
         state.events.subscribe(ParametersChanged, self._on_params)
         state.events.subscribe(NewsChanged, self._on_news)
@@ -162,7 +164,7 @@ class WsHub:
         if st.tick.key in session.etf_keys:  # NSE ETFs: in the bullion frame, not MCX's time
             self._bullion_dirty = st.t_in
             return
-        if st.tick.key in session.us_keys:
+        if st.tick.key in session.us_keys or st.tick.key in session.world_keys:
             self._quotes_dirty = self._us_t_in = st.t_in
             return
         if st.tick.key in STRIP_KEYS:
@@ -262,7 +264,7 @@ class WsHub:
         payload = bank_out(self._state).model_dump()
         self._immediate.append(self._frame("bank", payload, t_src=None, t_in=None))
 
-    def _on_health(self, _: FeedHealthChanged | AuthChanged) -> None:
+    def _on_health(self, _: FeedHealthChanged | AuthChanged | CtraderChanged) -> None:
         self._health_dirty = True
 
     def _on_window(self, ev: WindowChanged) -> None:
