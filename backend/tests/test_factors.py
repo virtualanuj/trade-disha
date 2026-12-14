@@ -23,7 +23,6 @@ from tradedisha.indicators.macro import (
     bullion_macro_indicators,
     index_macro_indicators,
     peer_metal,
-    us_bullion_indicators,
     world_bullion_indicators,
 )
 from tradedisha.instruments.resolve import resolve_index
@@ -76,6 +75,16 @@ def test_a_version_saved_with_bank_nifty_switches_still_loads() -> None:
     assert "banknifty" not in p.model_dump()["factors"]
 
 
+def test_a_version_saved_with_the_us_votes_still_loads() -> None:
+    """E66 removed Alpaca: its four switches and five macro tunables are retired."""
+    stored = ParameterSet().model_dump(mode="json")
+    stored["factors"]["gold"].update({"us_metal": "off", "us_dollar": "on", "us_miners": "on"})
+    stored["macro"].update({"us_window_minutes": 20, "us_metal_full_pct": 0.5})
+    p = ParameterSet.model_validate(stored)
+    assert p == ParameterSet()
+    assert "us_metal" not in p.model_dump()["factors"]["gold"]
+
+
 def _index_names(index: str) -> set[str]:
     master = build_synthetic_master(date(2026, 11, 12))
     spot = float(SPEC[index]["base"])
@@ -94,7 +103,6 @@ def _bullion_names() -> set[str]:
     out += [futures_oi_buildup([], p.bullion), net_volume([], p.bullion)]
     out += [book_imbalance([], p.bullion), peer_metal("SILVER", [])]
     out += bullion_macro_indicators({}, p.macro)
-    out += us_bullion_indicators(None, "GLD", None, p.macro)
     out += world_bullion_indicators(None, "XAUUSD", p.macro)  # E65
     out += bullion_option_indicators([], p.bullion)  # E53
     return {x.name for x in out}

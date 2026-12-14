@@ -383,8 +383,16 @@ class Signal(BaseModel):
 
 # Taken out of the bias (E50): the dollar-index proxy, its strength and its switches. A
 # version saved with them still loads; they are dropped.
-RETIRED_MACRO = ("dollar_full_pct",)
-RETIRED_FACTORS = ("dollar_index",)
+# E66: the US ETF votes went with Alpaca; their window is now `world_window_minutes`
+RETIRED_MACRO = (
+    "dollar_full_pct",
+    "us_window_minutes",
+    "us_metal_full_pct",
+    "us_dollar_full_pct",
+    "us_real_yield_full_pct",
+    "us_miners_full_pct",
+)
+RETIRED_FACTORS = ("dollar_index", "us_metal", "us_dollar", "us_real_yield", "us_miners")
 
 
 def _drop(data: object, names: tuple[str, ...]) -> object:
@@ -456,50 +464,13 @@ class Macro(BaseModel):
             "(the gap fills)."
         ),
     )
-    us_window_minutes: int = Field(
+    world_window_minutes: int = Field(
         15,
         ge=1,
         le=240,
         description=(
-            "Bullion only: minutes over which the US ETFs' moves (GLD, SLV, UUP, TIP, GDX, SIL) "
-            "and spot gold and silver's (XAUUSD, XAGUSD) are measured. The ETFs trade in US "
-            "hours, about 19:00 to 01:30 IST, so their votes rest outside them."
-        ),
-    )
-    us_metal_full_pct: float = Field(
-        0.30,
-        gt=0,
-        le=10,
-        description=(
-            "Bullion only: the metal's US ETF move (%) over the window (GLD for gold, SLV for "
-            "silver) that counts as full strength. A rising ETF is bullish."
-        ),
-    )
-    us_dollar_full_pct: float = Field(
-        0.10,
-        gt=0,
-        le=10,
-        description=(
-            "Bullion only: the US dollar ETF (UUP) move (%) over the window that counts as "
-            "full strength. A rising dollar is bearish for the metals."
-        ),
-    )
-    us_real_yield_full_pct: float = Field(
-        0.20,
-        gt=0,
-        le=10,
-        description=(
-            "Bullion only: the inflation-protected Treasury ETF (TIP) move (%) over the window "
-            "that counts as full strength. TIP rising means real yields falling: bullish."
-        ),
-    )
-    us_miners_full_pct: float = Field(
-        0.60,
-        gt=0,
-        le=20,
-        description=(
-            "Bullion only: the miners' ETF move (%) over the window (GDX for gold, SIL for "
-            "silver) that counts as full strength. Miners rising is bullish."
+            "Bullion only: minutes over which spot gold and silver's moves (XAUUSD, XAGUSD, "
+            "from cTrader) are measured."
         ),
     )
     world_metal_full_pct: float = Field(
@@ -507,9 +478,9 @@ class Macro(BaseModel):
         gt=0,
         le=10,
         description=(
-            "Bullion only: spot gold or silver's move (%) over the US window (XAUUSD for "
-            "gold, XAGUSD for silver, from cTrader) that counts as full strength. A rising "
-            "spot price is bullish."
+            "Bullion only: spot gold or silver's move (%) over its window (XAUUSD for gold, "
+            "XAGUSD for silver, from cTrader) that counts as full strength. A rising spot "
+            "price is bullish."
         ),
     )
 
@@ -1079,10 +1050,6 @@ class BullionFactors(BaseModel):
     book_imbalance: OnOff = _switch("Order-book lean (order flow)")
     usd_inr: OnOff = _switch("USD/INR (macro)")
     peer_metal: OnOff = _switch("Other metal's trend (macro)")
-    us_metal: OnOff = _switch("The metal's US ETF, GLD or SLV (macro)")
-    us_dollar: OnOff = _switch("US dollar ETF, UUP (macro)")
-    us_real_yield: OnOff = _switch("US real yields, TIP (macro)")
-    us_miners: OnOff = _switch("US miners, GDX or SIL (macro)")
     world_metal: OnOff = _switch("Spot gold or silver, XAUUSD or XAGUSD, cTrader (macro)")
     option_pcr: OnOff = _switch("Put/call ratio change (MCX options)")
     option_walls: OnOff = _switch("OI walls (MCX options)")

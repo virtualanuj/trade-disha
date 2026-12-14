@@ -103,7 +103,7 @@ class WsHub:
         self._quotes_dirty: int | None = None  # t_in of newest strip-quote tick (SENSEX)
         # newest MCX / US tick since the last push: what in_to_out times per market (enh. 43)
         self._mcx_t_in: int | None = None
-        self._us_t_in: int | None = None
+        self._spot_t_in: int | None = None
         self._last_quotes_push = 0.0
         self._health_dirty = False
         # Frames to send on the next pusher pass; a callable is built then (see `_on_bias`).
@@ -164,8 +164,8 @@ class WsHub:
         if st.tick.key in session.etf_keys:  # NSE ETFs: in the bullion frame, not MCX's time
             self._bullion_dirty = st.t_in
             return
-        if st.tick.key in session.us_keys or st.tick.key in session.world_keys:
-            self._quotes_dirty = self._us_t_in = st.t_in
+        if st.tick.key in session.world_keys:
+            self._quotes_dirty = self._spot_t_in = st.t_in
             return
         if st.tick.key in STRIP_KEYS:
             self._quotes_dirty = st.t_in
@@ -446,15 +446,15 @@ class WsHub:
             return
         self._quotes_dirty = None
         self._last_quotes_push = now
-        us_t_in, self._us_t_in = self._us_t_in, None
+        spot_t_in, self._spot_t_in = self._spot_t_in, None
         quotes = all_quotes(self._state)
         stamps = [q.updated_ts for q in quotes if q.updated_ts is not None]
         payload = [q.model_dump() for q in quotes]
-        lat: Market | None = "us" if us_t_in is not None else None
+        lat: Market | None = "spot" if spot_t_in is not None else None
         t_src = max(stamps, default=None)
         self._broadcast(self._frame("quotes", payload, t_src=t_src, t_in=t_in, lat=lat))
-        if us_t_in is not None:
-            self._state.latency.record(hop("in_to_out", "us"), epoch_ms_now() - us_t_in)
+        if spot_t_in is not None:
+            self._state.latency.record(hop("in_to_out", "spot"), epoch_ms_now() - spot_t_in)
 
     def _drop_pending(self) -> None:
         """With nobody connected, nothing waits to be sent: the next hello carries it all."""
@@ -463,7 +463,7 @@ class WsHub:
         self._bullion_dirty = None
         self._options_dirty = None
         self._quotes_dirty = None
-        self._mcx_t_in = self._us_t_in = None
+        self._mcx_t_in = self._spot_t_in = None
         self._immediate.clear()
         self._flow_pending.clear()
         self._health_dirty = False

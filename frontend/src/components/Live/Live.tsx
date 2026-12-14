@@ -36,7 +36,7 @@ import { ChartSide } from '../ChartSide/ChartSide'
 import { PriceChart } from '../PriceChart/PriceChart'
 import { Bank } from '../Bank/Bank'
 import { BiasMeter } from '../BiasMeter/BiasMeter'
-import { stripRates, usRead, visibleRates } from '../../lib/rates'
+import { spotRead, stripRates, visibleRates } from '../../lib/rates'
 import type { Exchange } from '../../lib/tabs'
 import { BullionCards } from '../BullionView/BullionView'
 import { RatesStrip } from '../RatesStrip/RatesStrip'
@@ -170,12 +170,12 @@ export function BullionTilesPanel({ frame, metal }: { frame: FrameProps; metal: 
   const bullion = useMarketStore((s) => s.bullion)
   const quotes = useMarketStore((s) => s.quotes)
   const now = useMarketNow(5_000)
-  const us = usRead(quotes, metal, now)
+  const spot = spotRead(quotes, metal, now)
   const { ticket, setTicket, close, opened } = useTicket()
   const ltp = ticket ? ticketLtp(bullion, ticket) : null
   return (
     <PanelFrame {...frame} title={metal} summary={bullionSummary(bullion, metal)}>
-      <BullionCards bullion={bullion} metal={metal} onTrade={setTicket} us={us} />
+      <BullionCards bullion={bullion} metal={metal} onTrade={setTicket} spot={spot} />
       {ticket ? <TradeTicket target={ticket} ltp={ltp} onClose={close} onOpened={opened} /> : null}
     </PanelFrame>
   )

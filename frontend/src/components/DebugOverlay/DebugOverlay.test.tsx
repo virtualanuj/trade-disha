@@ -9,7 +9,7 @@ const metrics: MetricsResponse = {
     { hop: 'recv_to_paint', n: 120, p50: 6, p95: 22.5, p99: 30, max: 40 },
     { hop: 'src_to_in_mcx', n: 40, p50: 20, p95: 35, p99: 40, max: 41 },
     { hop: 'in_to_out_mcx', n: 40, p50: 30, p95: 61, p99: 70, max: 80 },
-    { hop: 'src_to_in_us', n: 0, p50: 0, p95: 0, p99: 0, max: 0 },
+    { hop: 'src_to_in_spot', n: 0, p50: 0, p95: 0, p99: 0, max: 0 },
     { hop: 'bullion_eval_lag', n: 3, p50: 20_100, p95: 20_400, p99: 20_400, max: 20_400 },
     { hop: 'loop_lag', n: 0, p50: 0, p95: 0, p99: 0, max: 0 },
   ],
@@ -28,7 +28,7 @@ async function loaded() {
 }
 
 describe('DebugOverlay', () => {
-  it('has a section per market, each with its four hops; US source is the exchange', async () => {
+  it('has a section per market, each with its four hops; spot source is cTrader', async () => {
     render(<DebugOverlay />)
     await loaded()
     const mcx = screen.getByTestId('lat-section-mcx')
@@ -38,9 +38,9 @@ describe('DebugOverlay', () => {
     expect(row).toHaveClass('text-bear')
     expect(within(mcx).getByText('Upstox → app (not budgeted)')).toBeInTheDocument()
     expect(within(mcx).getAllByRole('row')).toHaveLength(6) // heading, four hops, eval lag
-    const us = screen.getByTestId('lat-section-us')
-    expect(within(us).getByText('US exchange → app, IEX (not budgeted)')).toBeInTheDocument()
-    expect(within(us).getAllByRole('row')).toHaveLength(5) // heading and four hops
+    const spot = screen.getByTestId('lat-section-spot')
+    expect(within(spot).getByText('cTrader → app (not budgeted)')).toBeInTheDocument()
+    expect(within(spot).getAllByRole('row')).toHaveLength(5) // heading and four hops
     expect(screen.getByText('backend event-loop lag')).toBeInTheDocument()
   })
 

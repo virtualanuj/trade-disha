@@ -30,7 +30,6 @@ import httpx
 from websockets.asyncio.client import connect as _ws_connect
 
 from tradedisha.clock import epoch_ms_now
-from tradedisha.feed.alpaca import Bar
 from tradedisha.feed.provider import Tick
 
 log = logging.getLogger(__name__)
@@ -239,6 +238,18 @@ class SpotMaker:
             ask=a,
             close_prev=_price(p.get("sessionClose")),
         )
+
+
+@dataclass(frozen=True)
+class Bar:
+    """One closed 1-minute (or daily) bar; `minute_ts` is the start of its minute, epoch ms."""
+
+    minute_ts: int
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: int
 
 
 @dataclass

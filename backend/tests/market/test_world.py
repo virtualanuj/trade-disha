@@ -15,8 +15,8 @@ from fastapi.testclient import TestClient
 from tests.feed.test_ctrader import GOLD_ID, FakeServer, _spot
 from tradedisha.app_state import AppState
 from tradedisha.config import Settings
-from tradedisha.feed.alpaca import Bar
 from tradedisha.feed.bus import StampedTick
+from tradedisha.feed.ctrader import Bar
 from tradedisha.feed.provider import Tick
 from tradedisha.main import create_app
 from tradedisha.market.candles import MINUTE_MS
@@ -158,8 +158,8 @@ def test_each_metal_and_its_mini_read_their_own_spot_price(client: TestClient) -
     # gold up 0.125 % (half of full), silver down 1 %
     client.portal.call(s.tick_bus.publish, StampedTick(Tick("CT|XAUUSD", now, 2603.25), now))
     client.portal.call(s.tick_bus.publish, StampedTick(Tick("CT|XAGUSD", now, 29.7), now))
-    gold = {r.name: r for r in s.bullion_us("GOLDM", minute)}
-    silver = {r.name: r for r in s.bullion_us("SILVER", minute)}
+    gold = {r.name: r for r in s.bullion_world("GOLDM", minute)}
+    silver = {r.name: r for r in s.bullion_world("SILVER", minute)}
     assert gold["world_metal"].note.startswith("Spot XAUUSD +0.12%")
     assert gold["world_metal"].score == pytest.approx(0.5)
     assert silver["world_metal"].score == -1.0

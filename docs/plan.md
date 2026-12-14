@@ -1553,6 +1553,22 @@ is missing or expired, and the two spot prices on the rates strip.
 
 **Status (2026-12-14):** built test-first; `make check` green.
 
+## Alpaca removed (14/12/2026, enhancement 66)
+
+**Goal:** with cTrader's spot prices in (E65), take Alpaca and the US ETF votes out.
+
+**Built:** removed `feed/alpaca.py`, `market/us.py` (its tracker now lives, standalone, as
+`market/world.py:WorldTracker`; `Bar` moved to `feed/ctrader.py`), `us_bullion_indicators`,
+the Alpaca settings and the session's US loading, stream and read; the bullion engines'
+`us=` hook is `world=`. Parameters: `us_metal`, `us_dollar`, `us_real_yield`, `us_miners`
+switches and the five US macro tunables retired (`RETIRED_FACTORS`, `RETIRED_MACRO`), with
+a test that an old version still loads; `macro.world_window_minutes` replaces the US window.
+Latency market "us" renamed "spot" on both sides. Frontend: `spotRead` replaces `usRead`
+(the metal card shows spot), the strip and its tooltip read cTrader, factor labels gain
+`world_metal` and mark the US ones retired, the overlay's Spot section.
+
+**Status (2026-12-14):** `make check` green.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

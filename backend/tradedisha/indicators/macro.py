@@ -3,8 +3,8 @@
 Each instrument scores its own move over `macro.window_minutes` of 1-minute closes,
 `sign * clamp(change% / full%)`. For the indices a weakening rupee, rising crude and rising
 gold (risk-off) are bearish; silver is shown but never scored. For bullion a weakening
-rupee is bullish (MCX price = world price * USD/INR). The US read of the dollar (UUP) is
-in `us_bullion_indicators`.
+rupee is bullish (MCX price = world price * USD/INR). The world spot price of each metal is
+`world_bullion_indicators`.
 """
 
 from __future__ import annotations
@@ -138,67 +138,6 @@ def bullion_macro_indicators(
     ]
 
 
-def us_bullion_indicators(
-    metal: MacroSeries | None,
-    symbol: str,
-    dollar: MacroSeries | None,
-    p: Macro,
-    *,
-    real_yield: MacroSeries | None = None,
-    miners: MacroSeries | None = None,
-    miners_symbol: str = "miners",
-    info: Mapping[str, EvidenceInfo] | None = None,
-) -> list[IndicatorResult]:
-    """The US read of a metal (E30, E31).
-
-    `metal` is the metal's ETF (GLD for gold, SLV for silver; `symbol` names it), rising is
-    bullish; `dollar` UUP, rising is bearish; `real_yield` TIP, rising (real yields falling)
-    is bullish; `miners` the metal's miners (GDX, SIL), rising is bullish. They trade only in
-    US hours; outside them the price is not fresh, so each warms. `info` is keyed metal,
-    dollar, real_yield and miners (E48).
-    """
-    w = p.us_window_minutes
-    info = info or {}
-    return [
-        macro_move(
-            "us_metal",
-            f"US {symbol}",
-            metal,
-            sign=1,
-            full_pct=p.us_metal_full_pct,
-            window=w,
-            info=info.get("metal"),
-        ),
-        macro_move(
-            "us_dollar",
-            "US dollar (UUP)",
-            dollar,
-            sign=-1,
-            full_pct=p.us_dollar_full_pct,
-            window=w,
-            info=info.get("dollar"),
-        ),
-        macro_move(
-            "us_real_yield",
-            "US real yields (TIP)",
-            real_yield,
-            sign=1,
-            full_pct=p.us_real_yield_full_pct,
-            window=w,
-            info=info.get("real_yield"),
-        ),
-        macro_move(
-            "us_miners",
-            f"US miners ({miners_symbol})",
-            miners,
-            sign=1,
-            full_pct=p.us_miners_full_pct,
-            window=w,
-            info=info.get("miners"),
-        ),
-    ]
-
-
 def world_bullion_indicators(
     metal: MacroSeries | None,
     symbol: str,
@@ -207,8 +146,8 @@ def world_bullion_indicators(
     info: EvidenceInfo | None = None,
 ) -> list[IndicatorResult]:
     """The world spot price of a metal (E65): XAUUSD for gold, XAGUSD for silver, from
-    cTrader. Rising is bullish. Spot trades about 23 hours a day, so unlike the US ETFs it
-    has a say through most of the MCX session. Measured over the US window."""
+    cTrader. Rising is bullish. Spot trades about 23 hours a day, so it has a say through
+    most of the MCX session. Measured over `world_window_minutes`."""
     return [
         macro_move(
             "world_metal",
@@ -216,7 +155,7 @@ def world_bullion_indicators(
             metal,
             sign=1,
             full_pct=p.world_metal_full_pct,
-            window=p.us_window_minutes,
+            window=p.world_window_minutes,
             info=info,
         )
     ]

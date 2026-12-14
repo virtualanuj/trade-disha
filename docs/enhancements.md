@@ -623,6 +623,37 @@ Builder's calls:
   has them; the Data drawer shows them under a cTrader group.
 - While the token is missing or expired, a chip beside Tools opens the drawer.
 
+### 66. Alpaca removed
+
+Asked for (2026-12-14): clean up Alpaca, now that cTrader gives the spot prices (E65).
+
+Status: built. Design in [spec.md](spec.md) §3, §6.8, §9a, §13.2, §14a and §16, and
+[signal.md](signal.md) §13.3; noted in [plan.md](plan.md). This takes back E30 and E31
+(the US ETFs and their votes) and the US part of E43 (US latency).
+
+Decided with the owner:
+- All four US votes go with Alpaca: `us_metal` (GLD, SLV), `us_dollar` (UUP),
+  `us_real_yield` (TIP) and `us_miners` (GDX, SIL). `world_metal` is the bullion bias's
+  only read from abroad; after the NSE currency market shuts it has no dollar vote.
+- The metal's card shows its spot price (XAUUSD or XAGUSD) and day change where it showed
+  the US ETF with TIP and the miners.
+
+Builder's calls:
+- The retired factor switches and macro tunables (`us_window_minutes` and the four
+  `us_*_full_pct`) are dropped when an older config version is read, so every stored
+  version still loads; the spot vote's window is now `macro.world_window_minutes` (15).
+  Biases stored with US rows still show them, labelled "retired".
+- `US|` stays a side-market segment: days recorded with the US ETFs keep those ticks in
+  `bullion_ticks`, and a bullion replay plays them without their reaching the index
+  pipeline. Nothing reads them.
+- The "us" latency market is now "spot" (cTrader's ticks): hops `*_spot`, the frame's
+  `lat: "spot"`, the browser's post `spot`. Stored `*_us` rows stay as they were.
+- The Data drawer loses its US group; the rates strip shows XAUUSD and XAGUSD after the MCX
+  metals. The `TRADEDISHA_ALPACA_*` keys in `.env` are now ignored and can be deleted.
+- The `world_metal` factor's label and help text on the page (`lib/factors.ts`), missing
+  from E65, were added.
+- intent.md still describes the US prices; it is left for the owner's next compaction.
+
 ## Open
 
 These came up in merged items and wait for the owner. They are not requirements.

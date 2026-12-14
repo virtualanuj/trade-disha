@@ -10,7 +10,7 @@ from tradedisha.indicators import EvidenceInfo
 from tradedisha.indicators.macro import MacroSeries, world_bullion_indicators
 from tradedisha.parameters.model import Macro
 
-P = Macro(us_window_minutes=5, world_metal_full_pct=0.25)
+P = Macro(world_window_minutes=5, world_metal_full_pct=0.25)
 
 
 def _series(start: float, end: float, *, fresh: bool = True, n: int = 6) -> MacroSeries:
@@ -53,7 +53,7 @@ def test_the_vote_carries_where_its_price_comes_from() -> None:
 def test_the_score_stays_within_bounds_and_follows_the_move(
     start: float, move: float, full: float
 ) -> None:
-    p = Macro(us_window_minutes=5, world_metal_full_pct=full)
+    p = Macro(world_window_minutes=5, world_metal_full_pct=full)
     (r,) = world_bullion_indicators(_series(start, start * (1 + move)), "XAGUSD", p)
     assert -1.0 <= r.score <= 1.0
     if move > 1e-9:

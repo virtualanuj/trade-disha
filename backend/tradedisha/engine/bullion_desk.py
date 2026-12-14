@@ -45,7 +45,7 @@ class BullionDesk:
         on_trade: Callable[[PaperTrade], None] | None = None,
         config_version: Callable[[], int | None] | None = None,
         macro: Callable[[int], list[IndicatorResult]] | None = None,
-        us: Callable[[str, int], list[IndicatorResult]] | None = None,
+        world: Callable[[str, int], list[IndicatorResult]] | None = None,
         options: Callable[[str, int], list[IndicatorResult]] | None = None,
         bank: PaperBank | None = None,
         events: Sequence[UsEvent] = (),
@@ -60,7 +60,7 @@ class BullionDesk:
             conn=conn,
             on_bias=self._on_bias,
             macro=macro,
-            us=us,
+            world=world,
             options=options,
             hours=clock.hours_text(),
         )

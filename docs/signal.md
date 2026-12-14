@@ -897,20 +897,12 @@ input is the gold or silver near-month future.
 | Indicator | What it measures | Score |
 |---|---|---|
 | `peer_metal` | The other metal's trend, from its full future: SILVER's for GOLD and GOLDM, GOLD's for SILVER and SILVERM | the mean of its `ok` trend votes, up to the same minute. Its trend, not its bias, so neither metal reads itself. |
-| `us_metal` | The metal's US ETF (GLD for GOLD and GOLDM, SLV for SILVER and SILVERM) over the last 15 minutes (`macro.us_window_minutes`), from Alpaca's IEX feed | `+clamp(move% / 0.30)` (`macro.us_metal_full_pct`): rising in the US is bullish. |
-| `us_dollar` | The US dollar ETF (UUP) over the same window | `−clamp(move% / 0.10)` (`macro.us_dollar_full_pct`): a stronger dollar is bearish for the metals. |
-| `us_real_yield` | The inflation-protected Treasury ETF (TIP) over the same window, for every metal | `+clamp(move% / 0.20)` (`macro.us_real_yield_full_pct`): TIP rising means real yields falling, which lowers the cost of holding a metal that pays no interest. |
-| `us_miners` | The miners' ETF over the same window: GDX for GOLD and GOLDM, SIL for SILVER and SILVERM | `+clamp(move% / 0.60)` (`macro.us_miners_full_pct`): miners rising is bullish; they often move before the metal. |
-| `world_metal` | The metal's world spot price over the same window: XAUUSD for GOLD and GOLDM, XAGUSD for SILVER and SILVERM, from cTrader | `+clamp(move% / 0.25)` (`macro.world_metal_full_pct`): spot rising is bullish. MCX bullion is the world price in rupees, so this is the most direct world read. |
+| `world_metal` | The metal's world spot price over the last 15 minutes (`macro.world_window_minutes`): XAUUSD for GOLD and GOLDM, XAGUSD for SILVER and SILVERM, from cTrader | `+clamp(move% / 0.25)` (`macro.world_metal_full_pct`): spot rising is bullish. MCX bullion is the world price in rupees, so this is the most direct world read. |
 
 `world_metal` comes only with cTrader's credentials, entered in Tools → cTrader (spec §4.1,
-§6.8). Spot trades about 23 hours a day, so unlike the US votes it is live through most of
-the MCX session; it rests only in spot's short daily break and at weekends.
-
-The four US votes come only with an Alpaca key (spec §6.8). They trade in US hours (about
-19:00 to 01:30 IST, an hour later while the US is on standard time): outside them the last
-price is older than `macro.max_age_seconds` and the votes warm, carrying no weight. In the
-evening, when the NSE currency market has shut, UUP is the bullion bias's only live dollar.
+§6.8). Spot trades about 23 hours a day, so it is live through most of the MCX session;
+it rests only in spot's short daily break and at weekends. There is no dollar vote in the
+evening: once the NSE currency market shuts, the world price carries the move from abroad.
 
 **The metal's MCX options** (`options`; spec §6.6). GOLD and SILVER each have an option
 chain: the nearest series expiring more than 2 days ahead (`option_roll_days`), ATM ± 10
@@ -939,7 +931,7 @@ though the evaluation runs 20 seconds into the next minute.
 > (`bullion.macro_weight`), the MCX options 0.15 (`bullion.options_weight`), and trend the
 > rest, 0.45. `usd_inr` counts for bullion with a
 > **plus** sign: MCX prices are world prices × USD/INR, so a weaker rupee lifts them. The
-> dollar itself is read from UUP (`us_dollar`, minus sign) in US hours.
+> world price itself is `world_metal`.
 
 `aggregate()` is the same function as for the indices, given those weights, the bullion
 neutral band and the bullion idle groups:
@@ -1167,10 +1159,8 @@ All in the `bullion` section of the Config drawer's Parameters tab:
 | `bullion.event_block_trades` | `off` | `on` refuses opening a bullion paper trade during a pause |
 | `bullion.cost_fixed_per_lot` / `cost_pct_of_value` | ₹60 / 0.012 % | paper-trade cost |
 | `bullion.gold_margin_pct` / `silver_margin_pct` | 10 / 12 | % of the future's value a paper trade blocks in the paper bank (spec §10.5) |
-| `bullion.macro_weight` | 0.10 | other markets' share: the dollar, USD/INR, the other metal and, in US hours, the US ETFs |
-| `macro.us_window_minutes` / `us_metal_full_pct` / `us_dollar_full_pct` | 15 / 0.30 / 0.10 | the US votes: window, and the GLD/SLV and UUP moves (%) at full strength |
-| `macro.us_real_yield_full_pct` / `us_miners_full_pct` | 0.20 / 0.60 | the TIP and miners (GDX/SIL) moves (%) at full strength |
-| `macro.world_metal_full_pct` | 0.25 | the spot XAUUSD or XAGUSD move (%) at full strength, over `us_window_minutes` |
+| `bullion.macro_weight` | 0.10 | other markets' share: USD/INR, the other metal and the world spot price |
+| `macro.world_window_minutes` / `world_metal_full_pct` | 15 / 0.25 | the spot vote: window, and the XAUUSD or XAGUSD move (%) at full strength |
 | `bullion.oi_weight` / `flow_weight` | 0.15 / 0.15 | the futures OI and order-flow shares; trend has what the four (with macro and options) leave, and they must leave it some |
 | `bullion.options_weight` | 0.15 | the MCX options' share (`option_pcr`, `option_walls`, `option_skew`) |
 | `bullion.option_roll_days` / `option_strike_window` / `option_recenter_strikes` | 2 / 10 / 3 | the series read (the nearest expiring more than this many days ahead), the strikes either side of ATM, and the move in strikes that re-centres them |

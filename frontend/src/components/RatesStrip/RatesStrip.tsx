@@ -70,8 +70,8 @@ const RateEntry = memo(function RateEntry({
           r.live === undefined
             ? undefined
             : stale
-              ? `${r.name} (US): no recent trade; the US market is shut or quiet`
-              : `${r.name} (US, IEX): live`
+              ? `${r.name} (spot, cTrader): no recent price; spot is shut or quiet`
+              : `${r.name} (spot, cTrader): live`
         }
       >
         {body}

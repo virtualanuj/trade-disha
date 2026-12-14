@@ -89,13 +89,13 @@ describe('ClientLatency', () => {
     l.stop()
   })
 
-  it('keeps each market’s samples apart: NSE at the top, MCX and US by name (enhancement 43)', async () => {
+  it('keeps each market’s samples apart: NSE at the top, MCX and spot by name (enhancement 43)', async () => {
     const l = new ClientLatency()
     l.start()
     l.recordFrame(clock - 2, clock) // an NSE tick frame
     l.recordFrame(clock - 4, clock, 'mcx') // a bullion frame an MCX tick set off
     clock += 5
-    l.recordFrame(clock - 9, clock, 'us')
+    l.recordFrame(clock - 9, clock, 'spot')
     expect(queued).toHaveLength(1) // still one paint for all three
     clock += 3
     paint()
@@ -103,9 +103,9 @@ describe('ClientLatency', () => {
       out_to_recv_ms: [2],
       recv_to_paint_ms: [8],
       mcx: { out_to_recv_ms: [4], recv_to_paint_ms: [8] },
-      us: { out_to_recv_ms: [9], recv_to_paint_ms: [3] },
+      spot: { out_to_recv_ms: [9], recv_to_paint_ms: [3] },
     })
-    expect(l.latest.us).toEqual({ out_to_recv: 9, recv_to_paint: 3 })
+    expect(l.latest.spot).toEqual({ out_to_recv: 9, recv_to_paint: 3 })
     expect(l.latest.nse.recv_to_paint).toBe(8)
     post.mockClear()
     await l.flush()
@@ -126,7 +126,7 @@ describe('splitHop', () => {
   it('reads the market from the suffix; NSE and loop lag are unsuffixed', () => {
     expect(splitHop('in_to_out')).toEqual({ base: 'in_to_out', market: 'nse' })
     expect(splitHop('in_to_out_mcx')).toEqual({ base: 'in_to_out', market: 'mcx' })
-    expect(splitHop('recv_to_paint_us')).toEqual({ base: 'recv_to_paint', market: 'us' })
+    expect(splitHop('recv_to_paint_spot')).toEqual({ base: 'recv_to_paint', market: 'spot' })
     expect(splitHop('loop_lag')).toEqual({ base: 'loop_lag', market: 'nse' })
     // the overlay reads it there and shows it under MCX
     expect(splitHop('bullion_eval_lag')).toEqual({ base: 'bullion_eval_lag', market: 'nse' })

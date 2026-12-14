@@ -146,7 +146,7 @@ export interface MarketLatencyIn {
 /** The browser's per-minute post (`ClientLatencyIn`): NSE's at the top level. */
 export interface ClientLatencyIn extends MarketLatencyIn {
   mcx: MarketLatencyIn
-  us: MarketLatencyIn
+  spot: MarketLatencyIn
 }
 
 export interface MetricsResponse {
@@ -161,9 +161,9 @@ interface FrameBase {
   t_out: number
   /** the market clock when sent (in replay, the recorded day's); `ts` is the wall clock */
   t_mkt: number
-  /** on a `bullion` or `quotes` frame an MCX or US tick set off: time it for that market
-   * (enhancement 43); absent elsewhere */
-  lat?: 'mcx' | 'us'
+  /** on a `bullion` or `quotes` frame an MCX or cTrader spot tick set off: time it for that
+   * market (enhancement 43); absent elsewhere */
+  lat?: 'mcx' | 'spot'
 }
 
 export interface HelloFrame extends FrameBase {

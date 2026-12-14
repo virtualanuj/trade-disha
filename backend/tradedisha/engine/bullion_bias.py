@@ -65,7 +65,7 @@ class BullionBiasEngine:
         conn: sqlite3.Connection,
         on_bias: Callable[[BiasComputed], None] | None = None,
         macro: Callable[[int], list[IndicatorResult]] | None = None,
-        us: Callable[[str, int], list[IndicatorResult]] | None = None,
+        world: Callable[[str, int], list[IndicatorResult]] | None = None,
         options: Callable[[str, int], list[IndicatorResult]] | None = None,
         hours: str = "",
     ) -> None:
@@ -75,7 +75,7 @@ class BullionBiasEngine:
         self._tracker = tracker
         self._hours = hours  # MCX's session, shown with the evidence (E48)
         self._macro = macro  # the dollar for a minute (spec §8.6); none without currency data
-        self._us = us  # a metal's US read for a minute (E30); none without the US feed
+        self._world = world  # a metal's spot price vote (E65); none without cTrader
         self._options = options  # the metal's MCX options votes (E53); none without them
         self._params = params
         self._store = BiasStore(conn)
@@ -128,8 +128,8 @@ class BullionBiasEngine:
             results += self._options(metal, minute_ts)
         if self._macro is not None:
             results += self._macro(minute_ts)
-        if self._us is not None:
-            results += self._us(metal, minute_ts)
+        if self._world is not None:
+            results += self._world(metal, minute_ts)
         # the other metal's trend votes, read up to the same minute, as one macro vote
         for peer in self._peers(metal):
             peer_candles = self._candles(peer, minute_ts)

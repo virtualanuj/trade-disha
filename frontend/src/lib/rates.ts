@@ -7,50 +7,37 @@ export interface Rate {
   ltp: number | null
   changePct: number | null
   tab: string | null
-  /** the exchange whose tabs it belongs with: hidden with them (enhancement 42); US: none */
+  /** the exchange whose tabs it belongs with: hidden with them (enhancement 42); spot: none */
   exchange?: Exchange
-  /** a US price (E30): false when its last trade is old (US market shut or quiet) */
+  /** a spot price (E65): false when its last tick is old (spot shut or quiet) */
   live?: boolean
 }
 
-/** The US ETFs the backend streams (E30; its `us_symbols` setting): each metal's, the dollar. */
-const US_METAL: Record<string, string> = { GOLD: 'GLD', SILVER: 'SLV' }
-/** E31: the metal's miners, and real yields (TIP) for both, shown beside the ETF on the card */
-const US_MINERS: Record<string, string> = { GOLD: 'GDX', SILVER: 'SIL' }
-const US_REAL_YIELD = 'TIP'
-const US_ORDER = ['GLD', 'SLV', 'UUP'] as const
-/** E65: spot gold and silver from cTrader, after the US ETFs (the backend's `ctrader_symbols`) */
+/** cTrader's spot symbol for each metal (E65; the backend's `ctrader_symbols`), in strip order */
+const SPOT: Record<string, string> = { GOLD: 'XAUUSD', SILVER: 'XAGUSD' }
 const SPOT_ORDER = ['XAUUSD', 'XAGUSD'] as const
-/** A US price older than this is not live: as the backend's `macro.max_age_seconds`. */
-export const US_LIVE_MS = 180_000
+/** A spot price older than this is not live: as the backend's `macro.max_age_seconds`. */
+export const SPOT_LIVE_MS = 180_000
 
-/** A metal's US read for its card (GOLDM reads GLD like GOLD). */
-export interface UsRead {
+/** A metal's spot price for its card (GOLDM reads XAUUSD like GOLD). */
+export interface SpotRead {
   symbol: string
   ltp: number | null
   changePct: number | null
   live: boolean
-  /** TIP and the metal's miners (E31), each with its day change, once priced */
-  others: { symbol: string; changePct: number | null }[]
 }
 
-/** a US quote updated within `US_LIVE_MS` of `nowMs` (market clock, ms) */
+/** a spot quote updated within `SPOT_LIVE_MS` of `nowMs` (market clock, ms) */
 function isLive(q: QuoteOut, nowMs: number): boolean {
-  return q.updated_ts != null && nowMs - q.updated_ts <= US_LIVE_MS
+  return q.updated_ts != null && nowMs - q.updated_ts <= SPOT_LIVE_MS
 }
 
-/** A contract's US read (E30, E31): its metal's ETF with TIP and the miners; null until the ETF
- * has a price. */
-export function usRead(quotes: QuoteOut[], contract: string, nowMs: number): UsRead | null {
-  const family = contract.startsWith('SILVER') ? 'SILVER' : 'GOLD'
-  const symbol = US_METAL[family]
+/** A contract's spot price (E65, E66); null until it has one. */
+export function spotRead(quotes: QuoteOut[], contract: string, nowMs: number): SpotRead | null {
+  const symbol = SPOT[contract.startsWith('SILVER') ? 'SILVER' : 'GOLD']
   const q = quotes.find((x) => x.name === symbol)
   if (q?.ltp == null || symbol === undefined) return null
-  const others = [US_REAL_YIELD, US_MINERS[family]].flatMap((s) => {
-    const o = quotes.find((x) => x.name === s)
-    return o?.ltp == null ? [] : [{ symbol: o.name, changePct: o.change_pct }]
-  })
-  return { symbol, ltp: q.ltp, changePct: q.change_pct, live: isLive(q, nowMs), others }
+  return { symbol, ltp: q.ltp, changePct: q.change_pct, live: isLive(q, nowMs) }
 }
 
 const METAL_ORDER = ['GOLD', 'SILVER'] as const
@@ -62,8 +49,8 @@ function pct(ltp: number | null, prev: number | null | undefined): number | null
 
 /**
  * NIFTY, SENSEX, GOLDBEES, SILVERBEES, GOLD, SILVER, in that order, always all six, then
- * the US ETFs GLD, SLV, UUP and cTrader's spot XAUUSD, XAGUSD once priced (E30, E65; not
- * clickable, `live` false when stale); a rate
+ * cTrader's spot XAUUSD and XAGUSD once priced (E65; not clickable, `live` false when
+ * stale); a rate
  * not known yet is null. NIFTY is the live spot against the stats' previous close, so it
  * moves with the Index tile. A click opens the tab (E32): NIFTY its tab, a metal its MCX tab;
  * the ETFs have no tab (E62), and a tab not in `tabs` (no data for it) is not offered.
@@ -74,7 +61,7 @@ export function stripRates(
   quotes: QuoteOut[],
   bullion: BullionOut | null,
   tabs: readonly string[],
-  /** the market clock now, to judge whether a US price is live */
+  /** the market clock now, to judge whether a spot price is live */
   nowMs = 0,
 ): Rate[] {
   const offered = (tab: string): string | null => (tabs.includes(tab) ? tab : null)
@@ -117,9 +104,9 @@ export function stripRates(
       exchange: 'MCX',
     })
   }
-  for (const symbol of [...US_ORDER, ...SPOT_ORDER]) {
+  for (const symbol of SPOT_ORDER) {
     const q = quotes.find((x) => x.name === symbol)
-    if (q?.ltp == null) continue // shown once priced: only with the US feed (E30) or cTrader (E65)
+    if (q?.ltp == null) continue // shown once priced: only with cTrader (E65)
     rates.push({
       name: symbol,
       ltp: q.ltp,
@@ -131,7 +118,7 @@ export function stripRates(
   return rates
 }
 
-/** The strip without the rates of a hidden exchange (enhancement 42); US prices always stay. */
+/** The strip without the rates of a hidden exchange (enhancement 42); spot prices always stay. */
 export function visibleRates(rates: Rate[], hidden: readonly Exchange[]): Rate[] {
   if (hidden.length === 0) return rates
   return rates.filter((r) => r.exchange === undefined || !hidden.includes(r.exchange))

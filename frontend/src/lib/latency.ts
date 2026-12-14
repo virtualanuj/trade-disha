@@ -5,15 +5,16 @@ import type { ClientLatencyIn, MarketLatencyIn } from '../api/types'
 const MAX_PENDING = 1000
 
 /** The markets whose prices are timed (enhancement 43): NSE's `tick` frames, MCX's
- * `bullion` frames and US's `quotes` frames, each only when a tick of theirs set it off. */
-export type LatMarket = 'nse' | 'mcx' | 'us'
-export const LAT_MARKETS: readonly LatMarket[] = ['nse', 'mcx', 'us']
+ * `bullion` frames and cTrader spot's `quotes` frames (E65, E66), each only when a tick of
+ * theirs set it off. */
+export type LatMarket = 'nse' | 'mcx' | 'spot'
+export const LAT_MARKETS: readonly LatMarket[] = ['nse', 'mcx', 'spot']
 
 /** A hop name from `/metrics` as its base and market: NSE's are unsuffixed, `in_to_out_mcx`
  * is MCX's `in_to_out`. The unsuffixed others read as NSE's too: `loop_lag` (shared) and
  * `bullion_eval_lag` (MCX's, which the overlay shows in the MCX section). */
 export function splitHop(hop: string): { base: string; market: LatMarket } {
-  for (const m of ['mcx', 'us'] as const) {
+  for (const m of ['mcx', 'spot'] as const) {
     if (hop.endsWith(`_${m}`)) return { base: hop.slice(0, -m.length - 1), market: m }
   }
   return { base: hop, market: 'nse' }
@@ -40,7 +41,7 @@ export class ClientLatency {
   private samples: Record<LatMarket, MarketLatencyIn> = {
     nse: emptySamples(),
     mcx: emptySamples(),
-    us: emptySamples(),
+    spot: emptySamples(),
   }
   /** receive times of frames not yet painted, with their market */
   private pending: { recv: number; market: LatMarket }[] = []
@@ -51,7 +52,7 @@ export class ClientLatency {
   latest: Record<LatMarket, Latest> = {
     nse: { out_to_recv: null, recv_to_paint: null },
     mcx: { out_to_recv: null, recv_to_paint: null },
-    us: { out_to_recv: null, recv_to_paint: null },
+    spot: { out_to_recv: null, recv_to_paint: null },
   }
 
   private readonly onVisibility = () => {
@@ -108,8 +109,8 @@ export class ClientLatency {
       (m) => s[m].out_to_recv_ms.length > 0 || s[m].recv_to_paint_ms.length > 0,
     )
     if (!any) return
-    const body: ClientLatencyIn = { ...s.nse, mcx: s.mcx, us: s.us }
-    this.samples = { nse: emptySamples(), mcx: emptySamples(), us: emptySamples() }
+    const body: ClientLatencyIn = { ...s.nse, mcx: s.mcx, spot: s.spot }
+    this.samples = { nse: emptySamples(), mcx: emptySamples(), spot: emptySamples() }
     try {
       await postClientLatency(body)
     } catch {

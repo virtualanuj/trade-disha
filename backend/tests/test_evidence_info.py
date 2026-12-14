@@ -3,26 +3,26 @@
 from __future__ import annotations
 
 import json
-from datetime import date, datetime, time
+from datetime import date, time
 from pathlib import Path
 
 from tests.market.test_macro import T0, _fed, _metal, _tick
 from tests.test_bullion_minis import M, _contracts
 from tests.test_bullion_trading import GOLD_KEY, SILVER_KEY, _rising, at
 from tradedisha.api.analysis import bias_out
-from tradedisha.clock import IST, MarketClock
+from tradedisha.clock import MarketClock
 from tradedisha.engine.bias_engine import BiasComputed, BiasEngine, breakdown_json
 from tradedisha.engine.bullion_bias import BullionBiasEngine
 from tradedisha.feed.provider import Tick
 from tradedisha.indicators import EvidenceInfo, IndicatorResult
-from tradedisha.indicators.macro import index_macro_indicators, macro_move, us_bullion_indicators
+from tradedisha.indicators.macro import index_macro_indicators, macro_move, world_bullion_indicators
 from tradedisha.instruments.resolve import resolve_index
 from tradedisha.instruments.synthetic_master import build_synthetic_master
 from tradedisha.market.bullion import BullionTracker
 from tradedisha.market.candles import CandleBuilder
 from tradedisha.market.chain import ChainState
 from tradedisha.market.macro import CURRENCY_HOURS, build_info, build_view
-from tradedisha.market.us import UsTracker, us_hours
+from tradedisha.market.world import WORLD_HOURS, WorldTracker
 from tradedisha.parameters.model import Macro, ParameterSet
 from tradedisha.store.db import connect
 
@@ -140,22 +140,15 @@ def test_gold_and_silver_info_come_from_the_bullion_contracts() -> None:
     assert info["silver"].data_from is None
 
 
-def test_us_hours_follow_new_york_summer_time() -> None:
-    assert us_hours(date(2026, 12, 10)) == "09:30 to 16:00 New York (20:00 to 02:30 IST)"
-    assert us_hours(date(2026, 7, 10)) == "09:30 to 16:00 New York (19:00 to 01:30 IST)"
-
-
-def test_us_rows_name_the_etf_and_the_feed() -> None:
-    us = UsTracker({"silver": "SLV", "dollar": "UUP"})
-    day = datetime(2026, 12, 10, tzinfo=IST).date()
-    slv = us.info("silver", upto_minute_ts=T0, day=day)
-    assert slv is not None
-    assert slv.source == "SLV (US ETF) · Alpaca IEX feed"
-    assert slv.hours == us_hours(day)
-    assert us.info("real_yield", upto_minute_ts=T0, day=day) is None  # not configured
-    rows = us_bullion_indicators(None, "SLV", None, Macro(), info={"metal": slv})
-    assert rows[0].info == slv
-    assert rows[1].info is None
+def test_spot_rows_name_the_symbol_and_the_feed() -> None:
+    world = WorldTracker({"silver": "XAGUSD"}, host="demo")
+    xag = world.info("silver", upto_minute_ts=T0)
+    assert xag is not None
+    assert xag.source == "XAGUSD spot · cTrader (demo)"
+    assert xag.hours == WORLD_HOURS
+    assert world.info("gold", upto_minute_ts=T0) is None  # not configured
+    (row,) = world_bullion_indicators(None, "XAGUSD", Macro(), info=xag)
+    assert row.info == xag
 
 
 def test_bullion_rows_name_their_contract_and_the_peer_its_own(tmp_path: Path) -> None:

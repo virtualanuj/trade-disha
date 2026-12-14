@@ -33,20 +33,23 @@ describe('RatesStrip', () => {
   })
 })
 
-describe('RatesStrip US prices (E30)', () => {
-  it('dims a US price with no recent trade and says why', () => {
+describe('RatesStrip spot prices (E65)', () => {
+  it('dims a spot price with no recent tick and says why', () => {
     render(
       <RatesStrip
         rates={[
-          { name: 'GLD', ltp: 251.2, changePct: 0.4, tab: null, live: true },
-          { name: 'SLV', ltp: 29.9, changePct: -0.1, tab: null, live: false },
+          { name: 'XAUUSD', ltp: 2600.1, changePct: 0.4, tab: null, live: true },
+          { name: 'XAGUSD', ltp: 29.9, changePct: -0.1, tab: null, live: false },
         ]}
         onOpen={vi.fn()}
       />,
     )
-    expect(screen.getByTestId('rate-GLD')).not.toHaveAttribute('data-stale')
-    expect(screen.getByTestId('rate-GLD')).toHaveAttribute('title', 'GLD (US, IEX): live')
-    expect(screen.getByTestId('rate-SLV')).toHaveAttribute('data-stale', 'true')
-    expect(screen.getByTestId('rate-SLV')).toHaveClass('opacity-50')
+    expect(screen.getByTestId('rate-XAUUSD')).not.toHaveAttribute('data-stale')
+    expect(screen.getByTestId('rate-XAUUSD')).toHaveAttribute(
+      'title',
+      'XAUUSD (spot, cTrader): live',
+    )
+    expect(screen.getByTestId('rate-XAGUSD')).toHaveAttribute('data-stale', 'true')
+    expect(screen.getByTestId('rate-XAGUSD')).toHaveClass('opacity-50')
   })
 })

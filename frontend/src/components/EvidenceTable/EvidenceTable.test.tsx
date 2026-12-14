@@ -304,11 +304,11 @@ describe('EvidenceTable', () => {
         },
         {
           ...row(1),
-          name: 'us_metal',
+          name: 'world_metal',
           group: 'macro',
           info: {
-            source: 'SLV (US ETF) · Alpaca IEX feed',
-            hours: '09:30 to 16:00 New York (20:00 to 02:30 IST)',
+            source: 'XAGUSD spot · cTrader (demo)',
+            hours: 'about 23 hours a day, Monday to Friday',
             data_from: Date.UTC(2026, 11, 9, 14, 30),
             data_to: Date.UTC(2026, 11, 9, 20, 59),
             last_tick_ts: null,
@@ -343,7 +343,7 @@ describe('EvidenceTable', () => {
 
     it('dates data from another day and leaves out a tick it never had', () => {
       render(<EvidenceTable bias={withInfo} />)
-      const card = hover('About US ETF (GLD / SLV)')
+      const card = hover('About Spot gold / silver (XAUUSD / XAGUSD)')
       expect(card).toHaveTextContent('09/12/2026 20:00 to 10/12/2026 02:29')
       expect(card).not.toHaveTextContent('Last tick')
     })

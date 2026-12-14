@@ -1,5 +1,5 @@
 import type { BullionOut, IndexPrices, IndexStatsOut, QuoteOut } from '../api/types'
-import { stripRates, usRead, visibleRates } from './rates'
+import { spotRead, stripRates, visibleRates } from './rates'
 
 const nifty: IndexPrices = {
   index: 'NIFTY',
@@ -30,16 +30,16 @@ const bullion = {
 } as unknown as BullionOut
 
 describe('visibleRates', () => {
-  const rates = stripRates(undefined, undefined, [{ name: 'GLD', ltp: 1 } as QuoteOut], null, [])
+  const rates = stripRates(undefined, undefined, [{ name: 'XAUUSD', ltp: 1 } as QuoteOut], null, [])
 
-  it('drops a hidden exchange’s rates and keeps the US prices', () => {
-    expect(visibleRates(rates, ['NSE']).map((r) => r.name)).toEqual(['GOLD', 'SILVER', 'GLD'])
+  it('drops a hidden exchange’s rates and keeps the spot prices', () => {
+    expect(visibleRates(rates, ['NSE']).map((r) => r.name)).toEqual(['GOLD', 'SILVER', 'XAUUSD'])
     expect(visibleRates(rates, ['MCX']).map((r) => r.name)).toEqual([
       'NIFTY',
       'SENSEX',
       'GOLDBEES',
       'SILVERBEES',
-      'GLD',
+      'XAUUSD',
     ])
     expect(visibleRates(rates, [])).toBe(rates)
   })
@@ -79,7 +79,7 @@ describe('stripRates', () => {
   })
 })
 
-describe('US prices (E30)', () => {
+describe('spot prices (E65)', () => {
   const NOW = 1_796_828_400_000
   const quote = (name: string, ltp: number | null, ageMs: number): QuoteOut => ({
     name,
@@ -90,57 +90,29 @@ describe('US prices (E30)', () => {
     updated_ts: ltp == null ? null : NOW - ageMs,
   })
 
-  it('adds GLD, SLV and UUP after the ETFs once priced, dimmed when not live', () => {
+  it('adds spot XAUUSD and XAGUSD after the MCX metals once priced, dimmed when not live', () => {
     const quotes = [
       sensex,
-      quote('GLD', 101, 5_000),
-      quote('SLV', 99, 600_000),
-      quote('UUP', null, 0),
+      quote('XAGUSD', 99, 600_000),
+      quote('XAUUSD', 102, 1_000),
+      quote('GLD', 101, 1_000), // no longer shown (E66)
     ]
     const got = stripRates(nifty, niftyStats, quotes, bullion, [], NOW)
     expect(got.slice(6)).toEqual([
-      { name: 'GLD', ltp: 101, changePct: 1, tab: null, live: true },
-      { name: 'SLV', ltp: 99, changePct: -1, tab: null, live: false },
+      { name: 'XAUUSD', ltp: 102, changePct: 2, tab: null, live: true },
+      { name: 'XAGUSD', ltp: 99, changePct: -1, tab: null, live: false },
     ])
   })
 
-  it('adds cTrader’s spot XAUUSD and XAGUSD after the US ETFs once priced (E65)', () => {
-    const quotes = [
-      sensex,
-      quote('XAGUSD', null, 0),
-      quote('XAUUSD', 102, 1_000),
-      quote('UUP', 99, 1_000),
-    ]
-    const got = stripRates(nifty, niftyStats, quotes, bullion, [], NOW)
-    expect(got.slice(6).map((r) => r.name)).toEqual(['UUP', 'XAUUSD'])
-    expect(got[7]).toEqual({ name: 'XAUUSD', ltp: 102, changePct: 2, tab: null, live: true })
-  })
-
-  it('reads a metal’s US ETF for its card, minis too', () => {
-    const quotes = [quote('GLD', 101, 5_000), quote('SLV', 99, 600_000)]
-    expect(usRead(quotes, 'GOLDM', NOW)).toEqual({
-      symbol: 'GLD',
+  it('reads a metal’s spot price for its card, minis too', () => {
+    const quotes = [quote('XAUUSD', 101, 5_000), quote('XAGUSD', 99, 600_000)]
+    expect(spotRead(quotes, 'GOLDM', NOW)).toEqual({
+      symbol: 'XAUUSD',
       ltp: 101,
       changePct: 1,
       live: true,
-      others: [],
     })
-    expect(usRead(quotes, 'SILVER', NOW)?.live).toBe(false)
-    expect(usRead([], 'GOLD', NOW)).toBeNull()
-  })
-
-  it('adds TIP and the metal’s own miners once priced (E31)', () => {
-    const quotes = [
-      quote('GLD', 101, 5_000),
-      quote('SLV', 99, 5_000),
-      { ...quote('TIP', 100.1, 5_000), change_pct: 0.1 },
-      quote('GDX', 102, 5_000),
-      quote('SIL', 98, 5_000),
-    ]
-    expect(usRead(quotes, 'GOLD', NOW)?.others.map((o) => o.symbol)).toEqual(['TIP', 'GDX'])
-    expect(usRead(quotes, 'SILVERM', NOW)?.others).toEqual([
-      { symbol: 'TIP', changePct: 0.1 },
-      { symbol: 'SIL', changePct: -2 },
-    ])
+    expect(spotRead(quotes, 'SILVER', NOW)?.live).toBe(false)
+    expect(spotRead([], 'GOLD', NOW)).toBeNull()
   })
 })

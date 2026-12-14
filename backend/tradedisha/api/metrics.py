@@ -37,7 +37,7 @@ async def client_metrics(body: ClientLatencyIn, state: State) -> Response:
             ),
         ),
         ("mcx", body.mcx),
-        ("us", body.us),
+        ("spot", body.spot),
     )
     for market, samples in markets:
         for v in samples.out_to_recv_ms[:MAX_CLIENT_SAMPLES]:

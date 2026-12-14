@@ -19,13 +19,14 @@ from typing import Literal
 
 from tradedisha.clock import epoch_ms_now
 
-Market = Literal["nse", "mcx", "us"]
-MARKETS: tuple[Market, ...] = ("nse", "mcx", "us")
+# "spot": cTrader's spot gold and silver (E65); it replaced the US ETFs' "us" (E66)
+Market = Literal["nse", "mcx", "spot"]
+MARKETS: tuple[Market, ...] = ("nse", "mcx", "spot")
 MARKET_HOPS = ("src_to_in", "in_to_out", "out_to_recv", "recv_to_paint")
 
 
 def hop(base: str, market: Market) -> str:
-    """A hop's name for a market: NSE keeps the plain name, MCX and US are suffixed."""
+    """A hop's name for a market: NSE keeps the plain name, MCX and spot are suffixed."""
     return base if market == "nse" else f"{base}_{market}"
 
 

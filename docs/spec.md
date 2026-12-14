@@ -131,8 +131,9 @@ Fields of `config.py:Settings`, set as `TRADEDISHA_<NAME>` in the environment or
 | Setting | Default | Notes |
 |---|---|---|
 | `upstox_api_key`, `upstox_api_secret`, `upstox_redirect_uri` | —, —, `http://127.0.0.1:8000/api/auth/callback` | required for the live feed |
-| `alpaca_key_id`, `alpaca_secret_key`, `alpaca_feed` | —, —, `iex` | the US prices (§6.8); an empty key turns them off; market data only |
-| `us_symbols` | gold GLD, silver SLV, dollar UUP, real_yield TIP, gold_miners GDX, silver_miners SIL | the name each US vote reads → its US symbol (§6.8); JSON in the environment; a change needs a restart |
+| `ctrader_client_id`, `ctrader_client_secret` | —, — | cTrader's application (§4.1); defaults for what is entered in the app, which wins; prices only |
+| `ctrader_host` | `demo` | `demo` or `live`: which cTrader server the spot prices come from (§6.8) |
+| `ctrader_symbols` | gold XAUUSD, silver XAGUSD | the metal the `world_metal` vote reads → its cTrader symbol (§6.8); JSON in the environment; a change needs a restart |
 | `feed_provider` | `synthetic` | `synthetic`, `replay` or `upstox` |
 | `db_path`, `data_dir` | `data/tradedisha.sqlite`, `data/` | live recordings usually use `data/live.sqlite` |
 | `log_dir` | `data/logs/` | the rotating log file, `tradedisha.log` (§14) |
@@ -177,8 +178,7 @@ field's default, its value in `config/params.toml` (none if the file is missing)
 | Macro | `window_minutes`, `max_age_seconds` | 30, 180 |
 | Macro | `usdinr_full_pct`, `crude_full_pct`, `gold_full_pct` | 0.10, 0.80, 0.40 (% move over the window that counts as full strength) |
 | Macro | `gift_full_pct`, `gift_fade_minutes`, `gift_direction` | 0.50, 30, `follow` (or `fade`); NIFTY only (§8.6) |
-| Macro | `us_window_minutes` | 15 (bullion only: the window of the US votes, §6.8) |
-| Macro | `us_metal_full_pct`, `us_dollar_full_pct`, `us_real_yield_full_pct`, `us_miners_full_pct` | 0.30, 0.10, 0.20, 0.60 (% move of GLD or SLV, UUP, TIP, and GDX or SIL that counts as full strength) |
+| Macro | `world_window_minutes` | 15 (bullion only: the window of the spot vote, §6.8) |
 | Macro | `world_metal_full_pct` | 0.25 (% move of spot XAUUSD or XAGUSD, from cTrader, that counts as full strength) |
 | Bias | `entry_threshold` | 0.50 |
 | Bias | `neutral_band` | 0.20 |
@@ -643,8 +643,9 @@ bias, signals or paper trades, and nothing about it is stored.
 
 The data behind the macro group of the bias (§8.6). There is no dollar index: Upstox has
 no DXY (checked 2026-11-18), and a rebuild from NSE's EUR/INR, GBP/INR and JPY/INR futures
-was too thin to be live (JPY/INR trades a few times a day), so it is not used. The US
-dollar is read in US hours from UUP (US prices below).
+was too thin to be live (JPY/INR trades a few times a day), so it is not used. Once the
+NSE currency market shuts at 17:00, the bullion bias has no dollar read; the world spot
+price (below) carries the move from abroad.
 
 - **Contracts:** the near-month monthly USD/INR future (`NCD_FO` rows of the NSE file,
   `parse_currency_futures`; rows marked `weekly` are skipped, as they do not trade) and
@@ -672,26 +673,6 @@ dollar is read in US hours from UUP (US prices below).
   close before today's 09:15 in `gift_nifty` (migration 013), one row per day. Replay reads
   that row whatever `replay_bullion` says; `tools/score.py` copies it with the ticks. On
   synthetic there is none.
-- **US prices (GLD, SLV, UUP; TIP, GDX, SIL):** Upstox has none, so they come from Alpaca's free IEX
-  market-data feed (`feed/alpaca.py`), when `TRADEDISHA_ALPACA_KEY_ID` / `_SECRET_KEY`
-  are set and the provider is `upstox`. At start `/v2/stocks/snapshots` gives each
-  symbol's previous close and `/v2/stocks/bars` today's 1-minute bars (backfill); then
-  one WebSocket (`wss://stream.data.alpaca.markets/v2/iex`) streams trades and quotes,
-  reconnecting with backoff (a refused key stops it, logged).
-
-  What becomes a `Tick`:
-  - every trade;
-  - every quote, once a trade has set the price, that moves the bid or the ask.
-
-  A quote that moves only the sizes is about three in four on IEX. It is folded into the
-  symbol's state, so the next tick carries the newest sizes, and is not sent on. The
-  exception is a heartbeat: once 10 s (`QUOTE_HEARTBEAT_MS`) have passed since the
-  symbol's last tick, it is sent, so a thin symbol stays fresh for the votes and the page.
-
-  Each tick is keyed `US|<symbol>` on the same tick bus: `"US|"` is a side-market segment, recorded in
-  `bullion_ticks`, and read by `market/us.py:UsTracker` (its own candles, the latest quote,
-  the previous close). Replay with `replay_bullion` builds the tracker from the recorded
-  ticks. Every step fails soft. Only prices are used (IEX has a few % of US volume).
 - **Spot gold and silver (XAUUSD, XAGUSD):** world spot prices, which trade about 23 hours
   a day, so the bullion bias has a world read through most of the MCX session, not only in
   US hours. They come from cTrader's Open API (`feed/ctrader.py`), JSON over one WebSocket
@@ -721,8 +702,10 @@ dollar is read in US hours from UUP (US prices below).
   like, or a token-invalidated event) stops the stream until new credentials or a refresh.
 
   `"CT|"` is a side-market segment: never the index candles or liveness, recorded in
-  `bullion_ticks`, and read by `market/world.py:WorldTracker` (the US tracker's shape: its
-  own candles, the latest quote, the previous close). Replay with `replay_bullion` builds
+  `bullion_ticks`, and read by `market/world.py:WorldTracker` (its own candles, the latest
+  quote, the previous close). `"US|"` stays a side-market segment too: days recorded
+  before the US ETFs were dropped have such ticks in `bullion_ticks`, and a bullion replay
+  of one plays them, read by nothing. Replay with `replay_bullion` builds
   the tracker from the recorded ticks. Every step fails soft. Bid and ask are a broker's
   CFD quotes, so only the price is used.
 
@@ -911,11 +894,11 @@ class EvidenceInfo:
 its own (`engine/evidence.py:with_info`): the index engine from its spot and future
 candles and the option chain (its snapshot minutes and last update), the bullion engine
 from the metal's candles and per-minute book, and the other metal's candles for
-`peer_metal`. The macro and US rows bring theirs from the session
-(`market/macro.py:build_info`, `UsTracker.info`), which knows those contracts; GIFT Nifty's
+`peer_metal`. The macro and spot rows bring theirs from the session
+(`market/macro.py:build_info`, `WorldTracker.info`), which knows those contracts; GIFT Nifty's
 names its two readings. Hours come from `MarketClock.hours_text()` (NSE, MCX),
-09:00 to 17:00 IST for the currency futures, and the US regular session in New York time
-with its IST times for the day (`market/us.py:us_hours`). It is stored in the breakdown and
+09:00 to 17:00 IST for the currency futures, and spot's "about 23 hours a day"
+(`market/world.py:WORLD_HOURS`). It is stored in the breakdown and
 sent as `IndicatorOut.info`; older rows have none.
 
 `quality != ok` indicators are shown greyed and contribute 0 until they have enough data.
@@ -1260,15 +1243,10 @@ and bullion liveness (§6.6).
     because MCX books lean one way for hours;
   - *macro*: `usd_inr` with the bullion sign of §8.6, and
     `peer_metal`, the other metal's trend (the mean of its `ok` trend votes); and, with
-    the US prices (§6.8), `us_metal` (the metal's US ETF, GLD or SLV, rising is bullish)
-    and `us_dollar` (UUP, rising is bearish), `us_real_yield` (TIP, the inflation-protected
-    Treasury ETF: rising means real yields falling, bullish, for every metal) and
-    `us_miners` (GDX for GOLD and GOLDM, SIL for SILVER and SILVERM, rising is bullish),
-    each `clamp(move% / full%)` over `macro.us_window_minutes`, not live outside US
-    trading. The metal's card shows the ETF with TIP and its miners beside it. With
     cTrader's spot prices (§6.8), `world_metal`: spot XAUUSD for GOLD and GOLDM, XAGUSD for
     SILVER and SILVERM, rising is bullish, `clamp(move% / macro.world_metal_full_pct)` over
-    the same window, live about 23 hours a day;
+    `macro.world_window_minutes`, live about 23 hours a day. The metal's card shows its
+    spot price and day change;
   - *options* (`indicators/bullion_options.py`), each comparing the chain's latest closed
     minute with the last one `option_window_minutes` (30) before it, and warming until both
     exist: `option_pcr`, the change in put OI over call OI on the strikes within
@@ -1622,7 +1600,7 @@ only SQLite, and `GET /auth/login`; a test lists them.
 | GET | `/instruments` | resolved spot/futures/expiry/window per index |
 | GET | `/chain/{index}` | current `ChainState` snapshot + derived values |
 | GET | `/stats/{index}` | `IndexStats` for the details view (§7.4) |
-| GET | `/quotes` | the rates strip's market-wide quotes: SENSEX (§7.4), then GLD, SLV and UUP with the US prices, then XAUUSD and XAGUSD with cTrader's spot prices (§6.8) |
+| GET | `/quotes` | the rates strip's market-wide quotes: SENSEX (§7.4), then XAUUSD and XAGUSD with cTrader's spot prices (§6.8) |
 | GET | `/chart/{name}?interval=10s\|30s\|1m\|5m` | a chart (an index or a metal) at one interval: closed bars, the lines at each, `vol_candles` for VWAP and net volume (§7.1); 404 for no such chart |
 | GET | `/candles/{index}?minutes=375` | today's spot candles with EMA/VWAP/supertrend series, `fut_candles` (the near-month future's, whose `bv`/`sv` give net volume), and `bias`: today's bias per minute (`t`, `bias`, `label`, `strength`) for the chart's hover |
 | GET | `/bias/{index}` | latest bias + breakdown |
@@ -1684,7 +1662,7 @@ Server → client JSON frames `{type, ts, payload}`:
 | `bank` | after any paper-trade change and after a parameters change | the paper bank, as `GET /bank` (§10.5) |
 | `health` | on change | feed/auth/market status, cTrader's credential state, banner, bullion status |
 | `bullion` | leading-edge throttle like `tick` | the GOLD / SILVER snapshot, with the ETFs |
-| `quotes` | leading-edge throttle like `tick`, on a SENSEX, US or cTrader spot tick | the market-wide quotes (§7.4) |
+| `quotes` | leading-edge throttle like `tick`, on a SENSEX or cTrader spot tick | the market-wide quotes (§7.4) |
 | `bullion_candle` | per closed bullion minute | `{metal, candle, overlay}` |
 | `bullion_chain` | throttled like `chain`, on an MCX option tick or its future's | every metal's MCX options: series, expiry, the future and its price, ATM, step, PCR and its change, skew, the walls, and per strike the call and put LTP, OI, OI change over the window and IV (§6.6) |
 | `chart_bar` | per closed 10 s, 30 s or 5 m bar of each chart | `{name, interval, role (price or vol), candle, overlay (price bars)}` (§7.1) |
@@ -1732,8 +1710,8 @@ skipped). A page joins in the same step as its `raw_hello` is built, so each tic
 it once: in the hello, or in a later batch. A page more than 16 frames behind is dropped. Names and groups are read when
 sending, not on each tick: the name is the trading symbol from the session's contracts
 (the instrument master, the indices' strikes, MCX futures and options, the macro
-contracts, the ETFs, SENSEX, the US symbol), otherwise the key; the group is the index for
-its spot, future and option-chain keys, then MCX, ETF, Macro, US, or Other.
+contracts, the ETFs, SENSEX, the cTrader symbol), otherwise the key; the group is the index for
+its spot, future and option-chain keys, then MCX, ETF, Macro, cTrader, or Other.
 
 Server → client, `{type, t_out, t_mkt, payload}`:
 
@@ -1854,9 +1832,9 @@ NIFTY tab                           Chain minimised
       line.
 - **RatesStrip**: a thin strip under the top bar on every page: NIFTY, SENSEX,
   GOLDBEES and SILVERBEES (the NSE side together), then GOLD and SILVER (MCX), always all
-  six in that order, then GLD, SLV and UUP, then spot XAUUSD and XAGUSD, each once
-  priced (the US prices and cTrader's spot prices, §6.8; not clickable, dimmed with "no
-  recent trade" when the last is older than 3 minutes), each with its price and
+  six in that order, then spot XAUUSD and XAGUSD, each once priced (cTrader's spot
+  prices, §6.8; not clickable, dimmed with "no recent price" when the last is older than
+  3 minutes), each with its price and
   day change % (green up, red down by sign, muted flat). NIFTY is the live spot against
   the stats' previous close; SENSEX comes from `quotes`; the metals and ETFs from
   `bullion`. A rate not known yet (synthetic has only NIFTY) shows "—". A click opens the
@@ -1880,7 +1858,7 @@ NIFTY tab                           Chain minimised
   Each exchange label is also a switch ("NSE ▾"): it hides that exchange's tabs down to the
   label and their count ("NSE ▸ 3") and shows them again (`lib/tabs.ts:shownGroups`). The
   choice is kept in the browser. A hidden exchange's rates leave the RatesStrip too (NSE:
-  NIFTY, SENSEX, GOLDBEES, SILVERBEES; MCX: GOLD, SILVER; the US prices always stay,
+  NIFTY, SENSEX, GOLDBEES, SILVERBEES; MCX: GOLD, SILVER; the spot prices always stay,
   `lib/rates.ts:visibleRates`). It is display only, so a hidden exchange's data, signals
   and trades carry on. The last open exchange cannot be hidden; its label is then plain
   text. A selected tab whose exchange is hidden moves to the first open tab
@@ -2187,7 +2165,7 @@ NIFTY tab                           Chain minimised
     replay, whose exchange times are the recorded day's), the instrument's name, LTP,
     LTQ, volume, OI, bid × qty, ask × qty, IV, delta, ATP; a field the feed did not send
     is blank. A row opens to every field, the key and group among them. Group chips (All,
-    each index with its future and options, MCX, ETF, Macro, US, cTrader, Other) and a search on
+    each index with its future and options, MCX, ETF, Macro, cTrader, Other) and a search on
     name or key are sent to the server, which filters. Pause freezes the list and counts
     what arrives (the socket stays open); Clear empties it. A status line gives the
     provider, ticks a second over every instrument, the rows shown and any skipped.
@@ -2376,7 +2354,7 @@ over its budget.
 The clock starts at **arrival at the app** (`t_in`), not at the exchange timestamp
 (Anuj's decision): the broker→app hop is reported as its own row in the overlay and
 `/metrics` but is not part of the budget. The same hops and budgets are kept for MCX and
-US prices (Measurement, below). "Minute close detected" is the moment the candle
+the spot prices (Measurement, below). "Minute close detected" is the moment the candle
 builder closes the candle: normally the first tick of the next minute, or the wall-clock
 fallback (`CandleBuilder.flush_stale`, 2 s after the minute ends) when ticks are sparse. The
 detection delay is not measured.
@@ -2434,16 +2412,16 @@ See §13.3 Performance. Additionally:
   `recv_to_paint`) are kept for each market's tickers under the same budget:
   - NSE: unsuffixed, measured on `tick` frames.
   - MCX: `*_mcx`, measured on `bullion` frames.
-  - US: `*_us`, measured on `quotes` frames.
+  - Spot: `*_spot`, measured on `quotes` frames (cTrader's XAUUSD and XAGUSD).
 
-  Only a frame an MCX or US tick set off is measured; it carries `lat: "mcx" | "us"`, so a
-  `bullion` frame moved only by an NSE ETF, or a `quotes` frame moved only by SENSEX,
-  counts for neither. The browser posts them as `mcx` and `us` beside NSE's samples
+  Only a frame an MCX or spot tick set off is measured; it carries `lat: "mcx" | "spot"`,
+  so a `bullion` frame moved only by an NSE ETF, or a `quotes` frame moved only by SENSEX,
+  counts for neither. The browser posts them as `mcx` and `spot` beside NSE's samples
   (`metrics/latency.py:hop`).
 
   The source hop means different things. For NSE and MCX it starts at Upstox's send stamp,
-  so it covers the network and decode. For US it starts at Alpaca's exchange trade or quote
-  time, so it covers the whole trip from the exchange, IEX's delay included. Currency
+  so it covers the network and decode. For spot it starts at cTrader's spot-event
+  timestamp, so it covers cTrader's server to the app. Currency
   futures and MCX crude are macro inputs, not tickers, and are not measured.
   `loop_lag` is shared.
 - `bullion_eval_lag` is the time from an MCX minute close to its bullion evaluation
@@ -2504,9 +2482,10 @@ Live verification per milestone is described in plan.md.
 - The backend binds to `127.0.0.1` only.
 - There is no order-placement code. The Upstox client wrapper exposes only auth, market
   data, instrument, and candle endpoints; order endpoints are not implemented.
-- Alpaca (US prices, §6.8) is also a broker: `feed/alpaca.py` calls only its market-data
-  hosts (`stream.data.alpaca.markets`, `data.alpaca.markets`), never the trading API, and a
-  test checks every address in it. Its key and secret live in `.env` and are never logged.
+- cTrader (spot prices, §6.8) is a broker's platform whose API can trade: `feed/ctrader.py`
+  can send only the messages in `SENDABLE` (none of them a trading message) to the hosts in
+  `DATA_HOSTS`, and tests check both. Its credentials live in `.env` and in SQLite
+  (`ctrader_credentials`, §4.1), are never logged, and reach the page only masked.
 
 ---
 

@@ -43,10 +43,9 @@ NAMES_TTL_MS = 10_000  # how long the instrument names are kept before they are 
 GROUP_MCX = "MCX"
 GROUP_ETF = "ETF"
 GROUP_MACRO = "Macro"
-GROUP_US = "US"
 GROUP_CTRADER = "cTrader"  # spot gold and silver (E65)
 GROUP_OTHER = "Other"
-SIDE_GROUPS = (GROUP_MCX, GROUP_ETF, GROUP_MACRO, GROUP_US, GROUP_CTRADER, GROUP_OTHER)
+SIDE_GROUPS = (GROUP_MCX, GROUP_ETF, GROUP_MACRO, GROUP_CTRADER, GROUP_OTHER)
 
 
 @dataclass(frozen=True)
@@ -106,7 +105,6 @@ def instrument_names(session: FeedSession) -> dict[str, str]:
         names.update((i.instrument_key, i.trading_symbol) for i in insts)
     names.update(_side_names(session))
     names.update((key, label) for label, key in STRIP_QUOTES)
-    names.update((key, key.partition("|")[2] or key) for key in session.us_keys)  # US|GLD
     names.update((key, key.partition("|")[2] or key) for key in session.world_keys)  # CT|XAUUSD
     return names
 
@@ -115,8 +113,6 @@ def instrument_groups(session: FeedSession) -> dict[str, str]:
     """The drawer's group per key; a key not here is `Other`. Read on each send, since the
     option windows move."""
     out: dict[str, str] = {}
-    for key in session.us_keys:
-        out[key] = GROUP_US
     for key in session.world_keys:
         out[key] = GROUP_CTRADER
     for key in session.macro_keys:

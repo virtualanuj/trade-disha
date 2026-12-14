@@ -113,12 +113,12 @@ class MarketLatencyIn(BaseModel):
 
 class ClientLatencyIn(BaseModel):
     """Per-minute summary posted by the browser: NSE's `tick` frames at the top level, MCX's
-    `bullion` and US's `quotes` frames (those a tick of theirs set off) under their names."""
+    `bullion` and spot's `quotes` frames (those a tick of theirs set off) under their names."""
 
     out_to_recv_ms: list[float]
     recv_to_paint_ms: list[float]
     mcx: MarketLatencyIn = MarketLatencyIn()
-    us: MarketLatencyIn = MarketLatencyIn()
+    spot: MarketLatencyIn = MarketLatencyIn()
 
 
 class IndexPrices(BaseModel):

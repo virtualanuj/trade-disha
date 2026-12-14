@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 
 import type { BullionMetalOut, BullionOut, TicketTarget } from '../../api/types'
 import { fmtCount, fmtDate, fmtOi, fmtPrice, fmtSigned, pnlColour } from '../../lib/format'
-import type { UsRead } from '../../lib/rates'
+import type { SpotRead } from '../../lib/rates'
 import { usePref } from '../../lib/usePref'
 import { Fact, Group, Price, RangeBar } from '../Facts/Facts'
 
@@ -25,14 +25,14 @@ export function BullionCards({
   bullion,
   metal,
   onTrade,
-  us = null,
+  spot = null,
 }: {
   bullion: BullionOut | null
   /** the metal tab; left out, every metal side by side */
   metal?: string
   onTrade?: (t: TicketTarget) => void
-  /** the focused metal's US ETF (E30), on its card; null without the US feed */
-  us?: UsRead | null
+  /** the focused metal's spot price (cTrader, E65), on its card; null without it */
+  spot?: SpotRead | null
 }) {
   const all = bullion?.metals ?? EMPTY
   const focused = metal === undefined ? undefined : all.find((m) => m.metal === metal)
@@ -58,7 +58,7 @@ export function BullionCards({
             <MetalCard
               m={m}
               onTrade={onTrade}
-              us={focused ? us : null}
+              spot={focused ? spot : null}
               ratio={focused ? ratio : undefined}
             />
           </Box>
@@ -116,12 +116,12 @@ function awayPct(price: number | null, ref: number | null): string {
 const MetalCard = memo(function MetalCard({
   m,
   onTrade,
-  us,
+  spot,
   ratio,
 }: {
   m: BullionMetalOut
   onTrade: ((t: TicketTarget) => void) | undefined
-  us: UsRead | null
+  spot: SpotRead | null
   /** the gold/silver ratio, in the price row, on a tab's one card (E54) */
   ratio?: number | null | undefined
 }) {
@@ -155,27 +155,18 @@ const MetalCard = memo(function MetalCard({
           <TradeButtons contract={m.metal} onTrade={onTrade} />
         ) : null}
       </div>
-      {us ? (
+      {spot ? (
         <div
-          className={`text-xs ${us.live ? 'text-fg-muted' : 'text-fg-muted/60'}`}
-          data-testid={`us-${m.metal}`}
-          title="The metal's US ETF (Alpaca, IEX): a vote in this metal's bias in US hours"
+          className={`text-xs ${spot.live ? 'text-fg-muted' : 'text-fg-muted/60'}`}
+          data-testid={`spot-${m.metal}`}
+          title="The metal's world spot price (cTrader): a vote in this metal's bias"
         >
-          US: <span className="font-medium">{us.symbol}</span>{' '}
-          <span className="font-mono text-fg">${fmtPrice(us.ltp)}</span>{' '}
-          <span className={`font-mono ${pnlColour(us.changePct)}`}>
-            {us.changePct == null ? '' : `${fmtSigned(us.changePct, 2)}%`}
-          </span>
-          {us.others.map((o) => (
-            <span key={o.symbol}>
-              {' '}
-              · <span className="font-medium">{o.symbol}</span>{' '}
-              <span className={`font-mono ${pnlColour(o.changePct)}`}>
-                {o.changePct == null ? '—' : `${fmtSigned(o.changePct, 2)}%`}
-              </span>
-            </span>
-          ))}{' '}
-          · {us.live ? 'live' : 'closed'}
+          Spot: <span className="font-medium">{spot.symbol}</span>{' '}
+          <span className="font-mono text-fg">${fmtPrice(spot.ltp)}</span>{' '}
+          <span className={`font-mono ${pnlColour(spot.changePct)}`}>
+            {spot.changePct == null ? '' : `${fmtSigned(spot.changePct, 2)}%`}
+          </span>{' '}
+          · {spot.live ? 'live' : 'closed'}
         </div>
       ) : null}
       <DetailsToggle open={open} onToggle={onToggle} />

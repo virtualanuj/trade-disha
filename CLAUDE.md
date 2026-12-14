@@ -92,7 +92,6 @@ MarketDataProvider (feed/synthetic | replay | upstox)
        -> OutcomeTracker (engine/outcomes.py; what each signal's option did next)
        -> PaperTradeManager.on_tick (target / stop)
        -> MacroTracker (market/macro.py; currency futures, MCX crude)
-       -> UsTracker (market/us.py; GLD, SLV, UUP, TIP, GDX, SIL from feed/alpaca.py, own socket)
        -> WorldTracker (market/world.py; spot XAUUSD, XAGUSD from feed/ctrader.py, own socket)
        -> EtfTracker (market/etfs.py; GOLDBEES / SILVERBEES, NSE, display only)
        -> RawTap (api/raw.py; the Data drawer's /ws/raw: every tick, display only)
@@ -110,17 +109,15 @@ MarketDataProvider (feed/synthetic | replay | upstox)
 Bullion is loaded with the `upstox` provider, or in replay with `replay_bullion`.
 `market/macro.py:MacroTracker` is loaded the same way: NSE currency
 futures (the dollar-index proxy, USD/INR) and MCX crude, read by the macro group of both
-biases (`indicators/macro.py`). US prices (`market/us.py:UsTracker`, E30) come from Alpaca's IEX feed on a socket of their
-own (`feed/alpaca.py`, market-data hosts only: Alpaca is also a broker), published on the
-same tick bus as `US|<symbol>` keys; they feed the bullion macro votes `us_metal`,
-`us_dollar`, `us_real_yield` and `us_miners`. Spot gold and silver (`market/world.py:WorldTracker`,
-E65) come from cTrader's Open API on a socket of their own (`feed/ctrader.py`; it can send
-only the messages in `SENDABLE`, never a trading one), as `CT|<symbol>` keys, for the
-`world_metal` vote; the credentials are entered in Tools → cTrader (`auth/ctrader.py`,
+biases (`indicators/macro.py`). Spot gold and silver (`market/world.py:WorldTracker`, E65)
+come from cTrader's Open API on a socket of their own (`feed/ctrader.py`; it can send only
+the messages in `SENDABLE`, never a trading one), published on the same tick bus as
+`CT|<symbol>` keys, for the bullion `world_metal` vote; the credentials are entered in Tools → cTrader (`auth/ctrader.py`,
 `ctrader_credentials`) and `FeedSession.restart_world()` reconnects on them without a
-restart. Every `MCX_FO|` / `NCD_FO|` / `US|` / `CT|` key is a side market
+restart. Every `MCX_FO|` / `NCD_FO|` / `CT|` key is a side market
 (`FeedSession.is_side_market`): never the index candles or liveness, recorded in
-`bullion_ticks`.
+`bullion_ticks`. (`US|` is too: the Alpaca US ETFs were removed in E66, but older recorded
+days still hold such ticks.)
 `market/gift.py:GiftNifty` is not on the socket: Upstox has GIFT Nifty only as
 `GLOBAL_INDEX|SGX NIFTY`, refreshed every 120 s, so it is fetched over REST once NSE is
 open, stored per day in `gift_nifty` (replay and `tools/score.py` read that row) and used
@@ -169,7 +166,7 @@ Things that are easy to get wrong:
   with `FeedSession.fresh()` and the WS hub follows it (`SessionReplaced`); hold no
   reference to `state.session` across requests. Parts of
   `FeedSession` (`chains`, `bias`, `signals`, `shadow_signals`, `flow`, `outcomes`,
-  `paper`, `provider`, `bullion`, `bullion_desk`, `macro`, `gift`, `etfs`, `us_prices`) are
+  `paper`, `provider`, `bullion`, `bullion_desk`, `macro`, `gift`, `etfs`, `world_prices`) are
   `None` until then.
 - **Degraded mode.** When the feed is silent during market hours, signals stop,
   paper-trade entry and manual close are refused, and fills after the gap are marked. See

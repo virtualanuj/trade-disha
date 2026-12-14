@@ -225,39 +225,30 @@ describe('BullionCards: each mini is its own market (E29)', () => {
   })
 })
 
-describe('BullionCards: the US read (E30)', () => {
-  it('shows the metal’s US ETF on its tab’s card, live or closed', () => {
+describe('BullionCards: the spot price (E65)', () => {
+  it('shows the metal’s spot price on its tab’s card, live or closed', () => {
     const { rerender } = render(
       <BullionCards
         bullion={bullion}
         metal="GOLD"
-        us={{
-          symbol: 'GLD',
-          ltp: 251.2,
-          changePct: 0.4,
-          live: true,
-          others: [
-            { symbol: 'TIP', changePct: 0.05 },
-            { symbol: 'GDX', changePct: 0.8 },
-          ],
-        }}
+        spot={{ symbol: 'XAUUSD', ltp: 2600.1, changePct: 0.4, live: true }}
       />,
     )
-    expect(screen.getByTestId('us-GOLD')).toHaveTextContent(
-      'US: GLD $251.20 +0.40% · TIP +0.05% · GDX +0.80% · live',
+    expect(screen.getByTestId('spot-GOLD')).toHaveTextContent(
+      'Spot: XAUUSD $2,600.10 +0.40% · live',
     )
     rerender(
       <BullionCards
         bullion={bullion}
         metal="GOLD"
-        us={{ symbol: 'GLD', ltp: 251.2, changePct: 0.4, live: false, others: [] }}
+        spot={{ symbol: 'XAUUSD', ltp: 2600.1, changePct: 0.4, live: false }}
       />,
     )
-    expect(screen.getByTestId('us-GOLD')).toHaveTextContent('· closed')
+    expect(screen.getByTestId('spot-GOLD')).toHaveTextContent('· closed')
   })
 
-  it('has no US line without the US feed', () => {
+  it('has no spot line without cTrader', () => {
     render(<BullionCards bullion={bullion} metal="GOLD" />)
-    expect(screen.queryByTestId('us-GOLD')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('spot-GOLD')).not.toBeInTheDocument()
   })
 })
