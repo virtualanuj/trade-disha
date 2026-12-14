@@ -149,7 +149,7 @@ function setup(trades: PaperTradeOut[] = [win, loss, gold], extra: Extra = {}) {
   )
   const page = (store: PaperTradeOut[]) => (
     <TradeLog
-      markets={['NIFTY', 'BANKNIFTY', 'GOLD', 'SILVER']}
+      markets={['NIFTY', 'FINNIFTY', 'GOLD', 'SILVER']}
       revision={0}
       latest={store}
       now={NOW}

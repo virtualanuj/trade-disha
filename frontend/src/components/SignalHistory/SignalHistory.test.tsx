@@ -111,7 +111,7 @@ describe('SignalHistory outcomes', () => {
           signal('s1', { result: 'stop' }),
           signal('s2', { result: 'stop' }),
           signal('o', {}),
-          signal('other', { result: 'target' }, 'BANKNIFTY'),
+          signal('other', { result: 'target' }, 'FINNIFTY'),
         ]}
       />,
     )

@@ -249,7 +249,7 @@ def test_scorecard_counts_rates_moves_and_lateness() -> None:
     h.spot(at(9, 59), 25_000.0)
     h.fire(make_signal("a"))
     h.fire(make_signal("b"))
-    h.fire(replace(make_signal("c"), index="BANKNIFTY"))
+    h.fire(replace(make_signal("c"), index="FINNIFTY"))
     h.spot(at(10, 5), 25_010.0)  # 30 points before firing, 10 after: three quarters late
     h.opt(at(10, 6), 130.0)  # all three watch the same option here
     h.tracker.tick(at(10, 30))
@@ -257,7 +257,7 @@ def test_scorecard_counts_rates_moves_and_lateness() -> None:
 
     rows = {r.scope: r for r in scorecard(signals, h.tracker.store.for_signals(signals))}
 
-    assert set(rows) == {"all", "NIFTY", "BANKNIFTY"}
+    assert set(rows) == {"all", "NIFTY", "FINNIFTY"}
     nifty = rows["NIFTY"]
     assert (nifty.signals, nifty.scored) == (2, 2)
     assert (nifty.target_pct, nifty.stop_pct, nifty.neither_pct) == (100.0, 0.0, 0.0)
@@ -265,7 +265,7 @@ def test_scorecard_counts_rates_moves_and_lateness() -> None:
     assert nifty.avg_worst_pct == 0.0
     assert nifty.avg_late_share == 0.75
     assert rows["all"].signals == 3
-    assert rows["BANKNIFTY"].avg_late_share is None  # no spot was seen for it
+    assert rows["FINNIFTY"].avg_late_share is None  # no spot was seen for it
     assert {(r.rule, r.shadow) for r in rows.values()} == {("minute_close", False)}
 
 

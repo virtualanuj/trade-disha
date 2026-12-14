@@ -37,17 +37,13 @@ def test_load_news_stocks_reads_symbol_and_key_and_skips_comments(tmp_path: Path
 
 def test_load_news_stocks_reads_the_index_column(tmp_path: Path) -> None:
     f = tmp_path / "news.txt"
-    f.write_text("ITC NSE_EQ|I N\nPNB NSE_EQ|P B\nSBIN NSE_EQ|S NB\n")
-    assert [s.indices for s in load_news_stocks(f)] == [
-        ("NIFTY",),
-        ("BANKNIFTY",),
-        ("NIFTY", "BANKNIFTY"),
-    ]
+    f.write_text("ITC NSE_EQ|I N\nACME NSE_EQ|A\n")
+    assert [s.indices for s in load_news_stocks(f)] == [("NIFTY",), ()]
 
 
 def test_load_news_stocks_rejects_an_unknown_index_code(tmp_path: Path) -> None:
     f = tmp_path / "news.txt"
-    f.write_text("ITC NSE_EQ|I N\nX NSE_EQ|X FIN\n")
+    f.write_text("ITC NSE_EQ|I N\nPNB NSE_EQ|P B\n")  # BANK NIFTY is gone (E61)
     with pytest.raises(ValueError, match="line 2"):
         load_news_stocks(f)
 
@@ -84,7 +80,7 @@ def test_shipped_news_stocks_file_is_valid() -> None:
     assert all(s.key.startswith("NSE_EQ|") for s in stocks)
     assert len({s.symbol for s in stocks}) == len(stocks)
     assert all(s.indices for s in stocks)  # every shipped stock says which index it moves
-    assert {"HDFCBANK", "SBIN"} <= {s.symbol for s in stocks if "BANKNIFTY" in s.indices}
+    assert all(s.indices == ("NIFTY",) for s in stocks)
 
 
 # -- parsing ------------------------------------------------------------------------

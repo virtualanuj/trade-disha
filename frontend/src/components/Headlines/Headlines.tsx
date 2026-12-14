@@ -27,13 +27,11 @@ const TIME_CLS: Record<Freshness, string> = {
 
 /** a stock's chip by the index it moves; never green or red, which mean bull and bear */
 const CHIP_CLS: Record<ChipKind, string> = {
-  bank: 'bg-index-bank/15 text-index-bank',
   nifty: 'bg-fg/10 text-fg',
   other: 'bg-bg-row text-fg-muted',
 }
 
 const CHIP_TITLE: Record<ChipKind, (indices: string[]) => string> = {
-  bank: (indices) => (indices.includes('NIFTY') ? 'In NIFTY and BANK NIFTY' : 'In BANK NIFTY'),
   nifty: () => 'In NIFTY',
   other: () => 'Not in the index list',
 }

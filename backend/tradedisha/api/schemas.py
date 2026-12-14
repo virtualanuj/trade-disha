@@ -182,7 +182,7 @@ class NewsOut(BaseModel):
     error: str | None
     fetched_at: int | None
     items: list[HeadlineOut]
-    # each listed stock's indices ("NIFTY", "BANKNIFTY"), for the colour of its chip
+    # each listed stock's indices ("NIFTY"), for the colour of its chip
     stock_indices: dict[str, list[str]]
 
 

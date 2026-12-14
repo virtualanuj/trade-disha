@@ -340,7 +340,6 @@ class Signal(BaseModel):
         description="Expiry-day target and stop per index, in index points.",
         default_factory=lambda: {
             "NIFTY": ExpiryPoints(target=40, stop=20),
-            "BANKNIFTY": ExpiryPoints(target=100, stop=50),
         },
     )
     outcome_horizon_minutes: int = Field(
@@ -1034,7 +1033,6 @@ class BullionFactors(BaseModel):
 # scope as the engines name it -> the field of `Factors` holding its switches
 FACTOR_SCOPES: dict[str, str] = {
     "NIFTY": "nifty",
-    "BANKNIFTY": "banknifty",
     "GOLD": "gold",
     "GOLDM": "goldm",
     "SILVER": "silver",
@@ -1047,11 +1045,19 @@ class Factors(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     nifty: NiftyFactors = Field(default_factory=NiftyFactors)
-    banknifty: IndexFactors = Field(default_factory=IndexFactors)
     gold: BullionFactors = Field(default_factory=BullionFactors)
     goldm: BullionFactors = Field(default_factory=BullionFactors)
     silver: BullionFactors = Field(default_factory=BullionFactors)
     silverm: BullionFactors = Field(default_factory=BullionFactors)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _legacy_banknifty(cls, data: object) -> object:
+        """A version saved before E61 has BANK NIFTY's switches: they are dropped, so that
+        version still loads."""
+        if isinstance(data, dict) and "banknifty" in data:
+            data = {k: v for k, v in data.items() if k != "banknifty"}
+        return data
 
     def scope_model(self, scope: str) -> BaseModel | None:
         field = FACTOR_SCOPES.get(scope)

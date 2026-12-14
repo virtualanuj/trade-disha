@@ -4,7 +4,7 @@ Definitions of every domain and technical term used in [intent.md](intent.md),
 [plan.md](plan.md), [spec.md](spec.md), [signal.md](signal.md) and
 [enhancements.md](enhancements.md). Terms are grouped, then alphabetical within each group
 (ignoring case and punctuation). Where TradeDisha gives a term a specific meaning or
-value, that is stated. Index (NIFTY, BANK NIFTY) values are given first; where bullion
+value, that is stated. Index (NIFTY) values are given first; where bullion
 differs, its value follows or is in §1a.
 
 ---
@@ -13,7 +13,6 @@ differs, its value follows or is in §1a.
 
 | Term | Meaning |
 |---|---|
-| **BANK NIFTY (NIFTY BANK)** | NSE index of the 12 most liquid banking stocks. Options on it are one of the two instruments TradeDisha covers. Strike step ₹100. Only monthly expiries since November 2024. |
 | **BSE** | Bombay Stock Exchange. TradeDisha reads one BSE value, SENSEX, for the rates strip; nothing on BSE is recommended or traded. |
 | **DII** | Domestic Institutional Investors: Indian mutual funds, insurers, banks. Their net daily buying/selling is published by NSE after close. Planned v2 input, not in v1. |
 | **FII / FPI** | Foreign Institutional (Portfolio) Investors. Their net daily buying/selling is a widely watched sentiment input. Planned v2 input, not in v1. |
@@ -21,13 +20,13 @@ differs, its value follows or is in §1a.
 | **Futures (current-month)** | A contract to buy or sell the index at a fixed price on expiry. TradeDisha subscribes to the nearest monthly future for each index and uses it (not spot) for VWAP, because spot has no traded volume. |
 | **GIFT Nifty** | NIFTY futures traded on NSE International Exchange (NSE IX) in GIFT City, Gujarat, from about 06:30 to 02:45 IST, so it moves while NSE is shut (formerly SGX Nifty). Upstox refreshes it every 120 s. TradeDisha uses only its overnight move, as an opening-gap vote in NIFTY's bias. |
 | **Holiday calendar** | The list of NSE trading holidays for the year, in `config/nse-holidays.txt`; drives the `holiday` market status. MCX keeps its own calendar (§1a). |
-| **Index / spot** | The live value of NIFTY 50 or NIFTY BANK itself, computed by NSE from constituent stocks. "Spot" is this value, as opposed to futures or option prices. |
+| **Index / spot** | The live value of NIFTY 50 itself, computed by NSE from constituent stocks. "Spot" is this value, as opposed to futures or option prices. |
 | **IST** | Indian Standard Time (UTC+5:30). All user-facing times and all trading-hour rules are in IST. Stored timestamps are UTC epoch milliseconds. |
-| **Lot / lot size** | The minimum tradable quantity of an F&O contract, set by NSE (for example 75 for NIFTY, 30 for BANK NIFTY; these change). Read from the instrument master. Paper trades are one lot. |
+| **Lot / lot size** | The minimum tradable quantity of an F&O contract, set by NSE (for example 75 for NIFTY; it changes). Read from the instrument master. Paper trades are one lot. |
 | **Market hours** | NSE: 09:15 to 15:30 IST on trading days. MCX bullion trades longer hours (§1a). |
 | **Market status** | One of `pre_open`, `live`, `closed`, `holiday`, derived from IST time and the holiday calendar. Means the NSE session unless stated; an MCX tab shows the MCX status instead. |
 | **NIFTY (NIFTY 50)** | NSE's benchmark index of 50 large-cap stocks. Strike step ₹50. Weekly expiries. |
-| **NSE** | National Stock Exchange of India, where NIFTY and BANK NIFTY derivatives trade. |
+| **NSE** | National Stock Exchange of India, where NIFTY derivatives trade. |
 | **Pre-open** | 09:00 to 09:15 IST, when NSE runs its opening auction. TradeDisha shows status but does not evaluate signals. |
 | **SENSEX** | BSE's benchmark index of 30 large stocks (`BSE_INDEX|SENSEX`). Shown as a rate on the rates strip only: no tab, view, recommendation or trade. |
 | **Square-off** | Closing an intraday position before the session ends. TradeDisha squares off open index paper trades at 15:15 IST and bullion ones at 23:00 (defaults). |
@@ -60,7 +59,7 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | **Delivery period** | The last days of an MCX contract, when open positions settle by physical delivery. TradeDisha rolls to the next contract on expiry day so it never shows a contract in delivery. |
 | **Evening session / late open** | A day when MCX shuts its morning session but trades in the evening, often on an NSE holiday. Written as `YYYY-MM-DD HH:MM` in the MCX calendar; MCX status is `closed` until that time. |
 | **Gold (MCX `GOLD`)** | The 1 kg gold futures contract, quoted in ₹ per 10 g. |
-| **Gold BeES / Silver BeES (`GOLDBEES`, `SILVERBEES`)** | Nippon India's gold and silver ETFs, traded on NSE in rupees per unit. Shown on NSE's BULLION tab for reading only: NSE hours, recorded with the NSE ticks, never recommended or traded. Set in the `bullion_etfs` setting. |
+| **Gold BeES / Silver BeES (`GOLDBEES`, `SILVERBEES`)** | Nippon India's gold and silver ETFs, traded on NSE in rupees per unit. Shown on the rates strip for reading only: NSE hours, recorded with the NSE ticks, never recommended or traded. Set in the `bullion_etfs` setting. |
 | **Gold/silver ratio** | How many kilograms of silver one kilogram of gold buys: gold × 100 ÷ silver (gold is quoted per 10 g, silver per kg). A widely watched gauge of whether gold or silver is relatively expensive. |
 | **Lots per contract** | The default number of lots of a bullion paper trade, set for each contract on its own: `bullion.gold_lots`, `goldm_lots`, `silver_lots`, `silverm_lots` (one each by default). A ticket for a trade by hand can change it for that trade, from 1 to 100. |
 | **MCX** | Multi Commodity Exchange of India, where gold and silver futures trade. A different exchange from NSE, with its own hours and holidays. |
@@ -69,7 +68,6 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | **MCX tab** | The dashboard tab of one bullion contract, GOLD, GOLDM, SILVER or SILVERM, under the MCX group: its future, signal, market view, chart and trades, on MCX hours. |
 | **Mini / petal contracts** | Smaller gold and silver contracts (`GOLDM`, `GOLDPETAL`, `SILVERM` and others). `GOLDM` (100 g, ₹10 a point) and `SILVERM` (5 kg, ₹5 a point) are loaded as each metal's **mini**, a market of its own: its own MCX tab, candles, market view and signals, which trade it. It is quoted like its metal and blocks its metal's margin rate. The other small contracts are not loaded. |
 | **Near / next month** | The near contract is the one with the nearest expiry strictly after today; the next is the one after it. Prices and charts are for the near contract; the next contract's price is shown for the calendar spread. |
-| **NSE BULLION tab** | The third NSE tab: the two gold and silver ETFs alone, display only, on NSE hours. |
 | **Placeholder price** | A made-up price on the daily candles of a future's early days, before it trades (one gold contract showed ₹2,47,917). Recognised by zero volume and skipped. |
 | **Point value / qty multiplier** | Rupees gained or lost per one-point price move, per lot: the MCX file's `qty_multiplier` (GOLD 100: priced per 10 g on a 1 kg lot; SILVER 30). Stored as a bullion signal's `lot_size`; paper P&L = side × move × point value × lots. |
 | **Previous close (bullion)** | Yesterday's settlement price. From the feed's `cp` field; before the first tick it is worked out from the full quote as last price − net change. |
@@ -88,7 +86,7 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | **Build-up (OI classification)** | Reading the combination of price change and OI change for one option over one minute: long build-up (price ↑, OI ↑), short build-up (price ↓, OI ↑), short covering (price ↑, OI ↓), long unwinding (price ↓, OI ↓). |
 | **Call option (CE)** | The right to buy the index at the strike on expiry. Gains when the index rises. "CE" is NSE's suffix for calls. A bullish signal recommends buying a CE. |
 | **Delta** | How much an option's premium moves for a ₹1 move in the index, between 0 and 1 (calls) or 0 and −1 (puts). Used on expiry day to convert index-point targets into premium targets. |
-| **Expiry** | The date an option contract ceases to exist. NIFTY: weekly (NSE's weekly expiry weekday has changed before and may again; the app reads actual expiry dates from the instrument master and never assumes a weekday). BANK NIFTY: monthly. TradeDisha trades the nearest expiry, including the expiring contract on expiry day itself. |
+| **Expiry** | The date an option contract ceases to exist. NIFTY: weekly (NSE's weekly expiry weekday has changed before and may again; the app reads actual expiry dates from the instrument master and never assumes a weekday). TradeDisha trades the nearest expiry, including the expiring contract on expiry day itself. |
 | **Expiry day** | A trading day on which the subscribed options expire. Premiums decay fast and OI readings distort. TradeDisha switches to expiry-day mode (points-based targets, 13:00 cut-off, halved OI weight). |
 | **Greeks** | Collective name for option sensitivities (delta, gamma, theta, vega). TradeDisha uses delta and IV only. |
 | **ITM / OTM (in / out of the money)** | A call is ITM if strike < spot, OTM if strike > spot; reversed for puts. Used only for display context. |
@@ -101,7 +99,7 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | **PCR (put-call ratio)** | Total put OI divided by total call OI over ATM ± 5 strikes. Above 1 is read as bullish (put writers are confident), below 1 as bearish. |
 | **Premium** | The traded price of an option. "Entry price", "target", and "stop" in a signal are premium values. |
 | **Put option (PE)** | The right to sell the index at the strike on expiry. Gains when the index falls. "PE" is NSE's suffix for puts. A bearish signal recommends buying a PE. |
-| **Strike** | The index level at which an option can be exercised. Strikes exist at fixed steps (₹50 NIFTY, ₹100 BANK NIFTY). |
+| **Strike** | The index level at which an option can be exercised. Strikes exist at fixed steps (₹50 for NIFTY). |
 | **Strike step** | The spacing between adjacent strikes for an index. Inferred from the instrument master. |
 | **Strike window** | The set of strikes TradeDisha subscribes to and computes over: ATM ± `strike_window` (default 10). |
 | **Theta / time decay** | The loss of option premium purely from the passage of time. Steepest on expiry day; the reason for expiry-day mode. |
@@ -255,7 +253,7 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | **Degraded mode** | NSE market is live but auth is missing/expired or the index feed is silent (see Index liveness). Last-known data is shown greyed; bias still computed but greyed; no new signals; paper-trade entry and manual close refused; target/stop checked again from the first tick after the feed returns (`after_gap`); the square-off timer still fires at the last known price (`stale`). |
 | **Display only** | Shown to the trader but never an input to the index bias, signals or paper trades: the headlines (not stored either), the index details and sector indices, the net-volume histogram on the index tabs, the NSE gold and silver ETFs, and SENSEX on the rates strip. Bullion is not display only: it has its own pipeline (see Bullion desk). |
 | **DTO (data transfer object)** | A typed structure that defines the shape of data crossing a boundary (API request/response, websocket frame). Pydantic models in `api/schemas.py` and the routers; mirrored by hand in `frontend/src/api/types.ts` (both sides change together). |
-| **ETF tracker** | `market/etfs.py:EtfTracker`: the latest tick and the day's range of GOLDBEES and SILVERBEES, for NSE's BULLION tab. Their ticks take the ordinary NSE path (`ticks`, NSE liveness); it never reaches a candle builder. |
+| **ETF tracker** | `market/etfs.py:EtfTracker`: the latest tick and the day's range of GOLDBEES and SILVERBEES, for the rates strip. Their ticks take the ordinary NSE path (`ticks`, NSE liveness); it never reaches a candle builder. |
 | **Evaluation offset** | `bullion.eval_offset_seconds`: how long after a minute close the bullion bias and signals run, so they never run at the same instant as the index engines. |
 | **Event bus** | `events.py:EventBus`, the in-process publish/subscribe used for low-rate state changes only: feed health, auth, strike-window change, parameters changed, headlines changed. The per-tick and per-minute data (candles, bias, signals, trades) goes through callback lists on `FeedSession` instead. |
 | **Event-loop lag** | How late asyncio runs a task compared to when it was due. Sampled every 100 ms; a sign the hot path is blocked. |
@@ -299,7 +297,7 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | **Standby mode** | NSE closed or holiday: no index ticks expected, last-known state shown under an amber "NSE market closed" (or holiday) banner, and a quiet index feed is not an outage. On the live feed the socket stays connected for MCX bullion until it closes. |
 | **Static settings** | Values that need a restart and are not about the algorithm (credentials, paths, indices, market hours). From `.env`. Distinct from the parameter set. |
 | **Store (frontend)** | A client-side state container (Zustand) holding live data per index; updated from websocket frames and rendered once per animation frame. |
-| **Tabs (NSE, MCX)** | The dashboard's tabs grouped by exchange: NSE has NIFTY, BANKNIFTY and BULLION (the ETFs), MCX has GOLD, GOLDM, SILVER and SILVERM (`lib/tabs.ts`). A group shows while it has data. Each exchange's label is a switch that hides or shows its tabs and its rates on the rates strip (display only; the US prices always stay); the last exchange showing cannot be hidden. |
+| **Tabs (NSE, MCX)** | The dashboard's tabs grouped by exchange: NSE has NIFTY, MCX has GOLD, GOLDM, SILVER and SILVERM (`lib/tabs.ts`). A group shows while it has data. Each exchange's label is a switch that hides or shows its tabs and its rates on the rates strip (display only; the US prices always stay); the last exchange showing cannot be hidden. |
 | **TanStack Query / Virtual** | React libraries for server-state caching and for rendering only visible table rows. Named in the original plan; **not used** (plain `fetch` in `api/client.ts`; the 21-row chain needs no virtualisation). |
 | **Throttle (leading-edge)** | The minimum gap between pushes on one websocket channel per index (50 ms for ticks, 500 ms for chain). The first update after a quiet gap goes out immediately; later ones wait for the gap, and only the latest state is sent. |
 | **Tick bus** | `feed/bus.py:TickBus`: a synchronous fan-out that hands each tick to every subscriber in turn (session, chain, flow, outcomes, paper trades, bullion tracker and desk). Subscribers must not block. |

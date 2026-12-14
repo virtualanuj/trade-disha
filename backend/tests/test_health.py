@@ -21,7 +21,7 @@ def test_health_reports_feed_and_market(client: TestClient) -> None:
     assert body["auth"] == "not_required"
     assert body["feed"]["provider"] == "synthetic"
     assert body["feed"]["state"] == "connected"
-    assert body["feed"]["subscribed"] == 2 * (2 + 5 * 2)
+    assert body["feed"]["subscribed"] == 2 + 5 * 2
 
 
 def test_the_tick_age_is_on_the_market_clock(
@@ -36,10 +36,10 @@ def test_the_tick_age_is_on_the_market_clock(
     assert 1_134 <= client.get("/api/health").json()["feed"]["tick_age_ms"] <= 1_234
 
 
-def test_instruments_resolved_for_both_indices(client: TestClient) -> None:
+def test_instruments_resolved_for_nifty(client: TestClient) -> None:
     body = client.get("/api/instruments").json()
 
-    assert [r["index"] for r in body] == ["NIFTY", "BANKNIFTY"]
+    assert [r["index"] for r in body] == ["NIFTY"]
     nifty = body[0]
     assert nifty["spot"]["instrument_key"] == "NSE_INDEX|Nifty 50"
     assert nifty["strike_step"] == 50
@@ -170,12 +170,10 @@ def test_stats_endpoint_shape_on_the_synthetic_feed(client: TestClient) -> None:
         "change": None,
         "change_pct": None,
     }
-    bank = client.get("/api/stats/banknifty").json()
-    assert [x["label"] for x in bank["sectors"]] == ["PSU Bank", "Pvt Bank", "Fin Service"]
     assert client.get("/api/stats/FOO").status_code == 404
     with client.websocket_connect("/ws") as ws:
         hello = ws.receive_json()
-    assert [s["index"] for s in hello["payload"]["stats"]] == ["NIFTY", "BANKNIFTY"]
+    assert [s["index"] for s in hello["payload"]["stats"]] == ["NIFTY"]
 
 
 def test_stored_signals_are_served_before_the_feed_starts(client: TestClient) -> None:

@@ -31,15 +31,12 @@ import type {
 const MAX_CANDLES = 400
 /** MCX trades 09:00 to 23:30 */
 const MAX_BULLION_CANDLES = 900
-/** NSE's third tab, the gold and silver ETFs (E32); not an index, so not in `instruments` */
-export const ETF_TAB = 'NSE_BULLION'
 /** MCX's tabs, one per contract: each metal and its mini (E32, E29); the bullion markets of
  * `engine/paper.py` */
 export const METAL_TABS: readonly string[] = ['GOLD', 'GOLDM', 'SILVER', 'SILVERM']
 
-/** A bullion tab whose data the snapshot does not have: a metal not loaded, or no ETFs. */
+/** An MCX tab whose data the snapshot does not have: a metal not loaded. */
 function bullionTabGone(selected: string, bullion: BullionOut): boolean {
-  if (selected === ETF_TAB) return bullion.etfs.length === 0
   return METAL_TABS.includes(selected) && !bullion.metals.some((m) => m.metal === selected)
 }
 
@@ -158,7 +155,7 @@ interface MarketStore {
   news: NewsOut | null
   /** the paper bank (spec §10.5); null until the first hello */
   bank: BankOut | null
-  /** an index (NSE), ETF_TAB (NSE's bullion ETFs) or a metal (MCX) */
+  /** an index (NSE) or a metal (MCX) */
   selectedIndex: string
 
   setWs: (s: WsState) => void
@@ -320,9 +317,7 @@ export const useMarketStore = create<MarketStore>((set) => ({
       stats: Object.fromEntries(stats.map((x) => [x.index, x])),
       // the bullion tabs are judged when bullion arrives, just after
       selectedIndex:
-        s.selectedIndex === ETF_TAB ||
-        METAL_TABS.includes(s.selectedIndex) ||
-        instruments.some((i) => i.index === s.selectedIndex)
+        METAL_TABS.includes(s.selectedIndex) || instruments.some((i) => i.index === s.selectedIndex)
           ? s.selectedIndex
           : (instruments[0]?.index ?? s.selectedIndex),
     }))

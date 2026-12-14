@@ -22,8 +22,8 @@ def test_hello_then_ticks(client: TestClient) -> None:
         hello = json.loads(ws.receive_text())
         assert hello["type"] == "hello"
         assert hello["payload"]["health"]["feed"]["provider"] == "synthetic"
-        assert [i["index"] for i in hello["payload"]["instruments"]] == ["NIFTY", "BANKNIFTY"]
-        assert len(hello["payload"]["prices"]) == 2
+        assert [i["index"] for i in hello["payload"]["instruments"]] == ["NIFTY"]
+        assert len(hello["payload"]["prices"]) == 1
         assert isinstance(hello["payload"]["flow"], list)
 
         seen: dict[str, dict[str, Any]] = {}
@@ -31,10 +31,10 @@ def test_hello_then_ticks(client: TestClient) -> None:
             frame = json.loads(ws.receive_text())
             if frame["type"] == "tick":
                 seen[str(frame["payload"]["index"])] = frame
-            if len(seen) == 2:
+            if seen:
                 break
 
-        assert set(seen) == {"NIFTY", "BANKNIFTY"}
+        assert set(seen) == {"NIFTY"}
         nifty = seen["NIFTY"]
         assert nifty["t_in"] is not None
         assert nifty["t_out"] >= nifty["t_in"]
@@ -76,7 +76,7 @@ def test_hello_carries_news_needing_login_on_synthetic(client: TestClient) -> No
         [],
     )
     # the shipped stock list, so the page can colour each chip by its index
-    assert news["stock_indices"]["SBIN"] == ["NIFTY", "BANKNIFTY"]
+    assert news["stock_indices"]["SBIN"] == ["NIFTY"]
     assert news["stock_indices"]["ITC"] == ["NIFTY"]
 
 

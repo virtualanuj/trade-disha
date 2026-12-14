@@ -18,7 +18,6 @@ def _resolved() -> list:  # type: ignore[type-arg]
     master = build_synthetic_master(TODAY)
     return [
         resolve_index(master, "NIFTY", TODAY, 25_000.0, strike_window=2),
-        resolve_index(master, "BANKNIFTY", TODAY, 56_000.0, strike_window=1),
     ]
 
 

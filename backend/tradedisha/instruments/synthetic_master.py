@@ -14,7 +14,6 @@ from tradedisha.instruments.models import Instrument, InstrumentType
 
 SPEC: dict[str, dict[str, float | int | str]] = {
     "NIFTY": {"spot_name": "Nifty 50", "step": 50, "lot": 75, "base": 25_000},
-    "BANKNIFTY": {"spot_name": "Nifty Bank", "step": 100, "lot": 35, "base": 56_000},
 }
 
 TUESDAY = 1

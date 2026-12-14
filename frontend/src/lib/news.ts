@@ -61,12 +61,11 @@ export function freshness(ts: number, now: number): Freshness {
   return dayLabel(ts, now) === 'Today' ? 'today' : 'older'
 }
 
-/** A stock chip's colour: in BANK NIFTY, in NIFTY only, or not known to be in either. */
-export type ChipKind = 'bank' | 'nifty' | 'other'
+/** A stock chip's colour: in NIFTY, or not known to be. */
+export type ChipKind = 'nifty' | 'other'
 
 export function chipKind(symbol: string, stockIndices: Record<string, string[]>): ChipKind {
   const indices = stockIndices[symbol] ?? []
-  if (indices.includes('BANKNIFTY')) return 'bank'
   return indices.includes('NIFTY') ? 'nifty' : 'other'
 }
 

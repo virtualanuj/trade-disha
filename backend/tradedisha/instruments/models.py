@@ -17,7 +17,7 @@ class Instrument:
     trading_symbol: str
     exchange: str
     segment: str
-    name: str  # underlying name, e.g. NIFTY, BANKNIFTY
+    name: str  # underlying name, e.g. NIFTY
     instrument_type: InstrumentType
     expiry: date | None
     strike: float | None

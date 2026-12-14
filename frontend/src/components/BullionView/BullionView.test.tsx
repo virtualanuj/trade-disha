@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 
-import type { BullionEtfOut, BullionMetalOut, BullionOut } from '../../api/types'
-import { BullionCards, EtfCards } from './BullionView'
+import type { BullionMetalOut, BullionOut } from '../../api/types'
+import { BullionCards } from './BullionView'
 
 const gold: BullionMetalOut = {
   metal: 'GOLD',
@@ -141,73 +141,6 @@ describe('BullionCards paper trades by hand', () => {
   })
 })
 
-const goldbees: BullionEtfOut = {
-  metal: 'GOLD',
-  symbol: 'GOLDBEES',
-  ltp: 108.42,
-  prev_close: 107.81,
-  change: 0.61,
-  change_pct: 0.57,
-  day_open: 107.9,
-  day_high: 108.6,
-  day_low: 107.5,
-  range_pos: 0.84,
-  atp: 108.1,
-  volume: 1_234_567,
-  bid: 108.41,
-  ask: 108.43,
-  bid_qty: 900,
-  ask_qty: 1200,
-  spread: 0.02,
-  range_high: 110,
-  range_low: 70,
-  updated_ts: 1_794_820_957_000,
-}
-const silverbees: BullionEtfOut = { ...goldbees, metal: 'SILVER', symbol: 'SILVERBEES' }
-describe('EtfCards: NSE BULLION (E25, E32)', () => {
-  beforeEach(() => {
-    localStorage.clear()
-  })
-
-  it('shows both ETFs, with their price and change', () => {
-    render(<EtfCards etfs={[goldbees, silverbees]} nseStatus="live" />)
-    const cards = screen.getAllByTestId(/^(bullion|etf)-[A-Z]+$/).map((el) => el.dataset.testid)
-    expect(cards).toEqual(['etf-GOLDBEES', 'etf-SILVERBEES'])
-    const g = screen.getByTestId('etf-GOLDBEES')
-    expect(g).toHaveTextContent('LTP ₹ / unit')
-    expect(g).toHaveTextContent('108.42')
-    expect(g).toHaveTextContent('+0.61 (+0.57%)')
-    expect(g).not.toHaveTextContent('NSE closed')
-  })
-
-  it('opens its own details only, and has no trade buttons', () => {
-    render(<EtfCards etfs={[goldbees, silverbees]} nseStatus="live" />)
-    expect(screen.queryByRole('button', { name: 'Buy' })).not.toBeInTheDocument()
-    fireEvent.click(
-      within(screen.getByTestId('etf-GOLDBEES')).getByRole('button', { name: /Details/ }),
-    )
-    const d = screen.getByTestId('etf-details-GOLDBEES')
-    expect(d).toHaveTextContent('Prev close107.81')
-    expect(d).toHaveTextContent('Bid108.41 × 900')
-    expect(d).toHaveTextContent('Spread0.02')
-    expect(d).toHaveTextContent('52 weeks')
-    expect(d).toHaveTextContent('High110.00')
-    expect(d).not.toHaveTextContent('Open interest')
-    expect(screen.queryByTestId('etf-details-SILVERBEES')).not.toBeInTheDocument()
-  })
-
-  it('says when NSE is not trading', () => {
-    render(<EtfCards etfs={[goldbees, silverbees]} nseStatus="closed" />)
-    expect(screen.getByTestId('etf-GOLDBEES')).toHaveTextContent('NSE closed')
-    expect(screen.getByTestId('etf-SILVERBEES')).toHaveTextContent('NSE closed')
-  })
-
-  it('explains that the ETFs need the live feed', () => {
-    render(<EtfCards etfs={[]} />)
-    expect(screen.getByText(/GOLDBEES and SILVERBEES come from NSE/)).toBeInTheDocument()
-  })
-})
-
 describe('BullionCards: each mini is its own market (E29)', () => {
   const goldm: BullionMetalOut = {
     ...gold,
@@ -224,7 +157,7 @@ describe('BullionCards: each mini is its own market (E29)', () => {
   const four: BullionOut = {
     metals: [gold, goldm, silver, silverm],
     ratio: 79.31,
-    etfs: [{ ...goldbees }, { ...silverbees }],
+    etfs: [],
   }
   const shown = () => screen.getAllByTestId(/^(bullion|etf)-[A-Z]+$/).map((el) => el.dataset.testid)
 

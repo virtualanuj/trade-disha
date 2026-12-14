@@ -470,7 +470,7 @@ def test_filters_keep_the_running_figures_of_the_whole_history() -> None:
     before = h.bank.statement(end_ms=at(10, 6) - 1)
     assert [r.kind for r in before][-1] == "SETTLE"
 
-    assert h.bank.statement(index="BANKNIFTY") == []
+    assert h.bank.statement(index="FINNIFTY") == []
     assert [r.kind for r in h.bank.statement(index="NIFTY")] == ["BLOCK", "SETTLE", "BLOCK"]
 
 

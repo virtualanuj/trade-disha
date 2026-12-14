@@ -92,7 +92,7 @@ class PaperRules:
 
 
 def index_rules() -> PaperRules:
-    """NIFTY / BANK NIFTY options: the `paper` section, a flat fee per lot."""
+    """NIFTY options: the `paper` section, a flat fee per lot."""
     return PaperRules(
         owns=lambda index: index not in METALS,
         square_off=lambda p: p.paper.square_off_time,

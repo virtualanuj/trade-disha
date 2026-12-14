@@ -33,7 +33,6 @@ export const FACTOR_LABEL: Record<string, string> = {
 /** The scopes with factor switches, as the engines name them and as `factors` keys them. */
 export const FACTOR_SCOPES = [
   { scope: 'NIFTY', key: 'nifty', label: 'NIFTY' },
-  { scope: 'BANKNIFTY', key: 'banknifty', label: 'BANK NIFTY' },
   { scope: 'GOLD', key: 'gold', label: 'GOLD' },
   { scope: 'GOLDM', key: 'goldm', label: 'GOLDM' },
   { scope: 'SILVER', key: 'silver', label: 'SILVER' },

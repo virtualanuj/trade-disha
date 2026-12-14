@@ -61,7 +61,7 @@ function nth(rows: HTMLElement[], i: number): HTMLElement {
   return r
 }
 
-const GROUPS = ['NIFTY', 'BANKNIFTY', 'MCX', 'ETF', 'Macro', 'US', 'Other']
+const GROUPS = ['NIFTY', 'MCX', 'ETF', 'Macro', 'US', 'Other']
 
 function setup() {
   const made: FakeRaw[] = []

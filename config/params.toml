@@ -71,10 +71,6 @@ last_signal_time_expiry = "13:00"
 target = 40
 stop = 20
 
-[signal.expiry_points.BANKNIFTY]
-target = 100
-stop = 50
-
 [chain]
 strike_window = 10
 recenter_strikes = 2
@@ -175,21 +171,6 @@ crude = "on"
 gold = "on"
 silver = "on"
 gift_nifty = "on"
-
-[factors.banknifty]
-ema_cross = "on"
-vwap_position = "on"
-supertrend = "on"
-pcr = "on"
-oi_change_atm = "on"
-max_pain_drift = "on"
-premium_momentum = "on"
-iv_change = "on"
-premium_confirmation = "on"
-usd_inr = "on"
-crude = "on"
-gold = "on"
-silver = "on"
 
 [factors.gold]
 ema_cross = "on"

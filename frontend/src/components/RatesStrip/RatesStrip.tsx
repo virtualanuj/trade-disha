@@ -2,12 +2,6 @@ import { memo } from 'react'
 
 import { fmtPrice, fmtSigned } from '../../lib/format'
 import type { Rate } from '../../lib/rates'
-import { ETF_TAB } from '../../state/store'
-
-/** How a click's tab reads: "NSE BULLION" for the ETF tab, else its name. */
-function tabTitle(tab: string): string {
-  return tab === ETF_TAB ? 'NSE BULLION' : tab
-}
 
 /** Green up, red down, muted flat or unknown: by sign, since a small % still has a side. */
 function changeColour(v: number | null): string {
@@ -89,7 +83,7 @@ const RateEntry = memo(function RateEntry({
       type="button"
       className="flex items-baseline gap-1.5 rounded px-1 hover:bg-accent/10"
       data-testid={`rate-${r.name}`}
-      title={`Open ${tabTitle(tab)}`}
+      title={`Open ${tab}`}
       onClick={() => {
         onOpen(tab)
       }}

@@ -29,7 +29,7 @@ from tradedisha.instruments.resolve import resolve_index
 from tradedisha.instruments.synthetic_master import SPEC, build_synthetic_master
 from tradedisha.market.chain import ChainState
 from tradedisha.parameters import ParameterService, ParameterSet, ParameterValidationError
-from tradedisha.parameters.model import BullionFactors, IndexFactors, NiftyFactors
+from tradedisha.parameters.model import BullionFactors, NiftyFactors
 from tradedisha.parameters.schema import describe
 from tradedisha.store.db import MIGRATIONS_DIR, connect
 
@@ -41,7 +41,7 @@ SHIPPED = REPO_ROOT / "config" / "params.toml"
 
 def test_every_factor_is_on_by_default_and_an_older_version_loads_all_on() -> None:
     p = ParameterSet()
-    for scope in ("NIFTY", "BANKNIFTY", "GOLD", "SILVER"):
+    for scope in ("NIFTY", "GOLD", "SILVER"):
         assert p.factors.off_for(scope) == frozenset()
     stored = p.model_dump(mode="json")
     del stored["factors"]  # saved before E16
@@ -53,7 +53,6 @@ def test_off_for_maps_each_scope_to_its_own_switches() -> None:
         {"factors": {"nifty": {"crude": "off", "gift_nifty": "off"}, "gold": {"peer_metal": "off"}}}
     )
     assert p.factors.off_for("NIFTY") == {"crude", "gift_nifty"}
-    assert p.factors.off_for("BANKNIFTY") == frozenset()
     assert p.factors.off_for("GOLD") == {"peer_metal"}
     assert p.factors.off_for("SILVER") == frozenset()
     assert p.factors.off_for("FINNIFTY") == frozenset()
@@ -63,7 +62,17 @@ def test_a_switch_is_on_or_off_and_names_are_checked() -> None:
     with pytest.raises(ValidationError):
         ParameterSet.model_validate({"factors": {"nifty": {"crude": "maybe"}}})
     with pytest.raises(ValidationError):
-        ParameterSet.model_validate({"factors": {"banknifty": {"gift_nifty": "off"}}})
+        ParameterSet.model_validate({"factors": {"nifty": {"no_such_factor": "off"}}})
+    with pytest.raises(ValidationError):
+        ParameterSet.model_validate({"factors": {"finnifty": {"pcr": "off"}}})
+
+
+def test_a_version_saved_with_bank_nifty_switches_still_loads() -> None:
+    stored = ParameterSet().model_dump(mode="json")
+    stored["factors"]["banknifty"] = {"pcr": "off"}  # BANK NIFTY was removed in E61
+    p = ParameterSet.model_validate(stored)
+    assert p == ParameterSet()
+    assert "banknifty" not in p.model_dump()["factors"]
 
 
 def _index_names(index: str) -> set[str]:
@@ -91,7 +100,6 @@ def _bullion_names() -> set[str]:
 
 def test_every_factor_the_engines_emit_has_a_switch_and_no_switch_is_spare() -> None:
     assert _index_names("NIFTY") == set(NiftyFactors.model_fields)
-    assert _index_names("BANKNIFTY") == set(IndexFactors.model_fields)
     assert _bullion_names() == set(BullionFactors.model_fields)
 
 
@@ -119,7 +127,7 @@ def test_a_flip_saves_one_version_with_a_fixed_tag(svc: ParameterService) -> Non
     off = svc.set_factor("NIFTY", "pcr", enabled=False)
     assert (off.version, off.tag) == (2, "Factor NIFTY.pcr: off")
     assert svc.params.factors.off_for("NIFTY") == {"pcr"}
-    assert svc.params.factors.off_for("BANKNIFTY") == frozenset()
+    assert svc.params.factors.off_for("GOLD") == frozenset()
     same = svc.set_factor("NIFTY", "pcr", enabled=False)  # nothing to change: no version
     assert same.version == 2
     on = svc.set_factor("NIFTY", "pcr", enabled=True)
@@ -129,7 +137,7 @@ def test_a_flip_saves_one_version_with_a_fixed_tag(svc: ParameterService) -> Non
     )
 
 
-@pytest.mark.parametrize(("scope", "name"), [("FINNIFTY", "pcr"), ("BANKNIFTY", "gift_nifty")])
+@pytest.mark.parametrize(("scope", "name"), [("FINNIFTY", "pcr"), ("GOLD", "gift_nifty")])
 def test_a_flip_of_an_unknown_factor_is_refused(
     svc: ParameterService, scope: str, name: str
 ) -> None:
@@ -172,10 +180,10 @@ def test_the_api_flips_a_factor_and_announces_the_version(client: TestClient) ->
 def test_the_api_refuses_an_unknown_scope_or_factor(client: TestClient) -> None:
     put = client.put
     assert put("/api/parameters/factors/FINNIFTY/pcr", json={"enabled": False}).status_code == 422
-    bad = put("/api/parameters/factors/BANKNIFTY/gift_nifty", json={"enabled": False})
+    bad = put("/api/parameters/factors/GOLD/gift_nifty", json={"enabled": False})
     assert bad.status_code == 422
     assert bad.json()["detail"] == [
-        {"field": "factors", "message": "BANKNIFTY has no factor gift_nifty"}
+        {"field": "factors", "message": "GOLD has no factor gift_nifty"}
     ]
     assert client.get("/api/parameters").json()["version"] == 1
 
@@ -185,12 +193,10 @@ def test_the_next_bias_leaves_out_a_factor_switched_off(client: TestClient) -> N
     td: AppState = client.app.state.td  # type: ignore[attr-defined]
     engine = td.session.bias
     assert engine is not None
-    for index in ("NIFTY", "BANKNIFTY"):
-        engine.evaluate(index, 0)
+    engine.evaluate("NIFTY", 0)
     nifty = {c.result.name: c for c in engine.latest["NIFTY"].bias.contributions}
-    bank = {c.result.name: c for c in engine.latest["BANKNIFTY"].bias.contributions}
     assert (nifty["pcr"].enabled, nifty["pcr"].weight) == (False, 0.0)
-    assert bank["pcr"].enabled
+    assert nifty["ema_cross"].enabled
 
 
 def test_the_old_switch_store_is_cleared(tmp_path: Path) -> None:

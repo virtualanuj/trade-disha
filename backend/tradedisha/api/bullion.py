@@ -1,4 +1,5 @@
-"""BULLION tab: gold and silver MCX futures and the NSE gold and silver ETFs. Spec §6.6."""
+"""MCX tabs: gold and silver MCX futures, and the NSE gold and silver ETFs for the rates strip.
+Spec §6.6."""
 
 from __future__ import annotations
 

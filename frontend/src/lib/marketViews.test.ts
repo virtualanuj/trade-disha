@@ -14,7 +14,7 @@ describe('market views', () => {
   it('finds the newest index tick across spot and future', () => {
     expect(newestIndexTickTs({})).toBeNull()
     expect(
-      newestIndexTickTs({ NIFTY: price('NIFTY', 10, 30), BANKNIFTY: price('BANKNIFTY', 20, null) }),
+      newestIndexTickTs({ NIFTY: price('NIFTY', 10, 30), FINNIFTY: price('FINNIFTY', 20, null) }),
     ).toBe(30)
   })
 

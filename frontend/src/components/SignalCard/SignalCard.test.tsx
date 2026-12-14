@@ -221,7 +221,7 @@ describe('SignalCard', () => {
     expect(screen.getByRole('button', { name: 'Opening…' })).toBeDisabled()
 
     // the tab switches to another index: the same card now shows that index's signal
-    const other = { ...signal, id: 'xyz', index: 'BANKNIFTY' }
+    const other = { ...signal, id: 'xyz', index: 'FINNIFTY' }
     rerender(
       <SignalCard
         signal={other}

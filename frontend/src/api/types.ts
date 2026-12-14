@@ -1028,7 +1028,7 @@ export interface NewsOut {
   /** epoch ms of the last successful fetch */
   fetched_at: number | null
   items: HeadlineOut[]
-  /** each listed stock's indices ('NIFTY', 'BANKNIFTY'), for the colour of its chip */
+  /** each listed stock's indices ('NIFTY'), for the colour of its chip */
   stock_indices: Record<string, string[]>
 }
 

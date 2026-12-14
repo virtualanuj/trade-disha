@@ -75,7 +75,7 @@ def test_other_keys_are_ignored() -> None:
     r.chart.on_tick(StampedTick(Tick(key="NSE_FO|OPTION", ts=T0 + M, ltp=1.0), T0 + M))
     assert r.seen == []
     with pytest.raises(KeyError):
-        r.chart.bars("BANKNIFTY", "10s")
+        r.chart.bars("FINNIFTY", "10s")
 
 
 def test_a_five_minute_bar_is_sent_when_its_last_minute_closes() -> None:

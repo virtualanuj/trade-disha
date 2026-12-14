@@ -205,7 +205,7 @@ def test_default_levels_match_a_signal_on_the_same_option(day: date) -> None:
         ("NIFTY", "BUY_CE", 99_000.0),  # not in the chain window
         ("NIFTY", "BUY_CE", None),
         ("NIFTY", "BUY_FUT", None),  # a future on an index
-        ("BANKNIFTY", "BUY_CE", 25_000.0),  # not loaded here
+        ("FINNIFTY", "BUY_CE", 25_000.0),  # not loaded here
         ("GOLD", "BUY_FUT", None),  # the index manager does not trade metals
     ],
 )

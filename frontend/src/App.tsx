@@ -15,7 +15,6 @@ import {
   BullionTilesPanel,
   BullionOptionsPanel,
   ChainPanel,
-  EtfTilesPanel,
   HistoryPanel,
   IndexTilesPanel,
   LiveBank,
@@ -55,7 +54,7 @@ import { asInterval } from './lib/chartIntervals'
 import { asShowSessions } from './lib/sessions'
 import { usePref } from './lib/usePref'
 import { hashFor, viewFromHash, type View } from './lib/view'
-import { ETF_TAB, METAL_TABS, useMarketStore } from './state/store'
+import { METAL_TABS, useMarketStore } from './state/store'
 import { useTheme } from './theme/useTheme'
 
 const EMPTY: never[] = []
@@ -159,8 +158,6 @@ export default function App() {
   const metalNames = useMarketStore(
     useShallow((s) => (s.bullion?.metals ?? []).map((m) => m.metal)),
   )
-  /** whether NSE's BULLION tab has its ETFs (E32) */
-  const hasEtfs = useMarketStore((s) => (s.bullion?.etfs.length ?? 0) > 0)
   /** changes whenever a trade opens or closes, so the bank and trades pages refetch */
   const tradesRevision = useMarketStore((s) => tradeRevision(s.trades))
   /** a deposit or withdrawal adds a ledger row, so the statement refetches */
@@ -170,8 +167,6 @@ export default function App() {
   const newsSeenTs = useNewsSeen(news, newsVisible)
   /** an MCX tab: one metal's future, signals and trades (E32, spec §9a) */
   const onBullion = metalNames.includes(selected)
-  /** NSE's BULLION tab: the gold and silver ETFs, display only (E32) */
-  const onEtfs = selected === ETF_TAB
   const metal = onBullion ? selected : (metalNames[0] ?? 'GOLD')
   /** what the Trades page filters by: every index, and the metals even before bullion loads */
   const tradeMarkets = useMemo(
@@ -188,10 +183,9 @@ export default function App() {
     () =>
       tabGroups(
         instruments.map((i) => i.index),
-        hasEtfs,
         metalNames,
       ),
-    [instruments, hasEtfs, metalNames],
+    [instruments, metalNames],
   )
   const tabs = useMemo(() => tabIds(groups), [groups])
   /** exchanges whose tabs are hidden in the tab bar (enhancement 42): display only, remembered */
@@ -431,16 +425,13 @@ export default function App() {
                 onSelect={selectIndex}
                 onToggle={toggleExchange}
               />
-              {onEtfs ? (
-                // the ETFs have no signal, view, chart or trades: their panel alone
-                <EtfTilesPanel frame={frame('tiles')} />
-              ) : (
-                panels.order.map((unit) => <Fragment key={unit}>{units[unit]}</Fragment>)
-              )}
+              {panels.order.map((unit) => (
+                <Fragment key={unit}>{units[unit]}</Fragment>
+              ))}
             </section>
             <RightColumn
               chain={
-                onEtfs ? null : onBullion ? (
+                onBullion ? (
                   <BullionOptionsPanel frame={frame('chain')} market={selected} />
                 ) : (
                   <ChainPanel frame={frame('chain')} index={selected} />

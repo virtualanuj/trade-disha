@@ -1,4 +1,4 @@
-"""Gold BeES and Silver BeES on the BULLION tab: snapshot maths, the tracker, the wiring."""
+"""Gold BeES and Silver BeES on the rates strip: snapshot maths, the tracker, the wiring."""
 
 import json
 from datetime import date

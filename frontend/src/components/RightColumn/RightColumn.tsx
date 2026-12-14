@@ -5,7 +5,7 @@ import { Divider } from '../Divider/Divider'
 import { SidePanel } from '../SidePanel/SidePanel'
 
 interface Props {
-  /** the option chain's panel; null where there is none (the BULLION tab) */
+  /** the option chain's panel; null where there is none */
   chain: ReactNode
   chainMinimised: boolean
   /** the headlines' panel */

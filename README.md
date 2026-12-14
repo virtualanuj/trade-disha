@@ -1,6 +1,6 @@
 # TradeDisha
 
-A personal trading assistant for NSE index options (NIFTY and BANK NIFTY) and MCX gold and
+A personal trading assistant for NSE index options (NIFTY) and MCX gold and
 silver futures. It watches each market live through a broker data feed, forms a
 bullish/bearish view every minute, and recommends a specific trade (a call or put to buy on
 an index, a future to buy or sell on a metal) with every reason visible. Recommendations
@@ -50,8 +50,8 @@ milestone, is in [docs/plan.md](docs/plan.md).
   live and closed ones by day, each opening to its fills, signal, outcome and evidence,
   headed by a summary (net, hit rate, profit factor, expectancy and R, best and worst,
   drawdown) that follows the filters.
-- **Screen:** tabs by exchange: NSE (NIFTY, BANK NIFTY, BULLION with the gold and silver
-  ETFs) and MCX (GOLD, GOLDM, SILVER, SILVERM), each exchange's tabs hidden or shown from
+- **Screen:** tabs by exchange: NSE (NIFTY) and MCX (GOLD, GOLDM,
+  SILVER, SILVERM), each exchange's tabs hidden or shown from
   its label; panels that resize, minimise and re-order; a top bar with the market and feed
   status, the pages, the tools (Config, Data, Logs and Latency under a Tools menu) and Login or
   Logout (hover Trades for a quick look); under it a strip of rates (NIFTY, SENSEX, the ETFs, gold, silver, then GLD,

@@ -1,5 +1,3 @@
-import { ETF_TAB } from '../state/store'
-
 export interface Tab {
   id: string
   label: string
@@ -12,12 +10,10 @@ export interface TabGroup {
 }
 
 /**
- * NSE: the indices, then BULLION (the gold and silver ETFs) while there are ETFs. MCX: one
- * tab per metal loaded. A group with no tabs is left out.
+ * NSE: the indices. MCX: one tab per metal loaded. A group with no tabs is left out.
  */
-export function tabGroups(indices: string[], hasEtfs: boolean, metals: string[]): TabGroup[] {
+export function tabGroups(indices: string[], metals: string[]): TabGroup[] {
   const nse: Tab[] = indices.map((i) => ({ id: i, label: i }))
-  if (hasEtfs) nse.push({ id: ETF_TAB, label: 'BULLION' })
   const mcx: Tab[] = metals.map((m) => ({ id: m, label: m }))
   const groups: TabGroup[] = [
     { exchange: 'NSE', tabs: nse },

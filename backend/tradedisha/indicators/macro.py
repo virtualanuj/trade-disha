@@ -71,7 +71,7 @@ def index_macro_indicators(
     p: Macro,
     info: Mapping[str, EvidenceInfo] | None = None,
 ) -> list[IndicatorResult]:
-    """For NIFTY and BANK NIFTY: everything rising is bearish; silver is shown only.
+    """For NIFTY: everything rising is bearish; silver is shown only.
 
     `info` is keyed like `view` (E48)."""
     w = p.window_minutes

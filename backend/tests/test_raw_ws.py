@@ -22,7 +22,7 @@ from tradedisha.app_state import AppState
 from tradedisha.feed.bus import StampedTick
 from tradedisha.feed.provider import Tick
 
-GROUPS = ["NIFTY", "BANKNIFTY", "MCX", "ETF", "Macro", "US", "Other"]
+GROUPS = ["NIFTY", "MCX", "ETF", "Macro", "US", "Other"]
 
 
 def _td(client: TestClient) -> AppState:
@@ -94,16 +94,18 @@ def test_a_drawer_that_opens_later_is_sent_the_buffered_ticks(client: TestClient
 def test_a_filter_narrows_what_is_sent(client: TestClient) -> None:
     with client.websocket_connect("/ws/raw") as ws:
         ws.receive_text()  # hello
-        ws.send_text(json.dumps({"type": "filter", "groups": ["BANKNIFTY"], "text": ""}))
+        # the synthetic feed ticks NIFTY only: its calls are a narrower set than all of it
+        ws.send_text(json.dumps({"type": "filter", "groups": ["NIFTY"], "text": "ce"}))
         for _ in range(200):  # batches already queued may come before the new hello
             frame = json.loads(ws.receive_text())
             if frame["type"] == "raw_hello":
                 break
         else:
             raise AssertionError("no hello after the filter")
-        assert all(t["group"] == "BANKNIFTY" for t in frame["payload"]["ticks"])
+        assert all(t["name"].endswith("CE") for t in frame["payload"]["ticks"])
         rows = _ticks(ws, 30)
-    assert {r["group"] for r in rows} == {"BANKNIFTY"}
+    assert {r["group"] for r in rows} == {"NIFTY"}
+    assert all(r["name"].endswith("CE") for r in rows)
 
 
 def test_ping_is_answered(client: TestClient) -> None:
@@ -120,7 +122,7 @@ def test_filter_parse_and_admits() -> None:
     f = RawFilter.parse({"type": "filter", "groups": ["NIFTY", 3], "text": "  24500 "})
     assert f == RawFilter(groups=frozenset({"NIFTY"}), text="24500")
     assert f.admits(_row())
-    assert not f.admits(_row(group="BANKNIFTY"))
+    assert not f.admits(_row(group="MCX"))
     assert not f.admits(_row(name="NIFTY 24600 CE"))
     assert RawFilter.parse({"groups": "x", "text": 5}) == RawFilter()
     assert RawFilter().admits(_row(group="US"))

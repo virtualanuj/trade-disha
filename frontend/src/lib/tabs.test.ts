@@ -1,16 +1,14 @@
-import { ETF_TAB } from '../state/store'
 import { asHiddenExchanges, fallbackTab, shownGroups, tabGroups, tabIds } from './tabs'
 
 describe('tabGroups (E32)', () => {
-  it('puts the indices and the ETFs on NSE, and each metal on MCX', () => {
-    const groups = tabGroups(['NIFTY', 'BANKNIFTY'], true, ['GOLD', 'SILVER'])
+  it('puts the indices on NSE, and each metal on MCX', () => {
+    const groups = tabGroups(['NIFTY', 'FINNIFTY'], ['GOLD', 'SILVER'])
     expect(groups).toEqual([
       {
         exchange: 'NSE',
         tabs: [
           { id: 'NIFTY', label: 'NIFTY' },
-          { id: 'BANKNIFTY', label: 'BANKNIFTY' },
-          { id: ETF_TAB, label: 'BULLION' },
+          { id: 'FINNIFTY', label: 'FINNIFTY' },
         ],
       },
       {
@@ -21,16 +19,16 @@ describe('tabGroups (E32)', () => {
         ],
       },
     ])
-    expect(tabIds(groups)).toEqual(['NIFTY', 'BANKNIFTY', ETF_TAB, 'GOLD', 'SILVER'])
+    expect(tabIds(groups)).toEqual(['NIFTY', 'FINNIFTY', 'GOLD', 'SILVER'])
   })
 
-  it('leaves out what has no data: no ETF tab, no MCX group', () => {
-    expect(tabGroups(['NIFTY', 'BANKNIFTY'], false, [])).toEqual([
+  it('leaves out what has no data: no MCX group', () => {
+    expect(tabGroups(['NIFTY', 'FINNIFTY'], [])).toEqual([
       {
         exchange: 'NSE',
         tabs: [
           { id: 'NIFTY', label: 'NIFTY' },
-          { id: 'BANKNIFTY', label: 'BANKNIFTY' },
+          { id: 'FINNIFTY', label: 'FINNIFTY' },
         ],
       },
     ])
@@ -38,7 +36,7 @@ describe('tabGroups (E32)', () => {
 })
 
 describe('hiding an exchange’s tabs', () => {
-  const groups = tabGroups(['NIFTY', 'BANKNIFTY'], true, ['GOLD', 'SILVER'])
+  const groups = tabGroups(['NIFTY', 'FINNIFTY'], ['GOLD', 'SILVER'])
 
   it('collapses a hidden exchange while another stays open', () => {
     expect(shownGroups(groups, ['NSE']).map((g) => [g.exchange, g.collapsed])).toEqual([
@@ -50,7 +48,7 @@ describe('hiding an exchange’s tabs', () => {
 
   it('never collapses the last open exchange', () => {
     expect(shownGroups(groups, ['NSE', 'MCX']).map((g) => g.collapsed)).toEqual([false, false])
-    const nseOnly = tabGroups(['NIFTY'], false, [])
+    const nseOnly = tabGroups(['NIFTY'], [])
     expect(shownGroups(nseOnly, ['NSE'])[0]?.collapsed).toBe(false)
   })
 

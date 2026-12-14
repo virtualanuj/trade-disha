@@ -239,7 +239,7 @@ async def test_no_token_means_no_connection_attempt() -> None:
 
 async def test_fetch_ltp_maps_prices_back_to_instrument_keys() -> None:
     def handle(request: httpx.Request) -> httpx.Response:
-        assert request.url.params["instrument_key"] == "NSE_INDEX|Nifty 50,NSE_INDEX|Nifty Bank"
+        assert request.url.params["instrument_key"] == "NSE_INDEX|Nifty 50,NSE_INDEX|India VIX"
         return httpx.Response(
             200,
             json={
@@ -248,15 +248,15 @@ async def test_fetch_ltp_maps_prices_back_to_instrument_keys() -> None:
                         "last_price": 25_010.5,
                         "instrument_token": "NSE_INDEX|Nifty 50",
                     },
-                    "NSE_INDEX:Nifty Bank": {"last_price": 56_100},
+                    "NSE_INDEX:India VIX": {"last_price": 14_100},
                 }
             },
         )
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
-        out = await fetch_ltp(client, "tok", ["NSE_INDEX|Nifty 50", "NSE_INDEX|Nifty Bank"])
+        out = await fetch_ltp(client, "tok", ["NSE_INDEX|Nifty 50", "NSE_INDEX|India VIX"])
 
-    assert out == {"NSE_INDEX|Nifty 50": 25_010.5, "NSE_INDEX|Nifty Bank": 56_100.0}
+    assert out == {"NSE_INDEX|Nifty 50": 25_010.5, "NSE_INDEX|India VIX": 14_100.0}
 
 
 async def test_fetch_ltp_raises_unauthorized_on_401() -> None:

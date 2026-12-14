@@ -136,9 +136,9 @@ Fields of `config.py:Settings`, set as `TRADEDISHA_<NAME>` in the environment or
 | `feed_provider` | `synthetic` | `synthetic`, `replay` or `upstox` |
 | `db_path`, `data_dir` | `data/tradedisha.sqlite`, `data/` | live recordings usually use `data/live.sqlite` |
 | `log_dir` | `data/logs/` | the rotating log file, `tradedisha.log` (§14) |
-| `indices` | `NIFTY, BANKNIFTY` | |
-| `sector_indices` | NIFTY: Auto, FMCG, IT, Pharma, Metal, Energy, Realty, Media, Fin Service, PSU Bank; BANKNIFTY: PSU Bank, Pvt Bank, Fin Service | Upstox `NSE_INDEX` names (`"Nifty Auto"`) per index; JSON in the environment; subscribed at start, so a change needs a restart (§7.4) |
-| `bullion_etfs` | GOLD: GOLDBEES `NSE_EQ|INF204KB17I5`; SILVER: SILVERBEES `NSE_EQ|INF204KC1402` | metal → (symbol, instrument key) of the NSE ETF shown on NSE's BULLION tab; subscribed at start, so a change needs a restart (§6.6) |
+| `indices` | `NIFTY` | NSE covers NIFTY only |
+| `sector_indices` | NIFTY: Auto, FMCG, IT, Pharma, Metal, Energy, Realty, Media, Fin Service, PSU Bank | Upstox `NSE_INDEX` names (`"Nifty Auto"`) per index; JSON in the environment; subscribed at start, so a change needs a restart (§7.4) |
+| `bullion_etfs` | GOLD: GOLDBEES `NSE_EQ|INF204KB17I5`; SILVER: SILVERBEES `NSE_EQ|INF204KC1402` | metal → (symbol, instrument key) of the NSE ETF shown on the rates strip; subscribed at start, so a change needs a restart (§6.6) |
 | `market_open`, `market_close`, `pre_open_start` | 09:15, 15:30, 09:00 | NSE, IST |
 | `holidays_file` | `config/nse-holidays.txt` | |
 | `mcx_open`, `mcx_close` | 09:00, 23:30 | MCX; set the close to 23:55 while the US is on standard time |
@@ -199,7 +199,7 @@ field's default, its value in `config/params.toml` (none if the file is missing)
 | Signal | `atr_period`, `atr_stop_mult`, `reward_risk` | 14, 3, 1.5 |
 | Signal | `atr_min_stop_pct`, `atr_max_stop_pct` | 8, 25 (% of the premium) |
 | Signal | `target_pct`, `stop_pct` | +30, −15 (with `levels = pct`, or while the ATR warms up) |
-| Signal | `expiry_points` (per index: target/stop) | NIFTY 40/20, BANKNIFTY 100/50 |
+| Signal | `expiry_points` (per index: target/stop) | NIFTY 40/20 |
 | Signal | `outcome_horizon_minutes` | 30 (see §9.5) |
 | Signal | `entry_mode` | `minute_close` (or `trigger`; see §9.6) |
 | Signal | `max_spread_pct` | 1.0 (trigger rule) |
@@ -229,7 +229,7 @@ field's default, its value in `config/params.toml` (none if the file is missing)
 | Bullion | `oi_window_minutes`, `oi_full_pct`, `oi_price_flat_pct`, `oi_unwind_factor` | 15, 0.50 %, 0.02 %, 0.5 |
 | Bullion | `flow_window_minutes`, `flow_trades_full`, `flow_book_minutes`, `flow_book_full`, `restore_max_gap_minutes` | 15, 0.50, 30, 0.20, 5 |
 | News | `poll_seconds` | 180 (30–3600; display only, §6.7; applies at once, not at a minute close) |
-| Factors | `factors.nifty`, `factors.banknifty`, `factors.gold`, `factors.goldm`, `factors.silver`, `factors.silverm`: one value per factor | `on` (or `off`; §8.4; flipped in Config → Factors, not in the typed form) |
+| Factors | `factors.nifty`, `factors.gold`, `factors.goldm`, `factors.silver`, `factors.silverm`: one value per factor | `on` (or `off`; §8.4; flipped in Config → Factors, not in the typed form) |
 
 **Versions.** The database is the source of truth. Table
 `config_versions` holds every saved set: `version` (1, 2, 3, …), `tag` (typed by the
@@ -323,13 +323,12 @@ manual step.
 
 ### 5.2 Resolution per index
 For each index in `INDICES`:
-1. **Spot**: the index instrument (`NSE_INDEX|Nifty 50`, `NSE_INDEX|Nifty Bank`).
+1. **Spot**: the index instrument (`NSE_INDEX|Nifty 50`).
 2. **Futures**: nearest monthly future whose expiry ≥ today.
 3. **Options expiry**: nearest expiry ≥ today among that index's options. NIFTY has
-   weekly expiries; BANKNIFTY only monthly. The rule is the same ("nearest ≥ today"); the
-   data decides. Same-day expiry is *included* (expiring contract traded all day).
+   weekly expiries; the rule ("nearest ≥ today") does not assume it: the data decides. Same-day expiry is *included* (expiring contract traded all day).
 4. **Strike set**: ATM ± `strike_window` strikes at that expiry, using the exchange's
-   strike step inferred from the master (50 for NIFTY, 100 for BANKNIFTY).
+   strike step inferred from the master (50 for NIFTY).
 5. **Expiry-day flag**: `is_expiry_day = (options_expiry == today)`.
 
 ### 5.3 ATM and re-centring
@@ -444,7 +443,7 @@ Gold and silver on their own MCX tabs, GOLD, GOLDM, SILVER and SILVERM, beside t
 (§13.2). Each contract has its own bias, long/short signals on the near-month future and
 paper trades (§9a). Bullion never feeds the index bias or signals, it never reaches the
 shared `CandleBuilder` or the `ticks` table, and there is no real-order path for it. The NSE gold and silver ETFs are
-NSE instruments shown on NSE's BULLION tab ("Gold and silver ETFs" below).
+NSE instruments shown as prices on the rates strip ("Gold and silver ETFs" below).
 - **Contracts.** Upstox has no spot price for gold or silver, so the prices are MCX
   futures of `GOLD` (₹ per 10 g) and `SILVER` (₹ per kg). Upstox's MCX instrument file
   (`.../exchange/MCX.json.gz`, public) is downloaded once a day to
@@ -544,7 +543,7 @@ NSE instruments shown on NSE's BULLION tab ("Gold and silver ETFs" below).
   - Everything fails soft: without the file, the rows or a tick the options group is idle
     and bullion runs as without it.
 - **Gold and silver ETFs.** Nippon's Gold BeES (`GOLDBEES`, `NSE_EQ|INF204KB17I5`) and
-  Silver BeES (`SILVERBEES`, `NSE_EQ|INF204KC1402`) are shown on NSE's BULLION tab (§13.2),
+  Silver BeES (`SILVERBEES`, `NSE_EQ|INF204KC1402`) are shown on the rates strip (§13.2),
   display only: no bias, signals or paper trades. They are listed in the `bullion_etfs`
   setting (metal → symbol and instrument key, from the Upstox NSE file; a restart applies
   a change) and subscribed with the `upstox` and `replay` providers; synthetic has none.
@@ -588,9 +587,9 @@ bias, signals or paper trades, and nothing about it is stored.
   bullion news. Volume is low (about 25 items a week over 11 heavyweights), much of it
   market wraps, and one story is often attached to several stocks.
 - **Which stocks:** `config/news-stocks.txt`, one `SYMBOL INSTRUMENT_KEY INDEX` per line,
-  `#` comments, at most 30 (one call); the heaviest NIFTY and BANK NIFTY stocks, edited by
-  hand (Upstox publishes no index weights). `INDEX` is `N` (NIFTY), `B` (BANK NIFTY) or
-  `NB` (both) and only colours the stock's chip; it may be left out. A malformed file does
+  `#` comments, at most 30 (one call); the heaviest NIFTY stocks, edited by
+  hand (Upstox publishes no index weights). `INDEX` is `N` (in NIFTY) and only colours
+  the stock's chip; it may be left out. A malformed file does
   not stop the app: the panel shows the error.
 - **`market/news.py`:** `parse_news` (pure) flattens the per-key lists, merges items with
   the same `article_link` (else the same `heading`) into one headline carrying every
@@ -637,7 +636,7 @@ dollar is read in US hours from UUP (US prices below).
 - **GIFT Nifty:** not in the NSE or MCX files; Upstox lists it in its
   global instrument file (`global.json.gz`) as `GLOBAL_INDEX|SGX NIFTY` with a 120 s
   refresh, for the quote and candle APIs (the WebSocket is not documented for it, and it
-  is not subscribed). There is no GIFT Bank Nifty. `market/gift.py:GiftNifty` fetches,
+  is not subscribed). `market/gift.py:GiftNifty` fetches,
   once NSE has been open a minute, the previous NSE trading day's and today's 1-minute
   candles (`fetch_day_candles`, `fetch_intraday_candles`), retrying every 2 minutes until
   it has a reading, and stores GIFT's last close before the previous 15:30 and its last
@@ -728,7 +727,7 @@ dollar is read in US hours from UUP (US prices below).
   last trade is a buy, down a sell, unchanged keeps the last side). Each candle keeps
   `buy_volume` and `sell_volume`; `None` where there is no side information (an index has no
   volume; backfilled minutes come from the candle API without trades). On a recorded day
-  the quote rule alone classified 85 % of NIFTY and 90 % of BANK NIFTY futures volume; the
+  the quote rule alone classified 85 % of NIFTY futures volume; the
   tick rule covers the rest. A volume jump after more than 30 s with no tick
   (`SIDE_GAP_MS`) is every trade the gap hid, not one trade, so it is counted in the
   volume but not signed. For the indices it is display only; the bullion bias reads it
@@ -911,8 +910,7 @@ their share back when idle are an argument of `aggregate()`: macro for the indic
 
 **Factor switches.** Each factor of each index's and metal's bias can be switched off;
 every factor is on by default. The switches are parameters: `factors.nifty`,
-`factors.banknifty`, `factors.gold`, `factors.goldm`, `factors.silver` and
-`factors.silverm` (each bullion contract its own), one `"on"`/`"off"` value per
+`factors.gold`, `factors.goldm`, `factors.silver` and `factors.silverm` (each bullion contract its own), one `"on"`/`"off"` value per
 factor (`IndexFactors`, `NiftyFactors` with `gift_nifty`, `BullionFactors`; a test keeps
 the names equal to what the engines emit). They are flipped only in the Config drawer's
 **Factors** tab (§13.2), and each flip is saved at once as its own version tagged
@@ -1033,7 +1031,7 @@ ticks are recorded, so `tools/score.py` can tune them once there are weeks of th
 
 ```python
 class Signal:                       # engine/signals.py; table `signals`
-    id, index                       # index is NIFTY / BANKNIFTY, or GOLD / SILVER (§9a)
+    id, index                       # index is NIFTY, or GOLD / SILVER (§9a)
     minute_ts, ts_fired             # the minute evaluated; the moment it fired
     direction: BUY_CE | BUY_PE | BUY_FUT | SELL_FUT
     instrument_key, trading_symbol, strike, expiry
@@ -1406,7 +1404,7 @@ A `feed_events` row (`ticks_pruned`, with the date and row count) is written.
 
 ### 10.5 Paper bank
 A fake bank account funds paper trades. There is one account for every market: NIFTY,
-BANK NIFTY, GOLD, GOLDM, SILVER and SILVERM draw on the same money. Nothing is ever
+GOLD, GOLDM, SILVER and SILVERM draw on the same money. Nothing is ever
 deleted.
 
 ```
@@ -1652,7 +1650,7 @@ on reconnecting.
 │ TradeDisha ● LIVE 11:42:07 ● Feed 0.4s ● Login  [Dashboard|Bank|Trades]      │
 │ NIFTY 24,512.40 +0.42% │ SENSEX 80,911.05 +0.38% │ GOLD 1,34,914.00 −1.31% │…│
 ├────────────────────────────────────────────────┬─────────────────────────────┤
-│ NSE [NIFTY] BANKNIFTY BULLION │ MCX GOLD SILVER│ OPTION CHAIN             [–]│
+│ NSE [NIFTY] BULLION │ MCX GOLD SILVER          │ OPTION CHAIN             [–]│
 │  ┌ INDEX ─────────────────────────────── [–] ┐ │ NIFTY  17/11/2026           │
 │  │ Spot 24,512.40  Fut 24,548.10             │ │ PCR 1.18   Max pain 24500   │
 │  │ [AUTO 24,512 +0.82%] [IT 37,880 +1.24%] … │ │                             │
@@ -1695,17 +1693,17 @@ them ("Panel order" in §13.2).
 top and Headlines (§6.7) below it, with a horizontal drag divider between them:
 
 ```
-NIFTY / BANK NIFTY tab               Chain minimised        NSE BULLION
-┌────────────────────────┐           ┌──────────────────┐   ┌──────────────────┐
-│ OPTION CHAIN       [–] │           │ OPTION CHAIN [▾] │   │ HEADLINES  [–][×]│
-│  strikes …             │           ├──────────────────┤   │ TODAY            │
-├────── drag ────────────┤           │ HEADLINES  [–][×]│   │▌09:50 SBIN BHART…│
-│ HEADLINES      [–][×]  │           │ TODAY            │   │▌SENSEX up 400 …  │
-│ TODAY                  │           │▌09:50 SBIN BHART…│   │ YESTERDAY        │
-│▌09:50  SBIN BHARTIARTL │           │▌SENSEX up 400 …  │   │ 15:58 ITC BHARTI…│
-│▌SENSEX up 400 pts, …   │           │ YESTERDAY        │   │ Market wrap …    │
-│ YESTERDAY              │           │ 15:58 ITC …      │   │                  │
-└────────────────────────┘           └──────────────────┘   └──────────────────┘
+NIFTY tab                           Chain minimised
+┌────────────────────────┐           ┌──────────────────┐
+│ OPTION CHAIN       [–] │           │ OPTION CHAIN [▾] │
+│  strikes …             │           ├──────────────────┤
+├────── drag ────────────┤           │ HEADLINES  [–][×]│
+│ HEADLINES      [–][×]  │           │ TODAY            │
+│ TODAY                  │           │▌09:50 SBIN BHART…│
+│▌09:50  SBIN BHARTIARTL │           │▌SENSEX up 400 …  │
+│▌SENSEX up 400 pts, …   │           │ YESTERDAY        │
+│ YESTERDAY              │           │ 15:58 ITC …      │
+└────────────────────────┘           └──────────────────┘
 ▌ = unseen (accent bar). Earlier days' rows are muted.
 ```
 
@@ -1718,8 +1716,6 @@ NIFTY / BANK NIFTY tab               Chain minimised        NSE BULLION
   becomes the 28 px strip; its button expands both and shows headlines again.
 - MCX tabs: the metal's MCX options (BullionOptions) take the chain's place and behave
   as it does.
-- NSE's BULLION tab: there is no chain, so the column shows headlines alone; with
-  headlines hidden there is no column.
 
 ### 13.2 Components
 - **TopBar**: the brand, a link home to the dashboard; a borderless status strip with the
@@ -1730,7 +1726,7 @@ NIFTY / BANK NIFTY tab               Chain minimised        NSE BULLION
   dashboard; Tools, a menu holding Config, Data and Latency; theme) and Login or Logout last. The
   tick age is fixed-width so nothing moves as it changes; the bar wraps instead of
   scrolling. Both pills follow the tab: on an index tab they read NSE status and the
-  newest index tick (NSE's BULLION tab too); on an MCX tab they read `MCX LIVE` /
+  newest index tick; on an MCX tab they read `MCX LIVE` /
   `MCX CLOSED` and the newest bullion tick. While that market is closed, a quiet feed is
   shown muted instead of amber or red; a dropped connection is always red.
   - **Hover card** (`HoverCard`): Trades shows a read-only preview under
@@ -1751,9 +1747,9 @@ NIFTY / BANK NIFTY tab               Chain minimised        NSE BULLION
   day change % (green up, red down by sign, muted flat). NIFTY is the live spot against
   the stats' previous close; SENSEX comes from `quotes`; the metals and ETFs from
   `bullion`. A rate not known yet (synthetic has only NIFTY) shows "—". A click opens the
-  entry's tab on the dashboard: NIFTY its tab, GOLD or SILVER its MCX tab, GOLDBEES or
-  SILVERBEES NSE's BULLION; SENSEX has no tab and is not a button, nor is an entry whose
-  tab is not there. Too narrow a window scrolls it sideways. `lib/rates.ts:stripRates`
+  entry's tab on the dashboard: NIFTY its tab, GOLD or SILVER its MCX tab; SENSEX,
+  GOLDBEES and SILVERBEES have no tab and are not buttons, nor is an entry whose tab is
+  not there. Too narrow a window scrolls it sideways. `lib/rates.ts:stripRates`
   builds the entries; `LiveRatesStrip` reads the store, so its frames never re-render `App`.
 - **StatusBanner**: one band under the rates strip. Errors (login, feed gap, lost backend)
   are red with ⚠. A market's session state (closed, holiday, pre-open; NSE, or MCX on an
@@ -1763,8 +1759,7 @@ NIFTY / BANK NIFTY tab               Chain minimised        NSE BULLION
   connected shows the lost-backend band at once, not only once the retry fails; the first
   connect of a page load shows none.
 - **IndexTabs**: the tabs grouped by exchange, each group behind a small muted label
-  with a thin rule between (`lib/tabs.ts:tabGroups`): **NSE** — NIFTY, BANKNIFTY, and
-  BULLION (the gold and silver ETFs) while there are ETFs; **MCX** — GOLD, GOLDM, SILVER
+  with a thin rule between (`lib/tabs.ts:tabGroups`): **NSE** — NIFTY; **MCX** — GOLD, GOLDM, SILVER
   and SILVERM, one tab per contract loaded (§6.6). A group with no tabs is left out. Each tab is named for
   assistive tech with its exchange ("MCX GOLD"). Selection drives chart, meter, signal,
   evidence and chain panel. The selected tab survives a reconnect and falls back to the
@@ -1783,10 +1778,6 @@ NIFTY / BANK NIFTY tab               Chain minimised        NSE BULLION
   Market view (its evidence has the trend, OI, flow and macro groups, and no order-flow
   line), Price chart, Open paper trades and Signals today show that contract (§9a). The
   option-chain column and its divider are not shown. The top bar and banner follow MCX.
-- **NSE BULLION tab** (`ETF_TAB`). The ETFs have no signal, market view, chart or trades,
-  so the main column is one panel, **Bullion ETFs** (`EtfTilesPanel`, the tiles unit's
-  frame): `EtfCards`, the GOLDBEES and SILVERBEES cards side by side. No option chain.
-  The top bar and banner follow NSE.
 - **BullionCards** (an MCX tab's tiles): the tab's contract's card, across the panel's
   full width, with the gold/silver ratio (of the two full futures) in its price row beside
   Buy and Sell. Given no contract (or one it has no data for) it shows every contract two
@@ -1807,15 +1798,6 @@ NIFTY / BANK NIFTY tab               Chain minimised        NSE BULLION
       two by two
     - Buy and Sell, opening the TradeTicket for that contract
   - `Price`, `Group`, `Fact` and `RangeBar` are shared with IndexTiles (`components/Facts`).
-- **EtfCards** (NSE's BULLION tab): a card for each NSE ETF (GOLDBEES, SILVERBEES), side by
-  side, headed by the symbol and "NSE ETF":
-  - LTP in ₹ per unit, change and change %; while NSE is not trading, a muted note ("NSE
-    closed", "NSE holiday", "NSE pre-open") from the health's `market_status`, since MCX
-    trades on and the price is not stale
-  - a Details toggle of its own, remembered like the metal cards'. Opened: Today (open,
-    high, low with range bar, previous close, ATP), Liquidity (volume, bid and ask with
-    quantities, spread) and 52 weeks (high and low with distance and range bar)
-  - no Buy or Sell, no OI
 - **IndexTiles**: spot and futures for the selected index; under them the **Sectors**
   block, which opens and closes like Details (open by default, remembered as
   `tradedisha.sectorsOpen`; closed, it shows how many sectors are up and down, e.g.
@@ -1832,8 +1814,7 @@ NIFTY / BANK NIFTY tab               Chain minimised        NSE BULLION
   distance of the current price from each; previous close with change and change %;
   futures premium over spot; India VIX with its change %. Closed by default *(my call)*;
   a chevron button toggles it and the state is remembered. Missing values render as "—".
-  The view follows the index tabs; VIX is the same in both. NIFTY shows ten sectors,
-  BANK NIFTY its three bank sub-indices.
+  The view follows the index tabs; NIFTY shows ten sectors.
 - **Resizable layout**: two draggable dividers *(my call)* — a vertical one between the
   main column and the chain panel, and a horizontal one under the price chart setting its
   height. Each is a 4 px handle with a wider hit area, `role="separator"`, keyboard
@@ -1849,8 +1830,7 @@ NIFTY / BANK NIFTY tab               Chain minimised        NSE BULLION
   owns the box and a 32 px title bar with the panel's title and one minimise / expand
   button; the panel components inside draw no box or duplicate heading of their own.
   Minimised, only the title bar is left, with a one-line summary (`lib/panelSummary.ts`:
-  spot and change, or on an MCX tab the contract's price and the ratio, or on
-  NSE's BULLION each ETF's price; strength and label; signal with entry and time left;
+  spot and change, or on an MCX tab the contract's price and the ratio; strength and label; signal with entry and time left;
   open trades with live P&L; last close; signals today; PCR and max pain), and the panels
   below move up. Contents are not rendered while minimised, except the price chart, which
   is kept in the page hidden so its zoom survives. The state is remembered in
@@ -1899,9 +1879,8 @@ NIFTY / BANK NIFTY tab               Chain minimised        NSE BULLION
     is on screen the newest headline is recorded as seen (`tradedisha.newsSeen`), but the
     bar is measured against what had been seen when the panel opened, so a new headline
     keeps its bar until the panel is next opened; nothing is unseen on a first visit.
-  - Chips by index, from the stock list: violet (`--index-bank`) for a BANK NIFTY stock,
-    whether or not it is also in NIFTY; a neutral tint for NIFTY only; muted for a stock
-    with no index given. The chip's tooltip names its indices.
+  - Chips by index, from the stock list: a neutral tint for a NIFTY stock; muted for a
+    stock with no index given. The chip's tooltip names its indices.
 
   Stale-price dimming applies to the chain only, never to the headlines. States: "News
   needs the Upstox login", "Loading headlines", "No headlines in the last 7 days", and a
@@ -2036,7 +2015,7 @@ NIFTY / BANK NIFTY tab               Chain minimised        NSE BULLION
   stay. A trade's first cell is its market and instrument with a neutral side tag
   (call, put, long or short) in place of a bull or bear colour. Each has a
   Close button (`POST /paper-trades/{id}/close`, as on the dashboard), disabled while its
-  own market has no live price: the index feed for NIFTY and BANK NIFTY, MCX for the
+  own market has no live price: the index feed for NIFTY, MCX for the
   metal contracts. Closed trades follow by IST entry day (count, won/lost by net, net); the
   exit-reason and fill-quality filters narrow them on the page and hide the open ones;
   non-`live` fills badged, trades opened by hand badged "manual". An open row has Levels
@@ -2094,7 +2073,7 @@ NIFTY / BANK NIFTY tab               Chain minimised        NSE BULLION
   - **Sent to browser**: the frames the page's main socket received (§12.2), newest first,
     from a log of the last 500 kept since page load outside the store (`lib/frameLog.ts`;
     recording one re-renders nothing). Each row: received time, type, size, the server's
-    ingest-to-send time, and a line on what it carries ("NIFTY spot … · fut …", "BANKNIFTY
+    ingest-to-send time, and a line on what it carries ("NIFTY spot … · fut …", "NIFTY
     21 strikes · ATM …"); a row opens to the frame's JSON, built only then. A type filter,
     Pause and Clear as above; the tab redraws at most four times a second.
 - **Logs drawer** (`LogsDrawer`): what went wrong, readably. Two tabs, each read when it
@@ -2129,7 +2108,7 @@ NIFTY / BANK NIFTY tab               Chain minimised        NSE BULLION
     (a save, a factor flip or a revert), values the trader has not touched follow it and
     unsaved edits are kept.
   - **Factors · N off**: the factor switches (§8.4), one section per index and metal
-    contract (NIFTY, BANK NIFTY, GOLD, GOLDM, SILVER, SILVERM) with its count of factors
+    contract (NIFTY, GOLD, GOLDM, SILVER, SILVERM) with its count of factors
     off. Each row has the toggle, the factor's name and a one-line plain explanation below
     it (`FACTOR_HELP` in
     `lib/factors.ts`); a factor switched off is dimmed. A flip is saved at once as its own
@@ -2176,7 +2155,7 @@ NIFTY / BANK NIFTY tab               Chain minimised        NSE BULLION
   kept there), `health`, `parameters`,
   `parametersEffectiveFrom`, `bullion`, `bullionCandles`, `bullionOverlays`, `quotes`,
   `news` and `bank`; and, for the interval charts (§13), `chartBars`, `chartLoading` and
-  `helloSeq`. `selectedIndex` is an index, NSE's `ETF_TAB` or a metal.
+  `helloSeq`. `selectedIndex` is an index or a metal.
   The metal contracts use the same per-name maps as the indices. A slice that changes with
   the frames is read by the component that shows it (`components/Live/`), not by `App`,
   which selects small values (`lib/marketViews.ts`); `useNow` is one shared clock per

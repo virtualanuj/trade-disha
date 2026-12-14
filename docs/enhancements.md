@@ -478,6 +478,54 @@ Builder's calls:
 - Keeping the computer awake while the app runs (the cause of the gaps) is not part of
   this item.
 
+### 61. BANK NIFTY removed
+
+Asked for (2026-12-14): remove the BANK NIFTY tab, its option chain and its stored data;
+on NSE keep only NIFTY.
+
+Decided with the owner on 2026-12-14:
+- Every stored BANK NIFTY row is deleted, its two closed paper trades included (net
+  −₹627 together, so the paper bank's balance rises by ₹627).
+- Both databases are cleaned: the live recording (`data/live.sqlite`) and the older
+  synthetic one (`data/tradedisha.sqlite`).
+- Headlines: the bank-only stocks leave the stock list and the BANK NIFTY chip colour
+  goes; a chip is NIFTY or other.
+
+Status: built. Design in [spec.md](spec.md) §3.1 (`indices`, `sector_indices`), §5.2,
+§6.7, §8.4 and §13.2; noted in [plan.md](plan.md).
+
+Builder's calls:
+- The code stays index-generic: `Settings.indices` decides, now `["NIFTY"]`. BANKNIFTY is
+  gone from the defaults and lookup tables (spot name, synthetic master, expiry points,
+  sector indices, factor switches), so listing it again would need those back.
+- A stored config version with `factors.banknifty` still loads; the switches are dropped.
+  An old version's `signal.expiry_points.BANKNIFTY` is kept as it was and read by nothing.
+- The stored data was deleted by a one-off script, not a kept tool: rows keyed `BANKNIFTY`
+  (chain, bias, signals, outcomes, paper trades and their levels) and the ticks and
+  candles of its spot, future and options (keys from the cached instrument files) and of
+  the Nifty Pvt Bank sector index. A copy of the live file was kept beside it first.
+- `NB` stocks in `config/news-stocks.txt` became `N`; the `B` and `NB` codes are refused.
+- Test fixtures that used BANKNIFTY only as a second index name now use FINNIFTY, so the
+  multi-index code stays covered.
+
+### 62. No BULLION tab on NSE
+
+Asked for (2026-12-14): remove the BULLION tab from the NSE group too, so NSE is NIFTY
+alone. The same day the owner asked to see GOLDBEES and SILVERBEES on the top price bar
+with the other rates; they were already there (E26).
+
+Status: built. Design in [spec.md](spec.md) §6.6 (gold and silver ETFs), §13.1 and §13.2
+(rates strip, IndexTabs); noted in [plan.md](plan.md).
+
+Builder's calls:
+- GOLDBEES and SILVERBEES stay on the rates strip with their price and day change, hidden
+  with NSE's other rates. With no tab to open, they are no longer buttons, like SENSEX.
+- The ETF cards and their Details (open, high, low, liquidity, 52 weeks) went with the
+  tab (`EtfTilesPanel`, `EtfCards`, `etfSummary`, `ETF_TAB`), since nothing else showed
+  them. The backend is unchanged: it still subscribes to the ETFs, records their ticks and
+  sends them in the bullion snapshot, which the strip reads.
+- A browser that had the BULLION tab selected falls back to the first tab.
+
 ## Open
 
 These came up in merged items and wait for the owner. They are not requirements.

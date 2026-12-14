@@ -133,12 +133,11 @@ describe('days and freshness', () => {
 })
 
 describe('chipKind', () => {
-  const indices = { SBIN: ['NIFTY', 'BANKNIFTY'], PNB: ['BANKNIFTY'], ITC: ['NIFTY'] }
+  const indices = { ITC: ['NIFTY'], OLD: [] }
 
-  it('a bank chip for anything in BANK NIFTY, nifty for NIFTY only, other otherwise', () => {
-    expect(chipKind('SBIN', indices)).toBe('bank')
-    expect(chipKind('PNB', indices)).toBe('bank')
+  it('a nifty chip for a NIFTY stock, other otherwise', () => {
     expect(chipKind('ITC', indices)).toBe('nifty')
+    expect(chipKind('OLD', indices)).toBe('other')
     expect(chipKind('XYZ', indices)).toBe('other')
   })
 })

@@ -33,7 +33,7 @@ describe('TradeSummary', () => {
       <TradeSummary
         trades={[
           closed('a', 300, { entry_ts: t0 }),
-          closed('b', -100, { entry_ts: t0 + 60_000, index: 'BANKNIFTY' }),
+          closed('b', -100, { entry_ts: t0 + 60_000, index: 'FINNIFTY' }),
           closed('c', -50, { entry_ts: t0 + 120_000, exit_fill_quality: 'stale' }),
           { ...trade, id: 'o', live_net: 590 },
         ]}
@@ -54,6 +54,6 @@ describe('TradeSummary', () => {
     expect(screen.getByTestId('summary-footnote')).toHaveTextContent('1 exit not on a live price')
     expect(screen.getByTestId('summary-row-overall')).toHaveTextContent('1–2')
     expect(screen.getByTestId('summary-row-NIFTY')).toHaveTextContent('+₹250')
-    expect(screen.getByTestId('summary-row-BANKNIFTY')).toHaveTextContent('−₹100')
+    expect(screen.getByTestId('summary-row-FINNIFTY')).toHaveTextContent('−₹100')
   })
 })

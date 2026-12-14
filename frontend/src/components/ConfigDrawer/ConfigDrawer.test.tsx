@@ -15,7 +15,6 @@ const v1: ParametersOut = {
     signal: { entry_mode: 'minute_close', last_signal_time: '15:00:00' },
     factors: {
       nifty: { ema_cross: 'on', pcr: 'off', gift_nifty: 'on' },
-      banknifty: { ema_cross: 'on', pcr: 'on' },
       gold: { ema_cross: 'on', peer_metal: 'on' },
       silver: { ema_cross: 'on', peer_metal: 'on' },
     },
@@ -341,7 +340,7 @@ describe('ConfigDrawer', () => {
     it('lists each index and metal with its switches as in force', async () => {
       setup()
       const tab = await openFactors()
-      expect(within(tab).getByText('BANK NIFTY')).toBeInTheDocument()
+      expect(within(tab).queryByText('BANK NIFTY')).toBeNull() // removed (E61)
       expect(within(tab).getByRole('switch', { name: 'NIFTY: Put-call ratio' })).toHaveAttribute(
         'aria-checked',
         'false',

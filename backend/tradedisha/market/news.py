@@ -33,8 +33,6 @@ NewsStatus = Literal["needs_login", "loading", "ok", "error"]
 # the stock list's index column: which index a stock moves, for the colour of its chip
 INDEX_CODES: dict[str, tuple[str, ...]] = {
     "N": ("NIFTY",),
-    "B": ("BANKNIFTY",),
-    "NB": ("NIFTY", "BANKNIFTY"),
 }
 
 
@@ -42,13 +40,13 @@ INDEX_CODES: dict[str, tuple[str, ...]] = {
 class NewsStock:
     symbol: str  # shown on the headline's chip: "HDFCBANK"
     key: str  # Upstox instrument key: "NSE_EQ|INE040A01034"
-    indices: tuple[str, ...] = ()  # the indices it is in: ("NIFTY", "BANKNIFTY")
+    indices: tuple[str, ...] = ()  # the indices it is in: ("NIFTY",)
 
 
 def load_news_stocks(path: Path) -> tuple[NewsStock, ...]:
-    """Parse the stock list: one `SYMBOL INSTRUMENT_KEY [N|B|NB]` per line, '#' comments.
+    """Parse the stock list: one `SYMBOL INSTRUMENT_KEY [N]` per line, '#' comments.
 
-    The optional third column says which index the stock is in (NIFTY, BANK NIFTY or both).
+    The optional third column says that the stock is in NIFTY.
     A missing file is an empty list. A malformed line, an unknown index code, a repeated
     key or more than `MAX_NEWS_KEYS` stocks raise ValueError.
     """
@@ -62,11 +60,11 @@ def load_news_stocks(path: Path) -> tuple[NewsStock, ...]:
             continue
         parts = line.split()
         if len(parts) not in (2, 3) or "|" not in parts[1]:
-            raise ValueError(f"line {n}: expected 'SYMBOL SEGMENT|ID [N|B|NB]', got {line!r}")
+            raise ValueError(f"line {n}: expected 'SYMBOL SEGMENT|ID [N]', got {line!r}")
         symbol, key = parts[0], parts[1]
         code = parts[2] if len(parts) == 3 else None
         if code is not None and code not in INDEX_CODES:
-            raise ValueError(f"line {n}: index must be N, B or NB, got {code!r}")
+            raise ValueError(f"line {n}: index must be N, got {code!r}")
         if key in keys:
             raise ValueError(f"line {n}: {key} is listed twice")
         keys.add(key)

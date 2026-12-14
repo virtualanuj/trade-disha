@@ -1,4 +1,4 @@
-"""Gold BeES and Silver BeES: the NSE gold and silver ETFs on the BULLION tab. Spec §6.6.
+"""Gold BeES and Silver BeES: the NSE gold and silver ETFs on the rates strip. Spec §6.6.
 
 Display only: no bias, no signals, no paper trades. They are NSE cash instruments, so unlike
 the MCX futures they keep NSE hours, count as NSE ticks and are recorded in `ticks` like
@@ -37,7 +37,7 @@ class EtfQuote:
 
 @dataclass(frozen=True)
 class EtfSnapshot:
-    """One ETF's card on the BULLION tab: the latest tick, or the start-of-day quote before
+    """One ETF on the rates strip: the latest tick, or the start-of-day quote before
     the first one."""
 
     metal: str

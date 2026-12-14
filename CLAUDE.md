@@ -5,8 +5,8 @@ repository.
 
 ## What this is
 
-TradeDisha is a single-user, localhost trading assistant for NSE index options (NIFTY,
-BANK NIFTY). It takes a live broker feed, computes a bullish/bearish bias at each
+TradeDisha is a single-user, localhost trading assistant for NSE index options
+(NIFTY). It takes a live broker feed, computes a bullish/bearish bias at each
 1-minute close, raises buy-call / buy-put signals with the evidence shown, and tracks
 paper trades. It does the same for MCX gold and silver futures (buy or sell the near-month
 future, MCX tabs). One Python process (FastAPI + asyncio + one SQLite file) and one React
@@ -214,14 +214,15 @@ Things that are easy to get wrong:
   never in `App`: read there, every frame re-renders the whole page (`App.test.tsx`
   checks). `App` selects small values (`lib/marketViews.ts`, `useShallow`). `useNow` is
   one shared timer per interval.
-- The tabs are grouped by exchange (`lib/tabs.ts`): NSE has the indices and `ETF_TAB`
-  (BULLION: the gold and silver ETFs, display only); MCX has one tab per contract (`GOLD`,
+- The tabs are grouped by exchange (`lib/tabs.ts`): NSE has the indices (NIFTY);
+  MCX has one tab per contract (`GOLD`,
   `GOLDM`, `SILVER`, `SILVERM`, `METAL_TABS` in `state/store.ts`). Each exchange's label
   hides or shows its tabs (`tradedisha.hiddenExchanges`, display only). `selectedIndex`
-  is any of those ids, and `ETF_TAB` and the metals are not in `instruments`; code keyed
-  by the selected index must allow for it. A bullion tab shows only while its data
-  exists. The main-column panels show the **focus** (`App.tsx`): the selected tab's index
-  or metal; bias, signals and gates are keyed by that name. On `ETF_TAB` the main column is the ETF panel alone.
+  is any of those ids, and the metals are not in `instruments`; code keyed by the selected
+  index must allow for it. A bullion tab shows only while its data exists. The main-column
+  panels show the **focus** (`App.tsx`): the selected tab's index or metal; bias, signals
+  and gates are keyed by that name. The NSE ETFs (GOLDBEES, SILVERBEES) have no tab: they
+  are prices on the rates strip only.
 - A waiting signal carries `live` levels (entry, target, stop at the current price); the
   `signal_live` frame refreshes them once a second and never revives an ended signal.
 - `api/client.ts` is plain `fetch` for history, the bank statement and mutations.

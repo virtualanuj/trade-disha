@@ -1,5 +1,4 @@
 import type { BullionOut, IndexPrices, IndexStatsOut, QuoteOut } from '../api/types'
-import { ETF_TAB } from '../state/store'
 import { stripRates, usRead, visibleRates } from './rates'
 
 const nifty: IndexPrices = {
@@ -47,21 +46,21 @@ describe('visibleRates', () => {
 })
 
 describe('stripRates', () => {
-  it('lists the six rates in order, each opening its tab (E32)', () => {
-    const tabs = ['NIFTY', 'BANKNIFTY', ETF_TAB, 'GOLD', 'SILVER']
+  it('lists the six rates in order, each opening its tab; the ETFs have none (E62)', () => {
+    const tabs = ['NIFTY', 'FINNIFTY', 'GOLD', 'SILVER']
     const got = stripRates(nifty, niftyStats, [sensex], bullion, tabs)
     expect(got).toEqual([
       { name: 'NIFTY', ltp: 24_512.3, changePct: 0.42, tab: 'NIFTY', exchange: 'NSE' },
       { name: 'SENSEX', ltp: 80_911.05, changePct: 0.38, tab: null, exchange: 'NSE' },
-      { name: 'GOLDBEES', ltp: 108.42, changePct: 0.57, tab: ETF_TAB, exchange: 'NSE' },
-      { name: 'SILVERBEES', ltp: 150.1, changePct: 0.31, tab: ETF_TAB, exchange: 'NSE' },
+      { name: 'GOLDBEES', ltp: 108.42, changePct: 0.57, tab: null, exchange: 'NSE' },
+      { name: 'SILVERBEES', ltp: 150.1, changePct: 0.31, tab: null, exchange: 'NSE' },
       { name: 'GOLD', ltp: 134_914, changePct: -1.31, tab: 'GOLD', exchange: 'MCX' },
       { name: 'SILVER', ltp: 170_115, changePct: 0.2, tab: 'SILVER', exchange: 'MCX' },
     ])
   })
 
   it('keeps every entry with nothing known, and offers no tab without its data', () => {
-    const got = stripRates(undefined, undefined, [], null, ['NIFTY', 'BANKNIFTY'])
+    const got = stripRates(undefined, undefined, [], null, ['NIFTY', 'FINNIFTY'])
     expect(got.map((r) => r.name)).toEqual([
       'NIFTY',
       'SENSEX',

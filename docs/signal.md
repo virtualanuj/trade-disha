@@ -39,8 +39,8 @@ Each section starts with a **Note** that explains the terms it is about to use.
 
 > **Note: terms used in this section**
 >
-> - **Index**: a basket of stocks quoted as one number. TradeDisha follows two, NIFTY and
->   BANK NIFTY. An index cannot be bought directly.
+> - **Index**: a basket of stocks quoted as one number. On NSE TradeDisha follows one,
+>   NIFTY. An index cannot be bought directly.
 > - **Spot**: the current value of the index itself.
 > - **Option**: a contract whose price depends on the index. A **call** (written **CE**)
 >   gains when the index rises; a **put** (written **PE**) gains when it falls.
@@ -75,8 +75,8 @@ silver run a smaller engine of their own that buys or sells a future (section 13
 
 Three properties hold throughout:
 
-- **Each index is independent.** NIFTY and BANK NIFTY have their own bias, their own
-  active signal and their own state.
+- **Each market is independent.** NIFTY and each MCX contract have their own bias, their
+  own active signal and their own state.
 - **At most one active signal per index.** A new one cannot fire until the current one
   has ended.
 - **The engine only suggests.** A signal never opens a trade by itself. You choose
@@ -92,7 +92,7 @@ Three properties hold throughout:
 > - **Future**: a contract to buy the index at a later date. It trades like a share, so
 >   unlike the index it has real traded volume and a real order book.
 > - **Strike**: the index level an option is written against. NIFTY strikes are 50 points
->   apart, BANK NIFTY 100; that gap is the **strike step**.
+>   apart; that gap is the **strike step**.
 > - **Option chain**: the table of all calls and puts across strikes for one expiry date.
 > - **Leg**: one side of a strike in the chain, either its call or its put.
 > - **ATM (at the money)**: the strike nearest to the current spot.
@@ -238,7 +238,7 @@ All three compare the ATM call and put now with N minutes ago, using the chain h
 
 Each reading is one instrument's move over the last 30 minutes of its 1-minute closes
 (`macro.window_minutes`), scored `sign × clamp(move% / full%)`. A weaker rupee, rising
-crude and rising gold are all **bearish** for NIFTY and BANK NIFTY. There is no
+crude and rising gold are all **bearish** for NIFTY. There is no
 dollar-index vote: Upstox has no dollar index, and the one rebuilt from NSE's currency
 futures was taken out because JPY/INR trades too rarely for it to be live.
 
@@ -313,7 +313,7 @@ switch there shows the state, read only; the row is dimmed and marked "(off)") b
 no weight: it is left out of its group's average, so the group's other ready factors share
 the group's weight. If every factor of a group is off, the group's share is handed to the
 other groups in proportion, as with no live macro price. Switches are per index or metal
-(crude off on NIFTY leaves BANK NIFTY alone). Until the next minute close the Evidence row
+(crude off on NIFTY leaves GOLD alone). Until the next minute close the Evidence row
 says "off from the next minute close" (or "on from the next minute close" when a factor is
 switched back on).
 
@@ -531,7 +531,6 @@ day premiums are small and a fixed percentage would be hit by noise:
 | Index | Target move | Stop move |
 |---|---|---|
 | NIFTY | 40 points | 20 points |
-| BANK NIFTY | 100 points | 50 points |
 
 The index move is converted to an option price move with delta:
 
@@ -711,7 +710,7 @@ values and highlights the ones that differ from the current config.
 | `macro.window_minutes` | 30 | minutes over which each macro move is measured |
 | `macro.max_age_seconds` | 180 | a macro price older than this is not live |
 | `macro.usdinr_full_pct` / `crude_full_pct` / `gold_full_pct` | 0.10 / 0.80 / 0.40 | % move that counts as full strength |
-| `factors.<nifty, banknifty, gold, goldm, silver, silverm>.<factor>` | `on` | `off` leaves that factor out of that index's or metal's bias; flipped in Config → Factors, one version per flip |
+| `factors.<nifty, gold, goldm, silver, silverm>.<factor>` | `on` | `off` leaves that factor out of that index's or metal's bias; flipped in Config → Factors, one version per flip |
 | `macro.gift_full_pct` / `gift_fade_minutes` / `gift_direction` | 0.50 / 30 / `follow` | NIFTY's GIFT Nifty gap: overnight % at full strength, minutes it fades over, follow or fade the gap |
 | `bias.entry_threshold` | 0.50 | \|bias\| to fire under `minute_close` |
 | `bias.setup_threshold` | 0.35 | \|bias\| to set up under `trigger`; must be above the neutral band and no higher than the entry threshold |
@@ -818,7 +817,7 @@ MCX GOLD / SILVER ticks ─> BullionTracker (its own 1-minute candles)
 
 ### 13.1 How it differs from the index engine
 
-| | Index (NIFTY, BANK NIFTY) | Bullion (GOLD, SILVER) |
+| | Index (NIFTY) | Bullion (GOLD, SILVER) |
 |---|---|---|
 | What a signal trades | buy the ATM call or put | buy or sell the near-month future |
 | Evidence | 9 indicators: trend, OI, premium; plus macro (dollar, USD/INR, crude, gold; silver shown as info; NIFTY also the GIFT Nifty gap) | 3 trend votes; the future's OI build-up; order flow (net volume, the book's lean); the dollar, USD/INR and the other metal's trend (there is no option chain) |

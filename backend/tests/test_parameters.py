@@ -10,7 +10,7 @@ from tradedisha.config import REPO_ROOT
 from tradedisha.engine.aggregator import bullion_weights
 from tradedisha.parameters import ParameterService, ParameterSet, ParameterValidationError
 from tradedisha.parameters.guide import GUIDE, guide_for
-from tradedisha.parameters.model import Macro
+from tradedisha.parameters.model import ExpiryPoints, Macro
 from tradedisha.parameters.schema import describe
 from tradedisha.parameters.service import load_file, parse_params
 from tradedisha.store.db import connect
@@ -45,7 +45,7 @@ def test_every_field_is_described_for_the_editor() -> None:
     assert fields["signal.entry_mode"].choices == ["minute_close", "trigger"]
     assert fields["signal.last_signal_time"].kind == "time"
     assert fields["signal.expiry_points.NIFTY.target"].kind == "number"
-    assert fields["signal.expiry_points.BANKNIFTY.stop"].group == "signal"
+    assert fields["signal.expiry_points.NIFTY.stop"].group == "signal"
     assert all(f.help for f in fields.values())
 
 
@@ -93,12 +93,12 @@ def test_the_default_is_the_seed_value_at_the_same_path() -> None:
 def test_a_key_the_seed_lacks_has_no_default() -> None:
     seed = ParameterSet()
     points = dict(seed.signal.expiry_points)
-    del points["BANKNIFTY"]
-    trimmed = seed.model_copy(
+    points["FINNIFTY"] = ExpiryPoints(target=30, stop=15)
+    current = seed.model_copy(
         update={"signal": seed.signal.model_copy(update={"expiry_points": points})}
     )
-    specs = {s.path: s for s in describe(seed, trimmed)}
-    assert specs["signal.expiry_points.BANKNIFTY.stop"].default is None
+    specs = {s.path: s for s in describe(current, seed)}
+    assert specs["signal.expiry_points.FINNIFTY.stop"].default is None
     assert specs["signal.expiry_points.NIFTY.stop"].default == 20
 
 
@@ -268,7 +268,7 @@ def test_a_stored_version_with_the_retired_dollar_index_still_loads() -> None:
     stored = ParameterSet().model_dump(mode="json")
     stored["macro"]["dollar_full_pct"] = 0.15
     stored["macro"]["usdinr_full_pct"] = 0.25
-    for scope in ("nifty", "banknifty", "gold", "goldm", "silver", "silverm"):
+    for scope in ("nifty", "gold", "goldm", "silver", "silverm"):
         stored["factors"][scope]["dollar_index"] = "off"
     p = ParameterSet.model_validate(stored)
     assert p.macro.usdinr_full_pct == 0.25

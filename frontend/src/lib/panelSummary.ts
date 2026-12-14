@@ -1,6 +1,5 @@
 import type {
   BiasOut,
-  BullionEtfOut,
   BullionOut,
   CandleOut,
   ChainOut,
@@ -81,9 +80,4 @@ export function bullionSummary(bullion: BullionOut | null, metal?: string): stri
   const parts = metals.map((m) => `${m.metal} ${fmtPrice(m.ltp)}`)
   if (bullion?.ratio != null) parts.push(`ratio ${bullion.ratio.toFixed(2)}`)
   return parts.join(' · ')
-}
-
-/** The ETF panel minimised (E32): each ETF's price. */
-export function etfSummary(etfs: BullionEtfOut[]): string {
-  return etfs.length === 0 ? '—' : etfs.map((e) => `${e.symbol} ${fmtPrice(e.ltp)}`).join(' · ')
 }

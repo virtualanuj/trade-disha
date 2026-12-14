@@ -1,13 +1,7 @@
 import { memo, useCallback } from 'react'
 import type { ReactNode } from 'react'
 
-import type {
-  BullionEtfOut,
-  BullionMetalOut,
-  BullionOut,
-  MarketStatus,
-  TicketTarget,
-} from '../../api/types'
+import type { BullionMetalOut, BullionOut, TicketTarget } from '../../api/types'
 import { fmtCount, fmtDate, fmtOi, fmtPrice, fmtSigned, pnlColour } from '../../lib/format'
 import type { UsRead } from '../../lib/rates'
 import { usePref } from '../../lib/usePref'
@@ -16,13 +10,6 @@ import { Fact, Group, Price, RangeBar } from '../Facts/Facts'
 /** MCX quotes gold per 10 g and silver per kg. */
 const UNIT: Record<string, string> = { GOLD: '₹ / 10 g', SILVER: '₹ / kg' }
 const EMPTY: never[] = []
-/** an ETF's note while NSE is not trading (MCX trades on, so it is not an outage) */
-const NSE_NOTE: Record<MarketStatus, string> = {
-  pre_open: 'NSE pre-open',
-  live: '',
-  closed: 'NSE closed',
-  holiday: 'NSE holiday',
-}
 /** each card's Details open or closed, remembered apart (E31): `<key>.GOLD`, `<key>.GOLDBEES` */
 const DETAILS_KEY = 'tradedisha.bullionDetailsOpen'
 /** Details start closed: only a stored `true` opens them */
@@ -95,36 +82,6 @@ function Ratio({ ratio }: { ratio: number | null }) {
       <span className="font-mono text-base" data-testid="bullion-ratio">
         {ratio == null ? '—' : ratio.toFixed(2)}
       </span>
-    </div>
-  )
-}
-
-/**
- * NSE's BULLION tab (E32): the gold and silver ETFs (E25) side by side, each with its own
- * Details. Display only. `nseStatus` notes when NSE is not trading.
- */
-export function EtfCards({
-  etfs,
-  nseStatus = null,
-}: {
-  etfs: BullionEtfOut[]
-  nseStatus?: MarketStatus | null
-}) {
-  if (etfs.length === 0) {
-    return (
-      <p className="text-xs text-fg-muted">
-        Live feed only: GOLDBEES and SILVERBEES come from NSE through Upstox.
-      </p>
-    )
-  }
-  const note = nseStatus ? NSE_NOTE[nseStatus] : ''
-  return (
-    <div className="grid gap-3 lg:grid-cols-2" data-testid="etf-view">
-      {etfs.map((e) => (
-        <Box key={e.symbol}>
-          <EtfCard e={e} note={note} />
-        </Box>
-      ))}
     </div>
   )
 }
@@ -284,69 +241,6 @@ function DetailsToggle({ open, onToggle }: { open: boolean; onToggle: () => void
       </span>
       Details
     </button>
-  )
-}
-
-/** GOLDBEES / SILVERBEES: the NSE ETF's own quote, under its metal (E25). No trading. */
-const EtfCard = memo(function EtfCard({
-  e,
-  note,
-}: {
-  e: BullionEtfOut
-  /** why it is not ticking: NSE closed, a holiday, pre-open; empty while NSE trades */
-  note: string
-}) {
-  const [open, onToggle] = useDetails(e.symbol)
-  return (
-    <div className="flex flex-col gap-3" data-testid={`etf-${e.symbol}`}>
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="text-base font-semibold">{e.symbol}</span>
-        <span className="truncate text-xs text-fg-muted">NSE ETF</span>
-      </div>
-      <div className="flex items-end gap-4">
-        <Price label="LTP ₹ / unit" value={e.ltp} ts={e.updated_ts} />
-        <span className={`pb-5 font-mono text-sm ${pnlColour(e.change)}`}>
-          {e.change == null ? '—' : fmtSigned(e.change, 2)}
-          {e.change_pct == null ? '' : ` (${fmtSigned(e.change_pct, 2)}%)`}
-        </span>
-        {note ? <span className="ml-auto pb-5 text-xs text-fg-muted">{note}</span> : null}
-      </div>
-      <DetailsToggle open={open} onToggle={onToggle} />
-      {open ? <EtfDetails e={e} /> : null}
-    </div>
-  )
-})
-
-/** The ETF's day, liquidity and 52-week figures, shown when opened. */
-function EtfDetails({ e }: { e: BullionEtfOut }) {
-  return (
-    <div
-      className="grid gap-x-6 gap-y-3 border-t border-border pt-3 text-xs sm:grid-cols-2"
-      data-testid={`etf-details-${e.symbol}`}
-    >
-      <Group title="Today">
-        <Fact label="Open" value={fmtPrice(e.day_open)} />
-        <Fact label="High" value={fmtPrice(e.day_high)} />
-        <Fact label="Low" value={fmtPrice(e.day_low)} />
-        <RangeBar pos={e.range_pos} label="Position in the day's range" />
-        <Fact label="Prev close" value={fmtPrice(e.prev_close)} />
-        <Fact label="ATP (VWAP)" value={fmtPrice(e.atp)} />
-      </Group>
-      <Group title="Liquidity">
-        <Fact label="Volume" value={fmtCount(e.volume)} />
-        <Fact label="Bid" value={withQty(e.bid, e.bid_qty)} />
-        <Fact label="Ask" value={withQty(e.ask, e.ask_qty)} />
-        <Fact label="Spread" value={e.spread == null ? '—' : e.spread.toFixed(2)} />
-      </Group>
-      <Group title="52 weeks">
-        <Fact label="High" value={fmtPrice(e.range_high)} sub={awayPct(e.ltp, e.range_high)} />
-        <Fact label="Low" value={fmtPrice(e.range_low)} sub={awayPct(e.ltp, e.range_low)} />
-        <RangeBar
-          pos={rangePos(e.ltp, e.range_high, e.range_low)}
-          label="Position in the 52-week range"
-        />
-      </Group>
-    </div>
   )
 }
 

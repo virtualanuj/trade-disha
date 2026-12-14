@@ -457,11 +457,11 @@ def test_journal_stats_overall_and_per_index() -> None:
         _closed(1000, n=1),
         _closed(-400, reason="STOP", minutes=20, n=2),
         _closed(0, reason="MANUAL", n=3),  # break-even after costs is not a hit
-        _closed(600, index="BANKNIFTY", reason="SQUARE_OFF", quality="stale", n=4),
+        _closed(600, index="FINNIFTY", reason="SQUARE_OFF", quality="stale", n=4),
         replace(_closed(0, n=5), status="open", net=None, gross=None),
     ]
 
-    overall, bank, nifty = journal_stats(trades)
+    overall, fin, nifty = journal_stats(trades)
 
     assert overall.scope == "overall"
     assert (overall.trades, overall.hits, overall.hit_rate) == (4, 2, 0.5)
@@ -472,7 +472,7 @@ def test_journal_stats_overall_and_per_index() -> None:
     assert overall.avg_duration_s == 750.0
     assert overall.by_reason == {"TARGET": 1, "STOP": 1, "MANUAL": 1, "SQUARE_OFF": 1}
     assert overall.non_live_fills == 1
-    assert (bank.scope, bank.trades, bank.hit_rate) == ("BANKNIFTY", 1, 1.0)
+    assert (fin.scope, fin.trades, fin.hit_rate) == ("FINNIFTY", 1, 1.0)
     assert (nifty.scope, nifty.trades, nifty.hits, nifty.net_total) == ("NIFTY", 3, 1, 600.0)
 
 
@@ -491,7 +491,7 @@ def test_store_filters_by_day_index_and_status() -> None:
     trade = h.open()
     store = PaperTradeStore(h.conn)
     assert store.read(index="NIFTY", status="open") == [trade]
-    assert store.read(index="BANKNIFTY") == []
+    assert store.read(index="FINNIFTY") == []
     assert store.read(status="closed") == []
     assert store.read(start_ms=at(0, 0), end_ms=at(23, 59)) == [trade]
     assert store.read(end_ms=at(9, 0)) == []

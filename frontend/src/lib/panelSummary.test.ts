@@ -1,5 +1,4 @@
 import type {
-  BullionEtfOut,
   BiasOut,
   BullionOut,
   CandleOut,
@@ -13,7 +12,6 @@ import {
   biasSummary,
   bullionSummary,
   chainSummary,
-  etfSummary,
   chartSummary,
   historySummary,
   signalSummary,
@@ -58,13 +56,6 @@ describe('panel summaries', () => {
     expect(bullionSummary(b, 'GOLD')).toBe('GOLD 1,35,312.00 · ratio 79.51')
     expect(bullionSummary(b, 'GOLDM')).toBe('GOLDM 1,35,320.00 · ratio 79.51')
     expect(bullionSummary(b, 'SILVER')).toBe('SILVER 1,70,115.00 · ratio 79.51')
-    expect(
-      etfSummary([
-        { symbol: 'GOLDBEES', ltp: 108.42 },
-        { symbol: 'SILVERBEES', ltp: null },
-      ] as BullionEtfOut[]),
-    ).toBe('GOLDBEES 108.42 · SILVERBEES —')
-    expect(etfSummary([])).toBe('—')
   })
 
   it('index: spot and change on the day', () => {
@@ -99,7 +90,7 @@ describe('panel summaries', () => {
   })
 
   it('signal history: how many fired today on this index', () => {
-    const all = [signal(), signal({ id: 's2' }), signal({ id: 's3', index: 'BANKNIFTY' })]
+    const all = [signal(), signal({ id: 's2' }), signal({ id: 's3', index: 'FINNIFTY' })]
     expect(historySummary(all, 'NIFTY')).toBe('2 today')
     expect(historySummary([...all, signal({ id: 's4', shadow: true })], 'NIFTY')).toBe(
       '2 today · 1 shadow',

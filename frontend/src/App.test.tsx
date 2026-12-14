@@ -110,7 +110,7 @@ describe('App', () => {
     expect(screen.getByTestId('rate-SENSEX')).toHaveTextContent('80,911.05+0.38%')
   })
 
-  it('groups the tabs by exchange; NSE BULLION shows the ETFs alone, MCX GOLD its metal (E32)', () => {
+  it('groups the tabs by exchange; the ETFs have no tab, MCX GOLD shows its metal (E32, E62)', () => {
     const gold = { metal: 'GOLD', ltp: 134_914, mini: null } as unknown as BullionMetalOut
     const etf = { metal: 'GOLD', symbol: 'GOLDBEES', ltp: 108.42 } as unknown as BullionEtfOut
     act(() => {
@@ -120,19 +120,13 @@ describe('App', () => {
       })
     })
     render(<App />)
-    expect(screen.getByRole('tablist', { name: 'Market' })).toHaveTextContent(
-      'NSE ▾NIFTYBULLIONMCX ▾GOLD',
-    )
-
-    fireEvent.click(screen.getByRole('tab', { name: 'NSE BULLION' }))
-    expect(screen.getByTestId('etf-view')).toBeInTheDocument()
-    expect(screen.queryByTestId('price-chart')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('bullion-GOLD')).not.toBeInTheDocument()
+    expect(screen.getByRole('tablist', { name: 'Market' })).toHaveTextContent('NSE ▾NIFTYMCX ▾GOLD')
+    expect(screen.queryByRole('tab', { name: 'NSE BULLION' })).not.toBeInTheDocument()
+    expect(screen.getByTestId('rate-GOLDBEES').tagName).toBe('SPAN') // on the strip, no tab
 
     fireEvent.click(screen.getByRole('tab', { name: 'MCX GOLD' }))
     expect(screen.getByTestId('bullion-GOLD')).toBeInTheDocument()
     expect(screen.getByTestId('price-chart')).toBeInTheDocument()
-    expect(screen.queryByTestId('etf-view')).not.toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'Metal' })).not.toBeInTheDocument() // no switch
   })
 

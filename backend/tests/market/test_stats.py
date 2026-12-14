@@ -161,8 +161,7 @@ def test_market_wide_keys_are_vix_each_sector_and_sensex_once() -> None:
     assert keys[0] == VIX_KEY
     assert len(keys) == len(set(keys))
     nifty = [sector_key(n) for n in settings.sector_indices["NIFTY"]]
-    bank = [sector_key(n) for n in settings.sector_indices["BANKNIFTY"]]
-    assert set(keys) == {VIX_KEY, *nifty, *bank, SENSEX_KEY}
+    assert set(keys) == {VIX_KEY, *nifty, SENSEX_KEY}
 
 
 def test_the_synthetic_feed_has_no_market_wide_keys() -> None:
@@ -175,8 +174,4 @@ def test_default_sectors_as_decided() -> None:
         "Auto", "FMCG", "IT", "Pharma", "Metal",
         "Energy", "Realty", "Media", "Fin Service", "PSU Bank",
     ]  # fmt: skip
-    assert [sector_label(n) for n in sectors["BANKNIFTY"]] == [
-        "PSU Bank",
-        "Pvt Bank",
-        "Fin Service",
-    ]
+    assert set(sectors) == {"NIFTY"}

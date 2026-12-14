@@ -134,4 +134,4 @@ def test_nifty_gets_the_gift_vote_and_bank_nifty_does_not(client: TestClient) ->
     (r,) = s.index_macro("NIFTY", minute)
     assert (r.name, r.quality) == ("gift_nifty", "ok")
     assert r.score == pytest.approx(1.0 * (1 - 5 / 30))  # +0.50 % at full 0.50
-    assert s.index_macro("BANKNIFTY", minute) == []
+    assert s.index_macro("FINNIFTY", minute) == []

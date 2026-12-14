@@ -1469,6 +1469,32 @@ Logs drawer (`LogsDrawer`, `AppLog`, `FeedEvents`) under Tools → Logs.
 
 **Status (2026-12-11):** built test-first; `make check` green.
 
+## BANK NIFTY removed (14/12/2026, enhancement 61)
+
+**Goal:** NSE covers NIFTY only: no BANK NIFTY tab, option chain, subscription or stored
+data.
+
+**Built:** `Settings.indices` is `["NIFTY"]` and `sector_indices` has NIFTY's sectors only;
+BANKNIFTY left `INDEX_SPOT_NAMES`, the synthetic master, the `expiry_points` default,
+`FACTOR_SCOPES` and `Factors` (a version saved with `factors.banknifty` still loads: the
+key is dropped). The headline stock list and chips are NIFTY or other. Frontend: the
+BANK NIFTY factor scope and chip colour are gone; the tabs follow the instruments. The
+BANK NIFTY rows were deleted from `data/live.sqlite` and `data/tradedisha.sqlite` once,
+by hand, with the app stopped (no tool kept for it).
+
+**Status (2026-12-14):** `make check` green.
+
+## No BULLION tab on NSE (14/12/2026, enhancement 62)
+
+**Goal:** NSE's tabs are NIFTY alone; the gold and silver ETFs are prices on the rates
+strip only.
+
+**Built:** `lib/tabs.ts:tabGroups` takes the indices and the metals only; `ETF_TAB`,
+`EtfTilesPanel`, `EtfCards` and `etfSummary` removed; the strip's ETF entries open no tab.
+Backend unchanged.
+
+**Status (2026-12-14):** `make check` green.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

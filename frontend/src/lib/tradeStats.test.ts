@@ -104,13 +104,13 @@ describe('summaryScopes', () => {
   it('splits like the server: index options and each index, bullion and each metal, by hand', () => {
     const scopes = summaryScopes([
       closed('n', 100),
-      closed('b', 100, { index: 'BANKNIFTY' }),
+      closed('b', 100, { index: 'FINNIFTY' }),
       closed('g', 100, { index: 'GOLD', direction: 'SELL_FUT' }),
       closed('m', 100, { manual: true }),
     ])
     expect(scopes.map((s) => [s.label, s.summary.closed])).toEqual([
       ['Index options', 2],
-      ['BANKNIFTY', 1],
+      ['FINNIFTY', 1],
       ['NIFTY', 1],
       ['Bullion', 1],
       ['Opened by hand', 1],

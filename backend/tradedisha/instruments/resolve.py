@@ -18,7 +18,7 @@ from itertools import pairwise
 
 from tradedisha.instruments.models import Instrument, ResolvedIndex, StrikePair
 
-INDEX_SPOT_NAMES: dict[str, str] = {"NIFTY": "Nifty 50", "BANKNIFTY": "Nifty Bank"}
+INDEX_SPOT_NAMES: dict[str, str] = {"NIFTY": "Nifty 50"}
 
 
 class ResolutionError(RuntimeError):

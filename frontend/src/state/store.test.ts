@@ -1,7 +1,6 @@
 import type {
   BankOut,
   BullionChainOut,
-  BullionEtfOut,
   BullionMetalOut,
   CandleOut,
   FlowOut,
@@ -13,7 +12,7 @@ import type {
   SignalBriefOut,
   SignalOut,
 } from '../api/types'
-import { ETF_TAB, chartKey, useMarketStore } from './store'
+import { chartKey, useMarketStore } from './store'
 
 const sig = (over: Partial<SignalOut>): SignalOut =>
   ({
@@ -53,11 +52,11 @@ describe('market store', () => {
     applySignal(sig({ id: 'a', live: null }), [])
     applySignalLive([
       sig({ id: 'a', live: { ltp: 160, target: 208, stop: 136 } }),
-      sig({ id: 'gone', index: 'BANKNIFTY', live: { ltp: 1, target: 2, stop: 0.5 } }),
+      sig({ id: 'gone', index: 'FINNIFTY', live: { ltp: 1, target: 2, stop: 0.5 } }),
     ])
     const s = useMarketStore.getState()
     expect(s.signals.NIFTY?.live).toEqual({ ltp: 160, target: 208, stop: 136 })
-    expect(s.signals.BANKNIFTY).toBeUndefined() // never brings back a signal that has ended
+    expect(s.signals.FINNIFTY).toBeUndefined() // never brings back a signal that has ended
     expect(s.signalHistory[0]?.live).toBeNull() // history keeps what it had
   })
 
@@ -101,12 +100,12 @@ describe('market store', () => {
   it('keeps the latest order-flow reading per index', () => {
     const flow = { index: 'NIFTY', score: 0.2 } as FlowOut
     useMarketStore.getState().applyFlow(flow)
-    useMarketStore.getState().applyFlow({ ...flow, index: 'BANKNIFTY' })
+    useMarketStore.getState().applyFlow({ ...flow, index: 'FINNIFTY' })
     useMarketStore.getState().applyFlow({ ...flow, score: 0.5 })
 
     const s = useMarketStore.getState()
     expect(s.flow.NIFTY?.score).toBe(0.5)
-    expect(s.flow.BANKNIFTY?.score).toBe(0.2)
+    expect(s.flow.FINNIFTY?.score).toBe(0.2)
   })
 })
 
@@ -166,15 +165,6 @@ describe('bullion in the store', () => {
   it('leaves a metal tab when that metal is not loaded (E32)', () => {
     const s = useMarketStore.getState()
     s.selectIndex('SILVER')
-    s.applyBullion({ metals: [metal], ratio: null, etfs: [] })
-    expect(useMarketStore.getState().selectedIndex).toBe('NIFTY')
-  })
-
-  it('keeps the NSE bullion tab while there are ETFs, and leaves it without (E32)', () => {
-    const s = useMarketStore.getState()
-    s.selectIndex(ETF_TAB)
-    s.applyBullion({ metals: [], ratio: null, etfs: [{ metal: 'GOLD' } as BullionEtfOut] })
-    expect(useMarketStore.getState().selectedIndex).toBe(ETF_TAB)
     s.applyBullion({ metals: [metal], ratio: null, etfs: [] })
     expect(useMarketStore.getState().selectedIndex).toBe('NIFTY')
   })

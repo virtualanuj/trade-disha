@@ -40,7 +40,7 @@ class Settings(BaseSettings):
     holidays_file: Path = REPO_ROOT / "config" / "nse-holidays.txt"
     params_path: Path = REPO_ROOT / "config" / "params.toml"
 
-    indices: list[str] = ["NIFTY", "BANKNIFTY"]
+    indices: list[str] = ["NIFTY"]
     # Sector indices shown on each index's panel (display only, Milestone E11): Upstox
     # NSE_INDEX names. Changing them changes the subscription, so it needs a restart.
     sector_indices: dict[str, list[str]] = {
@@ -56,9 +56,8 @@ class Settings(BaseSettings):
             "Nifty Fin Service",
             "Nifty PSU Bank",
         ],
-        "BANKNIFTY": ["Nifty PSU Bank", "Nifty Pvt Bank", "Nifty Fin Service"],
     }
-    # The NSE gold and silver ETFs on the BULLION tab, under their metal (display only,
+    # The NSE gold and silver ETFs on the rates strip, under their metal (display only,
     # Milestone E21): metal -> (trading symbol, NSE_EQ instrument key from the Upstox NSE
     # file). Changing them changes the subscription, so it needs a restart.
     bullion_etfs: dict[str, tuple[str, str]] = {

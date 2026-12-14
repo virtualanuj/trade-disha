@@ -67,16 +67,6 @@ def test_resolve_nifty_picks_weekly_expiry_and_window() -> None:
     assert r.strikes[10].ce.trading_symbol == "NIFTY17NOV2625000CE"
 
 
-def test_resolve_banknifty_uses_monthly_expiry() -> None:
-    master = build_synthetic_master(TODAY)
-    r = resolve_index(master, "BANKNIFTY", TODAY, 56_240.0, strike_window=10)
-
-    assert r.options_expiry == LAST_TUESDAY_NOV
-    assert r.strike_step == 100
-    assert r.atm == 56_200
-    assert r.lot_size == 35
-
-
 def test_resolve_on_expiry_day_keeps_expiring_contract() -> None:
     master = build_synthetic_master(TODAY)
     r = resolve_index(master, "NIFTY", NEXT_TUESDAY, 25_000.0, strike_window=5)

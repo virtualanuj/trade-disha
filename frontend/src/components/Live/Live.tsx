@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
 
 import type {
-  BullionEtfOut,
   BullionOut,
   ChartInterval,
   NewsOut,
@@ -19,7 +18,6 @@ import { newsSummary } from '../../lib/news'
 import {
   biasSummary,
   bullionSummary,
-  etfSummary,
   chainSummary,
   historySummary,
   signalSummary,
@@ -40,7 +38,7 @@ import { Bank } from '../Bank/Bank'
 import { BiasMeter } from '../BiasMeter/BiasMeter'
 import { stripRates, usRead, visibleRates } from '../../lib/rates'
 import type { Exchange } from '../../lib/tabs'
-import { BullionCards, EtfCards } from '../BullionView/BullionView'
+import { BullionCards } from '../BullionView/BullionView'
 import { RatesStrip } from '../RatesStrip/RatesStrip'
 import { EvidenceTable } from '../EvidenceTable/EvidenceTable'
 import { FlowLine } from '../FlowLine/FlowLine'
@@ -182,19 +180,6 @@ export function BullionTilesPanel({ frame, metal }: { frame: FrameProps; metal: 
     </PanelFrame>
   )
 }
-
-/** NSE's BULLION tab (E32): the gold and silver ETFs, display only. */
-export function EtfTilesPanel({ frame }: { frame: FrameProps }) {
-  const etfs = useMarketStore((s) => s.bullion?.etfs) ?? NO_ETFS
-  const nseStatus = useMarketStore((s) => s.health?.market_status ?? null)
-  return (
-    <PanelFrame {...frame} title="Bullion ETFs" summary={etfSummary(etfs)}>
-      <EtfCards etfs={etfs} nseStatus={nseStatus} />
-    </PanelFrame>
-  )
-}
-
-const NO_ETFS: BullionEtfOut[] = []
 
 /**
  * The focus's signal card, its border green or red with a live signal, dashed without.

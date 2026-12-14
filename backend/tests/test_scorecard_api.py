@@ -46,7 +46,7 @@ def test_signal_carries_its_outcome_and_the_scorecard_counts_it(client: TestClie
     assert (rows["all"]["rule"], rows["all"]["shadow"]) == ("minute_close", False)
     assert rows["all"]["signals"] >= 1
     assert rows["NIFTY"]["target_pct"] == 100.0
-    assert client.get("/api/signals/scorecard?index=banknifty").json() == []
+    assert client.get("/api/signals/scorecard?index=finnifty").json() == []
 
 
 def test_scorecard_takes_a_date_range(client: TestClient) -> None:
@@ -98,7 +98,7 @@ def test_flow_readings_are_served(client: TestClient) -> None:
 
     flow = {f["index"]: f for f in client.get("/api/flow").json()}
 
-    assert set(flow) == {"NIFTY", "BANKNIFTY"}
+    assert set(flow) == {"NIFTY"}
     assert -1 <= flow["NIFTY"]["score"] <= 1
     assert flow["NIFTY"]["fut_book"] is not None
     assert flow["NIFTY"]["live"] is False  # the trigger is the shadow rule by default

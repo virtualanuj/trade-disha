@@ -1,5 +1,4 @@
 import type { BullionOut, IndexPrices, IndexStatsOut, QuoteOut } from '../api/types'
-import { ETF_TAB } from '../state/store'
 import type { Exchange } from './tabs'
 
 /** One entry on the rates strip (E26). `tab` is where a click goes; null: not clickable. */
@@ -63,8 +62,8 @@ function pct(ltp: number | null, prev: number | null | undefined): number | null
  * NIFTY, SENSEX, GOLDBEES, SILVERBEES, GOLD, SILVER, in that order, always all six, then
  * the US ETFs GLD, SLV, UUP once priced (E30, not clickable, `live` false when stale); a rate
  * not known yet is null. NIFTY is the live spot against the stats' previous close, so it
- * moves with the Index tile. A click opens the tab (E32): a metal its MCX tab, an ETF NSE's
- * BULLION; a tab not in `tabs` (no data for it) is not offered.
+ * moves with the Index tile. A click opens the tab (E32): NIFTY its tab, a metal its MCX tab;
+ * the ETFs have no tab (E62), and a tab not in `tabs` (no data for it) is not offered.
  */
 export function stripRates(
   nifty: IndexPrices | undefined,
@@ -101,7 +100,7 @@ export function stripRates(
       name: e?.symbol ?? `${metal}BEES`,
       ltp: e?.ltp ?? null,
       changePct: e?.change_pct ?? null,
-      tab: offered(ETF_TAB),
+      tab: null, // no tab of their own (E62)
       exchange: 'NSE',
     })
   }

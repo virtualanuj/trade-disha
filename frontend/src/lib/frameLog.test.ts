@@ -22,9 +22,9 @@ describe('summarize', () => {
     const chain = {
       ...base,
       type: 'chain',
-      payload: { index: 'BANKNIFTY', atm: 52000, rows: [{}, {}] },
+      payload: { index: 'FINNIFTY', atm: 52000, rows: [{}, {}] },
     } as unknown as Frame
-    expect(summarize(chain)).toBe('BANKNIFTY 2 strikes · ATM 52000')
+    expect(summarize(chain)).toBe('FINNIFTY 2 strikes · ATM 52000')
     const bank = {
       ...base,
       type: 'bank',

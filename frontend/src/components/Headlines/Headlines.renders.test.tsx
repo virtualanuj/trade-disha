@@ -33,7 +33,7 @@ const news: NewsOut = {
     published_ts: AT_0930,
     symbols: ['SBIN'],
   })) satisfies HeadlineOut[],
-  stock_indices: { SBIN: ['NIFTY', 'BANKNIFTY'] },
+  stock_indices: { SBIN: ['NIFTY'] },
 }
 
 describe('Headlines and the clock', () => {

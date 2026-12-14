@@ -22,7 +22,7 @@ const news = (items: HeadlineOut[], over: Partial<NewsOut> = {}): NewsOut => ({
   error: null,
   fetched_at: NOW,
   items,
-  stock_indices: { SBIN: ['NIFTY', 'BANKNIFTY'], ITC: ['NIFTY'] },
+  stock_indices: { SBIN: ['NIFTY'], ITC: ['NIFTY'] },
   ...over,
 })
 
@@ -182,16 +182,9 @@ describe('Headlines', () => {
   })
 
   it('colours each stock chip by its index', () => {
-    render(
-      <Headlines
-        news={news([item({ symbols: ['SBIN', 'ITC', 'XYZ'] })])}
-        seenTs={null}
-        now={NOW}
-      />,
-    )
-    expect(screen.getByText('SBIN')).toHaveAttribute('data-kind', 'bank')
+    render(<Headlines news={news([item({ symbols: ['ITC', 'XYZ'] })])} seenTs={null} now={NOW} />)
     expect(screen.getByText('ITC')).toHaveAttribute('data-kind', 'nifty')
     expect(screen.getByText('XYZ')).toHaveAttribute('data-kind', 'other')
-    expect(screen.getByText('SBIN')).toHaveAttribute('title', 'In NIFTY and BANK NIFTY')
+    expect(screen.getByText('ITC')).toHaveAttribute('title', 'In NIFTY')
   })
 })
