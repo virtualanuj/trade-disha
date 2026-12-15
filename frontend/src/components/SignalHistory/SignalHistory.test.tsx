@@ -1,66 +1,22 @@
 import { render, screen, within } from '@testing-library/react'
 
 import type { OutcomeOut, SignalOut } from '../../api/types'
+import { makeOutcome, makeSignal } from '../../test/fixtures'
 import { SignalHistory } from './SignalHistory'
 
 const FIRED = 1_700_000_060_000
 
 function signal(id: string, outcome: Partial<OutcomeOut> | null, index = 'NIFTY'): SignalOut {
-  return {
+  return makeSignal({
     id,
     index,
     minute_ts: FIRED - 60_000,
     ts_fired: FIRED,
-    direction: 'BUY_CE',
-    instrument_key: 'NSE_FO|X',
-    trading_symbol: 'NIFTY17NOV2625000CE',
-    strike: 25000,
-    expiry: '2026-11-17',
-    lot_size: 75,
-    entry_price: 150,
-    target_price: 195,
-    stop_price: 127.5,
-    target_basis: 'pct',
-    target_points: null,
-    stop_points: null,
-    delta_used: null,
-    bias: 0.62,
-    strength: 62,
-    breakdown: {},
     expires_at: FIRED + 300_000,
     status: 'lapsed',
     status_ts: FIRED + 300_000,
-    entry_ask: null,
-    spread_pct: null,
-    entry_mode: 'minute_close',
-    shadow: false,
-    flow_score: null,
-    config_version: null,
-    live: null,
-    trade: null,
-    outcome:
-      outcome === null
-        ? null
-        : {
-            result: 'open',
-            result_ts: null,
-            end_ts: FIRED + 1_800_000,
-            best_price: 150,
-            best_ts: FIRED,
-            best_pct: 0,
-            worst_price: 150,
-            worst_ts: FIRED,
-            worst_pct: 0,
-            px_1m: null,
-            px_5m: null,
-            px_15m: null,
-            spot_pre_move: null,
-            spot_best_move: null,
-            late_share: null,
-            final: false,
-            ...outcome,
-          },
-  }
+    outcome: outcome === null ? null : makeOutcome(FIRED, 150, outcome),
+  })
 }
 
 function outcomeCell(id: string): HTMLElement {

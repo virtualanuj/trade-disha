@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.support.app import app_state
 from tradedisha.api.logs import feed_events_out
 from tradedisha.config import Settings
 from tradedisha.logs import LOG_FILE, read_entries, setup_logging
@@ -307,7 +308,7 @@ def test_the_log_endpoint_refuses_an_unknown_level(client: TestClient) -> None:
 
 
 def test_the_feed_events_endpoint(client: TestClient) -> None:
-    td = client.app.state.td  # type: ignore[attr-defined]
+    td = app_state(client)
     log = FeedEventLog(td.conn)
     log.write(T, "feed_gap_start", f"last_tick_ts={T - 3_000}")
     log.write(T + 9_000, "feed_gap_end", "gap_ms=12000")

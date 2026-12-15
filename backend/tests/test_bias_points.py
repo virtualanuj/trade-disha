@@ -6,7 +6,8 @@ import json
 
 from fastapi.testclient import TestClient
 
-from tests.test_bullion_trading import _desk
+from tests.support.app import app_state
+from tests.support.bullion import attach_desk
 from tradedisha.app_state import AppState
 from tradedisha.engine.aggregator import Bias, Label
 from tradedisha.engine.bias_engine import BiasStore
@@ -25,7 +26,7 @@ def _today_start(td: AppState) -> int:
 
 
 def test_index_candles_carry_todays_bias_per_minute(client: TestClient) -> None:
-    td: AppState = client.app.state.td  # type: ignore[attr-defined]
+    td = app_state(client)
     start = _today_start(td)
     store = BiasStore(td.conn)
     store.write("NIFTY", start - M, _bias(0.9))  # yesterday: left out
@@ -44,7 +45,7 @@ def test_index_candles_carry_todays_bias_per_minute(client: TestClient) -> None:
 
 
 def test_hello_carries_the_bias_points(client: TestClient) -> None:
-    td: AppState = client.app.state.td  # type: ignore[attr-defined]
+    td = app_state(client)
     start = _today_start(td)
     BiasStore(td.conn).write("NIFTY", start + 5 * M, _bias(0.1))
     with client.websocket_connect("/ws") as ws:
@@ -54,7 +55,7 @@ def test_hello_carries_the_bias_points(client: TestClient) -> None:
 
 
 def test_bullion_candles_carry_the_metals_bias(client: TestClient) -> None:
-    td, _ = _desk(client)
+    td, _ = attach_desk(client)
     start = _today_start(td)
     BiasStore(td.conn).write("GOLD", start + 600 * M, _bias(-0.5))
     BiasStore(td.conn).write("SILVER", start + 600 * M, _bias(0.5))

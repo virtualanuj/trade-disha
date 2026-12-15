@@ -1,28 +1,10 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 
-import type { IndexPrices, IndexStatsOut, ResolvedIndexOut, SectorOut } from '../../api/types'
+import type { IndexPrices, SectorOut } from '../../api/types'
+import { makeIndex, makeInstrument, makeStats } from '../../test/fixtures'
 import { IndexTiles } from './IndexTiles'
 
-const inst = (key: string, type: ResolvedIndexOut['spot']['instrument_type']) => ({
-  instrument_key: key,
-  trading_symbol: key,
-  instrument_type: type,
-  expiry: type === 'INDEX' ? null : '2026-11-24',
-  strike: null,
-  lot_size: 75,
-})
-
-const nifty: ResolvedIndexOut = {
-  index: 'NIFTY',
-  spot: inst('NSE_INDEX|Nifty 50', 'INDEX'),
-  future: inst('NSE_FO|NIFTYFUT', 'FUT'),
-  options_expiry: '2026-11-17',
-  is_expiry_day: false,
-  strike_step: 50,
-  atm: 25000,
-  lot_size: 75,
-  strikes: [],
-}
+const nifty = makeIndex()
 
 const prices: IndexPrices = {
   index: 'NIFTY',
@@ -32,28 +14,7 @@ const prices: IndexPrices = {
   fut_ts: 1_700_000_000_000,
 }
 
-const stats: IndexStatsOut = {
-  index: 'NIFTY',
-  day_open: 25000,
-  day_high: 25100,
-  day_low: 24980,
-  range_pos: 0.6667,
-  prev_close: 24900,
-  change: 160,
-  change_pct: 0.64,
-  high_52w: 26300,
-  low_52w: 21700,
-  fut_premium: 35.5,
-  vix: 13.2,
-  vix_change_pct: 10,
-  updated_ts: 1_700_000_000_000,
-  sectors: [],
-  fut_day_high: null,
-  fut_day_low: null,
-  fut_change_pct: null,
-  spot_ago_5m: null,
-  fut_ago_5m: null,
-}
+const stats = makeStats()
 
 const sector = (label: string, over: Partial<SectorOut> = {}): SectorOut => ({
   name: `Nifty ${label}`,
@@ -138,8 +99,8 @@ describe('IndexTiles', () => {
   it('shows ATM and its strikes in Details, not beside spot and futures', () => {
     const pair = (strike: number) => ({
       strike,
-      ce: inst(`NSE_FO|CE${String(strike)}`, 'CE'),
-      pe: inst(`NSE_FO|PE${String(strike)}`, 'PE'),
+      ce: makeInstrument(`NSE_FO|CE${String(strike)}`, 'CE'),
+      pe: makeInstrument(`NSE_FO|PE${String(strike)}`, 'PE'),
     })
     const withStrikes = { ...nifty, strikes: [24900, 24950, 25000, 25050, 25100].map(pair) }
     render(

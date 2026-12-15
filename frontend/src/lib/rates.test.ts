@@ -1,5 +1,6 @@
-import type { BullionOut, IndexPrices, IndexStatsOut, QuoteOut } from '../api/types'
+import type { BullionOut, IndexPrices, QuoteOut } from '../api/types'
 import { spotRead, stripRates, visibleRates } from './rates'
+import { makeEtf, makeMetal, makeQuote, makeStats } from '../test/fixtures'
 
 const nifty: IndexPrices = {
   index: 'NIFTY',
@@ -8,32 +9,22 @@ const nifty: IndexPrices = {
   fut_ltp: 24_560,
   fut_ts: 1,
 }
-const niftyStats = { index: 'NIFTY', prev_close: 24_409.9 } as IndexStatsOut
-const sensex: QuoteOut = {
-  name: 'SENSEX',
-  ltp: 80_911.05,
-  prev_close: 80_605.95,
-  change: 305.1,
-  change_pct: 0.38,
-  updated_ts: 1,
-  day_high: null,
-  day_low: null,
-  ago_5m: null,
-}
-const bullion = {
+const niftyStats = makeStats({ prev_close: 24_409.9 })
+const sensex = makeQuote({ updated_ts: 1 })
+const bullion: BullionOut = {
   metals: [
-    { metal: 'GOLD', ltp: 134_914, change_pct: -1.31 },
-    { metal: 'SILVER', ltp: 170_115, change_pct: 0.2 },
+    makeMetal({ metal: 'GOLD', ltp: 134_914, change_pct: -1.31 }),
+    makeMetal({ metal: 'SILVER', ltp: 170_115, change_pct: 0.2 }),
   ],
   ratio: 79.31,
   etfs: [
-    { metal: 'SILVER', symbol: 'SILVERBEES', ltp: 150.1, change_pct: 0.31 },
-    { metal: 'GOLD', symbol: 'GOLDBEES', ltp: 108.42, change_pct: 0.57 },
+    makeEtf({ metal: 'SILVER', symbol: 'SILVERBEES', ltp: 150.1, change_pct: 0.31 }),
+    makeEtf({ metal: 'GOLD', symbol: 'GOLDBEES', ltp: 108.42, change_pct: 0.57 }),
   ],
-} as unknown as BullionOut
+}
 
 describe('visibleRates', () => {
-  const rates = stripRates(undefined, undefined, [{ name: 'XAUUSD', ltp: 1 } as QuoteOut], null, [])
+  const rates = stripRates(undefined, undefined, [makeQuote({ name: 'XAUUSD', ltp: 1 })], null, [])
 
   it('drops a hidden exchange’s rates and keeps the spot prices', () => {
     expect(visibleRates(rates, ['NSE']).map((r) => r.name)).toEqual(['GOLD', 'SILVER', 'XAUUSD'])
@@ -84,17 +75,15 @@ describe('stripRates', () => {
 
 describe('spot prices (E65)', () => {
   const NOW = 1_796_828_400_000
-  const quote = (name: string, ltp: number | null, ageMs: number): QuoteOut => ({
-    name,
-    ltp,
-    prev_close: 100,
-    change: ltp == null ? null : ltp - 100,
-    change_pct: ltp == null ? null : ltp - 100,
-    updated_ts: ltp == null ? null : NOW - ageMs,
-    day_high: null,
-    day_low: null,
-    ago_5m: null,
-  })
+  const quote = (name: string, ltp: number | null, ageMs: number): QuoteOut =>
+    makeQuote({
+      name,
+      ltp,
+      prev_close: 100,
+      change: ltp == null ? null : ltp - 100,
+      change_pct: ltp == null ? null : ltp - 100,
+      updated_ts: ltp == null ? null : NOW - ageMs,
+    })
 
   it('adds spot XAUUSD and XAGUSD after the MCX metals once priced, dimmed when not live', () => {
     const quotes = [

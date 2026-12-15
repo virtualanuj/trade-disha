@@ -2,16 +2,9 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type {
-  BullionEtfOut,
-  BullionChainOut,
-  BullionMetalOut,
-  CandleOut,
-  FlowOut,
-  IndexPrices,
-  ResolvedIndexOut,
-} from './api/types'
+import type { BullionChainOut, FlowOut, IndexPrices } from './api/types'
 import { useMarketStore } from './state/store'
+import { makeCandle, makeEtf, makeIndex, makeMetal } from './test/fixtures'
 
 /** App renders the chart itself and the chart reads nothing from the store: so the chart
  * re-renders exactly when App does, which is what these tests count. */
@@ -63,7 +56,7 @@ describe('App', () => {
   it('does re-render it for a new candle, which the chart shows', () => {
     render(<App />)
     const before = chartRenders.n
-    const candle = { t: 60_000, o: 1, h: 2, l: 1, c: 2 } as unknown as CandleOut
+    const candle = makeCandle({ t: 60_000, h: 2, c: 2 })
     act(() => {
       useMarketStore.getState().applyCandle('NIFTY', 'spot', candle)
     })
@@ -73,7 +66,7 @@ describe('App', () => {
   it('does not re-render an NSE tab for a metal’s candle, which it does not show', () => {
     render(<App />)
     const before = chartRenders.n
-    const candle = { t: 60_000, o: 1, h: 2, l: 1, c: 2 } as unknown as CandleOut
+    const candle = makeCandle({ t: 60_000, h: 2, c: 2 })
     act(() => {
       useMarketStore.getState().applyBullionCandle('GOLD', candle, { t: 60_000 } as never)
     })
@@ -108,9 +101,11 @@ describe('App', () => {
   it('shows the open tab’s tickers in the top bar, which read their own prices (E70)', () => {
     act(() => {
       useMarketStore.setState({
-        instruments: [{ index: 'NIFTY', future: { expiry: null } } as unknown as ResolvedIndexOut],
+        instruments: [makeIndex()],
         bullion: {
-          metals: [{ metal: 'SILVER', ltp: 170_000 } as unknown as BullionMetalOut],
+          metals: [
+            makeMetal({ metal: 'SILVER', ltp: 170_000, day_high: 171_000, day_low: 168_000 }),
+          ],
           ratio: null,
           etfs: [],
         },
@@ -158,11 +153,11 @@ describe('App', () => {
   })
 
   it('groups the tabs by exchange; the ETFs have no tab, MCX GOLD shows its metal (E32, E62)', () => {
-    const gold = { metal: 'GOLD', ltp: 134_914, mini: null } as unknown as BullionMetalOut
-    const etf = { metal: 'GOLD', symbol: 'GOLDBEES', ltp: 108.42 } as unknown as BullionEtfOut
+    const gold = makeMetal()
+    const etf = makeEtf()
     act(() => {
       useMarketStore.setState({
-        instruments: [{ index: 'NIFTY', future: { expiry: null } } as unknown as ResolvedIndexOut],
+        instruments: [makeIndex()],
         bullion: { metals: [gold], ratio: null, etfs: [etf] },
       })
     })
@@ -179,10 +174,10 @@ describe('App', () => {
 
   it('offers the session bands on an MCX chart only, and remembers the choice (E57)', () => {
     localStorage.removeItem('tradedisha.chartSessions')
-    const gold = { metal: 'GOLD', ltp: 134_914, mini: null } as unknown as BullionMetalOut
+    const gold = makeMetal()
     act(() => {
       useMarketStore.setState({
-        instruments: [{ index: 'NIFTY', future: { expiry: null } } as unknown as ResolvedIndexOut],
+        instruments: [makeIndex()],
         bullion: { metals: [gold], ratio: null, etfs: [] },
       })
     })
@@ -203,9 +198,7 @@ describe('App', () => {
 
   it('switches an MCX chart to cTrader’s spot price, for every metal tab (E67)', () => {
     localStorage.removeItem('tradedisha.chartSource')
-    const metals = ['GOLD', 'GOLDM'].map(
-      (m) => ({ metal: m, ltp: 134_914, mini: null }) as unknown as BullionMetalOut,
-    )
+    const metals = ['GOLD', 'GOLDM'].map((m) => makeMetal({ metal: m }))
     const quote = (ltp: number | null) => ({
       name: 'XAUUSD',
       ltp,
@@ -219,7 +212,7 @@ describe('App', () => {
     })
     act(() => {
       useMarketStore.setState({
-        instruments: [{ index: 'NIFTY', future: { expiry: null } } as unknown as ResolvedIndexOut],
+        instruments: [makeIndex()],
         bullion: { metals, ratio: null, etfs: [] },
         quotes: [],
       })
@@ -266,10 +259,10 @@ describe('App', () => {
 
   it('hides the NSE tabs from their label, moves to MCX, and remembers it (enhancement 42)', () => {
     localStorage.removeItem('tradedisha.hiddenExchanges')
-    const gold = { metal: 'GOLD', ltp: 134_914, mini: null } as unknown as BullionMetalOut
+    const gold = makeMetal()
     act(() => {
       useMarketStore.setState({
-        instruments: [{ index: 'NIFTY', future: { expiry: null } } as unknown as ResolvedIndexOut],
+        instruments: [makeIndex()],
         bullion: { metals: [gold], ratio: null, etfs: [] },
       })
     })
@@ -324,7 +317,7 @@ describe('App', () => {
   })
 
   it('an MCX tab shows its metal’s options in the right column, a mini its metal’s (E53)', () => {
-    const metal = (name: string) => ({ metal: name, ltp: 1 }) as unknown as BullionMetalOut
+    const metal = (name: string) => makeMetal({ metal: name, ltp: 1 })
     const gold = {
       metal: 'GOLD',
       expiry: '2026-12-31',
@@ -333,7 +326,7 @@ describe('App', () => {
     } as unknown as BullionChainOut
     act(() => {
       useMarketStore.setState({
-        instruments: [{ index: 'NIFTY', future: { expiry: null } } as unknown as ResolvedIndexOut],
+        instruments: [makeIndex()],
         bullion: { metals: ['GOLD', 'GOLDM', 'SILVER'].map(metal), ratio: null, etfs: [] },
         bullionChains: { GOLD: gold },
       })
@@ -346,10 +339,10 @@ describe('App', () => {
   })
 
   it('gives each mini its own MCX tab, with its own card and chart (E29)', () => {
-    const metal = (name: string) => ({ metal: name, ltp: 1 }) as unknown as BullionMetalOut
+    const metal = (name: string) => makeMetal({ metal: name, ltp: 1 })
     act(() => {
       useMarketStore.setState({
-        instruments: [{ index: 'NIFTY', future: { expiry: null } } as unknown as ResolvedIndexOut],
+        instruments: [makeIndex()],
         bullion: {
           metals: ['GOLD', 'GOLDM', 'SILVER', 'SILVERM'].map(metal),
           ratio: null,

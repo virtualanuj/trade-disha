@@ -18,18 +18,10 @@ import {
   tilesSummary,
   tradesSummary,
 } from './panelSummary'
+import { makeSignal } from '../test/fixtures'
 
 const signal = (over: Partial<SignalOut> = {}): SignalOut =>
-  ({
-    id: 's1',
-    index: 'NIFTY',
-    direction: 'BUY_CE',
-    strike: 24800,
-    entry_price: 112,
-    expires_at: 130_000,
-    status: 'active',
-    ...over,
-  }) as SignalOut
+  makeSignal({ strike: 24800, entry_price: 112, expires_at: 130_000, ...over })
 
 describe('panel summaries', () => {
   it('bullion: the price of each metal and the ratio', () => {

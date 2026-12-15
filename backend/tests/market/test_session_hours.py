@@ -8,7 +8,8 @@ import json
 from datetime import date, datetime
 from pathlib import Path
 
-from tests.instruments.test_upstox_master import _records
+from tests.support.app import eventually
+from tests.support.master import nse_records
 from tradedisha.clock import IST, DrivenClock, MarketClock, ist_to_ms
 from tradedisha.config import Settings
 from tradedisha.events import EventBus
@@ -30,7 +31,7 @@ def _ms(h: int, m: int, s: int = 0) -> int:
 
 async def test_a_snapshot_after_the_close_makes_no_candles_bars_or_bias(tmp_path: Path) -> None:
     with gzip.open(master_path(tmp_path, DAY), "wt", encoding="utf-8") as fh:
-        json.dump(_records(), fh)
+        json.dump(nse_records(), fh)
     settings = Settings(
         _env_file=None,
         db_path=tmp_path / "live.sqlite",
@@ -76,7 +77,8 @@ async def test_a_snapshot_after_the_close_makes_no_candles_bars_or_bias(tmp_path
     await session.start()
     try:
         await asyncio.wait_for(session.feed_ended.wait(), timeout=5)
-        await asyncio.sleep(0.6)  # a housekeeping pass: the stale flush ran on the clock
+        # a housekeeping pass (every 0.5 s): the stale flush ran on the clock
+        await eventually(lambda: session.candles.current(SPOT) is None, what="the stale flush")
         minutes = [c.minute_ts for c in session.candles.closed(SPOT)]
         assert minutes == [_ms(15, 27), _ms(15, 28), _ms(15, 29)]
         assert session.candles.current(SPOT) is None

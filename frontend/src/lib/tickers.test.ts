@@ -8,15 +8,15 @@ import {
   tabTickers,
   type Ticker,
 } from './tickers'
+import { makeMetal, makeQuote, makeStats } from '../test/fixtures'
 
 const NOW = 1_796_828_400_000
 
 const prices: Record<string, IndexPrices> = {
   NIFTY: { index: 'NIFTY', spot_ltp: 25_100, spot_ts: 1, fut_ltp: 25_160, fut_ts: 1 },
 }
-const stats = {
-  NIFTY: {
-    index: 'NIFTY',
+const stats: Record<string, IndexStatsOut> = {
+  NIFTY: makeStats({
     prev_close: 25_000,
     day_high: 25_100,
     day_low: 24_950,
@@ -25,33 +25,34 @@ const stats = {
     fut_day_low: 25_010,
     fut_change_pct: 0.4,
     fut_ago_5m: 25_150,
-  },
-} as unknown as Record<string, IndexStatsOut>
-const bullion = {
+  }),
+}
+const bullion: BullionOut = {
   metals: [
-    {
+    makeMetal({
       metal: 'SILVER',
       ltp: 170_000,
       change_pct: 1.2,
       day_high: 171_000,
       day_low: 168_000,
       ago_5m: 169_000,
-    },
+    }),
   ],
   ratio: null,
   etfs: [],
-} as unknown as BullionOut
-const spot = (name: string, ageMs: number): QuoteOut => ({
-  name,
-  ltp: 31.2,
-  prev_close: 31,
-  change: 0.2,
-  change_pct: 0.65,
-  updated_ts: NOW - ageMs,
-  day_high: 31.5,
-  day_low: 30.8,
-  ago_5m: 31.1,
-})
+}
+const spot = (name: string, ageMs: number): QuoteOut =>
+  makeQuote({
+    name,
+    ltp: 31.2,
+    prev_close: 31,
+    change: 0.2,
+    change_pct: 0.65,
+    updated_ts: NOW - ageMs,
+    day_high: 31.5,
+    day_low: 30.8,
+    ago_5m: 31.1,
+  })
 
 const ticker = (over: Partial<Ticker>): Ticker => ({
   name: 'T',

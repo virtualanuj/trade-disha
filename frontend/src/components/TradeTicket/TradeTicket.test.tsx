@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 
 import type { TicketOut, TicketTarget } from '../../api/types'
-import { trade } from '../OpenTrades/fixtures'
+import { trade } from '../../test/fixtures'
 import { TradeTicket } from './TradeTicket'
 
 const target: TicketTarget = { index: 'NIFTY', direction: 'BUY_CE', strike: 25050 }

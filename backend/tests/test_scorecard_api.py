@@ -1,39 +1,31 @@
 """Outcomes reach the API: on each signal, and summed up in the scorecard."""
 
-import time
+from typing import Any
 
 from fastapi.testclient import TestClient
 
-from tradedisha.engine.aggregator import Bias
-from tradedisha.engine.bias_engine import BiasComputed, OverlayPoint
-from tradedisha.feed.bus import StampedTick
+from tests.support.app import (
+    feed_session,
+    fire_index_signal,
+    fire_shadow_signal,
+    hold_option_prices,
+    publish,
+    wait_until,
+)
 from tradedisha.feed.provider import Tick
-from tradedisha.market.session import FeedSession
-
-
-def _fire(session: FeedSession) -> str:
-    """Push a strong bullish minute through the real signal engine; returns the signal id."""
-    assert session.signals is not None
-    minute_ts = session.clock.now_ms() // 60_000 * 60_000 - 60_000
-    bias = Bias(0.8, "Bullish", 80, {}, {}, [], False)
-    overlay = OverlayPoint(minute_ts, None, None, None, None, 0)
-    session.signals.on_bias(BiasComputed("NIFTY", minute_ts, bias, overlay))
-    assert session.signals.gates["NIFTY"].fired, session.signals.gates["NIFTY"]
-    return session.signals.active["NIFTY"].id
 
 
 def test_signal_carries_its_outcome_and_the_scorecard_counts_it(client: TestClient) -> None:
-    time.sleep(0.3)  # let the synthetic feed price the chain
-    session: FeedSession = client.app.state.td.session  # type: ignore[attr-defined]
-    sid = _fire(session)
+    hold_option_prices(client)
+    sid = fire_index_signal(client)
 
     fresh = client.get(f"/api/signals/{sid}").json()
     assert fresh["outcome"]["result"] == "open"
     assert fresh["outcome"]["final"] is False
 
     target = fresh["target_price"] + 1
-    tick = Tick(key=fresh["instrument_key"], ts=session.clock.now_ms(), ltp=target)
-    session.tick_bus.publish(StampedTick(tick, tick.ts))
+    now = feed_session(client).clock.now_ms()
+    publish(client, Tick(key=fresh["instrument_key"], ts=now, ltp=target))
 
     hit = client.get(f"/api/signals/{sid}").json()["outcome"]
     assert hit["result"] == "target"
@@ -54,29 +46,11 @@ def test_scorecard_takes_a_date_range(client: TestClient) -> None:
     assert client.get("/api/signals/scorecard?from=2020-02-01&to=2020-01-01").status_code == 422
 
 
-def _fire_shadow(session: FeedSession) -> str:
-    """A setup plus agreeing order flow, through the real shadow engine."""
-    shadow = session.shadow_signals
-    assert shadow is not None
-    minute_ts = session.clock.now_ms() // 60_000 * 60_000 - 60_000
-    bias = Bias(0.4, "Bullish", 40, {}, {}, [], False)
-    overlay = OverlayPoint(minute_ts, None, None, None, None, 0)
-    for _ in range(50):  # the live flow tracker is calling in too; retry past its readings
-        shadow.on_bias(BiasComputed("NIFTY", minute_ts, bias, overlay))
-        now = session.clock.now_ms()
-        shadow.on_flow("NIFTY", now, 0.9)
-        shadow.on_flow("NIFTY", now + 5000, 0.9)
-        if "NIFTY" in shadow.active:
-            return shadow.active["NIFTY"].id
-    raise AssertionError(shadow.gates.get("NIFTY"))
-
-
 def test_shadow_signal_is_listed_and_scored_but_never_active_or_tradable(
     client: TestClient,
 ) -> None:
-    time.sleep(0.3)
-    session: FeedSession = client.app.state.td.session  # type: ignore[attr-defined]
-    sid = _fire_shadow(session)
+    hold_option_prices(client)
+    sid = fire_shadow_signal(client)
 
     assert all(s["id"] != sid for s in client.get("/api/signals/active").json())
     listed = next(s for s in client.get("/api/signals").json() if s["id"] == sid)
@@ -94,9 +68,12 @@ def test_shadow_signal_is_listed_and_scored_but_never_active_or_tradable(
 
 
 def test_flow_readings_are_served(client: TestClient) -> None:
-    time.sleep(1.3)  # readings are taken once a second; the first sees almost nothing
+    def readings() -> dict[str, Any]:
+        return {f["index"]: f for f in client.get("/api/flow").json()}
 
-    flow = {f["index"]: f for f in client.get("/api/flow").json()}
+    # readings are taken once a second; the first sees almost nothing of the book
+    wait_until(lambda: readings().get("NIFTY", {}).get("fut_book") is not None, what="a book")
+    flow = readings()
 
     assert set(flow) == {"NIFTY"}
     assert -1 <= flow["NIFTY"]["score"] <= 1

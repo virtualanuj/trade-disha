@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 
 import type { PaperTradeOut } from '../../api/types'
-import { trade } from './fixtures'
+import { trade } from '../../test/fixtures'
 import { OpenTrades, OpenTradesPeek } from './OpenTrades'
 
 describe('OpenTrades', () => {

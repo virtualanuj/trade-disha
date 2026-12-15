@@ -6,10 +6,10 @@ import sqlite3
 
 from fastapi.testclient import TestClient
 
-from tests.market.test_bullion import _with_bullion
-from tradedisha.app_state import AppState
+from tests.support.app import app_state, publish
+from tests.support.etfs import with_etfs
+from tests.support.mcx import with_bullion
 from tradedisha.clock import epoch_ms_now
-from tradedisha.feed.bus import StampedTick
 from tradedisha.feed.provider import Tick
 from tradedisha.market.stats import SENSEX_KEY
 from tradedisha.market.world import WorldTracker
@@ -62,35 +62,24 @@ def test_market_hops_are_summarised_and_persisted() -> None:
 # -- live wiring -------------------------------------------------------------------------
 
 
-def _td(client: TestClient) -> AppState:
-    td: AppState = client.app.state.td  # type: ignore[attr-defined]
-    return td
-
-
-def _publish(client: TestClient, tick: Tick, t_in: int | None = None) -> None:
-    assert client.portal is not None
-    st = StampedTick(tick, epoch_ms_now() if t_in is None else t_in)
-    client.portal.call(_td(client).session.tick_bus.publish, st)
-
-
 def _with_spot(client: TestClient) -> None:
     assert client.portal is not None
-    client.portal.call(_td(client).session.attach_world, WorldTracker({"gold": "XAUUSD"}))
+    client.portal.call(app_state(client).session.attach_world, WorldTracker({"gold": "XAUUSD"}))
 
 
 def _n(client: TestClient, name: str) -> int:
-    return _td(client).latency.summary(name).n
+    return app_state(client).latency.summary(name).n
 
 
 def test_mcx_and_spot_ticks_record_their_own_source_delay(client: TestClient) -> None:
-    _with_bullion(client)
+    with_bullion(client)
     _with_spot(client)
     now = epoch_ms_now()
-    _publish(client, Tick(key=GOLD, ts=now - 30, ltp=134_914.0), t_in=now)
-    _publish(client, Tick(key="CT|XAUUSD", ts=now - 400, ltp=2600.0), t_in=now)
-    _publish(client, Tick(key="NCD_FO|1", ts=now - 5, ltp=83.2), t_in=now)  # macro: not measured
+    publish(client, Tick(key=GOLD, ts=now - 30, ltp=134_914.0), t_in=now)
+    publish(client, Tick(key="CT|XAUUSD", ts=now - 400, ltp=2600.0), t_in=now)
+    publish(client, Tick(key="NCD_FO|1", ts=now - 5, ltp=83.2), t_in=now)  # macro: not measured
 
-    lat = _td(client).latency
+    lat = app_state(client).latency
     assert lat.summary("src_to_in_mcx").p50 == 30
     assert lat.summary("src_to_in_spot").p50 == 400
     assert lat.summary("src_to_in_mcx").n == 1  # the currency tick is in neither
@@ -99,7 +88,7 @@ def test_mcx_and_spot_ticks_record_their_own_source_delay(client: TestClient) ->
 def _frames(client: TestClient, tick: Tick, kind: str) -> dict[str, object]:
     with client.websocket_connect("/ws") as ws:
         json.loads(ws.receive_text())  # hello
-        _publish(client, tick)
+        publish(client, tick)
         for _ in range(600):
             frame: dict[str, object] = json.loads(ws.receive_text())
             if frame["type"] == kind:
@@ -108,16 +97,14 @@ def _frames(client: TestClient, tick: Tick, kind: str) -> dict[str, object]:
 
 
 def test_an_mcx_tick_tags_its_bullion_frame_and_times_it(client: TestClient) -> None:
-    _with_bullion(client)
+    with_bullion(client)
     frame = _frames(client, Tick(key=GOLD, ts=epoch_ms_now(), ltp=134_914.0), "bullion")
     assert frame["lat"] == "mcx"
     assert _n(client, "in_to_out_mcx") == 1
 
 
 def test_an_etf_only_bullion_frame_is_not_an_mcx_measure(client: TestClient) -> None:
-    from tests.market.test_etfs import _with_etfs  # noqa: PLC0415
-
-    _with_etfs(client)
+    with_etfs(client)
     frame = _frames(client, Tick(key=GOLDBEES, ts=epoch_ms_now(), ltp=108.0), "bullion")
     assert "lat" not in frame
     assert _n(client, "in_to_out_mcx") == 0

@@ -6,7 +6,8 @@ from dataclasses import replace
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.test_outcomes import make_signal
+from tests.support.app import app_state, feed_session, wait_for_chain, wait_until
+from tests.support.outcomes import make_signal
 from tradedisha.clock import epoch_ms_now
 from tradedisha.engine.signals import SignalStore
 from tradedisha.feed.provider import Tick
@@ -28,10 +29,15 @@ def test_the_tick_age_is_on_the_market_clock(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """In a replay the market clock is the recorded day's, so the age reads as it did live."""
-    state = client.app.state.td  # type: ignore[attr-defined]
-    time.sleep(0.2)
-    assert state.session.health().last_tick_ts is not None
-    monkeypatch.setattr(state.clock, "now_ms", lambda: state.session.health().last_tick_ts + 1_234)
+    state = app_state(client)
+    wait_until(lambda: state.session.health().last_tick_ts is not None, what="a tick")
+
+    def after_the_last_tick() -> int:
+        last = state.session.health().last_tick_ts
+        assert last is not None
+        return last + 1_234
+
+    monkeypatch.setattr(state.clock, "now_ms", after_the_last_tick)
     # a tick may land between the clock read and the age's own read of the last tick
     assert 1_134 <= client.get("/api/health").json()["feed"]["tick_age_ms"] <= 1_234
 
@@ -60,13 +66,12 @@ def test_metrics_accepts_client_samples(client: TestClient) -> None:
 
 
 def test_ticks_are_recorded_to_sqlite(client: TestClient) -> None:
-    time.sleep(0.7)  # housekeeping flushes every 0.5 s
-    state = client.app.state.td  # type: ignore[attr-defined]
-    assert state.session.tick_store.count() > 0
+    # housekeeping flushes every 0.5 s
+    wait_until(lambda: feed_session(client).tick_store.count() > 0, what="a flush")
 
 
 def test_chain_endpoint_returns_window(client: TestClient) -> None:
-    time.sleep(0.3)
+    wait_for_chain(client)
     body = client.get("/api/chain/nifty").json()
 
     assert body["index"] == "NIFTY"
@@ -107,7 +112,7 @@ def test_paper_trade_endpoints_shape(client: TestClient) -> None:
 
 
 def test_health_has_no_banner_once_the_synthetic_feed_is_ticking(client: TestClient) -> None:
-    time.sleep(0.3)
+    wait_until(feed_session(client).feed_live, what="a live feed")
     body = client.get("/api/health").json()
     assert body["feed_live"] is True
     assert body["banner"] is None
@@ -115,7 +120,7 @@ def test_health_has_no_banner_once_the_synthetic_feed_is_ticking(client: TestCli
 
 
 def test_data_usage_and_prune(client: TestClient) -> None:
-    time.sleep(0.7)
+    wait_until(lambda: feed_session(client).tick_store.count() > 0, what="a flush")
     usage = client.get("/api/data/usage?until_date=2099-01-01").json()
     assert usage["tick_rows"] > 0
     assert usage["prune_rows"] == usage["tick_rows"]
@@ -127,7 +132,7 @@ def test_data_usage_and_prune(client: TestClient) -> None:
 
     done = client.post("/api/data/prune-ticks", json={"until_date": "2099-01-01"}).json()
     assert done["rows_deleted"] >= usage["tick_rows"]
-    state = client.app.state.td  # type: ignore[attr-defined]
+    state = app_state(client)
     kinds = [r["kind"] for r in state.conn.execute("SELECT kind FROM feed_events")]
     assert kinds.count("ticks_pruned") == 2
 
@@ -137,13 +142,13 @@ def test_the_space_freed_is_one_share_of_the_file_across_both_tables(
 ) -> None:
     """Index and bullion ticks share one file: deleting all of both frees at most all of it,
     not each table's estimate of the whole file added together."""
-    state = client.app.state.td  # type: ignore[attr-defined]
+    state = app_state(client)
     bullion = state.session.bullion_tick_store
     now = int(time.time() * 1000)
     for i in range(200):
         bullion.add(Tick(key="MCX_FO|GOLD", ts=now + i, ltp=135_000.0 + i))
     bullion.flush()
-    time.sleep(0.3)
+    wait_until(lambda: state.session.tick_store.count() > 0, what="index ticks stored")
     state.session.tick_store.flush()
     usage = client.get("/api/data/usage?until_date=2099-01-01").json()
     assert usage["prune_rows"] == usage["tick_rows"]
@@ -153,7 +158,7 @@ def test_the_space_freed_is_one_share_of_the_file_across_both_tables(
 
 
 def test_stats_endpoint_shape_on_the_synthetic_feed(client: TestClient) -> None:
-    time.sleep(0.3)
+    wait_for_chain(client)
     body = client.get("/api/stats/nifty").json()
     assert body["index"] == "NIFTY"
     assert body["day_low"] <= body["day_open"] <= body["day_high"]
@@ -178,7 +183,7 @@ def test_stats_endpoint_shape_on_the_synthetic_feed(client: TestClient) -> None:
 
 def test_stored_signals_are_served_before_the_feed_starts(client: TestClient) -> None:
     """The signals table is there from the start; only live state waits for the feed."""
-    state = client.app.state.td  # type: ignore[attr-defined]
+    state = app_state(client)
     now = epoch_ms_now()
     s = replace(make_signal("stored-1", fired=now), status="lapsed", status_ts=now)
     SignalStore(state.conn).upsert(s)

@@ -291,4 +291,12 @@ generation. The layering rule still holds by convention: `api` depends on `engin
   (no `print`) and `PL` with at most 8 arguments, line length 100, mypy strict with the
   pydantic plugin over both `tradedisha` and `tests`.
 - pytest runs with `asyncio_mode = "auto"`; async tests need no marker.
+- Helpers two test modules share live in `backend/tests/support/`, under public names; a
+  test module never imports from another. `support/app.py` gives the `client` fixture's
+  typed state (`app_state`, `feed_session`), `publish`, and `wait_until` / `eventually`:
+  wait for a condition, never sleep for a guess. A test that opens a paper trade on the
+  synthetic feed calls `hold_option_prices` first, or the random walk can hit its target
+  or stop mid-test.
+- Frontend tests build API objects with `src/test/fixtures.ts` (`makeSignal`, `makeMetal`,
+  `trade`, ...), whole and typed, not partial `as unknown as` casts.
 - TypeScript strict, typescript-eslint strict with zero warnings allowed, Prettier.

@@ -3,126 +3,25 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import date, datetime, time
+from datetime import date, time
 
 import pytest
 
-from tradedisha.clock import IST, MarketClock, ist_to_ms
-from tradedisha.engine.aggregator import Bias, Label
-from tradedisha.engine.bias_engine import BiasComputed, OverlayPoint
+from tests.support.paper import IndexPaperHarness, M, at, nifty_bias
 from tradedisha.engine.paper import (
     ExitReason,
     FillQuality,
     PaperError,
     PaperTrade,
-    PaperTradeManager,
     PaperTradeStore,
-    Price,
     journal_stats,
 )
-from tradedisha.engine.signals import Signal, SignalEngine
-from tradedisha.feed.bus import StampedTick
-from tradedisha.feed.provider import Tick
-from tradedisha.instruments.resolve import resolve_index
-from tradedisha.instruments.synthetic_master import build_synthetic_master
-from tradedisha.market.chain import ChainState
-from tradedisha.parameters.model import ParameterSet
-from tradedisha.store.db import connect
-
-TODAY = date(2026, 11, 12)  # a Thursday, not an expiry day
-M = 60_000
-
-
-def at(h: int, m: int, s: int = 0, day: date = TODAY) -> int:
-    return ist_to_ms(datetime(day.year, day.month, day.day, h, m, s, tzinfo=IST))
-
-
-def _bias(minute_ts: int, value: float) -> BiasComputed:
-    label: Label = "Bullish" if value >= 0.2 else "Bearish" if value <= -0.2 else "Neutral"
-    b = Bias(value, label, round(abs(value) * 100), {}, {}, [], False)
-    return BiasComputed("NIFTY", minute_ts, b, OverlayPoint(minute_ts, None, None, None, None, 0))
-
-
-class Harness:
-    def __init__(self, *, enforce_hours: bool = True, day: date = TODAY) -> None:
-        master = build_synthetic_master(TODAY)
-        self.r = resolve_index(master, "NIFTY", day, 25_000.0, strike_window=3)
-        self.chain = ChainState.from_resolved(self.r)
-        self.params = ParameterSet()
-        self.feed_live = True
-        self.now = at(10, 0, day=day)
-        self.prices: dict[str, Price] = {}
-        self.conn = connect(":memory:")
-        self.enforce_hours = enforce_hours
-        self.updates: list[PaperTrade] = []
-        self.signal_events: list[Signal] = []
-        self.clock = MarketClock(
-            market_open=time(9, 15),
-            market_close=time(15, 30),
-            pre_open_start=time(9, 0),
-            source=lambda: datetime.fromtimestamp(self.now / 1000, tz=IST),
-        )
-        self.signals = SignalEngine(
-            clock=self.clock,
-            params=lambda: self.params,
-            resolved={"NIFTY": self.r},
-            chains={"NIFTY": self.chain},
-            conn=self.conn,
-            feed_live=lambda: self.feed_live,
-            enforce_hours=enforce_hours,
-            market_open=time(9, 15),
-            market_close=time(15, 30),
-            risk_free_rate=0.065,
-            on_signal=self.signal_events.append,
-        )
-        self.paper = self.new_manager()
-        atm = next(p for p in self.r.strikes if p.strike == self.r.atm)
-        self.ce = atm.ce.instrument_key
-        self.pe = atm.pe.instrument_key
-
-    def new_manager(self) -> PaperTradeManager:
-        return PaperTradeManager(
-            clock=self.clock,
-            params=lambda: self.params,
-            conn=self.conn,
-            signals=self.signals,
-            price=self.prices.get,
-            feed_live=lambda: self.feed_live,
-            enforce_hours=self.enforce_hours,
-            last_recorded=lambda key, before: self.prices.get(key),
-            on_trade=self.updates.append,
-        )
-
-    def tick(self, key: str, ltp: float, ts: int | None = None) -> None:
-        """A tick reaches the chain, the price cache and the paper manager, as in the app."""
-        ts = self.now if ts is None else ts
-        t = Tick(key=key, ts=ts, ltp=ltp)
-        self.chain.apply(t)
-        self.prices[key] = Price(ltp, ts)
-        self.paper.on_tick(StampedTick(t, ts))
-
-    def fire(self, value: float = 0.7, entry: float = 100.0) -> Signal:
-        """Bias crosses the threshold at 10:00 with the ATM option at `entry`."""
-        self.tick(self.ce if value > 0 else self.pe, entry)
-        self.signals.on_bias(_bias(self.now - M, value))
-        return self.signals.active["NIFTY"]
-
-    def open(self, fill: float = 101.0) -> PaperTrade:
-        """Signal at 100 (target 130, stop 85), trader clicks when the price is `fill`.
-
-        The trade's target and stop are the signal's +30 % / -15 % from the fill (§10.1),
-        in whole rupees: 131 / 86 at the default 101.
-        """
-        signal = self.fire()
-        self.tick(signal.instrument_key, fill)
-        return self.paper.open(signal.id)
-
 
 # -- entry --------------------------------------------------------------------------
 
 
 def test_opens_at_the_current_price_and_records_slippage() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     trade = h.open(fill=101.5)
 
     assert trade.status == "open"
@@ -140,19 +39,19 @@ def test_opens_at_the_current_price_and_records_slippage() -> None:
 
 
 def test_opening_marks_the_signal_traded_so_a_fresh_one_can_fire() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     trade = h.open()
 
     assert "NIFTY" not in h.signals.active
     assert h.signal_events[-1].status == "traded"
     h.now += M
-    h.signals.on_bias(_bias(h.now - M, 0.7))
+    h.signals.on_bias(nifty_bias(h.now - M, 0.7))
     fresh = h.signals.active["NIFTY"]
     assert fresh.id != trade.signal_id  # open trades never gate a signal
 
 
 def test_nothing_opens_without_a_click() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     h.fire()
     h.tick(h.ce, 140.0)
     h.paper.tick(h.now)
@@ -161,7 +60,7 @@ def test_nothing_opens_without_a_click() -> None:
 
 
 def test_lots_and_cost_come_from_the_parameters() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     h.params = h.params.model_copy(
         update={"paper": h.params.paper.model_copy(update={"lots": 3, "cost_per_trade": 40.0})}
     )
@@ -171,7 +70,7 @@ def test_lots_and_cost_come_from_the_parameters() -> None:
 
 
 def test_refuses_when_the_signal_is_not_active() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     with pytest.raises(PaperError) as unknown:
         h.paper.open("nope")
     assert unknown.value.not_found
@@ -182,7 +81,7 @@ def test_refuses_when_the_signal_is_not_active() -> None:
 
 
 def test_refuses_when_the_feed_is_down() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     signal = h.fire()
     h.feed_live = False
     with pytest.raises(PaperError, match="feed is not live"):
@@ -191,7 +90,7 @@ def test_refuses_when_the_feed_is_down() -> None:
 
 
 def test_refuses_outside_market_hours_and_after_square_off() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     signal = h.fire()
     h.now = at(15, 20)
     with pytest.raises(PaperError, match="square-off"):
@@ -205,7 +104,7 @@ def test_refuses_outside_market_hours_and_after_square_off() -> None:
 
 
 def test_target_exit_fills_at_the_triggering_tick_net_of_cost() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     trade = h.open(fill=101.0)  # target 131.30, so 131
     h.tick(h.ce, 120.0, at(10, 1))
     h.tick(h.ce, 130.0, at(10, 1, 30))  # the signal's target, not the trade's
@@ -229,7 +128,7 @@ def test_target_exit_fills_at_the_triggering_tick_net_of_cost() -> None:
 
 
 def test_stop_exit() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     trade = h.open(fill=101.0)
     h.tick(h.ce, 84.5, at(10, 3))
 
@@ -240,14 +139,14 @@ def test_stop_exit() -> None:
 
 
 def test_ticks_of_other_instruments_do_not_touch_the_trade() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     trade = h.open()
     h.tick(h.pe, 500.0)
     assert trade.id in h.paper.open_trades
 
 
 def test_manual_close_at_current_price_needs_a_live_feed() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     trade = h.open(fill=101.0)
     h.tick(h.ce, 110.0)
     h.feed_live = False
@@ -271,7 +170,7 @@ def test_manual_close_at_current_price_needs_a_live_feed() -> None:
 
 
 def test_square_off_at_1515_with_a_live_feed() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     trade = h.open(fill=101.0)
     h.tick(h.ce, 105.0, at(15, 14, 58))
     h.paper.tick(at(15, 14, 59))
@@ -290,7 +189,7 @@ def test_square_off_at_1515_with_a_live_feed() -> None:
 
 
 def test_square_off_time_is_tunable() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     h.params = h.params.model_copy(
         update={"paper": h.params.paper.model_copy(update={"square_off_time": time(14, 0)})}
     )
@@ -300,7 +199,7 @@ def test_square_off_time_is_tunable() -> None:
 
 
 def test_no_square_off_when_hours_are_not_enforced() -> None:
-    h = Harness(enforce_hours=False)
+    h = IndexPaperHarness(enforce_hours=False)
     trade = h.open()
     h.paper.tick(at(15, 20))
     assert trade.id in h.paper.open_trades
@@ -310,7 +209,7 @@ def test_no_square_off_when_hours_are_not_enforced() -> None:
 
 
 def test_first_tick_after_an_outage_exits_marked_after_gap() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     trade = h.open(fill=101.0)
     h.feed_live = False
     h.paper.tick(at(10, 1))
@@ -329,7 +228,7 @@ def test_first_tick_after_an_outage_exits_marked_after_gap() -> None:
 
 
 def test_only_the_first_tick_after_an_outage_counts_as_after_gap() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     trade = h.open(fill=101.0)
     h.feed_live = False
     h.paper.tick(at(10, 1))
@@ -343,7 +242,7 @@ def test_only_the_first_tick_after_an_outage_counts_as_after_gap() -> None:
 
 
 def test_square_off_with_the_feed_down_uses_the_last_price_marked_stale() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     trade = h.open(fill=101.0)
     h.tick(h.ce, 96.0, at(15, 10))
     h.feed_live = False
@@ -361,7 +260,7 @@ def test_square_off_with_the_feed_down_uses_the_last_price_marked_stale() -> Non
 
 
 def test_trades_left_open_survive_a_restart_as_a_gap() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     trade = h.open(fill=101.0)
 
     h.paper = h.new_manager()  # the app restarts the same day
@@ -374,7 +273,7 @@ def test_trades_left_open_survive_a_restart_as_a_gap() -> None:
 
 
 def test_a_trade_left_open_overnight_is_squared_off_stale_on_the_next_start() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     trade = h.open(fill=101.0)
     h.tick(h.ce, 99.0, at(15, 0))
     h.now = at(9, 20, day=date(2026, 11, 13))
@@ -397,17 +296,17 @@ def test_a_trade_left_open_overnight_is_squared_off_stale_on_the_next_start() ->
 
 
 def test_bias_reversed_warning_sets_and_clears_without_closing() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     trade = h.open()  # a call
-    h.paper.on_bias(_bias(at(10, 1), -0.4))
+    h.paper.on_bias(nifty_bias(at(10, 1), -0.4))
     assert h.paper.open_trades[trade.id].warning == "bias_reversed"
     assert h.updates[-1].warning == "bias_reversed"
 
     n = len(h.updates)
-    h.paper.on_bias(_bias(at(10, 2), -0.5))
+    h.paper.on_bias(nifty_bias(at(10, 2), -0.5))
     assert len(h.updates) == n  # unchanged warning publishes nothing
 
-    h.paper.on_bias(_bias(at(10, 3), 0.0))  # neutral no longer opposes
+    h.paper.on_bias(nifty_bias(at(10, 3), 0.0))  # neutral no longer opposes
     assert h.paper.open_trades[trade.id].warning is None
     assert h.paper.open_trades[trade.id].status == "open"
 
@@ -487,7 +386,7 @@ def test_journal_stats_with_no_trades() -> None:
 
 
 def test_store_filters_by_day_index_and_status() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     trade = h.open()
     store = PaperTradeStore(h.conn)
     assert store.read(index="NIFTY", status="open") == [trade]
@@ -498,7 +397,7 @@ def test_store_filters_by_day_index_and_status() -> None:
 
 
 def test_a_shadow_signal_cannot_be_paper_traded() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     live = h.fire()
     shadow = replace(live, id="shadow1", shadow=True, entry_mode="trigger")
     h.signals.store.upsert(shadow)

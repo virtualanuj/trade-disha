@@ -1,25 +1,7 @@
 import { render, screen } from '@testing-library/react'
 
-import type { PaperTradeOut } from '../../api/types'
-import { trade } from '../OpenTrades/fixtures'
+import { closedTrade, trade } from '../../test/fixtures'
 import { TradeSummary } from './TradeSummary'
-
-const closed = (id: string, net: number, over: Partial<PaperTradeOut> = {}): PaperTradeOut => ({
-  ...trade,
-  id,
-  status: 'closed',
-  entry_price: 100,
-  stop_price: 90,
-  qty: 10,
-  cost: 20,
-  gross: net + 20,
-  net,
-  exit_ts: trade.entry_ts + 10 * 60_000,
-  exit_reason: net > 0 ? 'TARGET' : 'STOP',
-  exit_fill_quality: 'live',
-  live_net: null,
-  ...over,
-})
 
 describe('TradeSummary', () => {
   it('shows nothing with no trades', () => {
@@ -32,9 +14,9 @@ describe('TradeSummary', () => {
     render(
       <TradeSummary
         trades={[
-          closed('a', 300, { entry_ts: t0 }),
-          closed('b', -100, { entry_ts: t0 + 60_000, index: 'FINNIFTY' }),
-          closed('c', -50, { entry_ts: t0 + 120_000, exit_fill_quality: 'stale' }),
+          closedTrade('a', 300, { entry_ts: t0 }),
+          closedTrade('b', -100, { entry_ts: t0 + 60_000, index: 'FINNIFTY' }),
+          closedTrade('c', -50, { entry_ts: t0 + 120_000, exit_fill_quality: 'stale' }),
           { ...trade, id: 'o', live_net: 590 },
         ]}
       />,

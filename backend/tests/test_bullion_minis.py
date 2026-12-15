@@ -5,35 +5,32 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.test_bullion_trading import GOLD_KEY, SILVER_KEY, PaperHarness, _b, _fut, _rising, at
-from tradedisha.app_state import AppState
+from tests.support.app import app_state, publish
+from tests.support.bullion import (
+    GOLD_KEY,
+    GOLDM_KEY,
+    SILVER_KEY,
+    PaperHarness,
+    at,
+    bullion_bias,
+    bullion_contracts,
+    rising_candles,
+)
 from tradedisha.clock import epoch_ms_now
 from tradedisha.engine.bias_engine import BiasComputed
 from tradedisha.engine.bullion_bias import BullionBiasEngine
 from tradedisha.engine.paper import METALS, PaperError
 from tradedisha.feed.bus import StampedTick
 from tradedisha.feed.provider import Tick
-from tradedisha.market.bullion import BullionContract, BullionTracker, family
+from tradedisha.market.bullion import BullionTracker, family
 from tradedisha.parameters.model import ParameterSet
 from tradedisha.store.db import connect
 
-GOLDM_KEY = "MCX_FO|575011"
-SILVERM_KEY = "MCX_FO|483080"
 M = 60_000
 
 
-def _contracts(*, minis: bool = True) -> dict[str, BullionContract]:
-    out = {"GOLD": BullionContract("GOLD", _fut("GOLD", GOLD_KEY, 100.0), None)}
-    if minis:
-        out["GOLDM"] = BullionContract("GOLDM", _fut("GOLDM", GOLDM_KEY, 10.0), None)
-    out["SILVER"] = BullionContract("SILVER", _fut("SILVER", SILVER_KEY, 30.0), None)
-    if minis:
-        out["SILVERM"] = BullionContract("SILVERM", _fut("SILVERM", SILVERM_KEY, 5.0), None)
-    return out
-
-
 def _tracker(*, minis: bool = True) -> BullionTracker:
-    return BullionTracker(_contracts(minis=minis))
+    return BullionTracker(bullion_contracts(minis=minis))
 
 
 def _harness(tmp_path: Path, *, minis: bool = True) -> PaperHarness:
@@ -69,8 +66,8 @@ def test_a_mini_ticks_into_its_own_candles_book_and_card() -> None:
 def test_a_mini_has_its_own_view_and_reads_the_other_metals_full_future(tmp_path: Path) -> None:
     t = _tracker()
     t0 = at(20, 1)
-    t.seed("GOLDM", _rising(GOLDM_KEY, t0, 30))
-    t.seed("SILVER", _rising(SILVER_KEY, t0, 30))
+    t.seed("GOLDM", rising_candles(GOLDM_KEY, t0, 30))
+    t.seed("SILVER", rising_candles(SILVER_KEY, t0, 30))
     seen: list[BiasComputed] = []
     engine = BullionBiasEngine(
         tracker=t, params=ParameterSet, conn=connect(tmp_path / "b.sqlite"), on_bias=seen.append
@@ -203,16 +200,8 @@ def test_the_minis_have_their_own_factor_switches() -> None:
 # -- through the API ---------------------------------------------------------------------
 
 
-def _publish(client: TestClient, td: AppState, key: str, ltp: float) -> None:
-    now = epoch_ms_now()
-    assert client.portal is not None
-    client.portal.call(
-        td.session.tick_bus.publish, StampedTick(Tick(key=key, ts=now, ltp=ltp), now)
-    )
-
-
 def test_minis_through_the_api(client: TestClient) -> None:
-    td: AppState = client.app.state.td  # type: ignore[attr-defined]
+    td = app_state(client)
     td.session.bullion_live = lambda: True  # type: ignore[method-assign]
     td.session.attach_bullion(_tracker())
     desk = td.session.bullion_desk
@@ -222,7 +211,7 @@ def test_minis_through_the_api(client: TestClient) -> None:
         cur.model_copy(update={"bullion": cur.bullion.model_copy(update={"goldm_lots": 3})}),
         "minis",
     )
-    _publish(client, td, GOLDM_KEY, 135_010.0)
+    publish(client, Tick(key=GOLDM_KEY, ts=epoch_ms_now(), ltp=135_010.0))
 
     metals = client.get("/api/bullion").json()["metals"]
     assert [m["metal"] for m in metals] == ["GOLD", "GOLDM", "SILVER", "SILVERM"]
@@ -233,7 +222,7 @@ def test_minis_through_the_api(client: TestClient) -> None:
     assert (q.json()["instrument_key"], q.json()["lots"], q.json()["qty"]) == (GOLDM_KEY, 2, 20)
 
     now = epoch_ms_now()
-    desk.signals.on_bias(_b("GOLDM", now - 60_000, 0.8), now)
+    desk.signals.on_bias(bullion_bias("GOLDM", now - 60_000, 0.8), now)
     active = {s["index"]: s for s in client.get("/api/signals/active").json()}
     assert active["GOLDM"]["trade"] == {
         "contract": "GOLDM",

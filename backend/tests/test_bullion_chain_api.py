@@ -2,18 +2,16 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.market.test_bullion_chain import FUT, OPTIONS, T0, _fut, _opt, key
-from tests.test_bullion_options_bias import T0_DAY
+from tests.support.app import app_state
+from tests.support.mcx_options import FUT, OPTIONS, T0, T0_DAY, fut_tick, opt_tick, option_key
 from tradedisha.api.bullion_chain import bullion_chain_out
 from tradedisha.api.ws import WsHub
-from tradedisha.app_state import AppState
 from tradedisha.feed.bus import StampedTick
 from tradedisha.market.bullion_chain import BullionChains, MetalChain
 from tradedisha.market.candles import MINUTE_MS
@@ -29,11 +27,11 @@ def _chain() -> MetalChain:
     c.start(T0_DAY, 240_000.0)
     for i in range(31):
         t = T0 + i * MINUTE_MS
-        c.on_tick(_fut(t, 240_200.0))
-        c.on_tick(_opt(t + 1_000, "CE", 240_000.0, 5_000.0, oi=100 + i, iv=0.22))
-        c.on_tick(_opt(t + 2_000, "PE", 240_000.0, 4_900.0, oi=120 + i, iv=0.215))
-        c.on_tick(_opt(t + 3_000, "PE", 238_000.0, 3_900.0, oi=900))
-        c.on_tick(_opt(t + 4_000, "CE", 243_000.0, 3_000.0, oi=800, iv=0.23))
+        c.on_tick(fut_tick(t, 240_200.0))
+        c.on_tick(opt_tick(t + 1_000, "CE", 240_000.0, 5_000.0, oi=100 + i, iv=0.22))
+        c.on_tick(opt_tick(t + 2_000, "PE", 240_000.0, 4_900.0, oi=120 + i, iv=0.215))
+        c.on_tick(opt_tick(t + 3_000, "PE", 238_000.0, 3_900.0, oi=900))
+        c.on_tick(opt_tick(t + 4_000, "CE", 243_000.0, 3_000.0, oi=800, iv=0.23))
     c.close_through(T0 + 31 * MINUTE_MS)
     return c
 
@@ -74,7 +72,7 @@ def test_a_chain_with_no_window_yet_sends_its_series_and_no_rows() -> None:
 
 
 def test_hello_carries_the_chains_and_an_option_tick_pushes_a_frame(client: TestClient) -> None:
-    td: AppState = client.app.state.td  # type: ignore[attr-defined]
+    td = app_state(client)
     hub: WsHub = client.app.state.ws_hub  # type: ignore[attr-defined]
     assert client.portal is not None
     chains = BullionChains({"SILVER": _chain()})
@@ -88,9 +86,8 @@ def test_hello_carries_the_chains_and_an_option_tick_pushes_a_frame(client: Test
         assert hello["type"] == "hello"
         [sent] = hello["payload"]["bullion_chains"]
         assert sent["metal"] == "SILVER"
-        tick = _opt(T0 + 40 * MINUTE_MS, "CE", 240_000.0, 5_100.0, oi=140)
+        tick = opt_tick(T0 + 40 * MINUTE_MS, "CE", 240_000.0, 5_100.0, oi=140)
         client.portal.call(td.session.tick_bus.publish, StampedTick(tick, T0))
-        client.portal.call(asyncio.sleep, 0.05)
         for _ in range(600):
             frame = json.loads(ws.receive_text())
             if frame["type"] == "bullion_chain":
@@ -100,5 +97,5 @@ def test_hello_carries_the_chains_and_an_option_tick_pushes_a_frame(client: Test
     [silver] = frame["payload"]
     atm = next(r for r in silver["rows"] if r["strike"] == 240_000.0)
     assert atm["call"]["ltp"] == 5_100.0
-    assert key("CE", 240_000.0) in chains.keys
+    assert option_key("CE", 240_000.0) in chains.keys
     assert hub is not None

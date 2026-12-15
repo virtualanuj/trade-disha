@@ -1,8 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
-import type { PaperTradeDetailOut, PaperTradeOut, SignalOut } from '../../api/types'
-import { trade } from '../OpenTrades/fixtures'
+import type { PaperTradeDetailOut, PaperTradeOut } from '../../api/types'
+import { makeSignal, trade } from '../../test/fixtures'
 import { TradeLog } from './TradeLog'
 
 /** the evidence table sits inside an open row's detail: it renders when its row does */
@@ -25,40 +25,19 @@ const closed: PaperTradeOut = {
   gross: 1885,
   net: 1825,
 }
-const signal: SignalOut = {
-  id: 's1',
-  index: 'NIFTY',
+const signal = makeSignal({
   minute_ts: trade.entry_ts - 60_000,
   ts_fired: trade.entry_ts - 2_000,
-  direction: 'BUY_CE',
   instrument_key: trade.instrument_key,
   trading_symbol: trade.trading_symbol,
-  strike: 25000,
-  expiry: '2026-11-17',
   lot_size: 65,
   entry_price: 100,
   target_price: 130,
   stop_price: 85,
-  target_basis: 'pct',
-  target_points: null,
-  stop_points: null,
-  delta_used: null,
-  bias: 0.62,
-  strength: 62,
-  breakdown: {},
   expires_at: trade.entry_ts + 300_000,
   status: 'traded',
   status_ts: trade.entry_ts,
-  entry_ask: null,
-  spread_pct: null,
-  entry_mode: 'minute_close',
-  shadow: false,
-  flow_score: null,
-  config_version: null,
-  outcome: null,
-  live: null,
-  trade: null,
-}
+})
 
 async function openRow(t: PaperTradeOut, now: number) {
   const load = vi.fn(() => Promise.resolve([t]))

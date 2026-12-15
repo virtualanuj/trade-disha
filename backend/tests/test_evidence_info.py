@@ -6,9 +6,8 @@ import json
 from datetime import date, time
 from pathlib import Path
 
-from tests.market.test_macro import T0, _fed, _metal, _tick
-from tests.test_bullion_minis import M, _contracts
-from tests.test_bullion_trading import GOLD_KEY, SILVER_KEY, _rising, at
+from tests.support.bullion import GOLD_KEY, SILVER_KEY, M, at, bullion_contracts, rising_candles
+from tests.support.macro import T0, fed_macro_tracker, macro_tick, metal_contract
 from tradedisha.api.analysis import bias_out
 from tradedisha.clock import MarketClock
 from tradedisha.engine.bias_engine import BiasComputed, BiasEngine, breakdown_json
@@ -113,7 +112,7 @@ def test_a_macro_row_carries_its_info_with_a_price_or_without() -> None:
 
 
 def test_macro_info_names_each_contract_and_the_minutes_it_has() -> None:
-    tracker = _fed({"usdinr": [88.0, 88.1, 88.2]})
+    tracker = fed_macro_tracker({"usdinr": [88.0, 88.1, 88.2]})
     info = build_info(tracker, None, upto_minute_ts=T0 + 2 * M, mcx_hours="09:00 to 23:30 IST")
     usd = info["usdinr"]
     assert usd.source.startswith(tracker.contracts["usdinr"].trading_symbol)
@@ -131,9 +130,9 @@ def test_macro_info_names_each_contract_and_the_minutes_it_has() -> None:
 
 def test_gold_and_silver_info_come_from_the_bullion_contracts() -> None:
     bullion = BullionTracker(
-        {"GOLD": _metal("GOLD", "MCX_FO|1"), "SILVER": _metal("SILVER", "MCX_FO|2")}
+        {"GOLD": metal_contract("GOLD", "MCX_FO|1"), "SILVER": metal_contract("SILVER", "MCX_FO|2")}
     )
-    bullion.on_tick(_tick("MCX_FO|1", 0, 1000.0))
+    bullion.on_tick(macro_tick("MCX_FO|1", 0, 1000.0))
     info = build_info(None, bullion, upto_minute_ts=T0, mcx_hours="09:00 to 23:30 IST")
     assert info["gold"].source.startswith("GOLD FUT")
     assert info["gold"].data_from == T0
@@ -152,10 +151,10 @@ def test_spot_rows_name_the_symbol_and_the_feed() -> None:
 
 
 def test_bullion_rows_name_their_contract_and_the_peer_its_own(tmp_path: Path) -> None:
-    t = BullionTracker(_contracts(minis=False))
+    t = BullionTracker(bullion_contracts(minis=False))
     t0 = at(20, 1)
-    t.seed("GOLD", _rising(GOLD_KEY, t0, 30))
-    t.seed("SILVER", _rising(SILVER_KEY, t0, 30))
+    t.seed("GOLD", rising_candles(GOLD_KEY, t0, 30))
+    t.seed("SILVER", rising_candles(SILVER_KEY, t0, 30))
     engine = BullionBiasEngine(
         tracker=t,
         params=ParameterSet,

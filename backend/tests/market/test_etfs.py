@@ -8,7 +8,8 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from tradedisha.app_state import AppState
+from tests.support.app import publish
+from tests.support.etfs import with_etfs
 from tradedisha.clock import epoch_ms_now
 from tradedisha.config import Settings
 from tradedisha.feed.bus import StampedTick
@@ -158,21 +159,10 @@ async def test_enrich_fails_soft() -> None:
 # -- live wiring -------------------------------------------------------------------------
 
 
-def _with_etfs(client: TestClient) -> AppState:
-    td: AppState = client.app.state.td  # type: ignore[attr-defined]
-    td.session.attach_etfs(EtfTracker(etfs_from(Settings(feed_provider="upstox"))))
-    return td
-
-
-def _publish(client: TestClient, td: AppState, tick: Tick) -> None:
-    assert client.portal is not None
-    client.portal.call(td.session.tick_bus.publish, StampedTick(tick, epoch_ms_now()))
-
-
 def test_etf_ticks_are_shown_recorded_and_kept_off_the_charts(client: TestClient) -> None:
-    td = _with_etfs(client)
+    td = with_etfs(client)
     now = epoch_ms_now()
-    _publish(client, td, Tick(key=GOLDBEES, ts=now, ltp=108.0, close_prev=107.5))
+    publish(client, Tick(key=GOLDBEES, ts=now, ltp=108.0, close_prev=107.5))
     assert client.portal is not None
     client.portal.call(td.session.tick_store.flush)
 
@@ -194,14 +184,14 @@ def test_synthetic_feed_has_no_etfs_on_the_api(client: TestClient) -> None:
 
 
 def test_an_etf_tick_sends_a_bullion_frame(client: TestClient) -> None:
-    td = _with_etfs(client)
+    with_etfs(client)
     with client.websocket_connect("/ws") as ws:
         hello = json.loads(ws.receive_text())
         assert [e["symbol"] for e in hello["payload"]["bullion"]["etfs"]] == [
             "GOLDBEES",
             "SILVERBEES",
         ]
-        _publish(client, td, Tick(key=SILVERBEES, ts=epoch_ms_now(), ltp=150.0))
+        publish(client, Tick(key=SILVERBEES, ts=epoch_ms_now(), ltp=150.0))
         for _ in range(600):
             frame = json.loads(ws.receive_text())
             if frame["type"] == "bullion":

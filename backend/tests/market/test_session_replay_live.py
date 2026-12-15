@@ -5,7 +5,7 @@ import json
 from datetime import date, datetime
 from pathlib import Path
 
-from tests.instruments.test_upstox_master import _records
+from tests.support.master import nse_records
 from tradedisha.clock import IST, DrivenClock, MarketClock, ist_to_ms
 from tradedisha.config import Settings
 from tradedisha.events import EventBus
@@ -22,7 +22,7 @@ DAY = date(2026, 11, 13)
 
 async def test_replay_uses_the_recorded_days_master_and_first_spot(tmp_path: Path) -> None:
     with gzip.open(master_path(tmp_path, DAY), "wt", encoding="utf-8") as fh:
-        json.dump(_records(), fh)
+        json.dump(nse_records(), fh)
     settings = Settings(
         _env_file=None,
         db_path=tmp_path / "live.sqlite",

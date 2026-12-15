@@ -2,36 +2,21 @@
 
 from __future__ import annotations
 
-import time
 from dataclasses import replace
 
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.test_bullion_trading import GOLD_KEY, M, _b, _desk
-from tests.test_scorecard_api import _fire
+from tests.support.app import app_state, feed_session, open_index_trade
+from tests.support.bullion import GOLD_KEY, M, attach_desk, bullion_bias
 from tradedisha.api.paper import trade_out
 from tradedisha.clock import epoch_ms_now
 from tradedisha.feed.bus import StampedTick
 from tradedisha.feed.provider import Tick
-from tradedisha.market.session import FeedSession
-
-
-def _session(client: TestClient) -> FeedSession:
-    return client.app.state.td.session  # type: ignore[attr-defined, no-any-return]
-
-
-def _open_index_trade(client: TestClient) -> tuple[str, str]:
-    """Fire a NIFTY signal and paper-trade it; returns (trade id, signal id)."""
-    time.sleep(0.3)  # let the synthetic feed price the chain
-    sid = _fire(_session(client))
-    r = client.post("/api/paper-trades", json={"signal_id": sid})
-    assert r.status_code == 201, r.text
-    return str(r.json()["id"]), sid
 
 
 def test_an_open_trade_comes_with_its_signal_and_live_pnl(client: TestClient) -> None:
-    tid, sid = _open_index_trade(client)
+    tid, sid = open_index_trade(client)
 
     body = client.get(f"/api/paper-trades/{tid}").json()
     trade, signal = body["trade"], body["signal"]
@@ -46,7 +31,7 @@ def test_an_open_trade_comes_with_its_signal_and_live_pnl(client: TestClient) ->
 
 
 def test_a_closed_trade_is_read_from_the_store(client: TestClient) -> None:
-    tid, sid = _open_index_trade(client)
+    tid, sid = open_index_trade(client)
     closed = client.post(f"/api/paper-trades/{tid}/close")
     assert closed.status_code == 200, closed.text
 
@@ -68,8 +53,8 @@ def test_the_outcome_is_read_from_the_store_without_the_tracker(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Before the feed starts there is no tracker; a past trade still shows its outcome."""
-    tid, sid = _open_index_trade(client)
-    monkeypatch.setattr(_session(client), "outcomes", None)
+    tid, sid = open_index_trade(client)
+    monkeypatch.setattr(feed_session(client), "outcomes", None)
 
     signal = client.get(f"/api/paper-trades/{tid}").json()["signal"]
     assert signal["outcome"]["result"] == "open"
@@ -77,12 +62,12 @@ def test_the_outcome_is_read_from_the_store_without_the_tracker(
 
 
 def test_a_bullion_trade_resolves_through_the_same_endpoint(client: TestClient) -> None:
-    td, desk = _desk(client)
+    td, desk = attach_desk(client)
     now = epoch_ms_now()
     assert client.portal is not None
     tick = Tick(key=GOLD_KEY, ts=now, ltp=135_000.0)
     client.portal.call(td.session.tick_bus.publish, StampedTick(tick, now))
-    desk.signals.on_bias(_b("GOLD", now - M, 0.8), now)
+    desk.signals.on_bias(bullion_bias("GOLD", now - M, 0.8), now)
     sid = str(client.get("/api/signals/active").json()[0]["id"])
     r = client.post("/api/paper-trades", json={"signal_id": sid})
     assert r.status_code == 201, r.text
@@ -95,8 +80,8 @@ def test_a_bullion_trade_resolves_through_the_same_endpoint(client: TestClient) 
 def test_a_trade_carries_its_hint_and_the_detail_its_hint_history(client: TestClient) -> None:
     """Enhancement 64: the hint in force, every change, and what the first Book profit or Cut
     loss would have netted."""
-    tid, _ = _open_index_trade(client)
-    paper = _session(client).paper
+    tid, _ = open_index_trade(client)
+    paper = feed_session(client).paper
     assert paper is not None
     assert client.portal is not None
     client.portal.call(paper.tick, epoch_ms_now())
@@ -112,6 +97,6 @@ def test_a_trade_carries_its_hint_and_the_detail_its_hint_history(client: TestCl
     hinted = replace(
         trade, first_exit_hint="BOOK_PROFIT", first_exit_hint_price=trade.entry_price + 10
     )
-    out = trade_out(client.app.state.td, hinted)  # type: ignore[attr-defined]
+    out = trade_out(app_state(client), hinted)
     assert out.first_exit_hint_net == hinted.pnl_at(trade.entry_price + 10)[1]
-    assert trade_out(client.app.state.td, trade).first_exit_hint_net is None  # type: ignore[attr-defined]
+    assert trade_out(app_state(client), trade).first_exit_hint_net is None

@@ -11,16 +11,14 @@ import importlib
 import inspect
 import pkgutil
 import threading
-import time
 
 import pytest
 from fastapi import APIRouter
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
-from tests.test_scorecard_api import _fire
+from tests.support.app import feed_session, fire_index_signal, hold_option_prices, wait_until
 from tradedisha import api
-from tradedisha.market.session import FeedSession
 
 # Routes that touch nothing the loop changes and may block, so they stay in the threadpool.
 THREADED = {
@@ -49,9 +47,9 @@ def test_every_route_but_the_listed_ones_runs_on_the_loop() -> None:
 
 
 def test_two_clicks_on_one_signal_open_one_trade(client: TestClient) -> None:
-    time.sleep(0.3)  # let the synthetic feed price the chain
-    session: FeedSession = client.app.state.td.session  # type: ignore[attr-defined]
-    sid = _fire(session)
+    hold_option_prices(client)
+    sid = fire_index_signal(client)
+    s = feed_session(client)
     start = threading.Barrier(2)
     codes: list[int] = []
 
@@ -66,9 +64,9 @@ def test_two_clicks_on_one_signal_open_one_trade(client: TestClient) -> None:
         t.join()
 
     assert sorted(codes) == [201, 409]
-    assert session.paper is not None
-    assert len(session.paper.open_trades) == 1
-    assert session.bank.summary().open_trades == 1
+    assert s.paper is not None
+    assert len(s.paper.open_trades) == 1
+    assert s.bank.summary().open_trades == 1
 
 
 def test_a_failing_housekeeping_step_does_not_stop_the_others(
@@ -76,14 +74,14 @@ def test_a_failing_housekeeping_step_does_not_stop_the_others(
 ) -> None:
     """Before, one exception (a deque changed mid-read) ended the loop for good: no more
     lapses, square-off or gap tracking."""
-    session: FeedSession = client.app.state.td.session  # type: ignore[attr-defined]
-    assert session.paper is not None
+    s = feed_session(client)
+    assert s.paper is not None
     ticks: list[int] = []
 
     def broken() -> None:
         raise RuntimeError("deque mutated during iteration")
 
-    monkeypatch.setattr(session.tick_store, "flush", broken)
-    monkeypatch.setattr(session.paper, "tick", ticks.append)
-    time.sleep(1.3)  # the loop runs every 0.5 s
-    assert len(ticks) >= 2
+    monkeypatch.setattr(s.tick_store, "flush", broken)
+    monkeypatch.setattr(s.paper, "tick", ticks.append)
+    # the loop runs every 0.5 s: a second pass came after the failing flush
+    wait_until(lambda: len(ticks) >= 2, what="two housekeeping passes")

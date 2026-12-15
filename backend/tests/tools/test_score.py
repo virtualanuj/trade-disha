@@ -5,7 +5,7 @@ import json
 from datetime import date, datetime
 from pathlib import Path
 
-from tests.instruments.test_upstox_master import _records
+from tests.support.master import nse_records
 from tradedisha.clock import IST, ist_to_ms
 from tradedisha.config import Settings
 from tradedisha.engine.outcomes import ScoreRow
@@ -23,7 +23,7 @@ REPO_PARAMS = Path(__file__).resolve().parents[3] / "config" / "params.toml"
 
 def _recorded(tmp_path: Path) -> Path:
     with gzip.open(master_path(tmp_path, DAY), "wt", encoding="utf-8") as fh:
-        json.dump(_records(), fh)
+        json.dump(nse_records(), fh)
     db = tmp_path / "live.sqlite"
     conn = connect(db)
     store = TickStore(conn)

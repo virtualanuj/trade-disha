@@ -10,48 +10,16 @@ from fastapi.testclient import TestClient
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from tests.test_bullion_trading import GOLD_KEY, SILVER_KEY, PaperHarness, _b, _desk
-from tests.test_bullion_trading import at as mcx_at
-from tests.test_paper import Harness, at
+from tests.support.bullion import GOLD_KEY, SILVER_KEY, PaperHarness, attach_desk, bullion_bias
+from tests.support.bullion import at as mcx_at
+from tests.support.paper import BankHarness, IndexPaperHarness, at, with_opening
 from tradedisha.clock import epoch_ms_now
 from tradedisha.engine.bank import PaperBank
-from tradedisha.engine.paper import PaperError, PaperTrade, PaperTradeManager
+from tradedisha.engine.paper import PaperError
 from tradedisha.feed.bus import StampedTick
 from tradedisha.feed.provider import Tick
 from tradedisha.parameters.model import ParameterSet
 from tradedisha.parameters.schema import describe
-
-
-def _with_opening(p: ParameterSet, amount: float) -> ParameterSet:
-    return p.model_copy(update={"bank": p.bank.model_copy(update={"opening_balance": amount})})
-
-
-class BankHarness(Harness):
-    """The index harness with a bank behind its manager."""
-
-    def __init__(self, opening: float = 100_000.0) -> None:
-        self.opening = opening
-        super().__init__()
-
-    def new_manager(self) -> PaperTradeManager:
-        self.params = _with_opening(self.params, self.opening)
-        self.bank = PaperBank(self.conn, lambda: self.params)
-        mgr = super().new_manager()
-        mgr.bank = self.bank
-        return mgr
-
-    def set_opening(self, amount: float) -> None:
-        self.params = _with_opening(self.params, amount)
-
-    def close(self, trade: PaperTrade, price: float) -> PaperTrade:
-        """Close by hand at `price`, unless the tick itself reached the target or stop."""
-        self.tick(trade.instrument_key, price)
-        if trade.id in self.paper.open_trades:
-            return self.paper.close_manual(trade.id)
-        closed = self.paper.store.get(trade.id)
-        assert closed is not None
-        return closed
-
 
 # -- parameters -------------------------------------------------------------------------------
 
@@ -203,7 +171,7 @@ def test_withdrawing_more_than_is_free_leaves_nothing_to_trade_with() -> None:
 
 
 def test_trades_from_before_the_bank_never_count() -> None:
-    h = Harness()  # no bank: a trade from before this milestone
+    h = IndexPaperHarness()  # no bank: a trade from before this milestone
     old = h.open(fill=101.0)
     h.now = at(10, 5)
     h.tick(old.instrument_key, 120.0)
@@ -220,7 +188,7 @@ def test_trades_from_before_the_bank_never_count() -> None:
 
 def _bullion(tmp_path: Path, opening: float = 2_500_000.0) -> tuple[PaperHarness, PaperBank]:
     h = PaperHarness(tmp_path, now=mcx_at(20, 1, 20))
-    h.params = _with_opening(h.params, opening)
+    h.params = with_opening(h.params, opening)
     bank = PaperBank(h.conn, lambda: h.params)
     h.paper.bank = bank
     return h, bank
@@ -324,12 +292,12 @@ def _save_opening(client: TestClient, amount: float) -> None:
 
 
 def _gold_signal(client: TestClient) -> str:
-    td, desk = _desk(client)
+    td, desk = attach_desk(client)
     now = epoch_ms_now()
     assert client.portal is not None
     tick = Tick(key=GOLD_KEY, ts=now, ltp=135_000.0)
     client.portal.call(td.session.tick_bus.publish, StampedTick(tick, now))
-    desk.signals.on_bias(_b("GOLD", now - 60_000, 0.8), now)
+    desk.signals.on_bias(bullion_bias("GOLD", now - 60_000, 0.8), now)
     return str(client.get("/api/signals/active").json()[0]["id"])
 
 
@@ -442,7 +410,7 @@ def test_the_opening_deposit_comes_first_whatever_the_clocks() -> None:
 
 
 def test_a_trade_the_bank_did_not_fund_is_not_on_the_statement() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     old = h.open(fill=101.0)
     h.now = at(10, 5)
     h.tick(old.instrument_key, 120.0)

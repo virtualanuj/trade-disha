@@ -2,12 +2,12 @@
 
 import asyncio
 import json
-import time
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.support.app import app_state, feed_session, wait_for_chain
 from tradedisha.api.ws import WsHub
 from tradedisha.clock import epoch_ms_now
 from tradedisha.engine.aggregator import Bias
@@ -15,7 +15,6 @@ from tradedisha.engine.bias_engine import BiasComputed, OverlayPoint
 from tradedisha.events import CandlesRepaired
 from tradedisha.market.flow import FlowReading
 from tradedisha.market.news import Headline
-from tradedisha.market.session import FeedSession
 
 
 def test_hello_then_ticks(client: TestClient) -> None:
@@ -82,7 +81,7 @@ def test_hello_carries_news_needing_login_on_synthetic(client: TestClient) -> No
 
 
 def test_news_change_is_pushed(client: TestClient) -> None:
-    td = client.app.state.td  # type: ignore[attr-defined]
+    td = app_state(client)
     item = Headline("Market wrap", "Nifty up", "https://x/1", 1_700_000_000_000, ("SBIN", "ITC"))
     assert client.portal is not None
     with client.websocket_connect("/ws") as ws:
@@ -109,9 +108,9 @@ def test_news_change_is_pushed(client: TestClient) -> None:
 def test_a_bias_frame_carries_the_gate_of_its_own_minute(client: TestClient) -> None:
     """The hub listens to the bias before the signal engines do; the frame's gates must still
     be the ones this minute's evaluation set, not the previous minute's."""
-    time.sleep(0.3)  # let the synthetic feed price the chain
-    session: FeedSession = client.app.state.td.session  # type: ignore[attr-defined]
-    minute_ts = session.clock.now_ms() // 60_000 * 60_000 - 60_000
+    wait_for_chain(client)
+    s = feed_session(client)
+    minute_ts = s.clock.now_ms() // 60_000 * 60_000 - 60_000
     bias = Bias(0.8, "Bullish", 80, {}, {}, [], False)
     computed = BiasComputed(
         "NIFTY", minute_ts, bias, OverlayPoint(minute_ts, None, None, None, None, 0)
@@ -119,7 +118,7 @@ def test_a_bias_frame_carries_the_gate_of_its_own_minute(client: TestClient) -> 
     with client.websocket_connect("/ws") as ws:
         ws.receive_text()  # hello
         assert client.portal is not None
-        client.portal.call(session._on_bias, computed)  # every bias listener, on the loop
+        client.portal.call(s._on_bias, computed)  # every bias listener, on the loop
         for _ in range(400):
             frame = json.loads(ws.receive_text())
             p = frame["payload"]
@@ -136,7 +135,7 @@ def test_every_frame_carries_the_market_clock(
 ) -> None:
     """In replay the market clock is the recorded day's; the page shows times from it."""
     replayed = 1_795_000_000_000  # some minute of an earlier day
-    td = client.app.state.td  # type: ignore[attr-defined]
+    td = app_state(client)
     monkeypatch.setattr(td.clock, "now_ms", lambda: replayed)
     with client.websocket_connect("/ws") as ws:
         hello = json.loads(ws.receive_text())
@@ -195,7 +194,7 @@ def test_flow_queued_while_no_page_is_open_is_not_sent_later(client: TestClient)
 
 def test_repaired_candles_send_every_page_a_fresh_hello(client: TestClient) -> None:
     """E69: a feed gap's minutes were put in; the page reloads its candles from a hello."""
-    td = client.app.state.td  # type: ignore[attr-defined]
+    td = app_state(client)
     assert client.portal is not None
     with client.websocket_connect("/ws") as ws:
         ws.receive_text()  # hello

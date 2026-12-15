@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from tests.test_paper import Harness, M, _bias, at
+from tests.support.paper import IndexPaperHarness, M, at, nifty_bias
 
 
 def test_a_trade_is_hinted_and_each_change_is_recorded_and_published() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     trade = h.open()  # CE bought at 101: target 132, stop 86
     h.tick(h.ce, 110.0)
     h.paper.tick(h.now)
@@ -14,7 +14,7 @@ def test_a_trade_is_hinted_and_each_change_is_recorded_and_published() -> None:
     assert (t.hint, t.hint_reason, t.hint_ts) == ("HOLD", "In profit", h.now)
     assert h.updates[-1].hint == "HOLD"
 
-    h.paper.on_bias(_bias(h.now - M, 0.7))
+    h.paper.on_bias(nifty_bias(h.now - M, 0.7))
     assert h.paper.open_trades[trade.id].hint_reason == "In profit; bias still Bullish"
 
     n = len(h.updates)
@@ -54,17 +54,17 @@ def test_a_trade_is_hinted_and_each_change_is_recorded_and_published() -> None:
 
 
 def test_a_reversed_bias_cuts_a_losing_trade_but_closes_nothing() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     trade = h.open()
     h.tick(h.ce, 98.0)
-    h.paper.on_bias(_bias(h.now - M, -0.6))
+    h.paper.on_bias(nifty_bias(h.now - M, -0.6))
     t = h.paper.open_trades[trade.id]
     assert (t.hint, t.hint_reason) == ("CUT_LOSS", "Bias reversed to Bearish")
     assert t.status == "open"
 
 
 def test_no_hint_is_worked_out_while_the_feed_is_silent() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     trade = h.open()
     h.feed_live = False
     h.tick(h.ce, 127.0)
@@ -73,7 +73,7 @@ def test_no_hint_is_worked_out_while_the_feed_is_silent() -> None:
 
 
 def test_near_the_square_off_a_profit_is_booked() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     trade = h.open()
     h.now = at(15, 7)
     h.tick(h.ce, 110.0)
@@ -82,7 +82,7 @@ def test_near_the_square_off_a_profit_is_booked() -> None:
 
 
 def test_the_best_price_and_hint_survive_a_restart() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     trade = h.open()
     h.tick(h.ce, 120.0)
     h.paper.tick(h.now)

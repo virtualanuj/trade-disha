@@ -9,7 +9,6 @@ every change is recorded. In the journal these trades have their own scope.
 from __future__ import annotations
 
 import string
-import time as walltime
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
@@ -19,11 +18,10 @@ from fastapi.testclient import TestClient
 from hypothesis import given
 from hypothesis import strategies as st
 
-from tests.test_bank import BankHarness
-from tests.test_bullion_trading import CPI, GOLD_KEY, PaperHarness, _desk
-from tests.test_bullion_trading import at as mcx_at
-from tests.test_paper import Harness, at
-from tests.test_scorecard_api import _fire
+from tests.support.app import feed_session, fire_index_signal, hold_option_prices
+from tests.support.bullion import CPI, GOLD_KEY, PaperHarness, attach_desk
+from tests.support.bullion import at as mcx_at
+from tests.support.paper import BankHarness, IndexPaperHarness, at
 from tradedisha.clock import epoch_ms_now
 from tradedisha.engine.bullion_signals import future_levels
 from tradedisha.engine.paper import (
@@ -36,13 +34,12 @@ from tradedisha.engine.paper import (
 from tradedisha.engine.signals import Direction
 from tradedisha.feed.bus import StampedTick
 from tradedisha.feed.provider import Tick
-from tradedisha.market.session import FeedSession
 from tradedisha.parameters.model import ParameterSet
 
 EXPIRY = date(2026, 11, 17)  # a NIFTY weekly expiry in the synthetic master
 
 
-def _key(h: Harness, strike: float, direction: Direction) -> str:
+def _key(h: IndexPaperHarness, strike: float, direction: Direction) -> str:
     pair = next(p for p in h.r.strikes if p.strike == strike)
     return pair.ce.instrument_key if direction == "BUY_CE" else pair.pe.instrument_key
 
@@ -57,7 +54,7 @@ def test_the_manual_id_can_never_be_a_signal_id() -> None:
 
 
 def test_a_call_at_any_strike_quotes_then_opens_at_the_click_price() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     strike = h.r.atm + 50
     key = _key(h, strike, "BUY_CE")
     h.tick(key, 80.0)
@@ -91,14 +88,14 @@ def test_a_call_at_any_strike_quotes_then_opens_at_the_click_price() -> None:
 
 
 def test_without_a_quoted_price_there_is_no_slippage() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     h.tick(h.pe, 120.0)
     t = h.paper.open_manual("NIFTY", "BUY_PE", h.r.atm)
     assert (t.signal_entry, t.slippage) == (120.0, 0.0)
 
 
 def test_typed_levels_are_kept_as_given() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     strike = h.r.atm - 50
     h.tick(_key(h, strike, "BUY_PE"), 90.0)
     t = h.paper.open_manual("NIFTY", "BUY_PE", strike, quoted=90.0, target=120.0, stop=70.0)
@@ -107,7 +104,7 @@ def test_typed_levels_are_kept_as_given() -> None:
 
 
 def test_one_typed_level_leaves_the_other_to_the_formula() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     h.tick(h.ce, 100.0)
     t = h.paper.open_manual("NIFTY", "BUY_CE", h.r.atm, target=150.0)
     assert (t.target_price, t.stop_price) == (150.0, 85.0)
@@ -124,7 +121,7 @@ def test_one_typed_level_leaves_the_other_to_the_formula() -> None:
 def test_typed_levels_the_fill_has_passed_are_refused(
     target: float, stop: float, message: str
 ) -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     h.tick(h.ce, 100.0)
     with pytest.raises(PaperError, match=message):
         h.paper.open_manual("NIFTY", "BUY_CE", h.r.atm, target=target, stop=stop)
@@ -143,7 +140,7 @@ def test_typed_levels_the_fill_has_passed_are_refused(
     ],
 )
 def test_manual_entry_gates(hm: tuple[int, int], feed_live: bool, reason: str | None) -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     h.tick(h.ce, 100.0)
     h.now = at(*hm)
     h.feed_live = feed_live
@@ -160,7 +157,7 @@ def test_manual_entry_gates(hm: tuple[int, int], feed_live: bool, reason: str | 
 
 
 def test_the_cut_off_does_not_apply_when_hours_are_not_enforced() -> None:
-    h = Harness(enforce_hours=False)
+    h = IndexPaperHarness(enforce_hours=False)
     h.tick(h.ce, 100.0)
     h.now = at(15, 10)
     assert h.paper.open_manual("NIFTY", "BUY_CE", h.r.atm).is_open
@@ -168,7 +165,7 @@ def test_the_cut_off_does_not_apply_when_hours_are_not_enforced() -> None:
 
 def test_signal_trades_are_not_held_to_the_cut_off() -> None:
     """A signal fired before 15:00 may still be traded after it, as before."""
-    h = Harness()
+    h = IndexPaperHarness()
     signal = h.fire()
     h.now = at(15, 1)
     h.tick(signal.instrument_key, 101.0)
@@ -176,7 +173,7 @@ def test_signal_trades_are_not_held_to_the_cut_off() -> None:
 
 
 def test_the_expiry_day_cut_off() -> None:
-    h = Harness(day=EXPIRY)
+    h = IndexPaperHarness(day=EXPIRY)
     h.tick(h.ce, 100.0)
     h.now = at(13, 0, day=EXPIRY)
     assert h.paper.quote_manual("NIFTY", "BUY_CE", h.r.atm).refusal == "no new trades after 13:00"
@@ -187,7 +184,7 @@ def test_the_expiry_day_cut_off() -> None:
 @pytest.mark.parametrize("day", [date(2026, 11, 12), EXPIRY])
 def test_default_levels_match_a_signal_on_the_same_option(day: date) -> None:
     """Percentage on a normal day, index points through the option's delta on expiry day."""
-    h = Harness(day=day)
+    h = IndexPaperHarness(day=day)
     signal = h.fire(entry=100.0)
     h.tick(signal.instrument_key, 104.0)
     want = h.signals.levels_at(signal, 104.0)
@@ -212,7 +209,7 @@ def test_default_levels_match_a_signal_on_the_same_option(day: date) -> None:
 def test_an_unknown_contract_is_not_found(
     index: str, direction: Direction, strike: float | None
 ) -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     for call in (h.paper.quote_manual, h.paper.open_manual):
         with pytest.raises(PaperError) as e:
             call(index, direction, strike)
@@ -220,7 +217,7 @@ def test_an_unknown_contract_is_not_found(
 
 
 def test_no_price_yet_is_a_refusal_on_the_ticket() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     q = h.paper.quote_manual("NIFTY", "BUY_CE", h.r.atm)
     assert q.refusal == "no price for this instrument yet"
     assert (q.ltp, q.target, q.stop, q.blocked) == (None, None, None, None)
@@ -245,7 +242,7 @@ def test_a_bank_shortfall_is_refused_and_shown_on_the_ticket() -> None:
 
 def test_a_price_too_low_for_a_stop_is_refused() -> None:
     """At five paise there is no stop below the price: the trader is told, nothing opens."""
-    h = Harness()
+    h = IndexPaperHarness()
     h.tick(h.ce, 0.05)
     assert h.paper.quote_manual("NIFTY", "BUY_CE", h.r.atm).refusal is not None
     with pytest.raises(PaperError, match="stop"):
@@ -253,7 +250,7 @@ def test_a_price_too_low_for_a_stop_is_refused() -> None:
 
 
 def test_a_manual_trade_runs_to_its_stop_and_closes_by_hand_like_any_other() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     h.tick(h.ce, 100.0)
     t = h.paper.open_manual("NIFTY", "BUY_CE", h.r.atm)
     h.tick(h.ce, 85.0)
@@ -267,7 +264,7 @@ def test_a_manual_trade_runs_to_its_stop_and_closes_by_hand_like_any_other() -> 
 
 
 def test_a_manual_trade_survives_a_restart() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     h.tick(h.ce, 100.0)
     t = h.paper.open_manual("NIFTY", "BUY_CE", h.r.atm)
     restored = h.new_manager().open_trades[t.id]
@@ -278,7 +275,7 @@ def test_a_manual_trade_survives_a_restart() -> None:
 
 
 def test_a_signal_trade_gets_new_levels_and_the_next_tick_uses_them() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     t = h.open(fill=101.0)  # target 131, stop 86
     h.now += 30_000
     edited = h.paper.set_levels(t.id, target=110.0, stop=95.0)
@@ -303,7 +300,7 @@ def test_a_signal_trade_gets_new_levels_and_the_next_tick_uses_them() -> None:
 
 
 def test_a_manual_trade_can_be_edited_too() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     h.tick(h.ce, 100.0)
     t = h.paper.open_manual("NIFTY", "BUY_CE", h.r.atm)
     h.paper.set_levels(t.id, target=140.0, stop=90.0)
@@ -320,7 +317,7 @@ def test_a_manual_trade_can_be_edited_too() -> None:
 def test_edited_levels_are_checked_against_the_current_price(
     target: float, stop: float, message: str
 ) -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     t = h.open(fill=101.0)
     with pytest.raises(PaperError, match=message):
         h.paper.set_levels(t.id, target=target, stop=stop)
@@ -329,7 +326,7 @@ def test_edited_levels_are_checked_against_the_current_price(
 
 
 def test_levels_cannot_change_without_a_live_feed_or_on_a_closed_trade() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     t = h.open(fill=101.0)
     h.feed_live = False
     with pytest.raises(PaperError, match="feed is not live"):
@@ -381,7 +378,7 @@ def test_default_option_levels_bracket_the_fill(
     assert check_levels("BUY_CE", round(fill, 2), target, stop) is None
 
 
-_PCT_HARNESS = Harness()
+_PCT_HARNESS = IndexPaperHarness()
 
 
 @given(
@@ -493,21 +490,13 @@ def test_no_manual_scope_without_manual_trades() -> None:
 # -- through the API ---------------------------------------------------------------------------
 
 
-def _session(client: TestClient) -> FeedSession:
-    return client.app.state.td.session  # type: ignore[attr-defined, no-any-return]
-
-
 def _priced_strike(client: TestClient) -> float:
-    """A strike off the ATM whose call the synthetic feed has priced."""
-    chains = _session(client).chains
+    """A strike off the ATM whose call is priced, held there for the test."""
+    hold_option_prices(client)
+    chains = feed_session(client).chains
     assert chains is not None
-    for _ in range(50):
-        chain = chains.chains["NIFTY"]
-        priced = [s for s, row in chain.rows.items() if row.ce.ltp and s != chain.atm]
-        if priced:
-            return priced[0]
-        walltime.sleep(0.1)
-    raise AssertionError("the synthetic feed never priced the chain")
+    chain = chains.chains["NIFTY"]
+    return next(s for s in chain.rows if s != chain.atm)
 
 
 def test_ticket_open_edit_and_close_by_hand_through_the_api(client: TestClient) -> None:
@@ -554,8 +543,8 @@ def test_ticket_open_edit_and_close_by_hand_through_the_api(client: TestClient) 
 
 
 def test_a_signal_trade_detail_lists_its_levels(client: TestClient) -> None:
-    walltime.sleep(0.3)
-    sid = _fire(_session(client))
+    hold_option_prices(client)
+    sid = fire_index_signal(client)
     trade = client.post("/api/paper-trades", json={"signal_id": sid}).json()
     assert trade["manual"] is False
     detail = client.get(f"/api/paper-trades/{trade['id']}").json()
@@ -588,7 +577,7 @@ def test_an_unknown_trade_cannot_be_edited(client: TestClient) -> None:
 
 
 def test_a_gold_future_by_hand_through_the_api(client: TestClient) -> None:
-    td, desk = _desk(client)
+    td, desk = attach_desk(client)
     now = epoch_ms_now()
     assert client.portal is not None
     tick = Tick(key=GOLD_KEY, ts=now, ltp=135_000.0)

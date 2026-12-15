@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import date, datetime
 
 import pytest
 
-from tradedisha.clock import IST, ist_to_ms
+from tests.support.outcomes import OPT, at, make_signal
 from tradedisha.engine.outcomes import Outcome, OutcomeTracker, scorecard
 from tradedisha.engine.signals import Direction, Signal, SignalStore
 from tradedisha.feed.bus import StampedTick
@@ -15,45 +14,7 @@ from tradedisha.feed.provider import Tick
 from tradedisha.parameters.model import ParameterSet
 from tradedisha.store.db import connect
 
-DAY = date(2026, 11, 12)
-M = 60_000
-OPT = "NSE_FO|1"
 SPOT = "NSE_INDEX|Nifty 50"
-
-
-def at(h: int, m: int, s: int = 0) -> int:
-    return ist_to_ms(datetime(DAY.year, DAY.month, DAY.day, h, m, s, tzinfo=IST))
-
-
-def make_signal(
-    sid: str = "s1", *, fired: int | None = None, direction: Direction = "BUY_CE"
-) -> Signal:
-    ts = at(10, 0) if fired is None else fired
-    return Signal(
-        id=sid,
-        index="NIFTY",
-        minute_ts=ts - M,
-        ts_fired=ts,
-        direction=direction,
-        instrument_key=OPT,
-        trading_symbol="NIFTY 25000 CE",
-        strike=25_000.0,
-        expiry="2026-11-17",
-        lot_size=75,
-        entry_price=100.0,
-        target_price=130.0,
-        stop_price=85.0,
-        target_basis="pct",
-        target_points=None,
-        stop_points=None,
-        delta_used=None,
-        bias=0.6,
-        strength=60,
-        breakdown_json="{}",
-        expires_at=ts + 5 * M,
-        status="active",
-        status_ts=ts,
-    )
 
 
 class Harness:

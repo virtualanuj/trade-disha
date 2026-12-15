@@ -1,6 +1,5 @@
 """The Data drawer's raw feed (enhancement 56): every tick, all fields, on `/ws/raw`."""
 
-import asyncio
 import json
 from datetime import timedelta
 from typing import Any
@@ -8,6 +7,7 @@ from typing import Any
 from fastapi.testclient import TestClient
 from starlette.testclient import WebSocketTestSession
 
+from tests.support.app import app_state, wait_until
 from tradedisha.api.raw import (
     GROUP_OTHER,
     RAW_BATCH_MAX,
@@ -18,16 +18,10 @@ from tradedisha.api.raw import (
     raw_row,
 )
 from tradedisha.api.schemas import RawTickOut
-from tradedisha.app_state import AppState
 from tradedisha.feed.bus import StampedTick
 from tradedisha.feed.provider import Tick
 
 GROUPS = ["NIFTY", "MCX", "ETF", "Macro", "cTrader", "Other"]
-
-
-def _td(client: TestClient) -> AppState:
-    td: AppState = client.app.state.td  # type: ignore[attr-defined]
-    return td
 
 
 def _tap(client: TestClient) -> RawTap:
@@ -61,7 +55,7 @@ def _row(**kw: object) -> RawTickOut:
 
 
 def test_hello_names_the_groups_then_ticks_stream_with_every_field(client: TestClient) -> None:
-    td = _td(client)
+    td = app_state(client)
     nifty = td.session.resolved["NIFTY"]
     with client.websocket_connect("/ws/raw") as ws:
         hello = json.loads(ws.receive_text())
@@ -234,17 +228,13 @@ def test_rate_counts_ticks_a_second(client: TestClient) -> None:
 
 
 def test_the_tap_follows_a_new_days_session(client: TestClient) -> None:
-    td = _td(client)
+    td = app_state(client)
     td.session.started_day = td.clock.today() - timedelta(days=1)
     old = td.session
     assert client.portal is not None
     client.portal.call(td.start_session)
     assert td.session is not old
-
-    async def settle() -> None:
-        await asyncio.sleep(0.3)
-
-    client.portal.call(settle)
+    wait_until(lambda: td.session.health().last_tick_ts is not None, what="the new session's ticks")
     with client.websocket_connect("/ws/raw") as ws:
         hello = json.loads(ws.receive_text())
         assert hello["payload"]["ticks"], "the new session's ticks reach the tap"

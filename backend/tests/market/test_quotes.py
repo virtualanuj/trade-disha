@@ -4,10 +4,9 @@ import json
 
 from fastapi.testclient import TestClient
 
-from tradedisha.app_state import AppState
+from tests.support.app import publish
 from tradedisha.clock import epoch_ms_now
 from tradedisha.config import Settings
-from tradedisha.feed.bus import StampedTick
 from tradedisha.feed.provider import Tick
 from tradedisha.market.stats import SENSEX_KEY, MarketQuote, market_quotes, market_wide_keys
 
@@ -35,12 +34,6 @@ def test_market_quotes_without_a_previous_close() -> None:
 # -- API and frames ----------------------------------------------------------------------
 
 
-def _publish(client: TestClient, tick: Tick) -> None:
-    td: AppState = client.app.state.td  # type: ignore[attr-defined]
-    assert client.portal is not None
-    client.portal.call(td.session.tick_bus.publish, StampedTick(tick, epoch_ms_now()))
-
-
 def test_quotes_api_follows_the_ticks(client: TestClient) -> None:
     assert client.get("/api/quotes").json() == [
         {
@@ -56,7 +49,7 @@ def test_quotes_api_follows_the_ticks(client: TestClient) -> None:
         }
     ]
     now = epoch_ms_now()
-    _publish(client, Tick(key=SENSEX_KEY, ts=now, ltp=80_911.05, close_prev=80_605.95))
+    publish(client, Tick(key=SENSEX_KEY, ts=now, ltp=80_911.05, close_prev=80_605.95))
     [q] = client.get("/api/quotes").json()
     assert (q["ltp"], q["change_pct"], q["updated_ts"]) == (80_911.05, 0.38, now)
 
@@ -65,7 +58,7 @@ def test_a_sensex_tick_sends_a_quotes_frame(client: TestClient) -> None:
     with client.websocket_connect("/ws") as ws:
         hello = json.loads(ws.receive_text())
         assert [q["name"] for q in hello["payload"]["quotes"]] == ["SENSEX"]
-        _publish(client, Tick(key=SENSEX_KEY, ts=epoch_ms_now(), ltp=80_911.05))
+        publish(client, Tick(key=SENSEX_KEY, ts=epoch_ms_now(), ltp=80_911.05))
         for _ in range(600):
             frame = json.loads(ws.receive_text())
             if frame["type"] == "quotes":

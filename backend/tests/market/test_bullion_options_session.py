@@ -8,8 +8,9 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-from tests.market.test_bullion import _exp, _fut, _records
-from tradedisha.clock import IST, DrivenClock, MarketClock, ist_to_ms
+from tests.support.clock import ist_ms
+from tests.support.mcx import expiry_ms, fut_record, mcx_records
+from tradedisha.clock import IST, DrivenClock, MarketClock
 from tradedisha.config import Settings
 from tradedisha.events import EventBus
 from tradedisha.feed.bus import StampedTick
@@ -32,7 +33,7 @@ STRIKES = [134_000.0 + 500 * i for i in range(9)]  # 134,000 to 138,000
 
 
 def at(h: int, m: int, s: int = 0) -> int:
-    return ist_to_ms(datetime(DAY.year, DAY.month, DAY.day, h, m, s, tzinfo=IST))
+    return ist_ms(DAY, h, m, s)
 
 
 def okey(side: str, strike: float) -> str:
@@ -41,18 +42,18 @@ def okey(side: str, strike: float) -> str:
 
 def _option(side: str, strike: float) -> dict[str, Any]:
     return {
-        **_fut("GOLD", "GOLD", EXPIRY, 0),
+        **fut_record("GOLD", "GOLD", EXPIRY, 0),
         "instrument_type": side,
         "instrument_key": okey(side, strike),
         "strike_price": strike,
         "underlying_key": GOLD,
         "trading_symbol": f"GOLD {strike:.0f} {side} 26 NOV 26",
-        "expiry": _exp(EXPIRY),
+        "expiry": expiry_ms(EXPIRY),
     }
 
 
 def _file(tmp_path: Path, *, options: bool = True) -> None:
-    rows = _records()
+    rows = mcx_records()
     if options:
         rows += [_option(side, s) for s in STRIKES for side in ("CE", "PE")]
     with gzip.open(mcx_master_path(tmp_path, DAY), "wt", encoding="utf-8") as fh:

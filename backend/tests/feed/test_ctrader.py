@@ -8,15 +8,23 @@ from __future__ import annotations
 
 import ast
 import asyncio
-import json
 from collections.abc import AsyncIterator
 from pathlib import Path
-from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 import httpx
 import pytest
 
+from tests.support.ctrader import (
+    GOLD_ID,
+    MINUTE,
+    NOW,
+    SILVER_ID,
+    FakeServer,
+    ct_message,
+    spot_event,
+    trendbar,
+)
 from tradedisha.feed import ctrader
 from tradedisha.feed.ctrader import (
     DATA_HOSTS,
@@ -36,113 +44,6 @@ from tradedisha.feed.ctrader import (
 from tradedisha.feed.provider import Tick
 
 CREDS = Credentials("app-id", "app-secret", "access-token")
-NOW = 1_796_828_430_000  # a minute and 30 s
-MINUTE = NOW - NOW % 60_000
-GOLD_ID, SILVER_ID = 41, 42
-
-
-def _msg(kind: int, payload: dict[str, Any] | None = None) -> str:
-    return json.dumps({"payloadType": kind, "payload": payload or {}})
-
-
-def _bar(minute_ms: int, low: int, d_open: int, d_high: int, d_close: int) -> dict[str, Any]:
-    return {
-        "utcTimestampInMinutes": minute_ms // 60_000,
-        "low": low,
-        "deltaOpen": d_open,
-        "deltaHigh": d_high,
-        "deltaClose": d_close,
-        "volume": 7,
-    }
-
-
-class FakeServer:
-    """Answers each request as cTrader would; then plays `events` and ends (or drops)."""
-
-    def __init__(
-        self,
-        events: list[str] | None = None,
-        *,
-        accounts: list[dict[str, Any]] | None = None,
-        errors: dict[int, dict[str, Any]] | None = None,
-        drop: bool = False,
-    ) -> None:
-        self.sent: list[dict[str, Any]] = []
-        self._replies: list[str] = []
-        self._events = list(events or [])
-        self._accounts = accounts or [{"ctidTraderAccountId": 9001, "isLive": False}]
-        self._errors = errors or {}
-        self._drop = drop
-        self.closed = False
-
-    async def send(self, message: str) -> None:
-        m = json.loads(message)
-        self.sent.append(m)
-        kind, p = m["payloadType"], m["payload"]
-        if kind in self._errors:
-            self._replies.append(_msg(ctrader.ERROR_RES, self._errors[kind]))
-            return
-        reply = {
-            ctrader.APP_AUTH_REQ: lambda: _msg(ctrader.APP_AUTH_RES),
-            ctrader.ACCOUNTS_BY_TOKEN_REQ: lambda: _msg(
-                ctrader.ACCOUNTS_BY_TOKEN_RES,
-                {"permissionScope": "SCOPE_VIEW", "ctidTraderAccount": self._accounts},
-            ),
-            ctrader.ACCOUNT_AUTH_REQ: lambda: _msg(ctrader.ACCOUNT_AUTH_RES),
-            ctrader.SYMBOLS_LIST_REQ: lambda: _msg(
-                ctrader.SYMBOLS_LIST_RES,
-                {
-                    "symbol": [
-                        {"symbolId": 1, "symbolName": "EURUSD"},
-                        {"symbolId": GOLD_ID, "symbolName": "XAUUSD"},
-                        {"symbolId": SILVER_ID, "symbolName": "xagusd"},
-                    ]
-                },
-            ),
-            ctrader.GET_TRENDBARS_REQ: lambda: self._bars(p),
-            ctrader.SUBSCRIBE_SPOTS_REQ: lambda: _msg(ctrader.SUBSCRIBE_SPOTS_RES),
-        }.get(kind)
-        if reply is not None:
-            # a heartbeat in between, which the client skips
-            self._replies += [_msg(ctrader.HEARTBEAT), reply()]
-
-    def _bars(self, p: dict[str, Any]) -> str:
-        if p["period"] == ctrader.M1:
-            rows = [
-                _bar(MINUTE - 120_000, 260_000_000, 100, 300, 200),
-                _bar(MINUTE - 60_000, 260_100_000, 0, 50_000, 40_000),
-                _bar(MINUTE, 260_150_000, 0, 0, 0),  # forming: dropped
-            ]
-        else:
-            rows = [
-                _bar(MINUTE - 86_400_000, 259_000_000, 0, 0, 990_000),  # yesterday: 2599.90
-                _bar(MINUTE, 260_000_000, 0, 0, 0),
-            ]
-        return _msg(ctrader.GET_TRENDBARS_RES, {"trendbar": rows})
-
-    async def recv(self) -> str:
-        return self._replies.pop(0)
-
-    async def close(self) -> None:
-        self.closed = True
-
-    def __aiter__(self) -> AsyncIterator[str]:
-        return self._iter()
-
-    async def _iter(self) -> AsyncIterator[str]:
-        while self._events:
-            yield self._events.pop(0)
-        if self._drop:
-            raise ConnectionError("dropped")
-
-
-def _spot(sid: int, *, bid: int | None = None, ask: int | None = None, **kw: int) -> str:
-    p: dict[str, Any] = {"ctidTraderAccountId": 9001, "symbolId": sid, **kw}
-    if bid is not None:
-        p["bid"] = bid
-    if ask is not None:
-        p["ask"] = ask
-    return _msg(ctrader.SPOT_EVENT, p)
 
 
 def _stream(
@@ -193,10 +94,10 @@ async def _collect(stream: CtraderStream, n: int = 100) -> list[Tick]:
 async def test_the_stream_authenticates_finds_the_symbols_and_yields_mid_prices() -> None:
     server = FakeServer(
         [
-            _spot(GOLD_ID, bid=260_010_000, ask=260_030_000, timestamp=NOW - 500),
-            _spot(GOLD_ID, ask=260_050_000),  # one side moved: the bid is kept
-            _spot(SILVER_ID, bid=3_050_000, ask=3_052_000, sessionClose=3_000_000),
-            _spot(7, bid=1, ask=2),  # a symbol not asked for
+            spot_event(GOLD_ID, bid=260_010_000, ask=260_030_000, timestamp=NOW - 500),
+            spot_event(GOLD_ID, ask=260_050_000),  # one side moved: the bid is kept
+            spot_event(SILVER_ID, bid=3_050_000, ask=3_052_000, sessionClose=3_000_000),
+            spot_event(7, bid=1, ask=2),  # a symbol not asked for
         ]
     )
     stream, urls, _ = _stream([server])
@@ -241,7 +142,7 @@ async def test_the_first_connect_fetches_closed_minutes_and_the_previous_close()
 
 
 def test_trendbars_decode_from_a_low_and_deltas() -> None:
-    (b,) = decode_trendbars([_bar(MINUTE, 3_000_000, 1_000, 5_000, 2_500), {"low": "x"}])
+    (b,) = decode_trendbars([trendbar(MINUTE, 3_000_000, 1_000, 5_000, 2_500), {"low": "x"}])
     assert (b.minute_ts, b.open, b.high, b.low, b.close, b.volume) == (
         MINUTE,
         30.01,
@@ -253,8 +154,8 @@ def test_trendbars_decode_from_a_low_and_deltas() -> None:
 
 
 async def test_a_drop_reconnects_with_backoff_and_history_is_fetched_once() -> None:
-    a = FakeServer([_spot(GOLD_ID, bid=1, ask=3)], drop=True)
-    b = FakeServer([_spot(GOLD_ID, bid=1, ask=3)])
+    a = FakeServer([spot_event(GOLD_ID, bid=1, ask=3)], drop=True)
+    b = FakeServer([spot_event(GOLD_ID, bid=1, ask=3)])
     stream, urls, sleeps = _stream([a, b], {})
     ticks = await _collect(stream, n=2)
     assert len(ticks) == 2
@@ -270,8 +171,8 @@ async def test_a_reconnect_fetches_the_minutes_missed_since_the_last_tick() -> N
     gaps: dict[str, list[Bar]] = {}
     history: dict[str, History] = {}
     last = MINUTE - 180_000 + 5_000
-    a = FakeServer([_spot(GOLD_ID, bid=1, ask=3, timestamp=last)], drop=True)
-    b = FakeServer([_spot(GOLD_ID, bid=1, ask=3)])
+    a = FakeServer([spot_event(GOLD_ID, bid=1, ask=3, timestamp=last)], drop=True)
+    b = FakeServer([spot_event(GOLD_ID, bid=1, ask=3)])
     stream, _, _ = _stream([a, b], history, on_gap=gaps.__setitem__)
     await _collect(stream, n=2)
 
@@ -286,8 +187,8 @@ async def test_a_reconnect_fetches_the_minutes_missed_since_the_last_tick() -> N
 
 async def test_a_reconnect_within_the_minute_asks_for_nothing() -> None:
     gaps: dict[str, list[Bar]] = {}
-    a = FakeServer([_spot(GOLD_ID, bid=1, ask=3, timestamp=MINUTE - 50_000)], drop=True)
-    b = FakeServer([_spot(GOLD_ID, bid=1, ask=3)])
+    a = FakeServer([spot_event(GOLD_ID, bid=1, ask=3, timestamp=MINUTE - 50_000)], drop=True)
+    b = FakeServer([spot_event(GOLD_ID, bid=1, ask=3)])
     stream, _, _ = _stream([a, b], {}, on_gap=gaps.__setitem__)
     await _collect(stream, n=2)
     assert not [m for m in b.sent if m["payloadType"] == ctrader.GET_TRENDBARS_REQ]
@@ -297,9 +198,9 @@ async def test_a_reconnect_within_the_minute_asks_for_nothing() -> None:
 async def test_a_failed_gap_fetch_still_subscribes() -> None:
     gaps: dict[str, list[Bar]] = {}
     last = MINUTE - 180_000
-    a = FakeServer([_spot(GOLD_ID, bid=1, ask=3, timestamp=last)], drop=True)
+    a = FakeServer([spot_event(GOLD_ID, bid=1, ask=3, timestamp=last)], drop=True)
     b = FakeServer(
-        [_spot(GOLD_ID, bid=1, ask=3)],
+        [spot_event(GOLD_ID, bid=1, ask=3)],
         errors={ctrader.GET_TRENDBARS_REQ: {"errorCode": "INVALID_REQUEST"}},
     )
     stream, _, _ = _stream([a, b], {}, on_gap=gaps.__setitem__)
@@ -317,11 +218,11 @@ async def test_a_failed_gap_fetch_still_subscribes() -> None:
         ),
         (FakeServer(accounts=[{"ctidTraderAccountId": 5, "isLive": True}]), "no demo account"),
         (
-            FakeServer([_msg(ctrader.TOKEN_INVALIDATED_EVENT, {"reason": "revoked"})]),
+            FakeServer([ct_message(ctrader.TOKEN_INVALIDATED_EVENT, {"reason": "revoked"})]),
             "token invalidated: revoked",
         ),
         (
-            FakeServer([_msg(ctrader.ERROR_RES, {"errorCode": "OA_AUTH_TOKEN_EXPIRED"})]),
+            FakeServer([ct_message(ctrader.ERROR_RES, {"errorCode": "OA_AUTH_TOKEN_EXPIRED"})]),
             "OA_AUTH_TOKEN_EXPIRED",
         ),
     ],
@@ -348,7 +249,7 @@ async def test_a_heartbeat_goes_while_the_stream_is_open() -> None:
     class Slow(FakeServer):
         async def _iter(self) -> AsyncIterator[str]:
             await asyncio.sleep(0.05)
-            yield _spot(GOLD_ID, bid=1, ask=3)
+            yield spot_event(GOLD_ID, bid=1, ask=3)
 
     server = Slow()
     stream, _, _ = _stream([server], heartbeat_s=0.01)

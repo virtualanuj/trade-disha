@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.test_bullion_trading import GOLD_KEY, SILVER_KEY, SignalHarness, at
+from tests.support.bullion import GOLD_KEY, SILVER_KEY, SignalHarness, at
 from tradedisha.engine.signals import Signal, rescale_levels
 from tradedisha.market.candles import Candle
 

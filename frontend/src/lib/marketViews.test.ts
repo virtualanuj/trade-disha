@@ -1,5 +1,5 @@
 import type { BullionOut, IndexPrices, PaperTradeOut } from '../api/types'
-import { trade } from '../components/OpenTrades/fixtures'
+import { trade } from '../test/fixtures'
 import { newestBullionTs, newestIndexTickTs, openTradeCount, tradeRevision } from './marketViews'
 
 const price = (index: string, spot: number | null, fut: number | null): IndexPrices => ({

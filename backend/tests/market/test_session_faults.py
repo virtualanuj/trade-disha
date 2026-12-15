@@ -1,10 +1,11 @@
 """Fault injection on replay: a feed outage and a re-centre in one recorded session."""
 
-import asyncio
 from datetime import date, datetime
 from pathlib import Path
 
-from tradedisha.clock import IST, DrivenClock, MarketClock, ist_to_ms
+from tests.support.app import eventually
+from tests.support.clock import ist_ms
+from tradedisha.clock import IST, DrivenClock, MarketClock
 from tradedisha.config import Settings
 from tradedisha.events import EventBus
 from tradedisha.feed.provider import Tick
@@ -20,7 +21,7 @@ DAY = date(2026, 11, 12)
 
 
 def at(h: int, m: int, s: int = 0) -> int:
-    return ist_to_ms(datetime(DAY.year, DAY.month, DAY.day, h, m, s, tzinfo=IST))
+    return ist_ms(DAY, h, m, s)
 
 
 def test_drop_ranges_are_read_as_ist_times_on_the_replay_day() -> None:
@@ -72,7 +73,11 @@ async def test_replayed_outage_is_logged_and_recentre_resubscribes(tmp_path: Pat
     await session.start()
     try:
         await session._tasks[0]  # the pump ends when the recording does
-        await asyncio.sleep(0.1)  # let the queued re-subscribe be applied
+        after = session.resolved["NIFTY"]
+        assert session.provider is not None
+        subscribed = session.provider._subscribed  # type: ignore[attr-defined]
+        # the queued re-subscribe is applied in a task of its own
+        await eventually(lambda: set(after.option_keys) <= subscribed, what="the re-subscribe")
 
         # the outage: ticks from 10:01:00 to 10:01:29 never arrived
         assert session.last_gap == (at(10, 0, 59), at(10, 1, 30))
@@ -80,12 +85,8 @@ async def test_replayed_outage_is_logged_and_recentre_resubscribes(tmp_path: Pat
         assert events["feed_gap"] == "gap_ms=31000"
 
         # the re-centre: window moved with the spot and the provider follows it
-        after = session.resolved["NIFTY"]
         assert (before.atm, after.atm) == (25_000, 25_150)
         assert events["recentre"].startswith("NIFTY +")
-        assert session.provider is not None
-        subscribed = session.provider._subscribed  # type: ignore[attr-defined]
-        assert set(after.option_keys) <= subscribed
         assert not (set(before.option_keys) - set(after.option_keys)) & subscribed
     finally:
         await session.stop()

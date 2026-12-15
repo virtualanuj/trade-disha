@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 
 import type { BankOut } from '../../api/types'
-import { trade } from '../OpenTrades/fixtures'
+import { trade } from '../../test/fixtures'
 import { Bank } from './Bank'
 
 const opened = Date.UTC(2026, 10, 20, 4, 0) // 20/11/2026 09:30 IST

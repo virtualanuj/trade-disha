@@ -2,6 +2,7 @@
 
 from datetime import date, datetime
 
+from tests.support.clock import ist_ms
 from tradedisha.clock import IST, ist_to_ms
 from tradedisha.feed.provider import Tick
 from tradedisha.store.db import connect, schema_version
@@ -9,7 +10,7 @@ from tradedisha.store.ticks import TickStore
 
 
 def ms(day: date, h: int, m: int, s: int = 0) -> int:
-    return ist_to_ms(datetime(day.year, day.month, day.day, h, m, s, tzinfo=IST))
+    return ist_ms(day, h, m, s)
 
 
 def test_migrations_apply_once() -> None:

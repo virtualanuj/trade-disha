@@ -7,8 +7,8 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 
-from tests.market.test_bullion import _contract, _st, _tracker
-from tradedisha.app_state import AppState
+from tests.support.app import app_state
+from tests.support.mcx import bullion_contract, quoted_tracker, stamped
 from tradedisha.feed.provider import Tick
 from tradedisha.indicators.futures import MinuteBook, futures_oi_buildup, net_volume
 from tradedisha.market.bullion import BullionTracker
@@ -32,7 +32,7 @@ def _seeded(t: BullionTracker, minutes: int) -> None:
 
 
 def test_the_book_is_rebuilt_from_recorded_ticks_merged_as_live() -> None:
-    t = _tracker()
+    t = quoted_tracker()
     ticks = [
         _t(T0, 136000.0, oi=1000, tbq=50, tsq=70, bid_qty5=5, ask_qty5=6),
         _t(T0 + 30_000, 136010.0, tbq=55),  # the rest unchanged, carried over
@@ -48,7 +48,7 @@ def test_the_book_is_rebuilt_from_recorded_ticks_merged_as_live() -> None:
 
 
 def test_recorded_trades_give_the_backfilled_minutes_their_buy_sell_split() -> None:
-    t = _tracker()
+    t = quoted_tracker()
     _seeded(t, 3)
     ticks = [
         _t(T0, 100.0, volume=1000, bid=99.0, ask=100.0),
@@ -65,7 +65,7 @@ def test_recorded_trades_give_the_backfilled_minutes_their_buy_sell_split() -> N
 def test_after_a_restore_the_votes_read_at_once() -> None:
     p = Bullion()
     n = max(p.oi_window_minutes, p.flow_window_minutes) + 1
-    t = _tracker()
+    t = quoted_tracker()
     _seeded(t, n)
     ticks = []
     for i in range(n):
@@ -81,7 +81,7 @@ def test_after_a_restore_the_votes_read_at_once() -> None:
 
 
 def test_recorded_data_too_old_at_the_restart_is_not_used() -> None:
-    t = _tracker()
+    t = quoted_tracker()
     _seeded(t, 20)
     ticks = [_t(T0 + i * MINUTE_MS, 100.0, oi=1000, volume=1000 + i) for i in range(10)]
     # the app was off from minute 10; the restart comes at minute 20, 10 minutes later
@@ -91,7 +91,7 @@ def test_recorded_data_too_old_at_the_restart_is_not_used() -> None:
 
 
 def test_only_the_unbroken_run_up_to_the_restart_is_used() -> None:
-    t = _tracker()
+    t = quoted_tracker()
     early = [_t(T0 + i * MINUTE_MS, 100.0, oi=900) for i in range(3)]  # then 10 minutes silent
     late = [_t(T0 + (13 + i) * MINUTE_MS, 100.0, oi=1000) for i in range(4)]
     restored = t.restore(early + late, before_ms=T0 + 18 * MINUTE_MS, max_gap_ms=5 * MINUTE_MS)
@@ -100,7 +100,7 @@ def test_only_the_unbroken_run_up_to_the_restart_is_used() -> None:
 
 
 def test_each_contract_is_judged_on_its_own_recording() -> None:
-    t = _tracker()
+    t = quoted_tracker()
     silver = t.near_key("SILVER")
     ticks = [
         _t(T0, 100.0, oi=1000),  # gold: last recorded 10 minutes before the restart
@@ -112,23 +112,25 @@ def test_each_contract_is_judged_on_its_own_recording() -> None:
 
 
 def test_live_ticks_carry_on_after_the_restored_minutes() -> None:
-    t = _tracker()
+    t = quoted_tracker()
     t.restore([_t(T0, 100.0, oi=1000)], before_ms=T0 + MINUTE_MS)
-    t.on_tick(_st(GOLD, T0 + MINUTE_MS + 1_000, 101.0, oi=1001))
+    t.on_tick(stamped(GOLD, T0 + MINUTE_MS + 1_000, 101.0, oi=1001))
     assert [b.oi for b in t.minute_book("GOLD", T0 + MINUTE_MS)] == [1000, 1001]
 
 
 def test_the_session_restores_from_the_bullion_ticks_table(client: TestClient) -> None:
-    td: AppState = client.app.state.td  # type: ignore[attr-defined]
+    td = app_state(client)
     store = td.session.bullion_tick_store
     for tick in [_t(T0, 136000.0, oi=1000), Tick(key="NSE_FO|1", ts=T0, ltp=1.0)]:
         store.add(tick)
     store.flush()
-    tracker = BullionTracker({"GOLD": _contract("GOLD"), "SILVER": _contract("SILVER")})
+    tracker = BullionTracker(
+        {"GOLD": bullion_contract("GOLD"), "SILVER": bullion_contract("SILVER")}
+    )
     day = date(2026, 11, 16)
     assert td.session.restore_bullion(tracker, day, before_ms=T0 + MINUTE_MS) == 1
     # the parameter sets how old the recording may be
     later = T0 + (td.session.params().bullion.restore_max_gap_minutes + 2) * MINUTE_MS
-    fresh = BullionTracker({"GOLD": _contract("GOLD"), "SILVER": _contract("SILVER")})
+    fresh = BullionTracker({"GOLD": bullion_contract("GOLD"), "SILVER": bullion_contract("SILVER")})
     assert td.session.restore_bullion(fresh, day, before_ms=later) == 0
     assert [b.oi for b in tracker.minute_book("GOLD", T0)] == [1000]

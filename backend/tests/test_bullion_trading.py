@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import replace
-from datetime import date, datetime, time
+from datetime import date, time
 from pathlib import Path
 
 import pytest
@@ -13,35 +13,35 @@ from hypothesis import given
 from hypothesis import strategies as st
 from pydantic import ValidationError
 
-from tradedisha.app_state import AppState
-from tradedisha.clock import IST, MarketClock, epoch_ms_now, ist_to_ms, ms_to_ist
+from tests.support.bullion import (
+    CPI,
+    GOLD_KEY,
+    SILVER_KEY,
+    BiasHarness,
+    M,
+    PaperHarness,
+    SignalHarness,
+    at,
+    attach_desk,
+    bullion_bias,
+)
+from tradedisha.clock import epoch_ms_now, ms_to_ist
 from tradedisha.config import Settings
-from tradedisha.engine.aggregator import BULLION_IDLE, Bias, Label, aggregate, bullion_weights
-from tradedisha.engine.bias_engine import BiasComputed, OverlayPoint
+from tradedisha.engine.aggregator import BULLION_IDLE, aggregate, bullion_weights
 from tradedisha.engine.bullion_bias import BullionBiasEngine
-from tradedisha.engine.bullion_desk import BullionDesk
-from tradedisha.engine.bullion_signals import BullionSignalEngine
 from tradedisha.engine.paper import (
     PaperError,
     PaperTrade,
     PaperTradeManager,
-    Price,
-    bullion_rules,
     journal_stats,
 )
-from tradedisha.engine.signals import Signal
 from tradedisha.feed.bus import StampedTick
 from tradedisha.feed.provider import Tick
 from tradedisha.indicators import IndicatorResult
-from tradedisha.instruments.models import Instrument
 from tradedisha.main import create_app
-from tradedisha.market.bullion import BullionContract, BullionTracker
-from tradedisha.market.candles import Candle
 from tradedisha.market.us_events import UsEvent
-from tradedisha.parameters import ParameterService
 from tradedisha.parameters.model import Bullion, ParameterSet
 from tradedisha.parameters.schema import describe
-from tradedisha.store.db import connect
 
 # -- parameters ----------------------------------------------------------------------------
 
@@ -169,73 +169,8 @@ def test_trend_only_bias_stays_in_bounds(scores: list[float]) -> None:
 
 # -- fixtures ----------------------------------------------------------------------------------
 
-DAY = date(2026, 11, 16)  # a Monday
-M = 60_000
-GOLD_KEY = "MCX_FO|495213"
-SILVER_KEY = "MCX_FO|495214"
-
-
-def at(h: int, m: int, s: int = 0, day: date = DAY) -> int:
-    return ist_to_ms(datetime(day.year, day.month, day.day, h, m, s, tzinfo=IST))
-
-
-def _fut(metal: str, key: str, multiplier: float) -> Instrument:
-    return Instrument(
-        instrument_key=key,
-        trading_symbol=f"{metal} FUT 04 DEC 26",
-        exchange="MCX",
-        segment="MCX_FO",
-        name=metal,
-        instrument_type="FUT",
-        expiry=date(2026, 12, 4),
-        strike=None,
-        lot_size=1 if metal == "GOLD" else 30,
-        tick_size=1.0,
-        qty_multiplier=multiplier,
-    )
-
-
-def _tracker() -> BullionTracker:
-    return BullionTracker(
-        {
-            "GOLD": BullionContract("GOLD", _fut("GOLD", GOLD_KEY, 100.0), None),
-            "SILVER": BullionContract("SILVER", _fut("SILVER", SILVER_KEY, 30.0), None),
-        }
-    )
-
-
-def _rising(key: str, start_ms: int, n: int, *, step: float = 20.0) -> list[Candle]:
-    """n closed minutes from `start_ms`, climbing steadily, with volume."""
-    out = []
-    for i in range(n):
-        px = 135_000.0 + i * step
-        out.append(Candle(key, start_ms + i * M, px - 5, px + 10, px - 10, px, volume=100))
-    return out
-
 
 # -- bias engine and its offset -------------------------------------------------------------
-
-
-class BiasHarness:
-    def __init__(self, tmp_path: Path, offset: int = 20) -> None:
-        self.conn = connect(tmp_path / "b.sqlite")
-        p = ParameterSet()
-        self.params = p.model_copy(
-            update={"bullion": p.bullion.model_copy(update={"eval_offset_seconds": offset})}
-        )
-        self.tracker = _tracker()
-        self.out: list[BiasComputed] = []
-        self.engine = BullionBiasEngine(
-            tracker=self.tracker,
-            params=lambda: self.params,
-            conn=self.conn,
-            on_bias=self.out.append,
-        )
-
-    def seed(self, metal: str, key: str, n: int = 40, step: float = 20.0) -> int:
-        candles = _rising(key, at(19, 0), n, step=step)
-        self.tracker.seed(metal, candles)
-        return candles[-1].minute_ts
 
 
 def test_bullion_bias_adds_the_rupee_when_there_is_a_reading(tmp_path: Path) -> None:
@@ -374,61 +309,6 @@ def test_bullion_candle_closes_reach_the_queue(tmp_path: Path) -> None:
 # -- signals -----------------------------------------------------------------------------------
 
 
-def _b(metal: str, minute_ts: int, value: float) -> BiasComputed:
-    label: Label = "Bullish" if value >= 0.2 else "Bearish" if value <= -0.2 else "Neutral"
-    b = Bias(value, label, round(abs(value) * 100), {}, {}, [], False)
-    return BiasComputed(metal, minute_ts, b, OverlayPoint(minute_ts, None, None, None, None, 0))
-
-
-class SignalHarness:
-    def __init__(
-        self,
-        tmp_path: Path,
-        *,
-        now: int,
-        holidays: frozenset[date] = frozenset(),
-        events: tuple[UsEvent, ...] = (),
-        tracker: BullionTracker | None = None,
-    ) -> None:
-        self.now = now
-        self.live = True
-        self.conn = connect(tmp_path / "s.sqlite")
-        ParameterService(self.conn, Settings(_env_file=None).params_path).load()  # version 1
-        self.params = ParameterSet()
-        self.mcx = MarketClock(
-            market_open=time(9, 0),
-            market_close=time(23, 30),
-            pre_open_start=time(9, 0),
-            holidays=holidays,
-            source=lambda: ms_to_ist(self.now),
-        )
-        self.tracker = tracker or _tracker()
-        self.fired: list[Signal] = []
-        self.engine = BullionSignalEngine(
-            tracker=self.tracker,
-            clock=self.mcx,
-            params=lambda: self.params,
-            conn=self.conn,
-            feed_live=lambda: self.live,
-            enforce_hours=True,
-            on_signal=self.fired.append,
-            config_version=lambda: 1,
-            events=events,
-        )
-
-    def bullion(self, **update: object) -> None:
-        self.params = self.params.model_copy(
-            update={"bullion": self.params.bullion.model_copy(update=update)}
-        )
-
-    def price(self, key: str, ltp: float) -> None:
-        self.tracker.on_tick(StampedTick(Tick(key=key, ts=self.now, ltp=ltp), self.now))
-
-    def evaluate(self, metal: str, value: float, *, minute_ts: int | None = None) -> None:
-        minute = minute_ts if minute_ts is not None else self.now - M - 20_000
-        self.engine.on_bias(_b(metal, minute, value), self.now)
-
-
 def test_a_bullish_gold_bias_fires_a_long_future(tmp_path: Path) -> None:
     h = SignalHarness(tmp_path, now=at(20, 1, 20))
     h.price(GOLD_KEY, 135_000.0)
@@ -544,8 +424,6 @@ def test_rearm_needs_a_dip_before_the_same_side_fires_again(tmp_path: Path) -> N
 
 # -- the US data-release pause (E18) -----------------------------------------------------------
 
-CPI = UsEvent(at(20, 0), "CPI")  # the window is 19:45 to 20:15 at the default 15 / 15
-
 
 def test_event_pause_parameters_default_to_signals_only() -> None:
     b = ParameterSet().bullion
@@ -643,47 +521,6 @@ def test_an_evaluation_in_the_window_also_ends_a_waiting_signal(tmp_path: Path) 
 # -- paper trades ------------------------------------------------------------------------------
 
 
-class PaperHarness(SignalHarness):
-    def __init__(
-        self,
-        tmp_path: Path,
-        *,
-        now: int,
-        events: tuple[UsEvent, ...] = (),
-        tracker: BullionTracker | None = None,
-    ) -> None:
-        super().__init__(tmp_path, now=now, events=events, tracker=tracker)
-        self.trades: list[PaperTrade] = []
-        self.prices: dict[str, Price] = {}
-        self.paper = self._manager()
-
-    def _manager(self) -> PaperTradeManager:
-        return PaperTradeManager(
-            clock=self.mcx,
-            params=lambda: self.params,
-            conn=self.conn,
-            signals=self.engine,
-            price=self.prices.get,
-            feed_live=lambda: self.live,
-            enforce_hours=True,
-            on_trade=self.trades.append,
-            rules=bullion_rules(entry_block=self.engine.trade_block),
-        )
-
-    def quote(self, key: str, ltp: float) -> None:
-        self.prices[key] = Price(ltp, self.now)
-        self.price(key, ltp)
-
-    def tick(self, key: str, ltp: float) -> None:
-        self.prices[key] = Price(ltp, self.now)
-        self.paper.on_tick(StampedTick(Tick(key=key, ts=self.now, ltp=ltp), self.now))
-
-    def short_silver(self) -> PaperTrade:
-        self.quote(SILVER_KEY, 170_000.0)
-        self.evaluate("SILVER", -0.7)
-        return self.paper.open(self.engine.active["SILVER"].id)
-
-
 def test_a_short_future_profits_when_the_price_falls(tmp_path: Path) -> None:
     h = PaperHarness(tmp_path, now=at(20, 1, 20))
     t = h.short_silver()
@@ -766,10 +603,10 @@ def test_each_manager_restores_only_its_own_trades(tmp_path: Path) -> None:
 def test_an_opposing_bullion_bias_flags_the_trade(tmp_path: Path) -> None:
     h = PaperHarness(tmp_path, now=at(20, 1, 20))
     t = h.short_silver()
-    h.paper.on_bias(_b("SILVER", at(20, 2), 0.5))
+    h.paper.on_bias(bullion_bias("SILVER", at(20, 2), 0.5))
     assert h.paper.open_trades[t.id].warning == "bias_reversed"
-    h.paper.on_bias(_b("GOLD", at(20, 2), -0.5))  # the other metal: no effect
-    h.paper.on_bias(_b("SILVER", at(20, 3), -0.5))
+    h.paper.on_bias(bullion_bias("GOLD", at(20, 2), -0.5))  # the other metal: no effect
+    h.paper.on_bias(bullion_bias("SILVER", at(20, 3), -0.5))
     assert h.paper.open_trades[t.id].warning is None
 
 
@@ -838,22 +675,15 @@ def test_journal_keeps_bullion_out_of_overall() -> None:
 # -- through the API ---------------------------------------------------------------------------
 
 
-def _desk(client: TestClient) -> tuple[AppState, BullionDesk]:
-    td: AppState = client.app.state.td  # type: ignore[attr-defined]
-    td.session.bullion_live = lambda: True  # type: ignore[method-assign]
-    td.session.attach_bullion(_tracker())
-    desk = td.session.bullion_desk
-    assert desk is not None
-    return td, desk
-
-
 def test_a_bullion_signal_is_traded_and_closed_through_the_api(client: TestClient) -> None:
-    td, desk = _desk(client)
+    td, desk = attach_desk(client)
     now = epoch_ms_now()
     assert client.portal is not None
     tick = Tick(key=GOLD_KEY, ts=now, ltp=135_000.0)
     client.portal.call(td.session.tick_bus.publish, StampedTick(tick, now))
-    desk.signals.on_bias(_b("GOLD", now - M, 0.8), now)  # synthetic feed: hours not enforced
+    desk.signals.on_bias(
+        bullion_bias("GOLD", now - M, 0.8), now
+    )  # synthetic feed: hours not enforced
 
     active = {s["index"]: s for s in client.get("/api/signals/active").json()}
     assert active["GOLD"]["direction"] == "BUY_FUT"
@@ -879,7 +709,7 @@ def test_a_bullion_signal_is_traded_and_closed_through_the_api(client: TestClien
 
 
 def test_bullion_ticks_and_candles_are_recorded_apart_from_nse(client: TestClient) -> None:
-    td, _ = _desk(client)
+    td, _ = attach_desk(client)
     assert client.portal is not None
     t0 = epoch_ms_now() - epoch_ms_now() % M - 2 * M
     for ts, ltp in ((t0, 135_000.0), (t0 + M, 135_010.0)):  # the second closes a minute
@@ -902,13 +732,13 @@ def test_bullion_ticks_and_candles_are_recorded_apart_from_nse(client: TestClien
 
 
 def test_hello_carries_bullion_bias_and_signals(client: TestClient) -> None:
-    td, desk = _desk(client)
+    td, desk = attach_desk(client)
     now = epoch_ms_now()
     assert client.portal is not None
     tick = Tick(key=GOLD_KEY, ts=now, ltp=135_000.0)
     client.portal.call(td.session.tick_bus.publish, StampedTick(tick, now))
-    desk.signals.on_bias(_b("GOLD", now - M, 0.8), now)
-    desk.bias.latest["GOLD"] = _b("GOLD", now - M, 0.8)
+    desk.signals.on_bias(bullion_bias("GOLD", now - M, 0.8), now)
+    desk.bias.latest["GOLD"] = bullion_bias("GOLD", now - M, 0.8)
 
     with client.websocket_connect("/ws") as ws:
         hello = json.loads(ws.receive_text())["payload"]
@@ -918,12 +748,12 @@ def test_hello_carries_bullion_bias_and_signals(client: TestClient) -> None:
 
 
 def test_index_engines_ignore_bullion_bias(client: TestClient) -> None:
-    td, desk = _desk(client)
+    td, desk = attach_desk(client)
     now = epoch_ms_now()
     tick = Tick(key=GOLD_KEY, ts=now, ltp=135_000.0)
     assert client.portal is not None
     client.portal.call(td.session.tick_bus.publish, StampedTick(tick, now))
-    desk._on_bias(_b("GOLD", now - M, 0.9))  # reaches every bias listener, as live
+    desk._on_bias(bullion_bias("GOLD", now - M, 0.9))  # reaches every bias listener, as live
 
     for engine in (td.session.signals, td.session.shadow_signals):
         assert engine is not None
@@ -943,12 +773,12 @@ def test_the_session_reads_the_us_events_file(settings: Settings, tmp_path: Path
     now = epoch_ms_now()
     release = ms_to_ist(now).strftime("%Y-%m-%d %H:%M")
     with _events_client(settings, tmp_path, f"{release}  CPI\n") as client:
-        td, desk = _desk(client)
+        td, desk = attach_desk(client)
         assert [e.label for e in td.session.us_events] == ["CPI"]
         assert client.portal is not None
         tick = Tick(key=GOLD_KEY, ts=now, ltp=135_000.0)
         client.portal.call(td.session.tick_bus.publish, StampedTick(tick, now))
-        desk.signals.on_bias(_b("GOLD", now - M, 0.8), now)
+        desk.signals.on_bias(bullion_bias("GOLD", now - M, 0.8), now)
         assert desk.signals.gates["GOLD"].reason == "event_pause"
 
 
@@ -956,11 +786,11 @@ def test_a_bad_us_events_file_leaves_bullion_running_without_a_pause(
     settings: Settings, tmp_path: Path
 ) -> None:
     with _events_client(settings, tmp_path, "tomorrow at seven: CPI\n") as client:
-        td, desk = _desk(client)
+        td, desk = attach_desk(client)
         assert td.session.us_events == ()
         now = epoch_ms_now()
         assert client.portal is not None
         tick = Tick(key=GOLD_KEY, ts=now, ltp=135_000.0)
         client.portal.call(td.session.tick_bus.publish, StampedTick(tick, now))
-        desk.signals.on_bias(_b("GOLD", now - M, 0.8), now)
+        desk.signals.on_bias(bullion_bias("GOLD", now - M, 0.8), now)
         assert desk.signals.gates["GOLD"].fired

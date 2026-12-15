@@ -7,6 +7,7 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.support.app import app_state
 from tradedisha.app_state import AppState
 from tradedisha.clock import epoch_ms_now
 from tradedisha.feed.bus import StampedTick
@@ -17,7 +18,7 @@ from tradedisha.market.chart_bars import ChartBar
 
 
 def _state(client: TestClient) -> AppState:
-    return client.app.state.td  # type: ignore[attr-defined, no-any-return]
+    return app_state(client)
 
 
 @pytest.mark.parametrize("interval", ["10s", "30s", "1m", "5m"])

@@ -11,8 +11,8 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
+from tests.support.app import app_state
 from tradedisha.api.analysis import BiasOut
-from tradedisha.app_state import AppState
 from tradedisha.config import REPO_ROOT
 from tradedisha.engine.bias_engine import run_indicators
 from tradedisha.engine.bullion_bias import run_bullion_indicators
@@ -183,7 +183,7 @@ def test_the_api_flips_a_factor_and_announces_the_version(client: TestClient) ->
         else:
             raise AssertionError("no parameters frame")
     assert frame["payload"]["version"] == 2
-    td: AppState = client.app.state.td  # type: ignore[attr-defined]
+    td = app_state(client)
     assert td.session.params().factors.off_for("NIFTY") == {"ema_cross"}
 
 
@@ -200,7 +200,7 @@ def test_the_api_refuses_an_unknown_scope_or_factor(client: TestClient) -> None:
 
 def test_the_next_bias_leaves_out_a_factor_switched_off(client: TestClient) -> None:
     client.put("/api/parameters/factors/NIFTY/pcr", json={"enabled": False})
-    td: AppState = client.app.state.td  # type: ignore[attr-defined]
+    td = app_state(client)
     engine = td.session.bias
     assert engine is not None
     engine.evaluate("NIFTY", 0)

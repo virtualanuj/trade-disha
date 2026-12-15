@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 
-import { trade } from '../OpenTrades/fixtures'
+import { trade } from '../../test/fixtures'
 import { LevelsEditor } from './LevelsEditor'
 
 const box = (name: string) => screen.getByRole('spinbutton', { name })

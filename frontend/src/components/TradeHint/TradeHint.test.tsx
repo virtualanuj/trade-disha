@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react'
 
-import { trade } from '../OpenTrades/fixtures'
+import { trade } from '../../test/fixtures'
 import { TradeHint } from './TradeHint'
 
 describe('TradeHint (E64)', () => {

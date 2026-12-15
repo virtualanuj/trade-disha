@@ -15,9 +15,9 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from tests.test_bullion_trading import GOLD_KEY, PaperHarness
-from tests.test_bullion_trading import at as mcx_at
-from tests.test_paper import Harness
+from tests.support.bullion import GOLD_KEY, PaperHarness
+from tests.support.bullion import at as mcx_at
+from tests.support.paper import IndexPaperHarness
 from tradedisha.engine.bullion_signals import future_levels
 from tradedisha.engine.paper import PaperError, check_levels
 from tradedisha.engine.signals import Direction, rescale_levels, round_levels, round_rupee
@@ -87,13 +87,13 @@ def test_rounded_levels_are_whole_and_bracket_the_entry(
 
 
 def test_a_signal_fires_with_whole_rupee_levels() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     s = h.fire(entry=100.35)  # +30 % = 130.455, -15 % = 85.2975
     assert (s.target_price, s.stop_price) == (130.0, 85.0)
 
 
 def test_live_levels_and_a_trade_at_its_fill_are_whole_rupees() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     s = h.fire(entry=100.0)
     assert rescale_levels(s, 101.5, None) == (132.0, 86.0)  # 131.95, 86.275
     h.tick(s.instrument_key, 101.5)
@@ -102,7 +102,7 @@ def test_live_levels_and_a_trade_at_its_fill_are_whole_rupees() -> None:
 
 
 def test_expiry_day_points_levels_are_whole_rupees() -> None:
-    h = Harness(day=EXPIRY)
+    h = IndexPaperHarness(day=EXPIRY)
     s = h.fire(entry=100.0)
     assert s.target_basis == "points"
     assert s.target_price == int(s.target_price)
@@ -113,7 +113,7 @@ def test_expiry_day_points_levels_are_whole_rupees() -> None:
 
 
 def test_the_ticket_and_a_trade_by_hand_are_whole_rupees() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     h.tick(h.ce, 81.0)
     q = h.paper.quote_manual("NIFTY", "BUY_CE", h.r.atm)
     assert (q.target, q.stop) == (105.0, 69.0)  # 105.3, 68.85
@@ -122,7 +122,7 @@ def test_the_ticket_and_a_trade_by_hand_are_whole_rupees() -> None:
 
 
 def test_typed_and_edited_levels_are_rounded_too() -> None:
-    h = Harness()
+    h = IndexPaperHarness()
     h.tick(h.ce, 100.0)
     t = h.paper.open_manual("NIFTY", "BUY_CE", h.r.atm, target=120.4, stop=90.6)
     assert (t.target_price, t.stop_price) == (120.0, 91.0)
@@ -133,7 +133,7 @@ def test_typed_and_edited_levels_are_rounded_too() -> None:
 
 def test_a_typed_level_that_rounds_onto_the_price_is_refused() -> None:
     """Rounding the trader's own number never moves it past the price: it is refused."""
-    h = Harness()
+    h = IndexPaperHarness()
     h.tick(h.ce, 100.0)
     with pytest.raises(PaperError, match="target"):
         h.paper.open_manual("NIFTY", "BUY_CE", h.r.atm, target=100.4, stop=90.0)

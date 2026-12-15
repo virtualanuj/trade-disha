@@ -9,7 +9,8 @@ the snapshot of the minute before.
 from datetime import date, datetime
 from pathlib import Path
 
-from tradedisha.clock import IST, DrivenClock, MarketClock, ist_to_ms
+from tests.support.clock import ist_ms
+from tradedisha.clock import IST, DrivenClock, MarketClock
 from tradedisha.config import Settings
 from tradedisha.engine.bias_engine import BiasComputed
 from tradedisha.events import EventBus
@@ -27,7 +28,7 @@ MINUTE = 60_000
 
 
 def at(h: int, m: int, s: int = 0) -> int:
-    return ist_to_ms(datetime(DAY.year, DAY.month, DAY.day, h, m, s, tzinfo=IST))
+    return ist_ms(DAY, h, m, s)
 
 
 async def test_bias_reads_the_chain_of_its_own_minute_when_spot_ticks_first(

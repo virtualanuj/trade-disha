@@ -2,29 +2,11 @@ import { fireEvent, render, screen } from '@testing-library/react'
 
 import type { SignalOut } from '../../api/types'
 import { countdown } from '../../lib/format'
-import { trade } from '../OpenTrades/fixtures'
+import { makeSignal, trade } from '../../test/fixtures'
 import { SignalCard } from './SignalCard'
 
-const signal: SignalOut = {
+const signal = makeSignal({
   id: 'abc',
-  index: 'NIFTY',
-  minute_ts: 1_700_000_000_000,
-  ts_fired: 1_700_000_060_000,
-  direction: 'BUY_CE',
-  instrument_key: 'NSE_FO|X',
-  trading_symbol: 'NIFTY17NOV2625000CE',
-  strike: 25000,
-  expiry: '2026-11-17',
-  lot_size: 75,
-  entry_price: 150,
-  target_price: 195,
-  stop_price: 127.5,
-  target_basis: 'pct',
-  target_points: null,
-  stop_points: null,
-  delta_used: null,
-  bias: 0.62,
-  strength: 62,
   breakdown: {
     indicators: [
       {
@@ -40,19 +22,7 @@ const signal: SignalOut = {
       },
     ],
   },
-  expires_at: 1_700_000_360_000,
-  status: 'active',
-  status_ts: 1_700_000_060_000,
-  entry_ask: null,
-  spread_pct: null,
-  entry_mode: 'minute_close',
-  shadow: false,
-  flow_score: null,
-  config_version: null,
-  outcome: null,
-  live: null,
-  trade: null,
-}
+})
 
 describe('SignalCard', () => {
   it('shows the fired levels and the live ones while the signal waits', () => {

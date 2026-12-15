@@ -2,8 +2,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { describe, expect, it, vi } from 'vitest'
 
 import type { JournalQuery } from '../../api/client'
-import type { PaperTradeDetailOut, PaperTradeOut, SignalOut } from '../../api/types'
-import { trade } from '../OpenTrades/fixtures'
+import type { PaperTradeDetailOut, PaperTradeOut } from '../../api/types'
+import { makeSignal, trade } from '../../test/fixtures'
 import { TradeLog } from './TradeLog'
 
 const DAY = 86_400_000
@@ -55,26 +55,15 @@ const gold: PaperTradeOut = {
   net: 99_800,
 }
 
-const signal: SignalOut = {
-  id: 's1',
-  index: 'NIFTY',
+const signal = makeSignal({
   minute_ts: trade.entry_ts - 60_000,
   ts_fired: trade.entry_ts - 2_000,
-  direction: 'BUY_CE',
   instrument_key: trade.instrument_key,
   trading_symbol: trade.trading_symbol,
-  strike: 25000,
-  expiry: '2026-11-17',
   lot_size: 65,
   entry_price: 100,
   target_price: 130,
   stop_price: 85,
-  target_basis: 'pct',
-  target_points: null,
-  stop_points: null,
-  delta_used: null,
-  bias: 0.62,
-  strength: 62,
   breakdown: {
     indicators: [
       {
@@ -99,7 +88,6 @@ const signal: SignalOut = {
   entry_ask: 100.5,
   spread_pct: 0.42,
   entry_mode: 'trigger',
-  shadow: false,
   flow_score: 0.71,
   config_version: 7,
   outcome: {
@@ -120,9 +108,7 @@ const signal: SignalOut = {
     late_share: null,
     final: true,
   },
-  live: null,
-  trade: null,
-}
+})
 
 const detailOf = (t: PaperTradeOut): PaperTradeDetailOut => ({
   trade: t,

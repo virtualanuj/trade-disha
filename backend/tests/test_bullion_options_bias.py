@@ -2,15 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import date
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.market.test_bullion_chain import OPTIONS, T0, _fut, _opt
-from tests.test_bullion_trading import GOLD_KEY, BiasHarness
-from tradedisha.app_state import AppState
+from tests.support.app import app_state
+from tests.support.bullion import GOLD_KEY, BiasHarness
+from tests.support.mcx_options import OPTIONS, T0, T0_DAY, fut_tick, opt_tick
 from tradedisha.engine.bullion_bias import BullionBiasEngine
 from tradedisha.engine.evidence import option_info
 from tradedisha.indicators import IndicatorResult
@@ -20,7 +19,6 @@ from tradedisha.market.candles import MINUTE_MS
 from tradedisha.parameters.model import ParameterSet
 
 VOTES = ("option_pcr", "option_walls", "option_skew")
-T0_DAY = date(2026, 12, 20)
 
 
 def _bullish(_market: str, _minute_ts: int) -> list[IndicatorResult]:
@@ -78,9 +76,9 @@ def _silver_chain(minutes: int) -> MetalChain:
     c.start(T0_DAY, 240_000.0)
     for i in range(minutes):
         t = T0 + i * MINUTE_MS
-        c.on_tick(_fut(t, 240_000.0))
-        c.on_tick(_opt(t + 1_000, "CE", 240_000.0, 5_000.0, oi=100 + i, iv=0.22))
-        c.on_tick(_opt(t + 2_000, "PE", 240_000.0, 4_900.0, oi=120 + i, iv=0.225))
+        c.on_tick(fut_tick(t, 240_000.0))
+        c.on_tick(opt_tick(t + 1_000, "CE", 240_000.0, 5_000.0, oi=100 + i, iv=0.22))
+        c.on_tick(opt_tick(t + 2_000, "PE", 240_000.0, 4_900.0, oi=120 + i, iv=0.225))
     c.close_through(T0 + minutes * MINUTE_MS)
     return c
 
@@ -98,7 +96,7 @@ def test_option_rows_name_the_series_and_strikes() -> None:
 
 
 def test_goldm_and_silverm_read_their_metal_s_options(client: TestClient) -> None:
-    td: AppState = client.app.state.td  # type: ignore[attr-defined]
+    td = app_state(client)
     s = td.session
     assert s.bullion_options("SILVERM", T0) == []  # no chains loaded
     s.bullion_chains = BullionChains({"SILVER": _silver_chain(31)})

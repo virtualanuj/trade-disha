@@ -12,20 +12,16 @@ from datetime import timedelta
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.support.app import app_state
 from tradedisha.api.ws import WsHub
 from tradedisha.app_state import AppState
 from tradedisha.feed.provider import MarketDataProvider
 from tradedisha.market.session import FeedSession
 
 
-def _td(client: TestClient) -> AppState:
-    td: AppState = client.app.state.td  # type: ignore[attr-defined]
-    return td
-
-
 def _login(client: TestClient) -> None:
     assert client.portal is not None
-    client.portal.call(_td(client).start_session)
+    client.portal.call(app_state(client).start_session)
 
 
 def _hub(client: TestClient) -> WsHub:
@@ -38,7 +34,7 @@ def _left_running_overnight(td: AppState) -> None:
 
 
 def test_a_login_on_a_later_day_replaces_the_session(client: TestClient) -> None:
-    td = _td(client)
+    td = app_state(client)
     old = td.session
     assert old.started_day == td.clock.today()
     old.started_day = td.clock.today() - timedelta(days=1)  # as if left running overnight
@@ -63,7 +59,7 @@ def test_a_login_on_a_later_day_replaces_the_session(client: TestClient) -> None
 
 
 def test_an_open_page_is_sent_a_fresh_hello(client: TestClient) -> None:
-    td = _td(client)
+    td = app_state(client)
     with client.websocket_connect("/ws") as ws:
         assert json.loads(ws.receive_text())["type"] == "hello"
         td.session.started_day = td.clock.today() - timedelta(days=1)
@@ -76,7 +72,7 @@ def test_an_open_page_is_sent_a_fresh_hello(client: TestClient) -> None:
 
 
 def test_a_second_login_the_same_day_keeps_the_session(client: TestClient) -> None:
-    td = _td(client)
+    td = app_state(client)
     old = td.session
     _login(client)
     assert td.session is old
@@ -91,7 +87,7 @@ def test_a_failed_fresh_start_still_moves_the_hub_so_a_retry_works(
 ) -> None:
     """The fresh session fails to start (a network blip at the morning login): the hub must
     follow it anyway, or the retry's feed never reaches a page."""
-    td, hub = _td(client), _hub(client)
+    td, hub = app_state(client), _hub(client)
     _left_running_overnight(td)
     real_start = FeedSession._start
     calls = 0
@@ -126,7 +122,7 @@ def test_two_logins_at_once_on_a_new_day_replace_the_session_once(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Two tabs, or a double click, finish the login together: one fresh session, one hub."""
-    td, hub = _td(client), _hub(client)
+    td, hub = app_state(client), _hub(client)
     _left_running_overnight(td)
     made: list[FeedSession] = []
     real_fresh = FeedSession.fresh
@@ -154,7 +150,7 @@ def test_a_start_that_runs_past_midnight_keeps_the_day_it_began(
 ) -> None:
     """The instruments are resolved for the day the start began; a start that ends after
     midnight must not be taken for the next day's, or that morning's login keeps it."""
-    td = _td(client)
+    td = app_state(client)
     _left_running_overnight(td)
     day = td.clock.today()
     real_start = FeedSession._start
@@ -173,7 +169,7 @@ def test_a_start_that_fails_after_wiring_is_undone_so_a_retry_wires_once(
 ) -> None:
     """The feed's subscribe fails after the engines are on the bus: the retry must not put
     them on it twice, or every tick would reach the candles, chain and trades twice."""
-    td = _td(client)
+    td = app_state(client)
     _left_running_overnight(td)
     real_start = FeedSession._start
     calls = 0

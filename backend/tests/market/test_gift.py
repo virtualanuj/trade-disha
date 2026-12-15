@@ -9,7 +9,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from tradedisha.app_state import AppState
+from tests.support.app import app_state
 from tradedisha.clock import IST, MarketClock, ist_to_ms
 from tradedisha.indicators.gift import GiftSnapshot
 from tradedisha.market.candles import MINUTE_MS
@@ -119,7 +119,7 @@ async def test_not_due_again_until_the_retry_interval_or_once_stored() -> None:
 
 
 def test_nifty_gets_the_gift_vote_and_bank_nifty_does_not(client: TestClient) -> None:
-    td: AppState = client.app.state.td  # type: ignore[attr-defined]
+    td = app_state(client)
     s = td.session
     open_ms, _ = s.clock.session_bounds(MONDAY)
     minute = open_ms + 4 * MINUTE_MS  # the 09:19 candle: 5 minutes since the open

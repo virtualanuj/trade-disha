@@ -5,8 +5,9 @@ import json
 from datetime import date, datetime
 from pathlib import Path
 
-from tests.market.test_bullion import _records
-from tradedisha.clock import IST, DrivenClock, MarketClock, ist_to_ms
+from tests.support.clock import ist_ms
+from tests.support.mcx import mcx_records
+from tradedisha.clock import IST, DrivenClock, MarketClock
 from tradedisha.config import Settings
 from tradedisha.events import EventBus
 from tradedisha.feed.provider import Tick
@@ -22,12 +23,12 @@ GOLD = "MCX_FO|495213"  # the near GOLD future on that day
 
 
 def at(h: int, m: int, s: int = 0) -> int:
-    return ist_to_ms(datetime(DAY.year, DAY.month, DAY.day, h, m, s, tzinfo=IST))
+    return ist_ms(DAY, h, m, s)
 
 
 async def _replay(tmp_path: Path, *, bullion: bool) -> FeedSession:
     with gzip.open(mcx_master_path(tmp_path, DAY), "wt", encoding="utf-8") as fh:
-        json.dump(_records(), fh)
+        json.dump(mcx_records(), fh)
     settings = Settings(
         _env_file=None,
         db_path=tmp_path / "live.sqlite",

@@ -9,7 +9,7 @@ import json
 
 from fastapi.testclient import TestClient
 
-from tests.test_bullion_trading import GOLD_KEY, M, _b, _desk
+from tests.support.bullion import GOLD_KEY, M, attach_desk, bullion_bias
 from tradedisha.api.signals import SignalBriefOut, SignalOut
 from tradedisha.clock import epoch_ms_now
 from tradedisha.feed.bus import StampedTick
@@ -17,12 +17,12 @@ from tradedisha.feed.provider import Tick
 
 
 def _hello_with_a_signal(client: TestClient) -> dict[str, list[dict[str, object]]]:
-    td, desk = _desk(client)
+    td, desk = attach_desk(client)
     now = epoch_ms_now()
     assert client.portal is not None
     tick = Tick(key=GOLD_KEY, ts=now, ltp=135_000.0)
     client.portal.call(td.session.tick_bus.publish, StampedTick(tick, now))
-    desk.signals.on_bias(_b("GOLD", now - M, 0.8), now)
+    desk.signals.on_bias(bullion_bias("GOLD", now - M, 0.8), now)
     with client.websocket_connect("/ws") as ws:
         payload: dict[str, list[dict[str, object]]] = json.loads(ws.receive_text())["payload"]
     return payload

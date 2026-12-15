@@ -9,8 +9,8 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from tests.test_bullion_trading import GOLD_KEY, _desk
-from tradedisha.app_state import AppState
+from tests.support.app import app_state
+from tests.support.bullion import GOLD_KEY, attach_desk
 from tradedisha.clock import IST, DrivenClock, MarketClock, epoch_ms_now, ist_to_ms
 from tradedisha.config import Settings
 from tradedisha.events import EventBus
@@ -56,7 +56,7 @@ def test_volume_across_a_feed_gap_is_counted_but_not_signed() -> None:
 
 
 def test_index_candles_carry_the_futures_net_volume(client: TestClient) -> None:
-    td: AppState = client.app.state.td  # type: ignore[attr-defined]
+    td = app_state(client)
     fut = td.session.resolved["NIFTY"].future.instrument_key
     # Well ahead of the synthetic feed, so its own ticks for this key arrive late and are
     # ignored; one closed minute of ours.
@@ -92,7 +92,7 @@ def test_index_candles_carry_the_futures_net_volume(client: TestClient) -> None:
 
 
 def test_the_futures_candle_frame_carries_net_volume(client: TestClient) -> None:
-    td: AppState = client.app.state.td  # type: ignore[attr-defined]
+    td = app_state(client)
     fut = td.session.resolved["NIFTY"].future.instrument_key
     # Two minutes ahead: past the synthetic feed's own ticks for this key (late, so ignored)
     # yet close enough that the gap filled before it is a candle or two. Far ahead within
@@ -122,7 +122,7 @@ def test_the_futures_candle_frame_carries_net_volume(client: TestClient) -> None
 
 
 def test_bullion_candles_carry_net_volume(client: TestClient) -> None:
-    td, _ = _desk(client)
+    td, _ = attach_desk(client)
     assert td.session.bullion is not None
     t0 = (epoch_ms_now() // M - 3) * M
     assert client.portal is not None

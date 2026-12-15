@@ -5,6 +5,8 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.support.app import app_state
+
 
 def _values(client: TestClient) -> dict[str, Any]:
     params: dict[str, Any] = client.get("/api/parameters").json()["params"]
@@ -43,7 +45,7 @@ def test_schema_carries_the_guide_and_the_seed_default(client: TestClient) -> No
 
 
 def test_schema_without_a_seed_file_has_no_defaults(client: TestClient) -> None:
-    state = client.app.state.td  # type: ignore[attr-defined]
+    state = app_state(client)
     state.params.seed_path = state.params.seed_path.with_name("missing.toml")
     fields = client.get("/api/parameters/schema").json()
     assert fields
@@ -57,7 +59,7 @@ def test_saving_creates_a_version_and_takes_effect(client: TestClient) -> None:
     assert r.status_code == 200
     assert (r.json()["version"], r.json()["tag"]) == (2, "more trend")
     assert client.get("/api/parameters").json()["params"]["weights"]["trend"] == 0.5
-    state = client.app.state.td  # type: ignore[attr-defined]
+    state = app_state(client)
     assert state.params.params.weights.trend == 0.5
     assert state.session.config_version() == 2
 
@@ -128,7 +130,7 @@ def test_a_save_applies_from_the_market_clocks_next_minute(
     """Parameters apply at the next minute close of the market clock (in replay, the
     recorded day's), so that is the minute announced."""
     replayed = 1_795_000_012_345
-    td = client.app.state.td  # type: ignore[attr-defined]
+    td = app_state(client)
     monkeypatch.setattr(td.clock, "now_ms", lambda: replayed)
     with client.websocket_connect("/ws") as ws:
         ws.receive_json()  # hello
