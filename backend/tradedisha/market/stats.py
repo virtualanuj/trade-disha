@@ -5,17 +5,47 @@ Display only: no indicator, signal or paper trade reads these.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from tradedisha.config import Settings
-from tradedisha.market.candles import Candle
+from tradedisha.market.candles import MINUTE_MS, Candle
 
 VIX_KEY = "NSE_INDEX|India VIX"
 SENSEX_KEY = "BSE_INDEX|SENSEX"
 SECTOR_PREFIX = "Nifty "
 # The rates strip's quotes that no other view carries (Milestone E22): name -> key.
 STRIP_QUOTES: tuple[tuple[str, str], ...] = (("SENSEX", SENSEX_KEY),)
+# The top bar's fast move (E70): the price this long ago, and how stale that price may be.
+MOVE_WINDOW_MS = 5 * MINUTE_MS
+MOVE_SLACK_MS = 2 * MINUTE_MS
+
+
+def price_ago(
+    candles: Sequence[Candle], now_ms: int, window_ms: int = MOVE_WINDOW_MS
+) -> float | None:
+    """The price `window_ms` ago (E70): the close of the newest 1-minute candle that had
+    ended by then. None without one, or when that minute ended more than `MOVE_SLACK_MS`
+    before the window start, so a gap or a closed market never reads as a fast move.
+    `candles` are in time order."""
+    start = now_ms - window_ms
+    for c in reversed(candles):
+        end = c.minute_ts + MINUTE_MS
+        if end <= start:
+            return c.close if start - end <= MOVE_SLACK_MS else None
+    return None
+
+
+def day_range(candles: Iterable[Candle], ltp: float | None) -> tuple[float | None, float | None]:
+    """The day's high and low from its candles, widened by the latest tick, which may be
+    ahead of the candle being formed."""
+    day = list(candles)
+    high = max((c.high for c in day), default=None)
+    low = min((c.low for c in day), default=None)
+    if ltp is not None:
+        high = ltp if high is None else max(high, ltp)
+        low = ltp if low is None else min(low, ltp)
+    return high, low
 
 
 @dataclass(frozen=True)
@@ -98,6 +128,23 @@ class IndexStats:
     vix_change_pct: float | None = None
     updated_ts: int | None = None
     sectors: tuple[SectorQuote, ...] = ()
+    # the top bar's tickers (E70): the future's own day, and each price five minutes ago
+    fut_day_high: float | None = None
+    fut_day_low: float | None = None
+    fut_change_pct: float | None = None
+    spot_ago_5m: float | None = None
+    fut_ago_5m: float | None = None
+
+
+@dataclass(frozen=True)
+class FutDay:
+    """The near-month future's side of an index's day (E70): its latest price, previous
+    close, today's candles (the forming one last) and its price five minutes ago."""
+
+    ltp: float | None = None
+    prev_close: float | None = None
+    candles: tuple[Candle, ...] = ()
+    ago_5m: float | None = None
 
 
 def _pct(value: float | None, base: float | None) -> float | None:
@@ -123,7 +170,7 @@ def compute_stats(  # noqa: PLR0913 -- one argument per source of the view
     index: str,
     *,
     spot: float | None,
-    fut: float | None,
+    fut: FutDay,
     prev_close: float | None,
     candles: Iterable[Candle],
     range_52w: tuple[float, float] | None,
@@ -131,6 +178,7 @@ def compute_stats(  # noqa: PLR0913 -- one argument per source of the view
     vix_prev_close: float | None,
     updated_ts: int | None,
     sectors: tuple[SectorQuote, ...] = (),
+    spot_ago_5m: float | None = None,
 ) -> IndexStats:
     """`candles` are today's spot candles in time order, the forming one last.
 
@@ -139,11 +187,8 @@ def compute_stats(  # noqa: PLR0913 -- one argument per source of the view
     """
     day = list(candles)
     day_open = day[0].open if day else None
-    day_high = max((c.high for c in day), default=None)
-    day_low = min((c.low for c in day), default=None)
-    if spot is not None:  # the latest tick may be ahead of the candle being formed
-        day_high = spot if day_high is None else max(day_high, spot)
-        day_low = spot if day_low is None else min(day_low, spot)
+    day_high, day_low = day_range(day, spot)
+    fut_high, fut_low = day_range(fut.candles, fut.ltp)
 
     range_pos = None
     if spot is not None and day_high is not None and day_low is not None and day_high > day_low:
@@ -168,9 +213,14 @@ def compute_stats(  # noqa: PLR0913 -- one argument per source of the view
         change_pct=_pct(spot, prev_close),
         high_52w=high_52w,
         low_52w=low_52w,
-        fut_premium=round(fut - spot, 2) if fut is not None and spot is not None else None,
+        fut_premium=round(fut.ltp - spot, 2) if fut.ltp is not None and spot is not None else None,
         vix=vix,
         vix_change_pct=_pct(vix, vix_prev_close),
         updated_ts=updated_ts,
         sectors=sectors,
+        fut_day_high=fut_high,
+        fut_day_low=fut_low,
+        fut_change_pct=_pct(fut.ltp, fut.prev_close),
+        spot_ago_5m=spot_ago_5m,
+        fut_ago_5m=fut.ago_5m,
     )

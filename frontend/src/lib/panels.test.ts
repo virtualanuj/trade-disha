@@ -2,9 +2,10 @@ import { act, renderHook } from '@testing-library/react'
 
 import {
   DEFAULT_ORDER,
-  NEWS_HIDDEN_KEY,
+  LEGACY_NEWS_HIDDEN_KEY,
   NONE_MINIMISED,
   ORDER_KEY,
+  PANEL_NAMES,
   PANELS_KEY,
   moveUnit,
   parseOrder,
@@ -109,7 +110,7 @@ describe('usePanels', () => {
   it('starts with every panel normal', () => {
     const { result } = renderHook(() => usePanels())
     expect(result.current.minimised).toEqual(NONE_MINIMISED)
-    expect(result.current.changed).toBe(false)
+    expect(result.current.hidden).toEqual([])
     expect(result.current.minimised.chart).toBe(false)
   })
 
@@ -119,7 +120,7 @@ describe('usePanels', () => {
       result.current.toggleMinimise('chart')
     })
     expect(result.current.minimised.chart).toBe(true)
-    expect(result.current.changed).toBe(true)
+    expect(result.current.hidden).toEqual(['chart'])
     expect(renderHook(() => usePanels()).result.current.minimised.chart).toBe(true)
     act(() => {
       result.current.toggleMinimise('chart')
@@ -163,82 +164,39 @@ describe('usePanels', () => {
     expect(NONE_MINIMISED.news).toBe(false)
   })
 
-  it('hides and shows headlines and remembers it; the Headlines button owns it, not Restore', () => {
-    const { result } = renderHook(() => usePanels())
-    expect(result.current.newsHidden).toBe(false)
-    expect(result.current.newsShown).toBe(true)
-    act(() => {
-      result.current.setNewsHidden(true)
-    })
-    expect(result.current.newsHidden).toBe(true)
-    expect(result.current.newsShown).toBe(false)
-    expect(result.current.changed).toBe(false) // no "Restore panels" for the headlines
-    expect(localStorage.getItem(NEWS_HIDDEN_KEY)).toBe('true')
-    expect(renderHook(() => usePanels()).result.current.newsHidden).toBe(true)
-    act(() => {
-      result.current.setNewsHidden(false)
-    })
-    expect(result.current.newsHidden).toBe(false)
-  })
-
-  it('a minimised headlines panel is not on show, and is no change either', () => {
+  it('a minimised headlines panel counts like any other', () => {
     const { result } = renderHook(() => usePanels())
     act(() => {
       result.current.toggleMinimise('news')
     })
-    expect(result.current.newsShown).toBe(false)
-    expect(result.current.changed).toBe(false)
-  })
-
-  it.each([
-    ['shown', false, false, true, false],
-    ['hidden', true, false, false, false],
-    ['minimised', false, true, false, false],
-    ['hidden and minimised', true, true, false, false],
-  ] as const)(
-    'showNews from %s: shows it expanded, or takes it off the page',
-    (_label, hidden, minimised, wantHidden, wantMinimised) => {
-      const { result } = renderHook(() => usePanels())
-      act(() => {
-        result.current.setNewsHidden(hidden)
-        if (minimised) result.current.toggleMinimise('news')
-      })
-      act(() => {
-        result.current.showNews(!result.current.newsShown)
-      })
-      expect(result.current.newsHidden).toBe(wantHidden)
-      expect(result.current.minimised.news).toBe(wantMinimised)
-      expect(result.current.newsShown).toBe(!wantHidden && !wantMinimised)
-    },
-  )
-
-  it('restoreAll leaves the headlines as they are', () => {
-    const { result } = renderHook(() => usePanels())
-    act(() => {
-      result.current.setNewsHidden(true)
-      result.current.toggleMinimise('news')
-      result.current.toggleMinimise('chart')
-    })
-    expect(result.current.changed).toBe(true)
-    act(() => {
-      result.current.restoreAll()
-    })
-    expect(result.current.minimised.chart).toBe(false)
-    expect(result.current.newsHidden).toBe(true)
     expect(result.current.minimised.news).toBe(true)
-    expect(result.current.changed).toBe(false)
+    expect(result.current.hidden).toEqual(['news'])
   })
 
-  it('restoreAll expands everything', () => {
+  it('headlines taken off the page before E72 come back minimised, once', () => {
+    localStorage.setItem(LEGACY_NEWS_HIDDEN_KEY, 'true')
+    const { result } = renderHook(() => usePanels())
+    expect(result.current.minimised.news).toBe(true)
+    expect(localStorage.getItem(LEGACY_NEWS_HIDDEN_KEY)).toBeNull()
+    act(() => {
+      result.current.open('news')
+    })
+    expect(renderHook(() => usePanels()).result.current.minimised.news).toBe(false)
+  })
+
+  it('lists each panel minimised once, in panel order (E71)', () => {
     const { result } = renderHook(() => usePanels())
     act(() => {
-      result.current.toggleMinimise('bias')
+      result.current.toggleMinimise('news')
+      result.current.toggleMinimise('chain')
+      result.current.toggleMinimise('tiles')
     })
-    act(() => {
-      result.current.restoreAll()
-    })
-    expect(result.current.minimised).toEqual(NONE_MINIMISED)
-    expect(result.current.changed).toBe(false)
+    expect(result.current.hidden).toEqual(['tiles', 'chain', 'news'])
+    expect(result.current.hidden.map((id) => PANEL_NAMES[id])).toEqual([
+      'Index or metal',
+      'Option chain',
+      'Headlines',
+    ])
   })
 
   it('starts in the default order, with the ends unable to move outwards', () => {
@@ -256,7 +214,7 @@ describe('usePanels', () => {
       result.current.move('chart', -1)
     })
     expect(result.current.order.slice(0, 4)).toEqual(['tiles', 'signal', 'chart', 'bias'])
-    expect(result.current.changed).toBe(true)
+    expect(result.current.hidden).toEqual([]) // moved, still on show
     expect(JSON.parse(localStorage.getItem(ORDER_KEY) ?? '[]')).toEqual(result.current.order)
     expect(renderHook(() => usePanels()).result.current.order).toEqual(result.current.order)
   })
@@ -271,7 +229,6 @@ describe('usePanels', () => {
       result.current.move('bias', 1)
     })
     expect(result.current.order).toEqual(DEFAULT_ORDER)
-    expect(result.current.changed).toBe(false)
   })
 
   it('two moves in the same moment both land', () => {
@@ -281,18 +238,6 @@ describe('usePanels', () => {
       result.current.move('history', -1)
     })
     expect(result.current.order.indexOf('history')).toBe(3)
-  })
-
-  it('restoreAll puts the panels back in the default order', () => {
-    const { result } = renderHook(() => usePanels())
-    act(() => {
-      result.current.move('trades', -1)
-    })
-    act(() => {
-      result.current.restoreAll()
-    })
-    expect(result.current.order).toEqual(DEFAULT_ORDER)
-    expect(result.current.changed).toBe(false)
   })
 
   it('honours the option chain hidden under E1 until a panel state is stored', () => {

@@ -364,6 +364,21 @@ def test_bullion_ticks_are_tracked_but_not_recorded(client: TestClient) -> None:
     assert client.get("/api/bullion/copper/candles").status_code == 404
 
 
+def test_a_contracts_card_carries_its_price_five_minutes_ago(client: TestClient) -> None:
+    """E70: the top bar's fast move reads the contract's own minutes."""
+    td, tracker = _with_bullion(client)
+    now = td.clock.now_ms()
+    minute = now - now % MINUTE_MS
+    key = "MCX_FO|495213"
+    tracker.seed(
+        "GOLD",
+        [Candle(key, minute - (10 - i) * MINUTE_MS, 1, 1, 1, 136_000.0 + i) for i in range(10)],
+    )
+    metals = {m["metal"]: m for m in client.get("/api/bullion").json()["metals"]}
+    assert metals["GOLD"]["ago_5m"] in (136_004.0, 136_005.0)  # if the clock crossed a minute
+    assert metals["SILVER"]["ago_5m"] is None
+
+
 def test_synthetic_feed_has_no_bullion(client: TestClient) -> None:
     assert client.get("/api/bullion").json() == {"metals": [], "ratio": None, "etfs": []}
     assert client.get("/api/bullion/GOLD/candles").status_code == 404

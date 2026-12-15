@@ -15,6 +15,18 @@ export const PANEL_IDS = [
 ] as const
 
 export type PanelId = (typeof PANEL_IDS)[number]
+
+/** Each panel's name, for the Dashboard tab's note of what is minimised or closed (E71). */
+export const PANEL_NAMES: Record<PanelId, string> = {
+  tiles: 'Index or metal',
+  bias: 'Market view',
+  signal: 'Signal',
+  trades: 'Open paper trades',
+  chart: 'Price chart',
+  history: 'Signals today',
+  chain: 'Option chain',
+  news: 'Headlines',
+}
 export type Minimised = Record<PanelId, boolean>
 
 export const PANELS_KEY = 'tradedisha.panels'
@@ -43,8 +55,8 @@ export type UnitId = (typeof UNIT_IDS)[number]
 export type Order = readonly UnitId[]
 
 export const ORDER_KEY = 'tradedisha.panelOrder'
-/** Headlines taken out of the right-hand column (E10); separate from minimised */
-export const NEWS_HIDDEN_KEY = 'tradedisha.newsHidden'
+/** Headlines once taken out of the right-hand column (E10): read once as minimised (E72) */
+export const LEGACY_NEWS_HIDDEN_KEY = 'tradedisha.newsHidden'
 export const DEFAULT_ORDER: Order = UNIT_IDS
 
 /** The unit a panel moves with; null for a panel that does not move. */
@@ -118,18 +130,8 @@ export interface Panels {
   minimised: Minimised
   /** the left column's units, top to bottom */
   order: Order
-  /**
-   * true when a panel other than the headlines is minimised, or the order is not the
-   * default: what "Restore panels" undoes. The headlines have their own button.
-   */
-  changed: boolean
-  /** headlines taken out of the right-hand column (E10) */
-  newsHidden: boolean
-  setNewsHidden: (hidden: boolean) => void
-  /** the headlines are on the page and expanded: what the Headlines button shows as on */
-  newsShown: boolean
-  /** the Headlines button: show them expanded, or take them off the page */
-  showNews: (shown: boolean) => void
+  /** the panels minimised, in panel order: what the Dashboard tab's indicator counts (E71) */
+  hidden: PanelId[]
   toggleMinimise: (id: PanelId) => void
   /** expand a minimised panel; does nothing to one that is already showing */
   open: (id: PanelId) => void
@@ -137,12 +139,7 @@ export interface Panels {
   canMove: (id: PanelId, dir: -1 | 1) => boolean
   /** move a panel's unit one place; market view and signal go together */
   move: (id: PanelId, dir: -1 | 1) => void
-  /** every panel but the headlines expanded again, in the default order */
-  restoreAll: () => void
 }
-
-/** What "Restore panels" expands: every panel but the headlines, which have their own button. */
-const RESTORED = PANEL_IDS.filter((id) => id !== 'news')
 
 /** Which panels are minimised and what order they are in, remembered in this browser. */
 export function usePanels(): Panels {
@@ -197,54 +194,27 @@ export function usePanels(): Panels {
     [order],
   )
 
-  const [newsHidden, storeNewsHidden] = usePref(NEWS_HIDDEN_KEY, (v) => v === true)
-  const setNewsHidden = useCallback(
-    (hidden: boolean) => {
-      storeNewsHidden(hidden)
-    },
-    [storeNewsHidden],
-  )
+  // headlines taken off the page before E72 come back minimised, in the strip, once
+  useEffect(() => {
+    if (localStorage.getItem(LEGACY_NEWS_HIDDEN_KEY) === 'true') {
+      write((m) => (m.news ? m : { ...m, news: true }))
+    }
+    localStorage.removeItem(LEGACY_NEWS_HIDDEN_KEY)
+  }, [write])
 
-  const showNews = useCallback(
-    (shown: boolean) => {
-      storeNewsHidden(!shown)
-      if (shown) open('news')
-    },
-    [storeNewsHidden, open],
-  )
-
-  const restoreAll = useCallback(() => {
-    write((m) => (RESTORED.some((id) => m[id]) ? { ...NONE_MINIMISED, news: m.news } : m))
-    writeOrder(DEFAULT_ORDER)
-  }, [write, writeOrder])
+  const hidden = useMemo(() => PANEL_IDS.filter((id) => minimised[id]), [minimised])
 
   return useMemo(
     () => ({
       minimised,
       order,
-      changed: RESTORED.some((id) => minimised[id]) || order !== DEFAULT_ORDER,
-      newsHidden,
-      setNewsHidden,
-      newsShown: !newsHidden && !minimised.news,
-      showNews,
+      hidden,
       toggleMinimise,
       open,
       canMove,
       move,
-      restoreAll,
     }),
-    [
-      minimised,
-      order,
-      newsHidden,
-      setNewsHidden,
-      showNews,
-      toggleMinimise,
-      open,
-      canMove,
-      move,
-      restoreAll,
-    ],
+    [minimised, order, hidden, toggleMinimise, open, canMove, move],
   )
 }
 

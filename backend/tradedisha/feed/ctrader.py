@@ -48,7 +48,7 @@ BACKOFF_START_S = 1.0
 BACKOFF_CAP_S = 60.0
 HEARTBEAT_S = 10.0
 REPLY_TIMEOUT_S = 20.0
-HISTORY_MINUTES = 900  # 1-minute bars fetched at the first connect
+HISTORY_MINUTES = 1_440  # 1-minute bars fetched at the first connect: a whole spot day
 
 # payload types (OpenApiModelMessages.proto, OpenApiCommonMessages.proto)
 HEARTBEAT = 51

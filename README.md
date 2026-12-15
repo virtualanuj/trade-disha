@@ -55,8 +55,10 @@ milestone, is in [docs/plan.md](docs/plan.md).
 - **Screen:** tabs by exchange: NSE (NIFTY) and MCX (GOLD, GOLDM,
   SILVER, SILVERM), each exchange's tabs hidden or shown from
   its label; panels that resize, minimise and re-order; a top bar with the market and feed
-  status, the pages, the tools (Config, Data, Logs, cTrader and Latency under a Tools menu) and Login or
-  Logout (hover Trades for a quick look); under it a strip of rates (NIFTY, SENSEX, the ETFs, gold, silver, then
+  status, the open tab's tickers (NIFTY spot and future, or the MCX contract and its spot
+  price; marked at the day's high or low and on a fast 5-minute move), the pages, the tools
+  (Config, Data, Logs, cTrader and Latency under a Tools menu) and Login, or Logout in green
+  while logged in (hover Trades for a quick look); under it a strip of rates (NIFTY, SENSEX, the ETFs, gold, silver, then
   XAUUSD and XAGUSD, with the day's change; a click opens the tab); DD/MM/YYYY dates; dark and
   light themes. A banner says why the screen isn't live. The option chain's expiry is a
   dropdown: pick the next expiry to view its chain (live feed only, no trades from it). An MCX tab shows its metal's

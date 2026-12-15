@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -89,6 +89,50 @@ describe('App', () => {
     expect(useMarketStore.getState().prices.NIFTY?.spot_ts).toBe(5)
   })
 
+  it('minimised headlines wait in the right-hand strip and count on the Dashboard tab (E72)', () => {
+    localStorage.clear()
+    render(<App />)
+    expect(screen.queryByRole('button', { name: 'Headlines' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Minimise headlines' }))
+    const strip = screen.getByRole('navigation', { name: 'Minimised panels' })
+    expect(within(strip).getByRole('button', { name: 'Show headlines' })).toBeInTheDocument()
+    expect(screen.getByTestId('hidden-panels')).toHaveAttribute(
+      'title',
+      '1 panel minimised: Headlines',
+    )
+    fireEvent.click(within(strip).getByRole('button', { name: 'Show headlines' }))
+    expect(screen.queryByRole('navigation', { name: 'Minimised panels' })).toBeNull()
+    expect(screen.queryByTestId('hidden-panels')).toBeNull()
+  })
+
+  it('shows the open tab’s tickers in the top bar, which read their own prices (E70)', () => {
+    act(() => {
+      useMarketStore.setState({
+        instruments: [{ index: 'NIFTY', future: { expiry: null } } as unknown as ResolvedIndexOut],
+        bullion: {
+          metals: [{ metal: 'SILVER', ltp: 170_000 } as unknown as BullionMetalOut],
+          ratio: null,
+          etfs: [],
+        },
+        quotes: [],
+      })
+    })
+    render(<App />)
+    const before = chartRenders.n
+    act(() => {
+      useMarketStore.getState().applyTick(tick(5))
+    })
+    expect(chartRenders.n).toBe(before) // the tickers re-render, not the page
+    const tickers = screen.getByRole('group', { name: 'Tickers' })
+    expect(within(tickers).getByTestId('ticker-NIFTY')).toHaveTextContent('25,005')
+    expect(within(tickers).getByTestId('ticker-NIFTY FUT')).toHaveTextContent('25,055')
+
+    fireEvent.click(screen.getByRole('tab', { name: 'MCX SILVER' }))
+    const metal = screen.getByRole('group', { name: 'Tickers' })
+    expect(within(metal).getByTestId('ticker-SILVER')).toHaveTextContent('1,70,000')
+    expect(within(metal).queryByTestId('ticker-NIFTY')).not.toBeInTheDocument()
+  })
+
   it('shows the rates strip, which reads its prices itself (E26)', () => {
     render(<App />)
     const before = chartRenders.n
@@ -102,6 +146,9 @@ describe('App', () => {
           change: 305.1,
           change_pct: 0.38,
           updated_ts: 5,
+          day_high: null,
+          day_low: null,
+          ago_5m: null,
         },
       ])
     })
@@ -166,6 +213,9 @@ describe('App', () => {
       change: null,
       change_pct: null,
       updated_ts: 1,
+      day_high: null,
+      day_low: null,
+      ago_5m: null,
     })
     act(() => {
       useMarketStore.setState({

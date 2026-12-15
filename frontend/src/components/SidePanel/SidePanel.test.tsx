@@ -1,11 +1,11 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 
-import { SidePanel } from './SidePanel'
+import { SidePanel, SideStrip } from './SidePanel'
 
 describe('SidePanel', () => {
   it('shows its contents at the given width; hiding is left to the panel frame inside', () => {
     render(
-      <SidePanel name="option chain" open onToggle={vi.fn()} width={640}>
+      <SidePanel width={640}>
         <div>chain rows</div>
       </SidePanel>,
     )
@@ -13,18 +13,30 @@ describe('SidePanel', () => {
     expect(screen.getByRole('complementary')).toHaveStyle({ width: '640px' })
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
+})
 
-  it('hidden, renders no contents and offers to show them again', () => {
-    const onToggle = vi.fn()
+describe('SideStrip', () => {
+  it('offers each minimised panel by name, written down the strip', () => {
+    const chain = vi.fn()
+    const news = vi.fn()
     render(
-      <SidePanel name="option chain" open={false} onToggle={onToggle} width={640}>
-        <div>chain rows</div>
-      </SidePanel>,
+      <SideStrip
+        items={[
+          { name: 'option chain', onShow: chain },
+          { name: 'headlines', onShow: news },
+        ]}
+      />,
     )
-    expect(screen.queryByText('chain rows')).not.toBeInTheDocument()
-    const show = screen.getByRole('button', { name: 'Show option chain' })
+    const show = screen.getByRole('button', { name: 'Show headlines' })
     expect(show).toHaveAttribute('aria-expanded', 'false')
+    expect(show).toHaveTextContent('headlines')
     fireEvent.click(show)
-    expect(onToggle).toHaveBeenCalledTimes(1)
+    expect(news).toHaveBeenCalledTimes(1)
+    expect(chain).not.toHaveBeenCalled()
+  })
+
+  it('is nothing while no panel is minimised', () => {
+    const { container } = render(<SideStrip items={[]} />)
+    expect(container).toBeEmptyDOMElement()
   })
 })

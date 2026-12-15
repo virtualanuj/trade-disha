@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from tradedisha.api.deps import State
 from tradedisha.app_state import AppState
 from tradedisha.market.stats import market_quotes
+from tradedisha.market.world import spot_day
 
 router = APIRouter()
 
@@ -44,6 +45,12 @@ class IndexStatsOut(BaseModel):
     vix_change_pct: float | None
     updated_ts: int | None
     sectors: list[SectorOut]
+    # the top bar's tickers (E70)
+    fut_day_high: float | None
+    fut_day_low: float | None
+    fut_change_pct: float | None
+    spot_ago_5m: float | None
+    fut_ago_5m: float | None
 
 
 class QuoteOut(BaseModel):
@@ -55,6 +62,10 @@ class QuoteOut(BaseModel):
     change: float | None
     change_pct: float | None
     updated_ts: int | None
+    # the top bar's tickers (E70): spot only; None for SENSEX
+    day_high: float | None = None
+    day_low: float | None = None
+    ago_5m: float | None = None
 
 
 def all_quotes(state: AppState) -> list[QuoteOut]:
@@ -62,7 +73,12 @@ def all_quotes(state: AppState) -> list[QuoteOut]:
     p = state.session.prices
     out = [QuoteOut(**asdict(q)) for q in market_quotes(p.ltp, p.close_prev, p.ts)]
     world = state.session.world_prices
-    for q in world.quotes() if world is not None else []:  # XAUUSD, XAGUSD (E65)
+    if world is None:
+        return out
+    now = state.session.clock.now_ms()
+    day = spot_day(now)  # the spot day, 18:00 to 17:00 New York (E70)
+    for q in world.quotes():  # XAUUSD, XAGUSD (E65)
+        high, low = world.day_range(q.name, *day)
         change = round(q.ltp - q.prev_close, 2) if q.ltp is not None and q.prev_close else None
         pct = round(change / q.prev_close * 100, 2) if change is not None and q.prev_close else None
         out.append(
@@ -73,6 +89,9 @@ def all_quotes(state: AppState) -> list[QuoteOut]:
                 change=change,
                 change_pct=pct,
                 updated_ts=q.ts,
+                day_high=high,
+                day_low=low,
+                ago_5m=world.price_ago(q.name, now),
             )
         )
     return out

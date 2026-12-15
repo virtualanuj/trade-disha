@@ -11,8 +11,6 @@ import {
   LoginIcon,
   LogoutIcon,
   MoonIcon,
-  NewsIcon,
-  RestoreIcon,
   SunIcon,
   TradesIcon,
 } from '../Icons/Icons'
@@ -43,15 +41,12 @@ interface Props {
   openTradeCount?: number
   /** the Trades tab's hover card (E27); it reads the trades itself, so it is passed in */
   tradesPeek?: ReactNode
-  /** a panel is minimised */
-  panelsChanged?: boolean
-  onRestorePanels?: () => void
-  /** the headlines are not on show: taken out of the right-hand column, or minimised */
-  newsHidden?: boolean
-  /** shows the Headlines toggle on the dashboard */
-  onToggleNews?: () => void
+  /** the names of the dashboard's panels minimised: a note on its tab (E71) */
+  hiddenPanels?: readonly string[]
   /** ends the Upstox login; resolves once the server has done it. Omitted hides Logout. */
   onLogout?: (() => Promise<void>) | undefined
+  /** the open tab's tickers (E70), beside the status; they read their own prices */
+  tickers?: ReactNode
 }
 
 const MARKET_LABEL: Record<HealthResponse['market_status'], string> = {
@@ -151,23 +146,12 @@ function FeedPill({
 }
 
 const CONFIRM_MS = 4000
+const NO_PANELS: readonly string[] = []
 
-/** the Upstox login's state; the synthetic and replay feeds need none */
-function AuthPill({ health }: { health: HealthResponse | null }) {
-  const auth = health?.auth
-  if (auth === 'not_required') {
-    return <span className="text-fg-muted">No login needed</span>
-  }
-  const colour = auth === 'valid' ? 'text-bull' : 'text-warn'
-  return (
-    <span className={`flex items-center gap-1.5 ${colour}`}>
-      <span aria-hidden="true">●</span>
-      Login: {auth ?? '…'}
-    </span>
-  )
-}
-
-/** The rightmost control: Login while there is no valid login, Logout once there is. */
+/**
+ * The rightmost control, and the only sign of the login (E70): Logout, green, while it is
+ * valid; Login while it is missing or expired; nothing when the feed needs none.
+ */
 function AuthButton({
   health,
   onLogout,
@@ -232,10 +216,13 @@ function LogoutButton({ onLogout }: { onLogout: () => Promise<void> }) {
         type="button"
         onClick={click}
         disabled={step === 'busy'}
-        className={`inline-flex items-center gap-1.5 rounded-md border bg-bg px-2.5 py-1 whitespace-nowrap hover:border-bear hover:text-bear disabled:opacity-60 ${
-          step === 'confirm' ? 'border-warn text-warn' : 'border-border text-fg'
+        className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-medium whitespace-nowrap hover:border-bear hover:bg-bear/10 hover:text-bear disabled:opacity-60 ${
+          step === 'confirm'
+            ? 'border-warn bg-warn/10 text-warn'
+            : 'border-bull bg-bull/10 text-bull'
         }`}
-        title="End the Upstox login now; the live feed stops until you log in again"
+        data-testid="logout"
+        title="Logged in to Upstox. Click to end the login now; the live feed stops until you log in again"
       >
         <LogoutIcon />
         {label}
@@ -256,11 +243,13 @@ function PageTabs({
   onView,
   openTradeCount,
   tradesPeek,
+  hiddenPanels,
 }: {
   view: View
   onView: (view: View) => void
   openTradeCount: number
   tradesPeek: ReactNode
+  hiddenPanels: readonly string[]
 }) {
   return (
     <nav
@@ -294,6 +283,9 @@ function PageTabs({
                 {openTradeCount}
               </span>
             ) : null}
+            {v === 'dashboard' && hiddenPanels.length > 0 ? (
+              <HiddenPanelsBadge names={hiddenPanels} />
+            ) : null}
           </button>
         )
         // hovered, the open trades (E27); not on the Trades page, which lists them
@@ -310,20 +302,34 @@ function PageTabs({
 }
 
 /**
- * Left: the brand (a link home, to the dashboard) and a status strip (read only, no
- * borders). Right: the page tabs, the dashboard's view tools, the app's tools, then Login
- * or Logout on its own. The bar wraps
- * onto a second line rather than scroll, so nothing is ever hidden off the edge.
+ * How many of the dashboard's panels are minimised (E71): an amber outline, apart from the
+ * Trades count's solid accent, naming them on hover. Each panel is expanded from its own
+ * frame, or from the right-hand strip for the option chain and the headlines (E72).
+ */
+function HiddenPanelsBadge({ names }: { names: readonly string[] }) {
+  const n = names.length
+  return (
+    <span
+      className="min-w-4 rounded-full border border-warn px-1 text-center text-[10px] leading-3.5 font-semibold text-warn"
+      title={`${String(n)} panel${n === 1 ? '' : 's'} minimised: ${names.join(', ')}`}
+      aria-label={`${String(n)} hidden`}
+      data-testid="hidden-panels"
+    >
+      {n}
+    </span>
+  )
+}
+
+/**
+ * Left: the brand (a link home, to the dashboard), a status strip (read only, no
+ * borders) and the open tab's tickers (E70). Right: the page tabs, the app's tools, then
+ * Login or Logout on its own. The bar wraps onto a second line rather than scroll, so
+ * nothing is ever hidden off the edge.
  */
 export function TopBar(props: Props) {
   const { health, ws, now, lastTickTs, theme, onToggleTheme, toolsMenu } = props
   const { view, onView, openTradeCount = 0, tradesPeek, bullionTab = false } = props
-  const { panelsChanged = false, onRestorePanels, newsHidden = false, onToggleNews } = props
-  const { onLogout } = props
-  /** panel controls only mean something on the dashboard; no view given is the dashboard */
-  const onDashboard = (view ?? 'dashboard') === 'dashboard'
-  const restore = panelsChanged && onRestorePanels && onDashboard
-  const news = onToggleNews && onDashboard
+  const { hiddenPanels = NO_PANELS, onLogout, tickers } = props
   return (
     <header className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border bg-bg-elev px-4 py-1.5 text-xs">
       {/* a real link home: a plain click switches page in place, a new tab opens the app */}
@@ -353,8 +359,6 @@ export function TopBar(props: Props) {
           lastTickTs={lastTickTs}
           bullionTab={bullionTab}
         />
-        <span className="h-3 w-px bg-border" aria-hidden="true" />
-        <AuthPill health={health} />
         {health?.replay_day ? (
           <>
             <span className="h-3 w-px bg-border" aria-hidden="true" />
@@ -362,6 +366,7 @@ export function TopBar(props: Props) {
           </>
         ) : null}
       </div>
+      {tickers}
       <div className="ml-auto flex flex-wrap items-center gap-x-1 gap-y-1.5">
         {view && onView ? (
           <>
@@ -370,34 +375,11 @@ export function TopBar(props: Props) {
               onView={onView}
               openTradeCount={openTradeCount}
               tradesPeek={tradesPeek}
+              hiddenPanels={hiddenPanels}
             />
             <Rule />
           </>
         ) : null}
-        {restore ? (
-          <button
-            type="button"
-            onClick={onRestorePanels}
-            className={toolClass(true)}
-            title="Expand every minimised panel"
-          >
-            <RestoreIcon />
-            Restore panels
-          </button>
-        ) : null}
-        {news ? (
-          <button
-            type="button"
-            onClick={onToggleNews}
-            className={toolClass(!newsHidden)}
-            aria-pressed={!newsHidden}
-            title={newsHidden ? 'Show the headlines' : 'Hide the headlines'}
-          >
-            <NewsIcon />
-            Headlines
-          </button>
-        ) : null}
-        {restore || news ? <Rule /> : null}
         {toolsMenu}
         <button
           type="button"

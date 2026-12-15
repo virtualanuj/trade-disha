@@ -40,6 +40,7 @@ import { Bank } from '../Bank/Bank'
 import { BiasMeter } from '../BiasMeter/BiasMeter'
 import { spotRead, stripRates, visibleRates } from '../../lib/rates'
 import type { Exchange } from '../../lib/tabs'
+import { tabTickers } from '../../lib/tickers'
 import { BullionCards } from '../BullionView/BullionView'
 import { RatesStrip } from '../RatesStrip/RatesStrip'
 import { EvidenceTable } from '../EvidenceTable/EvidenceTable'
@@ -53,6 +54,7 @@ import { OptionChain } from '../OptionChain/OptionChain'
 import { PanelFrame } from '../PanelFrame/PanelFrame'
 import { SignalCard } from '../SignalCard/SignalCard'
 import { SignalHistory } from '../SignalHistory/SignalHistory'
+import { TabTickers } from '../TabTickers/TabTickers'
 import { TopBar } from '../TopBar/TopBar'
 import { TradeLog } from '../TradeLog/TradeLog'
 import { TradeTicket } from '../TradeTicket/TradeTicket'
@@ -107,6 +109,24 @@ export function LiveTopBar(
       tradesPeek={TRADES_PEEK}
     />
   )
+}
+
+/**
+ * The open tab's tickers in the top bar (E70), reading their own prices so a tick
+ * re-renders them alone. Every frame of the four slices is a new snapshot; the clock
+ * ticks each second for the day high and low's hold and the spot price's age.
+ */
+export function LiveTabTickers({ focus, onBullion }: { focus: string; onBullion: boolean }) {
+  const prices = useMarketStore((s) => s.prices)
+  const stats = useMarketStore((s) => s.stats)
+  const bullion = useMarketStore((s) => s.bullion)
+  const quotes = useMarketStore((s) => s.quotes)
+  const now = useMarketNow(1_000)
+  const tickers = useMemo(
+    () => tabTickers(focus, onBullion, prices, stats, bullion, quotes, now),
+    [focus, onBullion, prices, stats, bullion, quotes, now],
+  )
+  return <TabTickers tickers={tickers} now={now} />
 }
 
 const NONE_HIDDEN: readonly Exchange[] = []
@@ -407,12 +427,10 @@ export function NewsPanel({
   frame,
   news,
   seenTs,
-  onClose,
 }: {
   frame: FrameProps
   news: NewsOut | null
   seenTs: number | null
-  onClose: () => void
 }) {
   const now = useNow(500)
   return (
@@ -420,7 +438,6 @@ export function NewsPanel({
       {...frame}
       title="Headlines"
       summary={newsSummary(news, seenTs, now)}
-      onClose={onClose}
       fill
       bodyClassName=""
     >

@@ -38,6 +38,7 @@ const gold: BullionMetalOut = {
   calendar_spread_pct: 1.5,
   updated_ts: 1_794_820_957_000,
   point_value: 100,
+  ago_5m: null,
 }
 const silver: BullionMetalOut = { ...gold, metal: 'SILVER', trading_symbol: 'SILVER FUT 04 DEC 26' }
 const bullion: BullionOut = { metals: [gold, silver], ratio: 79.31, etfs: [] }

@@ -111,25 +111,6 @@ export function MoonIcon() {
   )
 }
 
-/** brings back minimised panels: arrows out to the corners */
-export function RestoreIcon() {
-  return (
-    <Svg>
-      <path d="M2 6V2h4M14 10v4h-4M2 2l4.5 4.5M14 14l-4.5-4.5" />
-    </Svg>
-  )
-}
-
-/** the Headlines toggle: a page of lines */
-export function NewsIcon() {
-  return (
-    <Svg>
-      <rect x="2" y="2.5" width="12" height="11" rx="1.5" />
-      <path d="M5 6h6M5 8.5h6M5 11h3.5" />
-    </Svg>
-  )
-}
-
 /** ends the Upstox login: an arrow out of a frame */
 export function LogoutIcon() {
   return (

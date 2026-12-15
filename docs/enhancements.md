@@ -758,6 +758,102 @@ Builder's calls:
   only the per-minute change across the gap is missing).
 - Replay and the synthetic feed do nothing: they have no candle API.
 
+### 70. Tab tickers in the top bar
+
+Asked for (2026-12-15): while the login is valid, the Logout button is green, otherwise it
+is the Login button; take the login indicator off the top bar's status strip; in the space
+that frees, show the open tab's tickers prominently (on the SILVER tab, SILVER on MCX and
+XAGUSD); highlight a ticker when it hits the day's high or low, and when it is on a roll,
+in a way that is easy to read.
+
+Status: built. Design in [spec.md](spec.md) §4, §6.8, §7.4 and §13.2; noted in
+[plan.md](plan.md).
+
+Decided with the owner:
+- The tickers are a pair per tab: on NIFTY, NIFTY spot and the NIFTY future; on an MCX
+  tab, the contract and its metal's spot price (SILVER or SILVERM with XAGUSD, GOLD or
+  GOLDM with XAUUSD).
+- "On a roll" is a fast move: the price has moved at least a set share in the last five
+  minutes.
+
+Builder's calls:
+- The thresholds, per kind of instrument: 0.20 % for NIFTY (spot and future), 0.25 % for
+  gold, 0.40 % for silver; a move of twice that is a strong one. They are display only, so
+  they are constants in `lib/tickers.ts`, not parameters.
+- The fast move is shown as a chip on the ticker, `▲ +0.42% · 5m` (green up, red down),
+  tinted from the threshold and solid with a double arrow (`▲▲`) from twice it; its hover
+  says the move and the thresholds.
+- "Five minutes ago" is the close of the newest 1-minute candle that had ended by then
+  (`market/stats.py:price_ago`), worked out on the server for every ticker the same way.
+  When that minute is more than two minutes older (a gap, or the market was shut) there
+  is no reference and no fast move, so an open or a reconnect never reads as one.
+- At the day's high or low: the ticker gets a green (high) or red (low) ring and a
+  `DAY HIGH` / `DAY LOW` badge while its price is at or past it (the price can be ahead of
+  the frame that carries the range). The mark is held for 15 s of market time after the
+  last touch, outlined instead of solid, so a price that touches and falls back is not
+  missed and does not flicker. Nothing is marked before the day has a range.
+- The day's high and low: NIFTY spot as on its panel (today's candles and the latest
+  tick); the future the same way from its own candles; an MCX contract as on its card
+  (the feed's day candle). Spot XAUUSD and XAGUSD over the spot market's own day, as the
+  owner set it: 18:00 to 17:00 the next day, New York time, so 04:30 to 03:30 IST while
+  the US is on standard time (November to March) and 03:30 to 02:30 IST on daylight time
+  (March to November). The change of clocks is followed from the New York time zone, not
+  set by hand. Days open Sunday to Thursday; in the hour's break and over the weekend the
+  day just ended stays on show. The range comes from the spot tracker's 1-minute candles
+  and the minute in progress; the day is 23 hours, so the tracker keeps, and fetches at
+  connect, 1,440 minutes (900 before), and a restart keeps the whole day. A replay reads
+  it the same way, from the first spot tick recorded. (Built first on the UTC day, then
+  on the MCX session; both changed the same day to this.)
+- The future's day change is against its own previous close.
+- A spot price with no recent tick is dimmed, as on the rates strip.
+- With no login needed (the synthetic and replay feeds) there is neither a pill nor a
+  button. The green Logout still turns red on hover and amber while it asks to confirm.
+
+### 71. No Restore panels button; a note on the Dashboard tab
+
+Asked for (2026-12-15): remove the top bar's Restore panels button, which is not needed,
+so the top bar stays on one line; when a panel is minimised or closed, show an indicator
+on the Dashboard button.
+
+Status: built. Design in [spec.md](spec.md) §13.2; noted in [plan.md](plan.md).
+
+Builder's calls:
+- The indicator is a small count on the Dashboard tab, an amber outline (so it is not
+  taken for the Trades tab's solid open-trade count), with the panels' names on hover:
+  "2 panels minimised: Price chart, Headlines". It shows on every page, not only the
+  dashboard.
+- It counts every panel minimised, the option chain and headlines included. (Built with
+  the headlines taken off the page counted as closed; E72 removed that state.) A panel
+  only moved is still on show and is not counted.
+- Nothing restores every panel at once any more: each is expanded from its own frame, or
+  from the right-hand strip (E72). The default order comes back by moving the panels; the
+  stored order is kept as it is.
+
+### 72. Minimised headlines in the right-hand strip; no Headlines button
+
+Asked for (2026-12-15): when Headlines is minimised, keep it in the right-hand vertical
+strip as the options are; no need for a Headlines button on the top bar.
+
+Status: built. Design in [spec.md](spec.md) §13.1 ("Right column with headlines") and
+§13.2; noted in [plan.md](plan.md).
+
+Builder's calls:
+- The strip on the right edge holds every minimised right-hand panel, a button each with
+  its name written down it: "option chain" (or "MCX options" on a metal tab), then
+  "headlines". Each button expands its own panel only. With one panel minimised the other
+  fills the column beside the strip; with both minimised the strip is all there is.
+  Before, a minimised panel kept its title bar in the column, and the strip (one button
+  expanding both) appeared only with nothing expanded.
+- The Headlines button is gone from the top bar, and so is the headlines' hide (×): with
+  no button to bring them back, a closed state would have no way out. Minimised is their
+  only hidden state. A browser that had them taken off the page sees them minimised, in
+  the strip, once (the old `tradedisha.newsHidden` key is read and removed).
+- In the strip a minimised panel shows its name only, not its one-line summary (the new
+  headlines count and the newest heading, or the chain's ATM line).
+- The panel frame's hide (×) button, used only by the headlines, is removed.
+
+
+
 ## Open
 
 These came up in merged items and wait for the owner. They are not requirements.

@@ -48,7 +48,26 @@ describe('TopBar', () => {
     expect(feed).toHaveTextContent(/Feed\s*400ms/)
     expect(feed).not.toHaveTextContent('connected')
     expect(feed).toHaveAttribute('title', expect.stringContaining('synthetic feed, connected'))
-    expect(screen.getByText('No login needed')).toBeInTheDocument()
+    // no login pill (E70): the login shows only as the Login or Logout button
+    expect(screen.getByRole('group', { name: 'Status' })).not.toHaveTextContent(/login/i)
+    expect(screen.queryByRole('link', { name: 'Login' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Logout/ })).not.toBeInTheDocument()
+  })
+
+  it('shows the open tab’s tickers beside the status (E70)', () => {
+    render(
+      <TopBar
+        health={health}
+        ws="open"
+        now={1400}
+        lastTickTs={1000}
+        theme="dark"
+        onToggleTheme={noop}
+        tickers={<div role="group" aria-label="Tickers" />}
+      />,
+    )
+    const status = screen.getByRole('group', { name: 'Status' })
+    expect(status.nextElementSibling).toBe(screen.getByRole('group', { name: 'Tickers' }))
   })
 
   it('keeps the tick age a fixed width, so a changing number never moves what follows', () => {
@@ -132,7 +151,7 @@ describe('TopBar', () => {
     const buttons = screen.getAllByRole('button')
     expect(buttons.at(-1)).toHaveTextContent('Logout')
     expect(screen.getByRole('button', { name: 'Switch to light theme' })).toBeInTheDocument()
-    expect(screen.getByRole('group', { name: 'Status' })).toHaveTextContent('Login: valid')
+    expect(screen.getByRole('group', { name: 'Status' })).not.toHaveTextContent(/login/i)
   })
 
   it('spells out a feed state other than connected', () => {
@@ -181,7 +200,7 @@ describe('TopBar', () => {
     expect(login.parentElement?.lastElementChild).toBe(login)
   })
 
-  it('hides the login once it is valid', () => {
+  it('shows a valid login as a green Logout instead of Login (E70)', () => {
     render(
       <TopBar
         health={{ ...health, auth: 'valid' }}
@@ -190,10 +209,31 @@ describe('TopBar', () => {
         lastTickTs={null}
         theme="dark"
         onToggleTheme={noop}
+        onLogout={() => Promise.resolve()}
       />,
     )
-    expect(screen.getByText('Login: valid')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Login' })).not.toBeInTheDocument()
+    const logout = screen.getByRole('button', { name: 'Logout' })
+    expect(logout).toHaveClass('text-bull', 'border-bull')
+    fireEvent.click(logout) // asking to confirm: amber, not green
+    expect(logout).toHaveClass('text-warn')
+    expect(logout).not.toHaveClass('text-bull')
+  })
+
+  it('offers Login again once the login has expired', () => {
+    render(
+      <TopBar
+        health={{ ...health, auth: 'expired' }}
+        ws="open"
+        now={0}
+        lastTickTs={null}
+        theme="dark"
+        onToggleTheme={noop}
+        onLogout={() => Promise.resolve()}
+      />,
+    )
+    expect(screen.getByRole('link', { name: 'Login' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Logout' })).not.toBeInTheDocument()
   })
 
   it('logs out after a confirm and waits for the server', async () => {
@@ -280,9 +320,8 @@ describe('TopBar', () => {
     expect(tickAgeColour(null)).toBe('text-fg-muted')
   })
 
-  it('offers to restore the panels only while one is minimised', () => {
-    const onRestorePanels = vi.fn()
-    const bar = (changed: boolean) => (
+  it('notes the panels minimised on the Dashboard tab, with no Restore (E71)', () => {
+    const bar = (hidden: string[], view: 'dashboard' | 'bank' = 'dashboard') => (
       <TopBar
         health={health}
         ws="open"
@@ -290,20 +329,30 @@ describe('TopBar', () => {
         lastTickTs={1000}
         theme="dark"
         onToggleTheme={noop}
-        panelsChanged={changed}
-        onRestorePanels={onRestorePanels}
+        view={view}
+        onView={noop}
+        hiddenPanels={hidden}
       />
     )
-    const { rerender } = render(bar(false))
-    expect(screen.queryByRole('button', { name: 'Restore panels' })).not.toBeInTheDocument()
-    rerender(bar(true))
-    fireEvent.click(screen.getByRole('button', { name: 'Restore panels' }))
-    expect(onRestorePanels).toHaveBeenCalledTimes(1)
+    const { rerender } = render(bar([]))
+    expect(screen.queryByTestId('hidden-panels')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Restore/ })).not.toBeInTheDocument()
+
+    rerender(bar(['Price chart', 'Headlines']))
+    const badge = screen.getByTestId('hidden-panels')
+    expect(badge).toHaveTextContent('2')
+    expect(badge).toHaveAttribute('title', '2 panels minimised: Price chart, Headlines')
+    expect(screen.getByRole('button', { name: /Dashboard/ })).toContainElement(badge)
+    rerender(bar(['Signal'], 'bank')) // seen from another page too
+    expect(screen.getByTestId('hidden-panels')).toHaveAttribute(
+      'title',
+      '1 panel minimised: Signal',
+    )
+    expect(screen.queryByRole('button', { name: /Restore/ })).not.toBeInTheDocument()
   })
 
-  it('toggles the headlines, showing whether they are on', () => {
-    const onToggleNews = vi.fn()
-    const bar = (hidden: boolean) => (
+  it('has no Headlines button: minimised, they wait in the right-hand strip (E72)', () => {
+    render(
       <TopBar
         health={health}
         ws="open"
@@ -312,36 +361,10 @@ describe('TopBar', () => {
         theme="dark"
         onToggleTheme={noop}
         view="dashboard"
-        newsHidden={hidden}
-        onToggleNews={onToggleNews}
-      />
+        onView={noop}
+        hiddenPanels={['Headlines']}
+      />,
     )
-    const { rerender } = render(bar(false))
-    const button = screen.getByRole('button', { name: 'Headlines' })
-    expect(button).toHaveAttribute('aria-pressed', 'true')
-    fireEvent.click(button)
-    expect(onToggleNews).toHaveBeenCalledTimes(1)
-    rerender(bar(true))
-    expect(screen.getByRole('button', { name: 'Headlines' })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    )
-  })
-
-  it('has no headlines toggle on the bank page or without a handler', () => {
-    const base = {
-      health,
-      ws: 'open' as const,
-      now: 1400,
-      lastTickTs: 1000,
-      theme: 'dark' as const,
-      onToggleTheme: noop,
-    }
-    const { rerender } = render(<TopBar {...base} view="dashboard" />)
-    expect(screen.queryByRole('button', { name: 'Headlines' })).not.toBeInTheDocument()
-    rerender(<TopBar {...base} view="bank" onView={noop} onToggleNews={noop} />)
-    expect(screen.queryByRole('button', { name: 'Headlines' })).not.toBeInTheDocument()
-    rerender(<TopBar {...base} view="trades" onView={noop} onToggleNews={noop} />)
     expect(screen.queryByRole('button', { name: 'Headlines' })).not.toBeInTheDocument()
   })
 

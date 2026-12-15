@@ -16,6 +16,9 @@ const sensex: QuoteOut = {
   change: 305.1,
   change_pct: 0.38,
   updated_ts: 1,
+  day_high: null,
+  day_low: null,
+  ago_5m: null,
 }
 const bullion = {
   metals: [
@@ -88,6 +91,9 @@ describe('spot prices (E65)', () => {
     change: ltp == null ? null : ltp - 100,
     change_pct: ltp == null ? null : ltp - 100,
     updated_ts: ltp == null ? null : NOW - ageMs,
+    day_high: null,
+    day_low: null,
+    ago_5m: null,
   })
 
   it('adds spot XAUUSD and XAGUSD after the MCX metals once priced, dimmed when not live', () => {

@@ -201,6 +201,10 @@ export interface QuoteOut {
   change: number | null
   change_pct: number | null
   updated_ts: number | null
+  /** spot only (E70): the spot day's range (18:00 to 17:00 New York), the price 5 min ago */
+  day_high: number | null
+  day_low: number | null
+  ago_5m: number | null
 }
 
 /** Every metal's MCX options for the panel (E53), at most once a chain interval. */
@@ -965,6 +969,12 @@ export interface IndexStatsOut {
   updated_ts: number | null
   /** sector indices shown on the panel, in config order (E11); display only */
   sectors: SectorOut[]
+  /** the top bar's tickers (E70): the future's own day, and each price five minutes ago */
+  fut_day_high: number | null
+  fut_day_low: number | null
+  fut_change_pct: number | null
+  spot_ago_5m: number | null
+  fut_ago_5m: number | null
 }
 
 /** A sector index beside the index it helps explain (E11). */
@@ -1034,6 +1044,8 @@ export interface BullionMetalOut {
   updated_ts: number | null
   /** rupees per point per lot */
   point_value: number
+  /** the price five minutes ago, for the top bar's fast move (E70) */
+  ago_5m: number | null
 }
 
 /** GOLDBEES / SILVERBEES: an NSE ETF shown under its metal (E25). Display only. */

@@ -1619,6 +1619,54 @@ a cTrader reconnect.
 
 **Status (2026-12-15):** `make check` green.
 
+## Tab tickers in the top bar (15/12/2026, enhancement 70)
+
+**Goal:** the open tab's prices in the top bar, marked at the day's high or low and on a
+fast move; the login shown only as its button, Logout green while it is valid.
+
+**Built:** `market/stats.py:price_ago` (the close of the minute that ended five minutes
+ago, none across a gap) and `day_range`; `IndexStats` gains the future's day range and
+change (`FutDay`) and each price five minutes ago; `BullionMetalOut.ago_5m`;
+`WorldTracker.day_range` gives the spot symbols' range over the spot day
+(`world.spot_day`, 18:00 to 17:00 New York; the spot history kept and fetched is now 1,440
+minutes, a whole day), and `QuoteOut` carries it with `ago_5m`. Frontend:
+`lib/tickers.ts` (the pair per tab, `fastMove`, `atExtreme`, `heldExtreme`),
+`TabTickers`, `LiveTabTickers` and the `TopBar` `tickers` slot; the login pill is gone and
+Logout is green. Tests cover `price_ago`'s window and gap, the future's figures, the spot
+day (US standard and daylight time, the break, the weekend) and its range,
+the new API fields, the tickers per
+tab, the thresholds, the hold, and that a tick re-renders the tickers and not the page.
+
+**Status (2026-12-15):** `make check` green.
+
+## No Restore panels; a note on the Dashboard tab (15/12/2026, enhancement 71)
+
+**Goal:** a top bar on one line: the Restore panels button goes, and the Dashboard tab
+says when panels are minimised or closed.
+
+**Built:** `Panels.hidden` (the panels minimised, and the headlines when off the page) and
+`PANEL_NAMES` in `lib/panels.ts`, replacing `changed` and `restoreAll`; the TopBar's
+`hiddenPanels` prop and its badge on the Dashboard tab; `RestoreIcon` removed. Tests
+cover the list (once each, in panel order, the headlines closed or minimised, a moved
+panel not counted) and the badge's count and names on every page.
+
+**Status (2026-12-15):** `make check` green.
+
+## Minimised headlines in the right-hand strip (15/12/2026, enhancement 72)
+
+**Goal:** the headlines minimise into the right-hand strip as the option chain does; no
+Headlines button on the top bar.
+
+**Built:** `SideStrip` (`components/SidePanel/SidePanel.tsx`), a button per minimised
+right-hand panel; `RightColumn` puts the expanded panels in the column and the minimised
+ones in the strip (`chainName`, `onOpen` replace `newsHidden` and `onExpandAll`); the
+headlines' hidden flag, `showNews`, the TopBar's Headlines toggle, `PanelFrame.onClose`
+and `NewsIcon` removed; an old `tradedisha.newsHidden` is read once as minimised. Tests
+cover each layout of the column and strip, the MCX options' name, the carried-over flag,
+and the whole loop in `App`.
+
+**Status (2026-12-15):** `make check` green.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

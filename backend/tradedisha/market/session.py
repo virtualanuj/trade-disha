@@ -92,9 +92,11 @@ from tradedisha.market.next_expiry import (
 )
 from tradedisha.market.stats import (
     VIX_KEY,
+    FutDay,
     IndexStats,
     compute_stats,
     market_wide_keys,
+    price_ago,
     sector_quotes,
 )
 from tradedisha.market.us_events import UsEvent, load_us_events
@@ -1005,18 +1007,22 @@ class FeedSession:
     def index_stats(self, index: str) -> IndexStats:
         """Day statistics for the details view (spec §7.4)."""
         r = self.resolved[index]
-        spot_key = r.spot.instrument_key
+        spot_key, fut_key = r.spot.instrument_key, r.future.instrument_key
         day_start = ist_to_ms(datetime.combine(self.clock.today(), time(0, 0), tzinfo=IST))
-        day = [c for c in self.candles.closed(spot_key) if c.minute_ts >= day_start]
-        forming = self.candles.current(spot_key)
-        if forming is not None and forming.minute_ts >= day_start:
-            day.append(forming)
+        now = self.clock.now_ms()
+        fut = FutDay(
+            ltp=self.prices.ltp.get(fut_key),
+            prev_close=self.prices.close_prev.get(fut_key),
+            candles=tuple(self._today_candles(fut_key, day_start)),
+            ago_5m=price_ago(self.candles.closed(fut_key), now),
+        )
         return compute_stats(
             index,
             spot=self.prices.ltp.get(spot_key),
-            fut=self.prices.ltp.get(r.future.instrument_key),
+            fut=fut,
+            spot_ago_5m=price_ago(self.candles.closed(spot_key), now),
             prev_close=self.prices.close_prev.get(spot_key),
-            candles=day,
+            candles=self._today_candles(spot_key, day_start),
             range_52w=self.range_52w.get(index),
             vix=self.prices.ltp.get(VIX_KEY),
             vix_prev_close=self.prices.close_prev.get(VIX_KEY),
@@ -1027,6 +1033,14 @@ class FeedSession:
                 self.prices.close_prev,
             ),
         )
+
+    def _today_candles(self, key: str, day_start: int) -> list[Candle]:
+        """A key's candles from `day_start` on, the forming one last."""
+        day = [c for c in self.candles.closed(key) if c.minute_ts >= day_start]
+        forming = self.candles.current(key)
+        if forming is not None and forming.minute_ts >= day_start:
+            day.append(forming)
+        return day
 
     @property
     def bullion_keys(self) -> frozenset[str]:

@@ -14,6 +14,7 @@ from tradedisha.api.deps import State
 from tradedisha.app_state import AppState
 from tradedisha.indicators.series import vwap_series
 from tradedisha.market.candles import Candle
+from tradedisha.market.stats import price_ago
 from tradedisha.store.ticks import day_bounds_ms
 
 router = APIRouter()
@@ -58,6 +59,7 @@ class BullionMetalOut(BaseModel):
     calendar_spread_pct: float | None
     updated_ts: int | None
     point_value: int = 0  # rupees per point per lot
+    ago_5m: float | None = None  # the price five minutes ago, for the top bar (E70)
 
 
 class BullionEtfOut(BaseModel):
@@ -108,9 +110,12 @@ def bullion_out(state: AppState) -> BullionOut:
     if tracker is None:
         return BullionOut(metals=[], ratio=None, etfs=etfs)
     snap = tracker.snapshot()
-    return BullionOut(
-        metals=[BullionMetalOut(**asdict(m)) for m in snap.metals], ratio=snap.ratio, etfs=etfs
-    )
+    now = state.clock.now_ms()
+    metals = [
+        BullionMetalOut(**asdict(m), ago_5m=price_ago(tracker.closed_candles(m.metal), now))
+        for m in snap.metals
+    ]
+    return BullionOut(metals=metals, ratio=snap.ratio, etfs=etfs)
 
 
 def vwap_overlays(candles: list[Candle]) -> list[OverlayOut]:

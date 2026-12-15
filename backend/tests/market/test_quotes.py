@@ -50,6 +50,9 @@ def test_quotes_api_follows_the_ticks(client: TestClient) -> None:
             "change": None,
             "change_pct": None,
             "updated_ts": None,
+            "day_high": None,
+            "day_low": None,
+            "ago_5m": None,
         }
     ]
     now = epoch_ms_now()

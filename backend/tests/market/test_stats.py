@@ -3,6 +3,7 @@
 from datetime import date
 
 import httpx
+import pytest
 
 from tradedisha.config import Settings
 from tradedisha.market.backfill import fetch_52w_range, parse_range
@@ -10,10 +11,12 @@ from tradedisha.market.candles import Candle
 from tradedisha.market.stats import (
     SENSEX_KEY,
     VIX_KEY,
+    FutDay,
     IndexStats,
     SectorQuote,
     compute_stats,
     market_wide_keys,
+    price_ago,
     sector_key,
     sector_label,
     sector_quotes,
@@ -30,7 +33,7 @@ DAY = [_c(0, 25_000, 25_040, 24_980, 25_020), _c(1, 25_020, 25_100, 25_010, 25_0
 def _stats(**over: object) -> IndexStats:
     args: dict[str, object] = {
         "spot": 25_060.0,
-        "fut": 25_095.5,
+        "fut": FutDay(ltp=25_095.5),
         "prev_close": 24_900.0,
         "candles": DAY,
         "range_52w": (26_300.0, 21_700.0),
@@ -66,7 +69,7 @@ def test_todays_extreme_widens_the_52_week_range() -> None:
 
 
 def test_missing_sources_leave_fields_empty_rather_than_wrong() -> None:
-    s = _stats(prev_close=None, range_52w=None, vix=None, vix_prev_close=None, fut=None)
+    s = _stats(prev_close=None, range_52w=None, vix=None, vix_prev_close=None, fut=FutDay())
     assert (s.change, s.change_pct) == (None, None)
     assert (s.high_52w, s.low_52w) == (None, None)
     assert (s.vix, s.vix_change_pct, s.fut_premium) == (None, None, None)
@@ -84,6 +87,58 @@ def test_no_range_position_before_the_day_has_a_range() -> None:
         None,
         None,
     )
+
+
+def _f(minute: int, o: float, h: float, low: float, c: float) -> Candle:
+    return Candle("NSE_FO|NIFTY FUT", minute * 60_000, o, h, low, c)
+
+
+def test_the_futures_day_range_change_and_five_minute_prices() -> None:
+    """E70: the top bar's future ticker has a day range and change of its own."""
+    fut = FutDay(
+        ltp=25_150.0,
+        prev_close=25_000.0,
+        candles=(_f(0, 25_050, 25_120, 25_030, 25_100), _f(1, 25_100, 25_140, 25_090, 25_130)),
+        ago_5m=25_080.0,
+    )
+    s = _stats(fut=fut, spot_ago_5m=25_010.0)
+    assert (s.fut_day_high, s.fut_day_low) == (25_150.0, 25_030.0)  # the tick beyond the bar
+    assert s.fut_change_pct == 0.6
+    assert s.fut_premium == 90.0
+    assert (s.spot_ago_5m, s.fut_ago_5m) == (25_010.0, 25_080.0)
+
+    empty = _stats(fut=FutDay())
+    assert (empty.fut_day_high, empty.fut_day_low, empty.fut_change_pct) == (None, None, None)
+    assert (empty.spot_ago_5m, empty.fut_ago_5m) == (None, None)
+
+
+MIN = 60_000
+
+
+def _m(minute: int, close: float) -> Candle:
+    return Candle("K", minute * MIN, close, close, close, close)
+
+
+@pytest.mark.parametrize(
+    ("candles", "now", "want"),
+    [
+        # 10:00:30 now: the minute that ended by 09:55:30 is 09:54 (closed 09:55)
+        ([_m(53, 1.0), _m(54, 2.0), _m(55, 3.0), _m(59, 9.0)], 60 * MIN + 30_000, 2.0),
+        # exactly on the minute: 09:54, which ended at the window start, counts; 09:55 not
+        ([_m(53, 1.0), _m(54, 2.0), _m(55, 3.0)], 60 * MIN, 2.0),
+        ([], 60 * MIN, None),
+        # every candle is newer than the window start: none is old enough
+        ([_m(58, 1.0), _m(59, 2.0)], 60 * MIN, None),
+        # a gap: the newest old-enough minute ended over two minutes before the window start
+        ([_m(50, 1.0), _m(59, 2.0)], 60 * MIN, None),
+        # two minutes before is still near enough
+        ([_m(52, 1.0), _m(59, 2.0)], 60 * MIN, 1.0),
+    ],
+)
+def test_price_ago_is_the_close_of_the_minute_ended_five_minutes_back(
+    candles: list[Candle], now: int, want: float | None
+) -> None:
+    assert price_ago(candles, now) == want
 
 
 DAILY = [

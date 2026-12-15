@@ -2,19 +2,19 @@ import type { ReactNode } from 'react'
 
 import { DEFAULT_LAYOUT, LIMITS } from '../../lib/layout'
 import { Divider } from '../Divider/Divider'
-import { SidePanel } from '../SidePanel/SidePanel'
+import { SidePanel, SideStrip, type StripItem } from '../SidePanel/SidePanel'
 
 interface Props {
-  /** the option chain's panel; null where there is none */
+  /** the option chain's panel (the MCX options on a metal tab); null where there is none */
   chain: ReactNode
+  /** its name on the strip: "option chain", "MCX options" */
+  chainName: string
   chainMinimised: boolean
   /** the headlines' panel */
   news: ReactNode
   newsMinimised: boolean
-  /** headlines taken out of the column */
-  newsHidden: boolean
-  /** the strip's button: expand the chain and the headlines, and show the headlines */
-  onExpandAll: () => void
+  /** a strip button: expand that panel */
+  onOpen: (id: 'chain' | 'news') => void
   /** pixels */
   width: number
   onWidth: (width: number) => void
@@ -28,16 +28,17 @@ interface Props {
 /**
  * The right-hand column (spec §13.1 "Right column with headlines"): the option chain on
  * top, the headlines below. An expanded panel fills the column unless both are expanded,
- * when a divider sets the headlines' height. With nothing expanded the column is the
- * narrow strip; with neither panel present there is no column.
+ * when a divider sets the headlines' height. A minimised one leaves the column for the
+ * narrow strip on the right edge (E72), whose button brings it back; with nothing
+ * expanded the strip is all there is.
  */
 export function RightColumn({
   chain,
+  chainName,
   chainMinimised,
   news,
   newsMinimised,
-  newsHidden,
-  onExpandAll,
+  onOpen,
   width,
   onWidth,
   newsHeight,
@@ -45,77 +46,85 @@ export function RightColumn({
   chainClassName = '',
 }: Props) {
   const hasChain = chain !== null
-  const hasNews = !newsHidden
-  if (!hasChain && !hasNews) return null
-
   const chainOpen = hasChain && !chainMinimised
-  const newsOpen = hasNews && !newsMinimised
+  const newsOpen = !newsMinimised
   const both = chainOpen && newsOpen
-  const name = [hasChain ? 'option chain' : null, hasNews ? 'headlines' : null]
-    .filter((n) => n !== null)
-    .join(' and ')
-
-  if (!chainOpen && !newsOpen) {
-    return (
-      <SidePanel name={name} open={false} onToggle={onExpandAll} width={width}>
-        {null}
-      </SidePanel>
-    )
+  const strip: StripItem[] = []
+  if (hasChain && chainMinimised) {
+    strip.push({
+      name: chainName,
+      onShow: () => {
+        onOpen('chain')
+      },
+    })
+  }
+  if (newsMinimised) {
+    strip.push({
+      name: 'headlines',
+      onShow: () => {
+        onOpen('news')
+      },
+    })
   }
 
   return (
     <>
-      <Divider
-        orientation="vertical"
-        label="Option chain width"
-        value={width}
-        min={LIMITS.chainMin}
-        max={LIMITS.chainMax}
-        onDrag={(d) => {
-          onWidth(width - d)
-        }}
-        onReset={() => {
-          onWidth(DEFAULT_LAYOUT.chainWidth)
-        }}
-      />
-      <SidePanel name={name} open onToggle={onExpandAll} width={width}>
-        <div className="flex min-h-0 flex-1 flex-col gap-3">
-          {hasChain ? (
-            <div
-              className={`${chainOpen ? 'min-h-0 flex-1' : 'shrink-0'} ${chainClassName}`}
-              data-testid="right-chain"
-              data-fill={chainOpen ? 'true' : undefined}
-            >
-              {chain}
+      {chainOpen || newsOpen ? (
+        <>
+          <Divider
+            orientation="vertical"
+            label="Option chain width"
+            value={width}
+            min={LIMITS.chainMin}
+            max={LIMITS.chainMax}
+            onDrag={(d) => {
+              onWidth(width - d)
+            }}
+            onReset={() => {
+              onWidth(DEFAULT_LAYOUT.chainWidth)
+            }}
+          />
+          <SidePanel width={width}>
+            <div className="flex min-h-0 flex-1 flex-col gap-3">
+              {chainOpen ? (
+                <div
+                  className={`min-h-0 flex-1 ${chainClassName}`}
+                  data-testid="right-chain"
+                  data-fill="true"
+                >
+                  {chain}
+                </div>
+              ) : null}
+              {both ? (
+                <Divider
+                  orientation="horizontal"
+                  label="Headlines height"
+                  value={newsHeight}
+                  min={LIMITS.newsMin}
+                  max={LIMITS.newsMax}
+                  onDrag={(d) => {
+                    onNewsHeight(newsHeight - d)
+                  }}
+                  onReset={() => {
+                    onNewsHeight(DEFAULT_LAYOUT.newsHeight)
+                  }}
+                />
+              ) : null}
+              {newsOpen ? (
+                <div
+                  className={both ? 'shrink-0' : 'min-h-0 flex-1'}
+                  style={both ? { height: newsHeight, maxHeight: '70%' } : undefined}
+                  data-testid="right-news"
+                  data-fill={both ? undefined : 'true'}
+                >
+                  {news}
+                </div>
+              ) : null}
             </div>
-          ) : null}
-          {both ? (
-            <Divider
-              orientation="horizontal"
-              label="Headlines height"
-              value={newsHeight}
-              min={LIMITS.newsMin}
-              max={LIMITS.newsMax}
-              onDrag={(d) => {
-                onNewsHeight(newsHeight - d)
-              }}
-              onReset={() => {
-                onNewsHeight(DEFAULT_LAYOUT.newsHeight)
-              }}
-            />
-          ) : null}
-          {hasNews ? (
-            <div
-              className={newsOpen && !both ? 'min-h-0 flex-1' : 'shrink-0'}
-              style={both ? { height: newsHeight, maxHeight: '70%' } : undefined}
-              data-testid="right-news"
-              data-fill={newsOpen && !both ? 'true' : undefined}
-            >
-              {news}
-            </div>
-          ) : null}
-        </div>
-      </SidePanel>
+          </SidePanel>
+        </>
+      ) : null}
+      <SideStrip items={strip} />
     </>
   )
 }

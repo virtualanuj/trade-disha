@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 from tradedisha.feed.bus import StampedTick
 from tradedisha.feed.ctrader import KEY_PREFIX, Bar, Host, ct_key
@@ -19,12 +21,32 @@ from tradedisha.indicators import EvidenceInfo
 from tradedisha.indicators.macro import MacroSeries
 from tradedisha.market.candles import Candle, CandleBuilder
 from tradedisha.market.macro import minute_closes, series_info
+from tradedisha.market.stats import day_range, price_ago
 
 __all__ = ["KEY_PREFIX", "WORLD_HOURS", "SpotQuote", "WorldTracker"]
 
-CANDLE_HISTORY = 900  # minutes of 1-minute candles kept
+CANDLE_HISTORY = 1_440  # minutes of 1-minute candles kept: a whole spot day and more
 WORLD_HOURS = "about 23 hours a day, Monday to Friday (a short break each evening, New York)"
 NAMES = ("gold", "silver")  # the name the bullion bias reads each symbol by
+# The spot day (E70): 18:00 to 17:00 the next day, New York time, so 04:30 to 03:30 IST
+# while the US is on standard time and 03:30 to 02:30 IST on daylight time. Days open
+# Sunday to Thursday.
+NEW_YORK = ZoneInfo("America/New_York")
+SPOT_OPEN = time(18, 0)
+SPOT_CLOSE = time(17, 0)
+NO_OPEN_DAYS = (4, 5)  # Friday and Saturday evenings start no day
+
+
+def spot_day(now_ms: int) -> tuple[int, int]:
+    """The spot day `now_ms` is in, as epoch-ms bounds; in the hour's break and over the
+    weekend, the day just ended, so its high and low stay on show until the next opens."""
+    ny = datetime.fromtimestamp(now_ms / 1000, NEW_YORK)
+    d = ny.date() if ny.time() >= SPOT_OPEN else ny.date() - timedelta(days=1)
+    while d.weekday() in NO_OPEN_DAYS:
+        d -= timedelta(days=1)
+    start = datetime.combine(d, SPOT_OPEN, tzinfo=NEW_YORK)
+    end = datetime.combine(d + timedelta(days=1), SPOT_CLOSE, tzinfo=NEW_YORK)
+    return int(start.timestamp() * 1000), int(end.timestamp() * 1000)
 
 
 @dataclass(frozen=True)
@@ -69,6 +91,23 @@ class WorldTracker:
         if t.close_prev:
             self._prev_close[name] = t.close_prev
         self.candles.apply(t)
+
+    def day_range(self, name: str, start_ms: int, end_ms: int) -> tuple[float | None, float | None]:
+        """The symbol's high and low over the minutes from `start_ms` to `end_ms`, the one in
+        progress included: the spot day's (`spot_day`, E70), which `CANDLE_HISTORY` covers."""
+        key = self.key(name)
+        if key is None:
+            return None, None
+        bars = [c for c in self.candles.closed(key) if start_ms <= c.minute_ts < end_ms]
+        cur = self.candles.current(key)
+        if cur is not None and start_ms <= cur.minute_ts < end_ms:
+            bars.append(cur)
+        return day_range(bars, None)
+
+    def price_ago(self, name: str, now_ms: int) -> float | None:
+        """The symbol's price five minutes before `now_ms` (`stats.price_ago`; E70)."""
+        key = self.key(name)
+        return None if key is None else price_ago(self.candles.closed(key), now_ms)
 
     def seed(self, name: str, bars: list[Bar]) -> None:
         """Closed bars (backfill), so the window is full at once."""

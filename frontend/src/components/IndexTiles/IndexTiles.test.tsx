@@ -48,6 +48,11 @@ const stats: IndexStatsOut = {
   vix_change_pct: 10,
   updated_ts: 1_700_000_000_000,
   sectors: [],
+  fut_day_high: null,
+  fut_day_low: null,
+  fut_change_pct: null,
+  spot_ago_5m: null,
+  fut_ago_5m: null,
 }
 
 const sector = (label: string, over: Partial<SectorOut> = {}): SectorOut => ({

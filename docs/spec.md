@@ -304,12 +304,14 @@ manual step.
   Nothing else is torn down: the feed reads as down (degraded mode, §14) and the provider
   keeps polling once a second for a token, so the next login reconnects and re-subscribes
   without a restart. 400 when the feed needs no login. The top bar's rightmost control is
-  **Login** while there is no valid login and **Logout** once there is (a second click
-  confirms); the "Login: …" status stays beside the feed pill.
+  the only sign of the login: **Login** while it is missing or expired, and **Logout**,
+  green, while it is valid (red on hover; a second click confirms, amber while it asks).
+  With no login needed (synthetic, replay) there is neither.
 - `AuthState` is one of `missing | valid | expired`. Computed from `expires_at` and
   confirmed by a cheap profile call at startup.
-- When `AuthState != valid`, the feed adapter does not connect, the top bar shows
-  "Login required", and the rest of the app continues on last-known state.
+- When `AuthState != valid`, the feed adapter does not connect, the banner says "Login
+  required" and the top bar offers Login, and the rest of the app continues on last-known
+  state.
 
 ### 4.1 cTrader credentials (spot gold and silver)
 
@@ -551,6 +553,8 @@ NSE instruments shown as prices on the rates strip ("Gold and silver ETFs" below
   - bid-ask spread
   - buy/sell quantity ratio
   - calendar spread (next minus near, and as % of near)
+  - the price five minutes ago (`ago_5m`, `stats.price_ago` over the contract's own
+    candles), for the top bar's fast move (§13.2)
   - **gold/silver ratio** = gold × 100 / silver, i.e. kilograms of silver one kilogram of
     gold buys
 - **Chart.** Bullion has its own `CandleBuilder` (900 minutes; MCX runs 09:00–23:30),
@@ -724,7 +728,7 @@ price (below) carries the move from abroad.
 
   The handshake: application auth, then the token's accounts (the first of the server's
   kind, demo or live), account auth, and the symbol list, matched by name. The first
-  connect then fetches each symbol's 1-minute bars up to the last closed minute (900
+  connect then fetches each symbol's 1-minute bars up to the last closed minute (1,440
   minutes; only into an empty series, so a reconnect never adds them twice) and its daily
   bars, whose last closed close is the previous close. Every later connect (a reconnect)
   instead fetches each symbol's 1-minute bars from its last tick's minute to the last
@@ -744,7 +748,15 @@ price (below) carries the move from abroad.
 
   `"CT|"` is a side-market segment: never the index candles or liveness, recorded in
   `bullion_ticks`, and read by `market/world.py:WorldTracker` (its own candles, the latest
-  quote, the previous close). Each symbol is also a chart of its own, named by the symbol
+  quote, the previous close). Its day's range is over the spot day (`world.spot_day`):
+  18:00 to 17:00 the next day, New York time (04:30 to 03:30 IST on US standard time,
+  03:30 to 02:30 IST on daylight time; the `America/New_York` zone follows the change of
+  clocks). Days open Sunday to Thursday; in the hour's break and over the weekend it is
+  the day just ended. The range is over the tracker's 1-minute candles in the day and the
+  minute in progress (`WorldTracker.day_range`); the tracker keeps 1,440 minutes, so a
+  whole 23-hour day. A replay reads it the same way. With the price five minutes
+  ago (`stats.price_ago` over the tracker's candles) it goes in each spot symbol's quote
+  (`day_high`, `day_low`, `ago_5m`), for the top bar's tickers (§13.2). Each symbol is also a chart of its own, named by the symbol
   (`XAUUSD`), at every interval (§7.1, "PriceChart" in §13.2): its minutes are the
   tracker's, and the housekeeping closes a quiet minute on time. `"US|"` stays a side-market segment too: days recorded
   before the US ETFs were dropped have such ticks in `bullion_ticks`, and a bullion replay
@@ -874,6 +886,9 @@ class IndexStats:
     vix, vix_change_pct: float | None
     updated_ts: int | None
     sectors: tuple[SectorQuote, ...]   # the index's sector indices
+    fut_day_high, fut_day_low: float | None   # the future's own day, for the top bar
+    fut_change_pct: float | None
+    spot_ago_5m, fut_ago_5m: float | None     # each price five minutes ago
 
 class SectorQuote:
     name: str                      # Upstox NSE_INDEX name: "Nifty Fin Service"
@@ -891,6 +906,8 @@ class SectorQuote:
 | Futures premium | latest futures LTP − latest spot LTP |
 | India VIX and its change % | the VIX key's LTP and previous close (§6.2) |
 | Sectors | for each name in `sector_indices[index]`, in that order, the `NSE_INDEX|<name>` key's LTP and previous close; change = LTP − previous close |
+| Future's day high / low, change % | as the spot's, from the future's own candles and latest tick, against its own previous close (`FutDay`) |
+| Spot and future five minutes ago | `price_ago`: the close of the newest closed 1-minute candle that had ended five minutes before now (market clock); `None` when there is none, or when it ended more than two minutes before that (a gap or a shut market), so no fast move is read across one |
 
 Any value without a source is `None` and shown as "—". On the synthetic feed that is the
 52-week range, previous close, VIX and the sectors; on replay it is the 52-week range, and
@@ -911,7 +928,9 @@ Upstox instrument file; a wrong name is not rejected, it just never ticks and sh
 Upstox's BSE instrument file), for the rates strip (§13.2) only. Like VIX it is recorded in
 `ticks` and counts toward liveness (one socket, the same hours); it has no candles, stats
 or tab. `market_quotes()` gives its price, previous close and change (`STRIP_QUOTES`), in
-`GET /api/quotes`, the `hello` and the `quotes` frame.
+`GET /api/quotes`, the `hello` and the `quotes` frame. The spot symbols' quotes (§6.8)
+come after it in the same list and carry `day_high`, `day_low` and `ago_5m`, which are
+`None` for SENSEX.
 
 ---
 
@@ -1846,7 +1865,8 @@ reconnects with backoff, but not after a final `unavailable`.
 │  └───────────────────────────────────────────┘ │                             │
 └────────────────────────────────────────────────┴─────────────────────────────┘
 
-A minimised panel is its title bar alone, with a one-line summary:
+A minimised panel is its title bar alone, with a one-line summary (the option chain and
+the headlines go to the right-hand strip instead):
   ┌ PRICE CHART  last 24,512.40 ─────────── [▾] ┐
 ```
 
@@ -1859,37 +1879,42 @@ them ("Panel order" in §13.2).
 top and Headlines (§6.7) below it, with a horizontal drag divider between them:
 
 ```
-NIFTY tab                           Chain minimised
-┌────────────────────────┐           ┌──────────────────┐
-│ OPTION CHAIN       [–] │           │ OPTION CHAIN [▾] │
-│  strikes …             │           ├──────────────────┤
-├────── drag ────────────┤           │ HEADLINES  [–][×]│
-│ HEADLINES      [–][×]  │           │ TODAY            │
-│ TODAY                  │           │▌09:50 SBIN BHART…│
-│▌09:50  SBIN BHARTIARTL │           │▌SENSEX up 400 …  │
-│▌SENSEX up 400 pts, …   │           │ YESTERDAY        │
-│ YESTERDAY              │           │ 15:58 ITC …      │
-└────────────────────────┘           └──────────────────┘
+NIFTY tab                           Headlines minimised
+┌────────────────────────┐           ┌──────────────────┬──┐
+│ OPTION CHAIN       [–] │           │ OPTION CHAIN [–] │‹ │
+│  strikes …             │           │  strikes …       │h │
+├────── drag ────────────┤           │                  │e │
+│ HEADLINES          [–] │           │                  │a │
+│ TODAY                  │           │                  │d │
+│▌09:50  SBIN BHARTIARTL │           │                  │l │
+│▌SENSEX up 400 pts, …   │           │                  │… │
+│ YESTERDAY              │           │                  │  │
+└────────────────────────┘           └──────────────────┴──┘
 ▌ = unseen (accent bar). Earlier days' rows are muted.
 ```
 
 - Both expanded: the chain fills, headlines take the remembered height.
-- One minimised: it is its title bar and the other fills the column.
-- Headlines hidden (×, or the top bar's Headlines toggle): the column is the chain alone.
-  The toggle is lit while the headlines are on the page and expanded; a
-  click when lit hides them, otherwise it shows them expanded, minimised or not.
-- Nothing expanded (chain minimised or absent, headlines minimised or hidden): the column
-  becomes the 28 px strip; its button expands both and shows headlines again.
+- One minimised: it leaves the column for the 28 px strip on the right edge, a button
+  with its name written down the strip ("option chain", "MCX options", "headlines"), and
+  the other fills the column. The button expands it.
+- Both minimised: the column goes and the strip is all that is left, a button for each,
+  the chain's first.
+- There is no way to take the headlines off the page: minimised is their only hidden
+  state, and the top bar has no Headlines button.
 - MCX tabs: the metal's MCX options (BullionOptions) take the chain's place and behave
   as it does.
 
 ### 13.2 Components
 - **TopBar**: the brand, a link home to the dashboard; a borderless status strip with the
-  market status (pre-open / live / closed / holiday, with clock), feed health with tick
-  age colour (green < 2 s, amber < 10 s, red otherwise) and the login state; on the right
+  market status (pre-open / live / closed / holiday, with clock) and feed health with tick
+  age colour (green < 2 s, amber < 10 s, red otherwise) (the login shows only as the
+  Login or Logout button, §4); the open tab's tickers (TabTickers, below); on the right
   the pages as tabs, Dashboard · Bank · Trades (`#bank`, `#trades`; the old `#journal` opens Bank) with icons, the
-  open-trade count on Trades, then icon tools (Restore panels and Headlines on the
-  dashboard; Tools, a menu holding Config, Data and Latency; theme) and Login or Logout last. The
+  open-trade count on Trades and, on Dashboard, an amber count of the panels minimised,
+  naming them on hover; then the tools (Tools, a menu holding Config, Data and Latency;
+  theme) and Login or a green Logout last. There is no Restore panels or Headlines
+  button: each panel expands from its own frame, or the chain and headlines from the
+  right-hand strip, so the bar stays on one line. The
   tick age is fixed-width so nothing moves as it changes; the bar wraps instead of
   scrolling. Both pills follow the tab: on an index tab they read NSE status and the
   newest index tick; on an MCX tab they read `MCX LIVE` /
@@ -1907,6 +1932,23 @@ NIFTY tab                           Chain minimised
       `paper_trade` frames), the total, or "No open paper trades." (`OpenTradesPeek`). The
       card is wider than others (up to 42rem, `HoverCard wide`) so each trade stays on one
       line.
+- **TabTickers**: the open tab's prices in the top bar, after the status strip: on the NSE
+  tab the index spot and its near-month future (`NIFTY FUT`); on an MCX tab the contract
+  and its metal's spot price once cTrader has one (XAGUSD for SILVER and SILVERM, XAUUSD
+  for GOLD and GOLDM). Each shows its name, price (larger, flashing green or red on a
+  tick), and day change % by sign; a spot price with no recent tick is dimmed as on the
+  rates strip. Two highlights:
+  - **Day high / low**: while the price is at or past the day's high (low), a green (red)
+    ring and tint and a solid `DAY HIGH` (`DAY LOW`) badge; held 15 s of market time
+    after the last touch, the badge outlined. None before the day has a range. Ranges:
+    index spot and future from §7.4, a contract from its card (§6.6), spot from §6.8.
+  - **Fast move**: a chip while the price has moved at least the instrument's threshold
+    in five minutes against `ago_5m` (§7.4): 0.20 % for the index and its future, 0.25 %
+    for gold, 0.40 % for silver; `▲ +0.42% · 5m` tinted green or red, solid with a double
+    arrow from twice the threshold. The hover gives the move and the thresholds.
+  `lib/tickers.ts` picks the tickers and judges both (pure, display only, the thresholds
+  are constants); `LiveTabTickers` reads `prices`, `stats`, `bullion` and `quotes` and the
+  market clock each second, so their frames re-render only it, never `App`.
 - **RatesStrip**: a thin strip under the top bar on every page: NIFTY, SENSEX,
   GOLDBEES and SILVERBEES (the NSE side together), then GOLD and SILVER (MCX), always all
   six in that order, then spot XAUUSD and XAGUSD, each once priced (cTrader's spot
@@ -2006,10 +2048,10 @@ NIFTY tab                           Chain minimised
   option chain's state the first time. There is no full-screen state (the owner's
   decision).
 
-  The chart-height divider is rendered only while the chart is expanded. A "Restore
-  panels" button in the TopBar appears while any panel but the headlines is minimised (or
-  the order is changed) and expands them; the headlines are left to their own Headlines
-  toggle; the panel sizes are untouched. State is shared by every tab. *(These are the
+  The chart-height divider is rendered only while the chart is expanded. While any panel
+  is minimised, the TopBar's Dashboard tab carries a count of them (`Panels.hidden`,
+  named by `PANEL_NAMES`); each is expanded from its own frame, or from the right-hand
+  strip. State is shared by every tab. *(These are the
   builder's calls.)* A minimised `signal` panel opens itself when an active signal id not
   seen in this page load arrives, and `trades` likewise for an open trade id; minimised
   again, it stays down until the next new id.
@@ -2023,17 +2065,17 @@ NIFTY tab                           Chain minimised
   dropped, missing units added at the end). An older stored order, in which the market
   view and the signal moved as one `view` unit and the evidence was a unit of its own, is
   carried over: `view` becomes `signal`, `bias` in its place and `evidence` is dropped; a
-  stored `evidence` minimised flag is ignored. "Restore panels" also resets the order and is
-  shown while it differs from the default. Units are keyed, so a moved chart is not
+  stored `evidence` minimised flag is ignored. The default order comes back only by moving
+  the panels. Units are keyed, so a moved chart is not
   remounted and keeps its zoom. `lib/panels.ts` holds the order logic.
-- **SidePanel** (the right-hand column holding the option-chain PanelFrame): minimising
-  the chain hides the column, leaving a 28 px strip on the right edge with a "show"
-  button and the panel's name; the main column takes the freed width (the chart resizes
-  with it). The divider is not rendered while hidden, and the remembered width is used
-  again on show. Hidden means not rendered only: the chain keeps updating in the store,
-  and indicators, signals and recording are unaffected. The column also holds
-  Headlines and its rules are in `RightColumn` (§13.1 "Right column with headlines"); the
-  strip appears only when nothing in the column is expanded.
+- **SidePanel / SideStrip** (the right-hand column holding the option chain and the
+  headlines, and the strip beside it): a minimised chain or headlines panel leaves the
+  column for the 28 px strip on the right edge (`SideStrip`, "Minimised panels"), a
+  "show" button each with the panel's name; with both minimised the main column takes
+  the freed width (the chart resizes with it), and the width divider is not rendered.
+  The remembered width is used again on show. Minimised means not rendered only: the
+  chain keeps updating in the store, and indicators, signals and recording are
+  unaffected. The rules are in `RightColumn` (§13.1 "Right column with headlines").
 - **Headlines** (§6.7): a scrolling list, newest first, grouped by IST day
   under sticky headers: Today, Yesterday, then `Fri 14/11`. Each row: time (`HH:MM`; the
   day is in the header), the stock symbols as chips, the heading as a link opening the
@@ -2052,11 +2094,11 @@ NIFTY tab                           Chain minimised
 
   Stale-price dimming applies to the chain only, never to the headlines. States: "News
   needs the Upstox login", "Loading headlines", "No headlines in the last 7 days", and a
-  muted error line under the last good list. Minimised, the summary is the new count and
-  the newest headline. The panel id is `news`; it does not move. Hidden is its own
-  remembered flag (`tradedisha.newsHidden`), set by the frame's × button
-  (`PanelFrame.onClose`) or the TopBar's Headlines toggle; "Restore panels" leaves it
-  alone. Its height is `newsHeight` in the stored layout (default 280 px, 120–900, clamped
+  muted error line under the last good list. The panel id is `news`; it does not move.
+  Minimised, it waits in the right-hand strip under its name alone (no summary of new
+  headlines there). There is no hidden state of its
+  own: an older stored `tradedisha.newsHidden` is read once as minimised and removed.
+  Its height is `newsHeight` in the stored layout (default 280 px, 120–900, clamped
   like the others; a stored layout without it gets the default).
 - **BiasMeter**: horizontal gauge −100…+100 with label and strength; animates on update.
 - **PriceChart**: resizes with its container (it has no fixed height once the layout is
@@ -2376,7 +2418,7 @@ NIFTY tab                           Chain minimised
   `panels` (which panels are minimised; an older `chainOpen` key is read once to carry
   the choice over), `panelOrder` (the order of the main column's units),
   `detailsOpen`, `bullionDetailsOpen.<card>` (one per bullion card), `sectorsOpen`,
-  `newsHidden`, `newsSeen`, `chartInterval`, `chartSessions`, `hiddenExchanges`, `tradeTableOpen` and
+  `newsSeen`, `chartInterval`, `chartSessions`, `hiddenExchanges`, `tradeTableOpen` and
   `bankOrder`. All keys are prefixed `tradedisha.`.
 - REST via plain `fetch` (`api/client.ts`) for history, the bank statement and mutations
   (`POST /paper-trades`).

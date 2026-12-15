@@ -1,44 +1,61 @@
 import type { ReactNode } from 'react'
 
-interface Props {
-  /** what the panel holds, for the button labels: "option chain" */
-  name: string
-  open: boolean
-  onToggle: () => void
-  /** pixels, when open */
+/** The right-hand column's expanded panels, at the column's width. */
+export function SidePanel({
+  width,
+  className = '',
+  children,
+}: {
+  /** pixels */
   width: number
   className?: string
   children: ReactNode
+}) {
+  return (
+    <aside
+      className={`flex shrink-0 flex-col p-4 pl-2 ${className}`}
+      style={{ width }}
+      data-testid="right-column"
+    >
+      {children}
+    </aside>
+  )
+}
+
+export interface StripItem {
+  /** what the panel holds, for its button: "option chain", "headlines" */
+  name: string
+  onShow: () => void
 }
 
 /**
- * The right-hand column. Hidden (its panel minimised), it leaves a narrow strip with a
- * button to bring it back; its contents are not rendered, but the data behind them keeps
- * updating. Shown, the panel frame inside carries the button that hides it.
+ * The narrow strip on the right edge holding the right-hand column's minimised panels (E72):
+ * a button each, its name written down the strip. The panels are not rendered, but the
+ * data behind them keeps updating. Nothing when no panel is minimised.
  */
-export function SidePanel({ name, open, onToggle, width, className = '', children }: Props) {
-  if (!open) {
-    return (
-      <aside className="flex w-7 shrink-0 flex-col items-center border-l border-border bg-bg-elev">
+export function SideStrip({ items }: { items: StripItem[] }) {
+  if (items.length === 0) return null
+  return (
+    <nav
+      className="flex w-7 shrink-0 flex-col items-center border-l border-border bg-bg-elev"
+      aria-label="Minimised panels"
+    >
+      {items.map((it) => (
         <button
+          key={it.name}
           type="button"
-          className="flex h-full w-full flex-col items-center gap-2 pt-3 text-xs text-fg-muted hover:text-fg"
+          className="flex w-full flex-col items-center gap-2 border-b border-border py-3 text-xs text-fg-muted hover:bg-bg-row hover:text-fg"
           aria-expanded={false}
-          aria-label={`Show ${name}`}
-          title={`Show ${name}`}
-          onClick={onToggle}
+          aria-label={`Show ${it.name}`}
+          title={`Show ${it.name}`}
+          onClick={it.onShow}
         >
           <span aria-hidden="true">‹</span>
           <span aria-hidden="true" className="[writing-mode:vertical-rl]">
-            {name}
+            {it.name}
           </span>
         </button>
-      </aside>
-    )
-  }
-  return (
-    <aside className={`flex shrink-0 flex-col p-4 pl-2 ${className}`} style={{ width }}>
-      {children}
-    </aside>
+      ))}
+    </nav>
   )
 }

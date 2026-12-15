@@ -21,6 +21,7 @@ import {
   LiveIntervalChart,
   LiveMinuteChart,
   LiveRatesStrip,
+  LiveTabTickers,
   LiveTopBar,
   LiveTradeLog,
   NewsPanel,
@@ -38,7 +39,7 @@ import { ToolsMenu } from './components/ToolsMenu/ToolsMenu'
 import { clampLayout, DEFAULT_LAYOUT, LIMITS, parseLayout } from './lib/layout'
 import type { Layout } from './lib/layout'
 import { tradeRevision } from './lib/marketViews'
-import { unitOf, useOpenOnNew, usePanels } from './lib/panels'
+import { PANEL_NAMES, unitOf, useOpenOnNew, usePanels } from './lib/panels'
 import type { PanelId, UnitId } from './lib/panels'
 import { chartSummary } from './lib/panelSummary'
 import {
@@ -169,7 +170,7 @@ export default function App() {
   /** a deposit or withdrawal adds a ledger row, so the statement refetches */
   const cashMoves = useMarketStore((s) => s.bank?.ledger.length ?? 0)
   /** the headlines list is on screen: dots stay, and the newest is recorded as seen */
-  const newsVisible = view === 'dashboard' && !panels.newsHidden && !panels.minimised.news
+  const newsVisible = view === 'dashboard' && !panels.minimised.news
   const newsSeenTs = useNewsSeen(news, newsVisible)
   /** an MCX tab: one metal's future, signals and trades (E32, spec §9a) */
   const onBullion = metalNames.includes(selected)
@@ -254,6 +255,8 @@ export default function App() {
     [bullionLive, feedLive],
   )
   const { open: openPanel } = panels
+  /** the panels minimised, by name, for the Dashboard tab's note (E71) */
+  const hiddenPanels = useMemo(() => panels.hidden.map((id) => PANEL_NAMES[id]), [panels.hidden])
   /** the props that give a panel its minimise control and, in the left column, its move buttons */
   const frame = (id: PanelId) => {
     const step = (dir: -1 | 1) =>
@@ -417,13 +420,9 @@ export default function App() {
         onToggleTheme={toggleTheme}
         view={view}
         onView={showView}
-        panelsChanged={panels.changed}
-        onRestorePanels={panels.restoreAll}
-        newsHidden={!panels.newsShown}
-        onToggleNews={() => {
-          panels.showNews(!panels.newsShown)
-        }}
+        hiddenPanels={hiddenPanels}
         onLogout={logout}
+        tickers={<LiveTabTickers focus={selected} onBullion={onBullion} />}
         toolsMenu={
           <ToolsMenu
             parameters={parameters}
@@ -471,24 +470,11 @@ export default function App() {
                   <ChainPanel frame={frame('chain')} index={selected} />
                 )
               }
+              chainName={onBullion ? 'MCX options' : 'option chain'}
               chainMinimised={panels.minimised.chain}
-              news={
-                <NewsPanel
-                  frame={frame('news')}
-                  news={news}
-                  seenTs={newsSeenTs}
-                  onClose={() => {
-                    panels.setNewsHidden(true)
-                  }}
-                />
-              }
+              news={<NewsPanel frame={frame('news')} news={news} seenTs={newsSeenTs} />}
               newsMinimised={panels.minimised.news}
-              newsHidden={panels.newsHidden}
-              onExpandAll={() => {
-                panels.open('chain')
-                panels.open('news')
-                panels.setNewsHidden(false)
-              }}
+              onOpen={openPanel}
               width={layout.chainWidth}
               onWidth={(chainWidth) => {
                 setLayout({ chainWidth })
