@@ -76,12 +76,19 @@ from tradedisha.market.backfill import (
 from tradedisha.market.bullion import BullionTracker, family
 from tradedisha.market.bullion_chain import CHAIN_METALS, BullionChains, MetalChain
 from tradedisha.market.candles import MINUTE_MS, Candle, CandleBuilder, CandleStore
+from tradedisha.market.chain import ChainState
 from tradedisha.market.chain_manager import ChainManager, SubscriptionChange
 from tradedisha.market.chart_bars import ChartBar, ChartBars
 from tradedisha.market.etfs import EtfTracker
 from tradedisha.market.flow import FlowReading, FlowTracker
 from tradedisha.market.gift import GiftNifty
 from tradedisha.market.macro import MacroTracker, build_info, build_view
+from tradedisha.market.next_expiry import (
+    NEXT_LABEL,
+    NOT_STARTED,
+    NextChainUnavailableError,
+    NextExpiryChains,
+)
 from tradedisha.market.stats import (
     VIX_KEY,
     IndexStats,
@@ -296,6 +303,9 @@ class FeedSession:
         self.tick_bus.truncate(consumers)
         del self.bias_listeners[bias_listeners:]
         self.__dict__.pop("chart", None)  # rebuilt, with no charts, on the next read
+        self.__dict__.pop("next_expiry", None)  # its consumer went with the truncate
+        while not self._sub_changes.empty():  # a next expiry's watch queued meanwhile (E68)
+            self._sub_changes.get_nowait()
         # the engines and side markets read as "not started", as before the attempt
         self.chains = self.bias = self.signals = self.shadow_signals = None
         self.flow = self.paper = self.outcomes = self.bullion = None
@@ -605,7 +615,8 @@ class FeedSession:
     def _on_tick(self, st: StampedTick) -> None:
         """Prices, recording, latency and NSE liveness for every tick. A side market's tick
         goes to `bullion_ticks` and never moves `last_index_tick_ts`. A replay records
-        nothing: its ticks are the recording."""
+        nothing: its ticks are the recording. Nor is a next expiry's option tick recorded
+        (E68): it is for the page alone, and nothing reads it back."""
         t = st.tick
         if self.is_side_market(t.key):  # bullion and macro have their own candles (§6.6, §6.8)
             self.prices.update(t)
@@ -631,7 +642,8 @@ class FeedSession:
                 self.paper.mark_gap()
         self.prices.update(t)
         if self.settings.feed_provider != "replay":
-            self.tick_store.add(t)
+            if not self._next_expiry_key(t.key):
+                self.tick_store.add(t)
             self.latency.record("src_to_in", st.t_in - t.ts, at_ms=st.t_in)
 
     def _apply_candles(self, st: StampedTick) -> None:
@@ -854,12 +866,21 @@ class FeedSession:
         log.info("backfill: %s", "; ".join(notes))
 
     async def _baseline_new_strikes(self, change: SubscriptionChange) -> None:
-        """Strikes that entered the window on a re-centre need an opening OI too."""
+        """Strikes that entered the window on a re-centre need an opening OI too; so do the
+        next expiry's chain when it opens and its own re-centres (E68)."""
         if self.settings.feed_provider != "upstox" or self.auth is None or self.chains is None:
             return
         token = self.auth.token
-        chain = self.chains.chains.get(change.index)
-        r = self.resolved.get(change.index)
+        if change.index.endswith(NEXT_LABEL):
+            index = change.index.removesuffix(NEXT_LABEL)
+            # not the property: a change queued before a failed start must not make one
+            nexts: NextExpiryChains | None = self.__dict__.get("next_expiry")
+            mgr = nexts.manager(change.index) if nexts is not None else None
+            chain = mgr.chains.get(index) if mgr is not None else None
+            r = mgr.resolved.get(index) if mgr is not None else None
+        else:
+            chain = self.chains.chains.get(change.index)
+            r = self.resolved.get(change.index)
         if token is None or chain is None or r is None:
             return
         try:
@@ -871,6 +892,53 @@ class FeedSession:
         except Exception as exc:
             chain.oi_baseline = "partial"
             log.warning("OI baseline for new strikes failed: %s", type(exc).__name__)
+
+    # -- the next expiry's chain (E68) --------------------------------------------------
+
+    @functools.cached_property
+    def next_expiry(self) -> NextExpiryChains:
+        """The next expiry's chains, made on the first watch (the feed has started by
+        then) and fed from the tick bus from then on."""
+        chains = NextExpiryChains(
+            master=self.master,
+            # the day the current chain was resolved on: a session runs past midnight until
+            # the next login, and the next chain is the one after the current chain's expiry
+            today=self.started_day or self.clock.today(),
+            strike_window=self.settings.strike_window,
+            recenter_strikes=self.settings.recenter_strikes,
+            queue=self._sub_changes.put_nowait,
+        )
+        self.tick_bus.subscribe(chains.on_tick)
+        return chains
+
+    def _next_expiry_key(self, key: str) -> bool:
+        """A next expiry's option key (not recorded); never one before the first watch."""
+        nexts: NextExpiryChains | None = self.__dict__.get("next_expiry")
+        return nexts is not None and nexts.owns(key)
+
+    def _next_unavailable(self, index: str) -> str | None:
+        """Why the next expiry's chain cannot be shown now; None: it can."""
+        if self.settings.feed_provider == "replay":
+            return "Live feed only"  # a replay plays what was recorded; it cannot subscribe
+        if not self.started or self.chains is None:
+            return NOT_STARTED  # the provider exists before `_start` has finished
+        if index not in self.chains.chains:
+            return "Unknown index"
+        return None
+
+    def watch_next_chain(self, index: str) -> ChainState:
+        """A page shows the next expiry's chain (`NextExpiryChains.watch`). Raises
+        `NextChainUnavailableError`. View only: nothing reads it but the page."""
+        reason = self._next_unavailable(index)
+        if reason is not None:
+            raise NextChainUnavailableError(reason)
+        assert self.chains is not None
+        return self.next_expiry.watch(index, self.chains.chains[index])
+
+    def unwatch_next_chain(self, index: str) -> None:
+        """A page stopped showing it; nothing if no page ever did."""
+        if "next_expiry" in self.__dict__:
+            self.next_expiry.unwatch(index)
 
     def index_stats(self, index: str) -> IndexStats:
         """Day statistics for the details view (spec §7.4)."""
@@ -1507,7 +1575,7 @@ class FeedSession:
                 await self._baseline_new_strikes(change)
             self.feed_log.write(
                 epoch_ms_now(),
-                "recentre",
+                "next_chain" if change.index.endswith(NEXT_LABEL) else "recentre",
                 f"{change.index} +{len(change.add)} -{len(change.remove)}",
             )
 

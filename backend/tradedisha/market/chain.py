@@ -163,6 +163,9 @@ class ChainState:
     history: deque[ChainSnapshotMinute] = field(default_factory=lambda: deque(maxlen=60))
     oi_baseline: Literal["session_open", "partial"] = "session_open"
     updated_ts: int | None = None
+    # the options expiry after this one, which the page can show instead (E68); set by the
+    # manager on the current chain only
+    next_expiry: date | None = None
     _by_key: dict[str, tuple[float, str]] = field(default_factory=dict, repr=False)
 
     # -- construction / window changes -----------------------------------

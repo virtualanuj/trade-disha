@@ -683,6 +683,44 @@ Builder's calls:
 - With spot shown, the chart panel's summary reads `XAUUSD · cTrader` rather than a price.
 - Display only: the bias, signals and trades still come from the MCX future.
 
+### 68. Next expiry in the option chain
+
+Asked for (2026-12-15): a dropdown in the option chain where its expiry date is shown,
+with the current and the next expiry; the next expiry's chain comes up only when it is
+chosen.
+
+Status: built. Design in [spec.md](spec.md) §5.2, §5.3, §12.2, §12.4 and §13.2
+(OptionChain); noted in [plan.md](plan.md).
+
+Decided with the owner:
+- NIFTY's Option chain panel only; the MCX options panel is unchanged.
+- The dropdown takes the place of the expiry date beside the index name, and lists the
+  two expiry dates only, as DD/MM/YYYY (16/12/2026, 23/12/2026).
+- The next expiry is for viewing: no paper-trade buttons on its rows. The bias, signals,
+  flow, outcomes and paper trades stay on the current expiry.
+- Its strikes are subscribed only while the next expiry is shown on some open page, and
+  dropped when the last one switches back or closes.
+- The panel opens on the current expiry after every reload (not remembered).
+- It comes over a socket of its own, `/ws/next-chain/{index}`, open only while the next
+  expiry is shown (like the Data drawer's `/ws/raw`), so the main socket is untouched.
+
+Builder's calls:
+- The next expiry is the second options expiry on or after today; its window is ATM ±
+  `chain.strike_window` around the index spot and re-centres like the current one.
+- When it opens, the chain is baselined from Upstox's option-chain call, so OI change is
+  since the open; strikes that enter on a re-centre are baselined the same way.
+- Nothing of it is written to `chain_minutes`, and (asked the same day, once the owner
+  learnt they were recorded but never read) its ticks are not written to `ticks` either:
+  it is a live view only.
+- A replay cannot subscribe, so there the next date is disabled ("live feed only").
+- The panel's summary reads `next expiry · PCR … · max pain …` while it is shown.
+- The dropdown sits where the date was, beside the index name, on the left of the panel's
+  header (the time of the last update is on the right).
+- If the server cannot show it ("Feed not started", say), the panel says so under the
+  dropdown, which stays, so the current expiry is one click away.
+- The synthetic feed lists the next expiry's options too, so it can be tried and tested
+  without the market.
+
 ## Open
 
 These came up in merged items and wait for the owner. They are not requirements.

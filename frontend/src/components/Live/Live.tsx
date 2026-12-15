@@ -27,6 +27,8 @@ import {
 import { useMarketNow } from '../../lib/marketClock'
 import { chainTicket } from '../../lib/ticket'
 import { useNow } from '../../lib/useNow'
+import { useNextChain } from '../../lib/useNextChain'
+import type { SocketFactory } from '../../api/nextChainFeed'
 import { fetchChart } from '../../api/client'
 import { INTERVAL_MS, INTERVAL_TEXT } from '../../lib/chartIntervals'
 import { withForming } from '../../lib/chartSeries'
@@ -41,6 +43,7 @@ import type { Exchange } from '../../lib/tabs'
 import { BullionCards } from '../BullionView/BullionView'
 import { RatesStrip } from '../RatesStrip/RatesStrip'
 import { EvidenceTable } from '../EvidenceTable/EvidenceTable'
+import { ExpirySelect, type ExpiryChoice } from '../ExpirySelect/ExpirySelect'
 import { FlowLine } from '../FlowLine/FlowLine'
 import { Headlines } from '../Headlines/Headlines'
 import { IndexTiles } from '../IndexTiles/IndexTiles'
@@ -313,9 +316,30 @@ export function BullionOptionsPanel({ frame, market }: { frame: FrameProps; mark
   )
 }
 
-/** An index's option chain; an LTP click opens a ticket for a trade by hand (E23). */
-export function ChainPanel({ frame, index }: { frame: FrameProps; index: string }) {
+/**
+ * An index's option chain; an LTP click opens a ticket for a trade by hand (E23). The
+ * expiry dropdown (E68) shows the next expiry instead, from a socket of its own open only
+ * while it is shown, with no trade buttons. It opens on the current expiry every time.
+ */
+export function ChainPanel({
+  frame,
+  index,
+  socketFactory,
+}: {
+  frame: FrameProps
+  index: string
+  /** the next expiry's socket, for tests */
+  socketFactory?: SocketFactory
+}) {
   const chain = useMarketStore((s) => s.chains[index])
+  const replay = useMarketStore((s) => s.health?.feed.provider === 'replay')
+  /** which expiry is shown, and for which index: another index starts on the current one */
+  const [choice, setChoice] = useState<{ index: string; value: ExpiryChoice }>({
+    index,
+    value: 'current',
+  })
+  const onNext = choice.index === index && choice.value === 'next'
+  const next = useNextChain(index, onNext, socketFactory)
   const { ticket, setTicket, close, opened } = useTicket()
   const onTrade = useCallback(
     (strike: number, side: 'ce' | 'pe') => {
@@ -328,9 +352,40 @@ export function ChainPanel({ frame, index }: { frame: FrameProps; index: string 
   const ticketChain = useMarketStore((s) => (ticket ? s.chains[ticket.index] : undefined))
   const row = ticket ? ticketChain?.rows.find((r) => r.strike === ticket.strike) : undefined
   const ltp = row ? (ticket?.direction === 'BUY_CE' ? row.ce.ltp : row.pe.ltp) : null
+  const expiry = chain ? (
+    <ExpirySelect
+      current={chain.expiry}
+      next={chain.next_expiry ?? null}
+      value={onNext ? 'next' : 'current'}
+      nextBlocked={replay ? 'Live feed only' : null}
+      onChange={(value) => {
+        setChoice({ index, value })
+      }}
+    />
+  ) : null
   return (
-    <PanelFrame {...frame} title="Option chain" summary={chainSummary(chain)} fill>
-      <OptionChain chain={chain} onTrade={onTrade} />
+    <PanelFrame
+      {...frame}
+      title="Option chain"
+      summary={
+        onNext ? `next expiry · ${chainSummary(next.chain ?? undefined)}` : chainSummary(chain)
+      }
+      fill
+    >
+      {!onNext ? (
+        <OptionChain chain={chain} onTrade={onTrade} expiry={expiry} />
+      ) : next.chain ? (
+        <OptionChain chain={next.chain} expiry={expiry} />
+      ) : (
+        <div className="flex flex-col gap-2 text-xs">
+          <span className="text-sm font-semibold">
+            {index} {expiry}
+          </span>
+          <p className={next.unavailable ? 'text-warn' : 'text-fg-muted'} role="status">
+            {next.unavailable ?? 'Loading the next expiry…'}
+          </p>
+        </div>
+      )}
       {ticket ? (
         <TradeTicket
           target={ticket}

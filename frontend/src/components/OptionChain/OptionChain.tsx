@@ -1,4 +1,4 @@
-import { memo } from 'react'
+import { memo, type ReactNode } from 'react'
 
 import type { BuildUp, ChainOut, ChainRowOut, LegOut } from '../../api/types'
 import { oiHeat } from '../../lib/chain'
@@ -120,13 +120,17 @@ const Row = memo(function Row({
 /**
  * The option chain. With `onTrade`, each LTP is a button that opens a paper-trade ticket
  * for that strike and side (E23); it must be stable, so the memoised rows do not redraw.
+ * `expiry` takes the place of the expiry date beside the index name (the expiry dropdown,
+ * E68).
  */
 export function OptionChain({
   chain,
   onTrade,
+  expiry,
 }: {
   chain: ChainOut | undefined
   onTrade?: OnTrade
+  expiry?: ReactNode
 }) {
   if (!chain) {
     return <p className="text-fg-muted">Waiting for option chain…</p>
@@ -135,7 +139,8 @@ export function OptionChain({
     <div className="flex h-full flex-col text-xs">
       <div className="mb-2 flex items-baseline justify-between">
         <span className="text-sm font-semibold">
-          {chain.index} <span className="font-normal text-fg-muted">{fmtDate(chain.expiry)}</span>
+          {chain.index}{' '}
+          {expiry ?? <span className="font-normal text-fg-muted">{fmtDate(chain.expiry)}</span>}
         </span>
         <span className="font-mono text-fg-muted">
           {chain.updated_ts ? fmtIstTime(chain.updated_ts) : '—'}

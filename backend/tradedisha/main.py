@@ -24,6 +24,7 @@ from tradedisha.api.health import serves_frontend
 from tradedisha.api.instruments import router as instruments_router
 from tradedisha.api.logs import router as logs_router
 from tradedisha.api.metrics import router as metrics_router
+from tradedisha.api.next_chain import router as next_chain_router
 from tradedisha.api.paper import router as paper_router
 from tradedisha.api.raw import RawTap
 from tradedisha.api.raw import router as raw_router
@@ -179,21 +180,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
-    app.include_router(health_router, prefix="/api")
-    app.include_router(auth_router, prefix="/api")
-    app.include_router(ctrader_router, prefix="/api")
-    app.include_router(instruments_router, prefix="/api")
-    app.include_router(chain_router, prefix="/api")
-    app.include_router(analysis_router, prefix="/api")
-    app.include_router(signals_router, prefix="/api")
-    app.include_router(paper_router, prefix="/api")
-    app.include_router(metrics_router, prefix="/api")
-    app.include_router(data_router, prefix="/api")
-    app.include_router(logs_router, prefix="/api")
-    app.include_router(stats_router, prefix="/api")
-    app.include_router(bullion_router, prefix="/api")
-    app.include_router(ws_router)
-    app.include_router(raw_router)
+    rest = (
+        health_router,
+        auth_router,
+        ctrader_router,
+        instruments_router,
+        chain_router,
+        analysis_router,
+        signals_router,
+        paper_router,
+        metrics_router,
+        data_router,
+        logs_router,
+        stats_router,
+        bullion_router,
+    )
+    for r in rest:
+        app.include_router(r, prefix="/api")
+    for r in (ws_router, raw_router, next_chain_router):  # the sockets, at the root
+        app.include_router(r)
     if serves_frontend(cfg):
         # Last, so /api and /ws win. The web app uses hash routes, so no fallback is needed.
         app.mount("/", StaticFiles(directory=cfg.frontend_dist, html=True), name="web")

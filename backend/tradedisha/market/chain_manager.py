@@ -1,5 +1,9 @@
 """Keeps one ChainState per index fed from the tick bus, closes minutes, re-centres.
 
+A second manager per index can keep the next expiry's chain for the page (E68): built on
+windows at that expiry and with no store or events, it re-centres the same way (at its
+chains' own expiry) but writes no `chain_minutes` and announces no window change.
+
 Re-centring (spec §5.3): when the spot's ATM has moved `recenter_strikes` or more from
 the window centre, resolve a new window from the master, subscribe the new keys,
 unsubscribe the ones that fell out, and publish WindowChanged. Subscription changes are
@@ -18,7 +22,12 @@ from datetime import date
 from tradedisha.events import EventBus, WindowChanged
 from tradedisha.feed.bus import StampedTick
 from tradedisha.instruments.models import Instrument, ResolvedIndex
-from tradedisha.instruments.resolve import atm_strike, needs_recenter, resolve_index
+from tradedisha.instruments.resolve import (
+    atm_strike,
+    needs_recenter,
+    option_expiries,
+    resolve_index,
+)
 from tradedisha.market.chain import ChainState
 from tradedisha.store.chain import ChainMinuteStore
 
@@ -46,24 +55,34 @@ class ChainManager:
         today: date,
         strike_window: int,
         recenter_strikes: int,
-        conn: sqlite3.Connection,
-        events: EventBus,
+        conn: sqlite3.Connection | None,
+        events: EventBus | None,
         on_subscription_change: Callable[[SubscriptionChange], None] | None = None,
     ) -> None:
         """`resolved` is the session's own dict: a re-centre replaces its entry, so the bias
         and flow see the new window. `on_subscription_change` runs on the tick path and must
-        only queue (the session applies changes in a task of its own)."""
+        only queue (the session applies changes in a task of its own). A re-centre keeps a
+        chain at its own expiry, the nearest or a later one (E68); without `conn` no minute
+        is written, and without `events` no window change is announced."""
         self._master = master
         self.resolved = resolved
         self._today = today
         self._window = strike_window
         self._recenter = recenter_strikes
-        self.store = ChainMinuteStore(conn)
+        self.store = ChainMinuteStore(conn) if conn is not None else None
         self._events = events
         self._on_change = on_subscription_change
         self.chains: dict[str, ChainState] = {
             idx: ChainState.from_resolved(r) for idx, r in resolved.items()
         }
+        # each chain's expiry by rank (0 the nearest), for its re-centres (E68)
+        self._rank: dict[str, int] = {}
+        for idx, chain in self.chains.items():
+            expiries = option_expiries(master, idx, today)
+            rank = expiries.index(chain.expiry) if chain.expiry in expiries else 0
+            self._rank[idx] = rank
+            if rank == 0 and rank + 1 < len(expiries):  # the current chain names the next one
+                chain.next_expiry = expiries[1]
         self._spot_keys = {r.spot.instrument_key: idx for idx, r in resolved.items()}
         self._current_minute: dict[str, int] = {}
         # window changes heard with no event loop running, so not published: in the app a
@@ -107,7 +126,8 @@ class ChainManager:
             return
         if minute > current:
             snap = self.chains[idx].close_minute(current * 60_000)
-            self.minutes_written += self.store.write(self.chains[idx], snap)
+            if self.store is not None:
+                self.minutes_written += self.store.write(self.chains[idx], snap)
             self._current_minute[idx] = minute
 
     # -- re-centring -----------------------------------------------------------
@@ -120,7 +140,14 @@ class ChainManager:
         if not needs_recenter(chain.atm, new_atm, chain.step, self._recenter):
             return
         old = self.resolved[idx]
-        new = resolve_index(self._master, idx, self._today, spot, strike_window=self._window)
+        new = resolve_index(
+            self._master,
+            idx,
+            self._today,
+            spot,
+            strike_window=self._window,
+            expiry_rank=self._rank[idx],
+        )
         old_keys, new_keys = set(old.option_keys), set(new.option_keys)
         self.resolved[idx] = new
         chain.set_window(new)
@@ -137,6 +164,8 @@ class ChainManager:
         )
         if self._on_change:
             self._on_change(change)
+        if self._events is None:
+            return
         event = WindowChanged(idx, new.atm, tuple(p.strike for p in new.strikes))
         # The tick path is synchronous: publish from a task, held in `_tasks` until done so it
         # is not collected mid-flight. Without a running loop the event is only kept.

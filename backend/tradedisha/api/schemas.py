@@ -156,6 +156,9 @@ class ChainOut(BaseModel):
 
     index: str
     expiry: str
+    # the options expiry after this one, which the page can show instead (E68); None on the
+    # next expiry's own chain, and when there is none
+    next_expiry: str | None = None
     step: float
     atm: float
     spot: float | None

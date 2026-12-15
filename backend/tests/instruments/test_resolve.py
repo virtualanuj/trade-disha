@@ -10,6 +10,7 @@ from tradedisha.instruments.resolve import (
     infer_strike_step,
     nearest_expiry,
     needs_recenter,
+    option_expiries,
     resolve_index,
 )
 from tradedisha.instruments.synthetic_master import (
@@ -73,6 +74,43 @@ def test_resolve_on_expiry_day_keeps_expiring_contract() -> None:
 
     assert r.options_expiry == NEXT_TUESDAY
     assert r.is_expiry_day is True
+
+
+def test_option_expiries_from_today_ascending() -> None:
+    master = build_synthetic_master(TODAY)
+    exps = option_expiries(master, "NIFTY", TODAY)
+    assert exps[:2] == [NEXT_TUESDAY, date(2026, 11, 24)]
+    assert exps == sorted(set(exps))
+    assert option_expiries(master, "NIFTY", NEXT_TUESDAY)[0] == NEXT_TUESDAY
+    assert option_expiries([], "NIFTY", TODAY) == []
+
+
+def test_resolve_the_next_expiry_by_rank() -> None:
+    """E68: rank 1 is the expiry after the nearest, with its own strikes; the spot and the
+    future are the same."""
+    master = build_synthetic_master(TODAY)
+    near = resolve_index(master, "NIFTY", TODAY, 25_012.0, strike_window=10)
+    nxt = resolve_index(master, "NIFTY", TODAY, 25_012.0, strike_window=10, expiry_rank=1)
+    assert nxt.options_expiry == date(2026, 11, 24)
+    assert nxt.is_expiry_day is False
+    assert (nxt.spot, nxt.future, nxt.atm) == (near.spot, near.future, near.atm)
+    assert nxt.strikes[10].ce.trading_symbol == "NIFTY24NOV2625000CE"
+    assert not set(nxt.option_keys) & set(near.option_keys)
+
+
+def test_on_expiry_day_the_next_rank_is_the_following_expiry() -> None:
+    master = build_synthetic_master(TODAY)
+    near = resolve_index(master, "NIFTY", NEXT_TUESDAY, 25_000.0, strike_window=5)
+    nxt = resolve_index(master, "NIFTY", NEXT_TUESDAY, 25_000.0, strike_window=5, expiry_rank=1)
+    assert near.options_expiry == NEXT_TUESDAY
+    assert nxt.options_expiry == date(2026, 11, 24)
+
+
+def test_a_rank_past_the_last_expiry_raises() -> None:
+    master = build_synthetic_master(TODAY)
+    n = len(option_expiries(master, "NIFTY", TODAY))
+    with pytest.raises(ResolutionError):
+        resolve_index(master, "NIFTY", TODAY, 25_000.0, strike_window=5, expiry_rank=n)
 
 
 def test_resolve_narrows_window_at_chain_edge() -> None:

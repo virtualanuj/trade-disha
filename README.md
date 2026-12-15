@@ -57,7 +57,8 @@ milestone, is in [docs/plan.md](docs/plan.md).
   status, the pages, the tools (Config, Data, Logs, cTrader and Latency under a Tools menu) and Login or
   Logout (hover Trades for a quick look); under it a strip of rates (NIFTY, SENSEX, the ETFs, gold, silver, then
   XAUUSD and XAGUSD, with the day's change; a click opens the tab); DD/MM/YYYY dates; dark and
-  light themes. A banner says why the screen isn't live. An MCX tab shows its metal's
+  light themes. A banner says why the screen isn't live. The option chain's expiry is a
+  dropdown: pick the next expiry to view its chain (live feed only, no trades from it). An MCX tab shows its metal's
   options beside the chart, with the support and resistance walls marked. The price chart can be drawn at
   10 s, 30 s, 1 m or 5 m bars, with its lines and net volume on the same bars; on an MCX
   tab it shades the London and US sessions, with the LBMA gold auctions marked. The bar in

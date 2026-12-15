@@ -62,6 +62,7 @@ def test_minute_close_persists_rows() -> None:
     assert mgr.minutes_written == 0
     _tick(mgr, ce, 120_500, 102.0, oi=1_300)  # first tick of the next minute closes 60_000
     assert mgr.minutes_written == 7
+    assert mgr.store is not None
     assert mgr.store.count("NIFTY") == 7
     assert len(chain.history) == 1
 
@@ -87,9 +88,54 @@ def test_a_new_minutes_first_spot_tick_recentres_after_the_close() -> None:
     snap = chain.history[-1]
     assert snap.minute_ts == 60_000
     assert (snap.atm, snap.spot) == (25_000, 25_010.0)  # the closed minute's window and spot
+    assert mgr.store is not None
     rows = mgr.store._conn.execute(
         "SELECT DISTINCT strike FROM chain_minutes WHERE minute_ts = 60000 ORDER BY strike"
     ).fetchall()
     assert [r[0] for r in rows] == [24_850, 24_900, 24_950, 25_000, 25_050, 25_100, 25_150]
     assert chain.atm == 25_100  # re-centred for the new minute
     assert len(changes) == 1
+
+
+def _next_mgr(changes: list[SubscriptionChange]) -> ChainManager:
+    """E68: the next expiry's chain, view only: no store, no events."""
+    master = build_synthetic_master(TODAY)
+    resolved = {
+        "NIFTY": resolve_index(master, "NIFTY", TODAY, 25_000.0, strike_window=3, expiry_rank=1)
+    }
+    return ChainManager(
+        master=master,
+        resolved=resolved,
+        today=TODAY,
+        strike_window=3,
+        recenter_strikes=2,
+        conn=None,
+        events=None,
+        on_subscription_change=changes.append,
+    )
+
+
+def test_a_next_expiry_manager_recentres_at_its_own_expiry_and_keeps_nothing() -> None:
+    changes: list[SubscriptionChange] = []
+    mgr = _next_mgr(changes)
+    chain = mgr.chains["NIFTY"]
+    assert chain.expiry == date(2026, 11, 24)
+    assert chain.next_expiry is None  # only the current chain names the next one
+    _tick(mgr, SPOT, 2_000, 25_110.0)  # ATM two strikes up: re-centre
+    assert chain.atm == 25_100
+    assert len(changes) == 1
+    assert all("24NOV26" in k or "NSE_FO" in k for k in changes[0].add)
+    assert mgr.resolved["NIFTY"].options_expiry == date(2026, 11, 24)
+    assert mgr.pending_window_events == []  # no events: nothing published or kept
+    ce = chain.rows[25_100].ce.key
+    _tick(mgr, ce, 60_000, 100.0, oi=1_000)
+    _tick(mgr, ce, 120_500, 101.0, oi=1_100)  # closes the minute
+    assert [m.minute_ts for m in chain.history] == [0, 60_000]  # minutes still close
+    assert mgr.minutes_written == 0  # but no `chain_minutes` rows
+
+
+def test_the_current_chain_knows_the_next_expiry() -> None:
+    mgr = _mgr([])
+    assert mgr.chains["NIFTY"].next_expiry == date(2026, 11, 24)
+    _tick(mgr, SPOT, 2_000, 25_110.0)  # a re-centre keeps it
+    assert mgr.chains["NIFTY"].next_expiry == date(2026, 11, 24)

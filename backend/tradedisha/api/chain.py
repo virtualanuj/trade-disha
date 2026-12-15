@@ -32,6 +32,7 @@ def chain_out(c: ChainState) -> ChainOut:
     return ChainOut(
         index=c.index,
         expiry=c.expiry.isoformat(),
+        next_expiry=c.next_expiry.isoformat() if c.next_expiry else None,
         step=c.step,
         atm=d.atm,
         spot=c.spot,

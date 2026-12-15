@@ -1584,6 +1584,24 @@ minutes. Frontend: `ChartSource` (the dropdown, `lib/chartSource.ts`,
 
 **Status (2026-12-15):** `make check` green.
 
+## Next expiry in the option chain (15/12/2026, enhancement 68)
+
+**Goal:** NIFTY's Option chain panel can show the next options expiry's chain, chosen from
+a dropdown in place of the expiry date; its strikes are on the feed only while it is shown.
+
+**Built:** `resolve_index(..., expiry_rank)` and `option_expiries`; `ChainManager` with
+optional store and events, re-centring each chain at its own expiry, and the current
+chain's `next_expiry` (on `ChainOut`); `market/next_expiry.py:NextExpiryChains` (watchers
+counted, subscribe and unsubscribe through the session's subscription queue, labelled
+`"<index> next"`, baselined from the chain snapshot); `FeedSession.watch_next_chain` /
+`unwatch_next_chain`; `/ws/next-chain/{index}` (`api/next_chain.py`); the synthetic feed
+lists the next expiry's options. Frontend: `ExpirySelect`, `api/nextChainFeed.ts`,
+`lib/useNextChain.ts`, `OptionChain`'s `expiry` slot and `ChainPanel`. The next expiry's ticks are not recorded. Tests cover a
+re-centre then close leaving no key, two watchers, a new day's session, expiry day and
+quick switching.
+
+**Status (2026-12-15):** `make check` green.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

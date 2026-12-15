@@ -359,6 +359,10 @@ For each index in `INDICES`:
 4. **Strike set**: ATM ± `strike_window` strikes at that expiry, using the exchange's
    strike step inferred from the master (50 for NIFTY).
 5. **Expiry-day flag**: `is_expiry_day = (options_expiry == today)`.
+6. **The next expiry** (`expiry_rank=1`): the options expiry after the nearest, with its own
+   ATM ± `strike_window` strikes around the same spot. It is resolved only while a page shows
+   it in the Option chain (§12.4); nothing else reads it. The current chain carries its
+   date as `next_expiry` (§12.2).
 
 ### 5.3 ATM and re-centring
 - `ATM = round(spot / step) * step`.
@@ -370,6 +374,11 @@ For each index in `INDICES`:
 - A tick that opens a new minute closes the chain's minute before it is applied, and
   before it can re-centre the window: the closed minute's snapshot and its
   `chain_minutes` rows are the chain as that minute left it, on its own window and spot.
+- The next expiry's chain (`market/next_expiry.py:NextExpiryChains`) is a second
+  `ChainManager` per index, made with no store and no event bus: it re-centres the same
+  way, at its chain's own expiry, but writes no `chain_minutes` and publishes no
+  `WindowChanged`. Its key changes go through the same subscription queue, labelled
+  `"NIFTY next"`, and are baselined from the chain REST snapshot at its expiry.
 
 ### 5.4 Roll-over
 - After market close on an expiry day, the next startup resolves the next expiry
@@ -1654,7 +1663,7 @@ Server → client JSON frames `{type, ts, payload}`:
 | `hello` | on connect | full snapshot: health, instruments, prices, chain per index, candles, bias (indices and metals), parameters, active signals, today's signals (without their evidence, `SignalBriefOut`: only the active signals' evidence is shown), gates, flow, today's trades, the paper bank, index stats, bullion snapshot and candles, news, quotes |
 | `stats` | checked once a second, sent when it changed | `IndexStats` |
 | `tick` | leading-edge throttle, max 20/s per index | `{index, spot_ltp, spot_ts, fut_ltp, fut_ts}` |
-| `chain` | leading-edge throttle, max 2/s per index | full window (21 rows) + derived values; small enough that diffs are not worth it |
+| `chain` | leading-edge throttle, max 2/s per index | full window (21 rows) + derived values, and `next_expiry` (the date the Option chain can show instead, §12.4); small enough that diffs are not worth it |
 | `candle` | per minute | closed candle (`role` spot or fut; every candle carries `bv`/`sv`) |
 | `bias` | per minute | bias + breakdown, the chart `overlay` and the current `gates` |
 | `signal` | on change | full `Signal` with the current gates, shadow ones included (flagged) |
@@ -1729,6 +1738,32 @@ instrument across the last 2 s. Client → server: `{"type":"filter", groups, te
 groups: all; text found in the name or key, case ignored) and `{"type":"ping"}`. The page
 opens the socket while the tab shows, reconnects with backoff, and sends its filter again
 on reconnecting.
+
+### 12.4 Next expiry's chain (`/ws/next-chain/{index}`)
+
+The Option chain's next expiry (§13.2) on a socket of its own, open only while a page shows
+it; `/ws` and its hub are untouched. The socket being open is the watch
+(`FeedSession.watch_next_chain`): the first page builds the chain around the current spot
+and queues its strikes' subscription; later pages share it; when the last one closes, for
+whatever reason, the chain is dropped and the removal of the keys it has then is queued,
+behind any re-centre already queued, so no key stays on the feed. Display and view only:
+nothing reads it but the page, nothing of it is in `chain_minutes`, and no trade is opened
+from it. Its ticks are not recorded (`FeedSession._on_tick` skips any key a next
+expiry's chain has subscribed this session, a tick arriving after the last page has left
+included): nothing would read them back.
+
+Server → client:
+
+| type | when | payload |
+|---|---|---|
+| `chain` | on connect, then whenever the chain moved (an option tick, a re-centre, a new baseline), at most `ws_chain_hz` a second | `ChainOut` at the next expiry (`next_expiry` null), with `t_out` |
+| `unavailable` | instead, on connect, then the socket closes | `{reason, retry}`: "Feed not started" (the session has not finished starting: a new day's, or before the login) has `retry` true and closes with 1013, and the page tries again; "Live feed only" (a replay cannot subscribe), "Unknown index" and "No next expiry" are final (1000) |
+
+A new day's session closes it with 1012, and the page reconnects to the new one (which
+answers "Feed not started" until its start has finished). The chain is built from the day
+the session started on, so after midnight it is still the one the dropdown names. A start
+that fails drops the subscription changes it had queued. The page sends nothing; it
+reconnects with backoff, but not after a final `unavailable`.
 
 ---
 
@@ -2084,6 +2119,14 @@ NIFTY tab                           Chain minimised
   shading (log scale of ΔOI), build-up class badge on hover, header with expiry, PCR,
   max pain, last update time. Each call and put LTP is a button ("Paper trade 25000 CE")
   that opens the **TradeTicket** for that option.
+  The expiry is a dropdown (`ExpirySelect`) of the current and the next expiry dates,
+  DD/MM/YYYY. It opens on the current one every time (not remembered). The next one opens
+  `/ws/next-chain/{index}` (§12.4, `lib/useNextChain.ts`) for as long as it is shown and
+  draws that chain with no trade buttons ("Loading the next expiry…" until its first
+  frame, or the server's reason it cannot), and the panel's summary starts "next expiry".
+  Switching back closes the socket; a ticket already open stays on the current chain. In
+  a replay the next date is disabled ("Live feed only"); with no later expiry listed only
+  the current date is offered.
 - **BullionOptions**: the MCX options panel, in the right column on an MCX tab where the
   index tab has its option chain; a mini's tab shows its metal's. A title line (the
   series, its expiry and the future it is on, at its price), a summary ("PCR 0.84 (+0.06)

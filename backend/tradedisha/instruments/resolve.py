@@ -4,7 +4,8 @@ Rules (spec §5.2):
 - spot: the index instrument
 - future: nearest monthly future with expiry >= today
 - options: nearest expiry >= today among that index's options (weekly or monthly, the data
-  decides); same-day expiry is included
+  decides); same-day expiry is included. `expiry_rank` 1 takes the one after it (the next
+  expiry the option chain can show, E68)
 - strikes: ATM ± window at that expiry, using the strike step inferred from the master
 """
 
@@ -46,6 +47,20 @@ def nearest_expiry(expiries: Iterable[date], today: date) -> date:
     return candidates[0]
 
 
+def option_expiries(master: Iterable[Instrument], index: str, today: date) -> list[date]:
+    """The index's options expiries on or after today, ascending."""
+    return sorted(
+        {
+            i.expiry
+            for i in master
+            if i.name == index
+            and i.instrument_type in ("CE", "PE")
+            and i.expiry is not None
+            and i.expiry >= today
+        }
+    )
+
+
 def _find_spot(master: list[Instrument], index: str) -> Instrument:
     wanted = INDEX_SPOT_NAMES.get(index, index)
     for inst in master:
@@ -61,8 +76,10 @@ def resolve_index(
     spot_price: float,
     *,
     strike_window: int,
+    expiry_rank: int = 0,
 ) -> ResolvedIndex:
-    """Select spot, future, expiry and the ATM ± window option pairs for an index."""
+    """Select spot, future, expiry and the ATM ± window option pairs for an index; the
+    options at the nearest expiry, or with `expiry_rank` n the n-th after it (E68)."""
     spot = _find_spot(master, index)
     futures = [
         i for i in master if i.name == index and i.instrument_type == "FUT" and i.expiry is not None
@@ -83,7 +100,10 @@ def resolve_index(
     fut_expiry = nearest_expiry((f.expiry for f in futures if f.expiry), today)
     future = next(f for f in futures if f.expiry == fut_expiry)
 
-    opt_expiry = nearest_expiry((o.expiry for o in options if o.expiry), today)
+    expiries = option_expiries(options, index, today)
+    if expiry_rank >= len(expiries):
+        raise ResolutionError(f"no options expiry {expiry_rank} after the nearest for {index}")
+    opt_expiry = expiries[expiry_rank]
     at_expiry = [o for o in options if o.expiry == opt_expiry]
     step = infer_strike_step(o.strike for o in at_expiry if o.strike is not None)
     atm = atm_strike(spot_price, step)

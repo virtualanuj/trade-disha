@@ -329,6 +329,9 @@ export interface ChainRowOut {
 export interface ChainOut {
   index: string
   expiry: string
+  /** the options expiry after this one, ISO, which the panel can show instead (E68); null on
+   * the next expiry's own chain and when there is none. Absent from older test fixtures. */
+  next_expiry?: string | null
   step: number
   atm: number
   spot: number | null
@@ -1166,6 +1169,12 @@ export interface RawTicksPayload {
   /** newest first */
   ticks: RawTickOut[]
 }
+
+/** The frames of `/ws/next-chain/{index}`, the next expiry's chain (E68, spec §12.4).
+ * `retry`: the session is still starting, so the page tries again; otherwise final. */
+export type NextChainFrame =
+  | { type: 'chain'; payload: ChainOut; t_out: number }
+  | { type: 'unavailable'; reason: string; retry: boolean }
 
 /** The frames of `/ws/raw`, the Data drawer's own socket (spec §12.3). */
 export type RawFrame =

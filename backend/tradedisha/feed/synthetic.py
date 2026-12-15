@@ -34,13 +34,25 @@ class SyntheticUniverse:
 
     @classmethod
     def from_master(cls, master: list[Instrument], r: ResolvedIndex) -> SyntheticUniverse:
-        """Every listed CE and PE at the resolved options expiry, so re-centring can subscribe."""
+        """Every listed CE and PE at the resolved options expiry and the one after it, so
+        re-centring and the next expiry's chain (E68) can subscribe."""
+        later = sorted(
+            {
+                i.expiry
+                for i in master
+                if i.name == r.index
+                and i.instrument_type in ("CE", "PE")
+                and i.expiry is not None
+                and i.expiry > r.options_expiry
+            }
+        )
+        expiries = {r.options_expiry, *later[:1]}
         opts = tuple(
             (i.instrument_key, float(i.strike), i.instrument_type)
             for i in master
             if i.name == r.index
             and i.instrument_type in ("CE", "PE")
-            and i.expiry == r.options_expiry
+            and i.expiry in expiries
             and i.strike is not None
         )
         return cls(
