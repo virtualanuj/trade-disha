@@ -703,7 +703,9 @@ price (below) carries the move from abroad.
 
   `"CT|"` is a side-market segment: never the index candles or liveness, recorded in
   `bullion_ticks`, and read by `market/world.py:WorldTracker` (its own candles, the latest
-  quote, the previous close). `"US|"` stays a side-market segment too: days recorded
+  quote, the previous close). Each symbol is also a chart of its own, named by the symbol
+  (`XAUUSD`), at every interval (§7.1, "PriceChart" in §13.2): its minutes are the
+  tracker's, and the housekeeping closes a quiet minute on time. `"US|"` stays a side-market segment too: days recorded
   before the US ETFs were dropped have such ticks in `bullion_ticks`, and a bullion replay
   of one plays them, read by nothing. Replay with `replay_bullion` builds
   the tracker from the recorded ticks. Every step fails soft. Bid and ask are a broker's
@@ -1601,7 +1603,7 @@ only SQLite, and `GET /auth/login`; a test lists them.
 | GET | `/chain/{index}` | current `ChainState` snapshot + derived values |
 | GET | `/stats/{index}` | `IndexStats` for the details view (§7.4) |
 | GET | `/quotes` | the rates strip's market-wide quotes: SENSEX (§7.4), then XAUUSD and XAGUSD with cTrader's spot prices (§6.8) |
-| GET | `/chart/{name}?interval=10s\|30s\|1m\|5m` | a chart (an index or a metal) at one interval: closed bars, the lines at each, `vol_candles` for VWAP and net volume (§7.1); 404 for no such chart |
+| GET | `/chart/{name}?interval=10s\|30s\|1m\|5m` | a chart (an index, a metal or a spot symbol, `XAUUSD`) at one interval: closed bars, the lines at each, `vol_candles` for VWAP and net volume (§7.1); 404 for no such chart |
 | GET | `/candles/{index}?minutes=375` | today's spot candles with EMA/VWAP/supertrend series, `fut_candles` (the near-month future's, whose `bv`/`sv` give net volume), and `bias`: today's bias per minute (`t`, `bias`, `label`, `strength`) for the chart's hover |
 | GET | `/bias/{index}` | latest bias + breakdown |
 | GET | `/bias/{index}/history?day=` | per-minute bias for a day |
@@ -1665,7 +1667,7 @@ Server → client JSON frames `{type, ts, payload}`:
 | `quotes` | leading-edge throttle like `tick`, on a SENSEX or cTrader spot tick | the market-wide quotes (§7.4) |
 | `bullion_candle` | per closed bullion minute | `{metal, candle, overlay}` |
 | `bullion_chain` | throttled like `chain`, on an MCX option tick or its future's | every metal's MCX options: series, expiry, the future and its price, ATM, step, PCR and its change, skew, the walls, and per strike the call and put LTP, OI, OI change over the window and IV (§6.6) |
-| `chart_bar` | per closed 10 s, 30 s or 5 m bar of each chart | `{name, interval, role (price or vol), candle, overlay (price bars)}` (§7.1) |
+| `chart_bar` | per closed 10 s, 30 s or 5 m bar of each chart, and per closed 1 m bar of a spot chart | `{name, interval, role (price or vol), candle, overlay (price bars)}` (§7.1) |
 | `chart_forming` | every 5 s, when an open bar moved | `{bars: [{name, interval, role, candle}]}`: every chart's bars still open, at every interval (§7.1) |
 | `parameters` | on a save or revert | version, tag, created_ts, the set, effective-from minute |
 | `news` | on change (at most once per poll, §6.7) | `NewsOut`: status, error, fetched_at, headlines newest first |
@@ -2028,6 +2030,17 @@ NIFTY tab                           Chain minimised
   between bars (MCX closed) sits at the end of the bar before the gap, and one still open
   runs on past the last bar. A **Sessions** checkbox under the interval switch, shown only
   on MCX tabs and on by default, hides them (`chartSessions`). Display only.
+  On an MCX tab a **source** dropdown heads the side column (`ChartSource`): **MCX ·
+  Upstox**, the contract's future as above, or **Spot XAUUSD · cTrader** (XAGUSD on the
+  silver tabs; GOLDM and SILVERM show their metal's), cTrader's spot price (§6.8). One
+  choice for every metal tab, remembered as `tradedisha.chartSource`; the spot option is
+  disabled until the symbol has a quote, and until then the MCX chart is shown. The spot
+  chart is a `LiveIntervalChart` of the symbol at every interval, 1 m included (its 1 m
+  bars come as `chart_bar` frames, since it has no `candle` frame). It keeps the session
+  bands and, at 1 m, the contract's bias on hover; it has no signal arrows and no
+  net-volume pane (a broker's quote has no volume, so no VWAP line either). The
+  panel's summary then reads `XAUUSD · cTrader`. Display only: the bias and signals still
+  come from the MCX future.
 - **SignalCard**: direction, symbol, the Fired and Live rows of entry/target/stop (§9.3;
   points shown on expiry day; ATR levels tagged "ATR levels" with the stop and target
   distances, index points for an option, rupees for a future; a future shows its rupees

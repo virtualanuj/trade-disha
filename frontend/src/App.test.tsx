@@ -154,6 +154,66 @@ describe('App', () => {
     localStorage.removeItem('tradedisha.chartSessions')
   })
 
+  it('switches an MCX chart to cTrader’s spot price, for every metal tab (E67)', () => {
+    localStorage.removeItem('tradedisha.chartSource')
+    const metals = ['GOLD', 'GOLDM'].map(
+      (m) => ({ metal: m, ltp: 134_914, mini: null }) as unknown as BullionMetalOut,
+    )
+    const quote = (ltp: number | null) => ({
+      name: 'XAUUSD',
+      ltp,
+      prev_close: 2_590,
+      change: null,
+      change_pct: null,
+      updated_ts: 1,
+    })
+    act(() => {
+      useMarketStore.setState({
+        instruments: [{ index: 'NIFTY', future: { expiry: null } } as unknown as ResolvedIndexOut],
+        bullion: { metals, ratio: null, etfs: [] },
+        quotes: [],
+      })
+      // loaded already, so the spot chart draws without a fetch
+      useMarketStore.getState().loadChart({
+        name: 'XAUUSD',
+        interval: '1m',
+        candles: [],
+        overlays: [],
+        vol_candles: [],
+      })
+    })
+    const { unmount } = render(<App />)
+    expect(screen.queryByRole('combobox', { name: 'Chart source' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('tab', { name: 'MCX GOLDM' }))
+    const source = screen.getByRole('combobox', { name: 'Chart source' })
+    expect(screen.getByRole('option', { name: 'Spot XAUUSD · cTrader' })).toBeDisabled()
+    act(() => {
+      useMarketStore.getState().applyQuotes([quote(2_600)])
+    })
+    expect(screen.getByRole('option', { name: 'Spot XAUUSD · cTrader' })).toBeEnabled()
+    fireEvent.change(source, { target: { value: 'spot' } })
+    expect(source).toHaveValue('spot')
+    expect(localStorage.getItem('tradedisha.chartSource')).toBe('"spot"')
+    expect(screen.queryByTestId('interval-chart-loading')).not.toBeInTheDocument()
+
+    const before = chartRenders.n
+    act(() => {
+      useMarketStore.getState().applyQuotes([quote(2_601)]) // a new price: the page stays
+    })
+    expect(chartRenders.n).toBe(before)
+    unmount()
+
+    render(<App />)
+    fireEvent.click(screen.getByRole('tab', { name: 'MCX GOLD' }))
+    expect(screen.getByRole('combobox', { name: 'Chart source' })).toHaveValue('spot')
+    act(() => {
+      useMarketStore.getState().applyQuotes([]) // no spot price: the MCX chart
+    })
+    expect(screen.getByRole('combobox', { name: 'Chart source' })).toHaveValue('mcx')
+    localStorage.removeItem('tradedisha.chartSource')
+  })
+
   it('hides the NSE tabs from their label, moves to MCX, and remembers it (enhancement 42)', () => {
     localStorage.removeItem('tradedisha.hiddenExchanges')
     const gold = { metal: 'GOLD', ltp: 134_914, mini: null } as unknown as BullionMetalOut

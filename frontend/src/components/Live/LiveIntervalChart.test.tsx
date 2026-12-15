@@ -115,6 +115,60 @@ describe('LiveIntervalChart', () => {
   })
 })
 
+describe('a spot chart (E67)', () => {
+  const spot = (interval: ChartInterval): ChartOut => ({ ...out(interval), name: 'XAUUSD' })
+  beforeEach(() => {
+    useMarketStore.setState({ chartBars: {}, biasPoints: {} })
+    chartProps.last = null
+  })
+
+  it('loads at 1 m too, with no volume pane and the metal’s bias on hover', async () => {
+    const bias = [{ t: 0, bias: 0.4, label: 'Bullish' as const, strength: 40 }]
+    useMarketStore.setState({ biasPoints: { GOLDM: bias } })
+    const load = vi.fn((_: string, iv: ChartInterval) => Promise.resolve(spot(iv)))
+    render(
+      <LiveIntervalChart
+        name="XAUUSD"
+        interval="1m"
+        signals={[]}
+        theme="dark"
+        height={200}
+        volume={false}
+        biasOf="GOLDM"
+        sessions
+        load={load}
+      />,
+    )
+    await screen.findByTestId('price-chart')
+    expect(load.mock.calls[0]?.slice(0, 2)).toEqual(['XAUUSD', '1m'])
+    expect(chartProps.last).toMatchObject({
+      barMs: 60_000,
+      dataKey: 'XAUUSD|1m',
+      bias,
+      sessions: true,
+    })
+    expect(chartProps.last).not.toHaveProperty('netVolume')
+  })
+
+  it('shows no bias away from 1 m', async () => {
+    useMarketStore.setState({ biasPoints: { GOLD: [] } })
+    useMarketStore.getState().loadChart(spot('5m'))
+    render(
+      <LiveIntervalChart
+        name="XAUUSD"
+        interval="5m"
+        signals={[]}
+        theme="dark"
+        height={200}
+        volume={false}
+        biasOf="GOLD"
+      />,
+    )
+    await screen.findByTestId('price-chart')
+    expect(chartProps.last).not.toHaveProperty('bias')
+  })
+})
+
 describe('the bar still forming (E59)', () => {
   const c = (t: number, close: number) => ({
     t,

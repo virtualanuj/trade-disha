@@ -212,8 +212,8 @@ class WsHub:
         self._immediate.append(self._frame("bullion_candle", payload, t_src=c.minute_ts, t_in=None))
 
     def _on_chart_bar(self, bar: ChartBar) -> None:
-        """A 10 s, 30 s or 5 m bar closed (E27): every client gets it; a page keeps it only
-        for a chart it has loaded."""
+        """A 10 s, 30 s or 5 m bar closed (E27), or a spot chart's 1 m one (E67): every
+        client gets it; a page keeps it only for a chart it has loaded."""
         payload = {
             "name": bar.name,
             "interval": bar.interval,

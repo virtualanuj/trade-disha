@@ -88,6 +88,33 @@ def test_a_five_minute_bar_is_sent_when_its_last_minute_closes() -> None:
     ]
 
 
+def test_a_chart_with_minute_frames_sends_its_one_minute_bars() -> None:
+    """E67: a spot chart has no `candle` frame of its own, so its 1 m closes come as bars."""
+    r = Rig()
+    spot = "CT|XAUUSD"
+    r.chart.add("XAUUSD", spot, spot, minute_frames=True)
+    for i in range(6):
+        r.tick(spot, T0 + i * M + 1, 2_600.0 + i)
+    ones = [(b.name, b.role, b.candle.minute_ts) for b in r.seen if b.interval == "1m"]
+    assert ones == [("XAUUSD", role, T0 + i * M) for i in range(5) for role in ("price", "vol")]
+    fives = [b for b in r.seen if b.interval == "5m"]
+    assert [(b.role, b.candle.open, b.candle.close) for b in fives] == [
+        ("price", 2_600.0, 2_604.0),
+        ("vol", 2_600.0, 2_604.0),
+    ]
+    price = next(b for b in r.seen if b.interval == "1m" and b.role == "price")
+    assert price.overlay is not None
+    assert price.overlay.minute_ts == T0
+
+
+def test_an_ordinary_chart_sends_no_one_minute_bars() -> None:
+    r = Rig()
+    for i in range(3):
+        r.tick(SPOT, T0 + i * M + 1, 100.0 + i)
+        r.tick(GOLD, T0 + i * M + 2, 135_000.0 + i, vol=10 * (i + 1))
+    assert [b for b in r.seen if b.interval == "1m"] == []
+
+
 def test_bars_for_each_interval_and_the_lines_over_them() -> None:
     r = Rig()
     for i in range(12):

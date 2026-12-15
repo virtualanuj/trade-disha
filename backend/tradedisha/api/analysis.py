@@ -313,8 +313,9 @@ async def candles(index: str, state: State, minutes: int = 375) -> CandlesRespon
 async def chart(
     name: str, state: State, interval: Literal["10s", "30s", "1m", "5m"] = "1m"
 ) -> ChartOut:
-    """A chart's closed bars at one interval (E27), an index or a metal; 404 for a name
-    the session has no chart for. The bar still forming comes only over the socket."""
+    """A chart's closed bars at one interval (E27): an index, a metal or a spot symbol
+    (XAUUSD, E67); 404 for a name the session has no chart for. The bar still forming
+    comes only over the socket."""
     try:
         price, vol, lines = state.session.chart.bars(name.upper(), interval)
     except KeyError:

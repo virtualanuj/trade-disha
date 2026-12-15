@@ -172,3 +172,29 @@ def test_without_credentials_set_up_nothing_loads(client: TestClient) -> None:
     assert td.ctrader.state() == "not_configured"
     assert td.session.world_prices is None
     assert client.get("/api/ctrader").json()["state"] == "not_configured"
+
+
+def test_the_spot_prices_have_a_chart_of_their_own(client: TestClient) -> None:
+    """E67: XAUUSD is a chart at every interval, from the tracker's minutes and the CT ticks."""
+    s = _td(client).session
+    assert client.get("/api/chart/XAUUSD").status_code == 404  # no cTrader yet
+    world = WorldTracker({"gold": "XAUUSD", "silver": "XAGUSD"})
+    assert client.portal is not None
+    client.portal.call(s.attach_world, world)
+    now = s.clock.now_ms()
+    minute = now - now % MINUTE_MS
+    bars = [Bar(minute - (3 - i) * MINUTE_MS, 1, 2, 0.5, 2600.0 + i, 0) for i in range(3)]
+    world.seed("gold", bars)
+    body = client.get("/api/chart/xauusd", params={"interval": "1m"}).json()
+    assert body["name"] == "XAUUSD"
+    assert [c["c"] for c in body["candles"]] == [2600.0, 2601.0, 2602.0]
+    assert all(o["vwap"] is None for o in body["overlays"])  # no volume, no VWAP
+    later = (now // 10_000 + 6) * 10_000
+    for dt, ltp in [(0, 2610.0), (4_000, 2612.0), (10_000, 2611.0)]:
+        tick = Tick("CT|XAUUSD", later + dt, ltp)
+        client.portal.call(s.tick_bus.publish, StampedTick(tick, later + dt))
+    tens = client.get("/api/chart/XAUUSD", params={"interval": "10s"}).json()["candles"]
+    assert [(c["t"], c["o"], c["h"]) for c in tens if c["t"] == later] == [(later, 2610.0, 2612.0)]
+    assert "XAUUSD" in s.chart.names
+    # the minute in progress is the tracker's own (E59)
+    assert "1m" in {f.interval for f in s.chart.forming("XAUUSD")}

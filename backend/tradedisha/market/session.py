@@ -656,24 +656,29 @@ class FeedSession:
             fn(c)
         self.chart.on_minute_close(c)
 
-    def _chart_minutes(self, key: str) -> list[Candle]:
-        """A chart key's closed 1-minute candles: a metal's from its own builder."""
+    def _minute_builder(self, key: str) -> CandleBuilder:
+        """The builder that owns a chart key's 1-minute candles: a metal's is the bullion
+        tracker's, a spot symbol's the world tracker's (E67), the rest the index one."""
         if self.bullion is not None and self.bullion.metal_of(key) is not None:
-            return self.bullion.candles.closed(key)
-        return self.candles.closed(key)
+            return self.bullion.candles
+        if self.world_prices is not None and key in self.world_prices.keys:
+            return self.world_prices.candles
+        return self.candles
+
+    def _chart_minutes(self, key: str) -> list[Candle]:
+        """A chart key's closed 1-minute candles, from the builder that owns them."""
+        return self._minute_builder(key).closed(key)
 
     def _chart_current(self, key: str) -> Candle | None:
-        """A chart key's 1-minute candle in progress (E59): a metal's from its own builder."""
-        if self.bullion is not None and self.bullion.metal_of(key) is not None:
-            return self.bullion.candles.current(key)
-        return self.candles.current(key)
+        """A chart key's 1-minute candle in progress (E59), from the builder that owns it."""
+        return self._minute_builder(key).current(key)
 
     def _seed_chart(self, today: date) -> None:
         """Today's stored ticks through the chart's 10 s and 30 s builders, so a restart
-        keeps the day's bars (E27)."""
+        keeps the day's bars (E27); the side markets' (metals, spot) are in `bullion_ticks`."""
         keys = sorted(self.chart.keys)
         ticks = self.tick_store.read_day(today, keys)
-        if self.bullion is not None:
+        if self.bullion is not None or self.world_prices is not None:
             ticks += self.bullion_tick_store.read_day(today, keys)
             ticks.sort(key=lambda t: t.ts)
         self.chart.seed(ticks)
@@ -1055,8 +1060,15 @@ class FeedSession:
         return self._new_world_tracker()
 
     def attach_world(self, tracker: world_mod.WorldTracker) -> None:
+        """Wire the spot tracker onto the tick bus, and give each symbol a chart (E67),
+        named by the symbol (XAUUSD): its 1-minute closes are sent as `1m` bars."""
         self.world_prices = tracker
         self.tick_bus.subscribe(tracker.on_tick)
+        for name in tracker.symbols:
+            key = tracker.key(name)
+            if key is not None:
+                self.chart.add(tracker.symbols[name], key, key, minute_frames=True)
+        tracker.candles.on_close(self.chart.on_minute_close)
 
     def _start_world_stream(self) -> None:
         """Start the cTrader stream when there is a tracker and a valid token."""
@@ -1516,6 +1528,10 @@ class FeedSession:
             if self.bullion is not None:
                 with _chore("bullion candles"):
                     self.bullion.candles.flush_stale(self.clock.now_ms())
+            if self.world_prices is not None:
+                # a quiet spot minute closes on time, for its chart's 1 m bar (E67)
+                with _chore("spot candles"):
+                    self.world_prices.candles.flush_stale(self.clock.now_ms())
             if self.bullion_chains is not None:
                 with _chore("bullion options"):
                     self.close_option_minutes(self.clock.now_ms())

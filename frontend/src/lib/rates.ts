@@ -13,8 +13,7 @@ export interface Rate {
   live?: boolean
 }
 
-/** cTrader's spot symbol for each metal (E65; the backend's `ctrader_symbols`), in strip order */
-const SPOT: Record<string, string> = { GOLD: 'XAUUSD', SILVER: 'XAGUSD' }
+/** cTrader's spot symbols (E65; the backend's `ctrader_symbols`), in strip order */
 const SPOT_ORDER = ['XAUUSD', 'XAGUSD'] as const
 /** A spot price older than this is not live: as the backend's `macro.max_age_seconds`. */
 export const SPOT_LIVE_MS = 180_000
@@ -32,11 +31,17 @@ function isLive(q: QuoteOut, nowMs: number): boolean {
   return q.updated_ts != null && nowMs - q.updated_ts <= SPOT_LIVE_MS
 }
 
+/** A contract's spot symbol (E65, the backend's `ctrader_symbols`): XAGUSD for SILVER and
+ * SILVERM, XAUUSD for GOLD and GOLDM. Also the name of its spot chart (E67). */
+export function spotSymbol(contract: string): string {
+  return contract.startsWith('SILVER') ? 'XAGUSD' : 'XAUUSD'
+}
+
 /** A contract's spot price (E65, E66); null until it has one. */
 export function spotRead(quotes: QuoteOut[], contract: string, nowMs: number): SpotRead | null {
-  const symbol = SPOT[contract.startsWith('SILVER') ? 'SILVER' : 'GOLD']
+  const symbol = spotSymbol(contract)
   const q = quotes.find((x) => x.name === symbol)
-  if (q?.ltp == null || symbol === undefined) return null
+  if (q?.ltp == null) return null
   return { symbol, ltp: q.ltp, changePct: q.change_pct, live: isLive(q, nowMs) }
 }
 

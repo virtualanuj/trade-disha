@@ -424,9 +424,10 @@ export function LiveMinuteChart({
 }
 
 interface IntervalChartProps {
-  /** the index or metal in focus */
+  /** the index or metal in focus, or a metal's spot symbol (E67) */
   name: string
-  interval: Exclude<ChartInterval, '1m'>
+  /** 1 m only for a spot chart: an index's or metal's is `LiveMinuteChart` */
+  interval: ChartInterval
   signals: SignalBriefOut[]
   theme: Theme
   height: number
@@ -434,12 +435,17 @@ interface IntervalChartProps {
   side?: ReactNode
   /** shade the London and US sessions (E57) */
   sessions?: boolean
+  /** draw the net-volume pane; false for a spot chart, which has no volume (E67) */
+  volume?: boolean
+  /** whose bias the 1-minute chart shows on hover (E63): a spot chart's metal (E67) */
+  biasOf?: string
   load?: typeof fetchChart
 }
 
 /**
- * The chart at 10 s, 30 s or 5 m (E27): loaded once when it comes on screen (and again
- * after a reconnect clears it), then kept by the socket's `chart_bar` frames.
+ * The chart at 10 s, 30 s or 5 m (E27), or a spot chart at any interval (E67): loaded once
+ * when it comes on screen (and again after a reconnect clears it), then kept by the
+ * socket's `chart_bar` frames.
  */
 export function LiveIntervalChart({
   name,
@@ -449,10 +455,16 @@ export function LiveIntervalChart({
   height,
   side,
   sessions = false,
+  volume = true,
+  biasOf,
   load = fetchChart,
 }: IntervalChartProps) {
   const key = chartKey(name, interval)
   const series = useMarketStore((s) => s.chartBars[key])
+  // the bias is per minute: on the 1-minute chart only (E63)
+  const bias = useMarketStore((s) =>
+    biasOf !== undefined && interval === '1m' ? s.biasPoints[biasOf] : undefined,
+  )
   // before the early return below: hooks run on every render, loaded or not
   const forming = useForming(name, interval)
   const candles = useMemo(
@@ -512,7 +524,8 @@ export function LiveIntervalChart({
       candles={candles}
       overlays={series.overlays}
       signals={signals}
-      netVolume={vol}
+      {...(volume ? { netVolume: vol } : {})}
+      {...(bias ? { bias } : {})}
       dataKey={key}
       theme={theme}
       height={height}

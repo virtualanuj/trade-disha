@@ -30,6 +30,7 @@ import {
 import { PanelFrame } from './components/PanelFrame/PanelFrame'
 import { ChartIntervals } from './components/ChartIntervals/ChartIntervals'
 import { ChartSessions } from './components/ChartSessions/ChartSessions'
+import { ChartSource } from './components/ChartSource/ChartSource'
 import { RightColumn } from './components/RightColumn/RightColumn'
 import { currentBanner } from './components/StatusBanner/banner'
 import { StatusBanner } from './components/StatusBanner/StatusBanner'
@@ -52,6 +53,8 @@ import type { Exchange } from './lib/tabs'
 import { useNewsSeen } from './lib/useNewsSeen'
 import { asInterval } from './lib/chartIntervals'
 import { asShowSessions } from './lib/sessions'
+import { asChartSource } from './lib/chartSource'
+import { spotSymbol } from './lib/rates'
 import { usePref } from './lib/usePref'
 import { hashFor, viewFromHash, type View } from './lib/view'
 import { METAL_TABS, useMarketStore } from './state/store'
@@ -73,6 +76,7 @@ function useDebugFlag(): [boolean, () => void] {
 const LAYOUT_KEY = 'tradedisha.layout'
 const CHART_INTERVAL_KEY = 'tradedisha.chartInterval'
 const CHART_SESSIONS_KEY = 'tradedisha.chartSessions'
+const CHART_SOURCE_KEY = 'tradedisha.chartSource'
 
 /** the window's inner width in px, following resizes: what the panel sizes are clamped to */
 function useWindowWidth(): number {
@@ -136,6 +140,8 @@ export default function App() {
   const [chartInterval, setChartInterval] = usePref(CHART_INTERVAL_KEY, asInterval)
   /** the London and US session bands on a bullion chart (E57) */
   const [showSessions, setShowSessions] = usePref(CHART_SESSIONS_KEY, asShowSessions)
+  /** a bullion chart's source, MCX or cTrader's spot price: one choice for every metal (E67) */
+  const [chartSource, setChartSource] = usePref(CHART_SOURCE_KEY, asChartSource)
   const [debug, toggleDebug] = useDebugFlag()
 
   const ws = useMarketStore((s) => s.ws)
@@ -177,6 +183,11 @@ export default function App() {
   const focus = selected
   const candles = onBullion ? (metalCandles ?? EMPTY) : indexCandles
   const overlays = onBullion ? (metalOverlays ?? EMPTY) : indexOverlays
+  /** the metal's spot symbol, whose chart can stand in for the MCX one (E67) */
+  const spotSym = spotSymbol(metal)
+  /** whether it has a price: a boolean, so a quote frame does not re-render the page */
+  const spotReady = useMarketStore((s) => s.quotes.some((q) => q.name === spotSym && q.ltp != null))
+  const onSpot = onBullion && chartSource === 'spot' && spotReady
   /** net volume comes from a traded future: the index's, or the metal itself */
   const netVolume = onBullion ? candles : indexFutCandles
   const groups = useMemo(
@@ -296,6 +307,14 @@ export default function App() {
 
   const intervals = (
     <>
+      {onBullion ? (
+        <ChartSource
+          value={chartSource}
+          spot={spotSym}
+          spotReady={spotReady}
+          onChange={setChartSource}
+        />
+      ) : null}
       <ChartIntervals value={chartInterval} onChange={setChartInterval} />
       {onBullion ? <ChartSessions value={showSessions} onChange={setShowSessions} /> : null}
     </>
@@ -324,11 +343,25 @@ export default function App() {
         <PanelFrame
           {...frame('chart')}
           title="Price chart"
-          summary={chartSummary(candles)}
+          summary={onSpot ? `${spotSym} · cTrader` : chartSummary(candles)}
           keepMounted
           bodyClassName=""
         >
-          {chartInterval === '1m' ? (
+          {onSpot ? (
+            // cTrader's spot price at any interval, with the contract's bias on hover and no
+            // signal arrows or volume (E67)
+            <LiveIntervalChart
+              name={spotSym}
+              interval={chartInterval}
+              signals={EMPTY}
+              theme={theme}
+              height={layout.chartHeight}
+              side={intervals}
+              sessions={sessions}
+              volume={false}
+              biasOf={metal}
+            />
+          ) : chartInterval === '1m' ? (
             <LiveMinuteChart
               name={onBullion ? metal : selected}
               candles={candles}

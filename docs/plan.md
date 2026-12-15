@@ -1569,6 +1569,21 @@ Latency market "us" renamed "spot" on both sides. Frontend: `spotRead` replaces 
 
 **Status (2026-12-14):** `make check` green.
 
+## Chart source: MCX or spot (15/12/2026, enhancement 67)
+
+**Goal:** on an MCX tab, draw the chart from cTrader's spot price instead of the MCX future,
+chosen from a dropdown at the top left of the chart.
+
+**Built:** `ChartBars.add(..., minute_frames=True)` sends a chart's 1-minute closes as
+`1m` bars; `FeedSession.attach_world` adds a chart per spot symbol (`XAUUSD`, `XAGUSD`),
+`_minute_builder` routes a chart key to the builder that owns its minutes, `_seed_chart`
+reads `bullion_ticks` with the spot tracker alone, and the housekeeping flushes the spot
+minutes. Frontend: `ChartSource` (the dropdown, `lib/chartSource.ts`,
+`tradedisha.chartSource`), `spotSymbol` in `lib/rates.ts`, and `LiveIntervalChart` takes
+`1m`, `volume={false}` and `biasOf` for the spot chart.
+
+**Status (2026-12-15):** `make check` green.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

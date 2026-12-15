@@ -654,6 +654,35 @@ Builder's calls:
   from E65, were added.
 - intent.md still describes the US prices; it is left for the owner's next compaction.
 
+### 67. Chart source: MCX or spot
+
+Asked for (2026-12-15): a dropdown at the top left of the chart to view the bullion metals'
+chart from MCX (Upstox) or from cTrader.
+
+Status: built. Design in [spec.md](spec.md) §6.8, §12 (the REST and WS tables) and §13.2
+(PriceChart); noted in [plan.md](plan.md).
+
+Decided with the owner:
+- cTrader gives spot XAUUSD and XAGUSD (a broker's quote in USD/oz with no volume), not
+  COMEX futures; spot is what the second option shows: **MCX · Upstox** or **Spot XAUUSD ·
+  cTrader**.
+- The spot chart keeps the session bands and the bias on hover (the contract's bias, on
+  the 1-minute bars); it has no signal arrows.
+- One choice for all four metal tabs, remembered in the browser like the interval.
+
+Builder's calls:
+- GOLD and GOLDM show XAUUSD; SILVER and SILVERM show XAGUSD.
+- No net-volume pane on the spot chart, and no VWAP line (no volume); EMA and Supertrend
+  are worked out over the spot bars.
+- The dropdown sits at the top of the chart's side column, on MCX tabs only. The spot
+  option is disabled (its title says why) until the symbol has a quote; until then the MCX
+  chart is shown.
+- Each symbol is a chart of its own on the server (`XAUUSD`, `XAGUSD`) at every interval;
+  its 1-minute closes are sent as `chart_bar` frames, since it has no `candle` frame, and
+  the housekeeping now closes a quiet spot minute on time.
+- With spot shown, the chart panel's summary reads `XAUUSD · cTrader` rather than a price.
+- Display only: the bias, signals and trades still come from the MCX future.
+
 ## Open
 
 These came up in merged items and wait for the owner. They are not requirements.
