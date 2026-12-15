@@ -365,3 +365,87 @@ def test_seeded_candles_outside_the_session_are_left_out() -> None:
     evening = Candle("F", T0 + 30 * M, 1.0, 1.0, 1.0, 1.0, synthetic=True)
     b.seed("F", [inside, evening])
     assert [c.minute_ts for c in b.closed("F")] == [T0 + M]
+
+
+# -- fill: the minutes a feed gap missed (E69) ----------------------------------------
+
+
+def real(minute: int, close: float, vol: int = 10) -> Candle:
+    return Candle("F", minute, close - 1, close + 1, close - 2, close, vol)
+
+
+def _gapped() -> tuple[CandleBuilder, list[int]]:
+    """T0 live, T0+1 and T0+2 carried forward, T0+3 in progress."""
+    b = CandleBuilder()
+    seen: list[int] = []
+    b.on_close(lambda c: seen.append(c.minute_ts))
+    b.apply(tick(T0, 100.0, vol=1_000))
+    b.apply(tick(T0 + 10_000, 100.0, vol=1_100))
+    b.apply(tick(T0 + 3 * M, 105.0, vol=1_400))
+    return b, seen
+
+
+def test_fill_replaces_the_carried_forward_minutes() -> None:
+    b, seen = _gapped()
+    before = list(seen)
+    got = b.fill("F", [real(T0, 1.0), real(T0 + M, 102.0), real(T0 + 2 * M, 104.0)])
+    assert [c.minute_ts for c in got] == [T0 + M, T0 + 2 * M]  # the live T0 is kept
+    closed = b.closed("F")
+    assert [(c.minute_ts, c.synthetic, c.close) for c in closed] == [
+        (T0, False, 100.0),
+        (T0 + M, False, 102.0),
+        (T0 + 2 * M, False, 104.0),
+    ]
+    assert seen == before  # no listener fires
+    assert b.current("F").minute_ts == T0 + 3 * M  # type: ignore[union-attr]
+
+
+def test_fill_never_touches_the_minute_in_progress() -> None:
+    b, _ = _gapped()
+    assert b.fill("F", [real(T0 + 3 * M, 1.0)]) == []
+    cur = b.current("F")
+    assert cur is not None
+    assert cur.close == 105.0
+
+
+def test_fill_adds_the_volume_to_the_vwap() -> None:
+    b, _ = _gapped()
+    b.fill("F", [real(T0 + M, 102.0, vol=100), real(T0 + 2 * M, 104.0, vol=300)])
+    assert b.vwap("F") == (100.0 * 100 + 102 * 100 + 104 * 300) / 500
+
+
+def test_fill_appends_missed_minutes_after_the_last_closed() -> None:
+    """cTrader's case: the stream came back before a tick made the gap's minutes."""
+    b = CandleBuilder()
+    b.apply(tick(T0, 100.0))
+    b.flush_stale(T0 + M + 2_500)
+    got = b.fill("F", [real(T0 + M, 101.0), real(T0 + 2 * M, 102.0)])
+    assert [c.minute_ts for c in got] == [T0 + M, T0 + 2 * M]
+    # the next tick carries the filled close, not the old one, over a later gap
+    b.apply(tick(T0 + 4 * M, 110.0))
+    closed = b.closed("F")
+    assert [(c.minute_ts, c.synthetic, c.close) for c in closed] == [
+        (T0, False, 100.0),
+        (T0 + M, False, 101.0),
+        (T0 + 2 * M, False, 102.0),
+        (T0 + 3 * M, True, 102.0),
+    ]
+
+
+def test_fill_appends_nothing_past_the_minute_in_progress() -> None:
+    b = CandleBuilder()
+    b.apply(tick(T0, 100.0))
+    assert b.fill("F", [real(T0 + M, 101.0)]) == []  # T0 still in progress
+    assert b.closed("F") == []
+
+
+def test_fill_skips_minutes_outside_the_session() -> None:
+    b = CandleBuilder(session=lambda _k, m: m < T0 + 2 * M)
+    b.apply(tick(T0, 100.0))
+    b.flush_stale(T0 + M + 2_500)
+    got = b.fill("F", [real(T0 + M, 101.0), real(T0 + 2 * M, 102.0)])
+    assert [c.minute_ts for c in got] == [T0 + M]
+
+
+def test_fill_of_an_unknown_key_does_nothing() -> None:
+    assert CandleBuilder().fill("F", [real(T0, 1.0)]) == []

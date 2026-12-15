@@ -21,10 +21,12 @@ from tradedisha.feed import ctrader
 from tradedisha.feed.ctrader import (
     DATA_HOSTS,
     SENDABLE,
+    Bar,
     Credentials,
     CtraderStream,
     History,
     NotSendableError,
+    OnGap,
     SpotMaker,
     TokenRefreshError,
     _frame,
@@ -144,7 +146,10 @@ def _spot(sid: int, *, bid: int | None = None, ask: int | None = None, **kw: int
 
 
 def _stream(
-    servers: list[FakeServer], history: dict[str, History] | None = None, heartbeat_s: float = 10
+    servers: list[FakeServer],
+    history: dict[str, History] | None = None,
+    heartbeat_s: float = 10,
+    on_gap: OnGap | None = None,
 ) -> tuple[CtraderStream, list[str], list[float]]:
     urls: list[str] = []
     sleeps: list[float] = []
@@ -172,6 +177,7 @@ def _stream(
         now_ms=lambda: NOW,
         heartbeat_s=heartbeat_s,
     )
+    stream.on_gap = on_gap
     return stream, urls, sleeps
 
 
@@ -257,6 +263,49 @@ async def test_a_drop_reconnects_with_backoff_and_history_is_fetched_once() -> N
     assert stream.reconnects == 1
     assert not [m for m in b.sent if m["payloadType"] == ctrader.GET_TRENDBARS_REQ]
     assert a.closed
+
+
+async def test_a_reconnect_fetches_the_minutes_missed_since_the_last_tick() -> None:
+    """E69: gold last ticked three minutes ago; silver never did, so it asks nothing."""
+    gaps: dict[str, list[Bar]] = {}
+    history: dict[str, History] = {}
+    last = MINUTE - 180_000 + 5_000
+    a = FakeServer([_spot(GOLD_ID, bid=1, ask=3, timestamp=last)], drop=True)
+    b = FakeServer([_spot(GOLD_ID, bid=1, ask=3)])
+    stream, _, _ = _stream([a, b], history, on_gap=gaps.__setitem__)
+    await _collect(stream, n=2)
+
+    asked = [m["payload"] for m in b.sent if m["payloadType"] == ctrader.GET_TRENDBARS_REQ]
+    assert [(p["symbolId"], p["period"], p["fromTimestamp"]) for p in asked] == [
+        (GOLD_ID, ctrader.M1, MINUTE - 180_000)
+    ]
+    assert [x.minute_ts for x in gaps["XAUUSD"]] == [MINUTE - 120_000, MINUTE - 60_000]
+    assert set(gaps) == {"XAUUSD"}
+    assert set(history) == {"XAUUSD", "XAGUSD"}  # the first connect: history, not a gap
+
+
+async def test_a_reconnect_within_the_minute_asks_for_nothing() -> None:
+    gaps: dict[str, list[Bar]] = {}
+    a = FakeServer([_spot(GOLD_ID, bid=1, ask=3, timestamp=MINUTE - 50_000)], drop=True)
+    b = FakeServer([_spot(GOLD_ID, bid=1, ask=3)])
+    stream, _, _ = _stream([a, b], {}, on_gap=gaps.__setitem__)
+    await _collect(stream, n=2)
+    assert not [m for m in b.sent if m["payloadType"] == ctrader.GET_TRENDBARS_REQ]
+    assert gaps == {}
+
+
+async def test_a_failed_gap_fetch_still_subscribes() -> None:
+    gaps: dict[str, list[Bar]] = {}
+    last = MINUTE - 180_000
+    a = FakeServer([_spot(GOLD_ID, bid=1, ask=3, timestamp=last)], drop=True)
+    b = FakeServer(
+        [_spot(GOLD_ID, bid=1, ask=3)],
+        errors={ctrader.GET_TRENDBARS_REQ: {"errorCode": "INVALID_REQUEST"}},
+    )
+    stream, _, _ = _stream([a, b], {}, on_gap=gaps.__setitem__)
+    ticks = await _collect(stream, n=2)
+    assert len(ticks) == 2
+    assert gaps == {}
 
 
 @pytest.mark.parametrize(

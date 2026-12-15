@@ -476,6 +476,32 @@ On startup (or after login) when the market is already open:
    before today (§7.4). One request per index per start. A failure is logged in
    `feed_events` and the 52-week fields stay empty; nothing else depends on them.
 
+**After a feed gap** (`market/gap_backfill.py`, Upstox only). While the socket is down,
+each quiet minute becomes a carried-forward candle (§7.1), or, for a key that has not
+ticked since, no candle yet. When a gap ends, `FeedSession` queues a repair on its
+`GapQueue`: an NSE gap (`feed_gap_end`, or a silence `_on_tick` notices) repairs the index
+spot and future, an MCX gap (`bullion_gap_end`) the four bullion contracts' near months,
+and either repairs the currency and crude contracts, which share the socket.
+- The repair waits 5 s (so the candle API has the gap's last minute), then, for each key
+  with a carried-forward or missing minute in the gap, fetches today's 1-minute candles
+  (the intraday call of step 1) and puts those minutes in with `CandleBuilder.fill`. A
+  minute Upstox has no candle for (nothing traded) stays carried forward. Keys still
+  missing a minute are tried once more 60 s later.
+- One repair per exchange at a time; a gap that ends while one is queued widens it, and
+  one that ends while a repair runs is repaired after it. A gap shorter than a minute
+  carried nothing forward and queues nothing.
+- The repaired index and bullion minutes replace their `candles_1m` rows (the currency and
+  crude candles are not stored). The index chart's EMA and Supertrend points are redrawn
+  from the gap's first minute on, each keeping its VWAP (`BiasEngine.redraw`).
+- Each repair writes a `gap_backfill` row to `feed_events` (`nse:` or `mcx:`, minutes put
+  in per group, keys that failed or are still missing) and publishes `CandlesRepaired`, on
+  which every open page gets a fresh `hello` (§12.2).
+- What was stored at the time stays: the biases and signals of the gap's minutes, the 10 s
+  and 30 s chart bars and the raw ticks (nothing below a minute can be fetched, so a replay
+  of the day shows the carried-forward minutes). Option OI is a running total, so only the
+  per-minute change across the gap is missing; nothing is fetched for it.
+- Replay and the synthetic feed have no candle API and repair nothing.
+
 ### 6.6 Bullion
 Gold and silver on their own MCX tabs, GOLD, GOLDM, SILVER and SILVERM, beside the NSE tabs
 (§13.2). Each contract has its own bias, long/short signals on the near-month future and
@@ -700,8 +726,14 @@ price (below) carries the move from abroad.
   kind, demo or live), account auth, and the symbol list, matched by name. The first
   connect then fetches each symbol's 1-minute bars up to the last closed minute (900
   minutes; only into an empty series, so a reconnect never adds them twice) and its daily
-  bars, whose last closed close is the previous close. Then spot prices are subscribed,
-  with their timestamps. Bar and spot prices are integers in 1/100000; a bar is a low and
+  bars, whose last closed close is the previous close. Every later connect (a reconnect)
+  instead fetches each symbol's 1-minute bars from its last tick's minute to the last
+  closed minute, when a whole minute was missed, and hands them to the session
+  (`CtraderStream.on_gap`, `FeedSession._world_gap`), which puts them in for the missed
+  minutes (`CandleBuilder.fill`), writes a `gap_backfill` row (`spot:`) and publishes
+  `CandlesRepaired` (§6.5). A symbol that never ticked asks nothing, and a failed request
+  leaves its minutes carried forward. Then spot prices are subscribed, with their
+  timestamps. Bar and spot prices are integers in 1/100000; a bar is a low and
   deltas above it.
 
   What becomes a `Tick`: each spot event, keyed `CT|<symbol>`, its price the mid of bid and
@@ -737,6 +769,12 @@ price (below) carries the move from abroad.
   so a live day and its replay close the same minutes. They are made only within one IST
   day and never from backfilled candles. A tick for a minute that is already closed is
   dropped.
+- After a feed gap, `fill(key, candles)` puts fetched minutes in (§6.5): a fetched candle
+  replaces a closed carried-forward one of its minute, or is added after the last closed
+  candle when the gap's minutes were never made. It never touches a live candle, the
+  candle in progress or anything from its minute on, or a minute outside the session. Its
+  volume goes into the VWAP, the newest filled candle is the one a later gap is carried
+  from, and no listener fires.
 - **The NSE session.** The index builder is given NSE hours (`MarketClock.in_session`,
   where hours are enforced: live and replay, not the synthetic feed). For a minute outside
   `[open, close)` on a trading day, including the pre-open, it opens no candle, fills no
@@ -1705,7 +1743,9 @@ counted from the ping sent, so a hidden tab's slowed timers are not taken for it
 dropped or stopped socket's handlers are detached, so its late close event cannot touch
 the next socket's state.
 
-On reconnect the client receives a fresh `hello`, so no event replay is needed.
+On reconnect the client receives a fresh `hello`, so no event replay is needed. Every open
+page also gets one when a feed gap's minutes are repaired (`CandlesRepaired`, §6.5), so its
+candles and interval charts reload with the real minutes.
 
 ### 12.3 Raw feed (`/ws/raw`)
 
@@ -2371,7 +2411,8 @@ NIFTY tab                           Chain minimised
     close refused (409); target/stop not evaluated until the first tick after resume
     (then marked `after_gap`); the square-off timer still fires and closes at the last
     known LTP marked `stale`. Entering and leaving degraded mode are recorded in
-    `feed_events` with the gap duration.
+    `feed_events` with the gap duration. On the live feed, leaving it queues the repair
+    of the minutes the gap carried forward (§6.5).
   - **The log.** The app logs INFO and up to the terminal (text) and to
     `<log_dir>/tradedisha.log` (§3.1), one JSON record a line (`t` epoch ms, `level`,
     `logger`, `msg`, `exc` with the traceback), 10 MB a file with five older ones kept

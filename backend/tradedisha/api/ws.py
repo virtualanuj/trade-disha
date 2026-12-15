@@ -46,6 +46,7 @@ from tradedisha.engine.paper import PaperTrade
 from tradedisha.engine.signals import Signal
 from tradedisha.events import (
     AuthChanged,
+    CandlesRepaired,
     CtraderChanged,
     FeedHealthChanged,
     NewsChanged,
@@ -115,6 +116,7 @@ class WsHub:
         self._task: asyncio.Task[None] | None = None
         self._attach(state.session)
         state.events.subscribe(SessionReplaced, self._on_session_replaced)
+        state.events.subscribe(CandlesRepaired, self._on_candles_repaired)
         state.events.subscribe(FeedHealthChanged, self._on_health)
         state.events.subscribe(AuthChanged, self._on_health)
         state.events.subscribe(CtraderChanged, self._on_health)
@@ -139,6 +141,11 @@ class WsHub:
         `hello`, which replaces all its live state."""
         self._attach(self._state.session)
         self._drop_pending()
+        self._broadcast(self.hello())
+
+    def _on_candles_repaired(self, _: CandlesRepaired) -> None:
+        """A feed gap's carried-forward minutes were replaced (E69): every page reloads
+        its candles and charts from a fresh `hello`."""
         self._broadcast(self.hello())
 
     # -- lifecycle ---------------------------------------------------------

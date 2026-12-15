@@ -5,12 +5,17 @@ from datetime import date
 
 import pytest
 
-from tradedisha.engine.bias_engine import BiasComputed, BiasEngine, breakdown_json
+from tradedisha.engine.bias_engine import (
+    BiasComputed,
+    BiasEngine,
+    breakdown_json,
+    compute_overlays,
+)
 from tradedisha.feed.provider import Tick
 from tradedisha.indicators import IndicatorResult
 from tradedisha.instruments.resolve import resolve_index
 from tradedisha.instruments.synthetic_master import build_synthetic_master
-from tradedisha.market.candles import CandleBuilder
+from tradedisha.market.candles import Candle, CandleBuilder
 from tradedisha.market.chain import ChainState
 from tradedisha.parameters.model import ParameterSet
 from tradedisha.store.db import connect
@@ -130,3 +135,36 @@ def test_a_factor_switched_off_in_config_weighs_nothing_and_is_marked() -> None:
     flags = {i["name"]: i["enabled"] for i in stored["indicators"]}
     assert flags["crude"] is False
     assert flags["gold"] is True
+
+
+def test_redraw_recomputes_the_overlays_from_a_repaired_minute_on() -> None:
+    """E69: after a gap's carried-forward minutes are replaced, the lines from the gap on
+    are drawn again from the real candles; each point keeps its VWAP."""
+    master = build_synthetic_master(TODAY)
+    r = resolve_index(master, "NIFTY", TODAY, 25_000.0, strike_window=3)
+    candles = CandleBuilder()
+    engine = BiasEngine(
+        candles=candles,
+        chains={"NIFTY": ChainState.from_resolved(r)},
+        resolved={"NIFTY": r},
+        params=ParameterSet,
+        conn=connect(":memory:"),
+        on_bias=lambda _b: None,
+    )
+    spot, fut = r.spot.instrument_key, r.future.instrument_key
+    for i in [*range(20), 25, 26, 27]:  # 20..24 carried forward
+        candles.apply(Tick(key=fut, ts=i * M, ltp=25_040.0 + i * 5, volume=1_000 * (i + 1)))
+        candles.apply(Tick(key=spot, ts=i * M, ltp=25_000.0 + i * 5))
+    before = {p.minute_ts: p for p in engine.overlays["NIFTY"]}
+    real = [Candle(spot, i * M, *(25_000.0 + i * 5,) * 4) for i in range(20, 25)]
+    candles.fill(spot, real)
+
+    assert engine.redraw("NIFTY", 20 * M) == 7  # 20..26
+    after = {p.minute_ts: p for p in engine.overlays["NIFTY"]}
+    assert after[19 * M] == before[19 * M]
+    closed = candles.closed(spot)
+    for i in range(20, 27):
+        upto = [c for c in closed if c.minute_ts <= i * M]
+        want = compute_overlays(upto, before[i * M].vwap, ParameterSet())
+        assert after[i * M] == want
+    assert after[22 * M] != before[22 * M]

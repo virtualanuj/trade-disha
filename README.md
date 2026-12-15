@@ -20,7 +20,8 @@ milestone, is in [docs/plan.md](docs/plan.md).
   ETFs on NSE; the currency futures and crude
   behind the macro evidence; GIFT Nifty for the opening gap; headlines for the
   heaviest index stocks. Ticks are recorded (bullion apart from the NSE day) and can be
-  replayed; starting after the open backfills the day. NSE and MCX keep their own hours
+  replayed; starting after the open backfills the day, and the minutes an outage missed
+  (NSE, MCX, spot gold and silver) are fetched once the feed is back. NSE and MCX keep their own hours
   and holidays, and each is judged live on its own ticks.
 - **Market view:** a per-minute bias for each index from price trend, open interest,
   premium behaviour and a small share of other markets (USD/INR, crude, gold;

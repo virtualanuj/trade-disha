@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from tests.feed.test_ctrader import GOLD_ID, FakeServer, _spot
 from tradedisha.app_state import AppState
 from tradedisha.config import Settings
+from tradedisha.events import CandlesRepaired
 from tradedisha.feed.bus import StampedTick
 from tradedisha.feed.ctrader import Bar
 from tradedisha.feed.provider import Tick
@@ -94,6 +95,9 @@ def test_saving_credentials_starts_the_stream_with_no_restart(app: TestClient) -
     assert app.get("/api/health").json()["ctrader"] == "valid"
     names = [q["name"] for q in app.get("/api/quotes").json()]
     assert "XAUUSD" in names
+    stream = _td(app).session.world_stream
+    assert stream is not None
+    assert stream.on_gap == _td(app).session._world_gap  # a reconnect fills its gap (E69)
 
 
 def test_a_new_token_reconnects_with_it_and_forget_stops_it(app: TestClient) -> None:
@@ -198,3 +202,37 @@ def test_the_spot_prices_have_a_chart_of_their_own(client: TestClient) -> None:
     assert "XAUUSD" in s.chart.names
     # the minute in progress is the tracker's own (E59)
     assert "1m" in {f.interval for f in s.chart.forming("XAUUSD")}
+
+
+def test_a_reconnect_gap_fills_the_spot_minutes_and_tells_the_pages(client: TestClient) -> None:
+    """E69: the bars cTrader sends after a reconnect replace the minutes missed."""
+    s = _td(client).session
+    world = WorldTracker({"gold": "XAUUSD"})
+    assert client.portal is not None
+    client.portal.call(s.attach_world, world)
+    announced: list[str] = []
+    s.events.subscribe(CandlesRepaired, lambda e: announced.append(e.market))
+    now = s.clock.now_ms()
+    minute = now - now % MINUTE_MS
+    first = minute - 4 * MINUTE_MS
+    client.portal.call(s.tick_bus.publish, StampedTick(Tick("CT|XAUUSD", first, 2600.0), first))
+    world.candles.flush_stale(first + MINUTE_MS + 3_000)
+    bars = [Bar(first + i * MINUTE_MS, 1, 2, 0.5, 2600.0 + i, 3) for i in range(1, 4)]
+
+    client.portal.call(s._world_gap, "XAUUSD", bars)
+    client.portal.call(asyncio.sleep, 0.05)
+
+    closed = world.candles.closed("CT|XAUUSD")
+    assert [(c.minute_ts, c.close, c.synthetic) for c in closed] == [
+        (first, 2600.0, False),
+        (first + MINUTE_MS, 2601.0, False),
+        (first + 2 * MINUTE_MS, 2602.0, False),
+        (first + 3 * MINUTE_MS, 2603.0, False),
+    ]
+    detail = s._conn.execute(
+        "SELECT detail FROM feed_events WHERE kind = 'gap_backfill'"
+    ).fetchone()["detail"]
+    assert detail == "spot: XAUUSD minutes=3"
+    assert announced == ["spot"]
+    client.portal.call(s._world_gap, "XAGUSD", bars)  # a symbol not loaded: nothing
+    assert announced == ["spot"]

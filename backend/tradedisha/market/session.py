@@ -35,9 +35,9 @@ from tradedisha.engine.evidence import option_info
 from tradedisha.engine.outcomes import Outcome, OutcomeTracker
 from tradedisha.engine.paper import PaperTrade, PaperTradeManager, Price
 from tradedisha.engine.signals import Signal, SignalEngine
-from tradedisha.events import CtraderChanged, EventBus, FeedHealthChanged
+from tradedisha.events import CandlesRepaired, CtraderChanged, EventBus, FeedHealthChanged
 from tradedisha.feed.bus import StampedTick, TickBus
-from tradedisha.feed.ctrader import CtraderStream, History
+from tradedisha.feed.ctrader import Bar, CtraderStream, History
 from tradedisha.feed.ctrader import SocketFactory as CtraderSocketFactory
 from tradedisha.feed.provider import FeedHealth, MarketDataProvider, Tick
 from tradedisha.feed.replay import ReplayProvider
@@ -81,6 +81,7 @@ from tradedisha.market.chain_manager import ChainManager, SubscriptionChange
 from tradedisha.market.chart_bars import ChartBar, ChartBars
 from tradedisha.market.etfs import EtfTracker
 from tradedisha.market.flow import FlowReading, FlowTracker
+from tradedisha.market.gap_backfill import GapQueue, repair_gap
 from tradedisha.market.gift import GiftNifty
 from tradedisha.market.macro import MacroTracker, build_info, build_view
 from tradedisha.market.next_expiry import (
@@ -495,6 +496,8 @@ class FeedSession:
         for t in self._tasks:
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await t
+        if "gap_repairs" in self.__dict__:
+            await self.gap_repairs.stop()
         if self.provider is not None:
             await self.provider.close()
         await self._stop_world_stream()
@@ -638,6 +641,7 @@ class FeedSession:
             # A silence the half-second timer did not catch (fast replay, a stalled loop).
             self.last_gap = (prev, t.ts)
             self.feed_log.write(epoch_ms_now(), "feed_gap", f"gap_ms={t.ts - prev}")
+            self._gap_over("nse", prev, t.ts)
             if self.paper is not None:
                 self.paper.mark_gap()
         self.prices.update(t)
@@ -864,6 +868,64 @@ class FeedSession:
                 notes.append(f"{index} candles={'/'.join(counts[:-2])} {counts[-2]} {counts[-1]}")
         self.feed_log.write(epoch_ms_now(), "backfill", "; ".join(notes))
         log.info("backfill: %s", "; ".join(notes))
+
+    @functools.cached_property
+    def gap_repairs(self) -> GapQueue:
+        """The repairs of the minutes a feed gap carried forward (E69)."""
+        return GapQueue(self._repair_gap)
+
+    def _gap_over(self, market: str, start_ms: int, end_ms: int) -> None:
+        """An Upstox gap ended (`nse` or `mcx`): queue its repair. Other feeds have no
+        candle API, and a replay plays its day as it was recorded."""
+        if self.settings.feed_provider == "upstox" and self.auth is not None:
+            self.gap_repairs.gap_ended(market, start_ms, end_ms)
+
+    def _gap_builders(self, market: str) -> list[tuple[str, CandleBuilder, list[str], bool]]:
+        """What a market's gap repairs: (name, builder, keys, stored in `candles_1m`).
+        Currency and crude share the socket with both, so either gap repairs them."""
+        out: list[tuple[str, CandleBuilder, list[str], bool]] = []
+        if market == "nse":
+            out.append(("nse", self.candles, sorted(self._candle_keys()), True))
+        elif self.bullion is not None:
+            b = self.bullion
+            out.append(("bullion", b.candles, [b.near_key(m) for m in b.contracts], True))
+        if self.macro is not None:
+            out.append(("macro", self.macro.candles, sorted(self.macro.keys), False))
+        return out
+
+    async def _repair_gap(self, market: str, start_ms: int, end_ms: int) -> bool:
+        """Fetch and put in the gap's minutes, store them, redraw the index lines, log
+        `gap_backfill` and tell the pages. Returns whether minutes are still missing."""
+        token = self.auth.token if self.auth is not None else None
+        if token is None:
+            return False
+        now = self.clock.now_ms()
+        this_minute = now - now % MINUTE_MS
+        notes: list[str] = []
+        filled = missing = False
+        async with httpx.AsyncClient(timeout=20, transport=self.http_transport) as client:
+            for name, builder, keys, stored in self._gap_builders(market):
+                r = await repair_gap(client, token, builder, keys, start_ms, this_minute)
+                got = r.candles
+                if stored and got:
+                    self.candle_store.write_many(got)
+                filled |= bool(got)
+                missing |= bool(r.still)
+                note = f"{name} minutes={len(got)}"
+                if r.failed:
+                    note += f" failed={len(r.failed)}"
+                if r.still:
+                    note += f" missing={len(r.still)}"
+                notes.append(note)
+        if market == "nse" and filled and self.bias is not None:
+            for index in self.resolved:
+                self.bias.redraw(index, start_ms - start_ms % MINUTE_MS)
+        detail = f"{market}: {'; '.join(notes) or 'nothing loaded'}"
+        self.feed_log.write(epoch_ms_now(), "gap_backfill", detail)
+        log.info("gap backfill %s", detail)
+        if filled:
+            await self.events.publish(CandlesRepaired(market))
+        return missing
 
     async def _baseline_new_strikes(self, change: SubscriptionChange) -> None:
         """Strikes that entered the window on a re-centre need an opening OI too; so do the
@@ -1160,6 +1222,7 @@ class FeedSession:
                 socket_factory=self.ctrader_socket_factory,
             )
         )
+        self._world.on_gap = self._world_gap
         self._world_task = asyncio.create_task(self._world_pump(), name="ctrader-spot")
 
     async def _stop_world_stream(self) -> None:
@@ -1213,6 +1276,22 @@ class FeedSession:
                 tracker.seed(name, h.bars)
             if h.prev_close is not None:
                 tracker.set_prev_close(name, h.prev_close)
+
+    def _world_gap(self, symbol: str, bars: list[Bar]) -> None:
+        """A reconnect's bars (E69): put in the spot minutes missed while cTrader was down,
+        log `gap_backfill` and tell the pages."""
+        tracker = self.world_prices
+        name = tracker.name_of_symbol(symbol) if tracker is not None else None
+        if tracker is None or name is None:
+            return
+        got = tracker.fill(name, bars)
+        detail = f"spot: {symbol} minutes={len(got)}"
+        self.feed_log.write(epoch_ms_now(), "gap_backfill", detail)
+        log.info("gap backfill %s", detail)
+        if got:
+            self._tasks.append(
+                asyncio.create_task(self.events.publish(CandlesRepaired("spot")), name="repaired")
+            )
 
     async def _world_pump(self) -> None:
         """The cTrader stream onto the tick bus. When cTrader refuses the token, one
@@ -1518,6 +1597,7 @@ class FeedSession:
                 self.feed_log.write(
                     epoch_ms_now(), "feed_gap_end", f"gap_ms={now - self.gap_since}"
                 )
+                self._gap_over("nse", self.gap_since, now)
                 log.warning("feed back after %.1f s", (now - self.gap_since) / 1000)
                 self.gap_since = None
             return
@@ -1544,8 +1624,11 @@ class FeedSession:
         if state == "live":
             b.was_live = True
             if b.gap_since is not None:
-                gap = self.clock.now_ms() - b.gap_since
-                self.feed_log.write(epoch_ms_now(), "bullion_gap_end", f"gap_ms={gap}")
+                now = self.clock.now_ms()
+                self.feed_log.write(
+                    epoch_ms_now(), "bullion_gap_end", f"gap_ms={now - b.gap_since}"
+                )
+                self._gap_over("mcx", b.gap_since, now)
                 b.gap_since = None
         elif state == "stale":
             if b.gap_since is None and b.was_live:

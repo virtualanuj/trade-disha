@@ -261,6 +261,7 @@ class History:
 
 
 OnHistory = Callable[[str, History], None]
+OnGap = Callable[[str, list[Bar]], None]  # a symbol's closed minutes missed while down
 
 
 class CtraderStream:
@@ -280,7 +281,9 @@ class CtraderStream:
         heartbeat_s: float = HEARTBEAT_S,
         now_ms: Callable[[], int] = epoch_ms_now,
     ) -> None:
-        """`on_history` gets each symbol's backfill once, at the first connect.
+        """`on_history` gets each symbol's backfill once, at the first connect; `on_gap`,
+        set after, gets at each later connect the closed minutes since the symbol's last
+        tick (E69).
 
         `connected`, `rejected` (and `error`, the last error's text), `reconnects`, the
         account and the token's scope are read by the cTrader drawer."""
@@ -289,6 +292,8 @@ class CtraderStream:
         self.host: Host = host
         self._url = stream_url(host)
         self._on_history = on_history
+        self.on_gap: OnGap | None = None
+        self._last_tick_ms: dict[str, int] = {}  # by symbol, for a reconnect's gap
         self._socket_factory = socket_factory
         self._sleep = sleep
         self._heartbeat_s = heartbeat_s
@@ -340,6 +345,7 @@ class CtraderStream:
                     tick = self._event(*_parse(raw), maker)
                     if tick is not None:
                         delay = BACKOFF_START_S
+                        self._last_tick_ms[tick.key.removeprefix(KEY_PREFIX)] = tick.ts
                         yield tick
             except _EndConnectionError:
                 pass
@@ -453,6 +459,8 @@ class CtraderStream:
         if self._on_history is not None and not self._history_done:
             await self._fetch_history(ws, account, ids)
             self._history_done = True
+        elif self.on_gap is not None:
+            await self._fetch_gap(ws, account, ids)
         await self._request(
             ws,
             SUBSCRIBE_SPOTS_REQ,
@@ -513,6 +521,31 @@ class CtraderStream:
             except Exception as exc:
                 log.warning("cTrader history for %s failed: %s", name, type(exc).__name__)
             self._on_history(name, h)
+
+    async def _fetch_gap(self, ws: CtSocket, account: int, ids: Mapping[str, int]) -> None:
+        """A reconnect: each symbol's closed 1-minute bars from its last tick's minute on,
+        when a whole minute was missed (at most `HISTORY_MINUTES`). A symbol that never
+        ticked asks nothing. Fails soft: its carried-forward minutes simply stay."""
+        assert self.on_gap is not None
+        now = self._now_ms()
+        minute = now - now % MINUTE_MS
+        for name, sid in ids.items():
+            last = self._last_tick_ms.get(name)
+            if last is None:
+                continue
+            frm = max(last - last % MINUTE_MS, minute - HISTORY_MINUTES * MINUTE_MS)
+            if frm + MINUTE_MS >= minute:
+                continue  # no whole minute missed
+            try:
+                m1 = await self._bars(ws, account, sid, M1, frm)
+            except AuthRejectedError:
+                raise
+            except Exception as exc:
+                log.warning("cTrader gap bars for %s failed: %s", name, type(exc).__name__)
+                continue
+            bars = [b for b in m1 if b.minute_ts >= frm and b.minute_ts + MINUTE_MS <= minute]
+            if bars:
+                self.on_gap(name, bars)
 
     async def _bars(
         self,

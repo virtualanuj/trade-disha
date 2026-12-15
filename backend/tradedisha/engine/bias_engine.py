@@ -213,5 +213,23 @@ class BiasEngine:
         self.overlays[index] = [compute_overlays(spot[: i + 1], None, p) for i in range(len(spot))]
         return len(spot)
 
+    def redraw(self, index: str, from_minute_ts: int) -> int:
+        """After a gap's minutes are repaired (E69): draw the lines again from that minute
+        on, each point keeping the VWAP it had. Returns how many points were redrawn."""
+        points = self.overlays.get(index)
+        if not points:
+            return 0
+        p = self._params()
+        spot = self._candles.closed(self._resolved[index].spot.instrument_key)
+        n = 0
+        for j, old in enumerate(points):
+            if old.minute_ts < from_minute_ts:
+                continue
+            upto = [c for c in spot if c.minute_ts <= old.minute_ts]
+            if upto and upto[-1].minute_ts == old.minute_ts:
+                points[j] = compute_overlays(upto, old.vwap, p)
+                n += 1
+        return n
+
     def history(self, index: str, start_ms: int, end_ms: int) -> list[sqlite3.Row]:
         return self._store.read_day(index, start_ms, end_ms)

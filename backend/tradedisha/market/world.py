@@ -74,10 +74,15 @@ class WorldTracker:
         """Closed bars (backfill), so the window is full at once."""
         key = self.key(name)
         if key is not None:
-            candles = [
-                Candle(key, b.minute_ts, b.open, b.high, b.low, b.close, b.volume) for b in bars
-            ]
-            self.candles.seed(key, candles)
+            self.candles.seed(key, _candles(key, bars))
+
+    def fill(self, name: str, bars: list[Bar]) -> list[Candle]:
+        """The minutes a reconnect found missing (E69); see `CandleBuilder.fill`."""
+        key = self.key(name)
+        return [] if key is None else self.candles.fill(key, _candles(key, bars))
+
+    def name_of_symbol(self, symbol: str) -> str | None:
+        return next((n for n, s in self.symbols.items() if s == symbol.upper()), None)
 
     def set_prev_close(self, name: str, price: float) -> None:
         if price > 0:
@@ -128,3 +133,7 @@ class WorldTracker:
         last = self.last_tick_ts(name)
         fresh = last is not None and now_ms - last <= max_age_ms
         return MacroSeries(tuple(c for _, c in closes), fresh)
+
+
+def _candles(key: str, bars: list[Bar]) -> list[Candle]:
+    return [Candle(key, b.minute_ts, b.open, b.high, b.low, b.close, b.volume) for b in bars]

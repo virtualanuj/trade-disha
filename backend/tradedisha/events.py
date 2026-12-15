@@ -57,6 +57,14 @@ class SessionReplaced:
     one (enhancement 45): whatever was wired to the old one wires itself to the new."""
 
 
+@dataclass(frozen=True)
+class CandlesRepaired:
+    """A feed gap's carried-forward minutes were replaced with fetched ones (E69): pages
+    reload the candles they hold."""
+
+    market: str  # nse, mcx or spot
+
+
 Event = (
     FeedHealthChanged
     | AuthChanged
@@ -65,6 +73,7 @@ Event = (
     | ParametersChanged
     | NewsChanged
     | SessionReplaced
+    | CandlesRepaired
 )
 E = TypeVar("E", bound=Event)
 Handler = Callable[[Any], Awaitable[None] | None]

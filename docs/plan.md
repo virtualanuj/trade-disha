@@ -1602,6 +1602,23 @@ quick switching.
 
 **Status (2026-12-15):** `make check` green.
 
+## Backfill after a feed gap (15/12/2026, enhancement 69)
+
+**Goal:** the minutes a feed outage carried forward are replaced with the real ones once
+the feed is back: NSE and MCX from Upstox, spot XAUUSD and XAGUSD from cTrader.
+
+**Built:** `CandleBuilder.fill`; `market/gap_backfill.py` (`repair_gap`, and `GapQueue`:
+5 s wait, one retry at 60 s, one repair per exchange); `FeedSession._gap_over` at the end
+of an NSE or MCX gap, `_repair_gap` (stores the index and bullion minutes, redraws the
+index lines with `BiasEngine.redraw`, logs `gap_backfill`); `CtraderStream.on_gap` fetches
+the bars missed since each symbol's last tick on a reconnect, put in by
+`FeedSession._world_gap`; the `CandlesRepaired` event, on which `WsHub` sends every page a
+fresh `hello`. No frontend change. Tests cover the fill rules, a failed key, a minute
+Upstox lacks, a gap ending during a repair, an NSE and an MCX gap through the session, and
+a cTrader reconnect.
+
+**Status (2026-12-15):** `make check` green.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

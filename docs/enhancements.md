@@ -721,6 +721,43 @@ Builder's calls:
 - The synthetic feed lists the next expiry's options too, so it can be tried and tested
   without the market.
 
+### 69. Backfill after a feed gap
+
+Asked for (2026-12-15): the owner asked whether the app backfills the data missed while
+the stream was disconnected. It did not, except at start: each minute of the outage stayed
+a carried-forward candle (flat, no volume) until the next restart, and EMA, Supertrend
+and the bias windows ran over them.
+
+Status: built. Design in [spec.md](spec.md) §6.5, §6.8, §7.1, §12.2 and §14; noted in
+[plan.md](plan.md).
+
+Decided with the owner:
+- NSE and MCX: once the Upstox feed is back, the minutes it missed are fetched and put in
+  place of the carried-forward ones.
+- Spot XAUUSD and XAGUSD too: when cTrader's stream reconnects, the minutes missed since
+  each symbol's last tick are fetched from cTrader.
+
+Builder's calls:
+- Upstox: the repair runs 5 s after a gap ends (so the candle API has the last minute),
+  from Upstox's intraday candle API (the call the start-up backfill uses), and once more
+  60 s later for any minute still missing. An NSE gap repairs the index spot and future;
+  an MCX gap the four bullion contracts. The currency and crude contracts share the
+  socket, so either gap repairs them. One repair per exchange at a time; a gap that ends
+  while one runs is repaired after it. A gap shorter than a minute carried nothing forward
+  and needs none.
+- A minute Upstox has no candle for (nothing traded) stays carried forward.
+- The repaired index and bullion minutes replace their rows in `candles_1m`; the index
+  chart's EMA and Supertrend lines are redrawn from the gap on, each point keeping its
+  VWAP.
+- Each repair is a `gap_backfill` row in `feed_events` (Tools → Logs), and every open page
+  gets a fresh `hello`, so its candles and charts reload with the real minutes.
+- Not repaired: the biases and signals stored for the gap's minutes (they are what the app
+  saw at the time; the bias from the next minute on reads the real candles), the 10 s and
+  30 s chart bars and the raw ticks (there is nothing below a minute to fetch; a replay of
+  the day still shows the carried-forward minutes), and option OI (a running total, so
+  only the per-minute change across the gap is missing).
+- Replay and the synthetic feed do nothing: they have no candle API.
+
 ## Open
 
 These came up in merged items and wait for the owner. They are not requirements.

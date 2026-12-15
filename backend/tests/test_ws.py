@@ -12,6 +12,7 @@ from tradedisha.api.ws import WsHub
 from tradedisha.clock import epoch_ms_now
 from tradedisha.engine.aggregator import Bias
 from tradedisha.engine.bias_engine import BiasComputed, OverlayPoint
+from tradedisha.events import CandlesRepaired
 from tradedisha.market.flow import FlowReading
 from tradedisha.market.news import Headline
 from tradedisha.market.session import FeedSession
@@ -190,3 +191,19 @@ def test_flow_queued_while_no_page_is_open_is_not_sent_later(client: TestClient)
     client.portal.call(hub._flow_pending.__setitem__, "FINNIFTY", stale)
     client.portal.call(asyncio.sleep, 0.1)  # pusher passes with no page open
     assert "FINNIFTY" not in hub._flow_pending
+
+
+def test_repaired_candles_send_every_page_a_fresh_hello(client: TestClient) -> None:
+    """E69: a feed gap's minutes were put in; the page reloads its candles from a hello."""
+    td = client.app.state.td  # type: ignore[attr-defined]
+    assert client.portal is not None
+    with client.websocket_connect("/ws") as ws:
+        ws.receive_text()  # hello
+        client.portal.call(td.events.publish, CandlesRepaired("nse"))
+        for _ in range(400):
+            frame = json.loads(ws.receive_text())
+            if frame["type"] == "hello":
+                break
+        else:
+            raise AssertionError("no second hello")
+    assert "candles" in frame["payload"]

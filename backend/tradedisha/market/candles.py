@@ -286,6 +286,46 @@ class CandleBuilder:
                 s.pv_sum += c.close * c.volume
                 s.v_sum += c.volume
 
+    def fill(self, key: str, candles: list[Candle]) -> list[Candle]:
+        """Put fetched minutes in for those a feed gap missed (E69); no listener fires.
+
+        A fetched candle replaces a closed carried-forward (synthetic) one of its minute, or
+        is added after the last closed candle when the gap's minutes were never made (the
+        stream came back before a tick did). A live candle, the bar in progress and anything
+        from its minute on, and minutes outside the session are left alone. The fetched
+        volume goes into the VWAP, and the newest filled candle becomes the one a later gap
+        is carried from. Returns the candles put in, oldest first."""
+        s = self._series.get(key)
+        if s is None:
+            return []
+        stop = s.current.minute_ts if s.current is not None else None
+        index = {c.minute_ts: i for i, c in enumerate(s.closed)}
+        out: list[Candle] = []
+        for c in sorted(candles, key=lambda x: x.minute_ts):
+            if (stop is not None and c.minute_ts >= stop) or not self._in_session(key, c.minute_ts):
+                continue
+            i = index.get(c.minute_ts)
+            if i is not None:
+                old = s.closed[i]
+                if not old.synthetic:
+                    continue
+                s.closed[i] = c
+                if s.last_live is old:
+                    s.last_live = c
+            elif not s.closed or c.minute_ts > s.closed[-1].minute_ts:
+                s.closed.append(c)
+                if s.last_live is not None and c.minute_ts > s.last_live.minute_ts:
+                    s.last_live = c
+            else:
+                continue  # older than the history kept, or a minute never made: not a gap
+            if c.volume:
+                s.pv_sum += c.close * c.volume
+                s.v_sum += c.volume
+            out.append(c)
+        if len(s.closed) > self._max:
+            del s.closed[: len(s.closed) - self._max]
+        return out
+
     def set_sides(self, key: str, sides: Mapping[int, tuple[int, int]]) -> int:
         """Give closed candles their buy and sell volume, by minute, where they have none
         (backfilled minutes, from recorded trades: E49). Returns how many were set."""
