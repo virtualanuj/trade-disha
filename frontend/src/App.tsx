@@ -30,6 +30,7 @@ import {
 } from './components/Live/Live'
 import { PanelFrame } from './components/PanelFrame/PanelFrame'
 import { ChartIntervals } from './components/ChartIntervals/ChartIntervals'
+import { ChartBias } from './components/ChartBias/ChartBias'
 import { ChartSessions } from './components/ChartSessions/ChartSessions'
 import { ChartSource } from './components/ChartSource/ChartSource'
 import { RightColumn } from './components/RightColumn/RightColumn'
@@ -54,6 +55,7 @@ import {
 import type { Exchange } from './lib/tabs'
 import { useNewsSeen } from './lib/useNewsSeen'
 import { asInterval } from './lib/chartIntervals'
+import { CHART_BIAS_KEY, asShowBias } from './lib/biasBar'
 import { asShowSessions } from './lib/sessions'
 import { asChartSource } from './lib/chartSource'
 import { spotSymbol } from './lib/rates'
@@ -142,6 +144,8 @@ export default function App() {
   const [chartInterval, setChartInterval] = usePref(CHART_INTERVAL_KEY, asInterval)
   /** the London and US session bands on a bullion chart (E57) */
   const [showSessions, setShowSessions] = usePref(CHART_SESSIONS_KEY, asShowSessions)
+  /** the bias bar along the top of the price chart (E75) */
+  const [showBias, setShowBias] = usePref(CHART_BIAS_KEY, asShowBias)
   /** a bullion chart's source, MCX or cTrader's spot price: one choice for every metal (E67) */
   const [chartSource, setChartSource] = usePref(CHART_SOURCE_KEY, asChartSource)
   const [debug, toggleDebug] = useDebugFlag()
@@ -327,6 +331,7 @@ export default function App() {
       ) : null}
       <ChartIntervals value={chartInterval} onChange={setChartInterval} />
       {onBullion ? <ChartSessions value={showSessions} onChange={setShowSessions} /> : null}
+      <ChartBias value={showBias} onChange={setShowBias} />
     </>
   )
   const sessions = onBullion && showSessions
@@ -370,6 +375,7 @@ export default function App() {
               sessions={sessions}
               volume={false}
               biasOf={metal}
+              biasBar={showBias}
             />
           ) : chartInterval === '1m' ? (
             <LiveMinuteChart
@@ -383,6 +389,7 @@ export default function App() {
               height={layout.chartHeight}
               side={intervals}
               sessions={sessions}
+              biasBar={showBias}
             />
           ) : (
             <LiveIntervalChart
@@ -393,6 +400,8 @@ export default function App() {
               height={layout.chartHeight}
               side={intervals}
               sessions={sessions}
+              biasOf={onBullion ? metal : selected}
+              biasBar={showBias}
             />
           )}
         </PanelFrame>

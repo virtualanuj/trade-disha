@@ -70,7 +70,9 @@ milestone, is in [docs/plan.md](docs/plan.md).
   10 s, 30 s, 1 m or 5 m bars, with its lines and net volume on the same bars; on an MCX
   tab it shades the London and US sessions, with the LBMA gold auctions marked. The bar in
   progress is drawn too, refreshed every 5 seconds, and settles when it closes. Hovering a
-  bar on the 1-minute chart shows that minute's bias. On an MCX tab a dropdown switches the
+  bar on the 1-minute chart shows that minute's bias, and at every interval a bar along the
+  top shows the bias minute by minute (red, grey, green, deeper the stronger, its number
+  stamped at each 0.10 move; a Bias box hides it). On an MCX tab a dropdown switches the
   chart between the MCX future (Upstox) and the metal's spot price (XAUUSD or XAGUSD, cTrader).
 - **Config:** every tunable value is edited in the app (Tools → Config: a wide drawer with Parameters,
   each explained with its effect, default and range, Factors and Versions), saved as a

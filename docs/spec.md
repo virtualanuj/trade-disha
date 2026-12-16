@@ -2165,6 +2165,18 @@ NIFTY tab                           Headlines minimised
   (store `biasPoints`, per index or metal). A minute with no stored bias (a backfilled
   candle, the bar still forming) shows nothing; the other intervals show none, since the
   bias is worked out per minute.
+  At every interval a **bias bar** runs along the top of the chart, as on a trade's chart
+  (§10.7; `components/BiasBar`): each bar's bias is the latest minute recorded within it
+  (its own minute at 1 m, the minute it falls in at 10 s and 30 s, the newest so far at
+  5 m; `lib/biasBar.ts:biasRuns`), and bars in a row that show the same minute make one
+  stretch, from half a bar's spacing before the first to half after the last (placed from
+  `timeToCoordinate` on the next frame after new bars, a scroll, a zoom or a resize, and
+  clipped off the right price scale). Red (Bearish), grey (Neutral) or green (Bullish),
+  deeper the larger |bias|; its number stamped at the first stretch and at each that has
+  moved 0.10 from the last stamped, with room; hovering a stretch shows the minute's close
+  and `biasHoverText`. A bar with no bias (backfilled, or the minute still forming) leaves
+  a gap. A **Bias** checkbox in the side column, on every tab and on by default, hides it
+  (`tradedisha.chartBias`, one choice for every chart). Display only.
   At every interval the bar still open is drawn after the closed ones
   (`lib/chartSeries.ts:withForming`, from the store's `forming`, which each
   `chart_forming` frame replaces and `hello` clears), so the last bar moves every 5 s; one
@@ -2189,7 +2201,7 @@ NIFTY tab                           Headlines minimised
   disabled until the symbol has a quote, and until then the MCX chart is shown. The spot
   chart is a `LiveIntervalChart` of the symbol at every interval, 1 m included (its 1 m
   bars come as `chart_bar` frames, since it has no `candle` frame). It keeps the session
-  bands and, at 1 m, the contract's bias on hover; it has no signal arrows and no
+  bands, the contract's bias bar and, at 1 m, its bias on hover; it has no signal arrows and no
   net-volume pane (a broker's quote has no volume, so no VWAP line either). The
   panel's summary then reads `XAUUSD · cTrader`. Display only: the bias and signals still
   come from the MCX future.
@@ -2345,13 +2357,13 @@ NIFTY tab                           Headlines minimised
   top quarter kept clear for it, with a stem and an arrowhead down to the price where it
   changed (`HintPins`, an HTML layer over the canvas that never takes the mouse, placed
   again after new data, a scroll, a zoom or a resize). Pills that would overlap stack in
-  rows (`lib/tradePath.ts:stackPins`). Along the top runs the bias bar (`BiasBar`, over the
+  rows (`lib/tradePath.ts:stackPins`). Along the top runs the bias bar (`components/BiasBar`, shared with the price chart, over the
   canvas, the hint band just under it): each minute's bias from its close to the next close,
   at most two minutes (`lib/tradePath.ts:biasSegments`), snapped to the price points, red
   (Bearish), grey (Neutral) or green (Bullish), its opacity from a quarter at 0 to full at
-  ±1 (`biasAlpha`). Its number (`fmtSigned`, two places) is stamped on the bar at the first
+  ±1 (`lib/biasBar.ts:biasAlpha`). Its number (`fmtSigned`, two places) is stamped on the bar at the first
   minute and at each whose bias has moved 0.10 or more from the last number stamped
-  (`lib/tradePath.ts:biasStamps`, `BIAS_STAMP_MOVE`), unless it would sit within 36 px of
+  (`lib/biasBar.ts:biasStamps`, `BIAS_STAMP_MOVE`), unless it would sit within 36 px of
   the last stamp shown; hovering a stretch shows the close's time and `biasHoverText` (“Bias
   +0.42 Bullish · 42”). While open, the minutes that close come from the store's
   `biasPoints` (`mergeBias`). The pins and the bar are placed from the time scale's x plus

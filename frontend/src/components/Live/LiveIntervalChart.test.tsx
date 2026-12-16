@@ -150,8 +150,9 @@ describe('a spot chart (E67)', () => {
     expect(chartProps.last).not.toHaveProperty('netVolume')
   })
 
-  it('shows no bias away from 1 m', async () => {
-    useMarketStore.setState({ biasPoints: { GOLD: [] } })
+  it('gives the bias bar the bias away from 1 m too (E75)', async () => {
+    const bias = [{ t: 0, bias: -0.4, label: 'Bearish' as const, strength: 40 }]
+    useMarketStore.setState({ biasPoints: { GOLD: bias } })
     useMarketStore.getState().loadChart(spot('5m'))
     render(
       <LiveIntervalChart
@@ -162,10 +163,11 @@ describe('a spot chart (E67)', () => {
         height={200}
         volume={false}
         biasOf="GOLD"
+        biasBar
       />,
     )
     await screen.findByTestId('price-chart')
-    expect(chartProps.last).not.toHaveProperty('bias')
+    expect(chartProps.last).toMatchObject({ bias, biasBar: true, barMs: 300_000 })
   })
 })
 

@@ -10,10 +10,10 @@ import { makeCandle, makeEtf, makeIndex, makeMetal } from './test/fixtures'
  * re-renders exactly when App does, which is what these tests count. */
 const chartRenders = vi.hoisted(() => ({ n: 0 }))
 vi.mock('./components/PriceChart/PriceChart', () => ({
-  PriceChart: ({ side }: { side?: ReactNode }) => {
+  PriceChart: ({ side, biasBar }: { side?: ReactNode; biasBar?: boolean }) => {
     chartRenders.n++
     return (
-      <div data-testid="price-chart">
+      <div data-testid="price-chart" data-bias-bar={String(biasBar)}>
         {side /* the interval buttons sit in the chart's side column (E52) */}
       </div>
     )
@@ -217,6 +217,30 @@ describe('App', () => {
     render(<App />)
     expect(screen.getByRole('checkbox', { name: 'Sessions' })).not.toBeChecked()
     localStorage.removeItem('tradedisha.chartSessions')
+  })
+
+  it('offers the bias bar on every chart, on by default and remembered (E75)', () => {
+    localStorage.removeItem('tradedisha.chartBias')
+    act(() => {
+      useMarketStore.setState({
+        instruments: [makeIndex()],
+        bullion: { metals: [makeMetal()], ratio: null, etfs: [] },
+      })
+    })
+    const { unmount } = render(<App />)
+    const box = screen.getByRole('checkbox', { name: 'Bias' })
+    expect(box).toBeChecked()
+    expect(screen.getByTestId('price-chart')).toHaveAttribute('data-bias-bar', 'true')
+    fireEvent.click(box)
+    expect(screen.getByTestId('price-chart')).toHaveAttribute('data-bias-bar', 'false')
+    expect(localStorage.getItem('tradedisha.chartBias')).toBe('false')
+    unmount()
+
+    render(<App />)
+    fireEvent.click(screen.getByRole('tab', { name: 'MCX GOLD' }))
+    expect(screen.getByRole('checkbox', { name: 'Bias' })).not.toBeChecked() // one choice
+    expect(screen.getByTestId('price-chart')).toHaveAttribute('data-bias-bar', 'false')
+    localStorage.removeItem('tradedisha.chartBias')
   })
 
   it('switches an MCX chart to cTrader’s spot price, for every metal tab (E67)', () => {

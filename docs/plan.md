@@ -1709,6 +1709,23 @@ bias bar's colours, hover and toggle, and live growth.
 
 **Status (2026-12-16):** `make check` green.
 
+## A bias bar on the price chart (16/12/2026, enhancement 75)
+
+**Goal:** the trade chart's bias bar along the top of the main price chart.
+
+**Built:** the trade chart's bar moved to `components/BiasBar` (with clip edges for the price
+scales) and its helpers to `lib/biasBar.ts` (`biasAlpha`, `biasStamps`, and `biasRuns`,
+which gives each bar the latest minute recorded within it and joins bars showing the same
+minute). `PriceChart` takes `biasBar` and places the runs from `timeToCoordinate` and the
+bar spacing on the next frame after new bars, a scroll, a zoom or a resize; the bias hover
+stays at 1 m. `LiveIntervalChart` now reads the bias at every interval (`biasOf`, given for
+the index and metal charts too), and `App` has the **Bias** box (`ChartBias`,
+`tradedisha.chartBias`). Tests (`lib/biasBar`, `BiasBar`, `PriceChart`, `ChartBias`,
+`LiveIntervalChart`, `App`) cover the runs at 1 m, 10 s and 5 m, colours, stamps, clipping,
+hover, the box and the bias at every interval.
+
+**Status (2026-12-16):** `make check` green.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

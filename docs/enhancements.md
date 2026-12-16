@@ -949,6 +949,28 @@ Builder's calls:
   (Data, Delete ticks) says so instead of a chart.
 - Display only: nothing is stored, and the chart is never the bias.
 
+### 75. A bias bar on the price chart
+
+Asked for (2026-12-16): a bias / trend bar on the main chart like the one on a trade's chart
+(item 74).
+
+Status: built. Design in [spec.md](spec.md) §13.2 (PriceChart); noted in [plan.md](plan.md).
+
+Builder's calls:
+- It looks and behaves as the trade chart's: one shared component (`BiasBar`), red, grey or
+  green by the label, deeper the larger |bias|, the number stamped at each 0.10 move with
+  room, the exact value on hover.
+- Each bias sits over the candle of the minute it was worked out for, as the 1-minute
+  chart's hover already shows it (E63); the trade chart's bar instead holds each from its
+  close, as the trade saw it, and stays so.
+- It shows at every interval: at 10 s and 30 s a minute's bias spans that minute's bars; a
+  5-minute bar takes the newest minute recorded within it, so the bar still forming shows
+  the latest. The hover stays on the 1-minute chart only. The cTrader spot chart shows its
+  contract's bias.
+- A **Bias** box in the chart's side column, on every tab, on by default, one choice for
+  every chart, remembered in the browser.
+- The bar is kept off the price scale when the chart is scrolled (the trade chart's too).
+
 ## Open
 
 These came up in merged items and wait for the owner. They are not requirements.

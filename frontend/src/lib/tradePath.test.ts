@@ -3,9 +3,7 @@ import { trade } from '../test/fixtures'
 import {
   GAP_MS,
   atOrBefore,
-  biasAlpha,
   biasSegments,
-  biasStamps,
   gapsIn,
   hintChanges,
   mergeBias,
@@ -196,36 +194,5 @@ describe('the bias bar (E74)', () => {
       [M, 0.3],
       [2 * M, 0.4],
     ])
-  })
-
-  it('is fainter the nearer the bias is to zero', () => {
-    expect(biasAlpha(0)).toBeCloseTo(0.25)
-    expect(biasAlpha(-0.5)).toBeCloseTo(0.625)
-    expect(biasAlpha(1)).toBeCloseTo(1)
-    expect(biasAlpha(1.4)).toBeCloseTo(1)
-    expect(biasAlpha(0.3)).toBeGreaterThan(biasAlpha(0.1))
-  })
-})
-
-describe('biasStamps (E74)', () => {
-  it('stamps the first bias and then each that has moved 0.10 from the last stamped', () => {
-    expect(biasStamps([0.3, 0.35, 0.4, 0.42, 0.29, 0.31, -0.2])).toEqual([
-      true, // the first
-      false,
-      true, // 0.10 from 0.30, a slow drift counts once it adds up
-      false, // 0.02 from 0.40
-      true, // 0.11 down
-      false,
-      true, // through zero
-    ])
-  })
-
-  it('takes the numbers as shown, to two places, so 0.42 to 0.52 is a move', () => {
-    expect(biasStamps([0.42, 0.52])).toEqual([true, true])
-    expect(biasStamps([0.424, 0.514])).toEqual([true, false]) // 0.42 to 0.51
-  })
-
-  it('is empty with no minutes', () => {
-    expect(biasStamps([])).toEqual([])
   })
 })

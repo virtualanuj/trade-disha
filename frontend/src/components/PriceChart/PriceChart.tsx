@@ -20,11 +20,13 @@ import {
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { BiasPoint, CandleOut, OverlayOut, SignalBriefOut } from '../../api/types'
+import { biasRuns, biasStamps } from '../../lib/biasBar'
 import { extendsSeries } from '../../lib/chartSeries'
 import { fromTime, toTime } from '../../lib/chartTime'
 import { instrumentLabel, isLong } from '../../lib/direction'
 import { biasHoverText, fmtCount, labelColour } from '../../lib/format'
 import { netVolumeAt, netVolumeBars } from '../../lib/netVolume'
+import { BiasBar, type Bar } from '../BiasBar/BiasBar'
 import { ChartSide } from '../ChartSide/ChartSide'
 import { SESSION_COLOUR_VAR, sessionTimesText } from '../../lib/sessions'
 import { SessionBands, sessionColours } from './sessionBands'
@@ -80,9 +82,11 @@ interface Props {
   side?: ReactNode
   /** shade the London and US sessions behind the bars (E57); the bullion chart's */
   sessions?: boolean
-  /** the bias at each minute close, shown by the cursor over that minute's bar (E63); the
-   * 1-minute chart's. Omitted: no bias on hover. */
+  /** the bias at each minute close: by the cursor over that minute's bar on the 1-minute
+   * chart (E63), and the bias bar at any interval (E75). Omitted: neither. */
   bias?: BiasPoint[]
+  /** run the bias bar along the top (E75): each bar's minute coloured by its bias */
+  biasBar?: boolean
 }
 
 /** the crosshair: the bar's time (epoch ms), the cursor in the chart (px), and whether the
@@ -150,6 +154,7 @@ export function PriceChart({
   side,
   sessions = false,
   bias,
+  biasBar = false,
 }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const chart = useRef<IChartApi | null>(null)
@@ -162,7 +167,57 @@ export function PriceChart({
   const [hover, setHover] = useState<Hover | null>(null)
   const shown = netVolumeAt(bars, hover?.t ?? null)
   const biasByMinute = useMemo(() => new Map(bias?.map((p) => [p.t, p])), [bias])
-  const hoverBias = hover ? biasByMinute.get(hover.t) : undefined
+  // the bias is per minute: by the cursor on the 1-minute chart only
+  const hoverBias = hover && barMs === 60_000 ? biasByMinute.get(hover.t) : undefined
+
+  // the bias bar (E75): runs of bars showing one minute's bias, placed over the canvas on the
+  // next frame after new bars, a scroll, a zoom or a resize
+  const showBar = biasBar && bias !== undefined
+  const runs = useMemo(
+    () =>
+      showBar
+        ? biasRuns(
+            candles.map((c) => c.t),
+            barMs,
+            bias,
+          )
+        : [],
+    [showBar, candles, barMs, bias],
+  )
+  const runsNow = useRef(runs)
+  const [barStretches, setBarStretches] = useState<{ bars: Bar[]; right: number }>({
+    bars: [],
+    right: 0,
+  })
+  const frame = useRef(0)
+  const placeBar = useRef(() => {
+    cancelAnimationFrame(frame.current)
+    frame.current = requestAnimationFrame(() => {
+      const c = chart.current
+      if (!c) return
+      const ts = c.timeScale()
+      const half = ts.options().barSpacing / 2
+      const stamped = biasStamps(runsNow.current.map((r) => r.point.bias))
+      setBarStretches({
+        right: c.priceScale('right').width(),
+        bars: runsNow.current.flatMap((r, i) => {
+          const a = ts.timeToCoordinate(toTime(r.first))
+          const b = ts.timeToCoordinate(toTime(r.last))
+          return a === null || b === null
+            ? []
+            : [
+                {
+                  key: String(r.first),
+                  x0: a - half,
+                  x1: b + half,
+                  point: r.point,
+                  stamp: stamped[i] ?? false,
+                },
+              ]
+        }),
+      })
+    })
+  })
 
   // create / destroy; the colours are read once here, so a theme change builds it anew
   useEffect(() => {
@@ -246,10 +301,16 @@ export function PriceChart({
       setHover({ t: fromTime(p.time), x, y, flip: width > 0 && x > width - HOVER_ROOM })
     }
     c.subscribeCrosshairMove(onMove)
+    const replace = placeBar.current
+    c.timeScale().subscribeVisibleLogicalRangeChange(replace)
+    c.timeScale().subscribeSizeChange(replace)
     chart.current = c
     series.current = s
     lastCount.current = NOTHING_DRAWN
     return () => {
+      cancelAnimationFrame(frame.current)
+      c.timeScale().unsubscribeVisibleLogicalRangeChange(replace)
+      c.timeScale().unsubscribeSizeChange(replace)
       c.unsubscribeCrosshairMove(onMove)
       c.remove()
       chart.current = null
@@ -305,6 +366,12 @@ export function PriceChart({
     const sorted = [...signals].sort((a, b) => a.minute_ts - b.minute_ts)
     s.markers.setMarkers(sorted.map((x) => toMarker(x, barMs)))
   }, [signals, theme, barMs])
+
+  // after the data effect above, so the bars it places are drawn
+  useEffect(() => {
+    runsNow.current = runs
+    placeBar.current()
+  }, [runs, theme, withVolume, barMs])
 
   // the session bands follow the bars drawn; off, they draw nothing
   const barTimes = useMemo(() => (sessions ? candles.map((c) => c.t) : []), [candles, sessions])
@@ -364,6 +431,7 @@ export function PriceChart({
       </ChartSide>
       <div className="relative h-full min-w-0 flex-1">
         <div ref={host} className="h-full w-full" data-testid="price-chart" />
+        {showBar ? <BiasBar bars={barStretches.bars} clipRight={barStretches.right} /> : null}
         {hover && hoverBias ? (
           <div
             data-testid="bias-tooltip"

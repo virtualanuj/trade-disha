@@ -479,7 +479,7 @@ export function LiveMinuteChart({
   ...rest
 }: ComponentProps<typeof PriceChart> & { name: string }) {
   const forming = useForming(name, '1m')
-  // the bias at each minute close, shown by the cursor (E63): this chart only
+  // the bias at each minute close: by the cursor (E63) and in the bias bar (E75)
   const bias = useMarketStore((s) => s.biasPoints[name])
   const shown = useMemo(() => withForming(candles, forming?.price), [candles, forming])
   const vol = useMemo(
@@ -511,8 +511,11 @@ interface IntervalChartProps {
   sessions?: boolean
   /** draw the net-volume pane; false for a spot chart, which has no volume (E67) */
   volume?: boolean
-  /** whose bias the 1-minute chart shows on hover (E63): a spot chart's metal (E67) */
+  /** whose bias the chart shows: on hover at 1 m (E63) and in the bias bar (E75); a spot
+   * chart's metal (E67) */
   biasOf?: string
+  /** run the bias bar along the top (E75) */
+  biasBar?: boolean
   load?: typeof fetchChart
 }
 
@@ -531,14 +534,13 @@ export function LiveIntervalChart({
   sessions = false,
   volume = true,
   biasOf,
+  biasBar = false,
   load = fetchChart,
 }: IntervalChartProps) {
   const key = chartKey(name, interval)
   const series = useMarketStore((s) => s.chartBars[key])
-  // the bias is per minute: on the 1-minute chart only (E63)
-  const bias = useMarketStore((s) =>
-    biasOf !== undefined && interval === '1m' ? s.biasPoints[biasOf] : undefined,
-  )
+  // the bias per minute: the hover at 1 m (E63) and the bias bar at any interval (E75)
+  const bias = useMarketStore((s) => (biasOf !== undefined ? s.biasPoints[biasOf] : undefined))
   // before the early return below: hooks run on every render, loaded or not
   const forming = useForming(name, interval)
   const candles = useMemo(
@@ -607,6 +609,7 @@ export function LiveIntervalChart({
       barText={INTERVAL_TEXT[interval]}
       side={side}
       sessions={sessions}
+      biasBar={biasBar}
     />
   )
 }
