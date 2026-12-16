@@ -68,6 +68,8 @@ that app's code:
    - Apps on different machines run at the same time, each with its own database.
    - Nothing is shared or synced between machines, and no history is pulled from one
      machine to another.
+   - Any app, in any combination, can be deployed on either. A cloud server's app is
+     opened over the public internet, for the owner's own use.
 6. **A synthetic MCX feed is added**, so the bullion app runs and is tested without the
    market.
 7. **Development uses the full app.** `make check` adds a gate per app that proves the
@@ -89,13 +91,16 @@ that app's code:
     trades appear as plain ledger rows (date, contract, P&L), without their detail view.
 12. **A settings revert changes only the reverting app's own sections.** The Versions
     list shows each app the versions that changed something it uses.
-13. **The Upstox login on a server is manual**, each morning through the SSH tunnel, as
-    on the Mac today. Automated logins (scripting the password and TOTP) are not
+13. **The Upstox login on a server is manual**, each morning from the browser at the
+    server's address, as on the Mac today. Automated logins (scripting the password and TOTP) are not
     planned.
 14. **Every `make check` runs the per-app gates, kept lean.** Each gate runs only what
     can catch a leak: mypy, collecting that app's tests, the smoke test, and the
     bundle build with its guard and the app's `App` tests. The full test suite runs
     once, in the full environment.
+15. **No sign-in for the app, for now** (owner, 16/12/2026). A server's app is open to
+    anyone who has its address. The Upstox login and the cTrader credentials are required
+    as everywhere. The known exposure is under "No sign-in" in Deploying an app.
 
 **Hard rule carried into every package:** there is no real-order code path, in any
 package, ever.
@@ -745,13 +750,32 @@ checks the layering inside the full workspace as well.
   writes a systemd user unit that starts the app at boot and restarts it on failure.
   Lingering (`loginctl enable-linger`) keeps it running without a login; on some
   distributions that one command needs sudo.
-- The app stays bound to `127.0.0.1`. The owner opens it through an SSH tunnel, so
-  nothing is exposed to the network.
+- **HTTPS from a reverse proxy.** Caddy, installed by the owner, serves the server's
+  domain on 443 with an automatic Let's Encrypt certificate and passes everything to the
+  app, the WebSockets (`/ws`, `/ws/raw`, `/ws/next-chain`) included, with no extra
+  configuration. `./run.sh install-proxy <domain>` writes the Caddyfile beside the
+  systemd unit. The domain must point at the server (a prerequisite in the bundle README).
+- The app stays bound to `127.0.0.1:8000` behind Caddy. Only Caddy (80 and 443) and SSH
+  are open in the firewall. SSH is for administration only; the page is not reached
+  through a tunnel.
+- **One origin.** The bundle serves the page (`serve_frontend`), so production needs no
+  CORS origins.
 - **The login is manual, each morning** (decision 13). Upstox tokens expire at 03:30, so
-  the owner opens the tunnel and logs in before the session, as on the Mac today. A
-  restart during the day reuses the saved token.
-- Opening the app to the network directly would need a login and HTTPS. That is out of
-  scope.
+  the owner opens `https://<domain>` and logs in before the session, as on the Mac today.
+  The server's Upstox API app registers `https://<domain>/api/auth/callback`, and the
+  server's `.env` sets `TRADEDISHA_UPSTOX_REDIRECT_URI` to the same (the setting exists
+  today). The callback already checks the OAuth `state` and redirects to `/`
+  (`api/auth.py`). A restart during the day reuses the saved token.
+- **No sign-in** (decision 15). Until one is added, anyone who has the address can:
+  - see the market, signals and trades;
+  - open or close paper trades and change settings;
+  - delete old ticks, read the logs, and log the app out of Upstox;
+  - replace or forget the cTrader credentials.
+
+  They cannot place a real order (there is no order code), and no Upstox or cTrader token
+  or secret reaches the page (secrets are masked). Only the domain keeps the app unlisted.
+  A sign-in can be added later in core, without touching the markets, since every route
+  and socket goes through core's app factory (`main.py:create_app`).
 - Market times are IST in code (`clock.py`), so the server's time zone does not matter.
   The deployment check confirms this on a UTC server.
 
@@ -763,13 +787,10 @@ checks the layering inside the full workspace as well.
   documented. The recommendation is a second Upstox API app for the server, with its own
   key, secret and redirect URI, so the two tokens are independent. E77.10's check runs
   both machines through a full day.
-- **Ports and the login redirect.** The Mac's app holds local port 8000, so the server's
-  tunnel uses local port 8001: `ssh -L 8001:127.0.0.1:8000 <host>`. The server's Upstox
-  API app registers `http://127.0.0.1:8001/api/auth/callback` as its redirect URI, and
-  the server's `.env` sets `TRADEDISHA_UPSTOX_REDIRECT_URI` to the same URL (the setting
-  exists today). The login then returns through the tunnel to the server, not to the
-  Mac's app. The two pages are different browser origins, so their preferences stay
-  apart too. With only the server running, port 8000 works as well.
+- **Login redirects.** The Mac's app keeps `http://127.0.0.1:8000` and its own Upstox API
+  app's redirect; the server's uses `https://<domain>/api/auth/callback`. Each login
+  returns to the machine it started on. The two pages are different browser origins, so
+  their preferences stay apart too.
 - **cTrader.** Its credentials are entered on each machine. If the full app on the Mac
   and the bullion app on the server both need spot prices, E77.10 checks that cTrader
   allows two sessions at once. If it doesn't, one machine sets `TRADEDISHA_SPOT_METALS=`
@@ -991,8 +1012,8 @@ entry goes into plan.md.
     - plan.md's E77 milestones.
 
     *Demo:*
-    - The bullion bundle runs on a Linux server (or a Linux container) under systemd,
-      reached through an SSH tunnel.
+    - The bullion bundle runs on a Linux server under systemd behind Caddy, opened over
+      HTTPS from another network (a phone on mobile data, say).
     - The nse bundle runs on the Mac at the same time.
     - Both log in to Upstox and stream for a full day.
     - The cTrader check is done.
@@ -1042,10 +1063,10 @@ entry goes into plan.md.
   - A bundle is code only, and the state lives in a home folder (`~/tradedisha` by
     default), so upgrades and app switches keep the data.
   - Bundles are pinned to the repo's lock.
-  - On a server the app stays on `127.0.0.1` behind an SSH tunnel, with systemd; there
-    is no network login.
-  - The server gets a second Upstox API app, and when both machines run, its tunnel and
-    redirect use local port 8001.
+  - On a server the app stays on `127.0.0.1` behind Caddy (HTTPS on the server's
+    domain), with systemd, and is opened over the public internet; there is no sign-in
+    for now (decision 15).
+  - The server gets a second Upstox API app, with its redirect on the server's domain.
 - **Synthetic.** A key contributed by two universes has one source: the market that
   trades it (bullion for GOLD and SILVER) when loaded.
 - **Macro split.** Fields read by both markets are copied; fields read by one market move
@@ -1092,8 +1113,11 @@ entry goes into plan.md.
     unchanged.
   - The markets' tests get small fake capabilities.
 - **Two machines on one Upstox account.** They sit at the 2-socket limit, and token
-  independence is unverified. Hence the second API app (with its own redirect on local
-  port 8001), and a full-day check in E77.10.
+  independence is unverified. Hence the second API app (with its own redirect on the
+  server's domain), and a full-day check in E77.10.
+- **No sign-in on a public server** (decision 15). Anyone with the address can use the
+  page (see Deploying an app); it cannot place a real order or read a token. Adding a
+  sign-in later is a core change.
 - **A plain `uv sync` in the workspace.** Without the root `dev` group naming the app
   packages, it would uninstall every member. E77.2's demo includes a fresh clone, a plain
   `uv sync`, and `make check`.
@@ -1151,12 +1175,12 @@ entry goes into plan.md.
   10. **Deployment.**
       - The bullion bundle runs under systemd on a UTC Linux host, and its market times
         and cut-offs are IST.
-      - It is reached through an SSH tunnel, and the Upstox login completes through the
-        tunnel.
+      - It is opened over HTTPS from another network, and the Upstox login completes
+        through the public redirect.
       - An upgrade (a new bundle) keeps the home folder's data and config edits.
       - With the nse app on the Mac at the same time, both sockets stay up and both
-        tokens stay valid for the whole day; the server's login, through the tunnel on
-        local port 8001, returns to the server and not to the Mac's app.
+        tokens stay valid for the whole day; the server's login returns to the server
+        and not to the Mac's app.
   11. **Docs.**
       - `test_doc_paths` and `test_spec_citations` are green.
       - intent.md has "The apps" and no BANK NIFTY, and enhancements.md numbering is at

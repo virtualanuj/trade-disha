@@ -21,9 +21,9 @@ a server of their own (see "The apps").
 ## Who it is for
 
 A single trader, looking at the app in a web browser through the trading day and the MCX
-evening session. The app runs on the trader's own computer, or on a server of their own
-that only they can reach. There are no other users and no accounts to manage, and it is
-not a service offered to anyone else.
+evening session. The app runs on the trader's own computer, or on a cloud server of their
+own, opened over the internet. It is for that one trader: there are no other users and no
+accounts to manage, and it is not a service offered to anyone else.
 
 ## What success looks like
 
@@ -96,9 +96,13 @@ These apply to the whole product, not to one feature.
   The gold and silver app carries no index-options code and never runs any; the index
   app carries no gold and silver code. Each app uses only the data connections, files and
   resources its markets need.
-- An app runs on the trader's own computer or on a cloud server of their own. On a server
-  it is reached only through a private connection from the trader's computer; it is never
-  open to the network.
+- Any app (the full suite, or any combination of markets, as built) runs on the trader's
+  own computer or on a cloud server of their own. On the computer it is opened from that
+  computer; on a cloud server it is opened from anywhere over the public internet, for the
+  trader's own use.
+- The app has no sign-in of its own for now. The broker's daily login and the spot-price
+  provider's credentials are still required. On a server, anyone who has its address can
+  open the app; that is the trader's choice.
 - Each machine keeps one store of history for the apps run on it. One app runs on a
   machine at a time; the trader may switch between apps there, and each sees that
   machine's whole history.
@@ -110,8 +114,8 @@ These apply to the whole product, not to one feature.
 - The paper bank of a machine shows every one of its movements in every app. A trade of a
   market the app does not run is shown as a plain line (date, contract, result), without
   its detail.
-- Each app needs the daily broker login, on a server too, made by the trader through the
-  private connection.
+- Each app needs the daily broker login, on a server too, made by the trader from the
+  browser, wherever the app runs.
 
 ### 2. Every app
 
@@ -595,8 +599,8 @@ These apply to the whole product, not to one feature.
   miners). The spot prices cover the world price of the metals.
 - News and FII/DII buying and selling as inputs to the market view (the model allows for
   them later; headlines are shown, but only for reading).
-- Multiple users, logins for others, a service hosted for anyone else, mobile apps, and
-  opening an app to the network.
+- Multiple users, logins for others, a service hosted for anyone else, and mobile apps.
+- A sign-in for the app itself (for now).
 - Scripting the broker's daily login.
 - Sharing or copying data between machines.
 - Back-testing over historical data, beyond replaying recorded days and measuring the
@@ -698,5 +702,6 @@ These were set by the planner, not the trader, and can be changed.
 - For spot gold and silver, an account with a cTrader broker (a demo account is enough)
   and an application registered for its market-data API, whose token the trader pastes
   into the app. Without it the app runs as before, and the spot votes carry no weight.
+- For a server, a domain name pointing at it, so the app is served over HTTPS.
 - To run an app on a server at the same time as another on the trader's computer, a
   second broker API application for the server, so each machine has its own login.
