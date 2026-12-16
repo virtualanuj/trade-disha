@@ -205,6 +205,12 @@ uv run python -m tradedisha.tools.score --db ../data/live.sqlite --days 2026-11-
 
 The recorded database is opened read-only; each day is replayed in a scratch copy.
 
+To study the bias over days the app did not record, `tools/research.py` pulls NIFTY's
+1-minute history from Upstox (with the app's login), replays it through the same pipeline,
+measures each factor's rank IC, fits weights and scores rules in net rupees per signal. See
+[docs/bias_research.md](docs/bias_research.md) for the commands and the month of
+16/11 to 16/12/2026.
+
 Two entry rules exist (`signal.entry_mode`): `minute_close`, the original, and `trigger`,
 which waits for live order flow to agree with a weaker bias and buys at the ask. The one
 that is not live runs in shadow: its signals are listed greyed in "Signals today" and

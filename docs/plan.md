@@ -1726,6 +1726,33 @@ hover, the box and the bias at every interval.
 
 **Status (2026-12-16):** `make check` green.
 
+## Bias research, phase 1 (16/12/2026, enhancement 76)
+
+**Goal:** measure how well each part of NIFTY's bias predicts, on a month pulled from
+Upstox, fit evidence-based weights on three weeks and test them on the fourth; report and
+recommend before anything in the app changes.
+
+**Built:** `tradedisha/research/` and its command, `tools/research.py`:
+
+- `history` and `pull` fetch the 1-minute candles, with OI, for every contract the app would
+  have read each day; expired contracts come from the expired-instruments API and today
+  from the intraday candles. The pull is paced, retries on 429 and can be resumed.
+- `candle_ticks` and `rebuild` replay each day through the real pipeline, using
+  `tools/score.py`'s replay, now public as `replay_day` with a `prepare` hook. A rebuild
+  can take trial parameter changes (`--set`).
+- `stats` gives rank IC over the period with a leave-one-day-out t, within-day IC, `fit`
+  and `combine`.
+- `challenger` runs the app's `SignalEngine` on a re-weighted bias as a shadow in the replay.
+- `scoring` gives net rupees per signal.
+
+The tests cover parsing, back-off and the token never being logged; candles and ticks
+round-tripping; a rebuilt day; the challenger's shadow signals; the statistics against
+hand-worked tables, with hypothesis properties; and the scoring. The findings are in
+[bias_research.md](bias_research.md).
+
+**Status (2026-12-16):** `make check` green. Phase 2 (a challenger in shadow in the app)
+waits for the owner, and the report recommends against it for these weights.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

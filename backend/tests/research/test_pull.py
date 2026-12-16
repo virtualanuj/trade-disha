@@ -1,0 +1,131 @@
+"""Which contracts each day needs, and the pull that fetches them once (E76)."""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import date
+from pathlib import Path
+
+from tests.support.clock import ist_ms
+from tests.support.master import write_nse_master
+from tradedisha.instruments.upstox_master import master_path
+from tradedisha.research.history import HistCandle, HistoryStore
+from tradedisha.research.pull import SPOT_KEY, VIX_KEY, find_master, plan_day, pull
+
+D16, D17, D18 = date(2026, 11, 16), date(2026, 11, 17), date(2026, 11, 18)
+
+
+class FakeUpstox:
+    """Spot moves 24,990 to 25,010 each day; every other contract has one candle a day."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, date, date, date | None]] = []
+
+    def candles(
+        self, key: str, frm: date, to: date, *, today: date, expiry: date | None = None
+    ) -> list[HistCandle]:
+        self.calls.append((key, frm, to, expiry))
+        out = []
+        d = frm
+        while d <= to:
+            t = ist_ms(d, 9, 15)
+            if key in (SPOT_KEY, VIX_KEY):
+                out.append(HistCandle(key, t, 25_000.0, 25_010.0, 24_990.0, 25_005.0, 0, None))
+            else:
+                out.append(HistCandle(key, t, 100.0, 101.0, 99.0, 100.5, 10, 500))
+            d = date.fromordinal(d.toordinal() + 1)
+        return out
+
+
+def test_a_day_without_its_master_takes_the_nearest_earlier(tmp_path: Path) -> None:
+    write_nse_master(tmp_path, D16)
+    assert find_master(tmp_path, D16) == master_path(tmp_path, D16)
+    assert find_master(tmp_path, D18) == master_path(tmp_path, D16)
+    assert find_master(tmp_path, date(2026, 11, 1)) is None
+
+
+def test_a_day_plans_the_apps_future_and_the_strikes_its_chain_could_show(
+    tmp_path: Path,
+) -> None:
+    src = write_nse_master(tmp_path / "data", D16)
+    plan = plan_day(D16, src, tmp_path / "out", 25_000.0, 24_990.0, 25_010.0, margin_steps=2)
+    assert plan.master == master_path(tmp_path / "out", D16)
+    assert plan.master.exists()
+    assert plan.future.expiry == date(2026, 11, 23)  # the near month on or after the day
+    assert plan.options_expiry == D17  # the nearest weekly expiry
+    strikes = sorted({o.strike or 0.0 for o in plan.options})
+    # the day's 24,990 to 25,010, out to whole strikes, then two steps more each side
+    assert strikes == [24_850.0, 24_900.0, 24_950.0, 25_000.0, 25_050.0, 25_100.0, 25_150.0]
+    assert {o.instrument_type for o in plan.options} == {"CE", "PE"}
+
+
+def test_on_its_expiry_day_the_chain_is_that_days_series(tmp_path: Path) -> None:
+    src = write_nse_master(tmp_path / "data", D16)
+    plan = plan_day(D17, src, tmp_path / "out", 25_000.0, 24_990.0, 25_010.0)
+    assert plan.options_expiry == D17
+
+
+def test_the_pull_fetches_each_contract_once_over_its_days(tmp_path: Path) -> None:
+    write_nse_master(tmp_path / "data", D16)
+    store = HistoryStore(sqlite3.connect(tmp_path / "r.sqlite"))
+    up = FakeUpstox()
+    reports = pull(
+        up,
+        store,
+        [D16, D17],
+        data_dir=tmp_path / "data",
+        out_dir=tmp_path / "out",
+        today=date(2026, 12, 16),
+    )
+    assert [(r.day, r.spot, r.future, r.note) for r in reports] == [
+        (D16, 1, 1, ""),
+        (D17, 1, 1, ""),
+    ]
+    assert all(r.options == r.options_planned > 0 for r in reports)
+    keys = [c[0] for c in up.calls]
+    assert len(keys) == len(set(keys))  # one request per contract
+    fut = next(c for c in up.calls if c[3] == date(2026, 11, 23) and c[0] != SPOT_KEY)
+    assert (fut[1], fut[2]) == (D16, D17)  # the future over both days at once
+    # 17/11 had no master of its own: it used 16/11's, copied under its own name
+    assert master_path(tmp_path / "out", D17).exists()
+
+    again = FakeUpstox()
+    pull(
+        again,
+        store,
+        [D16, D17],
+        data_dir=tmp_path / "data",
+        out_dir=tmp_path / "out",
+        today=date(2026, 12, 16),
+    )
+    assert again.calls == []  # resumable: nothing fetched twice
+
+
+def test_a_day_with_no_spot_is_reported_not_planned(tmp_path: Path) -> None:
+    store = HistoryStore(sqlite3.connect(tmp_path / "r.sqlite"))
+
+    class Empty(FakeUpstox):
+        def candles(
+            self, key: str, frm: date, to: date, *, today: date, expiry: date | None = None
+        ) -> list[HistCandle]:
+            return []
+
+    (r,) = pull(
+        Empty(),
+        store,
+        [D16],
+        data_dir=tmp_path,
+        out_dir=tmp_path / "out",
+        today=date(2026, 12, 16),
+    )
+    assert r.note == "no spot candles"
+
+
+def test_a_range_that_takes_in_today_is_fetched_again(tmp_path: Path) -> None:
+    """Pulled before the close, today is incomplete: a later pull must not skip it."""
+    write_nse_master(tmp_path / "data", D16)
+    store = HistoryStore(sqlite3.connect(tmp_path / "r.sqlite"))
+    for _ in range(2):
+        up = FakeUpstox()
+        pull(up, store, [D16], data_dir=tmp_path / "data", out_dir=tmp_path / "out", today=D16)
+        assert SPOT_KEY in [c[0] for c in up.calls]

@@ -971,6 +971,38 @@ Builder's calls:
   every chart, remembered in the browser.
 - The bar is kept off the price scale when the chart is scrolled (the trade chart's too).
 
+### 76. Weight the bias by evidence
+
+Asked for (2026-12-16): how to improve the bias and the signals, by industry practice and
+success rate. Of three proposals the owner chose the first: weight each factor by how well
+it predicts, measured on a month of data pulled from Upstox, then recommend.
+
+Decided with the owner:
+- NIFTY now; bullion researched and reported, built later.
+- One month: the trading days 16/11 to 16/12/2026.
+- Measure and re-weight only; entries, exits and price-action setups wait.
+- A re-weighted bias runs in shadow first and is switched on evidence; the yardstick is
+  net rupees per signal (win %, profit factor and total beside it).
+
+Status: phase 1 (the research) done; the findings and recommendations are in
+[bias_research.md](bias_research.md).
+
+- *The challenger:* the re-weighted bias did no better out of sample, so the report
+  recommends against phase 2 (a challenger in shadow in the app) for these weights.
+- *A threshold trial:* raising `bias.entry_threshold` to 0.65 did better in both halves.
+  The report proposes it as a parameter trial.
+- *Waiting:* both are the owner's to decide.
+
+Builder's calls:
+- The research is a tool, `tools/research.py` over `tradedisha/research/`, with its data in
+  `data/research/` (not in git). The recorded database is only read; the pull uses the
+  app's Upstox login and never prints or logs the token.
+- Each pulled day is replayed through the app's real pipeline (candles turned into four
+  ticks a minute), so every factor is scored as the app computes it.
+- The challenger's signals come from the app's own signal engine in the replay, as a
+  never-tradable shadow, so both rules have the same levels, lapse, reversal and scoring.
+- Train 16/11 to 05/12, test 08/12 to 16/12; 30-minute horizon; a factor needs |t| >= 2.
+
 ## Open
 
 These came up in merged items and wait for the owner. They are not requirements.

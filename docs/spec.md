@@ -80,7 +80,8 @@ TradeDisha/
 │   │   ├── parameters/          # ParameterSet model, field schema, versioned service
 │   │   ├── metrics/             # latency samples, event-loop lag
 │   │   ├── store/               # SQLite connection, migrations, tick store
-│   │   ├── tools/               # score.py: replay recorded days into a scorecard
+│   │   ├── research/            # the bias research: Upstox history, rebuilt days, rank IC
+│   │   ├── tools/               # score.py: replay recorded days into a scorecard; research.py
 │   │   └── api/                 # REST routers, WS hub, schemas
 │   └── tests/                   # mirrors the package; replay and API tests at the top level
 ├── frontend/
@@ -1244,6 +1245,24 @@ recorded days at full speed, each in a scratch database, with the given paramete
 prints the scorecard. The recorded database (`--db`, default `TRADEDISHA_DB_PATH`) is opened
 read-only. Running it with the current file and with a trial file is how a parameter change
 is judged.
+
+`uv run python -m tradedisha.tools.research <command>` studies the bias over days the app
+did not record:
+
+- `pull` fetches NIFTY's 1-minute candles, with OI, from Upstox under the app's login: spot,
+  India VIX, the day's future and its weekly options. Expired contracts come from the
+  expired-instruments API.
+- `rebuild` turns each day's candles into ticks and replays them through the same pipeline,
+  under the app's parameters in force or a trial change (`--set`).
+- `factors` gives the rank IC of the bias, its groups and its factors with the price's move
+  5, 15 and 30 minutes on, over the period (t by leave-one-day-out jackknife) and within
+  each day. It reads the rebuilt days, or the app's own record for NIFTY or a metal.
+- `fit` weights the factors with evidence.
+- `rebuild --challenger` runs a `SignalEngine` on that re-weighted bias beside the app's, as
+  a shadow.
+- `score` gives net rupees per signal for both.
+
+Its data is kept under `data/research/`.
 
 The scorecard keeps each entry rule apart (§9.6): rows carry the rule and whether it was
 running in shadow, live rules first.

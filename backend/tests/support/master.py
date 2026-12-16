@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import gzip
+import json
 from datetime import date
+from pathlib import Path
 from typing import Any
 
 from tests.support.clock import ist_ms
+from tradedisha.instruments.upstox_master import master_path
 
 
 def expiry_ms(d: date) -> int:
@@ -61,3 +65,12 @@ def nse_records() -> list[dict[str, Any]]:
                 out.append(fo_record("NIFTY", kind, expiry, 25_000.0 + 50 * i, token, 65))
     out.append(fo_record("FINNIFTY", "CE", date(2026, 11, 24), 25_000.0, 99_999, 60))
     return out
+
+
+def write_nse_master(data_dir: Path, day: date) -> Path:
+    """`nse_records()` saved as the day's instrument master in `data_dir`."""
+    path = master_path(data_dir, day)
+    data_dir.mkdir(parents=True, exist_ok=True)
+    with gzip.open(path, "wt", encoding="utf-8") as fh:
+        json.dump(nse_records(), fh)
+    return path

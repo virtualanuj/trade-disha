@@ -16,7 +16,7 @@ import asyncio
 import sqlite3
 import sys
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import astuple, fields
 from datetime import date, datetime
 from pathlib import Path
@@ -82,14 +82,14 @@ def copy_day(src_path: Path, dst_path: Path, day: date) -> int:
             with dst:
                 dst.executemany(insert, batch)
             copied += len(batch)
-        _copy_gift(src, dst, day)
+        copy_gift(src, dst, day)
         return copied
     finally:
         src.close()
         dst.close()
 
 
-def _copy_gift(src: sqlite3.Connection, dst: sqlite3.Connection, day: date) -> None:
+def copy_gift(src: sqlite3.Connection, dst: sqlite3.Connection, day: date) -> None:
     """The day's GIFT Nifty reading, so NIFTY's gap vote replays (none before E14)."""
     if not src.execute("SELECT 1 FROM sqlite_master WHERE name = 'gift_nifty'").fetchone():
         return
@@ -101,8 +101,11 @@ def _copy_gift(src: sqlite3.Connection, dst: sqlite3.Connection, day: date) -> N
         dst.executemany(f"INSERT INTO gift_nifty ({cols}) VALUES (?, ?, ?, ?, ?, ?)", rows)
 
 
-async def _replay(settings: Settings, day: date) -> tuple[list[Signal], dict[str, Outcome]]:
-    """Run one copied day through the whole pipeline and collect its scored signals."""
+async def replay_day(
+    settings: Settings, day: date, *, prepare: Callable[[FeedSession], None] | None = None
+) -> tuple[list[Signal], dict[str, Outcome]]:
+    """Run one copied day through the whole pipeline and collect its scored signals.
+    `prepare` is shown the session before it starts (the research adds a listener)."""
     driven = DrivenClock(datetime.combine(day, settings.pre_open_start, tzinfo=IST))
     clock = MarketClock(
         market_open=settings.market_open,
@@ -126,6 +129,8 @@ async def _replay(settings: Settings, day: date) -> tuple[list[Signal], dict[str
         driven_clock=driven,
     )
     session.config_version = lambda: params.current.version
+    if prepare is not None:
+        prepare(session)
     try:
         await session.start()
         await session.feed_ended.wait()
@@ -168,7 +173,7 @@ async def score_days(
                     "enforce_signal_hours": True,
                 }
             )
-            day_signals, day_outcomes = await _replay(settings, day)
+            day_signals, day_outcomes = await replay_day(settings, day)
         signals += day_signals
         outcomes |= day_outcomes
     return scorecard(signals, outcomes)
