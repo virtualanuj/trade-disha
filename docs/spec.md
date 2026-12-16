@@ -224,7 +224,7 @@ field's default, its value in `config/params.toml` (none if the file is missing)
 | Bullion | `event_end_waiting`, `event_block_trades` | `off`, `off` (`on` ends a signal still waiting when a pause starts; `on` refuses a bullion trade opened by hand during one) |
 | Bullion | `cost_fixed_per_lot`, `cost_pct_of_value` | ₹60, 0.012 % |
 | Bullion | `gold_margin_pct`, `silver_margin_pct` | 10, 12 (% of value a future blocks in the paper bank, §10.5) |
-| Bullion | `macro_weight` | 0.10 (other markets' share: USD/INR, the other metal and, in US hours, the US votes) |
+| Bullion | `macro_weight` | 0.10 (other markets' share: USD/INR, the other metal and the metal's spot price) |
 | Bullion | `oi_weight`, `flow_weight`, `options_weight` | 0.15, 0.15, 0.15 (trend has what OI, flow, macro and the MCX options leave) |
 | Bullion | `option_roll_days`, `option_strike_window`, `option_recenter_strikes`, `option_pcr_strikes`, `option_window_minutes` | 2, 10, 3, 5, 30 (the MCX options read, §6.6, §9a) |
 | Bullion | `option_pcr_full_change`, `option_wall_full_strikes`, `option_skew_full_pts` | 0.15, 2, 1.5 (the options votes' full strength) |
@@ -347,25 +347,31 @@ TradeDisha has no login route for cTrader: the credentials are entered in the ap
 ## 5. Instruments
 
 ### 5.1 Instrument master
-- Upstox publishes a gzipped JSON of all instruments (NSE, BSE, NFO…). Downloaded once per
-  day at startup into `data/instruments-YYYY-MM-DD.json.gz` and loaded into the
-  `instruments` table.
+- Upstox publishes a public gzipped JSON file per exchange of what is tradable
+  (`instruments/upstox_master.py`; no login needed). The NSE file is downloaded once per
+  day at startup into `data/instruments-YYYY-MM-DD.json.gz`, the MCX file into
+  `data/mcx-instruments-YYYY-MM-DD.json.gz` (§6.6). Both are kept, so a recorded day
+  replays against its own day's instruments.
+- `parse_master` keeps, in memory, the spot index and the futures and options of each
+  index in `indices`; nothing of the master is written to the database.
 - Fields used: `instrument_key`, `trading_symbol`, `exchange`, `segment`, `name`,
-  `expiry`, `strike`, `instrument_type` (CE/PE/FUT/INDEX), `lot_size`, `tick_size`.
+  `expiry`, `strike`, `instrument_type` (CE/PE/FUT/INDEX), `lot_size`, `tick_size` (quoted
+  in paise in the file).
 
 ### 5.2 Resolution per index
-For each index in `INDICES`:
+For each index in the `indices` setting (§3.1):
 1. **Spot**: the index instrument (`NSE_INDEX|Nifty 50`).
 2. **Futures**: nearest monthly future whose expiry ≥ today.
-3. **Options expiry**: nearest expiry ≥ today among that index's options. NIFTY has
-   weekly expiries; the rule ("nearest ≥ today") does not assume it: the data decides. Same-day expiry is *included* (expiring contract traded all day).
+3. **Options expiry**: nearest expiry ≥ today among that index's options. NIFTY has weekly
+   expiries; the rule ("nearest ≥ today") does not assume it: the data decides. Same-day
+   expiry is *included* (expiring contract traded all day).
 4. **Strike set**: ATM ± `strike_window` strikes at that expiry, using the exchange's
    strike step inferred from the master (50 for NIFTY).
 5. **Expiry-day flag**: `is_expiry_day = (options_expiry == today)`.
-6. **The next expiry** (`expiry_rank=1`): the options expiry after the nearest, with its own
-   ATM ± `strike_window` strikes around the same spot. It is resolved only while a page shows
-   it in the Option chain (§12.4); nothing else reads it. The current chain carries its
-   date as `next_expiry` (§12.2).
+6. **The next expiry** (`expiry_rank=1`): the options expiry after the nearest, with its
+   own ATM ± `strike_window` strikes around the same spot. It is resolved only while a
+   page shows it in the Option chain (§12.4); nothing else reads it. The current chain
+   carries its date as `next_expiry` (§12.2).
 
 ### 5.3 ATM and re-centring
 - `ATM = round(spot / step) * step`.
@@ -384,8 +390,9 @@ For each index in `INDICES`:
   `"NIFTY next"`, and are baselined from the chain REST snapshot at its expiry.
 
 ### 5.4 Roll-over
-- After market close on an expiry day, the next startup resolves the next expiry
-  naturally. No intraday roll.
+- The expiring contracts are worked all through expiry day. The next start after the
+  close (a restart, or the next morning's first login, which replaces the session, §4)
+  resolves the next expiry through the rule of §5.2. There is no intraday roll.
 
 ---
 
@@ -445,7 +452,7 @@ recorded with every tick so the order-flow trigger (§9.6) can be studied and re
 day recorded without them reads back as `None`. The synthetic provider generates the
 same fields, with the books leaning the way its market is drifting.
 
-**India VIX.** `NSE_INDEX|India VIX` is subscribed alongside the two indices as an
+**India VIX.** `NSE_INDEX|India VIX` is subscribed alongside the index as an
 index-only key: its ticks are recorded and its latest price and previous close are kept,
 but it has no candles, no futures and no chain. It feeds the index details view (§7.4).
 
@@ -506,11 +513,12 @@ and either repairs the currency and crude contracts, which share the socket.
 - Replay and the synthetic feed have no candle API and repair nothing.
 
 ### 6.6 Bullion
-Gold and silver on their own MCX tabs, GOLD, GOLDM, SILVER and SILVERM, beside the NSE tabs
-(§13.2). Each contract has its own bias, long/short signals on the near-month future and
-paper trades (§9a). Bullion never feeds the index bias or signals, it never reaches the
-shared `CandleBuilder` or the `ticks` table, and there is no real-order path for it. The NSE gold and silver ETFs are
-NSE instruments shown as prices on the rates strip ("Gold and silver ETFs" below).
+Gold and silver on their own MCX tabs, GOLD, GOLDM, SILVER and SILVERM, beside the NSE
+tabs (§13.2). Each contract has its own bias, long/short signals on the near-month future
+and paper trades (§9a). Bullion never feeds the index bias or signals, it never reaches
+the shared `CandleBuilder` or the `ticks` table, and there is no real-order path for it.
+The NSE gold and silver ETFs are NSE instruments shown as prices on the rates strip ("Gold
+and silver ETFs" below).
 - **Contracts.** Upstox has no spot price for gold or silver, so the prices are MCX
   futures of `GOLD` (₹ per 10 g) and `SILVER` (₹ per kg). Upstox's MCX instrument file
   (`.../exchange/MCX.json.gz`, public) is downloaded once a day to
@@ -648,13 +656,13 @@ A quick check on what is moving the market. **Display only**: news is not an inp
 bias, signals or paper trades, and nothing about it is stored.
 
 - **Source:** Upstox `GET /v2/news?category=instrument_keys&instrument_keys=…` with the
-  daily login's Bearer token. Up to 30 keys a call; the last 7 days; paged
-  (`page_number` 1–100, `page_size` 1–100). Each item has `heading`, `summary`,
-  `thumbnail`, `article_link` and `published_time` (epoch ms), grouped by the key it is
-  attached to. Tested on 16/11/2026: only `NSE_EQ` stock keys carry news; `NSE_INDEX`,
-  `NSE_FO`, `MCX_FO` keys and `category=positions` return nothing, so there is no
-  bullion news. Volume is low (about 25 items a week over 11 heavyweights), much of it
-  market wraps, and one story is often attached to several stocks.
+  daily login's Bearer token. Up to 30 keys a call; the last 7 days; paged (`page_number`
+  1–100, `page_size` 1–100). Each item has `heading`, `summary`, `thumbnail`,
+  `article_link` and `published_time` (epoch ms), grouped by the key it is attached to.
+  Only `NSE_EQ` stock keys carry news; `NSE_INDEX`, `NSE_FO` and `MCX_FO` keys and
+  `category=positions` return nothing, so there is no index or bullion news. Volume is low
+  (about 25 items a week over 11 heavyweights), much of it market wraps, and one story is
+  often attached to several stocks.
 - **Which stocks:** `config/news-stocks.txt`, one `SYMBOL INSTRUMENT_KEY INDEX` per line,
   `#` comments, at most 30 (one call); the heaviest NIFTY stocks, edited by
   hand (Upstox publishes no index weights). `INDEX` is `N` (in NIFTY) and only colours
@@ -682,8 +690,8 @@ bias, signals or paper trades, and nothing about it is stored.
 ### 6.8 Macro data
 
 The data behind the macro group of the bias (§8.6). There is no dollar index: Upstox has
-no DXY (checked 2026-11-18), and a rebuild from NSE's EUR/INR, GBP/INR and JPY/INR futures
-was too thin to be live (JPY/INR trades a few times a day), so it is not used. Once the
+no DXY, and a rebuild from NSE's EUR/INR, GBP/INR and JPY/INR futures is too thin to be
+live (JPY/INR trades a few times a day), so the rupee (USD/INR) is the dollar read. Once the
 NSE currency market shuts at 17:00, the bullion bias has no dollar read; the world spot
 price (below) carries the move from abroad.
 
@@ -755,15 +763,15 @@ price (below) carries the move from abroad.
   clocks). Days open Sunday to Thursday; in the hour's break and over the weekend it is
   the day just ended. The range is over the tracker's 1-minute candles in the day and the
   minute in progress (`WorldTracker.day_range`); the tracker keeps 1,440 minutes, so a
-  whole 23-hour day. A replay reads it the same way. With the price five minutes
-  ago (`stats.price_ago` over the tracker's candles) it goes in each spot symbol's quote
-  (`day_high`, `day_low`, `ago_5m`), for the top bar's tickers (§13.2). Each symbol is also a chart of its own, named by the symbol
-  (`XAUUSD`), at every interval (§7.1, "PriceChart" in §13.2): its minutes are the
-  tracker's, and the housekeeping closes a quiet minute on time. `"US|"` stays a side-market segment too: days recorded
-  before the US ETFs were dropped have such ticks in `bullion_ticks`, and a bullion replay
-  of one plays them, read by nothing. Replay with `replay_bullion` builds
-  the tracker from the recorded ticks. Every step fails soft. Bid and ask are a broker's
-  CFD quotes, so only the price is used.
+  whole 23-hour day. A replay reads it the same way. With the price five minutes ago
+  (`stats.price_ago` over the tracker's candles) it goes in each spot symbol's quote
+  (`day_high`, `day_low`, `ago_5m`), for the top bar's tickers (§13.2). Each symbol is
+  also a chart of its own, named by the symbol (`XAUUSD`), at every interval (§7.1,
+  "PriceChart" in §13.2): its minutes are the tracker's, and the housekeeping closes a
+  quiet minute on time. Replay with `replay_bullion` builds the tracker from the recorded
+  ticks. `"US|"` keys are side-market too: some recorded days hold `US|` ticks in
+  `bullion_ticks`, which a bullion replay plays and nothing reads. Every step fails soft.
+  Bid and ask are a broker's CFD quotes, so only the price is used.
 
 ---
 
@@ -918,12 +926,12 @@ ticks, once per instrument whenever it changes).
 Recomputed on spot, futures and VIX ticks; cheap enough not to cache beyond the latest
 value.
 
-**Sector indices.** `market_wide_keys()` subscribes India VIX and every
-configured sector key once (Fin Service and PSU Bank serve both indices), on every feed but
-the synthetic one. Their ticks are recorded in `ticks` like VIX, so a replay brings them
-back, and they count toward NSE liveness as VIX does; nothing else reads them (the candle
-builder takes spot and futures keys only). The default names were checked against the
-Upstox instrument file; a wrong name is not rejected, it just never ticks and shows "—".
+**Sector indices.** `market_wide_keys()` subscribes India VIX and every configured sector
+key once, on every feed but the synthetic one. Their ticks are recorded in `ticks` like
+VIX, so a replay brings them back, and they count toward NSE liveness as VIX does; nothing
+else reads them (the candle builder takes spot and futures keys only). The default names
+were checked against the Upstox instrument file; a wrong name is not rejected, it just
+never ticks and shows "—".
 
 **SENSEX.** `market_wide_keys()` also subscribes `BSE_INDEX|SENSEX` (checked against
 Upstox's BSE instrument file), for the rates strip (§13.2) only. Like VIX it is recorded in
@@ -943,7 +951,7 @@ All indicators are pure functions `f(inputs) -> IndicatorResult`:
 @dataclass(frozen=True)
 class IndicatorResult:
     name: str
-    group: Literal["trend", "oi", "premium", "flow", "macro"]
+    group: Literal["trend", "oi", "premium", "flow", "macro", "options"]
     score: float            # clamp to [-1, +1]; +bullish / −bearish
     value: dict[str, float] # raw numbers shown in the evidence table
     note: str               # one-line human reason, e.g. "EMA9 above EMA21 by 0.12%"
@@ -964,15 +972,16 @@ its own (`engine/evidence.py:with_info`): the index engine from its spot and fut
 candles and the option chain (its snapshot minutes and last update), the bullion engine
 from the metal's candles and per-minute book, and the other metal's candles for
 `peer_metal`. The macro and spot rows bring theirs from the session
-(`market/macro.py:build_info`, `WorldTracker.info`), which knows those contracts; GIFT Nifty's
-names its two readings. Hours come from `MarketClock.hours_text()` (NSE, MCX),
+(`market/macro.py:build_info`, `WorldTracker.info`), which knows those contracts; GIFT
+Nifty's names its two readings. Hours come from `MarketClock.hours_text()` (NSE, MCX),
 09:00 to 17:00 IST for the currency futures, and spot's "about 23 hours a day"
-(`market/world.py:WORLD_HOURS`). It is stored in the breakdown and
-sent as `IndicatorOut.info`; older rows have none.
+(`market/world.py:WORLD_HOURS`). It is stored in the breakdown and sent as
+`IndicatorOut.info`; older rows have none.
 
 `quality != ok` indicators are shown greyed and contribute 0 until they have enough data.
 `info` is shown for context and never scored (silver in the index macro group; GIFT Nifty
-outside its window). `flow` is weighted only in the bullion bias (§9a); `macro` in both.
+outside its window). `flow` and `options` (the MCX options) are weighted only in the bullion
+bias (§9a); `macro` in both.
 
 ### 8.1 Price trend group (weight 0.40, equal split within group)
 
@@ -1024,23 +1033,22 @@ their share back when idle are an argument of `aggregate()`: macro for the indic
 
 **Factor switches.** Each factor of each index's and metal's bias can be switched off;
 every factor is on by default. The switches are parameters: `factors.nifty`,
-`factors.gold`, `factors.goldm`, `factors.silver` and `factors.silverm` (each bullion contract its own), one `"on"`/`"off"` value per
-factor (`IndexFactors`, `NiftyFactors` with `gift_nifty`, `BullionFactors`; a test keeps
-the names equal to what the engines emit). They are flipped only in the Config drawer's
-**Factors** tab (§13.2), and each flip is saved at once as its own version tagged
-`Factor NIFTY.pcr: off` (`ParameterService.set_factor`,
-`PUT /api/parameters/factors/{scope}/{name}` `{enabled}`; no version when already so). The
-typed editor does not list them (`describe()` skips `factors`) and a typed save keeps the
-switches in force. The Evidence panel shows each factor's switch read only. Each engine
-reads `p.factors.off_for(index)` at its evaluation and passes it to `aggregate()` as
-`off`: such a factor is still worked out and shown, but has weight and contribution 0 and
-is left out of its group's score, so the group's other live members share its weight. A
-group whose every member is off gives its share back to the others in proportion, whatever
-`idle_groups` says. Each contribution carries `enabled`, stored in every breakdown. Like
-any parameter, a flip applies from the next evaluation, never mid-minute; signals record
-it through `config_version`, Revert brings switches back, and `tools/score.py --params`
-replays with a trial file's switches. Migration 014 removed an older `factors_off` row
-from `app_state`, so a database that had it starts with every factor on.
+`factors.gold`, `factors.goldm`, `factors.silver` and `factors.silverm` (each bullion
+contract its own), one `"on"`/`"off"` value per factor (`IndexFactors`, `NiftyFactors`
+with `gift_nifty`, `BullionFactors`; a test keeps the names equal to what the engines
+emit). They are flipped only in the Config drawer's **Factors** tab (§13.2), and each flip
+is saved at once as its own version tagged `Factor NIFTY.pcr: off`
+(`ParameterService.set_factor`, `PUT /api/parameters/factors/{scope}/{name}` `{enabled}`;
+no version when already so). The typed editor does not list them (`describe()` skips
+`factors`) and a typed save keeps the switches in force. The Evidence panel shows each
+factor's switch read only. Each engine reads `p.factors.off_for(index)` at its evaluation
+and passes it to `aggregate()` as `off`: such a factor is still worked out and shown, but
+has weight and contribution 0 and is left out of its group's score, so the group's other
+live members share its weight. A group whose every member is off gives its share back to
+the others in proportion, whatever `idle_groups` says. Each contribution carries
+`enabled`, stored in every breakdown. Like any parameter, a flip applies from the next
+evaluation, never mid-minute; signals record it through `config_version`, Revert brings
+switches back, and `tools/score.py --params` replays with a trial file's switches.
 
 A `BiasComputed(index, ts, bias, label, strength, breakdown)` event is published every
 minute close and persisted to `bias_minutes`. `breakdown` is the list of
@@ -1123,7 +1131,7 @@ ticks are recorded, so `tools/score.py` can tune them once there are weeks of th
 
 - Evaluated once per minute close. The only gates are: bias beyond threshold, no signal
   currently active on that index, within signal hours, feed live. **Open paper trades
-  never gate a signal, in either direction** (Anuj's decision).
+  never gate a signal, in either direction** (the owner's decision).
 - `ACTIVE → traded` when a paper trade is opened from it; the signal is kept as the
   trade's origin but is no longer active, so if bias is still beyond threshold at the next
   minute close a fresh signal fires at the then-current ATM and price. Likewise after a
@@ -1145,7 +1153,7 @@ ticks are recorded, so `tools/score.py` can tune them once there are weeks of th
 
 ```python
 class Signal:                       # engine/signals.py; table `signals`
-    id, index                       # index is NIFTY, or GOLD / SILVER (§9a)
+    id, index                       # NIFTY, or GOLD / GOLDM / SILVER / SILVERM (§9a)
     minute_ts, ts_fired             # the minute evaluated; the moment it fired
     direction: BUY_CE | BUY_PE | BUY_FUT | SELL_FUT
     instrument_key, trading_symbol, strike, expiry
@@ -1312,8 +1320,8 @@ and bullion liveness (§6.6).
   (`BullionSignalEngine.trade_contract`), with that contract's default lots
   (`bullion.<contract>_lots`), at its price, as `index` GOLDM (say) with GOLD's margin
   rate (`margin_pct` by family). An active bullion signal carries `trade` (contract,
-  symbol, lots, quantity), so the card can say what it opens. Trades stored before this
-  that a GOLD signal opened in GOLDM keep `index` GOLD.
+  symbol, lots, quantity), so the card can say what it opens. A few recorded trades that a
+  GOLD signal opened in GOLDM are stored under `index` GOLD.
 
 - **Evidence.** The bias has five groups, read from the near future up to the minute
   being worked out (`indicators/futures.py`, except trend), and from the metal's MCX
@@ -1348,23 +1356,23 @@ and bullion liveness (§6.6).
     (no call OI, no wall, no IVs) is `warming`, so the group hands its share on.
 
   OI and book readings come from `BullionTracker.minute_book()`: the near contract as it
-  stood at the end of each minute (its last tick), kept 900 minutes. On a live start, after
-  the candle backfill, `FeedSession.restore_bullion` reads the day's recorded near-contract
-  ticks from `bullion_ticks` (before the minute in progress) and `BullionTracker.restore`
-  rebuilds that book and the buy/sell split of the backfilled minutes they traded in
-  (`CandleBuilder.set_sides`); the candles stay Upstox's. Only recording that runs up to
-  the restart is used, contract by contract: its last tick no more than
-  `bullion.restore_max_gap_minutes` (5) before the restart, and only since its last silence
-  longer than that, so no vote reads readings from before a gap as recent. A minute nothing
-  was recorded in keeps no split, so net volume still needs a whole window of recorded
-  minutes.
-  It fails soft; a replay feeds the same ticks itself. Weights from
+  stood at the end of each minute (its last tick), kept 900 minutes. On a live start,
+  after the candle backfill, `FeedSession.restore_bullion` reads the day's recorded
+  near-contract ticks from `bullion_ticks` (before the minute in progress) and
+  `BullionTracker.restore` rebuilds that book and the buy/sell split of the backfilled
+  minutes they traded in (`CandleBuilder.set_sides`); the candles stay Upstox's. Only
+  recording that runs up to the restart is used, contract by contract: its last tick no
+  more than `bullion.restore_max_gap_minutes` (5) before the restart, and only since its
+  last silence longer than that, so no vote reads readings from before a gap as recent. A
+  minute nothing was recorded in keeps no split, so net volume still needs a whole window
+  of recorded minutes. It fails soft; a replay feeds the same ticks itself. Weights from
   `bullion_weights()`: OI `oi_weight` (0.15), flow `flow_weight` (0.15), macro
   `macro_weight` (0.10), options `options_weight` (0.15), trend the rest (0.45). A group
   with no `ok` reading gives its share to the live ones (`BULLION_IDLE`), so at start,
-  before the OI, flow, macro and options votes warm up, the bias is trend alone. Indicator periods come from `trend`; thresholds
-  from the `bullion` section. Stored in `bias_minutes` under GOLD / SILVER and sent in the
-  `bias` frame.
+  before the OI, flow, macro and options votes warm up, the bias is trend alone. Indicator
+  periods come from `trend`; thresholds from the `bullion` section. Stored in
+  `bias_minutes` under the contract (GOLD, GOLDM, SILVER, SILVERM) and sent in the `bias`
+  frame.
 - **Evaluation offset.** A bullion minute is worked out `bullion.eval_offset_seconds`
   (default 20) after it closes, not at the close, so it never competes with the index
   engines; the index "minute close -> signal" budget (§14a) is untouched. A close queues the
@@ -1379,7 +1387,7 @@ and bullion liveness (§6.6).
   stored as `target_points` / `stop_points`; a live level and a fill keep those distances
   on the signal's side); with `levels = pct` or until the ATR is known, `target_pct` /
   `stop_pct` of the price. In whole rupees (§9.3). One active
-  signal per metal; TTL lapse, reversal (sign flip or inside the neutral band) and re-arm
+  signal per contract; TTL lapse, reversal (sign flip or inside the neutral band) and re-arm
   as §9.1.
 - **Gates**, in order: `disabled` (`bullion.signals = off`), `below_threshold`,
   `active_exists`, `rearm`, `outside_hours` (MCX open and `first_signal_time` <= t <
@@ -1399,8 +1407,8 @@ and bullion liveness (§6.6).
   without a pause (the load fails soft). The index engines never read it.
 - **Stored** in `signals`: `index` is the metal, `strike` 0, `expiry` the future's, and
   `lot_size` the rupees per point per lot (the MCX file's `qty_multiplier`: GOLD 100,
-  SILVER 30). Bullion signals skip the outcome yardstick and the scorecard (they score NSE
-  spot moves).
+  GOLDM 10, SILVER 30, SILVERM 5). Bullion signals skip the outcome yardstick and the
+  scorecard (they score NSE spot moves).
 - **Recording and replay.** Bullion ticks go to `bullion_ticks` (migration 011; the `ticks`
   columns plus the feed's day candle); closed bullion candles to `candles_1m` under the MCX
   key. `TRADEDISHA_REPLAY_BULLION=true` merges that day's bullion ticks into the replay and
@@ -1433,8 +1441,9 @@ refused with a 409, and the signal stays active.
 
 **Opened by hand.** The trader can also open a paper trade with no signal behind it: any
 option in the chain window (the chain's expiry), or a bullion contract's near-month future
-(GOLD, GOLDM, SILVER or SILVERM), bought or sold. It is stored like any other trade, with `signal_id = 'manual'`
-(`engine/paper.py:MANUAL_SIGNAL_ID`; a signal id is twelve hex digits, so none can clash).
+(GOLD, GOLDM, SILVER or SILVERM), bought or sold. It is stored like any other trade, with
+`signal_id = 'manual'` (`engine/paper.py:MANUAL_SIGNAL_ID`; a signal id is twelve hex
+digits, so none can clash).
 
 ```
 GET /paper-trades/ticket?index=&direction=&strike=&contract=&lots=
@@ -1509,9 +1518,9 @@ sends an open or a close to the manager that owns the signal or trade.
 
 ### 10.3 Journal stats
 Overall (index options only), per index, and, when there are bullion trades, a `bullion`
-total and per metal contract; these count only trades taken from signals, so they measure the
-signals. Last, when there are any, `manual`: every trade opened by hand, index and bullion
-together. For each: trades, hits, hit rate, average win (net), average loss (net),
+total and per metal contract; these count only trades taken from signals, so they measure
+the signals. Last, when there are any, `manual`: every trade opened by hand, index and
+bullion together. For each: trades, hits, hit rate, average win (net), average loss (net),
 net total, gross total, average duration, breakdown by exit reason, count of non-`live`
 fills. Computed on request from `paper_trades`; small enough not to cache. The page does
 not call it: the Trades summary is worked out from the rows the table shows, with the same
@@ -1519,21 +1528,21 @@ groups and the same win rule.
 
 ### 10.4 Tick pruning
 `POST /data/prune-ticks {until_date}` deletes rows from `ticks` and `bullion_ticks` with
-`ts < start of (until_date + 1 day) IST`, so the chosen date is included (Anuj's decision).
-Nothing else is deleted; `candles_1m`, `chain_minutes`, `bias_minutes`, `signals`, and
-`paper_trades` are untouched, so replay from candles remains possible. The call first
-returns a preview (`GET /data/usage?until_date=`: day count, row count, estimated MB, both
-tables together: the days either table has ticks on, and the file's size times the share
-of all tick rows that would go) and the UI requires confirmation. Deletion runs in batches of 50 k rows,
-yielding to the event loop between batches so the feed keeps flowing, followed by
-`PRAGMA incremental_vacuum`, which gives the freed pages back to the disk. Pruning the
-current day while the feed is live is allowed; the tick store simply continues appending.
-A file whose `auto_vacuum` is off (WAL was switched on before it was set, §11) only reuses
-pruned space and never shrinks: `make compact` (`tradedisha.tools.compact`) rewrites such
-a file once with `VACUUM` and turns incremental vacuum on. It refuses while the app
-answers on its port.
-A `feed_events` row (`ticks_pruned`, with the date and row count) is written. Trades from
-pruned days keep their rows but lose their chart (§10.7).
+`ts < start of (until_date + 1 day) IST`, so the chosen date is included (the owner's
+decision). Nothing else is deleted; `candles_1m`, `chain_minutes`, `bias_minutes`,
+`signals`, and `paper_trades` are untouched, so replay from candles remains possible. The
+call first returns a preview (`GET /data/usage?until_date=`: day count, row count,
+estimated MB, both tables together: the days either table has ticks on, and the file's
+size times the share of all tick rows that would go) and the UI requires confirmation.
+Deletion runs in batches of 50 k rows, yielding to the event loop between batches so the
+feed keeps flowing, followed by `PRAGMA incremental_vacuum`, which gives the freed pages
+back to the disk. Pruning the current day while the feed is live is allowed; the tick
+store simply continues appending. A file whose `auto_vacuum` is off (WAL was switched on
+before it was set, §11) only reuses pruned space and never shrinks: `make compact`
+(`tradedisha.tools.compact`) rewrites such a file once with `VACUUM` and turns incremental
+vacuum on. It refuses while the app answers on its port. A `feed_events` row
+(`ticks_pruned`, with the date and row count) is written. Trades from pruned days keep
+their rows but lose their chart (§10.7).
 
 ### 10.5 Paper bank
 A fake bank account funds paper trades. There is one account for every market: NIFTY,
@@ -1592,10 +1601,11 @@ Each open paper trade, index or bullion, carries a hint: **Book profit**, **Cut 
 **Hold**, with a one-line reason. It is advice only: no trade is closed, and no target or
 stop is moved, because of a hint.
 
-`engine/hints.py:trade_hint` is a pure function of the trade (side, the view it backs, entry,
-target, stop), its instrument's latest price, its best price since entry, the cost per unit,
-its market's latest bias label and the minutes left to its square-off (none when the
-square-off is not enforced). "In profit" is after cost. The first reason that applies wins:
+`engine/hints.py:trade_hint` is a pure function of the trade (side, the view it backs,
+entry, target, stop), its instrument's latest price, its best price since entry, the cost
+per unit, its market's latest bias label and the minutes left to its square-off (none when
+the square-off is not enforced). "In profit" is after cost. The first reason that applies
+wins:
 
 | | in profit | otherwise |
 |---|---|---|
@@ -1622,9 +1632,9 @@ following the hint would have made. A closed trade keeps the hint it closed unde
 The page shows the hint wherever a trade is shown, as one bold, bordered badge (green Book
 profit, red Cut loss, blue Hold) with the reason on hover: the Open trades panel, the
 open-trades peek and the open trades on the signal card (each with the reason beside it),
-and the Trades page rows. The Trades page detail adds the hint and reason ("Hint at close" for a closed
-trade), the first Book profit or Cut loss with its time, price and net, and every change
-(`GET /paper-trades/{id}` returns them as `hints`).
+and the Trades page rows. The Trades page detail adds the hint and reason ("Hint at close"
+for a closed trade), the first Book profit or Cut loss with its time, price and net, and
+every change (`GET /paper-trades/{id}` returns them as `hints`).
 
 ### 10.7 Trade chart
 Any paper trade, open or closed, can be charted over its life, from the chart icon on its
@@ -1670,12 +1680,12 @@ applied in order at startup and tracked by `PRAGMA user_version`.
 |---|---|---|
 | `sessions` | id, token, obtained_at, expires_at | daily auth |
 | `ctrader_credentials` | id, client_id, client_secret, access_token, refresh_token, expires_at, saved_at, source | cTrader's credentials as entered in the app (§4.1); each save, refresh or forget a new row, the latest in force; a blank client id or secret means `.env`'s |
-| `instruments` | instrument_key, trading_symbol, exchange, segment, name, instrument_type, expiry, strike, lot_size, tick_size, loaded_on (key: instrument_key, loaded_on) | daily master subset |
+| `instruments` | instrument_key, trading_symbol, exchange, segment, name, instrument_type, expiry, strike, lot_size, tick_size, loaded_on (key: instrument_key, loaded_on) | unused: the master is read into memory from the day's cached file (§5.1) |
 | `ticks` | key, ts, ltp, volume, oi, bid, ask, iv, delta, close_prev, bid_qty, ask_qty, bid_qty5, ask_qty5, tbq, tsq, atp, ltq | raw NSE feed, replay source |
 | `bullion_ticks` | the `ticks` columns plus day_open, day_high, day_low | raw MCX bullion feed, kept apart so evening ticks never stretch an NSE replay |
 | `candles_1m` | key, minute_ts, o, h, l, c, v, synthetic, bv, sv | index and bullion candles, keyed by instrument; bv/sv = buyer-/seller-initiated volume (migration 012), NULL with no side information |
 | `chain_minutes` | idx, minute_ts, strike, ce_* / pe_* (ltp, oi, oi_chg_open, iv, buildup), atm, pcr, max_pain | per-strike per-minute chain snapshot |
-| `bias_minutes` | idx, minute_ts, bias, label, strength, breakdown_json | evidence history (indices and GOLD / SILVER) |
+| `bias_minutes` | idx, minute_ts, bias, label, strength, breakdown_json | evidence history (NIFTY and each bullion contract) |
 | `signals` | the `Signal` fields (§9.2), with `index` stored as `idx` | every signal, live and shadow, index and bullion |
 | `signal_outcomes` | signal_id, end_ts, result, result_ts, best/worst price and ts, px_1m/5m/15m, spot_at_fire, spot_pre_move, spot_best_move, final | what each index signal's option did next (§9.5) |
 | `config_versions` | version, tag, created_ts, source, reverted_from, params_json | every saved parameter set (§3.2) |
@@ -1683,13 +1693,12 @@ applied in order at startup and tracked by `PRAGMA user_version`.
 | `paper_trade_levels` | id, trade_id, ts, target, stop, ltp, source | every set of levels a paper trade has had: `entry`, then each `edit`, with the time and the price then (§10.1) |
 | `paper_trade_hints` | id, trade_id, ts, hint, reason, price | every change of a paper trade's hint, with the time and the price then (§10.6) |
 | `bank_ledger` | id, ts, kind, amount, opening_balance, config_version | one cash move in the paper bank: the opening deposit, then a deposit or withdrawal per change of the opening balance (§10.5) |
-| `app_state` | key, value | small application state; unused (migration 014 removed its `factors_off` row, §8.4) |
+| `app_state` | key, value | unused |
 | `gift_nifty` | day, ref_ts, ref_close, preopen_ts, preopen_price, fetched_at | GIFT Nifty's previous-close and pre-open prices per NSE day (§6.8); read by replay and `tools/score.py` |
 | `feed_events` | ts, kind, detail | session starts, disconnects, gaps, bullion gaps, recentres, backfills, tick prunes |
 | `latency_samples` | ts, hop, p50, p95, p99, n | one row per hop per minute |
 
 Indexes on `(key, ts)` for ticks and candles, `(idx, minute_ts)` for chain and bias.
-Schema managed with plain versioned SQL migrations applied at startup.
 
 Volume estimate: ~45 instruments × ~2 ticks/s × 6.25 h ≈ 2 M tick rows/day ≈ 150 MB/day
 uncompressed. Nothing is pruned automatically; the trader prunes ticks up to a chosen date
@@ -1740,7 +1749,7 @@ only SQLite, and `GET /auth/login`; a test lists them.
 | GET | `/paper-trades?index=&status=&from=&to=` | trades |
 | GET | `/paper-trades/{id}/path` | the trade's chart (§10.7): its instrument's last price per step from just before the entry to just after the exit (to now while open), the underlying over the same steps, the trade's hint changes and the market's bias at each minute close |
 | GET | `/paper-trades/{id}` | one trade (live P&L while open), the signal it was taken on with breakdown and outcome (none when opened by hand), every set of levels it has had, and every hint (`hints`, §10.6) |
-| GET | `/journal/stats?from=&to=&index=` | summary stats: overall (index options), per index, `bullion` and per metal, from signal trades; `manual` for trades opened by hand |
+| GET | `/journal/stats?from=&to=&index=` | summary stats: overall (index options), per index, `bullion` and per contract, from signal trades; `manual` for trades opened by hand |
 | GET | `/bank` | the paper bank: balance, held, available and the ledger (§10.5) |
 | GET | `/bank/statement?from=&to=&kind=&index=` | every cash move with the bank's figures after it: deposits, withdrawals, each trade's block and settlement (§10.5) |
 | GET | `/bullion` | the GOLD, GOLDM, SILVER and SILVERM snapshot, and the ETFs (§6.6) |
@@ -1783,7 +1792,7 @@ Server → client JSON frames `{type, ts, payload}`:
 | `paper_trade` | on change, and 1/s while open | trade with live P&L |
 | `bank` | after any paper-trade change and after a parameters change | the paper bank, as `GET /bank` (§10.5) |
 | `health` | on change | feed/auth/market status, cTrader's credential state, banner, bullion status |
-| `bullion` | leading-edge throttle like `tick` | the GOLD / SILVER snapshot, with the ETFs |
+| `bullion` | leading-edge throttle like `tick` | the GOLD, GOLDM, SILVER and SILVERM snapshot, with the ETFs |
 | `quotes` | leading-edge throttle like `tick`, on a SENSEX or cTrader spot tick | the market-wide quotes (§7.4) |
 | `bullion_candle` | per closed bullion minute | `{metal, candle, overlay}` |
 | `bullion_chain` | throttled like `chain`, on an MCX option tick or its future's | every metal's MCX options: series, expiry, the future and its price, ATM, step, PCR and its change, skew, the walls, and per strike the call and put LTP, OI, OI change over the window and IV (§6.6) |
@@ -1809,8 +1818,9 @@ One pusher task sends them all.
   `hello` carries it all.
 
 Client → server: `{"type":"ping"}` only, answered with a `pong` frame (queued like any
-other frame: each socket has one task that sends). All mutations go through REST. The client pings every 5 s and drops a socket whose ping has gone 15 s
-without a frame, then connects again: a socket the network left half-open never reports
+other frame: each socket has one task that sends). All mutations go through REST. The
+client pings every 5 s and drops a socket whose ping has gone 15 s without a frame, then
+connects again: a socket the network left half-open never reports
 its close, and the page would otherwise show frozen prices with no banner. Silence is
 counted from the ping sent, so a hidden tab's slowed timers are not taken for it. A
 dropped or stopped socket's handlers are detached, so its late close event cannot touch
@@ -1829,13 +1839,14 @@ stays as it is. Display only: nothing is stored and nothing reaches the engines.
 `api/raw.py:RawTap` listens to the tick bus and keeps the last 2,000 ticks; it follows a
 new day's session as the hub does, and starts empty then. While a page is connected, a
 pass every 250 ms takes the ticks that arrived since the last and sends each page one
-frame of those that pass its filter, the newest 500 at most (the rest counted as
-skipped). A page joins in the same step as its `raw_hello` is built, so each tick reaches
-it once: in the hello, or in a later batch. A page more than 16 frames behind is dropped. Names and groups are read when
-sending, not on each tick: the name is the trading symbol from the session's contracts
-(the instrument master, the indices' strikes, MCX futures and options, the macro
-contracts, the ETFs, SENSEX, the cTrader symbol), otherwise the key; the group is the index for
-its spot, future and option-chain keys, then MCX, ETF, Macro, cTrader, or Other.
+frame of those that pass its filter, the newest 500 at most (the rest counted as skipped).
+A page joins in the same step as its `raw_hello` is built, so each tick reaches it once:
+in the hello, or in a later batch. A page more than 16 frames behind is dropped. Names and
+groups are read when sending, not on each tick: the name is the trading symbol from the
+session's contracts (the instrument master, the indices' strikes, MCX futures and options,
+the macro contracts, the ETFs, SENSEX, the cTrader symbol), otherwise the key; the group
+is the index for its spot, future and option-chain keys, then MCX, ETF, Macro, cTrader, or
+Other.
 
 Server → client, `{type, t_out, t_mkt, payload}`:
 
@@ -1886,11 +1897,12 @@ reconnects with backoff, but not after a final `unavailable`.
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────┐
-│ TradeDisha ● LIVE 11:42:07 ● Feed 0.4s ● Login  [Dashboard|Bank|Trades]      │
+│ TradeDisha  ● LIVE 11:42:07  ● Feed 0.4s   NIFTY 24,512.40   FUT 24,548.10   │
+│                           Dashboard   Bank   Trades 1   Tools ▾   ☾   Logout │
 │ NIFTY 24,512.40 +0.42% │ SENSEX 80,911.05 +0.38% │ GOLD 1,34,914.00 −1.31% │…│
 ├────────────────────────────────────────────────┬─────────────────────────────┤
-│ NSE [NIFTY] BULLION │ MCX GOLD SILVER          │ OPTION CHAIN             [–]│
-│  ┌ INDEX ─────────────────────────────── [–] ┐ │ NIFTY  17/11/2026           │
+│ NSE [NIFTY] │ MCX GOLD GOLDM SILVER SILVERM    │ OPTION CHAIN             [–]│
+│  ┌ INDEX ─────────────────────────────── [–] ┐ │ NIFTY  [17/11/2026 ▾]       │
 │  │ Spot 24,512.40  Fut 24,548.10             │ │ PCR 1.18   Max pain 24500   │
 │  │ [AUTO 24,512 +0.82%] [IT 37,880 +1.24%] … │ │                             │
 │  │ ▸ Details                                 │ │─────────────────────────────│
@@ -1961,19 +1973,20 @@ NIFTY tab                           Headlines minimised
 ### 13.2 Components
 - **TopBar**: the brand, a link home to the dashboard; a borderless status strip with the
   market status (pre-open / live / closed / holiday, with clock) and feed health with tick
-  age colour (green < 2 s, amber < 10 s, red otherwise) (the login shows only as the
-  Login or Logout button, §4); the open tab's tickers (TabTickers, below); on the right
-  the pages as tabs, Dashboard · Bank · Trades (`#bank`, `#trades`; the old `#journal` opens Bank) with icons, the
-  open-trade count on Trades and, on Dashboard, an amber count of the panels minimised,
-  naming them on hover; then the tools (Tools, a menu holding Config, Data and Latency;
-  theme) and Login or a green Logout last. There is no Restore panels or Headlines
-  button: each panel expands from its own frame, or the chain and headlines from the
-  right-hand strip, so the bar stays on one line. The
-  tick age is fixed-width so nothing moves as it changes; the bar wraps instead of
-  scrolling. Both pills follow the tab: on an index tab they read NSE status and the
-  newest index tick; on an MCX tab they read `MCX LIVE` /
-  `MCX CLOSED` and the newest bullion tick. While that market is closed, a quiet feed is
-  shown muted instead of amber or red; a dropped connection is always red.
+  age colour (green < 2 s, amber < 10 s, red otherwise) (the login shows only as the Login
+  or Logout button, §4); the open tab's tickers (TabTickers, below); on the right the
+  pages as tabs, Dashboard · Bank · Trades (`#bank`, `#trades`; the old `#journal` opens
+  Bank) with icons, the open-trade count on Trades and, on Dashboard, an amber count of
+  the panels minimised, naming them on hover; then the tools (Tools, a menu holding
+  Config, Data, Logs, cTrader and Latency, with the cTrader chip beside it while its token
+  is missing or expired; theme) and Login or a green Logout last. There is no Restore
+  panels or Headlines button: each panel expands from its own frame, or the chain and
+  headlines from the right-hand strip, so the bar stays on one line. The tick age is
+  fixed-width so nothing moves as it changes; the bar wraps instead of scrolling. Both
+  pills follow the tab: on an index tab they read NSE status and the newest index tick; on
+  an MCX tab they read `MCX LIVE` / `MCX CLOSED` and the newest bullion tick. While that
+  market is closed, a quiet feed is shown muted instead of amber or red; a dropped
+  connection is always red.
   - **Hover card** (`HoverCard`): Trades shows a read-only preview under
     the button, after a quarter-second hover (a pass across the bar opens nothing) or on
     keyboard focus; it stays while the pointer moves into it and closes on leaving, Esc or
@@ -2022,26 +2035,27 @@ NIFTY tab                           Headlines minimised
   login and connection problems still come first. A page reconnecting after it was
   connected shows the lost-backend band at once, not only once the retry fails; the first
   connect of a page load shows none.
-- **IndexTabs**: the tabs grouped by exchange, each group behind a small muted label
-  with a thin rule between (`lib/tabs.ts:tabGroups`): **NSE** — NIFTY; **MCX** — GOLD, GOLDM, SILVER
-  and SILVERM, one tab per contract loaded (§6.6). A group with no tabs is left out. Each tab is named for
-  assistive tech with its exchange ("MCX GOLD"). Selection drives chart, meter, signal,
-  evidence and chain panel. The selected tab survives a reconnect and falls back to the
-  first index when its data goes away (a metal not loaded, no ETFs).
-  Each exchange label is also a switch ("NSE ▾"): it hides that exchange's tabs down to the
-  label and their count ("NSE ▸ 3") and shows them again (`lib/tabs.ts:shownGroups`). The
-  choice is kept in the browser. A hidden exchange's rates leave the RatesStrip too (NSE:
-  NIFTY, SENSEX, GOLDBEES, SILVERBEES; MCX: GOLD, SILVER; the spot prices always stay,
-  `lib/rates.ts:visibleRates`). It is display only, so a hidden exchange's data, signals
-  and trades carry on. The last open exchange cannot be hidden; its label is then plain
-  text. A selected tab whose exchange is hidden moves to the first open tab
-  (`fallbackTab`).
+- **IndexTabs**: the tabs grouped by exchange, each group behind a small muted label with
+  a thin rule between (`lib/tabs.ts:tabGroups`): **NSE** — NIFTY; **MCX** — GOLD, GOLDM,
+  SILVER and SILVERM, one tab per contract loaded (§6.6). A group with no tabs is left
+  out. Each tab is named for assistive tech with its exchange ("MCX GOLD"). Selection
+  drives chart, meter, signal, evidence and chain panel. The selected tab survives a
+  reconnect and falls back to the first index when its data goes away (a metal not
+  loaded). Each exchange label is also a switch ("NSE ▾"): it hides that exchange's tabs
+  down to the label and their count ("NSE ▸ 3") and shows them again
+  (`lib/tabs.ts:shownGroups`). The choice is kept in the browser. A hidden exchange's
+  rates leave the RatesStrip too (NSE: NIFTY, SENSEX, GOLDBEES, SILVERBEES; MCX: GOLD,
+  SILVER; the spot prices always stay, `lib/rates.ts:visibleRates`). It is display only,
+  so a hidden exchange's data, signals and trades carry on. The last open exchange cannot
+  be hidden; its label is then plain text. A selected tab whose exchange is hidden moves
+  to the first open tab (`fallbackTab`).
 - **MCX tabs** (GOLD, GOLDM, SILVER, SILVERM). The main column's panels, the same units in
   the same trader-set order with the same ↑ ↓ and minimise controls as the index tabs, for
-  that contract. The tiles unit is `BullionCards` (below) instead of the index tiles; Signal,
-  Market view (its evidence has the trend, OI, flow and macro groups, and no order-flow
-  line), Price chart, Open paper trades and Signals today show that contract (§9a). The
-  option-chain column and its divider are not shown. The top bar and banner follow MCX.
+  that contract. The tiles unit is `BullionCards` (below) instead of the index tiles;
+  Signal, Market view (its evidence has the trend, OI, flow, macro and options groups, and
+  no order-flow line), Price chart, Open paper trades and Signals today show that contract
+  (§9a). In the right-hand column the metal's MCX options (BullionOptions) take the option
+  chain's place. The top bar and banner follow MCX.
 - **BullionCards** (an MCX tab's tiles): the tab's contract's card, across the panel's
   full width, with the gold/silver ratio (of the two full futures) in its price row beside
   Buy and Sell. Given no contract (or one it has no data for) it shows every contract two
@@ -2051,8 +2065,8 @@ NIFTY tab                           Headlines minimised
       change and change % (always shown)
     - a **Details** toggle, like the index tile's, closed by default. Each card opens and
       closes on its own and is remembered on its own in `localStorage`
-      (`tradedisha.bullionDetailsOpen.<card>`: `.GOLD`, `.GOLDM`, `.GOLDBEES`, …), apart
-      from the index's `tradedisha.detailsOpen`. Opened, it shows:
+      (`tradedisha.bullionDetailsOpen.<card>`: `.GOLD`, `.GOLDM`, `.SILVER`, `.SILVERM`),
+      apart from the index's `tradedisha.detailsOpen`. Opened, it shows:
     - Today: open, high, low with range bar, previous close, ATP
     - Liquidity: volume, OI, bid and ask with quantities, spread, buy/sell quantity and
       ratio
@@ -2094,13 +2108,13 @@ NIFTY tab                           Headlines minimised
   owns the box and a 32 px title bar with the panel's title and one minimise / expand
   button; the panel components inside draw no box or duplicate heading of their own.
   Minimised, only the title bar is left, with a one-line summary (`lib/panelSummary.ts`:
-  spot and change, or on an MCX tab the contract's price and the ratio; strength and label; signal with entry and time left;
-  open trades with live P&L; last close; signals today; PCR and max pain), and the panels
-  below move up. Contents are not rendered while minimised, except the price chart, which
-  is kept in the page hidden so its zoom survives. The state is remembered in
-  `localStorage` (`tradedisha.panels`); an older key, `tradedisha.chainOpen`, seeds the
-  option chain's state the first time. There is no full-screen state (the owner's
-  decision).
+  spot and change, or on an MCX tab the contract's price and the ratio; strength and
+  label; signal with entry and time left; open trades with live P&L; last close; signals
+  today; PCR and max pain), and the panels below move up. Contents are not rendered while
+  minimised, except the price chart, which is kept in the page hidden so its zoom
+  survives. The state is remembered in `localStorage` (`tradedisha.panels`); an older key,
+  `tradedisha.chainOpen`, seeds the option chain's state the first time. There is no
+  full-screen state (the owner's decision).
 
   The chart-height divider is rendered only while the chart is expanded. While any panel
   is minimised, the TopBar's Dashboard tab carries a count of them (`Panels.hidden`,
@@ -2156,38 +2170,36 @@ NIFTY tab                           Headlines minimised
   like the others; a stored layout without it gets the default).
 - **BiasMeter**: horizontal gauge −100…+100 with label and strength; animates on update.
 - **PriceChart**: resizes with its container (it has no fixed height once the layout is
-  resizable). `lightweight-charts` candlestick; EMA9, EMA21, VWAP line series;
-  supertrend as coloured line; signal markers (▲ CE, ▼ PE) with tooltips; paper-trade
-  entry/exit markers. A second pane below shows **net volume** per minute: a
-  histogram of buy − sell volume, green above zero and red below, from the near-month
-  future on index tabs and the metal's future on an MCX tab; it takes an eighth of the
-  chart's height. The legend gives net, buy and
-  sell for the minute under the crosshair (or the latest); minutes without side data have
-  no bar. The legend and the interval switch sit in a narrow column left of the chart
-  (`ChartSide`), so neither takes a row above it. The switch (`ChartIntervals`: 10s · 30s · 1m · 5m, remembered in
-  the browser as `tradedisha.chartInterval`, one choice for every tab) sets the bar size
-  (§7.1). At 1m the chart is drawn from the frames it always had. At the others,
-  `LiveIntervalChart` loads `GET /chart/{name}` once (again after a reconnect, since
-  `hello` clears those series), then keeps it from `chart_bar` frames. Bars that arrive
-  while it loads are held (up to 100) and merged over the loaded series, and an answer for
-  an older request (the interval changed meanwhile) is dropped. A failed load is tried
-  again after the next `hello`. The chart redraws in full only when a series stops
-  extending the one drawn (its last bar is neither the drawn last bar nor the next), so a
-  load that replaces the series cannot be mistaken for one more bar. Lines and net
-  volume are those of the chosen bars, the axis shows seconds below a minute, and signal
-  markers sit on the bar that holds their minute.
-  On the 1-minute chart, hovering a bar shows that minute's bias by the cursor
-  (`Bias +0.42 Bullish · 42`, 13 px, coloured by its label; it moves to the left of the cursor
-  near the right edge and goes when the mouse leaves). The points are today's
-  `bias_minutes` rows, sent as `bias` in each `/candles/{index}` and
-  `/bullion/{metal}/candles` answer (and so in `hello`), then added from each `bias` frame
-  (store `biasPoints`, per index or metal). A minute with no stored bias (a backfilled
-  candle, the bar still forming) shows nothing; the other intervals show none, since the
-  bias is worked out per minute.
-  At every interval a **bias bar** runs along the top of the chart, as on a trade's chart
-  (§10.7; `components/BiasBar`): each bar's bias is the latest minute recorded within it
-  (its own minute at 1 m, the minute it falls in at 10 s and 30 s, the newest so far at
-  5 m; `lib/biasBar.ts:biasRuns`), and bars in a row that show the same minute make one
+  resizable). `lightweight-charts` candlestick; EMA9, EMA21, VWAP line series; supertrend
+  as coloured line; signal markers (▲ CE, ▼ PE) with tooltips; paper-trade entry/exit
+  markers. A second pane below shows **net volume** per minute: a histogram of buy − sell
+  volume, green above zero and red below, from the near-month future on index tabs and the
+  metal's future on an MCX tab; it takes an eighth of the chart's height. The legend gives
+  net, buy and sell for the minute under the crosshair (or the latest); minutes without
+  side data have no bar. The legend and the interval switch sit in a narrow column left of
+  the chart (`ChartSide`), so neither takes a row above it. The switch (`ChartIntervals`:
+  10s · 30s · 1m · 5m, remembered in the browser as `tradedisha.chartInterval`, one choice
+  for every tab) sets the bar size (§7.1). At 1m the chart is drawn from the frames it
+  always had. At the others, `LiveIntervalChart` loads `GET /chart/{name}` once (again
+  after a reconnect, since `hello` clears those series), then keeps it from `chart_bar`
+  frames. Bars that arrive while it loads are held (up to 100) and merged over the loaded
+  series, and an answer for an older request (the interval changed meanwhile) is dropped.
+  A failed load is tried again after the next `hello`. The chart redraws in full only when
+  a series stops extending the one drawn (its last bar is neither the drawn last bar nor
+  the next), so a load that replaces the series cannot be mistaken for one more bar. Lines
+  and net volume are those of the chosen bars, the axis shows seconds below a minute, and
+  signal markers sit on the bar that holds their minute. On the 1-minute chart, hovering a
+  bar shows that minute's bias by the cursor (`Bias +0.42 Bullish · 42`, 13 px, coloured
+  by its label; it moves to the left of the cursor near the right edge and goes when the
+  mouse leaves). The points are today's `bias_minutes` rows, sent as `bias` in each
+  `/candles/{index}` and `/bullion/{metal}/candles` answer (and so in `hello`), then added
+  from each `bias` frame (store `biasPoints`, per index or metal). A minute with no stored
+  bias (a backfilled candle, the bar still forming) shows nothing; the other intervals
+  show none, since the bias is worked out per minute. At every interval a **bias bar**
+  runs along the top of the chart, as on a trade's chart (§10.7; `components/BiasBar`):
+  each bar's bias is the latest minute recorded within it (its own minute at 1 m, the
+  minute it falls in at 10 s and 30 s, the newest so far at 5 m;
+  `lib/biasBar.ts:biasRuns`), and bars in a row that show the same minute make one
   stretch, from half a bar's spacing before the first to half after the last (placed from
   `timeToCoordinate` on the next frame after new bars, a scroll, a zoom or a resize, and
   clipped off the right price scale). Red (Bearish), grey (Neutral) or green (Bullish),
@@ -2195,35 +2207,34 @@ NIFTY tab                           Headlines minimised
   moved 0.10 from the last stamped, with room; hovering a stretch shows the minute's close
   and `biasHoverText`. A bar with no bias (backfilled, or the minute still forming) leaves
   a gap. A **Bias** checkbox in the side column, on every tab and on by default, hides it
-  (`tradedisha.chartBias`, one choice for every chart). Display only.
-  At every interval the bar still open is drawn after the closed ones
-  (`lib/chartSeries.ts:withForming`, from the store's `forming`, which each
-  `chart_forming` frame replaces and `hello` clears), so the last bar moves every 5 s; one
-  not newer than the last closed bar is left out, so the close replaces it. The 1-minute
-  chart reads it in `LiveMinuteChart`, so those frames re-render the chart alone. When a
-  bar is added, the one before it is updated too (`update(bar, true)`): it was drawn while
-  forming and gets its close.
-  On an MCX tab the chart also shades the **London and US sessions** behind the bars
+  (`tradedisha.chartBias`, one choice for every chart). Display only. At every interval
+  the bar still open is drawn after the closed ones (`lib/chartSeries.ts:withForming`,
+  from the store's `forming`, which each `chart_forming` frame replaces and `hello`
+  clears), so the last bar moves every 5 s; one not newer than the last closed bar is left
+  out, so the close replaces it. The 1-minute chart reads it in `LiveMinuteChart`, so
+  those frames re-render the chart alone. When a bar is added, the one before it is
+  updated too (`update(bar, true)`): it was drawn while forming and gets its close. On an
+  MCX tab the chart also shades the **London and US sessions** behind the bars
   (`lib/sessions.ts`, drawn by the `SessionBands` series primitive): London 08:00–16:30
   London time, with the LBMA gold-price auctions (10:30 "AM", 15:00 "PM") as dashed lines,
   and the US stock market 09:30–16:00 New York time. Each band is labelled at its start
   and the legend gives the day's hours in IST. Hours are kept in each city's own time and
-  converted through its time zone, so daylight saving needs no edits. Saturdays and Sundays
-  have no band, and foreign holidays are not known. A session's edge that falls in a gap
-  between bars (MCX closed) sits at the end of the bar before the gap, and one still open
-  runs on past the last bar. A **Sessions** checkbox under the interval switch, shown only
-  on MCX tabs and on by default, hides them (`chartSessions`). Display only.
-  On an MCX tab a **source** dropdown heads the side column (`ChartSource`): **MCX ·
-  Upstox**, the contract's future as above, or **Spot XAUUSD · cTrader** (XAGUSD on the
-  silver tabs; GOLDM and SILVERM show their metal's), cTrader's spot price (§6.8). One
-  choice for every metal tab, remembered as `tradedisha.chartSource`; the spot option is
-  disabled until the symbol has a quote, and until then the MCX chart is shown. The spot
-  chart is a `LiveIntervalChart` of the symbol at every interval, 1 m included (its 1 m
-  bars come as `chart_bar` frames, since it has no `candle` frame). It keeps the session
-  bands, the contract's bias bar and, at 1 m, its bias on hover; it has no signal arrows and no
-  net-volume pane (a broker's quote has no volume, so no VWAP line either). The
-  panel's summary then reads `XAUUSD · cTrader`. Display only: the bias and signals still
-  come from the MCX future.
+  converted through its time zone, so daylight saving needs no edits. Saturdays and
+  Sundays have no band, and foreign holidays are not known. A session's edge that falls in
+  a gap between bars (MCX closed) sits at the end of the bar before the gap, and one still
+  open runs on past the last bar. A **Sessions** checkbox under the interval switch, shown
+  only on MCX tabs and on by default, hides them (`chartSessions`). Display only. On an
+  MCX tab a **source** dropdown heads the side column (`ChartSource`): **MCX · Upstox**,
+  the contract's future as above, or **Spot XAUUSD · cTrader** (XAGUSD on the silver tabs;
+  GOLDM and SILVERM show their metal's), cTrader's spot price (§6.8). One choice for every
+  metal tab, remembered as `tradedisha.chartSource`; the spot option is disabled until the
+  symbol has a quote, and until then the MCX chart is shown. The spot chart is a
+  `LiveIntervalChart` of the symbol at every interval, 1 m included (its 1 m bars come as
+  `chart_bar` frames, since it has no `candle` frame). It keeps the session bands, the
+  contract's bias bar and, at 1 m, its bias on hover; it has no signal arrows and no
+  net-volume pane (a broker's quote has no volume, so no VWAP line either). The panel's
+  summary then reads `XAUUSD · cTrader`. Display only: the bias and signals still come
+  from the MCX future.
 - **SignalCard**: direction, symbol, the Fired and Live rows of entry/target/stop (§9.3;
   points shown on expiry day; ATR levels tagged "ATR levels" with the stop and target
   distances, index points for an option, rupees for a future; a future shows its rupees
@@ -2243,14 +2254,15 @@ NIFTY tab                           Headlines minimised
 - **OpenTrades** (the "Open paper trades" panel): one row per open paper trade on the
   selected index: option and quantity (a mini named, "GOLDM FUT long"), entry, current
   price, target, stop, live net P&L, the net P&L at the target and at the stop (from the
-  fill, after cost, side-aware), time open, the trade's hint (§10.6), a "manual" badge
-  on a trade opened by hand, the chart icon (TradeChartButton), a Levels button and a
-  Close button (Levels and Close disabled while that market's prices are not live). Levels opens the **LevelsEditor** under the row: target
-  and stop boxes filled with the trade's, the net P&L at each as typed, Save (`PATCH /paper-trades/{id}/levels`, waits
-  for the server, shows its refusal) and Cancel. Levels changed since the trade opened
-  carry a `*`. Always on the page; with none open it reads "No open paper trades." It sits
-  second last in the main column, directly above Signals today *(owner's decisions)*. Its
-  border takes the accent colour while a trade is open.
+  fill, after cost, side-aware), time open, the trade's hint (§10.6), a "manual" badge on
+  a trade opened by hand, the chart icon (TradeChartButton), a Levels button and a Close
+  button (Levels and Close disabled while that market's prices are not live). Levels opens
+  the **LevelsEditor** under the row: target and stop boxes filled with the trade's, the
+  net P&L at each as typed, Save (`PATCH /paper-trades/{id}/levels`, waits for the server,
+  shows its refusal) and Cancel. Levels changed since the trade opened carry a `*`. Always
+  on the page; with none open it reads "No open paper trades." It sits second last in the
+  main column, directly above Signals today *(owner's decisions)*. Its border takes the
+  accent colour while a trade is open.
 - **SignalHistory** (the "Signals today" panel): today's signals on the selected index:
   time fired, option, entry, target, stop, bias strength, status with the time it changed,
   and the outcome (§9.5): target, stop, neither or "following", with the best and worst
@@ -2295,13 +2307,13 @@ NIFTY tab                           Headlines minimised
   signal rule's levels, with the net P&L at each (`LevelPnl`: as typed, if filled at the
   price now, after cost, a level rounded to the rupee as the server will keep it), and a
   **Lots** box filled with the lots the market last opened a trade with (as on the signal
-  card), else the contract's default (`paper.lots`, `bullion.<contract>_lots`); a whole number from 1 to 100 asks the
-  server again, so quantity, cost and money held follow, and Open sends it; anything else
-  is refused without asking. The heading names a mini (GOLDM). Left as they are, the
-  levels are worked out again at the fill; typed ones are kept (the note under the boxes
-  says which). A refusal is shown and Open is disabled. Open waits for the server
-  (`POST /paper-trades/manual`), puts the trade in the store and closes; a refusal is
-  shown under the boxes. Escape, Cancel or the backdrop close it.
+  card), else the contract's default (`paper.lots`, `bullion.<contract>_lots`); a whole
+  number from 1 to 100 asks the server again, so quantity, cost and money held follow, and
+  Open sends it; anything else is refused without asking. The heading names a mini
+  (GOLDM). Left as they are, the levels are worked out again at the fill; typed ones are
+  kept (the note under the boxes says which). A refusal is shown and Open is disabled.
+  Open waits for the server (`POST /paper-trades/manual`), puts the trade in the store and
+  closes; a refusal is shown under the boxes. Escape, Cancel or the backdrop close it.
 - **Bank page** (`#bank`, `BankPage`): the paper bank's strip and its statement (§10.5),
   newest first by default: a "Newest first" / "Oldest first" button beside the filters, or
   the Date header (↓ / ↑), flips the order, which is remembered in the browser; only the
@@ -2315,89 +2327,93 @@ NIFTY tab                           Headlines minimised
   filtered by market and dates on the server. Open trades come first under "Open now" with
   their unrealised total: the price now, net so far and time held, ticking from the
   socket's `paper_trade` frames (a close shows before the page refetches). Open trades
-  stand out: their rows (with any levels editor or detail opened under them) are tinted
-  in the accent colour with an accent bar down the left edge, and a pulsing dot sits
-  before the trade's name and on the "Open now" row (still under reduced motion, without
-  the pulse). The table
-  folds away under "Hide the trades (N)" / "Show the trades (N)", remembered in the
-  browser (`tradedisha.tradeTableOpen`, open by default); the filters and the summary
-  stay. A trade's first cell is its market and instrument with a neutral side tag
-  (call, put, long or short) in place of a bull or bear colour. Each has a
-  Close button (`POST /paper-trades/{id}/close`, as on the dashboard), disabled while its
-  own market has no live price: the index feed for NIFTY, MCX for the
-  metal contracts. Closed trades follow by IST entry day (count, won/lost by net, net); the
-  exit-reason and fill-quality filters narrow them on the page and hide the open ones;
-  non-`live` fills badged, trades opened by hand badged "manual". Every row, open or
-  closed, has the chart icon (TradeChartButton); an open row has Levels beside Close, opening the LevelsEditor as on the dashboard. A trade's row opens its
-  detail from `GET /paper-trades/{id}`: signal price, fill and slippage; target and stop;
-  risk : reward from the fill; the net P&L at the target and at the stop; exit with reason and fill quality; gross, cost, net and the
-  result in R (net over the money from fill to stop); the money held in the bank; the
-  signal (time, call, bias and strength, entry rule, order flow, spread, expiry, config
-  version chip); what its instrument did after (§9.5 outcome); and the evidence table
-  rebuilt from the signal's stored breakdown. An open trade's detail shows the price now,
-  net and R so far instead of the exit. A trade opened by hand reads "Opened by hand: no
-  signal is behind this trade" in place of the signal, outcome and evidence, and "Ticket →
-  fill" for its slippage. A trade whose levels were changed lists each set of levels, when
-  and at what price. The summary (`TradeSummary`, `lib/tradeStats.ts`) heads the same
-  box and is worked out on the page from the rows the table shows, so every filter moves
-  it, exit reason and fill included. It stays when the table is folded. Headline figures
-  for closed trades: net (with gross and cost), hit rate (won and lost; a win is a
-  positive net), profit factor (money won ÷ money lost), per trade (expectancy) and the
-  average R (net over the money from fill to stop), average win and loss, best and worst
-  trade, max drawdown (the deepest fall of the running net from a peak, in exit order) and
-  the longest run of losses. Open trades are counted apart with their live net. A
-  footnote gives exits by reason, the average time held and exits not on a live price.
-  Under these, when the rows span more than one market, a "by market" table gives the
-  same figures per group: Index options, Bullion and Opened by hand, each split into its
-  markets when it has two or more. Signal trades and trades opened by hand are kept
-  apart, as in §10.3.
+  stand out: their rows (with any levels editor or detail opened under them) are tinted in
+  the accent colour with an accent bar down the left edge, and a pulsing dot sits before
+  the trade's name and on the "Open now" row (still under reduced motion, without the
+  pulse). The table folds away under "Hide the trades (N)" / "Show the trades (N)",
+  remembered in the browser (`tradedisha.tradeTableOpen`, open by default); the filters
+  and the summary stay. A trade's first cell is its market and instrument with a neutral
+  side tag (call, put, long or short) in place of a bull or bear colour. Each has a Close
+  button (`POST /paper-trades/{id}/close`, as on the dashboard), disabled while its own
+  market has no live price: the index feed for NIFTY, MCX for the metal contracts. Closed
+  trades follow by IST entry day (count, won/lost by net, net); the exit-reason and
+  fill-quality filters narrow them on the page and hide the open ones; non-`live` fills
+  badged, trades opened by hand badged "manual". Every row, open or closed, has the chart
+  icon (TradeChartButton); an open row has Levels beside Close, opening the LevelsEditor
+  as on the dashboard. A trade's row opens its detail from `GET /paper-trades/{id}`:
+  signal price, fill and slippage; target and stop; risk : reward from the fill; the net
+  P&L at the target and at the stop; exit with reason and fill quality; gross, cost, net
+  and the result in R (net over the money from fill to stop); the money held in the bank;
+  the signal (time, call, bias and strength, entry rule, order flow, spread, expiry,
+  config version chip); what its instrument did after (§9.5 outcome); and the evidence
+  table rebuilt from the signal's stored breakdown. An open trade's detail shows the price
+  now, net and R so far instead of the exit. A trade opened by hand reads "Opened by hand:
+  no signal is behind this trade" in place of the signal, outcome and evidence, and
+  "Ticket → fill" for its slippage. A trade whose levels were changed lists each set of
+  levels, when and at what price. The summary (`TradeSummary`, `lib/tradeStats.ts`) heads
+  the same box and is worked out on the page from the rows the table shows, so every
+  filter moves it, exit reason and fill included. It stays when the table is folded.
+  Headline figures for closed trades: net (with gross and cost), hit rate (won and lost; a
+  win is a positive net), profit factor (money won ÷ money lost), per trade (expectancy)
+  and the average R (net over the money from fill to stop), average win and loss, best and
+  worst trade, max drawdown (the deepest fall of the running net from a peak, in exit
+  order) and the longest run of losses. Open trades are counted apart with their live net.
+  A footnote gives exits by reason, the average time held and exits not on a live price.
+  Under these, when the rows span more than one market, a "by market" table gives the same
+  figures per group: Index options, Bullion and Opened by hand, each split into its
+  markets when it has two or more. Signal trades and trades opened by hand are kept apart,
+  as in §10.3.
 - **TradeChartButton**: a small line-chart icon ("Chart of this trade") on each trade row of
   the Trades page and the Open paper trades panel; it sets the store's `chartTradeId`,
   and `App` opens TradeChart for it. It works with the feed down.
-- **TradeChart** (the "Chart" drawer, §10.7, the wide drawer): the facts (entry price and time; exit price,
-  time and reason, or the price now; net, or net so far; the step, and "live" while open),
-  three boxes that show or hide a layer, **Underlying (NIFTY spot)** (with its left scale;
-  disabled for a market with none), **Hints** and **Bias**, all on by default and remembered
-  in the browser (`tradedisha.tradeChartUnderlying`, `tradedisha.tradeChartHints`,
-  `tradedisha.tradeChartBias`; a hidden
-  layer stays built, only out of sight, and the readout and notes leave it out), a readout of the hovered moment (time, price, the underlying, and the net P&L had the
-  trade closed there, `lib/pnl.ts:netAt`), and a lightweight-charts canvas that takes the
-  drawer's height the facts and notes leave (at least 300px): the price line, the boldest
-  (right scale), the entry as a dashed price line, markers for the entry and the exit with
-  its reason, and the underlying on the left scale, a bolder line with its latest value
-  labelled. Each underlying point is coloured by its move over the minute before it
+- **TradeChart** (the "Chart" drawer, §10.7, the wide drawer): the facts (entry price and
+  time; exit price, time and reason, or the price now; net, or net so far; the step, and
+  "live" while open), three boxes that show or hide a layer, **Underlying (NIFTY spot)**
+  (with its left scale; disabled for a market with none), **Hints** and **Bias**, all on
+  by default and remembered in the browser (`tradedisha.tradeChartUnderlying`,
+  `tradedisha.tradeChartHints`, `tradedisha.tradeChartBias`; a hidden layer stays built,
+  only out of sight, and the readout and notes leave it out), a readout of the hovered
+  moment (time, price, the underlying, and the net P&L had the trade closed there,
+  `lib/pnl.ts:netAt`), and a lightweight-charts canvas that takes the drawer's height the
+  facts and notes leave (at least 300px): the price line, the boldest (right scale), the
+  entry as a dashed price line, markers for the entry and the exit with its reason, and
+  the underlying on the left scale, a bolder line with its latest value labelled. Each
+  underlying point is coloured by its move over the minute before it
   (`lib/tradePath.ts:trendOf`): light green (`--underlying-with`) the trade's way, that is
   rising for a call or long future and falling for a put or short future; light red
   (`--underlying-against`) against; soft gold (`--underlying`) before it has moved. The
   right scale carries a pill each for the entry, the target (green), the stop (red) and,
   once closed, the exit, the levels with no line across the chart: an open trade's as they
   are now, following a change, a closed one's as they ended. Each hint is a pill (green
-  Book profit, red Cut loss, blue Hold) in a band above the lines, the price scales'
-  top quarter kept clear for it, with a stem and an arrowhead down to the price where it
+  Book profit, red Cut loss, blue Hold) in a band above the lines, the price scales' top
+  quarter kept clear for it, with a stem and an arrowhead down to the price where it
   changed (`HintPins`, an HTML layer over the canvas that never takes the mouse, placed
   again after new data, a scroll, a zoom or a resize). Pills that would overlap stack in
-  rows (`lib/tradePath.ts:stackPins`). Along the top runs the bias bar (`components/BiasBar`, shared with the price chart, over the
-  canvas, the hint band just under it): each minute's bias from its close to the next close,
-  at most two minutes (`lib/tradePath.ts:biasSegments`), snapped to the price points, red
-  (Bearish), grey (Neutral) or green (Bullish), its opacity from a quarter at 0 to full at
-  ±1 (`lib/biasBar.ts:biasAlpha`). Its number (`fmtSigned`, two places) is stamped on the bar at the first
-  minute and at each whose bias has moved 0.10 or more from the last number stamped
-  (`lib/biasBar.ts:biasStamps`, `BIAS_STAMP_MOVE`), unless it would sit within 36 px of
-  the last stamp shown; hovering a stretch shows the close's time and `biasHoverText` (“Bias
-  +0.42 Bullish · 42”). While open, the minutes that close come from the store's
-  `biasPoints` (`mergeBias`). The pins and the bar are placed from the time scale's x plus
-  the left scale's width while it shows. A hint is pinned only where it changes: a run of the same hint, a new reason included, is marked once
-  (`lib/tradePath.ts:hintChanges`). While open, a new hint from the live frames is added at
-  the moment it first showed (`withLiveHint`), and a later frame with the same hint
+  rows (`lib/tradePath.ts:stackPins`). Along the top runs the bias bar
+  (`components/BiasBar`, shared with the price chart, over the canvas, the hint band just
+  under it): each minute's bias from its close to the next close, at most two minutes
+  (`lib/tradePath.ts:biasSegments`), snapped to the price points, red (Bearish), grey
+  (Neutral) or green (Bullish), its opacity from a quarter at 0 to full at ±1
+  (`lib/biasBar.ts:biasAlpha`). Its number (`fmtSigned`, two places) is stamped on the bar
+  at the first minute and at each whose bias has moved 0.10 or more from the last number
+  stamped (`lib/biasBar.ts:biasStamps`, `BIAS_STAMP_MOVE`), unless it would sit within 36
+  px of the last stamp shown; hovering a stretch shows the close's time and
+  `biasHoverText` (“Bias +0.42 Bullish · 42”). While open, the minutes that close come
+  from the store's `biasPoints` (`mergeBias`). The pins and the bar are placed from the
+  time scale's x plus the left scale's width while it shows. A hint is pinned only where
+  it changes: a run of the same hint, a new reason included, is marked once
+  (`lib/tradePath.ts:hintChanges`). While open, a new hint from the live frames is added
+  at the moment it first showed (`withLiveHint`), and a later frame with the same hint
   neither repeats nor moves it. Notes under it explain the bias bar (or say none is
-  recorded), name the underlying, say when it has none or nothing recorded, and count the gaps over a minute where the line
-  breaks (`lib/tradePath.ts`). With no ticks recorded it says so in place of the canvas;
-  a failed load says why, with Try again.
+  recorded), name the underlying, say when it has none or nothing recorded, and count the
+  gaps over a minute where the line breaks (`lib/tradePath.ts`). With no ticks recorded it
+  says so in place of the canvas; a failed load says why, with Try again.
 - **Tools menu** (`ToolsMenu`, in the TopBar): a plain "Tools" button; its menu holds
-  **Config**, **Data**, **Logs** and **cTrader**, each opening a drawer, and **Latency**, which turns the latency
-  overlay (§14a) on or off and is ticked while it is on. It opens over an open drawer, and
-  a choice there swaps the drawers. It closes on a choice, a click outside it or Escape (which then
-  leaves the drawer open). Config waits for the parameters.
+  **Config**, **Data**, **Logs** and **cTrader**, each opening a drawer, and **Latency**,
+  which turns the latency overlay (§14a) on or off and is ticked while it is on. It opens
+  over an open drawer, and a choice there swaps the drawers. It closes on a choice, a
+  click outside it or Escape (which then leaves the drawer open). Config waits for the
+  parameters.
 - **Drawers** (`Drawer`): a drawer opens **on the right** over a dimmed backdrop, about two
   thirds of the window wide (66vw, at least 600px, at most the page); the trade chart's is
   wider, about three quarters (76vw, `width="wide"`). Drawer and backdrop
@@ -2460,21 +2476,21 @@ NIFTY tab                           Headlines minimised
     re-centred, Old ticks deleted) and their stored detail. Problems (gaps and logouts)
     by default, All events for the rest; a status line counts the gaps shown, their total
     length and how many were while the app was not running.
-- **Config drawer** (`ConfigDrawer`, from Tools → Config): its header reads "Config  in force: v7
-  higher bar, saved DD/MM/YYYY HH:MM", with "applies from HH:MM" after a save until that
-  minute comes. Three tabs:
-  - **Parameters**: a form built from `/parameters/schema`, grouped as in
-    §3.2. Each row has two columns. On the left: the field's name, its one-line help, then
-    "Higher: …" and "Lower: …" ("Later" / "Earlier" for a time; none for a choice), and a
-    muted line with the default and the doc section ("default 0.50 · signal.md §6.2",
-    plus "in force differs" when the saved value is not the default). On the right: the
-    input, with the allowed range directly under it ("0 – 1", "> 0, ≤ 1", "≥ 1, whole
-    number", "HH:MM IST"; the input's accessible description). A changed field is
-    outlined and shows its previous value ("was 0.5"). Saving needs a tag and at least one change; the server's field errors
-    appear beside the field, its group or the tag, and the draft is kept. Discard drops
-    the draft. After a save the header shows "applies from HH:MM". When a new version arrives
-    (a save, a factor flip or a revert), values the trader has not touched follow it and
-    unsaved edits are kept.
+- **Config drawer** (`ConfigDrawer`, from Tools → Config): its header reads "Config  in
+  force: v7 higher bar, saved DD/MM/YYYY HH:MM", with "applies from HH:MM" after a save
+  until that minute comes. Three tabs:
+  - **Parameters**: a form built from `/parameters/schema`, grouped as in §3.2. Each row
+    has two columns. On the left: the field's name, its one-line help, then "Higher: …"
+    and "Lower: …" ("Later" / "Earlier" for a time; none for a choice), and a muted line
+    with the default and the doc section ("default 0.50 · signal.md §6.2", plus "in force
+    differs" when the saved value is not the default). On the right: the input, with the
+    allowed range directly under it ("0 – 1", "> 0, ≤ 1", "≥ 1, whole number", "HH:MM
+    IST"; the input's accessible description). A changed field is outlined and shows its
+    previous value ("was 0.5"). Saving needs a tag and at least one change; the server's
+    field errors appear beside the field, its group or the tag, and the draft is kept.
+    Discard drops the draft. After a save the header shows "applies from HH:MM". When a
+    new version arrives (a save, a factor flip or a revert), values the trader has not
+    touched follow it and unsaved edits are kept.
   - **Factors · N off**: the factor switches (§8.4), one section per index and metal
     contract (NIFTY, GOLD, GOLDM, SILVER, SILVERM) with its count of factors
     off. Each row has the toggle, the factor's name and a one-line plain explanation below
@@ -2499,12 +2515,12 @@ NIFTY tab                           Headlines minimised
   scale. Bullish green / bearish red / neutral slate, with a colour-blind-safe alternative
   (blue/orange) as a token swap.
 - **Dates**: every date shown is DD/MM/YYYY, produced by one `fmtDate` helper in
-  `lib/format.ts` that accepts an ISO date string or epoch ms (IST). This covers the
-  Bank and Trades pages' dates, option and futures expiry on the tiles, signal card and chain
+  `lib/format.ts` that accepts an ISO date string or epoch ms (IST). This covers the Bank
+  and Trades pages' dates, option and futures expiry on the tiles, signal card and chain
   header, the replay day in the top bar, and the Data drawer (oldest/newest day, preview,
   result). Dates stay ISO on the wire, in the config file and in file names. Native date
-  pickers follow the browser's locale and are not overridden *(my call)*; the Data drawer's
-  typed confirmation asks for, and accepts, the date as it is displayed.
+  pickers follow the browser's locale and are not overridden *(my call)*; the Data
+  drawer's typed confirmation asks for, and accepts, the date as it is displayed.
 - **Density**: tabular numerals, 12–13 px data rows, 4 px vertical rhythm in the chain;
   the whole dashboard fits 1440 × 900 without scrolling.
 - **Motion**: value changes flash subtly (120 ms) and the meter eases over 300 ms; nothing
@@ -2520,21 +2536,23 @@ NIFTY tab                           Headlines minimised
   `chains`, `candles`, `futCandles`, `overlays`, `bias`, `signals` (the
   active one, with `live` levels), `gates`, `flow`, `stats`; plus `ws`, `instruments`,
   `selectedIndex`, `trades`, `signalHistory` (briefs: a `signal` frame's evidence is not
-  kept there), `health`, `parameters`,
-  `parametersEffectiveFrom`, `bullion`, `bullionCandles`, `bullionOverlays`, `quotes`,
-  `news` and `bank`; and, for the interval charts (§13), `chartBars`, `chartLoading` and
-  `helloSeq`. `selectedIndex` is an index or a metal.
+  kept there), `health`, `parameters`, `parametersEffectiveFrom`, `bullion`,
+  `bullionCandles`, `bullionOverlays`, `bullionChains`, `quotes`, `news` and `bank`; for
+  the charts (§13.2), `biasPoints`, `chartBars`, `chartLoading`, `forming` and `helloSeq`;
+  and `chartTradeId`, the trade whose chart is open. `selectedIndex` is an index or a
+  metal contract.
   The metal contracts use the same per-name maps as the indices. A slice that changes with
   the frames is read by the component that shows it (`components/Live/`), not by `App`,
   which selects small values (`lib/marketViews.ts`); `useNow` is one shared clock per
   interval.
 - Per-browser preferences in `localStorage`, read through one small hook with a
-  try/catch fallback to defaults: theme (existing), `layout` (`{chainWidth, chartHeight}`),
+  try/catch fallback to defaults: theme, `layout` (`{chainWidth, chartHeight, newsHeight}`),
   `panels` (which panels are minimised; an older `chainOpen` key is read once to carry
   the choice over), `panelOrder` (the order of the main column's units),
   `detailsOpen`, `bullionDetailsOpen.<card>` (one per bullion card), `sectorsOpen`,
-  `newsSeen`, `chartInterval`, `chartSessions`, `hiddenExchanges`, `tradeTableOpen` and
-  `bankOrder`. All keys are prefixed `tradedisha.`.
+  `newsSeen`, `chartInterval`, `chartSessions`, `chartBias`, `chartSource`,
+  `hiddenExchanges`, `tradeTableOpen`, `tradeChartUnderlying`, `tradeChartHints`,
+  `tradeChartBias` and `bankOrder`. All keys are prefixed `tradedisha.`.
 - REST via plain `fetch` (`api/client.ts`) for history, the bank statement and mutations
   (`POST /paper-trades`).
 - Optimistic UI is not used for paper trades; the button shows a spinner until the server
@@ -2552,16 +2570,18 @@ NIFTY tab                           Headlines minimised
   manager, square-off timer, signal TTL). In live mode it reads the wall clock. In replay
   mode it is driven by the replayed tick timestamps, so a session replayed at 21:00 still
   sees "09:15–15:30" and the engine, cut-offs, and square-off behave exactly as they did
-  live. No component reads the wall clock directly; the only exception is `main.py`, which
-  seeds the replay clock at start. This is a convention kept in review (no lint rule
+  live. No component reads the wall clock directly; the exceptions are `main.py`, which
+  seeds the replay clock at start, and the offline research tool (`tools/research.py`),
+  which dates its pulls by today. This is a convention kept in review (no lint rule
   enforces it).
 - Modes:
   - **live**: auth valid, market live → feed connected, engine running.
   - **standby**: NSE closed or holiday → no index ticks expected; the UI shows the last
     known state under an amber "NSE market closed" (or holiday) banner, and a quiet index
     feed is not an outage. No index candles, chart bars or bias are made outside the
-    session (§7.1); the bias meter keeps its last reading of the day. With the live feed the socket stays up for MCX bullion until
-    MCX closes. Replay is started by restarting with `feed_provider=replay`.
+    session (§7.1); the bias meter keeps its last reading of the day. With the live feed
+    the socket stays up for MCX bullion until MCX closes. Replay is started by restarting
+    with `feed_provider=replay`.
   - **degraded**: market live but auth missing/expired or feed disconnected → banner with
     the reason; last-known data shown with greyed timestamps; bias still computed from
     whatever candles exist but shown greyed; no new signals; paper-trade entry and manual
@@ -2606,7 +2626,7 @@ The measured hops are sampled continuously (Measurement, below); the overlay mar
 over its budget.
 
 The clock starts at **arrival at the app** (`t_in`), not at the exchange timestamp
-(Anuj's decision): the broker→app hop is reported as its own row in the overlay and
+(the owner's decision): the broker→app hop is reported as its own row in the overlay and
 `/metrics` but is not part of the budget. The same hops and budgets are kept for MCX and
 the spot prices (Measurement, below). "Minute close detected" is the moment the candle
 builder closes the candle: normally the first tick of the next minute, or the wall-clock
@@ -2661,7 +2681,8 @@ See §13.3 Performance. Additionally:
   received since the last paint, and none is queued while the tab is hidden: a hidden tab
   paints nothing, so callbacks queued there would pile up and then report minutes of
   "paint" time.
-- `/api/metrics` and the dev overlay (toggle with `?debug=1` or Tools → Latency) show per-hop p50/p95/p99.
+- `/api/metrics` and the dev overlay (toggle with `?debug=1` or Tools → Latency) show
+  per-hop p50/p95/p99.
 - **Per market.** The four price hops (`src_to_in`, `in_to_out`, `out_to_recv`,
   `recv_to_paint`) are kept for each market's tickers under the same budget:
   - NSE: unsuffixed, measured on `tick` frames.
@@ -2691,8 +2712,9 @@ See §13.3 Performance. Additionally:
   package and the tests, no `Any` in public signatures, pydantic models at the API and
   settings boundaries, pure functions for all trading maths, docstrings on public
   functions stating units and conventions (IST vs UTC, % vs fraction). Modules are aimed at
-  ~300 lines; `market/session.py` (~950) and `engine/signals.py` (~520) are over it and are
-  candidates to split.
+  ~300 lines; `market/session.py` (~1,750), `parameters/model.py` (~1,150),
+  `engine/paper.py` (~950) and `engine/signals.py` (~700) are over it and are candidates
+  to split.
 - **TypeScript**: `strict: true`, ESLint (typescript-eslint strict + react-hooks +
   jsx-a11y) with zero warnings, Prettier, no `any`. API types are a hand-written mirror of
   `api/schemas.py` and the WS frames in `frontend/src/api/types.ts`; both sides change
@@ -2722,7 +2744,7 @@ See §13.3 Performance. Additionally:
 | Integration | replay recorded ticks through the full session (fault injection, a recorded live day, a bullion evening) and assert the persisted results; there is no golden-file comparison |
 | API | FastAPI test client for REST contracts; WS `hello` and per-second frames |
 | Frontend | Vitest component tests beside each component (SignalCard states, EvidenceTable, TopBar, StatusBanner, BullionView, …) and store tests; no browser end-to-end suite |
-| Bullion | parameters, four-group aggregation (trend, OI, flow, macro), the offset queue, the signal gates and lifecycle, short P&L, MCX square-off, ownership on restore, recording and replay |
+| Bullion | parameters, five-group aggregation (trend, OI, flow, macro, MCX options), the offset queue, the signal gates and lifecycle, short P&L, MCX square-off, ownership on restore, recording and replay |
 | Fault injection | replay provider configured to drop/delay ranges; assert reconnect, re-subscribe, and degraded-mode behaviour |
 
 Live verification per milestone is described in plan.md.
@@ -2732,7 +2754,7 @@ Live verification per milestone is described in plan.md.
 ## 16. Security and safety notes
 
 - Upstox credentials and tokens are read from `.env` and SQLite in `data/`, both
-  gitignored. Nothing is sent anywhere except Upstox.
+  gitignored. Nothing is sent anywhere except Upstox and, for spot prices, cTrader.
 - The backend binds to `127.0.0.1` only.
 - There is no order-placement code. The Upstox client wrapper exposes only auth, market
   data, instrument, and candle endpoints; order endpoints are not implemented.
@@ -2747,17 +2769,7 @@ Live verification per milestone is described in plan.md.
 
 | Item | Checked by | Fallback | Status |
 |---|---|---|---|
-| Exact Upstox WS protobuf schema, `full` mode fields, subscription cap | the first live connection | reduce `strike_window` | resolved: live feed in use |
-| Whether IV/delta arrive on the feed | the live option chain | compute via Black-Scholes (§7.3) | resolved: delta computed when absent; IV from the feed |
-| Whether option-chain REST provides day OI change for opening-OI backfill | a late start on a live day | `oi_baseline=partial` flag | resolved: used by the backfill (§6.5) |
-| Intraday candle REST availability for same-day minutes | a late start on a live day | warm-up period with `quality=warming` | resolved: used for backfill |
 | Indicator constants (k, bands) | the scorecard over recorded days | tune on recorded days | open: tuned with `tools/score.py` as days accumulate |
-| 52-week high/low from daily candles matches NSE's published figures | comparison with NSE on a live day | show the values with their source dates on hover | resolved: checked live |
-| India VIX arrives on the feed in `full` mode like the other indices | a live day | poll the quote API once a minute | resolved: checked live |
-| `tbq`, `tsq`, `atp` and all five book levels arrive in `full` mode for index futures and the option window | the first live day recording them | build the trigger on whichever of them do arrive | resolved: recorded live |
 | Growth of the `ticks` table with the eight order-flow columns | the Data drawer over live days | record them only for the futures and the strikes near ATM | watch: prune from the Data drawer |
 | Whether order flow leads price on these contracts at all | the shadow scorecard (§9.5, §9.6) | keep the minute-close rule; try the alternatives under "Deferred" in enhancements.md | open: the trigger goes live only once at least five live sessions of shadow scores show it is better |
-| MCX ticks (and the `1d` OHLC row) arrive for this account in `full` mode | a live MCX session | poll the full quote once a few seconds | resolved: checked live 2026-11-16 |
-| A live bullion signal and paper trade behave as the tests say | a live MCX session | tune `bullion.*` | resolved: signal trades live since 17/11/2026 (GOLD, SILVER, SILVERM) |
 | `chain.strike_window` and `chain.recenter_strikes` are offered in the Parameters tab but nothing reads them (§3.2) | the Parameters tab | wire the chain to them (re-centring at the next minute close; the width changes the subscriptions), or remove them from the model and `params.toml` | open |
-| SENSEX (`BSE_INDEX|SENSEX`), GOLDBEES and SILVERBEES (`NSE_EQ`), and the GOLDM and SILVERM futures tick for this account in `full` mode, with their day candles and previous close | a live NSE and MCX session | none needed: a key that never ticks shows "—" on its card and the strip | resolved: all recorded live since 02/12/2026, previous close included |

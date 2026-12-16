@@ -1753,6 +1753,28 @@ hand-worked tables, with hypothesis properties; and the scoring. The findings ar
 **Status (2026-12-16):** `make check` green. Phase 2 (a challenger in shadow in the app)
 waits for the owner, and the report recommends against it for these weights.
 
+## Docs baseline (16/12/2026)
+
+**Goal:** a clean starting point for enhancement 77 (the apps: full, NSE only, bullion
+only; planned in [tdv2.md](tdv2.md)), so the module split starts from documents that say
+what the app is, not how it got there.
+
+**Done:** documents only; no code changed.
+- `intent.md` rewritten as one set of requirements for the app as built, with every
+  enhancement (1 to 76) and every recorded fix merged as if it had always been asked for.
+  It also gains "The apps", the requirement of request 77. BANK NIFTY and the US prices
+  leave scope as scope choices; the defaults match `config/params.toml`.
+- `spec.md` rewritten in place as one design. Its section numbers (§1 to §17 and every
+  cited subsection) are kept, since the code cites them; the reorganisation into the
+  packages' parts stays with E77.11. Dated notes became facts, §17 keeps only the open
+  checks, and statements that no longer held were corrected against the code (the
+  instrument master is read into memory, not into `instruments`; the four contracts where
+  two were named; the MCX options group; the Tools menu; the layout sketch).
+- `enhancements.md`: items 48 to 76 taken out as merged (their text is in `feef431`);
+  request 77 is recorded in intent.md and planned in tdv2.md; numbering carries on from 78.
+- `tdv2.md`: the review's fixes and the owner's answers of 16/12/2026 (decisions 13 and
+  14: a manual daily login on a server, and lean per-app checks on every `make check`).
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and
@@ -1777,7 +1799,8 @@ Not planned in detail yet; listed so the design keeps room for them.
 4. **Further instruments**: FINNIFTY, MIDCPNIFTY, SENSEX, BANKEX, then stock options. (MCX
    gold and silver were added in E4 and E6, and their minis in E24, markets of their own
    since E29; SENSEX is shown as a rate since E22, not traded. The US prices of E30 and
-   E31 are inputs to the bullion bias, not instruments.)
+   E31 were inputs to the bullion bias until E66; cTrader's spot prices (E65) took their
+   place.)
 
 ## Working agreements
 

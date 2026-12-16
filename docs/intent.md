@@ -2,46 +2,55 @@
 
 ## Purpose
 
-TradeDisha is a personal trading assistant for NSE index options (NIFTY and BANK NIFTY)
-and for MCX gold and silver futures. While each market is open it watches it
-continuously, forms a view on whether it is turning bullish or bearish, and when that view
-is strong enough it recommends a specific trade: an option to buy on an index, or a future
-to buy or sell on a metal. Every recommendation comes with the reasons behind it, so the
-trader can judge it rather than follow it blindly.
+TradeDisha is a personal trading assistant for NSE index options (NIFTY) and for MCX gold
+and silver futures. While each market is open it watches it continuously, forms a view on
+whether it is turning bullish or bearish, and when that view is strong enough it
+recommends a specific trade: an option to buy on the index, or a future to buy or sell on
+a metal. Every recommendation comes with the reasons behind it, so the trader can judge it
+rather than follow it blindly.
 
 The trader places real orders themselves in their broker's app. TradeDisha never places a
 real order. It offers paper trading instead, funded by a paper bank account, so the trader
 can test the recommendations with virtual money and build a track record of how well they
 work.
 
+The markets are kept apart, so that each can be run as an app of its own: the full suite,
+the NSE index options alone, or gold and silver alone, on the trader's own computer or on
+a server of their own (see "The apps").
+
 ## Who it is for
 
-A single trader, running the application on their own computer, looking at it in a web
-browser through the trading day and the MCX evening session. There are no other users, no
-accounts to manage, and no hosting.
+A single trader, looking at the app in a web browser through the trading day and the MCX
+evening session. The app runs on the trader's own computer, or on a server of their own
+that only they can reach. There are no other users and no accounts to manage, and it is
+not a service offered to anyone else.
 
 ## What success looks like
 
 - The trader opens the app in the morning and, within a minute, sees the live state of the
   market and a live option chain without needing to look anywhere else.
-- When the app recommends a trade, the trader can see in one glance what the recommendation
-  is, why it was made, and what entry, target, and stop it suggests.
-- The trader can paper-trade a recommendation with one click, or open a trade of their
-  own choosing by hand, watch it live, close it when they choose, and later open it again
-  to see why it was taken and how it played out, alongside every other paper trade, with
-  hit rate and profit or loss, and every movement of the bank balance.
+- When the app recommends a trade, the trader can see in one glance what the
+  recommendation is, why it was made, and what entry, target and stop it suggests.
+- The trader can paper-trade a recommendation with one click, or open a trade of their own
+  choosing by hand, watch it live with advice on whether to hold it, close it when they
+  choose, and later open it again to see why it was taken, how it played out on a chart,
+  and how it stands beside every other paper trade, with hit rate and profit or loss, and
+  every movement of the bank balance.
 - Over weeks of use, the paper trades' summary and the scores kept for every
   recommendation give an honest answer to the question "are these signals worth real
   money?"
+- The trader can run gold and silver on a server through the evening while the index app
+  runs on their own computer, each using only what its market needs.
 
 ## What would make it a failure
 
 - A recommendation whose reasons are hidden or vague.
-- Market data that is stale, delayed, scraped, or otherwise not trustworthy, shown as if it
-  were live.
+- Market data that is stale, delayed, scraped, or otherwise not trustworthy, shown as if
+  it were live.
 - Paper trades that open on their own. A paper trade must only ever start because the
   trader clicked.
-- Any path by which the application places a real order.
+- Any path by which the application places a real order, in any app, through any data
+  provider.
 
 ## Qualities the application must have
 
@@ -50,122 +59,118 @@ These apply to the whole product, not to one feature.
 1. **Modern, fast user interface.** A dense, high-contrast trading-terminal look, dark by
    default with a light option. Prices, the option chain, the meter and the chart update
    smoothly and continuously; the page never freezes, flickers, or needs a refresh, and a
-   number changing on screen never makes the things beside it jump.
+   number changing on screen never makes the things beside it jump. Nothing scrolls
+   sideways: on a narrow window the top bar wraps onto a second line.
 2. **Low latency.** A change in the market should be visible on screen within a quarter of
    a second of it reaching the application, and a new recommendation should appear within
-   a tenth of a second of the app seeing the minute close. The delay between the broker and
-   the application is outside the app's control, but it is measured and shown, for the NSE,
-   MCX and US prices alike, so the trader always knows how fresh the data is. The app must
-   stay this responsive for a full trading day without slowing down, including after hours
-   in a browser tab left in the background.
+   a tenth of a second of the app seeing the minute close. The delay between each data
+   provider and the application is outside the app's control, but it is measured and
+   shown, for the NSE, MCX and spot prices alike, so the trader always knows how fresh the
+   data is. The app must stay this responsive for a full trading day without slowing
+   down, including after hours in a browser tab left in the background.
 3. **Clean, maintainable code.** The code is written so that a competent developer who has
    never seen it can read it, change it, and trust it: small well-named parts, automated
    tests for all the trading logic, consistent style enforced by tools, and no hidden
-   behaviour.
+   behaviour. Each market's logic is separate from every other market's, and code shared
+   by the markets is in common parts that belong to none of them.
 4. **Tunable signal algorithm.** Everything that shapes a recommendation — the weight of
-   each kind of evidence, the thresholds, the indicator settings, targets and stops,
-   time cut-offs and the size of a paper trade — can be changed by the trader in the app,
-   without restarting; the new values take effect from the next minute. Each individual
-   piece of evidence can also be switched off for one index or metal contract. Every saved
-   set is kept as a numbered version that can be brought back (see "Configuration" under
-   "The screen").
+   each kind of evidence, the thresholds, the indicator settings, how targets and stops
+   are sized, time cut-offs and the size of a paper trade — can be changed by the trader
+   in the app, without restarting; the new values take effect from the next minute. Each
+   market is tuned by its own settings, so a change for one never moves another. Each
+   individual piece of evidence can also be switched off for one index or metal contract.
+   Every saved set is kept as a numbered version that can be brought back (see
+   "Configuration").
+5. **Honest about its own health.** When something goes wrong (a feed falls silent, a
+   login lapses, a provider refuses), the app says so on screen in plain words, keeps a
+   lasting record the trader can read in the app, and carries on with what still works.
 
 ## Scope
 
-### Markets covered
-- NIFTY 50 index options.
-- BANK NIFTY index options.
-- The nearest expiry for each (weekly for NIFTY; monthly for BANK NIFTY, which no longer
-  has weekly expiries), covering the strikes around the current market price.
-- On expiry day the app keeps working the expiring contract for the whole session, since
-  that is often the most active trading day. It switches to the next expiry only after the
-  market closes.
-- Expiry day has its own rules, because premiums decay fast and open-interest readings are
-  distorted by positions being closed out:
-  - targets and stops are set in index points, not as a percentage of the premium;
-  - no new recommendations after 13:00;
-  - the evidence breakdown makes clear that it is expiry day and that open-interest
-    readings should be trusted less.
-- Gold and silver as traded in India: the near-month MCX futures of GOLD (₹ per 10 g) and
-  SILVER (₹ per kg), and their minis GOLDM (100 g) and SILVERM (5 kg), the same price in
-  smaller lots. The broker has no spot price for them, and these are what Indian markets
-  quote. Each of the four contracts is a market of its own, with its own market view and
-  recommendations from its own prices, open interest and order book, so a metal and its
-  mini can disagree. A contract moves to the next month's on its expiry day.
-- For reading only, never recommended or traded: SENSEX, and the NSE gold and silver ETFs,
-  Nippon India's Gold BeES and Silver BeES.
+### 1. The apps
 
-### Data
+- The suite is built as one codebase, from which one build makes an **app**: the full
+  suite (NSE index options and gold and silver), NSE index options only, or gold and
+  silver only. An app is any combination of markets.
+- An app contains only the code of its own markets and of the parts every market uses.
+  The gold and silver app carries no index-options code and never runs any; the index
+  app carries no gold and silver code. Each app uses only the data connections, files and
+  resources its markets need.
+- An app runs on the trader's own computer or on a cloud server of their own. On a server
+  it is reached only through a private connection from the trader's computer; it is never
+  open to the network.
+- Each machine keeps one store of history for the apps run on it. One app runs on a
+  machine at a time; the trader may switch between apps there, and each sees that
+  machine's whole history.
+- Apps on different machines run at the same time and independently: for example the
+  index app on the trader's computer during the day, and the gold and silver app on a
+  server until the MCX close. Nothing is shared or copied between machines.
+- Each app's settings tune only its own markets. Settings every market uses (the paper
+  bank, the trade advice, the headlines) are shared by the apps on one machine.
+- The paper bank of a machine shows every one of its movements in every app. A trade of a
+  market the app does not run is shown as a plain line (date, contract, result), without
+  its detail.
+- Each app needs the daily broker login, on a server too, made by the trader through the
+  private connection.
+
+### 2. Every app
+
+#### Data
+
 - Live prices, open interest and the order book (the quantities waiting to buy and to
   sell, and what has traded) from a reliable, official broker data feed that is free to
   use with a broker account.
 - No scraping of websites, no unofficial feeds, no delayed data presented as live.
-- Other markets read from the same broker, for the market view: the dollar (rebuilt from
-  the NSE currency futures, since the broker has no dollar index), the rupee against the
-  dollar, crude oil, gold and silver. GIFT Nifty is available from the broker only with a
-  two-minute delay, so it is used for the overnight gap at the open, not during the
-  session.
-- US prices for the gold and silver view, which the broker does not carry, from a free,
-  official, real-time US exchange feed: the US gold and silver ETFs, the US dollar,
-  inflation-protected Treasuries (for real yields) and the gold and silver miners. Only
-  prices are used, never that feed's volume, which is a small share of the US market. The
-  provider is also a broker; only its market data is ever used. Quote updates that change
-  only the quantities waiting are not kept, except often enough to show the price is still
-  live.
-- SENSEX and the two ETFs, from the same broker; the ETFs keep NSE's hours and holidays.
-- The latest headlines from the broker. The broker carries news for individual NSE stocks
-  only, not for indices, gold or silver, so the headlines are those of the heaviest NIFTY
-  and BANK NIFTY stocks.
+- Spot gold and silver come from a second official source, a broker's market-data
+  connection (cTrader), used for prices only. The app can only ever ask it for market
+  data, never trade through it.
 - Market data, the app's own calculations, recommendations, paper trades and the paper
-  bank's history are all kept on the trader's computer so past days can be reviewed, and
-  replayed, later. The MCX futures and the US prices are recorded apart from the NSE
+  bank's history are all kept on the machine the app runs on, so past days can be
+  reviewed, and replayed, later. MCX and spot prices are recorded apart from the NSE
   market, so the evening session never stretches a replay of the NSE day.
+- When the app starts after a market has opened, it fills in the day's data so that its
+  view is valid at once rather than after a warm-up. When the feed drops and comes back,
+  the minutes it missed are fetched from the provider and put in place of the flat
+  minutes carried through the gap, so the chart and the view read the real market. What
+  the app saw and decided during the gap is kept as it was.
 - Raw tick data is the bulky part. The trader can delete raw ticks up to and including a
-  chosen date from within the app, and the space goes back to the disk. Everything derived
-  from them (minute candles, option-chain history, market views, recommendations, paper
-  trades) is always kept.
+  chosen date from within the app, and the space goes back to the disk. Everything
+  derived from them (minute candles, option-chain history, market views,
+  recommendations, paper trades) is always kept.
+- The app keeps a lasting log of its warnings and errors, and a record of every feed
+  event (starts, stops, silences, logouts, repairs), readable in the app.
+- The raw data as each provider sent it can be watched live in the app, field by field,
+  along with what the app sent to the page.
 
-### Market view (bias)
+#### Market view (bias)
+
 - For each index and each metal contract, the app maintains a continuously updated view:
   bullish, neutral, or bearish, with a strength.
-- The view is refreshed every minute while the market is open.
-- An index's view is built from these kinds of evidence:
-  1. **Price trend** — the direction and momentum of the index itself.
-  2. **Open interest** — where positions are building up in the option chain, the balance
-     between puts and calls, and how that is shifting. A build-up is read by which way the
-     premium moved: new open interest on a call whose premium rose is buying, not writing.
-  3. **Premium behaviour** — whether call and put premiums, and their implied volatility,
-     agree with the move in the index.
-  4. **Other markets**, with a small weight — the dollar, the rupee, crude oil and gold;
-     for NIFTY also GIFT Nifty's overnight move, which counts at the open and fades out
-     over the first half hour.
-- A metal contract's view is built from its own price trend, the build-up of open
-  interest in it, its order flow (buying against selling volume, and which way the order
-  book leans), and, with a small weight, other markets: the dollar, the rupee, the other
-  metal's trend (read from its full future) and, while the US market trades, the metal's
-  US ETF, the US dollar (which carries on after the Indian currency market shuts), US real
-  yields (falling real yields are bullish) and the metal's mining shares.
+- The view is refreshed every minute while that market is open.
 - Each kind of evidence contributes a vote and a weight. The trader can see every vote.
   A reading that is not live (a market that is closed, a price that has gone stale)
   carries no weight, and its share goes to the evidence that is live.
+- Each piece of evidence says where its data comes from: the instrument and the feed,
+  the market's hours, the first and last minute of data the reading had, and its last
+  tick.
 - Any single piece of evidence can be switched off for one index or metal contract. It is
   still shown, but carries no weight, from the next minute.
+- Each market's view is built only from that market's own evidence and settings.
 - The model must be able to take on further kinds of evidence later, in particular news
   flow and FII/DII buying and selling.
+- How well each piece of evidence predicts can be measured on past data pulled from the
+  broker, through the app's own calculations, before any weight is changed on that
+  evidence.
 
-### Recommendations (signals)
-- When the view for an index becomes strong enough, the app issues a recommendation: buy a
-  specific call option (bullish) or a specific put option (bearish), at the strike closest
-  to the current index level. On the indices the app recommends buying options only: no
-  selling, no spreads, no multi-leg strategies.
-- When the view for a metal contract becomes strong enough, the app recommends buying it
-  (bullish) or selling it (bearish). This is the one place the app recommends selling.
-  Its paper trade opens that contract with its default lots, and the recommendation says
-  how many. Gold and silver play no part in the index views or recommendations.
-- A recommendation states: the market, the exact contract (for an option its strike,
-  expiry and side), a suggested entry price, a target, a stop, the time it was issued, the
-  configuration version it was made under, and a breakdown of the evidence that produced
-  it.
+#### Recommendations (signals)
+
+- A recommendation states: the market, the exact contract, a suggested entry price, a
+  target, a stop, the time it was issued, the configuration version it was made under, and
+  a breakdown of the evidence that produced it.
+- Targets and stops are sized by default from how far the market has been moving minute
+  by minute (its average true range), so a stop sits outside the ordinary noise and the
+  target is a set multiple of the stop. Each market can instead use fixed percentages,
+  which also apply until the day has enough minutes to measure the range.
 - Targets and stops are whole rupees: as issued, as worked out from the price now, at a
   paper trade's fill and when the trader types them. Rounding never puts a level on the
   entry itself.
@@ -180,58 +185,45 @@ These apply to the whole product, not to one feature.
 - Open paper trades never block recommendations, in either direction. Whenever a
   recommendation is issued while paper trades are open on that market, it prominently
   shows the key facts of each open trade (which contract, entry price, current profit or
-  loss, time held) so the trader can decide whether to close one first.
-- An open paper trade is flagged "view reversed" whenever the current view opposes it, and
-  the flag clears if the view comes back.
+  loss, time held, and the advice on it) so the trader can decide whether to close one
+  first.
 - No new recommendations are issued in the final part of each market's day, so that
   trades are not opened with too little time left.
-- Recommendations must come early and seldom be wrong. To know, the app keeps score: every
-  index recommendation, taken or not, is followed to see whether its option reached the
-  target or the stop first, and how much of the move was already over when it appeared.
-  A second way of deciding, which waits for the buying and selling pressure in the live
-  order book to agree with the view before recommending inside the minute, runs silently
-  beside the main one and is scored the same way; it takes over only when the scores show
-  it is better.
-- Around US economic data releases (inflation, jobs figures) a one-minute trend on gold
-  and silver is mostly noise, so no metal recommendation is issued in a window around
-  each release. The releases are kept in a list the trader edits by hand. The window can
-  also end a recommendation already waiting and refuse a paper trade opened by hand, each
-  as a choice in the configuration. The view is still worked out during the pause, and
-  open trades are never touched.
+- The day's recommendations, and every earlier day's, can be read before the day's login.
 
-### Paper trading
-- Every active recommendation has a "Paper trade" action. Nothing happens unless the
+#### Paper trading
+
+- Every active recommendation has a "Paper trade" action and a box for the number of
+  lots, filled with the default. One click opens the trade; nothing happens unless the
   trader uses it.
-- The trader can also open a paper trade by hand, with no recommendation behind it: a call
-  or a put at any strike in the option chain (bought only), or a metal's future or mini,
-  bought or sold, from its card. A ticket shows the contract, the price now, the quantity,
-  the cost, the money the bank would hold and the money free, and the recommendation
-  rule's target and stop at that price, which the trader can change before opening; for a
-  future it also shows the lots, starting from that contract's default, which can be
-  changed for that one trade. Levels left as they are are worked out again at the fill.
-  A trade by hand follows the same rules as a recommendation's trade and, like a
-  recommendation, cannot open in the final part of the market's day.
-- The target and stop of any open paper trade, from a recommendation or by hand, can be
-  changed later, from the dashboard or from the Trades page. A change must make sense at
-  the price then, and every change is recorded.
-- A trade's size is a number of lots: one setting for the index options, and a default for
-  each metal contract (GOLD, GOLDM, SILVER, SILVERM). A mini takes its metal's margin rate
-  and pause around US data, and has its own line in the summary.
+- The trader can also open a paper trade by hand, with no recommendation behind it, from
+  a ticket. The ticket shows the contract, the price now, the lots and the quantity they
+  make, the cost, the money the bank would hold and the money free, and the
+  recommendation rule's target and stop at that price, which the trader can change before
+  opening, with the net profit or loss the trade would make at each. Levels left as they
+  are are worked out again at the fill. A trade by hand follows the same rules as a
+  recommendation's trade and, like a recommendation, cannot open in the final part of the
+  market's day.
+- Lots are a whole number from 1 to 100. A box starts at the lots that market's last trade
+  was opened with, while the page stays open, else at the market's default.
 - A paper trade opens at the price prevailing at the moment of the click, and records how
   far that was from the recommended entry; it takes the target and stop worked out at its
   own fill.
-- Paper trades are funded by one paper bank account, shared by every market. Opening a
-  trade blocks its money: an option's premium, or a future's margin, plus the round-trip
-  cost. A trade the bank cannot fund is refused with the reason, and the recommendation
-  stays on offer. When the trade closes, the money is released and its net profit or loss
-  is paid in or taken out.
-- The bank's opening balance is part of the configuration. Raising it pays in the
-  difference and lowering it takes the difference out; profit and loss made so far keeps
-  counting. A futures loss can be larger than its margin, so the balance can go below
-  zero, and then no new trade opens until money is paid in or trades close.
-- An open paper trade is tracked live and closes automatically when it reaches its target,
-  hits its stop, or the end-of-day square-off time arrives. The trader can also close it
-  by hand at any time, from the dashboard or from the Trades page.
+- The target and stop of any open paper trade can be changed later, from the dashboard or
+  from the Trades page. A change must make sense at the price then, and every change is
+  recorded.
+- An open paper trade is tracked live and closes automatically when it reaches its
+  target, hits its stop, or the end-of-day square-off time arrives. The trader can also
+  close it by hand at any time, from the dashboard or from the Trades page.
+- Each open paper trade carries advice: **Book profit**, **Cut loss** or **Hold**, with
+  its reason. The advice weighs the trade's progress towards its target and its stop
+  after costs, whether the market view still backs it, how much of its best move it has
+  given back, and the time to the square-off. A view that has turned against the trade is
+  one of the reasons. The advice never closes a trade or moves its levels. Every change
+  of advice is kept, so a closed trade shows the advice it closed under and what the
+  first Book profit or Cut loss would have made.
+- Open trades show their net profit or loss at the target and at the stop, and so does
+  the editor of their levels as new ones are typed.
 - A paper trade cannot be opened or closed by hand while that market's live prices are
   unavailable, because there is no honest price to trade at.
 - If the feed drops while a trade is open, target and stop are checked again from the
@@ -242,6 +234,15 @@ These apply to the whole product, not to one feature.
 - Profit or loss is shown net of trading costs (brokerage, taxes, exchange charges), using
   a per-trade cost the trader can adjust; for a future the cost also grows with the value
   traded. The gross figure is shown alongside. Hit rate is based on the net figure.
+- Paper trades are funded by one paper bank account, shared by every market. Opening a
+  trade blocks its money: an option's premium, or a future's margin, plus the round-trip
+  cost. A trade the bank cannot fund is refused with the reason, and the recommendation
+  stays on offer. When the trade closes, the money is released and its net profit or loss
+  is paid in or taken out.
+- The bank's opening balance is part of the configuration. Raising it pays in the
+  difference and lowering it takes the difference out; profit and loss made so far keeps
+  counting. A futures loss can be larger than its margin, so the balance can go below
+  zero, and then no new trade opens until money is paid in or trades close.
 - The **Bank** page is the paper bank's statement: its balance, the money blocked by open
   trades and the money free, then every movement of money (the opening deposit, each
   payment in and out, and for each trade the money blocked when it opened and the
@@ -250,210 +251,452 @@ These apply to the whole product, not to one feature.
   figures as the bank stood then. It reads newest first, or oldest first at a click, and
   the app remembers the choice.
 - The **Trades** page lists every paper trade. Open trades come first, at the current
-  price, each with its profit or loss so far, the time held and a Close action; they stand
-  out from the closed ones, in the accent colour with a live marker. Closed trades follow,
-  grouped by day, each day with its count, wins and losses and net result. Each trade is
-  tagged call, put, long or short rather than coloured, since green and red mean profit
-  and loss there. The list can be narrowed by market, dates, how a trade closed, and
-  whether its exit was on a live price, and the table can be folded away. Any trade opens
-  to show its levels and fills, every target and stop it has had, its risk against reward
-  and result, the recommendation it was taken on (or that it was opened by hand), what the
-  contract did afterwards, and the evidence as it stood at that minute.
+  price, each with its profit or loss so far, the time held, its advice and a Close
+  action; they stand out from the closed ones, in the accent colour with a live marker.
+  Closed trades follow, grouped by day, each day with its count, wins and losses and net
+  result. Each trade is tagged call, put, long or short rather than coloured, since green
+  and red mean profit and loss there. The list can be narrowed by market, dates, how a
+  trade closed, and whether its exit was on a live price, and the table can be folded
+  away. Any trade opens to show its levels and fills, every target and stop it has had,
+  its risk against reward, its net result at the target and the stop, its advice and the
+  history of it, the recommendation it was taken on (or that it was opened by hand), what
+  the contract did afterwards, and the evidence as it stood at that minute.
 - A summary heads the Trades table and is worked out from the trades it shows, so every
   filter moves it: net and gross result, costs, hit rate, average win and loss, profit
   factor, the average result per trade and in multiples of the risk taken, the best and
   worst trade, the largest drawdown, the longest run of losses, how trades closed, the
   average time held and how many exits were not on a live price; open trades' live result
   is counted apart. A table breaks it down by market, in three groups: index options,
-  bullion, and trades opened by hand. Trades opened by hand are kept out of the other two,
-  so those still measure the recommendations; the bank counts them like any other trade.
+  gold and silver, and trades opened by hand. Trades opened by hand are kept out of the
+  other two, so those still measure the recommendations; the bank counts them like any
+  other trade.
+- **A chart of each trade**, open or closed, opens from the trade on the Trades page and
+  on the dashboard. It draws the traded option's or future's price for the time the trade
+  was active (from a little before the entry to a little after the exit; an open trade's
+  grows live), with the entry and exit marked and its entry, target, stop and exit as
+  labels on the price scale. The underlying (the index for an option, the metal's spot
+  price for a future) runs alongside on a scale of its own, coloured by whether it is
+  moving towards the target or the stop. Each change of advice is marked where it
+  happened, and a bar along the top shows the market view minute by minute, with its
+  number where it moves. Hovering shows the time, the prices and the net result had the
+  trade closed there. The underlying, the advice and the view bar can each be shown or
+  hidden. A gap in the data breaks the line rather than drawing across it.
 
-### The screen
+#### The screen
+
 - **Top bar**, in groups that look different from each other:
   - the app's name, which takes the trader back to the dashboard;
-  - a status strip: whether the market on screen is open, with the time; whether the live
-    data feed is healthy and how fresh it is; whether the daily broker login is valid;
-  - on the right, the three pages (Dashboard, Bank, Trades, with the count of open
-    trades on Trades), then the dashboard's own controls (restore minimised panels,
-    show or hide the headlines), then the tools (Data, Configuration with the version in
-    force, the latency overlay, light or dark), and last, on its own, Login or Logout.
-  - hovering Trades, Data or the latency tool shows a quick preview without leaving the
-    page: every open trade with its live profit or loss and their total, the stored-data
-    figures, or the latency figures for NSE, MCX and the US prices side by side. The click
-    does what it always does.
-  - It never scrolls sideways: on a narrow window it wraps onto a second line.
+  - a status strip: whether the market on screen is open, with the time, and whether the
+    live data feed is healthy and how fresh it is;
+  - the open tab's two **tickers**, shown prominently (on the index, its spot level and
+    its future; on a metal, the contract and the metal's spot price), each with its
+    change. A ticker is marked while it is at the day's high or low, held for a few
+    seconds after a touch so it never flickers, and shows a fast move when the price has
+    moved a set share in the last five minutes, stronger at twice that share;
+  - on the right, the three pages (Dashboard, Bank, Trades): Trades with the count of open
+    trades and, on hover, every open trade with its live profit or loss and their total;
+    Dashboard with a small count of the panels minimised, named on hover;
+  - the **Tools** menu: Configuration, Data, Logs and the spot-price provider's
+    credentials, each a drawer on the right, and the latency overlay, ticked while on;
+    beside it, a chip when the spot-price provider's token is missing or has expired;
+  - light or dark;
+  - last, on its own, the only sign of the broker login: a green Logout while the login
+    is valid, Login while it is missing or expired, and nothing when the data needs no
+    login.
 - **Rates strip**, under the top bar on every page: NIFTY, SENSEX, Gold BeES and Silver
   BeES (NSE), then gold and silver (MCX), each with its price and change on the day, then
-  the US gold and silver ETFs and the US dollar once they have a price, dimmed when they
-  have had no recent trade. Clicking an Indian rate opens its tab on the dashboard; SENSEX
-  and the US prices have none.
-- **Dashboard**, with its tabs grouped by exchange: NSE — NIFTY, BANK NIFTY and BULLION
-  (the gold and silver ETFs); MCX — GOLD, GOLDM, SILVER and SILVERM, where the same panels
-  follow that contract. A tab shows only while its data is available. Each exchange's
-  label shows or hides its tabs, and its rates on the strip with them (the US prices
-  always stay); the app remembers the choice. Hiding is for the screen only: the hidden
-  exchange's data, recommendations and trades carry on. The last exchange showing cannot
-  be hidden, and hiding the one on screen moves to the first tab still shown. The
-  dashboard shows:
-  - a summary of the index, with a details view that can be opened and closed, showing
-    the day's open, high and low and where the price sits in that range, the 52-week high
-    and low, the previous close and the change on the day, the futures premium over the
-    index, India VIX, and the at-the-money strike; below it, the sector indices (for NIFTY
-    Auto, FMCG, IT, Pharma, Metal, Energy, Realty, Media, Financial Services and PSU Bank;
-    for BANK NIFTY its bank sub-indices), each with its level and change, in a block that
-    can be closed;
-  - on an MCX tab instead, that contract's card, with its price and change on the day,
-    Buy and Sell for a trade by hand, its metal's US prices (the US ETF with its change,
-    real yields and the miners, marked when the US market is shut), and behind its
-    details toggle the day's range, trading activity, the contract's range and price
-    limits, and the next month's price and the gap to it; under it the gold/silver ratio
-    of the two full futures;
-  - on NSE's BULLION, only the two ETFs, each with its price and change on the day and
-    behind its own details toggle the day's range, the previous close, trading activity
-    and the 52-week range, with a note while NSE is closed and MCX trades on. Nothing else
-    is on that tab: the ETFs have no view, recommendations or trades;
-  - the active recommendation, if any, with its details, live levels and the Paper trade
-    action (for a metal, which contract and how many lots it opens);
+  spot gold and silver once they have a price, dimmed when they have had no recent quote.
+  Clicking NIFTY or a metal opens its tab; SENSEX, the ETFs and the spot prices have none.
+- **Dashboard**, with its tabs grouped by exchange: NSE — NIFTY; MCX — GOLD, GOLDM, SILVER
+  and SILVERM, where the same panels follow that contract. A tab shows only while its
+  data is available. Each exchange's label shows or hides its tabs, and its rates on the
+  strip with them (the spot prices always stay); the app remembers the choice. Hiding is
+  for the screen only: the hidden exchange's data, recommendations and trades carry on.
+  The last exchange showing cannot be hidden, and hiding the one on screen moves to the
+  first tab still shown. The dashboard shows, for the tab's market:
+  - its summary (see each market's section);
+  - the active recommendation, if any, with its details, live levels, the lots box and
+    the Paper trade action;
   - the market view: a bearish-to-bullish meter with its strength across the full width,
-    with the evidence behind it underneath, each piece showing whether it is switched on;
-    for an index, the order-flow reading below;
-  - an intraday chart with the recommendation markers, and under it each bar's buying
-    against selling volume of the near-month future (on an MCX tab, the contract itself),
-    for display only. The bars can be 10 seconds, 30 seconds, 1 minute or 5 minutes, with
-    the chart's lines and volumes worked out on the chosen bars; one choice for every tab,
-    remembered. The market view and recommendations always work on the minute;
-  - the open paper trades with their live profit or loss and the paper bank, always on
-    the page, saying so when none are open; each trade's target and stop can be changed
-    from here;
+    with the evidence behind it underneath, each piece showing whether it is switched on
+    and where its data comes from;
+  - an intraday **chart** with the recommendation markers, and under it each bar's buying
+    against selling volume, for display only. The bars can be 10 seconds, 30 seconds,
+    1 minute or 5 minutes, with the chart's lines and volumes worked out on the chosen
+    bars; one choice for every tab, remembered. The bar in progress moves every few
+    seconds and is settled when its time is over; the lines are drawn to the last settled
+    bar. A bar along the top shows the market view minute by minute, red, grey or green
+    and deeper the stronger, with its number where it moves; on the 1-minute chart,
+    hovering a bar shows that minute's view. The chart's controls and legend sit in a
+    narrow column beside it, so the chart takes little height. The market view and
+    recommendations always work on the minute;
+  - the open paper trades with their live profit or loss and advice and the paper bank,
+    always on the page, saying so when none are open; each trade's target and stop can be
+    changed from here, and its chart opened;
   - the day's recommendations, with how each one turned out.
-- **Right-hand column**: a live option chain for the selected index and expiry, showing
-  for each strike the call and put price, change, open interest, change in open interest,
-  and implied volatility. The at-the-money strike is highlighted and heavy open-interest
-  build-up is visually emphasised. The put-call ratio and max-pain level are shown at the
-  top. Below the chain, the latest headlines, newest first and grouped by day, with new
-  ones marked, the freshest in accent, and each stock tagged by the index it moves (never
-  in green or red, which mean bullish and bearish here). Headlines are a quick check on
-  what is moving the market, never an input to the recommendations. Each call and put
-  price in the chain opens a ticket for a paper trade by hand. There is no chain on the
-  MCX tabs or on NSE's BULLION.
+- **Right-hand column**: the market's live panel (the option chain on NIFTY, the MCX
+  options on a metal), and below it the latest headlines. A panel minimised there goes to
+  a narrow strip on the right edge, with its name written down it, and expands from
+  there.
 - **Bank** and **Trades** pages, as described under "Paper trading".
-- **Configuration**: a wide panel on the right, about two thirds of the screen, opening
-  below the top bar and the rates strip so the live prices stay in view. It has three
-  tabs: the values; the evidence switches, each with a one-line explanation; and the
-  versions, with the one in force marked. Each value is explained on the lines below its
-  name: what it does, what raising it and lowering it do, its default (and that the value
-  in force differs, when it does) and the section of the documents that explains it, with
-  the allowed range directly under its input box. The trader edits the values in the app
-  and saves them under a tag of their own; each save is a numbered version, and so is each
-  flip of an evidence switch. An invalid value is refused with the reason and the previous
-  values stay. Any earlier version can be brought back. Every recommendation shows the
-  version it was made under, and hovering it shows that version's values. The panel
-  closes with a clear button, by clicking outside it, or with Escape.
-- **Data**: an action to delete raw tick data up to and including a chosen date, which
-  first shows how many days and how much space will be freed and asks for confirmation.
+- **Data**: the stored figures and an action to delete raw tick data up to and including a
+  chosen date, which first shows how many days and how much space will be freed and asks
+  for confirmation; then the broker's ticks as they arrive, filtered by group or name,
+  with pause and clear, and the messages the page received.
+- **Logs**: the app's log, warnings and errors first, searchable, each entry opening to
+  its full message; and the feed's events in plain words, problems first, with each
+  silence shown as one line with its length and whether the app was running through it.
+- **Spot-price provider**: its credentials and token, which the trader pastes in and
+  refreshes there without a restart, with the secrets masked.
 - Everything on screen updates live without the trader refreshing the page. If the page
   loses its connection to the app it says so at once and reconnects by itself; a
   connection that has gone silent without closing is noticed and made again.
 - The trader can resize the panels by dragging the borders between them (the main area
-  against the right-hand column, the chart's height, the chain against the headlines),
-  and the app remembers the layout. A panel cannot be dragged so small that it
-  disappears, and double-clicking a border puts it back.
+  against the right-hand column, the chart's height, the live panel against the
+  headlines), and the app remembers the layout. A panel cannot be dragged so small that
+  it disappears, and double-clicking a border puts it back.
 - Every panel can be minimised to a single line with a short summary, and expanded again
   where it was; a minimised recommendation or open-trades panel opens itself when a new
-  recommendation arrives or a trade opens. The headlines can also be taken off the page
-  and brought back. The right-hand column gives its space to the main area when both of
-  its panels are put away. The app remembers all of this.
-- The panels of the dashboard can be moved up and down into the order the trader
-  prefers, each on its own; one control puts every panel back as it was, in the original
-  order. The app remembers the order.
-- On the MCX tabs and NSE's BULLION, each card's details view opens and closes on its
-  own, and each one is remembered.
+  recommendation arrives or a trade opens. The right-hand column gives its space to the
+  main area when both of its panels are minimised. The app remembers all of this.
+- The panels of the dashboard can be moved up and down into the order the trader prefers,
+  each on its own, and the app remembers the order.
+- Each card's details view opens and closes on its own, and each one is remembered.
 - Dates are shown as DD/MM/YYYY everywhere on screen.
 
-### Operating hours
-- The app follows NSE trading hours and holidays for the indices, and MCX's hours (to
+#### Configuration
+
+- A wide panel on the right, about two thirds of the screen, opening below the top bar
+  and the rates strip so the live prices stay in view. It has three tabs: the values; the
+  evidence switches, each with a one-line explanation; and the versions, with the one in
+  force marked. It shows the version in force and the minute from which it applies.
+- Each value is explained on the lines below its name: what it does, what raising it and
+  lowering it do, its default (and that the value in force differs, when it does) and the
+  section of the documents that explains it, with the allowed range directly under its
+  input box.
+- The trader edits the values in the app and saves them under a tag of their own; each
+  save is a numbered version, and so is each flip of an evidence switch. An invalid value
+  is refused with the reason and the previous values stay. Any earlier version can be
+  brought back; in an app that runs some of the markets, bringing one back changes only
+  that app's own markets' settings. Every recommendation shows the version it was made
+  under, and hovering it shows that version's values.
+- The panel closes with a clear button, by clicking outside it, or with Escape.
+
+#### Headlines
+
+- The latest headlines from the broker. The broker carries news for individual NSE stocks
+  only, not for indices, gold or silver, so the headlines are those of the heaviest NIFTY
+  stocks, kept in a list the trader edits by hand.
+- Newest first and grouped by day, with new ones marked and the freshest in accent, each
+  stock tagged NIFTY or other (never in green or red, which mean bullish and bearish
+  here).
+- Headlines are a quick check on what is moving the market, never an input to the
+  recommendations.
+
+#### Other markets in the view
+
+- The index view and the metal views each take a small share from other markets, read
+  from the same broker: the rupee against the dollar (from the monthly NSE currency
+  future), crude oil, and gold and silver. Each market's section says which it reads.
+- The broker has no dollar index, and one rebuilt from the NSE currency futures traded too
+  seldom to stay live, so the view uses the rupee instead.
+- These readings rest outside their own markets' hours, like any reading that is not live.
+
+#### Operating hours and the daily login
+
+- The app follows NSE trading hours and holidays for the index, and MCX's hours (to
   23:30, later in winter) and holidays for gold and silver. Each market is judged by its
   own hours: a market that has closed is not treated as a broken feed, and one market's
   ticks never make the other look live. The top bar and the banner follow the market on
   screen.
 - Outside a market's hours the app shows its last known state and makes clear,
-  prominently, that the market is closed. It does no work on a closed market: no index
-  candles or market view are made outside NSE's trading session (the pre-open included),
-  and the view keeps the session's last reading.
-- The broker feed requires a fresh login each day. When that login is missing or expired,
-  the app says so clearly and keeps working with whatever it can, rather than failing.
-  The trader can also log out at any time, which stops the live feed until the next login;
-  logging in again restarts it without restarting the app. The first login of a new
-  trading day starts the day afresh, with that day's contracts and strikes, even when the
-  app was left running overnight.
+  prominently, that the market is closed. It does no work on a closed market.
+- The broker feed requires a fresh login each day. When that login is missing or
+  expired, the app says so clearly and keeps working with whatever it can, rather than
+  failing. The trader can also log out at any time, which stops the live feed until the
+  next login; logging in again restarts it without restarting the app. The first login of
+  a new trading day starts the day afresh, with that day's contracts and strikes, even
+  when the app was left running overnight.
+- The spot-price provider's token lasts weeks and is refreshed by the app before it
+  expires. While it is missing or refused, the spot votes rest and the app says so.
+
+### 3. NSE index options (NIFTY)
+
+#### The market
+
+- NIFTY 50 index options, at the nearest weekly expiry, covering the strikes around the
+  current market price.
+- On expiry day the app keeps working the expiring contract for the whole session, since
+  that is often the most active trading day. It switches to the next expiry only after
+  the market closes.
+- Expiry day has its own rules, because premiums decay fast and open-interest readings
+  are distorted by positions being closed out:
+  - targets and stops are set in index points;
+  - no new recommendations after 13:00;
+  - open interest carries less weight, and the evidence breakdown makes clear that it is
+    expiry day.
+- The next expiry's option chain can be viewed beside the current one. It is for reading
+  only: the view, recommendations, scores and paper trades stay on the current expiry.
+  It is followed only while shown, and not in a replay of a recorded day.
+- For reading only, never recommended or traded: SENSEX, and the NSE gold and silver
+  ETFs, Nippon India's Gold BeES and Silver BeES, which keep NSE's hours and holidays.
+
+#### Data
+
+- The index, its near-month future, the option chain, India VIX and NIFTY's sector
+  indices, from the broker's feed.
+- GIFT Nifty is available from the broker only with a two-minute delay, so it is used for
+  the overnight gap at the open, not during the session.
+
+#### Market view
+
+- The index's view is built from these kinds of evidence:
+  1. **Price trend** — the direction and momentum of the index itself.
+  2. **Open interest** — where positions are building up in the option chain, the
+     balance between puts and calls, and how that is shifting. A build-up is read by
+     which way the premium moved: new open interest on a call whose premium rose is
+     buying, not writing.
+  3. **Premium behaviour** — whether call and put premiums, and their implied volatility,
+     agree with the move in the index.
+  4. **Other markets**, with a small weight — the rupee, crude oil and gold, and GIFT
+     Nifty's overnight move, which counts at the open and fades out over the first half
+     hour.
+- Below the view, a live reading of order flow: the buying and selling pressure in the
+  future's order book and trades and in the at-the-money options.
+
+#### Recommendations
+
+- When the view becomes strong enough, the app recommends buying a specific call option
+  (bullish) or a specific put option (bearish), at the strike closest to the current
+  index level, stating its strike, expiry and side. On the index the app recommends
+  buying options only: no selling, no spreads, no multi-leg strategies.
+- The target and stop are worked out on the index's own range and carried to the option
+  through how much the option moves with the index; on expiry day they are index points.
+- Recommendations must come early and seldom be wrong. To know, the app keeps score:
+  every index recommendation, taken or not, is followed to see whether its option reached
+  the target or the stop first, and how much of the move was already over when it
+  appeared. A second way of deciding, which waits for the buying and selling pressure in
+  the live order book to agree with the view before recommending inside the minute, runs
+  silently beside the main one and is scored the same way; it takes over only when the
+  scores show it is better.
+
+#### Paper trades
+
+- A recommendation's trade buys its option. A trade by hand is a call or a put at any
+  strike of the current expiry's chain, bought only, opened from its price in the chain.
+- The option's lots come from one default for the index.
+
+#### On screen
+
+- The index's summary, with a details view that can be opened and closed: the day's open,
+  high and low and where the price sits in that range, the 52-week high and low, the
+  previous close and the change on the day, the futures premium over the index, India
+  VIX, and the at-the-money strike; below it, NIFTY's sector indices (Auto, FMCG, IT,
+  Pharma, Metal, Energy, Realty, Media, Financial Services and PSU Bank), each with its
+  level and change, in a block that can be closed.
+- The **option chain** in the right-hand column, showing for each strike the call and put
+  price, change, open interest, change in open interest, and implied volatility. The
+  at-the-money strike is highlighted and heavy open-interest build-up is visually
+  emphasised. The put-call ratio and max-pain level are shown at the top. In place of the
+  expiry date, a choice of the current and the next expiry. Each call and put price of
+  the current expiry opens a ticket for a paper trade by hand.
+- The chart's volume is the near-month future's.
+
+### 4. MCX gold and silver
+
+#### The market
+
+- Gold and silver as traded in India: the near-month MCX futures of GOLD (₹ per 10 g) and
+  SILVER (₹ per kg), and their minis GOLDM (100 g) and SILVERM (5 kg), the same price in
+  smaller lots. The broker has no spot price for them, and these are what Indian markets
+  quote.
+- Each of the four contracts is a market of its own, with its own market view and
+  recommendations from its own prices, open interest and order book, so a metal and its
+  mini can disagree. A contract moves to the next month's on its expiry day.
+- Gold and silver play no part in the index's recommendations, beyond gold's price as one
+  of the index's other-market readings.
+
+#### Data
+
+- Each contract's price, open interest, order book and trades, from the broker's feed.
+- The MCX options on GOLD and SILVER, as evidence only: never recommended or traded. A
+  mini reads its metal's options. The series in use is the nearest one not about to
+  expire, read around the price of the future it is written on.
+- Spot gold and silver (XAUUSD and XAGUSD) from the spot-price provider: the middle of its
+  bid and ask, with no volume.
+- After a restart during MCX hours, the day's recorded ticks rebuild the open-interest,
+  order-flow and options readings at once, provided the recording runs up to the restart;
+  after a longer stop they warm up afresh.
+
+#### Market view
+
+- A contract's view is built from its own price trend, the build-up of open interest in
+  it, its order flow (buying against selling volume, and which way the order book leans),
+  its metal's options (how the balance of puts and calls is changing, where the heaviest
+  call and put open interest sits and whether it moves, and whether calls are being bid
+  up against puts), and, with a small weight, other markets: the rupee, the other metal's
+  trend (read from its full future) and the metal's spot price.
+- The view is worked out a few seconds after each minute, so it never competes with the
+  index's work.
+
+#### Recommendations
+
+- When the view becomes strong enough, the app recommends buying the contract (bullish) or
+  selling it (bearish). This is the one place the app recommends selling. Its paper trade
+  opens that contract with its default lots, and the recommendation says how many.
+- The target and stop are worked out on the contract's own range, in rupees either side
+  of the entry.
+- Around US economic data releases (inflation, jobs figures) a one-minute trend on gold
+  and silver is mostly noise, so no metal recommendation is issued in a window around
+  each release. The releases are kept in a list the trader edits by hand. The window can
+  also end a recommendation already waiting and refuse a paper trade opened by hand, each
+  as a choice in the configuration. The view is still worked out during the pause, and
+  open trades are never touched.
+
+#### Paper trades
+
+- A recommendation's trade, or a trade by hand from the contract's card, buys or sells the
+  future. The ticket's lots start from that contract's default.
+- Each contract has its own default lots. A mini takes its metal's margin rate and pause
+  around US data, and has its own line in the summary.
+
+#### On screen
+
+- The contract's **card** across the panel: its price and change on the day, Buy and Sell
+  for a trade by hand, the gold/silver ratio of the two full futures, and the metal's
+  spot price with its change; behind its details toggle, the day's range, trading
+  activity, the contract's range and price limits, and the next month's price and the
+  gap to it.
+- The **MCX options** panel in the right-hand column: the series in use and its expiry,
+  the future it is written on and its price, and for each strike the call and put open
+  interest, its change over the votes' window, price and implied volatility, with the
+  at-the-money strike and both walls of heaviest open interest marked, and a summary of
+  the put-call ratio and the skew.
+- On the chart:
+  - the London and US trading sessions, as faint labelled bands behind the bars, with the
+    London gold-price auctions marked; worked out in each city's own time, so clock
+    changes need no edits; shown or hidden by a box, remembered;
+  - a choice of source, the same for every metal tab and remembered: the MCX contract, or
+    the metal's spot price. The spot chart has no volume, VWAP or recommendation markers,
+    and keeps the sessions and the view bar.
+- The volume under the chart is the contract's own.
 
 ## Out of scope
+
+- Real order placement, including one-click or automatic ordering, in any app or through
+  any provider.
+- Option selling, spreads, and multi-leg strategies.
+- BANK NIFTY, stock options, and recommendations or trades on other indices (FINNIFTY,
+  MIDCPNIFTY, SENSEX, BANKEX). The app is built so another index could be added. SENSEX
+  is shown as a rate only.
+- Recommendations or trades on the gold and silver ETFs or the MCX options, which are
+  shown for reading and as evidence.
+- US exchange prices (the US gold and silver ETFs, the US dollar, real yields, the
+  miners). The spot prices cover the world price of the metals.
 - News and FII/DII buying and selling as inputs to the market view (the model allows for
   them later; headlines are shown, but only for reading).
-- Real order placement, including one-click or automatic ordering.
-- Option selling, spreads, and multi-leg strategies.
-- Stock options, and recommendations or trades on other indices (FINNIFTY, MIDCPNIFTY,
-  SENSEX, BANKEX). SENSEX is shown as a rate only.
-- Recommendations or trades on the gold and silver ETFs, which are shown for reading.
-- Multiple users, logins, cloud hosting, mobile apps.
-- Back-testing over historical data, beyond replaying recorded days (data is stored so
-  this becomes possible).
+- Multiple users, logins for others, a service hosted for anyone else, mobile apps, and
+  opening an app to the network.
+- Scripting the broker's daily login.
+- Sharing or copying data between machines.
+- Back-testing over historical data, beyond replaying recorded days and measuring the
+  evidence on pulled history (data is stored so this becomes possible).
 
 Considered and left for later: zoom buttons on the charts; showing one panel full screen;
 dragging panels to re-order them; recommending options a few strikes in or out of the
 money instead of at the money (analysed in
-[strike_ladder_analysis.md](strike_ladder_analysis.md)); more evidence for gold and
-silver (MCX options, multi-day levels, the US gold and silver futures, which are not
-free; a volatility gauge from US options to size targets and stops; more US dollar and
-metal prices; US news).
+[strike_ladder_analysis.md](strike_ladder_analysis.md)); more evidence for gold and silver
+(multi-day levels from daily candles with open interest, a volatility gauge to size
+targets and stops, the US gold and silver futures, which are not free); a stop confirmed
+over a few seconds with a hard stop further out, a pause after a stop, and break-even or
+trailing stops; a re-weighted index view, which the measurement did not support.
 
 ## Assumptions and defaults chosen during planning
-These were set by the planner, not the trader, and can be changed:
-- Strikes covered: ten either side of the current level.
-- Default target and stop: +30% and −15% of the option premium, to the nearest rupee
-  (half a rupee rounds up). A level the rounding would put on the entry moves a rupee
-  further out, and an option's stop is never below ₹0.05.
+
+These were set by the planner, not the trader, and can be changed.
+
+**Every app**
 - A recommendation lapses after five minutes if not paper-traded.
-- Indices: no new recommendations, and no trades opened by hand, from 15:00 (13:00 on
-  expiry day); open paper trades square off at 15:15.
-- Paper trades are one lot each by default: the index options, and each of GOLD, GOLDM,
+- Paper trades are one lot each by default, on the index and on each of GOLD, GOLDM,
   SILVER and SILVERM.
 - Default round-trip trading cost per lot: ₹60; for a future, also 0.012 % of the value
   traded.
-- Expiry-day target and stop in index points: 40 / 20 for NIFTY, 100 / 50 for BANK NIFTY.
-- Other markets carry 10 % of an index's view; GIFT Nifty's gap fades over 30 minutes, and
-  the view follows the gap rather than fading it.
-- Gold and silver: a recommendation needs a stronger view than for the indices (0.60
-  against 0.50); target and stop are 0.40 % and 0.20 % of the future's price;
-  recommendations, and trades by hand, from 09:15 to 22:45; square-off at 23:00. Price
-  trend carries 60 % of the view, open interest and order flow 15 % each, other markets
-  10 %. The view is worked out 20 seconds after each minute so it never competes with the
-  index work.
-- The US prices share the other-markets 10 % of a metal's view. Each US move is measured
-  over 15 minutes, and a price older than 3 minutes counts as not live, so outside US
-  trading hours those votes rest without a timetable of US hours.
-- US data releases pause metal recommendations from 15 minutes before to 15 minutes after;
-  ending a waiting recommendation and refusing a manual paper trade during the pause are
-  both off. Release times are written in IST by hand, as MCX's winter close is changed by
-  hand.
 - The paper bank opens with ₹25 lakh. A gold future, full or mini, blocks 10 % of its
   value; a silver one 12 %.
+- Trade advice: Book profit past 80 % of the way to the target, Cut loss past 60 % of the
+  way to the stop, Book profit after giving back half of a best move that reached 40 % of
+  the way to the target, and in the last 10 minutes before the square-off book a profit
+  or cut a loss the view no longer backs.
+- Other markets carry 10 % of a view. Each of their moves is measured over 30 minutes, and
+  a price older than 3 minutes counts as not live.
+- Ticker fast moves: 0.20 % in five minutes on NIFTY, 0.25 % on gold, 0.40 % on silver;
+  twice that is a strong one. A day's high or low stays marked 15 seconds after the last
+  touch.
 - Headlines are asked for every three minutes while logged in.
-- A hover preview opens after about a quarter of a second, so passing the mouse across the
-  top bar opens none.
-- When the app is started after market open, it fills in the morning's data so that its
-  view is valid immediately rather than after a warm-up.
-- Raw tick data is kept until the trader deletes it; nothing is pruned automatically.
-- The right-hand column starts shown; the index details view and every gold, silver and
-  ETF card's details start closed, and the sectors block open. The chart starts at
-  1-minute bars, the Trades table open and the Bank statement newest first. These
-  choices, the panel sizes, the order, what is minimised and which exchanges' tabs are
-  hidden are remembered on the trader's computer.
+- A hover preview opens after about a quarter of a second, so passing the mouse across
+  the top bar opens none.
+- After a feed gap, the missed minutes are asked for a few seconds after the feed returns,
+  and once more a minute later for any still missing.
+- Raw tick data is kept until the trader deletes it; nothing is pruned automatically. The
+  log keeps 10 MB a file and five older files.
+- Every panel starts expanded; the index details view and every card's details start
+  closed, and the sectors block open. The chart starts at 1-minute bars with its
+  view bar shown, from the MCX contract with the sessions shown on a metal; a trade's
+  chart starts with the underlying, the advice and the view bar shown; the Trades table
+  starts open and the Bank statement newest first. These choices, the panel sizes, the
+  order, what is minimised and which exchanges' tabs are hidden are remembered on the
+  trader's computer.
 - The 52-week high and low are worked out from a year of daily prices from the broker and
   include today.
 
-## Before building can be tested live
+**NSE index options**
+- Strikes covered: ten either side of the current level.
+- A recommendation needs a view of 0.50; below 0.20 the view is neutral.
+- Price trend carries 40 % of the view, open interest 35 % and premium behaviour 25 %,
+  sharing what other markets leave; on expiry day open interest counts half.
+- Target and stop: the stop 3 times the index's one-minute average true range (over 14
+  minutes), carried to the option through how much it moves with the index; the target 1.5
+  times the stop; the stop held between 8 % and 25 % of the premium. With fixed
+  percentages, or before the range can be measured: +30 % and −15 % of the premium.
+  Rounding to the rupee: half a rupee rounds up, a level the rounding would put on the
+  entry moves a rupee further out, and an option's stop is never below ₹0.05.
+- Expiry-day target and stop: 40 and 20 index points.
+- No new recommendations, and no trades opened by hand, from 15:00 (13:00 on expiry
+  day); open paper trades square off at 15:15.
+- GIFT Nifty's gap fades over 30 minutes, and the view follows the gap rather than fading
+  it.
+- Each recommendation's option is followed for 30 minutes to score it.
+- The next expiry is the second options expiry on or after today.
+
+**MCX gold and silver**
+- A recommendation needs a stronger view than on the index (0.60 against 0.50).
+- Price trend carries 45 % of the view, open interest 15 %, order flow 15 %, the options
+  15 % and other markets 10 %.
+- Target and stop: the stop 10 times the contract's one-minute average true range (over
+  14 minutes), the target twice the stop, the stop held between 0.4 % and 1.2 % of the
+  price. With fixed percentages, or before the range can be measured: 0.40 % and 0.20 %
+  of the price.
+- Recommendations, and trades by hand, from 09:15 to 22:45; square-off at 23:00.
+- The view is worked out 20 seconds after each minute.
+- The options: the series rolls two days before it expires; ten strikes either side of
+  the price, re-centred when the price moves three strikes; their readings compare now
+  with 30 minutes before.
+- The spot price's move is measured over 15 minutes and counts in full at 0.25 %.
+- After a restart, recorded ticks are used only if the recording ran to within 5 minutes
+  of the restart.
+- US data releases pause metal recommendations from 15 minutes before to 15 minutes
+  after; ending a waiting recommendation and refusing a manual paper trade during the
+  pause are both off. Release times are written in IST by hand, as MCX's winter close is
+  changed by hand.
+- The spot day for the tickers' high and low is the spot market's own: 18:00 to 17:00 New
+  York time.
+
+## Before it can run live
+
 - The trader opens a broker account with a free, official data API (Upstox is the chosen
   provider) and registers an API application to obtain credentials.
-- For the US prices, a free market-data account (Alpaca, its IEX feed) with its key and
-  secret. Without it the app runs as before, and the US votes carry no weight.
+- For spot gold and silver, an account with a cTrader broker (a demo account is enough)
+  and an application registered for its market-data API, whose token the trader pastes
+  into the app. Without it the app runs as before, and the spot votes carry no weight.
+- To run an app on a server at the same time as another on the trader's computer, a
+  second broker API application for the server, so each machine has its own login.

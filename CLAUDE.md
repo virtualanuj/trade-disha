@@ -253,7 +253,8 @@ Things that are easy to get wrong:
   (indices and bullion), `docs/developer.md` a guided reading of the code in data-flow
   order (section 1: the signal, tick to screen), `docs/dd.md` data dictionary, `docs/enhancements.md`
   enhancements (the companion to intent.md), `docs/strike_ladder_analysis.md` an analysis
-  of ATM ±3 signals (not built).
+  of ATM ±3 signals (not built), `docs/tdv2.md` the plan for enhancement 77 (the full,
+  NSE-only and bullion-only apps; not built yet).
 - **Enhancements are documented in enhancements.md, as a companion to intent.md.** A new
   request gets its own numbered item there: what was asked, what was decided (with the
   owner, and the builder's calls) and where it is built. Do not edit intent.md for it.
