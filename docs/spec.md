@@ -67,7 +67,8 @@ TradeDisha/
 │   │   ├── core/                # clock, config (Settings), events, logs, app_state and
 │   │   │                        # main (build_state), apps (AppDeclaration);
 │   │   │                        # feed/ (provider interface, tick bus, replay, synthetic,
-│   │   │                        # the history interface); instruments/ (models, months);
+│   │   │                        # the history interface); instruments/ (models, months,
+│   │   │                        # synthetic: the generated contracts' calendar and keys);
 │   │   │                        # market/ (FeedSession, candles, chart bars, gap backfill,
 │   │   │                        # news, quotes); engine/ (bias_common, signal_common,
 │   │   │                        # aggregator, evidence, hints, paper trades, bank);
@@ -78,14 +79,16 @@ TradeDisha/
 │   │   │                        # feed/ (socket and REST client, protobuf, history),
 │   │   │                        # instruments/master, market/backfill
 │   │   ├── ctrader/             # the cTrader connector: auth, feed/stream, api/routes
-│   │   ├── macro/               # market/tracker (MacroTracker), indicators/votes
+│   │   ├── macro/               # market/tracker (MacroTracker), indicators/votes,
+│   │   │                        # instruments/synthetic_master (USD/INR, crude, gold, silver)
 │   │   ├── nse/                 # instruments/ (resolution, expiry rules, synthetic master);
 │   │   │                        # market/ (chain, chain manager, next expiry, flow, stats,
 │   │   │                        # GIFT Nifty, ETFs); engine/ (bias, signals, outcomes,
 │   │   │                        # evidence); indicators/ (oi, premium, gift); store/;
 │   │   │                        # research/ (the bias research); tools/ (score.py,
 │   │   │                        # research.py); api/ (chain, next chain, stats, signals)
-│   │   ├── bullion/             # market/ (tracker, chain, world, us_events); engine/ (bias,
+│   │   ├── bullion/             # instruments/synthetic_master (the minis, the options);
+│   │   │                        # market/ (tracker, chain, world, us_events); engine/ (bias,
 │   │   │                        # signals, desk, evidence); indicators/ (futures, options,
 │   │   │                        # metals); api/ (snapshot, chain, signals)
 │   │   └── testsupport/         # test helpers and fixtures (a pytest plugin); development only
@@ -162,6 +165,7 @@ Fields of `core:config.py:Settings`, set as `TRADEDISHA_<NAME>` in the environme
 | `strike_window`, `recenter_strikes` | 10, 2 | the option chain's width and re-centring; the `chain` parameters of §3.2 are not read (§17) |
 | `replay_date`, `replay_speed`, `replay_drop`, `replay_bullion` | latest, 1.0, none, false | §6.3, §9a |
 | `synthetic_ticks_per_second`, `synthetic_seed`, `synthetic_trend_per_tick` | 2.0, none, 0.0 | synthetic feed |
+| `synthetic_mcx` | true | the synthetic feed has MCX bullion and the macro contracts too (§6.1); the tests turn it off |
 | `ws_tick_hz`, `ws_chain_hz` | 20, 2 | WebSocket throttles (§12.2) |
 | `bind_host`, `bind_port` | 127.0.0.1, 8000 | |
 | `serve_frontend`, `frontend_dist`, `frontend_url`, `reload`, `cors_origins` | false, `frontend/dist`, `http://localhost:5173`, true, Vite's origins | how the app is served (`make start` vs `make backend`) |
@@ -444,6 +448,23 @@ class Tick:
 `FeedHealth` holds `state` (`connecting`, `connected` or `disconnected`), `last_tick_ts`,
 `reconnects`, `subscribed` and `provider`. Each provider also has a `name`.
 
+**Synthetic provider** (`core:feed/synthetic.py`). A seeded random walk for development
+and tests; nothing in it models the market. Each underlying is a `SyntheticUniverse`. An
+index has a spot that walks, a future at a small basis and the listed option chain, priced
+from intrinsic value plus a time value that shrinks with moneyness. A market with no spot
+(an MCX metal, a currency, crude) walks on its near future; its other futures (the next
+month, the mini) follow at a carry of 0.5 % a month, and for bullion the futures carry
+open interest and the options are attached, their IV sent as a fraction as the live MCX
+feed sends it. With `synthetic_mcx` the contracts are generated, not read from the MCX
+file: GOLD, SILVER, CRUDEOIL and USD/INR (`macro:instruments/synthetic_master.py`), GOLDM,
+SILVERM and the GOLD and SILVER options (`bullion:instruments/synthetic_master.py`), on
+MCX's expiry rules (gold and silver on the 5th of their listed months, crude on the 19th,
+the minis and the options on the month's last business day) with the same key shapes as
+the live file. A key held by both bullion and macro has one walk. Where hours are enforced
+the MCX keys tick only while MCX is open and USD/INR only 09:00–17:00 on NSE days;
+otherwise everything ticks at any hour. Synthetic bullion has no start quote and no
+one-year range, so those read "—".
+
 ### 6.2 Upstox provider
 - Obtains a websocket authorisation URL via REST, connects, sends a binary subscribe
   message for the key list in `full` mode (LTP, depth, OI, Greeks where available).
@@ -580,9 +601,10 @@ and silver ETFs" below).
 - **Chart.** Bullion has its own `CandleBuilder` (900 minutes; MCX runs 09:00–23:30),
   because the shared one drives the bias engine. The VWAP line is the running close ×
   volume from the first candle of the day.
-- **Live feed only.** Loaded at start with the `upstox` provider, after the index backfill
-  and before connecting. A failure leaves the MCX tabs out; it never stops the index feed.
-  Synthetic has no bullion; replay has it only with `replay_bullion` (§9a).
+- **Where it loads.** At start with the `upstox` provider, after the index backfill and
+  before connecting; on the synthetic feed with `synthetic_mcx`, from generated contracts
+  (§6.1); in replay only with `replay_bullion` (§9a). A failure leaves the MCX tabs out; it
+  never stops the index feed.
 - **Recorded apart.** Bullion ticks are never written to `ticks`: MCX trades until 23:30,
   and evening ticks there would stretch every NSE replay and drive its clock past the NSE
   close. They go to their own table, `bullion_ticks`, and closed bullion candles to
@@ -595,7 +617,8 @@ and silver ETFs" below).
   exchanges, but liveness is judged per exchange: index liveness (§14) counts NSE ticks
   only, so gold ticking never hides an index outage. Bullion is `live` when MCX is open
   and a bullion tick arrived within `bullion_live_max_tick_age_ms` (15 s); otherwise
-  `stale`, `closed` or `holiday`. An MCX outage is logged to `feed_events`
+  `stale`, `closed` or `holiday`. Where hours are not enforced (the synthetic feed by
+  default, §14) MCX counts as open at any hour. An MCX outage is logged to `feed_events`
   (`bullion_gap_start`/`bullion_gap_end`) and acts on bullion alone: while bullion is not
   live no bullion signal fires and no bullion paper trade opens or closes by hand, and a
   bullion trade's first exit after the gap is marked `after_gap` (§9a, §10.1). The index
@@ -2056,7 +2079,7 @@ NIFTY tab                           Headlines minimised
   3 minutes), each with its price and
   day change % (green up, red down by sign, muted flat). NIFTY is the live spot against
   the stats' previous close; SENSEX comes from `quotes`; the metals and ETFs from
-  `bullion`. A rate not known yet (synthetic has only NIFTY) shows "—". A click opens the
+  `bullion`. A rate not known yet (synthetic has no SENSEX or ETFs) shows "—". A click opens the
   entry's tab on the dashboard: NIFTY its tab, GOLD or SILVER its MCX tab; SENSEX,
   GOLDBEES and SILVERBEES have no tab and are not buttons, nor is an entry whose tab is
   not there. Too narrow a window scrolls it sideways. `lib/rates.ts:stripRates`

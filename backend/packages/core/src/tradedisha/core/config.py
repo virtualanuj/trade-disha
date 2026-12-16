@@ -93,6 +93,9 @@ class Settings(BaseSettings):
     synthetic_ticks_per_second: float = 2.0
     synthetic_seed: int | None = None
     synthetic_trend_per_tick: float = 0.0  # in strike-steps per spot tick; 0 = mean-reverting
+    # MCX bullion and macro (USD/INR, crude, gold, silver) on the synthetic feed too, from
+    # generated contracts; off, the synthetic feed is NIFTY's alone (the tests' default)
+    synthetic_mcx: bool = True
 
     # Replay feed
     replay_date: str | None = None  # YYYY-MM-DD; defaults to latest recorded day

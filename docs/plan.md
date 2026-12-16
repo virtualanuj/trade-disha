@@ -2002,7 +2002,58 @@ evidence field at one minute: at 23:14, where E77.1 began to show the metals' US
 data from a minute later, whether the 900-minute trim runs before that evaluation is
 housekeeping timing. The page showed the NIFTY and MCX tabs, the bias with its evidence,
 the macro group and the day's signals, with no console errors. Awaiting the owner's
-check and commit.
+check and commit. Committed as `55b62c5`.
+
+## Milestone E77.3 — Synthetic MCX and macro (17/12/2026, enhancement 77)
+
+**Goal:** the third step of [tdv2.md](tdv2.md): the synthetic feed carries MCX bullion and
+the macro contracts, so the MCX tabs (and later the bullion-only app) can be worked on and
+tested at any hour without a login.
+
+**Built:**
+- `core:instruments/synthetic.py`: the calendar helpers the NSE synthetic master had
+  (`next_weekdays`, `monthly_expiries`), plus `day_of_month_expiries` (a fixed day, or the
+  month's last business day, in listed months) and the future and option keys in the live
+  file's shape (`MCX_FO|GOLD FUT 05 FEB 27`).
+- `macro:instruments/synthetic_master.py`: USD/INR (NCD, last business day), CRUDEOIL (the
+  19th), GOLD (the 5th of even months) and SILVER (the 5th of March, May, July, September
+  and December), three months listed each, read back through the same
+  `macro_contracts_from` as the live file.
+- `bullion:instruments/synthetic_master.py`: GOLDM and SILVERM, and the GOLD and SILVER
+  options (monthly series on the last business day, each on the metal's first future after
+  it, 30 strikes a side), read back through `contracts_from` and `pick_series`.
+- `core:feed/synthetic.py`: a `SyntheticUniverse` may have no spot. It then walks on its
+  near future; its other futures follow at a carry (`linked`), its futures may carry open
+  interest (`fut_oi`), and it may tick only while `is_open` says so. Volume is kept per
+  future. A NIFTY-only stream with a fixed seed is tick for tick what it was before.
+- `FeedSession` loads bullion and macro from the generated contracts when the feed is
+  synthetic and the new setting `synthetic_mcx` is on (the default). A key held by both
+  has one walk. Where hours are enforced the MCX keys tick in MCX hours and USD/INR in the
+  currency market's (09:00–17:00, NSE days; `FeedSession.currency_clock`).
+- `bullion_status()` treats MCX as open at any hour where hours are not enforced, as
+  the index side already did.
+- Found in the end-to-end check: the MCX options panel showed IV in the thousands. The
+  bullion chain reads the feed's IV as a fraction (0.22 for 22 %), as Upstox sends it;
+  the synthetic feed sent percent. The bullion universes now send a fraction
+  (`SyntheticUniverse.iv_fraction`); NIFTY's synthetic chain keeps percent.
+
+**Builder's calls (agreed with the owner):**
+- `synthetic_mcx` is a setting, on by default; the test fixture turns it off, so the
+  existing tests keep their NIFTY-only world and the MCX tests turn it on.
+- Synthetic bullion has no start quote and no one-year range, so the cards show "—" for
+  the day change and the range bar.
+
+**Status (2026-12-17):** `make check` green (1,260 backend tests, 704 frontend). In the
+running app on the synthetic feed (hours not enforced, after midnight) 138 keys were
+subscribed, bullion was `live`, all four metals priced, and within three minutes the bias
+table had rows for NIFTY, GOLD, GOLDM, SILVER and SILVERM; macro resolved USD/INR, crude,
+gold and silver, and the GOLD options chain resolved. In the page: the four MCX tabs on
+their own contracts (GOLD FUT 05 FEB 27, GOLDM 05 JAN 27, SILVER 05 MAR 27, SILVERM 26 FEB
+27), the options panel with IV of 14–36 %, a GOLD future opened and closed by hand
+(margin blocked, the bank settled). On the random walk the bias reached 0.56 in 30
+minutes, short of the 0.60 entry; with `synthetic_trend_per_tick=0.02` all four metals
+fired `BUY_FUT`, and a paper trade taken from the GOLD signal exited at its target. No
+console errors; nothing above INFO in the log. Awaiting the owner's commit.
 
 ## Milestone S3 — Switch on, on evidence (planned)
 

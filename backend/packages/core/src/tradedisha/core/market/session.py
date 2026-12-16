@@ -19,6 +19,7 @@ from tradedisha.bullion.engine.desk import BullionDesk
 from tradedisha.bullion.engine.evidence import option_info
 from tradedisha.bullion.indicators.metals import world_bullion_indicators
 from tradedisha.bullion.indicators.options import bullion_option_indicators
+from tradedisha.bullion.instruments import synthetic_master as bullion_synthetic
 from tradedisha.bullion.market import tracker as bullion_mod
 from tradedisha.bullion.market import world as world_mod
 from tradedisha.bullion.market.chain import CHAIN_METALS, BullionChains, MetalChain
@@ -27,11 +28,13 @@ from tradedisha.bullion.market.us_events import UsEvent, load_us_events
 from tradedisha.core.clock import (
     IST,
     DrivenClock,
+    MarketCalendar,
     MarketClock,
     MarketStatus,
     epoch_ms_now,
     ist_to_ms,
     load_calendar,
+    load_holidays,
     ms_to_ist,
 )
 from tradedisha.core.config import Settings, hours_enforced
@@ -61,6 +64,7 @@ from tradedisha.macro.indicators.votes import (
     bullion_macro_indicators,
     index_macro_indicators,
 )
+from tradedisha.macro.instruments import synthetic_master as macro_synthetic
 from tradedisha.macro.market import tracker as macro_mod
 from tradedisha.macro.market.tracker import MacroTracker, build_info, build_view
 from tradedisha.nse.engine.bias import BiasEngine
@@ -194,6 +198,8 @@ class FeedSession:
     ctrader_socket_factory: CtraderSocketFactory | None = None  # tests inject a fake socket
     started_day: date | None = None  # the IST day `start` ran on (enhancement 45)
     bullion_chains: BullionChains | None = None  # GOLD and SILVER's MCX options (E53)
+    # the synthetic feed's generated MCX futures and options, when it plays bullion
+    _synthetic_mcx: tuple[list[Instrument], list[Instrument]] | None = None
 
     def __init__(
         self,
@@ -468,19 +474,25 @@ class FeedSession:
 
     async def _load_side_markets(self, today: date) -> None:
         """Bullion, macro, the ETFs and GIFT Nifty; each fails soft (§6.6, §6.8)."""
+        s = self.settings
+        synthetic_mcx = s.feed_provider == "synthetic" and s.synthetic_mcx
         tracker: BullionTracker | None = None
-        if self.settings.feed_provider == "upstox":
+        if s.feed_provider == "upstox":
             tracker = await self._load_bullion(today)
-        elif self.settings.feed_provider == "replay" and self.settings.replay_bullion:
+        elif s.feed_provider == "replay" and s.replay_bullion:
             tracker = await self._load_recorded_bullion(self.replay_day or self._replay_day())
+        elif synthetic_mcx:
+            tracker = self._load_synthetic_bullion(today)
         if tracker is not None:
             self.attach_bullion(tracker)
             await self._add_bullion_options(today, tracker)
         macro: MacroTracker | None = None
-        if self.settings.feed_provider == "upstox":
+        if s.feed_provider == "upstox":
             macro = await self._load_macro(today)
-        elif self.settings.feed_provider == "replay" and self.settings.replay_bullion:
+        elif s.feed_provider == "replay" and s.replay_bullion:
             macro = await self._load_recorded_macro(self.replay_day or self._replay_day())
+        elif synthetic_mcx:
+            macro = MacroTracker(macro_synthetic.synthetic_contracts(today))
         if macro is not None:
             self.attach_macro(macro)
         etfs = await self._load_etfs(today)
@@ -489,7 +501,7 @@ class FeedSession:
         world = await self._load_world()
         if world is not None:
             self.attach_world(world)
-        if self.settings.feed_provider in ("upstox", "replay"):
+        if s.feed_provider in ("upstox", "replay"):
             self.gift = GiftNifty(GiftStore(self._conn), self.clock)
 
     async def stop(self) -> None:
@@ -580,6 +592,7 @@ class FeedSession:
             universes = [
                 SyntheticUniverse.from_master(self.master, r) for r in self.resolved.values()
             ]
+            universes += self._mcx_universes()
             return SyntheticProvider(
                 universes,
                 ticks_per_second=s.synthetic_ticks_per_second,
@@ -789,18 +802,19 @@ class FeedSession:
         return self.clock.now_ms() - last <= self.settings.feed_live_max_tick_age_ms
 
     def bullion_status(self) -> tuple[BullionState, int | None] | None:
-        """MCX session state for the BULLION tab, and since when prices are stale.
-
-        Display only (spec §6.6): it never stops signals or paper trades. None without bullion.
-        """
+        """MCX session state for the MCX tabs, and since when prices are stale (spec §6.6).
+        Bullion signals and paper trades need it live (`bullion_live`). With hours not
+        enforced (the synthetic feed, by default) MCX is open whenever its ticks are fresh,
+        as the index feed's liveness never reads the hours. None without bullion."""
         b = self.bullion
         if b is None:
             return None
-        market: MarketStatus = self.mcx_clock.status()
-        if market == "holiday":
-            return "holiday", None
-        if market != "live":
-            return "closed", None
+        if self.enforce_hours:
+            market: MarketStatus = self.mcx_clock.status()
+            if market == "holiday":
+                return "holiday", None
+            if market != "live":
+                return "closed", None
         last = b.last_tick_ts
         fresh = (
             self.health().state == "connected"
@@ -1457,14 +1471,8 @@ class FeedSession:
         """GOLD's and SILVER's chains, each started at its future's price when that is the
         tab's near future (`price`, else the last candle's close or the start quote); a
         series on another future places its window at that future's first tick."""
-        path = mcx_master_path(self.settings.data_dir, day)
-        try:
-            if not await asyncio.to_thread(path.exists):
-                log.warning("no MCX instrument file for %s: no bullion options", day)
-                return None
-            options = await asyncio.to_thread(read_commodity_options, path, CHAIN_METALS)
-        except Exception as exc:
-            log.warning("MCX options unavailable: %s", type(exc).__name__)
+        options = await self._bullion_option_instruments(day)
+        if options is None:
             return None
         chains: dict[str, MetalChain] = {}
         for metal in CHAIN_METALS:
@@ -1479,6 +1487,21 @@ class FeedSession:
                 chain.start(day, near)
             chains[metal] = chain
         return BullionChains(chains) if chains else None
+
+    async def _bullion_option_instruments(self, day: date) -> list[Instrument] | None:
+        """The metals' options: the synthetic feed's generated ones, else the day's cached
+        MCX file. None, logged, when there are none."""
+        if self._synthetic_mcx is not None:
+            return self._synthetic_mcx[1]
+        path = mcx_master_path(self.settings.data_dir, day)
+        try:
+            if not await asyncio.to_thread(path.exists):
+                log.warning("no MCX instrument file for %s: no bullion options", day)
+                return None
+            return await asyncio.to_thread(read_commodity_options, path, CHAIN_METALS)
+        except Exception as exc:
+            log.warning("MCX options unavailable: %s", type(exc).__name__)
+            return None
 
     def attach_bullion_options(self, chains: BullionChains) -> None:
         self.bullion_chains = chains
@@ -1509,6 +1532,45 @@ class FeedSession:
             remove = [k for k in change.remove if k not in futures]
             if add or remove:
                 self._sub_changes.put_nowait(SubscriptionChange(change.index, add, remove))
+
+    def _load_synthetic_bullion(self, today: date) -> BullionTracker | None:
+        """The synthetic feed: generated contracts and options, so no start quote, year
+        range, backfill or restore. Their walks are added to the provider (`_mcx_universes`)."""
+        futures = bullion_synthetic.synthetic_futures_master(today)
+        self._synthetic_mcx = (futures, bullion_synthetic.synthetic_options(today, futures))
+        contracts = bullion_mod.contracts_from(futures, today)
+        return BullionTracker(contracts, on_candle=self._on_bullion_candle) if contracts else None
+
+    def _mcx_universes(self) -> list[SyntheticUniverse]:
+        """The synthetic feed's MCX and currency walks: bullion's metals with their minis,
+        later months and options, then macro's contracts. One key has one source: a future
+        bullion walks gets no walk of macro's, so NIFTY's gold vote reads the GOLD tab's
+        price. With hours enforced, each is quiet outside its market's hours."""
+        mcx = self.mcx_clock.in_session if self.enforce_hours else None
+        out: list[SyntheticUniverse] = []
+        walked: set[str] = set()
+        if self.bullion is not None and self._synthetic_mcx is not None:
+            futures, options = self._synthetic_mcx
+            out += bullion_synthetic.universes(
+                self.bullion.contracts, futures, options, is_open=mcx
+            )
+            walked = {f.instrument_key for f in futures}
+        if self.macro is not None:
+            currency = self.currency_clock.in_session if self.enforce_hours else None
+            out += macro_synthetic.universes(
+                self.macro.contracts, skip=walked, mcx_open=mcx, currency_open=currency
+            )
+        return out
+
+    @functools.cached_property
+    def currency_clock(self) -> MarketClock:
+        """USD/INR's hours, 09:00 to 17:00 on NSE's trading days: the synthetic currency
+        walk keeps them when hours are enforced."""
+        return self.clock.with_hours(
+            market_open=time(9, 0),
+            market_close=time(17, 0),
+            calendar=MarketCalendar(load_holidays(self.settings.holidays_file), {}),
+        )
 
     async def _load_recorded_bullion(self, day: date) -> BullionTracker | None:
         """Replay: that day's contracts from its cached MCX file; no network, no backfill."""

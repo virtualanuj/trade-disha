@@ -23,8 +23,9 @@
 | E77.0 Plan into the repo | done (`feef431`; the reviewed revision in `7c2b5f4`, `4f74d2d`) |
 | Docs baseline: intent.md and spec.md rewritten for the app as built | done (`0052f21`, `fd08ba5`, `b32d555`; plan.md "Docs baseline") |
 | E77.1 Seams, no moves | done (`5d88610`; plan.md "Milestone E77.1") |
-| E77.2 Workspace and the move | built 17/12/2026, `make check` green; awaiting the owner's check and commit |
-| E77.3 – E77.11 | not started |
+| E77.2 Workspace and the move | done (`55b62c5`; plan.md "Milestone E77.2") |
+| E77.3 Synthetic MCX and macro | built 17/12/2026, `make check` green; awaiting the owner's check and commit |
+| E77.4 – E77.11 | not started |
 
 ## Context
 
@@ -939,12 +940,13 @@ entry goes into plan.md.
      path table.
 
    *Demo:* the app is unchanged; the boundary and doc-path tests are green; a fresh
-   clone with a plain `uv sync` passes `make check`. *Status:* built 17/12/2026 (plan.md
-   "Milestone E77.2"), `make check` green; awaiting the owner's check and commit.
+   clone with a plain `uv sync` passes `make check`. *Status:* done (`55b62c5`; plan.md
+   "Milestone E77.2").
 3. **E77.3 Synthetic MCX and macro.** The bullion and macro universes, and a synthetic MCX
    master; bullion and macro load under the synthetic feed. *Demo:* the full app on
    synthetic shows the four MCX tabs with bias, signals and paper trades at any hour.
-   *Status:* not started.
+   *Status:* built 17/12/2026 (plan.md "Milestone E77.3"), `make check` green; awaiting
+   the owner's check and commit.
 4. **E77.4 Connections.**
    - The `Connection` and capability protocols. Upstox's socket, REST, history, instrument
      files and login sit behind them, with its quirks inside the connector.

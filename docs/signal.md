@@ -253,8 +253,8 @@ futures was taken out because JPY/INR trades too rarely for it to be live.
 
 A reading is `warming` (no weight) when there is no price yet, fewer than 31 closes, or
 its last tick is more than 3 minutes old (`macro.max_age_seconds`), for example the
-currency market after 17:00. Without the live feed (synthetic, or replay without
-`replay_bullion`) there is no macro data, except NIFTY's GIFT Nifty gap in any replay, which
+currency market after 17:00. The synthetic feed has made-up macro prices (with
+`synthetic_mcx`, the default); replay without `replay_bullion` has no macro data, except NIFTY's GIFT Nifty gap in any replay, which
 comes from the stored `gift_nifty` row.
 
 **Worked example:** crude up 0.40 % in 30 minutes scores −0.40 / 0.80 = **−0.50**.
@@ -1025,7 +1025,8 @@ firing stops. Two switches, off by default, stop more (sections 13.8 and 13.9).
 
 Direction is the sign of the bias: positive fires `BUY_FUT`, negative fires `SELL_FUT`.
 The four contracts are independent: each has its own bias, active signal and gates. Hours
-are enforced on the live and replay feeds; there is no bullion on the synthetic feed.
+are enforced on the live and replay feeds. The synthetic feed has bullion too (made-up
+prices, `synthetic_mcx`), ticking at any hour unless hours are enforced.
 
 The index feed plays no part: an NSE outage does not stop bullion signals, and a bullion
 outage does not put the index engines into degraded mode.

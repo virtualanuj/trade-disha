@@ -19,6 +19,7 @@ def settings(tmp_path: Path) -> Settings:
         feed_provider="synthetic",
         synthetic_ticks_per_second=200,
         synthetic_seed=7,
+        synthetic_mcx=False,  # NIFTY alone; the MCX tests turn it on
         strike_window=2,
         ws_tick_hz=50,
     )

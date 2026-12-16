@@ -13,12 +13,7 @@ from tradedisha.nse.instruments.resolve import (
     option_expiries,
     resolve_index,
 )
-from tradedisha.nse.instruments.synthetic_master import (
-    build_synthetic_master,
-    last_weekday_of_month,
-    monthly_expiries,
-    next_weekdays,
-)
+from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
 
 TODAY = date(2026, 11, 12)  # a Thursday
 NEXT_TUESDAY = date(2026, 11, 17)
@@ -43,12 +38,6 @@ def test_nearest_expiry_includes_today_and_skips_past() -> None:
     assert nearest_expiry(exps, date(2026, 11, 13)) == date(2026, 11, 17)
     with pytest.raises(ResolutionError):
         nearest_expiry([date(2026, 11, 10)], TODAY)
-
-
-def test_synthetic_calendar_helpers() -> None:
-    assert next_weekdays(TODAY, 1, 2) == [NEXT_TUESDAY, date(2026, 11, 24)]
-    assert last_weekday_of_month(2026, 11, 1) == LAST_TUESDAY_NOV
-    assert monthly_expiries(TODAY, 1, 2) == [LAST_TUESDAY_NOV, date(2026, 12, 29)]
 
 
 def test_resolve_nifty_picks_weekly_expiry_and_window() -> None:

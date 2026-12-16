@@ -60,6 +60,9 @@ A milestone is not done while `make check` is red. The pre-commit hook runs ruff
 `core:config.py`) selects the feed:
 
 - `synthetic` (default): random-walk market, ticks around the clock, ignores market hours.
+  NIFTY, and (`TRADEDISHA_SYNTHETIC_MCX`, on by default) MCX bullion and the macro
+  contracts from generated instruments (`macro:instruments/synthetic_master.py`,
+  `bullion:instruments/synthetic_master.py`); the test fixtures turn MCX off.
   Tests use this through the `settings` / `client` fixtures in `testsupport:plugin.py`.
 - `replay`: replays a recorded day from SQLite and drives the app clock from tick
   timestamps. `TRADEDISHA_REPLAY_SPEED=0` runs flat out; `TRADEDISHA_REPLAY_DROP` withholds
@@ -122,7 +125,8 @@ MarketDataProvider (core:feed/synthetic | core:feed/replay | upstox:feed/client)
        -> core:api/ws.py:WsHub -> browser
 ```
 
-Bullion is loaded with the `upstox` provider, or in replay with `replay_bullion`.
+Bullion is loaded with the `upstox` provider, on the synthetic feed with `synthetic_mcx`,
+or in replay with `replay_bullion`.
 `macro:market/tracker.py:MacroTracker` is loaded the same way: NSE currency
 futures (the dollar-index proxy, USD/INR), MCX crude and the MCX gold and silver near
 futures (its own copy, so NIFTY's gold vote never reads the bullion tracker; the shared

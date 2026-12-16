@@ -162,7 +162,11 @@ Tests: `backend/apps/full/tests/market/test_session_order.py`, `backend/apps/ful
    - `upstox:feed/client.py:UpstoxProvider`: the live socket. Protobuf messages
      (`upstox:feed/proto/`, generated) are turned into ticks by `decode` → `_tick` →
      `_from_market` / `_from_ltpc`. It reconnects with backoff inside `ticks()`.
-   - `core:feed/synthetic.py`: a seeded random walk, for development and tests.
+   - `core:feed/synthetic.py`: a seeded random walk, for development and tests. NIFTY's
+     contracts come from `nse:instruments/synthetic_master.py`; with `synthetic_mcx` the
+     bullion and macro ones are generated too (`macro:instruments/synthetic_master.py`,
+     `bullion:instruments/synthetic_master.py`, on `core:instruments/synthetic.py`'s
+     calendar), so the MCX tabs work without a login.
    - `core:feed/replay.py`: a recorded day from SQLite. It drives the `DrivenClock`, so every
      time rule behaves as it did live.
 3. **Onto the bus.** `FeedSession._pump` reads `provider.ticks()`, stamps each with its

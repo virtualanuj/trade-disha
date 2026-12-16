@@ -2,7 +2,9 @@
 
 Spot indices follow a mean-reverting random walk; futures track spot plus a small basis;
 options are priced from intrinsic value plus a time-value term that shrinks with
-moneyness, so the chain looks plausible on screen. Nothing here is a model of the market.
+moneyness, so the chain looks plausible on screen. A universe with no spot (an MCX metal,
+a currency future) walks on its first future, and its other futures follow it with a
+carry. Nothing here is a model of the market.
 
 The provider knows the whole listed chain at the resolved expiry (not just the subscribed
 window) so re-centring can subscribe strikes that were not in the initial window.
@@ -23,14 +25,22 @@ from tradedisha.core.instruments.models import Instrument, ResolvedIndex
 
 @dataclass(frozen=True)
 class SyntheticUniverse:
-    """Everything the generator needs to know about one index."""
+    """Everything the generator needs to know about one underlying: an index, a metal, a
+    currency. With no `spot_key`, the walk steps on `fut_key`'s ticks."""
 
     index: str
-    spot_key: str
+    spot_key: str | None
     fut_key: str
     anchor: float
     step: float
-    options: tuple[tuple[str, float, str], ...]  # (key, strike, CE|PE)
+    options: tuple[tuple[str, float, str], ...] = ()  # (key, strike, CE|PE)
+    # More futures on the same walk: (key, premium over it as a fraction), e.g. the next
+    # month, or a mini that trades at the same quote. Spotless universes only.
+    linked: tuple[tuple[str, float], ...] = ()
+    fut_oi: bool = False  # the futures carry open interest (bullion's OI vote reads it)
+    # The options' IV as a fraction (0.22 for 22 %), as Upstox sends it on MCX; else percent
+    iv_fraction: bool = False
+    is_open: Callable[[int], bool] | None = None  # ticks only while this is true; None: always
 
     @classmethod
     def from_master(cls, master: list[Instrument], r: ResolvedIndex) -> SyntheticUniverse:
@@ -80,8 +90,8 @@ class _Underlying:
     anchor: float
     vol_per_tick: float
     drift: float = 0.0
-    volume: int = 0
-    turnover: float = 0.0  # traded value, for the futures average price
+    volume: dict[str, int] = field(default_factory=dict)  # per future
+    turnover: dict[str, float] = field(default_factory=dict)  # traded value, for its average
     lean: float = 0.0  # smoothed recent move in units of per-tick volatility; tilts the books
     oi: dict[str, int] = field(default_factory=dict)
 
@@ -113,6 +123,10 @@ class SyntheticProvider:
         self._under: dict[str, _Underlying] = {}
         self._key_owner: dict[str, tuple[str, str]] = {}  # key -> (index, role)
         self._opt_meta: dict[str, tuple[float, str]] = {}  # key -> (strike, kind)
+        self._premium: dict[str, float] = {}  # a spotless universe's future -> its premium
+        self._fut_oi: set[str] = set()  # the universes whose futures carry OI
+        self._iv_fraction: set[str] = set()  # the universes whose IV is a fraction
+        self._open: dict[str, Callable[[int], bool]] = {}  # index -> its hours, when given
         for u in universes:
             under = _Underlying(
                 price=u.anchor,
@@ -120,8 +134,21 @@ class SyntheticProvider:
                 vol_per_tick=u.step * 0.004,  # 0.4% of a strike step per spot tick
                 drift=trend_per_tick * u.step,
             )
-            self._key_owner[u.spot_key] = (u.index, "spot")
-            self._key_owner[u.fut_key] = (u.index, "fut")
+            if u.spot_key is not None:
+                self._key_owner[u.spot_key] = (u.index, "spot")
+                self._key_owner[u.fut_key] = (u.index, "fut")
+            else:  # the walk steps on the first future; the others follow it
+                self._key_owner[u.fut_key] = (u.index, "walk")
+                self._premium[u.fut_key] = 0.0
+                for key, premium in u.linked:
+                    self._key_owner[key] = (u.index, "linked")
+                    self._premium[key] = premium
+            if u.fut_oi:
+                self._fut_oi.add(u.index)
+            if u.iv_fraction:
+                self._iv_fraction.add(u.index)
+            if u.is_open is not None:
+                self._open[u.index] = u.is_open
             for key, strike, kind in u.options:
                 self._key_owner[key] = (u.index, "opt")
                 self._opt_meta[key] = (strike, kind)
@@ -161,6 +188,12 @@ class SyntheticProvider:
                 await asyncio.sleep(self._interval)
                 continue
             keys = list(self._subscribed)
+            if self._open:  # a universe outside its hours stays quiet
+                now = int(self._clock_ms())
+                keys = [k for k in keys if self._is_open(k, now)]
+                if not keys:
+                    await asyncio.sleep(self._interval)
+                    continue
             self._rng.shuffle(keys)
             gap = self._interval / len(keys)
             for key in keys:
@@ -172,6 +205,10 @@ class SyntheticProvider:
                     return
 
     # -- internals ---------------------------------------------------------
+
+    def _is_open(self, key: str, now_ms: int) -> bool:
+        check = self._open.get(self._key_owner[key][0])
+        return check is None or check(now_ms)
 
     def _make_tick(self, key: str) -> Tick:
         """The key's next tick: only a spot tick steps the walk; futures and options price
@@ -189,23 +226,28 @@ class SyntheticProvider:
             basis = u.anchor * 0.0015
             ltq = self._rng.randint(50, 400)
             ltp = round(u.price + basis + self._rng.uniform(-1, 1), 2)
-            u.volume += ltq
-            u.turnover += ltp * ltq
+            volume, atp = self._trade(u, key, ltp, ltq)
             return Tick(
                 key=key,
                 ts=ts,
                 ltp=ltp,
-                volume=u.volume,
+                volume=volume,
                 bid=round(ltp - 0.5, 2),
                 ask=round(ltp + 0.5, 2),
-                atp=round(u.turnover / u.volume, 2),
+                atp=atp,
                 ltq=ltq,
                 **self._book(u.lean, 2_000),
             )
+        if role in ("walk", "linked"):
+            if role == "walk":
+                u.price = self._step(u)
+            return self._future_tick(index, u, key, ts)
         strike, kind = self._opt_meta[key]
         ltp = self._option_price(u.price, strike, kind, u.anchor)
         u.oi[key] = max(0, u.oi[key] + self._rng.randint(-2_000, 2_500))
         iv = round(12 + 6 * abs(strike - u.price) / u.anchor * 100, 2)  # a smile around spot
+        if index in self._iv_fraction:
+            iv = round(iv / 100, 4)
         return Tick(
             key=key,
             ts=ts,
@@ -217,6 +259,39 @@ class SyntheticProvider:
             ltq=self._rng.randint(1, 8) * 75,
             # a rising index tilts the call's book to the bid and the put's to the offer
             **self._book(u.lean if kind == "CE" else -u.lean, 5_000),
+        )
+
+    def _trade(self, u: _Underlying, key: str, ltp: float, ltq: int) -> tuple[int, float]:
+        """Add a trade to the future's day: its volume and volume-weighted average."""
+        u.volume[key] = u.volume.get(key, 0) + ltq
+        u.turnover[key] = u.turnover.get(key, 0.0) + ltp * ltq
+        return u.volume[key], round(u.turnover[key] / u.volume[key], 2)
+
+    def _future_tick(self, index: str, u: _Underlying, key: str, ts: int) -> Tick:
+        """A spotless universe's future: the walk's price plus its premium, with a spread
+        and noise in proportion to the price scale, and open interest when asked for."""
+        scale = u.vol_per_tick  # 0.4% of a step
+        places = 2 if scale >= 0.05 else 4  # a currency moves in fractions of a paisa
+        ltp = round(u.price * (1 + self._premium[key]) + self._rng.uniform(-1, 1) * scale, places)
+        ltq = self._rng.randint(1, 20)
+        volume, atp = self._trade(u, key, ltp, ltq)
+        half = round(scale / 2, places)
+        oi = None
+        if index in self._fut_oi:
+            if key not in u.oi:
+                u.oi[key] = self._rng.randint(5_000, 20_000)
+            oi = u.oi[key] = max(0, u.oi[key] + self._rng.randint(-40, 50))
+        return Tick(
+            key=key,
+            ts=ts,
+            ltp=ltp,
+            volume=volume,
+            oi=oi,
+            bid=round(ltp - half, 2),
+            ask=round(ltp + half, 2),
+            atp=atp,
+            ltq=ltq,
+            **self._book(u.lean, 200),
         )
 
     def _book(self, lean: float, depth: int) -> dict[str, int]:

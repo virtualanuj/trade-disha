@@ -7,41 +7,16 @@ because NSE has changed them before.
 
 from __future__ import annotations
 
-from calendar import monthrange
-from datetime import date, timedelta
+from datetime import date
 
 from tradedisha.core.instruments.models import Instrument, InstrumentType
+from tradedisha.core.instruments.synthetic import monthly_expiries, next_weekdays
 
 SPEC: dict[str, dict[str, float | int | str]] = {
     "NIFTY": {"spot_name": "Nifty 50", "step": 50, "lot": 75, "base": 25_000},
 }
 
 TUESDAY = 1
-
-
-def next_weekdays(start: date, weekday: int, count: int) -> list[date]:
-    """`count` dates on or after `start` falling on `weekday` (Mon=0)."""
-    first = start + timedelta(days=(weekday - start.weekday()) % 7)
-    return [first + timedelta(weeks=i) for i in range(count)]
-
-
-def last_weekday_of_month(year: int, month: int, weekday: int) -> date:
-    last = date(year, month, monthrange(year, month)[1])
-    return last - timedelta(days=(last.weekday() - weekday) % 7)
-
-
-def monthly_expiries(start: date, weekday: int, count: int) -> list[date]:
-    """Last `weekday` of each month, on or after `start`, for `count` months."""
-    out: list[date] = []
-    y, m = start.year, start.month
-    while len(out) < count:
-        d = last_weekday_of_month(y, m, weekday)
-        if d >= start:
-            out.append(d)
-        m += 1
-        if m > 12:
-            m, y = 1, y + 1
-    return out
 
 
 def _symbol(name: str, expiry: date, strike: float | None, kind: str) -> str:
