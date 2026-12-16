@@ -65,7 +65,7 @@ milestone, is in [docs/plan.md](docs/plan.md).
   while logged in (hover Trades for a quick look); under it a strip of rates (NIFTY, SENSEX, the ETFs, gold, silver, then
   XAUUSD and XAGUSD, with the day's change; a click opens the tab); DD/MM/YYYY dates; dark and
   light themes. A banner says why the screen isn't live. The option chain's expiry is a
-  dropdown: pick the next expiry to view its chain (live feed only, no trades from it). An MCX tab shows its metal's
+  dropdown: pick the next expiry to view its chain (not in a replay; no trades from it). An MCX tab shows its metal's
   options beside the chart, with the support and resistance walls marked. The price chart can be drawn at
   10 s, 30 s, 1 m or 5 m bars, with its lines and net volume on the same bars; on an MCX
   tab it shades the London and US sessions, with the LBMA gold auctions marked. The bar in
@@ -99,7 +99,10 @@ not read (spec §17).
 | [docs/spec.md](docs/spec.md) | Architecture and detailed design: components, data model, indicators, signal engine, API, frontend, performance budget, code standards. |
 | [docs/signal.md](docs/signal.md) | How a signal is worked out, end to end, for the indices and for bullion, with worked examples. |
 | [docs/enhancements.md](docs/enhancements.md) | Enhancements, the companion to intent.md: each request as it was asked, what was decided and where it was built. Merged into intent.md by hand from time to time and then taken out (git keeps them); open questions and deferred ideas stay. |
+| [docs/developer.md](docs/developer.md) | A guided reading of the code in data-flow order, starting with a signal from tick to screen. |
 | [docs/dd.md](docs/dd.md) | Data dictionary: every domain and technical term used in these documents. |
+| [docs/tdv2.md](docs/tdv2.md) | The plan for enhancement 77 (not built yet): the full, NSE-only and bullion-only apps, deployed on the Mac or a cloud server. |
+| [docs/bias_research.md](docs/bias_research.md) | Research report: how well each part of NIFTY's bias predicts, on pulled history. |
 | [docs/strike_ladder_analysis.md](docs/strike_ladder_analysis.md) | Analysis (not built): what signals for ATM ±3 strikes would take. |
 
 ## Stack
@@ -150,7 +153,7 @@ Set `TRADEDISHA_FEED_PROVIDER` in `.env`:
 
 | Value | What it does |
 |---|---|
-| `synthetic` (default) | Random-walk prices for both indices, ticking regardless of market hours. Ticks are recorded to SQLite. `TRADEDISHA_SYNTHETIC_TREND_PER_TICK=0.02` adds an upward drift (in strike steps per spot tick) to exercise re-centring. |
+| `synthetic` (default) | Random-walk prices for NIFTY (spot, future and option chain), ticking regardless of market hours. Ticks are recorded to SQLite. `TRADEDISHA_SYNTHETIC_TREND_PER_TICK=0.02` adds an upward drift (in strike steps per spot tick) to exercise re-centring. |
 | `replay` | Replays a recorded day from SQLite, driving the app clock from tick timestamps. `TRADEDISHA_REPLAY_DATE=YYYY-MM-DD` picks the day (default: latest); `TRADEDISHA_REPLAY_SPEED=0` runs as fast as possible. `TRADEDISHA_REPLAY_DROP='["10:05:00-10:07:30"]'` withholds the ticks in those IST time ranges, to see how the app behaves through a feed outage. |
 | `upstox` | Live market data. Needs `TRADEDISHA_UPSTOX_API_KEY` / `_SECRET` in `.env` and an Upstox app whose redirect URL is `http://127.0.0.1:8000/api/auth/callback`. Press **Login** in the top bar once a day (the token ends at 03:30 IST); **Logout** ends it sooner. Set `TRADEDISHA_DB_PATH=data/live.sqlite` so live recordings stay apart from synthetic ones; replay with the same path replays a live day against that day's real instruments. The MCX tabs (GOLD, GOLDM, SILVER, SILVERM) come from this feed; a replay shows them only with `TRADEDISHA_REPLAY_BULLION=true`, which also replays that day's recorded bullion ticks. SENSEX and the NSE ETFs are recorded with the NSE ticks, so a replay of a day recorded with them shows them. The macro ticks (currency futures, crude) and cTrader's spot gold and silver (XAUUSD, XAGUSD; the app's client id and secret in `.env` as `TRADEDISHA_CTRADER_CLIENT_ID` / `_SECRET`, or in the app, and the access and refresh tokens from its Playground pasted into **Tools → cTrader**; demo server unless `TRADEDISHA_CTRADER_HOST=live`; prices only) are recorded with the bullion ticks, so a replay has macro evidence only with that flag too; NIFTY's GIFT Nifty gap replays either way. MCX closes at 23:30, or 23:55 while the US is on standard time: set `TRADEDISHA_MCX_CLOSE=23:55` for those months. |
 

@@ -803,26 +803,26 @@ The bullion engine is a smaller, separate copy of the pipeline above, run by
 `BullionDesk` (`engine/bullion_desk.py`). It shares the candle maths, the trend
 indicators, the aggregator and the signal and trade tables with the index engine, and
 nothing else: no index bias, signal or trade ever reads bullion, and bullion never reads
-the option chain, order flow or NSE hours.
+the NSE option chain, the index order-flow score or NSE hours.
 
 ```
-MCX GOLD / SILVER ticks ─> BullionTracker (its own 1-minute candles)
+MCX GOLD, GOLDM, SILVER, SILVERM ticks ─> BullionTracker (its own 1-minute candles)
         │                          │ candle closes
         │                          v
         │          queued; worked out 20 s after the minute closes
         │                          │
         │                          v
-        │   trend, futures OI, order flow, other markets ─> bias (−1..+1) ─> gates ─> BUY_FUT / SELL_FUT
+        │   trend, futures OI, order flow, other markets, MCX options ─> bias (−1..+1) ─> gates ─> BUY_FUT / SELL_FUT
         │                                                         │
         └──────────── live price ─────────────────────> live levels, paper trade
 ```
 
 ### 13.1 How it differs from the index engine
 
-| | Index (NIFTY) | Bullion (GOLD, SILVER) |
+| | Index (NIFTY) | Bullion (GOLD, GOLDM, SILVER, SILVERM) |
 |---|---|---|
 | What a signal trades | buy the ATM call or put | buy or sell the near-month future |
-| Evidence | 9 indicators: trend, OI, premium; plus macro (dollar, USD/INR, crude, gold; silver shown as info; NIFTY also the GIFT Nifty gap) | 3 trend votes; the future's OI build-up; order flow (net volume, the book's lean); the dollar, USD/INR and the other metal's trend (there is no option chain) |
+| Evidence | 9 indicators: trend, OI, premium; plus macro (USD/INR, crude, gold; silver shown as info; NIFTY also the GIFT Nifty gap) | 3 trend votes; the future's OI build-up; order flow (net volume, the book's lean); USD/INR, the other metal's trend and the metal's spot price; the metal's MCX options (PCR change, OI walls, IV skew) |
 | Candles the trend reads | spot (EMAs, supertrend), future (VWAP) | the near-month future for all three |
 | Order flow | read at the trigger (section 5), not in the bias | two votes in the bias, the `flow` group |
 | When it is worked out | at the minute close | 20 s after the minute close |
@@ -849,6 +849,8 @@ For each contract, from the MCX instrument file of the day:
 | The other metal's candles | its full near-month future (GOLD or SILVER), up to the same minute | `peer_metal` |
 | Next-month price | the next contract | display only (calendar spread) |
 | USD/INR | NSE currency future, as for the indices (section 3.4) | the macro group |
+| Spot price | cTrader's XAUUSD or XAGUSD, 1-minute candles of the mid price | `world_metal` |
+| MCX options | the metal's option chain at each minute's end: OI, IV and premiums per strike, and the future it is written on (a mini reads its metal's) | the options group |
 
 At start the live feed backfills today's 1-minute candles from 09:00, so the indicators
 are not cold. A bullion candle closes on the first tick of the next minute, or 2 seconds
@@ -867,9 +869,9 @@ and are stored under the MCX key; they never reach the index candle builder.
 > - **Book lean**: (buy − sell) / (buy + sell) of the quantity waiting in the order book,
 >   −1..+1.
 
-There are four groups. The trend indicators are the same functions, with the same
+There are five groups. The trend indicators are the same functions, with the same
 settings, as the index trend group (section 3.1); only the candles differ: here every
-input is the gold or silver near-month future.
+trend input is the contract's own near-month future.
 
 **Trend** (`trend`):
 
@@ -972,7 +974,8 @@ Group scores: trend (−0.56 − 1.00 − 1.00) / 3 = −0.85, OI −0.47, flow 
 +0.04, macro −0.95. Bias = 0.60 × −0.85 + 0.15 × −0.47 + 0.15 × 0.04 + 0.10 × −0.95 =
 **−0.67**: Bearish, strength 67, above 0.60, so a short (`SELL_FUT`) fires.
 
-Each minute's bias is stored in `bias_minutes` under `GOLD` or `SILVER`, with its full
+Each minute's bias is stored in `bias_minutes` under its contract (`GOLD`, `GOLDM`, `SILVER`,
+`SILVERM`), with its full
 breakdown, and shown in the Market view and Evidence panels of the metal's MCX tab.
 
 ### 13.5 When it is worked out: the 20-second offset

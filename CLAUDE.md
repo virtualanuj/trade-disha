@@ -201,7 +201,7 @@ Things that are easy to get wrong:
 - `api/ws.ts:MarketSocket` keeps one WebSocket with exponential reconnect and feeds the
   Zustand store in `state/store.ts`. The `hello` frame replaces all live state; later
   frames (`tick`, `chain`, `candle`, `bias`, `signal`, `signal_live`, `paper_trade`,
-  `bank`, `stats`, `flow`, `bullion`, `bullion_candle`, `chart_bar`, `chart_forming`, `quotes`, `health`,
+  `bank`, `stats`, `flow`, `bullion`, `bullion_candle`, `bullion_chain`, `chart_bar`, `chart_forming`, `quotes`, `health`,
   `parameters`, `news`) update it; `pong` answers the client's ping. Live data is never
   polled.
 - Tools → Logs reads the server's log, `data/logs/tradedisha.log` (rotating JSON lines;

@@ -472,7 +472,7 @@ reaches the index candles (spec §6.6, §9a).
 |---|---|---|
 | Data | `FeedSession` keys | `market/bullion.py:BullionTracker` (own `CandleBuilder`, the book per minute) |
 | When | at the spot candle's close | `eval_offset_seconds` (20 s) after the close, on `mcx_clock` (`engine/bullion_bias.py:BullionBiasEngine.queue` / `run_due`, driven from `engine/bullion_desk.py:BullionDesk`) |
-| Votes | 9 + macro | trend on the future, futures OI build-up, order flow (net volume, book lean), macro (rupee, the other metal, US ETFs), the metal's MCX options (PCR change, OI walls, IV skew); weights `aggregator.bullion_weights` |
+| Votes | 9 + macro | trend on the future, futures OI build-up, order flow (net volume, book lean), macro (rupee, the other metal, cTrader's spot price), the metal's MCX options (PCR change, OI walls, IV skew); weights `aggregator.bullion_weights` |
 | Threshold | 0.50 | `bullion.entry_threshold` 0.60 |
 | Signal | buy the ATM CE or PE | `BUY_FUT` or `SELL_FUT` on the near-month future (`engine/bullion_signals.py:BullionSignalEngine`) |
 | Levels | ATR via delta, % of premium | ATR of the future (10 ATRs, held to 0.4–1.2 % of the price), target 2 × stop |
