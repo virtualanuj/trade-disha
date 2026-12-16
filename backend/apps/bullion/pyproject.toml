@@ -1,0 +1,29 @@
+[project]
+name = "tradedisha-app-bullion"
+version = "0.1.0"
+description = "The bullion-only app: MCX gold and silver futures"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "tradedisha-core",
+    "tradedisha-macro",
+    "tradedisha-bullion",
+    "tradedisha-upstox",
+    "tradedisha-ctrader",
+]
+
+[project.entry-points."tradedisha.apps"]
+bullion = "tradedisha.apps.bullion:APP"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tradedisha"]
+
+[tool.uv.sources]
+tradedisha-core = { workspace = true }
+tradedisha-macro = { workspace = true }
+tradedisha-bullion = { workspace = true }
+tradedisha-upstox = { workspace = true }
+tradedisha-ctrader = { workspace = true }

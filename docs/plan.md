@@ -13,6 +13,9 @@ notes as they were written, with each milestone's file-by-file list, tests and d
 in git: `git show b5d2d13:docs/plan.md` for those before E20, and
 `git show f06ba34:docs/plan.md` for E20 to E31.
 
+Milestones before E77.2 cite the single-package layout (`backend/tradedisha/...`, tests in
+`backend/tests/`). The E77.2 entry maps each of those paths to where it is now.
+
 ## Approach
 
 - **Iterative.** Each milestone delivers a thin, working slice from data to screen. Later
@@ -1821,7 +1824,185 @@ differ in a signal's `status_ts` and an evidence row's `last_tick_ts` (the bulli
 runs on housekeeping time), so those two fields were left out. One display field moved:
 after 23:13 the metals' USD/INR evidence shows its data from one minute later, as the
 900-minute candle history is now trimmed a minute sooner (macro's quiet minute closes on
-time). Awaiting the owner's check and commit.
+time). Committed as `5d88610`.
+
+## Milestone E77.2 — Workspace and the move (17/12/2026, enhancement 77)
+
+**Goal:** the second step of [tdv2.md](tdv2.md): turn `backend/` into a uv workspace and
+move every module once into the package that owns it, so a package boundary is a folder
+and a dependency from here on. Behaviour does not change. The owner's calls: the layer
+folders stay inside each package and redundant file-name prefixes go
+(`engine/bullion_desk.py` is `bullion:engine/desk.py`); the composition (`FeedSession`,
+`main`, `app_state`, the API that serves both markets) stays in core behind an explicit
+allow-list until E77.4 / E77.5; the shared test helpers become the development-only
+`testsupport` package now.
+
+**Built:**
+- The workspace: a virtual root `backend/pyproject.toml` (members; the `dev` group, which
+  names the three apps and testsupport so that a plain `uv sync` installs every member;
+  the ruff, mypy and pytest settings) and seven packages under `backend/packages/`
+  (`core`, `upstox`, `ctrader`, `macro`, `nse`, `bullion`, `testsupport`), each
+  `src/tradedisha/<name>/` in the PEP 420 namespace `tradedisha`, with its tests beside
+  it. Imports read `tradedisha.core.clock`, `tradedisha.bullion.engine.desk`.
+- Three app packages, `backend/apps/{full,nse,bullion}`, each one declaration
+  (`core:apps.py:AppDeclaration`: markets, connectors, role bindings) published as a
+  `tradedisha.apps` entry point. Each has a test that its declaration equals its
+  dependencies. Nothing selects an app yet (E77.5).
+- The move was scripted (`git mv` and an import rewriter over one module map). Before it,
+  two modules were split along the line: `instruments/resolve.py` gave
+  `resolve_commodity_months` to core, and `engine/evidence.py` became core's generic
+  rows, the index's and bullion's. While writing the boundary test, `price_ago` and
+  `day_range` moved from nse's `market/stats.py` to core's `market/quotes.py`, since
+  bullion's world prices and cards use them.
+- Tests: those that need the whole app (the `client` fixture, `FeedSession`) or both
+  markets are in `backend/apps/full/tests/`; the others are in the package their imports
+  lead to. The `conftest.py` fixtures are `testsupport`'s pytest plugin. pytest runs with
+  `--import-mode=importlib`; mypy runs strict over every `src` and `tests` with
+  `explicit_package_bases`. The routes-on-the-loop test walks every package's `api`.
+- `config/`: `nse/nse-holidays.txt`, `macro/mcx-holidays.txt`, `bullion/us-events.txt`,
+  `core/news-stocks.txt`; the settings defaults follow. `params.toml` stays until E77.6.
+- The boundary test (`backend/packages/core/tests/test_boundaries.py`, AST): core ←
+  connectors, core ← macro ← {nse, bullion}; indicators import no api, feed or store
+  module and no connector. 29 crossings are known, each with the milestone that removes
+  it: the composition in core and the research tool's metals (E77.5), and the markets'
+  Upstox and cTrader calls (E77.4). A new crossing fails, and so does an entry that no
+  longer crosses.
+- `test_doc_paths`: every backticked path in spec, signal, developer, dd, README,
+  CLAUDE.md and the Open and Deferred enhancements names a file that exists. Those docs'
+  paths were rewritten from the map and are now written `<package>:<path>`
+  (`core:market/session.py`); spec §2's layout tree shows the workspace.
+- The Makefile's `compact` command and the `python -m` commands in the docs follow
+  (`tradedisha.nse.tools.score`, `tradedisha.core.tools.compact`).
+
+Where each module went:
+
+| `backend/tradedisha/...` | now |
+|---|---|
+| `__init__.py` | `core:__init__.py` |
+| `api/analysis.py` | `core:api/analysis.py` |
+| `api/auth.py` | `upstox:api/auth.py` |
+| `api/bullion.py` | `bullion:api/snapshot.py` |
+| `api/bullion_chain.py` | `bullion:api/chain.py` |
+| `api/bullion_signals.py` | `bullion:api/signals.py` |
+| `api/chain.py` | `nse:api/chain.py` |
+| `api/ctrader.py` | `ctrader:api/routes.py` |
+| `api/data.py` | `core:api/data.py` |
+| `api/deps.py` | `core:api/deps.py` |
+| `api/health.py` | `core:api/health.py` |
+| `api/instruments.py` | `nse:api/instruments.py` |
+| `api/logs.py` | `core:api/logs.py` |
+| `api/metrics.py` | `core:api/metrics.py` |
+| `api/news.py` | `core:api/news.py` |
+| `api/next_chain.py` | `nse:api/next_chain.py` |
+| `api/nse_signals.py` | `nse:api/signals.py` |
+| `api/paper.py` | `core:api/paper.py` |
+| `api/raw.py` | `core:api/raw.py` |
+| `api/schemas.py` | `core:api/schemas.py` |
+| `api/signals.py` | `core:api/signals.py` |
+| `api/stats.py` | `nse:api/stats.py` |
+| `api/trade_path.py` | `core:api/trade_path.py` |
+| `api/ws.py` | `core:api/ws.py` |
+| `app_state.py` | `core:app_state.py` |
+| `auth/__init__.py` | `upstox:auth.py` |
+| `auth/ctrader.py` | `ctrader:auth.py` |
+| `clock.py` | `core:clock.py` |
+| `config.py` | `core:config.py` |
+| `engine/aggregator.py` | `core:engine/aggregator.py` |
+| `engine/bank.py` | `core:engine/bank.py` |
+| `engine/bias_common.py` | `core:engine/bias_common.py` |
+| `engine/bias_engine.py` | `nse:engine/bias.py` |
+| `engine/bullion_bias.py` | `bullion:engine/bias.py` |
+| `engine/bullion_desk.py` | `bullion:engine/desk.py` |
+| `engine/evidence.py` (`bullion_infos`, `peer_info`, `option_info`) | `bullion:engine/evidence.py` |
+| `engine/bullion_signals.py` | `bullion:engine/signals.py` |
+| `engine/evidence.py` (`candle_info`, `with_info`) | `core:engine/evidence.py` |
+| `engine/hints.py` | `core:engine/hints.py` |
+| `engine/evidence.py` (`index_infos`) | `nse:engine/evidence.py` |
+| `engine/outcomes.py` | `nse:engine/outcomes.py` |
+| `engine/paper.py` | `core:engine/paper.py` |
+| `engine/signal_common.py` | `core:engine/signal_common.py` |
+| `engine/signals.py` | `nse:engine/signals.py` |
+| `events.py` | `core:events.py` |
+| `feed/bus.py` | `core:feed/bus.py` |
+| `feed/ctrader.py` | `ctrader:feed/stream.py` |
+| `feed/history.py` | `core:feed/history.py` |
+| `feed/provider.py` | `core:feed/provider.py` |
+| `feed/replay.py` | `core:feed/replay.py` |
+| `feed/synthetic.py` | `core:feed/synthetic.py` |
+| `feed/upstox.py` | `upstox:feed/client.py` |
+| `feed/upstox_history.py` | `upstox:feed/history.py` |
+| `feed/upstox_proto/` | `upstox:feed/proto/` |
+| `indicators/bullion_options.py` | `bullion:indicators/options.py` |
+| `indicators/chart.py` | `core:indicators/chart.py` |
+| `indicators/futures.py` | `bullion:indicators/futures.py` |
+| `indicators/gift.py` | `nse:indicators/gift.py` |
+| `indicators/greeks.py` | `core:indicators/greeks.py` |
+| `indicators/levels.py` | `core:indicators/levels.py` |
+| `indicators/macro.py` | `macro:indicators/votes.py` |
+| `indicators/metals.py` | `bullion:indicators/metals.py` |
+| `indicators/oi.py` | `nse:indicators/oi.py` |
+| `indicators/premium.py` | `nse:indicators/premium.py` |
+| `indicators/series.py` | `core:indicators/series.py` |
+| `indicators/trend.py` | `core:indicators/trend.py` |
+| `instruments/models.py` | `core:instruments/models.py` |
+| `instruments/resolve.py` (`resolve_commodity_months`) | `core:instruments/months.py` |
+| `instruments/resolve.py` | `nse:instruments/resolve.py` |
+| `instruments/synthetic_master.py` | `nse:instruments/synthetic_master.py` |
+| `instruments/upstox_master.py` | `upstox:instruments/master.py` |
+| `logs.py` | `core:logs.py` |
+| `main.py` | `core:main.py` |
+| `market/backfill.py` | `upstox:market/backfill.py` |
+| `market/bullion.py` | `bullion:market/tracker.py` |
+| `market/bullion_chain.py` | `bullion:market/chain.py` |
+| `market/candles.py` | `core:market/candles.py` |
+| `market/chain.py` | `nse:market/chain.py` |
+| `market/chain_manager.py` | `nse:market/chain_manager.py` |
+| `market/chart_bars.py` | `core:market/chart_bars.py` |
+| `market/etfs.py` | `nse:market/etfs.py` |
+| `market/flow.py` | `nse:market/flow.py` |
+| `market/gap_backfill.py` | `core:market/gap_backfill.py` |
+| `market/gift.py` | `nse:market/gift.py` |
+| `market/macro.py` | `macro:market/tracker.py` |
+| `market/news.py` | `core:market/news.py` |
+| `market/next_expiry.py` | `nse:market/next_expiry.py` |
+| `market/quotes.py` | `core:market/quotes.py` |
+| `market/session.py` | `core:market/session.py` |
+| `market/stats.py` | `nse:market/stats.py` |
+| `market/us_events.py` | `bullion:market/us_events.py` |
+| `market/world.py` | `bullion:market/world.py` |
+| `metrics/latency.py` | `core:metrics/latency.py` |
+| `parameters/guide.py` | `core:parameters/guide.py` |
+| `parameters/model.py` | `core:parameters/model.py` |
+| `parameters/schema.py` | `core:parameters/schema.py` |
+| `parameters/service.py` | `core:parameters/service.py` |
+| `research/candle_ticks.py` | `nse:research/candle_ticks.py` |
+| `research/challenger.py` | `nse:research/challenger.py` |
+| `research/history.py` | `nse:research/history.py` |
+| `research/pull.py` | `nse:research/pull.py` |
+| `research/rebuild.py` | `nse:research/rebuild.py` |
+| `research/scoring.py` | `nse:research/scoring.py` |
+| `research/stats.py` | `nse:research/stats.py` |
+| `store/chain.py` | `nse:store/chain.py` |
+| `store/config_versions.py` | `core:store/config_versions.py` |
+| `store/db.py` | `core:store/db.py` |
+| `store/gift.py` | `nse:store/gift.py` |
+| `store/migrations/` | `core:store/migrations/` |
+| `store/ticks.py` | `core:store/ticks.py` |
+| `tools/compact.py` | `core:tools/compact.py` |
+| `tools/research.py` | `nse:tools/research.py` |
+| `tools/score.py` | `nse:tools/score.py` |
+
+**Status (2026-12-17):** `make check` green (1,226 backend tests, 704 frontend). A copy
+of the tree with nothing installed passed `make check` after a plain `uv sync`, and
+`uv run tradedisha` served the synthetic feed. The recorded day 15/12 was replayed
+through the whole pipeline (`replay_bullion`) in the running app and compared with E77.1's
+run of the same: every bias row, its evidence included, and all 37 signals are identical.
+The scripted replay gives the same 35 signals and scores as E77.1's, and differs in one
+evidence field at one minute: at 23:14, where E77.1 began to show the metals' USD/INR
+data from a minute later, whether the 900-minute trim runs before that evaluation is
+housekeeping timing. The page showed the NIFTY and MCX tabs, the bias with its evidence,
+the macro group and the day's signals, with no console errors. Awaiting the owner's
+check and commit.
 
 ## Milestone S3 — Switch on, on evidence (planned)
 

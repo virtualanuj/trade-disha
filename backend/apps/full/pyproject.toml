@@ -1,0 +1,31 @@
+[project]
+name = "tradedisha-app-full"
+version = "0.1.0"
+description = "The full app: NSE index options and MCX bullion"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "tradedisha-core",
+    "tradedisha-macro",
+    "tradedisha-nse",
+    "tradedisha-bullion",
+    "tradedisha-upstox",
+    "tradedisha-ctrader",
+]
+
+[project.entry-points."tradedisha.apps"]
+full = "tradedisha.apps.full:APP"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tradedisha"]
+
+[tool.uv.sources]
+tradedisha-core = { workspace = true }
+tradedisha-macro = { workspace = true }
+tradedisha-nse = { workspace = true }
+tradedisha-bullion = { workspace = true }
+tradedisha-upstox = { workspace = true }
+tradedisha-ctrader = { workspace = true }

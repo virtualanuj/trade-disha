@@ -7,7 +7,7 @@ Analysis, 16/12/2026, for enhancement 76. It covers:
 - what to do next.
 
 Nothing in the app has changed. The tool that produced every number here is
-`tools/research.py` (see [How to rerun](#how-to-rerun)).
+`nse:tools/research.py` (see [How to rerun](#how-to-rerun)).
 
 **In short:**
 
@@ -43,7 +43,7 @@ Nothing in the app has changed. The tool that produced every number here is
 |---|---|
 | Days | 22 NSE trading days, 16/11 to 16/12/2026 (24/11 a holiday) |
 | Pulled from Upstox | 1-minute candles: NIFTY spot, India VIX, the near-month future with OI, and both sides of the nearest weekly expiry over the day's range ±12 strikes (about 64 contracts a day, 380 in all, 383 requests). Expired weeklies and the November future came from the expired-instruments API. |
-| Rebuilt | Each day replayed through the app's own pipeline (`tools/score.py`'s replay) under today's parameters (version 18), with the day's candles turned into ticks. 374 bias minutes a day, every factor scored as the app scores it. |
+| Rebuilt | Each day replayed through the app's own pipeline (`nse:tools/score.py`'s replay) under today's parameters (version 18), with the day's candles turned into ticks. 374 bias minutes a day, every factor scored as the app scores it. |
 | Also measured | The app's own record in `data/live.sqlite`: 23 NIFTY days (session minutes only), and 5 to 23 days for each metal. |
 
 What a rebuild cannot have:
@@ -299,13 +299,13 @@ In order of value for effort. Each is its own decision for the owner; nothing is
 From `backend/`, with a valid Upstox login in the app:
 
 ```bash
-uv run python -m tradedisha.tools.research pull --from 2026-11-16 --to 2026-12-16   # resumable
-uv run python -m tradedisha.tools.research rebuild                                  # ~8 s a day
-uv run python -m tradedisha.tools.research factors                                  # rebuilt month
-uv run python -m tradedisha.tools.research factors --live --index SILVER            # app's record
-uv run python -m tradedisha.tools.research fit --train-until 2026-12-05             # writes challenger.json
-uv run python -m tradedisha.tools.research rebuild --challenger ../data/research/challenger.json
-uv run python -m tradedisha.tools.research score --split 2026-12-05
+uv run python -m tradedisha.nse.tools.research pull --from 2026-11-16 --to 2026-12-16   # resumable
+uv run python -m tradedisha.nse.tools.research rebuild                                  # ~8 s a day
+uv run python -m tradedisha.nse.tools.research factors                                  # rebuilt month
+uv run python -m tradedisha.nse.tools.research factors --live --index SILVER            # app's record
+uv run python -m tradedisha.nse.tools.research fit --train-until 2026-12-05             # writes challenger.json
+uv run python -m tradedisha.nse.tools.research rebuild --challenger ../data/research/challenger.json
+uv run python -m tradedisha.nse.tools.research score --split 2026-12-05
 ```
 
 Data lives in `data/research/`:

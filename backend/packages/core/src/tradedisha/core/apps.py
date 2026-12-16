@@ -1,0 +1,31 @@
+"""What an app is made of: its markets, its connectors and the connector bound to each role.
+
+Each app package (`apps/full`, `apps/nse`, `apps/bullion`) holds one `AppDeclaration` and
+publishes it as an entry point in the `tradedisha.apps` group. A market package asks for
+a role (`exchange_feed`, `spot_metals`); the app says which connector serves it.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from importlib.metadata import entry_points
+
+APP_GROUP = "tradedisha.apps"
+
+
+@dataclass(frozen=True)
+class AppDeclaration:
+    name: str
+    markets: tuple[str, ...]
+    connectors: tuple[str, ...]
+    bindings: dict[str, str] = field(default_factory=dict)
+
+
+def installed_apps() -> dict[str, AppDeclaration]:
+    """Every app declaration installed in this environment, by name."""
+    out: dict[str, AppDeclaration] = {}
+    for ep in entry_points(group=APP_GROUP):
+        app = ep.load()
+        if isinstance(app, AppDeclaration):
+            out[ep.name] = app
+    return out

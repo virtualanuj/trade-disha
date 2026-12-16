@@ -22,4 +22,4 @@ start:          ## build the web app and serve everything from http://127.0.0.1:
 	cd backend && TRADEDISHA_SERVE_FRONTEND=true TRADEDISHA_RELOAD=false uv run tradedisha
 
 compact:        ## give deleted ticks' space back to the disk (stop the app first)
-	cd backend && uv run python -m tradedisha.tools.compact
+	cd backend && uv run python -m tradedisha.core.tools.compact

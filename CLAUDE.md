@@ -17,7 +17,8 @@ flag.** The Upstox code covers auth, market data, instruments and candles only.
 
 ## Commands
 
-Python is managed with uv and lives in `backend/`; run every `uv` command from there.
+Python is managed with uv and lives in `backend/`, a uv workspace; run every `uv` command
+from there (a plain `uv sync` installs every package through the root's `dev` group).
 The frontend uses npm in `frontend/`.
 
 ```bash
@@ -34,14 +35,15 @@ Individual gates and single tests:
 
 ```bash
 cd backend
-uv run pytest tests/test_signals.py                 # one file
-uv run pytest tests/test_signals.py::test_name      # one test
+uv run pytest packages/nse/tests/test_signals.py               # one file
+uv run pytest packages/nse/tests/test_signals.py::test_name    # one test
 uv run pytest -k "reversal"                         # by keyword
 uv run ruff check . && uv run ruff format --check . && uv run mypy
 
 # replay recorded days through the real pipeline and print how the signals turned out;
 # the recorded database is read-only, so a trial parameter file costs nothing
-uv run python -m tradedisha.tools.score --days 2026-11-12 2026-11-13 --params /path/to/trial.toml
+uv run python -m tradedisha.nse.tools.score --days 2026-11-12 2026-11-13 \
+    --params /path/to/trial.toml
 
 cd frontend
 npx vitest run src/components/SignalCard/SignalCard.test.tsx   # one file
@@ -55,10 +57,10 @@ A milestone is not done while `make check` is red. The pre-commit hook runs ruff
 ## Running without the market
 
 `TRADEDISHA_FEED_PROVIDER` in `.env` (repo root, all keys prefixed `TRADEDISHA_`, see
-`backend/tradedisha/config.py`) selects the feed:
+`core:config.py`) selects the feed:
 
 - `synthetic` (default): random-walk market, ticks around the clock, ignores market hours.
-  Tests use this through the `settings` / `client` fixtures in `backend/tests/conftest.py`.
+  Tests use this through the `settings` / `client` fixtures in `testsupport:plugin.py`.
 - `replay`: replays a recorded day from SQLite and drives the app clock from tick
   timestamps. `TRADEDISHA_REPLAY_SPEED=0` runs flat out; `TRADEDISHA_REPLAY_DROP` withholds
   time ranges for fault injection; `TRADEDISHA_REPLAY_BULLION=true` also replays the day's
@@ -66,103 +68,118 @@ A milestone is not done while `make check` is red. The pre-commit hook runs ruff
   re-record ticks.
 - `upstox`: live feed; needs API key/secret and a daily login through the app. MCX hours
   are `TRADEDISHA_MCX_OPEN` / `TRADEDISHA_MCX_CLOSE` (23:30, or 23:55 while the US is on
-  standard time; changed by hand) and `config/mcx-holidays.txt`. US data releases that
-  pause bullion signals are hand-kept in `config/us-events.txt` (IST; spec §9a).
+  standard time; changed by hand) and `config/macro/mcx-holidays.txt`. US data releases that
+  pause bullion signals are hand-kept in `config/bullion/us-events.txt` (IST; spec §9a).
 
 Live recordings are kept in a separate file (`TRADEDISHA_DB_PATH=data/live.sqlite`)
 because synthetic and live data use the same instrument keys. `data/` is gitignored.
 
-## Backend architecture (`backend/tradedisha/`)
+## Backend architecture (`backend/packages/`)
 
-`main.py:build_state` constructs every long-lived object once and hangs it on
+The backend is a uv workspace of packages, each `packages/<name>/src/tradedisha/<name>/`
+(`tradedisha` is a PEP 420 namespace, with no `__init__.py` of its own) with its tests beside it in
+`packages/<name>/tests/`: `core`, the connectors `upstox` and `ctrader`, the markets
+`macro`, `nse` and `bullion`, and `testsupport` (development only). `apps/full`, `apps/nse`
+and `apps/bullion` each hold one declaration (`core:apps.py:AppDeclaration`); tests that need
+the whole app are in `backend/apps/full/tests/`. Paths below are written
+`<package>:<path in the package>`. The layering is checked by
+`backend/packages/core/tests/test_boundaries.py`: core ← connectors, core ← macro ← {nse,
+bullion}; markets never import a connector nor each other. The crossings that remain (the
+composition still in core until E77.5, the markets' Upstox calls until E77.4) are listed
+there with the milestone that removes each; the list only shrinks.
+
+`core:main.py:build_state` constructs every long-lived object once and hangs it on
 `app.state.td` as an `AppState`; routers reach it through the `State` dependency in
-`api/deps.py`. The centre of the runtime is `market/session.py:FeedSession`, which owns
+`core:api/deps.py`. The centre of the runtime is `core:market/session.py:FeedSession`, which owns
 the provider and wires the pipeline in `_start()`:
 
 ```
-MarketDataProvider (feed/synthetic | replay | upstox)
-  -> TickBus (feed/bus.py, sync fan-out of StampedTick)
+MarketDataProvider (core:feed/synthetic | core:feed/replay | upstox:feed/client)
+  -> TickBus (core:feed/bus.py, sync fan-out of StampedTick)
        -> TickStore (batched SQLite writes; skipped in replay)
        -> CandleBuilder (spot and future keys only)
             -> on 1-minute close -> BiasEngine -> SignalEngine (live entry rule)
                                                   + shadow SignalEngine (the other rule)
                                                -> PaperTradeManager
        -> ChainManager / ChainState (option chain, re-centring, subscription changes)
-       -> FlowTracker (market/flow.py; order-flow score) -> SignalEngine.on_flow (trigger)
-       -> OutcomeTracker (engine/outcomes.py; what each signal's option did next)
+       -> FlowTracker (nse:market/flow.py; order-flow score) -> SignalEngine.on_flow (trigger)
+       -> OutcomeTracker (nse:engine/outcomes.py; what each signal's option did next)
        -> PaperTradeManager.on_tick (target / stop)
-       -> MacroTracker (market/macro.py; currency futures, MCX crude)
-       -> WorldTracker (market/world.py; spot XAUUSD, XAGUSD from feed/ctrader.py, own socket)
-       -> EtfTracker (market/etfs.py; GOLDBEES / SILVERBEES, NSE, display only)
-       -> RawTap (api/raw.py; the Data drawer's /ws/raw: every tick, display only)
-       -> ChartBars (market/chart_bars.py; the chart's 10 s / 30 s / 5 m bars and the bars
+       -> MacroTracker (macro:market/tracker.py; currency futures, MCX crude, gold, silver)
+       -> WorldTracker (bullion:market/world.py; spot XAUUSD, XAGUSD from
+          ctrader:feed/stream.py, own socket)
+       -> EtfTracker (nse:market/etfs.py; GOLDBEES / SILVERBEES, NSE, display only)
+       -> RawTap (core:api/raw.py; the Data drawer's /ws/raw: every tick, display only)
+       -> ChartBars (core:market/chart_bars.py; the chart's 10 s / 30 s / 5 m bars and the bars
           still open, display only; never the bias)
-       -> BullionTracker (market/bullion.py; MCX gold/silver and their minis, own CandleBuilder)
+       -> BullionTracker (bullion:market/tracker.py; MCX gold/silver and their minis, own
+          CandleBuilder)
             -> bullion_tick_store (bullion_ticks; skipped in replay)
-            -> BullionDesk (engine/bullion_desk.py), on mcx_clock:
+            -> BullionDesk (bullion:engine/desk.py), on mcx_clock:
                  candle close queued -> eval_offset_seconds later
                  -> BullionBiasEngine -> BullionSignalEngine -> its own PaperTradeManager
   -> listener lists on FeedSession (candle, bias, signal, trade, flow, bullion candle)
-       -> api/ws.py:WsHub -> browser
+       -> core:api/ws.py:WsHub -> browser
 ```
 
 Bullion is loaded with the `upstox` provider, or in replay with `replay_bullion`.
-`market/macro.py:MacroTracker` is loaded the same way: NSE currency
+`macro:market/tracker.py:MacroTracker` is loaded the same way: NSE currency
 futures (the dollar-index proxy, USD/INR), MCX crude and the MCX gold and silver near
 futures (its own copy, so NIFTY's gold vote never reads the bullion tracker; the shared
-key is subscribed once), read by the macro group of both biases (`indicators/macro.py`;
-the metals' `peer_metal` and `world_metal` are in `indicators/metals.py`). Spot gold and silver (`market/world.py:WorldTracker`, E65)
-come from cTrader's Open API on a socket of their own (`feed/ctrader.py`; it can send only
+key is subscribed once), read by the macro group of both biases (`macro:indicators/votes.py`;
+the metals' `peer_metal` and `world_metal` are in `bullion:indicators/metals.py`). Spot gold and silver (`bullion:market/world.py:WorldTracker`, E65)
+come from cTrader's Open API on a socket of their own (`ctrader:feed/stream.py`; it can send only
 the messages in `SENDABLE`, never a trading one), published on the same tick bus as
-`CT|<symbol>` keys, for the bullion `world_metal` vote; the credentials are entered in Tools → cTrader (`auth/ctrader.py`,
+`CT|<symbol>` keys, for the bullion `world_metal` vote; the credentials are entered in Tools → cTrader (`ctrader:auth.py`,
 `ctrader_credentials`) and `FeedSession.restart_world()` reconnects on them without a
 restart. Every `MCX_FO|` / `NCD_FO|` / `CT|` key is a side market
 (`FeedSession.is_side_market`): never the index candles or liveness, recorded in
 `bullion_ticks`. (`US|` is too: the Alpaca US ETFs were removed in E66, but older recorded
 days still hold such ticks.)
-`market/gift.py:GiftNifty` is not on the socket: Upstox has GIFT Nifty only as
+`nse:market/gift.py:GiftNifty` is not on the socket: Upstox has GIFT Nifty only as
 `GLOBAL_INDEX|SGX NIFTY`, refreshed every 120 s, so it is fetched over REST once NSE is
-open, stored per day in `gift_nifty` (replay and `tools/score.py` read that row) and used
+open, stored per day in `gift_nifty` (replay and `nse:tools/score.py` read that row) and used
 only as NIFTY's opening-gap vote in the macro group.
 
-Headlines (spec §6.7) sit outside this pipeline: `market/news.py:NewsService` hangs on
+Headlines (spec §6.7) sit outside this pipeline: `core:market/news.py:NewsService` hangs on
 `AppState.news`, polls Upstox's news API while the login is valid, and publishes
 `NewsChanged` on the `EventBus`; `WsHub` sends a `news` frame. Display only, nothing stored,
 and it never touches `FeedSession`. Upstox has news for `NSE_EQ` stocks only, so the stocks
-come from `config/news-stocks.txt` (at most 30).
+come from `config/core/news-stocks.txt` (at most 30).
 
 Things that are easy to get wrong:
 
 - **Two fan-out mechanisms.** Hot-path data (ticks, candles, bias, signals, trades) goes
-  through synchronous callback lists on `FeedSession`. `events.py:EventBus` is only for
+  through synchronous callback lists on `FeedSession`. `core:events.py:EventBus` is only for
   low-rate state changes (feed health, auth, strike-window change, parameters reloaded,
   headlines changed).
 - **Time.** Nothing reads the wall clock directly. Use the injected `MarketClock`
-  (`clock.py`) for market time, which in replay is a `DrivenClock` advanced by tick
+  (`core:clock.py`) for market time, which in replay is a `DrivenClock` advanced by tick
   timestamps, so cut-offs and the 15:15 square-off behave as they did live.
   `epoch_ms_now()` is for wall-clock stamps (latency, log rows). Timestamps are epoch
   milliseconds; market times are IST.
-- **Parameters vs settings.** `config.py:Settings` is process configuration and needs a
+- **Parameters vs settings.** `core:config.py:Settings` is process configuration and needs a
   restart. Everything that shapes the bias and signals is a `ParameterSet`
-  (`parameters/model.py`), edited in the UI and stored as numbered, tagged versions in the
-  `config_versions` table; the highest version is in force and `parameters/service.py`
+  (`core:parameters/model.py`), edited in the UI and stored as numbered, tagged versions in the
+  `config_versions` table; the highest version is in force and `core:parameters/service.py`
   never rewrites one (a revert is a new version). `config/params.toml` only seeds version
   1 for a database that has none. Components take `params` as a callable so a save applies
   at the next minute close, and each signal stores the `config_version` it fired under. A
   new tunable goes in the model (with a `description`, which is the editor's help text),
-  `parameters/guide.py` (raise/lower text and its doc section; a test checks) and the TOML,
+  `core:parameters/guide.py` (raise/lower text and its doc section; a test checks) and the TOML,
   not in `Settings`. The factor switches (`factors`) are parameters that the
-  typed editor skips (`parameters/schema.py:describe()`): each flip in the Config drawer's
+  typed editor skips (`core:parameters/schema.py:describe()`): each flip in the Config drawer's
   Factors tab is its own version via `ParameterService.set_factor`, and a new indicator
   needs a switch field (a test checks).
-- **Pure maths.** `indicators/` holds pure functions over candle and chain series. The
-  engines in `engine/` orchestrate them and do the persistence. Each bias and signal is
+- **Pure maths.** Each package's `indicators/` folder holds pure functions over candle and
+  chain series (no api, feed or store module, no connector; the boundary test checks). The
+  engines in its `engine/` folder orchestrate them and do the persistence. Each bias and signal is
   stored with its full evidence breakdown.
-- **Schema.** `store/db.py` applies `store/migrations/NNN_*.sql` in order, tracked by
+- **Schema.** `core:store/db.py` applies `core:store/migrations/NNN_*.sql` in order, tracked by
   `PRAGMA user_version`. Add a new numbered file; never edit one that has shipped.
   The connection is a single shared `sqlite3` connection in autocommit mode with WAL.
 - **Starting can be deferred.** With `upstox` and no valid token the app comes up without
-  a feed and `FeedSession.start()` is called from the login callback (`api/auth.py`,
+  a feed and `FeedSession.start()` is called from the login callback (`upstox:api/auth.py`,
   through `AppState.start_session`); it is idempotent within a day, and `_start()` does
   all network work before wiring anything. A login on a later day replaces the session
   with `FeedSession.fresh()` and the WS hub follows it (`SessionReplaced`); hold no
@@ -182,20 +199,20 @@ Things that are easy to get wrong:
   from the same Upstox socket but must never reach the shared `CandleBuilder` (it drives
   the index bias engine) or the `ticks` table (MCX trades until 23:30 and would stretch
   replays); they go to `BullionTracker`'s own builder and `bullion_ticks`.
-  `engine/bullion_desk.py` runs bullion bias -> signals -> paper trades on `mcx_clock`,
+  `bullion:engine/desk.py` runs bullion bias -> signals -> paper trades on `mcx_clock`,
   `eval_offset_seconds` after each minute close. Bullion signals are futures, long or short
   (`BUY_FUT` / `SELL_FUT`); paper P&L is side-aware and each `PaperTradeManager` owns only
   its market's trades (`PaperRules`). "overall" in the trades summary is index options
   only. Every bullion load step fails soft so the index feed always starts. Upstox's full
   quote returns the live price in `ohlc.close`, and an untraded future's daily candles
   carry placeholder prices (`parse_range(..., traded_only=True)`). The four contracts
-  GOLD, GOLDM, SILVER and SILVERM (`market/bullion.py:MARKETS`) are each a market of their
+  GOLD, GOLDM, SILVER and SILVERM (`bullion:market/tracker.py:MARKETS`) are each a market of their
   own: own candles, book, bias, signals and MCX tab. A mini shares its metal's margin rate
   and unit (`family`), and each contract's peer is the other metal's full future. A
   bullion signal's paper trade opens its own contract with that contract's lots. The NSE
   ETFs (GOLDBEES, SILVERBEES) are not bullion: they are NSE ticks in `ticks`, display only
-  (`market/etfs.py`).
-- **Generated code.** `feed/upstox_proto/` is protoc output and is excluded from ruff and
+  (`nse:market/etfs.py`).
+- **Generated code.** `upstox:feed/proto/` is protoc output and is excluded from ruff and
   mypy; do not edit it by hand.
 
 ## Frontend architecture (`frontend/src/`)
@@ -207,11 +224,11 @@ Things that are easy to get wrong:
   `parameters`, `news`) update it; `pong` answers the client's ping. Live data is never
   polled.
 - Tools → Logs reads the server's log, `data/logs/tradedisha.log` (rotating JSON lines;
-  `tradedisha/logs.py`, set up by `create_app` only when it builds its own settings, so
-  tests leave logging alone), and `feed_events` (`api/logs.py`). Check that file first
+  `core:logs.py`, set up by `create_app` only when it builds its own settings, so
+  tests leave logging alone), and `feed_events` (`core:api/logs.py`). Check that file first
   when asked about errors.
 - The Data drawer (Tools → Data) shows raw broker ticks from a socket of its own,
-  `/ws/raw` (`api/raw.py`, `api/rawFeed.ts`), open only while its tab shows, so its load
+  `/ws/raw` (`core:api/raw.py`, `api/rawFeed.ts`), open only while its tab shows, so its load
   never touches `/ws`. `MarketSocket` records each frame in `lib/frameLog.ts` (outside the
   store) for the drawer's Sent to browser tab.
 - Read a store slice that changes with the frames (prices, chains, bullion, flow, stats,
@@ -233,7 +250,7 @@ Things that are easy to get wrong:
 - `api/client.ts` is plain `fetch` for history, the bank statement and mutations.
   Paper-trade actions wait for the server (no optimistic UI) because the fill price comes
   from it.
-- `api/types.ts` is a hand-written mirror of `backend/tradedisha/api/schemas.py` and the
+- `api/types.ts` is a hand-written mirror of `core:api/schemas.py` and the
   WS frames. Change both sides together.
 - Every frame carries `t_src`, `t_in`, `t_out`; `lib/latency.ts` adds receive and paint
   times and posts a per-minute summary. `?debug=1` shows the overlay. Budget: ingest to
@@ -284,18 +301,20 @@ Things that are easy to get wrong:
 The original plan named some tools that were not adopted (plan.md "Stack" lists them).
 Trust `pyproject.toml` and `package.json`: there is no SQLAlchemy, numpy, orjson,
 import-linter, TanStack Query, TanStack Virtual, Playwright test suite or OpenAPI type
-generation. The layering rule still holds by convention: `api` depends on `engine` /
-`market`, which depend on `store`; `indicators` imports nothing from `api`, `feed` or
-`store`.
+generation. Within a package the layering holds by convention: `api` depends on `engine` /
+`market`, which depend on `store`; between packages the boundary test enforces it (above).
 
 ## Code standards enforced by the gates
 
 - Python 3.12, ruff with a broad rule set including `ANN` (annotate everything), `T20`
   (no `print`) and `PL` with at most 8 arguments, line length 100, mypy strict with the
-  pydantic plugin over both `tradedisha` and `tests`.
+  pydantic plugin over every package's `src` and `tests`. pytest uses
+  `--import-mode=importlib`, so a test folder has no `__init__.py` and test modules import
+  only from `tradedisha.*`.
 - pytest runs with `asyncio_mode = "auto"`; async tests need no marker.
-- Helpers two test modules share live in `backend/tests/support/`, under public names; a
-  test module never imports from another. `support/app.py` gives the `client` fixture's
+- Helpers two test modules share live in `backend/packages/testsupport/` (imported as
+  `tradedisha.testsupport`), under public names; a
+  test module never imports from another. `testsupport:app.py` gives the `client` fixture's
   typed state (`app_state`, `feed_session`), `publish`, and `wait_until` / `eventually`:
   wait for a condition, never sleep for a guess. A test that opens a paper trade on the
   synthetic feed calls `hold_option_prices` first, or the random walk can hit its target

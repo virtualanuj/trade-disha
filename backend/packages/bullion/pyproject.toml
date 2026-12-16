@@ -1,0 +1,23 @@
+[project]
+name = "tradedisha-bullion"
+version = "0.1.0"
+description = "The bullion market: MCX gold and silver futures, bias, signals and paper trades"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "tradedisha-core",
+    "tradedisha-macro",
+    "httpx>=0.28.1",
+    "fastapi>=0.115",
+    "pydantic>=2.9",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tradedisha"]
+
+[tool.uv.sources]
+tradedisha-core = { workspace = true }
+tradedisha-macro = { workspace = true }

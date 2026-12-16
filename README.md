@@ -157,9 +157,9 @@ Set `TRADEDISHA_FEED_PROVIDER` in `.env`:
 | `replay` | Replays a recorded day from SQLite, driving the app clock from tick timestamps. `TRADEDISHA_REPLAY_DATE=YYYY-MM-DD` picks the day (default: latest); `TRADEDISHA_REPLAY_SPEED=0` runs as fast as possible. `TRADEDISHA_REPLAY_DROP='["10:05:00-10:07:30"]'` withholds the ticks in those IST time ranges, to see how the app behaves through a feed outage. |
 | `upstox` | Live market data. Needs `TRADEDISHA_UPSTOX_API_KEY` / `_SECRET` in `.env` and an Upstox app whose redirect URL is `http://127.0.0.1:8000/api/auth/callback`. Press **Login** in the top bar once a day (the token ends at 03:30 IST); **Logout** ends it sooner. Set `TRADEDISHA_DB_PATH=data/live.sqlite` so live recordings stay apart from synthetic ones; replay with the same path replays a live day against that day's real instruments. The MCX tabs (GOLD, GOLDM, SILVER, SILVERM) come from this feed; a replay shows them only with `TRADEDISHA_REPLAY_BULLION=true`, which also replays that day's recorded bullion ticks. SENSEX and the NSE ETFs are recorded with the NSE ticks, so a replay of a day recorded with them shows them. The macro ticks (currency futures, crude) and cTrader's spot gold and silver (XAUUSD, XAGUSD; the app's client id and secret in `.env` as `TRADEDISHA_CTRADER_CLIENT_ID` / `_SECRET`, or in the app, and the access and refresh tokens from its Playground pasted into **Tools → cTrader**; demo server unless `TRADEDISHA_CTRADER_HOST=live`; prices only) are recorded with the bullion ticks, so a replay has macro evidence only with that flag too; NIFTY's GIFT Nifty gap replays either way. MCX closes at 23:30, or 23:55 while the US is on standard time: set `TRADEDISHA_MCX_CLOSE=23:55` for those months. |
 
-Trading holidays are read from `config/nse-holidays.txt`, and MCX's (which differ, and
-include evening-only days) from `config/mcx-holidays.txt`. US data releases (CPI, payrolls)
-that pause bullion signals are kept by hand in `config/us-events.txt`, in IST; restart
+Trading holidays are read from `config/nse/nse-holidays.txt`, and MCX's (which differ, and
+include evening-only days) from `config/macro/mcx-holidays.txt`. US data releases (CPI, payrolls)
+that pause bullion signals are kept by hand in `config/bullion/us-events.txt`, in IST; restart
 after editing it. Signal hours are enforced for
 replay and Upstox feeds; the synthetic feed ignores them so signals can be seen at any
 hour. For the indices that is 09:15 to `signal.last_signal_time` (15:00), with paper
@@ -199,16 +199,16 @@ file and compare the scorecards:
 
 ```
 cd backend
-uv run python -m tradedisha.tools.score --db ../data/live.sqlite
-uv run python -m tradedisha.tools.score --db ../data/live.sqlite --params /path/to/trial.toml
-uv run python -m tradedisha.tools.score --db ../data/live.sqlite --days 2026-11-17 2026-11-18
+uv run python -m tradedisha.nse.tools.score --db ../data/live.sqlite
+uv run python -m tradedisha.nse.tools.score --db ../data/live.sqlite --params /path/to/trial.toml
+uv run python -m tradedisha.nse.tools.score --db ../data/live.sqlite --days 2026-11-17 2026-11-18
 ```
 
 `--days` picks the days to replay (default: every recorded day).
 
 The recorded database is opened read-only; each day is replayed in a scratch copy.
 
-To study the bias over days the app did not record, `tools/research.py` pulls NIFTY's
+To study the bias over days the app did not record, `nse:tools/research.py` pulls NIFTY's
 1-minute history from Upstox (with the app's login), replays it through the same pipeline,
 measures each factor's rank IC, fits weights and scores rules in net rupees per signal. See
 [docs/bias_research.md](docs/bias_research.md) for the commands and the month of

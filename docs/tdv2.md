@@ -22,8 +22,9 @@
 |---|---|
 | E77.0 Plan into the repo | done (`feef431`; the reviewed revision in `7c2b5f4`, `4f74d2d`) |
 | Docs baseline: intent.md and spec.md rewritten for the app as built | done (`0052f21`, `fd08ba5`, `b32d555`; plan.md "Docs baseline") |
-| E77.1 Seams, no moves | built 16/12/2026, `make check` green; awaiting the owner's check and commit |
-| E77.2 – E77.11 | not started |
+| E77.1 Seams, no moves | done (`5d88610`; plan.md "Milestone E77.1") |
+| E77.2 Workspace and the move | built 17/12/2026, `make check` green; awaiting the owner's check and commit |
+| E77.3 – E77.11 | not started |
 
 ## Context
 
@@ -924,8 +925,7 @@ entry goes into plan.md.
    - Give research a history interface, so it no longer reads `sessions` itself.
 
    *Demo:* the full app is unchanged; a test shows NIFTY's macro view is identical on a
-   recorded day. *Status:* built 16/12/2026 (plan.md "Milestone E77.1"), `make check`
-   green; awaiting the owner's check and commit.
+   recorded day. *Status:* done (`5d88610`; plan.md "Milestone E77.1").
 2. **E77.2 Workspace and the move.**
    - Create the uv workspace, then move the code once, by the ownership table, into
      `packages/<pkg>/src/tradedisha/<pkg>/`, tests beside each.
@@ -939,7 +939,8 @@ entry goes into plan.md.
      path table.
 
    *Demo:* the app is unchanged; the boundary and doc-path tests are green; a fresh
-   clone with a plain `uv sync` passes `make check`. *Status:* not started.
+   clone with a plain `uv sync` passes `make check`. *Status:* built 17/12/2026 (plan.md
+   "Milestone E77.2"), `make check` green; awaiting the owner's check and commit.
 3. **E77.3 Synthetic MCX and macro.** The bullion and macro universes, and a synthetic MCX
    master; bullion and macro load under the synthetic feed. *Demo:* the full app on
    synthetic shows the four MCX tabs with bias, signals and paper trades at any hour.

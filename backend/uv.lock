@@ -2,6 +2,35 @@ version = 1
 revision = 3
 requires-python = "==3.12.*"
 
+[manifest]
+members = [
+    "tradedisha-app-bullion",
+    "tradedisha-app-full",
+    "tradedisha-app-nse",
+    "tradedisha-bullion",
+    "tradedisha-core",
+    "tradedisha-ctrader",
+    "tradedisha-macro",
+    "tradedisha-nse",
+    "tradedisha-testsupport",
+    "tradedisha-upstox",
+]
+
+[manifest.dependency-groups]
+dev = [
+    { name = "grpcio-tools", specifier = ">=1.85.1" },
+    { name = "hypothesis", specifier = ">=6.170.15" },
+    { name = "mypy", specifier = ">=1.13" },
+    { name = "pre-commit", specifier = ">=4.0" },
+    { name = "pytest", specifier = ">=8.3" },
+    { name = "pytest-asyncio", specifier = ">=0.24" },
+    { name = "ruff", specifier = ">=0.7" },
+    { name = "tradedisha-app-bullion", editable = "apps/bullion" },
+    { name = "tradedisha-app-full", editable = "apps/full" },
+    { name = "tradedisha-app-nse", editable = "apps/nse" },
+    { name = "tradedisha-testsupport", editable = "packages/testsupport" },
+]
+
 [[package]]
 name = "annotated-doc"
 version = "0.0.6"
@@ -673,50 +702,211 @@ wheels = [
 ]
 
 [[package]]
-name = "tradedisha"
+name = "tradedisha-app-bullion"
 version = "0.1.0"
-source = { editable = "." }
+source = { editable = "apps/bullion" }
+dependencies = [
+    { name = "tradedisha-bullion" },
+    { name = "tradedisha-core" },
+    { name = "tradedisha-ctrader" },
+    { name = "tradedisha-macro" },
+    { name = "tradedisha-upstox" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "tradedisha-bullion", editable = "packages/bullion" },
+    { name = "tradedisha-core", editable = "packages/core" },
+    { name = "tradedisha-ctrader", editable = "packages/ctrader" },
+    { name = "tradedisha-macro", editable = "packages/macro" },
+    { name = "tradedisha-upstox", editable = "packages/upstox" },
+]
+
+[[package]]
+name = "tradedisha-app-full"
+version = "0.1.0"
+source = { editable = "apps/full" }
+dependencies = [
+    { name = "tradedisha-bullion" },
+    { name = "tradedisha-core" },
+    { name = "tradedisha-ctrader" },
+    { name = "tradedisha-macro" },
+    { name = "tradedisha-nse" },
+    { name = "tradedisha-upstox" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "tradedisha-bullion", editable = "packages/bullion" },
+    { name = "tradedisha-core", editable = "packages/core" },
+    { name = "tradedisha-ctrader", editable = "packages/ctrader" },
+    { name = "tradedisha-macro", editable = "packages/macro" },
+    { name = "tradedisha-nse", editable = "packages/nse" },
+    { name = "tradedisha-upstox", editable = "packages/upstox" },
+]
+
+[[package]]
+name = "tradedisha-app-nse"
+version = "0.1.0"
+source = { editable = "apps/nse" }
+dependencies = [
+    { name = "tradedisha-core" },
+    { name = "tradedisha-macro" },
+    { name = "tradedisha-nse" },
+    { name = "tradedisha-upstox" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "tradedisha-core", editable = "packages/core" },
+    { name = "tradedisha-macro", editable = "packages/macro" },
+    { name = "tradedisha-nse", editable = "packages/nse" },
+    { name = "tradedisha-upstox", editable = "packages/upstox" },
+]
+
+[[package]]
+name = "tradedisha-bullion"
+version = "0.1.0"
+source = { editable = "packages/bullion" }
 dependencies = [
     { name = "fastapi" },
     { name = "httpx" },
-    { name = "protobuf" },
     { name = "pydantic" },
-    { name = "pydantic-settings" },
-    { name = "uvicorn", extra = ["standard"] },
-    { name = "websockets" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "grpcio-tools" },
-    { name = "hypothesis" },
-    { name = "mypy" },
-    { name = "pre-commit" },
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-    { name = "ruff" },
+    { name = "tradedisha-core" },
+    { name = "tradedisha-macro" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.115" },
     { name = "httpx", specifier = ">=0.28.1" },
-    { name = "protobuf", specifier = ">=7.36.2" },
+    { name = "pydantic", specifier = ">=2.9" },
+    { name = "tradedisha-core", editable = "packages/core" },
+    { name = "tradedisha-macro", editable = "packages/macro" },
+]
+
+[[package]]
+name = "tradedisha-core"
+version = "0.1.0"
+source = { editable = "packages/core" }
+dependencies = [
+    { name = "fastapi" },
+    { name = "httpx" },
+    { name = "pydantic" },
+    { name = "pydantic-settings" },
+    { name = "uvicorn", extra = ["standard"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastapi", specifier = ">=0.115" },
+    { name = "httpx", specifier = ">=0.28.1" },
     { name = "pydantic", specifier = ">=2.9" },
     { name = "pydantic-settings", specifier = ">=2.6" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.32" },
+]
+
+[[package]]
+name = "tradedisha-ctrader"
+version = "0.1.0"
+source = { editable = "packages/ctrader" }
+dependencies = [
+    { name = "httpx" },
+    { name = "pydantic" },
+    { name = "tradedisha-core" },
+    { name = "websockets" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.28.1" },
+    { name = "pydantic", specifier = ">=2.9" },
+    { name = "tradedisha-core", editable = "packages/core" },
     { name = "websockets", specifier = ">=17.4" },
 ]
 
-[package.metadata.requires-dev]
-dev = [
-    { name = "grpcio-tools", specifier = ">=1.85.1" },
-    { name = "hypothesis", specifier = ">=6.170.15" },
-    { name = "mypy", specifier = ">=1.13" },
-    { name = "pre-commit", specifier = ">=4.0" },
+[[package]]
+name = "tradedisha-macro"
+version = "0.1.0"
+source = { editable = "packages/macro" }
+dependencies = [
+    { name = "httpx" },
+    { name = "tradedisha-core" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.28.1" },
+    { name = "tradedisha-core", editable = "packages/core" },
+]
+
+[[package]]
+name = "tradedisha-nse"
+version = "0.1.0"
+source = { editable = "packages/nse" }
+dependencies = [
+    { name = "fastapi" },
+    { name = "httpx" },
+    { name = "pydantic" },
+    { name = "tradedisha-core" },
+    { name = "tradedisha-macro" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastapi", specifier = ">=0.115" },
+    { name = "httpx", specifier = ">=0.28.1" },
+    { name = "pydantic", specifier = ">=2.9" },
+    { name = "tradedisha-core", editable = "packages/core" },
+    { name = "tradedisha-macro", editable = "packages/macro" },
+]
+
+[[package]]
+name = "tradedisha-testsupport"
+version = "0.1.0"
+source = { editable = "packages/testsupport" }
+dependencies = [
+    { name = "httpx" },
+    { name = "packaging" },
+    { name = "pytest" },
+    { name = "tradedisha-bullion" },
+    { name = "tradedisha-core" },
+    { name = "tradedisha-ctrader" },
+    { name = "tradedisha-macro" },
+    { name = "tradedisha-nse" },
+    { name = "tradedisha-upstox" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.28.1" },
+    { name = "packaging", specifier = ">=26.3" },
     { name = "pytest", specifier = ">=8.3" },
-    { name = "pytest-asyncio", specifier = ">=0.24" },
-    { name = "ruff", specifier = ">=0.7" },
+    { name = "tradedisha-bullion", editable = "packages/bullion" },
+    { name = "tradedisha-core", editable = "packages/core" },
+    { name = "tradedisha-ctrader", editable = "packages/ctrader" },
+    { name = "tradedisha-macro", editable = "packages/macro" },
+    { name = "tradedisha-nse", editable = "packages/nse" },
+    { name = "tradedisha-upstox", editable = "packages/upstox" },
+]
+
+[[package]]
+name = "tradedisha-upstox"
+version = "0.1.0"
+source = { editable = "packages/upstox" }
+dependencies = [
+    { name = "httpx" },
+    { name = "protobuf" },
+    { name = "tradedisha-core" },
+    { name = "websockets" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.28.1" },
+    { name = "protobuf", specifier = ">=7.36.2" },
+    { name = "tradedisha-core", editable = "packages/core" },
+    { name = "websockets", specifier = ">=17.4" },
 ]
 
 [[package]]

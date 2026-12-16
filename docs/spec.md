@@ -61,31 +61,37 @@ session and persisted to one SQLite file. The frontend never talks to Upstox dir
 
 ```
 TradeDisha/
-├── backend/
-│   ├── pyproject.toml
-│   ├── tradedisha/
-│   │   ├── config.py            # Settings (pydantic-settings, TRADEDISHA_* from .env)
-│   │   ├── main.py              # app factory; build_state() wires every long-lived object
-│   │   ├── app_state.py         # AppState, hung on app.state.td
-│   │   ├── clock.py             # MarketClock (NSE and MCX), DrivenClock for replay
-│   │   ├── events.py            # EventBus for low-rate state changes
-│   │   ├── auth/                # Upstox OAuth, token store
-│   │   ├── instruments/         # master download and parsing, resolution, expiry rules
-│   │   ├── feed/                # provider interface, upstox (+ protobuf), replay, synthetic, tick bus,
-│   │   │                        # the history interface and Upstox's history
-│   │   ├── market/              # FeedSession, candles, chain, flow, backfill, bullion tracker,
-│   │   │                        # ETF tracker, macro tracker, GIFT Nifty, news, index stats
-│   │   │                        # and the rates strip's quotes
-│   │   ├── indicators/          # pure indicator functions, series maths, delta
-│   │   ├── engine/              # bias (shared parts: bias_common), aggregator, signals (shared:
-│   │   │                        # signal_common), outcomes, paper trades, bullion desk
-│   │   ├── parameters/          # ParameterSet model, field schema, versioned service
-│   │   ├── metrics/             # latency samples, event-loop lag
-│   │   ├── store/               # SQLite connection, migrations, tick store
-│   │   ├── research/            # the bias research: history (a `HistorySource`), rebuilt days, rank IC
-│   │   ├── tools/               # score.py: replay recorded days into a scorecard; research.py
-│   │   └── api/                 # REST routers, WS hub, schemas
-│   └── tests/                   # mirrors the package; replay and API tests at the top level
+├── backend/                     # a uv workspace; backend paths are cited `<package>:<path>`
+│   ├── pyproject.toml           # the virtual root: members, the dev group, ruff/mypy/pytest
+│   ├── packages/                # each: pyproject.toml, src/tradedisha/<package>/, tests/
+│   │   ├── core/                # clock, config (Settings), events, logs, app_state and
+│   │   │                        # main (build_state), apps (AppDeclaration);
+│   │   │                        # feed/ (provider interface, tick bus, replay, synthetic,
+│   │   │                        # the history interface); instruments/ (models, months);
+│   │   │                        # market/ (FeedSession, candles, chart bars, gap backfill,
+│   │   │                        # news, quotes); engine/ (bias_common, signal_common,
+│   │   │                        # aggregator, evidence, hints, paper trades, bank);
+│   │   │                        # indicators/ (series maths, trend, levels, chart, delta);
+│   │   │                        # parameters/; metrics/; store/ (SQLite, migrations, ticks);
+│   │   │                        # api/ (REST routers, WS hub, schemas); tools/compact.py
+│   │   ├── upstox/              # the Upstox connector: auth (OAuth, token store), api/auth,
+│   │   │                        # feed/ (socket and REST client, protobuf, history),
+│   │   │                        # instruments/master, market/backfill
+│   │   ├── ctrader/             # the cTrader connector: auth, feed/stream, api/routes
+│   │   ├── macro/               # market/tracker (MacroTracker), indicators/votes
+│   │   ├── nse/                 # instruments/ (resolution, expiry rules, synthetic master);
+│   │   │                        # market/ (chain, chain manager, next expiry, flow, stats,
+│   │   │                        # GIFT Nifty, ETFs); engine/ (bias, signals, outcomes,
+│   │   │                        # evidence); indicators/ (oi, premium, gift); store/;
+│   │   │                        # research/ (the bias research); tools/ (score.py,
+│   │   │                        # research.py); api/ (chain, next chain, stats, signals)
+│   │   ├── bullion/             # market/ (tracker, chain, world, us_events); engine/ (bias,
+│   │   │                        # signals, desk, evidence); indicators/ (futures, options,
+│   │   │                        # metals); api/ (snapshot, chain, signals)
+│   │   └── testsupport/         # test helpers and fixtures (a pytest plugin); development only
+│   └── apps/                    # full, nse, bullion: each a declaration (markets, connectors,
+│                                # role bindings) as a `tradedisha.apps` entry point; full's
+│                                # tests/ hold the tests that need the whole app
 ├── frontend/
 │   ├── package.json
 │   └── src/
@@ -105,10 +111,10 @@ TradeDisha/
 │                                # RatesStrip, HoverCard, TradeLog, Bank, …
 ├── config/
 │   ├── params.toml              # starting parameters for a new database
-│   ├── nse-holidays.txt         # NSE trading holidays
-│   ├── mcx-holidays.txt         # MCX holidays and evening-only days
-│   ├── us-events.txt            # US data releases that pause bullion signals (§9a)
-│   └── news-stocks.txt          # stocks whose news fills the Headlines panel (§6.7)
+│   ├── nse/nse-holidays.txt     # NSE trading holidays
+│   ├── macro/mcx-holidays.txt   # MCX holidays and evening-only days
+│   ├── bullion/us-events.txt    # US data releases that pause bullion signals (§9a)
+│   └── core/news-stocks.txt     # stocks whose news fills the Headlines panel (§6.7)
 ├── data/                        # SQLite files, instrument caches (gitignored)
 ├── scripts/check.sh             # every gate, run by `make check`
 └── docs/
@@ -120,7 +126,7 @@ TradeDisha/
 
 Two kinds of configuration, deliberately separated:
 
-- **Static settings** (`config.py`, pydantic-settings, from environment / `.env`): things
+- **Static settings** (`core:config.py`, pydantic-settings, from environment / `.env`): things
   that need a restart and are not about the algorithm. Credentials, paths, which indices,
   market hours, bind address.
 - **Tunable parameters** (`ParameterSet`, stored as numbered versions in the database):
@@ -129,7 +135,7 @@ Two kinds of configuration, deliberately separated:
 
 ### 3.1 Static settings
 
-Fields of `config.py:Settings`, set as `TRADEDISHA_<NAME>` in the environment or `.env`.
+Fields of `core:config.py:Settings`, set as `TRADEDISHA_<NAME>` in the environment or `.env`.
 
 | Setting | Default | Notes |
 |---|---|---|
@@ -144,11 +150,11 @@ Fields of `config.py:Settings`, set as `TRADEDISHA_<NAME>` in the environment or
 | `sector_indices` | NIFTY: Auto, FMCG, IT, Pharma, Metal, Energy, Realty, Media, Fin Service, PSU Bank | Upstox `NSE_INDEX` names (`"Nifty Auto"`) per index; JSON in the environment; subscribed at start, so a change needs a restart (§7.4) |
 | `bullion_etfs` | GOLD: GOLDBEES `NSE_EQ|INF204KB17I5`; SILVER: SILVERBEES `NSE_EQ|INF204KC1402` | metal → (symbol, instrument key) of the NSE ETF shown on the rates strip; subscribed at start, so a change needs a restart (§6.6) |
 | `market_open`, `market_close`, `pre_open_start` | 09:15, 15:30, 09:00 | NSE, IST |
-| `holidays_file` | `config/nse-holidays.txt` | |
+| `holidays_file` | `config/nse/nse-holidays.txt` | |
 | `mcx_open`, `mcx_close` | 09:00, 23:30 | MCX; set the close to 23:55 while the US is on standard time |
-| `mcx_holidays_file` | `config/mcx-holidays.txt` | `YYYY-MM-DD` closed, `YYYY-MM-DD HH:MM` opens late |
-| `us_events_file` | `config/us-events.txt` | `YYYY-MM-DD HH:MM label`, IST: US data releases that pause bullion signals (§9a) |
-| `news_stocks_file` | `config/news-stocks.txt` | headlines (§6.7); how often is the `news.poll_seconds` parameter (§3.2) |
+| `mcx_holidays_file` | `config/macro/mcx-holidays.txt` | `YYYY-MM-DD` closed, `YYYY-MM-DD HH:MM` opens late |
+| `us_events_file` | `config/bullion/us-events.txt` | `YYYY-MM-DD HH:MM label`, IST: US data releases that pause bullion signals (§9a) |
+| `news_stocks_file` | `config/core/news-stocks.txt` | headlines (§6.7); how often is the `news.poll_seconds` parameter (§3.2) |
 | `enforce_signal_hours` | unset | unset = enforce unless the feed is synthetic |
 | `feed_live_max_tick_age_ms` | 5000 | index liveness (§14) |
 | `bullion_live_max_tick_age_ms` | 15000 | bullion liveness (§6.6) |
@@ -169,7 +175,7 @@ UTC epoch milliseconds.
 A single pydantic model with validation (weights sum to 1, thresholds in range, fast EMA <
 slow EMA, …). Names below are the model's paths (`weights.trend`, `bullion.gold_lots`, …),
 grouped by section. Each field carries a one-line description, which the editor shows as
-help text. `parameters/guide.py` adds, per field, what raising and lowering it does and the
+help text. `core:parameters/guide.py` adds, per field, what raising and lowering it does and the
 signal.md or spec.md section that explains it; the schema endpoint sends these with each
 field's default, its value in `config/params.toml` (none if the file is missing).
 
@@ -327,7 +333,7 @@ application's Playground on `openapi.ctrader.com` (its only registered redirect 
 TradeDisha has no login route for cTrader: the credentials are entered in the app, in the
 **cTrader drawer** (§13.2), and take effect at once.
 
-- `auth/ctrader.py:CtraderCredentials` keeps them in `ctrader_credentials` (§11). Each save,
+- `ctrader:auth.py:CtraderCredentials` keeps them in `ctrader_credentials` (§11). Each save,
   refresh or forget is a new row holding the whole set, and the latest is in force. A blank
   client id or secret falls back to `TRADEDISHA_CTRADER_CLIENT_ID` / `_CLIENT_SECRET`, which
   are not copied into the table. Nothing of them is logged, and the page sees each secret
@@ -353,7 +359,7 @@ TradeDisha has no login route for cTrader: the credentials are entered in the ap
 
 ### 5.1 Instrument master
 - Upstox publishes a public gzipped JSON file per exchange of what is tradable
-  (`instruments/upstox_master.py`; no login needed). The NSE file is downloaded once per
+  (`upstox:instruments/master.py`; no login needed). The NSE file is downloaded once per
   day at startup into `data/instruments-YYYY-MM-DD.json.gz`, the MCX file into
   `data/mcx-instruments-YYYY-MM-DD.json.gz` (§6.6). Both are kept, so a recorded day
   replays against its own day's instruments.
@@ -380,7 +386,7 @@ For each index in the `indices` setting (§3.1):
 
 ### 5.3 ATM and re-centring
 - `ATM = round(spot / step) * step`.
-- `ChainManager` (`market/chain_manager.py`) holds the current window. When ATM moves ≥
+- `ChainManager` (`nse:market/chain_manager.py`) holds the current window. When ATM moves ≥
   `recenter_strikes` (the setting, §3.1) from the window centre, it resolves the new
   window, publishes `WindowChanged` and queues the subscription change. The session then
   subscribes the new strikes, unsubscribes those that fell out, and on the live feed
@@ -388,7 +394,7 @@ For each index in the `indices` setting (§3.1):
 - A tick that opens a new minute closes the chain's minute before it is applied, and
   before it can re-centre the window: the closed minute's snapshot and its
   `chain_minutes` rows are the chain as that minute left it, on its own window and spot.
-- The next expiry's chain (`market/next_expiry.py:NextExpiryChains`) is a second
+- The next expiry's chain (`nse:market/next_expiry.py:NextExpiryChains`) is a second
   `ChainManager` per index, made with no store and no event bus: it re-centres the same
   way, at its chain's own expiry, but writes no `chain_minutes` and publishes no
   `WindowChanged`. Its key changes go through the same subscription queue, labelled
@@ -491,7 +497,7 @@ On startup (or after login) when the market is already open:
    before today (§7.4). One request per index per start. A failure is logged in
    `feed_events` and the 52-week fields stay empty; nothing else depends on them.
 
-**After a feed gap** (`market/gap_backfill.py`, Upstox only). While the socket is down,
+**After a feed gap** (`core:market/gap_backfill.py`, Upstox only). While the socket is down,
 each quiet minute becomes a carried-forward candle (§7.1), or, for a key that has not
 ticked since, no candle yet. When a gap ends, `FeedSession` queues a repair on its
 `GapQueue`: an NSE gap (`feed_gap_end`, or a silence `_on_tick` notices) repairs the index
@@ -534,9 +540,9 @@ and silver ETFs" below).
   The **next** contract is the one after it. Every contract's near and next months are
   subscribed, the minis' included (below).
 - **Minis.** GOLDM (100 g, ₹10 a point) and SILVERM (5 kg, ₹5 a point) are matched the same
-  way (`bullion.py:MINIS`) and are **markets of their own**, like the full futures: the
+  way (`bullion:market/tracker.py:MINIS`) and are **markets of their own**, like the full futures: the
   tracker holds four contracts in tab order, GOLD, GOLDM, SILVER, SILVERM
-  (`bullion.py:MARKETS`). Each has its near and next month, start quote, one-year and day
+  (`bullion:market/tracker.py:MARKETS`). Each has its near and next month, start quote, one-year and day
   ranges, its own 1-minute candles and order-book readings, its own bias and signals
   (§9a), and is recorded in `bullion_ticks`. `family(name)` gives the metal a contract is
   of (GOLDM is GOLD's), for its margin rate, its quote unit and the peer it reads. A mini
@@ -561,7 +567,7 @@ and silver ETFs" below).
     ₹2,47,917 on one)
   - today's 1-minute candles of each metal's near contract from the intraday candle API
   - each of these fails soft: logged, the field left empty
-- **Derived** (`market/bullion.py`, pure):
+- **Derived** (`bullion:market/tracker.py`, pure):
   - change and change % on the day
   - position in the day's range
   - bid-ask spread
@@ -583,7 +589,7 @@ and silver ETFs" below).
   `candles_1m` under the MCX key (§9a).
 - **Hours and liveness.** MCX keeps its own hours: `mcx_open`/`mcx_close` in settings
   (09:00 to 23:30; 23:55 while the US is on standard time, set by hand with the season) and
-  `config/mcx-holidays.txt`, where a line with a time (`2026-12-25 17:00`) is a day with
+  `config/macro/mcx-holidays.txt`, where a line with a time (`2026-12-25 17:00`) is a day with
   the morning shut and an evening session. `FeedSession.mcx_clock` is a second
   `MarketClock` on the same time source, so replay drives both. One socket carries both
   exchanges, but liveness is judged per exchange: index liveness (§14) counts NSE ticks
@@ -594,7 +600,7 @@ and silver ETFs" below).
   live no bullion signal fires and no bullion paper trade opens or closes by hand, and a
   bullion trade's first exit after the gap is marked `after_gap` (§9a, §10.1). The index
   side is untouched: no index degraded mode.
-- **MCX options** (`market/bullion_chain.py`). GOLD and SILVER each have an option
+- **MCX options** (`bullion:market/chain.py`). GOLD and SILVER each have an option
   chain, read as evidence for the bullion bias (§9a) and shown in the MCX options panel
   (§13.2); nothing is traded on it. GOLDM and SILVERM read their metal's chain. MCX
   options are written on a future, and each series expires days to weeks before it,
@@ -616,7 +622,7 @@ and silver ETFs" below).
   - At each minute's end the chain keeps the window's OI, IV, premiums and the future's
     price (`ChainMinute`, 121 minutes). IV, in percent, is the feed's when it sends one
     (Upstox sends a fraction: 0.22 is 22%), else Black-76 from the last premium
-    (`indicators/greeks.py:black76_iv`, undiscounted, to 23:30 IST on the expiry day); a
+    (`core:indicators/greeks.py:black76_iv`, undiscounted, to 23:30 IST on the expiry day); a
     premium at or below intrinsic has none.
   - Option ticks are `MCX_FO|` keys, so they are side-market ticks recorded in
     `bullion_ticks`, never the index pipeline; `BullionTracker` ignores them. After a live
@@ -632,7 +638,7 @@ and silver ETFs" below).
   - They are NSE cash instruments, so unlike the MCX futures they keep NSE hours, their
     ticks count as NSE ticks (like the sector indices) and they are recorded in `ticks`,
     which is how a replay of the day has them.
-  - `market/etfs.py:EtfTracker` keeps the latest merged tick and the day's open, high and
+  - `nse:market/etfs.py:EtfTracker` keeps the latest merged tick and the day's open, high and
     low per ETF; it never reaches a `CandleBuilder`.
   - From the feed: last price and previous close (`cp`), the day's open, high and low, ATP,
     volume, best bid and ask with quantities. Once at start, live only: the full quote (the
@@ -668,15 +674,15 @@ bias, signals or paper trades, and nothing about it is stored.
   `category=positions` return nothing, so there is no index or bullion news. Volume is low
   (about 25 items a week over 11 heavyweights), much of it market wraps, and one story is
   often attached to several stocks.
-- **Which stocks:** `config/news-stocks.txt`, one `SYMBOL INSTRUMENT_KEY INDEX` per line,
+- **Which stocks:** `config/core/news-stocks.txt`, one `SYMBOL INSTRUMENT_KEY INDEX` per line,
   `#` comments, at most 30 (one call); the heaviest NIFTY stocks, edited by
   hand (Upstox publishes no index weights). `INDEX` is `N` (in NIFTY) and only colours
   the stock's chip; it may be left out. A malformed file does
   not stop the app: the panel shows the error.
-- **`market/news.py`:** `parse_news` (pure) flattens the per-key lists, merges items with
+- **`core:market/news.py`:** `parse_news` (pure) flattens the per-key lists, merges items with
   the same `article_link` (else the same `heading`) into one headline carrying every
   symbol, and sorts newest first; items without a heading or a numeric time are skipped.
-  `fetch_news` (in `feed/upstox.py` beside the other REST helpers) reads every page.
+  `fetch_news` (in `upstox:feed/client.py` beside the other REST helpers) reads every page.
   `NewsService` is built in `build_state`, hung on `AppState.news`, and started and
   stopped in the lifespan. It is independent of `FeedSession`, so a login that has not
   started the feed still gets news, and it can never hold up the feed. Every
@@ -707,7 +713,7 @@ price (below) carries the move from abroad.
   near futures the bullion tracker trades (§6.6), tracked here too, so the index's gold
   vote needs no bullion tracker; with both loaded, the key is subscribed once
   (`FeedSession.subscription_keys()`).
-- **`market/macro.py:MacroTracker`:** its own `CandleBuilder` (a quiet minute closes on
+- **`macro:market/tracker.py:MacroTracker`:** its own `CandleBuilder` (a quiet minute closes on
   time, as in every 1-minute builder) and the latest tick time per contract, which a late
   tick never moves back. `build_view()` gives each indicator its 1-minute closes up to the minute being
   evaluated (the forming minute included) and whether its last tick is within
@@ -722,16 +728,16 @@ price (below) carries the move from abroad.
 - **GIFT Nifty:** not in the NSE or MCX files; Upstox lists it in its
   global instrument file (`global.json.gz`) as `GLOBAL_INDEX|SGX NIFTY` with a 120 s
   refresh, for the quote and candle APIs (the WebSocket is not documented for it, and it
-  is not subscribed). `market/gift.py:GiftNifty` fetches,
+  is not subscribed). `nse:market/gift.py:GiftNifty` fetches,
   once NSE has been open a minute, the previous NSE trading day's and today's 1-minute
   candles (`fetch_day_candles`, `fetch_intraday_candles`), retrying every 2 minutes until
   it has a reading, and stores GIFT's last close before the previous 15:30 and its last
   close before today's 09:15 in `gift_nifty` (migration 013), one row per day. Replay reads
-  that row whatever `replay_bullion` says; `tools/score.py` copies it with the ticks. On
+  that row whatever `replay_bullion` says; `nse:tools/score.py` copies it with the ticks. On
   synthetic there is none.
 - **Spot gold and silver (XAUUSD, XAGUSD):** world spot prices, which trade about 23 hours
   a day, so the bullion bias has a world read through most of the MCX session, not only in
-  US hours. They come from cTrader's Open API (`feed/ctrader.py`), JSON over one WebSocket
+  US hours. They come from cTrader's Open API (`ctrader:feed/stream.py`), JSON over one WebSocket
   to `demo.ctraderapi.com:5036` (`TRADEDISHA_CTRADER_HOST=live` for the live server), when
   the provider is `upstox` and cTrader's credentials are valid (§4.1). Symbols are
   `ctrader_symbols` (gold XAUUSD, silver XAGUSD).
@@ -764,7 +770,7 @@ price (below) carries the move from abroad.
   like, or a token-invalidated event) stops the stream until new credentials or a refresh.
 
   `"CT|"` is a side-market segment: never the index candles or liveness, recorded in
-  `bullion_ticks`, and read by `market/world.py:WorldTracker` (its own candles, the latest
+  `bullion_ticks`, and read by `bullion:market/world.py:WorldTracker` (its own candles, the latest
   quote, the previous close). Its day's range is over the spot day (`world.spot_day`):
   18:00 to 17:00 the next day, New York time (04:30 to 03:30 IST on US standard time,
   03:30 to 02:30 IST on daylight time; the `America/New_York` zone follows the change of
@@ -825,7 +831,7 @@ price (below) carries the move from abroad.
   opens a new minute the chain has closed its minute before the bias reads it.
 - VWAP is maintained on the futures stream from session open: `Σ(price×vol) / Σvol`.
 - **Chart intervals.** The chart can also be drawn at 10 s, 30 s and 5 m
-  (`market/chart_bars.py:ChartBars`). Display only: the bias, signals and paper trades
+  (`core:market/chart_bars.py:ChartBars`). Display only: the bias, signals and paper trades
   read the 1-minute candles alone. Each chart is a name with a price key and a volume key:
   an index's spot and its near future, or a metal's near future for both. 10 s and 30 s
   bars come from a `CandleBuilder` of that bar size (`bar_ms`), with gaps, flush and sides
@@ -833,7 +839,7 @@ price (below) carries the move from abroad.
   index builder), keep a full MCX day (5,400 and 1,800 bars), and are flushed with the
   others. At start (not in replay) today's stored ticks from `ticks` and `bullion_ticks`
   go through them without sending frames, so a restart keeps the day's bars. 5 m bars are
-  the 1-minute candles grouped (`indicators/chart.py:aggregate`; a bar is synthetic only if
+  the 1-minute candles grouped (`core:indicators/chart.py:aggregate`; a bar is synthetic only if
   every minute was, sides summed where all minutes have them), whole blocks only. One is
   sent when the fifth minute closes. The lines are worked out over each interval's bars
   with the same functions and parameters (`overlay_series`; periods count bars, so a
@@ -882,7 +888,7 @@ A `ChainSnapshotMinute` is appended on each minute close and persisted to
 ### 7.3 IV and Greeks
 IV and delta are taken from the feed where it sends them. Delta is needed for expiry-day
 targets and for live levels; when the feed has none it is computed with Black-Scholes
-(`indicators/greeks.py:bs_delta`) from spot, strike, time to the 15:30 close on expiry
+(`core:indicators/greeks.py:bs_delta`) from spot, strike, time to the 15:30 close on expiry
 day, the option's IV from the feed (15 % if unknown) and `risk_free_rate` *(default
 6.5 %)*. IV itself is never solved for; the IV-change indicator uses the feed's IV only.
 
@@ -976,14 +982,14 @@ class EvidenceInfo:
 ```
 
 **Evidence info.** The engines attach an `EvidenceInfo` to each result that did not bring
-its own (`engine/evidence.py:with_info`): the index engine from its spot and future
+its own (`core:engine/evidence.py:with_info`): the index engine from its spot and future
 candles and the option chain (its snapshot minutes and last update), the bullion engine
 from the metal's candles and per-minute book, and the other metal's candles for
 `peer_metal`. The macro and spot rows bring theirs from the session
-(`market/macro.py:build_info`, `WorldTracker.info`), which knows those contracts; GIFT
+(`macro:market/tracker.py:build_info`, `WorldTracker.info`), which knows those contracts; GIFT
 Nifty's names its two readings. Hours come from `MarketClock.hours_text()` (NSE, MCX),
 09:00 to 17:00 IST for the currency futures, and spot's "about 23 hours a day"
-(`market/world.py:WORLD_HOURS`). It is stored in the breakdown and sent as
+(`bullion:market/world.py:WORLD_HOURS`). It is stored in the breakdown and sent as
 `IndicatorOut.info`; older rows have none.
 
 `quality != ok` indicators are shown greyed and contribute 0 until they have enough data.
@@ -1056,7 +1062,7 @@ live members share its weight. A group whose every member is off gives its share
 the others in proportion, whatever `idle_groups` says. Each contribution carries
 `enabled`, stored in every breakdown. Like any parameter, a flip applies from the next
 evaluation, never mid-minute; signals record it through `config_version`, Revert brings
-switches back, and `tools/score.py --params` replays with a trial file's switches.
+switches back, and `nse:tools/score.py --params` replays with a trial file's switches.
 
 A `BiasComputed(index, ts, bias, label, strength, breakdown)` event is published every
 minute close and persisted to `bias_minutes`. `breakdown` is the list of
@@ -1090,9 +1096,9 @@ evidence behind them yet; the shadow scorecard is how they get tuned.)*
 ### 8.6 Macro group
 
 The rupee, crude and bullion trends, live with a small weight (`weights.macro` 0.10), in
-the index bias and in the bullion bias too. Pure functions in `indicators/macro.py` over
+the index bias and in the bullion bias too. Pure functions in `macro:indicators/votes.py` over
 the data of §6.8; the metals' own votes from other markets (`peer_metal`, `world_metal`)
-are in `indicators/metals.py`.
+are in `bullion:indicators/metals.py`.
 
 Each reading is the instrument's move over `macro.window_minutes` (30) of 1-minute
 closes: `score = sign · clamp(change% / full%)`. With no price, too few closes or a price
@@ -1109,7 +1115,7 @@ older than `macro.max_age_seconds` (180) it is `warming` and carries no weight.
 GIFT Nifty is a 2-minute-late copy of the NIFTY future the bias already reads, so it is
 used only for what it knows while NSE is shut: the overnight move,
 `move% = preopen / ref − 1` (both GIFT's own prices, §6.8, so its premium over spot
-cancels). `indicators/gift.py:gift_gap` scores it
+cancels). `nse:indicators/gift.py:gift_gap` scores it
 `dir · clamp(move% / gift_full_pct) · (1 − m / gift_fade_minutes)`, where `m` is the
 minutes since the open at the close of the minute evaluated and `dir` is +1 for
 `gift_direction = "follow"`, −1 for `"fade"`. From `m ≥ gift_fade_minutes` (and before the
@@ -1122,7 +1128,7 @@ macro evidence, and `signals.config_version` records the weights it fired under.
 
 *(my call: the window, the full-strength moves and the signs are starting values from how
 these markets usually relate to Indian equities, not from TradeDisha's own data. Macro
-ticks are recorded, so `tools/score.py` can tune them once there are weeks of them.)*
+ticks are recorded, so `nse:tools/score.py` can tune them once there are weeks of them.)*
 
 ---
 
@@ -1161,7 +1167,7 @@ ticks are recorded, so `tools/score.py` can tune them once there are weeks of th
 ### 9.2 Signal content
 
 ```python
-class Signal:                       # engine/signal_common.py; table `signals`
+class Signal:                       # core:engine/signal_common.py; table `signals`
     id, index                       # NIFTY, or GOLD / GOLDM / SILVER / SILVERM (§9a)
     minute_ts, ts_fired             # the minute evaluated; the moment it fired
     direction: BUY_CE | BUY_PE | BUY_FUT | SELL_FUT
@@ -1185,7 +1191,7 @@ stop} (§9.3).
 
 ### 9.3 Target and stop
 - **Normal day, ATR** (`levels = atr`): the stop is `atr_stop_mult` 1-minute ATRs of the
-  index (Wilder, `atr_period` candles of today's spot, `indicators/levels.py`), turned into
+  index (Wilder, `atr_period` candles of today's spot, `core:indicators/levels.py`), turned into
   premium through |delta| (as on expiry day) and held between `atr_min_stop_pct` and
   `atr_max_stop_pct` of the entry; the target is `reward_risk` times that distance:
   `stop = entry − d`, `target = entry + reward_risk × d`. The points (the clamped distance
@@ -1257,19 +1263,19 @@ The **scorecard** sums a date range: signals, how many are scored, the share tha
 target first, stop first or neither, the average best and worst move (% of entry), and the
 average lateness; one row for everything and one per index.
 
-`uv run python -m tradedisha.tools.score [--days D ...] [--db FILE] [--params FILE]` replays
+`uv run python -m tradedisha.nse.tools.score [--days D ...] [--db FILE] [--params FILE]` replays
 recorded days at full speed, each in a scratch database, with the given parameter file, and
 prints the scorecard. The recorded database (`--db`, default `TRADEDISHA_DB_PATH`) is opened
 read-only. Running it with the current file and with a trial file is how a parameter change
 is judged.
 
-`uv run python -m tradedisha.tools.research <command>` studies the bias over days the app
+`uv run python -m tradedisha.nse.tools.research <command>` studies the bias over days the app
 did not record:
 
 - `pull` fetches NIFTY's 1-minute candles, with OI, from Upstox under the app's login: spot,
   India VIX, the day's future and its weekly options. Expired contracts come from the
-  expired-instruments API. Research reads them through `feed/history.py:HistorySource`;
-  Upstox's is `feed/upstox_history.py:UpstoxHistory`, which alone reads the login
+  expired-instruments API. Research reads them through `core:feed/history.py:HistorySource`;
+  Upstox's is `upstox:feed/history.py:UpstoxHistory`, which alone reads the login
   (`auth.valid_token`, the database opened read-only).
 - `rebuild` turns each day's candles into ticks and replays them through the same pipeline,
   under the app's parameters in force or a trial change (`--set`).
@@ -1317,7 +1323,7 @@ the next evaluation; the other carries on in shadow, so the comparison never sto
 ### 9a. Bullion signals
 
 The MCX near-month futures GOLD, GOLDM, SILVER and SILVERM, each a market of its own, run
-by `engine/bullion_desk.py:BullionDesk` (bias -> signals -> paper trades) on the MCX clock
+by `bullion:engine/desk.py:BullionDesk` (bias -> signals -> paper trades) on the MCX clock
 and bullion liveness (§6.6).
 
 - **One bias and signal per contract.** Each contract's bias reads its own candles, OI and
@@ -1335,7 +1341,7 @@ and bullion liveness (§6.6).
   GOLD signal opened in GOLDM are stored under `index` GOLD.
 
 - **Evidence.** The bias has five groups, read from the near future up to the minute
-  being worked out (`indicators/futures.py`, except trend), and from the metal's MCX
+  being worked out (`bullion:indicators/futures.py`, except trend), and from the metal's MCX
   options (§6.6):
   - *trend*: EMA cross, VWAP position and supertrend over the closed 1-minute candles;
   - *oi*: `futures_oi`, the price change against the OI change over
@@ -1353,7 +1359,7 @@ and bullion liveness (§6.6).
     SILVER and SILVERM, rising is bullish, `clamp(move% / macro.world_metal_full_pct)` over
     `macro.world_window_minutes`, live about 23 hours a day. The metal's card shows its
     spot price and day change;
-  - *options* (`indicators/bullion_options.py`), each comparing the chain's latest closed
+  - *options* (`bullion:indicators/options.py`), each comparing the chain's latest closed
     minute with the last one `option_window_minutes` (30) before it, and warming until both
     exist: `option_pcr`, the change in put OI over call OI on the strikes within
     `option_pcr_strikes` of ATM (a strike with no OI left out), full at
@@ -1406,7 +1412,7 @@ and bullion liveness (§6.6).
   below), `feed_down` (bullion status not `live`), `no_price`.
 - **US data-release pause.** CPI, payrolls and similar releases move gold
   and silver sharply, so a 1-minute trend signal around one is mostly noise. The releases
-  are hand-kept in `config/us-events.txt` (`YYYY-MM-DD HH:MM label`, IST, read at start;
+  are hand-kept in `config/bullion/us-events.txt` (`YYYY-MM-DD HH:MM label`, IST, read at start;
   `us_events_file`). From `bullion.event_pause_before_minutes` (15) before a release to
   `bullion.event_pause_after_minutes` (15) after it, `[release − before, release + after)`
   on the MCX clock, no bullion signal fires (gate `event_pause`); both 0 turn it off. Two
@@ -1453,7 +1459,7 @@ refused with a 409, and the signal stays active.
 **Opened by hand.** The trader can also open a paper trade with no signal behind it: any
 option in the chain window (the chain's expiry), or a bullion contract's near-month future
 (GOLD, GOLDM, SILVER or SILVERM), bought or sold. It is stored like any other trade, with
-`signal_id = 'manual'` (`engine/paper.py:MANUAL_SIGNAL_ID`; a signal id is twelve hex
+`signal_id = 'manual'` (`core:engine/paper.py:MANUAL_SIGNAL_ID`; a signal id is twelve hex
 digits, so none can clash).
 
 ```
@@ -1550,7 +1556,7 @@ feed keeps flowing, followed by `PRAGMA incremental_vacuum`, which gives the fre
 back to the disk. Pruning the current day while the feed is live is allowed; the tick
 store simply continues appending. A file whose `auto_vacuum` is off (WAL was switched on
 before it was set, §11) only reuses pruned space and never shrinks: `make compact`
-(`tradedisha.tools.compact`) rewrites such a file once with `VACUUM` and turns incremental
+(`tradedisha.core.tools.compact`) rewrites such a file once with `VACUUM` and turns incremental
 vacuum on. It refuses while the app answers on its port. A `feed_events` row
 (`ticks_pruned`, with the date and row count) is written. Trades from pruned days keep
 their rows but lose their chart (§10.7).
@@ -1612,7 +1618,7 @@ Each open paper trade, index or bullion, carries a hint: **Book profit**, **Cut 
 **Hold**, with a one-line reason. It is advice only: no trade is closed, and no target or
 stop is moved, because of a hint.
 
-`engine/hints.py:trade_hint` is a pure function of the trade (side, the view it backs,
+`core:engine/hints.py:trade_hint` is a pure function of the trade (side, the view it backs,
 entry, target, stop), its instrument's latest price, its best price since entry, the cost
 per unit, its market's latest bias label and the minutes left to its square-off (none when
 the square-off is not enforced). "In profit" is after cost. The first reason that applies
@@ -1656,7 +1662,7 @@ bias or the signals.
 GET /paper-trades/{id}/path
   → window: entry − 2 min to exit + 2 min (never past now); an open trade's runs to now
   → step: the finest of 1 s, 2 s, 5 s, 10 s, 15 s, 30 s, 1 m, 2 m, 5 m that keeps the
-    window under 1,200 points (`api/trade_path.py:path_step`)
+    window under 1,200 points (`core:api/trade_path.py:path_step`)
   → points: the instrument's last recorded price in each step (`TickStore.price_path`),
     from `ticks` for an option, `bullion_ticks` for a future; the tick stores' buffers are
     written first, so the last seconds are there
@@ -1684,7 +1690,7 @@ gap). A trade whose ticks were pruned (§10.4) has no points, and the drawer say
 ## 11. Persistence (SQLite)
 
 One shared `sqlite3` connection in autocommit mode with WAL; tick inserts are batched. All
-timestamps epoch ms UTC. The schema is plain numbered SQL files in `store/migrations/`,
+timestamps epoch ms UTC. The schema is plain numbered SQL files in `core:store/migrations/`,
 applied in order at startup and tracked by `PRAGMA user_version`.
 
 | Table | Key columns | Purpose |
@@ -1705,7 +1711,7 @@ applied in order at startup and tracked by `PRAGMA user_version`.
 | `paper_trade_hints` | id, trade_id, ts, hint, reason, price | every change of a paper trade's hint, with the time and the price then (§10.6) |
 | `bank_ledger` | id, ts, kind, amount, opening_balance, config_version | one cash move in the paper bank: the opening deposit, then a deposit or withdrawal per change of the opening balance (§10.5) |
 | `app_state` | key, value | unused |
-| `gift_nifty` | day, ref_ts, ref_close, preopen_ts, preopen_price, fetched_at | GIFT Nifty's previous-close and pre-open prices per NSE day (§6.8); read by replay and `tools/score.py` |
+| `gift_nifty` | day, ref_ts, ref_close, preopen_ts, preopen_price, fetched_at | GIFT Nifty's previous-close and pre-open prices per NSE day (§6.8); read by replay and `nse:tools/score.py` |
 | `feed_events` | ts, kind, detail | session starts, disconnects, gaps, bullion gaps, recentres, backfills, tick prunes |
 | `latency_samples` | ts, hop, p50, p95, p99, n | one row per hop per minute |
 
@@ -1737,11 +1743,11 @@ history, `/stats`, `/bullion/{metal}/candles`) answer 404, opening or closing a 
 answers 409 ("the feed has not started yet"), and the snapshots (`/quotes`, `/bullion`)
 are empty.
 
-The signal routes are in two layers: `api/signals.py` serves every market's signals
+The signal routes are in two layers: `core:api/signals.py` serves every market's signals
 alike, and each market adds its own fields through a `SignalPart` (`owns`, `active`,
 `gates`, `live`, `extras`, listed in `AppState.signal_parts`): the index's outcome and its
-scorecard and flow routes (`api/nse_signals.py`), a bullion signal's `trade`
-(`api/bullion_signals.py`). Every signal carries both `outcome` and `trade`, None where its
+scorecard and flow routes (`nse:api/signals.py`), a bullion signal's `trade`
+(`bullion:api/signals.py`). Every signal carries both `outcome` and `trade`, None where its
 market has none. The markets' fixed paths are registered before `/signals/{id}`.
 
 | Method | Path | Returns |
@@ -1863,7 +1869,7 @@ The Data drawer's Broker ticks (§13.2) on a socket of its own, so its load can 
 slow nor drop the frames of `/ws` (which drops a page 64 frames behind), and the hub
 stays as it is. Display only: nothing is stored and nothing reaches the engines.
 
-`api/raw.py:RawTap` listens to the tick bus and keeps the last 2,000 ticks; it follows a
+`core:api/raw.py:RawTap` listens to the tick bus and keeps the last 2,000 ticks; it follows a
 new day's session as the hub does, and starts empty then. While a page is connected, a
 pass every 250 ms takes the ticks that arrived since the last and sends each page one
 frame of those that pass its filter, the newest 500 at most (the rest counted as skipped).
@@ -2603,8 +2609,8 @@ NIFTY tab                           Headlines minimised
   manager, square-off timer, signal TTL). In live mode it reads the wall clock. In replay
   mode it is driven by the replayed tick timestamps, so a session replayed at 21:00 still
   sees "09:15–15:30" and the engine, cut-offs, and square-off behave exactly as they did
-  live. No component reads the wall clock directly; the exceptions are `main.py`, which
-  seeds the replay clock at start, and the offline research tool (`tools/research.py`),
+  live. No component reads the wall clock directly; the exceptions are `core:main.py`, which
+  seeds the replay clock at start, and the offline research tool (`nse:tools/research.py`),
   which dates its pulls by today. This is a convention kept in review (no lint rule
   enforces it).
 - Modes:
@@ -2725,7 +2731,7 @@ See §13.3 Performance. Additionally:
   Only a frame an MCX or spot tick set off is measured; it carries `lat: "mcx" | "spot"`,
   so a `bullion` frame moved only by an NSE ETF, or a `quotes` frame moved only by SENSEX,
   counts for neither. The browser posts them as `mcx` and `spot` beside NSE's samples
-  (`metrics/latency.py:hop`).
+  (`core:metrics/latency.py:hop`).
 
   The source hop means different things. For NSE and MCX it starts at Upstox's send stamp,
   so it covers the network and decode. For spot it starts at cTrader's spot-event
@@ -2745,12 +2751,12 @@ See §13.3 Performance. Additionally:
   package and the tests, no `Any` in public signatures, pydantic models at the API and
   settings boundaries, pure functions for all trading maths, docstrings on public
   functions stating units and conventions (IST vs UTC, % vs fraction). Modules are aimed at
-  ~300 lines; `market/session.py` (~1,750), `parameters/model.py` (~1,150),
-  `engine/paper.py` (~950) and `engine/signals.py` (~510) are over it and are candidates
+  ~300 lines; `core:market/session.py` (~1,750), `core:parameters/model.py` (~1,150),
+  `core:engine/paper.py` (~950) and `nse:engine/signals.py` (~510) are over it and are candidates
   to split.
 - **TypeScript**: `strict: true`, ESLint (typescript-eslint strict + react-hooks +
   jsx-a11y) with zero warnings, Prettier, no `any`. API types are a hand-written mirror of
-  `api/schemas.py` and the WS frames in `frontend/src/api/types.ts`; both sides change
+  `core:api/schemas.py` and the WS frames in `frontend/src/api/types.ts`; both sides change
   together.
 - **Structure**: dependencies point inward: `api` → `engine`/`market` → `store`;
   `indicators` imports nothing from `api`, `feed` or `store`. Kept by convention (no tool
@@ -2791,7 +2797,7 @@ Live verification per milestone is described in plan.md.
 - The backend binds to `127.0.0.1` only.
 - There is no order-placement code. The Upstox client wrapper exposes only auth, market
   data, instrument, and candle endpoints; order endpoints are not implemented.
-- cTrader (spot prices, §6.8) is a broker's platform whose API can trade: `feed/ctrader.py`
+- cTrader (spot prices, §6.8) is a broker's platform whose API can trade: `ctrader:feed/stream.py`
   can send only the messages in `SENDABLE` (none of them a trading message) to the hosts in
   `DATA_HOSTS`, and tests check both. Its credentials live in `.env` and in SQLite
   (`ctrader_credentials`, §4.1), are never logged, and reach the page only masked.
@@ -2802,7 +2808,7 @@ Live verification per milestone is described in plan.md.
 
 | Item | Checked by | Fallback | Status |
 |---|---|---|---|
-| Indicator constants (k, bands) | the scorecard over recorded days | tune on recorded days | open: tuned with `tools/score.py` as days accumulate |
+| Indicator constants (k, bands) | the scorecard over recorded days | tune on recorded days | open: tuned with `nse:tools/score.py` as days accumulate |
 | Growth of the `ticks` table with the eight order-flow columns | the Data drawer over live days | record them only for the futures and the strikes near ATM | watch: prune from the Data drawer |
 | Whether order flow leads price on these contracts at all | the shadow scorecard (§9.5, §9.6) | keep the minute-close rule; try the alternatives under "Deferred" in enhancements.md | open: the trigger goes live only once at least five live sessions of shadow scores show it is better |
 | `chain.strike_window` and `chain.recenter_strikes` are offered in the Parameters tab but nothing reads them (§3.2) | the Parameters tab | wire the chain to them (re-centring at the next minute close; the width changes the subscriptions), or remove them from the model and `params.toml` | open |

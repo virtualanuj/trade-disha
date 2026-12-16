@@ -149,7 +149,8 @@ live.
 
 The indicators are in three groups of three, and a fourth, smaller macro group
 (section 3.4) reads the dollar, crude and gold. They are pure functions in
-`backend/tradedisha/indicators/`.
+each package's `indicators/` folder (`core:indicators/`, `macro:indicators/`,
+`nse:indicators/`, `bullion:indicators/`).
 
 ### 3.1 Trend group: what is the price doing
 
@@ -357,7 +358,7 @@ any signal fired from it, so you can always see why.
 >   +1 (buying pressure).
 
 The bias looks at minutes. Order flow looks at **seconds**: who is leaning on the market
-right now. It is computed by `FlowTracker` (`market/flow.py`) from every tick of the
+right now. It is computed by `FlowTracker` (`nse:market/flow.py`) from every tick of the
 index's future and its chain options, and re-read about once a second per index.
 
 It has three parts, each from −1 to +1, each smoothed over the last 15 seconds
@@ -546,7 +547,7 @@ percentages are used on expiry day too. Example: NIFTY call at ₹60 with delta 
 target 60 + 0.5 × 40 = ₹80 and stop 60 − 0.5 × 20 = ₹50.
 
 **Whole rupees.** Target and stop are then rounded to the nearest rupee, half a rupee up
-(`round_levels` in `engine/signal_common.py`), for every instrument and everywhere: as fired,
+(`round_levels` in `core:engine/signal_common.py`), for every instrument and everywhere: as fired,
 live, at a paper trade's fill and on the ticket of a trade opened by hand. A level the
 rounding would put on or past the entry moves out to the next whole rupee beyond it, so a
 trade never opens on its own target or stop; an option's stop never goes below ₹0.05, so
@@ -575,7 +576,7 @@ signal keeps the target/entry and stop/entry ratios of its rounded fired levels 
 editing the config later does not move it); an ATR or expiry-day signal re-applies its
 index points through the option's **current** delta. They are sent once a second. When you
 paper-trade the signal, the trade opens at the price then and takes the live target and
-stop at that price (`rescale_levels` in `engine/signal_common.py`).
+stop at that price (`rescale_levels` in `core:engine/signal_common.py`).
 
 ---
 
@@ -642,7 +643,7 @@ change and takes effect at the next minute close.
 >   signal fired. 0 means it fired at the very start of the move, 1 at the very end.
 
 Every index signal, live or shadow, traded or not, and however it ended, is followed by
-`OutcomeTracker` (`engine/outcomes.py`) from the moment it fires until the earlier of the
+`OutcomeTracker` (`nse:engine/outcomes.py`) from the moment it fires until the earlier of the
 horizon (`outcome_horizon_minutes = 30`) and the square-off time.
 
 **Result.** Whichever of the signal's own target or stop the option's LTP touches first:
@@ -676,7 +677,7 @@ Where to see it:
 - in the app, the Outcome column and count line in "Signals today";
 - `GET /api/signals/scorecard`;
 - offline, over recorded days:
-  `cd backend && uv run python -m tradedisha.tools.score --db ../data/live.sqlite [--params trial.toml]`.
+  `cd backend && uv run python -m tradedisha.nse.tools.score --db ../data/live.sqlite [--params trial.toml]`.
   This replays the days in a scratch copy, so trying different parameters never touches
   the recording.
 
@@ -690,7 +691,7 @@ Where to see it:
 Everything below is edited in the app: the **Config** button in the top bar opens a drawer
 on the right, whose **Parameters** tab lists every value with its explanation, what
 raising and lowering it does, its default and the section that explains it below its name,
-and its allowed range under its input box. Values are validated by `parameters/model.py`. Each save
+and its allowed range under its input box. Values are validated by `core:parameters/model.py`. Each save
 is a new numbered version that applies from the next minute close (`news.poll_seconds`
 applies at once); an invalid save is rejected and the previous values stay in force. Any
 earlier version can be reverted to from the **Versions** tab. Versions are stored in the
@@ -756,20 +757,20 @@ The bullion parameters are in 13.10.
 
 | Part | File |
 |---|---|
-| Indicators (pure maths) | `backend/tradedisha/indicators/trend.py`, `oi.py`, `premium.py`, `macro.py`, `gift.py`, `series.py`, `greeks.py` |
-| Macro data: currency, crude, gold and silver contracts, candles, the evidence view | `backend/tradedisha/market/macro.py` (`MacroTracker`, `build_view`) |
-| GIFT Nifty's overnight reading: fetch and store | `backend/tradedisha/market/gift.py` (`GiftNifty`), `store/gift.py` |
-| Combining votes into the bias | `backend/tradedisha/engine/aggregator.py` |
-| Running indicators each minute, storing the bias | `backend/tradedisha/engine/bias_engine.py`; the stored bias and chart lines in `engine/bias_common.py` |
-| Order-flow score | `backend/tradedisha/market/flow.py` |
-| Entry rules, gates, target and stop, signal life cycle | `backend/tradedisha/engine/signals.py`; the signal, its levels and table in `engine/signal_common.py`; the ATR maths in `indicators/levels.py` |
-| Live levels while a signal waits | `engine/signal_common.py` (`rescale_levels`), `SignalEngine.live`, `api/signals.py` (`live_out`, through each market's `SignalPart`), the `signal_live` frame in `api/ws.py` |
-| Outcomes and the scorecard | `backend/tradedisha/engine/outcomes.py` |
-| Wiring (live and shadow engines, flow, outcomes) | `backend/tradedisha/market/session.py` |
-| Option chain, build-up, PCR, max pain | `backend/tradedisha/market/chain.py` |
-| Parameters | `backend/tradedisha/parameters/model.py` (the fields), `parameters/service.py` (versions), `config/params.toml` (starting values) |
-| Factor switches | `parameters/model.py` (`Factors`, `off_for`), `ParameterService.set_factor`, `PUT /api/parameters/factors/{scope}/{name}` in `api/analysis.py`; on screen `frontend/src/components/ConfigDrawer/ConfigDrawer.tsx` (Factors tab, explanations in `lib/factors.ts`) and `EvidenceTable.tsx` (read only) |
-| Tests | `backend/tests/test_signals.py`, `test_outcomes.py`, `test_factors.py`, `tests/market/test_flow.py`, `tests/indicators/` |
+| Indicators (pure maths) | `core:indicators/trend.py`, `nse:indicators/oi.py`, `nse:indicators/premium.py`, `macro:indicators/votes.py`, `nse:indicators/gift.py`, `core:indicators/series.py`, `core:indicators/greeks.py` |
+| Macro data: currency, crude, gold and silver contracts, candles, the evidence view | `macro:market/tracker.py` (`MacroTracker`, `build_view`) |
+| GIFT Nifty's overnight reading: fetch and store | `nse:market/gift.py` (`GiftNifty`), `nse:store/gift.py` |
+| Combining votes into the bias | `core:engine/aggregator.py` |
+| Running indicators each minute, storing the bias | `nse:engine/bias.py`; the stored bias and chart lines in `core:engine/bias_common.py` |
+| Order-flow score | `nse:market/flow.py` |
+| Entry rules, gates, target and stop, signal life cycle | `nse:engine/signals.py`; the signal, its levels and table in `core:engine/signal_common.py`; the ATR maths in `core:indicators/levels.py` |
+| Live levels while a signal waits | `core:engine/signal_common.py` (`rescale_levels`), `SignalEngine.live`, `core:api/signals.py` (`live_out`, through each market's `SignalPart`), the `signal_live` frame in `core:api/ws.py` |
+| Outcomes and the scorecard | `nse:engine/outcomes.py` |
+| Wiring (live and shadow engines, flow, outcomes) | `core:market/session.py` |
+| Option chain, build-up, PCR, max pain | `nse:market/chain.py` |
+| Parameters | `core:parameters/model.py` (the fields), `core:parameters/service.py` (versions), `config/params.toml` (starting values) |
+| Factor switches | `core:parameters/model.py` (`Factors`, `off_for`), `ParameterService.set_factor`, `PUT /api/parameters/factors/{scope}/{name}` in `core:api/analysis.py`; on screen `frontend/src/components/ConfigDrawer/ConfigDrawer.tsx` (Factors tab, explanations in `lib/factors.ts`) and `EvidenceTable.tsx` (read only) |
+| Tests | `backend/packages/nse/tests/test_signals.py`, `test_outcomes.py`, `test_factors.py`, `backend/packages/nse/tests/market/test_flow.py`, `backend/packages/nse/tests/indicators/` |
 
 ---
 
@@ -800,7 +801,7 @@ the minis differ only in size (GOLDM ₹10 a point, SILVERM ₹5) and read the o
 >   arrived in the last 15 seconds. It is judged apart from the index feed.
 
 The bullion engine is a smaller, separate copy of the pipeline above, run by
-`BullionDesk` (`engine/bullion_desk.py`). It shares the candle maths, the trend
+`BullionDesk` (`bullion:engine/desk.py`). It shares the candle maths, the trend
 indicators, the aggregator and the signal and trade tables with the index engine, and
 nothing else: no index bias, signal or trade ever reads bullion, and bullion never reads
 the NSE option chain, the index order-flow score or NSE hours.
@@ -1010,14 +1011,14 @@ in order, and the first failure is the reason shown on the card:
 | 3 | No signal is active on this metal | `active_exists` |
 | 4 | Not blocked by re-arm (`bullion.rearm_hysteresis`, off by default) | `rearm` |
 | 5 | MCX is open, and the time is from `first_signal_time` (09:15) to before `last_signal_time` (22:45) | `outside_hours` |
-| 6 | No US data release is near: not from `event_pause_before_minutes` (15) before a release in `config/us-events.txt` to `event_pause_after_minutes` (15) after it | `event_pause` |
+| 6 | No US data release is near: not from `event_pause_before_minutes` (15) before a release in `config/bullion/us-events.txt` to `event_pause_after_minutes` (15) after it | `event_pause` |
 | 7 | Bullion is live (connected, MCX open, a bullion tick in the last 15 s) | `feed_down` |
 | 8 | The near future has a price | `no_price` |
 
 **The US data-release pause** (gate 6). US releases such as CPI and
 payrolls (08:30 New York: 19:00 IST in US standard time, 18:00 in daylight time) move gold
 and silver sharply, and a 1-minute trend vote just before one, or in the whipsaw after
-it, is mostly noise. The releases are kept by hand in `config/us-events.txt`, one per line
+it, is mostly noise. The releases are kept by hand in `config/bullion/us-events.txt`, one per line
 in IST (`2026-12-10 19:00  CPI`), and read at start. With the defaults a 19:00 release
 pauses signals from 18:45 to before 19:15. The bias is still worked out and shown; only
 firing stops. Two switches, off by default, stop more (sections 13.8 and 13.9).
@@ -1157,7 +1158,7 @@ All in the `bullion` section of the Config drawer's Parameters tab:
 | `bullion.atr_min_stop_pct` / `atr_max_stop_pct` | 0.4 / 1.2 | the ATR stop's floor and cap, % of the future's price |
 | `bullion.target_pct` / `stop_pct` | 0.40 / 0.20 | % of the future's price, with `levels = pct` or while the ATR warms up |
 | `bullion.gold_lots` / `goldm_lots` / `silver_lots` / `silverm_lots` | 1 each | default lots per contract |
-| `bullion.event_pause_before_minutes` / `event_pause_after_minutes` | 15 / 15 | the pause around each US data release in `config/us-events.txt`; both 0 = no pause |
+| `bullion.event_pause_before_minutes` / `event_pause_after_minutes` | 15 / 15 | the pause around each US data release in `config/bullion/us-events.txt`; both 0 = no pause |
 | `bullion.event_end_waiting` | `off` | `on` ends a signal still waiting when a pause starts |
 | `bullion.event_block_trades` | `off` | `on` refuses opening a bullion paper trade during a pause |
 | `bullion.cost_fixed_per_lot` / `cost_pct_of_value` | ₹60 / 0.012 % | paper-trade cost |
@@ -1186,23 +1187,23 @@ the 2.5 recorded MCX sessions (16–18/11/2026) with them gives 80 bullion signa
 too little data to judge, so they are to be tuned once some weeks are recorded.
 
 The indicator periods come from the `[trend]` table, shared with the indices. MCX hours
-and holidays are process settings (`mcx_open`, `mcx_close`, `config/mcx-holidays.txt`), not
+and holidays are process settings (`mcx_open`, `mcx_close`, `config/macro/mcx-holidays.txt`), not
 parameters.
 
 ### 13.11 Where the bullion code is
 
 | Part | File |
 |---|---|
-| Contracts, ticks, candles, day range | `backend/tradedisha/market/bullion.py` (`BullionTracker`) |
-| Bias and the offset queue | `backend/tradedisha/engine/bullion_bias.py`; the dollar from `indicators/macro.py` (`bullion_macro_indicators`), the other metal and the spot price from `indicators/metals.py` (`peer_metal`, `world_bullion_indicators`) |
-| Futures OI build-up, net volume, book lean | `backend/tradedisha/indicators/futures.py`; the per-minute readings from `BullionTracker.minute_book()` |
-| The MCX options: series, window, minutes, roll | `backend/tradedisha/market/bullion_chain.py` (`MetalChain`, `BullionChains`); IV from `indicators/greeks.py` (`black76_iv`) |
-| The options votes | `backend/tradedisha/indicators/bullion_options.py`; wired in by `FeedSession.bullion_options` |
-| Group weights and idle groups | `backend/tradedisha/engine/aggregator.py` (`bullion_weights`, `BULLION_IDLE`) |
-| Gates, building the signal, its life cycle, live levels | `backend/tradedisha/engine/bullion_signals.py` (`future_level_set`); the ATR maths in `indicators/levels.py` |
-| US data releases and the pause window | `backend/tradedisha/market/us_events.py`; the file is `config/us-events.txt` |
-| Bias, signals and paper trades wired together | `backend/tradedisha/engine/bullion_desk.py` |
-| Side-aware P&L, bullion cost and square-off rules | `backend/tradedisha/engine/paper.py` (`bullion_rules`) |
-| Bullion liveness, recording, replay | `backend/tradedisha/market/session.py` |
-| Tests | `backend/tests/test_bullion_trading.py`, `test_live_levels.py`, `tests/market/test_bullion_replay.py`, `tests/market/test_us_events.py`, `tests/indicators/test_futures.py` |
+| Contracts, ticks, candles, day range | `bullion:market/tracker.py` (`BullionTracker`) |
+| Bias and the offset queue | `bullion:engine/bias.py`; the dollar from `macro:indicators/votes.py` (`bullion_macro_indicators`), the other metal and the spot price from `bullion:indicators/metals.py` (`peer_metal`, `world_bullion_indicators`) |
+| Futures OI build-up, net volume, book lean | `bullion:indicators/futures.py`; the per-minute readings from `BullionTracker.minute_book()` |
+| The MCX options: series, window, minutes, roll | `bullion:market/chain.py` (`MetalChain`, `BullionChains`); IV from `core:indicators/greeks.py` (`black76_iv`) |
+| The options votes | `bullion:indicators/options.py`; wired in by `FeedSession.bullion_options` |
+| Group weights and idle groups | `core:engine/aggregator.py` (`bullion_weights`, `BULLION_IDLE`) |
+| Gates, building the signal, its life cycle, live levels | `bullion:engine/signals.py` (`future_level_set`); the ATR maths in `core:indicators/levels.py` |
+| US data releases and the pause window | `bullion:market/us_events.py`; the file is `config/bullion/us-events.txt` |
+| Bias, signals and paper trades wired together | `bullion:engine/desk.py` |
+| Side-aware P&L, bullion cost and square-off rules | `core:engine/paper.py` (`bullion_rules`) |
+| Bullion liveness, recording, replay | `core:market/session.py` |
+| Tests | `backend/apps/full/tests/test_bullion_trading.py`, `test_live_levels.py`, `backend/apps/full/tests/market/test_bullion_replay.py`, `backend/packages/bullion/tests/market/test_us_events.py`, `backend/packages/bullion/tests/indicators/test_futures.py` |
 
