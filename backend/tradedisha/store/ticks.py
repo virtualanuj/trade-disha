@@ -126,6 +126,19 @@ class TickStore:
         ).fetchone()
         return self._to_tick(row) if row is not None else None
 
+    def price_path(
+        self, key: str, start_ms: int, end_ms: int, step_ms: int
+    ) -> list[tuple[int, float]]:
+        """One instrument's last price in each `step_ms` step (aligned to the epoch) from
+        `start_ms` to `end_ms`, both included, oldest first, as (ts, ltp): a trade's chart
+        (E74). SQLite takes `ltp` from the row with the step's latest `ts`."""
+        rows = self._conn.execute(
+            f"SELECT MAX(ts), ltp FROM {self._table} WHERE key = ? AND ts >= ? AND ts <= ?"
+            " GROUP BY ts / ? ORDER BY 1",
+            (key, start_ms, end_ms, step_ms),
+        ).fetchall()
+        return [(int(r[0]), float(r[1])) for r in rows]
+
     def last_tick_before(self, key: str, before_ms: int) -> Tick | None:
         """The latest recorded tick of one instrument at or before a moment."""
         row = self._conn.execute(

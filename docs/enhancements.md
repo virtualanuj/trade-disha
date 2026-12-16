@@ -881,6 +881,74 @@ Builder's calls:
 - The card shows the quantity the lots make (`qty`), and a bullion signal's "trades GOLDM
   ×3" follows the lots typed.
 
+### 74. A chart of each trade
+
+Asked for (2026-12-16): an icon on the trades to view a chart of the trade for the time it
+was active, for open and closed trades.
+
+Decided with the owner: the chart opens in a **drawer** (as Config and Data do), not a
+pop-up, so no window gets lost or blocked. It draws the traded option's or future's price
+with the entry and exit, and the **underlying alongside**, on a scale of its own. As first
+built it also drew the target and stop as stepped lines and a marker at each hint change;
+the owner had those taken off the chart (2026-12-16).
+
+Status: built (approved 2026-12-16). Design in [spec.md](spec.md) §10.7 and §13.2
+(TradeChart, TradeChartButton); noted in [plan.md](plan.md).
+
+Builder's calls:
+- The icon (a small line-chart, "Chart of this trade") is on every trade row on the Trades
+  page, open and closed, and on each row of the dashboard's Open paper trades panel.
+- The drawer is wider than the others (76% of the window, against 66%), and the chart fills
+  the height under the facts, down to its notes; the price line is the boldest line (the
+  owner's asks).
+- Boxes over the chart, Underlying and Hints, show or hide each (the owner's ask); both
+  on by default, remembered in the browser like the price chart's Sessions box.
+- The window runs from two minutes before the entry to two minutes after the exit; an open
+  trade's runs to now and grows once a second from the live trade frames (no polling).
+- The server reads the instrument's recorded ticks (`ticks` for an option, `bullion_ticks`
+  for a future) in `GET /api/paper-trades/{id}/path`, as the last price of each step: the
+  smallest of 1 s, 2 s, 5 s, 10 s, 15 s, 30 s, 1 m, 2 m, 5 m that keeps the window under
+  1,200 points. Ticks still waiting to be written are written first.
+- The underlying: the index spot for an option (NIFTY spot), the metal's world spot for a
+  future (XAUUSD, XAGUSD from cTrader), when recorded; the drawer says when there is none.
+  Live, it grows from the index prices or the rates strip's spot quote.
+- The entry price is a dashed line, with markers for the entry and the exit (with its
+  reason). The underlying is a bolder line, its latest value labelled on the left scale,
+  coloured by the owner's rule: light green while it moves towards the target, light red
+  while towards the stop (an accent blue and then a plain soft gold were tried first).
+  Decided with the owner: "moving" is the move over the minute before each point, so the
+  colour holds steady rather than flickering at every tick; gold until it first moves. A
+  call or long future is helped by the underlying rising, a put or short future by it
+  falling. At the owner's request the right scale carries a pill each for the entry, the
+  target, the stop and, once closed, the exit, the levels with no line across the chart:
+  an open trade's as they are now, a closed one's as they ended. The hints, taken off with
+  the target and stop lines at first, came back at the owner's request where the hint
+  changes, never the same hint twice in a row, each a pill raised into a band above the
+  lines with an arrow down to the point (the owner's ask: easy to pick out, pinpointed);
+  pills that would overlap stack in rows: a Hold whose reason changes stays
+  one Hold marker. An open trade's new hint is marked where it first showed. Hovering shows the time,
+  the price, the underlying and the net P&L had the trade closed there
+  (`lib/pnl.ts:netAt`).
+- A running bar of the market's bias along the top of the chart (the owner's ask): each
+  minute's bias from its close to the next, red for Bearish, grey for Neutral, green for
+  Bullish, deeper the larger |bias| (a quarter strength at 0, full at ±1); hovering a
+  stretch tells the close's time, the exact bias, label and strength. Builder's calls: it
+  is the bias stored at each minute close (`bias_minutes`, the same as the 1-minute chart's
+  hover), held for at most two minutes so a silent engine is not painted across; an open
+  trade's bar grows from the bias frames; a third box, Bias, shows or hides it (on by
+  default), and the hint pills sit just under it. Then (the owner's ask) the bar stamps the
+  bias number where it moves 10% from the previous number. Builder's calls: 10% is read as
+  0.10 of bias (ten points of strength, on a scale of −1 to +1), measured from the last
+  number stamped, so a slow drift is stamped once it adds up; the first minute is always
+  stamped; numbers compare as shown, to two places; the bar is 14 px high to hold them, and
+  a stamp with no room beside the last one shown (a long trade zoomed out) is left out. Building it showed the hint arrows were
+  drawn too far left while the underlying's left scale showed (by that scale's width); both
+  are now placed after it.
+- No ticks for more than a minute (a strike gone from the chain's window, a feed gap)
+  breaks the line rather than drawing across the gap; a trade whose ticks were deleted
+  (Data, Delete ticks) says so instead of a chart.
+- Display only: nothing is stored, and the chart is never the bias.
+
 ## Open
 
 These came up in merged items and wait for the owner. They are not requirements.

@@ -11,6 +11,7 @@ import type {
   LogsOut,
   MetricsResponse,
   PaperTradeDetailOut,
+  TradePathOut,
   PaperTradeOut,
   ParameterField,
   ParametersOut,
@@ -267,6 +268,11 @@ export function fetchPaperTradeDetail(
   signal?: AbortSignal,
 ): Promise<PaperTradeDetailOut> {
   return getJson<PaperTradeDetailOut>(`/api/paper-trades/${encodeURIComponent(tradeId)}`, signal)
+}
+
+/** a trade's chart (E74): its instrument's recorded price over the trade, and its underlying */
+export function fetchTradePath(tradeId: string, signal?: AbortSignal): Promise<TradePathOut> {
+  return getJson<TradePathOut>(`/api/paper-trades/${encodeURIComponent(tradeId)}/path`, signal)
 }
 
 export interface StatementQuery {

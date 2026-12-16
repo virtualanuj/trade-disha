@@ -39,6 +39,7 @@ import { ConfigVersionChip } from '../ConfigVersionChip/ConfigVersionChip'
 import { EvidenceTable } from '../EvidenceTable/EvidenceTable'
 import { LevelsEditor } from '../LevelsEditor/LevelsEditor'
 import { ManualBadge } from '../OpenTrades/OpenTrades'
+import { TradeChartButton } from '../TradeChartButton/TradeChartButton'
 import { TradeHint } from '../TradeHint/TradeHint'
 import { TradeSummary } from '../TradeSummary/TradeSummary'
 
@@ -557,6 +558,7 @@ const TradeRows = memo(function TradeRows({
           {fmtMoney(net)}
         </td>
         <td className="whitespace-nowrap pl-3 text-right font-sans">
+          <TradeChartButton trade={t} />
           {live ? (
             <button
               type="button"

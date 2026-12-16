@@ -12,14 +12,23 @@ interface Props {
   subtitle?: ReactNode
   onClose: () => void
   children: ReactNode
+  /** `wide`: about three quarters of the window (76vw), for the trade chart (E74); the
+   * default is two thirds (66vw). Both at least 600px, at most the page. */
+  width?: 'default' | 'wide'
 }
+
+/** whole class names, so the stylesheet has them */
+const WIDTH = {
+  default: 'w-[min(100%,max(600px,66vw))]',
+  wide: 'w-[min(100%,max(600px,76vw))]',
+} as const
 
 /**
  * A right-hand drawer over the main area (Config, Data): a backdrop, a header whose name
  * and close button both close it, and Escape, unless a tooltip or menu is open (Escape
  * closes that first).
  */
-export function Drawer({ name, subtitle, onClose, children }: Props) {
+export function Drawer({ name, subtitle, onClose, children, width = 'default' }: Props) {
   const id = name.toLowerCase()
 
   useEffect(() => {
@@ -45,7 +54,7 @@ export function Drawer({ name, subtitle, onClose, children }: Props) {
       <aside
         role="dialog"
         aria-label={name}
-        className="absolute inset-y-0 right-0 z-40 flex w-[min(100%,max(600px,66vw))] flex-col whitespace-normal border-l border-border bg-bg-elev text-[13px] shadow-xl"
+        className={`absolute inset-y-0 right-0 z-40 flex ${WIDTH[width]} flex-col whitespace-normal border-l border-border bg-bg-elev text-[13px] shadow-xl`}
         data-testid={`${id}-panel`}
       >
         <div className="flex shrink-0 items-center gap-2 border-b border-border/60 px-4 py-3">

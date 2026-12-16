@@ -7,6 +7,7 @@ import { fmtDuration, fmtIstTime, fmtMoney, fmtPrice, fmtRupees, pnlColour } fro
 import { levelPnl } from '../../lib/pnl'
 import { useInFlight } from '../../lib/useInFlight'
 import { LevelsEditor } from '../LevelsEditor/LevelsEditor'
+import { TradeChartButton } from '../TradeChartButton/TradeChartButton'
 import { TradeHint } from '../TradeHint/TradeHint'
 
 interface Props {
@@ -144,6 +145,7 @@ export function OpenTrades({
                   <td className="text-right text-fg-muted">{fmtRupees(t.blocked)}</td>
                   <td className="text-right text-fg-muted">{fmtDuration(now - t.entry_ts)}</td>
                   <td className="whitespace-nowrap text-right font-sans">
+                    <TradeChartButton trade={t} />
                     <button
                       type="button"
                       className="mr-1 rounded border border-border px-2 py-0.5 text-fg-muted hover:text-fg disabled:opacity-50"

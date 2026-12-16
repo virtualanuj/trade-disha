@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 
 import type { PaperTradeOut } from '../../api/types'
+import { useMarketStore } from '../../state/store'
 import { trade } from '../../test/fixtures'
 import { OpenTrades, OpenTradesPeek } from './OpenTrades'
 
@@ -49,6 +50,13 @@ describe('OpenTrades', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
     expect(onClose).toHaveBeenCalledWith('t1')
     expect(await screen.findByRole('alert')).toHaveTextContent('Not closed: feed is not live')
+  })
+
+  it('opens a trade’s chart from its chart icon (E74)', () => {
+    useMarketStore.setState({ chartTradeId: null })
+    render(<OpenTrades trades={[trade]} now={trade.entry_ts} canClose={false} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Chart of NIFTY 25000 CE' }))
+    expect(useMarketStore.getState().chartTradeId).toBe('t1') // even with the feed down
   })
 
   it('cannot close while the feed is down', () => {

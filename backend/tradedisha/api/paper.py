@@ -403,11 +403,8 @@ async def list_trades(
 @router.get("/paper-trades/{trade_id}", response_model=PaperTradeDetailOut)
 async def get_trade(trade_id: str, state: State) -> PaperTradeDetailOut:
     """An open trade comes from its manager (live P&L), a closed one from the store."""
-    live = next(
-        (m.open_trades[trade_id] for m in _managers(state) if trade_id in m.open_trades), None
-    )
+    t = find_trade(state, trade_id)
     store = PaperTradeStore(state.conn)
-    t = live or store.get(trade_id)
     if t is None:
         raise HTTPException(status_code=404, detail="unknown trade")
     # one signals table serves index and bullion, and is there before the feed starts
@@ -421,6 +418,14 @@ async def get_trade(trade_id: str, state: State) -> PaperTradeDetailOut:
             for c in store.hints(t.id)
         ],
     )
+
+
+def find_trade(state: AppState, trade_id: str) -> PaperTrade | None:
+    """An open trade from its manager (it carries the live state), else from the store."""
+    live = next(
+        (m.open_trades[trade_id] for m in _managers(state) if trade_id in m.open_trades), None
+    )
+    return live or PaperTradeStore(state.conn).get(trade_id)
 
 
 def _level_out(c: LevelChange) -> LevelChangeOut:
@@ -464,4 +469,12 @@ async def stats(
     )
 
 
-__all__ = ["JournalStats", "bank_out", "open_trades", "router", "today_trades", "trade_out"]
+__all__ = [
+    "JournalStats",
+    "bank_out",
+    "find_trade",
+    "open_trades",
+    "router",
+    "today_trades",
+    "trade_out",
+]

@@ -19,6 +19,17 @@ vi.mock('./components/PriceChart/PriceChart', () => ({
     )
   },
 }))
+// the trade chart drawer loads over the network: a stub that shows which trade it is for
+vi.mock('./components/TradeChart/TradeChart', () => ({
+  TradeChart: ({ tradeId, onClose }: { tradeId: string; onClose: () => void }) => (
+    <div data-testid="trade-chart-drawer">
+      {tradeId}
+      <button type="button" onClick={onClose}>
+        Close chart
+      </button>
+    </div>
+  ),
+}))
 // no socket in a test; the store is fed by hand
 vi.mock('./api/ws', () => ({
   MarketSocket: class {
@@ -51,6 +62,18 @@ describe('App', () => {
       useMarketStore.getState().applyFlow({ index: 'NIFTY', ts: 1, score: 0.4 } as FlowOut)
     })
     expect(chartRenders.n).toBe(before)
+  })
+
+  it('opens the trade chart drawer for the trade a row asks for, and closes it (E74)', () => {
+    render(<App />)
+    expect(screen.queryByTestId('trade-chart-drawer')).toBeNull()
+    act(() => {
+      useMarketStore.getState().showTradeChart('t9')
+    })
+    expect(screen.getByTestId('trade-chart-drawer')).toHaveTextContent('t9')
+    fireEvent.click(screen.getByRole('button', { name: 'Close chart' }))
+    expect(screen.queryByTestId('trade-chart-drawer')).toBeNull()
+    expect(useMarketStore.getState().chartTradeId).toBeNull()
   })
 
   it('does re-render it for a new candle, which the chart shows', () => {

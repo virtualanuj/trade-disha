@@ -16,12 +16,12 @@ import {
   type MouseEventParams,
   type SeriesMarker,
   type Time,
-  type UTCTimestamp,
 } from 'lightweight-charts'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { BiasPoint, CandleOut, OverlayOut, SignalBriefOut } from '../../api/types'
 import { extendsSeries } from '../../lib/chartSeries'
+import { fromTime, toTime } from '../../lib/chartTime'
 import { instrumentLabel, isLong } from '../../lib/direction'
 import { biasHoverText, fmtCount, labelColour } from '../../lib/format'
 import { netVolumeAt, netVolumeBars } from '../../lib/netVolume'
@@ -29,18 +29,6 @@ import { ChartSide } from '../ChartSide/ChartSide'
 import { SESSION_COLOUR_VAR, sessionTimesText } from '../../lib/sessions'
 import { SessionBands, sessionColours } from './sessionBands'
 import type { Theme } from '../../theme/useTheme'
-
-const IST_OFFSET_S = 5.5 * 3600
-
-/** lightweight-charts renders times as UTC; shift so the axis reads IST. */
-function toTime(ms: number): UTCTimestamp {
-  return (Math.floor(ms / 1000) + IST_OFFSET_S) as UTCTimestamp
-}
-
-/** The chart's time back to epoch ms, the inverse of `toTime`. */
-function fromTime(t: Time): number {
-  return ((t as number) - IST_OFFSET_S) * 1000
-}
 
 interface Drawn {
   candles: number

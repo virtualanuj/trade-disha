@@ -15,6 +15,11 @@
   --bear: #ff5c5c;
   --neutral: #94a3b8;
   --warn: #f5b942;
+  /* a trade chart's underlying line (E74): soft gold until it moves, then light green
+     while it moves the trade's way over the last minute, light red while against */
+  --underlying: #cfae62;
+  --underlying-with: #86efac;
+  --underlying-against: #fca5a5;
   /* the London and US session bands on the bullion chart (E57), drawn faint */
   --session-ldn: #2dd4bf;
   --session-us: #f472b6;
@@ -35,6 +40,9 @@
   --bear: #dc2626;
   --neutral: #64748b;
   --warn: #b45309;
+  --underlying: #9a7a2e;
+  --underlying-with: #4ade80;
+  --underlying-against: #f87171;
   --session-ldn: #0d9488;
   --session-us: #db2777;
 }
@@ -51,6 +59,9 @@
   --color-bear: var(--bear);
   --color-neutral: var(--neutral);
   --color-warn: var(--warn);
+  --color-underlying: var(--underlying);
+  --color-underlying-with: var(--underlying-with);
+  --color-underlying-against: var(--underlying-against);
   --font-sans: var(--font-sans);
   --font-mono: var(--font-mono);
 }

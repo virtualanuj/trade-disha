@@ -1513,7 +1513,8 @@ A file whose `auto_vacuum` is off (WAL was switched on before it was set, §11) 
 pruned space and never shrinks: `make compact` (`tradedisha.tools.compact`) rewrites such
 a file once with `VACUUM` and turns incremental vacuum on. It refuses while the app
 answers on its port.
-A `feed_events` row (`ticks_pruned`, with the date and row count) is written.
+A `feed_events` row (`ticks_pruned`, with the date and row count) is written. Trades from
+pruned days keep their rows but lose their chart (§10.7).
 
 ### 10.5 Paper bank
 A fake bank account funds paper trades. There is one account for every market: NIFTY,
@@ -1606,6 +1607,38 @@ and the Trades page rows. The Trades page detail adds the hint and reason ("Hint
 trade), the first Book profit or Cut loss with its time, price and net, and every change
 (`GET /paper-trades/{id}` returns them as `hints`).
 
+### 10.7 Trade chart
+Any paper trade, open or closed, can be charted over its life, from the chart icon on its
+row (§13.2, TradeChartButton). Display only: nothing is stored, and nothing here feeds the
+bias or the signals.
+
+```
+GET /paper-trades/{id}/path
+  → window: entry − 2 min to exit + 2 min (never past now); an open trade's runs to now
+  → step: the finest of 1 s, 2 s, 5 s, 10 s, 15 s, 30 s, 1 m, 2 m, 5 m that keeps the
+    window under 1,200 points (`api/trade_path.py:path_step`)
+  → points: the instrument's last recorded price in each step (`TickStore.price_path`),
+    from `ticks` for an option, `bullion_ticks` for a future; the tick stores' buffers are
+    written first, so the last seconds are there
+  → underlying: the index spot for an option (`{index} spot`, the resolved index's spot
+    key; none before the session resolves), the metal's world spot for a future
+    (`ctrader_symbols`, XAUUSD or XAGUSD, `CT|` keys in `bullion_ticks`), over the same
+    window and steps; its points are empty when none is recorded
+  → the trade (as `GET /paper-trades/{id}`) and every hint change it has had, as
+    recorded (§10.6); the page drops repeats
+  → bias: the market's `bias_minutes` rows (index or contract) whose close is in force
+    over the window, from the one in force at its start, oldest first (`t`, bias, label,
+    strength, as the 1-minute chart's points)
+  → 404 for an unknown trade
+```
+
+The page draws it in a drawer (§13.2, TradeChart). An open trade's chart grows from the
+`paper_trade` frames (its price once a second), the underlying's live price (the index
+prices, or the rates strip's spot quote) and the bias frames (each minute's bias), without
+polling. More than a minute with no tick
+breaks the line rather than drawing across it (a strike out of the chain's window, a feed
+gap). A trade whose ticks were pruned (§10.4) has no points, and the drawer says so.
+
 ---
 
 ## 11. Persistence (SQLite)
@@ -1686,6 +1719,7 @@ only SQLite, and `GET /auth/login`; a test lists them.
 | PATCH | `/paper-trades/{id}/levels` | body `{target, stop}` → the open trade with its new levels (§10.1) |
 | POST | `/paper-trades/{id}/close` | manual close |
 | GET | `/paper-trades?index=&status=&from=&to=` | trades |
+| GET | `/paper-trades/{id}/path` | the trade's chart (§10.7): its instrument's last price per step from just before the entry to just after the exit (to now while open), the underlying over the same steps, the trade's hint changes and the market's bias at each minute close |
 | GET | `/paper-trades/{id}` | one trade (live P&L while open), the signal it was taken on with breakdown and outcome (none when opened by hand), every set of levels it has had, and every hint (`hints`, §10.6) |
 | GET | `/journal/stats?from=&to=&index=` | summary stats: overall (index options), per index, `bullion` and per metal, from signal trades; `manual` for trades opened by hand |
 | GET | `/bank` | the paper bank: balance, held, available and the ledger (§10.5) |
@@ -2179,8 +2213,8 @@ NIFTY tab                           Headlines minimised
   selected index: option and quantity (a mini named, "GOLDM FUT long"), entry, current
   price, target, stop, live net P&L, the net P&L at the target and at the stop (from the
   fill, after cost, side-aware), time open, the trade's hint (§10.6), a "manual" badge
-  on a trade opened by hand, a Levels button and a Close button (both disabled while that
-  market's prices are not live). Levels opens the **LevelsEditor** under the row: target
+  on a trade opened by hand, the chart icon (TradeChartButton), a Levels button and a
+  Close button (Levels and Close disabled while that market's prices are not live). Levels opens the **LevelsEditor** under the row: target
   and stop boxes filled with the trade's, the net P&L at each as typed, Save (`PATCH /paper-trades/{id}/levels`, waits
   for the server, shows its refusal) and Cancel. Levels changed since the trade opened
   carry a `*`. Always on the page; with none open it reads "No open paper trades." It sits
@@ -2262,8 +2296,8 @@ NIFTY tab                           Headlines minimised
   own market has no live price: the index feed for NIFTY, MCX for the
   metal contracts. Closed trades follow by IST entry day (count, won/lost by net, net); the
   exit-reason and fill-quality filters narrow them on the page and hide the open ones;
-  non-`live` fills badged, trades opened by hand badged "manual". An open row has Levels
-  beside Close, opening the LevelsEditor as on the dashboard. A trade's row opens its
+  non-`live` fills badged, trades opened by hand badged "manual". Every row, open or
+  closed, has the chart icon (TradeChartButton); an open row has Levels beside Close, opening the LevelsEditor as on the dashboard. A trade's row opens its
   detail from `GET /paper-trades/{id}`: signal price, fill and slippage; target and stop;
   risk : reward from the fill; the net P&L at the target and at the stop; exit with reason and fill quality; gross, cost, net and the
   result in R (net over the money from fill to stop); the money held in the bank; the
@@ -2286,13 +2320,56 @@ NIFTY tab                           Headlines minimised
   same figures per group: Index options, Bullion and Opened by hand, each split into its
   markets when it has two or more. Signal trades and trades opened by hand are kept
   apart, as in §10.3.
+- **TradeChartButton**: a small line-chart icon ("Chart of this trade") on each trade row of
+  the Trades page and the Open paper trades panel; it sets the store's `chartTradeId`,
+  and `App` opens TradeChart for it. It works with the feed down.
+- **TradeChart** (the "Chart" drawer, §10.7, the wide drawer): the facts (entry price and time; exit price,
+  time and reason, or the price now; net, or net so far; the step, and "live" while open),
+  three boxes that show or hide a layer, **Underlying (NIFTY spot)** (with its left scale;
+  disabled for a market with none), **Hints** and **Bias**, all on by default and remembered
+  in the browser (`tradedisha.tradeChartUnderlying`, `tradedisha.tradeChartHints`,
+  `tradedisha.tradeChartBias`; a hidden
+  layer stays built, only out of sight, and the readout and notes leave it out), a readout of the hovered moment (time, price, the underlying, and the net P&L had the
+  trade closed there, `lib/pnl.ts:netAt`), and a lightweight-charts canvas that takes the
+  drawer's height the facts and notes leave (at least 300px): the price line, the boldest
+  (right scale), the entry as a dashed price line, markers for the entry and the exit with
+  its reason, and the underlying on the left scale, a bolder line with its latest value
+  labelled. Each underlying point is coloured by its move over the minute before it
+  (`lib/tradePath.ts:trendOf`): light green (`--underlying-with`) the trade's way, that is
+  rising for a call or long future and falling for a put or short future; light red
+  (`--underlying-against`) against; soft gold (`--underlying`) before it has moved. The
+  right scale carries a pill each for the entry, the target (green), the stop (red) and,
+  once closed, the exit, the levels with no line across the chart: an open trade's as they
+  are now, following a change, a closed one's as they ended. Each hint is a pill (green
+  Book profit, red Cut loss, blue Hold) in a band above the lines, the price scales'
+  top quarter kept clear for it, with a stem and an arrowhead down to the price where it
+  changed (`HintPins`, an HTML layer over the canvas that never takes the mouse, placed
+  again after new data, a scroll, a zoom or a resize). Pills that would overlap stack in
+  rows (`lib/tradePath.ts:stackPins`). Along the top runs the bias bar (`BiasBar`, over the
+  canvas, the hint band just under it): each minute's bias from its close to the next close,
+  at most two minutes (`lib/tradePath.ts:biasSegments`), snapped to the price points, red
+  (Bearish), grey (Neutral) or green (Bullish), its opacity from a quarter at 0 to full at
+  ±1 (`biasAlpha`). Its number (`fmtSigned`, two places) is stamped on the bar at the first
+  minute and at each whose bias has moved 0.10 or more from the last number stamped
+  (`lib/tradePath.ts:biasStamps`, `BIAS_STAMP_MOVE`), unless it would sit within 36 px of
+  the last stamp shown; hovering a stretch shows the close's time and `biasHoverText` (“Bias
+  +0.42 Bullish · 42”). While open, the minutes that close come from the store's
+  `biasPoints` (`mergeBias`). The pins and the bar are placed from the time scale's x plus
+  the left scale's width while it shows. A hint is pinned only where it changes: a run of the same hint, a new reason included, is marked once
+  (`lib/tradePath.ts:hintChanges`). While open, a new hint from the live frames is added at
+  the moment it first showed (`withLiveHint`), and a later frame with the same hint
+  neither repeats nor moves it. Notes under it explain the bias bar (or say none is
+  recorded), name the underlying, say when it has none or nothing recorded, and count the gaps over a minute where the line
+  breaks (`lib/tradePath.ts`). With no ticks recorded it says so in place of the canvas;
+  a failed load says why, with Try again.
 - **Tools menu** (`ToolsMenu`, in the TopBar): a plain "Tools" button; its menu holds
   **Config**, **Data**, **Logs** and **cTrader**, each opening a drawer, and **Latency**, which turns the latency
   overlay (§14a) on or off and is ticked while it is on. It opens over an open drawer, and
   a choice there swaps the drawers. It closes on a choice, a click outside it or Escape (which then
   leaves the drawer open). Config waits for the parameters.
 - **Drawers** (`Drawer`): a drawer opens **on the right** over a dimmed backdrop, about two
-  thirds of the window wide (66vw, at least 600px, at most the page). Drawer and backdrop
+  thirds of the window wide (66vw, at least 600px, at most the page); the trade chart's is
+  wider, about three quarters (76vw, `width="wide"`). Drawer and backdrop
   cover only the main area (rendered into `<main>`, `DRAWER_HOST`): the top bar, the rates
   strip and any status banner stay in view and usable while it is open. It closes from the
   header line, the **✕ Close** button, a click on the backdrop, or Escape (an open tooltip

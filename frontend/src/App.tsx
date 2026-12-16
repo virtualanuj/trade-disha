@@ -33,6 +33,7 @@ import { ChartIntervals } from './components/ChartIntervals/ChartIntervals'
 import { ChartSessions } from './components/ChartSessions/ChartSessions'
 import { ChartSource } from './components/ChartSource/ChartSource'
 import { RightColumn } from './components/RightColumn/RightColumn'
+import { TradeChart } from './components/TradeChart/TradeChart'
 import { currentBanner } from './components/StatusBanner/banner'
 import { StatusBanner } from './components/StatusBanner/StatusBanner'
 import { ToolsMenu } from './components/ToolsMenu/ToolsMenu'
@@ -150,6 +151,12 @@ export default function App() {
   const instruments = useMarketStore((s) => s.instruments)
   const selected = useMarketStore((s) => s.selectedIndex)
   const selectIndex = useMarketStore((s) => s.selectIndex)
+  /** the trade whose chart drawer is open (E74), from a row's chart icon */
+  const chartTradeId = useMarketStore((s) => s.chartTradeId)
+  const showTradeChart = useMarketStore((s) => s.showTradeChart)
+  const closeTradeChart = useCallback(() => {
+    showTradeChart(null)
+  }, [showTradeChart])
   const indexCandles = useMarketStore((s) => s.candles[s.selectedIndex]) ?? EMPTY
   const indexOverlays = useMarketStore((s) => s.overlays[s.selectedIndex]) ?? EMPTY
   const indexFutCandles = useMarketStore((s) => s.futCandles[s.selectedIndex]) ?? EMPTY
@@ -437,6 +444,14 @@ export default function App() {
       <LiveRatesStrip tabs={tabs} hidden={hiddenEx} onOpen={openRate} />
       <StatusBanner banner={banner} />
       <main id={DRAWER_HOST} className="relative flex min-h-0 flex-1">
+        {chartTradeId ? (
+          <TradeChart
+            key={chartTradeId}
+            tradeId={chartTradeId}
+            theme={theme}
+            onClose={closeTradeChart}
+          />
+        ) : null}
         {view === 'bank' ? (
           <BankPage
             markets={tradeMarkets}

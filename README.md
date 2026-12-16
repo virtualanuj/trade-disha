@@ -51,7 +51,11 @@ milestone, is in [docs/plan.md](docs/plan.md).
   settlement with the balance and money free after it. The Trades page lists open trades
   live and closed ones by day, each opening to its fills, signal, outcome and evidence,
   headed by a summary (net, hit rate, profit factor, expectancy and R, best and worst,
-  drawdown) that follows the filters.
+  drawdown) that follows the filters. Every trade has a chart icon, there and in the open
+  trades panel: a drawer charts its price from entry to exit (live while open), with the
+  entry, exit, target and stop on its price scale, a pill where each hint changed, the
+  underlying alongside in green or red as it moves for or against the trade, and a bar of
+  the market's bias along the top (hover it for the value).
 - **Screen:** tabs by exchange: NSE (NIFTY) and MCX (GOLD, GOLDM,
   SILVER, SILVERM), each exchange's tabs hidden or shown from
   its label; panels that resize, minimise and re-order; a top bar with the market and feed

@@ -160,3 +160,13 @@ export function TradesIcon() {
     </Svg>
   )
 }
+
+/** a trade's chart (E74): a price line on axes */
+export function ChartIcon() {
+  return (
+    <Svg>
+      <path d="M2 2.5v11h12" />
+      <path d="M4.5 10.5 7 7.5l2 2 4-5" />
+    </Svg>
+  )
+}

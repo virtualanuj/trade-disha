@@ -30,6 +30,7 @@ from tradedisha.api.raw import RawTap
 from tradedisha.api.raw import router as raw_router
 from tradedisha.api.signals import router as signals_router
 from tradedisha.api.stats import router as stats_router
+from tradedisha.api.trade_path import router as trade_path_router
 from tradedisha.api.ws import WsHub
 from tradedisha.api.ws import router as ws_router
 from tradedisha.app_state import AppState
@@ -189,6 +190,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         analysis_router,
         signals_router,
         paper_router,
+        trade_path_router,
         metrics_router,
         data_router,
         logs_router,

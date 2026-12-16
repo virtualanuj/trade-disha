@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { JournalQuery } from '../../api/client'
 import type { PaperTradeDetailOut, PaperTradeOut } from '../../api/types'
 import { makeSignal, trade } from '../../test/fixtures'
+import { useMarketStore } from '../../state/store'
 import { TradeLog } from './TradeLog'
 
 const DAY = 86_400_000
@@ -228,6 +229,15 @@ describe('TradeLog', () => {
       within(live).getByTestId('trade-toggle-o1').querySelector('.animate-ping'),
     ).not.toBeNull()
     expect(within(done).getByTestId('trade-toggle-w1').querySelector('.animate-ping')).toBeNull()
+  })
+
+  it('has a chart icon on every row, open or closed (E74)', async () => {
+    useMarketStore.setState({ chartTradeId: null })
+    setup([win, opened])
+    await screen.findByTestId('trade-o1')
+    expect(screen.getByTestId('trade-chart-button-o1')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('trade-chart-button-w1'))
+    expect(useMarketStore.getState().chartTradeId).toBe('w1')
   })
 
   it('folds the table away and back, remembering the choice', async () => {

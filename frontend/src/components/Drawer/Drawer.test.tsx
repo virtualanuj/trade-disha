@@ -28,6 +28,21 @@ describe('Drawer', () => {
     }
   })
 
+  it('is two thirds of the window by default, and three quarters when wide (E74)', () => {
+    const { rerender } = render(
+      <Drawer name="Data" onClose={vi.fn()}>
+        <p>inside</p>
+      </Drawer>,
+    )
+    expect(screen.getByTestId('data-panel').className).toContain('w-[min(100%,max(600px,66vw))]')
+    rerender(
+      <Drawer name="Data" onClose={vi.fn()} width="wide">
+        <p>inside</p>
+      </Drawer>,
+    )
+    expect(screen.getByTestId('data-panel').className).toContain('w-[min(100%,max(600px,76vw))]')
+  })
+
   it('leaves Escape to an open tooltip first', () => {
     const onClose = vi.fn()
     render(

@@ -160,6 +160,8 @@ interface MarketStore {
   bank: BankOut | null
   /** an index (NSE) or a metal (MCX) */
   selectedIndex: string
+  /** the trade whose chart drawer is open (E74); null: none */
+  chartTradeId: string | null
 
   setWs: (s: WsState) => void
   applyHello: (
@@ -216,6 +218,7 @@ interface MarketStore {
   applySignalLive: (signals: SignalOut[]) => void
   applyParameters: (p: ParametersOut, effectiveFrom: number | null) => void
   selectIndex: (index: string) => void
+  showTradeChart: (tradeId: string | null) => void
 }
 
 export const useMarketStore = create<MarketStore>((set) => ({
@@ -249,6 +252,7 @@ export const useMarketStore = create<MarketStore>((set) => ({
   news: null,
   bank: null,
   selectedIndex: 'NIFTY',
+  chartTradeId: null,
 
   setWs: (ws) => {
     set({ ws })
@@ -495,5 +499,8 @@ export const useMarketStore = create<MarketStore>((set) => ({
   },
   selectIndex: (selectedIndex) => {
     set({ selectedIndex })
+  },
+  showTradeChart: (chartTradeId) => {
+    set({ chartTradeId })
   },
 }))

@@ -801,6 +801,40 @@ export interface LevelChangeOut {
   source: 'entry' | 'edit'
 }
 
+/** One step of a trade's chart (E74): the last price recorded in it. */
+export interface PathPointOut {
+  /** epoch ms of the step's last tick */
+  t: number
+  p: number
+}
+
+/** The underlying on a trade's chart: the index spot (an option) or the metal's world spot
+ * (a future). Mirrors api/trade_path.py UnderlyingOut. */
+export interface UnderlyingOut {
+  /** "NIFTY spot", "XAUUSD" */
+  name: string
+  key: string
+  /** empty when none is recorded for the window */
+  points: PathPointOut[]
+}
+
+/** A trade's chart (`GET /api/paper-trades/{id}/path`, E74): its instrument's price from
+ * two minutes before the entry to two after the exit (to now while open). */
+export interface TradePathOut {
+  trade: PaperTradeOut
+  /** every hint change, oldest first; the chart drops repeats of the same hint */
+  hints: HintChangeOut[]
+  start_ms: number
+  end_ms: number
+  step_ms: number
+  points: PathPointOut[]
+  /** null: no underlying known for this market */
+  underlying: UnderlyingOut | null
+  /** the market's bias at each minute close, oldest first, from the one in force at the
+   * start; `t` is the minute's start, so each holds from t + 1 minute */
+  bias: BiasPoint[]
+}
+
 /** One trade and the signal it was taken from (`GET /api/paper-trades/{id}`, E19). */
 export interface PaperTradeDetailOut {
   trade: PaperTradeOut

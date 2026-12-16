@@ -1684,6 +1684,31 @@ a mini's contract and cost, the memory, and the API.
 
 **Status (2026-12-16):** `make check` green.
 
+## A chart of each trade (16/12/2026, enhancement 74)
+
+**Goal:** a chart icon on every trade, open or closed, opening a drawer with the trade's
+price over its life, its entry, exit, levels and hint changes, and its underlying.
+
+**Built:** `GET /api/paper-trades/{id}/path` (`api/trade_path.py`, `path_step`) over
+`TickStore.price_path` (the last price per step from `ticks` or `bullion_ticks`), with the
+underlying (the index spot or the cTrader spot); `find_trade` shared with the detail
+endpoint. At the owner's requests the target and stop became pills on the price scale with
+the entry and exit, the underlying is coloured by its last minute's move for the trade
+(`trendOf`), a hint is pinned above the lines only where it changes (`hintChanges`,
+`withLiveHint`, `HintPins`), Underlying, Hints and Bias boxes show or hide each layer, and
+a bias bar runs along the top (`bias` in the path from `bias_minutes`; `biasSegments`,
+`mergeBias`, `BiasBar`, its number stamped at each 0.10 move, `biasStamps`), the pins and bar placed after the left scale. The page: `TradeChartButton`
+on the Trades page rows and the Open paper trades panel sets the store's `chartTradeId`;
+`App` opens `TradeChart` in a `Drawer`, which grows an open trade's path from the live
+frames through a store subscription. `lib/tradePath.ts` (live points, gaps, the point at a
+moment); `lib/chartTime.ts` holds the IST axis shift `PriceChart`
+used alone before. Tests (`tests/test_trade_path.py`, `TradeChart`, `TradeChartButton`,
+`lib/tradePath`, the rows, `App`) cover the step, the store query, the window open and
+closed, both markets' underlyings, the bias minutes, gaps, no ticks, the hover readout, the
+bias bar's colours, hover and toggle, and live growth.
+
+**Status (2026-12-16):** `make check` green.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and
