@@ -22,11 +22,12 @@ from pathlib import Path
 from tradedisha.clock import IST, ist_to_ms
 from tradedisha.config import Settings
 from tradedisha.engine.signals import expiry_close_ms
+from tradedisha.feed.history import HistCandle
 from tradedisha.feed.provider import Tick
 from tradedisha.market.session import FeedSession
 from tradedisha.research.candle_ticks import OptionLeg, key_ticks, merge_keys
 from tradedisha.research.challenger import CHALLENGER_SQL, Challenger, ChallengerHook
-from tradedisha.research.history import HistCandle, HistoryStore
+from tradedisha.research.history import HistoryStore
 from tradedisha.research.pull import SPOT_KEY, VIX_KEY, DayPlan
 from tradedisha.store.db import connect
 from tradedisha.tools.score import copy_gift, replay_day

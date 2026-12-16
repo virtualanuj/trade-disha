@@ -17,7 +17,7 @@ from tests.support.bullion import (
     rising_candles,
 )
 from tradedisha.clock import epoch_ms_now
-from tradedisha.engine.bias_engine import BiasComputed
+from tradedisha.engine.bias_common import BiasComputed
 from tradedisha.engine.bullion_bias import BullionBiasEngine
 from tradedisha.engine.paper import METALS, PaperError
 from tradedisha.feed.bus import StampedTick

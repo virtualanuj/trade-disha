@@ -19,7 +19,7 @@ from datetime import datetime
 from typing import Any, Literal
 
 from tradedisha.clock import IST, ist_to_ms, ms_to_ist
-from tradedisha.engine.signals import Signal, SignalStore
+from tradedisha.engine.signal_common import Signal, SignalStore
 from tradedisha.feed.bus import StampedTick
 from tradedisha.parameters.model import ParameterSet
 

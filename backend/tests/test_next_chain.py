@@ -14,10 +14,9 @@ from starlette.websockets import WebSocketDisconnect
 
 from tests.support.app import app_state, wait_until
 from tradedisha.feed.bus import StampedTick
-from tradedisha.feed.provider import Tick
+from tradedisha.feed.provider import SubscriptionChange, Tick
 from tradedisha.feed.synthetic import SyntheticProvider
 from tradedisha.instruments.resolve import option_expiries
-from tradedisha.market.chain_manager import SubscriptionChange
 from tradedisha.market.next_expiry import NextChainUnavailableError
 
 

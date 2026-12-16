@@ -19,6 +19,7 @@ from tradedisha.instruments.upstox_master import mcx_master_path, read_commoditi
 from tradedisha.market import bullion as bullion_mod
 from tradedisha.market.bullion import BullionTracker
 from tradedisha.market.candles import MINUTE_MS
+from tradedisha.market.macro import MacroTracker
 from tradedisha.market.session import FeedSession
 from tradedisha.metrics.latency import LatencyTracker
 from tradedisha.parameters import ParameterService
@@ -111,10 +112,13 @@ async def test_the_option_and_underlying_keys_are_subscribed_at_start(tmp_path: 
     chains = await s._load_bullion_options(DAY, tracker, price={"GOLD": 136_100.0})
     assert chains is not None
     s.attach_bullion_options(chains)
+    s.attach_macro(MacroTracker({"gold": tracker.contracts["GOLD"].near}))
     keys = s.subscription_keys()
     assert okey("CE", 136_000.0) in keys
     assert okey("PE", 134_000.0) in keys
-    assert keys.count(GOLD) == 1  # the near future: already a bullion key, once
+    # the near future: a bullion key, an options underlying and macro's gold, once
+    assert keys.count(GOLD) == 1
+    assert len(keys) == len(set(keys))
     assert chains.for_market("GOLDM") is chains.for_market("GOLD")
     assert chains.for_market("SILVER") is None  # no SILVER options in this file
 

@@ -27,7 +27,7 @@ from tests.support.bullion import (
 from tests.support.signals import ATR, EXPIRY, IndexSignalHarness, spot_bars
 from tradedisha.clock import epoch_ms_now
 from tradedisha.engine.paper import PaperTradeManager, Price
-from tradedisha.engine.signals import rescale_levels, round_rupee
+from tradedisha.engine.signal_common import rescale_levels, round_rupee
 from tradedisha.feed.bus import StampedTick
 from tradedisha.feed.provider import Tick
 from tradedisha.parameters.model import ParameterSet

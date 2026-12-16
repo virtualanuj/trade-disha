@@ -12,9 +12,10 @@ import pytest
 from tests.support.clock import ist_ms
 from tests.support.master import write_nse_master
 from tradedisha.config import Settings
+from tradedisha.feed.history import HistCandle
 from tradedisha.indicators.greeks import black76_price, years_between_ms
 from tradedisha.research.challenger import Challenger
-from tradedisha.research.history import HistCandle, HistoryStore
+from tradedisha.research.history import HistoryStore
 from tradedisha.research.pull import SPOT_KEY, VIX_KEY, DayPlan, plan_for
 from tradedisha.research.rebuild import day_ticks, rebuild_day, with_overrides
 from tradedisha.store.db import connect

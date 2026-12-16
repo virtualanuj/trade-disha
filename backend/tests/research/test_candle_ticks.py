@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from tradedisha.feed.history import HistCandle
 from tradedisha.indicators.greeks import black76_price, years_between_ms
 from tradedisha.market.candles import CandleBuilder
 from tradedisha.research.candle_ticks import (
@@ -13,7 +14,6 @@ from tradedisha.research.candle_ticks import (
     key_ticks,
     merge_keys,
 )
-from tradedisha.research.history import HistCandle
 
 M0 = 1_796_701_500_000  # 08/12/2026 09:15 IST
 MIN = 60_000

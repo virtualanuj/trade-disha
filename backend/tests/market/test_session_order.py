@@ -12,7 +12,7 @@ from pathlib import Path
 from tests.support.clock import ist_ms
 from tradedisha.clock import IST, DrivenClock, MarketClock
 from tradedisha.config import Settings
-from tradedisha.engine.bias_engine import BiasComputed
+from tradedisha.engine.bias_common import BiasComputed
 from tradedisha.events import EventBus
 from tradedisha.feed.provider import Tick
 from tradedisha.instruments.resolve import resolve_index

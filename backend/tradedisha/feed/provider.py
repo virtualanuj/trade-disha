@@ -36,6 +36,16 @@ class Tick:
     day_low: float | None = None
 
 
+@dataclass(frozen=True)
+class SubscriptionChange:
+    """Instrument keys to subscribe and drop after a window moved or a contract rolled;
+    `index` is a label (an index, or a metal's options)."""
+
+    index: str
+    add: list[str]
+    remove: list[str]
+
+
 @dataclass(frozen=True, slots=True)
 class FeedHealth:
     state: FeedState

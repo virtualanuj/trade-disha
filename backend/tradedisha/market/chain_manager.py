@@ -16,11 +16,11 @@ import asyncio
 import logging
 import sqlite3
 from collections.abc import Callable
-from dataclasses import dataclass
 from datetime import date
 
 from tradedisha.events import EventBus, WindowChanged
 from tradedisha.feed.bus import StampedTick
+from tradedisha.feed.provider import SubscriptionChange
 from tradedisha.instruments.models import Instrument, ResolvedIndex
 from tradedisha.instruments.resolve import (
     atm_strike,
@@ -32,15 +32,6 @@ from tradedisha.market.chain import ChainState
 from tradedisha.store.chain import ChainMinuteStore
 
 log = logging.getLogger(__name__)
-
-
-@dataclass(frozen=True)
-class SubscriptionChange:
-    """Instrument keys to subscribe and drop after a window moved; `index` is a label."""
-
-    index: str
-    add: list[str]
-    remove: list[str]
 
 
 class ChainManager:

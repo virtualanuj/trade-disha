@@ -15,10 +15,11 @@ from dataclasses import replace
 from datetime import date
 
 from tradedisha.feed.bus import StampedTick
+from tradedisha.feed.provider import SubscriptionChange
 from tradedisha.instruments.models import Instrument
 from tradedisha.instruments.resolve import ResolutionError, resolve_index
 from tradedisha.market.chain import ChainState
-from tradedisha.market.chain_manager import ChainManager, SubscriptionChange
+from tradedisha.market.chain_manager import ChainManager
 
 NEXT_LABEL = " next"  # a subscription change for a next expiry's chain: "NIFTY next"
 NOT_STARTED = "Feed not started"  # the one reason that passes: the page tries again

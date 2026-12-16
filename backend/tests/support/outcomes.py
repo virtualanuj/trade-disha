@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date
 
 from tests.support.clock import ist_ms
-from tradedisha.engine.signals import Direction, Signal
+from tradedisha.engine.signal_common import Direction, Signal
 
 DAY = date(2026, 11, 12)
 M = 60_000

@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from tests.support.bullion import GOLD_KEY, SILVER_KEY, SignalHarness, at
-from tradedisha.engine.signals import Signal, rescale_levels
+from tradedisha.engine.signal_common import Signal, rescale_levels
 from tradedisha.market.candles import Candle
 
 M = 60_000

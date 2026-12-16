@@ -18,24 +18,18 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Protocol
 
+from tradedisha.feed.history import HistorySource
 from tradedisha.instruments.models import Instrument
 from tradedisha.instruments.resolve import resolve_index
 from tradedisha.instruments.upstox_master import master_path, read_master
-from tradedisha.research.history import HistCandle, HistoryStore, chunks
+from tradedisha.research.history import HistoryStore, chunks
 
 log = logging.getLogger(__name__)
 
 SPOT_KEY = "NSE_INDEX|Nifty 50"
 VIX_KEY = "NSE_INDEX|India VIX"
 MASTER_LOOKBACK_DAYS = 10
-
-
-class CandleSource(Protocol):
-    def candles(
-        self, key: str, frm: date, to: date, *, today: date, expiry: date | None = None
-    ) -> list[HistCandle]: ...
 
 
 @dataclass(frozen=True)
@@ -111,7 +105,7 @@ def plan_for(store: HistoryStore, day: date, *, data_dir: Path, out_dir: Path) -
 
 
 def _fetch(
-    src: CandleSource,
+    src: HistorySource,
     store: HistoryStore,
     key: str,
     frm: date,
@@ -127,7 +121,7 @@ def _fetch(
 
 
 def pull(
-    src: CandleSource,
+    src: HistorySource,
     store: HistoryStore,
     days: Sequence[date],
     *,

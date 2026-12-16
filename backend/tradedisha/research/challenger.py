@@ -17,7 +17,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 
 from tradedisha.engine.aggregator import Bias, Label
-from tradedisha.engine.bias_engine import BiasComputed
+from tradedisha.engine.bias_common import BiasComputed
 from tradedisha.engine.signals import SignalEngine
 from tradedisha.market.session import FeedSession
 from tradedisha.parameters.model import ParameterSet

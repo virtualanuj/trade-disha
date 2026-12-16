@@ -11,7 +11,7 @@ from tests.support.app import app_state, feed_session, wait_for_chain
 from tradedisha.api.ws import WsHub
 from tradedisha.clock import epoch_ms_now
 from tradedisha.engine.aggregator import Bias
-from tradedisha.engine.bias_engine import BiasComputed, OverlayPoint
+from tradedisha.engine.bias_common import BiasComputed, OverlayPoint
 from tradedisha.events import CandlesRepaired
 from tradedisha.market.flow import FlowReading
 from tradedisha.market.news import Headline

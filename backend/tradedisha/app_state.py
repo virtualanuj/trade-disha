@@ -6,6 +6,7 @@ import asyncio
 import logging
 import sqlite3
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from tradedisha.auth import AuthService
 from tradedisha.auth.ctrader import CtraderCredentials
@@ -16,6 +17,9 @@ from tradedisha.market.news import NewsService
 from tradedisha.market.session import FeedSession
 from tradedisha.metrics.latency import LatencyTracker
 from tradedisha.parameters import ParameterService
+
+if TYPE_CHECKING:
+    from tradedisha.api.signals import SignalPart
 
 log = logging.getLogger(__name__)
 
@@ -37,6 +41,8 @@ class AppState:
     session: FeedSession
     params: ParameterService
     news: NewsService  # headlines (spec §6.7), apart from the feed
+    # each market's signals, in the order they are listed (`api/signals.py`)
+    signal_parts: list[SignalPart] = field(default_factory=list)
     # one start or swap at a time: two logins together must not both replace the session
     _start_lock: asyncio.Lock = field(default_factory=asyncio.Lock, init=False, repr=False)
 

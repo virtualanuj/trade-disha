@@ -16,10 +16,7 @@ from tradedisha.feed.provider import Tick
 from tradedisha.feed.upstox import FullQuote, parse_full_quote
 from tradedisha.instruments.resolve import resolve_commodity_months
 from tradedisha.instruments.upstox_master import parse_commodities
-from tradedisha.market.bullion import (
-    BullionContract,
-    BullionTracker,
-)
+from tradedisha.market.bullion import BullionContract, BullionTracker
 from tradedisha.market.candles import Candle
 
 TODAY = date(2026, 11, 16)

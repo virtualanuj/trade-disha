@@ -8,7 +8,7 @@ import pytest
 
 from tests.support.outcomes import OPT, at, make_signal
 from tradedisha.engine.outcomes import Outcome, OutcomeTracker, scorecard
-from tradedisha.engine.signals import Direction, Signal, SignalStore
+from tradedisha.engine.signal_common import Direction, Signal, SignalStore
 from tradedisha.feed.bus import StampedTick
 from tradedisha.feed.provider import Tick
 from tradedisha.parameters.model import ParameterSet

@@ -20,7 +20,7 @@ from tests.support.bullion import at as mcx_at
 from tests.support.paper import IndexPaperHarness
 from tradedisha.engine.bullion_signals import future_levels
 from tradedisha.engine.paper import PaperError, check_levels
-from tradedisha.engine.signals import Direction, rescale_levels, round_levels, round_rupee
+from tradedisha.engine.signal_common import Direction, rescale_levels, round_levels, round_rupee
 from tradedisha.parameters.model import ParameterSet
 
 EXPIRY = date(2026, 11, 17)

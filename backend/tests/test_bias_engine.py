@@ -5,12 +5,8 @@ from datetime import date
 
 import pytest
 
-from tradedisha.engine.bias_engine import (
-    BiasComputed,
-    BiasEngine,
-    breakdown_json,
-    compute_overlays,
-)
+from tradedisha.engine.bias_common import BiasComputed, breakdown_json, compute_overlays
+from tradedisha.engine.bias_engine import BiasEngine
 from tradedisha.feed.provider import Tick
 from tradedisha.indicators import IndicatorResult
 from tradedisha.instruments.resolve import resolve_index
@@ -165,6 +161,6 @@ def test_redraw_recomputes_the_overlays_from_a_repaired_minute_on() -> None:
     closed = candles.closed(spot)
     for i in range(20, 27):
         upto = [c for c in closed if c.minute_ts <= i * M]
-        want = compute_overlays(upto, before[i * M].vwap, ParameterSet())
+        want = compute_overlays(upto, before[i * M].vwap, ParameterSet().trend)
         assert after[i * M] == want
     assert after[22 * M] != before[22 * M]

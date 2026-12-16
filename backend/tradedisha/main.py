@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from tradedisha.api.analysis import router as analysis_router
 from tradedisha.api.auth import router as auth_router
 from tradedisha.api.bullion import router as bullion_router
+from tradedisha.api.bullion_signals import BullionSignals
 from tradedisha.api.chain import router as chain_router
 from tradedisha.api.ctrader import router as ctrader_router
 from tradedisha.api.data import router as data_router
@@ -25,6 +26,8 @@ from tradedisha.api.instruments import router as instruments_router
 from tradedisha.api.logs import router as logs_router
 from tradedisha.api.metrics import router as metrics_router
 from tradedisha.api.next_chain import router as next_chain_router
+from tradedisha.api.nse_signals import NseSignals
+from tradedisha.api.nse_signals import router as nse_signals_router
 from tradedisha.api.paper import router as paper_router
 from tradedisha.api.raw import RawTap
 from tradedisha.api.raw import router as raw_router
@@ -95,6 +98,7 @@ def build_state(settings: Settings) -> AppState:
         session=session,
         params=params,
         news=build_news(settings, auth, events, params),
+        signal_parts=[NseSignals(), BullionSignals()],
     )
 
 
@@ -188,6 +192,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         instruments_router,
         chain_router,
         analysis_router,
+        nse_signals_router,  # before `signals_router`: its /signals/scorecard is no id
         signals_router,
         paper_router,
         trade_path_router,

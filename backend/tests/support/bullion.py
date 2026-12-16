@@ -14,7 +14,7 @@ from tradedisha.app_state import AppState
 from tradedisha.clock import MarketClock, ms_to_ist
 from tradedisha.config import Settings
 from tradedisha.engine.aggregator import Bias, Label
-from tradedisha.engine.bias_engine import BiasComputed, OverlayPoint
+from tradedisha.engine.bias_common import BiasComputed, OverlayPoint
 from tradedisha.engine.bullion_bias import BullionBiasEngine
 from tradedisha.engine.bullion_desk import BullionDesk
 from tradedisha.engine.bullion_signals import BullionSignalEngine
@@ -24,7 +24,7 @@ from tradedisha.engine.paper import (
     Price,
     bullion_rules,
 )
-from tradedisha.engine.signals import Signal
+from tradedisha.engine.signal_common import Signal
 from tradedisha.feed.bus import StampedTick
 from tradedisha.feed.provider import Tick
 from tradedisha.instruments.models import Instrument

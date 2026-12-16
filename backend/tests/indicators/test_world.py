@@ -7,7 +7,8 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from tradedisha.indicators import EvidenceInfo
-from tradedisha.indicators.macro import MacroSeries, world_bullion_indicators
+from tradedisha.indicators.macro import MacroSeries
+from tradedisha.indicators.metals import world_bullion_indicators
 from tradedisha.parameters.model import Macro
 
 P = Macro(world_window_minutes=5, world_metal_full_pct=0.25)

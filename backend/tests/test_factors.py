@@ -19,12 +19,8 @@ from tradedisha.engine.bullion_bias import run_bullion_indicators
 from tradedisha.indicators.bullion_options import bullion_option_indicators
 from tradedisha.indicators.futures import book_imbalance, futures_oi_buildup, net_volume
 from tradedisha.indicators.gift import gift_gap
-from tradedisha.indicators.macro import (
-    bullion_macro_indicators,
-    index_macro_indicators,
-    peer_metal,
-    world_bullion_indicators,
-)
+from tradedisha.indicators.macro import bullion_macro_indicators, index_macro_indicators
+from tradedisha.indicators.metals import peer_metal, world_bullion_indicators
 from tradedisha.instruments.resolve import resolve_index
 from tradedisha.instruments.synthetic_master import SPEC, build_synthetic_master
 from tradedisha.market.chain import ChainState

@@ -4,10 +4,10 @@ from datetime import date
 
 from tradedisha.events import EventBus
 from tradedisha.feed.bus import StampedTick
-from tradedisha.feed.provider import Tick
+from tradedisha.feed.provider import SubscriptionChange, Tick
 from tradedisha.instruments.resolve import resolve_index
 from tradedisha.instruments.synthetic_master import build_synthetic_master
-from tradedisha.market.chain_manager import ChainManager, SubscriptionChange
+from tradedisha.market.chain_manager import ChainManager
 from tradedisha.store.db import connect
 
 TODAY = date(2026, 11, 12)

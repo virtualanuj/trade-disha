@@ -15,9 +15,9 @@ import heapq
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
+from tradedisha.feed.history import HistCandle
 from tradedisha.feed.provider import Tick
 from tradedisha.indicators.greeks import black76_iv, bs_delta, years_between_ms
-from tradedisha.research.history import HistCandle
 
 TICK_OFFSETS_MS = (0, 20_000, 40_000, 59_000)  # open, first extreme, second, close
 

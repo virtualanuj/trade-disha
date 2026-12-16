@@ -79,3 +79,21 @@ def test_flow_readings_are_served(client: TestClient) -> None:
     assert -1 <= flow["NIFTY"]["score"] <= 1
     assert flow["NIFTY"]["fut_book"] is not None
     assert flow["NIFTY"]["live"] is False  # the trigger is the shadow rule by default
+
+
+def test_an_index_signal_carries_both_market_keys(client: TestClient) -> None:
+    """Each market fills its own field (E77.1); every signal still carries both keys."""
+    hold_option_prices(client)
+    sid = fire_index_signal(client)
+    got = client.get(f"/api/signals/{sid}").json()
+    assert got["outcome"] is not None
+    assert "trade" in got
+    assert got["trade"] is None
+    assert got["live"] is not None  # active: the index part's live levels
+
+
+def test_fixed_signal_paths_are_not_read_as_an_id(client: TestClient) -> None:
+    """The markets' fixed paths are registered before `/signals/{signal_id}`."""
+    assert isinstance(client.get("/api/signals/scorecard").json(), list)
+    assert isinstance(client.get("/api/flow").json(), list)
+    assert client.get("/api/signals/no-such-id").status_code == 404

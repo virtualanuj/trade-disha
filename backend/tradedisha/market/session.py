@@ -29,17 +29,19 @@ from tradedisha.clock import (
 )
 from tradedisha.config import Settings, hours_enforced
 from tradedisha.engine.bank import PaperBank
-from tradedisha.engine.bias_engine import BiasComputed, BiasEngine
+from tradedisha.engine.bias_common import BiasComputed
+from tradedisha.engine.bias_engine import BiasEngine
 from tradedisha.engine.bullion_desk import BullionDesk
 from tradedisha.engine.evidence import option_info
 from tradedisha.engine.outcomes import Outcome, OutcomeTracker
 from tradedisha.engine.paper import PaperTrade, PaperTradeManager, Price
-from tradedisha.engine.signals import Signal, SignalEngine
+from tradedisha.engine.signal_common import Signal
+from tradedisha.engine.signals import SignalEngine
 from tradedisha.events import CandlesRepaired, CtraderChanged, EventBus, FeedHealthChanged
 from tradedisha.feed.bus import StampedTick, TickBus
 from tradedisha.feed.ctrader import Bar, CtraderStream, History
 from tradedisha.feed.ctrader import SocketFactory as CtraderSocketFactory
-from tradedisha.feed.provider import FeedHealth, MarketDataProvider, Tick
+from tradedisha.feed.provider import FeedHealth, MarketDataProvider, SubscriptionChange, Tick
 from tradedisha.feed.replay import ReplayProvider
 from tradedisha.feed.synthetic import SyntheticProvider, SyntheticUniverse
 from tradedisha.feed.upstox import UpstoxProvider, fetch_ltp
@@ -50,8 +52,8 @@ from tradedisha.indicators.macro import (
     MacroSeries,
     bullion_macro_indicators,
     index_macro_indicators,
-    world_bullion_indicators,
 )
+from tradedisha.indicators.metals import world_bullion_indicators
 from tradedisha.instruments.models import Instrument, ResolvedIndex
 from tradedisha.instruments.resolve import INDEX_SPOT_NAMES, ResolutionError, resolve_index
 from tradedisha.instruments.synthetic_master import SPEC, build_synthetic_master
@@ -77,7 +79,7 @@ from tradedisha.market.bullion import BullionTracker, family
 from tradedisha.market.bullion_chain import CHAIN_METALS, BullionChains, MetalChain
 from tradedisha.market.candles import MINUTE_MS, Candle, CandleBuilder, CandleStore
 from tradedisha.market.chain import ChainState
-from tradedisha.market.chain_manager import ChainManager, SubscriptionChange
+from tradedisha.market.chain_manager import ChainManager
 from tradedisha.market.chart_bars import ChartBar, ChartBars
 from tradedisha.market.etfs import EtfTracker
 from tradedisha.market.flow import FlowReading, FlowTracker
@@ -446,10 +448,10 @@ class FeedSession:
         self._start_world_stream()
 
     def subscription_keys(self) -> list[str]:
-        """Every key the feed starts with. The options chains count theirs as subscribed
-        from here; a future they are written on that is already a bullion key comes once.
-        A replay takes every strike of each series: its window moves on ticks alone, faster
-        than subscription changes are applied."""
+        """Every key the feed starts with, each once: a key two markets want (the gold and
+        silver near futures, in bullion and macro) is subscribed once. The options chains
+        count theirs as subscribed from here. A replay takes every strike of each series:
+        its window moves on ticks alone, faster than subscription changes are applied."""
         keys = [k for r in self.resolved.values() for k in r.all_keys]
         keys += market_wide_keys(self.settings)  # India VIX and the sector indices
         keys.extend(sorted(self.bullion_keys))
@@ -462,7 +464,7 @@ class FeedSession:
         if self.bullion_chains is not None:
             for chain in self.bullion_chains.chains.values():
                 chain.mark_subscribed()
-        return keys
+        return list(dict.fromkeys(keys))
 
     async def _load_side_markets(self, today: date) -> None:
         """Bullion, macro, the ETFs and GIFT Nifty; each fails soft (§6.6, §6.8)."""
@@ -1090,7 +1092,6 @@ class FeedSession:
         (E48)."""
         return build_info(
             self.macro,
-            self.bullion,
             upto_minute_ts=minute_ts,
             mcx_hours=self.mcx_clock.hours_text(),
         )
@@ -1100,18 +1101,17 @@ class FeedSession:
         `macro.max_age_seconds` of market time now."""
         return build_view(
             self.macro,
-            self.bullion,
             upto_minute_ts=minute_ts,
             now_ms=self.clock.now_ms(),
             max_age_ms=self.params().macro.max_age_seconds * 1000,
         )
 
     def index_macro(self, index: str, minute_ts: int) -> list[IndicatorResult]:
-        """The index bias's macro group: the other markets when either tracker is loaded,
+        """The index bias's macro group: the other markets when the macro tracker is loaded,
         and for NIFTY the GIFT Nifty gap when the service is (live or replay)."""
         p = self.params().macro
         out: list[IndicatorResult] = []
-        if self.macro is not None or self.bullion is not None:
+        if self.macro is not None:
             out = index_macro_indicators(self.macro_view(minute_ts), p, self.macro_info(minute_ts))
         if index == "NIFTY" and self.gift is not None:
             day = ms_to_ist(minute_ts).date()
@@ -1350,7 +1350,8 @@ class FeedSession:
             await self.restart_world()
 
     async def _load_macro(self, today: date) -> MacroTracker | None:
-        """Currency and crude contracts and today's candles; every step fails soft."""
+        """Currency, crude, gold and silver contracts and today's candles; every step fails
+        soft."""
         token = self.auth.token if self.auth is not None else None
         contracts = await macro_mod.load_macro_contracts(
             self.settings.data_dir, today, transport=self.http_transport
@@ -1693,6 +1694,10 @@ class FeedSession:
             if self.bullion is not None:
                 with _chore("bullion candles"):
                     self.bullion.candles.flush_stale(self.clock.now_ms())
+            if self.macro is not None:
+                # the same rule as every 1-minute builder: a quiet minute closes on time
+                with _chore("macro candles"):
+                    self.macro.candles.flush_stale(self.clock.now_ms())
             if self.world_prices is not None:
                 # a quiet spot minute closes on time, for its chart's 1 m bar (E67)
                 with _chore("spot candles"):

@@ -183,7 +183,7 @@ What is collected, per index:
 | Spot price | the index (`NSE_INDEX`) | candles → trend votes, chain spot, ATM, outcomes |
 | Future price, volume, book | near-month future | candles → VWAP vote; order flow |
 | Option prices, OI, IV, delta, bid/ask | CE and PE at ATM ± 10 strikes | chain → OI and premium votes, the signal's option, its levels |
-| USD/INR, crude, gold | NSE currency future, MCX crude, MCX gold (`market/macro.py`, `market/bullion.py`) | macro votes |
+| USD/INR, crude, gold | NSE currency future, MCX crude, MCX gold near future (all in `market/macro.py:MacroTracker`) | macro votes |
 | GIFT Nifty | REST, once after the open (`market/gift.py`) | NIFTY's gap vote |
 
 Tests: `tests/feed/test_upstox.py` (decoding), `tests/feed/test_providers.py`.
@@ -253,8 +253,9 @@ It calls `evaluate(index, minute_ts)`:
 5. `p.factors.off_for(index)`: the factors switched off in the Config drawer's Factors tab.
 6. `engine/aggregator.py:aggregate` gives the `Bias` (step 6).
 7. The chart lines (`compute_overlays`) are computed, the bias is written to `bias_minutes`
-   (`BiasStore`), and a `BiasComputed` goes to `on_bias` → `FeedSession._on_bias` → every
-   `bias_listeners` entry (the two signal engines, paper trades, the WebSocket hub).
+   (`BiasStore`; both shared with bullion in `engine/bias_common.py`), and a
+   `BiasComputed` goes to `on_bias` → `FeedSession._on_bias` → every `bias_listeners`
+   entry (the two signal engines, paper trades, the WebSocket hub).
 
 `minute_ts` is the **start** of the minute; it is evaluated at its close,
 `minute_ts + 60_000`.
@@ -349,7 +350,8 @@ Tests: `tests/market/test_flow.py`.
 
 #### Step 8: the entry rules and their gates
 
-`engine/signals.py:SignalEngine`. Each engine runs one rule (`mode`): the live engine runs
+`engine/signals.py:SignalEngine` (the `Signal`, `Gate`, level rounding and `signals` table
+it shares with bullion are in `engine/signal_common.py`). Each engine runs one rule (`mode`): the live engine runs
 `signal.entry_mode`, and the shadow engine the other one.
 
 **At every minute close, `on_bias(b)`:**

@@ -24,7 +24,7 @@ from pathlib import Path
 from tradedisha.clock import IST, DrivenClock, MarketClock, load_holidays
 from tradedisha.config import Settings, load_settings
 from tradedisha.engine.outcomes import Outcome, ScoreRow, scorecard
-from tradedisha.engine.signals import Signal
+from tradedisha.engine.signal_common import Signal
 from tradedisha.events import EventBus
 from tradedisha.market.session import FeedSession
 from tradedisha.metrics.latency import LatencyTracker

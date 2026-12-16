@@ -19,11 +19,11 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 
 from tradedisha.engine.aggregator import BULLION_IDLE, aggregate, bullion_weights
-from tradedisha.engine.bias_engine import BiasComputed, BiasStore, OverlayPoint, compute_overlays
+from tradedisha.engine.bias_common import BiasComputed, BiasStore, OverlayPoint, compute_overlays
 from tradedisha.engine.evidence import bullion_infos, peer_info, with_info
 from tradedisha.indicators import IndicatorResult
 from tradedisha.indicators.futures import book_imbalance, futures_oi_buildup, net_volume
-from tradedisha.indicators.macro import peer_metal
+from tradedisha.indicators.metals import peer_metal
 from tradedisha.indicators.series import vwap_series
 from tradedisha.indicators.trend import ema_cross, supertrend_vote, vwap_position
 from tradedisha.market.bullion import METALS, BullionTracker, family
@@ -151,7 +151,7 @@ class BullionBiasEngine:
             off=p.factors.off_for(metal),  # switched off in Config (E16)
         )
         vwap = vwap_series(candles)[-1] if candles else None
-        overlay = compute_overlays(candles, vwap, p)
+        overlay = compute_overlays(candles, vwap, p.trend)
         out = BiasComputed(metal, minute_ts, bias, overlay)
         self.latest[metal] = out
         history = self.overlays.setdefault(metal, [])

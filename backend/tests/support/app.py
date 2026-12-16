@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from tradedisha.app_state import AppState
 from tradedisha.clock import epoch_ms_now
 from tradedisha.engine.aggregator import Bias
-from tradedisha.engine.bias_engine import BiasComputed, OverlayPoint
+from tradedisha.engine.bias_common import BiasComputed, OverlayPoint
 from tradedisha.feed.bus import StampedTick
 from tradedisha.feed.provider import Tick
 from tradedisha.market.session import FeedSession

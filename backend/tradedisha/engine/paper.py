@@ -28,9 +28,9 @@ from typing import TYPE_CHECKING, Literal, Protocol
 
 from tradedisha.clock import IST, MarketClock, ist_to_ms, ms_to_ist
 from tradedisha.engine.aggregator import Label
-from tradedisha.engine.bias_engine import BiasComputed
+from tradedisha.engine.bias_common import BiasComputed
 from tradedisha.engine.hints import HintInputs, HintKind, trade_hint
-from tradedisha.engine.signals import (
+from tradedisha.engine.signal_common import (
     Direction,
     ManualContract,
     Signal,

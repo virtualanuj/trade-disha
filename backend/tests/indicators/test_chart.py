@@ -6,7 +6,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from tradedisha.engine.bias_engine import compute_overlays
+from tradedisha.engine.bias_common import compute_overlays
 from tradedisha.indicators.chart import aggregate, overlay_series
 from tradedisha.market.candles import Candle
 from tradedisha.parameters.model import ParameterSet
@@ -116,7 +116,7 @@ def test_the_last_point_is_what_the_bias_engine_draws_on_the_same_minutes(
     p = ParameterSet()
     spot = _walk(closes)
     last = overlay_series(spot, [], p.trend)[-1]
-    want = compute_overlays(spot, None, p)
+    want = compute_overlays(spot, None, p.trend)
     assert (last.minute_ts, last.supertrend_dir) == (want.minute_ts, want.supertrend_dir)
     for got, exp in [
         (last.ema_fast, want.ema_fast),

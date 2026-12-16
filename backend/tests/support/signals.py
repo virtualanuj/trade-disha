@@ -7,8 +7,9 @@ from datetime import date, datetime, time
 from tests.support.clock import ist_ms
 from tradedisha.clock import IST, MarketClock
 from tradedisha.engine.aggregator import Bias, Label
-from tradedisha.engine.bias_engine import BiasComputed, OverlayPoint
-from tradedisha.engine.signals import Signal, SignalEngine
+from tradedisha.engine.bias_common import BiasComputed, OverlayPoint
+from tradedisha.engine.signal_common import Signal
+from tradedisha.engine.signals import SignalEngine
 from tradedisha.feed.provider import Tick
 from tradedisha.instruments.resolve import resolve_index
 from tradedisha.instruments.synthetic_master import build_synthetic_master

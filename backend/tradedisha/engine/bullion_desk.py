@@ -12,11 +12,11 @@ from collections.abc import Callable, Sequence
 
 from tradedisha.clock import MarketClock
 from tradedisha.engine.bank import PaperBank
-from tradedisha.engine.bias_engine import BiasComputed
+from tradedisha.engine.bias_common import BiasComputed
 from tradedisha.engine.bullion_bias import BullionBiasEngine
 from tradedisha.engine.bullion_signals import BullionSignalEngine
 from tradedisha.engine.paper import PaperTrade, PaperTradeManager, Price, bullion_rules
-from tradedisha.engine.signals import Signal
+from tradedisha.engine.signal_common import Signal
 from tradedisha.feed.bus import StampedTick
 from tradedisha.indicators import IndicatorResult
 from tradedisha.market.bullion import BullionTracker

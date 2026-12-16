@@ -22,12 +22,12 @@ from itertools import pairwise
 
 from tradedisha.clock import IST, ms_to_ist
 from tradedisha.feed.bus import StampedTick
-from tradedisha.feed.provider import Tick
+from tradedisha.feed.provider import SubscriptionChange, Tick
 from tradedisha.indicators.greeks import black76_iv, years_between_ms
 from tradedisha.instruments.models import Instrument, StrikePair
-from tradedisha.market.bullion import _recent_run, family, merge_tick
+from tradedisha.market.bullion import _recent_run, family
 from tradedisha.market.candles import MINUTE_MS
-from tradedisha.market.chain_manager import SubscriptionChange
+from tradedisha.market.quotes import merge_tick
 from tradedisha.parameters.model import ParameterSet
 
 CHAIN_METALS = ("GOLD", "SILVER")

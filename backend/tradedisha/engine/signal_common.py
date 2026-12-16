@@ -1,0 +1,210 @@
+"""What every market's signal engine shares: the signal, its gate, its levels and the
+`signals` table. Spec §9.
+
+The index's engine is `signals.py`; bullion's is `bullion_signals.py` (spec §9a).
+"""
+
+from __future__ import annotations
+
+import math
+import sqlite3
+from dataclasses import astuple, dataclass, fields
+from typing import Literal
+
+# Index options are bought; a bullion future (spec §9a) is bought or sold.
+Direction = Literal["BUY_CE", "BUY_PE", "BUY_FUT", "SELL_FUT"]
+Status = Literal["active", "traded", "lapsed", "reversed"]
+EntryMode = Literal["minute_close", "trigger"]
+NoFireReason = Literal[
+    "below_threshold",
+    "active_exists",
+    "outside_hours",
+    "feed_down",
+    "no_price",
+    "rearm",
+    "no_setup",
+    "flow_not_confirmed",
+    "spread_wide",
+    "disabled",
+    "event_pause",
+]
+
+
+@dataclass(frozen=True)
+class Signal:
+    """One signal, active or ended: a `signals` row with its evidence. Prices are the
+    traded instrument's (option premium, or future for bullion); times are epoch ms."""
+
+    id: str
+    index: str
+    minute_ts: int
+    ts_fired: int
+    direction: Direction
+    instrument_key: str
+    trading_symbol: str
+    strike: float
+    expiry: str
+    lot_size: int
+    entry_price: float
+    target_price: float
+    stop_price: float
+    target_basis: Basis
+    target_points: float | None
+    stop_points: float | None
+    delta_used: float | None
+    bias: float
+    strength: int
+    breakdown_json: str
+    expires_at: int
+    status: Status
+    status_ts: int
+    # the side a fill would have met when it fired: the ask for a buy, the bid for a short
+    # future (bullion `SELL_FUT`)
+    entry_ask: float | None = None
+    spread_pct: float | None = None  # bid-ask spread then, as % of the mid price
+    entry_mode: EntryMode = "minute_close"  # the rule that fired it
+    shadow: bool = False  # fired by the rule that is not live: scored, never offered
+    flow_score: float | None = None  # order-flow score when a trigger signal fired
+    config_version: int | None = None  # the parameters in force when it fired
+
+    @property
+    def is_active(self) -> bool:
+        return self.status == "active"
+
+
+@dataclass(frozen=True)
+class Gate:
+    """Why the last evaluation did or did not fire; shown on the signal card."""
+
+    index: str
+    minute_ts: int
+    fired: bool
+    reason: NoFireReason | None
+
+
+# (basis, target, stop, target points, stop points, delta used)
+# pct: % of the entry; points: index points through delta (expiry day); atr: the stop sized
+# from the 1-minute ATR (E55), kept as points (index points with delta, or a future's rupees)
+Basis = Literal["pct", "points", "atr"]
+Levels = tuple[Basis, float, float, float | None, float | None, float | None]
+
+OPTION_DIRECTIONS: frozenset[str] = frozenset({"BUY_CE", "BUY_PE"})
+FUTURE_DIRECTIONS: frozenset[str] = frozenset({"BUY_FUT", "SELL_FUT"})
+
+
+@dataclass(frozen=True)
+class ManualContract:
+    """What a paper trade opened by hand is in: an option in the chain window, or a
+    metal's near-month future (strike 0, `lot_size` the rupees per point per lot)."""
+
+    index: str
+    direction: Direction
+    instrument_key: str
+    trading_symbol: str
+    strike: float
+    expiry: str
+    lot_size: int
+    is_expiry_day: bool
+    product: str = ""  # what it is a contract of: the index, or GOLD / GOLDM / SILVER / SILVERM
+
+
+@dataclass(frozen=True)
+class LiveLevels:
+    """Where an active signal's entry, target and stop are now (spec §9.2)."""
+
+    ltp: float
+    target: float
+    stop: float
+
+
+STOP_FLOOR = 0.05  # an option's stop never goes below the smallest premium
+
+
+def round_rupee(value: float) -> float:
+    """The nearest whole rupee, half a rupee up (E24)."""
+    return float(math.floor(value + 0.5))
+
+
+def round_levels(
+    direction: Direction, entry: float, target: float, stop: float
+) -> tuple[float, float]:
+    """Target and stop in whole rupees (E24). A level the rounding puts on or past `entry`
+    moves out to the next whole rupee beyond it, so nothing opens on its own target or
+    stop; a long stop never goes below `STOP_FLOOR`. Mirrored for a short future."""
+    t, st = round_rupee(target), round_rupee(stop)
+    if direction == "SELL_FUT":
+        if t >= entry:
+            t = float(math.ceil(entry) - 1)
+        if st <= entry:
+            st = float(math.floor(entry) + 1)
+        return t, st
+    if t <= entry:
+        t = float(math.floor(entry) + 1)
+    if st >= entry:
+        st = float(math.ceil(entry) - 1)
+    return t, max(STOP_FLOOR, st)
+
+
+def rescale_levels(s: Signal, price: float, delta: float | None) -> tuple[float, float]:
+    """(target, stop) for `s` entered at `price`, by the rule it fired under.
+
+    A percentage signal keeps its target/entry and stop/entry ratios, so a config change
+    after it fired does not move it. An expiry-day or ATR signal re-applies its points: an
+    option's through `delta` (its current one; the delta it fired with if none is known), a
+    future's as rupees on its side (E55).
+    """
+    points = s.target_basis in ("points", "atr")
+    if points and s.target_points is not None and s.stop_points is not None:
+        if s.direction in FUTURE_DIRECTIONS:
+            side, d = (-1 if s.direction == "SELL_FUT" else 1), 1.0
+        else:
+            side, d = 1, abs(delta if delta is not None else (s.delta_used or 0.0))
+        target = price + side * d * s.target_points
+        stop = price - side * d * s.stop_points
+    elif s.entry_price > 0:
+        target = price * s.target_price / s.entry_price
+        stop = price * s.stop_price / s.entry_price
+    else:
+        return s.target_price, s.stop_price
+    return round_levels(s.direction, price, target, stop)
+
+
+_COLS = [f.name for f in fields(Signal)]
+_DB_COLS = ", ".join("idx" if c == "index" else c for c in _COLS)
+
+
+class SignalStore:
+    """The `signals` table, shared by the index, shadow and bullion engines."""
+
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self._conn = conn
+
+    def upsert(self, s: Signal) -> None:
+        """Write the signal's whole row; a status change replaces the fired row."""
+        with self._conn:
+            self._conn.execute(
+                f"INSERT OR REPLACE INTO signals ({_DB_COLS})"
+                f" VALUES ({','.join('?' * len(_COLS))})",
+                astuple(s),
+            )
+
+    def read(self, start_ms: int, end_ms: int, index: str | None = None) -> list[Signal]:
+        """Signals fired in [start_ms, end_ms), newest first, shadow ones included."""
+        sql = f"SELECT {_DB_COLS} FROM signals WHERE ts_fired >= ? AND ts_fired < ?"
+        args: list[object] = [start_ms, end_ms]
+        if index:
+            sql += " AND idx = ?"
+            args.append(index)
+        sql += " ORDER BY ts_fired DESC"
+        return [self._row(r) for r in self._conn.execute(sql, args)]
+
+    def get(self, signal_id: str) -> Signal | None:
+        r = self._conn.execute(
+            f"SELECT {_DB_COLS} FROM signals WHERE id = ?", (signal_id,)
+        ).fetchone()
+        return self._row(r) if r else None
+
+    @staticmethod
+    def _row(r: sqlite3.Row) -> Signal:
+        values = {c: r["idx" if c == "index" else c] for c in _COLS}
+        return Signal(**{**values, "shadow": bool(values["shadow"])})

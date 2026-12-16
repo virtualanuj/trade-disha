@@ -20,9 +20,10 @@
 
 | Milestone | Status |
 |---|---|
-| E77.0 Plan into the repo | done (`feef431`); the reviewed revision not yet committed |
-| Docs baseline: intent.md and spec.md rewritten for the app as built | written 16/12/2026, not yet committed (plan.md "Docs baseline") |
-| E77.1 – E77.11 | not started |
+| E77.0 Plan into the repo | done (`feef431`; the reviewed revision in `7c2b5f4`, `4f74d2d`) |
+| Docs baseline: intent.md and spec.md rewritten for the app as built | done (`0052f21`, `fd08ba5`, `b32d555`; plan.md "Docs baseline") |
+| E77.1 Seams, no moves | built 16/12/2026, `make check` green; awaiting the owner's check and commit |
+| E77.2 – E77.11 | not started |
 
 ## Context
 
@@ -907,11 +908,12 @@ after the owner's explicit yes. Each milestone's Status line is kept current her
 entry goes into plan.md.
 
 0. **E77.0 The plan into the repo.** This plan goes into `docs/tdv2.md`.
-   *Status:* done (`feef431`). The reviewed revision is not yet committed.
+   *Status:* done (`feef431`; the reviewed revision in `7c2b5f4` and `4f74d2d`).
 
    **Docs baseline** (not a milestone, before E77.1). intent.md and spec.md are rewritten
    for the app as built (decision 9), enhancements.md drops items 48–76, plan.md records
-   the baseline, and CLAUDE.md lists this plan. *Status:* in progress.
+   the baseline, and CLAUDE.md lists this plan. *Status:* done (`0052f21`, `fd08ba5`,
+   `b32d555`).
 1. **E77.1 Seams, no moves.**
    - Extract `bias_common`, `signal_common` and `market/quotes`.
    - Move `SubscriptionChange` to core.
@@ -922,7 +924,8 @@ entry goes into plan.md.
    - Give research a history interface, so it no longer reads `sessions` itself.
 
    *Demo:* the full app is unchanged; a test shows NIFTY's macro view is identical on a
-   recorded day. *Status:* not started.
+   recorded day. *Status:* built 16/12/2026 (plan.md "Milestone E77.1"), `make check`
+   green; awaiting the owner's check and commit.
 2. **E77.2 Workspace and the move.**
    - Create the uv workspace, then move the code once, by the ownership table, into
      `packages/<pkg>/src/tradedisha/<pkg>/`, tests beside each.
@@ -1088,6 +1091,17 @@ entry goes into plan.md.
 - `paper` is NIFTY-only (lots, cost, 15:15 square-off). Bullion's are in `bullion`.
 - `api/signals.py`, `research/history.py` and `tools/research.py` cross the planned
   boundaries. E77.1 fixes them.
+- **Crossings left after E77.1** (found while building it; E77.2's boundary test lists them
+  as known until E77.5 closes them through the module seam):
+  - `api/trade_path.py` (core) imports bullion's `family`, for a metal's spot symbol, and
+    tells the tick table by `engine/paper.py:METALS`;
+  - `engine/paper.py` (core) keeps the `METALS` set that splits index and bullion rules,
+    and the API's `SignalPart`s (`api/nse_signals.py`, `api/bullion_signals.py`) own a
+    signal by it;
+  - `tools/research.py` (nse) reads bullion's `CONTRACTS` / `contracts_from` for the
+    metals' recorded minutes (`factors --live --index GOLD`);
+  - `api/ws.py`, `api/health.py` and `market/session.py` still hold both markets, as
+    planned for E77.5.
 
 **Risks:**
 - **Behaviour drift in the session split** (E77.5) is the biggest risk.

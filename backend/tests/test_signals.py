@@ -15,7 +15,7 @@ from tests.support.signals import (
     at,
     spot_bars,
 )
-from tradedisha.engine.signals import Signal, round_rupee
+from tradedisha.engine.signal_common import Signal, round_rupee
 from tradedisha.feed.provider import Tick
 from tradedisha.indicators.greeks import bs_delta
 from tradedisha.parameters.model import ParameterSet

@@ -44,6 +44,15 @@ def token_expiry_ms(obtained_ms: int) -> int:
     return ist_to_ms(cutoff)
 
 
+def valid_token(conn: sqlite3.Connection, now_ms: int) -> str | None:
+    """The latest stored Upstox login's token while it is valid (before its 03:30 IST
+    cut-off), otherwise None. Also read by tools on a read-only connection."""
+    row = conn.execute("SELECT token, expires_at FROM sessions ORDER BY id DESC LIMIT 1").fetchone()
+    if row is None or now_ms >= int(row[1]):
+        return None
+    return str(row[0])
+
+
 class AuthService:
     """Tracks whether a usable broker login exists. Synthetic and replay feeds need none."""
 
@@ -86,10 +95,9 @@ class AuthService:
     @property
     def token(self) -> str | None:
         """The access token while it is valid, otherwise None."""
-        if self.state() != "valid":
+        if not self.required:
             return None
-        row = self._latest()
-        return str(row["token"]) if row is not None else None
+        return valid_token(self._conn, self._now_ms())
 
     async def mark_expired(self) -> None:
         """Upstox rejected the token before its nominal expiry (e.g. revoked)."""

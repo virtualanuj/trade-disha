@@ -1,10 +1,13 @@
-"""Macro data: USD/INR (an NSE currency future) and MCX crude. Spec §6.8.
+"""Macro data: USD/INR (an NSE currency future), MCX crude, and the MCX gold and silver
+near futures. Spec §6.8.
 
 Read by the macro group of the index and bullion bias (spec §8.6). Like bullion these are
 side markets: their ticks have their own candle builder and never reach the shared one
 (which drives the index bias) or index liveness, and they are recorded with the MCX ticks
-in `bullion_ticks` (currency trades to 17:00, crude to 23:30). Gold and silver are read
-from the bullion tracker, not subscribed twice. Loading never stops the index feed.
+in `bullion_ticks` (currency trades to 17:00, MCX to 23:30). Gold and silver are tracked
+here too, on the same near future bullion trades (`resolve_commodity_months`), so NIFTY's
+gold vote needs no bullion tracker; with bullion loaded, the key is subscribed once.
+Loading never stops the index feed.
 """
 
 from __future__ import annotations
@@ -31,16 +34,15 @@ from tradedisha.instruments.upstox_master import (
     read_currency_futures,
 )
 from tradedisha.market.backfill import fetch_intraday_candles
-from tradedisha.market.bullion import BullionTracker
 from tradedisha.market.candles import MINUTE_MS, Candle, CandleBuilder
 
 log = logging.getLogger(__name__)
 
 # macro name -> Upstox underlying symbol
 CURRENCIES: dict[str, str] = {"usdinr": "USDINR"}
-COMMODITIES: dict[str, str] = {"crude": "CRUDEOIL"}
-METAL_NAMES = {"gold": "GOLD", "silver": "SILVER"}
-CANDLE_HISTORY = 900  # minutes: crude runs 09:00 to 23:30
+COMMODITIES: dict[str, str] = {"crude": "CRUDEOIL", "gold": "GOLD", "silver": "SILVER"}
+NAMES = ("usdinr", "crude", "gold", "silver")  # the view's names, in evidence order
+CANDLE_HISTORY = 900  # minutes: MCX runs 09:00 to 23:30
 
 
 class MacroTracker:
@@ -89,7 +91,6 @@ def minute_closes(builder: CandleBuilder, key: str, upto_minute_ts: int) -> list
 
 def build_view(
     macro: MacroTracker | None,
-    bullion: BullionTracker | None,
     *,
     upto_minute_ts: int,
     now_ms: int,
@@ -97,31 +98,17 @@ def build_view(
 ) -> dict[str, MacroSeries]:
     """The evidence each macro indicator reads, as of `upto_minute_ts`.
 
-    Names: usdinr, crude, gold and silver (from the bullion tracker). A name with no price
-    yet is left out.
+    Names: usdinr, crude, gold and silver. A name with no price yet is left out.
     """
-
-    def fresh(ts: int | None) -> bool:
-        return ts is not None and now_ms - ts <= max_age_ms
-
     view: dict[str, MacroSeries] = {}
-    if macro is not None:
-        for name in ("usdinr", "crude"):
-            closes = macro.minute_closes(name, upto_minute_ts)
-            if closes:
-                view[name] = MacroSeries(
-                    tuple(c for _, c in closes), fresh(macro.last_tick_ts(name))
-                )
-    if bullion is not None:
-        for name, metal in METAL_NAMES.items():
-            if metal not in bullion.contracts:
-                continue
-            closes = minute_closes(bullion.candles, bullion.near_key(metal), upto_minute_ts)
-            last = bullion.ltp(metal)
-            if closes:
-                view[name] = MacroSeries(
-                    tuple(c for _, c in closes), fresh(last.ts if last else None)
-                )
+    if macro is None:
+        return view
+    for name in NAMES:
+        closes = macro.minute_closes(name, upto_minute_ts)
+        if closes:
+            last = macro.last_tick_ts(name)
+            fresh = last is not None and now_ms - last <= max_age_ms
+            view[name] = MacroSeries(tuple(c for _, c in closes), fresh)
     return view
 
 
@@ -140,35 +127,21 @@ def series_info(
 
 
 def build_info(
-    macro: MacroTracker | None,
-    bullion: BullionTracker | None,
-    *,
-    upto_minute_ts: int,
-    mcx_hours: str,
+    macro: MacroTracker | None, *, upto_minute_ts: int, mcx_hours: str
 ) -> dict[str, EvidenceInfo]:
     """Where each name of `build_view` comes from, for every contract loaded, with a price
     or not (E48)."""
     out: dict[str, EvidenceInfo] = {}
-    if macro is not None:
-        for name, hours in (("usdinr", CURRENCY_HOURS), ("crude", mcx_hours)):
-            c = macro.contracts.get(name)
-            if c is not None:
-                out[name] = series_info(
-                    f"{c.trading_symbol} · {UPSTOX}",
-                    hours,
-                    macro.minute_closes(name, upto_minute_ts),
-                    macro.last_tick_ts(name),
-                )
-    if bullion is not None:
-        for name, metal in METAL_NAMES.items():
-            if metal not in bullion.contracts:
-                continue
-            last = bullion.ltp(metal)
+    if macro is None:
+        return out
+    for name in NAMES:
+        c = macro.contracts.get(name)
+        if c is not None:
             out[name] = series_info(
-                f"{bullion.contracts[metal].near.trading_symbol} · {UPSTOX}",
-                mcx_hours,
-                minute_closes(bullion.candles, bullion.near_key(metal), upto_minute_ts),
-                last.ts if last else None,
+                f"{c.trading_symbol} · {UPSTOX}",
+                CURRENCY_HOURS if name in CURRENCIES else mcx_hours,
+                macro.minute_closes(name, upto_minute_ts),
+                macro.last_tick_ts(name),
             )
     return out
 
@@ -208,7 +181,7 @@ async def load_macro_contracts(
             data_dir, today, COMMODITIES.values(), transport=transport
         )
     except Exception as exc:
-        log.warning("MCX crude unavailable: %s", type(exc).__name__)
+        log.warning("MCX crude, gold and silver unavailable: %s", type(exc).__name__)
     return macro_contracts_from(currencies, commodities, today)
 
 

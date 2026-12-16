@@ -546,7 +546,7 @@ percentages are used on expiry day too. Example: NIFTY call at ₹60 with delta 
 target 60 + 0.5 × 40 = ₹80 and stop 60 − 0.5 × 20 = ₹50.
 
 **Whole rupees.** Target and stop are then rounded to the nearest rupee, half a rupee up
-(`round_levels` in `engine/signals.py`), for every instrument and everywhere: as fired,
+(`round_levels` in `engine/signal_common.py`), for every instrument and everywhere: as fired,
 live, at a paper trade's fill and on the ticket of a trade opened by hand. A level the
 rounding would put on or past the entry moves out to the next whole rupee beyond it, so a
 trade never opens on its own target or stop; an option's stop never goes below ₹0.05, so
@@ -575,7 +575,7 @@ signal keeps the target/entry and stop/entry ratios of its rounded fired levels 
 editing the config later does not move it); an ATR or expiry-day signal re-applies its
 index points through the option's **current** delta. They are sent once a second. When you
 paper-trade the signal, the trade opens at the price then and takes the live target and
-stop at that price (`rescale_levels` in `engine/signals.py`).
+stop at that price (`rescale_levels` in `engine/signal_common.py`).
 
 ---
 
@@ -757,13 +757,13 @@ The bullion parameters are in 13.10.
 | Part | File |
 |---|---|
 | Indicators (pure maths) | `backend/tradedisha/indicators/trend.py`, `oi.py`, `premium.py`, `macro.py`, `gift.py`, `series.py`, `greeks.py` |
-| Macro data: currency and crude contracts, candles, the evidence view | `backend/tradedisha/market/macro.py` (`MacroTracker`, `build_view`) |
+| Macro data: currency, crude, gold and silver contracts, candles, the evidence view | `backend/tradedisha/market/macro.py` (`MacroTracker`, `build_view`) |
 | GIFT Nifty's overnight reading: fetch and store | `backend/tradedisha/market/gift.py` (`GiftNifty`), `store/gift.py` |
 | Combining votes into the bias | `backend/tradedisha/engine/aggregator.py` |
-| Running indicators each minute, storing the bias | `backend/tradedisha/engine/bias_engine.py` |
+| Running indicators each minute, storing the bias | `backend/tradedisha/engine/bias_engine.py`; the stored bias and chart lines in `engine/bias_common.py` |
 | Order-flow score | `backend/tradedisha/market/flow.py` |
-| Entry rules, gates, target and stop, signal life cycle | `backend/tradedisha/engine/signals.py`; the ATR maths in `indicators/levels.py` |
-| Live levels while a signal waits | `engine/signals.py` (`rescale_levels`, `SignalEngine.live`), `api/signals.py` (`live_out`), the `signal_live` frame in `api/ws.py` |
+| Entry rules, gates, target and stop, signal life cycle | `backend/tradedisha/engine/signals.py`; the signal, its levels and table in `engine/signal_common.py`; the ATR maths in `indicators/levels.py` |
+| Live levels while a signal waits | `engine/signal_common.py` (`rescale_levels`), `SignalEngine.live`, `api/signals.py` (`live_out`, through each market's `SignalPart`), the `signal_live` frame in `api/ws.py` |
 | Outcomes and the scorecard | `backend/tradedisha/engine/outcomes.py` |
 | Wiring (live and shadow engines, flow, outcomes) | `backend/tradedisha/market/session.py` |
 | Option chain, build-up, PCR, max pain | `backend/tradedisha/market/chain.py` |
@@ -1194,7 +1194,7 @@ parameters.
 | Part | File |
 |---|---|
 | Contracts, ticks, candles, day range | `backend/tradedisha/market/bullion.py` (`BullionTracker`) |
-| Bias and the offset queue | `backend/tradedisha/engine/bullion_bias.py`; the dollar and the other metal from `indicators/macro.py` (`bullion_macro_indicators`, `peer_metal`) |
+| Bias and the offset queue | `backend/tradedisha/engine/bullion_bias.py`; the dollar from `indicators/macro.py` (`bullion_macro_indicators`), the other metal and the spot price from `indicators/metals.py` (`peer_metal`, `world_bullion_indicators`) |
 | Futures OI build-up, net volume, book lean | `backend/tradedisha/indicators/futures.py`; the per-minute readings from `BullionTracker.minute_book()` |
 | The MCX options: series, window, minutes, roll | `backend/tradedisha/market/bullion_chain.py` (`MetalChain`, `BullionChains`); IV from `indicators/greeks.py` (`black76_iv`) |
 | The options votes | `backend/tradedisha/indicators/bullion_options.py`; wired in by `FeedSession.bullion_options` |

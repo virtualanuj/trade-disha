@@ -108,8 +108,10 @@ MarketDataProvider (feed/synthetic | replay | upstox)
 
 Bullion is loaded with the `upstox` provider, or in replay with `replay_bullion`.
 `market/macro.py:MacroTracker` is loaded the same way: NSE currency
-futures (the dollar-index proxy, USD/INR) and MCX crude, read by the macro group of both
-biases (`indicators/macro.py`). Spot gold and silver (`market/world.py:WorldTracker`, E65)
+futures (the dollar-index proxy, USD/INR), MCX crude and the MCX gold and silver near
+futures (its own copy, so NIFTY's gold vote never reads the bullion tracker; the shared
+key is subscribed once), read by the macro group of both biases (`indicators/macro.py`;
+the metals' `peer_metal` and `world_metal` are in `indicators/metals.py`). Spot gold and silver (`market/world.py:WorldTracker`, E65)
 come from cTrader's Open API on a socket of their own (`feed/ctrader.py`; it can send only
 the messages in `SENDABLE`, never a trading one), published on the same tick bus as
 `CT|<symbol>` keys, for the bullion `world_metal` vote; the credentials are entered in Tools → cTrader (`auth/ctrader.py`,

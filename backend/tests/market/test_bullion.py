@@ -39,10 +39,10 @@ from tradedisha.market.bullion import (
     enrich,
     gold_silver_ratio,
     load_contracts,
-    merge_tick,
     metal_snapshot,
 )
 from tradedisha.market.candles import MINUTE_MS, Candle
+from tradedisha.market.quotes import merge_tick
 from tradedisha.market.session import FeedSession
 from tradedisha.metrics.latency import LatencyTracker
 from tradedisha.parameters import ParameterService

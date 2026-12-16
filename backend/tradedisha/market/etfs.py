@@ -18,7 +18,7 @@ from tradedisha.feed.bus import StampedTick
 from tradedisha.feed.provider import Tick
 from tradedisha.feed.upstox import FullQuote, fetch_quotes
 from tradedisha.market.backfill import fetch_52w_range
-from tradedisha.market.bullion import day_position, diff, merge_tick, pct, widen_day, year_range
+from tradedisha.market.quotes import day_position, diff, merge_tick, pct, widen_day, year_range
 
 log = logging.getLogger(__name__)
 

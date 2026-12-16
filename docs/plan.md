@@ -1775,6 +1775,54 @@ what the app is, not how it got there.
 - `tdv2.md`: the review's fixes and the owner's answers of 16/12/2026 (decisions 13 and
   14: a manual daily login on a server, and lean per-app checks on every `make check`).
 
+## Milestone E77.1 — Seams, no moves (16/12/2026, enhancement 77)
+
+**Goal:** the first step of [tdv2.md](tdv2.md): cut the code paths that cross the planned
+package boundaries (core, macro, nse, bullion, upstox) while every file stays where it is
+and the full app behaves as before.
+
+**Built:**
+- `engine/bias_common.py` (`BiasComputed`, `OverlayPoint`, `breakdown_json`, `BiasStore`,
+  `compute_overlays`, which now takes the calling market's `Trend` section) and
+  `engine/signal_common.py` (`Signal`, `Gate`, `Direction` and the other literals,
+  `ManualContract`, `LiveLevels`, the level rounding, `SignalStore`), taken out of the
+  index's `bias_engine.py` and `signals.py`; bullion, paper trades, the API and research
+  import them from there.
+- `market/quotes.py`: the price helpers the ETFs took from `market/bullion.py`.
+- `SubscriptionChange` moved to `feed/provider.py`.
+- Macro tracks the MCX gold and silver near futures itself (`market/macro.py`), chosen by
+  the same `resolve_commodity_months` as bullion's, so `build_view` / `build_info` no
+  longer read `BullionTracker`. The key both want is subscribed once
+  (`subscription_keys()` keeps the first of each). The session closes macro's quiet
+  minutes on time, as it does every 1-minute builder's, so gold reads as it did off the
+  bullion tracker. Two edges differ, both on late ticks: a gold tick older than the newest
+  no longer moves freshness back, and a crude or USD/INR tick arriving over 2 s after its
+  minute closed no longer changes that minute.
+- `indicators/metals.py`: `peer_metal` and `world_bullion_indicators`, out of
+  `indicators/macro.py`.
+- `api/signals.py` split into the generic routes and a `SignalPart` per market
+  (`api/nse_signals.py`: outcome, scorecard, flow; `api/bullion_signals.py`: the trade
+  preview), listed in `AppState.signal_parts`. The wire format is unchanged.
+- Research reads history through `feed/history.py:HistorySource`; Upstox's client is
+  `feed/upstox_history.py:UpstoxHistory`, which reads the login through
+  `auth.valid_token`. `tools/research.py` no longer reads `sessions`.
+
+Tests: macro's gold equals what bullion's near contract gave (hypothesis, with backfill,
+quiet minutes and the half-second flush) and the late-tick rule; macro and bullion pick the
+same near month; the near future is subscribed once; every signal carries both market
+keys and the fixed signal paths are not read as an id; the login is read only while valid
+and never shown.
+
+**Status (2026-12-16):** `make check` green. Two recorded days (15/12, and 16/12 to 23:09)
+were replayed through the whole pipeline (NSE, bullion and macro, `replay_bullion`) before
+and after, and compared row for row: every bias, every factor's score and every signal is
+the same (4,162 and 3,951 minutes; 35 and 54 signals). Two HEAD runs of one day already
+differ in a signal's `status_ts` and an evidence row's `last_tick_ts` (the bullion desk
+runs on housekeeping time), so those two fields were left out. One display field moved:
+after 23:13 the metals' USD/INR evidence shows its data from one minute later, as the
+900-minute candle history is now trimmed a minute sooner (macro's quiet minute closes on
+time). Awaiting the owner's check and commit.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

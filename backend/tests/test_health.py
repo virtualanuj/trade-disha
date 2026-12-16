@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from tests.support.app import app_state, feed_session, wait_for_chain, wait_until
 from tests.support.outcomes import make_signal
 from tradedisha.clock import epoch_ms_now
-from tradedisha.engine.signals import SignalStore
+from tradedisha.engine.signal_common import SignalStore
 from tradedisha.feed.provider import Tick
 
 

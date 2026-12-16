@@ -13,7 +13,7 @@ from tradedisha.indicators.futures import (
     futures_oi_buildup,
     net_volume,
 )
-from tradedisha.indicators.macro import peer_metal
+from tradedisha.indicators.metals import peer_metal
 from tradedisha.market.candles import Candle
 from tradedisha.parameters.model import Bullion
 

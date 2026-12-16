@@ -31,7 +31,7 @@ from tradedisha.engine.paper import (
     check_levels,
     journal_stats,
 )
-from tradedisha.engine.signals import Direction
+from tradedisha.engine.signal_common import Direction
 from tradedisha.feed.bus import StampedTick
 from tradedisha.feed.provider import Tick
 from tradedisha.parameters.model import ParameterSet

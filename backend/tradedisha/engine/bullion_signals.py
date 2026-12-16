@@ -22,8 +22,8 @@ from collections.abc import Callable, Sequence
 from dataclasses import replace
 
 from tradedisha.clock import MarketClock, ms_to_ist
-from tradedisha.engine.bias_engine import BiasComputed, breakdown_json
-from tradedisha.engine.signals import (
+from tradedisha.engine.bias_common import BiasComputed, breakdown_json
+from tradedisha.engine.signal_common import (
     FUTURE_DIRECTIONS,
     Direction,
     Gate,

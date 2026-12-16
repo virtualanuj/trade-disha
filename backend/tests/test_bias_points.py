@@ -10,7 +10,7 @@ from tests.support.app import app_state
 from tests.support.bullion import attach_desk
 from tradedisha.app_state import AppState
 from tradedisha.engine.aggregator import Bias, Label
-from tradedisha.engine.bias_engine import BiasStore
+from tradedisha.engine.bias_common import BiasStore
 from tradedisha.store.ticks import day_bounds_ms
 
 M = 60_000

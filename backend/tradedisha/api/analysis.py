@@ -13,7 +13,7 @@ from pydantic import BaseModel
 
 from tradedisha.api.deps import State
 from tradedisha.app_state import AppState
-from tradedisha.engine.bias_engine import BiasComputed, OverlayPoint
+from tradedisha.engine.bias_common import BiasComputed, OverlayPoint
 from tradedisha.events import ParametersChanged
 from tradedisha.indicators.chart import ChartPoint
 from tradedisha.market.candles import Candle

@@ -28,12 +28,14 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
-from tradedisha.clock import epoch_ms_now, load_holidays, ms_to_ist
+from tradedisha.clock import load_holidays, ms_to_ist
 from tradedisha.config import Settings, load_settings
+from tradedisha.feed.history import LoginNeededError
+from tradedisha.feed.upstox_history import UpstoxHistory
 from tradedisha.instruments.upstox_master import mcx_master_path, read_commodities
 from tradedisha.market.bullion import CONTRACTS, contracts_from
 from tradedisha.research.challenger import Challenger
-from tradedisha.research.history import HistoryClient, HistoryStore, LoginNeededError, trading_days
+from tradedisha.research.history import HistoryStore, trading_days
 from tradedisha.research.pull import SPOT_KEY, plan_for, pull
 from tradedisha.research.rebuild import rebuild_day
 from tradedisha.research.scoring import ModelScore, Trade, read_trades, score
@@ -71,18 +73,6 @@ def read_only(path: Path) -> Iterator[sqlite3.Connection]:
         conn.close()
 
 
-def app_token(db: Path) -> str:
-    """The app's current Upstox login, read from the recorded database (read-only)."""
-    with read_only(db) as conn:
-        row = conn.execute(
-            "SELECT token FROM sessions WHERE expires_at > ? ORDER BY obtained_at DESC LIMIT 1",
-            (epoch_ms_now(),),
-        ).fetchone()
-    if row is None:
-        raise SystemExit("no valid Upstox login: log in in the app, then rerun")
-    return str(row[0])
-
-
 def rebuilt_days(settings: Settings) -> list[tuple[date, Path]]:
     folder = research_dir(settings) / "rebuilt"
     return sorted((date.fromisoformat(p.stem), p) for p in folder.glob("*.sqlite"))
@@ -95,7 +85,7 @@ def _pull(args: argparse.Namespace, settings: Settings) -> None:
     out = research_dir(settings)
     out.mkdir(parents=True, exist_ok=True)
     days = trading_days(args.frm, args.to, load_holidays(settings.holidays_file))
-    client = HistoryClient(app_token(args.db), per_second=args.per_second)
+    client = UpstoxHistory.from_database(args.db, per_second=args.per_second)
     store = HistoryStore(sqlite3.connect(out / "research.sqlite"))
     try:
         reports = pull(

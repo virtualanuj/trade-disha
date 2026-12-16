@@ -9,13 +9,14 @@ from tests.support.clock import ist_ms
 from tradedisha.clock import IST, MarketClock
 from tradedisha.engine.aggregator import Bias, Label
 from tradedisha.engine.bank import PaperBank
-from tradedisha.engine.bias_engine import BiasComputed, OverlayPoint
+from tradedisha.engine.bias_common import BiasComputed, OverlayPoint
 from tradedisha.engine.paper import (
     PaperTrade,
     PaperTradeManager,
     Price,
 )
-from tradedisha.engine.signals import Signal, SignalEngine
+from tradedisha.engine.signal_common import Signal
+from tradedisha.engine.signals import SignalEngine
 from tradedisha.feed.bus import StampedTick
 from tradedisha.feed.provider import Tick
 from tradedisha.instruments.resolve import resolve_index

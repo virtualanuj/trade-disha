@@ -71,16 +71,18 @@ TradeDisha/
 │   │   ├── events.py            # EventBus for low-rate state changes
 │   │   ├── auth/                # Upstox OAuth, token store
 │   │   ├── instruments/         # master download and parsing, resolution, expiry rules
-│   │   ├── feed/                # provider interface, upstox (+ protobuf), replay, synthetic, tick bus
+│   │   ├── feed/                # provider interface, upstox (+ protobuf), replay, synthetic, tick bus,
+│   │   │                        # the history interface and Upstox's history
 │   │   ├── market/              # FeedSession, candles, chain, flow, backfill, bullion tracker,
 │   │   │                        # ETF tracker, macro tracker, GIFT Nifty, news, index stats
 │   │   │                        # and the rates strip's quotes
 │   │   ├── indicators/          # pure indicator functions, series maths, delta
-│   │   ├── engine/              # bias, aggregator, signals, outcomes, paper trades, bullion desk
+│   │   ├── engine/              # bias (shared parts: bias_common), aggregator, signals (shared:
+│   │   │                        # signal_common), outcomes, paper trades, bullion desk
 │   │   ├── parameters/          # ParameterSet model, field schema, versioned service
 │   │   ├── metrics/             # latency samples, event-loop lag
 │   │   ├── store/               # SQLite connection, migrations, tick store
-│   │   ├── research/            # the bias research: Upstox history, rebuilt days, rank IC
+│   │   ├── research/            # the bias research: history (a `HistorySource`), rebuilt days, rank IC
 │   │   ├── tools/               # score.py: replay recorded days into a scorecard; research.py
 │   │   └── api/                 # REST routers, WS hub, schemas
 │   └── tests/                   # mirrors the package; replay and API tests at the top level
@@ -700,11 +702,14 @@ price (below) carries the move from abroad.
 
 - **Contracts:** the near-month monthly USD/INR future (`NCD_FO` rows of the NSE file,
   `parse_currency_futures`; rows marked `weekly` are skipped, as they do not trade) and
-  MCX CRUDEOIL (`parse_commodities`),
-  each by `resolve_commodity_months` (rolls on expiry day). Gold and silver are the
-  bullion tracker's near contracts (§6.6), not subscribed twice.
-- **`market/macro.py:MacroTracker`:** its own `CandleBuilder` and the latest tick time per
-  contract. `build_view()` gives each indicator its 1-minute closes up to the minute being
+  MCX CRUDEOIL, GOLD and SILVER (`parse_commodities`),
+  each by `resolve_commodity_months` (rolls on expiry day). Gold and silver are the same
+  near futures the bullion tracker trades (§6.6), tracked here too, so the index's gold
+  vote needs no bullion tracker; with both loaded, the key is subscribed once
+  (`FeedSession.subscription_keys()`).
+- **`market/macro.py:MacroTracker`:** its own `CandleBuilder` (a quiet minute closes on
+  time, as in every 1-minute builder) and the latest tick time per contract, which a late
+  tick never moves back. `build_view()` gives each indicator its 1-minute closes up to the minute being
   evaluated (the forming minute included) and whether its last tick is within
   `macro.max_age_seconds`.
 - **Side market:** `FeedSession.is_side_market()` treats every `MCX_FO|` and `NCD_FO|` key
@@ -1086,7 +1091,8 @@ evidence behind them yet; the shadow scorecard is how they get tuned.)*
 
 The rupee, crude and bullion trends, live with a small weight (`weights.macro` 0.10), in
 the index bias and in the bullion bias too. Pure functions in `indicators/macro.py` over
-the data of §6.8.
+the data of §6.8; the metals' own votes from other markets (`peer_metal`, `world_metal`)
+are in `indicators/metals.py`.
 
 Each reading is the instrument's move over `macro.window_minutes` (30) of 1-minute
 closes: `score = sign · clamp(change% / full%)`. With no price, too few closes or a price
@@ -1155,7 +1161,7 @@ ticks are recorded, so `tools/score.py` can tune them once there are weeks of th
 ### 9.2 Signal content
 
 ```python
-class Signal:                       # engine/signals.py; table `signals`
+class Signal:                       # engine/signal_common.py; table `signals`
     id, index                       # NIFTY, or GOLD / GOLDM / SILVER / SILVERM (§9a)
     minute_ts, ts_fired             # the minute evaluated; the moment it fired
     direction: BUY_CE | BUY_PE | BUY_FUT | SELL_FUT
@@ -1194,14 +1200,14 @@ stop} (§9.3).
   floored at `0.05`. `delta` from feed or computed (§7.3). Both the point and premium
   values are stored and shown.
 - **Whole rupees.** Every target and stop, index or bullion, is rounded to the nearest
-  rupee, half a rupee up (`signals.py:round_levels`): as fired, live, at a paper trade's
+  rupee, half a rupee up (`signal_common.py:round_levels`): as fired, live, at a paper trade's
   fill, on the ticket, and when the trader types or changes them. A level the rounding puts
   on or past the entry moves out to the next whole rupee beyond it, so no trade opens on its
   own target or stop; an option's stop never goes below `0.05`. A typed level is only
   rounded, never moved: one that lands on or past the price is refused (§10.1).
 - **Live levels.** The fired levels are stored and never change. While a
   signal is active, `SignalEngine.live()` / `BullionSignalEngine.live()` apply the same rule
-  to the price now (`signals.py:rescale_levels`): a percentage signal keeps its target/entry
+  to the price now (`signal_common.py:rescale_levels`): a percentage signal keeps its target/entry
   and stop/entry ratios (so a config change after it fired does not move it; the ratios are
   of the rounded fired levels, so they can differ from the percentages by up to half a
   rupee over the entry); an ATR or
@@ -1262,7 +1268,9 @@ did not record:
 
 - `pull` fetches NIFTY's 1-minute candles, with OI, from Upstox under the app's login: spot,
   India VIX, the day's future and its weekly options. Expired contracts come from the
-  expired-instruments API.
+  expired-instruments API. Research reads them through `feed/history.py:HistorySource`;
+  Upstox's is `feed/upstox_history.py:UpstoxHistory`, which alone reads the login
+  (`auth.valid_token`, the database opened read-only).
 - `rebuild` turns each day's candles into ticks and replays them through the same pipeline,
   under the app's parameters in force or a trial change (`--set`).
 - `factors` gives the rank IC of the bias, its groups and its factors with the price's move
@@ -1728,6 +1736,13 @@ has no index or metal yet: the routes for one (`/chain`, `/candles`, `/bias` and
 history, `/stats`, `/bullion/{metal}/candles`) answer 404, opening or closing a trade
 answers 409 ("the feed has not started yet"), and the snapshots (`/quotes`, `/bullion`)
 are empty.
+
+The signal routes are in two layers: `api/signals.py` serves every market's signals
+alike, and each market adds its own fields through a `SignalPart` (`owns`, `active`,
+`gates`, `live`, `extras`, listed in `AppState.signal_parts`): the index's outcome and its
+scorecard and flow routes (`api/nse_signals.py`), a bullion signal's `trade`
+(`api/bullion_signals.py`). Every signal carries both `outcome` and `trade`, None where its
+market has none. The markets' fixed paths are registered before `/signals/{id}`.
 
 | Method | Path | Returns |
 |---|---|---|
@@ -2731,7 +2746,7 @@ See §13.3 Performance. Additionally:
   settings boundaries, pure functions for all trading maths, docstrings on public
   functions stating units and conventions (IST vs UTC, % vs fraction). Modules are aimed at
   ~300 lines; `market/session.py` (~1,750), `parameters/model.py` (~1,150),
-  `engine/paper.py` (~950) and `engine/signals.py` (~700) are over it and are candidates
+  `engine/paper.py` (~950) and `engine/signals.py` (~510) are over it and are candidates
   to split.
 - **TypeScript**: `strict: true`, ESLint (typescript-eslint strict + react-hooks +
   jsx-a11y) with zero warnings, Prettier, no `any`. API types are a hand-written mirror of

@@ -12,7 +12,7 @@ from tradedisha.api.analysis import BiasPoint, bias_points
 from tradedisha.api.deps import State
 from tradedisha.api.paper import HintChangeOut, PaperTradeOut, find_trade, trade_out
 from tradedisha.app_state import AppState
-from tradedisha.engine.bias_engine import BiasStore
+from tradedisha.engine.bias_common import BiasStore
 from tradedisha.engine.paper import METALS, PaperTrade, PaperTradeStore
 from tradedisha.feed.ctrader import ct_key
 from tradedisha.market.bullion import family

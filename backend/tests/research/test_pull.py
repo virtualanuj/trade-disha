@@ -8,8 +8,9 @@ from pathlib import Path
 
 from tests.support.clock import ist_ms
 from tests.support.master import write_nse_master
+from tradedisha.feed.history import HistCandle
 from tradedisha.instruments.upstox_master import master_path
-from tradedisha.research.history import HistCandle, HistoryStore
+from tradedisha.research.history import HistoryStore
 from tradedisha.research.pull import SPOT_KEY, VIX_KEY, find_master, plan_day, pull
 
 D16, D17, D18 = date(2026, 11, 16), date(2026, 11, 17), date(2026, 11, 18)

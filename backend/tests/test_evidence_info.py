@@ -10,17 +10,19 @@ from tests.support.bullion import GOLD_KEY, SILVER_KEY, M, at, bullion_contracts
 from tests.support.macro import T0, fed_macro_tracker, macro_tick, metal_contract
 from tradedisha.api.analysis import bias_out
 from tradedisha.clock import MarketClock
-from tradedisha.engine.bias_engine import BiasComputed, BiasEngine, breakdown_json
+from tradedisha.engine.bias_common import BiasComputed, breakdown_json
+from tradedisha.engine.bias_engine import BiasEngine
 from tradedisha.engine.bullion_bias import BullionBiasEngine
 from tradedisha.feed.provider import Tick
 from tradedisha.indicators import EvidenceInfo, IndicatorResult
-from tradedisha.indicators.macro import index_macro_indicators, macro_move, world_bullion_indicators
+from tradedisha.indicators.macro import index_macro_indicators, macro_move
+from tradedisha.indicators.metals import world_bullion_indicators
 from tradedisha.instruments.resolve import resolve_index
 from tradedisha.instruments.synthetic_master import build_synthetic_master
 from tradedisha.market.bullion import BullionTracker
 from tradedisha.market.candles import CandleBuilder
 from tradedisha.market.chain import ChainState
-from tradedisha.market.macro import CURRENCY_HOURS, build_info, build_view
+from tradedisha.market.macro import CURRENCY_HOURS, MacroTracker, build_info, build_view
 from tradedisha.market.world import WORLD_HOURS, WorldTracker
 from tradedisha.parameters.model import Macro, ParameterSet
 from tradedisha.store.db import connect
@@ -113,7 +115,7 @@ def test_a_macro_row_carries_its_info_with_a_price_or_without() -> None:
 
 def test_macro_info_names_each_contract_and_the_minutes_it_has() -> None:
     tracker = fed_macro_tracker({"usdinr": [88.0, 88.1, 88.2]})
-    info = build_info(tracker, None, upto_minute_ts=T0 + 2 * M, mcx_hours="09:00 to 23:30 IST")
+    info = build_info(tracker, upto_minute_ts=T0 + 2 * M, mcx_hours="09:00 to 23:30 IST")
     usd = info["usdinr"]
     assert usd.source.startswith(tracker.contracts["usdinr"].trading_symbol)
     assert usd.hours == CURRENCY_HOURS
@@ -124,16 +126,20 @@ def test_macro_info_names_each_contract_and_the_minutes_it_has() -> None:
     assert crude.hours == "09:00 to 23:30 IST"
     assert (crude.data_from, crude.data_to, crude.last_tick_ts) == (None, None, None)
     assert "crude" not in build_view(
-        tracker, None, upto_minute_ts=T0 + 2 * M, now_ms=T0 + 3 * M, max_age_ms=180_000
+        tracker, upto_minute_ts=T0 + 2 * M, now_ms=T0 + 3 * M, max_age_ms=180_000
     )
 
 
-def test_gold_and_silver_info_come_from_the_bullion_contracts() -> None:
-    bullion = BullionTracker(
-        {"GOLD": metal_contract("GOLD", "MCX_FO|1"), "SILVER": metal_contract("SILVER", "MCX_FO|2")}
+def test_gold_and_silver_info_name_their_near_futures() -> None:
+    macro = MacroTracker(
+        {
+            "gold": metal_contract("GOLD", "MCX_FO|1").near,
+            "silver": metal_contract("SILVER", "MCX_FO|2").near,
+        }
     )
-    bullion.on_tick(macro_tick("MCX_FO|1", 0, 1000.0))
-    info = build_info(None, bullion, upto_minute_ts=T0, mcx_hours="09:00 to 23:30 IST")
+    macro.on_tick(macro_tick("MCX_FO|1", 0, 1000.0))
+    info = build_info(macro, upto_minute_ts=T0, mcx_hours="09:00 to 23:30 IST")
+    assert info["gold"].hours == "09:00 to 23:30 IST"
     assert info["gold"].source.startswith("GOLD FUT")
     assert info["gold"].data_from == T0
     assert info["silver"].data_from is None
