@@ -161,10 +161,11 @@ export async function logout(): Promise<void> {
   await postJson<{ auth: string }>('/api/auth/logout')
 }
 
-/** a paper trade on a signal, filled at the server's price now; a refusal (degraded mode,
- * among others) throws `Refused` */
-export function openPaperTrade(signalId: string): Promise<PaperTradeOut> {
-  return postJson<PaperTradeOut>('/api/paper-trades', { signal_id: signalId })
+/** a paper trade on a signal, filled at the server's price now, at `lots` when given (E73),
+ * else the contract's default; a refusal (degraded mode, among others) throws `Refused` */
+export function openPaperTrade(signalId: string, lots?: number): Promise<PaperTradeOut> {
+  const body = lots === undefined ? { signal_id: signalId } : { signal_id: signalId, lots }
+  return postJson<PaperTradeOut>('/api/paper-trades', body)
 }
 
 /** close an open trade by hand at the server's price now; refused in degraded mode */

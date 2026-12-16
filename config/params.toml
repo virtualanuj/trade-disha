@@ -78,7 +78,7 @@ recenter_strikes = 2
 [paper]
 square_off_time = "15:15"
 cost_per_trade = 60.0          # rupees per round trip per lot
-lots = 1
+lots = 1                       # default lots; the signal card and a ticket can change them
 
 [hints]                        # Book profit / Cut loss / Hold on open paper trades; advice only (spec §10.6)
 target_share = 0.8             # of the way from entry to target: book profit
@@ -108,7 +108,7 @@ atr_stop_mult = 10.0           # stop distance in ATRs
 reward_risk = 2.0              # target distance as a multiple of the stop's
 atr_min_stop_pct = 0.4         # the stop is held between these, as % of the future's price
 atr_max_stop_pct = 1.2
-gold_lots = 1                  # default lots per contract; a hand ticket can change them
+gold_lots = 1                  # default lots per contract; the card and a ticket can change them
 goldm_lots = 1
 silver_lots = 1
 silverm_lots = 1

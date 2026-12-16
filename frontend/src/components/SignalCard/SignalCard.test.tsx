@@ -1,7 +1,8 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 
 import type { SignalOut } from '../../api/types'
 import { countdown } from '../../lib/format'
+import { forgetLots, rememberLots, rememberedLots } from '../../lib/ticket'
 import { makeSignal, trade } from '../../test/fixtures'
 import { SignalCard } from './SignalCard'
 
@@ -23,6 +24,8 @@ const signal = makeSignal({
     ],
   },
 })
+
+afterEach(forgetLots)
 
 describe('SignalCard', () => {
   it('shows the fired levels and the live ones while the signal waits', () => {
@@ -173,7 +176,7 @@ describe('SignalCard', () => {
       />,
     )
     fireEvent.click(screen.getByRole('button', { name: 'Paper trade' }))
-    expect(onPaperTrade).toHaveBeenCalledWith(signal)
+    expect(onPaperTrade).toHaveBeenCalledWith(signal, undefined) // the default lots
     expect(await screen.findByRole('alert')).toHaveTextContent('Not opened: market is not open')
   })
 
@@ -292,5 +295,161 @@ describe('SignalCard with the order-flow trigger', () => {
       />,
     )
     expect(screen.getByTestId('signal-card')).toHaveTextContent('at the ask · spread 0.13%')
+  })
+})
+
+describe('SignalCard lots (E73)', () => {
+  const lotsBox = () => screen.getByRole('spinbutton', { name: 'Lots' })
+  const clickTrade = async () => {
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Paper trade' }))
+      await Promise.resolve()
+    })
+  }
+
+  it('starts at the default in Config and sends no lots when left there', async () => {
+    const onPaperTrade = vi.fn().mockResolvedValue(trade)
+    render(
+      <SignalCard
+        signal={signal}
+        gate={undefined}
+        now={signal.ts_fired}
+        defaultLots={2}
+        onPaperTrade={onPaperTrade}
+      />,
+    )
+    expect(lotsBox()).toHaveValue(2)
+    expect(screen.getByTestId('signal-lots')).toHaveTextContent(
+      `qty ${String(2 * signal.lot_size)}`,
+    )
+    await clickTrade()
+    expect(onPaperTrade).toHaveBeenCalledWith(signal, undefined)
+    expect(rememberedLots('NIFTY')).toBeUndefined()
+  })
+
+  it('opens with the lots typed and remembers them for the index', async () => {
+    const onPaperTrade = vi.fn().mockResolvedValue(trade)
+    render(
+      <SignalCard
+        signal={signal}
+        gate={undefined}
+        now={signal.ts_fired}
+        defaultLots={1}
+        onPaperTrade={onPaperTrade}
+      />,
+    )
+    fireEvent.change(lotsBox(), { target: { value: '3' } })
+    expect(screen.getByTestId('signal-lots')).toHaveTextContent(
+      `qty ${String(3 * signal.lot_size)}`,
+    )
+    await clickTrade()
+    expect(onPaperTrade).toHaveBeenCalledWith(signal, 3)
+    expect(rememberedLots('NIFTY')).toBe(3)
+  })
+
+  it('does not remember lots the server refused', async () => {
+    const onPaperTrade = vi.fn().mockRejectedValue(new Error('not enough money in the paper bank'))
+    render(
+      <SignalCard
+        signal={signal}
+        gate={undefined}
+        now={signal.ts_fired}
+        onPaperTrade={onPaperTrade}
+      />,
+    )
+    fireEvent.change(lotsBox(), { target: { value: '90' } })
+    await clickTrade()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not opened: not enough money')
+    expect(rememberedLots('NIFTY')).toBeUndefined()
+  })
+
+  it('starts the next signal on the index at the lots it last opened with', async () => {
+    rememberLots('NIFTY', 4)
+    const onPaperTrade = vi.fn().mockResolvedValue(trade)
+    render(
+      <SignalCard
+        signal={signal}
+        gate={undefined}
+        now={signal.ts_fired}
+        defaultLots={1}
+        onPaperTrade={onPaperTrade}
+      />,
+    )
+    expect(lotsBox()).toHaveValue(4)
+    await clickTrade()
+    expect(onPaperTrade).toHaveBeenCalledWith(signal, 4)
+  })
+
+  it.each(['0', '101', '', '1.5'])('will not open with %j lots', (value) => {
+    const onPaperTrade = vi.fn()
+    render(
+      <SignalCard
+        signal={signal}
+        gate={undefined}
+        now={signal.ts_fired}
+        defaultLots={1}
+        onPaperTrade={onPaperTrade}
+      />,
+    )
+    fireEvent.change(lotsBox(), { target: { value } })
+    expect(screen.getByRole('button', { name: 'Paper trade' })).toBeDisabled()
+    expect(screen.getByTestId('signal-lots')).toHaveTextContent(
+      'lots must be a whole number from 1 to 100',
+    )
+  })
+
+  it('shows a box with no number when the default is not known yet', () => {
+    render(
+      <SignalCard signal={signal} gate={undefined} now={signal.ts_fired} onPaperTrade={vi.fn()} />,
+    )
+    expect(lotsBox()).toHaveValue(null)
+    expect(lotsBox()).toHaveAttribute('placeholder', 'default')
+    expect(screen.getByRole('button', { name: 'Paper trade' })).toBeEnabled()
+  })
+
+  it('a bullion signal starts at its contract default and remembers lots by contract', async () => {
+    const goldm: SignalOut = {
+      ...signal,
+      index: 'GOLDM',
+      direction: 'BUY_FUT',
+      strike: 0,
+      trading_symbol: 'GOLDM FUT 04 DEC 26',
+      lot_size: 10,
+      trade: { contract: 'GOLDM', trading_symbol: 'GOLDM FUT 04 DEC 26', lots: 3, qty: 30 },
+    }
+    const onPaperTrade = vi.fn().mockResolvedValue(trade)
+    render(
+      <SignalCard
+        signal={goldm}
+        gate={undefined}
+        now={goldm.ts_fired}
+        defaultLots={1} // the index default: not a metal's
+        onPaperTrade={onPaperTrade}
+      />,
+    )
+    expect(lotsBox()).toHaveValue(3)
+    fireEvent.change(lotsBox(), { target: { value: '5' } })
+    expect(screen.getByTestId('signal-trade')).toHaveTextContent('trades GOLDM ×5')
+    await clickTrade()
+    expect(onPaperTrade).toHaveBeenCalledWith(goldm, 5)
+    expect(rememberedLots('GOLDM')).toBe(5)
+  })
+
+  it('keeps each signal its own box when the card switches tabs', () => {
+    const { rerender } = render(
+      <SignalCard signal={signal} gate={undefined} now={signal.ts_fired} onPaperTrade={vi.fn()} />,
+    )
+    fireEvent.change(lotsBox(), { target: { value: '7' } })
+    const other = { ...signal, id: 'xyz', index: 'FINNIFTY' }
+    rerender(
+      <SignalCard
+        signal={other}
+        gate={undefined}
+        now={signal.ts_fired}
+        defaultLots={2}
+        onPaperTrade={vi.fn()}
+      />,
+    )
+    expect(lotsBox()).toHaveValue(2)
   })
 })

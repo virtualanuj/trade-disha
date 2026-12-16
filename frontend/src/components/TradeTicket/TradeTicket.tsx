@@ -2,9 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 
 import { fetchTicket, openManualTrade } from '../../api/client'
 import type { PaperTradeOut, TicketOut, TicketTarget } from '../../api/types'
-import { directionLabel, instrumentLabel, isFuture, isLong } from '../../lib/direction'
+import { directionLabel, instrumentLabel, isLong } from '../../lib/direction'
 import { fmtDate, fmtPrice, fmtRupees } from '../../lib/format'
-import { parseLevel, parseLots } from '../../lib/ticket'
+import { parseLevel, parseLots, rememberLots, rememberedLots } from '../../lib/ticket'
 import { LevelPnl } from '../LevelPnl/LevelPnl'
 import { LevelInput } from '../LevelsEditor/LevelsEditor'
 
@@ -30,9 +30,10 @@ type Loaded =
 
 /**
  * Open a paper trade by hand, with no signal (E23): an option from the chain, or a metal's
- * future either way. The target and stop are the signal rule's at the price now; left as
- * they are, the server works them out again at the fill. Typed ones are kept. Opening
- * waits for the server, which fills at its price and may refuse with a reason.
+ * future either way, at the lots typed (E28, E73). The target and stop are the signal
+ * rule's at the price now; left as they are, the server works them out again at the fill.
+ * Typed ones are kept. Opening waits for the server, which fills at its price and may
+ * refuse with a reason.
  */
 export function TradeTicket({
   target,
@@ -46,8 +47,13 @@ export function TradeTicket({
   const [loaded, setLoaded] = useState<Loaded>({ kind: 'loading' })
   const [targetText, setTargetText] = useState<string | null>(null)
   const [stopText, setStopText] = useState<string | null>(null)
-  /** lots typed on a future's ticket (E28); null: the contract's default */
-  const [lotsText, setLotsText] = useState<string | null>(null)
+  /** a metal's mini names itself (GOLDM); otherwise the index or metal */
+  const name = target.contract ?? target.index
+  /** lots typed (E28, E73), first the market's last ones; null: the contract's default */
+  const [lotsText, setLotsText] = useState<string | null>(() => {
+    const last = rememberedLots(name)
+    return last === undefined ? null : String(last)
+  })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -93,9 +99,6 @@ export function TradeTicket({
   const price = ltp ?? ticket?.ltp ?? null
   const short = directionLabel(target.direction) === 'SELL'
   const label = instrumentLabel({ direction: target.direction, strike: target.strike ?? 0 })
-  /** a metal's mini names itself (GOLDM); otherwise the index or metal */
-  const name = target.contract ?? target.index
-  const future = isFuture(target.direction)
 
   const submit = () => {
     if (!ticket) return
@@ -116,6 +119,7 @@ export function TradeTicket({
     setError(null)
     open(asked, { quoted: ltpGone ? null : price, target: typedTarget, stop: typedStop })
       .then((trade) => {
+        if (typeof typedLots === 'number') rememberLots(name, typedLots)
         onOpened(trade)
         onClose()
       })
@@ -202,27 +206,25 @@ export function TradeTicket({
                 </>
               ) : null}
             </dl>
-            {future ? (
-              <label className="flex items-center gap-1" title="Lots for this trade, 1 to 100">
-                <span className="text-fg-muted">Lots</span>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  step="1"
-                  min="1"
-                  max="100"
-                  aria-label="Lots"
-                  value={lotsText ?? String(ticket.lots)}
-                  onChange={(e) => {
-                    setLotsText(e.target.value)
-                  }}
-                  className="w-16 rounded border border-border bg-bg px-1 py-0.5 text-right font-mono text-fg"
-                />
-                <span className="text-fg-muted">
-                  {lotsText === null ? 'default for the contract' : ''}
-                </span>
-              </label>
-            ) : null}
+            <label className="flex items-center gap-1" title="Lots for this trade, 1 to 100">
+              <span className="text-fg-muted">Lots</span>
+              <input
+                type="number"
+                inputMode="numeric"
+                step="1"
+                min="1"
+                max="100"
+                aria-label="Lots"
+                value={lotsText ?? String(ticket.lots)}
+                onChange={(e) => {
+                  setLotsText(e.target.value)
+                }}
+                className="w-16 rounded border border-border bg-bg px-1 py-0.5 text-right font-mono text-fg"
+              />
+              <span className="text-fg-muted">
+                {lotsText === null ? 'default for the contract' : ''}
+              </span>
+            </label>
             <div className="flex flex-wrap gap-3">
               <LevelInput
                 label="Target"

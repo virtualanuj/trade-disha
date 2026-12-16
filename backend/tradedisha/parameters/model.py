@@ -508,7 +508,12 @@ class Paper(BaseModel):
         time(15, 15), description="Open paper trades are closed at this time (IST, HH:MM)."
     )
     cost_per_trade: float = Field(60.0, ge=0, description="Rupees charged per round trip, per lot.")
-    lots: int = Field(1, ge=1, le=100, description="Lots bought per paper trade.")
+    lots: int = Field(
+        1,
+        ge=1,
+        le=100,
+        description="Default lots of a paper trade; the signal card and a ticket can change them.",
+    )
 
     @field_validator("square_off_time", mode="before")
     @classmethod
@@ -683,10 +688,30 @@ class Bullion(BaseModel):
         le=50,
         description="The ATR stop is never further than this, as % of the future's price.",
     )
-    gold_lots: int = Field(1, ge=1, le=100, description="Default lots of a GOLD paper trade.")
-    goldm_lots: int = Field(1, ge=1, le=100, description="Default lots of a GOLDM paper trade.")
-    silver_lots: int = Field(1, ge=1, le=100, description="Default lots of a SILVER paper trade.")
-    silverm_lots: int = Field(1, ge=1, le=100, description="Default lots of a SILVERM paper trade.")
+    gold_lots: int = Field(
+        1,
+        ge=1,
+        le=100,
+        description="Default lots of a GOLD paper trade; the card and a ticket can change them.",
+    )
+    goldm_lots: int = Field(
+        1,
+        ge=1,
+        le=100,
+        description="Default lots of a GOLDM paper trade; the card and a ticket can change them.",
+    )
+    silver_lots: int = Field(
+        1,
+        ge=1,
+        le=100,
+        description="Default lots of a SILVER paper trade; the card and a ticket can change them.",
+    )
+    silverm_lots: int = Field(
+        1,
+        ge=1,
+        le=100,
+        description="Default lots of a SILVERM paper trade; the card and a ticket can change them.",
+    )
     event_pause_before_minutes: int = Field(
         15,
         ge=0,

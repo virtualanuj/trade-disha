@@ -1,8 +1,11 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 
 import type { TicketOut, TicketTarget } from '../../api/types'
+import { forgetLots, rememberLots, rememberedLots } from '../../lib/ticket'
 import { trade } from '../../test/fixtures'
 import { TradeTicket } from './TradeTicket'
+
+afterEach(forgetLots)
 
 const target: TicketTarget = { index: 'NIFTY', direction: 'BUY_CE', strike: 25050 }
 const ticket: TicketOut = {
@@ -205,7 +208,7 @@ describe('TradeTicket', () => {
   })
 })
 
-describe('TradeTicket lots for a future (E28)', () => {
+describe('TradeTicket lots for a future (E28, E73)', () => {
   const mini: TicketTarget = {
     index: 'GOLD',
     direction: 'BUY_FUT',
@@ -283,8 +286,60 @@ describe('TradeTicket lots for a future (E28)', () => {
     expect(load.mock.calls.length).toBe(calls) // not asked again for a bad number
   })
 
-  it('has no lots box for an option', async () => {
-    await show()
-    expect(screen.queryByRole('spinbutton', { name: 'Lots' })).not.toBeInTheDocument()
+  it('remembers the lots a contract opened with for its next ticket (E73)', async () => {
+    const { open } = await showFuture()
+    fireEvent.change(box('Lots'), { target: { value: '5' } })
+    await screen.findByText('5 lots · 50')
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Open paper trade' }))
+      await Promise.resolve()
+    })
+    expect(open).toHaveBeenCalled()
+    expect(rememberedLots('GOLDM')).toBe(5)
+    expect(rememberedLots('GOLD')).toBeUndefined()
+  })
+})
+
+describe('TradeTicket lots for an option (E73)', () => {
+  async function showOption() {
+    const load = vi.fn((t: TicketTarget) =>
+      Promise.resolve({ ...ticket, lots: t.lots ?? 1, qty: (t.lots ?? 1) * 65 }),
+    )
+    const open = vi.fn().mockResolvedValue({ ...trade, manual: true })
+    render(
+      <TradeTicket
+        target={target}
+        ltp={81}
+        onClose={vi.fn()}
+        onOpened={vi.fn()}
+        load={load}
+        open={open}
+      />,
+    )
+    await screen.findByText('NIFTY 25050 CE 17 NOV 26 · exp 17/11/2026')
+    return { load, open }
+  }
+
+  it('has a lots box starting at the default, and opens with typed lots', async () => {
+    const { load, open } = await showOption()
+    expect(box('Lots')).toHaveValue(1)
+    expect(screen.getByText('default for the contract')).toBeInTheDocument()
+    fireEvent.change(box('Lots'), { target: { value: '2' } })
+    expect(await screen.findByText('2 lots · 130')).toBeInTheDocument()
+    expect(load).toHaveBeenLastCalledWith({ ...target, lots: 2 }, expect.any(AbortSignal))
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Open paper trade' }))
+      await Promise.resolve()
+    })
+    expect(open).toHaveBeenCalledWith({ ...target, lots: 2 }, expect.anything())
+    expect(rememberedLots('NIFTY')).toBe(2)
+  })
+
+  it('starts from the lots the index last opened with', async () => {
+    rememberLots('NIFTY', 4)
+    const { load } = await showOption()
+    expect(box('Lots')).toHaveValue(4)
+    expect(load).toHaveBeenCalledWith({ ...target, lots: 4 }, expect.any(AbortSignal))
+    expect(screen.getByText('4 lots · 260')).toBeInTheDocument()
   })
 })

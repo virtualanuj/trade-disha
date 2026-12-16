@@ -25,7 +25,7 @@ import {
   tradesSummary,
 } from '../../lib/panelSummary'
 import { useMarketNow } from '../../lib/marketClock'
-import { chainTicket } from '../../lib/ticket'
+import { chainTicket, defaultPaperLots } from '../../lib/ticket'
 import { useNow } from '../../lib/useNow'
 import { useNextChain } from '../../lib/useNextChain'
 import type { SocketFactory } from '../../api/nextChainFeed'
@@ -217,10 +217,11 @@ export function SignalPanel({
   frame: FrameProps
   focus: string
   blocked: string | undefined
-  onPaperTrade: (s: SignalOut) => Promise<unknown>
+  onPaperTrade: (s: SignalOut, lots: number | undefined) => Promise<unknown>
 }) {
   const now = useMarketNow(500)
   const signal = useMarketStore((s) => s.signals[focus])
+  const defaultLots = useMarketStore((s) => defaultPaperLots(s.parameters))
   const gate = useMarketStore((s) => s.gates[focus])
   const open = useOpenTrades()
   const openOnIndex = useMemo(() => open.filter((t) => t.index === focus), [open, focus])
@@ -243,6 +244,7 @@ export function SignalPanel({
         now={now}
         openTrades={openOnIndex}
         blocked={blocked}
+        defaultLots={defaultLots}
         onPaperTrade={onPaperTrade}
       />
     </PanelFrame>

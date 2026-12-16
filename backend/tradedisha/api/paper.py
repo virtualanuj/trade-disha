@@ -187,6 +187,7 @@ class PaperTradeDetailOut(BaseModel):
 
 class OpenRequest(BaseModel):
     signal_id: str
+    lots: int | None = None  # None: the contract's default; else 1 to 100 (E73)
 
 
 ManualDirection = Literal["BUY_CE", "BUY_PE", "BUY_FUT", "SELL_FUT"]
@@ -304,12 +305,13 @@ def _read(
 
 @router.post("/paper-trades", response_model=PaperTradeOut, status_code=201)
 async def open_trade(body: OpenRequest, state: State) -> PaperTradeOut:
-    """Open a trade from an active signal at the current price; the signal's market picks
-    the manager. 404 for an unknown signal, 409 for any refusal."""
+    """Open a trade from an active signal at the current price, at the lots sent or the
+    contract's default; the signal's market picks the manager. 404 for an unknown signal,
+    409 for any refusal."""
     try:
         known = SignalStore(state.conn).get(body.signal_id)
         index = known.index if known else None
-        return trade_out(state, _manager(state, index).open(body.signal_id))
+        return trade_out(state, _manager(state, index).open(body.signal_id, lots=body.lots))
     except PaperError as exc:
         raise _fail(exc) from exc
 

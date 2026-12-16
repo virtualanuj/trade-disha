@@ -208,7 +208,7 @@ field's default, its value in `config/params.toml` (none if the file is missing)
 | Chain | `strike_window`, `recenter_strikes` | 10, 2 (**not read**: the chain uses the process settings `TRADEDISHA_STRIKE_WINDOW` / `TRADEDISHA_RECENTER_STRIKES`, §3.1; open item, §17) |
 | Paper | `square_off_time` | 15:15 |
 | Paper | `cost_per_trade` | ₹60 |
-| Paper | `lots` | 1 |
+| Paper | `lots` | 1 (the default; the signal card and a ticket can change it) |
 | Bank | `opening_balance` | ₹25,00,000 (raising it deposits the difference, lowering it withdraws, §10.5) |
 | Bullion | `signals` | `on` (`off` = no bullion signals) |
 | Bullion | `entry_threshold`, `neutral_band`, `rearm_hysteresis` | 0.60, 0.20, 0 |
@@ -218,7 +218,7 @@ field's default, its value in `config/params.toml` (none if the file is missing)
 | Bullion | `atr_period`, `atr_stop_mult`, `reward_risk` | 14, 10, 2 |
 | Bullion | `atr_min_stop_pct`, `atr_max_stop_pct` | 0.4, 1.2 (% of the future's price) |
 | Bullion | `target_pct`, `stop_pct` | 0.40, 0.20 (% of the future's price; with `levels = pct`, or while the ATR warms up) |
-| Bullion | `gold_lots`, `goldm_lots`, `silver_lots`, `silverm_lots` | 1 each (default lots per contract; a hand ticket can change them) |
+| Bullion | `gold_lots`, `goldm_lots`, `silver_lots`, `silverm_lots` | 1 each (default lots per contract; the signal card and a ticket can change them) |
 | Bullion | `event_pause_before_minutes`, `event_pause_after_minutes` | 15, 15 (the pause around each US data release, §9a; both 0 = no pause) |
 | Bullion | `event_end_waiting`, `event_block_trades` | `off`, `off` (`on` ends a signal still waiting when a pause starts; `on` refuses a bullion trade opened by hand during one) |
 | Bullion | `cost_fixed_per_lot`, `cost_pct_of_value` | ₹60, 0.012 % |
@@ -1394,14 +1394,15 @@ and bullion liveness (§6.6).
 ### 10.1 Lifecycle
 
 ```
-POST /paper-trades {signal_id}
+POST /paper-trades {signal_id, lots?}
+  → lots, if sent, must be a whole number from 1 to 100 (else 409, the signal untouched)
   → validate signal is ACTIVE (and not shadow), its market open (NSE, or MCX for
     bullion), before its square-off time, not in a US-release pause when
     `bullion.event_block_trades` is on (§9a), its feed live (else 409 with reason)
   → open at current LTP of signal.instrument_key (not signal.entry_price)
   → slippage = fill − signal.entry_price
-  → quantity = lot_size × lots (bullion: the contract's point value × its default lots,
-    `bullion.<contract>_lots`, §9a)
+  → quantity = lot_size × lots: the lots sent, else the default (`paper.lots`; bullion: the
+    contract's point value × its lots, by default `bullion.<contract>_lots`, §9a)
   → the paper bank blocks the trade's money, or refuses (409) if it cannot (§10.5)
   → status OPEN; target/stop = the signal's live levels at the fill price (§9.3), so the
     trade gets what the card's Live row showed; signal_entry keeps the fired entry
@@ -1679,7 +1680,7 @@ only SQLite, and `GET /auth/login`; a test lists them.
 | GET | `/signals/scorecard?from=&to=&index=` | how the signals of a date range turned out, per entry rule (§9.5); today by default |
 | GET | `/flow` | latest order-flow reading per index (§8.5) and whether it is live or shadow |
 | GET | `/signals/{id}` | one signal with breakdown and outcome |
-| POST | `/paper-trades` | body `{signal_id}` → trade |
+| POST | `/paper-trades` | body `{signal_id, lots?}` → trade (lots 1 to 100, the default if left out; §10.1) |
 | GET | `/paper-trades/ticket?index=&direction=&strike=&contract=&lots=` | the ticket for a trade opened by hand (§10.1); a refusal is in its `refusal`; 404 for no such contract |
 | POST | `/paper-trades/manual` | body `{index, direction, strike?, quoted?, target?, stop?, contract?, lots?}` → trade opened by hand (§10.1) |
 | PATCH | `/paper-trades/{id}/levels` | body `{target, stop}` → the open trade with its new levels (§10.1) |
@@ -2165,8 +2166,14 @@ NIFTY tab                           Headlines minimised
   open-trades block when there are open trades on that index or metal (each with
   direction, entry, live P&L and minutes open; closing is done from the OpenTrades panel),
   Paper trade button (disabled with reason when market closed, feed not live, or signal
-  not active), beside it for a bullion signal what the click opens ("trades GOLDM ×3",
-  from `trade`), link to full breakdown. With no active signal it says so, with the reason
+  not active), beside it a **Lots** box and the quantity it makes, and for a bullion signal
+  what the click opens ("trades GOLDM ×3", from `trade`, following the lots typed), link to
+  full breakdown. The Lots box starts at the lots the market last opened a trade with
+  (`lib/ticket.ts:rememberedLots`, shared with TradeTicket, kept until the page reloads),
+  else the default (`paper.lots`, or the bullion contract's in `trade`); it sends lots
+  only once typed or remembered, so a box left at the default leaves the server's default
+  to apply. Anything but a whole number from 1 to 100 disables Paper trade, with the
+  reason beside the box. With no active signal it says so, with the reason
   the last minute did not fire.
 - **OpenTrades** (the "Open paper trades" panel): one row per open paper trade on the
   selected index: option and quantity (a mini named, "GOLDM FUT long"), entry, current
@@ -2221,9 +2228,9 @@ NIFTY tab                           Headlines minimised
   contract and expiry, the price now (the socket's, once it has one), quantity, cost, the
   money the bank would hold and the money free, and Target and Stop boxes filled with the
   signal rule's levels, with the net P&L at each (`LevelPnl`: as typed, if filled at the
-  price now, after cost, a level rounded to the rupee as the server will keep it). A
-  future's ticket also has a **Lots** box filled with the
-  contract's default (`bullion.<contract>_lots`); a whole number from 1 to 100 asks the
+  price now, after cost, a level rounded to the rupee as the server will keep it), and a
+  **Lots** box filled with the lots the market last opened a trade with (as on the signal
+  card), else the contract's default (`paper.lots`, `bullion.<contract>_lots`); a whole number from 1 to 100 asks the
   server again, so quantity, cost and money held follow, and Open sends it; anything else
   is refused without asking. The heading names a mini (GOLDM). Left as they are, the
   levels are worked out again at the fill; typed ones are kept (the note under the boxes

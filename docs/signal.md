@@ -735,7 +735,7 @@ values and highlights the ones that differ from the current config.
 | `chain.strike_window` / `recenter_strikes` | 10 / 2 | **not read by the code** (open item, spec §17). The chain's width and re-centring, which decide the "ATM" strike (section 2), come from the process settings `TRADEDISHA_STRIKE_WINDOW` / `TRADEDISHA_RECENTER_STRIKES` and need a restart |
 | `paper.square_off_time` | 15:15 | open index paper trades close |
 | `paper.cost_per_trade` | ₹60 | round-trip cost per lot |
-| `paper.lots` | 1 | lots per paper trade |
+| `paper.lots` | 1 | default lots per paper trade (the signal card and a ticket can change them) |
 | `bank.opening_balance` | ₹25,00,000 | cash in the paper bank; raising it deposits the difference, lowering it withdraws (spec §10.5) |
 | `trend.ema_fast` / `ema_slow` / `ema_k` | 9 / 21 / 8 | EMA periods and the `tanh` scale of the crossover vote |
 | `trend.vwap_full_pct` | 0.3 | % above or below VWAP that counts as full strength |
@@ -1118,8 +1118,8 @@ a second), so it is not traded into the release.
   signal trades its own contract. A metal and its mini can disagree. A mini blocks its
   metal's margin rate. A trade by hand is in the contract of the card it comes from.
 - **Quantity** = the traded contract's point value × its lots (`bullion.gold_lots`,
-  `goldm_lots`, `silver_lots`, `silverm_lots`, default 1 each; a hand ticket can change
-  them).
+  `goldm_lots`, `silver_lots`, `silverm_lots`, default 1 each; the signal card and a ticket can
+  change them).
 - **P&L** = side × (exit − entry) × quantity, where side is +1 for a long and −1 for a
   short.
 - **Exits**: target, stop (mirrored for a short: its target is below the entry), the

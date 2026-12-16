@@ -38,7 +38,7 @@ milestone, is in [docs/plan.md](docs/plan.md).
   world spot price (XAUUSD, XAGUSD, from a cTrader account, about 23 hours a day).
 - **Paper trading:** one click to open from a signal, or by hand with no signal: any
   option from the chain or a bullion future, bought or sold, from a ticket with the signal
-  rule's target and stop (or your own) and, for a future, its lots; the ticket, the open
+  rule's target and stop (or your own) and its lots (typed on the signal card too); the ticket, the open
   trades and a trade's detail show the net profit or loss at the target and at the stop. GOLD, GOLDM, SILVER and
   SILVERM each have their own market view and signals, which trade that contract, with
   default lots per contract set in Config. Funded by a paper bank (an option blocks its

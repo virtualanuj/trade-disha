@@ -45,3 +45,6 @@ test-results/
 
 # Playwright MCP output
 .playwright-mcp/
+
+# Local review notes
+docs/antig_review.md

@@ -229,8 +229,8 @@ export default function App() {
   /** last-known data is dimmed so it is never mistaken for live */
   const staleCls = banner?.stale ? 'opacity-60' : ''
   const paperTrade = useCallback(
-    async (s: SignalOut) => {
-      applyTrades([await openPaperTrade(s.id)])
+    async (s: SignalOut, lots: number | undefined) => {
+      applyTrades([await openPaperTrade(s.id, lots)])
     },
     [applyTrades],
   )

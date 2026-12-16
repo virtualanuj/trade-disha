@@ -431,8 +431,12 @@ class PaperTradeManager:
 
     # -- trader actions --------------------------------------------------------
 
-    def open(self, signal_id: str) -> PaperTrade:
-        """Open a trade from an active signal at the current price."""
+    def open(self, signal_id: str, *, lots: int | None = None) -> PaperTrade:
+        """Open a trade from an active signal at the current price. `lots` overrides the
+        contract's default (E73); outside 1 to 100 it is refused and the signal stays."""
+        bad_lots = _lots_refusal(lots)
+        if bad_lots:
+            raise PaperError(bad_lots)
         if signal_id == MANUAL_SIGNAL_ID:
             raise PaperError("not a signal: use the manual ticket to open a trade by hand")
         now = self._clock.now_ms()
@@ -455,7 +459,7 @@ class PaperTradeManager:
         if price is None:
             raise PaperError("no price for this instrument yet")
 
-        lots = self.rules.lots(p, c)
+        lots = self.rules.lots(p, c) if lots is None else lots
         qty = c.lot_size * lots
         # The live levels at the fill: what the signal panel showed when the trader clicked.
         target, stop = self._signals.levels_at(signal, price.ltp)

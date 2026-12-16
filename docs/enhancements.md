@@ -854,6 +854,33 @@ Builder's calls:
 
 
 
+### 73. Lots on every paper trade
+
+Asked for (2026-12-16): an option to enter the quantity of lots while paper trading.
+
+Decided with the owner: lots can be typed both on the signal card and on an option's ticket
+from the chain (a future's ticket already had them, E28). On the signal card it is a
+**Lots** box beside Paper trade, filled with the default; one click still opens the trade,
+with no confirm step.
+
+Status: built. Design in [spec.md](spec.md) §10.1 and §13 (SignalCard, TradeTicket); noted
+in [plan.md](plan.md).
+
+Builder's calls:
+- Lots are a whole number from 1 to 100, as on a future's ticket. Anything else disables
+  Paper trade, with the reason beside the box; the server refuses it too (409, "lots must
+  be 1 to 100") and the signal stays active. A trade the paper bank cannot fund at those
+  lots is refused as before.
+- The box starts at the lots the market (NIFTY, GOLD, GOLDM, ...) last opened a trade with,
+  else the default in Config (`paper.lots`; a bullion signal's contract,
+  `bullion.<contract>_lots`). The signal card and the ticket share that memory. It lasts
+  until the page reloads and is not stored: the Config default stays the lasting setting,
+  and its help text now says the card and a ticket can change it.
+- Lots are sent only once typed (or remembered). A box left at the default sends none, so
+  the default in force at the fill applies, as before.
+- The card shows the quantity the lots make (`qty`), and a bullion signal's "trades GOLDM
+  ×3" follows the lots typed.
+
 ## Open
 
 These came up in merged items and wait for the owner. They are not requirements.

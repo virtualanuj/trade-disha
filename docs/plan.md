@@ -1667,6 +1667,23 @@ and the whole loop in `App`.
 
 **Status (2026-12-15):** `make check` green.
 
+## Lots on every paper trade (16/12/2026, enhancement 73)
+
+**Goal:** the trader types the lots of a paper trade on the signal card and on an option's
+ticket, not only on a future's.
+
+**Built:** `POST /paper-trades` takes `lots` (`OpenRequest`), and `PaperTradeManager.open`
+checks it with `_lots_refusal` before anything else and uses it over the default. The
+signal card's `PaperTradeRow` holds a Lots box beside Paper trade, keyed by the signal.
+`TradeTicket` shows its Lots box for options too. `lib/ticket.ts` remembers each market's
+last lots (`rememberedLots`, `rememberLots`) and reads the index default from the
+parameters (`defaultPaperLots`, selected in `Live.tsx:SignalPanel`). The lots parameters'
+help text says they are defaults. Tests (`tests/test_trade_lots.py`, `SignalCard`,
+`TradeTicket`, `lib/ticket`) cover lots typed and left alone, the range, the bank refusing,
+a mini's contract and cost, the memory, and the API.
+
+**Status (2026-12-16):** `make check` green.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and
