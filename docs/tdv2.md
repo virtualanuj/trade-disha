@@ -830,7 +830,6 @@ been built that way. The history docs keep their history.
 | `tdv2.md` | this plan | It is the working plan while E77 runs, with its Status lines kept current, and is listed in CLAUDE.md's documents. At E77.11 its design has gone into spec.md, its requirements into intent.md and its milestones into plan.md. It then stays as a record, with one line pointing at those docs. |
 | `bias_research.md` | dated analysis | Findings untouched; "How to rerun" gets the new commands. |
 | `strike_ladder_analysis.md` | proposal, not built | Paths updated to the nse package. |
-| `antig_review.md` | review of `9e1ac57` | Untouched, except one line: "reviewed before E77; paths are the single-package layout". |
 
 **spec.md outline** (the builder settles the exact numbering and the subsections):
 - **Part I: The suite.**
@@ -1025,7 +1024,7 @@ entry goes into plan.md.
     2. spec.md is reorganised into parts and renumbered, every citation is rewritten,
        and `test_spec_citations` is added.
     3. signal.md, developer.md, dd.md, README and CLAUDE.md are rewritten.
-    4. The notes go into plan.md, `tdv2.md`, `antig_review.md` and `bias_research.md`,
+    4. The notes go into plan.md, `tdv2.md` and `bias_research.md`,
        and `strike_ladder_analysis.md` gets its new paths.
 
     *Demo:* both doc tests are green, and the Config drawer's help links open the right
@@ -1074,7 +1073,7 @@ entry goes into plan.md.
 - **Docs.**
   - intent.md is laid out by part (the apps, every app, NSE, bullion) in the docs
     baseline, so E77.11 need not restructure it again.
-  - plan.md's earlier milestones and `antig_review.md` stay as history.
+  - plan.md's earlier milestones stay as history.
   - Bundles carry a generated README, not the design docs.
   - spec.md is renumbered once, in E77.11.
 
