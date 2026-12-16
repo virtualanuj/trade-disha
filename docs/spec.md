@@ -210,6 +210,9 @@ field's default, its value in `config/params.toml` (none if the file is missing)
 | Paper | `square_off_time` | 15:15 |
 | Paper | `cost_per_trade` | ₹60 |
 | Paper | `lots` | 1 (the default; the signal card and a ticket can change it) |
+| Hints | `target_share`, `stop_share` | 0.8, 0.6 (Book profit past this share of the way to the target; Cut loss past this share of the way to the stop; §10.6) |
+| Hints | `giveback_share`, `giveback_min_share` | 0.5, 0.4 (Book profit after giving back this share of a best move that reached the second share of the way to the target) |
+| Hints | `square_off_minutes` | 10 (in the last minutes before the square-off: book a profit, cut a loss the bias no longer backs) |
 | Bank | `opening_balance` | ₹25,00,000 (raising it deposits the difference, lowering it withdraws, §10.5) |
 | Bullion | `signals` | `on` (`off` = no bullion signals) |
 | Bullion | `entry_threshold`, `neutral_band`, `rearm_hysteresis` | 0.60, 0.20, 0 |
@@ -1717,6 +1720,15 @@ worker thread beside it (two clicks on one signal would otherwise both pass the 
 active" check). The exceptions are `GET /data/usage`, which counts the ticks table and reads
 only SQLite, and `GET /auth/login`; a test lists them.
 
+The history routes (`/signals`, `/signals/{id}`, `/signals/scorecard`, `/paper-trades`,
+`/journal/stats`, `/bank`, `/bank/statement`) read the database and the paper bank, which
+needs no feed, so they answer before the feed has started: the day's and earlier days'
+signals and trades can be read before the daily login. Until it has started, the session
+has no index or metal yet: the routes for one (`/chain`, `/candles`, `/bias` and its
+history, `/stats`, `/bullion/{metal}/candles`) answer 404, opening or closing a trade
+answers 409 ("the feed has not started yet"), and the snapshots (`/quotes`, `/bullion`)
+are empty.
+
 | Method | Path | Returns |
 |---|---|---|
 | GET | `/health` | app, auth state, cTrader's credential state (`ctrader`, §4.1), feed health, NSE market status, feed live, the banner, and the `bullion` status (§6.6) |
@@ -2063,6 +2075,9 @@ NIFTY tab                           Headlines minimised
   - A card per contract, headed by the contract, expiry, lot and rupees per point a lot:
     - LTP with its metal's unit (a mini is quoted like its metal: ₹ / 10 g, ₹ / kg),
       change and change % (always shown)
+    - on the tab's own card, once cTrader has a price, the metal's spot price (§6.8):
+      `Spot: XAUUSD $…` with its day change % and "live" or "closed", muted when it has no
+      recent quote
     - a **Details** toggle, like the index tile's, closed by default. Each card opens and
       closes on its own and is remembered on its own in `localStorage`
       (`tradedisha.bullionDetailsOpen.<card>`: `.GOLD`, `.GOLDM`, `.SILVER`, `.SILVERM`),
@@ -2510,10 +2525,11 @@ NIFTY tab                           Headlines minimised
   is fetched once and cached, since versions never change.
 
 ### 13.3 Visual design
-- **Theme**: dark default, light toggle, persisted in `localStorage`; design tokens
-  (colour, spacing, type scale) in one Tailwind config so both themes derive from the same
-  scale. Bullish green / bearish red / neutral slate, with a colour-blind-safe alternative
-  (blue/orange) as a token swap.
+- **Theme**: dark default, light toggle, persisted in `localStorage`. The design tokens
+  are CSS variables in `index.css`, exposed to Tailwind v4 through `@theme inline` (there is
+  no Tailwind config file); `[data-theme='light']` swaps the palette, so both themes use the
+  same names. Bullish green, bearish red, neutral slate. There is no colour-blind palette;
+  one would be another token swap.
 - **Dates**: every date shown is DD/MM/YYYY, produced by one `fmtDate` helper in
   `lib/format.ts` that accepts an ISO date string or epoch ms (IST). This covers the Bank
   and Trades pages' dates, option and futures expiry on the tiles, signal card and chain
@@ -2521,10 +2537,12 @@ NIFTY tab                           Headlines minimised
   result). Dates stay ISO on the wire, in the config file and in file names. Native date
   pickers follow the browser's locale and are not overridden *(my call)*; the Data
   drawer's typed confirmation asks for, and accepts, the date as it is displayed.
-- **Density**: tabular numerals, 12–13 px data rows, 4 px vertical rhythm in the chain;
-  the whole dashboard fits 1440 × 900 without scrolling.
-- **Motion**: value changes flash subtly (120 ms) and the meter eases over 300 ms; nothing
-  animates continuously.
+- **Density**: tabular numerals, 12–13 px data rows, 4 px vertical rhythm in the chain.
+  The top bar, rates strip, tabs and right-hand column stay in place; the main column
+  scrolls (§13.1).
+- **Motion**: value changes flash subtly (150 ms, `lib/useFlash.ts`) and the meter eases
+  over 300 ms. The only continuous animation is the pulsing dot on the Trades page's open
+  trades, which reduced motion stills.
 - **Performance**: incoming WS frames are merged into the store and each panel reads only
   the slice it shows (§14a), so a frame re-renders what it changes and nothing else; the
   chart uses canvas (`lightweight-charts`) and receives only the changed bar; rows that a

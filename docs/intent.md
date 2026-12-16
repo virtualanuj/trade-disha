@@ -59,8 +59,8 @@ These apply to the whole product, not to one feature.
 1. **Modern, fast user interface.** A dense, high-contrast trading-terminal look, dark by
    default with a light option. Prices, the option chain, the meter and the chart update
    smoothly and continuously; the page never freezes, flickers, or needs a refresh, and a
-   number changing on screen never makes the things beside it jump. Nothing scrolls
-   sideways: on a narrow window the top bar wraps onto a second line.
+   number changing on screen never makes the things beside it jump. The top bar never
+   scrolls sideways: on a narrow window it wraps onto a second line.
 2. **Low latency.** A change in the market should be visible on screen within a quarter of
    a second of it reaching the application, and a new recommendation should appear within
    a tenth of a second of the app seeing the minute close. The delay between each data
@@ -77,7 +77,6 @@ These apply to the whole product, not to one feature.
    each kind of evidence, the thresholds, the indicator settings, how targets and stops
    are sized, time cut-offs and the size of a paper trade — can be changed by the trader
    in the app, without restarting; the new values take effect from the next minute. Each
-   market is tuned by its own settings, so a change for one never moves another. Each
    individual piece of evidence can also be switched off for one index or metal contract.
    Every saved set is kept as a numbered version that can be brought back (see
    "Configuration").
@@ -109,7 +108,8 @@ These apply to the whole product, not to one feature.
 - Apps on different machines run at the same time and independently: for example the
   index app on the trader's computer during the day, and the gold and silver app on a
   server until the MCX close. Nothing is shared or copied between machines.
-- Each app's settings tune only its own markets. Settings every market uses (the paper
+- Each market is tuned by its own settings, so a change for one never moves another, and
+  each app's settings tune only its own markets. Settings every market uses (the paper
   bank, the trade advice, the headlines) are shared by the apps on one machine.
 - The paper bank of a machine shows every one of its movements in every app. A trade of a
   market the app does not run is shown as a plain line (date, contract, result), without
@@ -159,7 +159,7 @@ These apply to the whole product, not to one feature.
   tick.
 - Any single piece of evidence can be switched off for one index or metal contract. It is
   still shown, but carries no weight, from the next minute.
-- Each market's view is built only from that market's own evidence and settings.
+- Each market's view is built only from that market's own evidence.
 - The model must be able to take on further kinds of evidence later, in particular news
   flow and FII/DII buying and selling.
 - How well each piece of evidence predicts can be measured on past data pulled from the
@@ -680,7 +680,8 @@ These were set by the planner, not the trader, and can be changed.
   14 minutes), the target twice the stop, the stop held between 0.4 % and 1.2 % of the
   price. With fixed percentages, or before the range can be measured: 0.40 % and 0.20 %
   of the price.
-- Recommendations, and trades by hand, from 09:15 to 22:45; square-off at 23:00.
+- Recommendations from 09:15 to 22:45, and trades by hand from the MCX open until 22:45;
+  square-off at 23:00.
 - The view is worked out 20 seconds after each minute.
 - The options: the series rolls two days before it expires; ten strikes either side of
   the price, re-centred when the price moves three strikes; their readings compare now
