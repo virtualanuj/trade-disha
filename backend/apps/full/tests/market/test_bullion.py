@@ -32,7 +32,6 @@ from tradedisha.core.market.candles import MINUTE_MS, Candle
 from tradedisha.core.market.quotes import merge_tick
 from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import LatencyTracker
-from tradedisha.core.parameters import ParameterService
 from tradedisha.core.store.db import connect
 from tradedisha.testsupport.app import bullion_of, nse_of, publish
 from tradedisha.testsupport.mcx import (
@@ -45,6 +44,7 @@ from tradedisha.testsupport.mcx import (
     stamped,
     with_bullion,
 )
+from tradedisha.testsupport.params import app_parameters
 from tradedisha.testsupport.settings import FullSettings
 from tradedisha.testsupport.upstox import upstox_rest
 from tradedisha.upstox.feed.client import fetch_quotes, parse_full_quote
@@ -359,7 +359,7 @@ def _hours_session(tmp_path: Path, start: datetime) -> tuple[Session, DrivenCloc
         source=driven,
     )
     conn = connect(settings.db_path)
-    params = ParameterService(conn, settings.params_path)
+    params = app_parameters(conn, settings)
     params.load()
     session = Session(
         settings,

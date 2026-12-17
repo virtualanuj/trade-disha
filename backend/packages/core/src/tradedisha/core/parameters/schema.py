@@ -1,8 +1,10 @@
 """Describes every tunable parameter for the editor: kind, limits, choices, help text, the
-fuller guide (`guide.py`) and the seed default."""
+fuller guide (each section's `guide`) and the seed default. Paths start with the section's
+name (`nse.trend.ema_fast`)."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import time
 from typing import Any, Literal, get_args, get_origin
@@ -10,8 +12,8 @@ from typing import Any, Literal, get_args, get_origin
 from pydantic import BaseModel
 from pydantic.fields import FieldInfo
 
-from tradedisha.core.parameters.guide import guide_for
-from tradedisha.core.parameters.model import ParameterSet
+from tradedisha.core.parameters.guide import Guide, guide_for
+from tradedisha.core.parameters.model import ParameterSet, ParamSection
 
 Kind = Literal["number", "integer", "choice", "time"]
 Value = float | int | str
@@ -21,9 +23,10 @@ Value = float | int | str
 class FieldSpec:
     """One editable value as the Config drawer shows it; bounds are pydantic's, None if unset."""
 
-    path: str  # "bias.entry_threshold", "signal.expiry_points.NIFTY.target"
-    group: str  # "bias"
+    path: str  # "nse.bias.entry_threshold", "nse.signal.expiry_points.NIFTY.target"
+    group: str  # "nse.bias"
     key: str  # the path without its group
+    label: str  # the group's heading: its section's label and its name, "NIFTY · bias"
     kind: Kind
     help: str
     ge: float | None = None
@@ -31,7 +34,7 @@ class FieldSpec:
     le: float | None = None
     lt: float | None = None
     choices: list[str] | None = None
-    default: Value | None = None  # the seed's value (config/params.toml), if it has the key
+    default: Value | None = None  # the seed's value (config/<section>/params.toml), if any
     higher: str | None = None  # what raising it does; later, for a time
     lower: str | None = None
     doc: str = ""  # "signal.md §6.2"
@@ -56,12 +59,25 @@ def _shown(value: object) -> Value | None:
     return value
 
 
-def _spec(path: str, info: FieldInfo, help_text: str, default: object) -> FieldSpec:
+@dataclass(frozen=True)
+class _Walk:
+    """The section being walked: its name, heading and guide."""
+
+    name: str
+    label: str
+    guide: Mapping[str, Guide]
+
+
+def _spec(sec: _Walk, rel: str, info: FieldInfo, help_text: str, default: object) -> FieldSpec:
     """The field's editor kind from its annotation (a Literal is a choice, a time a time),
-    with the guide's raise/lower text; only numbers carry bounds."""
-    group, key = path.split(".", 1)
+    with the guide's raise/lower text; only numbers carry bounds. `rel` is its path in the
+    section."""
+    group_name, key = rel.split(".", 1)
+    path, group = f"{sec.name}.{rel}", f"{sec.name}.{group_name}"
+    # a group named as its section (bullion's `bullion`) is headed by the section alone
+    label = sec.label if group_name == sec.name else f"{sec.label} · {group_name}"
     annotation: Any = info.annotation
-    g = guide_for(path)
+    g = guide_for(sec.guide, rel)
     extra: dict[str, Any] = {
         "default": _shown(default),
         "higher": g.higher if g else None,
@@ -70,15 +86,16 @@ def _spec(path: str, info: FieldInfo, help_text: str, default: object) -> FieldS
     }
     if get_origin(annotation) is Literal:
         choices = list(get_args(annotation))
-        return FieldSpec(path, group, key, "choice", help_text, choices=choices, **extra)
+        return FieldSpec(path, group, key, label, "choice", help_text, choices=choices, **extra)
     if annotation is time:
-        return FieldSpec(path, group, key, "time", help_text, **extra)
+        return FieldSpec(path, group, key, label, "time", help_text, **extra)
     kind: Kind = "integer" if annotation is int else "number"
     lim = _limits(info)
     return FieldSpec(
         path,
         group,
         key,
+        label,
         kind,
         help_text,
         lim.get("ge"),
@@ -105,7 +122,9 @@ def _child(seed: object, name: str) -> object:
 SWITCHED = frozenset({"factors"})
 
 
-def _walk(model: BaseModel, seed: object, prefix: str, inherited: str) -> list[FieldSpec]:
+def _walk(
+    sec: _Walk, model: BaseModel, seed: object, prefix: str, inherited: str
+) -> list[FieldSpec]:
     """Depth first through nested models and dicts of models; a leaf without a description
     of its own takes its parent field's (as `expiry_points.NIFTY.target` does)."""
     out: list[FieldSpec] = []
@@ -117,21 +136,31 @@ def _walk(model: BaseModel, seed: object, prefix: str, inherited: str) -> list[F
         help_text = info.description or inherited
         seeded = _child(seed, name)
         if isinstance(value, BaseModel):
-            out += _walk(value, seeded, path, help_text)
+            out += _walk(sec, value, seeded, path, help_text)
         elif isinstance(value, dict):
             for k, item in value.items():
-                out += _walk(item, _child(seeded, k), f"{path}.{k}", help_text)
+                out += _walk(sec, item, _child(seeded, k), f"{path}.{k}", help_text)
         else:
             default = None if seeded is _MISSING else seeded
-            out.append(_spec(path, info, help_text, default))
+            out.append(_spec(sec, path, info, help_text, default))
     return out
 
 
-def describe(params: ParameterSet, seed: ParameterSet | None = None) -> list[FieldSpec]:
-    """One entry per editable value, in the order the groups and fields are declared.
+def describe(
+    params: ParameterSet,
+    sections: Sequence[ParamSection],
+    seeds: Mapping[str, BaseModel] | None = None,
+) -> list[FieldSpec]:
+    """One entry per editable value of the app's `sections`, in their order and the order
+    their groups and fields are declared.
 
     Takes the set in force because some fields are keyed by data (expiry points per index).
-    `seed` (the set `config/params.toml` gives) supplies each field's default; without it,
-    or where it lacks a key, the default is None.
+    `seeds` (each section as its seed file gives it) supplies each field's default; where a
+    seed is missing or lacks a key, the default is None.
     """
-    return _walk(params, seed if seed is not None else _MISSING, "", "")
+    out: list[FieldSpec] = []
+    for s in sections:
+        seed: object = (seeds or {}).get(s.name, _MISSING)
+        walk = _Walk(s.name, s.label, s.guide)
+        out += _walk(walk, params.sections[s.name], seed, "", "")
+    return out

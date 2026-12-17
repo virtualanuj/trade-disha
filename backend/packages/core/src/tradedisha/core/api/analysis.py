@@ -3,7 +3,6 @@ parameters. A market's own candle and bias routes are its own (`nse:api/candles.
 
 from __future__ import annotations
 
-import json
 import sqlite3
 from dataclasses import asdict
 from typing import Any, Literal
@@ -18,9 +17,7 @@ from tradedisha.core.events import ParametersChanged
 from tradedisha.core.indicators.chart import ChartPoint
 from tradedisha.core.market.candles import Candle
 from tradedisha.core.parameters import ParameterValidationError
-from tradedisha.core.parameters.model import ParameterSet
 from tradedisha.core.parameters.schema import describe
-from tradedisha.core.parameters.service import load_file
 from tradedisha.core.store.config_versions import ConfigVersion
 
 router = APIRouter()
@@ -123,7 +120,7 @@ class ParametersOut(BaseModel):
     version: int
     tag: str
     created_ts: int
-    params: ParameterSet
+    params: dict[str, Any]  # by section: "core", then each loaded market's
 
 
 class ParameterFieldOut(BaseModel):
@@ -133,6 +130,7 @@ class ParameterFieldOut(BaseModel):
     path: str
     group: str
     key: str
+    label: str  # the group's heading, "NIFTY · trend"
     kind: str
     help: str
     ge: float | None
@@ -240,7 +238,7 @@ def bias_points(rows: list[sqlite3.Row]) -> list[BiasPoint]:
 def parameters_out(state: AppState) -> ParametersOut:
     cur = state.params.current
     return ParametersOut(
-        version=cur.version, tag=cur.tag, created_ts=cur.created_ts, params=cur.params
+        version=cur.version, tag=cur.tag, created_ts=cur.created_ts, params=cur.params.values()
     )
 
 
@@ -294,11 +292,9 @@ async def parameters(state: State) -> ParametersOut:
 
 @router.get("/parameters/schema", response_model=list[ParameterFieldOut])
 async def parameters_schema(state: State) -> list[ParameterFieldOut]:
-    try:  # the defaults shown are the seed file's; without it there are none (fail soft)
-        seed: ParameterSet | None = load_file(state.params.seed_path)
-    except ParameterValidationError:
-        seed = None
-    return [ParameterFieldOut(**asdict(f)) for f in describe(state.params.params, seed)]
+    p = state.params  # the defaults shown are the seed files'; a bad one has none
+    fields = describe(p.params, p.sections, p.seed_values())
+    return [ParameterFieldOut(**asdict(f)) for f in fields]
 
 
 @router.put(
@@ -322,12 +318,13 @@ async def parameter_versions(state: State) -> list[ConfigVersionOut]:
 
 @router.get("/parameters/versions/{version}", response_model=ConfigVersionDetail)
 async def parameter_version(version: int, state: State) -> ConfigVersionDetail:
-    """One version with its values as stored, not re-validated against today's model."""
+    """One version with its values by section, not re-validated against today's model (a
+    version stored before the split per market is shown converted)."""
     v = state.params.get(version)
     if v is None:
         raise HTTPException(status_code=404, detail=f"there is no config version {version}")
     return ConfigVersionDetail(
-        **_version_out(state, v).model_dump(), params=json.loads(v.params_json)
+        **_version_out(state, v).model_dump(), params=state.params.values_of(v)
     )
 
 

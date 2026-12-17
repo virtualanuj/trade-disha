@@ -12,8 +12,10 @@ const v3: ConfigVersionDetail = {
   reverted_from: null,
   active: false,
   params: {
-    bias: { entry_threshold: 0.6, neutral_band: 0.2 },
-    signal: { entry_mode: 'minute_close', last_signal_time: '15:00:00' },
+    nse: {
+      bias: { entry_threshold: 0.6, neutral_band: 0.2 },
+      signal: { entry_mode: 'minute_close', last_signal_time: '15:00:00' },
+    },
   },
 }
 
@@ -24,8 +26,10 @@ function current(entry: number) {
       tag: 'now',
       created_ts: 1_794_900_000_000,
       params: {
-        bias: { entry_threshold: entry, neutral_band: 0.2 },
-        signal: { entry_mode: 'minute_close', last_signal_time: '15:00:00' },
+        nse: {
+          bias: { entry_threshold: entry, neutral_band: 0.2 },
+          signal: { entry_mode: 'minute_close', last_signal_time: '15:00:00' },
+        },
       },
     },
   })

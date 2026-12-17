@@ -19,9 +19,9 @@ from dataclasses import dataclass, replace
 from tradedisha.core.engine.aggregator import Bias, Label
 from tradedisha.core.engine.bias_common import BiasComputed
 from tradedisha.core.market.session import Session
-from tradedisha.core.parameters.model import ParameterSet
 from tradedisha.nse.engine.signals import SignalEngine
 from tradedisha.nse.market.part import NseMarket
+from tradedisha.nse.parameters import NseParams
 from tradedisha.nse.research.stats import combine
 
 CHALLENGER_SQL = "shadow = 1 AND entry_mode = 'minute_close'"  # its signals, in `signals`
@@ -43,7 +43,7 @@ def challenger_bias(b: Bias, c: Challenger) -> Bias:
     return replace(b, bias=value, label=label, strength=round(abs(value) * 100))
 
 
-def challenger_params(p: ParameterSet, c: Challenger) -> ParameterSet:
+def challenger_params(p: NseParams, c: Challenger) -> NseParams:
     """The app's parameters with the challenger's thresholds, `trigger` named live so the
     shadow engine runs the minute close."""
     bias = p.bias.model_copy(
@@ -69,7 +69,7 @@ class ChallengerHook:
         assert nse.chains is not None
         return SignalEngine(
             clock=s.clock,
-            params=lambda: challenger_params(s.params(), self._challenger),
+            params=lambda: challenger_params(s.params().section(NseParams), self._challenger),
             resolved=nse.resolved,
             chains=nse.chains.chains,
             conn=s.conn,  # the replay's own database

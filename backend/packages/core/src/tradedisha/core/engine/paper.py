@@ -38,7 +38,7 @@ from tradedisha.core.engine.signal_common import (
     round_rupee,
 )
 from tradedisha.core.feed.bus import StampedTick
-from tradedisha.core.parameters.model import ParameterSet
+from tradedisha.core.parameters.model import Hints
 
 if TYPE_CHECKING:
     from tradedisha.core.engine.bank import PaperBank
@@ -76,59 +76,21 @@ class SignalSource(Protocol):
 
 
 @dataclass(frozen=True)
-class PaperRules:
-    """One market's paper-trading rules."""
+class PaperRules[P]:
+    """One market's paper-trading rules, over its own parameters `P`."""
 
     owns: Callable[[str], bool]  # which `index` values this manager trades
-    square_off: Callable[[ParameterSet], time]
-    lots: Callable[[ParameterSet, ManualContract], int]  # the default for a contract
+    square_off: Callable[[P], time]
+    lots: Callable[[P, ManualContract], int]  # the default for a contract
     # round-trip cost for the whole trade, fixed at entry: (params, entry price, qty, lots)
-    cost: Callable[[ParameterSet, float, int, int], float]
+    cost: Callable[[P, float, int, int], float]
     # money the paper bank blocks while the trade is open: (params, index, entry, qty, cost)
-    block: Callable[[ParameterSet, str, float, int, float], float]
+    block: Callable[[P, str, float, int, float], float]
     # why no trade may be opened now, if anything: (now, params) -> reason (E18)
-    entry_block: Callable[[int, ParameterSet], str | None] | None = None
+    entry_block: Callable[[int, P], str | None] | None = None
     # the last time a trade may be opened by hand: (params, is expiry day) -> the signal
     # cut-off (E23). Signal trades are not held to it.
-    last_entry: Callable[[ParameterSet, bool], time] | None = None
-
-
-def index_rules() -> PaperRules:
-    """NIFTY options: the `paper` section, a flat fee per lot."""
-    return PaperRules(
-        owns=lambda index: index not in METALS,
-        square_off=lambda p: p.paper.square_off_time,
-        lots=lambda p, _c: p.paper.lots,
-        cost=lambda p, _entry, _qty, lots: p.paper.cost_per_trade * lots,
-        block=lambda _p, _index, entry, qty, cost: entry * qty + cost,  # the premium paid
-        last_entry=lambda p, expiry_day: (
-            p.signal.last_signal_time_expiry if expiry_day else p.signal.last_signal_time
-        ),
-    )
-
-
-def bullion_rules(
-    entry_block: Callable[[int, ParameterSet], str | None] | None = None,
-) -> PaperRules:
-    """MCX GOLD / SILVER futures: the `bullion` section; cost has a part that scales with
-    value, because a GOLD lot is worth over a crore. `entry_block` refuses an entry during
-    a US data-release pause (E18)."""
-
-    def cost(p: ParameterSet, entry: float, qty: int, lots: int) -> float:
-        b = p.bullion
-        return b.cost_fixed_per_lot * lots + b.cost_pct_of_value / 100 * entry * qty * 2
-
-    return PaperRules(
-        owns=lambda index: index in METALS,
-        square_off=lambda p: p.bullion.square_off_time,
-        lots=lambda p, c: p.bullion.lots_for(c.product or c.index),
-        cost=cost,
-        block=lambda p, metal, entry, qty, cost: (
-            p.bullion.margin_pct(metal) / 100 * entry * qty + cost
-        ),
-        entry_block=entry_block,
-        last_entry=lambda p, _expiry_day: p.bullion.last_signal_time,
-    )
+    last_entry: Callable[[P, bool], time] | None = None
 
 
 MAX_LOTS = 100
@@ -388,7 +350,7 @@ class ManualQuote:
     refusal: str | None = None
 
 
-class PaperTradeManager:
+class PaperTradeManager[P]:
     """One market's paper trades: opens them on the trader's request, closes them at target,
     stop, square-off or by hand, and publishes every change through `on_trade`."""
 
@@ -396,7 +358,9 @@ class PaperTradeManager:
         self,
         *,
         clock: MarketClock,
-        params: Callable[[], ParameterSet],
+        params: Callable[[], P],
+        hints: Callable[[], Hints],
+        rules: PaperRules[P],
         conn: sqlite3.Connection,
         signals: SignalSource,
         price: Callable[[str], Price | None],
@@ -404,7 +368,6 @@ class PaperTradeManager:
         enforce_hours: bool,
         last_recorded: Callable[[str, int], Price | None] | None = None,
         on_trade: Callable[[PaperTrade], None] | None = None,
-        rules: PaperRules | None = None,
         bank: PaperBank | None = None,
     ) -> None:
         """`price` is an instrument's latest tick; `last_recorded(key, ms)` its last stored
@@ -414,6 +377,7 @@ class PaperTradeManager:
         blocked. Open trades are restored here, and an earlier day's squared off."""
         self._clock = clock
         self._params = params
+        self._hints = hints
         self.store = PaperTradeStore(conn)
         self._signals = signals
         self._price = price
@@ -421,7 +385,7 @@ class PaperTradeManager:
         self._enforce_hours = enforce_hours
         self._last_recorded = last_recorded
         self._on_trade = on_trade
-        self.rules = rules or index_rules()
+        self.rules = rules
         self.bank = bank
         self.open_trades: dict[str, PaperTrade] = {}
         self._gap: set[str] = set()  # open trades that lived through a feed outage
@@ -759,7 +723,7 @@ class PaperTradeManager:
                 minutes_left=minutes_left,
                 square_off_at=sq,
             ),
-            p.hints,
+            self._hints(),
         )
         if (h.kind, h.reason) == (trade.hint, trade.hint_reason):
             return
@@ -776,7 +740,7 @@ class PaperTradeManager:
         self._best_unsaved.discard(trade.id)
         self._save(updated)
 
-    def _entry_gate(self, now: int, p: ParameterSet, *, cutoff: time | None) -> str | None:
+    def _entry_gate(self, now: int, p: P, *, cutoff: time | None) -> str | None:
         """Why no trade may be opened now, if anything. `cutoff` is the signal cut-off a
         trade opened by hand is held to."""
         if self._enforce_hours:
@@ -794,7 +758,7 @@ class PaperTradeManager:
             return "feed is not live, so there is no price to trade at"
         return None
 
-    def _cutoff(self, c: ManualContract, p: ParameterSet) -> time | None:
+    def _cutoff(self, c: ManualContract, p: P) -> time | None:
         return self.rules.last_entry(p, c.is_expiry_day) if self.rules.last_entry else None
 
     def _contract(

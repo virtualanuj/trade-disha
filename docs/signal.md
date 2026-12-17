@@ -691,11 +691,17 @@ Where to see it:
 Everything below is edited in the app: the **Config** button in the top bar opens a drawer
 on the right, whose **Parameters** tab lists every value with its explanation, what
 raising and lowering it does, its default and the section that explains it below its name,
-and its allowed range under its input box. Values are validated by `core:parameters/model.py`. Each save
+and its allowed range under its input box. The values come in sections: the shared one
+(the hints, the bank, the headlines; `core:parameters/model.py`), NIFTY's
+(`nse:parameters.py`) and the metals' (`bullion:parameters.py`), each validated by its own
+model, and an app shows only its own markets' sections. The paths below are within a
+section; the editor shows them with the section first (`nse.weights.trend`). Each save
 is a new numbered version that applies from the next minute close (`news.poll_seconds`
 applies at once); an invalid save is rejected and the previous values stay in force. Any
 earlier version can be reverted to from the **Versions** tab. Versions are stored in the
-`config_versions` table; `config/params.toml` only supplies version 1 for a new database.
+`config_versions` table; each section's file (`config/core/params.toml`,
+`config/nse/params.toml`, `config/bullion/params.toml`) only supplies it for a new
+database.
 
 The factor switches (section 4) are parameters too, but are not in the Parameters tab:
 each flip in the **Factors** tab (toggle, factor name and a one-line explanation) is its
@@ -768,8 +774,8 @@ The bullion parameters are in 13.10.
 | Outcomes and the scorecard | `nse:engine/outcomes.py` |
 | Wiring (live and shadow engines, flow, outcomes) | `core:market/session.py` |
 | Option chain, build-up, PCR, max pain | `nse:market/chain.py` |
-| Parameters | `core:parameters/model.py` (the fields), `core:parameters/service.py` (versions), `config/params.toml` (starting values) |
-| Factor switches | `core:parameters/model.py` (`Factors`, `off_for`), `ParameterService.set_factor`, `PUT /api/parameters/factors/{scope}/{name}` in `core:api/analysis.py`; on screen `frontend/src/components/ConfigDrawer/ConfigDrawer.tsx` (Factors tab, explanations in `lib/factors.ts`) and `EvidenceTable.tsx` (read only) |
+| Parameters | `nse:parameters.py` (NIFTY's fields and their guide), `core:parameters/model.py` (the shared ones), `core:parameters/service.py` (versions), `config/nse/params.toml` (starting values) |
+| Factor switches | `nse:parameters.py` (`NiftyFactors`), `switched_off`, `ParameterService.set_factor`, `PUT /api/parameters/factors/{scope}/{name}` in `core:api/analysis.py`; on screen `frontend/src/components/ConfigDrawer/ConfigDrawer.tsx` (Factors tab, explanations in `lib/factors.ts`) and `EvidenceTable.tsx` (read only) |
 | Tests | `backend/packages/nse/tests/test_signals.py`, `test_outcomes.py`, `test_factors.py`, `backend/packages/nse/tests/market/test_flow.py`, `backend/packages/nse/tests/indicators/` |
 
 ---
@@ -900,7 +906,7 @@ trend input is the contract's own near-month future.
 | Indicator | What it measures | Score |
 |---|---|---|
 | `peer_metal` | The other metal's trend, from its full future: SILVER's for GOLD and GOLDM, GOLD's for SILVER and SILVERM | the mean of its `ok` trend votes, up to the same minute. Its trend, not its bias, so neither metal reads itself. |
-| `world_metal` | The metal's world spot price over the last 15 minutes (`macro.world_window_minutes`): XAUUSD for GOLD and GOLDM, XAGUSD for SILVER and SILVERM, from cTrader | `+clamp(move% / 0.25)` (`macro.world_metal_full_pct`): spot rising is bullish. MCX bullion is the world price in rupees, so this is the most direct world read. |
+| `world_metal` | The metal's world spot price over the last 15 minutes (`bullion.world_window_minutes`): XAUUSD for GOLD and GOLDM, XAGUSD for SILVER and SILVERM, from cTrader | `+clamp(move% / 0.25)` (`bullion.world_metal_full_pct`): spot rising is bullish. MCX bullion is the world price in rupees, so this is the most direct world read. |
 
 `world_metal` comes only with cTrader's credentials, entered in Tools → cTrader (spec §4.1,
 §6.8). Spot trades about 23 hours a day, so it is live through most of the MCX session;
@@ -1165,7 +1171,7 @@ All in the `bullion` section of the Config drawer's Parameters tab:
 | `bullion.cost_fixed_per_lot` / `cost_pct_of_value` | ₹60 / 0.012 % | paper-trade cost |
 | `bullion.gold_margin_pct` / `silver_margin_pct` | 10 / 12 | % of the future's value a paper trade blocks in the paper bank (spec §10.5) |
 | `bullion.macro_weight` | 0.10 | other markets' share: USD/INR, the other metal and the world spot price |
-| `macro.world_window_minutes` / `world_metal_full_pct` | 15 / 0.25 | the spot vote: window, and the XAUUSD or XAGUSD move (%) at full strength |
+| `bullion.world_window_minutes` / `world_metal_full_pct` | 15 / 0.25 | the spot vote: window, and the XAUUSD or XAGUSD move (%) at full strength |
 | `bullion.oi_weight` / `flow_weight` | 0.15 / 0.15 | the futures OI and order-flow shares; trend has what the four (with macro and options) leave, and they must leave it some |
 | `bullion.options_weight` | 0.15 | the MCX options' share (`option_pcr`, `option_walls`, `option_skew`) |
 | `bullion.option_roll_days` / `option_strike_window` / `option_recenter_strikes` | 2 / 10 / 3 | the series read (the nearest expiring more than this many days ahead), the strikes either side of ATM, and the move in strikes that re-centres them |
@@ -1200,11 +1206,11 @@ parameters.
 | Futures OI build-up, net volume, book lean | `bullion:indicators/futures.py`; the per-minute readings from `BullionTracker.minute_book()` |
 | The MCX options: series, window, minutes, roll | `bullion:market/chain.py` (`MetalChain`, `BullionChains`); IV from `core:indicators/greeks.py` (`black76_iv`) |
 | The options votes | `bullion:indicators/options.py`; wired in by `BullionMarket.load_options` |
-| Group weights and idle groups | `core:engine/aggregator.py` (`bullion_weights`, `BULLION_IDLE`) |
+| Group weights and idle groups | `bullion:parameters.py` (`bullion_weights`), `core:engine/aggregator.py` (`BULLION_IDLE`) |
 | Gates, building the signal, its life cycle, live levels | `bullion:engine/signals.py` (`future_level_set`); the ATR maths in `core:indicators/levels.py` |
 | US data releases and the pause window | `bullion:market/us_events.py`; the file is `config/bullion/us-events.txt` |
 | Bias, signals and paper trades wired together | `bullion:engine/desk.py` |
-| Side-aware P&L, bullion cost and square-off rules | `core:engine/paper.py` (`bullion_rules`) |
+| Side-aware P&L, bullion cost and square-off rules | `core:engine/paper.py`, with bullion's rules in `bullion:engine/paper.py` (`bullion_rules`) |
 | Bullion liveness, recording, replay | `core:market/session.py` |
 | Tests | `backend/apps/full/tests/test_bullion_trading.py`, `test_live_levels.py`, `backend/apps/full/tests/market/test_bullion_replay.py`, `backend/packages/bullion/tests/market/test_us_events.py`, `backend/packages/bullion/tests/indicators/test_futures.py` |
 

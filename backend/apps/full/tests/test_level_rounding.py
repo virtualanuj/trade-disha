@@ -16,6 +16,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from tradedisha.bullion.engine.signals import future_levels
+from tradedisha.bullion.parameters import BullionParams
 from tradedisha.core.engine.paper import PaperError, check_levels
 from tradedisha.core.engine.signal_common import (
     Direction,
@@ -23,7 +24,6 @@ from tradedisha.core.engine.signal_common import (
     round_levels,
     round_rupee,
 )
-from tradedisha.core.parameters.model import ParameterSet
 from tradedisha.testsupport.bullion import GOLD_KEY, PaperHarness
 from tradedisha.testsupport.bullion import at as mcx_at
 from tradedisha.testsupport.paper import IndexPaperHarness
@@ -145,7 +145,7 @@ def test_a_typed_level_that_rounds_onto_the_price_is_refused() -> None:
 
 
 def test_bullion_levels_are_whole_rupees() -> None:
-    p = ParameterSet()
+    p = BullionParams()
     assert future_levels("SELL_FUT", 135_000.4, p) == (134_460.0, 135_270.0)  # .398, .401
 
 

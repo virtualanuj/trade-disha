@@ -1,29 +1,39 @@
 """The tunable parameters in force, and every version of them that was saved.
 
 The database is the source of truth: each save is a new numbered, tagged version and the
-highest version is in force. `config/params.toml` only supplies version 1 for a database
-that has none. A save that fails validation changes nothing. Spec §3.2.
+highest version is in force. A version holds one object per section (`model.py`); the app
+validates its own sections and keeps the others as stored, so a save in one app never wipes
+another's. Each section's seed file (`config/<section>/params.toml`) supplies it for a
+database that has none: version 1, or a version tagged `seed <section>` when an app first
+runs on a database another app made. A version saved before the sections (one flat set) is
+read through each installed section's `from_flat`; the first load saves it split, tagged
+`split per market`, so no value changes. A save that fails validation changes nothing.
+Spec §3.2.
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import sqlite3
 import tomllib
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from tradedisha.core.clock import epoch_ms_now
-from tradedisha.core.parameters.model import FACTOR_SCOPES, ParameterSet
+from tradedisha.core.parameters.model import ParameterSet, ParamSection
 from tradedisha.core.store.config_versions import ConfigVersion, ConfigVersionStore, Source
 
 log = logging.getLogger(__name__)
 
 MAX_TAG = 60
 SEED_TAG = "initial"
+SPLIT_TAG = "split per market"
 
 
 class ParameterValidationError(Exception):
@@ -40,41 +50,49 @@ class LoadedParameters:
     created_ts: int
 
 
-def _format_errors(exc: ValidationError) -> list[dict[str, str]]:
-    """Pydantic's errors as the editor shows them: a dotted field path and a plain message."""
+def _format_errors(exc: ValidationError, prefix: str) -> list[dict[str, str]]:
+    """Pydantic's errors as the editor shows them: a dotted field path from the section's
+    name, and a plain message."""
     return [
         {
-            "field": ".".join(str(p) for p in e["loc"]) or "<root>",
+            "field": ".".join([prefix, *(str(p) for p in e["loc"])]),
             "message": e["msg"].removeprefix("Value error, "),
         }
         for e in exc.errors()
     ]
 
 
-def validate_values(data: object) -> ParameterSet:
+def validate_section(section: ParamSection, data: object) -> BaseModel:
+    """`data` as the section's model; ParameterValidationError naming each bad field."""
     try:
-        return ParameterSet.model_validate(data)
+        return section.model.model_validate(data)
     except ValidationError as e:
-        raise ParameterValidationError(_format_errors(e)) from e
+        raise ParameterValidationError(_format_errors(e, section.name)) from e
 
 
-def parse_params(text: str) -> ParameterSet:
+def parse_section(section: ParamSection, text: str) -> BaseModel:
+    """A section from its TOML (`config/<section>/params.toml`)."""
     try:
         data = tomllib.loads(text)
     except tomllib.TOMLDecodeError as e:
         raise ParameterValidationError([{"field": "<toml>", "message": str(e)}]) from e
-    return validate_values(data)
+    return validate_section(section, data)
 
 
-def load_file(path: Path) -> ParameterSet:
-    """Parse and validate a parameter file; raises ParameterValidationError on failure."""
+def load_section(section: ParamSection, path: Path) -> BaseModel:
+    """Parse and validate a section's file; raises ParameterValidationError on failure."""
     if not path.exists():
         raise ParameterValidationError([{"field": "<file>", "message": f"{path} does not exist"}])
-    return parse_params(path.read_text())
+    return parse_section(section, path.read_text())
+
+
+def is_flat(raw: object) -> bool:
+    """A version saved before the sections: one flat set, with no `core` section."""
+    return isinstance(raw, dict) and "core" not in raw
 
 
 def _dump(params: ParameterSet) -> str:
-    return json.dumps(params.model_dump(mode="json"), separators=(",", ":"))
+    return json.dumps(params.dump(), separators=(",", ":"))
 
 
 def _clean_tag(tag: str) -> str:
@@ -90,37 +108,113 @@ def _clean_tag(tag: str) -> str:
 
 
 class ParameterService:
-    """The version in force, read through `params` after `load()`; components take that as a
-    callable, so a save applies at the next minute close. Every save, revert or factor flip
-    is a new version: none is ever rewritten.
+    """The version in force, read through `params` after `load()`; components take their
+    own section of it as a callable, so a save applies at the next minute close. Every
+    save, revert or factor flip is a new version: none is ever rewritten.
     """
 
-    def __init__(self, conn: sqlite3.Connection, seed_path: Path) -> None:
-        self.seed_path = seed_path
+    def __init__(
+        self,
+        conn: sqlite3.Connection,
+        sections: Sequence[ParamSection],
+        seeds: Mapping[str, Path],
+        *,
+        installed: Sequence[ParamSection] = (),
+    ) -> None:
+        """`sections` are the app's (core's first), `seeds` each one's seed file; a flat
+        version is converted by every `installed` section, so the sections of a market this
+        app does not load are kept for the app that does."""
+        self.sections = list(sections)
+        self.seeds = dict(seeds)
+        self._installed = {s.name: s for s in (*installed, *sections)}
         self._store = ConfigVersionStore(conn)
         self._loaded: LoadedParameters | None = None
 
-    def load(self) -> LoadedParameters:
-        """The version in force; a database with none takes version 1 from the seed file.
+    # -- seeds -------------------------------------------------------------------------
 
-        Raises ParameterValidationError when a version is needed from the file and the
-        file is missing or invalid.
+    def seed(self, section: ParamSection) -> BaseModel:
+        """The section from its seed file; ParameterValidationError when that is missing or
+        invalid."""
+        return load_section(section, self.seeds[section.name])
+
+    def seed_values(self) -> dict[str, BaseModel]:
+        """Each section's seed that loads (the editor's defaults; a bad file has none)."""
+        out: dict[str, BaseModel] = {}
+        for s in self.sections:
+            try:
+                out[s.name] = self.seed(s)
+            except ParameterValidationError:
+                continue
+        return out
+
+    # -- reading versions ----------------------------------------------------------------
+
+    def nested(self, raw: object) -> dict[str, Any]:
+        """A stored version's values by section. A flat one is converted by every installed
+        section (normalised by its model where it validates)."""
+        if not isinstance(raw, dict):
+            return {}
+        if not is_flat(raw):
+            return dict(raw)
+        out: dict[str, Any] = {}
+        for s in self._installed.values():
+            data: Any = s.from_flat(raw)
+            # kept as converted where it does not validate; the app that loads it says why
+            with contextlib.suppress(ParameterValidationError):
+                data = validate_section(s, data).model_dump(mode="json")
+            out[s.name] = data
+        return out
+
+    def values_of(self, version: ConfigVersion) -> dict[str, Any]:
+        """A stored version's values by section, as the API shows it."""
+        return self.nested(json.loads(version.params_json))
+
+    def _read(self, nested: Mapping[str, Any]) -> tuple[ParameterSet, list[str], list[str]]:
+        """The app's sections of a stored version: (the set, the sections it lacks, which
+        took their seed, and those no longer valid, which did too)."""
+        sections: dict[str, BaseModel] = {}
+        missing: list[str] = []
+        invalid: list[str] = []
+        for s in self.sections:
+            if s.name not in nested:
+                missing.append(s.name)
+                sections[s.name] = self.seed(s)
+                continue
+            try:
+                sections[s.name] = validate_section(s, nested[s.name])
+            except ParameterValidationError as e:
+                # saved by a build whose parameters this one no longer accepts
+                log.error("parameters %s no longer valid (%s); using its file", s.name, e.errors)
+                invalid.append(s.name)
+                sections[s.name] = self.seed(s)
+        others = {k: v for k, v in nested.items() if k not in sections}
+        return ParameterSet(sections, others), missing, invalid
+
+    def load(self) -> LoadedParameters:
+        """The version in force. A database with none takes version 1 from the seed files;
+        a flat version is saved split; a section the version lacks or no longer accepts
+        takes its seed, as a new version.
+
+        Raises ParameterValidationError when a section is needed from its file and the file
+        is missing or invalid.
         """
         latest = self._store.latest()
         if latest is None:
-            return self._insert(load_file(self.seed_path), SEED_TAG, "seed", None)
-        try:
-            params = validate_values(json.loads(latest.params_json))
-        except ParameterValidationError as e:
-            # Saved by a build whose parameters this one no longer accepts.
-            log.error(
-                "config v%d is no longer valid (%s); using the file", latest.version, e.errors
-            )
-            tag = f"file defaults: v{latest.version} no longer valid"
-            return self._insert(load_file(self.seed_path), tag, "seed", None)
+            first = ParameterSet({s.name: self.seed(s) for s in self.sections})
+            return self._insert(first, SEED_TAG, "seed", None)
+        raw = json.loads(latest.params_json)
+        params, missing, invalid = self._read(self.nested(raw))
+        reasons = [SPLIT_TAG] if is_flat(raw) else []
+        reasons += [f"seed {name}" for name in missing]
+        if invalid:
+            reasons.append(f"file defaults: v{latest.version} {', '.join(invalid)} no longer valid")
+        if reasons:
+            return self._insert(params, "; ".join(reasons), "seed", None)
         self._loaded = LoadedParameters(params, latest.version, latest.tag, latest.created_ts)
         log.info("parameters loaded: config v%d (%s)", latest.version, latest.tag)
         return self._loaded
+
+    # -- saving --------------------------------------------------------------------------
 
     def save(
         self,
@@ -139,45 +233,86 @@ class ParameterService:
         return self._insert(params, tag, source, reverted_from)
 
     def save_values(self, values: object, tag: str) -> LoadedParameters:
-        """Validate values as they come from the editor, then save them.
+        """Validate values as they come from the editor (by section), then save them.
 
-        The typed editor has no factor switches (they are flipped one at a time, see
-        `set_factor`), so values without `factors` keep the switches in force.
+        A section left out keeps its values. The typed editor has no factor switches (they
+        are flipped one at a time, see `set_factor`), so a section without `factors` keeps
+        the switches in force. Sections of markets the app does not load are kept.
         """
-        if isinstance(values, dict) and "factors" not in values and self._loaded is not None:
-            values = {**values, "factors": self._loaded.params.factors.model_dump(mode="json")}
-        return self.save(validate_values(values), tag)
+        cur = self.current.params
+        if not isinstance(values, dict):
+            raise ParameterValidationError(
+                [{"field": "<params>", "message": "expected the values by section"}]
+            )
+        sections: dict[str, BaseModel] = {}
+        errors: list[dict[str, str]] = []
+        for s in self.sections:
+            data = values.get(s.name)
+            if data is None:
+                sections[s.name] = cur.sections[s.name]
+                continue
+            switches = getattr(cur.sections[s.name], "factors", None)
+            if isinstance(data, dict) and isinstance(switches, BaseModel) and "factors" not in data:
+                data = {**data, "factors": switches.model_dump(mode="json")}
+            try:
+                sections[s.name] = validate_section(s, data)
+            except ParameterValidationError as e:
+                errors += e.errors
+        if errors:
+            raise ParameterValidationError(errors)
+        return self.save(ParameterSet(sections, cur.others), tag)
 
     def set_factor(self, scope: str, name: str, *, enabled: bool) -> LoadedParameters:
         """Switch one factor of an index's or metal's bias on or off, as a new version
         tagged `Factor NIFTY.pcr: off`. Nothing is saved when it is already so."""
-        current = self.current.params
-        field = FACTOR_SCOPES.get(scope)
-        switches = current.factors.scope_model(scope)
-        if field is None or switches is None or name not in type(switches).model_fields:
+        cur = self.current.params
+        found = next(
+            ((s, s.factor_scopes[scope]) for s in self.sections if scope in s.factor_scopes), None
+        )
+        if found is None:
+            raise ParameterValidationError(
+                [{"field": "factors", "message": f"{scope} is not a market of this app"}]
+            )
+        section, path = found
+        attrs = path.split(".")
+        chain: list[BaseModel] = [cur.sections[section.name]]
+        for a in attrs:
+            chain.append(getattr(chain[-1], a))
+        switches = chain[-1]
+        if name not in type(switches).model_fields:
             raise ParameterValidationError(
                 [{"field": "factors", "message": f"{scope} has no factor {name}"}]
             )
         value = "on" if enabled else "off"
         if getattr(switches, name) == value:
             return self.current
-        factors = current.factors.model_copy(
-            update={field: switches.model_copy(update={name: value})}
-        )
-        return self.save(
-            current.model_copy(update={"factors": factors}), f"Factor {scope}.{name}: {value}"
-        )
+        new = switches.model_copy(update={name: value})
+        for parent, a in reversed(list(zip(chain[:-1], attrs, strict=True))):
+            new = parent.model_copy(update={a: new})
+        return self.save(cur.with_section(section.name, new), f"Factor {scope}.{name}: {value}")
 
     def revert(self, version: int, tag: str | None = None) -> LoadedParameters:
-        """Put an old version's values back in force, as a new version."""
+        """Put an old version's values back in force, as a new version. A section the old
+        version lacks keeps its current values."""
         old = self._store.get(version)
         if old is None:
             raise ParameterValidationError(
                 [{"field": "version", "message": f"there is no version {version}"}]
             )
-        params = validate_values(json.loads(old.params_json))
+        nested = self.values_of(old)
+        cur = self.current.params
+        sections = {
+            s.name: validate_section(s, nested[s.name])
+            if s.name in nested
+            else cur.sections[s.name]
+            for s in self.sections
+        }
+        others = {**cur.others, **{k: v for k, v in nested.items() if k not in sections}}
         return self.save(
-            params, tag or f"Revert to v{version}", source="revert", reverted_from=version
+            ParameterSet(sections, others),
+            tag or f"Revert to v{version}",
+            source="revert",
+            reverted_from=version,
         )
 
     def versions(self) -> list[ConfigVersion]:

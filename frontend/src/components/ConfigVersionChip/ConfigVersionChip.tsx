@@ -145,8 +145,8 @@ function Values({
   const differs = new Set(current ? changedPaths(values, current) : [])
   const groups = new Map<string, [string, string][]>()
   for (const [path, value] of Object.entries(values)) {
-    const dot = path.indexOf('.')
-    const group = path.slice(0, dot)
+    // by section and group ("nse.bias"); the rows show the rest of the path
+    const group = path.split('.').slice(0, 2).join('.')
     groups.set(group, [...(groups.get(group) ?? []), [path, value]])
   }
   return (
@@ -166,7 +166,9 @@ function Values({
       <div className="mt-2 columns-2 gap-4">
         {[...groups.entries()].map(([group, rows]) => (
           <div key={group} className="mb-2 break-inside-avoid">
-            <div className="text-[10px] uppercase tracking-wide text-fg-muted">{group}</div>
+            <div className="text-[10px] uppercase tracking-wide text-fg-muted">
+              {group.replace('.', ' · ')}
+            </div>
             {rows.map(([path, value]) => (
               <div
                 key={path}

@@ -46,8 +46,8 @@ from tradedisha.core.indicators.greeks import bs_delta, years_between_ms
 from tradedisha.core.indicators.levels import atr_levels, atr_now, clamp_distance
 from tradedisha.core.instruments.models import ResolvedIndex
 from tradedisha.core.market.candles import Candle
-from tradedisha.core.parameters.model import ParameterSet
 from tradedisha.nse.market.chain import ChainState, LegState
+from tradedisha.nse.parameters import NseParams
 
 log = logging.getLogger(__name__)
 
@@ -65,7 +65,7 @@ class SignalEngine:
         self,
         *,
         clock: MarketClock,
-        params: Callable[[], ParameterSet],
+        params: Callable[[], NseParams],
         resolved: dict[str, ResolvedIndex],
         chains: dict[str, ChainState],
         conn: sqlite3.Connection,
@@ -102,7 +102,7 @@ class SignalEngine:
         self._setup: dict[str, BiasComputed] = {}  # trigger mode: the bias that set a side up
         self._agree_since: dict[str, int] = {}  # trigger mode: when the flow began agreeing
 
-    def mode(self, p: ParameterSet) -> EntryMode:
+    def mode(self, p: NseParams) -> EntryMode:
         live = p.signal.entry_mode
         if not self.shadow:
             return live
@@ -231,7 +231,7 @@ class SignalEngine:
         direction: Direction,
         entry: float,
         now: int,
-        p: ParameterSet,
+        p: NseParams,
     ) -> Levels:
         """Target and stop for an option bought at `entry`: on expiry day the index's
         points through the option's delta; else sized from the index's ATR (E55), or a
@@ -253,7 +253,7 @@ class SignalEngine:
         direction: Direction,
         entry: float,
         now: int,
-        p: ParameterSet,
+        p: NseParams,
     ) -> Levels | None:
         """The stop `atr_stop_mult` ATRs of the index away through the option's delta, held
         between `atr_min_stop_pct` and `atr_max_stop_pct` of the premium; the target
@@ -336,13 +336,13 @@ class SignalEngine:
 
     # -- rules -----------------------------------------------------------------
 
-    def _reversed(self, s: Signal, bias: Bias, p: ParameterSet) -> bool:
+    def _reversed(self, s: Signal, bias: Bias, p: NseParams) -> bool:
         if abs(bias.bias) < p.bias.neutral_band:
             return True
         want_pos = s.direction == "BUY_CE"
         return (bias.bias > 0) != want_pos
 
-    def within_hours(self, now_ms: int, is_expiry_day: bool, p: ParameterSet) -> bool:
+    def within_hours(self, now_ms: int, is_expiry_day: bool, p: NseParams) -> bool:
         if not self._enforce_hours:
             return True
         # the moment given, its time and its day: never the clock's own now
@@ -350,7 +350,7 @@ class SignalEngine:
         last = p.signal.last_signal_time_expiry if is_expiry_day else p.signal.last_signal_time
         return self._open <= t < last and self._clock.is_trading_day(ms_to_ist(now_ms).date())
 
-    def _set_up(self, b: BiasComputed, p: ParameterSet, current: Signal | None) -> None:
+    def _set_up(self, b: BiasComputed, p: NseParams, current: Signal | None) -> None:
         """Trigger mode at a minute close: remember or drop the side the bias favours."""
         index = b.index
         if abs(b.bias.bias) < p.bias.setup_threshold:
@@ -366,7 +366,7 @@ class SignalEngine:
         self.gates[index] = Gate(index, b.minute_ts, False, reason)
 
     def _gate(
-        self, index: str, bias: Bias, p: ParameterSet, now: int, current: Signal | None
+        self, index: str, bias: Bias, p: NseParams, now: int, current: Signal | None
     ) -> NoFireReason | None:
         """The minute-close rule's first reason not to fire, if any."""
         if abs(bias.bias) < p.bias.entry_threshold:
@@ -375,9 +375,7 @@ class SignalEngine:
             return "active_exists"
         return self._common_gate(index, bias, p, now)
 
-    def _common_gate(
-        self, index: str, bias: Bias, p: ParameterSet, now: int
-    ) -> NoFireReason | None:
+    def _common_gate(self, index: str, bias: Bias, p: NseParams, now: int) -> NoFireReason | None:
         """The gates both entry rules share: re-arm, signal hours, a live feed."""
         direction: Direction = "BUY_CE" if bias.bias > 0 else "BUY_PE"
         if self._rearm_block.get(index) == direction and p.bias.rearm_hysteresis > 0:
@@ -388,7 +386,7 @@ class SignalEngine:
             return "feed_down"
         return None
 
-    def _quote_gate(self, setup: BiasComputed, p: ParameterSet) -> NoFireReason | None:
+    def _quote_gate(self, setup: BiasComputed, p: NseParams) -> NoFireReason | None:
         """A trigger signal buys at the ask, so it needs a two-sided, tight quote."""
         chain = self._chains[setup.index]
         row = chain.rows.get(chain.atm)
@@ -402,7 +400,7 @@ class SignalEngine:
         self,
         index: str,
         b: BiasComputed,
-        p: ParameterSet,
+        p: NseParams,
         now: int,
         *,
         at_ask: bool = False,
@@ -475,7 +473,7 @@ class SignalEngine:
         return s
 
     @staticmethod
-    def _pct(entry: float, p: ParameterSet) -> Levels:
+    def _pct(entry: float, p: NseParams) -> Levels:
         """Levels as a percentage of the premium. `stop_pct` is negative (below entry),
         hence the same `1 +` for both."""
         # an option is always bought, so the long rounding applies to a call and a put

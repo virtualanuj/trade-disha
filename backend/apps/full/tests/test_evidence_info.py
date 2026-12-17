@@ -10,20 +10,22 @@ from tradedisha.bullion.engine.bias import BullionBiasEngine
 from tradedisha.bullion.indicators.metals import world_bullion_indicators
 from tradedisha.bullion.market.tracker import BullionTracker
 from tradedisha.bullion.market.world import WORLD_HOURS, WorldTracker
+from tradedisha.bullion.parameters import Bullion, BullionParams
 from tradedisha.core.api.analysis import bias_out
 from tradedisha.core.clock import MarketClock
 from tradedisha.core.engine.bias_common import BiasComputed, breakdown_json
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.indicators import EvidenceInfo, IndicatorResult
 from tradedisha.core.market.candles import CandleBuilder
-from tradedisha.core.parameters.model import Macro, ParameterSet
 from tradedisha.core.store.db import connect
 from tradedisha.macro.indicators.votes import index_macro_indicators, macro_move
 from tradedisha.macro.market.tracker import CURRENCY_HOURS, MacroTracker, build_info, build_view
+from tradedisha.macro.parameters import IndexMacro
 from tradedisha.nse.engine.bias import BiasEngine
 from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
 from tradedisha.nse.market.chain import ChainState
+from tradedisha.nse.parameters import NseParams
 from tradedisha.testsupport.bullion import (
     GOLD_KEY,
     SILVER_KEY,
@@ -53,7 +55,7 @@ def _index_bias(macro_info: EvidenceInfo | None = None) -> BiasComputed:
         candles=candles,
         chains={"NIFTY": ChainState.from_resolved(r)},
         resolved={"NIFTY": r},
-        params=ParameterSet,
+        params=NseParams,
         conn=connect(":memory:"),
         on_bias=seen.append,
         macro=macro,
@@ -115,7 +117,7 @@ def test_a_macro_row_carries_its_info_with_a_price_or_without() -> None:
     none = macro_move("usd_inr", "USD/INR", None, sign=-1, full_pct=0.2, window=30, info=info)
     assert none.quality == "warming"
     assert none.info == info
-    rows = index_macro_indicators({}, Macro(), {"usdinr": info})
+    rows = index_macro_indicators({}, IndexMacro(), {"usdinr": info})
     assert next(r for r in rows if r.name == "usd_inr").info == info
     assert next(r for r in rows if r.name == "crude").info is None
 
@@ -159,7 +161,7 @@ def test_spot_rows_name_the_symbol_and_the_feed() -> None:
     assert xag.source == "XAGUSD spot · cTrader (demo)"
     assert xag.hours == WORLD_HOURS
     assert world.info("gold", upto_minute_ts=T0) is None  # not configured
-    (row,) = world_bullion_indicators(None, "XAGUSD", Macro(), info=xag)
+    (row,) = world_bullion_indicators(None, "XAGUSD", Bullion(), info=xag)
     assert row.info == xag
 
 
@@ -170,7 +172,7 @@ def test_bullion_rows_name_their_contract_and_the_peer_its_own(tmp_path: Path) -
     t.seed("SILVER", rising_candles(SILVER_KEY, t0, 30))
     engine = BullionBiasEngine(
         tracker=t,
-        params=ParameterSet,
+        params=BullionParams,
         conn=connect(tmp_path / "b.sqlite"),
         hours="09:00 to 23:30 IST",
     )

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import pytest
 
-from tradedisha.core.parameters.model import Macro
 from tradedisha.macro.indicators.votes import (
     MacroSeries,
     bullion_macro_indicators,
@@ -12,6 +11,7 @@ from tradedisha.macro.indicators.votes import (
     macro_move,
     move_pct,
 )
+from tradedisha.macro.parameters import IndexMacro, MacroParams
 
 
 def test_move_pct_over_the_window() -> None:
@@ -68,7 +68,7 @@ VIEW = {
 
 
 def test_index_macro_signs_rising_rupee_crude_and_gold_are_bearish() -> None:
-    p = Macro(window_minutes=1)
+    p = IndexMacro(window_minutes=1)
     out = {r.name: r for r in index_macro_indicators(VIEW, p)}
     assert list(out) == ["usd_inr", "crude", "gold", "silver"]  # no dollar index (E50)
     assert out["usd_inr"].score == pytest.approx(-1.0)  # +0.10% at full 0.10
@@ -78,11 +78,11 @@ def test_index_macro_signs_rising_rupee_crude_and_gold_are_bearish() -> None:
 
 
 def test_bullion_macro_rupee_weakness_is_bullish() -> None:
-    out = {r.name: r for r in bullion_macro_indicators(VIEW, Macro(window_minutes=1))}
+    out = {r.name: r for r in bullion_macro_indicators(VIEW, MacroParams(window_minutes=1))}
     assert list(out) == ["usd_inr"]  # no dollar index (E50)
     assert out["usd_inr"].score == pytest.approx(1.0)
 
 
 def test_missing_names_warm_rather_than_fail() -> None:
-    out = index_macro_indicators({}, Macro())
+    out = index_macro_indicators({}, IndexMacro())
     assert all(r.quality == "warming" for r in out if r.name != "silver")

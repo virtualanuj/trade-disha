@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from tradedisha.core.indicators import IndicatorResult, clamp
-from tradedisha.core.parameters.model import Macro
+from tradedisha.nse.parameters import NiftyMacro
 
 NAME = "gift_nifty"
 REF_WINDOW_MS = 30 * 60_000  # the reference must be within 30 minutes of the NSE close
@@ -63,7 +63,9 @@ def snapshot_from(
     return GiftSnapshot(day, ref[0], ref[1], pre[0], pre[1])
 
 
-def gift_gap(snap: GiftSnapshot | None, minutes_since_open: float, p: Macro) -> IndicatorResult:
+def gift_gap(
+    snap: GiftSnapshot | None, minutes_since_open: float, p: NiftyMacro
+) -> IndicatorResult:
     """`dir * clamp(move / full) * (1 - minutes / fade)`; `info` outside (0, fade)."""
     if snap is None:
         return IndicatorResult(NAME, "macro", 0.0, "GIFT Nifty: no overnight reading", "warming")

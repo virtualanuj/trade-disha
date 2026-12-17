@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from tradedisha.core.indicators import IndicatorResult, clamp, warming
-from tradedisha.core.parameters.model import OI
 from tradedisha.nse.market.chain import ChainState
+from tradedisha.nse.parameters import OI
 
 # The premium's direction says which way the leg is leaning; the OI moved is the weight.
 # A call whose premium rose (bought, or its writers covering) is bullish; one whose premium

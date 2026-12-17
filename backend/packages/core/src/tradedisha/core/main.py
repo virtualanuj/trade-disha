@@ -47,7 +47,7 @@ from tradedisha.core.logs import setup_logging
 from tradedisha.core.market.news import NewsFeed, NewsService, load_news_stocks
 from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import CORE_HOPS, LatencyTracker, sample_loop_lag
-from tradedisha.core.modules import AppModule, app_modules, select_app
+from tradedisha.core.modules import AppModule, app_modules, parameter_service, select_app
 from tradedisha.core.parameters import ParameterService
 from tradedisha.core.store.db import connect
 
@@ -94,7 +94,7 @@ def build_state(settings: CoreSettings) -> AppState:
             *CORE_HOPS,
         ]
     )
-    params = ParameterService(conn, settings.params_path)
+    params = parameter_service(conn, settings, modules)
     params.load()  # nothing saved yet and an invalid file -> refuse to start
     connections = open_connections(
         connectors, ConnectorContext(settings=settings, conn=conn, events=events)
@@ -150,7 +150,7 @@ def build_news(
         source=cast("NewsFeed", source) if source is not None else None,
         events=events,
         stocks=stocks,
-        poll_seconds=lambda: params.params.news.poll_seconds,
+        poll_seconds=lambda: params.params.core.news.poll_seconds,
         config_error=config_error,
     )
 

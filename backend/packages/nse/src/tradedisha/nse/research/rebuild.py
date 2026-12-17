@@ -18,11 +18,14 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
+from typing import Any
 
 from tradedisha.core.clock import IST, ist_to_ms
 from tradedisha.core.feed.history import HistCandle
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.market.session import Session
+from tradedisha.core.modules import installed_modules, param_sections
+from tradedisha.core.parameters.service import is_flat
 from tradedisha.core.store.db import connect
 from tradedisha.nse.config import NseSettings
 from tradedisha.nse.engine.signals import expiry_close_ms
@@ -83,15 +86,27 @@ def _write_ticks(conn: sqlite3.Connection, ticks: list[Tick]) -> None:
         conn.executemany(insert, ([getattr(t, c) for c in TICK_COLS] for t in ticks))
 
 
+def by_section(raw: object) -> dict[str, Any]:
+    """A stored version's values by section: one saved before the split per market (a flat
+    set) converted by every installed module's section."""
+    if not isinstance(raw, dict):
+        return {}
+    if not is_flat(raw):
+        return dict(raw)
+    return {s.name: s.from_flat(raw) for s in param_sections(installed_modules().values())}
+
+
 def with_overrides(params_json: str, overrides: Mapping[str, float | str]) -> str:
-    """`params_json` with each `section.name` set: a trial change on the app's parameters.
-    A name the parameters do not have is refused, so a typo is never silently ignored."""
-    params = json.loads(params_json)
+    """`params_json` (by section) with each of NIFTY's `group.name` set: a trial change on
+    the app's parameters. A name the parameters do not have is refused, so a typo is never
+    silently ignored."""
+    params = by_section(json.loads(params_json))
+    nse = params.setdefault("nse", {})
     for path, value in overrides.items():
-        section, _, name = path.partition(".")
-        if name not in params.get(section, {}):
+        group, _, name = path.partition(".")
+        if name not in nse.get(group, {}):
             raise ValueError(f"no parameter {path}")
-        params[section][name] = value
+        nse[group][name] = value
     return json.dumps(params)
 
 
@@ -161,7 +176,6 @@ async def rebuild_day(
         update={
             "db_path": path,
             "data_dir": plan.data_dir,
-            "params_path": params_path or base.params_path,
             "feed_provider": "replay",
             "replay_date": plan.day.isoformat(),
             "replay_speed": 0.0,
@@ -175,7 +189,7 @@ async def rebuild_day(
         if challenger is not None:
             session.bias_listeners.append(ChallengerHook(session, challenger))
 
-    await replay_day(settings, plan.day, prepare=prepare)
+    await replay_day(settings, plan.day, params_path=params_path, prepare=prepare)
     conn = connect(path)
     try:
         minutes = conn.execute("SELECT COUNT(*) FROM bias_minutes").fetchone()[0]

@@ -9,7 +9,7 @@ from hypothesis import strategies as st
 from tradedisha.core.engine.bias_common import compute_overlays
 from tradedisha.core.indicators.chart import aggregate, overlay_series
 from tradedisha.core.market.candles import Candle
-from tradedisha.core.parameters.model import ParameterSet
+from tradedisha.core.parameters.model import Trend
 
 M = 60_000
 T0 = 1_700_000_100_000 // (5 * M) * (5 * M)  # a 5-minute boundary
@@ -80,31 +80,31 @@ def _walk(closes: list[float], step_ms: int = M) -> list[Candle]:
 
 
 def test_one_point_per_bar_with_none_until_each_line_is_seeded() -> None:
-    p = ParameterSet()
+    trend = Trend()
     price = _walk([100 + i for i in range(30)], 10_000)
-    pts = overlay_series(price, price, p.trend)
+    pts = overlay_series(price, price, trend)
     assert [x.minute_ts for x in pts] == [b.minute_ts for b in price]
     assert pts[0].ema_fast is None
-    assert pts[p.trend.ema_fast - 1].ema_fast is not None
-    assert pts[p.trend.ema_slow - 2].ema_slow is None
+    assert pts[trend.ema_fast - 1].ema_fast is not None
+    assert pts[trend.ema_slow - 2].ema_slow is None
     assert pts[-1].supertrend is not None
     assert pts[-1].supertrend_dir == 1  # a steady climb
 
 
 def test_vwap_is_taken_from_the_latest_volume_bar_at_or_before_each_price_bar() -> None:
-    p = ParameterSet()
+    trend = Trend()
     price = _walk([100.0, 101.0, 102.0], 10_000)
     vol = [
         Candle("F", T0, 200.0, 200.0, 200.0, 200.0, 10),
         # no future bar at T0 + 10 s
         Candle("F", T0 + 20_000, 210.0, 210.0, 210.0, 210.0, 10),
     ]
-    pts = overlay_series(price, vol, p.trend)
+    pts = overlay_series(price, vol, trend)
     assert [x.vwap for x in pts] == [200.0, 200.0, 205.0]
 
 
 def test_no_volume_bars_means_no_vwap() -> None:
-    pts = overlay_series(_walk([1.0, 2.0]), [], ParameterSet().trend)
+    pts = overlay_series(_walk([1.0, 2.0]), [], Trend())
     assert [x.vwap for x in pts] == [None, None]
 
 
@@ -113,10 +113,10 @@ def test_no_volume_bars_means_no_vwap() -> None:
 def test_the_last_point_is_what_the_bias_engine_draws_on_the_same_minutes(
     closes: list[float],
 ) -> None:
-    p = ParameterSet()
+    trend = Trend()
     spot = _walk(closes)
-    last = overlay_series(spot, [], p.trend)[-1]
-    want = compute_overlays(spot, None, p.trend)
+    last = overlay_series(spot, [], trend)[-1]
+    want = compute_overlays(spot, None, trend)
     assert (last.minute_ts, last.supertrend_dir) == (want.minute_ts, want.supertrend_dir)
     for got, exp in [
         (last.ema_fast, want.ema_fast),

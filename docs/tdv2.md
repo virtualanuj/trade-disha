@@ -29,8 +29,10 @@
 | E77.5a Module seam and session split | done (`0bab8f1`; plan.md "Milestone E77.5a") |
 | E77.5b Replay per module | done (`4fe3208`; plan.md "Milestone E77.5b") |
 | E77.5c Settings per package | done (`4d0bd31`; plan.md "Milestone E77.5c") |
-| E77.5d Logging and latency per app | built 17/12/2026, `make check` green; awaiting the owner's check and commit |
-| E77.6 – E77.11 | not started |
+| E77.5d Logging and latency per app | done (`72a8913`; plan.md "Milestone E77.5d") |
+| E77.6a Parameter sections per module | built 17/12/2026, `make check` green; awaiting the owner's check and commit |
+| E77.6b Revert per app, the filtered Versions list | not started |
+| E77.7 – E77.11 | not started |
 
 ## Context
 
@@ -997,20 +999,22 @@ entry goes into plan.md.
      (the old file the full app's history), the startup line, levels per package, secrets
      masked, latency hops declared per market and connector. `feed_events.source`/`app`,
      the app on `latency_samples` and `schema_versions` in the startup line move to E77.7
-     (migrations); the drawer's package filter and "All apps" to E77.9. *Status:* built
-     17/12/2026 (plan.md "Milestone E77.5d"), `make check` green; awaiting the owner's
-     check and commit.
-6. **E77.6 Parameters split.**
-   - Sections per module, typed projections, unknown sections preserved, seed TOMLs per
-     module, and guide, schema and factors assembled from the modules.
-   - `paper` moves to nse.
-   - `trend` and the macro fields go per market, field by field (see "Bias and signal
-     engines"), through the `split per market` version.
-   - Revert per app, and the filtered Versions list.
-
-   *Demo:* the Config drawer shows Trend under NIFTY and under bullion. A bullion-only
-   save and restore leave NSE's sections intact. A replay scores the same signals before
-   and after. *Status:* not started.
+     (migrations); the drawer's package filter and "All apps" to E77.9. *Status:* done
+     (`72a8913`; plan.md "Milestone E77.5d").
+6. **E77.6 Parameters split**, in two steps (the owner's call, 17/12/2026):
+   - **E77.6a Parameter sections per module**: sections per module (`AppModule.params`),
+     typed projections, unknown sections preserved, seed TOMLs per section, and guide,
+     schema and factors assembled from the modules. `paper` moves to nse. `trend` and the
+     macro fields go per market, field by field (see "Bias and signal engines"), through
+     the `split per market` version. *Demo:* the Config drawer shows Trend under NIFTY and
+     under bullion; a bullion-only save leaves NSE's sections intact; a replay scores the
+     same signals before and after. *Status:* built 17/12/2026 (plan.md "Milestone
+     E77.6a"), `make check` green; awaiting the owner's check and commit.
+   - **E77.6b Revert per app and the filtered Versions list** (decision 12): a restore in
+     an app restores only its markets' sections, core's only when "also restore shared
+     settings" is ticked; the Versions tab lists the versions that changed a loaded
+     section, with "Show all". Until then a revert restores every section the version
+     holds. *Status:* not started.
 7. **E77.7 Database per module, cleanup per app.**
    - `schema_versions`, the baselines, adoption of existing databases, the
      schema-equivalence test, the two unused tables dropped, and the legacy chain retired.
@@ -1106,6 +1110,22 @@ entry goes into plan.md.
   trades it (bullion for GOLD and SILVER) when loaded.
 - **Macro split.** Fields read by both markets are copied; fields read by one market move
   to it, the world-vote settings into bullion's own section.
+- **Parameters (E77.6a).**
+  - Each market's section has its own `macro` group (NIFTY's with crude, gold and the GIFT
+    gap; the metals' with the window, the age limit and USD/INR), and the world vote's two
+    fields sit in bullion's own `bullion` group.
+  - Core's shared code takes only what it needs: `aggregate()` the market's group weights
+    and neutral band (`effective_group_weights` moves to nse, `bullion_weights` to
+    bullion); the paper rules and manager are generic over the market's section, with the
+    hints passed apart (`index_rules` in nse, `bullion_rules` in bullion); the bank reads
+    core's `bank` group; each chart draws its lines with its own market's trend; the macro
+    view takes the reading market's age limit.
+  - A group named as its section (bullion's `bullion`) is headed by the section alone,
+    "Bullion".
+  - The score tool's `--params` is a NIFTY file (`config/nse/params.toml` by default), and
+    the research tool's `--set group.name=value` names a field of NIFTY's section.
+  - The flat-version conversion is tested against a whole version dumped from the build
+    before the split (`apps/full/tests/fixtures/flat_params.json`).
 - **Docs.**
   - intent.md is laid out by part (the apps, every app, NSE, bullion) in the docs
     baseline, so E77.11 need not restructure it again.

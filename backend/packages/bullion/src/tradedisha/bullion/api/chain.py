@@ -13,8 +13,8 @@ from pydantic import BaseModel
 from tradedisha.bullion.indicators.options import pcr_at, skew_at, walls_at, window_ends
 from tradedisha.bullion.market.chain import ChainMinute, MetalChain, StrikeMinute, feed_iv_pct
 from tradedisha.bullion.market.part import BullionMarket
+from tradedisha.bullion.parameters import BullionParams
 from tradedisha.core.app_state import AppState
-from tradedisha.core.parameters.model import ParameterSet
 
 
 class OptionSideOut(BaseModel):
@@ -80,7 +80,7 @@ def _by_strike(m: ChainMinute | None) -> dict[float, StrikeMinute]:
 
 
 def bullion_chain_out(
-    chain: MetalChain, p: ParameterSet, underlying_symbol: str | None
+    chain: MetalChain, p: BullionParams, underlying_symbol: str | None
 ) -> BullionChainOut:
     """The panel for one metal's chain. `underlying_symbol` names the future the series is
     on; None falls back to its instrument key."""
@@ -150,7 +150,7 @@ def all_bullion_chains(state: AppState) -> list[BullionChainOut]:
             symbols[c.near.instrument_key] = c.near.trading_symbol
             if c.next is not None:
                 symbols[c.next.instrument_key] = c.next.trading_symbol
-    p = state.session.params()
+    p = state.session.params().section(BullionParams)
     return [
         bullion_chain_out(c, p, symbols.get(c.series.underlying_key) if c.series else None)
         for c in chains.chains.values()

@@ -182,6 +182,7 @@ function Editor({ parameters, fields, save, onSaved }: EditorProps) {
     for (const f of fields) out.set(f.group, [...(out.get(f.group) ?? []), f])
     return [...out.entries()]
   }, [fields])
+  const labels = useMemo(() => new Map(fields.map((f) => [f.group, f.label])), [fields])
 
   // an error on a field, a group or the tag shows beside it; any other at the top
   const known = new Set<string>([...fields.map((f) => f.path), ...groups.map(([g]) => g), 'tag'])
@@ -223,7 +224,7 @@ function Editor({ parameters, fields, save, onSaved }: EditorProps) {
         {groups.map(([group, members]) => (
           <fieldset key={group} className="mb-4">
             <legend className="mb-1 text-xs font-semibold uppercase tracking-wide text-fg">
-              {group}
+              {labels.get(group) ?? group}
             </legend>
             {errorAt(group).map((e) => (
               <div key={e.message} className="text-bear" role="alert">
@@ -468,7 +469,7 @@ function FactorsTab({
 }
 
 const SOURCE: Record<ConfigVersionOut['source'], string> = {
-  seed: 'from params.toml',
+  seed: 'from the seed files',
   edit: 'edited',
   revert: 'revert',
 }

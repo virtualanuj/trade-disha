@@ -10,9 +10,11 @@ from fastapi.testclient import TestClient
 
 from tradedisha.bullion.engine.bias import BullionBiasEngine
 from tradedisha.bullion.engine.desk import BullionDesk
+from tradedisha.bullion.engine.paper import bullion_rules
 from tradedisha.bullion.engine.signals import BullionSignalEngine
 from tradedisha.bullion.market.tracker import BullionContract, BullionTracker
 from tradedisha.bullion.market.us_events import UsEvent
+from tradedisha.bullion.parameters import BullionParams
 from tradedisha.core.app_state import AppState
 from tradedisha.core.clock import MarketClock, ms_to_ist
 from tradedisha.core.engine.aggregator import Bias, Label
@@ -21,18 +23,17 @@ from tradedisha.core.engine.paper import (
     PaperTrade,
     PaperTradeManager,
     Price,
-    bullion_rules,
 )
 from tradedisha.core.engine.signal_common import Signal
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.instruments.models import Instrument
 from tradedisha.core.market.candles import Candle
-from tradedisha.core.parameters import ParameterService
-from tradedisha.core.parameters.model import ParameterSet
+from tradedisha.core.parameters.model import CoreParams
 from tradedisha.core.store.db import connect
 from tradedisha.testsupport.app import app_state, bullion_of
 from tradedisha.testsupport.clock import ist_ms
+from tradedisha.testsupport.params import app_parameters
 from tradedisha.testsupport.settings import FullSettings
 
 DAY = date(2026, 11, 16)  # a Monday
@@ -82,7 +83,7 @@ def rising_candles(key: str, start_ms: int, n: int, *, step: float = 20.0) -> li
 class BiasHarness:
     def __init__(self, tmp_path: Path, offset: int = 20) -> None:
         self.conn = connect(tmp_path / "b.sqlite")
-        p = ParameterSet()
+        p = BullionParams()
         self.params = p.model_copy(
             update={"bullion": p.bullion.model_copy(update={"eval_offset_seconds": offset})}
         )
@@ -120,8 +121,9 @@ class SignalHarness:
         self.now = now
         self.live = True
         self.conn = connect(tmp_path / "s.sqlite")
-        ParameterService(self.conn, FullSettings(_env_file=None).params_path).load()  # version 1
-        self.params = ParameterSet()
+        app_parameters(self.conn, FullSettings(_env_file=None)).load()  # version 1
+        self.params = BullionParams()
+        self.core = CoreParams()  # the hints
         self.mcx = MarketClock(
             market_open=time(9, 0),
             market_close=time(23, 30),
@@ -173,17 +175,18 @@ class PaperHarness(SignalHarness):
         self.prices: dict[str, Price] = {}
         self.paper = self._manager()
 
-    def _manager(self) -> PaperTradeManager:
+    def _manager(self) -> PaperTradeManager[BullionParams]:
         return PaperTradeManager(
             clock=self.mcx,
             params=lambda: self.params,
+            hints=lambda: self.core.hints,
+            rules=bullion_rules(entry_block=self.engine.trade_block),
             conn=self.conn,
             signals=self.engine,
             price=self.prices.get,
             feed_live=lambda: self.live,
             enforce_hours=True,
             on_trade=self.trades.append,
-            rules=bullion_rules(entry_block=self.engine.trade_block),
         )
 
     def quote(self, key: str, ltp: float) -> None:

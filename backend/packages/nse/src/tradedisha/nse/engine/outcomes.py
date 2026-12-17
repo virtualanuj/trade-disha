@@ -21,7 +21,7 @@ from typing import Any, Literal
 from tradedisha.core.clock import IST, ist_to_ms, ms_to_ist
 from tradedisha.core.engine.signal_common import Signal, SignalStore
 from tradedisha.core.feed.bus import StampedTick
-from tradedisha.core.parameters.model import ParameterSet
+from tradedisha.nse.parameters import NseParams
 
 Result = Literal["open", "target", "stop", "neither"]
 
@@ -119,7 +119,7 @@ class OutcomeTracker:
     def __init__(
         self,
         *,
-        params: Callable[[], ParameterSet],
+        params: Callable[[], NseParams],
         conn: sqlite3.Connection,
         spot_keys: dict[str, str],
         spot_before: Callable[[str, int], float | None],

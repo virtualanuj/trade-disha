@@ -10,7 +10,7 @@ from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.market.candles import CandleBuilder
 from tradedisha.core.market.chart_bars import INTERVALS, ChartBar, ChartBars
-from tradedisha.core.parameters.model import ParameterSet
+from tradedisha.core.parameters.model import Trend
 
 M = 60_000
 T0 = 1_700_000_100_000 // (5 * M) * (5 * M)
@@ -22,14 +22,13 @@ class Rig:
         self.minutes = CandleBuilder()  # the 1-minute candles the 5 m bars come from
         self.seen: list[ChartBar] = []
         self.chart = ChartBars(
-            ParameterSet,
             self.minutes.closed,
             self.seen.append,
             session=session,
             current=self.minutes.current,
         )
-        self.chart.add("NIFTY", SPOT, FUT)
-        self.chart.add("GOLD", GOLD, GOLD)
+        self.chart.add("NIFTY", SPOT, FUT, trend=Trend)
+        self.chart.add("GOLD", GOLD, GOLD, trend=Trend)
         self.minutes.on_close(self.chart.on_minute_close)
 
     def tick(self, key: str, ts: int, ltp: float, vol: int | None = None) -> None:
@@ -92,7 +91,7 @@ def test_a_chart_with_minute_frames_sends_its_one_minute_bars() -> None:
     """E67: a spot chart has no `candle` frame of its own, so its 1 m closes come as bars."""
     r = Rig()
     spot = "CT|XAUUSD"
-    r.chart.add("XAUUSD", spot, spot, minute_frames=True)
+    r.chart.add("XAUUSD", spot, spot, trend=Trend, minute_frames=True)
     for i in range(6):
         r.tick(spot, T0 + i * M + 1, 2_600.0 + i)
     ones = [(b.name, b.role, b.candle.minute_ts) for b in r.seen if b.interval == "1m"]
@@ -234,9 +233,26 @@ def test_a_closed_minute_leaves_only_the_next_one_forming() -> None:
 def test_without_the_minute_source_only_the_tick_bars_form() -> None:
     seen: list[ChartBar] = []
     minutes = CandleBuilder()
-    chart = ChartBars(ParameterSet, minutes.closed, seen.append)
-    chart.add("NIFTY", SPOT, FUT)
+    chart = ChartBars(minutes.closed, seen.append)
+    chart.add("NIFTY", SPOT, FUT, trend=Trend)
     t = Tick(key=SPOT, ts=T0 + 1_000, ltp=100.0)
     minutes.apply(t)
     chart.on_tick(StampedTick(t, t.ts))
     assert sorted(f.interval for f in chart.forming("NIFTY")) == ["10s", "30s"]
+
+
+def test_each_chart_draws_its_lines_with_its_own_markets_trend() -> None:
+    """NIFTY's lines follow the NIFTY trend settings, a metal's the metals' (E77.6a)."""
+    minutes = CandleBuilder()
+    chart = ChartBars(minutes.closed, lambda _bar: None)
+    chart.add("NIFTY", SPOT, FUT, trend=lambda: Trend(ema_fast=2, ema_slow=3))
+    chart.add("GOLD", GOLD, GOLD, trend=Trend)
+    for i in range(4):
+        for key in (SPOT, FUT, GOLD):
+            minutes.apply(Tick(key=key, ts=T0 + i * M + 1, ltp=100.0 + i, volume=10 * i))
+    minutes.apply(Tick(key=SPOT, ts=T0 + 4 * M + 1, ltp=104.0))
+    minutes.apply(Tick(key=GOLD, ts=T0 + 4 * M + 1, ltp=104.0))
+    _, _, nifty = chart.bars("NIFTY", "1m")
+    _, _, gold = chart.bars("GOLD", "1m")
+    assert nifty[-1].ema_fast is not None  # two bars seed a 2-bar line
+    assert gold[-1].ema_fast is None  # the default 9-bar line needs more

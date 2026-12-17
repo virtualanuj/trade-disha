@@ -13,7 +13,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 
 from tradedisha.core.indicators import EvidenceInfo, IndicatorResult, clamp, warming
-from tradedisha.core.parameters.model import Macro
+from tradedisha.macro.parameters import IndexMacro, MacroParams
 
 
 @dataclass(frozen=True)
@@ -68,7 +68,7 @@ def macro_move(
 
 def index_macro_indicators(
     view: Mapping[str, MacroSeries],
-    p: Macro,
+    p: IndexMacro,
     info: Mapping[str, EvidenceInfo] | None = None,
 ) -> list[IndicatorResult]:
     """For NIFTY: everything rising is bearish; silver is shown only.
@@ -102,7 +102,7 @@ def index_macro_indicators(
 
 def bullion_macro_indicators(
     view: Mapping[str, MacroSeries],
-    p: Macro,
+    p: MacroParams,
     info: Mapping[str, EvidenceInfo] | None = None,
 ) -> list[IndicatorResult]:
     """For the metals: a weakening rupee is bullish."""

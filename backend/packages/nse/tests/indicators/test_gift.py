@@ -8,8 +8,8 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from tradedisha.core.parameters.model import Macro
 from tradedisha.nse.indicators.gift import GiftSnapshot, gift_gap, snapshot_from
+from tradedisha.nse.parameters import NiftyMacro
 
 MIN = 60_000
 DAY = date(2026, 11, 19)
@@ -74,7 +74,7 @@ def test_no_snapshot_without_both_prices(
 def test_gift_gap_follows_or_fades_and_decays(
     direction: str, minutes: float, quality: str, score: float
 ) -> None:
-    p = Macro(gift_full_pct=0.5, gift_fade_minutes=30, gift_direction=direction)
+    p = NiftyMacro(gift_full_pct=0.5, gift_fade_minutes=30, gift_direction=direction)
     r = gift_gap(_snap(25000.0, 25125.0), minutes, p)
     assert (r.name, r.group, r.quality) == ("gift_nifty", "macro", quality)
     assert r.score == pytest.approx(score)
@@ -83,12 +83,12 @@ def test_gift_gap_follows_or_fades_and_decays(
 
 
 def test_gift_gap_clamps_and_signs_a_gap_down() -> None:
-    r = gift_gap(_snap(25000.0, 24500.0), 1, Macro(gift_full_pct=0.5, gift_fade_minutes=30))
+    r = gift_gap(_snap(25000.0, 24500.0), 1, NiftyMacro(gift_full_pct=0.5, gift_fade_minutes=30))
     assert r.score == pytest.approx(-1.0 * (1 - 1 / 30))
 
 
 def test_gift_gap_warms_without_a_snapshot() -> None:
-    r = gift_gap(None, 5, Macro())
+    r = gift_gap(None, 5, NiftyMacro())
     assert (r.name, r.quality, r.score) == ("gift_nifty", "warming", 0.0)
     assert "no overnight reading" in r.note
 
@@ -104,7 +104,7 @@ def test_gift_gap_warms_without_a_snapshot() -> None:
 def test_gift_gap_score_is_bounded(
     ref: float, preopen: float, minutes: float, full: float, fade: int, direction: str
 ) -> None:
-    p = Macro(gift_full_pct=full, gift_fade_minutes=fade, gift_direction=direction)
+    p = NiftyMacro(gift_full_pct=full, gift_fade_minutes=fade, gift_direction=direction)
     r = gift_gap(_snap(ref, preopen), minutes, p)
     assert -1.0 <= r.score <= 1.0
     if r.quality != "ok":

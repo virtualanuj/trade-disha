@@ -9,7 +9,7 @@ import pytest
 from tradedisha.core.engine.signal_common import Signal, round_rupee
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.indicators.greeks import bs_delta
-from tradedisha.core.parameters.model import ParameterSet
+from tradedisha.nse.parameters import NseParams
 from tradedisha.testsupport.signals import (
     ATR,
     EXPIRY,
@@ -125,7 +125,7 @@ def test_a_signal_trade_contract_says_whether_it_is_expiry_day() -> None:
 
 def test_rearm_hysteresis_when_enabled() -> None:
     h = IndexSignalHarness()
-    h.params = ParameterSet.model_validate({"bias": {"rearm_hysteresis": 0.1}})
+    h.params = NseParams.model_validate({"bias": {"rearm_hysteresis": 0.1}})
     h.minute(10, 0, 0.7)
     s = h.engine.active["NIFTY"]
     h.engine.mark_traded(s.id, s.ts_fired + 1000)
@@ -150,7 +150,7 @@ def test_params_reload_mid_session_changes_targets() -> None:
     h = IndexSignalHarness()
     h.minute(10, 0, 0.7)
     first = h.engine.active["NIFTY"]
-    h.params = ParameterSet.model_validate({"signal": {"target_pct": 50, "stop_pct": -10}})
+    h.params = NseParams.model_validate({"signal": {"target_pct": 50, "stop_pct": -10}})
     h.engine.mark_traded(first.id, first.ts_fired + 1)
     h.minute(10, 1, 0.7)
     second = h.engine.active["NIFTY"]
@@ -402,7 +402,7 @@ def test_shadow_engine_runs_the_rule_that_is_not_live_and_marks_its_signals() ->
 
 def _atr_signal(rng: float, **signal: object) -> Signal:
     h = IndexSignalHarness()
-    h.params = ParameterSet.model_validate({"signal": {**ATR, **signal}})
+    h.params = NseParams.model_validate({"signal": {**ATR, **signal}})
     h.spot = spot_bars(20, rng)
     h.minute(10, 0, 0.62)
     return h.engine.active["NIFTY"]
@@ -447,7 +447,7 @@ def test_an_atr_stop_is_held_between_its_floor_and_cap(
 )
 def test_without_an_atr_the_percentage_rule_applies(bars: int, signal: dict[str, object]) -> None:
     h = IndexSignalHarness()
-    h.params = ParameterSet.model_validate({"signal": signal})
+    h.params = NseParams.model_validate({"signal": signal})
     h.spot = spot_bars(bars, 10.0)
     h.minute(10, 0, 0.62)
     s = h.engine.active["NIFTY"]

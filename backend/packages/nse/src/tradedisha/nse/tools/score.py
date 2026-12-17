@@ -4,9 +4,10 @@
     uv run python -m tradedisha.nse.tools.score --params /path/to/trial-params.toml
 
 Each day's ticks are copied into a scratch database and replayed as fast as possible
-through the same pipeline the app runs, with the given parameter file. The recorded
-database is opened read-only and never written to, so trying a parameter change costs
-nothing. Run it twice, with the current file and a trial one, to compare.
+through the same pipeline the app runs, with the given NIFTY parameter file (the format of
+`config/nse/params.toml`, its default; the shared section is `config/core/params.toml`).
+The recorded database is opened read-only and never written to, so trying a parameter
+change costs nothing. Run it twice, with the current file and a trial one, to compare.
 """
 
 from __future__ import annotations
@@ -28,8 +29,7 @@ from tradedisha.core.engine.signal_common import Signal
 from tradedisha.core.events import EventBus
 from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import LatencyTracker
-from tradedisha.core.modules import app_modules, select_app
-from tradedisha.core.parameters import ParameterService
+from tradedisha.core.modules import app_modules, parameter_service, seed_file, select_app
 from tradedisha.core.store.db import connect
 from tradedisha.core.store.ticks import COLS, day_bounds_ms
 from tradedisha.nse.config import NseSettings
@@ -106,10 +106,16 @@ def copy_gift(src: sqlite3.Connection, dst: sqlite3.Connection, day: date) -> No
 
 
 async def replay_day(
-    settings: NseSettings, day: date, *, prepare: Callable[[Session], None] | None = None
+    settings: NseSettings,
+    day: date,
+    *,
+    params_path: Path | None = None,
+    prepare: Callable[[Session], None] | None = None,
 ) -> tuple[list[Signal], dict[str, Outcome]]:
     """Run one copied day through the NSE app's pipeline and collect its scored signals.
-    `prepare` is shown the session before it starts (the research adds a listener)."""
+    `params_path` is a NIFTY parameter file to seed from (else the home folder's); a
+    version already in the database wins. `prepare` is shown the session before it
+    starts (the research adds a listener)."""
     app = as_app(settings, "nse")
     driven = DrivenClock(datetime.combine(day, settings.pre_open_start, tzinfo=IST))
     clock = MarketClock(
@@ -120,10 +126,10 @@ async def replay_day(
         source=driven,
     )
     conn = connect(settings.db_path)
-    params = ParameterService(
-        conn, settings.params_path
-    )  # a scratch database: seeded from the file
-    params.load()
+    modules = app_modules(select_app("nse"))
+    seeds = {"nse": params_path} if params_path is not None else None
+    params = parameter_service(conn, settings, modules, seeds=seeds)
+    params.load()  # a scratch database: seeded from the files, unless it holds a version
     session = Session(
         app,
         conn,
@@ -132,7 +138,7 @@ async def replay_day(
         latency=LatencyTracker(),
         params=lambda: params.params,
         driven_clock=driven,
-        modules=app_modules(select_app("nse")),
+        modules=modules,
     )
     session.config_version = lambda: params.current.version
     if prepare is not None:
@@ -173,7 +179,6 @@ async def score_days(
                 update={
                     "db_path": scratch_db,
                     "data_dir": data_dir,
-                    "params_path": params_path,
                     "feed_provider": "replay",
                     "replay_date": day.isoformat(),
                     "replay_speed": 0.0,
@@ -181,7 +186,7 @@ async def score_days(
                     "enforce_signal_hours": True,
                 }
             )
-            day_signals, day_outcomes = await replay_day(settings, day)
+            day_signals, day_outcomes = await replay_day(settings, day, params_path=params_path)
         signals += day_signals
         outcomes |= day_outcomes
     return scorecard(signals, outcomes)
@@ -212,7 +217,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     parser.add_argument("--days", nargs="*", type=date.fromisoformat, help="default: all recorded")
     parser.add_argument("--db", type=Path, default=base.db_path, help="recorded database")
-    parser.add_argument("--params", type=Path, default=base.params_path, help="parameter file")
+    parser.add_argument(
+        "--params",
+        type=Path,
+        default=seed_file(base.home, "nse"),
+        help="NIFTY parameter file (as config/nse/params.toml)",
+    )
     args = parser.parse_args(argv)
     days = args.days or recorded_days(args.db)
     if not days:

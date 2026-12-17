@@ -10,12 +10,13 @@ from fastapi.testclient import TestClient
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
+from tradedisha.bullion.parameters import BULLION_SECTION, BullionParams
 from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.engine.bank import PaperBank
 from tradedisha.core.engine.paper import PaperError
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
-from tradedisha.core.parameters.model import ParameterSet
+from tradedisha.core.parameters.model import CORE_SECTION, CoreParams
 from tradedisha.core.parameters.schema import describe
 from tradedisha.testsupport.bullion import (
     GOLD_KEY,
@@ -26,25 +27,33 @@ from tradedisha.testsupport.bullion import (
 )
 from tradedisha.testsupport.bullion import at as mcx_at
 from tradedisha.testsupport.paper import BankHarness, IndexPaperHarness, at, with_opening
+from tradedisha.testsupport.params import full_params
 
 # -- parameters -------------------------------------------------------------------------------
 
 
 def test_opening_balance_and_margins_are_editable_parameters() -> None:
-    p = ParameterSet()
-    assert p.bank.opening_balance == 2_500_000
-    assert (p.bullion.gold_margin_pct, p.bullion.silver_margin_pct) == (10.0, 12.0)
-    specs = {s.path: s for s in describe(p)}
-    for path in ("bank.opening_balance", "bullion.gold_margin_pct", "bullion.silver_margin_pct"):
+    p = full_params()
+    assert p.core.bank.opening_balance == 2_500_000
+    b = p.section(BullionParams).bullion
+    assert (b.gold_margin_pct, b.silver_margin_pct) == (10.0, 12.0)
+    specs = {s.path: s for s in describe(p, [CORE_SECTION, BULLION_SECTION])}
+    for path in (
+        "core.bank.opening_balance",
+        "bullion.bullion.gold_margin_pct",
+        "bullion.bullion.silver_margin_pct",
+    ):
         assert specs[path].kind == "number"
         assert specs[path].help
 
 
 def test_a_stored_version_without_a_bank_still_loads() -> None:
-    stored = ParameterSet().model_dump(mode="json")
-    del stored["bank"]
-    del stored["bullion"]["gold_margin_pct"]
-    assert ParameterSet.model_validate(stored).bank.opening_balance == 2_500_000
+    core = CoreParams().model_dump(mode="json")
+    del core["bank"]
+    assert CoreParams.model_validate(core).bank.opening_balance == 2_500_000
+    bullion = BullionParams().model_dump(mode="json")
+    del bullion["bullion"]["gold_margin_pct"]
+    assert BullionParams.model_validate(bullion).bullion.gold_margin_pct == 10.0
 
 
 # -- index options ------------------------------------------------------------------------------
@@ -184,7 +193,7 @@ def test_trades_from_before_the_bank_never_count() -> None:
     h.paper.close_manual(old.id)
     assert h.paper.store.get(old.id) is not None
     assert not h.paper.store.get(old.id).banked  # type: ignore[union-attr]
-    bank = PaperBank(h.conn, lambda: h.params)
+    bank = PaperBank(h.conn, lambda: h.core.bank)
     s = bank.summary()
     assert (s.realised, s.blocked, s.balance) == (0.0, 0.0, 2_500_000.0)
 
@@ -194,8 +203,8 @@ def test_trades_from_before_the_bank_never_count() -> None:
 
 def _bullion(tmp_path: Path, opening: float = 2_500_000.0) -> tuple[PaperHarness, PaperBank]:
     h = PaperHarness(tmp_path, now=mcx_at(20, 1, 20))
-    h.params = with_opening(h.params, opening)
-    bank = PaperBank(h.conn, lambda: h.params)
+    h.core = with_opening(h.core, opening)
+    bank = PaperBank(h.conn, lambda: h.core.bank)
     h.paper.bank = bank
     return h, bank
 
@@ -292,7 +301,7 @@ def test_available_is_opening_plus_realised_minus_blocked(steps: list[tuple[bool
 
 def _save_opening(client: TestClient, amount: float) -> None:
     values = client.get("/api/parameters").json()["params"]
-    values["bank"]["opening_balance"] = amount
+    values["core"]["bank"]["opening_balance"] = amount
     r = client.put("/api/parameters", json={"tag": f"bank {amount}", "params": values})
     assert r.status_code == 200, r.text
 
@@ -421,7 +430,7 @@ def test_a_trade_the_bank_did_not_fund_is_not_on_the_statement() -> None:
     h.now = at(10, 5)
     h.tick(old.instrument_key, 120.0)
     h.paper.close_manual(old.id)
-    assert [r.kind for r in PaperBank(h.conn, lambda: h.params).statement()] == ["OPEN"]
+    assert [r.kind for r in PaperBank(h.conn, lambda: h.core.bank).statement()] == ["OPEN"]
 
 
 def test_filters_keep_the_running_figures_of_the_whole_history() -> None:

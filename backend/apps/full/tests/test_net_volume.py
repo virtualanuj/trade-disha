@@ -16,13 +16,13 @@ from tradedisha.core.feed.provider import Tick
 from tradedisha.core.market.candles import CandleBuilder, CandleStore
 from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import LatencyTracker
-from tradedisha.core.parameters import ParameterService
 from tradedisha.core.store.db import connect
 from tradedisha.core.store.ticks import TickStore
 from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
 from tradedisha.testsupport.app import app_state, bullion_of, nse_of
 from tradedisha.testsupport.bullion import GOLD_KEY, attach_desk
+from tradedisha.testsupport.params import app_parameters
 from tradedisha.testsupport.settings import FullSettings
 
 M = 60_000
@@ -160,7 +160,7 @@ async def test_replay_rebuilds_net_volume_from_the_recorded_ticks(tmp_path: Path
         pre_open_start=settings.pre_open_start,
         source=driven,
     )
-    params = ParameterService(conn, settings.params_path)
+    params = app_parameters(conn, settings)
     params.load()
     session = Session(
         settings,

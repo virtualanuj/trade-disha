@@ -6,20 +6,39 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from tradedisha.core.engine.aggregator import aggregate, effective_group_weights
+from tradedisha.core.engine.aggregator import Bias, aggregate
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.indicators import IndicatorResult
 from tradedisha.core.indicators.series import bars_since_flip, ema, supertrend
 from tradedisha.core.indicators.trend import ema_cross, supertrend_vote, vwap_position
 from tradedisha.core.market.candles import Candle
-from tradedisha.core.parameters.model import ParameterSet
 from tradedisha.nse.indicators.oi import max_pain_drift, oi_change_atm, pcr_vote
 from tradedisha.nse.indicators.premium import iv_change, premium_confirmation, premium_momentum
 from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
 from tradedisha.nse.market.chain import ChainSnapshotMinute, ChainState
+from tradedisha.nse.parameters import NseParams, effective_group_weights
 
-P = ParameterSet()
+P = NseParams()
+
+
+def index_bias(
+    results: list[IndicatorResult],
+    p: NseParams,
+    *,
+    is_expiry_day: bool,
+    off: frozenset[str] = frozenset(),
+) -> Bias:
+    """The index's aggregation, as its bias engine runs it."""
+    return aggregate(
+        results,
+        weights=effective_group_weights(p, is_expiry_day),
+        neutral_band=p.bias.neutral_band,
+        is_expiry_day=is_expiry_day,
+        off=off,
+    )
+
+
 M = 60_000
 
 
@@ -203,7 +222,7 @@ def test_aggregate_weights_groups_and_labels() -> None:
         IndicatorResult("c", "oi", -1.0, ""),
         IndicatorResult("d", "premium", 0.5, ""),
     ]
-    b = aggregate(results, P, is_expiry_day=False)
+    b = index_bias(results, P, is_expiry_day=False)
     assert b.group_scores == {
         "trend": 1.0, "oi": -1.0, "premium": 0.5, "flow": 0.0, "macro": 0.0, "options": 0.0
     }  # fmt: skip
@@ -236,7 +255,7 @@ def test_macro_takes_its_share_and_the_others_keep_their_proportions() -> None:
         {"trend": 0.36, "oi": 0.315, "premium": 0.225, "flow": 0.0, "macro": 0.10, "options": 0.0}
     )
     results = [IndicatorResult("a", "trend", 1.0, ""), _macro(-1.0), _macro(0.0, "gold")]
-    b = aggregate(results, P, is_expiry_day=False)
+    b = index_bias(results, P, is_expiry_day=False)
     assert b.group_scores["macro"] == pytest.approx(-0.5)
     assert b.bias == pytest.approx(0.36 * 1.0 + 0.10 * -0.5)
     assert [c.weight for c in b.contributions if c.result.group == "macro"] == pytest.approx(
@@ -257,7 +276,7 @@ def test_without_a_live_macro_price_the_bias_is_the_three_group_one(
         IndicatorResult("d", "premium", 0.5, ""),
         *macro,
     ]
-    b = aggregate(results, P, is_expiry_day=False)
+    b = index_bias(results, P, is_expiry_day=False)
     assert b.group_weights == pytest.approx(
         {"trend": 0.40, "oi": 0.35, "premium": 0.25, "flow": 0.0, "macro": 0.0, "options": 0.0}
     )
@@ -267,7 +286,7 @@ def test_without_a_live_macro_price_the_bias_is_the_three_group_one(
 
 def test_an_info_reading_is_shown_with_no_weight_beside_scored_ones() -> None:
     results = [_macro(1.0), _macro(0.0, "silver", quality="info")]
-    b = aggregate(results, P, is_expiry_day=False)
+    b = index_bias(results, P, is_expiry_day=False)
     weights = {c.result.name: c.weight for c in b.contributions}
     assert weights == pytest.approx({"crude": 0.10, "silver": 0.0})
 
@@ -283,7 +302,7 @@ THREE = [
 
 
 def test_a_factor_switched_off_is_shown_with_no_weight_and_its_group_shares_the_rest() -> None:
-    b = aggregate(THREE, P, is_expiry_day=False, off=frozenset({"b"}))
+    b = index_bias(THREE, P, is_expiry_day=False, off=frozenset({"b"}))
     by = {c.result.name: c for c in b.contributions}
     assert (by["b"].enabled, by["b"].weight, by["b"].contribution) == (False, 0.0, 0.0)
     assert by["b"].result.score == -1.0  # still worked out and shown
@@ -294,7 +313,7 @@ def test_a_factor_switched_off_is_shown_with_no_weight_and_its_group_shares_the_
 
 
 def test_a_group_with_every_factor_off_gives_its_share_back() -> None:
-    b = aggregate(THREE, P, is_expiry_day=False, off=frozenset({"c"}))
+    b = index_bias(THREE, P, is_expiry_day=False, off=frozenset({"c"}))
     assert b.group_weights["oi"] == 0.0
     assert b.group_weights["trend"] == pytest.approx(0.40 / 0.65)
     assert b.group_weights["premium"] == pytest.approx(0.25 / 0.65)
@@ -304,16 +323,16 @@ def test_a_group_with_every_factor_off_gives_its_share_back() -> None:
 
 def test_switching_off_a_factor_that_carries_no_weight_changes_nothing() -> None:
     results = [*THREE, _macro(0.0, "silver", quality="info"), _macro(0.3, quality="warming")]
-    on = aggregate(results, P, is_expiry_day=False)
-    off = aggregate(results, P, is_expiry_day=False, off=frozenset({"silver", "crude"}))
+    on = index_bias(results, P, is_expiry_day=False)
+    off = index_bias(results, P, is_expiry_day=False, off=frozenset({"silver", "crude"}))
     assert off.bias == on.bias
     assert off.group_weights == on.group_weights
 
 
 def test_unknown_names_in_off_are_ignored_and_by_default_every_factor_is_on() -> None:
-    b = aggregate(THREE, P, is_expiry_day=False, off=frozenset({"nope"}))
+    b = index_bias(THREE, P, is_expiry_day=False, off=frozenset({"nope"}))
     assert all(c.enabled for c in b.contributions)
-    assert b.bias == aggregate(THREE, P, is_expiry_day=False).bias
+    assert b.bias == index_bias(THREE, P, is_expiry_day=False).bias
 
 
 @settings(max_examples=50)
@@ -328,7 +347,7 @@ def test_with_any_factors_off_the_bias_stays_bounded_and_off_ones_weigh_nothing(
     names = [("t1", "trend"), ("t2", "trend"), ("o1", "oi"), ("p1", "premium"), ("p2", "premium")]
     names.append(("m1", "macro"))
     results = [IndicatorResult(n, g, s, "") for (n, g), s in zip(names, scores, strict=True)]  # type: ignore[arg-type]
-    b = aggregate(results, P, is_expiry_day=expiry, off=frozenset(off))
+    b = index_bias(results, P, is_expiry_day=expiry, off=frozenset(off))
     assert -1.0 <= b.bias <= 1.0
     assert all(c.weight == 0 for c in b.contributions if c.result.name in off)
     total = sum(c.weight for c in b.contributions)
@@ -342,10 +361,10 @@ def test_with_any_factors_off_the_bias_stays_bounded_and_off_ones_weigh_nothing(
     st.booleans(),
 )
 def test_bias_with_macro_stays_bounded(scores: list[float], macro: float, expiry: bool) -> None:
-    p = ParameterSet.model_validate({"weights": {"macro": macro}})
+    p = NseParams.model_validate({"weights": {"macro": macro}})
     groups = ("trend", "oi", "premium", "macro")
     results = [IndicatorResult(g, g, s, "") for g, s in zip(groups, scores, strict=True)]  # type: ignore[arg-type]
-    b = aggregate(results, p, is_expiry_day=expiry)
+    b = index_bias(results, p, is_expiry_day=expiry)
     assert -1.0 <= b.bias <= 1.0
     assert sum(b.group_weights.values()) == pytest.approx(1.0)
 

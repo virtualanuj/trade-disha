@@ -13,11 +13,11 @@ from tradedisha.bullion.market.chain import (
     pick_series,
     strike_window,
 )
+from tradedisha.bullion.parameters import BullionParams
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.indicators.greeks import black76_iv
 from tradedisha.core.market.candles import MINUTE_MS
-from tradedisha.core.parameters.model import ParameterSet
 from tradedisha.testsupport.mcx_options import (
     DEC,
     FUT,
@@ -35,8 +35,8 @@ from tradedisha.testsupport.mcx_options import (
 LATER = "MCX_FO|SILVERMAY"
 
 
-def _params(**bullion: Any) -> ParameterSet:  # noqa: ANN401
-    return ParameterSet.model_validate({"bullion": bullion})
+def _params(**bullion: Any) -> BullionParams:  # noqa: ANN401
+    return BullionParams.model_validate({"bullion": bullion})
 
 
 def _chain(

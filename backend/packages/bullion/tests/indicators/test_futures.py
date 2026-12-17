@@ -13,9 +13,9 @@ from tradedisha.bullion.indicators.futures import (
     net_volume,
 )
 from tradedisha.bullion.indicators.metals import peer_metal
+from tradedisha.bullion.parameters import Bullion
 from tradedisha.core.indicators import IndicatorResult
 from tradedisha.core.market.candles import Candle
-from tradedisha.core.parameters.model import Bullion
 
 M = 60_000
 P = Bullion()  # oi window 15, full 0.50 %, flat 0.02 %, unwind 0.5; flow 15 min, book 30 min

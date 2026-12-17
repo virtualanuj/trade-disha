@@ -20,8 +20,8 @@ from dataclasses import dataclass
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.instruments.models import ResolvedIndex
-from tradedisha.core.parameters.model import ParameterSet
 from tradedisha.nse.market.chain import ChainState
+from tradedisha.nse.parameters import NseParams
 
 KEEP_MS = 300_000  # the longest window the parameters allow
 EVAL_MS = 1000
@@ -135,7 +135,7 @@ class FlowTracker:
     def __init__(
         self,
         *,
-        params: Callable[[], ParameterSet],
+        params: Callable[[], NseParams],
         resolved: dict[str, ResolvedIndex],
         chains: dict[str, ChainState],
         on_flow: Callable[[FlowReading], None] | None = None,

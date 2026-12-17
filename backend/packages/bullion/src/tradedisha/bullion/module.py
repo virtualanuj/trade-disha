@@ -14,6 +14,7 @@ from tradedisha.bullion.api.frames import BullionFrames
 from tradedisha.bullion.config import BullionSettings
 from tradedisha.bullion.market.part import BullionMarket
 from tradedisha.bullion.market.tracker import CONTRACTS, MARKETS, contracts_from
+from tradedisha.bullion.parameters import BULLION_SECTION
 from tradedisha.core.api.frames import FrameSource
 from tradedisha.core.api.schemas import QuoteOut
 from tradedisha.core.api.signals import SignalPart
@@ -38,6 +39,7 @@ class BullionModule(AppModule):
     settings_model = BullionSettings
     # MCX's prices; and from a minute close to its evaluation (the spot hops: cTrader's)
     latency_hops = (*market_hops("mcx"), "bullion_eval_lag")
+    params = BULLION_SECTION
 
     def routers(self) -> list[APIRouter]:
         return [snapshot.router]

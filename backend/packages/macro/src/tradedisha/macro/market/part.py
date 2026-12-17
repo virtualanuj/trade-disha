@@ -185,14 +185,15 @@ class MacroMarket(MarketPart):
             self.tracker, upto_minute_ts=minute_ts, mcx_hours=self.mcx_clock.hours_text()
         )
 
-    def view(self, minute_ts: int) -> dict[str, MacroSeries]:
+    def view(self, minute_ts: int, max_age_seconds: int) -> dict[str, MacroSeries]:
         """The macro series to `minute_ts`; one is fresh only if its last tick is within
-        `macro.max_age_seconds` of market time now."""
+        `max_age_seconds` (the reading market's `macro.max_age_seconds`) of market time
+        now."""
         return build_view(
             self.tracker,
             upto_minute_ts=minute_ts,
             now_ms=self.session.clock.now_ms(),
-            max_age_ms=self.session.params().macro.max_age_seconds * 1000,
+            max_age_ms=max_age_seconds * 1000,
         )
 
     # -- the Data drawer --------------------------------------------------------------

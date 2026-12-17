@@ -505,6 +505,8 @@ export interface BiasOut {
   indicators: IndicatorOut[]
 }
 
+/** The parameters by section ("core", then each loaded market's: "nse", "bullion"), each
+ * section by group: `params.nse.bias.entry_threshold`. */
 export type ParamValues = Record<string, Record<string, unknown>>
 
 /** The config in force: a numbered, tagged version of the tunable parameters. */
@@ -517,11 +519,14 @@ export interface ParametersOut {
 
 /** One editable value, as `GET /api/parameters/schema` describes it. */
 export interface ParameterField {
-  /** "bias.entry_threshold", "signal.expiry_points.NIFTY.target" */
+  /** "nse.bias.entry_threshold", "nse.signal.expiry_points.NIFTY.target" */
   path: string
+  /** the section and group, "nse.bias" */
   group: string
   /** the path without its group */
   key: string
+  /** the group's heading, "NIFTY · bias" */
+  label: string
   kind: 'number' | 'integer' | 'choice' | 'time'
   help: string
   ge: number | null
@@ -529,7 +534,8 @@ export interface ParameterField {
   le: number | null
   lt: number | null
   choices: string[] | null
-  /** the value config/params.toml seeds (times as HH:MM); null if it has none */
+  /** the value its section's seed file (config/<section>/params.toml) gives (times as
+   * HH:MM); null if it has none */
   default: number | string | null
   /** what raising it does (later, for a time); null for a choice */
   higher: string | null
@@ -548,7 +554,8 @@ export interface ConfigVersionOut {
 }
 
 export interface ConfigVersionDetail extends ConfigVersionOut {
-  /** as stored; an old version may not have today's fields */
+  /** by section, not re-validated: an old version may not have today's fields (one saved
+   * before the sections is shown converted) */
   params: ParamValues
 }
 

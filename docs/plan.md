@@ -2321,6 +2321,69 @@ event kinds per package, the app on each `latency_samples` row, and `schema_vers
 the startup line (it shows `user_version` until then). Left for E77.9: the Logs drawer's
 package filter and "All apps" switch, and the frame log's module tags.
 
+## Milestone E77.6a — Parameter sections per module (17/12/2026, enhancement 77)
+
+**Goal:** the first of E77.6's two steps ([tdv2.md](tdv2.md)): the parameters come in
+sections, core's and one per market module, so an app reads and saves only its own
+markets' values and no market reads another's.
+
+**Built:**
+- `core:parameters`: `ParameterSet` is a set of sections (`section(NseParams)`, `core`),
+  with the sections of markets the app does not load kept as stored (`others`) and written
+  back on every save. `ParamSection` (name, label, model, `from_flat`, guide, factor
+  scopes) is what a module declares (`AppModule.params`); core's own is `CORE_SECTION`
+  (`hints`, `bank`, `news`). `parameter_service` builds the app's service from its modules.
+- The markets' models: `nse:parameters.py` (`NseParams`: NIFTY's groups, `paper`, its own
+  `trend`, `macro` with crude, gold and the GIFT gap, and its switches) and
+  `bullion:parameters.py` (`BullionParams`: `bullion` with the world vote's two fields,
+  its own `trend`, `macro` with the window, age limit and USD/INR, and each contract's
+  switches); `macro:parameters.py` holds the macro groups both build on. Each module's
+  guide sits beside its model.
+- Seeds per section, `config/core/params.toml`, `config/nse/params.toml` and
+  `config/bullion/params.toml` (the `params_path` setting is gone). A section a version
+  lacks is seeded as a version of its own (`seed <section>`); one no longer valid takes its
+  file (`file defaults: vN <section> no longer valid`).
+- A version saved before the sections is converted by every installed module's
+  `from_flat` and saved split (`split per market`), every installed section in it, so no
+  value changes in any app; the version list and a revert show such a version converted.
+- Typed projections: each part reads its section through `params()`; core's shared code
+  takes what it needs (`aggregate()` the weights and band; the paper rules and manager
+  generic over the section, hints apart; the bank its `bank` group; a chart its market's
+  trend; the macro view the reader's age limit).
+- Schema paths carry the section (`nse.trend.ema_fast`, group `nse.trend`) with a heading
+  per group ("NIFTY · trend", "Bullion"); factor scopes are paths in their section. The
+  score tool's `--params` is a NIFTY file; the research tool's `--set` names NIFTY's fields.
+- Frontend: values by section (`params.nse.bias`, `lib/params.ts:paramGroup`), factor
+  scopes by path, the drawer's group headings from the schema, the version chip grouped
+  by section and group.
+- Tests: core's service and schema against a market section declared in the test
+  (`core/tests/test_parameters.py`: seeding, a missing section seeded alone, saves keeping
+  the other apps' sections, a flat version split and reverted, a section no longer valid);
+  NIFTY's and bullion's models (`nse/tests/test_parameters.py`,
+  `bullion/tests/test_parameters.py`); every installed section's guide, docs, seeds and
+  switches, and a whole version of the build before the split converted field by field
+  (`apps/full/tests/test_param_sections.py`, `apps/full/tests/fixtures/flat_params.json`); each
+  app saves it split with every section; a chart's lines from its own market's trend.
+
+**Status (2026-12-17):** `make check` green (1,340 backend tests, 711 frontend). Replays of
+15/12 and 16/12 (with the recorded spot prices) against a fresh replay of the build before
+(`72a8913`): signals identical apart from `status_ts` (39 and 58); every NIFTY bias row
+identical; 12 of 4,162 and 4 of 4,144 bullion rows differ only by replay timing (a
+`last_tick_ts`, or the peer metal read a moment either side of its candle close), as two
+runs of the same build already do. The options chain's strike range in the source text
+varies with when the chain re-centres, in the build before as well. On the live feed (a
+copy of `live.sqlite`, MCX open): the full app split the database's flat v20 into v21 at
+its first start, every one of its 186 values where it is read, and did not split again on
+a restart; the Config drawer showed the Shared, NIFTY and Bullion groups; a save of one
+NIFTY and one bullion value was in the next minute's bullion weights; a NIFTY and a GOLD
+switch were each a version of their own, and GOLD's left GOLDM's factor alone. The NSE app
+and the bullion app each showed only their own groups, saved their own section and kept
+the other's unchanged, and refused the other market's switch (its message now says the
+market is not in the app). Nothing above INFO in any of the three logs.
+
+**Builder's calls:** listed in tdv2.md under "Parameters (E77.6a)". Until E77.6b a revert
+restores every section the version holds.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and
@@ -2354,5 +2417,6 @@ Not planned in detail yet; listed so the design keeps room for them.
   demo against the goal above; anything that fails the demo is fixed before moving on.
 - Defaults chosen by the builder (weights, thresholds, strike width, costs) live in the
   parameter model with a description each, so they are visible and easy to change in the
-  app's config editor; `config/params.toml` seeds a new database with them.
+  app's config editor; each section's `config/<section>/params.toml` seeds a new database
+  with them.
 - No real-order code path is ever added, even behind a flag.

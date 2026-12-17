@@ -1,4 +1,5 @@
 import type { ParametersOut, TicketTarget } from '../api/types'
+import { paramGroup } from './params'
 
 /** A number typed by the trader, or null when the box does not hold one. */
 export function parseLevel(text: string): number | null {
@@ -30,9 +31,9 @@ export function forgetLots(): void {
   lastLots.clear()
 }
 
-/** The index paper trades' default lots in force (`paper.lots`), once the config is known. */
+/** The index paper trades' default lots in force (`nse.paper.lots`), once the config is known. */
 export function defaultPaperLots(p: ParametersOut | null): number | undefined {
-  const lots = p?.params.paper?.lots
+  const lots = paramGroup(p?.params, 'nse', 'paper')?.lots
   return typeof lots === 'number' ? lots : undefined
 }
 

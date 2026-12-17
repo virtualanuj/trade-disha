@@ -9,15 +9,19 @@ them only through these classes, whose every hook does nothing by default.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Coroutine
+import sqlite3
+from collections.abc import Callable, Coroutine, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from importlib.metadata import entry_points
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from tradedisha.core.apps import AppDeclaration, installed_apps
 from tradedisha.core.config import CoreSettings
 from tradedisha.core.connections import Connection, InstrumentSource, Role
+from tradedisha.core.parameters.model import CORE_SECTION, ParamSection
+from tradedisha.core.parameters.service import ParameterService
 from tradedisha.core.store.ticks import TickTable
 
 if TYPE_CHECKING:
@@ -182,7 +186,7 @@ class MarketPart:
         """This market trades `index` (an index or a contract)."""
         return False
 
-    def paper_manager(self) -> PaperTradeManager | None:
+    def paper_manager(self) -> PaperTradeManager[Any] | None:
         """The market's paper-trade manager, once loaded."""
         return None
 
@@ -218,6 +222,8 @@ class AppModule:
     settings_model: type[CoreSettings] = CoreSettings
     # the latency hops the market records (`core:metrics/latency.py`, spec §14a)
     latency_hops: tuple[str, ...] = ()
+    # the market's section of the tunable parameters (`core:parameters/model.py`, §3.2)
+    params: ParamSection | None = None
 
     def routers(self) -> list[APIRouter]:
         """REST routers, under `/api`, included before core's."""
@@ -301,3 +307,36 @@ def app_modules(app: AppDeclaration) -> list[AppModule]:
     """The app's market modules, in the app's order: the order the session drives them."""
     modules = installed_modules()
     return [modules[m] for m in app.markets]
+
+
+# -- parameters ------------------------------------------------------------------------------
+
+
+def param_sections(modules: Iterable[AppModule]) -> list[ParamSection]:
+    """Core's section, then the modules' in their order."""
+    return [CORE_SECTION, *(m.params for m in modules if m.params is not None)]
+
+
+def seed_file(home: Path, section: str) -> Path:
+    """A section's seed file in the home folder: `config/<section>/params.toml`."""
+    return home / "config" / section / "params.toml"
+
+
+def parameter_service(
+    conn: sqlite3.Connection,
+    settings: CoreSettings,
+    modules: Sequence[AppModule],
+    *,
+    seeds: Mapping[str, Path] | None = None,
+) -> ParameterService:
+    """The app's parameters (not loaded yet): its sections, each seeded from its file in the
+    home folder unless `seeds` names another (a trial file), and every installed module's
+    section for reading a version saved before the sections."""
+    sections = param_sections(modules)
+    files = {s.name: seed_file(settings.home, s.name) for s in sections}
+    return ParameterService(
+        conn,
+        sections,
+        {**files, **(seeds or {})},
+        installed=param_sections(installed_modules().values()),
+    )

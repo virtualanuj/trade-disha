@@ -203,18 +203,25 @@ Things that are easy to get wrong:
   `epoch_ms_now()` is for wall-clock stamps (latency, log rows). Timestamps are epoch
   milliseconds; market times are IST.
 - **Parameters vs settings.** The settings (`core:config.py`, per package) are process
-  configuration and need a restart. Everything that shapes the bias and signals is a `ParameterSet`
-  (`core:parameters/model.py`), edited in the UI and stored as numbered, tagged versions in the
-  `config_versions` table; the highest version is in force and `core:parameters/service.py`
-  never rewrites one (a revert is a new version). `config/params.toml` only seeds version
-  1 for a database that has none. Components take `params` as a callable so a save applies
-  at the next minute close, and each signal stores the `config_version` it fired under. A
-  new tunable goes in the model (with a `description`, which is the editor's help text),
-  `core:parameters/guide.py` (raise/lower text and its doc section; a test checks) and the TOML,
-  not in the settings. The factor switches (`factors`) are parameters that the
-  typed editor skips (`core:parameters/schema.py:describe()`): each flip in the Config drawer's
-  Factors tab is its own version via `ParameterService.set_factor`, and a new indicator
-  needs a switch field (a test checks).
+  configuration and need a restart. Everything that shapes the bias and signals is a
+  parameter, in **sections**: core's (`core:parameters/model.py:CoreParams`: hints, bank,
+  news) and each market module's (`AppModule.params`, a `ParamSection`:
+  `nse:parameters.py:NseParams`, `bullion:parameters.py:BullionParams`; each has its own
+  `trend` and `macro` groups). The set in force is a `ParameterSet`, edited in the UI and
+  stored as numbered, tagged versions in the `config_versions` table, every section by name;
+  an app validates its own sections and keeps the others as stored. The highest version is
+  in force and `core:parameters/service.py` never rewrites one (a revert is a new version).
+  `config/<section>/params.toml` only seeds a section a database lacks; a version saved
+  before the sections (one flat set) is converted through each section's `from_flat` and
+  saved split. Components take their section as a callable (the part's `params()`, which is
+  `session.params().section(NseParams)`) so a save applies at the next minute close, and
+  each signal stores the `config_version` it fired under. A new tunable goes in its
+  section's model (with a `description`, which is the editor's help text), the section's
+  guide (raise/lower text and its doc section; a test checks) and its TOML, not in the
+  settings. The factor switches (each section's `factors`) are parameters that the typed
+  editor skips (`core:parameters/schema.py:describe()`): each flip in the Config drawer's
+  Factors tab is its own version via `ParameterService.set_factor` (the scope's path is the
+  section's `factor_scopes`), and a new indicator needs a switch field (a test checks).
 - **Pure maths.** Each package's `indicators/` folder holds pure functions over candle and
   chain series (no api, feed or store module, no connector; the boundary test checks). The
   engines in its `engine/` folder orchestrate them and do the persistence. Each bias and signal is

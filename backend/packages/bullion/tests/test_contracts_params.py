@@ -7,7 +7,8 @@ choose: what was `gold_contract` / `silver_contract` is dropped when an old vers
 import pytest
 from pydantic import ValidationError
 
-from tradedisha.core.parameters.model import Bullion, ParameterSet
+from tradedisha.bullion.parameters import BULLION_SECTION, Bullion, BullionParams
+from tradedisha.core.parameters.model import ParameterSet
 from tradedisha.core.parameters.schema import describe
 
 
@@ -47,8 +48,10 @@ def test_a_version_that_chose_a_contract_still_loads() -> None:
 
 
 def test_the_editor_has_lots_per_contract_and_no_contract_choice() -> None:
-    specs = {s.path: s for s in describe(ParameterSet())}
-    assert specs["bullion.goldm_lots"].kind == "integer"
-    assert "bullion.gold_contract" not in specs
-    assert "bullion.silver_contract" not in specs
-    assert "bullion.lots" not in specs
+    specs = {
+        s.path: s for s in describe(ParameterSet({"bullion": BullionParams()}), [BULLION_SECTION])
+    }
+    assert specs["bullion.bullion.goldm_lots"].kind == "integer"
+    assert "bullion.bullion.gold_contract" not in specs
+    assert "bullion.bullion.silver_contract" not in specs
+    assert "bullion.bullion.lots" not in specs

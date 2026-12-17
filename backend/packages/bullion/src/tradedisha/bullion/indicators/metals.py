@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from tradedisha.bullion.parameters import Bullion
 from tradedisha.core.indicators import EvidenceInfo, IndicatorResult
-from tradedisha.core.parameters.model import Macro
 from tradedisha.macro.indicators.votes import MacroSeries, macro_move
 
 
@@ -35,7 +35,7 @@ def peer_metal(metal: str, trend: Sequence[IndicatorResult]) -> IndicatorResult:
 def world_bullion_indicators(
     metal: MacroSeries | None,
     symbol: str,
-    p: Macro,
+    p: Bullion,
     *,
     info: EvidenceInfo | None = None,
 ) -> list[IndicatorResult]:

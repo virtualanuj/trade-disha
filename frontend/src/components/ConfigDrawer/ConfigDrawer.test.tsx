@@ -11,12 +11,16 @@ const v1: ParametersOut = {
   tag: 'initial',
   created_ts: 1_794_800_000_000,
   params: {
-    bias: { entry_threshold: 0.5, neutral_band: 0.2 },
-    signal: { entry_mode: 'minute_close', last_signal_time: '15:00:00' },
-    factors: {
-      nifty: { ema_cross: 'on', pcr: 'off', gift_nifty: 'on' },
-      gold: { ema_cross: 'on', peer_metal: 'on' },
-      silver: { ema_cross: 'on', peer_metal: 'on' },
+    nse: {
+      bias: { entry_threshold: 0.5, neutral_band: 0.2 },
+      signal: { entry_mode: 'minute_close', last_signal_time: '15:00:00' },
+      factors: { ema_cross: 'on', pcr: 'off', gift_nifty: 'on' },
+    },
+    bullion: {
+      factors: {
+        gold: { ema_cross: 'on', peer_metal: 'on' },
+        silver: { ema_cross: 'on', peer_metal: 'on' },
+      },
     },
   },
 }
@@ -26,11 +30,12 @@ function field(
   kind: ParameterField['kind'],
   more: Partial<ParameterField> = {},
 ): ParameterField {
-  const [group = '', ...rest] = path.split('.')
+  const [section = '', group = '', ...rest] = path.split('.')
   return {
     path,
-    group,
+    group: `${section}.${group}`,
     key: rest.join('.'),
+    label: `NIFTY · ${group}`,
     kind,
     help: `help for ${path}`,
     ge: null,
@@ -47,7 +52,7 @@ function field(
 }
 
 const fields = [
-  field('bias.entry_threshold', 'number', {
+  field('nse.bias.entry_threshold', 'number', {
     gt: 0,
     le: 1,
     default: 0.5,
@@ -55,9 +60,9 @@ const fields = [
     lower: 'more signals',
     doc: 'signal.md §6.2',
   }),
-  field('bias.neutral_band', 'number', { default: 0.25 }),
-  field('signal.entry_mode', 'choice', { choices: ['minute_close', 'trigger'] }),
-  field('signal.last_signal_time', 'time', {
+  field('nse.bias.neutral_band', 'number', { default: 0.25 }),
+  field('nse.signal.entry_mode', 'choice', { choices: ['minute_close', 'trigger'] }),
+  field('nse.signal.last_signal_time', 'time', {
     default: '15:00',
     higher: 'fire later',
     lower: 'stop earlier',
@@ -107,7 +112,7 @@ function setup(over: Partial<ConfigApi> = {}, parameters: ParametersOut = v1) {
 }
 
 async function openEditor() {
-  return screen.findByLabelText('bias.entry_threshold')
+  return screen.findByLabelText('nse.bias.entry_threshold')
 }
 
 describe('ConfigDrawer', () => {
@@ -123,14 +128,14 @@ describe('ConfigDrawer', () => {
     setup()
     const entry = await openEditor()
     expect(entry).toHaveValue('0.5')
-    expect(screen.getByText('help for bias.entry_threshold')).toBeVisible()
+    expect(screen.getByText('help for nse.bias.entry_threshold')).toBeVisible()
     expect(entry).toHaveAccessibleDescription('> 0, ≤ 1')
-    expect(screen.getByLabelText('signal.last_signal_time')).toHaveAccessibleDescription(
+    expect(screen.getByLabelText('nse.signal.last_signal_time')).toHaveAccessibleDescription(
       'HH:MM IST',
     )
-    expect(screen.getByLabelText('signal.entry_mode')).not.toHaveAttribute('aria-describedby')
-    expect(screen.getByLabelText('signal.entry_mode')).toHaveValue('minute_close')
-    expect(screen.getByLabelText('signal.last_signal_time')).toHaveValue('15:00')
+    expect(screen.getByLabelText('nse.signal.entry_mode')).not.toHaveAttribute('aria-describedby')
+    expect(screen.getByLabelText('nse.signal.entry_mode')).toHaveValue('minute_close')
+    expect(screen.getByLabelText('nse.signal.last_signal_time')).toHaveValue('15:00')
     expect(screen.getByRole('button', { name: 'Save as v2' })).toBeDisabled()
   })
 
@@ -158,7 +163,7 @@ describe('ConfigDrawer', () => {
   it('explains raising and lowering, the default and where to read more', async () => {
     setup()
     await openEditor()
-    const row = screen.getByTestId('cfg-row-bias.entry_threshold')
+    const row = screen.getByTestId('cfg-row-nse.bias.entry_threshold')
     expect(within(row).getByText('Higher:')).toBeVisible()
     expect(row).toHaveTextContent('Higher: fewer signals')
     expect(row).toHaveTextContent('Lower: more signals')
@@ -166,15 +171,15 @@ describe('ConfigDrawer', () => {
     expect(row).toHaveTextContent('signal.md §6.2')
     expect(row).not.toHaveTextContent('differs')
     // a time reads later / earlier
-    const time = screen.getByTestId('cfg-row-signal.last_signal_time')
+    const time = screen.getByTestId('cfg-row-nse.signal.last_signal_time')
     expect(time).toHaveTextContent('Later: fire later')
     expect(time).toHaveTextContent('Earlier: stop earlier')
     // the saved value is not the default: it is marked
-    expect(screen.getByTestId('cfg-row-bias.neutral_band')).toHaveTextContent(
+    expect(screen.getByTestId('cfg-row-nse.bias.neutral_band')).toHaveTextContent(
       'default 0.25 · in force differs',
     )
     // a choice has no raise / lower lines and no default here
-    const choice = screen.getByTestId('cfg-row-signal.entry_mode')
+    const choice = screen.getByTestId('cfg-row-nse.signal.entry_mode')
     expect(choice).not.toHaveTextContent('Higher')
     expect(choice).not.toHaveTextContent('default')
   })
@@ -196,9 +201,12 @@ describe('ConfigDrawer', () => {
       expect(onSaved).toHaveBeenCalledTimes(1)
     })
     expect(api.save).toHaveBeenCalledWith('higher bar', {
-      bias: { entry_threshold: 0.6, neutral_band: 0.2 },
-      signal: { entry_mode: 'minute_close', last_signal_time: '15:00' },
-      factors: v1.params.factors, // the switches in force go along untouched
+      nse: {
+        bias: { entry_threshold: 0.6, neutral_band: 0.2 },
+        signal: { entry_mode: 'minute_close', last_signal_time: '15:00' },
+        factors: v1.params.nse?.factors, // the switches in force go along untouched
+      },
+      bullion: v1.params.bullion, // the other sections too
     })
     const [saved, from] = onSaved.mock.calls[0] as [ParametersOut, number]
     expect(saved.version).toBe(2)
@@ -236,8 +244,8 @@ describe('ConfigDrawer', () => {
   it('shows what the server refused beside the field or its group, and keeps the draft', async () => {
     const save = vi.fn().mockRejectedValue(
       new ConfigRejected([
-        { field: 'bias.entry_threshold', message: 'Input should be less than or equal to 1' },
-        { field: 'bias', message: 'neutral_band must be below entry_threshold' },
+        { field: 'nse.bias.entry_threshold', message: 'Input should be less than or equal to 1' },
+        { field: 'nse.bias', message: 'neutral_band must be below entry_threshold' },
       ]),
     )
     const { onSaved } = setup({ save })
@@ -271,15 +279,18 @@ describe('ConfigDrawer', () => {
         parameters={{
           ...v1,
           version: 2,
-          params: { ...v1.params, bias: { entry_threshold: 0.6, neutral_band: 0.2 } },
+          params: {
+            ...v1.params,
+            nse: { ...v1.params.nse, bias: { entry_threshold: 0.6, neutral_band: 0.2 } },
+          },
         }}
         effectiveFrom={null}
         onSaved={vi.fn()}
         api={api}
       />,
     )
-    expect(screen.getByLabelText('bias.entry_threshold')).toHaveValue('0.9')
-    expect(screen.getByLabelText('bias.neutral_band')).toHaveValue('0.2')
+    expect(screen.getByLabelText('nse.bias.entry_threshold')).toHaveValue('0.9')
+    expect(screen.getByLabelText('nse.bias.neutral_band')).toHaveValue('0.2')
     expect(screen.getByText('was 0.6')).toBeInTheDocument()
   })
 
@@ -311,7 +322,7 @@ describe('ConfigDrawer', () => {
     expect(newest).toHaveTextContent('in force')
     expect(within(newest).queryByRole('button')).not.toBeInTheDocument()
     const oldest = screen.getByTestId('config-version-1')
-    expect(oldest).toHaveTextContent('from params.toml')
+    expect(oldest).toHaveTextContent('from the seed files')
 
     fireEvent.click(within(oldest).getByRole('button', { name: 'Revert to version 1' }))
     const tag = screen.getByLabelText('Tag for the reverted version')

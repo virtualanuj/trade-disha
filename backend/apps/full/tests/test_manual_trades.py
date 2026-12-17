@@ -19,6 +19,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from tradedisha.bullion.engine.signals import future_levels
+from tradedisha.bullion.parameters import BullionParams
 from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.engine.paper import (
     MANUAL_SIGNAL_ID,
@@ -30,7 +31,7 @@ from tradedisha.core.engine.paper import (
 from tradedisha.core.engine.signal_common import Direction
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
-from tradedisha.core.parameters.model import ParameterSet
+from tradedisha.nse.parameters import NseParams
 from tradedisha.testsupport.app import feed_session, fire_index_signal, hold_option_prices, nse_of
 from tradedisha.testsupport.bullion import CPI, GOLD_KEY, PaperHarness, attach_desk
 from tradedisha.testsupport.bullion import at as mcx_at
@@ -369,7 +370,7 @@ def test_default_option_levels_bracket_the_fill(
     fill: float, target_pct: float, stop_pct: float
 ) -> None:
     h = _PCT_HARNESS
-    h.params = ParameterSet.model_validate(
+    h.params = NseParams.model_validate(
         {"signal": {"target_pct": target_pct, "stop_pct": stop_pct}}
     )
     c = h.signals.manual_contract("NIFTY", "BUY_CE", h.r.atm)
@@ -390,7 +391,7 @@ _PCT_HARNESS = IndexPaperHarness()
 def test_default_future_levels_bracket_the_fill_on_either_side(
     fill: float, target_pct: float, stop_pct: float, direction: Direction
 ) -> None:
-    p = ParameterSet.model_validate({"bullion": {"target_pct": target_pct, "stop_pct": stop_pct}})
+    p = BullionParams.model_validate({"bullion": {"target_pct": target_pct, "stop_pct": stop_pct}})
     target, stop = future_levels(direction, round(fill, 2), p)
     assert check_levels(direction, round(fill, 2), target, stop) is None
 

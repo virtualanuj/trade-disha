@@ -63,7 +63,7 @@ and 2, restart needed). Editing them in the app does nothing.
 
 To decide: wire the chain to the parameters (re-centring could take a new value at the
 next minute close; the window width changes the subscriptions), or remove them from the
-parameter model and `config/params.toml` so the editor stops offering them.
+parameter model and `config/nse/params.toml` so the editor stops offering them.
 
 ### 47.13. What R means
 

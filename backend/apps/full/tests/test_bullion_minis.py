@@ -7,12 +7,12 @@ from fastapi.testclient import TestClient
 
 from tradedisha.bullion.engine.bias import BullionBiasEngine
 from tradedisha.bullion.market.tracker import BullionTracker, family
+from tradedisha.bullion.parameters import BullionParams
 from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.engine.bias_common import BiasComputed
 from tradedisha.core.engine.paper import METALS, PaperError
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
-from tradedisha.core.parameters.model import ParameterSet
 from tradedisha.core.store.db import connect
 from tradedisha.testsupport.app import app_state, bullion_of, publish
 from tradedisha.testsupport.bullion import (
@@ -70,7 +70,7 @@ def test_a_mini_has_its_own_view_and_reads_the_other_metals_full_future(tmp_path
     t.seed("SILVER", rising_candles(SILVER_KEY, t0, 30))
     seen: list[BiasComputed] = []
     engine = BullionBiasEngine(
-        tracker=t, params=ParameterSet, conn=connect(tmp_path / "b.sqlite"), on_bias=seen.append
+        tracker=t, params=BullionParams, conn=connect(tmp_path / "b.sqlite"), on_bias=seen.append
     )
     b = engine.evaluate("GOLDM", t0 + 29 * M)
     assert b.index == "GOLDM"
@@ -178,23 +178,23 @@ def test_lots_outside_one_to_a_hundred_are_refused(tmp_path: Path, lots: int) ->
 
 
 def test_a_version_that_chose_a_contract_still_loads() -> None:
-    stored = ParameterSet().model_dump(mode="json")
+    stored = BullionParams().model_dump(mode="json")
     stored["bullion"]["gold_contract"] = "GOLDM"
     stored["bullion"]["silver_contract"] = "SILVER"
-    p = ParameterSet.model_validate(stored)
+    p = BullionParams.model_validate(stored)
     assert "gold_contract" not in p.bullion.model_dump()
 
 
 def test_the_minis_have_their_own_factor_switches() -> None:
-    p = ParameterSet()
+    p = BullionParams()
     off = p.factors.model_copy(
         update={"goldm": p.factors.goldm.model_copy(update={"net_volume": "off"})}
     )
     assert off.off_for("GOLDM") == frozenset({"net_volume"})
     assert off.off_for("GOLD") == frozenset()
-    stored = ParameterSet().model_dump(mode="json")
+    stored = BullionParams().model_dump(mode="json")
     del stored["factors"]["goldm"], stored["factors"]["silverm"]
-    assert ParameterSet.model_validate(stored).factors.off_for("SILVERM") == frozenset()
+    assert BullionParams.model_validate(stored).factors.off_for("SILVERM") == frozenset()
 
 
 # -- through the API ---------------------------------------------------------------------
@@ -207,10 +207,9 @@ def test_minis_through_the_api(client: TestClient) -> None:
     desk = bullion_of(td.session).desk
     assert desk is not None
     cur = td.params.current.params
-    td.params.save(
-        cur.model_copy(update={"bullion": cur.bullion.model_copy(update={"goldm_lots": 3})}),
-        "minis",
-    )
+    b = cur.section(BullionParams)
+    more = b.model_copy(update={"bullion": b.bullion.model_copy(update={"goldm_lots": 3})})
+    td.params.save(cur.with_section("bullion", more), "minis")
     publish(client, Tick(key=GOLDM_KEY, ts=epoch_ms_now(), ltp=135_010.0))
 
     metals = client.get("/api/bullion").json()["metals"]

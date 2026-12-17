@@ -14,9 +14,10 @@ Companion documents:
 - [dd.md](dd.md): the data dictionary.
 
 Paths are relative to `backend/packages/` unless they start with `frontend/`, `config/`
-or `docs/`. Numbers quoted are the defaults in `config/params.toml`. That file only seeds
-version 1 of the parameters, so the values in force are whatever the Config drawer last
-saved.
+or `docs/`. Numbers quoted are the defaults in the seed files (`config/nse/params.toml`
+for NIFTY, `config/bullion/params.toml` for the metals, `config/core/params.toml` for what
+they share). Those only seed a new database, so the values in force are whatever the
+Config drawer last saved.
 
 ---
 
@@ -281,7 +282,7 @@ It calls `evaluate(index, minute_ts)`:
    (`NseMarket.macro_votes`) adds the macro group.
 4. `core:engine/evidence.py:with_info` attaches each reading's source and data span, shown on
    hover (E48).
-5. `p.factors.off_for(index)`: the factors switched off in the Config drawer's Factors tab.
+5. `switched_off(p.factors)`: the factors switched off in the Config drawer's Factors tab.
 6. `core:engine/aggregator.py:aggregate` gives the `Bias` (step 6).
 7. The chart lines (`compute_overlays`) are computed, the bias is written to `bias_minutes`
    (`BiasStore`; both shared with bullion in `core:engine/bias_common.py`), and a
@@ -330,9 +331,10 @@ Tests: `backend/packages/nse/tests/indicators/test_indicators.py`, `backend/pack
 
 #### Step 6: the votes become one bias
 
-`core:engine/aggregator.py:aggregate(results, p, is_expiry_day=..., off=...)`:
+`core:engine/aggregator.py:aggregate(results, weights=..., neutral_band=..., is_expiry_day=..., off=...)`,
+with NIFTY's weights and band from its section:
 
-1. **Group weights** (`effective_group_weights`): macro takes `weights.macro` (0.10) and
+1. **Group weights** (`nse:parameters.py:effective_group_weights`): macro takes `weights.macro` (0.10) and
    the others keep their proportions in the rest, giving trend 0.36, OI 0.315, premium
    0.225 and macro 0.10. On expiry day OI's weight is halved
    (`expiry_oi_weight_factor` 0.5) and the cut is spread over the other groups.
@@ -529,5 +531,5 @@ Tests: `backend/apps/full/tests/test_bullion_trading.py`, `backend/packages/bull
   one call stack, on one minute close.
 - **Change a rule:** these parts are written test-first. Start from the table-driven cases
   in `backend/packages/nse/tests/test_signals.py` or `backend/packages/nse/tests/indicators/test_indicators.py`. A new tunable goes in
-  `core:parameters/model.py` (with its `description`), `core:parameters/guide.py` and
-  `config/params.toml`. A new vote also needs a factor switch.
+  its market's section, `nse:parameters.py` (with its `description` and its entry in
+  `NSE_GUIDE`), and `config/nse/params.toml`. A new vote also needs a factor switch.

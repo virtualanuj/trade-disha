@@ -9,9 +9,9 @@ import pytest
 from tradedisha.core.engine.signal_common import Direction, Signal, SignalStore
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
-from tradedisha.core.parameters.model import ParameterSet
 from tradedisha.core.store.db import connect
 from tradedisha.nse.engine.outcomes import Outcome, OutcomeTracker, scorecard
+from tradedisha.nse.parameters import NseParams
 from tradedisha.testsupport.outcomes import OPT, at, make_signal
 
 SPOT = "NSE_INDEX|Nifty 50"
@@ -20,7 +20,7 @@ SPOT = "NSE_INDEX|Nifty 50"
 class Harness:
     def __init__(self) -> None:
         self.conn = connect(":memory:")
-        self.params = ParameterSet()
+        self.params = NseParams()
         self.spot_history: dict[int, float] = {}
         self.events: list[Outcome] = []
         self.tracker = self._tracker()

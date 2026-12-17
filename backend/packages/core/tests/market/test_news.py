@@ -9,7 +9,7 @@ import pytest
 
 from tradedisha.core.config import REPO_ROOT
 from tradedisha.core.market.news import MAX_NEWS_KEYS, NewsStock, load_news_stocks
-from tradedisha.core.parameters.model import News, ParameterSet
+from tradedisha.core.parameters.model import CORE_SECTION, CoreParams, News, ParameterSet
 from tradedisha.core.parameters.schema import describe
 
 # -- the stock list -----------------------------------------------------------------
@@ -76,8 +76,9 @@ def test_shipped_news_stocks_file_is_valid() -> None:
 
 
 def test_poll_seconds_is_in_the_config_with_limits_and_help() -> None:
-    assert ParameterSet().news.poll_seconds == 180
-    (spec,) = [s for s in describe(ParameterSet()) if s.path == "news.poll_seconds"]
+    assert CoreParams().news.poll_seconds == 180
+    specs = describe(ParameterSet({"core": CoreParams()}), [CORE_SECTION])
+    (spec,) = [s for s in specs if s.path == "core.news.poll_seconds"]
     assert (spec.kind, spec.ge, spec.le) == ("integer", 30, 3600)
     assert "Upstox" in spec.help
 
@@ -89,12 +90,14 @@ def test_poll_seconds_out_of_range_is_rejected(bad: int) -> None:
 
 
 def test_a_stored_version_without_news_still_loads() -> None:
-    stored = ParameterSet().model_dump(mode="json")
+    stored = CoreParams().model_dump(mode="json")
     del stored["news"]
-    assert ParameterSet.model_validate(stored).news == News()
+    assert CoreParams.model_validate(stored).news == News()
 
 
 def test_the_seed_file_sets_the_interval() -> None:
-    from tradedisha.core.parameters.service import load_file  # noqa: PLC0415
+    from tradedisha.core.parameters.service import load_section  # noqa: PLC0415
 
-    assert load_file(REPO_ROOT / "config" / "params.toml").news.poll_seconds == 180
+    seed = load_section(CORE_SECTION, REPO_ROOT / "config" / "core" / "params.toml")
+    assert isinstance(seed, CoreParams)
+    assert seed.news.poll_seconds == 180

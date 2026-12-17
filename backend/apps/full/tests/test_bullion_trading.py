@@ -15,8 +15,9 @@ from pydantic import ValidationError
 
 from tradedisha.bullion.engine.bias import BullionBiasEngine
 from tradedisha.bullion.market.us_events import UsEvent
+from tradedisha.bullion.parameters import BULLION_SECTION, Bullion, BullionParams, bullion_weights
 from tradedisha.core.clock import epoch_ms_now, ms_to_ist
-from tradedisha.core.engine.aggregator import BULLION_IDLE, aggregate, bullion_weights
+from tradedisha.core.engine.aggregator import BULLION_IDLE, aggregate
 from tradedisha.core.engine.paper import (
     PaperError,
     PaperTrade,
@@ -27,8 +28,10 @@ from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.indicators import IndicatorResult
 from tradedisha.core.main import create_app
-from tradedisha.core.parameters.model import Bullion, ParameterSet
-from tradedisha.core.parameters.schema import describe
+from tradedisha.core.parameters.model import Hints, ParameterSet
+from tradedisha.core.parameters.schema import FieldSpec, describe
+from tradedisha.nse.engine.paper import index_rules
+from tradedisha.nse.parameters import NseParams, effective_group_weights
 from tradedisha.testsupport.app import bullion_of, nse_of
 from tradedisha.testsupport.bullion import (
     CPI,
@@ -47,8 +50,14 @@ from tradedisha.testsupport.settings import FullSettings
 # -- parameters ----------------------------------------------------------------------------
 
 
+def _specs() -> dict[str, FieldSpec]:
+    """Bullion's fields in the editor, by path."""
+    p = ParameterSet({"bullion": BullionParams()})
+    return {s.path: s for s in describe(p, [BULLION_SECTION])}
+
+
 def test_bullion_parameters_have_mcx_session_defaults() -> None:
-    b = ParameterSet().bullion
+    b = BullionParams().bullion
     assert b.signals == "on"
     assert (b.first_signal_time, b.last_signal_time, b.square_off_time) == (
         time(9, 15),
@@ -60,9 +69,9 @@ def test_bullion_parameters_have_mcx_session_defaults() -> None:
 
 
 def test_a_stored_version_without_bullion_still_loads() -> None:
-    stored = ParameterSet().model_dump(mode="json")
+    stored = BullionParams().model_dump(mode="json")
     del stored["bullion"]
-    assert ParameterSet.model_validate(stored).bullion == Bullion()
+    assert BullionParams.model_validate(stored).bullion == Bullion()
 
 
 @pytest.mark.parametrize(
@@ -80,11 +89,11 @@ def test_bullion_parameters_reject_inconsistent_values(change: dict[str, object]
 
 
 def test_bullion_fields_reach_the_editor() -> None:
-    specs = {s.path: s for s in describe(ParameterSet())}
-    assert specs["bullion.signals"].kind == "choice"
-    assert specs["bullion.square_off_time"].kind == "time"
-    assert specs["bullion.eval_offset_seconds"].kind == "integer"
-    assert all(s.help for s in specs.values() if s.group == "bullion")
+    specs = _specs()
+    assert specs["bullion.bullion.signals"].kind == "choice"
+    assert specs["bullion.bullion.square_off_time"].kind == "time"
+    assert specs["bullion.bullion.eval_offset_seconds"].kind == "integer"
+    assert all(s.help for s in specs.values() if s.group == "bullion.bullion")
 
 
 # -- aggregator ----------------------------------------------------------------------------
@@ -95,13 +104,12 @@ def _trend(score: float, name: str = "ema_cross") -> IndicatorResult:
 
 
 def test_trend_only_weights_let_a_full_trend_reach_the_ends() -> None:
-    p = ParameterSet()
+    p = BullionParams()
     results = [_trend(1.0), _trend(1.0, "vwap_position"), _trend(1.0, "supertrend")]
-    assert aggregate(results, p, is_expiry_day=False).bias == pytest.approx(0.4)  # index weights
+    index = effective_group_weights(NseParams(), is_expiry_day=False)
+    assert aggregate(results, weights=index, neutral_band=0.2).bias == pytest.approx(0.4)
     b = aggregate(
         results,
-        p,
-        is_expiry_day=False,
         weights=bullion_weights(p),
         neutral_band=0.15,
         idle_groups=BULLION_IDLE,
@@ -114,14 +122,14 @@ def test_trend_only_weights_let_a_full_trend_reach_the_ends() -> None:
 
 
 def test_bullion_weights_share_the_bias_out() -> None:
-    p = ParameterSet()
+    p = BullionParams()
     assert bullion_weights(p) == pytest.approx(
         {"trend": 0.45, "oi": 0.15, "premium": 0.0, "flow": 0.15, "macro": 0.10, "options": 0.15}
     )
 
 
 def test_a_warming_group_gives_its_share_to_the_live_ones() -> None:
-    p = ParameterSet()
+    p = BullionParams()
     results = [
         _trend(1.0),
         IndicatorResult("futures_oi", "oi", -1.0, ""),
@@ -129,7 +137,10 @@ def test_a_warming_group_gives_its_share_to_the_live_ones() -> None:
         IndicatorResult("usd_inr", "macro", 0.0, "", "warming"),
     ]
     b = aggregate(
-        results, p, is_expiry_day=False, weights=bullion_weights(p), idle_groups=BULLION_IDLE
+        results,
+        weights=bullion_weights(p),
+        neutral_band=p.bullion.neutral_band,
+        idle_groups=BULLION_IDLE,
     )
     # flow's 0.15, macro's 0.10 and the options' 0.15 go to trend and OI in proportion
     # (0.45 : 0.15)
@@ -147,9 +158,7 @@ def test_bullion_weights_must_leave_trend_a_share() -> None:
 def test_the_neutral_band_override_sets_the_label() -> None:
     b = aggregate(
         [_trend(0.3)],
-        ParameterSet(),
-        is_expiry_day=False,
-        weights=bullion_weights(ParameterSet()),
+        weights=bullion_weights(BullionParams()),
         neutral_band=0.35,
     )
     assert b.label == "Neutral"
@@ -159,9 +168,7 @@ def test_the_neutral_band_override_sets_the_label() -> None:
 def test_trend_only_bias_stays_in_bounds(scores: list[float]) -> None:
     b = aggregate(
         [_trend(s) for s in scores],
-        ParameterSet(),
-        is_expiry_day=False,
-        weights=bullion_weights(ParameterSet()),
+        weights=bullion_weights(BullionParams()),
         neutral_band=0.2,
     )
     assert -1.0 <= b.bias <= 1.0
@@ -427,16 +434,16 @@ def test_rearm_needs_a_dip_before_the_same_side_fires_again(tmp_path: Path) -> N
 
 
 def test_event_pause_parameters_default_to_signals_only() -> None:
-    b = ParameterSet().bullion
+    b = BullionParams().bullion
     assert (b.event_pause_before_minutes, b.event_pause_after_minutes) == (15, 15)
     assert (b.event_end_waiting, b.event_block_trades) == ("off", "off")
-    specs = {s.path: s for s in describe(ParameterSet())}
-    assert specs["bullion.event_end_waiting"].kind == "choice"
-    assert specs["bullion.event_pause_before_minutes"].kind == "integer"
+    specs = _specs()
+    assert specs["bullion.bullion.event_end_waiting"].kind == "choice"
+    assert specs["bullion.bullion.event_pause_before_minutes"].kind == "integer"
 
 
 def test_a_stored_version_without_the_event_fields_loads_with_the_defaults() -> None:
-    stored = ParameterSet().model_dump(mode="json")
+    stored = BullionParams().model_dump(mode="json")
     for name in (
         "event_pause_before_minutes",
         "event_pause_after_minutes",
@@ -444,7 +451,7 @@ def test_a_stored_version_without_the_event_fields_loads_with_the_defaults() -> 
         "event_block_trades",
     ):
         del stored["bullion"][name]
-    assert ParameterSet.model_validate(stored).bullion == Bullion()
+    assert BullionParams.model_validate(stored).bullion == Bullion()
 
 
 @pytest.mark.parametrize(
@@ -591,7 +598,9 @@ def test_each_manager_restores_only_its_own_trades(tmp_path: Path) -> None:
     assert set(h._manager().open_trades) == {gold.id}  # a restart of the bullion manager
     nse = PaperTradeManager(
         clock=h.mcx,
-        params=lambda: h.params,
+        params=NseParams,
+        hints=Hints,
+        rules=index_rules(),
         conn=h.conn,
         signals=h.engine,
         price=h.prices.get,

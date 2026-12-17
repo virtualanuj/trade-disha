@@ -24,7 +24,7 @@ from tradedisha.upstox.instruments.master import UpstoxInstruments
 
 DAY = date(2026, 11, 16)
 MINUTES = 40
-REPO_PARAMS = REPO_ROOT / "config" / "params.toml"
+REPO_PARAMS = REPO_ROOT / "config" / "nse" / "params.toml"
 BASE = NseSettings(_env_file=None, indices=["NIFTY"], strike_window=2)
 
 
@@ -133,16 +133,23 @@ async def test_a_rebuild_takes_the_apps_parameters_in_force(tmp_path: Path) -> N
         overrides={"bias.entry_threshold": 0.65},
     )
     raw = connect(trial.path).execute("SELECT params_json FROM config_versions").fetchone()[0]
-    assert json.loads(raw)["bias"]["entry_threshold"] == 0.65
+    assert json.loads(raw)["nse"]["bias"]["entry_threshold"] == 0.65
 
 
 def test_a_trial_change_must_name_a_parameter() -> None:
-    raw = json.dumps({"bias": {"entry_threshold": 0.5}})
+    raw = json.dumps({"core": {}, "nse": {"bias": {"entry_threshold": 0.5}}, "bullion": {}})
     assert json.loads(with_overrides(raw, {"bias.entry_threshold": 0.6})) == {
-        "bias": {"entry_threshold": 0.6}
+        "core": {},
+        "nse": {"bias": {"entry_threshold": 0.6}},
+        "bullion": {},
     }
     with pytest.raises(ValueError, match=r"no parameter bias\.entry_treshold"):
         with_overrides(raw, {"bias.entry_treshold": 0.6})
+    # a version saved before the sections is read by section first
+    flat = json.dumps({"bias": {"entry_threshold": 0.5}, "bank": {"opening_balance": 1.0}})
+    split = json.loads(with_overrides(flat, {"bias.entry_threshold": 0.6}))
+    assert split["nse"]["bias"] == {"entry_threshold": 0.6}
+    assert split["core"] == {"bank": {"opening_balance": 1.0}}
 
 
 async def test_a_challenger_fires_its_own_shadow_signals_beside_the_apps(tmp_path: Path) -> None:

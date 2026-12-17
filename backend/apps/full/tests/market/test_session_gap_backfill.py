@@ -16,12 +16,12 @@ from tradedisha.core.instruments.models import Instrument
 from tradedisha.core.market.candles import CandleStore
 from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import LatencyTracker
-from tradedisha.core.parameters.model import ParameterSet
 from tradedisha.core.store.db import connect
 from tradedisha.macro.market.tracker import MacroTracker
 from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
 from tradedisha.testsupport.app import bullion_of, macro_of, nse_of
+from tradedisha.testsupport.params import full_params
 from tradedisha.testsupport.settings import FullSettings
 from tradedisha.testsupport.upstox import upstox_rest
 
@@ -66,7 +66,7 @@ def _session(tmp_path: Path) -> tuple[Session, DrivenClock, list[str]]:
         clock,
         bus=EventBus(),
         latency=LatencyTracker(),
-        params=ParameterSet,
+        params=full_params,
         driven_clock=driven,
     )
     asked: list[str] = []

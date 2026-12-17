@@ -11,9 +11,9 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from tradedisha.bullion.parameters import Bullion
 from tradedisha.core.indicators import IndicatorResult, clamp, warming
 from tradedisha.core.market.candles import MINUTE_MS, Candle
-from tradedisha.core.parameters.model import Bullion
 
 # The reading compared against may be this much older than the window (a quiet contract),
 # but no more: across a feed gap the change would not be a window's change.

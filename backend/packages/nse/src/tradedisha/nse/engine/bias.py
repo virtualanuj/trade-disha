@@ -1,6 +1,6 @@
 """Runs all indicators at each spot-candle close and publishes the bias. Spec §8.
 
-Reads the active ParameterSet at the start of each evaluation, so a config reload takes
+Reads the active NseParams at the start of each evaluation, so a config reload takes
 effect at the next minute close, never mid-computation.
 """
 
@@ -22,11 +22,12 @@ from tradedisha.core.indicators import IndicatorResult
 from tradedisha.core.indicators.trend import ema_cross, supertrend_vote, vwap_position
 from tradedisha.core.instruments.models import ResolvedIndex
 from tradedisha.core.market.candles import Candle, CandleBuilder
-from tradedisha.core.parameters.model import ParameterSet
+from tradedisha.core.parameters.model import switched_off
 from tradedisha.nse.engine.evidence import index_infos
 from tradedisha.nse.indicators.oi import max_pain_drift, oi_change_atm, pcr_vote
 from tradedisha.nse.indicators.premium import iv_change, premium_confirmation, premium_momentum
 from tradedisha.nse.market.chain import ChainState
+from tradedisha.nse.parameters import NseParams, effective_group_weights
 
 log = logging.getLogger(__name__)
 
@@ -36,7 +37,7 @@ def run_indicators(
     fut: list[Candle],
     fut_vwap: float | None,
     chain: ChainState,
-    p: ParameterSet,
+    p: NseParams,
 ) -> list[IndicatorResult]:
     """An index's trend, OI and premium votes at a minute close (spec §8.1-8.3); the
     macro group is added by the engine."""
@@ -64,7 +65,7 @@ class BiasEngine:
         candles: CandleBuilder,
         chains: dict[str, ChainState],
         resolved: dict[str, ResolvedIndex],
-        params: Callable[[], ParameterSet],
+        params: Callable[[], NseParams],
         conn: sqlite3.Connection,
         on_bias: Callable[[BiasComputed], None] | None = None,
         macro: Callable[[str, int], list[IndicatorResult]] | None = None,
@@ -109,8 +110,13 @@ class BiasEngine:
         if self._macro is not None:
             results += self._macro(index, minute_ts)
         results = with_info(results, index_infos(r, spot, fut, chain, self._hours))
-        off = p.factors.off_for(index)  # switched off in Config (E16)
-        bias = aggregate(results, p, is_expiry_day=r.is_expiry_day, off=off)
+        bias = aggregate(
+            results,
+            weights=effective_group_weights(p, r.is_expiry_day),
+            neutral_band=p.bias.neutral_band,
+            is_expiry_day=r.is_expiry_day,
+            off=switched_off(p.factors),  # switched off in Config (E16)
+        )
         overlay = compute_overlays(spot, fut_vwap, p.trend)
         out = BiasComputed(index, minute_ts, bias, overlay)
         self.latest[index] = out

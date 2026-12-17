@@ -20,7 +20,9 @@ from tradedisha.core.engine.paper import PaperTradeManager, Price
 from tradedisha.core.engine.signal_common import rescale_levels, round_rupee
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
-from tradedisha.core.parameters.model import ParameterSet
+from tradedisha.core.parameters.model import Hints
+from tradedisha.nse.engine.paper import index_rules
+from tradedisha.nse.parameters import NseParams
 from tradedisha.testsupport.bullion import (
     GOLD_KEY,
     SILVER_KEY,
@@ -57,7 +59,7 @@ def test_an_expiry_day_signal_reapplies_its_points_through_live_delta() -> None:
 
 def test_an_atr_signal_reapplies_its_points_through_live_delta() -> None:
     h = IndexSignalHarness()
-    h.params = ParameterSet.model_validate({"signal": ATR})
+    h.params = NseParams.model_validate({"signal": ATR})
     h.spot = spot_bars(20, 10.0)  # ATR 10: stop 30 points, target 60
     h.minute(10, 0, 0.62)
     s = h.engine.active["NIFTY"]
@@ -118,6 +120,8 @@ def test_a_paper_trade_takes_the_live_levels_at_its_fill() -> None:
     paper = PaperTradeManager(
         clock=h.clock,
         params=lambda: h.params,
+        hints=Hints,
+        rules=index_rules(),
         conn=h.conn,
         signals=h.engine,
         price=prices.get,

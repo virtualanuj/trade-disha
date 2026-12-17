@@ -15,8 +15,13 @@ from tradedisha.core.config import CoreSettings
 from tradedisha.core.events import EventBus
 from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import LatencyTracker
-from tradedisha.core.modules import AppModule, MarketPart, UnknownAppError, select_app
-from tradedisha.core.parameters import ParameterService
+from tradedisha.core.modules import (
+    AppModule,
+    MarketPart,
+    UnknownAppError,
+    parameter_service,
+    select_app,
+)
 from tradedisha.core.store.db import connect
 from tradedisha.testsupport.app import eventually
 
@@ -72,7 +77,7 @@ def _session(tmp_path: Path, parts: list[Recorder]) -> Session:
         _env_file=None, db_path=tmp_path / "t.sqlite", feed_provider="synthetic"
     )
     conn = connect(settings.db_path)
-    params = ParameterService(conn, settings.params_path)
+    params = parameter_service(conn, settings, [])
     params.load()
     clock = MarketClock(
         market_open=time(9, 15),

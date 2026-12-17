@@ -8,11 +8,11 @@ import pytest
 
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
-from tradedisha.core.parameters.model import ParameterSet
 from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
 from tradedisha.nse.market.chain import ChainState
 from tradedisha.nse.market.flow import FlowReading, FlowTracker, KeyFlow
+from tradedisha.nse.parameters import NseParams
 
 TODAY = date(2026, 11, 12)
 T0 = 1_794_500_000_000
@@ -93,7 +93,7 @@ class Harness:
         master = build_synthetic_master(TODAY)
         self.r = resolve_index(master, "NIFTY", TODAY, 25_000.0, strike_window=3)
         self.chain = ChainState.from_resolved(self.r)
-        self.params = ParameterSet()
+        self.params = NseParams()
         self.heard: list[FlowReading] = []
         self.flow = FlowTracker(
             params=lambda: self.params,

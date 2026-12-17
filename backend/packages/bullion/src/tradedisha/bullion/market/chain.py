@@ -21,6 +21,7 @@ from datetime import date, datetime, time
 from itertools import pairwise
 
 from tradedisha.bullion.market.tracker import _recent_run, family
+from tradedisha.bullion.parameters import BullionParams
 from tradedisha.core.clock import IST, ms_to_ist
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import SubscriptionChange, Tick
@@ -28,7 +29,6 @@ from tradedisha.core.indicators.greeks import black76_iv, years_between_ms
 from tradedisha.core.instruments.models import Instrument, StrikePair
 from tradedisha.core.market.candles import MINUTE_MS
 from tradedisha.core.market.quotes import merge_tick
-from tradedisha.core.parameters.model import ParameterSet
 
 CHAIN_METALS = ("GOLD", "SILVER")
 EXPIRY_TIME = time(23, 30)  # MCX options expire at the session's close
@@ -109,7 +109,7 @@ class MetalChain:
     """One metal's options: the series in use, its window and its closed minutes."""
 
     def __init__(
-        self, metal: str, options: list[Instrument], *, params: Callable[[], ParameterSet]
+        self, metal: str, options: list[Instrument], *, params: Callable[[], BullionParams]
     ) -> None:
         """`options` may be every MCX option: only this metal's are kept. No series or
         window until `start`."""

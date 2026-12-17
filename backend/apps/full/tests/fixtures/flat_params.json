@@ -1,0 +1,230 @@
+{
+ "bank": {
+  "opening_balance": 1000000
+ },
+ "bias": {
+  "entry_threshold": 0.55,
+  "neutral_band": 0.2,
+  "rearm_hysteresis": 0.0,
+  "setup_threshold": 0.35
+ },
+ "bullion": {
+  "atr_max_stop_pct": 1.2,
+  "atr_min_stop_pct": 0.4,
+  "atr_period": 14,
+  "atr_stop_mult": 10.0,
+  "cost_fixed_per_lot": 60.0,
+  "cost_pct_of_value": 0.012,
+  "entry_threshold": 0.6,
+  "eval_offset_seconds": 20,
+  "event_block_trades": "off",
+  "event_end_waiting": "off",
+  "event_pause_after_minutes": 15,
+  "event_pause_before_minutes": 15,
+  "first_signal_time": "09:15:00",
+  "flow_book_full": 0.2,
+  "flow_book_minutes": 30,
+  "flow_trades_full": 0.5,
+  "flow_weight": 0.15,
+  "flow_window_minutes": 15,
+  "gold_lots": 1,
+  "gold_margin_pct": 10.0,
+  "goldm_lots": 3,
+  "last_signal_time": "22:45:00",
+  "levels": "atr",
+  "macro_weight": 0.1,
+  "neutral_band": 0.2,
+  "oi_full_pct": 0.5,
+  "oi_price_flat_pct": 0.02,
+  "oi_unwind_factor": 0.5,
+  "oi_weight": 0.15,
+  "oi_window_minutes": 15,
+  "option_pcr_full_change": 0.15,
+  "option_pcr_strikes": 5,
+  "option_recenter_strikes": 3,
+  "option_roll_days": 2,
+  "option_skew_full_pts": 1.5,
+  "option_strike_window": 10,
+  "option_wall_full_strikes": 2,
+  "option_window_minutes": 30,
+  "options_weight": 0.15,
+  "rearm_hysteresis": 0.0,
+  "restore_max_gap_minutes": 5,
+  "reward_risk": 2.0,
+  "signal_ttl_seconds": 300,
+  "signals": "on",
+  "silver_lots": 1,
+  "silver_margin_pct": 12.0,
+  "silverm_lots": 1,
+  "square_off_time": "23:00:00",
+  "stop_pct": 0.2,
+  "target_pct": 0.4
+ },
+ "chain": {
+  "recenter_strikes": 2,
+  "strike_window": 10
+ },
+ "factors": {
+  "gold": {
+   "book_imbalance": "on",
+   "ema_cross": "on",
+   "futures_oi": "on",
+   "net_volume": "on",
+   "option_pcr": "on",
+   "option_skew": "on",
+   "option_walls": "on",
+   "peer_metal": "on",
+   "supertrend": "on",
+   "usd_inr": "on",
+   "vwap_position": "on",
+   "world_metal": "on"
+  },
+  "goldm": {
+   "book_imbalance": "on",
+   "ema_cross": "on",
+   "futures_oi": "on",
+   "net_volume": "on",
+   "option_pcr": "on",
+   "option_skew": "on",
+   "option_walls": "on",
+   "peer_metal": "on",
+   "supertrend": "on",
+   "usd_inr": "on",
+   "vwap_position": "on",
+   "world_metal": "on"
+  },
+  "nifty": {
+   "crude": "on",
+   "ema_cross": "on",
+   "gift_nifty": "on",
+   "gold": "on",
+   "iv_change": "on",
+   "max_pain_drift": "on",
+   "oi_change_atm": "on",
+   "pcr": "off",
+   "premium_confirmation": "on",
+   "premium_momentum": "on",
+   "silver": "on",
+   "supertrend": "on",
+   "usd_inr": "on",
+   "vwap_position": "on"
+  },
+  "silver": {
+   "book_imbalance": "on",
+   "ema_cross": "on",
+   "futures_oi": "on",
+   "net_volume": "on",
+   "option_pcr": "on",
+   "option_skew": "on",
+   "option_walls": "on",
+   "peer_metal": "on",
+   "supertrend": "on",
+   "usd_inr": "on",
+   "vwap_position": "on",
+   "world_metal": "on"
+  },
+  "silverm": {
+   "book_imbalance": "on",
+   "ema_cross": "on",
+   "futures_oi": "on",
+   "net_volume": "on",
+   "option_pcr": "on",
+   "option_skew": "on",
+   "option_walls": "on",
+   "peer_metal": "off",
+   "supertrend": "on",
+   "usd_inr": "on",
+   "vwap_position": "on",
+   "world_metal": "on"
+  }
+ },
+ "flow": {
+  "hold_seconds": 5.0,
+  "trigger_score": 0.25,
+  "w_fut_book": 0.4,
+  "w_fut_trades": 0.3,
+  "w_options": 0.3,
+  "window_seconds": 15.0
+ },
+ "hints": {
+  "giveback_min_share": 0.4,
+  "giveback_share": 0.5,
+  "square_off_minutes": 10,
+  "stop_share": 0.6,
+  "target_share": 0.75
+ },
+ "macro": {
+  "crude_full_pct": 0.9,
+  "gift_direction": "follow",
+  "gift_fade_minutes": 45,
+  "gift_full_pct": 0.5,
+  "gold_full_pct": 0.4,
+  "max_age_seconds": 180,
+  "usdinr_full_pct": 0.1,
+  "window_minutes": 25,
+  "world_metal_full_pct": 0.3,
+  "world_window_minutes": 7
+ },
+ "news": {
+  "poll_seconds": 240
+ },
+ "oi": {
+  "maxpain_drift_minutes": 15,
+  "maxpain_full_steps": 2.0,
+  "oi_change_strike_range": 2,
+  "pcr_centre": 1.0,
+  "pcr_full_dev": 0.5,
+  "pcr_strike_range": 5
+ },
+ "paper": {
+  "cost_per_trade": 60.0,
+  "lots": 2,
+  "square_off_time": "15:15:00"
+ },
+ "premium": {
+  "confirmation_minutes": 5,
+  "divergence_score": -0.5,
+  "iv_change_minutes": 15,
+  "iv_full_change": 2.0,
+  "premium_roc_full_spread": 20.0,
+  "premium_roc_minutes": 5
+ },
+ "signal": {
+  "atr_max_stop_pct": 25.0,
+  "atr_min_stop_pct": 8.0,
+  "atr_period": 14,
+  "atr_stop_mult": 3.0,
+  "entry_mode": "trigger",
+  "expiry_points": {
+   "NIFTY": {
+    "stop": 20.0,
+    "target": 40.0
+   }
+  },
+  "last_signal_time": "15:00:00",
+  "last_signal_time_expiry": "13:00:00",
+  "levels": "atr",
+  "max_spread_pct": 1.0,
+  "outcome_horizon_minutes": 30,
+  "reward_risk": 1.5,
+  "signal_ttl_seconds": 300,
+  "stop_pct": -15.0,
+  "target_pct": 30.0
+ },
+ "trend": {
+  "ema_fast": 8,
+  "ema_k": 8.0,
+  "ema_slow": 21,
+  "supertrend_mult": 3.0,
+  "supertrend_period": 10,
+  "supertrend_ramp_bars": 3,
+  "vwap_full_pct": 0.3
+ },
+ "weights": {
+  "expiry_oi_weight_factor": 0.5,
+  "macro": 0.15,
+  "oi": 0.3,
+  "premium": 0.2,
+  "trend": 0.5
+ }
+}

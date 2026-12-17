@@ -7,8 +7,8 @@ from __future__ import annotations
 
 from tradedisha.core.indicators import IndicatorResult, clamp, warming
 from tradedisha.core.indicators.series import roc_pct
-from tradedisha.core.parameters.model import Premium
 from tradedisha.nse.market.chain import ChainState
+from tradedisha.nse.parameters import Premium
 
 
 def premium_momentum(chain: ChainState, p: Premium) -> IndicatorResult:

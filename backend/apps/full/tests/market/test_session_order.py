@@ -15,13 +15,13 @@ from tradedisha.core.events import EventBus
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import LatencyTracker
-from tradedisha.core.parameters import ParameterService
 from tradedisha.core.store.db import connect
 from tradedisha.core.store.ticks import TickStore
 from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
 from tradedisha.testsupport.app import nse_of
 from tradedisha.testsupport.clock import ist_ms
+from tradedisha.testsupport.params import app_parameters
 from tradedisha.testsupport.settings import FullSettings
 
 DAY = date(2026, 11, 12)
@@ -61,7 +61,7 @@ async def test_bias_reads_the_chain_of_its_own_minute_when_spot_ticks_first(
         pre_open_start=settings.pre_open_start,
         source=driven,
     )
-    params = ParameterService(conn, settings.params_path)
+    params = app_parameters(conn, settings)
     params.load()
     session = Session(
         settings,

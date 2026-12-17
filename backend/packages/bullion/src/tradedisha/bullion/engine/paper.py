@@ -1,0 +1,32 @@
+"""Bullion's paper-trading rules (spec §9a): MCX futures, bought or sold."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+
+from tradedisha.bullion.parameters import BullionParams
+from tradedisha.core.engine.paper import METALS, PaperRules
+
+
+def bullion_rules(
+    entry_block: Callable[[int, BullionParams], str | None] | None = None,
+) -> PaperRules[BullionParams]:
+    """MCX GOLD / SILVER futures: the `bullion` section; cost has a part that scales with
+    value, because a GOLD lot is worth over a crore. `entry_block` refuses an entry during
+    a US data-release pause (E18)."""
+
+    def cost(p: BullionParams, entry: float, qty: int, lots: int) -> float:
+        b = p.bullion
+        return b.cost_fixed_per_lot * lots + b.cost_pct_of_value / 100 * entry * qty * 2
+
+    return PaperRules(
+        owns=lambda index: index in METALS,
+        square_off=lambda p: p.bullion.square_off_time,
+        lots=lambda p, c: p.bullion.lots_for(c.product or c.index),
+        cost=cost,
+        block=lambda p, metal, entry, qty, cost: (
+            p.bullion.margin_pct(metal) / 100 * entry * qty + cost
+        ),
+        entry_block=entry_block,
+        last_entry=lambda p, _expiry_day: p.bullion.last_signal_time,
+    )

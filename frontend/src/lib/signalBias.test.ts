@@ -57,7 +57,10 @@ describe('biasFromSignal', () => {
 })
 
 describe('neutralBand: the bias meter’s middle band, as set for the focus', () => {
-  const params = { bias: { neutral_band: 0.15 }, bullion: { neutral_band: 0.25 } }
+  const params = {
+    nse: { bias: { neutral_band: 0.15 } },
+    bullion: { bullion: { neutral_band: 0.25 } },
+  }
 
   it('reads the index setting on an index and the bullion one on a metal', () => {
     expect(neutralBand(params, 'NIFTY')).toBe(0.15)

@@ -10,10 +10,10 @@ from fastapi.testclient import TestClient
 
 from tradedisha.bullion.api.chain import bullion_chain_out
 from tradedisha.bullion.market.chain import BullionChains, MetalChain
+from tradedisha.bullion.parameters import BullionParams
 from tradedisha.core.api.ws import WsHub
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.market.candles import MINUTE_MS
-from tradedisha.core.parameters.model import ParameterSet
 from tradedisha.testsupport.app import app_state, bullion_of
 from tradedisha.testsupport.mcx_options import (
     FUT,
@@ -25,7 +25,7 @@ from tradedisha.testsupport.mcx_options import (
     option_key,
 )
 
-P = ParameterSet()
+P = BullionParams()
 
 
 def _chain() -> MetalChain:

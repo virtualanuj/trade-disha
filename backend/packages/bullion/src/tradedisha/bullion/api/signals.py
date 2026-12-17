@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 from tradedisha.bullion.engine.desk import BullionDesk
 from tradedisha.bullion.market.part import BullionMarket
+from tradedisha.bullion.parameters import BullionParams
 from tradedisha.core.app_state import AppState
 from tradedisha.core.engine.paper import METALS
 from tradedisha.core.engine.signal_common import Gate, LiveLevels, Signal
@@ -36,7 +37,7 @@ def trade_out(state: AppState, s: Signal) -> TradeOut | None:
     c = desk.signals.trade_contract(s)
     if c is None:
         return None
-    lots = state.params.params.bullion.lots_for(c.product)
+    lots = state.params.params.section(BullionParams).bullion.lots_for(c.product)
     return TradeOut(
         contract=c.product, trading_symbol=c.trading_symbol, lots=lots, qty=c.lot_size * lots
     )

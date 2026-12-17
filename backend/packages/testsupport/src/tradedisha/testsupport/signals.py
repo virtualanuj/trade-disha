@@ -10,12 +10,12 @@ from tradedisha.core.engine.bias_common import BiasComputed, OverlayPoint
 from tradedisha.core.engine.signal_common import Signal
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.market.candles import Candle
-from tradedisha.core.parameters.model import ParameterSet
 from tradedisha.core.store.db import connect
 from tradedisha.nse.engine.signals import SignalEngine
 from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
 from tradedisha.nse.market.chain import ChainState
+from tradedisha.nse.parameters import NseParams
 from tradedisha.testsupport.clock import ist_ms
 
 TODAY = date(2026, 11, 12)
@@ -49,7 +49,7 @@ class IndexSignalHarness:
         master = build_synthetic_master(TODAY)
         self.r = resolve_index(master, "NIFTY", day, 25_000.0, strike_window=3)
         self.chain = ChainState.from_resolved(self.r)
-        self.params = ParameterSet.model_validate({"signal": {"entry_mode": entry_mode}})
+        self.params = NseParams.model_validate({"signal": {"entry_mode": entry_mode}})
         self.spot: list[Candle] = []  # the index's closed 1-minute candles (E55)
         self.feed_live = feed_live
         self.events: list[Signal] = []

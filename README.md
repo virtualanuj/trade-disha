@@ -247,7 +247,9 @@ Two parameters, `chain.strike_window` and `chain.recenter_strikes`, are not read
 chain uses `TRADEDISHA_STRIKE_WINDOW` / `TRADEDISHA_RECENTER_STRIKES` (open item, spec §17).
 
 Versions are kept in the database, so the live and synthetic databases each have their own
-history. `config/params.toml` only supplies version 1 for a new database.
+history. Each section's file (`config/core/params.toml`, the shared values;
+`config/nse/params.toml`, NIFTY's; `config/bullion/params.toml`, the metals') only supplies
+it for a new database, and an app edits only its own markets' sections.
 
 Every signal is scored by what its option did next (target first, stop first or neither
 within `outcome_horizon_minutes`), whether or not it was paper-traded; "Signals today"
@@ -293,8 +295,8 @@ not the tests, so run `make check` before calling something done.
 backend/    Python package `tradedisha`, tests
 frontend/   React app
 config/     NSE and MCX holiday lists; us-events.txt, the US data releases that pause bullion;
-            news-stocks.txt, the stocks whose headlines are shown; params.toml, the starting
-            parameters for a new database
+            news-stocks.txt, the stocks whose headlines are shown; core/, nse/, bullion/
+            params.toml, each section's starting parameters for a new database
 docs/       intent, plan, spec, signal, enhancements, data dictionary, strike ladder analysis
 scripts/    check.sh
 ```

@@ -16,6 +16,7 @@ function field(path: string, kind: ParameterField['kind']): ParameterField {
     path,
     group,
     key: rest.join('.'),
+    label: group,
     kind,
     help: '',
     ge: null,

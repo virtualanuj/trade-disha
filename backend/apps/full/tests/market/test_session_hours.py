@@ -13,11 +13,11 @@ from tradedisha.core.events import EventBus
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import LatencyTracker
-from tradedisha.core.parameters import ParameterService
 from tradedisha.core.store.db import connect
 from tradedisha.core.store.ticks import TickStore
 from tradedisha.testsupport.app import eventually, nse_of
 from tradedisha.testsupport.master import nse_records
+from tradedisha.testsupport.params import app_parameters
 from tradedisha.testsupport.settings import FullSettings
 from tradedisha.upstox.instruments.master import master_path
 
@@ -63,7 +63,7 @@ async def test_a_snapshot_after_the_close_makes_no_candles_bars_or_bias(tmp_path
         holidays=frozenset(),
         source=driven,
     )
-    params = ParameterService(conn, settings.params_path)
+    params = app_parameters(conn, settings)
     params.load()
     session = Session(
         settings,

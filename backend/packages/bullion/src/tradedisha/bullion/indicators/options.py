@@ -20,9 +20,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from tradedisha.bullion.market.chain import ChainMinute, StrikeMinute
+from tradedisha.bullion.parameters import Bullion
 from tradedisha.core.indicators import Group, IndicatorResult, clamp, warming
 from tradedisha.core.market.candles import MINUTE_MS
-from tradedisha.core.parameters.model import Bullion
 
 GROUP: Group = "options"
 

@@ -20,6 +20,7 @@ from tradedisha.nse.api import candles, chain, instruments, next_chain, signals,
 from tradedisha.nse.api.frames import NseFrames
 from tradedisha.nse.config import NseSettings
 from tradedisha.nse.market.part import NseMarket
+from tradedisha.nse.parameters import NSE_SECTION
 
 if TYPE_CHECKING:
     from tradedisha.core.api.ws import WsHub
@@ -32,6 +33,7 @@ class NseModule(AppModule):
     requires = ("macro",)
     settings_model = NseSettings
     latency_hops = market_hops("nse")
+    params = NSE_SECTION
 
     def routers(self) -> list[APIRouter]:
         # signals before core's: its /signals/scorecard is no id

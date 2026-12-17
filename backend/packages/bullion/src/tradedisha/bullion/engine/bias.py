@@ -22,7 +22,8 @@ from tradedisha.bullion.engine.evidence import bullion_infos, peer_info
 from tradedisha.bullion.indicators.futures import book_imbalance, futures_oi_buildup, net_volume
 from tradedisha.bullion.indicators.metals import peer_metal
 from tradedisha.bullion.market.tracker import METALS, BullionTracker, family
-from tradedisha.core.engine.aggregator import BULLION_IDLE, aggregate, bullion_weights
+from tradedisha.bullion.parameters import BullionParams, bullion_weights
+from tradedisha.core.engine.aggregator import BULLION_IDLE, aggregate
 from tradedisha.core.engine.bias_common import (
     BiasComputed,
     BiasStore,
@@ -34,7 +35,6 @@ from tradedisha.core.indicators import IndicatorResult
 from tradedisha.core.indicators.series import vwap_series
 from tradedisha.core.indicators.trend import ema_cross, supertrend_vote, vwap_position
 from tradedisha.core.market.candles import MINUTE_MS, Candle
-from tradedisha.core.parameters.model import ParameterSet
 
 log = logging.getLogger(__name__)
 
@@ -48,7 +48,7 @@ class _Due:
     due_ms: int
 
 
-def run_bullion_indicators(candles: list[Candle], p: ParameterSet) -> list[IndicatorResult]:
+def run_bullion_indicators(candles: list[Candle], p: BullionParams) -> list[IndicatorResult]:
     """The trend group on one metal's candles."""
     vwap = vwap_series(candles)[-1] if candles else None
     close = candles[-1].close if candles else None
@@ -67,7 +67,7 @@ class BullionBiasEngine:
         self,
         *,
         tracker: BullionTracker,
-        params: Callable[[], ParameterSet],
+        params: Callable[[], BullionParams],
         conn: sqlite3.Connection,
         on_bias: Callable[[BiasComputed], None] | None = None,
         macro: Callable[[int], list[IndicatorResult]] | None = None,
@@ -149,8 +149,6 @@ class BullionBiasEngine:
         results = with_info(results, own)
         bias = aggregate(
             results,
-            p,
-            is_expiry_day=False,  # the expiry-day OI cut is the index options' rule
             weights=bullion_weights(p),
             neutral_band=p.bullion.neutral_band,
             idle_groups=BULLION_IDLE,

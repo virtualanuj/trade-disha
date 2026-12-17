@@ -6,28 +6,12 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from tradedisha.core.indicators import Group, IndicatorResult
-from tradedisha.core.parameters.model import ParameterSet
 
 Label = Literal["Bullish", "Neutral", "Bearish"]
 GROUPS: tuple[Group, ...] = ("trend", "oi", "premium", "flow", "macro", "options")
 # Groups whose share goes back to the others while none of their readings is live.
 INDEX_IDLE: tuple[Group, ...] = ("macro",)
 BULLION_IDLE: tuple[Group, ...] = ("oi", "flow", "macro", "options")
-
-
-def bullion_weights(p: ParameterSet) -> dict[Group, float]:
-    """Bullion (spec §9a): trend has what the future's OI build-up, order flow, other
-    markets and the metal's MCX options (E53) leave. No premium group: the options are
-    read in their own."""
-    b = p.bullion
-    return {
-        "trend": 1.0 - b.oi_weight - b.flow_weight - b.macro_weight - b.options_weight,
-        "oi": b.oi_weight,
-        "premium": 0.0,
-        "flow": b.flow_weight,
-        "macro": b.macro_weight,
-        "options": b.options_weight,
-    }
 
 
 @dataclass(frozen=True)
@@ -52,28 +36,7 @@ class Bias:
     is_expiry_day: bool = False
 
 
-def effective_group_weights(p: ParameterSet, is_expiry_day: bool) -> dict[Group, float]:
-    """The index groups' weights: macro takes its share, the others keep their proportions.
-
-    On expiry day part of OI's weight is cut and spread over the other groups.
-    """
-    rest = 1.0 - p.weights.macro
-    w: dict[Group, float] = {
-        "trend": p.weights.trend * rest,
-        "oi": p.weights.oi * rest,
-        "premium": p.weights.premium * rest,
-        "flow": 0.0,  # the index reads order flow at the trigger, not in the bias
-        "macro": p.weights.macro,
-        "options": 0.0,  # bullion's MCX options (E53); the index reads its own chain
-    }
-    if not is_expiry_day:
-        return w
-    cut = w["oi"] * (1 - p.weights.expiry_oi_weight_factor)
-    w["oi"] -= cut
-    return _spread(w, cut, ("trend", "premium", "macro"))
-
-
-def _spread(w: dict[Group, float], amount: float, to: tuple[Group, ...]) -> dict[Group, float]:
+def spread(w: dict[Group, float], amount: float, to: tuple[Group, ...]) -> dict[Group, float]:
     """Add `amount` to the groups `to`, in proportion to their weights."""
     total = sum(w[g] for g in to)
     if total > 0:
@@ -104,22 +67,22 @@ def _return_idle(
     amount = sum(w[g] for g in idle)
     for g in idle:
         w[g] = 0.0
-    return _spread(w, amount, tuple(g for g in GROUPS if g not in idle and w[g] > 0))
+    return spread(w, amount, tuple(g for g in GROUPS if g not in idle and w[g] > 0))
 
 
 def aggregate(
     results: list[IndicatorResult],
-    p: ParameterSet,
     *,
-    is_expiry_day: bool,
-    weights: dict[Group, float] | None = None,
-    neutral_band: float | None = None,
+    weights: dict[Group, float],
+    neutral_band: float,
+    is_expiry_day: bool = False,
     idle_groups: tuple[Group, ...] = INDEX_IDLE,
     off: frozenset[str] = frozenset(),
 ) -> Bias:
-    """Weighted group means. `weights`, `neutral_band` and `idle_groups` override the index
-    settings. Factors named in `off` are shown but carry no weight (Milestone E15)."""
-    weights = dict(weights) if weights is not None else effective_group_weights(p, is_expiry_day)
+    """Weighted group means, with the market's group `weights` and `neutral_band`. A group in
+    `idle_groups` with no live reading gives its share back to the others. Factors named in
+    `off` are shown but carry no weight (Milestone E15)."""
+    weights = dict(weights)
     by_group: dict[Group, list[IndicatorResult]] = {g: [] for g in GROUPS}
     for r in results:
         by_group[r.group].append(r)
@@ -139,7 +102,7 @@ def aggregate(
 
     bias = sum(weights[g] * group_scores[g] for g in GROUPS)
     bias = max(-1.0, min(1.0, bias))
-    band = p.bias.neutral_band if neutral_band is None else neutral_band
+    band = neutral_band
     label: Label = "Bullish" if bias >= band else "Bearish" if bias <= -band else "Neutral"
     return Bias(
         bias=bias,

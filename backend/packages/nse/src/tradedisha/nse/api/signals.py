@@ -19,6 +19,7 @@ from tradedisha.nse.engine.outcomes import Outcome, OutcomeStore, OutcomeTracker
 from tradedisha.nse.engine.signals import SignalEngine
 from tradedisha.nse.market.flow import FlowReading
 from tradedisha.nse.market.part import NseMarket
+from tradedisha.nse.parameters import NseParams
 
 router = APIRouter()
 
@@ -136,7 +137,9 @@ class NseSignals:
 
 
 def flow_out(state: AppState, r: FlowReading) -> FlowOut:
-    return FlowOut(**asdict(r), live=state.params.params.signal.entry_mode == "trigger")
+    return FlowOut(
+        **asdict(r), live=state.params.params.section(NseParams).signal.entry_mode == "trigger"
+    )
 
 
 def flow_readings(state: AppState) -> list[FlowOut]:

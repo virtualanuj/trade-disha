@@ -14,8 +14,7 @@ from tradedisha.core.feed.provider import Tick
 from tradedisha.core.main import app_clock
 from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import LatencyTracker
-from tradedisha.core.modules import app_modules, select_app
-from tradedisha.core.parameters import ParameterService
+from tradedisha.core.modules import app_modules, parameter_service, select_app
 from tradedisha.core.store.db import connect
 from tradedisha.core.store.ticks import TickStore
 from tradedisha.testsupport.mcx import mcx_records
@@ -60,7 +59,7 @@ async def replay_recorded(
         store.flush()
     driven = DrivenClock(datetime(2026, 12, 1, 9, 0, tzinfo=IST))
     modules = app_modules(select_app(app))
-    params = ParameterService(conn, settings.params_path)
+    params = parameter_service(conn, settings, modules)
     params.load()
     session = Session(
         settings,

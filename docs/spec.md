@@ -133,7 +133,9 @@ TradeDisha/
 │                                # ConfigVersionChip, Facts, TradeTicket, LevelsEditor,
 │                                # RatesStrip, HoverCard, TradeLog, Bank, …
 ├── config/
-│   ├── params.toml              # starting parameters for a new database
+│   ├── core/params.toml         # each section's starting parameters for a new database
+│   ├── nse/params.toml          #   (§3.2): core's, NIFTY's and the metals'
+│   ├── bullion/params.toml
 │   ├── nse/nse-holidays.txt     # NSE trading holidays
 │   ├── macro/mcx-holidays.txt   # MCX holidays and evening-only days
 │   ├── bullion/us-events.txt    # US data releases that pause bullion signals (§9a)
@@ -198,7 +200,6 @@ so the bullion app has no NSE key. A package's code takes its settings as its ow
 | `ws_tick_hz`, `ws_chain_hz` | core | 20, 2 | WebSocket throttles (§12.2) |
 | `bind_host`, `bind_port` | core | 127.0.0.1, 8000 | |
 | `serve_frontend`, `frontend_dist`, `frontend_url`, `reload`, `cors_origins` | core | false, `frontend/dist`, `http://localhost:5173`, true, Vite's origins | how the app is served (`make start` vs `make backend`) |
-| `params_path` | core | `config/params.toml` | seeds version 1 of the parameters |
 | `indices` | nse | `NIFTY` | NSE covers NIFTY only |
 | `sector_indices` | nse | NIFTY: Auto, FMCG, IT, Pharma, Metal, Energy, Realty, Media, Fin Service, PSU Bank | Upstox `NSE_INDEX` names (`"Nifty Auto"`) per index; JSON in the environment; subscribed at start, so a change needs a restart (§7.4) |
 | `market_open`, `market_close`, `pre_open_start` | nse | 09:15, 15:30, 09:00 | NSE, IST |
@@ -220,104 +221,134 @@ UTC epoch milliseconds.
 
 ### 3.2 Tunable parameters (`ParameterSet`)
 
-A single pydantic model with validation (weights sum to 1, thresholds in range, fast EMA <
-slow EMA, …). Names below are the model's paths (`weights.trend`, `bullion.gold_lots`, …),
-grouped by section. Each field carries a one-line description, which the editor shows as
-help text. `core:parameters/guide.py` adds, per field, what raising and lowering it does and the
-signal.md or spec.md section that explains it; the schema endpoint sends these with each
-field's default, its value in `config/params.toml` (none if the file is missing).
+The parameters come in **sections**: core's (`core:parameters/model.py:CoreParams`: what
+every market shares) and one per market module that has tunables, which the module declares
+(`AppModule.params`, a `ParamSection`): NIFTY's (`nse:parameters.py:NseParams`) and the
+metals' (`bullion:parameters.py:BullionParams`). Macro has no section of its own: its votes'
+settings are a `macro` group in each market's section (`macro:parameters.py`), so NIFTY and
+the metals tune them apart. An app reads core's section and its markets' (`ParameterSet`,
+which a component reads only through its own section, `params.section(NseParams)`).
 
-| Group | Parameter | Default |
+Each section is a pydantic model with validation (weights sum to 1, thresholds in range,
+fast EMA < slow EMA, …). Names below are paths in the section (`weights.trend`,
+`bullion.gold_lots`, …); the editor and the API prefix the section (`nse.weights.trend`).
+Each field carries a one-line description, which the editor shows as help text. Each
+section's guide (`core:parameters/guide.py` for core and the shared trend group, the
+module's `parameters.py` for its own) adds, per field, what raising and lowering it does
+and the signal.md or spec.md section that explains it; the schema endpoint sends these with
+each field's default (its value in the section's seed file, none if the file is missing)
+and its group's heading ("NIFTY · bias").
+
+| Section · group | Parameter | Default |
 |---|---|---|
-| Weights | `trend`, `oi`, `premium` | 0.40, 0.35, 0.25 |
-| Weights | `expiry_oi_weight_factor` | 0.5 |
-| Weights | `macro` | 0.10 (share of the bias for the macro group; the three above keep their proportions in the rest, so 0.36 / 0.315 / 0.225 / 0.10; §8.6) |
-| Macro | `window_minutes`, `max_age_seconds` | 30, 180 |
-| Macro | `usdinr_full_pct`, `crude_full_pct`, `gold_full_pct` | 0.10, 0.80, 0.40 (% move over the window that counts as full strength) |
-| Macro | `gift_full_pct`, `gift_fade_minutes`, `gift_direction` | 0.50, 30, `follow` (or `fade`); NIFTY only (§8.6) |
-| Macro | `world_window_minutes` | 15 (bullion only: the window of the spot vote, §6.8) |
-| Macro | `world_metal_full_pct` | 0.25 (% move of spot XAUUSD or XAGUSD, from cTrader, that counts as full strength) |
-| Bias | `entry_threshold` | 0.50 |
-| Bias | `neutral_band` | 0.20 |
-| Bias | `setup_threshold` | 0.35 (trigger rule; see §9.6) |
-| Bias | `rearm_hysteresis` | 0 (off; see §9.1) |
-| Flow | `window_seconds`, `trigger_score`, `hold_seconds` | 15, 0.25, 5 (see §8.5, §9.6) |
-| Flow | `w_fut_book`, `w_fut_trades`, `w_options` | 0.4, 0.3, 0.3 |
-| Trend | `ema_fast`, `ema_slow`, `ema_k` | 9, 21, 8 |
-| Trend | `vwap_full_pct` | 0.3 |
-| Trend | `supertrend_period`, `supertrend_mult`, `supertrend_ramp_bars` | 10, 3.0, 3 |
-| OI | `pcr_strike_range`, `pcr_centre`, `pcr_full_dev` | 5, 1.0, 0.5 |
-| OI | `oi_change_strike_range` | 2 |
-| OI | `maxpain_drift_minutes`, `maxpain_full_steps` | 15, 2 |
-| Premium | `premium_roc_minutes`, `premium_roc_full_spread` | 5, 20 |
-| Premium | `iv_change_minutes`, `iv_full_change` | 15, 2.0 |
-| Premium | `confirmation_minutes`, `divergence_score` | 5, −0.5 |
-| Signal | `signal_ttl_seconds` | 300 |
-| Signal | `levels` | `atr` (or `pct`; see §9.3) |
-| Signal | `atr_period`, `atr_stop_mult`, `reward_risk` | 14, 3, 1.5 |
-| Signal | `atr_min_stop_pct`, `atr_max_stop_pct` | 8, 25 (% of the premium) |
-| Signal | `target_pct`, `stop_pct` | +30, −15 (with `levels = pct`, or while the ATR warms up) |
-| Signal | `expiry_points` (per index: target/stop) | NIFTY 40/20 |
-| Signal | `outcome_horizon_minutes` | 30 (see §9.5) |
-| Signal | `entry_mode` | `minute_close` (or `trigger`; see §9.6) |
-| Signal | `max_spread_pct` | 1.0 (trigger rule) |
-| Signal | `last_signal_time`, `last_signal_time_expiry` | 15:00, 13:00 |
-| Chain | `strike_window`, `recenter_strikes` | 10, 2 (**not read**: the chain uses the process settings `TRADEDISHA_STRIKE_WINDOW` / `TRADEDISHA_RECENTER_STRIKES`, §3.1; open item, §17) |
-| Paper | `square_off_time` | 15:15 |
-| Paper | `cost_per_trade` | ₹60 |
-| Paper | `lots` | 1 (the default; the signal card and a ticket can change it) |
-| Hints | `target_share`, `stop_share` | 0.8, 0.6 (Book profit past this share of the way to the target; Cut loss past this share of the way to the stop; §10.6) |
-| Hints | `giveback_share`, `giveback_min_share` | 0.5, 0.4 (Book profit after giving back this share of a best move that reached the second share of the way to the target) |
-| Hints | `square_off_minutes` | 10 (in the last minutes before the square-off: book a profit, cut a loss the bias no longer backs) |
-| Bank | `opening_balance` | ₹25,00,000 (raising it deposits the difference, lowering it withdraws, §10.5) |
-| Bullion | `signals` | `on` (`off` = no bullion signals) |
-| Bullion | `entry_threshold`, `neutral_band`, `rearm_hysteresis` | 0.60, 0.20, 0 |
-| Bullion | `signal_ttl_seconds`, `eval_offset_seconds` | 300, 20 |
-| Bullion | `first_signal_time`, `last_signal_time`, `square_off_time` | 09:15, 22:45, 23:00 |
-| Bullion | `levels` | `atr` (or `pct`; see §9a) |
-| Bullion | `atr_period`, `atr_stop_mult`, `reward_risk` | 14, 10, 2 |
-| Bullion | `atr_min_stop_pct`, `atr_max_stop_pct` | 0.4, 1.2 (% of the future's price) |
-| Bullion | `target_pct`, `stop_pct` | 0.40, 0.20 (% of the future's price; with `levels = pct`, or while the ATR warms up) |
-| Bullion | `gold_lots`, `goldm_lots`, `silver_lots`, `silverm_lots` | 1 each (default lots per contract; the signal card and a ticket can change them) |
-| Bullion | `event_pause_before_minutes`, `event_pause_after_minutes` | 15, 15 (the pause around each US data release, §9a; both 0 = no pause) |
-| Bullion | `event_end_waiting`, `event_block_trades` | `off`, `off` (`on` ends a signal still waiting when a pause starts; `on` refuses a bullion trade opened by hand during one) |
-| Bullion | `cost_fixed_per_lot`, `cost_pct_of_value` | ₹60, 0.012 % |
-| Bullion | `gold_margin_pct`, `silver_margin_pct` | 10, 12 (% of value a future blocks in the paper bank, §10.5) |
-| Bullion | `macro_weight` | 0.10 (other markets' share: USD/INR, the other metal and the metal's spot price) |
-| Bullion | `oi_weight`, `flow_weight`, `options_weight` | 0.15, 0.15, 0.15 (trend has what OI, flow, macro and the MCX options leave) |
-| Bullion | `option_roll_days`, `option_strike_window`, `option_recenter_strikes`, `option_pcr_strikes`, `option_window_minutes` | 2, 10, 3, 5, 30 (the MCX options read, §6.6, §9a) |
-| Bullion | `option_pcr_full_change`, `option_wall_full_strikes`, `option_skew_full_pts` | 0.15, 2, 1.5 (the options votes' full strength) |
-| Bullion | `oi_window_minutes`, `oi_full_pct`, `oi_price_flat_pct`, `oi_unwind_factor` | 15, 0.50 %, 0.02 %, 0.5 |
-| Bullion | `flow_window_minutes`, `flow_trades_full`, `flow_book_minutes`, `flow_book_full`, `restore_max_gap_minutes` | 15, 0.50, 30, 0.20, 5 |
-| News | `poll_seconds` | 180 (30–3600; display only, §6.7; applies at once, not at a minute close) |
-| Factors | `factors.nifty`, `factors.gold`, `factors.goldm`, `factors.silver`, `factors.silverm`: one value per factor | `on` (or `off`; §8.4; flipped in Config → Factors, not in the typed form) |
+| nse · weights | `trend`, `oi`, `premium` | 0.40, 0.35, 0.25 |
+| nse · weights | `expiry_oi_weight_factor` | 0.5 |
+| nse · weights | `macro` | 0.10 (share of the bias for the macro group; the three above keep their proportions in the rest, so 0.36 / 0.315 / 0.225 / 0.10; §8.6) |
+| nse · macro, bullion · macro | `window_minutes`, `max_age_seconds` | 30, 180 |
+| nse · macro, bullion · macro | `usdinr_full_pct` | 0.10 (% move over the window that counts as full strength) |
+| nse · macro | `crude_full_pct`, `gold_full_pct` | 0.80, 0.40 (likewise; NIFTY only: the metals' macro group reads USD/INR alone, §9a) |
+| nse · macro | `gift_full_pct`, `gift_fade_minutes`, `gift_direction` | 0.50, 30, `follow` (or `fade`; §8.6) |
+| bullion · bullion | `world_window_minutes` | 15 (the window of the spot vote, §6.8) |
+| bullion · bullion | `world_metal_full_pct` | 0.25 (% move of spot XAUUSD or XAGUSD, from cTrader, that counts as full strength) |
+| nse · bias | `entry_threshold` | 0.50 |
+| nse · bias | `neutral_band` | 0.20 |
+| nse · bias | `setup_threshold` | 0.35 (trigger rule; see §9.6) |
+| nse · bias | `rearm_hysteresis` | 0 (off; see §9.1) |
+| nse · flow | `window_seconds`, `trigger_score`, `hold_seconds` | 15, 0.25, 5 (see §8.5, §9.6) |
+| nse · flow | `w_fut_book`, `w_fut_trades`, `w_options` | 0.4, 0.3, 0.3 |
+| nse · trend, bullion · trend | `ema_fast`, `ema_slow`, `ema_k` | 9, 21, 8 |
+| nse · trend, bullion · trend | `vwap_full_pct` | 0.3 |
+| nse · trend, bullion · trend | `supertrend_period`, `supertrend_mult`, `supertrend_ramp_bars` | 10, 3.0, 3 |
+| nse · oi | `pcr_strike_range`, `pcr_centre`, `pcr_full_dev` | 5, 1.0, 0.5 |
+| nse · oi | `oi_change_strike_range` | 2 |
+| nse · oi | `maxpain_drift_minutes`, `maxpain_full_steps` | 15, 2 |
+| nse · premium | `premium_roc_minutes`, `premium_roc_full_spread` | 5, 20 |
+| nse · premium | `iv_change_minutes`, `iv_full_change` | 15, 2.0 |
+| nse · premium | `confirmation_minutes`, `divergence_score` | 5, −0.5 |
+| nse · signal | `signal_ttl_seconds` | 300 |
+| nse · signal | `levels` | `atr` (or `pct`; see §9.3) |
+| nse · signal | `atr_period`, `atr_stop_mult`, `reward_risk` | 14, 3, 1.5 |
+| nse · signal | `atr_min_stop_pct`, `atr_max_stop_pct` | 8, 25 (% of the premium) |
+| nse · signal | `target_pct`, `stop_pct` | +30, −15 (with `levels = pct`, or while the ATR warms up) |
+| nse · signal | `expiry_points` (per index: target/stop) | NIFTY 40/20 |
+| nse · signal | `outcome_horizon_minutes` | 30 (see §9.5) |
+| nse · signal | `entry_mode` | `minute_close` (or `trigger`; see §9.6) |
+| nse · signal | `max_spread_pct` | 1.0 (trigger rule) |
+| nse · signal | `last_signal_time`, `last_signal_time_expiry` | 15:00, 13:00 |
+| nse · chain | `strike_window`, `recenter_strikes` | 10, 2 (**not read**: the chain uses the process settings `TRADEDISHA_STRIKE_WINDOW` / `TRADEDISHA_RECENTER_STRIKES`, §3.1; open item, §17) |
+| nse · paper | `square_off_time` | 15:15 |
+| nse · paper | `cost_per_trade` | ₹60 |
+| nse · paper | `lots` | 1 (the default; the signal card and a ticket can change it) |
+| core · hints | `target_share`, `stop_share` | 0.8, 0.6 (Book profit past this share of the way to the target; Cut loss past this share of the way to the stop; §10.6) |
+| core · hints | `giveback_share`, `giveback_min_share` | 0.5, 0.4 (Book profit after giving back this share of a best move that reached the second share of the way to the target) |
+| core · hints | `square_off_minutes` | 10 (in the last minutes before the square-off: book a profit, cut a loss the bias no longer backs) |
+| core · bank | `opening_balance` | ₹25,00,000 (raising it deposits the difference, lowering it withdraws, §10.5) |
+| bullion · bullion | `signals` | `on` (`off` = no bullion signals) |
+| bullion · bullion | `entry_threshold`, `neutral_band`, `rearm_hysteresis` | 0.60, 0.20, 0 |
+| bullion · bullion | `signal_ttl_seconds`, `eval_offset_seconds` | 300, 20 |
+| bullion · bullion | `first_signal_time`, `last_signal_time`, `square_off_time` | 09:15, 22:45, 23:00 |
+| bullion · bullion | `levels` | `atr` (or `pct`; see §9a) |
+| bullion · bullion | `atr_period`, `atr_stop_mult`, `reward_risk` | 14, 10, 2 |
+| bullion · bullion | `atr_min_stop_pct`, `atr_max_stop_pct` | 0.4, 1.2 (% of the future's price) |
+| bullion · bullion | `target_pct`, `stop_pct` | 0.40, 0.20 (% of the future's price; with `levels = pct`, or while the ATR warms up) |
+| bullion · bullion | `gold_lots`, `goldm_lots`, `silver_lots`, `silverm_lots` | 1 each (default lots per contract; the signal card and a ticket can change them) |
+| bullion · bullion | `event_pause_before_minutes`, `event_pause_after_minutes` | 15, 15 (the pause around each US data release, §9a; both 0 = no pause) |
+| bullion · bullion | `event_end_waiting`, `event_block_trades` | `off`, `off` (`on` ends a signal still waiting when a pause starts; `on` refuses a bullion trade opened by hand during one) |
+| bullion · bullion | `cost_fixed_per_lot`, `cost_pct_of_value` | ₹60, 0.012 % |
+| bullion · bullion | `gold_margin_pct`, `silver_margin_pct` | 10, 12 (% of value a future blocks in the paper bank, §10.5) |
+| bullion · bullion | `macro_weight` | 0.10 (other markets' share: USD/INR, the other metal and the metal's spot price) |
+| bullion · bullion | `oi_weight`, `flow_weight`, `options_weight` | 0.15, 0.15, 0.15 (trend has what OI, flow, macro and the MCX options leave) |
+| bullion · bullion | `option_roll_days`, `option_strike_window`, `option_recenter_strikes`, `option_pcr_strikes`, `option_window_minutes` | 2, 10, 3, 5, 30 (the MCX options read, §6.6, §9a) |
+| bullion · bullion | `option_pcr_full_change`, `option_wall_full_strikes`, `option_skew_full_pts` | 0.15, 2, 1.5 (the options votes' full strength) |
+| bullion · bullion | `oi_window_minutes`, `oi_full_pct`, `oi_price_flat_pct`, `oi_unwind_factor` | 15, 0.50 %, 0.02 %, 0.5 |
+| bullion · bullion | `flow_window_minutes`, `flow_trades_full`, `flow_book_minutes`, `flow_book_full`, `restore_max_gap_minutes` | 15, 0.50, 30, 0.20, 5 |
+| core · news | `poll_seconds` | 180 (30–3600; display only, §6.7; applies at once, not at a minute close) |
+| nse · factors | one value per factor of NIFTY's bias | `on` (or `off`; §8.4; flipped in Config → Factors, not in the typed form) |
+| bullion · factors | `gold`, `goldm`, `silver`, `silverm`: one value per factor of each contract's bias | `on` (likewise) |
 
 **Versions.** The database is the source of truth. Table
 `config_versions` holds every saved set: `version` (1, 2, 3, …), `tag` (typed by the
 trader, required, at most 60 characters), `created_ts`, `source` (`seed`, `edit` or
-`revert`), `reverted_from` and `params_json` (the whole set). Versions are never changed
-or deleted, and the highest one is in force.
+`revert`), `reverted_from` and `params_json` (every section, by name:
+`{"core": …, "nse": …, "bullion": …}`). Versions are never changed or deleted, and the
+highest one is in force. One history serves every app on the database: an app validates
+its own sections and keeps the others as stored (`ParameterSet.others`), writing them back
+unchanged on each save, so a save in the bullion app never touches NIFTY's values.
 
 - **Start.** `ParameterService.load()` reads the highest version. A database with none
-  takes version 1 from `config/params.toml` (tag "initial"); if that is needed and the
-  file is missing or invalid the app refuses to start. After that the file is not read
-  again: editing it changes nothing. If the stored version no longer validates (a later
-  build changed the model), a new version is saved from the file with a tag saying so.
-- **Edit.** `PUT /api/parameters` validates the whole set and saves it as the next
-  version; on failure it returns 422 with the field errors and nothing changes. A save
-  with no change or without a tag is refused the same way.
+  takes version 1 from the app's seed files, `config/<section>/params.toml` in the home
+  folder (tag "initial"); if one is needed and missing or invalid the app refuses to
+  start. After that a file is read only for a section the version lacks (an app's first
+  start on a database another app made: a new version tagged `seed <section>`) or no
+  longer accepts (a later build changed the model: a new version from the file, tagged
+  `file defaults: vN <section> no longer valid`). Editing a file otherwise changes nothing.
+- **Before the sections.** A version saved as one flat set (no `core` section) is read
+  through every installed module's `from_flat`: core takes `hints`, `bank` and `news`;
+  NIFTY its groups, the `macro` fields it reads and `factors.nifty`; the metals `bullion`
+  with the spot vote's two `macro` fields, a copy of `trend` and of the `macro` fields they
+  read, and their contracts' switches. The first load saves the result as a new version
+  tagged `split per market`, with every installed module's section, so no value changes.
+  The version list and a revert show such a version converted.
+- **Edit.** `PUT /api/parameters` takes the values by section, validates each of the app's
+  sections and saves them as the next version; a section left out keeps its values, and a
+  section without `factors` keeps the switches in force. On failure it returns 422 with
+  the field errors (named from the section, `nse.bias`) and nothing changes. A save with
+  no change or without a tag is refused the same way.
 - **Revert.** `POST /api/parameters/versions/{n}/revert` saves version n's values as a new
-  version (tag "Revert to vN" unless one is given), so history is only ever added to.
+  version (tag "Revert to vN" unless one is given), so history is only ever added to. A
+  section version n lacks keeps its current values.
 - Each change publishes `ParametersChanged`, which sends the `parameters` frame.
 - **Per database.** Live and synthetic data use separate database files (§6), so each has
   its own version history. The offline scoring tool replays into a fresh scratch
-  database, which is seeded from the file given with `--params`.
+  database, seeded from the home folder's files with NIFTY's section from the file given
+  with `--params` (`config/nse/params.toml` by default).
 - **Signals.** `signals.config_version` references `config_versions(version)`: the
   version in force when the signal fired, for live and shadow signals alike. It is null
   for a signal recorded without one (a database older than the version table).
 
-**Application.** The Signal Engine and Paper Trade Manager read the active set at the
-start of each minute-close evaluation, so a save takes effect at the next minute, never
+**Application.** Each component takes its section as a callable (the market part's
+`params()`; core's hints and bank through `params().core`), and the Signal Engine and
+Paper Trade Manager read it at the start of each minute-close evaluation, so a save takes effect at the next minute, never
 mid-computation. Open paper trades keep the target/stop they were opened with until the
 trader changes them (§10.1). The chain-window parameters (`strike_window`,
 `recenter_strikes`) are not read: the chain takes its window from process settings (open
@@ -325,9 +356,10 @@ item, §17). `news.poll_seconds` applies as soon as it is saved: the poller re-r
 the next fetch falls due that long after the last one (at once, if that is past); a save
 never fetches early.
 
-**Starter file.** The repository ships `config/params.toml` with the defaults above,
-commented. It supplies version 1 for a new database and is what the tests and the scoring
-tool start from.
+**Seed files.** The repository ships one file per section, `config/core/params.toml`,
+`config/nse/params.toml` and `config/bullion/params.toml`, with the defaults above,
+commented (a test checks each matches its model). They supply a new database's first
+version and are what the tests and the scoring tool start from.
 
 ---
 
@@ -543,8 +575,9 @@ share; a market owns the keys it asks for, never the connection.
   `tradedisha.modules` entry-point group: its name, the markets it `requires` (nse and
   bullion require macro), its REST and socket routers, its clock, its runtime part
   (`MarketPart`), its signals (`SignalPart`, §9), its WebSocket frames (`FrameSource`,
-  §12.2), its quotes on the rates strip, and, for the research tool, the contracts it
-  scores on their own future.
+  §12.2), its quotes on the rates strip, its section of the parameters (`params`, a
+  `ParamSection`, §3.2), and, for the research tool, the contracts it scores on their own
+  future.
 - An app (`core:apps.py`) lists its markets in order: `full` is nse, bullion, macro;
   `nse` is nse, macro; `bullion` is bullion, macro. `TRADEDISHA_APP` picks it, `full` by
   default; an unknown app, or one whose markets are not installed or miss one they
@@ -833,7 +866,7 @@ bias, signals or paper trades, and nothing about it is stored.
   `exchange_feed` connection, hung on `AppState.news`, and started and
   stopped in the lifespan. It is independent of the `Session`, so a login that has not
   started the feed still gets news, and it can never hold up the feed. Every
-  `news.poll_seconds` (a parameter, §3.2; default 180, edited in the Config drawer) while
+  `core.news.poll_seconds` (a parameter, §3.2; default 180, edited in the Config drawer) while
   that connection is logged in it fetches, and when the list or status changed publishes
   `NewsChanged` on the `EventBus`. `AuthChanged("valid")` makes it fetch at once;
   `ParametersChanged` makes it re-read the interval without fetching early.
@@ -1189,32 +1222,37 @@ Groups: trend, OI, premium and macro (§8.6), and `flow`, which only the bullion
 weighs (§9a; the index reads order flow at the trigger, §8.5) and the index gives 0.
 `weights.macro` is carved out first and the other three keep their proportions in the
 rest
-(`effective_group_weights`): 0.36 / 0.315 / 0.225 / 0.10 by default. On expiry day the
+(`nse:parameters.py:effective_group_weights`): 0.36 / 0.315 / 0.225 / 0.10 by default. On expiry day the
 OI cut is spread over trend, premium and macro in proportion. **If no macro indicator is
 `ok`** (no live feed, the currency market shut after 17:00, a window still filling), the
 macro share goes back to the other groups in proportion, so the bias is exactly the
 three-group one. An `info` reading (silver) is shown with weight 0. The groups that give
 their share back when idle are an argument of `aggregate()`: macro for the indices
-(`INDEX_IDLE`), OI, flow, macro and the MCX options for bullion (`BULLION_IDLE`).
+(`INDEX_IDLE`), OI, flow, macro and the MCX options for bullion (`BULLION_IDLE`). So are the
+group weights and the neutral band: `aggregate()` (core) knows no market's parameters, and
+each bias engine passes its own.
 
 **Factor switches.** Each factor of each index's and metal's bias can be switched off;
-every factor is on by default. The switches are parameters: `factors.nifty`,
-`factors.gold`, `factors.goldm`, `factors.silver` and `factors.silverm` (each bullion
-contract its own), one `"on"`/`"off"` value per factor (`IndexFactors`, `NiftyFactors`
-with `gift_nifty`, `BullionFactors`; a test keeps the names equal to what the engines
-emit). They are flipped only in the Config drawer's **Factors** tab (§13.2), and each flip
+every factor is on by default. The switches are parameters in each market's section:
+`nse.factors`, and `bullion.factors.gold`, `.goldm`, `.silver` and `.silverm` (each bullion
+contract its own), one `"on"`/`"off"` value per factor (`NiftyFactors`, from
+`IndexFactors` with `gift_nifty`; `BullionFactors` in `MetalFactors`; a test keeps the names
+equal to what the engines emit). A section declares where each scope's switches sit
+(`ParamSection.factor_scopes`: NIFTY → `factors`, GOLD → `factors.gold`). They are flipped only in the Config drawer's **Factors** tab (§13.2), and each flip
 is saved at once as its own version tagged `Factor NIFTY.pcr: off`
 (`ParameterService.set_factor`, `PUT /api/parameters/factors/{scope}/{name}` `{enabled}`;
 no version when already so). The typed editor does not list them (`describe()` skips
-`factors`) and a typed save keeps the switches in force. The Evidence panel shows each
-factor's switch read only. Each engine reads `p.factors.off_for(index)` at its evaluation
-and passes it to `aggregate()` as `off`: such a factor is still worked out and shown, but
+each section's `factors`) and a typed save keeps the switches in force. The Evidence panel
+shows each factor's switch read only. Each engine reads its switches at its evaluation
+(`switched_off(p.factors)` for NIFTY, `p.factors.off_for(metal)` for a metal) and passes
+them to `aggregate()` as `off`, with its market's group weights and neutral band: such a factor is still worked out and shown, but
 has weight and contribution 0 and is left out of its group's score, so the group's other
 live members share its weight. A group whose every member is off gives its share back to
 the others in proportion, whatever `idle_groups` says. Each contribution carries
 `enabled`, stored in every breakdown. Like any parameter, a flip applies from the next
 evaluation, never mid-minute; signals record it through `config_version`, Revert brings
-switches back, and `nse:tools/score.py --params` replays with a trial file's switches.
+switches back, and `nse:tools/score.py --params` replays with a trial NIFTY file's
+switches.
 
 A `BiasComputed(index, ts, bias, label, strength, breakdown)` event is published every
 minute close and persisted to `bias_minutes`. `breakdown` is the list of
@@ -2669,7 +2707,9 @@ NIFTY tab                           Headlines minimised
 - **Config drawer** (`ConfigDrawer`, from Tools → Config): its header reads "Config  in
   force: v7 higher bar, saved DD/MM/YYYY HH:MM", with "applies from HH:MM" after a save
   until that minute comes. Three tabs:
-  - **Parameters**: a form built from `/parameters/schema`, grouped as in §3.2. Each row
+  - **Parameters**: a form built from `/parameters/schema`, one group per section and
+    group as in §3.2, headed by the schema's label ("Shared · bank", "NIFTY · bias",
+    "Bullion", the metals' own group, "Bullion · trend"), in the app's sections only. Each row
     has two columns. On the left: the field's name, its one-line help, then "Higher: …"
     and "Lower: …" ("Later" / "Earlier" for a time; none for a choice), and a muted line
     with the default and the doc section ("default 0.50 · signal.md §6.2", plus "in force
@@ -2688,7 +2728,7 @@ NIFTY tab                           Headlines minimised
     `lib/factors.ts`); a factor switched off is dimmed. A flip is saved at once as its own
     version; "saving…" shows while it is in flight.
   - **Versions**: every version, newest first, with its date, time and
-    source (from params.toml, edited, revert to vN); the one in force carries an "in
+    source (from the seed files, edited, revert to vN); the one in force carries an "in
     force" badge and the others a Revert button, which asks for a tag (pre-filled "Revert
     to vN") and a confirmation.
   There is no "Reload config" button.
@@ -2989,4 +3029,4 @@ Live verification per milestone is described in plan.md.
 | Indicator constants (k, bands) | the scorecard over recorded days | tune on recorded days | open: tuned with `nse:tools/score.py` as days accumulate |
 | Growth of the `ticks` table with the eight order-flow columns | the Data drawer over live days | record them only for the futures and the strikes near ATM | watch: prune from the Data drawer |
 | Whether order flow leads price on these contracts at all | the shadow scorecard (§9.5, §9.6) | keep the minute-close rule; try the alternatives under "Deferred" in enhancements.md | open: the trigger goes live only once at least five live sessions of shadow scores show it is better |
-| `chain.strike_window` and `chain.recenter_strikes` are offered in the Parameters tab but nothing reads them (§3.2) | the Parameters tab | wire the chain to them (re-centring at the next minute close; the width changes the subscriptions), or remove them from the model and `params.toml` | open |
+| `chain.strike_window` and `chain.recenter_strikes` are offered in the Parameters tab but nothing reads them (§3.2) | the Parameters tab | wire the chain to them (re-centring at the next minute close; the width changes the subscriptions), or remove them from the model and `config/nse/params.toml` | open |

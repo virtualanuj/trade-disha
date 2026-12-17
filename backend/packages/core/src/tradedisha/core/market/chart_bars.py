@@ -25,7 +25,7 @@ from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.indicators.chart import ChartPoint, aggregate, overlay_series
 from tradedisha.core.market.candles import MINUTE_MS, Candle, CandleBuilder, SessionTest
-from tradedisha.core.parameters.model import ParameterSet
+from tradedisha.core.parameters.model import Trend
 
 Interval = Literal["10s", "30s", "1m", "5m"]
 Role = Literal["price", "vol"]
@@ -60,6 +60,7 @@ class FormingBar:
 class _Chart:
     price_key: str
     vol_key: str
+    trend: Callable[[], Trend]  # the owning market's trend settings, for the lines
 
 
 class ChartBars:
@@ -68,7 +69,6 @@ class ChartBars:
 
     def __init__(
         self,
-        params: Callable[[], ParameterSet],
         minutes: Callable[[str], list[Candle]],
         emit: Callable[[ChartBar], None],
         *,
@@ -80,7 +80,6 @@ class ChartBars:
         at 10 s, 30 s and 5 m (and 1 m for `minute_frames` charts), never while seeding."""
         self._session = session  # each key's trading session (enhancement 45)
         self._current = current  # a key's 1-minute candle in progress (E59)
-        self._params = params
         self._minutes = minutes  # a key's closed 1-minute candles
         self._emit = emit
         self._charts: dict[str, _Chart] = {}
@@ -99,10 +98,19 @@ class ChartBars:
         b.on_close(lambda c: self._closed(interval, c))
         return b
 
-    def add(self, name: str, price_key: str, vol_key: str, *, minute_frames: bool = False) -> None:
-        """`minute_frames`: send this chart's 1-minute closes as `1m` bars (a spot chart's;
+    def add(
+        self,
+        name: str,
+        price_key: str,
+        vol_key: str,
+        *,
+        trend: Callable[[], Trend],
+        minute_frames: bool = False,
+    ) -> None:
+        """`trend` is the owning market's trend settings, for the chart's lines.
+        `minute_frames`: send this chart's 1-minute closes as `1m` bars (a spot chart's;
         an index's and a metal's come in `candle` and `bullion_candle` frames)."""
-        self._charts[name] = _Chart(price_key, vol_key)
+        self._charts[name] = _Chart(price_key, vol_key, trend)
         if minute_frames:
             self._minute_keys.update((price_key, vol_key))
         for key, role in ((price_key, "price"), (vol_key, "vol")):
@@ -161,7 +169,7 @@ class ChartBars:
         chart = self._charts[name]
         price = self._series(chart.price_key, interval)
         vol = price if chart.vol_key == chart.price_key else self._series(chart.vol_key, interval)
-        return price, vol, overlay_series(price, vol, self._params().trend)
+        return price, vol, overlay_series(price, vol, chart.trend())
 
     def _series(self, key: str, interval: str) -> list[Candle]:
         """A key's closed bars at `interval`; the 5 m ones are aggregated anew on each call."""

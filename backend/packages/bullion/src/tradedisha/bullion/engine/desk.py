@@ -11,18 +11,20 @@ import sqlite3
 from collections.abc import Callable, Sequence
 
 from tradedisha.bullion.engine.bias import BullionBiasEngine
+from tradedisha.bullion.engine.paper import bullion_rules
 from tradedisha.bullion.engine.signals import BullionSignalEngine
 from tradedisha.bullion.market.tracker import BullionTracker
 from tradedisha.bullion.market.us_events import UsEvent
+from tradedisha.bullion.parameters import BullionParams
 from tradedisha.core.clock import MarketClock
 from tradedisha.core.engine.bank import PaperBank
 from tradedisha.core.engine.bias_common import BiasComputed
-from tradedisha.core.engine.paper import PaperTrade, PaperTradeManager, Price, bullion_rules
+from tradedisha.core.engine.paper import PaperTrade, PaperTradeManager, Price
 from tradedisha.core.engine.signal_common import Signal
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.indicators import IndicatorResult
 from tradedisha.core.market.candles import MINUTE_MS
-from tradedisha.core.parameters.model import ParameterSet
+from tradedisha.core.parameters.model import Hints
 
 
 class BullionDesk:
@@ -34,7 +36,8 @@ class BullionDesk:
         *,
         tracker: BullionTracker,
         clock: MarketClock,
-        params: Callable[[], ParameterSet],
+        params: Callable[[], BullionParams],
+        hints: Callable[[], Hints],
         conn: sqlite3.Connection,
         feed_live: Callable[[], bool],
         enforce_hours: bool,
@@ -78,6 +81,8 @@ class BullionDesk:
         self.paper = PaperTradeManager(
             clock=clock,
             params=params,
+            hints=hints,
+            rules=bullion_rules(entry_block=self.signals.trade_block),
             conn=conn,
             signals=self.signals,
             price=price,
@@ -85,7 +90,6 @@ class BullionDesk:
             enforce_hours=enforce_hours,
             last_recorded=last_recorded,
             on_trade=on_trade,
-            rules=bullion_rules(entry_block=self.signals.trade_block),
             bank=bank,
         )
         self.bias.attach()

@@ -330,7 +330,11 @@ class Session:
     def bank(self) -> PaperBank:
         """One paper bank funds every market's trades; it needs no feed (E17, §10.5)."""
         # late-bound: main.py replaces `config_version` after the session is built
-        return PaperBank(self._conn, self.params, lambda: self.config_version())  # noqa: PLW0108
+        return PaperBank(
+            self._conn,
+            lambda: self.params().core.bank,
+            lambda: self.config_version(),  # noqa: PLW0108
+        )
 
     @property
     def conn(self) -> sqlite3.Connection:
@@ -596,7 +600,6 @@ class Session:
     def chart(self) -> ChartBars:
         """The chart's 10 s, 30 s and 5 m bars (E27): display only, never the bias."""
         return ChartBars(
-            self.params,
             self._chart_minutes,
             self._on_chart_bar,
             session=self._chart_session,

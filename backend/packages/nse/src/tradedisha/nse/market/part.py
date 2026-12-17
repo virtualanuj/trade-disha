@@ -29,12 +29,14 @@ from tradedisha.core.instruments.models import Instrument, ResolvedIndex
 from tradedisha.core.market.candles import MINUTE_MS, Candle, CandleBuilder
 from tradedisha.core.market.quotes import price_ago
 from tradedisha.core.modules import Banner, GapBuilder, MarketPart, TradeSource
+from tradedisha.core.parameters.model import Trend
 from tradedisha.core.store.ticks import TickTable
 from tradedisha.macro.indicators.votes import index_macro_indicators
 from tradedisha.macro.market.part import MacroMarket
 from tradedisha.nse.config import NseSettings
 from tradedisha.nse.engine.bias import BiasEngine
 from tradedisha.nse.engine.outcomes import Outcome, OutcomeTracker
+from tradedisha.nse.engine.paper import index_rules
 from tradedisha.nse.engine.signals import SignalEngine
 from tradedisha.nse.indicators.gift import gift_gap
 from tradedisha.nse.instruments.resolve import (
@@ -63,6 +65,7 @@ from tradedisha.nse.market.stats import (
     market_wide_keys,
     sector_quotes,
 )
+from tradedisha.nse.parameters import NseParams
 from tradedisha.nse.store.gift import GiftStore
 
 if TYPE_CHECKING:
@@ -116,7 +119,7 @@ class NseMarket(MarketPart):
         self.signals: SignalEngine | None = None
         self.shadow_signals: SignalEngine | None = None  # the entry rule that is not live
         self.flow: FlowTracker | None = None
-        self.paper: PaperTradeManager | None = None
+        self.paper: PaperTradeManager[NseParams] | None = None
         self.outcomes: OutcomeTracker | None = None
         self.gift: GiftNifty | None = None  # GIFT Nifty's overnight move: live, or stored
 
@@ -155,13 +158,13 @@ class NseMarket(MarketPart):
         s.tick_bus.subscribe(self.chains.on_tick)
         s.tick_bus.subscribe(self._apply_candles)  # after the chain (see there)
         for index, r in self.resolved.items():
-            s.chart.add(index, r.spot.instrument_key, r.future.instrument_key)
+            s.chart.add(index, r.spot.instrument_key, r.future.instrument_key, trend=self._trend)
         s.tick_bus.subscribe(s.chart.on_tick)
         self.bias = BiasEngine(
             candles=self.candles,
             chains=self.chains.chains,
             resolved=self.resolved,
-            params=s.params,
+            params=self.params,
             conn=s.conn,
             on_bias=s.on_bias,
             macro=self.macro_votes,
@@ -174,14 +177,14 @@ class NseMarket(MarketPart):
         s.bias_listeners.append(self.shadow_signals.on_bias)
         # After the chain, so a flow reading sees the quote that came with the same tick.
         self.flow = FlowTracker(
-            params=s.params,
+            params=self.params,
             resolved=self.resolved,
             chains=self.chains.chains,
             on_flow=self._on_flow,
         )
         s.tick_bus.subscribe(self.flow.on_tick)
         self.outcomes = OutcomeTracker(
-            params=s.params,
+            params=self.params,
             conn=s.conn,
             spot_keys={i: r.spot.instrument_key for i, r in self.resolved.items()},
             spot_before=self._spot_before,
@@ -190,7 +193,9 @@ class NseMarket(MarketPart):
         s.tick_bus.subscribe(self.outcomes.on_tick)
         self.paper = PaperTradeManager(
             clock=self.clock,
-            params=s.params,
+            params=self.params,
+            hints=lambda: s.params().core.hints,
+            rules=index_rules(),
             conn=s.conn,
             signals=self.signals,
             price=s.price,
@@ -375,6 +380,13 @@ class NseMarket(MarketPart):
 
     # -- engines ----------------------------------------------------------------------
 
+    def params(self) -> NseParams:
+        """NIFTY's parameters in force now: its section of the set."""
+        return self.session.params().section(NseParams)
+
+    def _trend(self) -> Trend:
+        return self.params().trend
+
     def _signal_engine(self, *, shadow: bool) -> SignalEngine:
         """An index signal engine; with `shadow`, the entry rule that is not live (its
         signals are scored, never offered)."""
@@ -382,7 +394,7 @@ class NseMarket(MarketPart):
         s = self.session
         return SignalEngine(
             clock=self.clock,
-            params=s.params,
+            params=self.params,
             resolved=self.resolved,
             chains=self.chains.chains,
             conn=s.conn,
@@ -441,11 +453,12 @@ class NseMarket(MarketPart):
     def macro_votes(self, index: str, minute_ts: int) -> list[IndicatorResult]:
         """The index bias's macro group: the other markets when the macro market is loaded,
         and for NIFTY the GIFT Nifty gap when the service is (live or replay)."""
-        p = self.session.params().macro
+        p = self.params().macro
         out: list[IndicatorResult] = []
         macro = MacroMarket.of(self.session)
         if macro is not None and macro.tracker is not None:
-            out = index_macro_indicators(macro.view(minute_ts), p, macro.info(minute_ts))
+            view = macro.view(minute_ts, p.max_age_seconds)
+            out = index_macro_indicators(view, p, macro.info(minute_ts))
         if index == "NIFTY" and self.gift is not None:
             day = ms_to_ist(minute_ts).date()
             open_ms, _ = self.clock.session_bounds(day)
@@ -591,7 +604,7 @@ class NseMarket(MarketPart):
     def owns_trade(self, index: str) -> bool:
         return index not in METALS
 
-    def paper_manager(self) -> PaperTradeManager | None:
+    def paper_manager(self) -> PaperTradeManager[NseParams] | None:
         return self.paper
 
     def not_loaded(self) -> str:

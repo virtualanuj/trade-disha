@@ -11,9 +11,9 @@ from tradedisha.bullion.engine.bias import BullionBiasEngine
 from tradedisha.bullion.engine.evidence import option_info
 from tradedisha.bullion.indicators.options import bullion_option_indicators
 from tradedisha.bullion.market.chain import BullionChains, MetalChain
+from tradedisha.bullion.parameters import BullionParams
 from tradedisha.core.indicators import IndicatorResult
 from tradedisha.core.market.candles import MINUTE_MS
-from tradedisha.core.parameters.model import ParameterSet
 from tradedisha.testsupport.app import app_state, bullion_of
 from tradedisha.testsupport.bullion import GOLD_KEY, BiasHarness
 from tradedisha.testsupport.mcx_options import OPTIONS, T0, T0_DAY, fut_tick, opt_tick
@@ -49,7 +49,7 @@ def test_with_no_option_data_the_bias_is_what_it_was(tmp_path: Path) -> None:
     h = BiasHarness(tmp_path, offset=0)
     last = h.seed("GOLD", GOLD_KEY)
     before = h.engine.evaluate("GOLD", last).bias.bias
-    p = ParameterSet()
+    p = BullionParams()
     h.engine = _engine(h, lambda _m, _t: bullion_option_indicators([], p.bullion))
     after = h.engine.evaluate("GOLD", last).bias
     assert after.bias == pytest.approx(before)
@@ -59,7 +59,7 @@ def test_with_no_option_data_the_bias_is_what_it_was(tmp_path: Path) -> None:
 
 def test_a_vote_switched_off_weighs_nothing(tmp_path: Path) -> None:
     h = BiasHarness(tmp_path, offset=0)
-    h.params = ParameterSet.model_validate(
+    h.params = BullionParams.model_validate(
         {**h.params.model_dump(mode="json"), "factors": {"gold": {"option_pcr": "off"}}}
     )
     h.engine = _engine(h, _bullish)
@@ -71,7 +71,7 @@ def test_a_vote_switched_off_weighs_nothing(tmp_path: Path) -> None:
 
 
 def _silver_chain(minutes: int) -> MetalChain:
-    p = ParameterSet()
+    p = BullionParams()
     c = MetalChain("SILVER", OPTIONS, params=lambda: p)
     c.start(T0_DAY, 240_000.0)
     for i in range(minutes):

@@ -16,8 +16,8 @@ from tradedisha.bullion.indicators.options import (
     walls_at,
 )
 from tradedisha.bullion.market.chain import ChainMinute, StrikeMinute
+from tradedisha.bullion.parameters import Bullion
 from tradedisha.core.market.candles import MINUTE_MS
-from tradedisha.core.parameters.model import Bullion
 
 P = Bullion()  # window 30 min, PCR ± 5 strikes, full: PCR 0.15, walls 2 strikes, skew 1.5 pts
 STEP = 1_000.0

@@ -76,8 +76,6 @@ class CoreSettings(BaseSettings):
     db_path: Path = Path("data/tradedisha.sqlite")
     """The database. Keep live recordings apart from synthetic ones (`data/live.sqlite`):
     both use the same instrument keys. A replay reads the same file."""
-    params_path: Path = Path("config/params.toml")
-    """The starting parameters for a new database."""
     news_stocks_file: Path = Path("config/core/news-stocks.txt")
     """The stocks whose headlines are shown (at most 30)."""
 

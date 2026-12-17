@@ -23,6 +23,7 @@ from dataclasses import replace
 
 from tradedisha.bullion.market.tracker import BullionTracker
 from tradedisha.bullion.market.us_events import UsEvent, event_in_window
+from tradedisha.bullion.parameters import BullionParams
 from tradedisha.core.clock import MarketClock, ms_to_ist
 from tradedisha.core.engine.bias_common import BiasComputed, breakdown_json
 from tradedisha.core.engine.signal_common import (
@@ -41,13 +42,12 @@ from tradedisha.core.engine.signal_common import (
 )
 from tradedisha.core.indicators.levels import atr_levels, atr_now, clamp_distance
 from tradedisha.core.market.candles import Candle
-from tradedisha.core.parameters.model import ParameterSet
 
 log = logging.getLogger(__name__)
 
 
 def future_level_set(
-    direction: Direction, entry: float, p: ParameterSet, candles: Sequence[Candle] = ()
+    direction: Direction, entry: float, p: BullionParams, candles: Sequence[Candle] = ()
 ) -> Levels:
     """Target and stop for a future entered at `entry`, in whole rupees: the stop
     `atr_stop_mult` ATRs of the contract's 1-minute `candles` against the trade, held
@@ -68,7 +68,7 @@ def future_level_set(
 
 
 def future_levels(
-    direction: Direction, entry: float, p: ParameterSet, candles: Sequence[Candle] = ()
+    direction: Direction, entry: float, p: BullionParams, candles: Sequence[Candle] = ()
 ) -> tuple[float, float]:
     """(target, stop) of `future_level_set`."""
     _, target, stop, *_ = future_level_set(direction, entry, p, candles)
@@ -84,7 +84,7 @@ class BullionSignalEngine:
         *,
         tracker: BullionTracker,
         clock: MarketClock,
-        params: Callable[[], ParameterSet],
+        params: Callable[[], BullionParams],
         conn: sqlite3.Connection,
         feed_live: Callable[[], bool],
         enforce_hours: bool,
@@ -195,19 +195,19 @@ class BullionSignalEngine:
     def _direction(bias: float) -> Direction:
         return "BUY_FUT" if bias > 0 else "SELL_FUT"
 
-    def _reversed(self, s: Signal, bias: float, p: ParameterSet) -> bool:
+    def _reversed(self, s: Signal, bias: float, p: BullionParams) -> bool:
         if abs(bias) < p.bullion.neutral_band:
             return True
         return self._direction(bias) != s.direction
 
-    def paused_by(self, now: int, p: ParameterSet) -> UsEvent | None:
+    def paused_by(self, now: int, p: BullionParams) -> UsEvent | None:
         """The US data release whose pause window holds `now`, if any (E18)."""
         b = p.bullion
         return event_in_window(
             self._events, now, b.event_pause_before_minutes, b.event_pause_after_minutes
         )
 
-    def trade_block(self, now: int, p: ParameterSet) -> str | None:
+    def trade_block(self, now: int, p: BullionParams) -> str | None:
         """Why a paper trade may not be opened now, when `event_block_trades` is on."""
         if p.bullion.event_block_trades == "off":
             return None
@@ -216,7 +216,7 @@ class BullionSignalEngine:
             return None
         return f"paused around US data: {event.label} {ms_to_ist(event.ts_ms):%H:%M}"
 
-    def within_hours(self, now: int, p: ParameterSet) -> bool:
+    def within_hours(self, now: int, p: BullionParams) -> bool:
         if not self._enforce_hours:
             return True
         t = ms_to_ist(now).time()
@@ -226,7 +226,7 @@ class BullionSignalEngine:
         return self._clock.in_session(now) and b.first_signal_time <= t < b.last_signal_time
 
     def _gate(
-        self, metal: str, bias: float, p: ParameterSet, now: int, current: Signal | None
+        self, metal: str, bias: float, p: BullionParams, now: int, current: Signal | None
     ) -> NoFireReason | None:
         """The first reason not to fire, in the order the trader would want to hear it."""
         rearm = self._rearm_block.get(metal) == self._direction(bias)
@@ -241,7 +241,7 @@ class BullionSignalEngine:
         ]
         return next((reason for failed, reason in checks if failed), None)
 
-    def _fire(self, metal: str, b: BiasComputed, p: ParameterSet, now: int) -> Signal | None:
+    def _fire(self, metal: str, b: BiasComputed, p: BullionParams, now: int) -> Signal | None:
         """Fire on the contract's near-month future at its last price, long or short by the
         bias's sign. Stores and publishes it; None while the future has no price."""
         tick = self._tracker.ltp(metal)
@@ -307,7 +307,7 @@ class BullionSignalEngine:
             if now >= s.expires_at:
                 self._end(s, "lapsed", now)
 
-    def _end_waiting_for_event(self, now: int, p: ParameterSet) -> None:
+    def _end_waiting_for_event(self, now: int, p: BullionParams) -> None:
         if self.active and p.bullion.event_end_waiting == "on" and self.paused_by(now, p):
             for s in list(self.active.values()):
                 self._end(s, "lapsed", now)

@@ -9,12 +9,12 @@ from tradedisha.core.engine.bias_common import BiasComputed, breakdown_json, com
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.indicators import IndicatorResult
 from tradedisha.core.market.candles import Candle, CandleBuilder
-from tradedisha.core.parameters.model import ParameterSet
 from tradedisha.core.store.db import connect
 from tradedisha.nse.engine.bias import BiasEngine
 from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
 from tradedisha.nse.market.chain import ChainState
+from tradedisha.nse.parameters import NseParams
 
 M = 60_000
 TODAY = date(2026, 11, 12)
@@ -26,7 +26,7 @@ def test_engine_runs_on_spot_close_and_uses_latest_params() -> None:
     candles = CandleBuilder()
     chains = {"NIFTY": ChainState.from_resolved(r)}
     conn = connect(":memory:")
-    params = ParameterSet()
+    params = NseParams()
     seen: list[BiasComputed] = []
     engine = BiasEngine(
         candles=candles,
@@ -56,7 +56,7 @@ def test_engine_runs_on_spot_close_and_uses_latest_params() -> None:
     assert len(engine.history("NIFTY", 0, 100 * M)) == 30
 
     # a parameter change is picked up at the next evaluation
-    params = ParameterSet.model_validate(
+    params = NseParams.model_validate(
         {"bias": {"neutral_band": 0.99, "setup_threshold": 0.995, "entry_threshold": 0.995}}
     )
     candles.apply(Tick(key=spot, ts=31 * M, ltp=25_200.0))
@@ -78,7 +78,7 @@ def test_macro_evidence_joins_the_bias_with_its_share() -> None:
         candles=candles,
         chains={"NIFTY": ChainState.from_resolved(r)},
         resolved={"NIFTY": r},
-        params=ParameterSet,
+        params=NseParams,
         conn=connect(":memory:"),
         on_bias=seen.append,
         macro=macro,
@@ -100,7 +100,7 @@ def test_a_factor_switched_off_in_config_weighs_nothing_and_is_marked() -> None:
     r = resolve_index(master, "NIFTY", TODAY, 25_000.0, strike_window=3)
     candles = CandleBuilder()
     conn = connect(":memory:")
-    params = ParameterSet.model_validate({"factors": {"nifty": {"crude": "off"}}})
+    params = NseParams.model_validate({"factors": {"crude": "off"}})
 
     def macro(_index: str, _minute_ts: int) -> list[IndicatorResult]:
         return [
@@ -143,7 +143,7 @@ def test_redraw_recomputes_the_overlays_from_a_repaired_minute_on() -> None:
         candles=candles,
         chains={"NIFTY": ChainState.from_resolved(r)},
         resolved={"NIFTY": r},
-        params=ParameterSet,
+        params=NseParams,
         conn=connect(":memory:"),
         on_bias=lambda _b: None,
     )
@@ -161,6 +161,6 @@ def test_redraw_recomputes_the_overlays_from_a_repaired_minute_on() -> None:
     closed = candles.closed(spot)
     for i in range(20, 27):
         upto = [c for c in closed if c.minute_ts <= i * M]
-        want = compute_overlays(upto, before[i * M].vwap, ParameterSet().trend)
+        want = compute_overlays(upto, before[i * M].vwap, NseParams().trend)
         assert after[i * M] == want
     assert after[22 * M] != before[22 * M]

@@ -28,7 +28,7 @@ from typing import Literal
 
 from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.engine.paper import PaperError, PaperTrade, PaperTradeStore
-from tradedisha.core.parameters.model import ParameterSet
+from tradedisha.core.parameters.model import Bank
 
 LedgerKind = Literal["OPEN", "DEPOSIT", "WITHDRAW"]
 StatementKind = Literal["OPEN", "DEPOSIT", "WITHDRAW", "BLOCK", "SETTLE"]
@@ -143,10 +143,11 @@ class PaperBank:
     def __init__(
         self,
         conn: sqlite3.Connection,
-        params: Callable[[], ParameterSet],
+        params: Callable[[], Bank],
         config_version: Callable[[], int | None] = lambda: None,
     ) -> None:
-        """`config_version` stamps each ledger row with the parameter version in force."""
+        """`params` is core's `bank` section in force; `config_version` stamps each ledger row
+        with the parameter version in force."""
         self._conn = conn
         self._params = params
         self._config_version = config_version
@@ -228,7 +229,7 @@ class PaperBank:
 
     def _sync(self) -> None:
         """Record the opening deposit, or the deposit or withdrawal a changed balance means."""
-        want = self._params().bank.opening_balance
+        want = self._params().opening_balance
         last = self._conn.execute(
             "SELECT opening_balance FROM bank_ledger ORDER BY id DESC LIMIT 1"
         ).fetchone()

@@ -10,6 +10,7 @@ from typing import Any
 
 from tradedisha.bullion.market import tracker as bullion_mod
 from tradedisha.bullion.market.tracker import BullionTracker
+from tradedisha.bullion.parameters import BullionParams
 from tradedisha.core.clock import IST, DrivenClock, MarketClock
 from tradedisha.core.events import EventBus
 from tradedisha.core.feed.bus import StampedTick
@@ -17,14 +18,13 @@ from tradedisha.core.feed.provider import Tick
 from tradedisha.core.market.candles import MINUTE_MS
 from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import LatencyTracker
-from tradedisha.core.parameters import ParameterService
-from tradedisha.core.parameters.model import ParameterSet
 from tradedisha.core.store.db import connect
 from tradedisha.core.store.ticks import TickStore
 from tradedisha.macro.market.tracker import MacroTracker
 from tradedisha.testsupport.app import bullion_of, macro_of, nse_of
 from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.mcx import expiry_ms, fut_record, mcx_records
+from tradedisha.testsupport.params import app_parameters, full_params
 from tradedisha.testsupport.settings import FullSettings
 from tradedisha.upstox.instruments.master import mcx_master_path, read_commodities
 
@@ -80,7 +80,7 @@ def _session(tmp_path: Path, provider: str = "synthetic", **kw: Any) -> Session:
         pre_open_start=settings.pre_open_start,
         source=driven,
     )
-    params = ParameterService(conn, settings.params_path)
+    params = app_parameters(conn, settings)
     params.load()
     return Session(
         settings,
@@ -152,8 +152,10 @@ async def test_a_recentre_queues_a_subscription_change_that_keeps_the_futures(
     s = _session(tmp_path)
     tracker = _tracker(tmp_path)
     bullion_of(s).attach(tracker)
-    narrow = ParameterSet.model_validate(
-        {"bullion": {"option_strike_window": 4, "option_pcr_strikes": 1}}
+    narrow = full_params(
+        bullion=BullionParams.model_validate(
+            {"bullion": {"option_strike_window": 4, "option_pcr_strikes": 1}}
+        )
     )
     s.params = lambda: narrow  # ATM ± 4 of the nine strikes, so a move swaps some
     chains = await bullion_of(s).load_options(DAY, tracker, price={"GOLD": 134_000.0})

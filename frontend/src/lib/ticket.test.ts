@@ -37,7 +37,7 @@ describe('defaultPaperLots', () => {
     version: 1,
     tag: 'seed',
     created_ts: 0,
-    params: { paper },
+    params: { nse: { paper } },
   })
 
   it('is the index default lots in force, when there is one', () => {

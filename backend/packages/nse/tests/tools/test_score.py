@@ -19,7 +19,7 @@ from tradedisha.testsupport.master import nse_records
 from tradedisha.upstox.instruments.master import master_path
 
 DAY = date(2026, 11, 13)
-REPO_PARAMS = REPO_ROOT / "config" / "params.toml"
+REPO_PARAMS = REPO_ROOT / "config" / "nse" / "params.toml"
 
 
 def _recorded(tmp_path: Path) -> Path:

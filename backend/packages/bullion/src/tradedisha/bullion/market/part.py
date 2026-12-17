@@ -27,6 +27,7 @@ from tradedisha.bullion.market.chain import CHAIN_METALS, BullionChains, MetalCh
 from tradedisha.bullion.market.tracker import BullionTracker, family
 from tradedisha.bullion.market.us_events import UsEvent, load_us_events
 from tradedisha.bullion.market.world import WorldTracker
+from tradedisha.bullion.parameters import BullionParams
 from tradedisha.core.clock import MarketStatus, epoch_ms_now
 from tradedisha.core.config import settings_as
 from tradedisha.core.connections import (
@@ -47,6 +48,7 @@ from tradedisha.core.indicators import IndicatorResult
 from tradedisha.core.instruments.models import Instrument
 from tradedisha.core.market.candles import MINUTE_MS, Candle, CandleBuilder
 from tradedisha.core.modules import Banner, GapBuilder, MarketPart, TradeSource
+from tradedisha.core.parameters.model import Trend
 from tradedisha.core.store.ticks import TickTable
 from tradedisha.macro.indicators.votes import bullion_macro_indicators
 from tradedisha.macro.market.part import MacroMarket, mcx_clock
@@ -88,6 +90,13 @@ class BullionMarket(MarketPart):
     @property
     def settings(self) -> BullionSettings:
         return settings_as(self.session.settings, BullionSettings)
+
+    def params(self) -> BullionParams:
+        """Bullion's parameters in force now: its section of the set."""
+        return self.session.params().section(BullionParams)
+
+    def _trend(self) -> Trend:
+        return self.params().trend
 
     def __init__(self, session: Session) -> None:
         self.session = session
@@ -183,7 +192,7 @@ class BullionMarket(MarketPart):
         `bullion.restore_max_gap_minutes`. Live only: a replay feeds the same ticks itself."""
         keys = sorted(tracker.near_key(m) for m in tracker.contracts)
         ticks = self.session.bullion_tick_store.read_day(day, keys)
-        max_gap_ms = self.session.params().bullion.restore_max_gap_minutes * MINUTE_MS
+        max_gap_ms = self.params().bullion.restore_max_gap_minutes * MINUTE_MS
         restored = tracker.restore(ticks, before_ms=before_ms, max_gap_ms=max_gap_ms)
         log.info("bullion: %d minutes of book restored from recorded ticks", restored)
         return restored
@@ -197,12 +206,13 @@ class BullionMarket(MarketPart):
         tracker.candles.on_close(s.candle_store.write)
         for metal in tracker.contracts:
             key = tracker.near_key(metal)
-            s.chart.add(metal, key, key)
+            s.chart.add(metal, key, key, trend=self._trend)
         tracker.candles.on_close(s.chart.on_minute_close)
         desk = BullionDesk(
             tracker=tracker,
             clock=self.mcx_clock,
-            params=s.params,
+            params=self.params,
+            hints=lambda: s.params().core.hints,
             conn=s.conn,
             feed_live=self.live,
             enforce_hours=s.enforce_hours,
@@ -264,7 +274,7 @@ class BullionMarket(MarketPart):
         for metal in CHAIN_METALS:
             if metal not in tracker.contracts:
                 continue
-            chain = MetalChain(metal, opts, params=self.session.params)
+            chain = MetalChain(metal, opts, params=self.params)
             chain.start(day, None)
             if chain.series is None:
                 continue
@@ -297,7 +307,7 @@ class BullionMarket(MarketPart):
         recording that runs up to the restart. Returns the minutes rebuilt."""
         keys = sorted(chains.series_keys)
         ticks = self.session.bullion_tick_store.read_day(day, keys) if keys else []
-        max_gap_ms = self.session.params().bullion.restore_max_gap_minutes * MINUTE_MS
+        max_gap_ms = self.params().bullion.restore_max_gap_minutes * MINUTE_MS
         restored = chains.restore(ticks, before_ms=before_ms, max_gap_ms=max_gap_ms)
         if restored:
             log.info("bullion options: %d minutes restored from recorded ticks", restored)
@@ -346,7 +356,7 @@ class BullionMarket(MarketPart):
         for name in tracker.symbols:
             key = tracker.key(name)
             if key is not None:
-                s.chart.add(tracker.symbols[name], key, key, minute_frames=True)
+                s.chart.add(tracker.symbols[name], key, key, trend=self._trend, minute_frames=True)
         tracker.candles.on_close(s.chart.on_minute_close)
 
     def on_bind(self, role: Role, conn: Connection) -> None:
@@ -405,7 +415,7 @@ class BullionMarket(MarketPart):
         if chain is None:
             return []
         info = option_info(chain, minute_ts, self.mcx_clock.hours_text())
-        votes = bullion_option_indicators(chain.history(minute_ts), self.session.params().bullion)
+        votes = bullion_option_indicators(chain.history(minute_ts), self.params().bullion)
         return [replace(v, info=info) for v in votes]
 
     def macro_votes(self, minute_ts: int) -> list[IndicatorResult]:
@@ -413,9 +423,9 @@ class BullionMarket(MarketPart):
         macro = MacroMarket.of(self.session)
         if macro is None or macro.tracker is None:
             return []
-        return bullion_macro_indicators(
-            macro.view(minute_ts), self.session.params().macro, macro.info(minute_ts)
-        )
+        p = self.params().macro
+        view = macro.view(minute_ts, p.max_age_seconds)
+        return bullion_macro_indicators(view, p, macro.info(minute_ts))
 
     def world_votes(self, metal: str, minute_ts: int) -> list[IndicatorResult]:
         """The `world_metal` vote: XAUUSD for gold and its mini, XAGUSD for silver's."""
@@ -423,15 +433,15 @@ class BullionMarket(MarketPart):
         name = family(metal).lower()
         if world is None or name not in world.symbols:
             return []
-        p = self.session.params().macro
+        p = self.params()
         series = world.series(
             name,
             upto_minute_ts=minute_ts,
             now_ms=self.session.clock.now_ms(),
-            max_age_ms=p.max_age_seconds * 1000,
+            max_age_ms=p.macro.max_age_seconds * 1000,
         )
         info = world.info(name, upto_minute_ts=minute_ts)
-        return world_bullion_indicators(series, world.symbols[name], p, info=info)
+        return world_bullion_indicators(series, world.symbols[name], p.bullion, info=info)
 
     # -- keys and ticks ---------------------------------------------------------------
 
@@ -609,7 +619,7 @@ class BullionMarket(MarketPart):
     def owns_trade(self, index: str) -> bool:
         return index in METALS
 
-    def paper_manager(self) -> PaperTradeManager | None:
+    def paper_manager(self) -> PaperTradeManager[BullionParams] | None:
         return self.desk.paper if self.desk is not None else None
 
     def not_loaded(self) -> str:

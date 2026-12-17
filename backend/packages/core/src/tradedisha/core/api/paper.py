@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from dataclasses import asdict
 from datetime import date
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -247,7 +247,7 @@ def trade_out(state: AppState, t: PaperTrade) -> PaperTradeOut:
     return out
 
 
-def _managers(state: AppState) -> list[PaperTradeManager]:
+def _managers(state: AppState) -> list[PaperTradeManager[Any]]:
     """Each loaded market's manager, in the app's order."""
     mgrs = [p.paper_manager() for p in state.session.parts]
     return [m for m in mgrs if m is not None]
@@ -270,7 +270,7 @@ def today_trades(state: AppState) -> list[PaperTradeOut]:
     return [trade_out(state, t) for t in ordered]
 
 
-def _manager(state: AppState, index: str | None) -> PaperTradeManager:
+def _manager(state: AppState, index: str | None) -> PaperTradeManager[Any]:
     """The manager of the market that trades `index`. An unknown signal or trade (no
     index) goes to the app's first market, whose manager refuses it."""
     session = state.session
