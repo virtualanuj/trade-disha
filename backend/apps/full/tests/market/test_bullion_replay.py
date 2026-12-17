@@ -1,23 +1,15 @@
-"""A recorded bullion evening replays through the bullion desk with live-like timing (E6)."""
+"""A recorded bullion evening replays through the bullion desk with live-like timing (E6);
+each app replays the tables of its own markets, the recorded spot prices included."""
 
-import gzip
-import json
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 
-from tradedisha.core.clock import IST, DrivenClock, MarketClock
-from tradedisha.core.config import Settings
-from tradedisha.core.events import EventBus
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.market.session import Session
-from tradedisha.core.metrics.latency import LatencyTracker
-from tradedisha.core.parameters import ParameterService
-from tradedisha.core.store.db import connect
 from tradedisha.core.store.ticks import TickStore
 from tradedisha.testsupport.app import bullion_of
 from tradedisha.testsupport.clock import ist_ms
-from tradedisha.testsupport.mcx import mcx_records
-from tradedisha.upstox.instruments.master import mcx_master_path
+from tradedisha.testsupport.replay import replay_recorded
 
 DAY = date(2026, 11, 12)  # a Thursday
 GOLD = "MCX_FO|495213"  # the near GOLD future on that day
@@ -27,51 +19,28 @@ def at(h: int, m: int, s: int = 0) -> int:
     return ist_ms(DAY, h, m, s)
 
 
-async def _replay(tmp_path: Path, *, bullion: bool) -> Session:
-    with gzip.open(mcx_master_path(tmp_path, DAY), "wt", encoding="utf-8") as fh:
-        json.dump(mcx_records(), fh)
-    settings = Settings(
-        _env_file=None,
-        db_path=tmp_path / "live.sqlite",
-        data_dir=tmp_path,
-        feed_provider="replay",
-        replay_speed=0,
-        replay_date=DAY.isoformat(),
-        replay_bullion=bullion,
-        indices=["NIFTY"],
-        strike_window=2,
-    )
-    conn = connect(settings.db_path)
-    mcx = TickStore(conn, table="bullion_ticks")
-    for i in range(45 * 6):  # 19:00 to 19:45, a tick every 10 s, climbing steadily
-        mcx.add(Tick(key=GOLD, ts=at(19, 0) + i * 10_000, ltp=135_000.0 + i * 5, volume=i + 1))
-    mcx.flush()
-    nse = TickStore(conn)
-    nse.add(Tick(key="NSE_INDEX|Nifty 50", ts=at(15, 29), ltp=25_000.0))
-    nse.flush()
+XAU = "CT|XAUUSD"  # cTrader's spot gold, recorded beside the MCX ticks
 
-    driven = DrivenClock(datetime(2026, 12, 1, 9, 0, tzinfo=IST))
-    clock = MarketClock(
-        market_open=settings.market_open,
-        market_close=settings.market_close,
-        pre_open_start=settings.pre_open_start,
-        source=driven,
+
+def _gold_climb() -> list[Tick]:
+    """19:00 to 19:45, a tick every 10 s, climbing steadily."""
+    return [
+        Tick(key=GOLD, ts=at(19, 0) + i * 10_000, ltp=135_000.0 + i * 5, volume=i + 1)
+        for i in range(45 * 6)
+    ]
+
+
+def _spot() -> list[Tick]:
+    return [Tick(key=XAU, ts=at(19, 0, 5) + i * 10_000, ltp=3_600.0 + i) for i in range(45 * 6)]
+
+
+NIFTY = [Tick(key="NSE_INDEX|Nifty 50", ts=at(15, 29), ltp=25_000.0)]
+
+
+async def _replay(tmp_path: Path, *, bullion: bool) -> Session:
+    return await replay_recorded(
+        tmp_path, DAY, nse=NIFTY, side=_gold_climb(), replay_bullion=bullion, replay_date=DAY
     )
-    params = ParameterService(conn, settings.params_path)
-    params.load()
-    session = Session(
-        settings,
-        conn,
-        clock,
-        bus=EventBus(),
-        latency=LatencyTracker(),
-        params=lambda: params.params,
-        driven_clock=driven,
-    )
-    await session.start()
-    await session.feed_ended.wait()  # set when the recording ends
-    await session.stop()
-    return session
 
 
 async def test_a_recorded_bullion_evening_fires_signals_at_the_offset(tmp_path: Path) -> None:
@@ -91,3 +60,40 @@ async def test_without_replay_bullion_nse_replay_is_unchanged(tmp_path: Path) ->
     assert bullion_of(session).tracker is None
     assert session._conn.execute("SELECT COUNT(*) FROM signals").fetchone()[0] == 0
     assert session.replay_day == DAY
+
+
+async def test_the_recorded_spot_prices_are_replayed_with_bullion(tmp_path: Path) -> None:
+    """The `CT|` ticks recorded in `bullion_ticks` reach the world tracker, so the world
+    vote reads in a replay as it did live."""
+    session = await replay_recorded(
+        tmp_path,
+        DAY,
+        nse=NIFTY,
+        side=_gold_climb() + _spot(),
+        replay_bullion=True,
+        replay_date=DAY,
+    )
+    world = bullion_of(session).world
+    assert world is not None
+    assert world.last_tick_ts("gold") == _spot()[-1].ts
+
+
+async def test_the_bullion_app_replays_bullion_ticks_alone(tmp_path: Path) -> None:
+    """No `replay_bullion` needed, no NSE tick played, and the day is the latest in
+    `bullion_ticks` (the NSE recording here is a later day's)."""
+    later = Tick(key="NSE_INDEX|Nifty 50", ts=ist_ms(date(2026, 11, 13), 10, 0), ltp=25_000.0)
+    session = await replay_recorded(
+        tmp_path, DAY, nse=[later], side=_gold_climb() + _spot(), app="bullion"
+    )
+    assert session.replay_day == DAY
+    assert [m.name for m in session.modules] == ["bullion", "macro"]
+    assert session.price(later.key) is None
+    rows = session._conn.execute("SELECT idx, direction FROM signals").fetchall()
+    assert ("GOLD", "BUY_FUT") in [(r["idx"], r["direction"]) for r in rows]
+
+
+async def test_the_nse_app_replays_ticks_alone(tmp_path: Path) -> None:
+    session = await replay_recorded(tmp_path, DAY, nse=NIFTY, side=_gold_climb(), app="nse")
+    assert session.replay_day == DAY
+    assert session.price(NIFTY[0].key) is not None
+    assert session.price(GOLD) is None

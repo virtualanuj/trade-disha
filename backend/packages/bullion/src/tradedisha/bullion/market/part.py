@@ -47,6 +47,7 @@ from tradedisha.core.instruments.models import Instrument
 from tradedisha.core.market.candles import MINUTE_MS, Candle, CandleBuilder
 from tradedisha.core.metrics.latency import Market
 from tradedisha.core.modules import Banner, GapBuilder, MarketPart, TradeSource
+from tradedisha.core.store.ticks import TickTable
 from tradedisha.macro.indicators.votes import bullion_macro_indicators
 from tradedisha.macro.market.part import MacroMarket, mcx_clock
 
@@ -82,6 +83,7 @@ def _near_price(tracker: BullionTracker, metal: str) -> float | None:
 
 class BullionMarket(MarketPart):
     name = "bullion"
+    table: TickTable | None = "bullion_ticks"
 
     @property
     def settings(self) -> Settings:
@@ -120,7 +122,7 @@ class BullionMarket(MarketPart):
         tracker: BullionTracker | None = None
         if s.feed_provider == "upstox":
             tracker = await self._load_live(today)
-        elif s.feed_provider == "replay" and s.replay_bullion:
+        elif self.session.replays_side_markets():
             tracker = await self._load_recorded(self.session.recorded_day())
         elif s.feed_provider == "synthetic" and s.synthetic_mcx:
             tracker = self._load_synthetic(today)
@@ -330,7 +332,7 @@ class BullionMarket(MarketPart):
         first if due). Replay with bullion: the tracker alone."""
         s = self.settings
         if s.feed_provider == "replay":
-            return self._new_world() if s.replay_bullion else None
+            return self._new_world() if self.session.replays_side_markets() else None
         return self._new_world() if self.session.spot_connection() is not None else None
 
     def attach_world(self, tracker: WorldTracker) -> None:
@@ -454,9 +456,12 @@ class BullionMarket(MarketPart):
             ("bullion", EXCHANGE_FEED, sorted(self.keys)),
             ("bullion_options", EXCHANGE_FEED, sorted(opts - self.keys)),
         ]
-        # A replay plays only the keys subscribed, and has never played the spot ones.
+        # Live, the spot prices are the spot connection's. A replay plays the `CT|` ticks
+        # recorded in `bullion_ticks` on its one stream, so the world vote reads as it did.
         if self.settings.feed_provider == "upstox":
             out.append(("world", SPOT_METALS, sorted(self.world_keys)))
+        elif self.settings.feed_provider == "replay":
+            out.append(("world", EXCHANGE_FEED, sorted(self.world_keys)))
         return out
 
     def side_key(self, key: str) -> bool:

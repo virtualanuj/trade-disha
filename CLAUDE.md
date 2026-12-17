@@ -68,8 +68,10 @@ A milestone is not done while `make check` is red. The pre-commit hook runs ruff
 - `replay`: replays a recorded day from SQLite and drives the app clock from tick
   timestamps. `TRADEDISHA_REPLAY_SPEED=0` runs flat out; `TRADEDISHA_REPLAY_DROP` withholds
   time ranges for fault injection; `TRADEDISHA_REPLAY_BULLION=true` also replays the day's
-  `bullion_ticks` (contracts from the cached MCX file, no network). Replay does not
-  re-record ticks.
+  `bullion_ticks`, the recorded cTrader spot prices included (contracts from the cached
+  MCX file, no network). Each app replays its own markets' tables (`MarketPart.table`):
+  the bullion app plays `bullion_ticks` alone, without the flag, and takes the latest day
+  from them. Replay does not re-record ticks.
 - `upstox`: live feed; needs API key/secret and a daily login through the app. MCX hours
   are `TRADEDISHA_MCX_OPEN` / `TRADEDISHA_MCX_CLOSE` (23:30, or 23:55 while the US is on
   standard time; changed by hand) and `config/macro/mcx-holidays.txt`. US data releases that
@@ -148,7 +150,7 @@ ConnectionHub (core:connections.py): one pump per MarketDataProvider stream
 ```
 
 Bullion is loaded with the `upstox` provider, on the synthetic feed with `synthetic_mcx`,
-or in replay with `replay_bullion`.
+or in a replay that plays `bullion_ticks` (`replay_bullion`, or the bullion app).
 `macro:market/tracker.py:MacroTracker` is loaded the same way: NSE currency
 futures (the dollar-index proxy, USD/INR), MCX crude and the MCX gold and silver near
 futures (its own copy, so NIFTY's gold vote never reads the bullion tracker; the shared
@@ -160,8 +162,8 @@ come from cTrader's Open API on a socket of their own, the `spot_metals` connect
 (`core:connections.py:spot_key`), for the bullion `world_metal` vote; the credentials are
 entered in Tools → cTrader (`ctrader:auth.py`, `ctrader_credentials`) and
 `Session.restart_role(SPOT_METALS)` reopens the stream on them (`ConnectionHub.restart`)
-without a restart. A replay does not play the recorded `CT|` ticks (they are not
-subscribed), so the world vote is empty in replay. Every `MCX_FO|` / `NCD_FO|` / `CT|` key is a side market
+without a restart. A replay that plays `bullion_ticks` plays the recorded `CT|` ticks on
+its one stream, so the world vote reads as it did live. Every `MCX_FO|` / `NCD_FO|` / `CT|` key is a side market
 (`Session.is_side_market`): never the index candles or liveness, recorded in
 `bullion_ticks`. (`US|` is too: the Alpaca US ETFs were removed in E66, but older recorded
 days still hold such ticks.)

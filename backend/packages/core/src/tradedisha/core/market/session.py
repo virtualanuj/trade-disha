@@ -51,7 +51,7 @@ from tradedisha.core.market.chart_bars import ChartBar, ChartBars
 from tradedisha.core.market.gap_backfill import GapQueue, repair_gap
 from tradedisha.core.metrics.latency import LatencyTracker, hop
 from tradedisha.core.parameters.model import ParameterSet
-from tradedisha.core.store.ticks import FeedEventLog, TickStore
+from tradedisha.core.store.ticks import FeedEventLog, TickStore, TickTable
 
 if TYPE_CHECKING:
     from tradedisha.core.modules import AppModule, MarketPart
@@ -337,13 +337,17 @@ class Session:
         return self._conn
 
     def recorded_day(self) -> date:
-        """The day a replay plays: `replay_date` if set, else the latest day with recorded
-        NSE ticks. Kept in `replay_day` once read."""
+        """The day a replay plays: `replay_date` if set, else the latest recorded day in the
+        app's first market's table (NSE's `ticks`; `bullion_ticks` in the bullion app).
+        Kept in `replay_day` once read."""
         if self.replay_day is None:
             if self.settings.replay_date:
                 self.replay_day = date.fromisoformat(self.settings.replay_date)
             else:
-                days = self.tick_store.recorded_days()
+                first: TickTable = next(
+                    (p.table for p in self.parts if p.table is not None), "ticks"
+                )
+                days = self._store(first).recorded_days()
                 if not days:
                     raise RuntimeError("replay requested but no recorded ticks exist")
                 self.replay_day = days[0]
@@ -481,10 +485,22 @@ class Session:
     def uses_side_ticks(self) -> bool:
         return any(p.uses_side_ticks() for p in self.parts)
 
+    def _store(self, table: TickTable) -> TickStore:
+        return self.tick_store if table == "ticks" else self.bullion_tick_store
+
+    def replays_side_markets(self) -> bool:
+        """A replay plays the side markets (`bullion_ticks`): with `replay_bullion`, or
+        always in an app with no market on `ticks` (the bullion app), as there is nothing
+        else to play."""
+        return self.settings.feed_provider == "replay" and (
+            self.settings.replay_bullion or not any(p.table == "ticks" for p in self.parts)
+        )
+
     def _stand_in_stream(self) -> MarketDataProvider:
-        """Replay or synthetic, not yet connected. A replay plays the day's `bullion_ticks`
-        too when a market reads them. The synthetic walks: one source per key, taken from
-        the markets in the app's order."""
+        """Replay or synthetic, not yet connected. A replay plays the tables of the markets
+        loaded, merged by time: `ticks` for NSE, `bullion_ticks` when a market reads them.
+        The synthetic walks: one source per key, taken from the markets in the app's
+        order."""
         s = self.settings
         if s.feed_provider == "synthetic":
             walked: set[str] = set()
@@ -498,13 +514,15 @@ class Session:
             )
         if s.feed_provider == "replay":
             day = self.recorded_day()
+            stores = [self.tick_store] if any(p.table == "ticks" for p in self.parts) else []
+            if self.uses_side_ticks():
+                stores.append(self.bullion_tick_store)
             return ReplayProvider(
-                self.tick_store,
+                stores,
                 day,
                 speed=s.replay_speed,
                 clock=self._driven_clock,
                 drop_ranges=parse_drop_ranges(s.replay_drop, day),
-                extra=self.bullion_tick_store if self.uses_side_ticks() else None,
             )
         raise RuntimeError(f"no stand-in stream for the {s.feed_provider} feed")
 

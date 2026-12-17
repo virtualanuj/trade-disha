@@ -26,8 +26,9 @@
 | E77.2 Workspace and the move | done (`55b62c5`; plan.md "Milestone E77.2") |
 | E77.3 Synthetic MCX and macro | done (`fbef674`; plan.md "Milestone E77.3") |
 | E77.4 Connections | done (`3c9a167`; plan.md "Milestone E77.4") |
-| E77.5a Module seam and session split | built 17/12/2026, `make check` green; awaiting the owner's check and commit |
-| E77.5b – E77.5d, E77.6 – E77.11 | not started |
+| E77.5a Module seam and session split | done (`0bab8f1`; plan.md "Milestone E77.5a") |
+| E77.5b Replay per module | built 17/12/2026, `make check` green; awaiting the owner's check and commit |
+| E77.5c – E77.5d, E77.6 – E77.11 | not started |
 
 ## Context
 
@@ -979,10 +980,12 @@ entry goes into plan.md.
      (`core:modules.py`), `Session` and the three parts, liveness and clocks per module,
      routers, hello, frames, quotes and health from the modules, the raw tap and trade
      path through the parts, and `TRADEDISHA_APP`. The boundary test's known crossings are
-     gone. *Status:* built 17/12/2026 (plan.md "Milestone E77.5a"), `make check` green;
-     awaiting the owner's check and commit.
-   - **E77.5b Replay per module**, including whether a bullion replay plays the recorded
-     `CT|` spot ticks. *Status:* not started.
+     gone. *Status:* done (`0bab8f1`; plan.md "Milestone E77.5a").
+   - **E77.5b Replay per module**: each part names its table (`MarketPart.table`), the
+     replay plays the loaded markets' tables and takes its day from the first market's,
+     the bullion app replays `bullion_ticks` without `replay_bullion`, and a replay plays
+     the recorded `CT|` spot ticks (the owner's call). *Status:* built 17/12/2026 (plan.md
+     "Milestone E77.5b"), `make check` green; awaiting the owner's check and commit.
    - **E77.5c Settings per package.** *Status:* not started.
    - **E77.5d Logging and latency per app.** *Status:* not started.
 6. **E77.6 Parameters split.**
@@ -1126,12 +1129,21 @@ entry goes into plan.md.
   - A replay never plays the recorded `CT|` spot ticks: the replay stream plays only the
     keys subscribed, and the spot keys never were, so the world vote is empty in every
     replay. Kept as it was (replays match); E77.5's replay per module is the place to
-    decide whether a bullion replay should play them.
+    decide whether a bullion replay should play them. Decided in E77.5b: it plays them.
   - The stand-ins bind `exchange_feed` alone. The spot role is bound only on the live feed
     (or by `Session.bind_spot`), so restarting it can never restart a replay or the
     synthetic walk.
   - A connection's upkeep runs before its stream opens, so a cTrader token due for
     refresh is refreshed before the first socket, as the session did before.
+- **Found while building E77.5b:** a flat-out replay is not always repeatable for the
+  bullion options votes. One of three runs of 16/12 on the same code moved GOLD's and
+  GOLDM's `option_walls` reading at 20:40 instead of 21:10 (four bias rows); the other two
+  matched the earlier dumps. The likely cause: the housekeeping runs every half second of
+  wall-clock time, so where it falls in a flat-out stream of ticks, and so which minute an
+  option's OI lands in, can depend on how fast the replay runs. Recorded, not changed.
+- **Seen in E77.5b's bullion-app check, for E77.9:** the bullion app's page starts focused
+  on NIFTY ("Waiting for instruments…" until an MCX tab is picked), and its rates strip
+  keeps empty NIFTY and SENSEX entries.
 
 **Risks:**
 - **Behaviour drift in the session split** (E77.5) is the biggest risk.

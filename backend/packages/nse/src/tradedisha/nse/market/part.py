@@ -29,6 +29,7 @@ from tradedisha.core.instruments.models import Instrument, ResolvedIndex
 from tradedisha.core.market.candles import MINUTE_MS, Candle, CandleBuilder
 from tradedisha.core.market.quotes import price_ago
 from tradedisha.core.modules import Banner, GapBuilder, MarketPart, TradeSource
+from tradedisha.core.store.ticks import TickTable
 from tradedisha.macro.indicators.votes import index_macro_indicators
 from tradedisha.macro.market.part import MacroMarket
 from tradedisha.nse.engine.bias import BiasEngine
@@ -79,6 +80,7 @@ def _spot_key(master: list[Instrument], index: str) -> str:
 
 class NseMarket(MarketPart):
     name = "nse"
+    table: TickTable | None = "ticks"
 
     @property
     def settings(self) -> Settings:

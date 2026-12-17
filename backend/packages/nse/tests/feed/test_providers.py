@@ -78,7 +78,7 @@ async def test_replay_emits_recorded_ticks_in_order_and_drives_clock() -> None:
     store.flush()
 
     clock = DrivenClock(datetime(2026, 11, 12, 9, 0, tzinfo=IST))
-    p = ReplayProvider(store, TODAY, speed=0, clock=clock, drop_ranges=[(t0 + 2000, t0 + 3000)])
+    p = ReplayProvider([store], TODAY, speed=0, clock=clock, drop_ranges=[(t0 + 2000, t0 + 3000)])
     await p.connect()
     await p.subscribe(["A", "B"])
 
@@ -98,7 +98,7 @@ async def test_replay_filters_to_subscribed_keys() -> None:
     store.add(Tick(key="A", ts=t0, ltp=1.0))
     store.add(Tick(key="B", ts=t0 + 1, ltp=2.0))
     store.flush()
-    p = ReplayProvider(store, TODAY, speed=0)
+    p = ReplayProvider([store], TODAY, speed=0)
     await p.subscribe(["B"])
     out = [t async for t in p.ticks()]
     assert [t.key for t in out] == ["B"]

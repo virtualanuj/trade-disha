@@ -19,19 +19,17 @@ class ReplayProvider:
 
     def __init__(
         self,
-        store: TickStore,
+        stores: list[TickStore],
         day: date,
         *,
         speed: float = 1.0,
         clock: DrivenClock | None = None,
         drop_ranges: list[tuple[int, int]] | None = None,
-        extra: TickStore | None = None,
     ) -> None:
-        """`clock` is moved to each tick's time; `drop_ranges` are epoch-ms [start, end)
-        spans withheld for fault injection; `extra` is a second store replayed alongside.
-        """
-        self._store = store
-        self._extra = extra  # e.g. bullion ticks, merged in by time
+        """`stores` are played together, merged by time (`ticks`, `bullion_ticks`);
+        `clock` is moved to each tick's time; `drop_ranges` are epoch-ms [start, end)
+        spans withheld for fault injection."""
+        self._stores = stores
         self._day = day
         self._speed = speed
         self._clock = clock
@@ -70,9 +68,8 @@ class ReplayProvider:
 
     async def ticks(self) -> AsyncIterator[Tick]:
         """The day's recorded ticks in time order, only subscribed keys once any are set."""
-        rows = self._store.read_day(self._day)
-        if self._extra is not None:
-            rows = list(heapq.merge(rows, self._extra.read_day(self._day), key=lambda t: t.ts))
+        days = [store.read_day(self._day) for store in self._stores]
+        rows = days[0] if len(days) == 1 else list(heapq.merge(*days, key=lambda t: t.ts))
         prev_ts: int | None = None
         for tick in rows:
             if self._closed:

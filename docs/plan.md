@@ -2184,7 +2184,46 @@ NSE and bullion apps serve their own routes and frames and 404 the other market'
 the live feed (a copy of `live.sqlite`, after the NSE close) the full app loaded all three
 markets with Upstox and cTrader connected: the MCX tabs, a bullion signal with its macro
 group and spot price, the Data drawer's groups, and the trade paths of the day's NIFTY and
-SILVER trades all worked, with nothing logged above INFO.
+SILVER trades all worked, with nothing logged above INFO. Committed (`0bab8f1`).
+
+## Milestone E77.5b — Replay per module (17/12/2026, enhancement 77)
+
+**Goal:** the second of E77.5's four steps ([tdv2.md](tdv2.md)): a replay plays what the
+app's markets recorded, so the bullion app replays a bullion day on its own.
+
+**Built:**
+- `MarketPart.table` (`core:modules.py`): the table a market's ticks are recorded in and a
+  replay plays: `ticks` for NSE, `bullion_ticks` for bullion and macro.
+- `Session`: the replay plays the loaded markets' tables, merged by time
+  (`ReplayProvider` takes a list of stores in place of `extra`); without `replay_date` the
+  day is the latest in the first market's table; `replays_side_markets()` is
+  `replay_bullion`, or always in an app with no market on `ticks`. The bullion and macro
+  parts ask it in place of reading `replay_bullion`.
+- The recorded cTrader spot ticks (`CT|`) are played: in replay the bullion part wants the
+  world keys on the one stand-in stream, so the `world_metal` vote reads as it did live.
+- `testsupport:replay.py:replay_recorded`, and tests: the spot ticks reach the world
+  tracker; the bullion app replays `bullion_ticks` alone, takes its day from them and fires
+  the GOLD signal; the NSE app replays `ticks` alone.
+
+**Builder's calls (agreed with the owner):** the spot ticks are played, so replayed bullion
+bias and signals change from earlier replays (NIFTY's do not).
+
+**Found (recorded, not changed):** a flat-out replay is not always repeatable for the
+bullion options votes (tdv2.md, "Found while building E77.5b").
+
+**Status (2026-12-17):** `make check` green (1,272 backend tests, 707 frontend). With the spot
+ticks still off, replays of 15/12 and 16/12 matched the committed code's (15/12 row for
+row; 16/12 too on a second run, the first having hit the options-vote timing above). With
+them on, NIFTY is unchanged and the world vote reads in every bullion minute: about 950
+bias rows per contract change (mostly the macro group's weights, now shared with the world
+vote), and the bullion signals go from 17 to 21 on 15/12 and from 24 to 28 on 16/12. The
+bullion app replays 16/12 on its own (day from `bullion_ticks`, no flag) to the full app's
+28 bullion signals, the same apart from fire times a fraction of a second apart.
+In the running bullion app (`APP=bullion`, replay of 16/12 at 300×) the four MCX tabs,
+the bias with the world vote, the chart's spot series and the spot quotes played through;
+the NSE routes are 404 and nothing was logged above INFO. The page still starts focused on
+NIFTY ("Waiting for instruments…" until a tab is picked) and its rates strip keeps empty
+NIFTY and SENSEX entries: left for E77.9's per-module frontend.
 
 ## Milestone S3 — Switch on, on evidence (planned)
 

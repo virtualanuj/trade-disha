@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from tradedisha.core.apps import AppDeclaration, installed_apps
 from tradedisha.core.config import Settings
 from tradedisha.core.connections import Connection, InstrumentSource, Role
+from tradedisha.core.store.ticks import TickTable
 
 if TYPE_CHECKING:
     from fastapi import APIRouter
@@ -67,6 +68,9 @@ class MarketPart:
     half second. Every hook is optional."""
 
     name: str = ""
+    # The table the market's ticks are recorded in, and a replay plays: NSE's `ticks`,
+    # the side markets' `bullion_ticks` (spec §6.1). The first market's gives the replay day.
+    table: TickTable | None = None
 
     # -- start and stop ---------------------------------------------------------------
 

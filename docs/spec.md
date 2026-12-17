@@ -510,8 +510,8 @@ share; a market owns the keys it asks for, never the connection.
   its stream's state (`idle` while none is open), subscribed keys, reconnects, `limited`
   and its login.
 - Replay and synthetic are one `StandIn` stream bound to `exchange_feed` alone: it plays
-  once and needs no login (`not_required`). A replay's spot ticks are in its own
-  recording; the synthetic feed has no spot walk.
+  once and needs no login (`not_required`). A replay plays the recorded spot ticks
+  (`CT|`, in `bullion_ticks`) on that one stream; the synthetic feed has no spot walk.
 
 **Apps and markets** (`core:modules.py`). Core knows the markets only through this seam.
 
@@ -598,8 +598,12 @@ but it has no candles, no futures and no chain. It feeds the index details view 
   real-time (or as fast as possible when `speed = 0`), setting the driven market clock
   from each tick. Used by tests, after-hours demos, and fault injection: it can
   be told to drop (withhold) time ranges (`replay_drop`).
-- With `replay_bullion`, the day's `bullion_ticks` are merged in by time and the bullion
-  desk runs on them (§9a).
+- A replay plays the tables of the app's markets, merged by time: NSE's `ticks`, and the
+  side markets' `bullion_ticks` (MCX, currency, crude and the recorded `CT|` spot prices)
+  with `replay_bullion`, which the bullion app, having no market on `ticks`, always does
+  (`MarketPart.table`, `Session.replays_side_markets`). The bullion desk runs on them
+  (§9a). Without `replay_date` the day is the latest recorded in the first market's table:
+  `ticks` in the full and NSE apps, `bullion_ticks` in the bullion app.
 
 ### 6.4 Tick bus and store
 - `TickBus` is a synchronous fan-out: each `StampedTick` (tick plus ingest time) is handed
@@ -710,7 +714,8 @@ runs it without NSE.
   volume from the first candle of the day.
 - **Where it loads.** At start with the `upstox` provider, after the index backfill and
   before connecting; on the synthetic feed with `synthetic_mcx`, from generated contracts
-  (§6.1); in replay only with `replay_bullion` (§9a). A failure leaves the MCX tabs out; it
+  (§6.1); in replay only when it plays the side markets (`replay_bullion`, or the bullion
+  app; §6.3). A failure leaves the MCX tabs out; it
   never stops the index feed.
 - **Recorded apart.** Bullion ticks are never written to `ticks`: MCX trades until 23:30,
   and evening ticks there would stretch every NSE replay and drive its clock past the NSE
@@ -842,8 +847,8 @@ markets read it only through its `view` and `info`, so neither depends on the ot
   (and any key a market claims, `MarketPart.side_key`) alike: never the index candle builder, never index liveness,
   recorded in `bullion_ticks` (currency trades to 17:00, crude to 23:30; `ticks` would
   stretch NSE replays).
-- **Loading:** with the `upstox` provider, and in replay with `replay_bullion` (contracts
-  from that day's cached files). Today's candles are backfilled at start so the window is
+- **Loading:** with the `upstox` provider, and in a replay that plays the side markets
+  (§6.3; contracts from that day's cached files). Today's candles are backfilled at start so the window is
   full at once. Every step fails soft: the index feed always starts.
 - **GIFT Nifty:** not in the NSE or MCX files; Upstox lists it in its
   global instrument file (`global.json.gz`) as `GLOBAL_INDEX|SGX NIFTY` with a 120 s
@@ -905,8 +910,8 @@ markets read it only through its `view` and `info`, so neither depends on the ot
   (`day_high`, `day_low`, `ago_5m`), for the top bar's tickers (§13.2). Each symbol is
   also a chart of its own, named by the symbol (`XAUUSD`), at every interval (§7.1,
   "PriceChart" in §13.2): its minutes are the tracker's, and the housekeeping closes a
-  quiet minute on time. Replay with `replay_bullion` builds the tracker from the recorded
-  ticks. `"US|"` keys are side-market too: some recorded days hold `US|` ticks in
+  quiet minute on time. A replay that plays the side markets (§6.3) plays the recorded
+  `CT|` ticks too, so the world vote reads as it did live. `"US|"` keys are side-market too: some recorded days hold `US|` ticks in
   `bullion_ticks`, which a bullion replay plays and nothing reads. Every step fails soft.
   Bid and ask are a broker's CFD quotes, so only the price is used.
 
@@ -1551,8 +1556,9 @@ and bullion liveness (§6.6).
   scorecard (they score NSE spot moves).
 - **Recording and replay.** Bullion ticks go to `bullion_ticks` (migration 011; the `ticks`
   columns plus the feed's day candle); closed bullion candles to `candles_1m` under the MCX
-  key. `TRADEDISHA_REPLAY_BULLION=true` merges that day's bullion ticks into the replay and
-  loads the day's contracts from the cached MCX file (no network).
+  key. `TRADEDISHA_REPLAY_BULLION=true` (always, in the bullion app) merges that day's
+  bullion ticks into the replay, the recorded spot prices included, and loads the day's
+  contracts from the cached MCX file (no network).
 
 ---
 

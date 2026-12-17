@@ -1,8 +1,8 @@
 """Macro's market part: the currency, crude, gold and silver tracker in the session (§6.8).
 
-Loaded on the live feed, on the synthetic feed with `synthetic_mcx`, and in a replay with
-`replay_bullion`; every step fails soft. NSE and bullion read the macro group's series
-through `view` and `info`, never the tracker itself.
+Loaded on the live feed, on the synthetic feed with `synthetic_mcx`, and in a replay that
+plays the side markets (`Session.replays_side_markets`); every step fails soft. NSE and
+bullion read the macro group's series through `view` and `info`, never the tracker itself.
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ from tradedisha.core.connections import EXCHANGE_FEED, Role
 from tradedisha.core.feed.synthetic import SyntheticUniverse
 from tradedisha.core.indicators import EvidenceInfo
 from tradedisha.core.modules import GapBuilder, MarketPart
+from tradedisha.core.store.ticks import TickTable
 from tradedisha.macro.indicators.votes import MacroSeries
 from tradedisha.macro.instruments import synthetic_master as macro_synthetic
 from tradedisha.macro.market import tracker as macro_mod
@@ -60,6 +61,7 @@ def mcx_clock_on(settings: Settings, source: Callable[[], datetime] | None) -> M
 
 class MacroMarket(MarketPart):
     name = "macro"
+    table: TickTable | None = "bullion_ticks"
 
     @property
     def settings(self) -> Settings:
@@ -92,7 +94,7 @@ class MacroMarket(MarketPart):
         tracker: MacroTracker | None = None
         if s.feed_provider == "upstox":
             tracker = await self._load_live(today)
-        elif s.feed_provider == "replay" and s.replay_bullion:
+        elif self.session.replays_side_markets():
             tracker = await self._load_recorded(self.session.recorded_day())
         elif s.feed_provider == "synthetic" and s.synthetic_mcx:
             tracker = MacroTracker(macro_synthetic.synthetic_contracts(today))
