@@ -35,7 +35,7 @@
 | E77.7a Schema per package | done (`71b6d36`; plan.md "Milestone E77.7a") |
 | E77.7b Feed events and latency per package | done (`456b535`; plan.md "Milestone E77.7b") |
 | E77.7c Cleanup per app | done (`921d048`; plan.md "Milestone E77.7c") |
-| E77.8 App gates | built 18/12/2026, `make check` green, checked end to end; awaiting the owner's commit |
+| E77.8 App gates | done (`d149747`; plan.md "Milestone E77.8") |
 | E77.9 – E77.11 | not started |
 
 ## Context
@@ -1068,8 +1068,7 @@ entry goes into plan.md.
      test.
 
    *Demo:* `.venv-bullion` has no `tradedisha.nse`, and its gate is green.
-   *Status:* built 18/12/2026 (plan.md "Milestone E77.8"), `make check` green, checked end to
-   end; awaiting the owner's commit.
+   *Status:* done (`d149747`; plan.md "Milestone E77.8").
 9. **E77.9 Frontend modules.**
    - The core / modules / connectors / apps layout, `FrontendModule`, the slices and the
      frame registry.
