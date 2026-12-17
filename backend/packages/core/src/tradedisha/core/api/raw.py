@@ -41,11 +41,10 @@ RATE_WINDOW_MS = 2000  # ticks per second is measured over this long
 NAMES_TTL_MS = 10_000  # how long the instrument names are kept before they are re-read
 
 GROUP_MCX = "MCX"
-GROUP_ETF = "ETF"
 GROUP_MACRO = "Macro"
 GROUP_CTRADER = "cTrader"  # spot gold and silver (E65)
 GROUP_OTHER = "Other"
-SIDE_GROUPS = (GROUP_MCX, GROUP_ETF, GROUP_MACRO, GROUP_CTRADER, GROUP_OTHER)
+SIDE_GROUPS = (GROUP_MCX, GROUP_MACRO, GROUP_CTRADER, GROUP_OTHER)
 
 
 @dataclass(frozen=True)
@@ -82,7 +81,7 @@ class _Client:
 
 
 def _side_names(session: FeedSession) -> dict[str, str]:
-    """MCX futures and options, the macro contracts and the NSE ETFs."""
+    """MCX futures and options, and the macro contracts."""
     names: dict[str, str] = {}
     insts = list(session.macro.contracts.values()) if session.macro is not None else []
     if session.bullion is not None:
@@ -92,8 +91,6 @@ def _side_names(session: FeedSession) -> dict[str, str]:
         for p in chain.series.pairs if chain.series is not None else ():
             insts += [p.ce, p.pe]
     names.update((i.instrument_key, i.trading_symbol) for i in insts)
-    if session.etfs is not None:
-        names.update((e.key, e.symbol) for e in session.etfs.etfs.values())
     return names
 
 
@@ -117,8 +114,6 @@ def instrument_groups(session: FeedSession) -> dict[str, str]:
         out[key] = GROUP_CTRADER
     for key in session.macro_keys:
         out[key] = GROUP_MACRO
-    for key in session.etf_keys:
-        out[key] = GROUP_ETF
     for key in session.bullion_keys | session.bullion_option_keys:
         out[key] = GROUP_MCX
     chains = session.chains.chains if session.chains is not None else {}

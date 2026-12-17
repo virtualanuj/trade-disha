@@ -10,7 +10,7 @@ import { Fact, Group, Price, RangeBar } from '../Facts/Facts'
 /** MCX quotes gold per 10 g and silver per kg. */
 const UNIT: Record<string, string> = { GOLD: '₹ / 10 g', SILVER: '₹ / kg' }
 const EMPTY: never[] = []
-/** each card's Details open or closed, remembered apart (E31): `<key>.GOLD`, `<key>.GOLDBEES` */
+/** each card's Details open or closed, remembered apart (E31): `<key>.GOLD`, `<key>.SILVER` */
 const DETAILS_KEY = 'tradedisha.bullionDetailsOpen'
 /** Details start closed: only a stored `true` opens them */
 const asOpen = (v: unknown): boolean => v === true

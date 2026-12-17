@@ -155,7 +155,7 @@ describe('bias per minute, for the chart hover (E63)', () => {
       [],
       [],
     )
-    s.applyBullion({ metals: [], ratio: null, etfs: [] }, [
+    s.applyBullion({ metals: [], ratio: null }, [
       {
         metal: 'GOLD',
         candles: [],
@@ -176,7 +176,7 @@ describe('bias per minute, for the chart hover (E63)', () => {
 
   it('keeps the metals’ points when a bullion snapshot comes without candles', () => {
     const s = useMarketStore.getState()
-    s.applyBullion({ metals: [], ratio: null, etfs: [] })
+    s.applyBullion({ metals: [], ratio: null })
     expect(useMarketStore.getState().biasPoints.GOLD?.map((p) => p.t)).toEqual([7, 8])
   })
 })
@@ -212,7 +212,7 @@ describe('bullion in the store', () => {
       [],
       [],
     )
-    s.applyBullion({ metals: [metal], ratio: null, etfs: [] }, [
+    s.applyBullion({ metals: [metal], ratio: null }, [
       { metal: 'GOLD', candles: [{ t: 1 } as CandleOut], overlays: [], bias: [] },
     ])
     const after = useMarketStore.getState()
@@ -223,7 +223,7 @@ describe('bullion in the store', () => {
   it('leaves a metal tab when that metal is not loaded (E32)', () => {
     const s = useMarketStore.getState()
     s.selectIndex('SILVER')
-    s.applyBullion({ metals: [metal], ratio: null, etfs: [] })
+    s.applyBullion({ metals: [metal], ratio: null })
     expect(useMarketStore.getState().selectedIndex).toBe('NIFTY')
   })
 

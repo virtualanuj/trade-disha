@@ -53,12 +53,12 @@ function pct(ltp: number | null, prev: number | null | undefined): number | null
 }
 
 /**
- * NIFTY, SENSEX, GOLDBEES, SILVERBEES, GOLD, SILVER, in that order, always all six, then
+ * NIFTY, SENSEX, GOLD, SILVER, in that order, always all four, then
  * cTrader's spot XAUUSD and XAGUSD once priced (E65; not clickable, `live` false when
  * stale); a rate
  * not known yet is null. NIFTY is the live spot against the stats' previous close, so it
  * moves with the Index tile. A click opens the tab (E32): NIFTY its tab, a metal its MCX tab;
- * the ETFs have no tab (E62), and a tab not in `tabs` (no data for it) is not offered.
+ * a tab not in `tabs` (no data for it) is not offered.
  */
 export function stripRates(
   nifty: IndexPrices | undefined,
@@ -88,17 +88,6 @@ export function stripRates(
       exchange: 'NSE',
     },
   ]
-  // the NSE ETFs beside NIFTY and SENSEX, then MCX: each exchange together on the strip
-  for (const metal of METAL_ORDER) {
-    const e = bullion?.etfs.find((x) => x.metal === metal)
-    rates.push({
-      name: e?.symbol ?? `${metal}BEES`,
-      ltp: e?.ltp ?? null,
-      changePct: e?.change_pct ?? null,
-      tab: null, // no tab of their own (E62)
-      exchange: 'NSE',
-    })
-  }
   for (const metal of METAL_ORDER) {
     const m = bullion?.metals.find((x) => x.metal === metal)
     rates.push({

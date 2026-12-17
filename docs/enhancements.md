@@ -23,7 +23,31 @@ still names one request.
 
 ## Requests
 
-None open: every request so far is merged into intent.md (above).
+### 78. The NSE gold and silver ETFs removed (17/12/2026)
+
+**Asked:** "Get rid of GOLDBEES, SILVERBEES ETF for now", while E77.5 (the module seam)
+was being planned. The ETFs were NSE instruments that rode in the bullion frame, so they
+crossed the line between the NSE and bullion markets.
+
+**Decided:**
+- Gold BeES and Silver BeES are no longer subscribed, tracked or shown. The rates strip
+  reads NIFTY, SENSEX, GOLD, SILVER, then the spot prices. This supersedes intent.md's
+  rates strip ("Gold BeES and Silver BeES (NSE)") and its read-only list ("the NSE gold
+  and silver ETFs").
+- "For now": they can come back later as an NSE display of their own. git keeps the
+  tracker (`nse/market/etfs.py`, removed in this change).
+- The ETF ticks already recorded in `ticks` stay. A replay no longer subscribes them, so
+  it does not play them.
+
+**Builder's calls:**
+- The `bullion_etfs` setting goes. An `.env` that still sets it is ignored, as any
+  unknown key is.
+- `etfs` leaves `GET /api/bullion` and the `bullion` frame, and the ETF group leaves the
+  Data drawer.
+- Built as its own milestone, before E77.5a, so E77.5a's "the full app is unchanged"
+  can still be checked against recorded replays.
+
+**Built:** Milestone E78 (plan.md).
 
 ## Open
 

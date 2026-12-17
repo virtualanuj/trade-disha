@@ -91,10 +91,8 @@ from tradedisha.nse.instruments.resolve import (
     resolve_index,
 )
 from tradedisha.nse.instruments.synthetic_master import SPEC, build_synthetic_master
-from tradedisha.nse.market import etfs as etfs_mod
 from tradedisha.nse.market.chain import ChainState, apply_baseline
 from tradedisha.nse.market.chain_manager import ChainManager
-from tradedisha.nse.market.etfs import EtfTracker
 from tradedisha.nse.market.flow import FlowReading, FlowTracker
 from tradedisha.nse.market.gift import GiftNifty
 from tradedisha.nse.market.next_expiry import (
@@ -190,7 +188,6 @@ class FeedSession:
     bullion_desk: BullionDesk | None = None  # bullion bias, signals, paper (§9a)
     macro: MacroTracker | None = None  # dollar legs and crude, live feed only (§6.8)
     gift: GiftNifty | None = None  # GIFT Nifty's overnight move: live, or stored for replay
-    etfs: EtfTracker | None = None  # GOLDBEES / SILVERBEES: NSE ETFs on the rates strip (§6.6)
     world_prices: WorldTracker | None = None  # spot gold and silver, `spot_metals` (E65)
     hub: ConnectionHub | None = None  # the feeds, once `_start` opens them
     started_day: date | None = None  # the IST day `start` ran on (enhancement 45)
@@ -321,7 +318,6 @@ class FeedSession:
             "bullion_desk",
             "macro",
             "gift",
-            "etfs",
             "world_prices",
             "bullion_chains",
         ):
@@ -466,7 +462,6 @@ class FeedSession:
             ("bullion", EXCHANGE_FEED, sorted(self.bullion_keys)),
             ("bullion_options", EXCHANGE_FEED, sorted(opts - self.bullion_keys)),
             ("macro", EXCHANGE_FEED, sorted(self.macro_keys)),
-            ("etfs", EXCHANGE_FEED, sorted(self.etf_keys)),
         ]
         # A replay plays only the keys subscribed, and has never played the spot ones.
         if self.settings.feed_provider == "upstox":
@@ -491,7 +486,7 @@ class FeedSession:
         return self.subscription_keys()
 
     async def _load_side_markets(self, today: date) -> None:
-        """Bullion, macro, the ETFs and GIFT Nifty; each fails soft (§6.6, §6.8)."""
+        """Bullion, macro, spot metals and GIFT Nifty; each fails soft (§6.6, §6.8)."""
         s = self.settings
         synthetic_mcx = s.feed_provider == "synthetic" and s.synthetic_mcx
         tracker: BullionTracker | None = None
@@ -513,9 +508,6 @@ class FeedSession:
             macro = MacroTracker(macro_synthetic.synthetic_contracts(today))
         if macro is not None:
             self.attach_macro(macro)
-        etfs = await self._load_etfs(today)
-        if etfs is not None:
-            self.attach_etfs(etfs)
         world = await self._load_world()
         if world is not None:
             self.attach_world(world)
@@ -1147,10 +1139,6 @@ class FeedSession:
         return self.bullion_chains.keys if self.bullion_chains is not None else frozenset()
 
     @property
-    def etf_keys(self) -> frozenset[str]:
-        return self.etfs.keys if self.etfs is not None else frozenset()
-
-    @property
     def world_keys(self) -> frozenset[str]:
         return self.world_prices.keys if self.world_prices is not None else frozenset()
 
@@ -1376,27 +1364,6 @@ class FeedSession:
 
     def attach_macro(self, tracker: MacroTracker) -> None:
         self.macro = tracker
-        self.tick_bus.subscribe(tracker.on_tick)
-
-    async def _load_etfs(self, today: date) -> EtfTracker | None:
-        """The gold and silver ETFs; their start quote and 52-week range on the live feed.
-
-        Replay has their recorded ticks but makes no network call. Fails soft.
-        """
-        etfs = etfs_mod.etfs_from(self.settings)
-        if not etfs:
-            return None
-        rest = self._rest()
-        if rest is not None:
-            try:
-                etfs = await etfs_mod.enrich_etfs(rest, etfs, today)
-            except Exception as exc:
-                log.warning("ETF start data failed: %s", type(exc).__name__)
-        return EtfTracker(etfs)
-
-    def attach_etfs(self, tracker: EtfTracker) -> None:
-        """NSE ticks: they keep the ordinary path (`prices`, `ticks`); this is the view."""
-        self.etfs = tracker
         self.tick_bus.subscribe(tracker.on_tick)
 
     async def _load_bullion(self, today: date) -> BullionTracker | None:

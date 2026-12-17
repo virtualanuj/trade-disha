@@ -1,5 +1,4 @@
-"""MCX tabs: gold and silver MCX futures, and the NSE gold and silver ETFs for the rates strip.
-Spec §6.6."""
+"""MCX tabs: the gold and silver MCX futures. Spec §6.6."""
 
 from __future__ import annotations
 
@@ -62,35 +61,9 @@ class BullionMetalOut(BaseModel):
     ago_5m: float | None = None  # the price five minutes ago, for the top bar (E70)
 
 
-class BullionEtfOut(BaseModel):
-    """GOLDBEES / SILVERBEES: an NSE ETF shown under its metal; display only."""
-
-    metal: str
-    symbol: str
-    ltp: float | None
-    prev_close: float | None
-    change: float | None
-    change_pct: float | None
-    day_open: float | None
-    day_high: float | None
-    day_low: float | None
-    range_pos: float | None
-    atp: float | None
-    volume: int | None
-    bid: float | None
-    ask: float | None
-    bid_qty: int | None
-    ask_qty: int | None
-    spread: float | None
-    range_high: float | None
-    range_low: float | None
-    updated_ts: int | None
-
-
 class BullionOut(BaseModel):
     metals: list[BullionMetalOut]
     ratio: float | None
-    etfs: list[BullionEtfOut] = []
 
 
 class BullionCandlesOut(BaseModel):
@@ -101,21 +74,18 @@ class BullionCandlesOut(BaseModel):
 
 
 def bullion_out(state: AppState) -> BullionOut:
-    """Every contract's card, the gold/silver ratio and the NSE ETFs. The ETFs show even
-    without bullion loaded (they are NSE ticks); the metals need it (live, or a bullion
-    replay)."""
-    etf_tracker = state.session.etfs
-    etfs = [BullionEtfOut(**asdict(e)) for e in etf_tracker.snapshot()] if etf_tracker else []
+    """Every contract's card and the gold/silver ratio; empty without bullion loaded
+    (live, synthetic MCX or a bullion replay)."""
     tracker = state.session.bullion
     if tracker is None:
-        return BullionOut(metals=[], ratio=None, etfs=etfs)
+        return BullionOut(metals=[], ratio=None)
     snap = tracker.snapshot()
     now = state.clock.now_ms()
     metals = [
         BullionMetalOut(**asdict(m), ago_5m=price_ago(tracker.closed_candles(m.metal), now))
         for m in snap.metals
     ]
-    return BullionOut(metals=metals, ratio=snap.ratio, etfs=etfs)
+    return BullionOut(metals=metals, ratio=snap.ratio)
 
 
 def vwap_overlays(candles: list[Candle]) -> list[OverlayOut]:

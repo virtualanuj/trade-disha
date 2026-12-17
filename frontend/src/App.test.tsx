@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { BullionChainOut, FlowOut, IndexPrices } from './api/types'
 import { useMarketStore } from './state/store'
-import { makeCandle, makeEtf, makeIndex, makeMetal } from './test/fixtures'
+import { makeCandle, makeIndex, makeMetal } from './test/fixtures'
 
 /** App renders the chart itself and the chart reads nothing from the store: so the chart
  * re-renders exactly when App does, which is what these tests count. */
@@ -130,7 +130,6 @@ describe('App', () => {
             makeMetal({ metal: 'SILVER', ltp: 170_000, day_high: 171_000, day_low: 168_000 }),
           ],
           ratio: null,
-          etfs: [],
         },
         quotes: [],
       })
@@ -175,19 +174,17 @@ describe('App', () => {
     expect(screen.getByTestId('rate-SENSEX')).toHaveTextContent('80,911.05+0.38%')
   })
 
-  it('groups the tabs by exchange; the ETFs have no tab, MCX GOLD shows its metal (E32, E62)', () => {
+  it('groups the tabs by exchange; MCX GOLD shows its metal (E32)', () => {
     const gold = makeMetal()
-    const etf = makeEtf()
     act(() => {
       useMarketStore.setState({
         instruments: [makeIndex()],
-        bullion: { metals: [gold], ratio: null, etfs: [etf] },
+        bullion: { metals: [gold], ratio: null },
       })
     })
     render(<App />)
     expect(screen.getByRole('tablist', { name: 'Market' })).toHaveTextContent('NSE ▾NIFTYMCX ▾GOLD')
     expect(screen.queryByRole('tab', { name: 'NSE BULLION' })).not.toBeInTheDocument()
-    expect(screen.getByTestId('rate-GOLDBEES').tagName).toBe('SPAN') // on the strip, no tab
 
     fireEvent.click(screen.getByRole('tab', { name: 'MCX GOLD' }))
     expect(screen.getByTestId('bullion-GOLD')).toBeInTheDocument()
@@ -201,7 +198,7 @@ describe('App', () => {
     act(() => {
       useMarketStore.setState({
         instruments: [makeIndex()],
-        bullion: { metals: [gold], ratio: null, etfs: [] },
+        bullion: { metals: [gold], ratio: null },
       })
     })
     const { unmount } = render(<App />)
@@ -224,7 +221,7 @@ describe('App', () => {
     act(() => {
       useMarketStore.setState({
         instruments: [makeIndex()],
-        bullion: { metals: [makeMetal()], ratio: null, etfs: [] },
+        bullion: { metals: [makeMetal()], ratio: null },
       })
     })
     const { unmount } = render(<App />)
@@ -260,7 +257,7 @@ describe('App', () => {
     act(() => {
       useMarketStore.setState({
         instruments: [makeIndex()],
-        bullion: { metals, ratio: null, etfs: [] },
+        bullion: { metals, ratio: null },
         quotes: [],
       })
       // loaded already, so the spot chart draws without a fetch
@@ -310,7 +307,7 @@ describe('App', () => {
     act(() => {
       useMarketStore.setState({
         instruments: [makeIndex()],
-        bullion: { metals: [gold], ratio: null, etfs: [] },
+        bullion: { metals: [gold], ratio: null },
       })
     })
     const { unmount } = render(<App />)
@@ -318,7 +315,6 @@ describe('App', () => {
     expect(screen.queryByRole('tab', { name: 'NSE NIFTY' })).not.toBeInTheDocument()
     expect(useMarketStore.getState().selectedIndex).toBe('GOLD')
     expect(screen.queryByTestId('rate-NIFTY')).not.toBeInTheDocument() // the strip as well
-    expect(screen.queryByTestId('rate-GOLDBEES')).not.toBeInTheDocument()
     expect(screen.getByTestId('rate-GOLD')).toBeInTheDocument()
     expect(JSON.parse(localStorage.getItem('tradedisha.hiddenExchanges') ?? '[]')).toEqual(['NSE'])
     unmount()
@@ -374,7 +370,7 @@ describe('App', () => {
     act(() => {
       useMarketStore.setState({
         instruments: [makeIndex()],
-        bullion: { metals: ['GOLD', 'GOLDM', 'SILVER'].map(metal), ratio: null, etfs: [] },
+        bullion: { metals: ['GOLD', 'GOLDM', 'SILVER'].map(metal), ratio: null },
         bullionChains: { GOLD: gold },
       })
     })
@@ -393,7 +389,6 @@ describe('App', () => {
         bullion: {
           metals: ['GOLD', 'GOLDM', 'SILVER', 'SILVERM'].map(metal),
           ratio: null,
-          etfs: [],
         },
       })
     })

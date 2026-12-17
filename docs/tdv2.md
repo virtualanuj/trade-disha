@@ -60,7 +60,8 @@ that app's code:
 **Owner decisions (16/12/2026):**
 1. **Macro is a shared module in every app.** It covers the NSE currency futures (dollar
    proxy, USD/INR) and MCX crude, so the bullion app keeps its dollar vote.
-2. **The ETFs (GOLDBEES and SILVERBEES) belong to nse.**
+2. **The ETFs (GOLDBEES and SILVERBEES) belong to nse.** (Since removed from the app,
+   17/12/2026, enhancement 78; the rest of this plan no longer counts them.)
 3. **Headlines are common** to every app, in core.
 4. **Build-time composition.** The build is the same for every app, and the app's name
    decides what goes in. An app is one market or a combination of markets.
@@ -169,7 +170,7 @@ rule):
 | upstox | `auth/__init__.py` (`AuthService`; the token in the `sessions` table), `api/auth.py` (login and callback), `feed/upstox.py` + `upstox_proto` (the socket), every Upstox REST call now spread over `feed/upstox.py`, `market/backfill.py`, `market/*` and `research/history.py` (ltp, full quote, intraday and day candles, history including expired contracts, 52-week range, option chain, news, the `GLOBAL_INDEX` GIFT quote), `instruments/upstox_master.py` (NSE, MCX and NCD files), and the Upstox quirks the markets work around today (`ohlc.close` as the live price, `parse_range(traded_only=True)`) |
 | ctrader | `feed/ctrader.py` (`CtraderStream`, `SENDABLE`, history and gap bars), `auth/ctrader.py` (`CtraderCredentials`, token refresh, `ctrader_credentials`), `api/ctrader.py`, and the stream lifecycle now in `FeedSession` (`_start_world_stream`, `_world_pump`, `restart_world`, `_check_ctrader_token`) |
 | macro | `market/macro.py`, which also tracks the MCX GOLD and SILVER near-future prices itself, using the same `resolve_commodity_months` that bullion uses, so NIFTY's gold vote reads the same contract without the bullion tracker; `indicators/macro.py` (`index_macro_indicators`, `bullion_macro_indicators`); the macro settings model; MCX hours and `config/macro/mcx-holidays.txt` |
-| nse | `instruments/{resolve(index),synthetic_master}`, `market/{chain,chain_manager,next_expiry,flow,stats,gift,etfs}`, `engine/{bias_engine,signals,outcomes}`, `indicators/{oi,premium,gift}`, `store/{chain,gift}`, `research/` (through a `HistorySource`, never the token table), `tools/{score,research}`, `api/{chain,next_chain,stats,instruments}` + the signal gates and scorecard, the NSE parts of `ws` and `health`, its parameter sections (including `paper`) and factors, `config/nse/nse-holidays.txt` |
+| nse | `instruments/{resolve(index),synthetic_master}`, `market/{chain,chain_manager,next_expiry,flow,stats,gift}`, `engine/{bias_engine,signals,outcomes}`, `indicators/{oi,premium,gift}`, `store/{chain,gift}`, `research/` (through a `HistorySource`, never the token table), `tools/{score,research}`, `api/{chain,next_chain,stats,instruments}` + the signal gates and scorecard, the NSE parts of `ws` and `health`, its parameter sections (including `paper`) and factors, `config/nse/nse-holidays.txt` |
 | bullion | `market/{bullion,bullion_chain,world,us_events}`, `engine/{bullion_bias,bullion_signals,bullion_desk}`, `indicators/{futures,bullion_options}` + `world_bullion_indicators` and `peer_metal` (from `indicators/macro.py`), `api/{bullion,bullion_chain}` + the bullion trade preview from `api/signals`, its parameter sections and the metals' factors, `config/bullion/us-events.txt` |
 
 ### Connections: Upstox, cTrader and future providers
@@ -230,10 +231,10 @@ Both become connector packages behind core protocols.
 
 | Connection | nse | macro | bullion | core | Apps |
 |---|---|---|---|---|---|
-| Upstox socket (one per app) | NSE_INDEX, NSE_FO, NSE_EQ (ETFs), BSE_INDEX (SENSEX, for the strip) | NCD_FO, MCX crude, MCX gold and silver price | MCX_FO futures and options | – | all |
+| Upstox socket (one per app) | NSE_INDEX, NSE_FO, BSE_INDEX (SENSEX, for the strip) | NCD_FO, MCX crude, MCX gold and silver price | MCX_FO futures and options | – | all |
 | Upstox REST | ltp, candles, history, option chain, 52-week range, GIFT | candles | full quote, candles, 52-week range | headlines | all |
 | Upstox login (one token per app) | shared | shared | shared | shared | all |
-| Upstox instrument files | NSE file (indices, options, ETFs) | NSE file (it holds `NCD_FO`) and MCX file | MCX file | – | only for the loaded markets |
+| Upstox instrument files | NSE file (indices, options) | NSE file (it holds `NCD_FO`) and MCX file | MCX file | – | only for the loaded markets |
 | cTrader socket and credentials | – | – | `world_metal` vote, spot charts (optional) | – | full, bullion |
 
 - **The bullion app** opens one Upstox socket that carries only MCX and NCD keys, plus a
@@ -300,7 +301,7 @@ no market code.
   housekeeping loop (`_chore`), health publishing, and `start` / `_undo_start` / `fresh` /
   `stop`.
   - **`nse.market.NseMarket`** takes everything NSE-specific: candles, chains, bias,
-    signals, shadow, flow, outcomes, paper, backfill, GIFT, next expiry, ETFs and index
+    signals, shadow, flow, outcomes, paper, backfill, GIFT, next expiry and index
     liveness.
   - **`bullion.market.BullionMarket`** takes everything bullion-specific: tracker, chains,
     desk, `WorldTracker` (fed by whatever `spot_metals` is bound to), restore, US events
@@ -368,7 +369,7 @@ nothing else.
 
 | Kind | Where | Takes effect | Common (core, macro) | App-specific |
 |---|---|---|---|---|
-| 1. Process settings | env `TRADEDISHA_*`, `.env` files in the home folder | restart | core: bind and port, CORS, frontend serving, reload, `home`, data, log and DB paths, `app`, `feed_provider`, `enforce_signal_hours`, synthetic and replay knobs, `ws_tick_hz`, `ws_chain_hz` (the NIFTY chain and the MCX options frames), `risk_free_rate`, `log_level`, `log_levels`, role bindings. macro: `mcx_open`, `mcx_close`, `mcx_holidays_file` | nse: `indices`, `sector_indices`, `bullion_etfs` (the ETFs), `market_open`, `market_close`, `pre_open_start`, `holidays_file`, `feed_live_max_tick_age_ms`, `strike_window`, `recenter_strikes`. bullion: `us_events_file`, `bullion_live_max_tick_age_ms`, `replay_bullion`. upstox: api key, secret, redirect URI. ctrader: client id, secret, host, `ctrader_symbols` |
+| 1. Process settings | env `TRADEDISHA_*`, `.env` files in the home folder | restart | core: bind and port, CORS, frontend serving, reload, `home`, data, log and DB paths, `app`, `feed_provider`, `enforce_signal_hours`, synthetic and replay knobs, `ws_tick_hz`, `ws_chain_hz` (the NIFTY chain and the MCX options frames), `risk_free_rate`, `log_level`, `log_levels`, role bindings. macro: `mcx_open`, `mcx_close`, `mcx_holidays_file` | nse: `indices`, `sector_indices`, `market_open`, `market_close`, `pre_open_start`, `holidays_file`, `feed_live_max_tick_age_ms`, `strike_window`, `recenter_strikes`. bullion: `us_events_file`, `bullion_live_max_tick_age_ms`, `replay_bullion`. upstox: api key, secret, redirect URI. ctrader: client id, secret, host, `ctrader_symbols` |
 | 2. Hand-edited files | `config/<package>/` in the home folder | restart | `core/news-stocks.txt`, `macro/mcx-holidays.txt` | `nse/nse-holidays.txt`, `bullion/us-events.txt` |
 | 3. Tunable parameters | DB `config_versions`, seeded from `config/<package>/params.toml` | next minute close | core: `hints`, `bank`, `news` | nse: `weights`, `bias`, `trend`, `oi`, `premium`, `flow`, `signal`, `chain`, `paper`, `macro`, `factors.nifty`. bullion: `bullion`, `trend`, `macro`, `factors.{gold,goldm,silver,silverm}` |
 | 4. Credentials and tokens | `.env` defaults; saved in the DB | none (saved in the app) | – | upstox: `sessions`. ctrader: `ctrader_credentials` |
@@ -497,7 +498,7 @@ prune works as it does today.
 
 **The rules.**
 1. **Every stored thing has owners**: the markets that need it.
-   - `ticks` belongs to nse alone (indices, options, ETFs).
+   - `ticks` belongs to nse alone (indices, options).
    - In `bullion_ticks`:
      - NCD currency futures and MCX crude belong to macro;
      - MCX metal futures and options, and `CT|` spot, belong to bullion;
@@ -639,7 +640,7 @@ frontend/src/
                shared lib
   modules/
     macro/     types, rates for the strip
-    nse/       IndexTiles, OptionChain, FlowLine, ExpirySelect, next chain, ETF rates,
+    nse/       IndexTiles, OptionChain, FlowLine, ExpirySelect, next chain,
                nse types and slice
     bullion/   BullionView, BullionOptions, ChartSessions, ChartSource, bullion types and slice
   connectors/
@@ -860,7 +861,7 @@ been built that way. The history docs keep their history.
 - **Part V: NSE.**
   17. Instruments and expiries.
   18. Chains: ATM, re-centring, roll-over, next expiry.
-  19. Market state: candles, chain state, Greeks, stats, flow, GIFT, ETFs.
+  19. Market state: candles, chain state, Greeks, stats, flow, GIFT.
   20. Indicators.
   21. Signal engine: state machine, entry rules, shadow, outcomes.
   22. NSE API and frontend module.
@@ -1171,8 +1172,8 @@ entry goes into plan.md.
      - `/api/health` shows app `bullion` and modules `core, macro, bullion`.
      - `/api/chain` returns 404.
      - `sys.modules` never holds `tradedisha.nse`.
-  3. **The other apps.** The same for `APP=nse` (NIFTY tabs, chain, flow, ETFs on the
-     strip, no MCX, no cTrader), and `APP=full` matches today's app.
+  3. **The other apps.** The same for `APP=nse` (NIFTY tabs, chain, flow, no MCX,
+     no cTrader), and `APP=full` matches today's app.
   4. **Bullion on live.** The Upstox subscribe list holds only `MCX_FO|` and `NCD_FO|`
      keys. `data/` keeps only the small `ncd-instruments-<day>` file, and cTrader
      connects.

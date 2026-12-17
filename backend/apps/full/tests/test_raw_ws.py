@@ -21,7 +21,7 @@ from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.testsupport.app import app_state, wait_until
 
-GROUPS = ["NIFTY", "MCX", "ETF", "Macro", "cTrader", "Other"]
+GROUPS = ["NIFTY", "MCX", "Macro", "cTrader", "Other"]
 
 
 def _tap(client: TestClient) -> RawTap:

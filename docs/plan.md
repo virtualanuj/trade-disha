@@ -2114,7 +2114,27 @@ world vote is empty in every replay. Kept as it was so replays match.
 the same signals as before, field for field; the only differences are 182 MCX minutes of
 16/12 recorded after the earlier dump was taken and `status_ts`, which varies run to run
 (wall-clock timing in a flat-out replay). On the synthetic feed with MCX the hub
-subscribes the same 54 keys in the same order.
+subscribes the same 54 keys in the same order. Committed (`3c9a167`).
+
+## Milestone E78 — The NSE ETFs removed (17/12/2026, enhancement 78)
+
+**Goal:** the owner's request to drop GOLDBEES and SILVERBEES for now, before the session
+split (E77.5a) would have had to carry them across the NSE/bullion line.
+
+**Built:**
+- Removed:
+  - `nse:market/etfs.py` (`EtfTracker`), the session's ETF load and wiring (owner
+    `etfs`), and the `bullion_etfs` setting;
+  - `etfs` in `/api/bullion` and the `bullion` frame (`BullionEtfOut`);
+  - the raw tap's ETF group and the WS hub's ETF branch.
+- The page: the rates strip drops its two ETF entries, and `BullionEtfOut` and `makeEtf`
+  go.
+- The tests that covered the ETFs are removed (`test_etfs.py`, `testsupport/etfs.py`, the
+  ETF-only latency test), and the rest are updated.
+- Docs: spec (§2, §3.1, §6.1, §6.4, §6.6, §12, §13.2, §14, §14a), README, CLAUDE.md, developer, dd and
+  tdv2.
+
+**Status (2026-12-17):** built; `make check` green (1,257 backend tests, 705 frontend); awaiting the owner's check and commit.
 
 ## Milestone S3 — Switch on, on evidence (planned)
 

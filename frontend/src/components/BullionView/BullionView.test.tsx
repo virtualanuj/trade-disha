@@ -6,7 +6,7 @@ import { BullionCards } from './BullionView'
 
 const gold = makeMetal()
 const silver = makeMetal({ metal: 'SILVER', trading_symbol: 'SILVER FUT 04 DEC 26' })
-const bullion: BullionOut = { metals: [gold, silver], ratio: 79.31, etfs: [] }
+const bullion: BullionOut = { metals: [gold, silver], ratio: 79.31 }
 function show(b: BullionOut | null = bullion) {
   return render(<BullionCards bullion={b} />)
 }
@@ -78,13 +78,13 @@ describe('BullionCards', () => {
       updated_ts: null,
     }
     localStorage.setItem('tradedisha.bullionDetailsOpen.GOLD', 'true')
-    show({ metals: [empty], ratio: null, etfs: [] })
+    show({ metals: [empty], ratio: null })
     expect(screen.getByTestId('bullion-ratio')).toHaveTextContent('—')
     expect(screen.getByTestId('bullion-GOLD')).toHaveTextContent('Spread over near—')
   })
 
   it('explains that bullion needs the live feed', () => {
-    show({ metals: [], ratio: null, etfs: [] })
+    show({ metals: [], ratio: null })
     expect(screen.getByText(/Live feed only/)).toBeInTheDocument()
   })
 })
@@ -123,7 +123,6 @@ describe('BullionCards: each mini is its own market (E29)', () => {
   const four: BullionOut = {
     metals: [gold, goldm, silver, silverm],
     ratio: 79.31,
-    etfs: [],
   }
   const shown = () => screen.getAllByTestId(/^(bullion|etf)-[A-Z]+$/).map((el) => el.dataset.testid)
 

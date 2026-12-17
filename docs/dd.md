@@ -59,7 +59,6 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | **Delivery period** | The last days of an MCX contract, when open positions settle by physical delivery. TradeDisha rolls to the next contract on expiry day so it never shows a contract in delivery. |
 | **Evening session / late open** | A day when MCX shuts its morning session but trades in the evening, often on an NSE holiday. Written as `YYYY-MM-DD HH:MM` in the MCX calendar; MCX status is `closed` until that time. |
 | **Gold (MCX `GOLD`)** | The 1 kg gold futures contract, quoted in ₹ per 10 g. |
-| **Gold BeES / Silver BeES (`GOLDBEES`, `SILVERBEES`)** | Nippon India's gold and silver ETFs, traded on NSE in rupees per unit. Shown on the rates strip for reading only: NSE hours, recorded with the NSE ticks, never recommended or traded. Set in the `bullion_etfs` setting. |
 | **Gold/silver ratio** | How many kilograms of silver one kilogram of gold buys: gold × 100 ÷ silver (gold is quoted per 10 g, silver per kg). A widely watched gauge of whether gold or silver is relatively expensive. |
 | **Lots per contract** | The default number of lots of a bullion paper trade, set for each contract on its own: `bullion.gold_lots`, `goldm_lots`, `silver_lots`, `silverm_lots` (one each by default). The signal card or a ticket for a trade by hand can change it for that trade, from 1 to 100. |
 | **MCX** | Multi Commodity Exchange of India, where gold and silver futures trade. A different exchange from NSE, with its own hours and holidays. |
@@ -262,9 +261,8 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | **Config drawer** | The panel Tools → Config opens on the right of the screen, with three tabs: Parameters (every typed value with its explanation and limits), Factors (the factor switches with a one-line explanation each) and Versions (every version, the one in force marked, Revert). Closes from its header, the Close button, the backdrop or Escape. |
 | **Config version** | One saved parameter set: a number (1, 2, 3, …), a tag typed by the trader and the values. The highest is in force; versions are never changed or removed. Each signal records the version it fired under. |
 | **Degraded mode** | NSE market is live but auth is missing/expired or the index feed is silent (see Index liveness). Last-known data is shown greyed; bias still computed but greyed; no new signals; paper-trade entry and manual close refused; target/stop checked again from the first tick after the feed returns (`after_gap`); the square-off timer still fires at the last known price (`stale`). |
-| **Display only** | Shown to the trader but never an input to the index bias, signals or paper trades: the headlines (not stored either), the index details and sector indices, the net-volume histogram on the index tabs, the NSE gold and silver ETFs, and SENSEX on the rates strip. Bullion is not display only: it has its own pipeline (see Bullion desk). |
+| **Display only** | Shown to the trader but never an input to the index bias, signals or paper trades: the headlines (not stored either), the index details and sector indices, the net-volume histogram on the index tabs, and SENSEX on the rates strip. Bullion is not display only: it has its own pipeline (see Bullion desk). |
 | **DTO (data transfer object)** | A typed structure that defines the shape of data crossing a boundary (API request/response, websocket frame). Pydantic models in `core:api/schemas.py` and the routers; mirrored by hand in `frontend/src/api/types.ts` (both sides change together). |
-| **ETF tracker** | `nse:market/etfs.py:EtfTracker`: the latest tick and the day's range of GOLDBEES and SILVERBEES, for the rates strip. Their ticks take the ordinary NSE path (`ticks`, NSE liveness); it never reaches a candle builder. |
 | **Evaluation offset** | `bullion.eval_offset_seconds`: how long after a minute close the bullion bias and signals run, so they never run at the same instant as the index engines. |
 | **Event bus** | `core:events.py:EventBus`, the in-process publish/subscribe used for low-rate state changes only: feed health, auth, strike-window change, parameters changed, headlines changed. The per-tick and per-minute data (candles, bias, signals, trades) goes through callback lists on `FeedSession` instead. |
 | **Event-loop lag** | How late asyncio runs a task compared to when it was due. Sampled every 100 ms; a sign the hot path is blocked. |
@@ -281,7 +279,7 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | **Hypothesis** | A Python property-based testing library; used to assert indicator scores stay within bounds for any input. |
 | **Import-linter** | A tool that enforces which Python packages may import which. Named in the original plan; **not used**. The layering rule is kept by convention. |
 | **Incremental computation** | Updating a running value (EMA, rolling sum, chain totals) from the latest input rather than recomputing over the whole window. |
-| **Index liveness** | Whether the index feed is delivering: connected, and an index-side tick (the indices and their chains, the market-wide keys including SENSEX, the NSE ETFs) within `feed_live_max_tick_age_ms`. Bullion ticks on the same socket do not count, so gold ticking never hides an index outage. `FeedSession.feed_live()`. |
+| **Index liveness** | Whether the index feed is delivering: connected, and an index-side tick (the indices and their chains, the market-wide keys including SENSEX) within `feed_live_max_tick_age_ms`. Bullion ticks on the same socket do not count, so gold ticking never hides an index outage. `FeedSession.feed_live()`. |
 | **Ingest timestamp (`t_in`)** | When the backend received a tick. Start of the latency budget TradeDisha controls. |
 | **Latency budget** | Agreed maximum time per hop at the 95th percentile, measured from arrival at the app (not from the exchange timestamp; the broker→app hop is shown separately). Total ingest → painted under 250 ms; minute close detected → signal painted under 100 ms. |
 | **Bias bar** | The strip along the top of the price chart (and of a trade's chart): the bias at each minute close, red for Bearish, grey for Neutral, green for Bullish, deeper the larger the bias, its number stamped where it has moved 0.10 from the last number stamped. On the price chart each bar shows the latest minute recorded within it. Display only. |
@@ -360,7 +358,6 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | CTT | Commodity Transaction Tax |
 | DII | Domestic Institutional Investors |
 | EMA | exponential moving average |
-| ETF | exchange-traded fund (Gold BeES, Silver BeES) |
 | F&O | futures and options |
 | FII | Foreign Institutional Investors |
 | GST | Goods and Services Tax (on brokerage) |

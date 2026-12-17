@@ -89,7 +89,7 @@ TradeDisha/
 │   │   │                        # instruments/synthetic_master (USD/INR, crude, gold, silver)
 │   │   ├── nse/                 # instruments/ (resolution, expiry rules, synthetic master);
 │   │   │                        # market/ (chain, chain manager, next expiry, flow, stats,
-│   │   │                        # GIFT Nifty, ETFs); engine/ (bias, signals, outcomes,
+│   │   │                        # GIFT Nifty); engine/ (bias, signals, outcomes,
 │   │   │                        # evidence); indicators/ (oi, premium, gift); store/;
 │   │   │                        # research/ (the bias research); tools/ (score.py,
 │   │   │                        # research.py); api/ (chain, next chain, stats, signals)
@@ -158,7 +158,6 @@ Fields of `core:config.py:Settings`, set as `TRADEDISHA_<NAME>` in the environme
 | `log_dir` | `data/logs/` | the rotating log file, `tradedisha.log` (§14) |
 | `indices` | `NIFTY` | NSE covers NIFTY only |
 | `sector_indices` | NIFTY: Auto, FMCG, IT, Pharma, Metal, Energy, Realty, Media, Fin Service, PSU Bank | Upstox `NSE_INDEX` names (`"Nifty Auto"`) per index; JSON in the environment; subscribed at start, so a change needs a restart (§7.4) |
-| `bullion_etfs` | GOLD: GOLDBEES `NSE_EQ|INF204KB17I5`; SILVER: SILVERBEES `NSE_EQ|INF204KC1402` | metal → (symbol, instrument key) of the NSE ETF shown on the rates strip; subscribed at start, so a change needs a restart (§6.6) |
 | `market_open`, `market_close`, `pre_open_start` | 09:15, 15:30, 09:00 | NSE, IST |
 | `holidays_file` | `config/nse/nse-holidays.txt` | |
 | `mcx_open`, `mcx_close` | 09:00, 23:30 | MCX; set the close to 23:55 while the US is on standard time |
@@ -483,7 +482,7 @@ share; a market owns the keys it asks for, never the connection.
   (XAUUSD, XAGUSD; optional). The settings bind each role to a connector
   (`exchange_feed = "upstox"`, `spot_metals = "ctrader"`, §3.1).
 - `ConnectionHub` is the session's view of them. Each market's starting keys are wanted
-  under its name (`nse`, `bullion`, `bullion_options`, `macro`, `etfs`, `world`), counted
+  under its name (`nse`, `bullion`, `bullion_options`, `macro`, `world`), counted
   per connection, so a key two markets want (the gold near future, in bullion and macro)
   is subscribed once and dropped only when neither wants it; later changes (a re-centre,
   the next expiry's watch) go through `change(owner, role, add, remove)`. `open()` opens
@@ -557,7 +556,7 @@ but it has no candles, no futures and no chain. It feeds the index details view 
 ### 6.4 Tick bus and store
 - `TickBus` is a synchronous fan-out: each `StampedTick` (tick plus ingest time) is handed
   to every subscriber in turn: the session (prices, tick store), chain manager, candles,
-  order flow, outcome tracker, paper trades, the macro and ETF trackers, the bullion
+  order flow, outcome tracker, paper trades, the macro tracker, the bullion
   tracker and desk, and the WebSocket hub. Subscribers must not block.
 - The tick store batches inserts (500 rows, and a flush twice a second) into `ticks`;
   bullion ticks go to `bullion_ticks` instead (§6.6). Nothing is recorded in replay.
@@ -607,8 +606,6 @@ Gold and silver on their own MCX tabs, GOLD, GOLDM, SILVER and SILVERM, beside t
 tabs (§13.2). Each contract has its own bias, long/short signals on the near-month future
 and paper trades (§9a). Bullion never feeds the index bias or signals, it never reaches
 the shared `CandleBuilder` or the `ticks` table, and there is no real-order path for it.
-The NSE gold and silver ETFs are NSE instruments shown as prices on the rates strip ("Gold
-and silver ETFs" below).
 - **Contracts.** Upstox has no spot price for gold or silver, so the prices are MCX
   futures of `GOLD` (₹ per 10 g) and `SILVER` (₹ per kg). Upstox's MCX instrument file
   (`.../exchange/MCX.json.gz`, public) is downloaded once a day to
@@ -711,23 +708,8 @@ and silver ETFs" below).
     the futures use (`restore_max_gap_minutes`), judged on the chain's recording as a whole.
   - Everything fails soft: without the file, the rows or a tick the options group is idle
     and bullion runs as without it.
-- **Gold and silver ETFs.** Nippon's Gold BeES (`GOLDBEES`, `NSE_EQ|INF204KB17I5`) and
-  Silver BeES (`SILVERBEES`, `NSE_EQ|INF204KC1402`) are shown on the rates strip (§13.2),
-  display only: no bias, signals or paper trades. They are listed in the `bullion_etfs`
-  setting (metal → symbol and instrument key, from the Upstox NSE file; a restart applies
-  a change) and subscribed with the `upstox` and `replay` providers; synthetic has none.
-  - They are NSE cash instruments, so unlike the MCX futures they keep NSE hours, their
-    ticks count as NSE ticks (like the sector indices) and they are recorded in `ticks`,
-    which is how a replay of the day has them.
-  - `nse:market/etfs.py:EtfTracker` keeps the latest merged tick and the day's open, high and
-    low per ETF; it never reaches a `CandleBuilder`.
-  - From the feed: last price and previous close (`cp`), the day's open, high and low, ATP,
-    volume, best bid and ask with quantities. Once at start, live only: the full quote (the
-    figures before the first tick) and the 52-week high and low to yesterday, widened by
-    today; each fails soft.
-  - Derived as for the metals: change and change %, position in the day's range, spread.
 - **API:**
-  - `GET /api/bullion` (the snapshot: each of the four contracts, and the ETFs as `etfs`)
+  - `GET /api/bullion` (the snapshot: each of the four contracts and the gold/silver ratio)
     and `GET /api/bullion/{metal}/candles`
   - `bullion` (status and `since_ms`) in the health response and `health` frame. On an
     MCX tab the banner follows it instead of the NSE session: no "Market closed" while
@@ -738,7 +720,7 @@ and silver ETFs" below).
     tick age turns amber or red only while that market is open; a closed market's
     silence is shown muted.
   - `bullion` and `bullion_candles` in `hello`
-  - a `bullion` frame throttled like `tick` (an ETF tick sends one too), and a
+  - a `bullion` frame throttled like `tick`, and a
     `bullion_candle` frame on each close
   - `bullion_chains` in `hello` and the `bullion_chain` frame: the MCX options (§12.2)
 
@@ -1871,7 +1853,7 @@ market has none. The markets' fixed paths are registered before `/signals/{id}`.
 | GET | `/journal/stats?from=&to=&index=` | summary stats: overall (index options), per index, `bullion` and per contract, from signal trades; `manual` for trades opened by hand |
 | GET | `/bank` | the paper bank: balance, held, available and the ledger (§10.5) |
 | GET | `/bank/statement?from=&to=&kind=&index=` | every cash move with the bank's figures after it: deposits, withdrawals, each trade's block and settlement (§10.5) |
-| GET | `/bullion` | the GOLD, GOLDM, SILVER and SILVERM snapshot, and the ETFs (§6.6) |
+| GET | `/bullion` | the GOLD, GOLDM, SILVER and SILVERM snapshot (§6.6) |
 | GET | `/bullion/{metal}/candles` | today's bullion candles with VWAP, and `bias`: the contract's bias per minute today |
 | GET | `/parameters` | the config in force: version, tag, created_ts and the `ParameterSet` |
 | GET | `/parameters/schema` | one entry per editable value: path, group, kind (number, integer, choice, time), limits, choices, help |
@@ -1911,7 +1893,7 @@ Server → client JSON frames `{type, ts, payload}`:
 | `paper_trade` | on change, and 1/s while open | trade with live P&L |
 | `bank` | after any paper-trade change and after a parameters change | the paper bank, as `GET /bank` (§10.5) |
 | `health` | on change | feed/auth/market status, cTrader's credential state, banner, bullion status |
-| `bullion` | leading-edge throttle like `tick` | the GOLD, GOLDM, SILVER and SILVERM snapshot, with the ETFs |
+| `bullion` | leading-edge throttle like `tick` | the GOLD, GOLDM, SILVER and SILVERM snapshot |
 | `quotes` | leading-edge throttle like `tick`, on a SENSEX or cTrader spot tick | the market-wide quotes (§7.4) |
 | `bullion_candle` | per closed bullion minute | `{metal, candle, overlay}` |
 | `bullion_chain` | throttled like `chain`, on an MCX option tick or its future's | every metal's MCX options: series, expiry, the future and its price, ATM, step, PCR and its change, skew, the walls, and per strike the call and put LTP, OI, OI change over the window and IV (§6.6) |
@@ -1963,8 +1945,8 @@ A page joins in the same step as its `raw_hello` is built, so each tick reaches 
 in the hello, or in a later batch. A page more than 16 frames behind is dropped. Names and
 groups are read when sending, not on each tick: the name is the trading symbol from the
 session's contracts (the instrument master, the indices' strikes, MCX futures and options,
-the macro contracts, the ETFs, SENSEX, the cTrader symbol), otherwise the key; the group
-is the index for its spot, future and option-chain keys, then MCX, ETF, Macro, cTrader, or
+the macro contracts, SENSEX, the cTrader symbol), otherwise the key; the group
+is the index for its spot, future and option-chain keys, then MCX, Macro, cTrader, or
 Other.
 
 Server → client, `{type, t_out, t_mkt, payload}`:
@@ -2135,17 +2117,15 @@ NIFTY tab                           Headlines minimised
   `lib/tickers.ts` picks the tickers and judges both (pure, display only, the thresholds
   are constants); `LiveTabTickers` reads `prices`, `stats`, `bullion` and `quotes` and the
   market clock each second, so their frames re-render only it, never `App`.
-- **RatesStrip**: a thin strip under the top bar on every page: NIFTY, SENSEX,
-  GOLDBEES and SILVERBEES (the NSE side together), then GOLD and SILVER (MCX), always all
-  six in that order, then spot XAUUSD and XAGUSD, each once priced (cTrader's spot
+- **RatesStrip**: a thin strip under the top bar on every page: NIFTY and SENSEX (NSE),
+  then GOLD and SILVER (MCX), always all four in that order, then spot XAUUSD and XAGUSD, each once priced (cTrader's spot
   prices, §6.8; not clickable, dimmed with "no recent price" when the last is older than
   3 minutes), each with its price and
   day change % (green up, red down by sign, muted flat). NIFTY is the live spot against
-  the stats' previous close; SENSEX comes from `quotes`; the metals and ETFs from
-  `bullion`. A rate not known yet (synthetic has no SENSEX or ETFs) shows "—". A click opens the
-  entry's tab on the dashboard: NIFTY its tab, GOLD or SILVER its MCX tab; SENSEX,
-  GOLDBEES and SILVERBEES have no tab and are not buttons, nor is an entry whose tab is
-  not there. Too narrow a window scrolls it sideways. `lib/rates.ts:stripRates`
+  the stats' previous close; SENSEX comes from `quotes`; the metals from
+  `bullion`. A rate not known yet (synthetic has no SENSEX) shows "—". A click opens the
+  entry's tab on the dashboard: NIFTY its tab, GOLD or SILVER its MCX tab; SENSEX has no
+  tab and is not a button, nor is an entry whose tab is not there. Too narrow a window scrolls it sideways. `lib/rates.ts:stripRates`
   builds the entries; `LiveRatesStrip` reads the store, so its frames never re-render `App`.
 - **StatusBanner**: one band under the rates strip. Errors (login, feed gap, lost backend)
   are red with ⚠. A market's session state (closed, holiday, pre-open; NSE, or MCX on an
@@ -2163,7 +2143,7 @@ NIFTY tab                           Headlines minimised
   loaded). Each exchange label is also a switch ("NSE ▾"): it hides that exchange's tabs
   down to the label and their count ("NSE ▸ 3") and shows them again
   (`lib/tabs.ts:shownGroups`). The choice is kept in the browser. A hidden exchange's
-  rates leave the RatesStrip too (NSE: NIFTY, SENSEX, GOLDBEES, SILVERBEES; MCX: GOLD,
+  rates leave the RatesStrip too (NSE: NIFTY, SENSEX; MCX: GOLD,
   SILVER; the spot prices always stay, `lib/rates.ts:visibleRates`). It is display only,
   so a hidden exchange's data, signals and trades carry on. The last open exchange cannot
   be hidden; its label is then plain text. A selected tab whose exchange is hidden moves
@@ -2556,7 +2536,7 @@ NIFTY tab                           Headlines minimised
     replay, whose exchange times are the recorded day's), the instrument's name, LTP,
     LTQ, volume, OI, bid × qty, ask × qty, IV, delta, ATP; a field the feed did not send
     is blank. A row opens to every field, the key and group among them. Group chips (All,
-    each index with its future and options, MCX, ETF, Macro, cTrader, Other) and a search on
+    each index with its future and options, MCX, Macro, cTrader, Other) and a search on
     name or key are sent to the server, which filters. Pause freezes the list and counts
     what arrives (the socket stays open); Clear empties it. A status line gives the
     provider, ticks a second over every instrument, the rows shown and any skipped.
@@ -2728,7 +2708,7 @@ NIFTY tab                           Headlines minimised
     process was not running, usually because the computer slept.
   - "Feed live" means connected and an **index-side** tick within
     `feed_live_max_tick_age_ms`: the indices and their chains, the market-wide keys of §7.4
-    (SENSEX among them) and the NSE ETFs. MCX bullion and the currency futures on the same
+    (SENSEX among them). MCX bullion and the currency futures on the same
     socket do not count (§6.6, §6.8).
 
 ---
@@ -2817,8 +2797,7 @@ See §13.3 Performance. Additionally:
   - Spot: `*_spot`, measured on `quotes` frames (cTrader's XAUUSD and XAGUSD).
 
   Only a frame an MCX or spot tick set off is measured; it carries `lat: "mcx" | "spot"`,
-  so a `bullion` frame moved only by an NSE ETF, or a `quotes` frame moved only by SENSEX,
-  counts for neither. The browser posts them as `mcx` and `spot` beside NSE's samples
+  so a `quotes` frame moved only by SENSEX counts for neither. The browser posts them as `mcx` and `spot` beside NSE's samples
   (`core:metrics/latency.py:hop`).
 
   The source hop means different things. For NSE and MCX it starts at Upstox's send stamp,

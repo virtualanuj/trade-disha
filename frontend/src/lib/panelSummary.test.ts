@@ -36,7 +36,7 @@ describe('panel summaries', () => {
     expect(bullionSummary(null)).toBe('—')
   })
 
-  it('an MCX tab: its contract and the ratio; the ETFs on their own (E32, E29)', () => {
+  it('an MCX tab: its contract and the ratio (E32)', () => {
     const b = {
       metals: [
         { metal: 'GOLD', ltp: 135312 },

@@ -4,7 +4,6 @@
  * `undefined` from a partial cast. A test overrides only what it is about.
  */
 import type {
-  BullionEtfOut,
   BullionMetalOut,
   CandleOut,
   IndexStatsOut,
@@ -197,33 +196,6 @@ export function makeMetal(over: Partial<BullionMetalOut> = {}): BullionMetalOut 
     updated_ts: 1_794_820_957_000,
     point_value: 100,
     ago_5m: null,
-    ...over,
-  }
-}
-
-/** GOLDBEES, priced, with no book or range yet. */
-export function makeEtf(over: Partial<BullionEtfOut> = {}): BullionEtfOut {
-  return {
-    metal: 'GOLD',
-    symbol: 'GOLDBEES',
-    ltp: 108.42,
-    prev_close: 107.81,
-    change: 0.61,
-    change_pct: 0.57,
-    day_open: null,
-    day_high: null,
-    day_low: null,
-    range_pos: null,
-    atp: null,
-    volume: null,
-    bid: null,
-    ask: null,
-    bid_qty: null,
-    ask_qty: null,
-    spread: null,
-    range_high: null,
-    range_low: null,
-    updated_ts: T0,
     ...over,
   }
 }

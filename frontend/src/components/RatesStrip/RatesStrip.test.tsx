@@ -7,7 +7,7 @@ const rates: Rate[] = [
   { name: 'NIFTY', ltp: 24_512.3, changePct: 0.42, tab: 'NIFTY' },
   { name: 'SENSEX', ltp: 80_911.05, changePct: -0.38, tab: null },
   { name: 'GOLD', ltp: null, changePct: null, tab: 'GOLD' },
-  { name: 'GOLDBEES', ltp: 108.42, changePct: 0, tab: null },
+  { name: 'SILVER', ltp: 170_115, changePct: 0, tab: null },
 ]
 
 describe('RatesStrip', () => {
@@ -21,15 +21,15 @@ describe('RatesStrip', () => {
     expect(screen.getAllByRole('listitem')).toHaveLength(4)
   })
 
-  it('opens the tab: NIFTY or an MCX metal; SENSEX and the ETFs have nowhere to go', () => {
+  it('opens the tab: NIFTY or an MCX metal; SENSEX and a metal with no tab have nowhere to go', () => {
     const onOpen = vi.fn()
     render(<RatesStrip rates={rates} onOpen={onOpen} />)
     fireEvent.click(screen.getByTestId('rate-NIFTY'))
     fireEvent.click(screen.getByTestId('rate-GOLD'))
-    fireEvent.click(screen.getByTestId('rate-GOLDBEES'))
+    fireEvent.click(screen.getByTestId('rate-SILVER'))
     expect(onOpen.mock.calls).toEqual([['NIFTY'], ['GOLD']])
     expect(screen.getByTestId('rate-SENSEX').tagName).toBe('SPAN')
-    expect(screen.getByTestId('rate-GOLDBEES').tagName).toBe('SPAN')
+    expect(screen.getByTestId('rate-SILVER').tagName).toBe('SPAN')
   })
 })
 

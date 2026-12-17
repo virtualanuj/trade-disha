@@ -146,7 +146,7 @@ The session decides **what to listen to** before any data flows.
    - `_backfill`: today's earlier 1-minute candles, so the indicators are warm after a
      restart. Markets call capabilities (`CandleSource.intraday`, `QuoteSource.quotes`,
      ...), never a broker's URL or token.
-   - `_load_side_markets`: bullion, the macro trackers, the ETFs and the spot prices.
+   - `_load_side_markets`: bullion, the macro trackers and the spot prices.
      Each fails soft, so the index feed always starts.
    - `_build_hub`: a `ConnectionHub` with each role bound as the settings say
      (`exchange_feed` → Upstox, `spot_metals` → cTrader), or one replay or synthetic

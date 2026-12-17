@@ -100,7 +100,7 @@ Markets never call a broker: they take capability objects (`InstrumentSource`,
 only) from the session. The session's `ConnectionHub` binds roles to connections
 (`exchange_feed`, `spot_metals`, from the settings of those names; replay and synthetic
 are one `StandIn` on `exchange_feed`), counts each market's keys per connection (owners
-`nse`, `nse_next`, `bullion`, `bullion_options`, `macro`, `etfs`, `world`), pumps every
+`nse`, `nse_next`, `bullion`, `bullion_options`, `macro`, `world`), pumps every
 stream onto the tick bus and reports health per connection (`limited`: Upstox's
 two-socket limit). Tests fake Upstox's REST with `testsupport:upstox.py:upstox_rest`.
 
@@ -125,7 +125,6 @@ ConnectionHub (core:connections.py): one pump per MarketDataProvider stream
        -> MacroTracker (macro:market/tracker.py; currency futures, MCX crude, gold, silver)
        -> WorldTracker (bullion:market/world.py; spot XAUUSD, XAGUSD from
           the spot_metals connection, ctrader:feed/stream.py, own socket)
-       -> EtfTracker (nse:market/etfs.py; GOLDBEES / SILVERBEES, NSE, display only)
        -> RawTap (core:api/raw.py; the Data drawer's /ws/raw: every tick, display only)
        -> ChartBars (core:market/chart_bars.py; the chart's 10 s / 30 s / 5 m bars and the bars
           still open, display only; never the bias)
@@ -207,7 +206,7 @@ Things that are easy to get wrong:
   with `FeedSession.fresh()` and the WS hub follows it (`SessionReplaced`); hold no
   reference to `state.session` across requests. Parts of
   `FeedSession` (`chains`, `bias`, `signals`, `shadow_signals`, `flow`, `outcomes`,
-  `paper`, `provider`, `hub`, `bullion`, `bullion_desk`, `macro`, `gift`, `etfs`,
+  `paper`, `provider`, `hub`, `bullion`, `bullion_desk`, `macro`, `gift`,
   `world_prices`) are `None` until then. `provider` is the hub's `exchange_feed` stream,
   read-only; a test that needs a connected feed patches `session.health`.
 - **Degraded mode.** When the feed is silent during market hours, signals stop,
@@ -232,9 +231,7 @@ Things that are easy to get wrong:
   GOLD, GOLDM, SILVER and SILVERM (`bullion:market/tracker.py:MARKETS`) are each a market of their
   own: own candles, book, bias, signals and MCX tab. A mini shares its metal's margin rate
   and unit (`family`), and each contract's peer is the other metal's full future. A
-  bullion signal's paper trade opens its own contract with that contract's lots. The NSE
-  ETFs (GOLDBEES, SILVERBEES) are not bullion: they are NSE ticks in `ticks`, display only
-  (`nse:market/etfs.py`).
+  bullion signal's paper trade opens its own contract with that contract's lots.
 - **Generated code.** `upstox:feed/proto/` is protoc output and is excluded from ruff and
   mypy; do not edit it by hand.
 
@@ -266,8 +263,7 @@ Things that are easy to get wrong:
   is any of those ids, and the metals are not in `instruments`; code keyed by the selected
   index must allow for it. A bullion tab shows only while its data exists. The main-column
   panels show the **focus** (`App.tsx`): the selected tab's index or metal; bias, signals
-  and gates are keyed by that name. The NSE ETFs (GOLDBEES, SILVERBEES) have no tab: they
-  are prices on the rates strip only.
+  and gates are keyed by that name.
 - A waiting signal carries `live` levels (entry, target, stop at the current price); the
   `signal_live` frame refreshes them once a second and never revives an ended signal.
 - `api/client.ts` is plain `fetch` for history, the bank statement and mutations.

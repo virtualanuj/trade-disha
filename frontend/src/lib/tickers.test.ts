@@ -39,7 +39,6 @@ const bullion: BullionOut = {
     }),
   ],
   ratio: null,
-  etfs: [],
 }
 const spot = (name: string, ageMs: number): QuoteOut =>
   makeQuote({

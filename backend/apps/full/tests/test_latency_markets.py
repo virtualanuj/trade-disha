@@ -12,11 +12,9 @@ from tradedisha.core.feed.provider import Tick
 from tradedisha.core.metrics.latency import HOPS, LatencyTracker, hop
 from tradedisha.nse.market.stats import SENSEX_KEY
 from tradedisha.testsupport.app import app_state, publish
-from tradedisha.testsupport.etfs import with_etfs
 from tradedisha.testsupport.mcx import with_bullion
 
 GOLD = "MCX_FO|495213"  # the near GOLD future in the bullion test master
-GOLDBEES = "NSE_EQ|INF204KB17I5"
 
 
 def test_hop_names_keep_nse_unsuffixed() -> None:
@@ -103,13 +101,6 @@ def test_an_mcx_tick_tags_its_bullion_frame_and_times_it(client: TestClient) -> 
     frame = _frames(client, Tick(key=GOLD, ts=epoch_ms_now(), ltp=134_914.0), "bullion")
     assert frame["lat"] == "mcx"
     assert _n(client, "in_to_out_mcx") == 1
-
-
-def test_an_etf_only_bullion_frame_is_not_an_mcx_measure(client: TestClient) -> None:
-    with_etfs(client)
-    frame = _frames(client, Tick(key=GOLDBEES, ts=epoch_ms_now(), ltp=108.0), "bullion")
-    assert "lat" not in frame
-    assert _n(client, "in_to_out_mcx") == 0
 
 
 def test_a_spot_tick_tags_its_quotes_frame_and_times_it(client: TestClient) -> None:

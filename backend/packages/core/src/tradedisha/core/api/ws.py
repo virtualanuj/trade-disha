@@ -162,9 +162,6 @@ class WsHub:
         if st.tick.key in session.bullion_keys:
             self._bullion_dirty = self._mcx_t_in = st.t_in
             return
-        if st.tick.key in session.etf_keys:  # NSE ETFs: in the bullion frame, not MCX's time
-            self._bullion_dirty = st.t_in
-            return
         if st.tick.key in session.world_keys:
             self._quotes_dirty = self._spot_t_in = st.t_in
             return
