@@ -32,7 +32,13 @@ from typing import Any
 from tradedisha.bullion.market.tracker import CONTRACTS, contracts_from
 from tradedisha.core.clock import load_holidays, ms_to_ist
 from tradedisha.core.config import Settings, load_settings
-from tradedisha.core.feed.history import LoginNeededError
+from tradedisha.core.connections import (
+    ConnectorDeclaration,
+    InstrumentSource,
+    LoginNeededError,
+    futures,
+    installed_connectors,
+)
 from tradedisha.nse.research.challenger import Challenger
 from tradedisha.nse.research.history import HistoryStore, trading_days
 from tradedisha.nse.research.pull import SPOT_KEY, plan_for, pull
@@ -55,8 +61,6 @@ from tradedisha.nse.research.stats import (
     read_minutes,
     source_symbol,
 )
-from tradedisha.upstox.feed.history import UpstoxHistory
-from tradedisha.upstox.instruments.master import mcx_master_path, read_commodities
 
 METALS = ("GOLD", "GOLDM", "SILVER", "SILVERM")
 
@@ -74,6 +78,20 @@ def read_only(path: Path) -> Iterator[sqlite3.Connection]:
         conn.close()
 
 
+def _connector(settings: Settings) -> ConnectorDeclaration:
+    """The exchange connector's offline sources (its history and its kept files)."""
+    decl = installed_connectors().get(settings.exchange_feed)
+    if decl is None or decl.history is None or decl.instruments is None:
+        raise SystemExit(f"no connector {settings.exchange_feed!r} with history installed")
+    return decl
+
+
+def instrument_files(settings: Settings) -> InstrumentSource:
+    make = _connector(settings).instruments
+    assert make is not None
+    return make(settings.data_dir)
+
+
 def rebuilt_days(settings: Settings) -> list[tuple[date, Path]]:
     folder = research_dir(settings) / "rebuilt"
     return sorted((date.fromisoformat(p.stem), p) for p in folder.glob("*.sqlite"))
@@ -86,11 +104,18 @@ def _pull(args: argparse.Namespace, settings: Settings) -> None:
     out = research_dir(settings)
     out.mkdir(parents=True, exist_ok=True)
     days = trading_days(args.frm, args.to, load_holidays(settings.holidays_file))
-    client = UpstoxHistory.from_database(args.db, per_second=args.per_second)
+    history = _connector(settings).history
+    assert history is not None
+    client = history(args.db, args.per_second)
     store = HistoryStore(sqlite3.connect(out / "research.sqlite"))
     try:
         reports = pull(
-            client, store, days, data_dir=settings.data_dir, out_dir=out, today=date.today()
+            client,
+            store,
+            days,
+            instruments=instrument_files(settings),
+            out_dir=out,
+            today=date.today(),
         )
     except LoginNeededError as e:
         raise SystemExit(str(e)) from None
@@ -127,8 +152,9 @@ def _rebuild(args: argparse.Namespace, settings: Settings) -> None:
     challenger = load_challenger(args.challenger) if args.challenger else None
     days = args.days or store.days(SPOT_KEY)
     sys.stdout.write("day         ticks  minutes  signals  challenger\n")
+    files = instrument_files(settings)
     for day in days:
-        plan = plan_for(store, day, data_dir=settings.data_dir, out_dir=out)
+        plan = plan_for(store, day, instruments=files, out_dir=out)
         if isinstance(plan, str):
             sys.stdout.write(f"{day}  {plan}\n")
             continue
@@ -173,30 +199,30 @@ def rebuilt_minutes(
     return minutes, moves_from(closes)
 
 
-def _symbol_keys(data_dir: Path) -> dict[str, str]:
-    """Every MCX future's trading symbol to its key, from the cached MCX masters."""
+def _symbol_keys(files: InstrumentSource) -> dict[str, str]:
+    """Every MCX future's trading symbol to its key, from the kept MCX files."""
     out: dict[str, str] = {}
-    for path in sorted(data_dir.glob("mcx-instruments-*.json.gz")):
-        for i in read_commodities(path, CONTRACTS):
+    for day in files.recorded_days("MCX_FO"):
+        for i in files.recorded(day, [futures("MCX_FO", CONTRACTS)]) or []:
             out.setdefault(i.trading_symbol.upper(), i.instrument_key)
     return out
 
 
-def _near_symbol(data_dir: Path, day: date, metal: str) -> str:
+def _near_symbol(files: InstrumentSource, day: date, metal: str) -> str:
     """The future the app would have read for `metal` on `day`, from the nearest MCX
-    master on or before it ("" if none)."""
+    file on or before it ("" if none)."""
     for back in range(11):
-        path = mcx_master_path(data_dir, day - timedelta(days=back))
-        if path.exists():
-            near = contracts_from(read_commodities(path, CONTRACTS), day).get(metal)
+        master = files.recorded(day - timedelta(days=back), [futures("MCX_FO", CONTRACTS)])
+        if master is not None:
+            near = contracts_from(master, day).get(metal)
             return near.near.trading_symbol if near is not None else ""
     return ""
 
 
-def _with_sources(minutes: list[Minute], data_dir: Path, metal: str) -> list[Minute]:
+def _with_sources(minutes: list[Minute], files: InstrumentSource, metal: str) -> list[Minute]:
     """Minutes stored before the evidence named its source (E48) get the near future."""
     days = {ms_to_ist(m.ts).date() for m in minutes if not source_symbol(m)}
-    near = {d: _near_symbol(data_dir, d, metal) for d in days}
+    near = {d: _near_symbol(files, d, metal) for d in days}
     return [
         m if source_symbol(m) else replace(m, source=near[ms_to_ist(m.ts).date()]) for m in minutes
     ]
@@ -209,8 +235,9 @@ def live_minutes(settings: Settings, db: Path, index: str) -> tuple[list[Minute]
         minutes = read_minutes(conn, index, MCX_SESSION if index in METALS else NSE_SESSION)
         if index not in METALS:
             return minutes, moves_from(read_closes(conn, SPOT_KEY))
-        minutes = _with_sources(minutes, settings.data_dir, index)
-        keys = _symbol_keys(settings.data_dir)
+        files = instrument_files(settings)
+        minutes = _with_sources(minutes, files, index)
+        keys = _symbol_keys(files)
         series = {
             sym: read_closes(conn, keys[sym.upper()])
             for sym in {source_symbol(m) for m in minutes}

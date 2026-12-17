@@ -11,14 +11,16 @@ import asyncio
 import json
 import logging
 import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable
-from dataclasses import dataclass, replace
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from dataclasses import replace
 from typing import Any, Protocol
 
 import httpx
 from websockets.asyncio.client import connect as _ws_connect
 
+from tradedisha.core.connections import LoginNeededError, Quote
 from tradedisha.core.feed.provider import FeedHealth, FeedState, Tick
+from tradedisha.core.market.news import Headline
 from tradedisha.upstox.feed.proto import MarketDataFeed_pb2 as pb
 
 log = logging.getLogger(__name__)
@@ -35,10 +37,6 @@ MODE = "full"
 MAX_MESSAGE_BYTES = 16 * 1024 * 1024
 BACKOFF_START_S = 1.0
 BACKOFF_CAP_S = 30.0
-
-
-class Unauthorized(RuntimeError):  # noqa: N818 - reads better at call sites
-    """Upstox rejected the access token."""
 
 
 class FeedSocket(Protocol):
@@ -168,6 +166,13 @@ def decode(msg: pb.FeedResponse) -> list[Tick]:
 # -- REST helpers -----------------------------------------------------------------
 
 
+def _refused(exc: Exception) -> bool:
+    """A 403 on the authorise call or the socket handshake: Upstox allows a few market-data
+    sockets per user (2 on the standard plan) and refuses the next one."""
+    response = getattr(exc, "response", None)
+    return getattr(response, "status_code", None) == 403
+
+
 async def _close_quietly(ws: FeedSocket) -> None:
     try:
         await ws.close()
@@ -188,7 +193,7 @@ async def fetch_ltp(client: httpx.AsyncClient, token: str, keys: list[str]) -> d
         )
         last_status = resp.status_code
         if resp.status_code == 401:
-            raise Unauthorized("quote request rejected")
+            raise LoginNeededError("quote request rejected")
         if resp.status_code != 200:
             continue
         out: dict[str, float] = {}
@@ -202,30 +207,17 @@ async def fetch_ltp(client: httpx.AsyncClient, token: str, keys: list[str]) -> d
     raise RuntimeError(f"Upstox quote API gave no price for {keys} (HTTP {last_status})")
 
 
-@dataclass(frozen=True, slots=True)
-class FullQuote:
-    """The parts of Upstox's full market quote the bullion view uses (spec §6.6)."""
-
-    ltp: float | None
-    prev_close: float | None  # last price minus net change; `ohlc.close` is the live price
-    day_open: float | None
-    day_high: float | None
-    day_low: float | None
-    lower_circuit: float | None
-    upper_circuit: float | None
-
-
 def _num(v: object) -> float | None:
     return float(v) if isinstance(v, int | float) and v > 0 else None
 
 
-def parse_full_quote(row: dict[str, Any]) -> FullQuote:
+def parse_full_quote(row: dict[str, Any]) -> Quote:
     """One `data` row of the full quote; absent or non-positive prices are None."""
     ohlc = row.get("ohlc") or {}
     ltp = _num(row.get("last_price"))
     change = row.get("net_change")
     prev = ltp - float(change) if ltp is not None and isinstance(change, int | float) else None
-    return FullQuote(
+    return Quote(
         ltp=ltp,
         prev_close=prev if prev is not None and prev > 0 else None,
         day_open=_num(ohlc.get("open")),
@@ -236,17 +228,15 @@ def parse_full_quote(row: dict[str, Any]) -> FullQuote:
     )
 
 
-async def fetch_quotes(
-    client: httpx.AsyncClient, token: str, keys: list[str]
-) -> dict[str, FullQuote]:
+async def fetch_quotes(client: httpx.AsyncClient, token: str, keys: list[str]) -> dict[str, Quote]:
     """Full market quote per instrument key. Keys the API leaves out are missing."""
     resp = await client.get(
         FULL_QUOTE_URL, params={"instrument_key": ",".join(keys)}, headers=_bearer(token)
     )
     if resp.status_code == 401:
-        raise Unauthorized("quote request rejected")
+        raise LoginNeededError("quote request rejected")
     resp.raise_for_status()
-    out: dict[str, FullQuote] = {}
+    out: dict[str, Quote] = {}
     for label, row in (resp.json().get("data") or {}).items():
         key = str(row.get("instrument_token") or str(label).replace(":", "|", 1))
         out[key] = parse_full_quote(row)
@@ -268,7 +258,7 @@ async def fetch_news(
         }
         resp = await client.get(NEWS_URL, params=params, headers=_bearer(token))
         if resp.status_code == 401:
-            raise Unauthorized("news request rejected")
+            raise LoginNeededError("news request rejected")
         resp.raise_for_status()
         body = resp.json()
         data = body.get("data")
@@ -282,6 +272,44 @@ async def fetch_news(
         if not isinstance(total, int) or page >= min(total, NEWS_MAX_PAGES):
             return out
         page += 1
+
+
+def _text(v: object) -> str | None:
+    return v.strip() if isinstance(v, str) and v.strip() else None
+
+
+def parse_news(data: Mapping[str, Any], symbol_of: Mapping[str, str]) -> list[Headline]:
+    """One headline per story, newest first.
+
+    Upstox lists news per instrument key and attaches one story to several stocks, so items
+    with the same article link (or, without one, the same heading) become one headline
+    carrying every stock's symbol. Items without a heading or a numeric time are skipped.
+    """
+    merged: dict[str, Headline] = {}
+    for key, items in data.items():
+        if not isinstance(items, list):
+            continue
+        symbol = symbol_of.get(key, key)
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            heading = _text(item.get("heading"))
+            ts = item.get("published_time")
+            if heading is None or isinstance(ts, bool) or not isinstance(ts, int | float):
+                continue
+            link = _text(item.get("article_link"))
+            ident = link or heading
+            seen = merged.get(ident)
+            if seen is None:
+                merged[ident] = Headline(
+                    heading, _text(item.get("summary")), link, int(ts), (symbol,)
+                )
+                continue
+            symbols = seen.symbols if symbol in seen.symbols else (*seen.symbols, symbol)
+            merged[ident] = Headline(
+                seen.heading, seen.summary, seen.link, max(seen.published_ts, int(ts)), symbols
+            )
+    return sorted(merged.values(), key=lambda h: h.published_ts, reverse=True)
 
 
 # -- provider ---------------------------------------------------------------------
@@ -317,6 +345,7 @@ class UpstoxProvider:
         self._closed = False
         self._ever_connected = False
         self._drops = 0  # counts `drop()`, so an open in flight can tell it was overtaken
+        self._limited = False  # the last open was refused: too many sockets on the account
 
     # -- provider protocol -------------------------------------------------
 
@@ -352,7 +381,12 @@ class UpstoxProvider:
 
     def health(self) -> FeedHealth:
         return FeedHealth(
-            self._state, self._last_ts, self._reconnects, len(self._subscribed), self.name
+            self._state,
+            self._last_ts,
+            self._reconnects,
+            len(self._subscribed),
+            self.name,
+            limited=self._limited,
         )
 
     async def ticks(self) -> AsyncIterator[Tick]:
@@ -393,11 +427,11 @@ class UpstoxProvider:
     # -- internals ---------------------------------------------------------
 
     async def _authorized_url(self, token: str) -> str:
-        """The one-time websocket address Upstox hands out per connect; Unauthorized on 401."""
+        """The one-time websocket address Upstox hands out per connect; LoginNeededError on 401."""
         async with httpx.AsyncClient(transport=self._transport, timeout=15) as client:
             resp = await client.get(AUTHORIZE_URL, headers=_bearer(token))
         if resp.status_code == 401:
-            raise Unauthorized("feed authorisation rejected")
+            raise LoginNeededError("feed authorisation rejected")
         resp.raise_for_status()
         url = (resp.json().get("data") or {}).get("authorized_redirect_uri")
         if not isinstance(url, str) or not url:
@@ -417,14 +451,18 @@ class UpstoxProvider:
         self._state = "connecting"
         try:
             ws = await self._socket_factory(await self._authorized_url(token))
-        except Unauthorized:
+        except LoginNeededError:
             log.warning("Upstox rejected the access token; login needed")
             self._state = "disconnected"
             if self._on_unauthorized is not None:
                 await self._on_unauthorized()
             return False
         except Exception as exc:
-            log.warning("Upstox feed connect failed: %s", type(exc).__name__)
+            self._limited = _refused(exc)
+            if self._limited:
+                log.warning("Upstox refused the socket (HTTP 403): its connection limit")
+            else:
+                log.warning("Upstox feed connect failed: %s", type(exc).__name__)
             self._state = "disconnected"
             return False
         if self._drops != drops or self._closed:
@@ -435,6 +473,7 @@ class UpstoxProvider:
             return False
         self._ws = ws
         self._state = "connected"
+        self._limited = False
         if self._ever_connected:
             self._reconnects += 1
         self._ever_connected = True

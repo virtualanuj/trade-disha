@@ -14,22 +14,24 @@ import logging
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from datetime import date
-from pathlib import Path
-
-import httpx
 
 from tradedisha.bullion.indicators.futures import MinuteBook
+from tradedisha.core.connections import (
+    CandleSource,
+    InstrumentSource,
+    Quote,
+    QuotesAndCandles,
+    futures,
+)
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.instruments.models import Instrument
 from tradedisha.core.instruments.months import resolve_commodity_months
 from tradedisha.core.market.candles import MINUTE_MS, Candle, CandleBuilder
 from tradedisha.core.market.quotes import day_position, diff, merge_tick, pct, widen_day, year_range
-from tradedisha.upstox.feed.client import FullQuote, fetch_quotes
-from tradedisha.upstox.instruments.master import load_mcx_master
-from tradedisha.upstox.market.backfill import fetch_52w_range, fetch_intraday_candles
 
 log = logging.getLogger(__name__)
+
 
 METALS: tuple[str, ...] = ("GOLD", "SILVER")
 # Each metal's mini (E28): the same quote in smaller lots, a market of its own (E29).
@@ -56,7 +58,7 @@ class BullionContract:
     metal: str
     near: Instrument
     next: Instrument | None
-    quote: FullQuote | None = None  # near contract, at start
+    quote: Quote | None = None  # near contract, at start
     range_high: float | None = None  # the contract's high over the last year, to yesterday
     range_low: float | None = None
 
@@ -319,12 +321,10 @@ class BullionTracker:
 # -- start ------------------------------------------------------------------------
 
 
-async def load_contracts(
-    data_dir: Path, today: date, *, transport: httpx.AsyncBaseTransport | None = None
-) -> dict[str, BullionContract]:
+async def load_contracts(instruments: InstrumentSource, today: date) -> dict[str, BullionContract]:
     """Metal -> near and next futures. Never raises: the NSE feed must start without it."""
     try:
-        master = await load_mcx_master(data_dir, today, CONTRACTS, transport=transport)
+        master = await instruments.instruments(today, [futures("MCX_FO", CONTRACTS)])
     except Exception as exc:
         log.warning("MCX instrument file unavailable, no bullion: %s", type(exc).__name__)
         return {}
@@ -347,12 +347,12 @@ def contracts_from(master: list[Instrument], today: date) -> dict[str, BullionCo
 
 
 async def enrich(
-    client: httpx.AsyncClient, token: str, contracts: dict[str, BullionContract], today: date
+    rest: QuotesAndCandles, contracts: dict[str, BullionContract], today: date
 ) -> dict[str, BullionContract]:
     """Add the start-of-day quote and the one-year range to each contract; each fails soft."""
     try:
         keys = [c.near.instrument_key for c in contracts.values()]
-        quotes = await fetch_quotes(client, token, keys)
+        quotes = await rest.quotes(keys)
     except Exception as exc:
         log.warning("bullion quote failed: %s", type(exc).__name__)
         quotes = {}
@@ -362,9 +362,7 @@ async def enrich(
         days carry placeholder prices, see `parse_range`); a failed range stays None."""
         rng: tuple[float, float] | None = None
         try:
-            rng = await fetch_52w_range(
-                client, token, c.near.instrument_key, today, traded_only=True
-            )
+            rng = await rest.year_range(c.near.instrument_key, today, traded_only=True)
         except Exception as exc:
             log.warning("bullion range failed for %s: %s", c.metal, type(exc).__name__)
         return replace(
@@ -377,16 +375,12 @@ async def enrich(
     return {m: await one(c) for m, c in contracts.items()}
 
 
-async def backfill(
-    client: httpx.AsyncClient, token: str, tracker: BullionTracker, now_ms: int
-) -> None:
+async def backfill(candles: CandleSource, tracker: BullionTracker, now_ms: int) -> None:
     """Today's closed 1-minute candles of each near contract, so the chart starts full."""
     this_minute = now_ms - now_ms % MINUTE_MS
     for m, c in tracker.contracts.items():
         try:
-            got = await fetch_intraday_candles(
-                client, token, c.near.instrument_key, before_ms=this_minute
-            )
+            got = await candles.intraday(c.near.instrument_key, before_ms=this_minute)
         except Exception as exc:
             log.warning("bullion candle backfill failed for %s: %s", m, type(exc).__name__)
             continue

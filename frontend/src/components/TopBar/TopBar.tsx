@@ -131,6 +131,9 @@ function FeedPill({
       data-testid="feed-pill"
       title={
         `${feed?.provider ?? 'no'} feed, ${state}, ${String(feed?.subscribed ?? 0)} instruments` +
+        (feed?.limited
+          ? `; ${feed.provider} refused the socket: its connection limit (too many open)`
+          : '') +
         '; the number is the age of the newest tick'
       }
     >

@@ -27,18 +27,11 @@ MAY_IMPORT: dict[str, frozenset[str]] = {
 }
 GENERATED = "upstox/feed/proto"
 COMPOSITION = "E77.5: the composition leaves core (module seam, Session split)"
-CONNECTIONS = "E77.4: markets reach Upstox and cTrader through core's capability protocols"
 
 # (importing module, imported package) -> the milestone that removes the crossing
 KNOWN: dict[tuple[str, str], str] = {
-    ("tradedisha.core.main", "upstox"): COMPOSITION,
-    ("tradedisha.core.main", "ctrader"): COMPOSITION,
     ("tradedisha.core.main", "nse"): COMPOSITION,
     ("tradedisha.core.main", "bullion"): COMPOSITION,
-    ("tradedisha.core.app_state", "upstox"): COMPOSITION,
-    ("tradedisha.core.app_state", "ctrader"): COMPOSITION,
-    ("tradedisha.core.market.session", "upstox"): COMPOSITION,
-    ("tradedisha.core.market.session", "ctrader"): COMPOSITION,
     ("tradedisha.core.market.session", "macro"): COMPOSITION,
     ("tradedisha.core.market.session", "nse"): COMPOSITION,
     ("tradedisha.core.market.session", "bullion"): COMPOSITION,
@@ -46,20 +39,8 @@ KNOWN: dict[tuple[str, str], str] = {
     ("tradedisha.core.api.ws", "bullion"): COMPOSITION,
     ("tradedisha.core.api.raw", "nse"): COMPOSITION,
     ("tradedisha.core.api.trade_path", "bullion"): COMPOSITION,
-    ("tradedisha.core.api.trade_path", "ctrader"): COMPOSITION,
     ("tradedisha.nse.tools.research", "bullion"): COMPOSITION,
     ("tradedisha.nse.api.stats", "bullion"): COMPOSITION,
-    ("tradedisha.core.market.news", "upstox"): CONNECTIONS,
-    ("tradedisha.core.market.gap_backfill", "upstox"): CONNECTIONS,
-    ("tradedisha.upstox.instruments.master", "nse"): CONNECTIONS,
-    ("tradedisha.upstox.market.backfill", "nse"): CONNECTIONS,
-    ("tradedisha.macro.market.tracker", "upstox"): CONNECTIONS,
-    ("tradedisha.nse.market.etfs", "upstox"): CONNECTIONS,
-    ("tradedisha.nse.market.gift", "upstox"): CONNECTIONS,
-    ("tradedisha.nse.research.pull", "upstox"): CONNECTIONS,
-    ("tradedisha.nse.tools.research", "upstox"): CONNECTIONS,
-    ("tradedisha.bullion.market.tracker", "upstox"): CONNECTIONS,
-    ("tradedisha.bullion.market.world", "ctrader"): CONNECTIONS,
 }
 
 

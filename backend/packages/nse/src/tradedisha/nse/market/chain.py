@@ -7,10 +7,12 @@ the chain when a minute has closed. Spec §7.2.
 from __future__ import annotations
 
 from collections import deque
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Literal
 
+from tradedisha.core.connections import OptionSnapshot
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.instruments.models import ResolvedIndex
 
@@ -152,7 +154,7 @@ class ChainSnapshotMinute:
 class ChainState:
     """One index's chain over the strike window, rows ascending by strike. `oi_baseline` is
     "partial" while some leg's opening OI is only the first value seen after a late start,
-    not the previous close from the snapshot (`backfill.apply_baseline`)."""
+    not the previous close from the snapshot (`apply_baseline`)."""
 
     index: str
     expiry: date
@@ -300,3 +302,23 @@ class ChainState:
             (abs(v) for r in self.rows.values() for v in (r.ce.oi_chg_open, r.pe.oi_chg_open) if v),
             default=0,
         )
+
+
+def apply_baseline(
+    chain: ChainState, snaps: Mapping[str, OptionSnapshot], *, only: set[str] | None = None
+) -> int:
+    """Set opening OI on the chain's legs from a snapshot. Returns how many legs were set.
+
+    The chain is marked `session_open` only when every leg in the window has a baseline.
+    """
+    done = 0
+    for key in chain.key_set:
+        if only is not None and key not in only:
+            continue
+        snap = snaps.get(key)
+        if snap is None or snap.prev_oi is None:
+            continue
+        chain.set_baseline(key, snap.prev_oi, snap.oi)
+        done += 1
+    chain.oi_baseline = "session_open" if chain.all_baselined() else "partial"
+    return done

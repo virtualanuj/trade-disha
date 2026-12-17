@@ -88,16 +88,30 @@ the whole app are in `backend/apps/full/tests/`. Paths below are written
 `<package>:<path in the package>`. The layering is checked by
 `backend/packages/core/tests/test_boundaries.py`: core ← connectors, core ← macro ← {nse,
 bullion}; markets never import a connector nor each other. The crossings that remain (the
-composition still in core until E77.5, the markets' Upstox calls until E77.4) are listed
-there with the milestone that removes each; the list only shrinks.
+composition still in core until E77.5) are listed there with the milestone that removes
+each; the list only shrinks. `backend/packages/core/tests/test_no_orders.py` scans every installed
+connector for an order, position or trade call.
+
+**Connections** (`core:connections.py`, spec §6.1): each connector package (`upstox`,
+`ctrader`) declares a `ConnectorDeclaration` in the `tradedisha.connectors` entry-point
+group, and `build_state` opens one connection per connector (`AppState.connections`).
+Markets never call a broker: they take capability objects (`InstrumentSource`,
+`CandleSource`, `QuoteSource`, `OptionChainSource`, `NewsSource`, `LoginState`; core types
+only) from the session. The session's `ConnectionHub` binds roles to connections
+(`exchange_feed`, `spot_metals`, from the settings of those names; replay and synthetic
+are one `StandIn` on `exchange_feed`), counts each market's keys per connection (owners
+`nse`, `nse_next`, `bullion`, `bullion_options`, `macro`, `etfs`, `world`), pumps every
+stream onto the tick bus and reports health per connection (`limited`: Upstox's
+two-socket limit). Tests fake Upstox's REST with `testsupport:upstox.py:upstox_rest`.
 
 `core:main.py:build_state` constructs every long-lived object once and hangs it on
 `app.state.td` as an `AppState`; routers reach it through the `State` dependency in
 `core:api/deps.py`. The centre of the runtime is `core:market/session.py:FeedSession`, which owns
-the provider and wires the pipeline in `_start()`:
+the connection hub and wires the pipeline in `_start()`:
 
 ```
-MarketDataProvider (core:feed/synthetic | core:feed/replay | upstox:feed/client)
+ConnectionHub (core:connections.py): one pump per MarketDataProvider stream
+  (core:feed/synthetic | core:feed/replay | upstox:feed/client; ctrader:connection on spot_metals)
   -> TickBus (core:feed/bus.py, sync fan-out of StampedTick)
        -> TickStore (batched SQLite writes; skipped in replay)
        -> CandleBuilder (spot and future keys only)
@@ -110,7 +124,7 @@ MarketDataProvider (core:feed/synthetic | core:feed/replay | upstox:feed/client)
        -> PaperTradeManager.on_tick (target / stop)
        -> MacroTracker (macro:market/tracker.py; currency futures, MCX crude, gold, silver)
        -> WorldTracker (bullion:market/world.py; spot XAUUSD, XAGUSD from
-          ctrader:feed/stream.py, own socket)
+          the spot_metals connection, ctrader:feed/stream.py, own socket)
        -> EtfTracker (nse:market/etfs.py; GOLDBEES / SILVERBEES, NSE, display only)
        -> RawTap (core:api/raw.py; the Data drawer's /ws/raw: every tick, display only)
        -> ChartBars (core:market/chart_bars.py; the chart's 10 s / 30 s / 5 m bars and the bars
@@ -132,11 +146,14 @@ futures (the dollar-index proxy, USD/INR), MCX crude and the MCX gold and silver
 futures (its own copy, so NIFTY's gold vote never reads the bullion tracker; the shared
 key is subscribed once), read by the macro group of both biases (`macro:indicators/votes.py`;
 the metals' `peer_metal` and `world_metal` are in `bullion:indicators/metals.py`). Spot gold and silver (`bullion:market/world.py:WorldTracker`, E65)
-come from cTrader's Open API on a socket of their own (`ctrader:feed/stream.py`; it can send only
-the messages in `SENDABLE`, never a trading one), published on the same tick bus as
-`CT|<symbol>` keys, for the bullion `world_metal` vote; the credentials are entered in Tools → cTrader (`ctrader:auth.py`,
-`ctrader_credentials`) and `FeedSession.restart_world()` reconnects on them without a
-restart. Every `MCX_FO|` / `NCD_FO|` / `CT|` key is a side market
+come from cTrader's Open API on a socket of their own, the `spot_metals` connection
+(`ctrader:connection.py`, `ctrader:feed/stream.py`; it can send only the messages in
+`SENDABLE`, never a trading one), published on the same tick bus as `CT|<symbol>` keys
+(`core:connections.py:spot_key`), for the bullion `world_metal` vote; the credentials are
+entered in Tools → cTrader (`ctrader:auth.py`, `ctrader_credentials`) and
+`FeedSession.restart_world()` reopens the stream on them (`ConnectionHub.restart`)
+without a restart. A replay does not play the recorded `CT|` ticks (they are not
+subscribed), so the world vote is empty in replay. Every `MCX_FO|` / `NCD_FO|` / `CT|` key is a side market
 (`FeedSession.is_side_market`): never the index candles or liveness, recorded in
 `bullion_ticks`. (`US|` is too: the Alpaca US ETFs were removed in E66, but older recorded
 days still hold such ticks.)
@@ -146,7 +163,8 @@ open, stored per day in `gift_nifty` (replay and `nse:tools/score.py` read that 
 only as NIFTY's opening-gap vote in the macro group.
 
 Headlines (spec §6.7) sit outside this pipeline: `core:market/news.py:NewsService` hangs on
-`AppState.news`, polls Upstox's news API while the login is valid, and publishes
+`AppState.news`, polls the exchange connection's headlines (Upstox's news API) while the
+login is valid, and publishes
 `NewsChanged` on the `EventBus`; `WsHub` sends a `news` frame. Display only, nothing stored,
 and it never touches `FeedSession`. Upstox has news for `NSE_EQ` stocks only, so the stocks
 come from `config/core/news-stocks.txt` (at most 30).
@@ -189,8 +207,9 @@ Things that are easy to get wrong:
   with `FeedSession.fresh()` and the WS hub follows it (`SessionReplaced`); hold no
   reference to `state.session` across requests. Parts of
   `FeedSession` (`chains`, `bias`, `signals`, `shadow_signals`, `flow`, `outcomes`,
-  `paper`, `provider`, `bullion`, `bullion_desk`, `macro`, `gift`, `etfs`, `world_prices`) are
-  `None` until then.
+  `paper`, `provider`, `hub`, `bullion`, `bullion_desk`, `macro`, `gift`, `etfs`,
+  `world_prices`) are `None` until then. `provider` is the hub's `exchange_feed` stream,
+  read-only; a test that needs a connected feed patches `session.health`.
 - **Degraded mode.** When the feed is silent during market hours, signals stop,
   paper-trade entry and manual close are refused, and fills after the gap are marked. See
   `feed_live()`, `_track_gap()` and spec §14. Liveness means NSE ticks arriving: bullion

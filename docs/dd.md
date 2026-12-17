@@ -223,7 +223,7 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | **Instrument key** | Upstox's unique identifier for one tradable instrument (for example `NSE_INDEX|Nifty 50`, `NSE_FO|12345`). Primary key for ticks and candles. |
 | **Instrument master** | The daily file from Upstox listing every tradable instrument with symbol, expiry, strike, type, lot size, tick size. One file per exchange: `NSE.json.gz` for the indices, `MCX.json.gz` for bullion (cached as `data/mcx-instruments-YYYY-MM-DD.json.gz`). |
 | **LTP (last traded price)** | The most recent trade price of an instrument. |
-| **Market data provider** | The interface every feed implementation satisfies: connect, subscribe, unsubscribe, stream ticks, report health. Implementations: Upstox, replay, synthetic (tests). |
+| **Market data provider** | The interface every feed stream satisfies: connect, subscribe, unsubscribe, stream ticks, report health. Implementations: Upstox, cTrader (spot metals), replay, synthetic (tests). A connection opens it (see Connection). |
 | **Market OHLC (`1d` row)** | In a full-mode tick, the open, high, low and close for the day. Sent for MCX futures; it is the bullion day range when present. |
 | **OAuth** | The login flow in which the trader authorises TradeDisha in Upstox's web page and Upstox redirects back with a code that is exchanged for an access token. |
 | **Protobuf** | Protocol Buffers, the binary encoding Upstox uses for websocket market data. |
@@ -244,6 +244,12 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | Term | Meaning |
 |---|---|
 | **Adapter** | A class that translates an external system's interface (Upstox) into TradeDisha's internal one (`MarketDataProvider`). |
+| **Capability** | A protocol in `core:connections.py` that a connection serves in core's own types: the day's instruments, candles, quotes, an option chain's snapshot, headlines, the login state. Markets call these, never a broker's URL or token. |
+| **Connection** | One broker connection (`core:connections.py:Connection`): its login, one stream at a time and its capabilities. One per installed connector (`upstox:connection.py`, `ctrader:connection.py`), found through the `tradedisha.connectors` entry points. |
+| **Connection hub** | `core:connections.py:ConnectionHub`, the session's view of the connections: binds each role to one, counts the keys each market wants on each (a key two markets want is subscribed once), pumps every stream onto the tick bus and reports health per connection, including `limited`. |
+| **Connection limit** | Upstox allows two market-data sockets per account; a third is refused (HTTP 403). The feed's health then reads `limited` and the Feed pill's tooltip says so. |
+| **Role** | What a market asks a connection for: `exchange_feed` (NSE, MCX and NCD keys) or `spot_metals` (XAUUSD, XAGUSD). The settings `exchange_feed` and `spot_metals` name the connector each is bound to. |
+| **Stand-in** | `core:connections.py:StandIn`: the replay or synthetic stream standing in for the exchange feed; it plays once and needs no login. |
 | **asyncio** | Python's built-in framework for cooperative, single-threaded concurrency. The backend is an asyncio application. |
 | **Batched insert** | Writing many rows in one database transaction (every 500 ms or 500 rows) instead of one at a time. |
 | **Bullion desk** | `bullion:engine/desk.py:BullionDesk`: bullion bias, signals and paper trades together, on the MCX clock and bullion liveness. |
@@ -281,7 +287,7 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | **Bias bar** | The strip along the top of the price chart (and of a trade's chart): the bias at each minute close, red for Bearish, grey for Neutral, green for Bullish, deeper the larger the bias, its number stamped where it has moved 0.10 from the last number stamped. On the price chart each bar shows the latest minute recorded within it. Display only. |
 | **Chart interval** | The bar size the price chart is drawn at: 10 s, 30 s, 1 m or 5 m, chosen in the narrow column beside the chart. Display only: the market view, signals and paper trades always use 1-minute closes. The lines and net volume are worked out on the chosen bars (periods count bars). |
 | **lightweight-charts** | TradingView's open-source canvas charting library, used for the candlestick chart. |
-| **News service** | `core:market/news.py:NewsService`: polls Upstox for headlines every `news.poll_seconds` (a config parameter, default 180, edited in the app) while the login is valid and publishes `NewsChanged` when the list or its status changes. Runs apart from `FeedSession`, so it never holds up the feed. The stocks come from `config/core/news-stocks.txt` (at most 30, one call). |
+| **News service** | `core:market/news.py:NewsService`: polls the exchange connection (Upstox) for headlines every `news.poll_seconds` (a config parameter, default 180, edited in the app) while the login is valid and publishes `NewsChanged` when the list or its status changes. Runs apart from `FeedSession`, so it never holds up the feed. The stocks come from `config/core/news-stocks.txt` (at most 30, one call). |
 | **Market clock** | The single source of "what time is it and what is the market status?" for the whole backend. Reads the wall clock in live mode and the replayed tick timestamps in replay mode, so replays behave exactly as the live session did. No other code reads the system clock directly. There are two on one time source: the NSE clock and `mcx_clock` for MCX hours and holidays. |
 | **Migration** | A versioned SQL script that changes the database schema; applied in order at startup. |
 | **Minute close detected** | The moment the candle builder closes a 1-minute candle: the first tick of the next minute, or a 2-second wall-clock fallback when ticks are sparse. The 100 ms signal latency budget starts here; the detection delay itself is reported separately. |

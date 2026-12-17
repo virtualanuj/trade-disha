@@ -21,7 +21,9 @@ const health: HealthResponse = {
     reconnects: 0,
     subscribed: 44,
     provider: 'synthetic',
+    limited: false,
   },
+  connections: [],
   replay_day: null,
   feed_live: true,
   banner: null,
@@ -168,6 +170,25 @@ describe('TopBar', () => {
     )
     expect(screen.getByTestId('feed-pill')).toHaveTextContent('Feed: disconnected')
     expect(screen.getByTestId('feed-pill')).toHaveClass('text-bear')
+  })
+
+  it('says when the broker refused the socket for its connection limit', () => {
+    const feed = { ...health.feed, state: 'disconnected' as const, provider: 'upstox' }
+    const refused: HealthResponse = { ...health, feed: { ...feed, limited: true } }
+    const props = {
+      ws: 'open',
+      now: 1400,
+      lastTickTs: 1000,
+      theme: 'dark',
+      onToggleTheme: noop,
+    } as const
+    const { rerender } = render(<TopBar health={refused} {...props} />)
+    expect(screen.getByTestId('feed-pill')).toHaveAttribute(
+      'title',
+      expect.stringContaining('upstox refused the socket: its connection limit'),
+    )
+    rerender(<TopBar health={{ ...health, feed }} {...props} />)
+    expect(screen.getByTestId('feed-pill').getAttribute('title')).not.toContain('limit')
   })
 
   it('reports a dropped backend socket', () => {

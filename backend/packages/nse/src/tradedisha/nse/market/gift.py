@@ -13,13 +13,11 @@ from __future__ import annotations
 import logging
 from datetime import date, timedelta
 
-import httpx
-
 from tradedisha.core.clock import MarketClock, epoch_ms_now, ms_to_ist
+from tradedisha.core.connections import CandleSource
 from tradedisha.core.market.candles import MINUTE_MS
 from tradedisha.nse.indicators.gift import GiftSnapshot, snapshot_from
 from tradedisha.nse.store.gift import GiftStore
-from tradedisha.upstox.market.backfill import fetch_day_candles, fetch_intraday_candles
 
 log = logging.getLogger(__name__)
 
@@ -67,7 +65,7 @@ class GiftNifty:
             return False
         return self._last_try_ms is None or now_ms - self._last_try_ms >= RETRY_MS
 
-    async def fetch(self, client: httpx.AsyncClient, token: str) -> GiftSnapshot | None:
+    async def fetch(self, candles: CandleSource) -> GiftSnapshot | None:
         """Fetch and store today's snapshot; None (and logged) if Upstox lacks a price."""
         now = self._clock.now_ms()
         self._last_try_ms = now
@@ -77,8 +75,8 @@ class GiftNifty:
             return None
         open_ms, _ = self._clock.session_bounds(day)
         _, prev_close_ms = self._clock.session_bounds(prev)
-        prev_candles = await fetch_day_candles(client, token, GIFT_NIFTY_KEY, prev)
-        today = await fetch_intraday_candles(client, token, GIFT_NIFTY_KEY, before_ms=open_ms)
+        prev_candles = await candles.day(GIFT_NIFTY_KEY, prev)
+        today = await candles.intraday(GIFT_NIFTY_KEY, before_ms=open_ms)
         snap = snapshot_from(
             [(c.minute_ts, c.close) for c in prev_candles],
             [(c.minute_ts, c.close) for c in today],

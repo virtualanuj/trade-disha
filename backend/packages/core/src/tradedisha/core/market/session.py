@@ -11,9 +11,7 @@ from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time
 from pathlib import Path
-from typing import Literal
-
-import httpx
+from typing import Literal, cast
 
 from tradedisha.bullion.engine.desk import BullionDesk
 from tradedisha.bullion.engine.evidence import option_info
@@ -21,10 +19,10 @@ from tradedisha.bullion.indicators.metals import world_bullion_indicators
 from tradedisha.bullion.indicators.options import bullion_option_indicators
 from tradedisha.bullion.instruments import synthetic_master as bullion_synthetic
 from tradedisha.bullion.market import tracker as bullion_mod
-from tradedisha.bullion.market import world as world_mod
 from tradedisha.bullion.market.chain import CHAIN_METALS, BullionChains, MetalChain
 from tradedisha.bullion.market.tracker import BullionTracker, family
 from tradedisha.bullion.market.us_events import UsEvent, load_us_events
+from tradedisha.bullion.market.world import WorldTracker
 from tradedisha.core.clock import (
     IST,
     DrivenClock,
@@ -38,6 +36,24 @@ from tradedisha.core.clock import (
     ms_to_ist,
 )
 from tradedisha.core.config import Settings, hours_enforced
+from tradedisha.core.connections import (
+    EXCHANGE_FEED,
+    SPOT_METALS,
+    SPOT_PREFIX,
+    Connection,
+    ConnectionHub,
+    Droppable,
+    ExchangeRest,
+    InstrumentRequest,
+    InstrumentSource,
+    Role,
+    SpotHistory,
+    StandIn,
+    bindings,
+    futures,
+    installed_connectors,
+    options,
+)
 from tradedisha.core.engine.bank import PaperBank
 from tradedisha.core.engine.bias_common import BiasComputed
 from tradedisha.core.engine.paper import PaperTrade, PaperTradeManager, Price
@@ -56,9 +72,6 @@ from tradedisha.core.market.quotes import price_ago
 from tradedisha.core.metrics.latency import LatencyTracker, Market, hop
 from tradedisha.core.parameters.model import ParameterSet
 from tradedisha.core.store.ticks import FeedEventLog, TickStore
-from tradedisha.ctrader.auth import CtraderCredentials
-from tradedisha.ctrader.feed.stream import Bar, CtraderStream, History
-from tradedisha.ctrader.feed.stream import SocketFactory as CtraderSocketFactory
 from tradedisha.macro.indicators.votes import (
     MacroSeries,
     bullion_macro_indicators,
@@ -71,10 +84,15 @@ from tradedisha.nse.engine.bias import BiasEngine
 from tradedisha.nse.engine.outcomes import Outcome, OutcomeTracker
 from tradedisha.nse.engine.signals import SignalEngine
 from tradedisha.nse.indicators.gift import gift_gap
-from tradedisha.nse.instruments.resolve import INDEX_SPOT_NAMES, ResolutionError, resolve_index
+from tradedisha.nse.instruments.resolve import (
+    INDEX_SPOT_NAMES,
+    ResolutionError,
+    index_requests,
+    resolve_index,
+)
 from tradedisha.nse.instruments.synthetic_master import SPEC, build_synthetic_master
 from tradedisha.nse.market import etfs as etfs_mod
-from tradedisha.nse.market.chain import ChainState
+from tradedisha.nse.market.chain import ChainState, apply_baseline
 from tradedisha.nse.market.chain_manager import ChainManager
 from tradedisha.nse.market.etfs import EtfTracker
 from tradedisha.nse.market.flow import FlowReading, FlowTracker
@@ -94,22 +112,6 @@ from tradedisha.nse.market.stats import (
     sector_quotes,
 )
 from tradedisha.nse.store.gift import GiftStore
-from tradedisha.upstox.auth import AuthService
-from tradedisha.upstox.feed.client import UpstoxProvider, fetch_ltp
-from tradedisha.upstox.instruments.master import (
-    load_upstox_master,
-    master_path,
-    mcx_master_path,
-    read_commodities,
-    read_commodity_options,
-    read_master,
-)
-from tradedisha.upstox.market.backfill import (
-    apply_baseline,
-    fetch_52w_range,
-    fetch_intraday_candles,
-    fetch_option_chain,
-)
 
 log = logging.getLogger(__name__)
 
@@ -127,7 +129,7 @@ def _chore(name: str) -> Iterator[None]:
 # MCX and NSE currency: side markets with their own trackers (spec §6.6, §6.8)
 # "US|": the US ETFs once recorded from Alpaca (removed, E66): a bullion replay of such a day
 # still plays them, and they must stay out of the index pipeline. "CT|": cTrader's spot (E65).
-SIDE_MARKET_SEGMENTS = ("MCX_FO|", "NCD_FO|", "US|", world_mod.KEY_PREFIX)
+SIDE_MARKET_SEGMENTS = ("MCX_FO|", "NCD_FO|", "US|", SPOT_PREFIX)
 
 
 @dataclass
@@ -189,13 +191,8 @@ class FeedSession:
     macro: MacroTracker | None = None  # dollar legs and crude, live feed only (§6.8)
     gift: GiftNifty | None = None  # GIFT Nifty's overnight move: live, or stored for replay
     etfs: EtfTracker | None = None  # GOLDBEES / SILVERBEES: NSE ETFs on the rates strip (§6.6)
-    world_prices: world_mod.WorldTracker | None = None  # spot gold and silver, cTrader (E65)
-    _world: CtraderStream | None = None  # the cTrader stream; None without a valid token
-    _world_task: asyncio.Task[None] | None = None
-    _ctrader_refresh: asyncio.Task[None] | None = None  # the hourly check's refresh
-    _ctrader_checked_ms = 0  # the last hourly check of the token's age
-    ctrader: CtraderCredentials | None = None  # cTrader's credentials, set by `build_state`
-    ctrader_socket_factory: CtraderSocketFactory | None = None  # tests inject a fake socket
+    world_prices: WorldTracker | None = None  # spot gold and silver, `spot_metals` (E65)
+    hub: ConnectionHub | None = None  # the feeds, once `_start` opens them
     started_day: date | None = None  # the IST day `start` ran on (enhancement 45)
     bullion_chains: BullionChains | None = None  # GOLD and SILVER's MCX options (E53)
     # the synthetic feed's generated MCX futures and options, when it plays bullion
@@ -211,19 +208,20 @@ class FeedSession:
         latency: LatencyTracker,
         params: Callable[[], ParameterSet],
         driven_clock: DrivenClock | None = None,
-        auth: AuthService | None = None,
+        connections: Mapping[str, Connection] | None = None,
     ) -> None:
         # Only what needs no network: the tick bus, the stores, the clocks and the NSE candle
         # builder; the chains, engines and side markets wait for `_start`. `_on_tick` is the
         # bus's first consumer, so liveness and prices are current before anything reads them.
         self.settings = settings
-        self.auth = auth
+        # the app's connections by name (`core:connections.py`); the live feed binds them
+        # to roles, replay and synthetic stand in for them but read their recorded files
+        self.connections: dict[str, Connection] = dict(connections or {})
         self.started = False
         self.enforce_hours = hours_enforced(settings)
         self.range_52w: dict[str, tuple[float, float]] = {}  # index -> (high, low) to yesterday
         self.gap_since: int | None = None  # start of the feed outage in progress, if any
         self.last_gap: tuple[int, int] | None = None  # (start, end) of the last finished one
-        self.http_transport: httpx.AsyncBaseTransport | None = None  # tests inject a fake
         self._was_live = False
         # Latest tick time per exchange. Liveness is judged on the index keys alone, so MCX
         # ticks (which run to 23:30) never hide an NSE outage, and the other way round.
@@ -262,7 +260,6 @@ class FeedSession:
         self.flow_listeners: list[Callable[[FlowReading], None]] = []
         self.paper: PaperTradeManager | None = None
         self.outcomes: OutcomeTracker | None = None
-        self.provider: MarketDataProvider | None = None
         self.replay_day: date | None = None
         self.candle_listeners: list[Callable[[Candle], None]] = []
         self.bias_listeners: list[Callable[[BiasComputed], None]] = []
@@ -272,7 +269,8 @@ class FeedSession:
         self._conn = conn
         self._tasks: list[asyncio.Task[None]] = []
         self._last_health: FeedHealth | None = None
-        self._sub_changes: asyncio.Queue[SubscriptionChange] = asyncio.Queue()
+        # (owner, change): the markets' subscription changes, queued from the tick path
+        self._sub_changes: asyncio.Queue[tuple[str, SubscriptionChange]] = asyncio.Queue()
         self.tick_bus.subscribe(self._on_tick)
         self.candles.on_close(self._on_candle_close)
 
@@ -306,11 +304,10 @@ class FeedSession:
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await t
         self._tasks = []
-        if self.provider is not None:
+        if self.hub is not None:
             with contextlib.suppress(Exception):
-                await self.provider.close()
-        self.provider = None
-        await self._stop_world_stream()
+                await self.hub.close()
+        self.hub = None
         self.tick_bus.truncate(consumers)
         del self.bias_listeners[bias_listeners:]
         self.__dict__.pop("chart", None)  # rebuilt, with no charts, on the next read
@@ -340,12 +337,9 @@ class FeedSession:
             latency=self.latency,
             params=self.params,
             driven_clock=self._driven_clock,
-            auth=self.auth,
+            connections=self.connections,
         )
         s.config_version = self.config_version
-        s.ctrader = self.ctrader
-        s.ctrader_socket_factory = self.ctrader_socket_factory
-        s.http_transport = self.http_transport
         return s
 
     def _nse_session(self, _key: str, minute_ts: int) -> bool:
@@ -378,7 +372,7 @@ class FeedSession:
             recenter_strikes=self.settings.recenter_strikes,
             conn=self._conn,
             events=self.events,
-            on_subscription_change=self._sub_changes.put_nowait,
+            on_subscription_change=self._queue("nse"),
         )
         self.tick_bus.subscribe(self.chains.on_tick)
         self.tick_bus.subscribe(self._apply_candles)  # after the chain (see there)
@@ -436,41 +430,65 @@ class FeedSession:
         if self.settings.feed_provider != "replay":  # a replay builds its day from its ticks
             with _chore("chart bars"):
                 self._seed_chart(today)
-        self.provider = self._build_provider()
-        await self.provider.connect()
-        keys = self.subscription_keys()
-        await self.provider.subscribe(keys)
-        self.feed_log.write(
-            epoch_ms_now(), "session_start", f"provider={self.provider.name} keys={len(keys)}"
-        )
-        # no tick reaches the bus before this: `_pump` is what reads the provider
+        self.hub = self._build_hub()
+        keys = self._want_keys(self.hub)
+        # no tick reaches the bus before this: the hub's pumps read the streams
+        await self.hub.open()
+        name = self.hub.roles.get(EXCHANGE_FEED, self.settings.feed_provider)
+        self.feed_log.write(epoch_ms_now(), "session_start", f"provider={name} keys={len(keys)}")
         self._tasks = [
-            asyncio.create_task(self._pump(), name="feed-pump"),
             asyncio.create_task(self._housekeeping(), name="feed-housekeeping"),
             asyncio.create_task(self._apply_subscription_changes(), name="feed-resubscribe"),
         ]
         if self.settings.feed_provider == "upstox" and self.gift is not None:
             self._tasks.append(asyncio.create_task(self._gift_poll(), name="gift-nifty"))
-        self._start_world_stream()
+
+    @property
+    def provider(self) -> MarketDataProvider | None:
+        """The exchange feed's stream (NSE, MCX, NCD): None before `_start` opens it."""
+        return self.hub.stream(EXCHANGE_FEED) if self.hub is not None else None
+
+    def _queue(self, owner: str) -> Callable[[SubscriptionChange], None]:
+        """A market's subscription changes onto the queue, under its name."""
+        return lambda change: self._sub_changes.put_nowait((owner, change))
+
+    def _starting_keys(self) -> list[tuple[str, Role, list[str]]]:
+        """(owner, role, keys) for every market, in the order the feed subscribes them. A
+        replay takes every strike of each options series: its window moves on ticks alone,
+        faster than subscription changes are applied."""
+        nse = [k for r in self.resolved.values() for k in r.all_keys]
+        nse += market_wide_keys(self.settings)  # India VIX and the sector indices
+        opts = self.bullion_option_keys
+        if self.settings.feed_provider == "replay" and self.bullion_chains is not None:
+            opts = self.bullion_chains.series_keys  # the window moves on ticks alone
+        out: list[tuple[str, Role, list[str]]] = [
+            ("nse", EXCHANGE_FEED, nse),
+            ("bullion", EXCHANGE_FEED, sorted(self.bullion_keys)),
+            ("bullion_options", EXCHANGE_FEED, sorted(opts - self.bullion_keys)),
+            ("macro", EXCHANGE_FEED, sorted(self.macro_keys)),
+            ("etfs", EXCHANGE_FEED, sorted(self.etf_keys)),
+        ]
+        # A replay plays only the keys subscribed, and has never played the spot ones.
+        if self.settings.feed_provider == "upstox":
+            out.append(("world", SPOT_METALS, sorted(self.world_keys)))
+        return out
 
     def subscription_keys(self) -> list[str]:
-        """Every key the feed starts with, each once: a key two markets want (the gold and
-        silver near futures, in bullion and macro) is subscribed once. The options chains
-        count theirs as subscribed from here. A replay takes every strike of each series:
-        its window moves on ticks alone, faster than subscription changes are applied."""
-        keys = [k for r in self.resolved.values() for k in r.all_keys]
-        keys += market_wide_keys(self.settings)  # India VIX and the sector indices
-        keys.extend(sorted(self.bullion_keys))
-        options = self.bullion_option_keys
-        if self.settings.feed_provider == "replay" and self.bullion_chains is not None:
-            options = self.bullion_chains.series_keys  # the window moves on ticks alone
-        keys.extend(sorted(options - self.bullion_keys))
-        keys.extend(sorted(self.macro_keys))
-        keys.extend(sorted(self.etf_keys))
+        """Every key the exchange feed starts with, each once: a key two markets want (the
+        gold and silver near futures, in bullion and macro) is subscribed once."""
+        keys = [k for _, role, ks in self._starting_keys() if role == EXCHANGE_FEED for k in ks]
+        return list(dict.fromkeys(keys))
+
+    def _want_keys(self, hub: ConnectionHub) -> list[str]:
+        """Each market's starting keys onto the hub; the options chains count theirs as
+        subscribed from here. Returns the exchange feed's keys."""
+        for owner, role, keys in self._starting_keys():
+            if keys:
+                hub.want(owner, role, keys)
         if self.bullion_chains is not None:
             for chain in self.bullion_chains.chains.values():
                 chain.mark_subscribed()
-        return list(dict.fromkeys(keys))
+        return self.subscription_keys()
 
     async def _load_side_markets(self, today: date) -> None:
         """Bullion, macro, the ETFs and GIFT Nifty; each fails soft (§6.6, §6.8)."""
@@ -514,9 +532,8 @@ class FeedSession:
                 await t
         if "gap_repairs" in self.__dict__:
             await self.gap_repairs.stop()
-        if self.provider is not None:
-            await self.provider.close()
-        await self._stop_world_stream()
+        if self.hub is not None:
+            await self.hub.close()
         self.tick_store.flush()
         self.bullion_tick_store.flush()
         if self.outcomes is not None:
@@ -531,8 +548,9 @@ class FeedSession:
         Everything else stays wired; with no ticks the feed reads as down (degraded mode,
         §14), and the provider reconnects by itself once a new token exists.
         """
-        if isinstance(self.provider, UpstoxProvider):
-            await self.provider.drop()
+        stream: object = self.provider
+        if self.settings.feed_provider == "upstox" and isinstance(stream, Droppable):
+            await stream.drop()
             self.feed_log.write(epoch_ms_now(), "logout", "socket closed until the next login")
 
     # -- internals ---------------------------------------------------------
@@ -552,24 +570,62 @@ class FeedSession:
             raise RuntimeError("replay requested but no recorded ticks exist")
         return days[0]
 
+    def _exchange(self) -> ExchangeRest | None:
+        """The live feed's `exchange_feed` connection, for its REST; None on another feed."""
+        if self.settings.feed_provider != "upstox":
+            return None
+        c = self.connections.get(self.settings.exchange_feed)
+        return cast("ExchangeRest", c) if c is not None else None
+
+    def _rest(self) -> ExchangeRest | None:
+        """The exchange connection's REST while it has a login."""
+        rest = self._exchange()
+        return rest if rest is not None and rest.logged_in() else None
+
+    @functools.cached_property
+    def _instrument_files(self) -> InstrumentSource | None:
+        """The exchange connector's kept instrument files: a replay reads the recorded
+        day's from them, with no network. Without its connection (the replay tools build
+        no app), the connector's offline source over `data_dir`."""
+        name = self.settings.exchange_feed
+        c = self.connections.get(name)
+        if c is not None:
+            return cast("InstrumentSource", c)
+        decl = installed_connectors().get(name)
+        if decl is None or decl.instruments is None:
+            return None
+        return decl.instruments(self.settings.data_dir)
+
+    def _files(self) -> InstrumentSource | None:
+        return self._instrument_files
+
+    async def _recorded(
+        self, day: date, requests: list[InstrumentRequest]
+    ) -> list[Instrument] | None:
+        files = self._files()
+        if files is None:
+            return None
+        return await asyncio.to_thread(files.recorded, day, requests)
+
     async def _load_instruments(self) -> tuple[date, list[Instrument], dict[str, float]]:
         """The day to resolve for, the instrument master, and a spot price per index."""
         s = self.settings
         today = self.clock.today()
         if s.feed_provider == "upstox":
-            token = self.auth.token if self.auth is not None else None
-            if token is None:
-                raise RuntimeError("Upstox login required before the live feed can start")
-            master = await load_upstox_master(s.data_dir, today, s.indices)
+            rest = self._rest()
+            if rest is None:
+                raise RuntimeError(
+                    f"{s.exchange_feed} login required before the live feed can start"
+                )
+            master = await rest.instruments(today, index_requests(s.indices))
             spot_keys = {i: _spot_key(master, i) for i in s.indices}
-            async with httpx.AsyncClient(timeout=15) as client:
-                ltp = await fetch_ltp(client, token, list(spot_keys.values()))
+            ltp = await rest.ltp(list(spot_keys.values()))
             return today, master, {i: ltp[k] for i, k in spot_keys.items()}
         if s.feed_provider == "replay":
             self.replay_day = self._replay_day()
-            recorded = master_path(s.data_dir, self.replay_day)
-            if recorded.exists():  # a recorded live session: use that day's real instruments
-                master = await asyncio.to_thread(read_master, recorded, list(s.indices))
+            recorded = await self._recorded(self.replay_day, index_requests(s.indices))
+            if recorded is not None:  # a recorded live session: use that day's instruments
+                master = recorded
                 spots: dict[str, float] = {}
                 for index in s.indices:
                     first = self.tick_store.first_tick(self.replay_day, _spot_key(master, index))
@@ -583,10 +639,56 @@ class FeedSession:
             {i: float(SPEC[i]["base"]) for i in s.indices},
         )
 
-    def _build_provider(self) -> MarketDataProvider:
-        """The feed `feed_provider` names, not yet connected. A replay plays the day's
-        `bullion_ticks` too when a side market was loaded for it; Upstox reads the token
-        afresh each time it connects."""
+    def _build_hub(self) -> ConnectionHub:
+        """The live feed: the app's connections, each role bound as the settings say.
+        Replay and synthetic: one stream standing in for every role."""
+        s = self.settings
+        if s.feed_provider == "upstox":
+            roles = bindings(s, list(self.connections))
+            hub = ConnectionHub(
+                self.connections,
+                {r: n for r, n in roles.items() if r != SPOT_METALS},
+                self.tick_bus,
+                on_end=self._stream_ended,
+            )
+            spot = self.connections.get(roles.get(SPOT_METALS, ""))
+            if spot is not None:
+                self._bind_spot(hub, spot)
+            return hub
+        # A replay's spot ticks are in its own recording; the synthetic feed has none.
+        stand_in = StandIn(self._stand_in_stream())
+        return ConnectionHub(
+            {stand_in.name: stand_in},
+            {EXCHANGE_FEED: stand_in.name},
+            self.tick_bus,
+            on_end=self._stream_ended,
+        )
+
+    def _bind_spot(self, hub: ConnectionHub, conn: Connection) -> None:
+        """The spot role on `conn`, its backfill hooks onto the world tracker."""
+        hub.bind(SPOT_METALS, conn)
+        hooks: object = conn
+        if isinstance(hooks, SpotHistory):
+            hooks.on_history = self._world_history
+            hooks.on_gap = self._world_gap
+
+    def bind_spot(self, conn: Connection) -> None:
+        """Bind the spot role to `conn` on a started session; `restart_world` opens it.
+        The live start binds the settings' connection itself; tests bind cTrader beside
+        the synthetic feed, which has no spot walk."""
+        if self.hub is None:
+            raise RuntimeError("the session has not started")
+        self._bind_spot(self.hub, conn)
+
+    async def _stream_ended(self, name: str) -> None:
+        """A stream ran out of ticks (a replay's end): only the exchange feed's counts."""
+        if self.hub is not None and self.hub.roles.get(EXCHANGE_FEED) == name:
+            self.feed_ended.set()
+            await self._publish_health()
+
+    def _stand_in_stream(self) -> MarketDataProvider:
+        """Replay or synthetic, not yet connected. A replay plays the day's `bullion_ticks`
+        too when a side market was loaded for it."""
         s = self.settings
         if s.feed_provider == "synthetic":
             universes = [
@@ -617,20 +719,7 @@ class FeedSession:
                     else None
                 ),
             )
-        auth = self.auth
-        if auth is None:
-            raise RuntimeError("the upstox feed needs an AuthService")
-        return UpstoxProvider(token=lambda: auth.token, on_unauthorized=auth.mark_expired)
-
-    async def _pump(self) -> None:
-        """Each tick onto the bus, stamped with its arrival (wall clock). When the provider
-        runs out (a replay's end), `feed_ended` is set and health is published once more."""
-        assert self.provider is not None
-        async for tick in self.provider.ticks():
-            t_in = epoch_ms_now()
-            self.tick_bus.publish(StampedTick(tick, t_in))
-        self.feed_ended.set()
-        await self._publish_health()
+        raise RuntimeError(f"no stand-in stream for the {s.feed_provider} feed")
 
     def _on_tick(self, st: StampedTick) -> None:
         """Prices, recording, latency and NSE liveness for every tick. A side market's tick
@@ -828,15 +917,14 @@ class FeedSession:
     # -- late start and outages --------------------------------------------
 
     async def _backfill(self) -> None:
-        """Upstox only: today's candles and opening OI, so a late start is not a blind one.
+        """The live feed only: today's candles and opening OI, so a late start is not a
+        blind one.
 
         Every part may fail on its own; whatever is missing is logged and the app carries
         on, warming up from live data as it did before backfill existed.
         """
-        if self.settings.feed_provider != "upstox" or self.auth is None:
-            return
-        token = self.auth.token
-        if token is None or self.chains is None:
+        rest = self._rest()
+        if rest is None or self.chains is None:
             return
         now = self.clock.now_ms()
         this_minute = now - now % MINUTE_MS
@@ -844,46 +932,41 @@ class FeedSession:
         late = now > open_ms + MINUTE_MS
         today = self.clock.today()
         notes: list[str] = []
-        async with httpx.AsyncClient(timeout=20, transport=self.http_transport) as client:
-            for index, r in self.resolved.items():
-                counts: list[str] = []
-                for inst in (r.spot, r.future):
-                    key = inst.instrument_key
-                    try:
-                        got = await fetch_intraday_candles(
-                            client, token, key, before_ms=this_minute
-                        )
-                        candles = [c for c in got if c.minute_ts >= open_ms]
-                        self.candle_store.write_many(candles)
-                    except Exception as exc:
-                        log.warning("candle backfill failed for %s: %s", key, type(exc).__name__)
-                        candles = self.candle_store.read(key, open_ms, this_minute)
-                        counts.append("failed")
-                    self.candles.seed(key, candles)
-                    counts.append(str(len(candles)))
-                if self.bias is not None:
-                    self.bias.warm(index)
-                chain = self.chains.chains[index]
-                if late:
-                    chain.oi_baseline = "partial"  # until the snapshot says otherwise
+        for index, r in self.resolved.items():
+            counts: list[str] = []
+            for inst in (r.spot, r.future):
+                key = inst.instrument_key
                 try:
-                    snaps = await fetch_option_chain(
-                        client, token, r.spot.instrument_key, r.options_expiry
-                    )
-                    legs = apply_baseline(chain, snaps)
-                    counts.append(f"baseline={legs}/{len(chain.keys())}")
+                    got = await rest.intraday(key, before_ms=this_minute)
+                    candles = [c for c in got if c.minute_ts >= open_ms]
+                    self.candle_store.write_many(candles)
                 except Exception as exc:
-                    log.warning("OI baseline failed for %s: %s", index, type(exc).__name__)
-                    counts.append("baseline=failed")
-                try:
-                    found = await fetch_52w_range(client, token, r.spot.instrument_key, today)
-                    if found is not None:
-                        self.range_52w[index] = found
-                    counts.append("52w=ok" if found else "52w=empty")
-                except Exception as exc:
-                    log.warning("52-week range failed for %s: %s", index, type(exc).__name__)
-                    counts.append("52w=failed")
-                notes.append(f"{index} candles={'/'.join(counts[:-2])} {counts[-2]} {counts[-1]}")
+                    log.warning("candle backfill failed for %s: %s", key, type(exc).__name__)
+                    candles = self.candle_store.read(key, open_ms, this_minute)
+                    counts.append("failed")
+                self.candles.seed(key, candles)
+                counts.append(str(len(candles)))
+            if self.bias is not None:
+                self.bias.warm(index)
+            chain = self.chains.chains[index]
+            if late:
+                chain.oi_baseline = "partial"  # until the snapshot says otherwise
+            try:
+                snaps = await rest.snapshot(r.spot.instrument_key, r.options_expiry)
+                legs = apply_baseline(chain, snaps)
+                counts.append(f"baseline={legs}/{len(chain.keys())}")
+            except Exception as exc:
+                log.warning("OI baseline failed for %s: %s", index, type(exc).__name__)
+                counts.append("baseline=failed")
+            try:
+                found = await rest.year_range(r.spot.instrument_key, today)
+                if found is not None:
+                    self.range_52w[index] = found
+                counts.append("52w=ok" if found else "52w=empty")
+            except Exception as exc:
+                log.warning("52-week range failed for %s: %s", index, type(exc).__name__)
+                counts.append("52w=failed")
+            notes.append(f"{index} candles={'/'.join(counts[:-2])} {counts[-2]} {counts[-1]}")
         self.feed_log.write(epoch_ms_now(), "backfill", "; ".join(notes))
         log.info("backfill: %s", "; ".join(notes))
 
@@ -893,9 +976,9 @@ class FeedSession:
         return GapQueue(self._repair_gap)
 
     def _gap_over(self, market: str, start_ms: int, end_ms: int) -> None:
-        """An Upstox gap ended (`nse` or `mcx`): queue its repair. Other feeds have no
-        candle API, and a replay plays its day as it was recorded."""
-        if self.settings.feed_provider == "upstox" and self.auth is not None:
+        """A live gap ended (`nse` or `mcx`): queue its repair from the exchange feed's
+        candles. The stand-ins have none, and a replay plays its day as it was recorded."""
+        if self._exchange() is not None:
             self.gap_repairs.gap_ended(market, start_ms, end_ms)
 
     def _gap_builders(self, market: str) -> list[tuple[str, CandleBuilder, list[str], bool]]:
@@ -914,27 +997,26 @@ class FeedSession:
     async def _repair_gap(self, market: str, start_ms: int, end_ms: int) -> bool:
         """Fetch and put in the gap's minutes, store them, redraw the index lines, log
         `gap_backfill` and tell the pages. Returns whether minutes are still missing."""
-        token = self.auth.token if self.auth is not None else None
-        if token is None:
+        rest = self._rest()
+        if rest is None:
             return False
         now = self.clock.now_ms()
         this_minute = now - now % MINUTE_MS
         notes: list[str] = []
         filled = missing = False
-        async with httpx.AsyncClient(timeout=20, transport=self.http_transport) as client:
-            for name, builder, keys, stored in self._gap_builders(market):
-                r = await repair_gap(client, token, builder, keys, start_ms, this_minute)
-                got = r.candles
-                if stored and got:
-                    self.candle_store.write_many(got)
-                filled |= bool(got)
-                missing |= bool(r.still)
-                note = f"{name} minutes={len(got)}"
-                if r.failed:
-                    note += f" failed={len(r.failed)}"
-                if r.still:
-                    note += f" missing={len(r.still)}"
-                notes.append(note)
+        for name, builder, keys, stored in self._gap_builders(market):
+            r = await repair_gap(rest, builder, keys, start_ms, this_minute)
+            got = r.candles
+            if stored and got:
+                self.candle_store.write_many(got)
+            filled |= bool(got)
+            missing |= bool(r.still)
+            note = f"{name} minutes={len(got)}"
+            if r.failed:
+                note += f" failed={len(r.failed)}"
+            if r.still:
+                note += f" missing={len(r.still)}"
+            notes.append(note)
         if market == "nse" and filled and self.bias is not None:
             for index in self.resolved:
                 self.bias.redraw(index, start_ms - start_ms % MINUTE_MS)
@@ -948,9 +1030,9 @@ class FeedSession:
     async def _baseline_new_strikes(self, change: SubscriptionChange) -> None:
         """Strikes that entered the window on a re-centre need an opening OI too; so do the
         next expiry's chain when it opens and its own re-centres (E68)."""
-        if self.settings.feed_provider != "upstox" or self.auth is None or self.chains is None:
+        rest = self._rest()
+        if rest is None or self.chains is None:
             return
-        token = self.auth.token
         if change.index.endswith(NEXT_LABEL):
             index = change.index.removesuffix(NEXT_LABEL)
             # not the property: a change queued before a failed start must not make one
@@ -961,13 +1043,10 @@ class FeedSession:
         else:
             chain = self.chains.chains.get(change.index)
             r = self.resolved.get(change.index)
-        if token is None or chain is None or r is None:
+        if chain is None or r is None:
             return
         try:
-            async with httpx.AsyncClient(timeout=20, transport=self.http_transport) as client:
-                snaps = await fetch_option_chain(
-                    client, token, r.spot.instrument_key, r.options_expiry
-                )
+            snaps = await rest.snapshot(r.spot.instrument_key, r.options_expiry)
             apply_baseline(chain, snaps, only=set(change.add))
         except Exception as exc:
             chain.oi_baseline = "partial"
@@ -986,7 +1065,7 @@ class FeedSession:
             today=self.started_day or self.clock.today(),
             strike_window=self.settings.strike_window,
             recenter_strikes=self.settings.recenter_strikes,
-            queue=self._sub_changes.put_nowait,
+            queue=self._queue("nse_next"),
         )
         self.tick_bus.subscribe(chains.on_tick)
         return chains
@@ -1147,12 +1226,11 @@ class FeedSession:
         while True:
             await asyncio.sleep(5)
             gift = self.gift
-            token = self.auth.token if self.auth is not None else None
-            if gift is None or token is None or not gift.due(self.clock.now_ms()):
+            rest = self._rest()
+            if gift is None or rest is None or not gift.due(self.clock.now_ms()):
                 continue
             try:
-                async with httpx.AsyncClient(timeout=20, transport=self.http_transport) as client:
-                    await gift.fetch(client, token)
+                await gift.fetch(rest)
             except Exception as exc:
                 log.warning("GIFT Nifty fetch failed: %s", type(exc).__name__)
 
@@ -1191,33 +1269,31 @@ class FeedSession:
         info = world.info(name, upto_minute_ts=minute_ts)
         return world_bullion_indicators(series, world.symbols[name], p, info=info)
 
-    # -- spot gold and silver from cTrader (E65, spec §6.8) ------------------------
+    # -- spot gold and silver, the `spot_metals` connection (E65, spec §6.8) ---------
 
-    def _world_wanted(self) -> bool:
-        """cTrader is set up (a client id and secret, saved or in `.env`)."""
-        return self.ctrader is not None and self.ctrader.state() != "not_configured"
+    def _spot(self) -> Connection | None:
+        """The live feed's spot connection, when the settings bind one and it is set up."""
+        if self.settings.feed_provider != "upstox":
+            return None
+        c = self.connections.get(self.settings.spot_metals)
+        return c if c is not None and c.auth_state() != "not_configured" else None
 
-    def _new_world_tracker(self) -> world_mod.WorldTracker | None:
-        tracker = world_mod.WorldTracker(self.settings.ctrader_symbols, self.settings.ctrader_host)
+    def _new_world_tracker(self) -> WorldTracker | None:
+        """Named after where the prices come from: cTrader is the spot connection today."""
+        source = f"cTrader ({self.settings.ctrader_host})"
+        tracker = WorldTracker(self.settings.ctrader_symbols, source)
         return tracker if tracker.symbols else None
 
-    async def _load_world(self) -> world_mod.WorldTracker | None:
-        """Live and set up: the tracker, with the token refreshed if it is due (the stream
-        starts with the other tasks). Replay with bullion: the tracker alone, fed by the
-        recorded `CT|` ticks. Fails soft: the other feeds start whatever happens here."""
+    async def _load_world(self) -> WorldTracker | None:
+        """Live and set up: the tracker (the hub opens the stream, its token refreshed
+        first if due). Replay with bullion: the tracker alone. Fails soft: the other feeds
+        start whatever happens here."""
         s = self.settings
         if s.feed_provider == "replay":
             return self._new_world_tracker() if s.replay_bullion else None
-        if s.feed_provider != "upstox" or not self._world_wanted():
-            return None
-        assert self.ctrader is not None
-        try:
-            await self.ctrader.ensure_fresh()
-        except Exception as exc:
-            log.warning("cTrader token check failed: %s", type(exc).__name__)
-        return self._new_world_tracker()
+        return self._new_world_tracker() if self._spot() is not None else None
 
-    def attach_world(self, tracker: world_mod.WorldTracker) -> None:
+    def attach_world(self, tracker: WorldTracker) -> None:
         """Wire the spot tracker onto the tick bus, and give each symbol a chart (E67),
         named by the symbol (XAUUSD): its 1-minute closes are sent as `1m` bars."""
         self.world_prices = tracker
@@ -1228,92 +1304,46 @@ class FeedSession:
                 self.chart.add(tracker.symbols[name], key, key, minute_frames=True)
         tracker.candles.on_close(self.chart.on_minute_close)
 
-    def _start_world_stream(self) -> None:
-        """Start the cTrader stream when there is a tracker and a valid token."""
-        tracker = self.world_prices
-        creds = self.ctrader.stream_credentials() if self.ctrader is not None else None
-        if tracker is None or creds is None or self._world is not None:
-            return
-        self._world = (
-            CtraderStream(
-                creds,
-                tracker.symbols.values(),
-                host=self.settings.ctrader_host,
-                on_history=self._world_history,
-            )
-            if self.ctrader_socket_factory is None
-            else CtraderStream(
-                creds,
-                tracker.symbols.values(),
-                host=self.settings.ctrader_host,
-                on_history=self._world_history,
-                socket_factory=self.ctrader_socket_factory,
-            )
-        )
-        self._world.on_gap = self._world_gap
-        self._world_task = asyncio.create_task(self._world_pump(), name="ctrader-spot")
-
-    async def _stop_world_stream(self) -> None:
-        stream, task = self._world, self._world_task
-        self._world = self._world_task = None
-        if stream is not None:
-            await stream.close()
-        if task is not None:
-            task.cancel()
-            with contextlib.suppress(asyncio.CancelledError, Exception):
-                await task
-
     async def restart_world(self) -> None:
-        """New credentials: drop the stream and start again with them, no app restart.
+        """New spot credentials: open the stream again with them, no app restart.
 
         The tracker and its candles stay. A session that has not started does nothing
-        (its start loads cTrader anyway); one started before cTrader was set up gains
-        the tracker now, on the live feed."""
-        await self._stop_world_stream()
-        if not self.started:
+        (its start loads the spot feed anyway); one started before the spot connection was
+        set up gains the tracker now, on the live feed."""
+        hub = self.hub
+        name = hub.roles.get(SPOT_METALS) if hub is not None else None
+        if not self.started or hub is None or name is None:
             return
-        if (
-            self.world_prices is None
-            and self.settings.feed_provider == "upstox"
-            and self._world_wanted()
-        ):
+        if self.world_prices is None and self._spot() is not None:
             tracker = self._new_world_tracker()
             if tracker is not None:
                 self.attach_world(tracker)
-        self._start_world_stream()
-        await self.events.publish(CtraderChanged(self.ctrader_state()))
+        if self.world_prices is not None:
+            hub.want("world", SPOT_METALS, sorted(self.world_prices.keys))
+        await hub.restart(name)
+        await self.events.publish(CtraderChanged(hub.connections[name].auth_state()))
 
-    def ctrader_state(self) -> str:
-        return self.ctrader.state() if self.ctrader is not None else "not_configured"
-
-    @property
-    def world_stream(self) -> CtraderStream | None:
-        return self._world
-
-    def _world_history(self, symbol: str, h: History) -> None:
+    def _world_history(self, key: str, candles: list[Candle], prev_close: float | None) -> None:
         """The first connect's backfill: closed minutes (only into an empty series, so a
         reconnect never adds them twice) and the previous close."""
         tracker = self.world_prices
-        if tracker is None:
-            return
-        for name, sym in tracker.symbols.items():
-            if sym != symbol:
-                continue
-            key = tracker.key(name)
-            if h.bars and key is not None and not tracker.candles.closed(key):
-                tracker.seed(name, h.bars)
-            if h.prev_close is not None:
-                tracker.set_prev_close(name, h.prev_close)
-
-    def _world_gap(self, symbol: str, bars: list[Bar]) -> None:
-        """A reconnect's bars (E69): put in the spot minutes missed while cTrader was down,
-        log `gap_backfill` and tell the pages."""
-        tracker = self.world_prices
-        name = tracker.name_of_symbol(symbol) if tracker is not None else None
+        name = tracker.name_of_key(key) if tracker is not None else None
         if tracker is None or name is None:
             return
-        got = tracker.fill(name, bars)
-        detail = f"spot: {symbol} minutes={len(got)}"
+        if candles and not tracker.candles.closed(key):
+            tracker.seed(name, candles)
+        if prev_close is not None:
+            tracker.set_prev_close(name, prev_close)
+
+    def _world_gap(self, key: str, candles: list[Candle]) -> None:
+        """A reconnect's minutes (E69): put in the spot minutes missed while the spot feed
+        was down, log `gap_backfill` and tell the pages."""
+        tracker = self.world_prices
+        name = tracker.name_of_key(key) if tracker is not None else None
+        if tracker is None or name is None:
+            return
+        got = tracker.fill(name, candles)
+        detail = f"spot: {tracker.symbols[name]} minutes={len(got)}"
         self.feed_log.write(epoch_ms_now(), "gap_backfill", detail)
         log.info("gap backfill %s", detail)
         if got:
@@ -1321,67 +1351,27 @@ class FeedSession:
                 asyncio.create_task(self.events.publish(CandlesRepaired("spot")), name="repaired")
             )
 
-    async def _world_pump(self) -> None:
-        """The cTrader stream onto the tick bus. When cTrader refuses the token, one
-        refresh is tried and the stream started again with the new one."""
-        stream = self._world
-        if stream is None:
-            return
-        try:
-            async for tick in stream.ticks():
-                self.tick_bus.publish(StampedTick(tick, epoch_ms_now()))
-        except Exception:
-            log.exception("cTrader spot stream failed")
-        if stream is not self._world or not stream.rejected:
-            return
-        await self.events.publish(CtraderChanged(self.ctrader_state()))
-        if self.ctrader is None or not self.ctrader.current().refresh_token:
-            return
-        try:
-            await self.ctrader.refresh()
-        except Exception as exc:
-            log.warning("cTrader token not refreshed after a refusal: %s", exc)
-            return
-        self._world = self._world_task = None  # this task ends; the next one takes over
-        self._start_world_stream()
-
-    def _check_ctrader_token(self) -> None:
-        """Hourly: refresh the cTrader token when under three days are left, then restart
-        the stream on the new one."""
-        now = epoch_ms_now()
-        if self.ctrader is None or now - self._ctrader_checked_ms < 3_600_000:
-            return
-        self._ctrader_checked_ms = now
-        busy = self._ctrader_refresh is not None and not self._ctrader_refresh.done()
-        if self.ctrader.due() and not busy:
-            self._ctrader_refresh = asyncio.create_task(
-                self._refresh_world_token(), name="ctrader-refresh"
-            )
-
-    async def _refresh_world_token(self) -> None:
-        assert self.ctrader is not None
-        if await self.ctrader.ensure_fresh():
-            await self.restart_world()
-
     async def _load_macro(self, today: date) -> MacroTracker | None:
         """Currency, crude, gold and silver contracts and today's candles; every step fails
         soft."""
-        token = self.auth.token if self.auth is not None else None
-        contracts = await macro_mod.load_macro_contracts(
-            self.settings.data_dir, today, transport=self.http_transport
-        )
-        if not contracts or token is None:
+        rest = self._rest()
+        if rest is None:
+            return None
+        contracts = await macro_mod.load_macro_contracts(rest, today)
+        if not contracts:
             return None
         tracker = MacroTracker(contracts)
         try:
-            async with httpx.AsyncClient(timeout=20, transport=self.http_transport) as client:
-                await macro_mod.backfill(client, token, tracker, self.clock.now_ms())
+            await macro_mod.backfill(rest, tracker, self.clock.now_ms())
         except Exception as exc:
             log.warning("macro backfill failed: %s", type(exc).__name__)
         return tracker
 
     async def _load_recorded_macro(self, day: date) -> MacroTracker | None:
-        contracts = await macro_mod.recorded_macro_contracts(self.settings.data_dir, day)
+        files = self._files()
+        if files is None:
+            return None
+        contracts = await macro_mod.recorded_macro_contracts(files, day)
         return MacroTracker(contracts) if contracts else None
 
     def attach_macro(self, tracker: MacroTracker) -> None:
@@ -1396,11 +1386,10 @@ class FeedSession:
         etfs = etfs_mod.etfs_from(self.settings)
         if not etfs:
             return None
-        token = self.auth.token if self.auth is not None else None
-        if self.settings.feed_provider == "upstox" and token is not None:
+        rest = self._rest()
+        if rest is not None:
             try:
-                async with httpx.AsyncClient(timeout=20, transport=self.http_transport) as c:
-                    etfs = await etfs_mod.enrich_etfs(c, token, etfs, today)
+                etfs = await etfs_mod.enrich_etfs(rest, etfs, today)
             except Exception as exc:
                 log.warning("ETF start data failed: %s", type(exc).__name__)
         return EtfTracker(etfs)
@@ -1415,17 +1404,16 @@ class FeedSession:
 
         Nothing here can stop the index feed: every step fails soft.
         """
-        token = self.auth.token if self.auth is not None else None
-        contracts = await bullion_mod.load_contracts(
-            self.settings.data_dir, today, transport=self.http_transport
-        )
-        if not contracts or token is None:
+        rest = self._rest()
+        if rest is None:
             return None
-        async with httpx.AsyncClient(timeout=20, transport=self.http_transport) as client:
-            contracts = await bullion_mod.enrich(client, token, contracts, today)
-            tracker = BullionTracker(contracts, on_candle=self._on_bullion_candle)
-            now = self.clock.now_ms()
-            await bullion_mod.backfill(client, token, tracker, now)
+        contracts = await bullion_mod.load_contracts(rest, today)
+        if not contracts:
+            return None
+        contracts = await bullion_mod.enrich(rest, contracts, today)
+        tracker = BullionTracker(contracts, on_candle=self._on_bullion_candle)
+        now = self.clock.now_ms()
+        await bullion_mod.backfill(rest, tracker, now)
         try:
             self.restore_bullion(tracker, today, before_ms=now - now % MINUTE_MS)
         except Exception as exc:
@@ -1493,12 +1481,11 @@ class FeedSession:
         MCX file. None, logged, when there are none."""
         if self._synthetic_mcx is not None:
             return self._synthetic_mcx[1]
-        path = mcx_master_path(self.settings.data_dir, day)
         try:
-            if not await asyncio.to_thread(path.exists):
+            found = await self._recorded(day, [options("MCX_FO", CHAIN_METALS)])
+            if found is None:
                 log.warning("no MCX instrument file for %s: no bullion options", day)
-                return None
-            return await asyncio.to_thread(read_commodity_options, path, CHAIN_METALS)
+            return found
         except Exception as exc:
             log.warning("MCX options unavailable: %s", type(exc).__name__)
             return None
@@ -1531,7 +1518,9 @@ class FeedSession:
             add = [k for k in change.add if k not in futures]
             remove = [k for k in change.remove if k not in futures]
             if add or remove:
-                self._sub_changes.put_nowait(SubscriptionChange(change.index, add, remove))
+                self._sub_changes.put_nowait(
+                    ("bullion_options", SubscriptionChange(change.index, add, remove))
+                )
 
     def _load_synthetic_bullion(self, today: date) -> BullionTracker | None:
         """The synthetic feed: generated contracts and options, so no start quote, year
@@ -1574,13 +1563,11 @@ class FeedSession:
 
     async def _load_recorded_bullion(self, day: date) -> BullionTracker | None:
         """Replay: that day's contracts from its cached MCX file; no network, no backfill."""
-        path = mcx_master_path(self.settings.data_dir, day)
-        if not await asyncio.to_thread(path.exists):
+        found = await self._recorded(day, [futures("MCX_FO", bullion_mod.CONTRACTS)])
+        if found is None:
             log.warning("no MCX instrument file for %s: bullion is not replayed", day)
             return None
-        contracts = bullion_mod.contracts_from(
-            await asyncio.to_thread(read_commodities, path, bullion_mod.CONTRACTS), day
-        )
+        contracts = bullion_mod.contracts_from(found, day)
         if not contracts:
             return None
         return BullionTracker(contracts, on_candle=self._on_bullion_candle)
@@ -1722,22 +1709,35 @@ class FeedSession:
 
     async def _apply_subscription_changes(self) -> None:
         """The re-centres queued from the tick path, applied in order: subscribe, drop, then
-        fetch the new strikes' opening OI. Dropped while no provider exists."""
+        fetch the new strikes' opening OI. The hub counts each owner's keys: a key another
+        market still wants stays subscribed. Dropped while no hub exists."""
         while True:
-            change = await self._sub_changes.get()
-            if self.provider is None:
+            owner, change = await self._sub_changes.get()
+            if self.hub is None:
                 continue
-            if change.add:
-                await self.provider.subscribe(change.add)
-            if change.remove:
-                await self.provider.unsubscribe(change.remove)
-            if change.add:
+            await self.hub.change(owner, EXCHANGE_FEED, change.add, change.remove)
+            if change.add and owner in ("nse", "nse_next"):
                 await self._baseline_new_strikes(change)
             self.feed_log.write(
                 epoch_ms_now(),
                 "next_chain" if change.index.endswith(NEXT_LABEL) else "recentre",
                 f"{change.index} +{len(change.add)} -{len(change.remove)}",
             )
+
+    def _close_quiet_minutes(self) -> None:
+        """Every 1-minute builder's rule: a quiet minute closes on time (the chart's bars,
+        the macro window, a spot chart's 1 m bar, E67)."""
+        builders: list[tuple[str, CandleBuilder | ChartBars | None]] = [
+            ("candles", self.candles),
+            ("chart bars", self.chart),
+            ("bullion candles", self.bullion.candles if self.bullion is not None else None),
+            ("macro candles", self.macro.candles if self.macro is not None else None),
+            ("spot candles", self.world_prices.candles if self.world_prices is not None else None),
+        ]
+        for name, builder in builders:
+            if builder is not None:
+                with _chore(name):
+                    builder.flush_stale(self.clock.now_ms())
 
     async def _housekeeping(self) -> None:
         """Every half second: flush the tick stores, close quiet bars, run the timers of the
@@ -1749,21 +1749,7 @@ class FeedSession:
             with _chore("tick stores"):
                 self.tick_store.flush()
                 self.bullion_tick_store.flush()
-            with _chore("candles"):
-                self.candles.flush_stale(self.clock.now_ms())
-            with _chore("chart bars"):
-                self.chart.flush_stale(self.clock.now_ms())
-            if self.bullion is not None:
-                with _chore("bullion candles"):
-                    self.bullion.candles.flush_stale(self.clock.now_ms())
-            if self.macro is not None:
-                # the same rule as every 1-minute builder: a quiet minute closes on time
-                with _chore("macro candles"):
-                    self.macro.candles.flush_stale(self.clock.now_ms())
-            if self.world_prices is not None:
-                # a quiet spot minute closes on time, for its chart's 1 m bar (E67)
-                with _chore("spot candles"):
-                    self.world_prices.candles.flush_stale(self.clock.now_ms())
+            self._close_quiet_minutes()
             if self.bullion_chains is not None:
                 with _chore("bullion options"):
                     self.close_option_minutes(self.clock.now_ms())
@@ -1783,7 +1769,9 @@ class FeedSession:
                     self.outcomes.tick(self.clock.now_ms())
             with _chore("feed gap"):
                 self._track_gap()
-            self._check_ctrader_token()
+            with _chore("connections"):
+                if self.hub is not None:
+                    self.hub.housekeeping(epoch_ms_now())
             with _chore("health"):
                 await self._publish_health()
             # latency is summarised per wall-clock minute, not market minute
@@ -1808,7 +1796,7 @@ class FeedSession:
             self.clock.status(),
             self.gap_since,
             self.bullion_status(),
-            self.auth.state() if self.auth is not None else None,
+            self._exchange_auth(),
         )
         if key != self._health_key:
             self._health_key = key
@@ -1816,6 +1804,11 @@ class FeedSession:
             await self.events.publish(
                 FeedHealthChanged(h.state, h.last_tick_ts, h.reconnects, h.subscribed, h.provider)
             )
+
+    def _exchange_auth(self) -> str | None:
+        hub = self.hub
+        c = hub.bound(EXCHANGE_FEED) if hub is not None else None
+        return c.auth_state() if c is not None else None
 
     def health(self) -> FeedHealth:
         if self.provider is None:

@@ -26,6 +26,7 @@ from tradedisha.testsupport.macro import (
     macro_contracts,
     macro_tick,
 )
+from tradedisha.testsupport.upstox import upstox_rest
 from tradedisha.upstox.instruments.master import parse_currency_futures
 
 # -- contracts ----------------------------------------------------------------------
@@ -54,8 +55,8 @@ def test_a_missing_contract_is_left_out() -> None:
 
 
 async def test_no_instrument_files_means_no_macro_and_no_error(tmp_path: Path) -> None:
-    transport = httpx.MockTransport(lambda _: httpx.Response(503))
-    assert await load_macro_contracts(tmp_path, TODAY, transport=transport) == {}
+    rest = upstox_rest(lambda _: httpx.Response(503), tmp_path)
+    assert await load_macro_contracts(rest, TODAY) == {}
 
 
 # -- the tracker and the view ---------------------------------------------------------

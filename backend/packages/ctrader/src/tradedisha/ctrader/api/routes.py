@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from tradedisha.core.api.deps import State
 from tradedisha.core.app_state import AppState
 from tradedisha.ctrader.auth import CtraderError, masked
+from tradedisha.ctrader.connection import CtraderConnection
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -59,17 +60,24 @@ class CtraderCredentialsIn(BaseModel):
     refresh_token: str | None = None
 
 
+def _ctrader(state: AppState) -> CtraderConnection:
+    conn = state.connections.get(CtraderConnection.name)
+    if not isinstance(conn, CtraderConnection):
+        raise HTTPException(status_code=404, detail="This app has no cTrader connection.")
+    return conn
+
+
 def ctrader_status(state: AppState) -> CtraderStatusOut:
-    c = state.ctrader.current()
-    session = state.session
-    stream = session.world_stream
-    world = session.world_prices
+    conn = _ctrader(state)
+    c = conn.creds.current()
+    stream = conn.stream
+    world = state.session.world_prices
     symbols = [
         CtraderSymbolOut(name=q.name, symbol=q.symbol, ltp=q.ltp, updated_ts=q.ts)
         for q in (world.quotes() if world is not None else [])
     ]
     return CtraderStatusOut(
-        state=state.ctrader.state(),
+        state=conn.creds.state(),
         host=state.settings.ctrader_host,
         client_id=c.client_id or None,
         client_secret=masked(c.client_secret),
@@ -100,7 +108,7 @@ async def get_ctrader(state: State) -> CtraderStatusOut:
 async def save_ctrader(state: State, body: CtraderCredentialsIn) -> CtraderStatusOut:
     """Save, then start the stream again on the new credentials (no app restart). It does
     not wait for cTrader: the drawer reads the status again to see the connection."""
-    await state.ctrader.save(
+    await _ctrader(state).creds.save(
         client_id=body.client_id,
         client_secret=body.client_secret,
         access_token=body.access_token,
@@ -114,7 +122,7 @@ async def save_ctrader(state: State, body: CtraderCredentialsIn) -> CtraderStatu
 async def refresh_ctrader(state: State) -> CtraderStatusOut:
     """A new access token for the refresh token now; 400 with cTrader's reason if not."""
     try:
-        await state.ctrader.refresh()
+        await _ctrader(state).creds.refresh()
     except CtraderError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     await state.session.restart_world()
@@ -124,6 +132,6 @@ async def refresh_ctrader(state: State) -> CtraderStatusOut:
 @router.delete("/ctrader/credentials", response_model=CtraderStatusOut)
 async def forget_ctrader(state: State) -> CtraderStatusOut:
     """Drop both tokens and stop the stream; the client id and secret stay."""
-    await state.ctrader.forget()
+    await _ctrader(state).creds.forget()
     await state.session.restart_world()
     return ctrader_status(state)

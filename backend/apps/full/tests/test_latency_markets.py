@@ -64,7 +64,9 @@ def test_market_hops_are_summarised_and_persisted() -> None:
 
 def _with_spot(client: TestClient) -> None:
     assert client.portal is not None
-    client.portal.call(app_state(client).session.attach_world, WorldTracker({"gold": "XAUUSD"}))
+    client.portal.call(
+        app_state(client).session.attach_world, WorldTracker({"gold": "XAUUSD"}, "cTrader (demo)")
+    )
 
 
 def _n(client: TestClient, name: str) -> int:

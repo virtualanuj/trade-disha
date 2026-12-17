@@ -16,16 +16,26 @@ from tradedisha.bullion.market import world as world_mod
 from tradedisha.bullion.market.world import WorldTracker, spot_day
 from tradedisha.core.clock import IST, ist_to_ms
 from tradedisha.core.config import Settings
+from tradedisha.core.connections import Connection
 from tradedisha.core.events import CandlesRepaired
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.main import create_app
 from tradedisha.core.market.candles import MINUTE_MS
+from tradedisha.ctrader.connection import CtraderConnection, spot_candles
 from tradedisha.ctrader.feed import stream as ctrader_mod
 from tradedisha.ctrader.feed.stream import Bar
 from tradedisha.nse.api import stats as stats_api
 from tradedisha.testsupport.app import app_state, wait_until
 from tradedisha.testsupport.ctrader import GOLD_ID, FakeServer, spot_event
+
+SOURCE = "cTrader (demo)"
+
+
+def _ctrader(client: TestClient) -> CtraderConnection:
+    conn: Connection = app_state(client).connections["ctrader"]
+    assert isinstance(conn, CtraderConnection)
+    return conn
 
 
 class HoldServer(FakeServer):
@@ -47,16 +57,19 @@ def app(settings: Settings) -> Iterator[TestClient]:
 
 
 def _wire(client: TestClient, servers: list[FakeServer]) -> WorldTracker:
-    """A tracker on the (synthetic) session, and the fake cTrader behind the stream."""
+    """A tracker on the (synthetic) session, the app's cTrader bound beside the synthetic
+    feed, and the fake cTrader server behind its stream."""
     s = app_state(client).session
-    tracker = WorldTracker({"gold": "XAUUSD", "silver": "XAGUSD"})
+    conn = _ctrader(client)
+    tracker = WorldTracker({"gold": "XAUUSD", "silver": "XAGUSD"}, SOURCE)
     assert client.portal is not None
     client.portal.call(s.attach_world, tracker)
 
     async def factory(_: str) -> FakeServer:
         return servers.pop(0) if servers else HoldServer()
 
-    s.ctrader_socket_factory = factory
+    conn.socket_factory = factory
+    s.bind_spot(conn)
     return tracker
 
 
@@ -85,9 +98,10 @@ def test_saving_credentials_starts_the_stream_with_no_restart(app: TestClient) -
     assert app.get("/api/health").json()["ctrader"] == "valid"
     names = [q["name"] for q in app.get("/api/quotes").json()]
     assert "XAUUSD" in names
-    stream = app_state(app).session.world_stream
-    assert stream is not None
-    assert stream.on_gap == app_state(app).session._world_gap  # a reconnect fills its gap (E69)
+    conn = _ctrader(app)
+    assert conn.stream is not None
+    assert conn.stream.on_gap == conn.gap_hook
+    assert conn.on_gap == app_state(app).session._world_gap  # a reconnect fills its gap (E69)
 
 
 def test_a_new_token_reconnects_with_it_and_forget_stops_it(app: TestClient) -> None:
@@ -105,19 +119,19 @@ def test_a_refused_token_is_refreshed_once_and_the_stream_starts_again(app: Test
     refused = FakeServer(errors={2149: {"errorCode": "CH_ACCESS_TOKEN_INVALID"}})
     good = HoldServer()
     _wire(app, [refused, good])
-    td = app_state(app)
-    td.ctrader.transport = httpx.MockTransport(
+    creds = _ctrader(app).creds
+    creds.transport = httpx.MockTransport(
         lambda _: httpx.Response(
             200, json={"accessToken": "tok-new", "refreshToken": "r-new", "expiresIn": 2_628_000}
         )
     )
     app.put("/api/ctrader/credentials", json={"access_token": "tok-old", "refresh_token": "r-1"})
     wait_until(lambda: _tokens_sent(good) == ["tok-new"])
-    assert td.ctrader.current().refresh_token == "r-new"
+    assert creds.current().refresh_token == "r-new"
 
 
 def test_refresh_now_reports_a_refusal(app: TestClient) -> None:
-    app_state(app).ctrader.transport = httpx.MockTransport(
+    _ctrader(app).creds.transport = httpx.MockTransport(
         lambda _: httpx.Response(200, json={"errorCode": "BAD", "description": "expired"})
     )
     app.put("/api/ctrader/credentials", json={"access_token": "t", "refresh_token": "r"})
@@ -129,7 +143,7 @@ def test_refresh_now_reports_a_refusal(app: TestClient) -> None:
 def test_spot_ticks_are_a_side_market_recorded_with_bullion(client: TestClient) -> None:
     s = app_state(client).session
     assert client.portal is not None
-    client.portal.call(s.attach_world, WorldTracker({"gold": "XAUUSD"}))
+    client.portal.call(s.attach_world, WorldTracker({"gold": "XAUUSD"}, SOURCE))
     assert s.is_side_market("CT|XAUUSD")
     now = s.clock.now_ms()
     client.portal.call(s.tick_bus.publish, StampedTick(Tick("CT|XAUUSD", now, 2600.0), now))
@@ -143,12 +157,13 @@ def test_each_metal_and_its_mini_read_their_own_spot_price(client: TestClient) -
     s = app_state(client).session
     assert client.portal is not None
     assert s.bullion_world("GOLD", 0) == []  # no cTrader on the synthetic feed
-    world = WorldTracker({"gold": "XAUUSD", "silver": "XAGUSD"})
+    world = WorldTracker({"gold": "XAUUSD", "silver": "XAGUSD"}, SOURCE)
     client.portal.call(s.attach_world, world)
     now = s.clock.now_ms()
     minute = now - now % MINUTE_MS
     for name, base in (("gold", 2600.0), ("silver", 30.0)):
-        world.seed(name, [Bar(minute - (20 - i) * MINUTE_MS, 1, 1, 1, base, 0) for i in range(20)])
+        bars = [Bar(minute - (20 - i) * MINUTE_MS, 1, 1, 1, base, 0) for i in range(20)]
+        world.seed(name, spot_candles(world.symbols[name], bars))
     # gold up 0.125 % (half of full), silver down 1 %
     client.portal.call(s.tick_bus.publish, StampedTick(Tick("CT|XAUUSD", now, 2603.25), now))
     client.portal.call(s.tick_bus.publish, StampedTick(Tick("CT|XAGUSD", now, 29.7), now))
@@ -162,9 +177,8 @@ def test_each_metal_and_its_mini_read_their_own_spot_price(client: TestClient) -
 
 
 def test_without_credentials_set_up_nothing_loads(client: TestClient) -> None:
-    td = app_state(client)
-    assert td.ctrader.state() == "not_configured"
-    assert td.session.world_prices is None
+    assert _ctrader(client).auth_state() == "not_configured"
+    assert app_state(client).session.world_prices is None
     assert client.get("/api/ctrader").json()["state"] == "not_configured"
 
 
@@ -172,13 +186,13 @@ def test_the_spot_prices_have_a_chart_of_their_own(client: TestClient) -> None:
     """E67: XAUUSD is a chart at every interval, from the tracker's minutes and the CT ticks."""
     s = app_state(client).session
     assert client.get("/api/chart/XAUUSD").status_code == 404  # no cTrader yet
-    world = WorldTracker({"gold": "XAUUSD", "silver": "XAGUSD"})
+    world = WorldTracker({"gold": "XAUUSD", "silver": "XAGUSD"}, SOURCE)
     assert client.portal is not None
     client.portal.call(s.attach_world, world)
     now = s.clock.now_ms()
     minute = now - now % MINUTE_MS
     bars = [Bar(minute - (3 - i) * MINUTE_MS, 1, 2, 0.5, 2600.0 + i, 0) for i in range(3)]
-    world.seed("gold", bars)
+    world.seed("gold", spot_candles("XAUUSD", bars))
     body = client.get("/api/chart/xauusd", params={"interval": "1m"}).json()
     assert body["name"] == "XAUUSD"
     assert [c["c"] for c in body["candles"]] == [2600.0, 2601.0, 2602.0]
@@ -197,7 +211,7 @@ def test_the_spot_prices_have_a_chart_of_their_own(client: TestClient) -> None:
 def test_a_reconnect_gap_fills_the_spot_minutes_and_tells_the_pages(client: TestClient) -> None:
     """E69: the bars cTrader sends after a reconnect replace the minutes missed."""
     s = app_state(client).session
-    world = WorldTracker({"gold": "XAUUSD"})
+    world = WorldTracker({"gold": "XAUUSD"}, SOURCE)
     assert client.portal is not None
     client.portal.call(s.attach_world, world)
     announced: list[str] = []
@@ -209,7 +223,7 @@ def test_a_reconnect_gap_fills_the_spot_minutes_and_tells_the_pages(client: Test
     world.candles.flush_stale(first + MINUTE_MS + 3_000)
     bars = [Bar(first + i * MINUTE_MS, 1, 2, 0.5, 2600.0 + i, 3) for i in range(1, 4)]
 
-    client.portal.call(s._world_gap, "XAUUSD", bars)
+    client.portal.call(s._world_gap, "CT|XAUUSD", spot_candles("XAUUSD", bars))
     wait_until(lambda: announced == ["spot"], what="the pages told")  # a task of its own
 
     closed = world.candles.closed("CT|XAUUSD")
@@ -223,7 +237,8 @@ def test_a_reconnect_gap_fills_the_spot_minutes_and_tells_the_pages(client: Test
         "SELECT detail FROM feed_events WHERE kind = 'gap_backfill'"
     ).fetchone()["detail"]
     assert detail == "spot: XAUUSD minutes=3"
-    client.portal.call(s._world_gap, "XAGUSD", bars)  # a symbol not loaded: nothing
+    silver = spot_candles("XAGUSD", bars)
+    client.portal.call(s._world_gap, "CT|XAGUSD", silver)  # a symbol not loaded: nothing
     assert announced == ["spot"]
 
 
@@ -263,14 +278,14 @@ def test_the_spot_day_runs_from_18_00_to_17_00_new_york(now: int, start: int, en
 
 
 def test_the_day_range_is_over_the_spot_day_only() -> None:
-    world = WorldTracker({"gold": "XAUUSD", "silver": "XAGUSD"})
+    world = WorldTracker({"gold": "XAUUSD", "silver": "XAGUSD"}, SOURCE)
     assert world.day_range("gold", OPEN, CLOSE) == (None, None)
     bars = [
         Bar(OPEN - MINUTE_MS, 1, 2700.0, 2500.0, 2600.0, 0),  # the day before: not counted
         Bar(OPEN, 1, 2610.0, 2590.0, 2600.0, 0),
         Bar(OPEN + MINUTE_MS, 1, 2605.0, 2595.0, 2600.0, 0),
     ]
-    world.seed("gold", bars)
+    world.seed("gold", spot_candles("XAUUSD", bars))
     assert world.day_range("gold", OPEN, CLOSE) == (2610.0, 2590.0)
     _tick(world, OPEN + 5 * MINUTE_MS, 2620.0)  # the minute in progress counts too
     assert world.day_range("gold", OPEN, CLOSE) == (2620.0, 2590.0)
@@ -293,11 +308,10 @@ def _ten_minutes(minute: int) -> list[Bar]:
 
 
 def test_the_price_five_minutes_ago_comes_from_the_spot_minutes() -> None:
-    world = WorldTracker({"gold": "XAUUSD"})
+    world = WorldTracker({"gold": "XAUUSD"}, SOURCE)
     minute = D0 + 600 * MINUTE_MS
-    world.seed(
-        "gold", [Bar(minute - (10 - i) * MINUTE_MS, 1, 1, 1, 2600.0 + i, 0) for i in range(10)]
-    )
+    bars = [Bar(minute - (10 - i) * MINUTE_MS, 1, 1, 1, 2600.0 + i, 0) for i in range(10)]
+    world.seed("gold", spot_candles("XAUUSD", bars))
     # 10 bars ending at `minute`; five minutes back the minute that had ended is the 5th
     assert world.price_ago("gold", minute) == 2604.0
     assert world.price_ago("silver", minute) is None
@@ -307,12 +321,12 @@ def test_the_quotes_carry_the_spot_days_range_and_the_price_five_minutes_ago(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     s = app_state(client).session
-    world = WorldTracker({"gold": "XAUUSD"})
+    world = WorldTracker({"gold": "XAUUSD"}, SOURCE)
     assert client.portal is not None
     client.portal.call(s.attach_world, world)
     now = s.clock.now_ms()
     minute = now - now % MINUTE_MS
-    world.seed("gold", _ten_minutes(minute))  # closes 2600 to 2609
+    world.seed("gold", spot_candles("XAUUSD", _ten_minutes(minute)))  # closes 2600 to 2609
     client.portal.call(s.tick_bus.publish, StampedTick(Tick("CT|XAUUSD", now, 2611.0), now))
     # the spot day began three minutes before `minute`: the last three bars and the tick
     day = (minute - 3 * MINUTE_MS, minute + 3_600_000)

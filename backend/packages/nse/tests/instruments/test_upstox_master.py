@@ -7,19 +7,19 @@ from pathlib import Path
 
 import httpx
 
-from tradedisha.nse.instruments.resolve import resolve_index
+from tradedisha.nse.instruments.resolve import index_requests, resolve_index
 from tradedisha.testsupport.master import nse_records
 from tradedisha.upstox.instruments.master import (
-    load_upstox_master,
+    UpstoxInstruments,
     master_path,
-    parse_master,
+    parse_instruments,
 )
 
 TODAY = date(2026, 11, 13)
 
 
 def test_parse_keeps_only_the_wanted_index_and_maps_fields() -> None:
-    master = parse_master(nse_records(), ["NIFTY"])
+    master = parse_instruments(nse_records(), index_requests(["NIFTY"]))
 
     assert {i.name for i in master} == {"Nifty 50", "NIFTY"}
     opt = next(i for i in master if i.instrument_type == "CE")
@@ -32,7 +32,7 @@ def test_parse_keeps_only_the_wanted_index_and_maps_fields() -> None:
 
 
 def test_resolver_works_on_the_parsed_master() -> None:
-    master = parse_master(nse_records(), ["NIFTY"])
+    master = parse_instruments(nse_records(), index_requests(["NIFTY"]))
     r = resolve_index(master, "NIFTY", TODAY, 25_031.0, strike_window=2)
 
     assert r.spot.instrument_key == "NSE_INDEX|Nifty 50"
@@ -52,9 +52,9 @@ async def test_master_is_downloaded_once_per_day(tmp_path: Path) -> None:
         calls += 1
         return httpx.Response(200, content=gzip.compress(json.dumps(nse_records()).encode()))
 
-    transport = httpx.MockTransport(handle)
-    first = await load_upstox_master(tmp_path, TODAY, ["NIFTY"], transport=transport)
-    second = await load_upstox_master(tmp_path, TODAY, ["NIFTY"], transport=transport)
+    files = UpstoxInstruments(tmp_path, transport=httpx.MockTransport(handle))
+    first = await files.instruments(TODAY, index_requests(["NIFTY"]))
+    second = await files.instruments(TODAY, index_requests(["NIFTY"]))
 
     assert calls == 1
     assert first == second

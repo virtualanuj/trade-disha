@@ -8,7 +8,8 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from tradedisha.upstox.instruments.master import parse_commodity_options, read_commodity_options
+from tradedisha.core.connections import options
+from tradedisha.upstox.instruments.master import parse_commodity_options, read_instruments
 
 EXPIRY_MS = 1_798_482_599_000  # 28/12/2026 23:59:59 IST
 
@@ -59,4 +60,7 @@ def test_the_cached_file_is_read(tmp_path: Path) -> None:
     path = tmp_path / "mcx.json.gz"
     with gzip.open(path, "wt", encoding="utf-8") as fh:
         json.dump([_row(), _row(instrument_type="CE", instrument_key="MCX_FO|1")], fh)
-    assert {o.instrument_type for o in read_commodity_options(path, ["SILVER"])} == {"CE", "PE"}
+    assert {o.instrument_type for o in read_instruments(path, [options("MCX_FO", ["SILVER"])])} == {
+        "CE",
+        "PE",
+    }

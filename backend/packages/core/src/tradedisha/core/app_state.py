@@ -10,13 +10,12 @@ from typing import TYPE_CHECKING
 
 from tradedisha.core.clock import MarketClock
 from tradedisha.core.config import Settings
+from tradedisha.core.connections import AuthState, Connection
 from tradedisha.core.events import EventBus, SessionReplaced
 from tradedisha.core.market.news import NewsService
 from tradedisha.core.market.session import FeedSession
 from tradedisha.core.metrics.latency import LatencyTracker
 from tradedisha.core.parameters import ParameterService
-from tradedisha.ctrader.auth import CtraderCredentials
-from tradedisha.upstox.auth import AuthService
 
 if TYPE_CHECKING:
     from tradedisha.core.api.signals import SignalPart
@@ -36,8 +35,9 @@ class AppState:
     clock: MarketClock
     events: EventBus
     latency: LatencyTracker
-    auth: AuthService
-    ctrader: CtraderCredentials  # cTrader's credentials, entered in the app (E65)
+    # every connector installed, by name (core:connections.py); each session binds the
+    # roles it needs to them
+    connections: dict[str, Connection]
     session: FeedSession
     params: ParameterService
     news: NewsService  # headlines (spec §6.7), apart from the feed
@@ -71,3 +71,16 @@ class AppState:
                 await self.session.start()
             finally:
                 await self.events.publish(SessionReplaced())
+
+    def exchange_auth(self) -> AuthState:
+        """The login of the connection the exchange feed is bound to: `not_required` on
+        the synthetic and replay feeds."""
+        if self.settings.feed_provider != "upstox":
+            return "not_required"
+        c = self.connections.get(self.settings.exchange_feed)
+        return c.auth_state() if c is not None else "missing"
+
+    def spot_auth(self) -> AuthState:
+        """The spot connection's credentials (cTrader's, E65)."""
+        c = self.connections.get(self.settings.spot_metals)
+        return c.auth_state() if c is not None else "not_configured"

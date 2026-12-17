@@ -1,0 +1,172 @@
+"""Upstox as a connection (enhancement 77, E77.4): the login, the market-data socket, the
+REST calls and the instrument files behind core's protocols (`core:connections.py`).
+
+Upstox's quirks stay here: tick sizes in paise, weekly rows that do not trade, the live
+price in a full quote's `ohlc.close`, placeholder prices on untraded days, a 401 read as
+`LoginNeededError`. Market data and login only: there is no order code in this package.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Mapping, Sequence
+from datetime import date
+from pathlib import Path
+
+import httpx
+
+from tradedisha.core.connections import (
+    AuthState,
+    ConnectorContext,
+    InstrumentRequest,
+    LoginNeededError,
+    OptionSnapshot,
+    Quote,
+    Segment,
+)
+from tradedisha.core.instruments.models import Instrument
+from tradedisha.core.market.candles import Candle
+from tradedisha.core.market.news import Headline
+from tradedisha.upstox.auth import AuthService
+from tradedisha.upstox.feed.client import (
+    SocketFactory,
+    UpstoxProvider,
+    fetch_ltp,
+    fetch_news,
+    fetch_quotes,
+    parse_news,
+)
+from tradedisha.upstox.instruments.master import UpstoxInstruments
+from tradedisha.upstox.market.backfill import (
+    fetch_52w_range,
+    fetch_day_candles,
+    fetch_intraday_candles,
+    fetch_option_chain,
+)
+
+REQUEST_TIMEOUT_S = 20.0
+
+
+class UpstoxConnection:
+    """One app's Upstox: a login, one market-data socket at a time, and its REST calls on
+    one client, so a start's dozens of requests share their connections."""
+
+    name = "upstox"
+
+    def __init__(
+        self,
+        auth: AuthService,
+        data_dir: Path,
+        *,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        self.auth = auth
+        self.files = UpstoxInstruments(data_dir, transport=transport)
+        self.transport = transport  # tests fake Upstox's REST
+        self.socket_factory: SocketFactory | None = None  # tests fake the socket
+        self._client: httpx.AsyncClient | None = None
+
+    @classmethod
+    def open(cls, ctx: ConnectorContext) -> UpstoxConnection:
+        s = ctx.settings
+        auth = AuthService(
+            required=s.feed_provider == "upstox",
+            settings=s,
+            conn=ctx.conn,
+            events=ctx.events,
+            now_ms=ctx.now_ms,
+            transport=ctx.transport,
+        )
+        return cls(auth, s.data_dir, transport=ctx.transport)
+
+    # -- the connection --------------------------------------------------------------
+
+    def auth_state(self) -> AuthState:
+        return self.auth.state()
+
+    def open_stream(self) -> UpstoxProvider:
+        """The socket reads the token afresh on every (re)connect, so a new login is
+        picked up by itself; a rejected one marks the login expired."""
+        if self.socket_factory is None:
+            return UpstoxProvider(
+                token=lambda: self.auth.token,
+                on_unauthorized=self.auth.mark_expired,
+                transport=self.transport,
+            )
+        return UpstoxProvider(
+            token=lambda: self.auth.token,
+            on_unauthorized=self.auth.mark_expired,
+            transport=self.transport,
+            socket_factory=self.socket_factory,
+        )
+
+    def housekeeping(self, now_ms: int) -> Awaitable[bool] | None:
+        return None  # the token lasts the day; a new one comes from the login
+
+    async def close(self) -> None:
+        client, self._client = self._client, None
+        if client is not None:
+            await client.aclose()
+
+    # -- the login --------------------------------------------------------------------
+
+    def logged_in(self) -> bool:
+        return self.auth.token is not None
+
+    async def mark_expired(self) -> None:
+        await self.auth.mark_expired()
+
+    def _rest(self) -> tuple[httpx.AsyncClient, str]:
+        token = self.auth.token
+        if token is None:
+            raise LoginNeededError("Upstox login required")
+        if self._client is None:
+            self._client = httpx.AsyncClient(transport=self.transport, timeout=REQUEST_TIMEOUT_S)
+        return self._client, token
+
+    # -- instruments ------------------------------------------------------------------
+
+    async def instruments(
+        self, day: date, requests: Sequence[InstrumentRequest]
+    ) -> list[Instrument]:
+        return await self.files.instruments(day, requests)
+
+    def recorded(self, day: date, requests: Sequence[InstrumentRequest]) -> list[Instrument] | None:
+        return self.files.recorded(day, requests)
+
+    def recorded_days(self, segment: Segment) -> list[date]:
+        return self.files.recorded_days(segment)
+
+    def copy_day(self, source_day: date, day: date, to_dir: Path) -> bool:
+        return self.files.copy_day(source_day, day, to_dir)
+
+    # -- candles, quotes, chains, news --------------------------------------------------
+
+    async def intraday(self, key: str, *, before_ms: int) -> list[Candle]:
+        client, token = self._rest()
+        return await fetch_intraday_candles(client, token, key, before_ms=before_ms)
+
+    async def day(self, key: str, day: date) -> list[Candle]:
+        client, token = self._rest()
+        return await fetch_day_candles(client, token, key, day)
+
+    async def year_range(
+        self, key: str, today: date, *, traded_only: bool = False
+    ) -> tuple[float, float] | None:
+        client, token = self._rest()
+        return await fetch_52w_range(client, token, key, today, traded_only=traded_only)
+
+    async def ltp(self, keys: list[str]) -> dict[str, float]:
+        client, token = self._rest()
+        return await fetch_ltp(client, token, keys)
+
+    async def quotes(self, keys: list[str]) -> dict[str, Quote]:
+        client, token = self._rest()
+        return await fetch_quotes(client, token, keys)
+
+    async def snapshot(self, underlying_key: str, expiry: date) -> dict[str, OptionSnapshot]:
+        client, token = self._rest()
+        return await fetch_option_chain(client, token, underlying_key, expiry)
+
+    async def headlines(self, stocks: Mapping[str, str]) -> list[Headline]:
+        client, token = self._rest()
+        return parse_news(await fetch_news(client, token, list(stocks)), stocks)

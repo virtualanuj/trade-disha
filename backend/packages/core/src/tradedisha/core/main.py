@@ -5,8 +5,9 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from datetime import datetime
+from typing import cast
 
 import uvicorn
 from fastapi import FastAPI
@@ -31,25 +32,35 @@ from tradedisha.core.api.ws import router as ws_router
 from tradedisha.core.app_state import AppState
 from tradedisha.core.clock import IST, DrivenClock, MarketClock, load_holidays
 from tradedisha.core.config import Settings, load_settings
+from tradedisha.core.connections import (
+    Connection,
+    ConnectorContext,
+    ConnectorDeclaration,
+    installed_connectors,
+)
 from tradedisha.core.events import EventBus
 from tradedisha.core.logs import setup_logging
-from tradedisha.core.market.news import NewsService, load_news_stocks
+from tradedisha.core.market.news import NewsFeed, NewsService, load_news_stocks
 from tradedisha.core.market.session import FeedSession
 from tradedisha.core.metrics.latency import LatencyTracker, sample_loop_lag
 from tradedisha.core.parameters import ParameterService
 from tradedisha.core.store.db import connect
-from tradedisha.ctrader.api.routes import router as ctrader_router
-from tradedisha.ctrader.auth import CtraderCredentials
 from tradedisha.nse.api.chain import router as chain_router
 from tradedisha.nse.api.instruments import router as instruments_router
 from tradedisha.nse.api.next_chain import router as next_chain_router
 from tradedisha.nse.api.signals import NseSignals
 from tradedisha.nse.api.signals import router as nse_signals_router
 from tradedisha.nse.api.stats import router as stats_router
-from tradedisha.upstox.api.auth import router as auth_router
-from tradedisha.upstox.auth import AuthService
 
 log = logging.getLogger(__name__)
+
+
+def open_connections(
+    connectors: Mapping[str, ConnectorDeclaration], ctx: ConnectorContext
+) -> dict[str, Connection]:
+    """Every installed connector's connection, by name (no network: each logs in or
+    connects only when a session opens it)."""
+    return {name: decl.open(ctx) for name, decl in connectors.items()}
 
 
 def build_state(settings: Settings) -> AppState:
@@ -71,10 +82,9 @@ def build_state(settings: Settings) -> AppState:
     latency = LatencyTracker()
     params = ParameterService(conn, settings.params_path)
     params.load()  # nothing saved yet and an invalid file -> refuse to start
-    auth = AuthService(
-        required=settings.feed_provider == "upstox", settings=settings, conn=conn, events=events
+    connections = open_connections(
+        installed_connectors(), ConnectorContext(settings=settings, conn=conn, events=events)
     )
-    ctrader = CtraderCredentials(settings, conn, events)
     session = FeedSession(
         settings,
         conn,
@@ -83,37 +93,40 @@ def build_state(settings: Settings) -> AppState:
         latency=latency,
         params=lambda: params.params,
         driven_clock=driven,
-        auth=auth,
+        connections=connections,
     )
     session.config_version = lambda: params.current.version
-    session.ctrader = ctrader
     return AppState(
         settings=settings,
         conn=conn,
         clock=clock,
         events=events,
         latency=latency,
-        auth=auth,
-        ctrader=ctrader,
+        connections=connections,
         session=session,
         params=params,
-        news=build_news(settings, auth, events, params),
+        news=build_news(settings, connections, events, params),
         signal_parts=[NseSignals(), BullionSignals()],
     )
 
 
 def build_news(
-    settings: Settings, auth: AuthService, events: EventBus, params: ParameterService
+    settings: Settings,
+    connections: Mapping[str, Connection],
+    events: EventBus,
+    params: ParameterService,
 ) -> NewsService:
-    """The headlines poller (spec §6.7). A bad stock list is shown in the panel, not raised."""
+    """The headlines poller (spec §6.7), on the exchange feed's connection. A bad stock
+    list is shown in the panel, not raised."""
     config_error = None
     try:
         stocks = load_news_stocks(settings.news_stocks_file)
     except ValueError as exc:
         log.error("headlines off: %s: %s", settings.news_stocks_file.name, exc)
         stocks, config_error = (), f"{settings.news_stocks_file.name}: {exc}"
+    source = connections.get(settings.exchange_feed)
     return NewsService(
-        auth=auth,
+        source=cast("NewsFeed", source) if source is not None else None,
         events=events,
         stocks=stocks,
         poll_seconds=lambda: params.params.news.poll_seconds,
@@ -124,7 +137,7 @@ def build_news(
 async def start_feed(state: AppState) -> None:
     """Start the feed now if we can; a live feed without a login waits for the callback."""
     cfg = state.settings
-    if state.auth.state() in ("missing", "expired"):
+    if state.exchange_auth() in ("missing", "expired"):
         log.warning("feed=upstox waiting for login: open the app and press Login")
         return
     try:
@@ -133,7 +146,7 @@ async def start_feed(state: AppState) -> None:
         if cfg.feed_provider != "upstox":
             raise
         # Keep the app up so the trader can see the problem and log in again to retry.
-        log.exception("the Upstox feed did not start")
+        log.exception("the live feed did not start")
         return
     log.info("feed=%s indices=%s", cfg.feed_provider, ",".join(state.session.resolved))
 
@@ -173,6 +186,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await hub.stop()
             await tap.stop()
             await state.session.stop()
+            for c in state.connections.values():
+                with contextlib.suppress(Exception):
+                    await c.close()
             lag_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await lag_task
@@ -185,10 +201,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    # each installed connector's own routes (its login, its settings drawer)
+    connector_routers = [r for d in installed_connectors().values() for r in d.routers]
     rest = (
         health_router,
-        auth_router,
-        ctrader_router,
+        *connector_routers,
         instruments_router,
         chain_router,
         analysis_router,

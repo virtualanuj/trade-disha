@@ -11,9 +11,10 @@ changes.
 ## 1. System overview
 
 ```
- Upstox REST ──► Auth, instruments, quotes, candles (backfill)
- Upstox WS ────► Feed adapter ─┐            (or Replay / Synthetic provider)
-                               ▼
+ Upstox REST ──► Auth, instruments, quotes, candles (backfill)   (capabilities, §6.1)
+ Upstox WS ────► exchange_feed ─┐   connection hub      (or one Replay / Synthetic stand-in)
+ cTrader WS ───► spot_metals ───┤   (roles, counted keys)
+                                ▼
                            Tick bus (synchronous fan-out)
           ┌───────────────┬────┴──────────┬───────────────┬──────────────────┐
           ▼               ▼               ▼               ▼                  ▼
@@ -41,9 +42,11 @@ Single process, single user, runs on the trader's Mac. All state is in memory du
 session and persisted to one SQLite file. The frontend never talks to Upstox directly.
 
 ### 1.1 Principles
-- **One way in for market data.** Every tick enters through the `MarketDataProvider`
-  interface. Live (Upstox), replay (recorded ticks), and test (synthetic) providers are
-  interchangeable.
+- **One way in for market data.** Every tick enters through a `MarketDataProvider`
+  stream that the connection hub opens (§6.1). Live (Upstox, with cTrader for spot
+  metals), replay (recorded ticks), and test (synthetic) streams are interchangeable, and
+  the markets reach a broker's REST only through core's capability protocols: no market
+  imports a connector.
 - **Pure computation.** Indicators, aggregation, and signal rules are pure functions of
   their inputs. Side effects (persistence, push) happen in thin orchestrators.
 - **Event-driven push.** Per-tick and per-minute data (candles, bias, signals, trades,
@@ -65,7 +68,8 @@ TradeDisha/
 │   ├── pyproject.toml           # the virtual root: members, the dev group, ruff/mypy/pytest
 │   ├── packages/                # each: pyproject.toml, src/tradedisha/<package>/, tests/
 │   │   ├── core/                # clock, config (Settings), events, logs, app_state and
-│   │   │                        # main (build_state), apps (AppDeclaration);
+│   │   │                        # main (build_state), apps (AppDeclaration), connections
+│   │   │                        # (the protocols, the hub, the connector registry);
 │   │   │                        # feed/ (provider interface, tick bus, replay, synthetic,
 │   │   │                        # the history interface); instruments/ (models, months,
 │   │   │                        # synthetic: the generated contracts' calendar and keys);
@@ -75,10 +79,12 @@ TradeDisha/
 │   │   │                        # indicators/ (series maths, trend, levels, chart, delta);
 │   │   │                        # parameters/; metrics/; store/ (SQLite, migrations, ticks);
 │   │   │                        # api/ (REST routers, WS hub, schemas); tools/compact.py
-│   │   ├── upstox/              # the Upstox connector: auth (OAuth, token store), api/auth,
+│   │   ├── upstox/              # the Upstox connector: connection and connector (the
+│   │   │                        # registry entry), auth (OAuth, token store), api/auth,
 │   │   │                        # feed/ (socket and REST client, protobuf, history),
 │   │   │                        # instruments/master, market/backfill
-│   │   ├── ctrader/             # the cTrader connector: auth, feed/stream, api/routes
+│   │   ├── ctrader/             # the cTrader connector: connection, connector, auth,
+│   │   │                        # feed/stream, api/routes
 │   │   ├── macro/               # market/tracker (MacroTracker), indicators/votes,
 │   │   │                        # instruments/synthetic_master (USD/INR, crude, gold, silver)
 │   │   ├── nse/                 # instruments/ (resolution, expiry rules, synthetic master);
@@ -147,6 +153,7 @@ Fields of `core:config.py:Settings`, set as `TRADEDISHA_<NAME>` in the environme
 | `ctrader_host` | `demo` | `demo` or `live`: which cTrader server the spot prices come from (§6.8) |
 | `ctrader_symbols` | gold XAUUSD, silver XAGUSD | the metal the `world_metal` vote reads → its cTrader symbol (§6.8); JSON in the environment; a change needs a restart |
 | `feed_provider` | `synthetic` | `synthetic`, `replay` or `upstox` |
+| `exchange_feed`, `spot_metals` | `upstox`, `ctrader` | the connector each role is bound to on the live feed (§6.1); empty or not installed leaves the role unbound (without `spot_metals` only the `world_metal` vote is missing) |
 | `db_path`, `data_dir` | `data/tradedisha.sqlite`, `data/` | live recordings usually use `data/live.sqlite` |
 | `log_dir` | `data/logs/` | the rotating log file, `tradedisha.log` (§14) |
 | `indices` | `NIFTY` | NSE covers NIFTY only |
@@ -317,6 +324,9 @@ manual step.
   Upstox (`DELETE /v2/logout`, best effort: a failure is logged and the local logout
   still happens), every `sessions` row is deleted, `AuthChanged("missing")` is published,
   and the Upstox socket is closed (`FeedSession.drop_feed()` → `UpstoxProvider.drop()`).
+  The login belongs to the Upstox connection (`upstox:connection.py:UpstoxConnection`):
+  its state is the exchange feed's `auth` in the health response, and its REST calls
+  raise `LoginNeededError` (`core:connections.py`) without a token or on a 401.
   Nothing else is torn down: the feed reads as down (degraded mode, §14) and the provider
   keeps polling once a second for a token, so the next login reconnects and re-subscribes
   without a restart. 400 when the feed needs no login. The top bar's rightmost control is
@@ -347,12 +357,14 @@ TradeDisha has no login route for cTrader: the credentials are entered in the ap
   dated from its save, a refreshed one by cTrader's `expiresIn`. The refresh token does not
   expire.
 - **Refresh.** `POST https://openapi.ctrader.com/apps/token?grant_type=refresh_token…`
-  swaps the refresh token for a new pair. It is done at session start and from an hourly
-  housekeeping check when under three days are left, on **Refresh token now**, and once
-  when cTrader refuses the token mid-stream; each is followed by a new connection.
+  swaps the refresh token for a new pair. It is done before the stream opens and from an
+  hourly check when under three days are left (both the connection's upkeep, run by the
+  hub, §6.1), on **Refresh token now**, and once when cTrader refuses the token
+  mid-stream; each is followed by a new connection.
 - **Save, refresh, forget** (`PUT`/`DELETE /ctrader/credentials`, `POST /ctrader/refresh`)
-  each end in `FeedSession.restart_world()`: the stream is closed and started again on the
-  credentials in force, with no app restart. The tracker and its candles stay. Each change
+  each end in `FeedSession.restart_world()`: the hub closes the `spot_metals` stream and
+  opens it again on the credentials in force (`ConnectionHub.restart`), with no app
+  restart. The tracker and its candles stay. Each change
   publishes `CtraderChanged`, so the `health` frame (`ctrader`) follows.
 - TradeDisha never builds a consent URL. The token's scope is whatever the Playground gave
   (shown in the drawer); either way the client sends no trading message (§6.8).
@@ -446,7 +458,45 @@ class Tick:
 ```
 
 `FeedHealth` holds `state` (`connecting`, `connected` or `disconnected`), `last_tick_ts`,
-`reconnects`, `subscribed` and `provider`. Each provider also has a `name`.
+`reconnects`, `subscribed`, `provider` and `limited` (the broker refused the socket: too
+many open, its connection limit). Each provider also has a `name`.
+
+**Connections** (`core:connections.py`). A connection is infrastructure that markets
+share; a market owns the keys it asks for, never the connection.
+
+- A connector package implements `Connection`: a `name`, `auth_state()`, `open_stream()`
+  (a `MarketDataProvider`, or None while it cannot open, such as without credentials),
+  `housekeeping(now_ms)` (periodic upkeep such as a token refresh; its result says
+  whether the stream must open again) and `close()`. It also serves capabilities, each a
+  protocol in core's types (no broker JSON, URL or token crosses): `InstrumentSource`
+  (the day's instruments by `InstrumentRequest`, segment and names; the kept files for
+  replay and research), `CandleSource` (today's minutes, a past day's, the one-year
+  range), `QuoteSource` (`ltp`, full `Quote`), `OptionChainSource` (`OptionSnapshot` per
+  leg), `NewsSource` and `LoginState`. `ExchangeRest` is all of them. A spot connection
+  may also be a `SpotHistory`: its first connect's minutes and previous close, and a
+  reconnect's missing minutes, as core `Candle`s.
+- Connectors declare themselves in the `tradedisha.connectors` entry-point group
+  (`ConnectorDeclaration`: how to open one, its routers, and offline history and
+  instrument sources for the tools). `build_state` opens every installed connector's
+  connection; none touches the network until a session opens its stream.
+- Markets ask for a **role**: `exchange_feed` (NSE, MCX and NCD keys) or `spot_metals`
+  (XAUUSD, XAGUSD; optional). The settings bind each role to a connector
+  (`exchange_feed = "upstox"`, `spot_metals = "ctrader"`, §3.1).
+- `ConnectionHub` is the session's view of them. Each market's starting keys are wanted
+  under its name (`nse`, `bullion`, `bullion_options`, `macro`, `etfs`, `world`), counted
+  per connection, so a key two markets want (the gold near future, in bullion and macro)
+  is subscribed once and dropped only when neither wants it; later changes (a re-centre,
+  the next expiry's watch) go through `change(owner, role, add, remove)`. `open()` opens
+  each bound connection something is wanted on (its upkeep first), subscribes, and pumps
+  its ticks onto the one tick bus; a stream that ends (a replay's) is reported, and only
+  the exchange feed's end sets `feed_ended`. `restart(name)` opens a stream again on the
+  same keys. The half-second housekeeping runs each bound connection's upkeep in the
+  background, and a refreshed token reopens that stream. `health()` is per connection:
+  its stream's state (`idle` while none is open), subscribed keys, reconnects, `limited`
+  and its login.
+- Replay and synthetic are one `StandIn` stream bound to `exchange_feed` alone: it plays
+  once and needs no login (`not_required`). A replay's spot ticks are in its own
+  recording; the synthetic feed has no spot walk.
 
 **Synthetic provider** (`core:feed/synthetic.py`). A seeded random walk for development
 and tests; nothing in it models the market. Each underlying is a `SyntheticUniverse`. An
@@ -475,6 +525,14 @@ one-year range, so those read "—".
 - No rate or subscription limit is applied on the client: the key list is small (each
   index's chain window, spot and future, the market-wide keys of §7.4 and the side
   markets of §6.6 and §6.8), subscribed at start and changed only when a chain re-centres.
+- Upstox allows two market-data sockets per account. A handshake refused with HTTP 403
+  is that limit: it is logged as such, the stream's health reads `limited` until a
+  connect succeeds, and the Feed pill's tooltip says so (§13.2).
+- It is the Upstox connection's stream (`UpstoxConnection.open_stream`), bound to
+  `exchange_feed`; Upstox's REST calls, instrument files and login sit behind the same
+  connection, so its quirks (paise tick sizes, the weekly rows, the live price in a full
+  quote's `ohlc.close`, placeholder prices on untraded days, a 401 as `LoginNeededError`)
+  stay in the connector.
 
 **Order-flow fields.** From `marketFF` the provider also keeps the
 quantity at the best bid and ask (`bid_qty`, `ask_qty`), the quantity summed over the five
@@ -702,20 +760,22 @@ bias, signals or paper trades, and nothing about it is stored.
   hand (Upstox publishes no index weights). `INDEX` is `N` (in NIFTY) and only colours
   the stock's chip; it may be left out. A malformed file does
   not stop the app: the panel shows the error.
-- **`core:market/news.py`:** `parse_news` (pure) flattens the per-key lists, merges items with
-  the same `article_link` (else the same `heading`) into one headline carrying every
-  symbol, and sorts newest first; items without a heading or a numeric time are skipped.
-  `fetch_news` (in `upstox:feed/client.py` beside the other REST helpers) reads every page.
-  `NewsService` is built in `build_state`, hung on `AppState.news`, and started and
+- **Fetching** is the exchange connection's `NewsSource` (§6.1): Upstox's `fetch_news`
+  (`upstox:feed/client.py`, beside the other REST helpers) reads every page, and
+  `parse_news` (pure) flattens the per-key lists, merges items with the same
+  `article_link` (else the same `heading`) into one headline carrying every symbol, and
+  sorts newest first; items without a heading or a numeric time are skipped.
+- **`core:market/news.py`:** `NewsService` is built in `build_state` on the
+  `exchange_feed` connection, hung on `AppState.news`, and started and
   stopped in the lifespan. It is independent of `FeedSession`, so a login that has not
   started the feed still gets news, and it can never hold up the feed. Every
   `news.poll_seconds` (a parameter, §3.2; default 180, edited in the Config drawer) while
-  `AuthService.token` is valid it fetches, and when the list or status changed publishes
+  that connection is logged in it fetches, and when the list or status changed publishes
   `NewsChanged` on the `EventBus`. `AuthChanged("valid")` makes it fetch at once;
   `ParametersChanged` makes it re-read the interval without fetching early.
 - **Status:** `needs_login` (no valid token: always so on synthetic and replay),
-  `loading` (token valid, first fetch pending), `ok`, `error`. A 401 calls
-  `auth.mark_expired()`; any other failure (HTTP error, timeout) sets `error` and keeps
+  `loading` (token valid, first fetch pending), `ok`, `error`. A 401 (`LoginNeededError`)
+  calls the connection's `mark_expired()`; any other failure (HTTP error, timeout) sets `error` and keeps
   the last good list; the next success clears it.
 - **API:** `news` (`NewsOut`: status, error, fetched_at, items of `HeadlineOut`: heading,
   summary, link, published_ts, symbols; and `stock_indices`, each listed symbol's indices)
@@ -760,10 +820,12 @@ price (below) carries the move from abroad.
   synthetic there is none.
 - **Spot gold and silver (XAUUSD, XAGUSD):** world spot prices, which trade about 23 hours
   a day, so the bullion bias has a world read through most of the MCX session, not only in
-  US hours. They come from cTrader's Open API (`ctrader:feed/stream.py`), JSON over one WebSocket
-  to `demo.ctraderapi.com:5036` (`TRADEDISHA_CTRADER_HOST=live` for the live server), when
-  the provider is `upstox` and cTrader's credentials are valid (§4.1). Symbols are
-  `ctrader_symbols` (gold XAUUSD, silver XAGUSD).
+  US hours. They come from the `spot_metals` connection (§6.1): cTrader's Open API
+  (`ctrader:connection.py:CtraderConnection`, its socket `ctrader:feed/stream.py`), JSON
+  over one WebSocket to `demo.ctraderapi.com:5036` (`TRADEDISHA_CTRADER_HOST=live` for the
+  live server), on the live feed when cTrader is set up (§4.1); the hub opens it once
+  credentials exist. Symbols are `ctrader_symbols` (gold XAUUSD, silver XAGUSD), and the
+  keys are core's spot keys (`core:connections.py:spot_key`).
 
   **Market data only.** cTrader's API can trade; this client cannot. It sends only the
   messages in `SENDABLE`: application auth (2100), the accounts for the token (2149),
@@ -778,8 +840,9 @@ price (below) carries the move from abroad.
   minutes; only into an empty series, so a reconnect never adds them twice) and its daily
   bars, whose last closed close is the previous close. Every later connect (a reconnect)
   instead fetches each symbol's 1-minute bars from its last tick's minute to the last
-  closed minute, when a whole minute was missed, and hands them to the session
-  (`CtraderStream.on_gap`, `FeedSession._world_gap`), which puts them in for the missed
+  closed minute, when a whole minute was missed, and hands them to the session as core
+  candles (`CtraderStream.on_gap` → the connection's `SpotHistory` hook →
+  `FeedSession._world_gap`), which puts them in for the missed
   minutes (`CandleBuilder.fill`), writes a `gap_backfill` row (`spot:`) and publishes
   `CandlesRepaired` (§6.5). A symbol that never ticked asks nothing, and a failed request
   leaves its minutes carried forward. Then spot prices are subscribed, with their
@@ -1775,7 +1838,7 @@ market has none. The markets' fixed paths are registered before `/signals/{id}`.
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | `/health` | app, auth state, cTrader's credential state (`ctrader`, §4.1), feed health, NSE market status, feed live, the banner, and the `bullion` status (§6.6) |
+| GET | `/health` | app, auth state (the exchange feed's login), cTrader's credential state (`ctrader`, §4.1), feed health (with `limited`), `connections` (each bound connection: its roles, stream state, login, keys, reconnects and `limited`; empty before the session starts, §6.1), NSE market status, feed live, the banner, and the `bullion` status (§6.6) |
 | GET | `/auth/login` | 302 to Upstox |
 | GET | `/auth/callback` | handles code, starts the feed, 302 to `/` or `frontend_url` (§4) |
 | POST | `/auth/logout` | revokes and forgets the token, closes the feed socket (§4) |
@@ -2637,7 +2700,9 @@ NIFTY tab                           Headlines minimised
   which dates its pulls by today. This is a convention kept in review (no lint rule
   enforces it).
 - Modes:
-  - **live**: auth valid, market live → feed connected, engine running.
+  - **live**: auth valid, market live → feed connected, engine running. The settings'
+    connections are bound to their roles (§6.1); replay and synthetic stand in for the
+    exchange feed alone.
   - **standby**: NSE closed or holiday → no index ticks expected; the UI shows the last
     known state under an amber "NSE market closed" (or holiday) banner, and a quiet index
     feed is not an outage. No index candles, chart bars or bias are made outside the

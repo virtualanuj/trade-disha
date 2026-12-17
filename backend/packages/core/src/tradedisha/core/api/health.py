@@ -6,7 +6,13 @@ from fastapi import APIRouter
 
 from tradedisha.core import __version__
 from tradedisha.core.api.deps import State
-from tradedisha.core.api.schemas import BannerOut, BullionStatusOut, FeedHealthOut, HealthResponse
+from tradedisha.core.api.schemas import (
+    BannerOut,
+    BullionStatusOut,
+    ConnectionOut,
+    FeedHealthOut,
+    HealthResponse,
+)
 from tradedisha.core.app_state import AppState
 from tradedisha.core.config import Settings
 
@@ -19,7 +25,7 @@ def serves_frontend(settings: Settings) -> bool:
 
 
 def feed_health_out(state: AppState) -> FeedHealthOut:
-    """The provider's socket state; the tick age is against the market clock, so in a
+    """The exchange feed's socket state; the tick age is against the market clock, so in a
     replay it reads as it did live."""
     h = state.session.health()
     age = None if h.last_tick_ts is None else max(0, state.clock.now_ms() - h.last_tick_ts)
@@ -30,12 +36,35 @@ def feed_health_out(state: AppState) -> FeedHealthOut:
         reconnects=h.reconnects,
         subscribed=h.subscribed,
         provider=h.provider,
+        limited=h.limited,
     )
+
+
+def connections_out(state: AppState) -> list[ConnectionOut]:
+    """Each connection the session opened its roles on, with the roles bound to it."""
+    hub = state.session.hub
+    if hub is None:
+        return []
+    roles: dict[str, list[str]] = {}
+    for role, name in hub.roles.items():
+        roles.setdefault(name, []).append(role)
+    return [
+        ConnectionOut(
+            name=name,
+            roles=roles[name],
+            state=h.state,
+            auth=h.auth,
+            subscribed=h.subscribed,
+            reconnects=h.reconnects,
+            limited=h.limited,
+        )
+        for name, h in hub.health().items()
+    ]
 
 
 def status_banner(state: AppState) -> BannerOut | None:
     """Why the screen is not live, most important reason first. None when all is well."""
-    auth = state.auth.state()
+    auth = state.exchange_auth()
     if auth == "missing":
         return BannerOut(code="login_missing", level="error")
     if auth == "expired":
@@ -67,9 +96,10 @@ def build_health(state: AppState) -> HealthResponse:
         version=__version__,
         market_status=state.clock.status(),
         now_ms=state.clock.now_ms(),
-        auth=state.auth.state(),
-        ctrader=state.ctrader.state(),
+        auth=state.exchange_auth(),
+        ctrader=state.spot_auth(),
         feed=feed_health_out(state),
+        connections=connections_out(state),
         replay_day=state.session.replay_day.isoformat() if state.session.replay_day else None,
         feed_live=state.session.feed_live(),
         banner=status_banner(state),

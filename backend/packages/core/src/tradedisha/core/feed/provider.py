@@ -53,6 +53,7 @@ class FeedHealth:
     reconnects: int
     subscribed: int
     provider: str
+    limited: bool = False  # the broker refused the socket: past its connection limit
 
 
 class MarketDataProvider(Protocol):

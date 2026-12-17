@@ -82,6 +82,10 @@ class Settings(BaseSettings):
     news_stocks_file: Path = REPO_ROOT / "config" / "core" / "news-stocks.txt"
 
     feed_provider: FeedProviderName = "synthetic"
+    # On the live feed, the connector bound to each role (core:connections.py); empty
+    # leaves the role unbound: the exchange feed is required, spot metals optional.
+    exchange_feed: str = "upstox"
+    spot_metals: str = "ctrader"
     # None = enforce unless the feed is synthetic (which ticks around the clock anyway)
     enforce_signal_hours: bool | None = None
     risk_free_rate: float = 0.065  # annual, for computed Greeks

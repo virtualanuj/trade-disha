@@ -9,16 +9,14 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
 from urllib.parse import quote
 
 import httpx
 
+from tradedisha.core.connections import LoginNeededError, OptionSnapshot
 from tradedisha.core.market.candles import MINUTE_MS, Candle
-from tradedisha.nse.market.chain import ChainState
-from tradedisha.upstox.feed.client import Unauthorized
 
 log = logging.getLogger(__name__)
 
@@ -35,7 +33,7 @@ def _bearer(token: str) -> dict[str, str]:
 
 def _check(resp: httpx.Response, what: str) -> Any:  # noqa: ANN401 - decoded JSON
     if resp.status_code == 401:
-        raise Unauthorized(f"{what} rejected")
+        raise LoginNeededError(f"{what} rejected")
     resp.raise_for_status()
     return resp.json().get("data")
 
@@ -123,13 +121,6 @@ async def fetch_52w_range(
 # -- option chain -----------------------------------------------------------------
 
 
-@dataclass(frozen=True)
-class OptionSnapshot:
-    key: str
-    oi: int | None
-    prev_oi: int | None  # open interest at the previous close: today's baseline
-
-
 def _side(leg: Mapping[str, Any] | None) -> OptionSnapshot | None:
     """One call or put leg of a chain row; None when the strike has no contract on that side.
 
@@ -160,30 +151,10 @@ def parse_chain(rows: Iterable[Mapping[str, Any]]) -> dict[str, OptionSnapshot]:
 async def fetch_option_chain(
     client: httpx.AsyncClient, token: str, underlying_key: str, expiry: date
 ) -> dict[str, OptionSnapshot]:
-    """The whole chain for one expiry, for `apply_baseline`. Raises `Unauthorized` on a 401."""
+    """The whole chain for one expiry. Raises `LoginNeededError` on a 401."""
     resp = await client.get(
         CHAIN_URL,
         params={"instrument_key": underlying_key, "expiry_date": expiry.isoformat()},
         headers=_bearer(token),
     )
     return parse_chain(_check(resp, "option-chain request") or [])
-
-
-def apply_baseline(
-    chain: ChainState, snaps: Mapping[str, OptionSnapshot], *, only: set[str] | None = None
-) -> int:
-    """Set opening OI on the chain's legs from a snapshot. Returns how many legs were set.
-
-    The chain is marked `session_open` only when every leg in the window has a baseline.
-    """
-    done = 0
-    for key in chain.key_set:
-        if only is not None and key not in only:
-            continue
-        snap = snaps.get(key)
-        if snap is None or snap.prev_oi is None:
-            continue
-        chain.set_baseline(key, snap.prev_oi, snap.oi)
-        done += 1
-    chain.oi_baseline = "session_open" if chain.all_baselined() else "partial"
-    return done

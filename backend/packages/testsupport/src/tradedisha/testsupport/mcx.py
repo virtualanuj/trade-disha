@@ -10,13 +10,14 @@ from fastapi.testclient import TestClient
 
 from tradedisha.bullion.market.tracker import BullionContract, BullionTracker
 from tradedisha.core.app_state import AppState
+from tradedisha.core.connections import Quote
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.instruments.months import resolve_commodity_months
 from tradedisha.core.market.candles import Candle
 from tradedisha.testsupport.app import app_state
 from tradedisha.testsupport.clock import ist_ms
-from tradedisha.upstox.feed.client import FullQuote, parse_full_quote
+from tradedisha.upstox.feed.client import parse_full_quote
 from tradedisha.upstox.instruments.master import parse_commodities
 
 TODAY = date(2026, 11, 16)
@@ -84,7 +85,7 @@ REAL_QUOTE: dict[str, Any] = {
 }
 
 
-def bullion_contract(metal: str, quote: FullQuote | None = None) -> BullionContract:
+def bullion_contract(metal: str, quote: Quote | None = None) -> BullionContract:
     months = resolve_commodity_months(mcx_master(), metal, TODAY)
     assert months is not None
     return BullionContract(metal, months[0], months[1], quote=quote)

@@ -11,21 +11,20 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal, Protocol
+from typing import Literal, Protocol
 
 import httpx
 
 from tradedisha.core.clock import epoch_ms_now
+from tradedisha.core.connections import LoginNeededError, LoginState, NewsSource
 from tradedisha.core.events import AuthChanged, EventBus, NewsChanged, ParametersChanged
-from tradedisha.upstox.feed.client import Unauthorized, fetch_news
 
 log = logging.getLogger(__name__)
 
 MAX_NEWS_KEYS = 30  # Upstox takes at most 30 instrument keys in one call
-REQUEST_TIMEOUT_S = 15.0
 
 NewsStatus = Literal["needs_login", "loading", "ok", "error"]
 
@@ -83,51 +82,8 @@ class Headline:
     symbols: tuple[str, ...]  # every listed stock the story was attached to
 
 
-def _text(v: object) -> str | None:
-    return v.strip() if isinstance(v, str) and v.strip() else None
-
-
-def parse_news(data: Mapping[str, Any], symbol_of: Mapping[str, str]) -> list[Headline]:
-    """One headline per story, newest first.
-
-    Upstox lists news per instrument key and attaches one story to several stocks, so items
-    with the same article link (or, without one, the same heading) become one headline
-    carrying every stock's symbol. Items without a heading or a numeric time are skipped.
-    """
-    merged: dict[str, Headline] = {}
-    for key, items in data.items():
-        if not isinstance(items, list):
-            continue
-        symbol = symbol_of.get(key, key)
-        for item in items:
-            if not isinstance(item, dict):
-                continue
-            heading = _text(item.get("heading"))
-            ts = item.get("published_time")
-            if heading is None or isinstance(ts, bool) or not isinstance(ts, int | float):
-                continue
-            link = _text(item.get("article_link"))
-            ident = link or heading
-            seen = merged.get(ident)
-            if seen is None:
-                merged[ident] = Headline(
-                    heading, _text(item.get("summary")), link, int(ts), (symbol,)
-                )
-                continue
-            symbols = seen.symbols if symbol in seen.symbols else (*seen.symbols, symbol)
-            merged[ident] = Headline(
-                seen.heading, seen.summary, seen.link, max(seen.published_ts, int(ts)), symbols
-            )
-    return sorted(merged.values(), key=lambda h: h.published_ts, reverse=True)
-
-
-class TokenSource(Protocol):
-    """What the service needs from `AuthService`."""
-
-    @property
-    def token(self) -> str | None: ...
-
-    async def mark_expired(self) -> None: ...
+class NewsFeed(NewsSource, LoginState, Protocol):
+    """What the service needs of the exchange connection."""
 
 
 def _describe(exc: Exception) -> str:
@@ -147,35 +103,37 @@ class NewsService:
     def __init__(
         self,
         *,
-        auth: TokenSource,
+        source: NewsFeed | None,
         events: EventBus,
         stocks: tuple[NewsStock, ...],
         poll_seconds: Callable[[], float],  # read before every wait: the config can change it
         config_error: str | None = None,
-        transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         """With `config_error` (the stocks file could not be read) the status stays "error"
-        and nothing is fetched. Nothing polls until `start`."""
-        self._auth = auth
+        and nothing is fetched; with no `source` (no exchange connection) it never logs in.
+        Nothing polls until `start`."""
+        self._source = source
         self._events = events
         self._stocks = stocks
         self._symbol_of = {s.key: s.symbol for s in stocks}
         self._poll_seconds = poll_seconds
         self._config_error = config_error
-        self._transport = transport
         self._items: list[Headline] = []
         self._error: str | None = config_error
         self._status: NewsStatus
         if config_error is not None:
             self._status = "error"
         else:
-            self._status = "needs_login" if auth.token is None else "loading"
+            self._status = "loading" if self._logged_in() else "needs_login"
         self._fetched_at: int | None = None
         self._fetch_now = asyncio.Event()  # a login: fetch without waiting
         self._reschedule = asyncio.Event()  # the config was saved: the interval may differ
         self._task: asyncio.Task[None] | None = None
         events.subscribe(AuthChanged, self._on_auth)
         events.subscribe(ParametersChanged, self._on_params)
+
+    def _logged_in(self) -> bool:
+        return self._source is not None and self._source.logged_in()
 
     @property
     def stocks(self) -> tuple[NewsStock, ...]:
@@ -256,21 +214,18 @@ class NewsService:
         """Fetch once and publish `NewsChanged` if the list or its status changed."""
         if self._config_error is not None:
             return
-        token = self._auth.token
-        if token is None:
+        source = self._source
+        if source is None or not source.logged_in():
             await self._update("needs_login", self._items, None)
             return
         if not self._stocks:
             await self._update("ok", [], None)
             return
         try:
-            async with httpx.AsyncClient(
-                transport=self._transport, timeout=REQUEST_TIMEOUT_S
-            ) as client:
-                data = await fetch_news(client, token, [s.key for s in self._stocks])
-        except Unauthorized:
-            log.warning("Upstox refused the token for headlines")
-            await self._auth.mark_expired()
+            items = await source.headlines(self._symbol_of)
+        except LoginNeededError:
+            log.warning("the exchange connection refused the login for headlines")
+            await source.mark_expired()
             await self._update("needs_login", self._items, None)
             return
         except Exception as exc:
@@ -279,7 +234,7 @@ class NewsService:
             await self._update("error", self._items, message)
             return
         self._fetched_at = epoch_ms_now()
-        await self._update("ok", parse_news(data, self._symbol_of), None)
+        await self._update("ok", items, None)
 
     async def _update(self, status: NewsStatus, items: list[Headline], error: str | None) -> None:
         if (status, items, error) == (self._status, self._items, self._error):

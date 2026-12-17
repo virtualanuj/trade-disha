@@ -161,8 +161,8 @@ async def test_a_recentre_queues_a_subscription_change_that_keeps_the_futures(
     s.subscription_keys()  # what start subscribes
     s.tick_bus.publish(StampedTick(Tick(key=GOLD, ts=at(19, 0, 1), ltp=138_000.0), 0))
     s.close_option_minutes(at(19, 1))
-    change = s._sub_changes.get_nowait()
-    assert change.index == "GOLD options"
+    owner, change = s._sub_changes.get_nowait()
+    assert (owner, change.index) == ("bullion_options", "GOLD options")
     assert GOLD not in change.add
     assert GOLD not in change.remove  # a futures key is never dropped by the options
 
@@ -204,7 +204,7 @@ async def test_replay_rebuilds_the_chain_from_recorded_option_ticks(tmp_path: Pa
     nse.add(Tick(key="NSE_INDEX|Nifty 50", ts=at(15, 29), ltp=25_000.0))
     nse.flush()
     await s.start()
-    await s._tasks[0]
+    await s.feed_ended.wait()  # set when the recording ends
     await s.stop()
     assert s.bullion_chains is not None
     gold = s.bullion_chains.for_market("GOLD")

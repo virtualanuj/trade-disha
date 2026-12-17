@@ -24,8 +24,9 @@
 | Docs baseline: intent.md and spec.md rewritten for the app as built | done (`0052f21`, `fd08ba5`, `b32d555`; plan.md "Docs baseline") |
 | E77.1 Seams, no moves | done (`5d88610`; plan.md "Milestone E77.1") |
 | E77.2 Workspace and the move | done (`55b62c5`; plan.md "Milestone E77.2") |
-| E77.3 Synthetic MCX and macro | built 17/12/2026, `make check` green; awaiting the owner's check and commit |
-| E77.4 – E77.11 | not started |
+| E77.3 Synthetic MCX and macro | done (`fbef674`; plan.md "Milestone E77.3") |
+| E77.4 Connections | built 17/12/2026, `make check` green; awaiting the owner's check and commit |
+| E77.5 – E77.11 | not started |
 
 ## Context
 
@@ -945,8 +946,7 @@ entry goes into plan.md.
 3. **E77.3 Synthetic MCX and macro.** The bullion and macro universes, and a synthetic MCX
    master; bullion and macro load under the synthetic feed. *Demo:* the full app on
    synthetic shows the four MCX tabs with bias, signals and paper trades at any hour.
-   *Status:* built 17/12/2026 (plan.md "Milestone E77.3"), `make check` green; awaiting
-   the owner's check and commit.
+   *Status:* done (`fbef674`; plan.md "Milestone E77.3").
 4. **E77.4 Connections.**
    - The `Connection` and capability protocols. Upstox's socket, REST, history, instrument
      files and login sit behind them, with its quirks inside the connector.
@@ -956,7 +956,8 @@ entry goes into plan.md.
    - The no-order scan test.
 
    *Demo:* the full app is unchanged on live login, cTrader, replay and synthetic.
-   *Status:* not started.
+   *Status:* built 17/12/2026 (plan.md "Milestone E77.4"), `make check` green; awaiting
+   the owner's check and commit.
 5. **E77.5 Module seam and session split.**
    - `AppModule` and `MarketPart`; a core `Session`; `NseMarket`, `BullionMarket` and
      `MacroMarket`; liveness and clocks per module.
@@ -1105,6 +1106,16 @@ entry goes into plan.md.
     metals' recorded minutes (`factors --live --index GOLD`);
   - `api/ws.py`, `api/health.py` and `market/session.py` still hold both markets, as
     planned for E77.5.
+- **Found while building E77.4:**
+  - A replay never plays the recorded `CT|` spot ticks: the replay stream plays only the
+    keys subscribed, and the spot keys never were, so the world vote is empty in every
+    replay. Kept as it was (replays match); E77.5's replay per module is the place to
+    decide whether a bullion replay should play them.
+  - The stand-ins bind `exchange_feed` alone. The spot role is bound only on the live feed
+    (or by `FeedSession.bind_spot`), so restarting it can never restart a replay or the
+    synthetic walk.
+  - A connection's upkeep runs before its stream opens, so a cTrader token due for
+    refresh is refreshed before the first socket, as the session did before.
 
 **Risks:**
 - **Behaviour drift in the session split** (E77.5) is the biggest risk.

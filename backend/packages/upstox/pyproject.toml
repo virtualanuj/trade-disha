@@ -10,6 +10,9 @@ dependencies = [
     "protobuf>=7.36.2",
 ]
 
+[project.entry-points."tradedisha.connectors"]
+upstox = "tradedisha.upstox.connector:CONNECTOR"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

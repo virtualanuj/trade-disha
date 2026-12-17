@@ -16,6 +16,7 @@ from tradedisha.nse.indicators.gift import GiftSnapshot
 from tradedisha.nse.market.gift import GiftNifty
 from tradedisha.nse.store.gift import GiftStore
 from tradedisha.testsupport.app import app_state
+from tradedisha.testsupport.upstox import upstox_rest
 
 MONDAY = date(2026, 11, 16)
 FRIDAY = date(2026, 11, 13)
@@ -64,8 +65,7 @@ async def test_fetch_reads_the_previous_nse_day_and_stores_the_snapshot() -> Non
     seen: list[str] = []
     prev = [_row(FRIDAY, 15, 31, 1.0), _row(FRIDAY, 15, 28, 25000.0), _row(FRIDAY, 9, 0, 2.0)]
     today = [_row(MONDAY, 9, 15, 3.0), _row(MONDAY, 9, 14, 24900.0), _row(MONDAY, 6, 30, 4.0)]
-    async with httpx.AsyncClient(transport=_upstox(seen, prev, today)) as client:
-        snap = await gift.fetch(client, "tok")
+    snap = await gift.fetch(upstox_rest(_upstox(seen, prev, today)))
 
     assert snap is not None
     assert (snap.ref_close, snap.preopen_price) == (25000.0, 24900.0)
@@ -79,8 +79,7 @@ async def test_fetch_reads_the_previous_nse_day_and_stores_the_snapshot() -> Non
 async def test_fetch_without_a_price_stores_nothing() -> None:
     conn = connect(":memory:")
     gift = GiftNifty(GiftStore(conn), _clock(_at(MONDAY, 9, 17)))
-    async with httpx.AsyncClient(transport=_upstox([], [], [])) as client:
-        assert await gift.fetch(client, "tok") is None
+    assert await gift.fetch(upstox_rest(_upstox([], [], []))) is None
     assert GiftStore(conn).get(MONDAY) is None
 
 
@@ -109,8 +108,7 @@ async def test_not_due_again_until_the_retry_interval_or_once_stored() -> None:
     conn = connect(":memory:")
     now = _at(MONDAY, 9, 20)
     gift = GiftNifty(GiftStore(conn), _clock(now))
-    async with httpx.AsyncClient(transport=_upstox([], [], [])) as client:
-        await gift.fetch(client, "tok")
+    await gift.fetch(upstox_rest(_upstox([], [], [])))
     t = ist_to_ms(now)
     assert not gift.due(t + 60_000)
     assert gift.due(t + 120_000)

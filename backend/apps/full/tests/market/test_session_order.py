@@ -81,7 +81,7 @@ async def test_bias_reads_the_chain_of_its_own_minute_when_spot_ticks_first(
     session.bias_listeners.append(on_bias)
     await session.start()
     try:
-        await session._tasks[0]  # the pump ends when the recording does
+        await session.feed_ended.wait()  # set when the recording ends
     finally:
         await session.stop()
 

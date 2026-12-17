@@ -7,9 +7,9 @@ from collections.abc import AsyncIterator
 import httpx
 import pytest
 
+from tradedisha.core.connections import LoginNeededError
 from tradedisha.core.feed.provider import Tick
 from tradedisha.upstox.feed.client import (
-    Unauthorized,
     UpstoxProvider,
     decode,
     fetch_ltp,
@@ -268,7 +268,7 @@ async def test_fetch_ltp_maps_prices_back_to_instrument_keys() -> None:
 async def test_fetch_ltp_raises_unauthorized_on_401() -> None:
     transport = httpx.MockTransport(lambda _: httpx.Response(401, json={}))
     async with httpx.AsyncClient(transport=transport) as client:
-        with pytest.raises(Unauthorized):
+        with pytest.raises(LoginNeededError):
             await fetch_ltp(client, "tok", ["NSE_INDEX|Nifty 50"])
 
 
@@ -329,7 +329,7 @@ async def test_fetch_news_with_no_data_or_metadata_is_empty_after_one_request() 
 
 
 async def test_fetch_news_401_is_unauthorized_and_500_raises() -> None:
-    for status, exc in ((401, Unauthorized), (500, httpx.HTTPStatusError)):
+    for status, exc in ((401, LoginNeededError), (500, httpx.HTTPStatusError)):
         transport = httpx.MockTransport(lambda _, s=status: httpx.Response(s, json={}))
         async with httpx.AsyncClient(transport=transport) as client:
             with pytest.raises(exc):

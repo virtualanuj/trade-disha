@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.config import Settings
+from tradedisha.core.connections import Quote
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.nse.market.etfs import (
@@ -21,12 +22,12 @@ from tradedisha.nse.market.etfs import (
 )
 from tradedisha.testsupport.app import publish
 from tradedisha.testsupport.etfs import with_etfs
-from tradedisha.upstox.feed.client import FullQuote
+from tradedisha.testsupport.upstox import upstox_rest
 
 TODAY = date(2026, 11, 26)
 GOLDBEES = "NSE_EQ|INF204KB17I5"
 SILVERBEES = "NSE_EQ|INF204KC1402"
-QUOTE = FullQuote(
+QUOTE = Quote(
     ltp=108.0,
     prev_close=107.5,
     day_open=107.8,
@@ -37,7 +38,7 @@ QUOTE = FullQuote(
 )
 
 
-def _etf(quote: FullQuote | None = None, **kw: float) -> EtfQuote:
+def _etf(quote: Quote | None = None, **kw: float) -> EtfQuote:
     return EtfQuote("GOLD", "GOLDBEES", GOLDBEES, quote=quote, **kw)
 
 
@@ -141,8 +142,7 @@ async def test_enrich_adds_the_quote_and_the_52_week_range() -> None:
         candles = [["2026-11-25T00:00:00+05:30", 100.0, 109.0, 71.0, 108.0, 1000, 0]]
         return httpx.Response(200, json={"data": {"candles": candles}})
 
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
-        got = await enrich_etfs(client, "tok", {"GOLD": _etf()}, TODAY)
+    got = await enrich_etfs(upstox_rest(handle), {"GOLD": _etf()}, TODAY)
 
     assert got["GOLD"].quote is not None
     assert got["GOLD"].quote.prev_close == 107.5
@@ -150,9 +150,7 @@ async def test_enrich_adds_the_quote_and_the_52_week_range() -> None:
 
 
 async def test_enrich_fails_soft() -> None:
-    transport = httpx.MockTransport(lambda _: httpx.Response(500))
-    async with httpx.AsyncClient(transport=transport) as client:
-        got = await enrich_etfs(client, "tok", {"GOLD": _etf()}, TODAY)
+    got = await enrich_etfs(upstox_rest(lambda _: httpx.Response(500)), {"GOLD": _etf()}, TODAY)
     assert got["GOLD"] == _etf()
 
 

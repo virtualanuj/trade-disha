@@ -5,6 +5,20 @@ export interface FeedHealth {
   reconnects: number
   subscribed: number
   provider: string
+  /** the broker refused the socket: too many open (its connection limit) */
+  limited: boolean
+}
+
+/** A connection a role is bound to (`core:connections.py`); `state` is `idle` while none
+ * is open. */
+export interface ConnectionHealth {
+  name: string
+  roles: string[]
+  state: 'connecting' | 'connected' | 'disconnected' | 'idle'
+  auth: AuthState | CtraderState
+  subscribed: number
+  reconnects: number
+  limited: boolean
 }
 
 export type MarketStatus = 'pre_open' | 'live' | 'closed' | 'holiday'
@@ -83,6 +97,8 @@ export interface HealthResponse {
   /** cTrader's credentials for spot gold and silver (E65) */
   ctrader: CtraderState
   feed: FeedHealth
+  /** the session's bound connections; empty before it starts */
+  connections: ConnectionHealth[]
   replay_day: string | null
   /** connected and a tick arrived within the last few seconds */
   feed_live: boolean

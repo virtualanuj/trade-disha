@@ -2053,7 +2053,68 @@ their own contracts (GOLD FUT 05 FEB 27, GOLDM 05 JAN 27, SILVER 05 MAR 27, SILV
 (margin blocked, the bank settled). On the random walk the bias reached 0.56 in 30
 minutes, short of the 0.60 entry; with `synthetic_trend_per_tick=0.02` all four metals
 fired `BUY_FUT`, and a paper trade taken from the GOLD signal exited at its target. No
-console errors; nothing above INFO in the log. Awaiting the owner's commit.
+console errors; nothing above INFO in the log. Committed (`fbef674`).
+
+## Milestone E77.4 — Connections (17/12/2026, enhancement 77)
+
+**Goal:** the fourth step of [tdv2.md](tdv2.md): Upstox and cTrader sit behind core's
+connection and capability protocols, so no market imports a connector and core imports
+neither; the session reaches the brokers through a connection hub.
+
+**Built:**
+- `core:connections.py`: the `Connection` protocol and the capabilities (`InstrumentSource`,
+  `CandleSource`, `QuoteSource`, `OptionChainSource`, `NewsSource`, `LoginState`;
+  `ExchangeRest` is all of them; `SpotHistory` for a spot connection's backfill), in core
+  types (`Quote`, `OptionSnapshot`, `InstrumentRequest`, `LoginNeededError`, the `CT|`
+  spot key). The connector registry: `ConnectorDeclaration` in the
+  `tradedisha.connectors` entry-point group. The roles `exchange_feed` and
+  `spot_metals`, bound by the settings of those names. `StandIn` for replay and
+  synthetic. `ConnectionHub`: role binding, keys counted per connection and per owner,
+  one pump per stream onto the tick bus, upkeep before a stream opens and every half
+  second (a refreshed token reopens the stream), `restart`, and health per connection
+  with `limited`.
+- `upstox:connection.py:UpstoxConnection`: the login (`AuthService`), the socket, every
+  REST call on one shared client, and the instrument files (`UpstoxInstruments`: one
+  `parse_instruments` over `InstrumentRequest`s; the kept files for replay and research).
+  A 401 is `LoginNeededError`; a socket refused with 403 is the connection limit
+  (`limited`, logged). `parse_news` moved here from core; `apply_baseline` to
+  `nse:market/chain.py`.
+- `ctrader:connection.py:CtraderConnection` with `CtraderFeed`: the spot stream as a hub
+  stream, its credentials' hourly upkeep, one refresh after a refused token, and its bars
+  handed over as core candles. `WorldTracker` takes core candles and a source label.
+- The markets take capabilities: `macro.load_macro_contracts` / `backfill`,
+  `bullion.load_contracts` / `enrich` / `backfill`, `enrich_etfs`, `GiftNifty.fetch`,
+  `repair_gap`, `NewsService`, and the research pull (`find_master`, `plan_day`, `pull`
+  through an `InstrumentSource`; the tool gets its sources from the connector's
+  declaration).
+- `FeedSession` keeps its shape (the split is E77.5) but owns a hub in place of the
+  provider, the cTrader socket and its refresh tasks; `provider` is the hub's exchange
+  stream. Subscription changes carry their owner. A replay with no connection reads the
+  recorded instrument files through the connector's offline source.
+- `main.py` opens every installed connector and includes its routers; the Upstox and
+  cTrader routers find their connection in `AppState.connections`. `/health` gains
+  `connections` and `feed.limited`; the Feed pill's tooltip names the connection limit.
+- `core/tests/test_no_orders.py`: every installed connector is scanned for an order,
+  position or trade call, and every Upstox URL must be a market-data or login one. The
+  boundary allow-list lost every `E77.4` entry and the composition's connector imports.
+
+**Builder's calls (agreed with the owner):**
+- The connector registry comes now rather than in E77.5, and the role bindings are
+  settings.
+- The stand-ins bind `exchange_feed` alone: restarting the spot role must never restart a
+  replay or the synthetic walk. `FeedSession.bind_spot` binds a spot connection on a
+  started session (the live start does, and tests put cTrader beside the synthetic feed).
+
+**Found (recorded, not changed):** a replay never plays the recorded `CT|` spot ticks: the
+replay stream plays only subscribed keys and the spot keys were never subscribed, so the
+world vote is empty in every replay. Kept as it was so replays match.
+
+**Status (2026-12-17):** `make check` green (1,272 backend tests, 705 frontend). Replays of
+15/12 and 16/12 (NIFTY, bullion and macro, flat out) give the same `bias_minutes` rows and
+the same signals as before, field for field; the only differences are 182 MCX minutes of
+16/12 recorded after the earlier dump was taken and `status_ts`, which varies run to run
+(wall-clock timing in a flat-out replay). On the synthetic feed with MCX the hub
+subscribes the same 54 keys in the same order.
 
 ## Milestone S3 — Switch on, on evidence (planned)
 

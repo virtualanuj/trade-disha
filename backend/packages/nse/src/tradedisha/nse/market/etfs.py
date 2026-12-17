@@ -11,14 +11,11 @@ import logging
 from dataclasses import dataclass, replace
 from datetime import date
 
-import httpx
-
 from tradedisha.core.config import Settings
+from tradedisha.core.connections import Quote, QuotesAndCandles
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.market.quotes import day_position, diff, merge_tick, pct, widen_day, year_range
-from tradedisha.upstox.feed.client import FullQuote, fetch_quotes
-from tradedisha.upstox.market.backfill import fetch_52w_range
 
 log = logging.getLogger(__name__)
 
@@ -30,7 +27,7 @@ class EtfQuote:
     metal: str  # the metal whose card it sits under
     symbol: str
     key: str
-    quote: FullQuote | None = None
+    quote: Quote | None = None
     range_high: float | None = None  # 52-week high, to yesterday
     range_low: float | None = None
 
@@ -133,11 +130,11 @@ def etfs_from(settings: Settings) -> dict[str, EtfQuote]:
 
 
 async def enrich_etfs(
-    client: httpx.AsyncClient, token: str, etfs: dict[str, EtfQuote], today: date
+    rest: QuotesAndCandles, etfs: dict[str, EtfQuote], today: date
 ) -> dict[str, EtfQuote]:
     """Add the start-of-day quote and the 52-week range; each fails soft."""
     try:
-        quotes = await fetch_quotes(client, token, [e.key for e in etfs.values()])
+        quotes = await rest.quotes([e.key for e in etfs.values()])
     except Exception as exc:
         log.warning("ETF quote failed: %s", type(exc).__name__)
         quotes = {}
@@ -145,7 +142,7 @@ async def enrich_etfs(
     for m, e in etfs.items():
         rng: tuple[float, float] | None = None
         try:
-            rng = await fetch_52w_range(client, token, e.key, today)
+            rng = await rest.year_range(e.key, today)
         except Exception as exc:
             log.warning("ETF range failed for %s: %s", e.symbol, type(exc).__name__)
         out[m] = replace(

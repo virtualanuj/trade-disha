@@ -172,7 +172,7 @@ async def test_replay_rebuilds_net_volume_from_the_recorded_ticks(tmp_path: Path
         driven_clock=driven,
     )
     await session.start()
-    await session._tasks[0]  # the pump ends when the recording does
+    await session.feed_ended.wait()  # set when the recording ends
     await asyncio.sleep(0)
     await session.stop()
 

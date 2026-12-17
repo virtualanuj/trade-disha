@@ -6,14 +6,12 @@ import httpx
 import pytest
 
 from tradedisha.core.clock import IST, ist_to_ms
+from tradedisha.core.connections import LoginNeededError, OptionSnapshot
 from tradedisha.core.feed.provider import Tick
 from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
-from tradedisha.nse.market.chain import ChainState
-from tradedisha.upstox.feed.client import Unauthorized
+from tradedisha.nse.market.chain import ChainState, apply_baseline
 from tradedisha.upstox.market.backfill import (
-    OptionSnapshot,
-    apply_baseline,
     fetch_intraday_candles,
     fetch_option_chain,
     parse_candles,
@@ -65,7 +63,7 @@ async def test_fetch_candles_encodes_the_key_and_sends_the_token() -> None:
 async def test_fetch_raises_unauthorized_on_401() -> None:
     transport = httpx.MockTransport(lambda _: httpx.Response(401, json={}))
     async with httpx.AsyncClient(transport=transport) as client:
-        with pytest.raises(Unauthorized):
+        with pytest.raises(LoginNeededError):
             await fetch_intraday_candles(client, "tok", "K", before_ms=0)
 
 

@@ -160,7 +160,7 @@ async def rebuild_day(
     settings = base.model_copy(
         update={
             "db_path": path,
-            "data_dir": plan.master.parent,
+            "data_dir": plan.data_dir,
             "params_path": params_path or base.params_path,
             "feed_provider": "replay",
             "replay_date": plan.day.isoformat(),

@@ -118,12 +118,18 @@ what comes out, and the tests that pin the behaviour down.
 The session decides **what to listen to** before any data flows.
 
 1. `core:main.py:build_state` builds every long-lived object once and hangs it on
-   `app.state.td` (an `AppState`).
+   `app.state.td` (an `AppState`). That includes one connection per installed connector
+   (`core:connections.py`: `installed_connectors()` reads the `tradedisha.connectors` entry
+   points; `upstox:connection.py:UpstoxConnection` holds the login, socket, REST calls and
+   instrument files, `ctrader:connection.py:CtraderConnection` the spot stream and its
+   credentials). Nothing connects yet.
 2. `core:market/session.py:FeedSession.start` runs `_start` once per day. The Upstox login
    callback calls it (`upstox:api/auth.py`, through `AppState.start_session`). The synthetic and
    replay feeds start at once.
 3. `FeedSession._start`, in order:
-   - `_load_instruments`: the day's instrument master and each index's spot price.
+   - `_load_instruments`: the day's instrument master and each index's spot price, from
+     the `exchange_feed` connection's capabilities (`instruments`, `ltp`); a replay
+     reads the recorded day's file from the same connector, with no network.
    - `nse:instruments/resolve.py:resolve_index`: per index, the spot key, the near future, the
      options expiry and the **strike window**. That window is ATM ±
      `TRADEDISHA_STRIKE_WINDOW` (10) strikes, where `atm_strike = round(spot / step) * step`.
@@ -138,11 +144,17 @@ The session decides **what to listen to** before any data flows.
      - `SignalEngine` (live) and a second one with `shadow=True` go on `bias_listeners`.
      - `FlowTracker` feeds both engines' `on_flow`.
    - `_backfill`: today's earlier 1-minute candles, so the indicators are warm after a
-     restart.
-   - `_load_side_markets`: bullion, the macro trackers, the ETFs and the US prices. Each
-     fails soft, so the index feed always starts.
-   - `provider.connect()` and `subscribe(subscription_keys())`, then the background tasks:
-     `_pump` (the ticks), `_housekeeping` (every 0.5 s) and the resubscribe queue.
+     restart. Markets call capabilities (`CandleSource.intraday`, `QuoteSource.quotes`,
+     ...), never a broker's URL or token.
+   - `_load_side_markets`: bullion, the macro trackers, the ETFs and the spot prices.
+     Each fails soft, so the index feed always starts.
+   - `_build_hub`: a `ConnectionHub` with each role bound as the settings say
+     (`exchange_feed` → Upstox, `spot_metals` → cTrader), or one replay or synthetic
+     stand-in for the exchange feed. `_want_keys` puts each market's starting keys on it
+     under the market's name (a key two markets want is subscribed once), and
+     `hub.open()` connects, subscribes and starts one pump per stream. Then the background
+     tasks: `_housekeeping` (every 0.5 s; it runs each connection's upkeep too) and the
+     resubscribe queue (`hub.change(owner, ...)`).
 4. A start that fails after the wiring is undone by `_undo_start`, so a retried login
    wires everything once.
 
@@ -157,9 +169,10 @@ Tests: `backend/apps/full/tests/market/test_session_order.py`, `backend/apps/ful
    - when known: cumulative `volume`, `oi`, best `bid` / `ask` with their quantities,
      five-level book totals, `iv`, `delta`, `atp` (the exchange VWAP) and `ltq`.
    - `None` means "not sent this time", not zero.
-2. **The sources.** Three implement `MarketDataProvider` (`connect`, `subscribe`, `ticks`,
-   `close`, `health`), chosen by `TRADEDISHA_FEED_PROVIDER`:
-   - `upstox:feed/client.py:UpstoxProvider`: the live socket. Protobuf messages
+2. **The sources.** Each implements `MarketDataProvider` (`connect`, `subscribe`, `ticks`,
+   `close`, `health`); `TRADEDISHA_FEED_PROVIDER` chooses live connections or a stand-in:
+   - `upstox:feed/client.py:UpstoxProvider`: the live socket, opened by
+     `UpstoxConnection.open_stream`. Protobuf messages
      (`upstox:feed/proto/`, generated) are turned into ticks by `decode` → `_tick` →
      `_from_market` / `_from_ltpc`. It reconnects with backoff inside `ticks()`.
    - `core:feed/synthetic.py`: a seeded random walk, for development and tests. NIFTY's
@@ -169,7 +182,10 @@ Tests: `backend/apps/full/tests/market/test_session_order.py`, `backend/apps/ful
      calendar), so the MCX tabs work without a login.
    - `core:feed/replay.py`: a recorded day from SQLite. It drives the `DrivenClock`, so every
      time rule behaves as it did live.
-3. **Onto the bus.** `FeedSession._pump` reads `provider.ticks()`, stamps each with its
+   - `ctrader:connection.py:CtraderFeed`: spot gold and silver on the live feed, beside
+     Upstox's socket (`spot_metals`).
+3. **Onto the bus.** The hub's pump (`ConnectionHub._pump`) reads each stream's `ticks()`,
+   stamps each with its
    arrival time (`StampedTick(tick, t_in)`) and calls `core:feed/bus.py:TickBus.publish`. That
    is a synchronous fan-out: every consumer runs on that tick before the next one is read.
    A consumer that raises is logged and skipped.

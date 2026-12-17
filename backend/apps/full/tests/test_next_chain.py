@@ -199,7 +199,7 @@ def test_a_session_still_starting_says_so_and_the_page_tries_again(client: TestC
 def test_a_failed_start_drops_the_queued_subscription_changes(client: TestClient) -> None:
     """Review: a watch queued during a start that then fails must not subscribe on retry."""
     s = app_state(client).session.fresh()
-    s._sub_changes.put_nowait(SubscriptionChange("NIFTY next", ["K"], []))
+    s._sub_changes.put_nowait(("nse_next", SubscriptionChange("NIFTY next", ["K"], [])))
     assert client.portal is not None
     client.portal.call(s._undo_start, len(s.tick_bus), 0)
     assert s._sub_changes.empty()

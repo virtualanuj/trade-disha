@@ -30,6 +30,7 @@ import httpx
 from websockets.asyncio.client import connect as _ws_connect
 
 from tradedisha.core.clock import epoch_ms_now
+from tradedisha.core.connections import SPOT_PREFIX, spot_key
 from tradedisha.core.feed.provider import Tick
 
 log = logging.getLogger(__name__)
@@ -41,7 +42,6 @@ TOKEN_HOST = "openapi.ctrader.com"
 DATA_HOSTS = frozenset({*HOSTS.values(), TOKEN_HOST})  # never anything else
 TOKEN_URL = f"https://{TOKEN_HOST}/apps/token"
 
-KEY_PREFIX = "CT|"  # a cTrader symbol's tick key: a side market (spec §6.8)
 PRICE_SCALE = 100_000  # spot and bar prices are in 1/100000 of a unit
 MINUTE_MS = 60_000
 BACKOFF_START_S = 1.0
@@ -89,10 +89,6 @@ AUTH_ERRORS = frozenset(
         "RET_ACCOUNT_DISABLED",
     }
 )
-
-
-def ct_key(symbol: str) -> str:
-    return f"{KEY_PREFIX}{symbol}"
 
 
 def stream_url(host: Host) -> str:
@@ -231,7 +227,7 @@ class SpotMaker:
             return None
         ts = _int(p.get("timestamp")) or now_ms
         return Tick(
-            key=ct_key(name),
+            key=spot_key(name),
             ts=ts,
             ltp=ltp,
             bid=b,
@@ -345,7 +341,7 @@ class CtraderStream:
                     tick = self._event(*_parse(raw), maker)
                     if tick is not None:
                         delay = BACKOFF_START_S
-                        self._last_tick_ms[tick.key.removeprefix(KEY_PREFIX)] = tick.ts
+                        self._last_tick_ms[tick.key.removeprefix(SPOT_PREFIX)] = tick.ts
                         yield tick
             except _EndConnectionError:
                 pass

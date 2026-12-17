@@ -178,7 +178,7 @@ def test_a_start_that_fails_after_wiring_is_undone_so_a_retry_wires_once(
         nonlocal calls
         calls += 1
         if calls == 1:
-            real_subscribe = self._build_provider
+            real_subscribe = self._stand_in_stream
 
             def broken() -> MarketDataProvider:
                 provider = real_subscribe()
@@ -189,7 +189,7 @@ def test_a_start_that_fails_after_wiring_is_undone_so_a_retry_wires_once(
                 provider.subscribe = refuse  # type: ignore[method-assign]
                 return provider
 
-            self._build_provider = broken  # type: ignore[method-assign]
+            self._stand_in_stream = broken  # type: ignore[method-assign]
         await real_start(self)
 
     monkeypatch.setattr(FeedSession, "_start", fails_late)
@@ -201,7 +201,7 @@ def test_a_start_that_fails_after_wiring_is_undone_so_a_retry_wires_once(
     assert failed.signals is None  # reads as not started
     assert failed.paper is None
 
-    del failed._build_provider  # the trader tries again, and the feed takes the keys
+    del failed._stand_in_stream  # the trader tries again, and the feed takes the keys
     _login(client)
     assert td.session is failed
     assert td.session.started  # (not `failed.started`: narrowed to False above)

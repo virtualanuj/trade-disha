@@ -1,9 +1,8 @@
-"""E69: after an Upstox gap ends, the session repairs the carried-forward minutes, stores
+"""E69: after a live gap ends, the session repairs the carried-forward minutes, stores
 them, logs `gap_backfill` and tells the pages (`CandlesRepaired`)."""
 
 from datetime import date, datetime
 from pathlib import Path
-from typing import cast
 from urllib.parse import unquote
 
 import httpx
@@ -23,17 +22,13 @@ from tradedisha.core.store.db import connect
 from tradedisha.macro.market.tracker import MacroTracker
 from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
-from tradedisha.upstox.auth import AuthService
+from tradedisha.testsupport.upstox import upstox_rest
 
 DAY = date(2026, 11, 13)
 
 
 def at(h: int, m: int, s: int = 0) -> int:
     return ist_to_ms(datetime(2026, 11, 13, h, m, s, tzinfo=IST))
-
-
-class _Auth:
-    token = "tok"
 
 
 class _Connected:
@@ -72,7 +67,6 @@ def _session(tmp_path: Path) -> tuple[FeedSession, DrivenClock, list[str]]:
         latency=LatencyTracker(),
         params=ParameterSet,
         driven_clock=driven,
-        auth=cast(AuthService, _Auth()),
     )
     asked: list[str] = []
 
@@ -83,7 +77,7 @@ def _session(tmp_path: Path) -> tuple[FeedSession, DrivenClock, list[str]]:
         rows = _rows(key, range(6))
         return httpx.Response(200, json={"status": "success", "data": {"candles": rows}})
 
-    session.http_transport = httpx.MockTransport(handle)
+    session.connections = {"upstox": upstox_rest(handle, tmp_path)}
     session.gap_repairs.wait_s = 0
     session.gap_repairs.retry_s = 0
     return session, driven, asked
@@ -94,7 +88,7 @@ async def test_an_nse_gap_is_repaired_stored_and_announced(tmp_path: Path) -> No
     master = build_synthetic_master(DAY)
     r = resolve_index(master, "NIFTY", DAY, 25_000.0, strike_window=2)
     session.resolved = {"NIFTY": r}
-    session.provider = cast(object, _Connected())  # type: ignore[assignment]
+    session.health = _Connected().health  # type: ignore[method-assign]
     spot = r.spot.instrument_key
     announced: list[str] = []
     session.events.subscribe(CandlesRepaired, lambda e: announced.append(e.market))

@@ -153,7 +153,7 @@ def test_gold_and_silver_info_name_their_near_futures() -> None:
 
 
 def test_spot_rows_name_the_symbol_and_the_feed() -> None:
-    world = WorldTracker({"silver": "XAGUSD"}, host="demo")
+    world = WorldTracker({"silver": "XAGUSD"}, "cTrader (demo)")
     xag = world.info("silver", upto_minute_ts=T0)
     assert xag is not None
     assert xag.source == "XAGUSD spot · cTrader (demo)"

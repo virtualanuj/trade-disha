@@ -72,7 +72,7 @@ async def test_replayed_outage_is_logged_and_recentre_resubscribes(tmp_path: Pat
     )
     await session.start()
     try:
-        await session._tasks[0]  # the pump ends when the recording does
+        await session.feed_ended.wait()  # set when the recording ends
         after = session.resolved["NIFTY"]
         assert session.provider is not None
         subscribed = session.provider._subscribed  # type: ignore[attr-defined]

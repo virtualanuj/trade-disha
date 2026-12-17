@@ -10,20 +10,29 @@ from fastapi.responses import RedirectResponse
 
 from tradedisha.core.api.deps import State
 from tradedisha.core.api.health import serves_frontend
-from tradedisha.upstox.auth import AuthError
+from tradedisha.core.app_state import AppState
+from tradedisha.upstox.auth import AuthError, AuthService
+from tradedisha.upstox.connection import UpstoxConnection
 
 log = logging.getLogger(__name__)
 router = APIRouter()
+
+
+def _auth(app: AppState) -> AuthService:
+    """Upstox's login; 400 when this app has no Upstox connection or its feed needs none."""
+    conn = app.connections.get(UpstoxConnection.name)
+    if not isinstance(conn, UpstoxConnection) or not conn.auth.required:
+        raise HTTPException(status_code=400, detail="This feed needs no login.")
+    return conn.auth
 
 
 @router.get("/auth/login")
 def login(app: State) -> RedirectResponse:
     """Redirect to Upstox's login page with a one-time `state`; 400 for a feed that needs
     no login, or when the API key or secret is not set in `.env`."""
-    if not app.auth.required:
-        raise HTTPException(status_code=400, detail="This feed needs no login.")
+    auth = _auth(app)
     try:
-        return RedirectResponse(app.auth.begin_login(), status_code=302)
+        return RedirectResponse(auth.begin_login(), status_code=302)
     except AuthError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -40,7 +49,7 @@ async def callback(
     if not code or not state:
         raise HTTPException(status_code=400, detail="Upstox did not send a login code.")
     try:
-        await app.auth.complete_login(code, state)
+        await _auth(app).complete_login(code, state)
     except AuthError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     try:
@@ -57,8 +66,7 @@ async def callback(
 @router.post("/auth/logout")
 async def logout(app: State) -> dict[str, str]:
     """End the Upstox login now rather than at 03:30; the feed waits for the next login."""
-    if not app.auth.required:
-        raise HTTPException(status_code=400, detail="This feed needs no login.")
-    await app.auth.logout()
+    auth = _auth(app)
+    await auth.logout()
     await app.session.drop_feed()
-    return {"auth": app.auth.state()}
+    return {"auth": auth.state()}

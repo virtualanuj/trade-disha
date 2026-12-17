@@ -17,9 +17,18 @@ from collections.abc import Iterable
 from datetime import date
 from itertools import pairwise
 
+from tradedisha.core.connections import InstrumentRequest
 from tradedisha.core.instruments.models import Instrument, ResolvedIndex, StrikePair
 
 INDEX_SPOT_NAMES: dict[str, str] = {"NIFTY": "Nifty 50"}
+
+
+def index_requests(indices: Iterable[str]) -> list[InstrumentRequest]:
+    """What the indices need from the instrument file: each one's spot row (named as the
+    exchange names it, Nifty 50) and its futures and options."""
+    wanted = frozenset(indices)
+    spots = frozenset(INDEX_SPOT_NAMES.get(i, i) for i in wanted)
+    return [InstrumentRequest("NSE_INDEX", spots), InstrumentRequest("NSE_FO", wanted)]
 
 
 class ResolutionError(RuntimeError):

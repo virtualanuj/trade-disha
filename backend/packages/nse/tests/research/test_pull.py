@@ -11,7 +11,7 @@ from tradedisha.nse.research.history import HistoryStore
 from tradedisha.nse.research.pull import SPOT_KEY, VIX_KEY, find_master, plan_day, pull
 from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.master import write_nse_master
-from tradedisha.upstox.instruments.master import master_path
+from tradedisha.upstox.instruments.master import UpstoxInstruments, master_path
 
 D16, D17, D18 = date(2026, 11, 16), date(2026, 11, 17), date(2026, 11, 18)
 
@@ -21,6 +21,7 @@ class FakeUpstox:
 
     def __init__(self) -> None:
         self.calls: list[tuple[str, date, date, date | None]] = []
+        self.requests = 0
 
     def candles(
         self, key: str, frm: date, to: date, *, today: date, expiry: date | None = None
@@ -40,18 +41,21 @@ class FakeUpstox:
 
 def test_a_day_without_its_master_takes_the_nearest_earlier(tmp_path: Path) -> None:
     write_nse_master(tmp_path, D16)
-    assert find_master(tmp_path, D16) == master_path(tmp_path, D16)
-    assert find_master(tmp_path, D18) == master_path(tmp_path, D16)
-    assert find_master(tmp_path, date(2026, 11, 1)) is None
+    files = UpstoxInstruments(tmp_path)
+    assert find_master(files, D16) == D16
+    assert find_master(files, D18) == D16
+    assert find_master(files, date(2026, 11, 1)) is None
 
 
 def test_a_day_plans_the_apps_future_and_the_strikes_its_chain_could_show(
     tmp_path: Path,
 ) -> None:
-    src = write_nse_master(tmp_path / "data", D16)
-    plan = plan_day(D16, src, tmp_path / "out", 25_000.0, 24_990.0, 25_010.0, margin_steps=2)
-    assert plan.master == master_path(tmp_path / "out", D16)
-    assert plan.master.exists()
+    write_nse_master(tmp_path / "data", D16)
+    files = UpstoxInstruments(tmp_path / "data")
+    out = tmp_path / "out"
+    plan = plan_day(D16, files, D16, out, 25_000.0, 24_990.0, 25_010.0, margin_steps=2)
+    assert plan.data_dir == out
+    assert master_path(out, D16).exists()
     assert plan.future.expiry == date(2026, 11, 23)  # the near month on or after the day
     assert plan.options_expiry == D17  # the nearest weekly expiry
     strikes = sorted({o.strike or 0.0 for o in plan.options})
@@ -61,8 +65,9 @@ def test_a_day_plans_the_apps_future_and_the_strikes_its_chain_could_show(
 
 
 def test_on_its_expiry_day_the_chain_is_that_days_series(tmp_path: Path) -> None:
-    src = write_nse_master(tmp_path / "data", D16)
-    plan = plan_day(D17, src, tmp_path / "out", 25_000.0, 24_990.0, 25_010.0)
+    write_nse_master(tmp_path / "data", D16)
+    files = UpstoxInstruments(tmp_path / "data")
+    plan = plan_day(D17, files, D16, tmp_path / "out", 25_000.0, 24_990.0, 25_010.0)
     assert plan.options_expiry == D17
 
 
@@ -74,7 +79,7 @@ def test_the_pull_fetches_each_contract_once_over_its_days(tmp_path: Path) -> No
         up,
         store,
         [D16, D17],
-        data_dir=tmp_path / "data",
+        instruments=UpstoxInstruments(tmp_path / "data"),
         out_dir=tmp_path / "out",
         today=date(2026, 12, 16),
     )
@@ -95,7 +100,7 @@ def test_the_pull_fetches_each_contract_once_over_its_days(tmp_path: Path) -> No
         again,
         store,
         [D16, D17],
-        data_dir=tmp_path / "data",
+        instruments=UpstoxInstruments(tmp_path / "data"),
         out_dir=tmp_path / "out",
         today=date(2026, 12, 16),
     )
@@ -115,7 +120,7 @@ def test_a_day_with_no_spot_is_reported_not_planned(tmp_path: Path) -> None:
         Empty(),
         store,
         [D16],
-        data_dir=tmp_path,
+        instruments=UpstoxInstruments(tmp_path),
         out_dir=tmp_path / "out",
         today=date(2026, 12, 16),
     )
@@ -128,5 +133,12 @@ def test_a_range_that_takes_in_today_is_fetched_again(tmp_path: Path) -> None:
     store = HistoryStore(sqlite3.connect(tmp_path / "r.sqlite"))
     for _ in range(2):
         up = FakeUpstox()
-        pull(up, store, [D16], data_dir=tmp_path / "data", out_dir=tmp_path / "out", today=D16)
+        pull(
+            up,
+            store,
+            [D16],
+            instruments=UpstoxInstruments(tmp_path / "data"),
+            out_dir=tmp_path / "out",
+            today=D16,
+        )
         assert SPOT_KEY in [c[0] for c in up.calls]

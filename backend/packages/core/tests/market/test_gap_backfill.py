@@ -1,14 +1,13 @@
-"""After a feed gap: the carried-forward minutes are fetched from Upstox and put in (E69)."""
+"""After a feed gap: the carried-forward minutes are fetched from the exchange feed's
+candles and put in (E69)."""
 
 import asyncio
-from datetime import datetime
-from urllib.parse import unquote
-
-import httpx
+from collections.abc import Callable
+from datetime import date, datetime
 
 from tradedisha.core.clock import IST, ist_to_ms
 from tradedisha.core.feed.provider import Tick
-from tradedisha.core.market.candles import CandleBuilder
+from tradedisha.core.market.candles import Candle, CandleBuilder
 from tradedisha.core.market.gap_backfill import GapQueue, carried_minutes, repair_gap
 
 M = 60_000
@@ -18,8 +17,40 @@ def _ms(h: int, m: int) -> int:
     return ist_to_ms(datetime(2026, 11, 13, h, m, tzinfo=IST))
 
 
-def _row(h: int, m: int, close: float) -> list[object]:
-    return [f"2026-11-13T{h:02d}:{m:02d}:00+05:30", close, close + 2, close - 2, close, 50, 0]
+Row = tuple[int, int, float]  # hour, minute, close
+
+
+def _candle(key: str, row: Row) -> Candle:
+    h, m, close = row
+    return Candle(key, _ms(h, m), close, close + 2, close - 2, close, 50)
+
+
+def _row(h: int, m: int, close: float) -> Row:
+    return (h, m, close)
+
+
+class Source:
+    """The exchange feed's candles: `rows` for every key, oldest first, those before
+    `before_ms` only; or a failure."""
+
+    def __init__(self, rows: Callable[[], list[Row]] | None) -> None:
+        self.rows = rows
+        self.asked: list[str] = []
+
+    async def intraday(self, key: str, *, before_ms: int) -> list[Candle]:
+        self.asked.append(key)
+        if self.rows is None:
+            raise RuntimeError("HTTP 500")
+        candles = [_candle(key, r) for r in self.rows()]
+        return [c for c in candles if c.minute_ts < before_ms]  # closed before it, as promised
+
+    async def day(self, key: str, day: date) -> list[Candle]:
+        raise NotImplementedError
+
+    async def year_range(
+        self, key: str, today: date, *, traded_only: bool = False
+    ) -> tuple[float, float] | None:
+        raise NotImplementedError
 
 
 def _gapped(key: str) -> CandleBuilder:
@@ -34,18 +65,10 @@ async def test_only_the_gap_minutes_of_keys_that_need_them_are_fetched() -> None
     b = _gapped("A")
     b.apply(Tick(key="B", ts=_ms(10, 0), ltp=50.0))
     b.apply(Tick(key="B", ts=_ms(10, 1), ltp=51.0))  # B did not miss a minute
-    asked: list[str] = []
+    src = Source(lambda: [_row(10, m, 100 + m) for m in range(5)])  # 10:00 to 10:04
+    got = await repair_gap(src, b, ["A", "B"], _ms(10, 0), _ms(10, 4))
 
-    def handle(request: httpx.Request) -> httpx.Response:
-        asked.append(unquote(request.url.raw_path.decode()))
-        rows = [_row(10, m, 100 + m) for m in range(5)][::-1]  # 10:00 to 10:04, newest first
-        return httpx.Response(200, json={"status": "success", "data": {"candles": rows}})
-
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
-        got = await repair_gap(client, "tok", b, ["A", "B"], _ms(10, 0), _ms(10, 4))
-
-    assert len(asked) == 1
-    assert "/A/" in asked[0]
+    assert src.asked == ["A"]
     assert [c.minute_ts for c in got.filled["A"]] == [_ms(10, 1), _ms(10, 2), _ms(10, 3)]
     assert got.failed == []
     assert got.still == []
@@ -56,9 +79,7 @@ async def test_only_the_gap_minutes_of_keys_that_need_them_are_fetched() -> None
 
 async def test_a_failed_key_keeps_its_carried_minutes_and_is_reported() -> None:
     b = _gapped("A")
-    transport = httpx.MockTransport(lambda _: httpx.Response(500, json={}))
-    async with httpx.AsyncClient(transport=transport) as client:
-        got = await repair_gap(client, "tok", b, ["A"], _ms(10, 0), _ms(10, 4))
+    got = await repair_gap(Source(None), b, ["A"], _ms(10, 0), _ms(10, 4))
 
     assert got.failed == ["A"]
     assert got.still == ["A"]
@@ -70,12 +91,8 @@ async def test_a_minute_upstox_does_not_have_stays_carried() -> None:
     """An untraded minute has no row: it stays carried forward and is reported."""
     b = _gapped("A")
 
-    def handle(_: httpx.Request) -> httpx.Response:
-        rows = [_row(10, 3, 103), _row(10, 1, 101)]
-        return httpx.Response(200, json={"status": "success", "data": {"candles": rows}})
-
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
-        got = await repair_gap(client, "tok", b, ["A"], _ms(10, 0), _ms(10, 4))
+    src = Source(lambda: sorted([_row(10, 3, 103), _row(10, 1, 101)]))
+    got = await repair_gap(src, b, ["A"], _ms(10, 0), _ms(10, 4))
 
     assert len(got.filled["A"]) == 2
     assert got.still == ["A"]
@@ -85,12 +102,8 @@ async def test_a_minute_upstox_does_not_have_stays_carried() -> None:
 async def test_rows_outside_the_gap_are_ignored() -> None:
     b = _gapped("A")
 
-    def handle(_: httpx.Request) -> httpx.Response:
-        rows = [_row(10, m, 100 + m) for m in range(5)][::-1]
-        return httpx.Response(200, json={"status": "success", "data": {"candles": rows}})
-
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
-        got = await repair_gap(client, "tok", b, ["A"], _ms(10, 2), _ms(10, 3))
+    src = Source(lambda: sorted([_row(10, m, 100 + m) for m in range(5)]))
+    got = await repair_gap(src, b, ["A"], _ms(10, 2), _ms(10, 3))
 
     assert [c.minute_ts for c in got.filled["A"]] == [_ms(10, 2)]
     assert got.still == []  # only the range asked for counts
@@ -102,12 +115,8 @@ async def test_a_key_quiet_since_the_gap_has_its_minutes_added() -> None:
     b.apply(Tick(key="A", ts=_ms(10, 0), ltp=100.0))
     b.flush_stale(_ms(10, 1) + 3_000)
 
-    def handle(_: httpx.Request) -> httpx.Response:
-        rows = [_row(10, m, 100 + m) for m in range(4)][::-1]
-        return httpx.Response(200, json={"status": "success", "data": {"candles": rows}})
-
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
-        got = await repair_gap(client, "tok", b, ["A"], _ms(10, 0), _ms(10, 4))
+    src = Source(lambda: sorted([_row(10, m, 100 + m) for m in range(4)]))
+    got = await repair_gap(src, b, ["A"], _ms(10, 0), _ms(10, 4))
 
     assert [c.minute_ts for c in got.filled["A"]] == [_ms(10, 1), _ms(10, 2), _ms(10, 3)]
     assert got.still == []
@@ -117,9 +126,7 @@ async def test_a_key_last_seen_before_the_gap_is_not_fetched() -> None:
     b = CandleBuilder()
     b.apply(Tick(key="A", ts=_ms(9, 0), ltp=100.0))
     b.flush_stale(_ms(9, 1) + 3_000)
-    transport = httpx.MockTransport(lambda _: httpx.Response(500, json={}))
-    async with httpx.AsyncClient(transport=transport) as client:
-        got = await repair_gap(client, "tok", b, ["A"], _ms(10, 0), _ms(10, 4))
+    got = await repair_gap(Source(None), b, ["A"], _ms(10, 0), _ms(10, 4))
     assert got == type(got)()
 
 

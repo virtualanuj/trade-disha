@@ -1,4 +1,5 @@
-"""The minutes a feed gap missed, fetched from Upstox once the feed is back (E69, spec §6.5).
+"""The minutes a feed gap missed, fetched from the exchange connection once the feed is
+back (E69, spec §6.5).
 
 While the socket is down, each quiet minute becomes a carried-forward (synthetic) candle,
 or, for a key that has not ticked since, no candle yet. Once the feed is back this fetches
@@ -14,10 +15,8 @@ import logging
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
 
-import httpx
-
+from tradedisha.core.connections import CandleSource
 from tradedisha.core.market.candles import MINUTE_MS, Candle, CandleBuilder
-from tradedisha.upstox.market.backfill import fetch_intraday_candles
 
 log = logging.getLogger(__name__)
 
@@ -55,8 +54,7 @@ def _needs(builder: CandleBuilder, key: str, start_ms: int, end_ms: int) -> bool
 
 
 async def repair_gap(
-    client: httpx.AsyncClient,
-    token: str,
+    candles: CandleSource,
     builder: CandleBuilder,
     keys: Iterable[str],
     start_ms: int,
@@ -70,7 +68,7 @@ async def repair_gap(
         if not _needs(builder, key, first, end_ms):
             continue
         try:
-            got = await fetch_intraday_candles(client, token, key, before_ms=end_ms)
+            got = await candles.intraday(key, before_ms=end_ms)
         except Exception as exc:
             log.warning("gap backfill failed for %s: %s", key, type(exc).__name__)
             out.failed.append(key)

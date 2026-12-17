@@ -68,7 +68,7 @@ async def _replay(tmp_path: Path, *, bullion: bool) -> FeedSession:
         driven_clock=driven,
     )
     await session.start()
-    await session._tasks[0]  # the pump ends when the recording does
+    await session.feed_ended.wait()  # set when the recording ends
     await session.stop()
     return session
 

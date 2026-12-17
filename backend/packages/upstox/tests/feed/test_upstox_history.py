@@ -11,7 +11,8 @@ from pathlib import Path
 import httpx
 import pytest
 
-from tradedisha.core.feed.history import HistCandle, HistoryError, LoginNeededError
+from tradedisha.core.connections import LoginNeededError
+from tradedisha.core.feed.history import HistCandle, HistoryError
 from tradedisha.core.store.db import connect
 from tradedisha.upstox.auth import valid_token
 from tradedisha.upstox.feed.history import UpstoxHistory, expired_key, live_key, parse_rows

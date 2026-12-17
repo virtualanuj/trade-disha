@@ -1,5 +1,6 @@
-"""Minute history of a contract, for research: the candle, the errors a source raises, and
-the `HistorySource` a connector implements (Upstox's is `feed/upstox_history.py`).
+"""Minute history of a contract, for research: the candle, the error a source raises
+(besides `core:connections.py:LoginNeededError`), and the `HistorySource` a connector
+implements (Upstox's is `upstox:feed/history.py`).
 
 Research reads history only through this interface: never a broker's URL or its token.
 """
@@ -13,10 +14,6 @@ from typing import Protocol
 
 class HistoryError(RuntimeError):
     """A request the source refused; names the contract and the status, never a token."""
-
-
-class LoginNeededError(HistoryError):
-    """The app's broker login has expired: log in in the app, then rerun."""
 
 
 @dataclass(frozen=True)
@@ -33,7 +30,10 @@ class HistCandle:
 
 class HistorySource(Protocol):
     """1-minute candles of one contract from `frm` to `to`, oldest first; `expiry` is a
-    contract's expiry, so one that expired before `today` can still be read."""
+    contract's expiry, so one that expired before `today` can still be read. `requests`
+    counts the calls made to the broker, for the pull's report."""
+
+    requests: int
 
     def candles(
         self, key: str, frm: date, to: date, *, today: date, expiry: date | None = None

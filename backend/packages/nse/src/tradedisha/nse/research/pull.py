@@ -12,18 +12,17 @@ from __future__ import annotations
 
 import logging
 import math
-import shutil
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
 
+from tradedisha.core.connections import InstrumentSource
 from tradedisha.core.feed.history import HistorySource
 from tradedisha.core.instruments.models import Instrument
-from tradedisha.nse.instruments.resolve import resolve_index
+from tradedisha.nse.instruments.resolve import index_requests, resolve_index
 from tradedisha.nse.research.history import HistoryStore, chunks
-from tradedisha.upstox.instruments.master import master_path, read_master
 
 log = logging.getLogger(__name__)
 
@@ -35,7 +34,7 @@ MASTER_LOOKBACK_DAYS = 10
 @dataclass(frozen=True)
 class DayPlan:
     day: date
-    master: Path  # the master copied for the rebuild
+    data_dir: Path  # where the day's instrument file was kept for the rebuild's replay
     future: Instrument
     options_expiry: date
     options: tuple[Instrument, ...]  # every call and put to pull for the day
@@ -51,18 +50,19 @@ class DayReport:
     note: str = ""
 
 
-def find_master(data_dir: Path, day: date) -> Path | None:
-    """The day's recorded master, else the nearest earlier one."""
+def find_master(instruments: InstrumentSource, day: date) -> date | None:
+    """The day whose instrument file serves `day`: its own, else the nearest earlier."""
+    kept = set(instruments.recorded_days("NSE_FO"))
     for back in range(MASTER_LOOKBACK_DAYS + 1):
-        path = master_path(data_dir, day - timedelta(days=back))
-        if path.exists():
-            return path
+        if day - timedelta(days=back) in kept:
+            return day - timedelta(days=back)
     return None
 
 
-def plan_day(
+def plan_day(  # noqa: PLR0913 - the day, its file, and the range the chain could show
     day: date,
-    master_file: Path,
+    instruments: InstrumentSource,
+    master_day: date,
     out_dir: Path,
     spot_open: float,
     low: float,
@@ -71,12 +71,10 @@ def plan_day(
     index: str = "NIFTY",
     margin_steps: int = 12,
 ) -> DayPlan:
-    """The day's contracts, its master copied to `out_dir` under the day's name."""
-    target = master_path(out_dir, day)
-    if not target.exists():
-        out_dir.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(master_file, target)
-    master = read_master(target, [index])
+    """The day's contracts, `master_day`'s instrument file kept in `out_dir` under the
+    day's name."""
+    instruments.copy_day(master_day, day, out_dir)
+    master = instruments.recorded(master_day, index_requests([index])) or []
     r = resolve_index(master, index, day, spot_open, strike_window=1)
     step = r.strike_step
     lo = math.floor(low / step) * step - margin_steps * step
@@ -90,18 +88,22 @@ def plan_day(
         and i.strike is not None
         and lo <= i.strike <= hi
     )
-    return DayPlan(day, target, r.future, r.options_expiry, options)
+    return DayPlan(day, out_dir, r.future, r.options_expiry, options)
 
 
-def plan_for(store: HistoryStore, day: date, *, data_dir: Path, out_dir: Path) -> DayPlan | str:
+def plan_for(
+    store: HistoryStore, day: date, *, instruments: InstrumentSource, out_dir: Path
+) -> DayPlan | str:
     """The day's plan from its pulled spot candles, or why there is none."""
     spot = store.day_candles(SPOT_KEY, day)
-    master = find_master(data_dir, day)
+    master = find_master(instruments, day)
     if not spot:
         return "no spot candles"
     if master is None:
         return "no instrument master"
-    return plan_day(day, master, out_dir, spot[0].o, min(c.l for c in spot), max(c.h for c in spot))
+    return plan_day(
+        day, instruments, master, out_dir, spot[0].o, min(c.l for c in spot), max(c.h for c in spot)
+    )
 
 
 def _fetch(
@@ -125,7 +127,7 @@ def pull(
     store: HistoryStore,
     days: Sequence[date],
     *,
-    data_dir: Path,
+    instruments: InstrumentSource,
     out_dir: Path,
     today: date,
 ) -> list[DayReport]:
@@ -138,7 +140,7 @@ def pull(
     plans: list[DayPlan] = []
     reports: dict[date, DayReport] = {}
     for day in days:
-        plan = plan_for(store, day, data_dir=data_dir, out_dir=out_dir)
+        plan = plan_for(store, day, instruments=instruments, out_dir=out_dir)
         if isinstance(plan, str):
             reports[day] = DayReport(day, len(store.day_candles(SPOT_KEY, day)), 0, 0, 0, plan)
         else:

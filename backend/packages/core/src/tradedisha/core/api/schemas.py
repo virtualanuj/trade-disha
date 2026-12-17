@@ -17,6 +17,22 @@ class FeedHealthOut(BaseModel):
     reconnects: int
     subscribed: int
     provider: str
+    # the broker refused the socket: too many open (its connection limit), so the feed
+    # stays down until another app or browser tab lets go of one
+    limited: bool = False
+
+
+class ConnectionOut(BaseModel):
+    """A connection a role is bound to (`core:connections.py`): its stream's state
+    (connecting, connected, disconnected; idle while none is open) and its login."""
+
+    name: str
+    roles: list[str]
+    state: str
+    auth: str
+    subscribed: int
+    reconnects: int
+    limited: bool
 
 
 class BannerOut(BaseModel):
@@ -38,7 +54,8 @@ class HealthResponse(BaseModel):
     """`/health`, the `health` frame and `hello`'s health. `market_status` and `now_ms` are
     the market clock's (in replay, the recorded day's); `feed_live` is NSE ticks arriving
     (spec §14); `auth` is not_required, missing, valid or expired; `ctrader` is cTrader's
-    credentials (E65): not_configured, missing, valid or expired."""
+    credentials (E65): not_configured, missing, valid or expired; `connections` the
+    session's bound connections, empty before it starts."""
 
     status: str
     app: str
@@ -48,6 +65,7 @@ class HealthResponse(BaseModel):
     auth: str
     ctrader: str = "not_configured"
     feed: FeedHealthOut
+    connections: list[ConnectionOut] = []
     replay_day: str | None
     feed_live: bool = False
     banner: BannerOut | None = None

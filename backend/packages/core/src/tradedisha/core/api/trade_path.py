@@ -13,10 +13,10 @@ from tradedisha.core.api.analysis import BiasPoint, bias_points
 from tradedisha.core.api.deps import State
 from tradedisha.core.api.paper import HintChangeOut, PaperTradeOut, find_trade, trade_out
 from tradedisha.core.app_state import AppState
+from tradedisha.core.connections import spot_key
 from tradedisha.core.engine.bias_common import BiasStore
 from tradedisha.core.engine.paper import METALS, PaperTrade, PaperTradeStore
 from tradedisha.core.store.ticks import TickStore, TickTable
-from tradedisha.ctrader.feed.stream import ct_key
 
 router = APIRouter()
 
@@ -64,7 +64,7 @@ def _underlying(state: AppState, t: PaperTrade) -> tuple[str, str, TickTable] | 
     """The underlying's name, tick key and table; None when it is not known."""
     if t.index in METALS:
         symbol = state.settings.ctrader_symbols.get(family(t.index).lower())
-        return (symbol.upper(), ct_key(symbol.upper()), "bullion_ticks") if symbol else None
+        return (symbol.upper(), spot_key(symbol.upper()), "bullion_ticks") if symbol else None
     resolved = state.session.resolved.get(t.index)
     if resolved is None:
         return None

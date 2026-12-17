@@ -24,6 +24,7 @@ from tradedisha.bullion.market.tracker import (
 )
 from tradedisha.core.clock import IST, DrivenClock, MarketClock, epoch_ms_now, ist_to_ms
 from tradedisha.core.config import Settings
+from tradedisha.core.connections import Quote
 from tradedisha.core.events import EventBus
 from tradedisha.core.feed.provider import FeedHealth, Tick
 from tradedisha.core.indicators.series import vwap_series
@@ -45,7 +46,8 @@ from tradedisha.testsupport.mcx import (
     stamped,
     with_bullion,
 )
-from tradedisha.upstox.feed.client import FullQuote, fetch_quotes, parse_full_quote
+from tradedisha.testsupport.upstox import upstox_rest
+from tradedisha.upstox.feed.client import fetch_quotes, parse_full_quote
 from tradedisha.upstox.instruments.master import mcx_master_path, parse_commodities
 
 # -- contracts ----------------------------------------------------------------------
@@ -96,9 +98,9 @@ async def test_load_contracts_downloads_once(tmp_path: Path) -> None:
         calls += 1
         return httpx.Response(200, content=gzip.compress(json.dumps(mcx_records()).encode()))
 
-    transport = httpx.MockTransport(handle)
-    first = await load_contracts(tmp_path, TODAY, transport=transport)
-    second = await load_contracts(tmp_path, TODAY, transport=transport)
+    rest = upstox_rest(handle, tmp_path)
+    first = await load_contracts(rest, TODAY)
+    second = await load_contracts(rest, TODAY)
 
     assert calls == 1
     assert first == second
@@ -109,8 +111,8 @@ async def test_load_contracts_downloads_once(tmp_path: Path) -> None:
 
 
 async def test_load_contracts_never_raises(tmp_path: Path) -> None:
-    transport = httpx.MockTransport(lambda _: httpx.Response(503))
-    assert await load_contracts(tmp_path, TODAY, transport=transport) == {}
+    rest = upstox_rest(lambda _: httpx.Response(503), tmp_path)
+    assert await load_contracts(rest, TODAY) == {}
 
 
 # -- the full quote -------------------------------------------------------------------
@@ -118,7 +120,7 @@ async def test_load_contracts_never_raises(tmp_path: Path) -> None:
 
 def test_full_quote_previous_close_is_price_less_net_change() -> None:
     q = parse_full_quote(REAL_QUOTE)
-    assert q == FullQuote(
+    assert q == Quote(
         ltp=134914.0,
         prev_close=136705.0,
         day_open=135853.0,
@@ -145,9 +147,7 @@ async def test_fetch_quotes_maps_back_to_instrument_keys() -> None:
 
 async def test_enrich_fails_soft() -> None:
     contracts = {"GOLD": bullion_contract("GOLD")}
-    transport = httpx.MockTransport(lambda _: httpx.Response(500))
-    async with httpx.AsyncClient(transport=transport) as client:
-        got = await enrich(client, "tok", contracts, TODAY)
+    got = await enrich(upstox_rest(lambda _: httpx.Response(500)), contracts, TODAY)
 
     assert got["GOLD"].quote is None
     assert got["GOLD"].range_high is None
@@ -367,7 +367,7 @@ def _hours_session(tmp_path: Path, start: datetime) -> tuple[FeedSession, Driven
         latency=LatencyTracker(),
         params=lambda: params.params,
     )
-    session.provider = _Connected()  # type: ignore[assignment]
+    session.health = _Connected().health  # type: ignore[method-assign]
     tracker = BullionTracker(
         {"GOLD": bullion_contract("GOLD"), "SILVER": bullion_contract("SILVER")}
     )
@@ -561,8 +561,7 @@ async def test_enrich_gives_the_mini_its_quote_and_year_range() -> None:
             json={"data": {"candles": [["2026-11-13T00:00:00+05:30", 1, 140000, 90000, 1, 5, 0]]}},
         )
 
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
-        got = await enrich(client, "tok", _with_minis(), TODAY)
+    got = await enrich(upstox_rest(handle), _with_minis(), TODAY)
     mini = got["GOLDM"]
     assert mini.quote is not None
     assert (mini.range_high, mini.range_low) == (140000.0, 90000.0)

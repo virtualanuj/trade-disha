@@ -19,6 +19,7 @@ from tradedisha.nse.research.pull import SPOT_KEY, VIX_KEY, DayPlan, plan_for
 from tradedisha.nse.research.rebuild import day_ticks, rebuild_day, with_overrides
 from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.master import write_nse_master
+from tradedisha.upstox.instruments.master import UpstoxInstruments
 
 DAY = date(2026, 11, 16)
 MINUTES = 40
@@ -48,7 +49,9 @@ def _pulled(tmp_path: Path) -> tuple[HistoryStore, DayPlan]:
     store.add(SPOT_KEY, DAY, DAY, [r for r in rows if r.key == SPOT_KEY])
     store.add(VIX_KEY, DAY, DAY, [r for r in rows if r.key == VIX_KEY])
     store.add("NSE_FO|40001", DAY, DAY, [r for r in rows if r.key == "NSE_FO|40001"])
-    plan = plan_for(store, DAY, data_dir=tmp_path / "data", out_dir=tmp_path / "out")
+    plan = plan_for(
+        store, DAY, instruments=UpstoxInstruments(tmp_path / "data"), out_dir=tmp_path / "out"
+    )
     assert isinstance(plan, DayPlan)
     expiry = ist_ms(date(2026, 11, 17), 15, 30)
     for o in plan.options:

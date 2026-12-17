@@ -16,25 +16,14 @@ import asyncio
 import logging
 from collections.abc import Iterable
 from datetime import date
-from pathlib import Path
 
-import httpx
-
+from tradedisha.core.connections import CandleSource, InstrumentSource, futures
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.indicators import EvidenceInfo
 from tradedisha.core.instruments.models import Instrument
 from tradedisha.core.instruments.months import resolve_commodity_months
 from tradedisha.core.market.candles import MINUTE_MS, Candle, CandleBuilder
 from tradedisha.macro.indicators.votes import MacroSeries
-from tradedisha.upstox.instruments.master import (
-    load_currency_master,
-    load_mcx_master,
-    master_path,
-    mcx_master_path,
-    read_commodities,
-    read_currency_futures,
-)
-from tradedisha.upstox.market.backfill import fetch_intraday_candles
 
 log = logging.getLogger(__name__)
 
@@ -164,49 +153,42 @@ def macro_contracts_from(
     return out
 
 
-async def load_macro_contracts(
-    data_dir: Path, today: date, *, transport: httpx.AsyncBaseTransport | None = None
-) -> dict[str, Instrument]:
-    """Live: today's contracts, downloading the instrument files if needed. Never raises."""
+async def load_macro_contracts(instruments: InstrumentSource, today: date) -> dict[str, Instrument]:
+    """Live: today's contracts, fetching the instrument files if needed. Never raises."""
     currencies: list[Instrument] = []
     commodities: list[Instrument] = []
     try:
-        currencies = await load_currency_master(
-            data_dir, today, CURRENCIES.values(), transport=transport
-        )
+        currencies = await instruments.instruments(today, [futures("NCD_FO", CURRENCIES.values())])
     except Exception as exc:
         log.warning("NSE currency futures unavailable: %s", type(exc).__name__)
     try:
-        commodities = await load_mcx_master(
-            data_dir, today, COMMODITIES.values(), transport=transport
+        commodities = await instruments.instruments(
+            today, [futures("MCX_FO", COMMODITIES.values())]
         )
     except Exception as exc:
         log.warning("MCX crude, gold and silver unavailable: %s", type(exc).__name__)
     return macro_contracts_from(currencies, commodities, today)
 
 
-async def recorded_macro_contracts(data_dir: Path, day: date) -> dict[str, Instrument]:
-    """Replay: that day's contracts from its cached instrument files; no network."""
-    currencies: list[Instrument] = []
-    commodities: list[Instrument] = []
-    nse, mcx = master_path(data_dir, day), mcx_master_path(data_dir, day)
-    if await asyncio.to_thread(nse.exists):
-        currencies = await asyncio.to_thread(read_currency_futures, nse, CURRENCIES.values())
-    if await asyncio.to_thread(mcx.exists):
-        commodities = await asyncio.to_thread(read_commodities, mcx, COMMODITIES.values())
-    return macro_contracts_from(currencies, commodities, day)
+async def recorded_macro_contracts(
+    instruments: InstrumentSource, day: date
+) -> dict[str, Instrument]:
+    """Replay: that day's contracts from its kept instrument files; no network."""
+    currencies = await asyncio.to_thread(
+        instruments.recorded, day, [futures("NCD_FO", CURRENCIES.values())]
+    )
+    commodities = await asyncio.to_thread(
+        instruments.recorded, day, [futures("MCX_FO", COMMODITIES.values())]
+    )
+    return macro_contracts_from(currencies or [], commodities or [], day)
 
 
-async def backfill(
-    client: httpx.AsyncClient, token: str, tracker: MacroTracker, now_ms: int
-) -> None:
+async def backfill(candles: CandleSource, tracker: MacroTracker, now_ms: int) -> None:
     """Today's closed 1-minute candles of each contract, so the window is full at once."""
     this_minute = now_ms - now_ms % MINUTE_MS
     for name, c in tracker.contracts.items():
         try:
-            got = await fetch_intraday_candles(
-                client, token, c.instrument_key, before_ms=this_minute
-            )
+            got = await candles.intraday(c.instrument_key, before_ms=this_minute)
         except Exception as exc:
             log.warning("macro candle backfill failed for %s: %s", name, type(exc).__name__)
             continue
