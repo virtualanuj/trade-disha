@@ -2524,6 +2524,74 @@ before the split, and no NSE event nor the full app's start and stop of a minute
 installed package; pairing before filtering; the drawer's "All apps" switch waits for
 E77.9, with the App log's.
 
+## Milestone E77.7c — Cleanup per app (18/12/2026, enhancement 77)
+
+**Goal:** the last of E77.7's three steps ([tdv2.md](tdv2.md), "Data cleanup" and "Views
+across markets"): each app lists and prunes only its own markets' raw ticks, a row two
+markets share goes only when the last of them lets it go, a day's instrument files go with
+their exchange's last ticks, and the bank says which of its rows are the app's own.
+
+**Built:**
+- Tick stores, declared by each package (`AppModule.tick_stores`): nse's "NSE ticks"
+  (`ticks`), bullion's "MCX bullion ticks" and "Spot ticks", macro's "Macro ticks" (all in
+  `bullion_ticks`, by key prefix). `core:modules.py:tick_stores()` gathers the installed
+  ones and refuses an id declared twice.
+- `core:store/owners.py`: the last-owner rule as a pure plan over each key's ticks per IST
+  day (`plan_prune`: what goes, every store's mark after, and each store's holding, what it
+  deletes and what it keeps for whom), the reads, the batched delete through the
+  `(key, ts)` index, the marks, and `TickOwners`, which records a side-market key's owners
+  once per key and day as its ticks are written.
+- The session asks the hub who wants a key (`ConnectionHub.owners`) and maps the hub's
+  owner names to markets by each part's `owners`.
+- Core's `004_tick_owners.sql`: `tick_owners`, `prune_marks`, and the ticks recorded before
+  owners were given owners by segment (the owner's call: every MCX key both macro's and
+  bullion's, erring toward keeping).
+- `core:api/data.py`: `/data/usage` answers per store as well as in total (the groups
+  counted on a read-only connection in a worker thread: about 3 s on live.sqlite, which
+  on the shared connection would have held the feed's writes up); `/data/prune-ticks`
+  deletes day by day in time order through the `ts` index (key by key was about nine
+  times slower: 57 s against 6.5 s for one day's 2.79M rows), takes `stores`, refuses another app's with 422, moves the marks, and removes the
+  instrument files of each past day it emptied of an exchange's ticks
+  (`InstrumentSource.forget`, upstox's over its daily files), never on the synthetic feed.
+- The bank statement's rows carry `own`: false on a trade of a market the app does not
+  load. The plain-row look on the Bank page is E77.9's.
+- The Data drawer's Delete old ticks… lists the app's stores with tick boxes, says per
+  store what another market still needs ("Counting…" until the figures for the chosen
+  date are in), sends the ticked ones, and names the files removed.
+- Fixed on the way: a bullion-only database has no `ticks`, which the session's chart
+  seeding read at start (an error logged since E77.7a, caught; nothing else broke).
+- Tests: the rule table-driven (a sole owner, a shared key kept until both let go, an
+  earlier mark counting, no owners, an uninstalled owner, spot and MCX apart; pruning every
+  store equals one prune of everything) and the owner writer
+  (`core/tests/store/test_owners.py`); the prune tests moved to the store API
+  (`test_prune.py`); the old rows' owners (`test_schema.py`); in the running apps, owners
+  from the hub (the gold near future both macro's and bullion's), every hub owner one
+  market's, the bullion app's stores and its prune leaving NSE's ticks and macro's shared
+  gold, a full prune, 422, and the instrument files (`apps/full/tests/test_data_cleanup.py`);
+  upstox's `forget`; `own` in the NSE-only app; the Storage tab.
+
+**Status (2026-12-18):** `make check` green (1,403 backend tests, 718 frontend). On a copy
+of `live.sqlite` (14/12 to 18/12, 12M ticks) the migration took about 4 s and gave 412
+bullion and 400 macro owner rows; the per-store figures matched SQL counts (every store up
+to 15/12: 5,133,097 rows, both tables; bullion's stores alone: 3,326,500 MCX rows kept for
+macro). End to end in the running apps (replay of 17/12, the built page, one copy opened
+by each app in turn): the bullion app's Data drawer listed MCX bullion, Spot and Macro
+ticks and no NSE store; with Macro unticked, a prune of 14/12 deleted the 273,038 spot
+ticks and kept the day's 1,640,524 MCX ticks ("still needed by macro"), the NSE ticks and
+both instrument files; its bank statement marked the 48 NIFTY rows not its own and ended
+at the full balance. The full app then deleted the rest of 14/12 (2,070,930 rows: NSE,
+the MCX rows macro let go of, the currency futures) and that day's two instrument files.
+That run showed two things, fixed: deleting key by key was slow (about 40 s for that day
+during the replay; now about 10 s for 15/12's 2,789,129 rows, its files removed too), and
+the preview showed the last answer while the next was still counting (several seconds
+during a replay); it now says "Counting…". No error in any run.
+
+**Builder's calls:** marks per store, not per market (bullion's two stores are pruned
+apart); owners recorded for `bullion_ticks` only (`ticks` is nse's alone); a day with no
+owner rows goes with any pruned store that holds its key; an uninstalled owner never lets
+go; instrument files only for days the prune emptied, and never on the synthetic feed
+(its database shares `data/` with the live one); usage counted off the shared connection.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

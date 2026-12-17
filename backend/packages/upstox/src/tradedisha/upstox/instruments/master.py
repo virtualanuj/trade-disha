@@ -11,7 +11,7 @@ import contextlib
 import gzip
 import json
 import shutil
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import date
 from pathlib import Path
 from typing import Any, Literal, cast
@@ -240,6 +240,18 @@ class UpstoxInstruments:
             with contextlib.suppress(ValueError):
                 days.append(date.fromisoformat(p.name.removeprefix(prefix).split(".")[0]))
         return sorted(days)
+
+    def forget(self, day: date, holding: Collection[Segment]) -> list[str]:
+        """The NSE file goes once none of its segments (the index's, and the currency
+        futures') hold ticks that day, the MCX file once MCX holds none."""
+        kept = {file_for(s) for s in holding}
+        gone = []
+        for file in ("nse", "mcx"):
+            path = self._path(file, day)
+            if file not in kept and path.exists():
+                path.unlink()
+                gone.append(path.name)
+        return gone
 
     def copy_day(self, source_day: date, day: date, to_dir: Path) -> bool:
         """The NSE file only: research replays the index alone."""

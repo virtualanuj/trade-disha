@@ -77,8 +77,10 @@ milestone, is in [docs/plan.md](docs/plan.md).
   each explained with its effect, default and range, Factors and Versions), saved as a
   numbered, tagged version you can revert to; each signal records the version it fired
   under.
-- **Data:** Tools → Data shows what the database holds and deletes old raw ticks (giving
-  the space back to the disk), and streams the raw data: every broker tick with all its
+- **Data:** Tools → Data shows what the database holds and deletes old raw ticks, store by
+  store (each app only its own markets'; a row two markets share goes when the last of them
+  lets go; a day's instrument files go with their exchange's last ticks), giving the space
+  back to the disk, and streams the raw data: every broker tick with all its
   fields, filtered by market or name, and every frame the page was sent.
 - **Logs:** the app logs to `data/logs/tradedisha-<app>.log` (rotating; one file per app,
   `TRADEDISHA_LOG_LEVELS` turns one package up, e.g. `{"upstox":"DEBUG"}`) as well as the

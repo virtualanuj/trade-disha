@@ -147,6 +147,9 @@ class StatementRowOut(BaseModel):
     direction: str | None
     strike: float | None
     trading_symbol: str | None
+    # a cash move, or a trade of one of this app's markets; False: another app's market's
+    # trade, a plain ledger row without its detail (one account per database)
+    own: bool = True
 
 
 class BankStatementOut(BaseModel):
@@ -450,7 +453,18 @@ async def bank_statement(
     rows = state.session.bank.statement(
         start_ms=lo, end_ms=hi, kinds=kind, index=index.upper() if index else None
     )
-    return BankStatementOut(rows=[StatementRowOut.model_validate(asdict(r)) for r in rows])
+    parts = state.session.parts
+    return BankStatementOut(
+        rows=[
+            StatementRowOut.model_validate(
+                {
+                    **asdict(r),
+                    "own": r.index is None or any(p.owns_trade(r.index) for p in parts),
+                }
+            )
+            for r in rows
+        ]
+    )
 
 
 @router.get("/journal/stats", response_model=JournalOut)

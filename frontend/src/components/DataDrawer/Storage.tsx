@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 
 import { fetchUsage, pruneTicks } from '../../api/client'
-import type { PruneOut, UsageOut } from '../../api/types'
+import type { PruneOut, StoreUsageOut, UsageOut } from '../../api/types'
 import { fmtBytes, fmtCount, fmtDate } from '../../lib/format'
 
 export interface StorageApi {
-  usage: (untilDate?: string, signal?: AbortSignal) => Promise<UsageOut>
-  prune: (untilDate: string) => Promise<PruneOut>
+  usage: (untilDate?: string, signal?: AbortSignal, stores?: readonly string[]) => Promise<UsageOut>
+  prune: (untilDate: string, stores: readonly string[]) => Promise<PruneOut>
 }
 
 const API: StorageApi = { usage: fetchUsage, prune: pruneTicks }
@@ -20,38 +20,57 @@ type Result =
 /**
  * The top of the Data drawer: what the database holds, read once as the drawer opens
  * (counting the ticks is not cheap, so there is no timer: ↻ reads it again), and deleting
- * raw ticks up to and including a chosen date.
+ * raw ticks up to and including a chosen date from the app's tick stores that are ticked
+ * (all by default). A row another market still needs is kept, and the preview says for whom.
  */
 export function Storage({ api = API }: { api?: StorageApi | undefined }) {
   const [deleting, setDeleting] = useState(false)
   const [until, setUntil] = useState('')
   const [typed, setTyped] = useState('')
-  const [data, setData] = useState<UsageOut | null>(null)
+  /** the last figures read, and the question they answer (date, stores, revision) */
+  const [answer, setAnswer] = useState<{ asked: string; data: UsageOut | null } | null>(null)
+  const data = answer?.data ?? null
   const [result, setResult] = useState<Result>({ kind: 'none' })
   const [revision, setRevision] = useState(0)
+  /** the store ids left unticked; every other store of the app is pruned */
+  const [unticked, setUnticked] = useState<readonly string[]>([])
+
+  const ids = data?.stores.map((s) => s.id) ?? []
+  const ticked = ids.filter((id) => !unticked.includes(id))
+  /** the stores asked about when some are unticked; '' asks about every one */
+  const filterKey = unticked.length > 0 ? ticked.join(',') : ''
+
+  const asking = `${until}|${filterKey}|${String(revision)}`
+  /** counting ticks takes seconds: until the answer to this question is in, the figures
+   * shown are an earlier question's, and no preview is offered */
+  const counting = answer?.asked !== asking
 
   useEffect(() => {
     const ctl = new AbortController()
     api
-      .usage(until || undefined, ctl.signal)
-      .then(setData)
+      .usage(until || undefined, ctl.signal, filterKey ? filterKey.split(',') : undefined)
+      .then((out) => {
+        setAnswer({ asked: asking, data: out })
+      })
       .catch(() => {
-        if (!ctl.signal.aborted) setData(null)
+        if (!ctl.signal.aborted) setAnswer({ asked: asking, data: null })
       })
     return () => {
       ctl.abort()
     }
-  }, [until, revision, api])
+  }, [until, filterKey, api, asking])
 
   /** the chosen date as it is shown, which is also what must be typed to confirm */
   const shown = fmtDate(until)
-  const confirmed = until !== '' && typed === shown
-  const nothing = data?.prune_rows === 0
+  /** the stores are known and every one is unticked */
+  const noneTicked = data !== null && ticked.length === 0
+  const confirmed = until !== '' && typed === shown && !noneTicked
+  const nothing = counting || !data || data.prune_rows === 0 || noneTicked
 
   const run = () => {
     setResult({ kind: 'busy' })
     api
-      .prune(until)
+      .prune(until, ticked)
       .then((out) => {
         setResult({ kind: 'done', out })
         setTyped('')
@@ -102,6 +121,21 @@ export function Storage({ api = API }: { api?: StorageApi | undefined }) {
             views, signals and paper trades are not affected. Days whose ticks are deleted can no
             longer be replayed.
           </p>
+          <fieldset className="mt-2" data-testid="stores">
+            <legend className="text-fg-muted">From</legend>
+            {data?.stores.map((s) => (
+              <StoreRow
+                key={s.id}
+                store={s}
+                checked={!unticked.includes(s.id)}
+                onToggle={(on) => {
+                  setUnticked((u) => (on ? u.filter((x) => x !== s.id) : [...u, s.id]))
+                  setTyped('')
+                  setResult({ kind: 'none' })
+                }}
+              />
+            ))}
+          </fieldset>
           <label className="mt-2 flex items-center justify-between gap-2 text-fg-muted">
             Up to and including
             <input
@@ -115,9 +149,13 @@ export function Storage({ api = API }: { api?: StorageApi | undefined }) {
               }}
             />
           </label>
-          {until && data ? (
+          {until && (data || counting) ? (
             <div className="mt-2" data-testid="prune-preview">
-              {nothing ? (
+              {noneTicked ? (
+                <span className="text-fg-muted">Tick a store to delete from.</span>
+              ) : counting || !data ? (
+                <span className="text-fg-muted">Counting…</span>
+              ) : nothing ? (
                 <span className="text-fg-muted">No ticks on or before {shown}.</span>
               ) : (
                 <span>
@@ -126,6 +164,15 @@ export function Storage({ api = API }: { api?: StorageApi | undefined }) {
                   about <b>{fmtBytes(data.prune_bytes_estimate)}</b>. It cannot be undone.
                 </span>
               )}
+              {(counting ? [] : (data?.stores ?? []))
+                .filter((s) => ticked.includes(s.id))
+                .flatMap((s) =>
+                  s.kept.map((k) => (
+                    <div key={`${s.id}-${k.market}`} className="text-fg-muted" data-testid="kept">
+                      {s.label}: {fmtCount(k.rows)} rows kept: still needed by {k.market}
+                    </div>
+                  )),
+                )}
             </div>
           ) : null}
           {until && !nothing ? (
@@ -156,6 +203,9 @@ export function Storage({ api = API }: { api?: StorageApi | undefined }) {
             <div className="mt-2 text-bull" role="status">
               Deleted {fmtCount(result.out.rows_deleted)} ticks up to{' '}
               {fmtDate(result.out.until_date)}; {fmtBytes(result.out.bytes_freed)} freed.
+              {result.out.files_removed.length > 0 ? (
+                <> Instrument files removed: {result.out.files_removed.join(', ')}.</>
+              ) : null}
             </div>
           ) : null}
           {result.kind === 'error' ? (
@@ -166,6 +216,34 @@ export function Storage({ api = API }: { api?: StorageApi | undefined }) {
         </div>
       ) : null}
     </div>
+  )
+}
+
+/** one of the app's stores, its holding and a tick box to prune it or leave it */
+function StoreRow({
+  store,
+  checked,
+  onToggle,
+}: {
+  store: StoreUsageOut
+  checked: boolean
+  onToggle: (on: boolean) => void
+}) {
+  return (
+    <label className="flex items-center gap-2">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => {
+          onToggle(e.target.checked)
+        }}
+      />
+      <span className="text-fg">{store.label}</span>
+      <span className="ml-auto font-mono text-fg-muted">
+        {fmtCount(store.rows)} · {fmtCount(store.days)} day{store.days === 1 ? '' : 's'}
+        {store.oldest ? ` · ${fmtDate(store.oldest)}–${fmtDate(store.newest)}` : ''}
+      </span>
+    </label>
   )
 }
 

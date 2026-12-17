@@ -18,7 +18,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from importlib.metadata import entry_points
@@ -139,6 +139,10 @@ class InstrumentSource(Protocol):
     def copy_day(self, source_day: date, day: date, to_dir: Path) -> bool:
         """Keep `source_day`'s files in `to_dir` under `day`'s name, so a replay pointed at
         `to_dir` reads them for `day`. False when there were none."""
+
+    def forget(self, day: date, holding: Collection[Segment]) -> list[str]:
+        """Delete `day`'s kept files that list none of the `holding` segments (those with
+        ticks still recorded that day); the names of the files deleted."""
 
 
 class CandleSource(Protocol):
@@ -388,6 +392,10 @@ class ConnectionHub:
     def wanted(self, name: str) -> list[str]:
         w = self._wants.get(name)
         return list(w.owners) if w is not None else []
+
+    def owners(self, key: str) -> set[str]:
+        """Who wants `key`, on any connection."""
+        return {o for w in self._wants.values() for o in w.owners.get(key, ())}
 
     def want(self, owner: str, role: Role, keys: Sequence[str]) -> None:
         """Before `open`: what `owner` starts with on `role` (no network)."""

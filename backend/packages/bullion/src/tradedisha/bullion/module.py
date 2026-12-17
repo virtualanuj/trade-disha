@@ -24,6 +24,7 @@ from tradedisha.core.connections import InstrumentSource, futures
 from tradedisha.core.metrics.latency import market_hops
 from tradedisha.core.modules import AppModule, MarketPart
 from tradedisha.core.store.feed_events import EventKind
+from tradedisha.core.store.owners import TickStoreKind
 from tradedisha.macro.market.part import mcx_clock_on
 
 if TYPE_CHECKING:
@@ -44,6 +45,12 @@ class BullionModule(AppModule):
     event_kinds = (
         EventKind("bullion_gap_start", "MCX feed silent", market="MCX", edge="start"),
         EventKind("bullion_gap_end", "MCX feed back", market="MCX", edge="end"),
+    )
+    # the MCX metals' futures and options, and the spot prices (cTrader's; the Alpaca US
+    # ETFs on days recorded before E66), pruned separately
+    tick_stores = (
+        TickStoreKind("bullion", "MCX bullion ticks", "bullion", "bullion_ticks", ("MCX_FO|",)),
+        TickStoreKind("spot", "Spot ticks", "bullion", "bullion_ticks", ("CT|", "US|")),
     )
     params = BULLION_SECTION
 

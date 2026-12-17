@@ -26,8 +26,9 @@ from tradedisha.testsupport.app import (
 )
 
 # Routes that touch nothing the loop changes and may block, so they stay in the threadpool.
+# (`/data/usage` counts millions of ticks on a read-only connection of its own, in a worker
+# thread, from a route on the loop: core:api/data.py.)
 THREADED = {
-    "usage",  # counts the ticks table (hundreds of MB); reads SQLite only
     "login",  # builds a redirect URL
 }
 

@@ -33,8 +33,8 @@
 | E77.6a Parameter sections per module | done (`48b7446`) |
 | E77.6b Revert per app, the filtered Versions list | done (`4c562c5`; plan.md "Milestone E77.6b") |
 | E77.7a Schema per package | done (`71b6d36`; plan.md "Milestone E77.7a") |
-| E77.7b Feed events and latency per package | built 18/12/2026, `make check` green; awaiting the owner's check and commit |
-| E77.7c Cleanup per app | not started |
+| E77.7b Feed events and latency per package | done (`456b535`; plan.md "Milestone E77.7b") |
+| E77.7c Cleanup per app | built 18/12/2026, `make check` green, checked end to end; awaiting the owner's commit |
 | E77.8 – E77.11 | not started |
 
 ## Context
@@ -1054,12 +1054,12 @@ entry goes into plan.md.
      in the startup line. *Status:* done (`71b6d36`; plan.md "Milestone E77.7a").
    - **E77.7b Feed events and latency per package**: `feed_events.source` and `app`,
      event kinds declared per package, the app on each `latency_samples` row.
-     *Status:* built 18/12/2026 (plan.md "Milestone E77.7b"), `make check` green;
-     awaiting the owner's check and commit.
+     *Status:* done (`456b535`; plan.md "Milestone E77.7b").
    - **E77.7c Cleanup per app**: `tick_owners` and `prune_marks`, the per-store usage and
      prune API with the last-owner rule, instrument-file cleanup, the Storage tab's list of
-     stores, and the bank's plain rows for the other market (backend). *Status:* not
-     started.
+     stores, and the bank's plain rows for the other market (backend). *Status:* built
+     18/12/2026 (plan.md "Milestone E77.7c"), `make check` green, checked end to end;
+     awaiting the owner's commit.
 8. **E77.8 App gates.**
    - The testsupport package.
    - The backend half of the lean app gates in `make check` (decision 14): the per-app
@@ -1141,6 +1141,22 @@ entry goes into plan.md.
     still pairs and names another app's events.
   - Core's migration gives the old rows their package (one-time data from before the
     packages); a package's own file would not run in an app without that package.
+- **Cleanup (E77.7c).**
+  - Ticks recorded before owners were get owners by segment alone (the owner's call,
+    18/12/2026): every MCX key counts as both macro's and bullion's, so an old MCX row goes
+    once both have let go. No day's MCX file is read.
+  - Prune marks are per store, not per market: bullion has two stores, and pruning its spot
+    prices must not let go of its MCX ticks.
+  - Owners are recorded for `bullion_ticks` only; `ticks` is nse's alone. A day with no
+    owner rows goes with any pruned store that holds its key; an owner whose package is not
+    installed never lets go.
+  - Instrument files go only for days the prune emptied, and never on the synthetic feed:
+    the synthetic and live databases share `data/`.
+  - The usage figures are counted on a read-only connection in a worker thread (about 3 s
+    on live.sqlite), so the feed's writes never wait for them.
+  - A prune deletes day by day in time order through the `ts` index, not key by key (one
+    key's rows are spread over its day: about nine times slower).
+  - The bank's `own` flag is the backend half; the plain rows on the page are E77.9's.
 - **Env names.** They are kept as they are (no `TRADEDISHA_NSE_` prefix).
 - **Bundles and deployment.**
   - A bundle is code only, and the state lives in a home folder (`~/tradedisha` by

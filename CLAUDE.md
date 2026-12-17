@@ -235,6 +235,10 @@ Things that are easy to get wrong:
   `001_baseline.sql` files included). `PRAGMA user_version` stays at 18 (the retired legacy
   chain's last), and an unversioned file at any other version is refused.
   The connection is a single shared `sqlite3` connection in autocommit mode with WAL.
+  Raw ticks are pruned per **tick store** (`AppModule.tick_stores`, `core:store/owners.py`;
+  spec §10.4): a side-market key's owners are recorded per day in `tick_owners` from the
+  hub (each part's `owners` names its hub owners; a new owner name goes there), and a row
+  goes only when every owner's store has a `prune_marks` mark past its day.
 - **Starting can be deferred.** With `upstox` and no valid token the app comes up without
   a feed and `Session.start()` is called from the login callback (`upstox:api/auth.py`,
   through `AppState.start_session`); it is idempotent within a day, and `_start()` does

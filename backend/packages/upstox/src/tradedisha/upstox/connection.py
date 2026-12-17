@@ -8,7 +8,7 @@ price in a full quote's `ohlc.close`, placeholder prices on untraded days, a 401
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Mapping, Sequence
+from collections.abc import Awaitable, Collection, Mapping, Sequence
 from datetime import date
 from pathlib import Path
 
@@ -141,6 +141,9 @@ class UpstoxConnection:
 
     def copy_day(self, source_day: date, day: date, to_dir: Path) -> bool:
         return self.files.copy_day(source_day, day, to_dir)
+
+    def forget(self, day: date, holding: Collection[Segment]) -> list[str]:
+        return self.files.forget(day, holding)
 
     # -- candles, quotes, chains, news --------------------------------------------------
 

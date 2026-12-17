@@ -1,21 +1,66 @@
-"""The Data panel: how much is stored, and deleting raw ticks up to a chosen date."""
+"""The Data panel: what each of the app's tick stores holds, and deleting raw ticks up to a
+chosen date, store by store, with the last-owner rule (spec §10.4)."""
 
 from __future__ import annotations
 
+import asyncio
+import sqlite3
 from datetime import date
+from typing import Annotated, cast, get_args
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
 from tradedisha.core.api.deps import State
+from tradedisha.core.app_state import AppState
 from tradedisha.core.clock import epoch_ms_now
+from tradedisha.core.connections import Segment
+from tradedisha.core.modules import tick_stores
+from tradedisha.core.store.owners import (
+    PrunePlan,
+    StorePlan,
+    TickGroup,
+    TickStoreKind,
+    delete_groups,
+    holds,
+    plan_prune,
+    read_groups,
+    read_marks,
+    write_marks,
+)
+from tradedisha.core.store.ticks import db_bytes, give_back_space
 
 router = APIRouter()
 
+SEGMENTS: frozenset[str] = frozenset(get_args(Segment))
+
+
+class KeptOut(BaseModel):
+    """Rows up to the date that another owner still needs."""
+
+    market: str
+    rows: int
+
+
+class StoreUsageOut(BaseModel):
+    """One store: what it holds, and what pruning it up to the date would delete."""
+
+    id: str
+    label: str
+    market: str
+    rows: int
+    days: int
+    oldest: date | None
+    newest: date | None
+    prune_rows: int
+    prune_days: int
+    prune_bytes_estimate: int
+    kept: list[KeptOut]
+
 
 class UsageOut(BaseModel):
-    """What raw ticks are held (index and bullion together) and what pruning up to a date
-    would remove; `db_bytes` is the whole database file, which both tables share."""
+    """The app's stores together (a row two stores share counted once) and each store;
+    `db_bytes` is the whole database file, which every table shares."""
 
     db_bytes: int
     tick_rows: int
@@ -25,60 +70,167 @@ class UsageOut(BaseModel):
     prune_rows: int
     prune_days: int
     prune_bytes_estimate: int
+    stores: list[StoreUsageOut]
 
 
 class PruneRequest(BaseModel):
     until_date: date
+    stores: list[str] | None = None  # store ids; every one of the app's when None
 
 
 class PruneOut(BaseModel):
     until_date: date
+    stores: list[str]
     rows_deleted: int
     bytes_freed: int
+    files_removed: list[str]
+
+
+def app_stores(state: AppState) -> list[TickStoreKind]:
+    """The stores of the app's markets, in the app's order."""
+    return [k for m in state.session.modules for k in m.tick_stores]
+
+
+def _chosen(state: AppState, ids: list[str] | None) -> list[TickStoreKind]:
+    loaded = app_stores(state)
+    if ids is None:
+        return loaded
+    known = {k.id: k for k in loaded}
+    unknown = [i for i in ids if i not in known]
+    if unknown:
+        raise HTTPException(422, f"not a store of this app: {', '.join(unknown)}")
+    return [known[i] for i in dict.fromkeys(ids)]
+
+
+def _read_groups(state: AppState) -> list[TickGroup]:
+    """Every key's ticks per day, counted on a read-only connection of its own (WAL lets
+    it read beside the writer): counting a few million rows takes seconds, and on the
+    shared connection the feed's writes would wait for it."""
+    path = state.settings.db_path
+    if str(path) == ":memory:":
+        return read_groups(state.conn)
+    conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    try:
+        return read_groups(conn)
+    finally:
+        conn.close()
+
+
+async def _plan(state: AppState, pruning: list[TickStoreKind], until: date | None) -> PrunePlan:
+    groups = await asyncio.to_thread(_read_groups, state)
+    return plan_prune(
+        groups,
+        tick_stores(),
+        pruning,
+        until,
+        read_marks(state.conn),
+        shown=app_stores(state),
+    )
+
+
+def _share(used: int, rows: int, total: int) -> int:
+    """Ticks dominate the file, so their share of rows is a fair estimate of bytes."""
+    return int(used * rows / total) if total else 0
+
+
+def _store_out(k: TickStoreKind, s: StorePlan, used: int, total: int) -> StoreUsageOut:
+    return StoreUsageOut(
+        id=k.id,
+        label=k.label,
+        market=k.market,
+        rows=s.rows,
+        days=s.days,
+        oldest=s.oldest,
+        newest=s.newest,
+        prune_rows=s.prune_rows,
+        prune_days=s.prune_days,
+        prune_bytes_estimate=_share(used, s.prune_rows, total),
+        kept=[KeptOut(market=m, rows=n) for m, n in sorted(s.kept.items())],
+    )
 
 
 @router.get("/data/usage", response_model=UsageOut)
-def usage(state: State, until_date: date | None = None) -> UsageOut:
-    """Index and bullion ticks together: both are raw ticks the trader may delete."""
-    nse = state.session.tick_store.usage(until_date)
-    mcx = state.session.bullion_tick_store.usage(until_date)
-    # the days either table has ticks on: a day both recorded counts once
-    days = sorted(
-        {
-            *state.session.tick_store.recorded_days(),
-            *state.session.bullion_tick_store.recorded_days(),
-        }
-    )
-    rows = nse.tick_rows + mcx.tick_rows
-    prune_rows = nse.prune_rows + mcx.prune_rows
+async def usage(
+    state: State,
+    until_date: date | None = None,
+    stores: Annotated[list[str] | None, Query()] = None,
+) -> UsageOut:
+    """Each of the app's stores, and what pruning the chosen ones (all by default) up to
+    and including `until_date` would delete."""
+    loaded = app_stores(state)
+    plan = await _plan(state, _chosen(state, stores), until_date)
+    used = db_bytes(state.conn)
+    total = sum(g.rows for g in plan.groups)  # every tick table: the whole file's share
+    mine = [g for g in plan.groups if any(holds(k, g) for k in loaded)]
+    days = sorted({g.day for g in mine})
+    prune_rows = sum(g.rows for g in plan.delete)
     return UsageOut(
-        db_bytes=nse.db_bytes,
-        tick_rows=rows,
+        db_bytes=used,
+        tick_rows=sum(g.rows for g in mine),
         tick_days=len(days),
         oldest=days[0] if days else None,
         newest=days[-1] if days else None,
         prune_rows=prune_rows,
-        prune_days=sum(1 for d in days if until_date is not None and d <= until_date),
-        # one share of the one file both tables live in (each table's own estimate is a
-        # share of the whole file, so the two cannot be added)
-        prune_bytes_estimate=int(nse.db_bytes * prune_rows / rows) if rows else 0,
+        prune_days=len({g.day for g in plan.delete}),
+        prune_bytes_estimate=_share(used, prune_rows, total),
+        stores=[_store_out(k, plan.stores[k.id], used, total) for k in loaded],
     )
+
+
+def segment_of(key: str) -> Segment | None:
+    """The exchange segment of an instrument key, if it is one an instrument file lists."""
+    seg = key.split("|", 1)[0]
+    return cast("Segment", seg) if seg in SEGMENTS else None
+
+
+def _forget_files(state: AppState, plan: PrunePlan) -> list[str]:
+    """The kept instrument files of each day the prune emptied of an exchange's ticks.
+    Never today's, and never on the synthetic feed: its database shares `data/` with the
+    live one, whose days' files are not its own to delete."""
+    session = state.session
+    files = session.files()
+    if files is None or session.settings.feed_provider == "synthetic":
+        return []
+    today = session.clock.today()
+    gone = set(plan.delete)
+    left: dict[date, set[Segment]] = {}
+    for g in plan.groups:
+        seg = segment_of(g.key)
+        if g not in gone and seg is not None:
+            left.setdefault(g.day, set()).add(seg)
+    removed: list[str] = []
+    for day in sorted({g.day for g in plan.delete if g.day < today}):
+        removed += files.forget(day, left.get(day, set()))
+    return removed
 
 
 @router.post("/data/prune-ticks", response_model=PruneOut)
 async def prune_ticks(body: PruneRequest, state: State) -> PruneOut:
-    """Delete index and bullion ticks up to and including `until_date`, and log it in the
-    feed log. Candles, biases, signals and trades are kept."""
+    """Delete the chosen stores' ticks up to and including `until_date`: a row another
+    market still needs stays until that market lets go of it too. Then the instrument
+    files no tick needs any more, and a line in the feed log. Candles, biases, signals,
+    trades and the rest of history are kept."""
     session = state.session
-    rows = freed = 0
+    pruning = _chosen(state, body.stores)
     for store in (session.tick_store, session.bullion_tick_store):
         store.flush()  # buffered ticks first, so a pruned day leaves none behind
-        result = await store.prune(body.until_date)
-        rows += result.rows_deleted
-        freed += result.bytes_freed
+    before = db_bytes(state.conn)
+    plan = await _plan(state, pruning, body.until_date)
+    rows = await delete_groups(state.conn, plan.delete, every=plan.groups)
+    write_marks(state.conn, plan.marks)
+    give_back_space(state.conn)
+    files = _forget_files(state, plan)
+    ids = [k.id for k in pruning]
     session.feed_log.write(
         epoch_ms_now(),
         "ticks_pruned",
-        f"until={body.until_date.isoformat()} rows={rows}",
+        f"until={body.until_date.isoformat()} stores={','.join(ids)} rows={rows}"
+        f" files={len(files)}",
     )
-    return PruneOut(until_date=body.until_date, rows_deleted=rows, bytes_freed=freed)
+    return PruneOut(
+        until_date=body.until_date,
+        stores=ids,
+        rows_deleted=rows,
+        bytes_freed=max(0, before - db_bytes(state.conn)),
+        files_removed=files,
+    )

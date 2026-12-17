@@ -84,6 +84,7 @@ def _spot_key(master: list[Instrument], index: str) -> str:
 
 class NseMarket(MarketPart):
     name = "nse"
+    owners = ("nse", "nse_next")
     table: TickTable | None = "ticks"
 
     @property

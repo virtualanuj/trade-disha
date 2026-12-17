@@ -17,6 +17,7 @@ from tradedisha.core.config import CoreSettings, settings_as
 from tradedisha.core.metrics.latency import market_hops
 from tradedisha.core.modules import AppModule, MarketPart
 from tradedisha.core.store.feed_events import EventKind
+from tradedisha.core.store.owners import TickStoreKind
 from tradedisha.nse.api import candles, chain, instruments, next_chain, signals, stats
 from tradedisha.nse.api.frames import NseFrames
 from tradedisha.nse.config import NseSettings
@@ -43,6 +44,8 @@ class NseModule(AppModule):
         EventKind("backfill", "Candles filled in"),
         EventKind("next_chain", "Next expiry's strikes added"),
     )
+    # `ticks` is NSE's alone: the indices, their futures and options
+    tick_stores = (TickStoreKind("nse", "NSE ticks", "nse", "ticks"),)
     params = NSE_SECTION
 
     def routers(self) -> list[APIRouter]:

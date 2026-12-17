@@ -138,7 +138,7 @@ def test_a_database_the_chain_built_is_adopted_with_nothing_lost(tmp_path: Path)
 
     conn = connect(db, installed_schemas(FULL_APP))
     assert {t: _rows(conn, t) for t in before} == before
-    assert schema_versions(conn) == {"core": 3, "ctrader": 1, "nse": 1, "upstox": 1}
+    assert schema_versions(conn) == {"core": 4, "ctrader": 1, "nse": 1, "upstox": 1}
     conn.row_factory = sqlite3.Row
     fresh = connect(tmp_path / "fresh.sqlite")
     assert _shape(conn, leave_out=set()) == _shape(fresh, leave_out=set())
@@ -203,3 +203,40 @@ def test_old_feed_events_get_the_package_that_wrote_them(tmp_path: Path) -> None
     got = conn.execute("SELECT kind, detail, source, app FROM feed_events ORDER BY ts")
     assert [tuple(r) for r in got] == [(k, d, s, None) for k, d, s in old]
     assert conn.execute("SELECT app FROM latency_samples").fetchone()[0] is None
+
+
+def test_old_side_market_ticks_get_owners_by_segment(tmp_path: Path) -> None:
+    """Recorded before owners were (the owner's call): an MCX key counts as both macro's
+    and bullion's, a currency future as macro's, a spot price as bullion's; per IST day."""
+    db = tmp_path / "live.sqlite"
+    _legacy(db)
+    day1 = 1_765_500_000_000  # 12/12/2025 06:10 IST
+    late = day1 + 18 * 3_600_000  # 13/12 00:10 IST: the next IST day
+    raw = sqlite3.connect(db)
+    raw.executemany(
+        "INSERT INTO bullion_ticks (key, ts, ltp) VALUES (?, ?, 1)",
+        [
+            ("MCX_FO|1", day1),
+            ("MCX_FO|1", day1 + 1),
+            ("MCX_FO|1", late),
+            ("NCD_FO|2", day1),
+            ("CT|XAUUSD", day1),
+            ("US|GLD", day1),
+        ],
+    )
+    raw.execute("INSERT INTO ticks (key, ts, ltp) VALUES ('NSE_INDEX|Nifty 50', ?, 1)", (day1,))
+    raw.commit()
+    raw.close()
+
+    conn = connect(db, installed_schemas(FULL_APP))
+    got = conn.execute("SELECT day, key, market FROM tick_owners ORDER BY day, key, market")
+    assert [tuple(r) for r in got] == [
+        ("2025-12-12", "CT|XAUUSD", "bullion"),
+        ("2025-12-12", "MCX_FO|1", "bullion"),
+        ("2025-12-12", "MCX_FO|1", "macro"),
+        ("2025-12-12", "NCD_FO|2", "macro"),
+        ("2025-12-12", "US|GLD", "bullion"),
+        ("2025-12-13", "MCX_FO|1", "bullion"),
+        ("2025-12-13", "MCX_FO|1", "macro"),
+    ]
+    assert conn.execute("SELECT COUNT(*) FROM prune_marks").fetchone()[0] == 0

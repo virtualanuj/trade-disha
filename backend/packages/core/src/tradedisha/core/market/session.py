@@ -52,6 +52,7 @@ from tradedisha.core.market.gap_backfill import GapQueue, repair_gap
 from tradedisha.core.metrics.latency import LatencyTracker, hop
 from tradedisha.core.parameters.model import ParameterSet
 from tradedisha.core.store.feed_events import FeedEventLog
+from tradedisha.core.store.owners import TickOwners
 from tradedisha.core.store.ticks import TickStore, TickTable
 
 if TYPE_CHECKING:
@@ -547,6 +548,7 @@ class Session:
             self.prices.update(t)
             if self.settings.feed_provider != "replay":
                 self.bullion_tick_store.add(t)  # its own table: never stretches an NSE replay
+                self.tick_owners.note(t.key, t.ts)
                 market = next((m for p in self.parts if (m := p.latency_market(t.key))), None)
                 if market is not None:  # the tickers only; currency and crude: not measured
                     self.latency.record(hop("src_to_in", market), st.t_in - t.ts, at_ms=st.t_in)
@@ -592,7 +594,9 @@ class Session:
         """Today's stored ticks through the chart's 10 s and 30 s builders, so a restart
         keeps the day's bars (E27); the side markets' (metals, spot) are in `bullion_ticks`."""
         keys = sorted(self.chart.keys)
-        ticks = self.tick_store.read_day(today, keys)
+        # `ticks` is NSE's table: an app without NSE has none
+        records_ticks = any(p.table == "ticks" for p in self.parts)
+        ticks = self.tick_store.read_day(today, keys) if records_ticks else []
         if self.uses_side_ticks():
             ticks += self.bullion_tick_store.read_day(today, keys)
             ticks.sort(key=lambda t: t.ts)
@@ -615,6 +619,18 @@ class Session:
     @functools.cached_property
     def bullion_tick_store(self) -> TickStore:
         return TickStore(self._conn, table="bullion_ticks")
+
+    @functools.cached_property
+    def tick_owners(self) -> TickOwners:
+        """Which markets need each recorded side-market key, per day (spec §10.4)."""
+        return TickOwners(self._conn, self.markets_wanting)
+
+    def markets_wanting(self, key: str) -> list[str]:
+        """The markets whose hub owners want `key` now."""
+        if self.hub is None:
+            return []
+        wanted = self.hub.owners(key)
+        return [p.name for p in self.parts if wanted.intersection(p.owners)]
 
     # -- gaps --------------------------------------------------------------------------
 

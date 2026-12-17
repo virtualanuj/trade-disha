@@ -296,15 +296,24 @@ export function fetchBankStatement(
   return getJson<BankStatementOut>(`/api/bank/statement${query(q)}`, signal)
 }
 
-/** ticks held (index and bullion), and with `untilDate` (ISO) what pruning to it would remove */
-export function fetchUsage(untilDate?: string, signal?: AbortSignal): Promise<UsageOut> {
-  const q = untilDate ? `?until_date=${encodeURIComponent(untilDate)}` : ''
-  return getJson<UsageOut>(`/api/data/usage${q}`, signal)
+/** each of the app's tick stores, and with `untilDate` (ISO) what pruning the chosen
+ * `stores` (all of them by default) up to it would remove */
+export function fetchUsage(
+  untilDate?: string,
+  signal?: AbortSignal,
+  stores?: readonly string[],
+): Promise<UsageOut> {
+  const q = new URLSearchParams()
+  if (untilDate) q.set('until_date', untilDate)
+  for (const s of stores ?? []) q.append('stores', s)
+  const qs = q.toString()
+  return getJson<UsageOut>(`/api/data/usage${qs ? `?${qs}` : ''}`, signal)
 }
 
-/** deletes raw ticks up to and including `untilDate` (ISO); candles, signals and trades stay */
-export function pruneTicks(untilDate: string): Promise<PruneOut> {
-  return postJson<PruneOut>('/api/data/prune-ticks', { until_date: untilDate })
+/** deletes the chosen stores' raw ticks up to and including `untilDate` (ISO); a row
+ * another market still needs stays; candles, signals and trades stay */
+export function pruneTicks(untilDate: string, stores: readonly string[]): Promise<PruneOut> {
+  return postJson<PruneOut>('/api/data/prune-ticks', { until_date: untilDate, stores })
 }
 
 export interface LogQuery {

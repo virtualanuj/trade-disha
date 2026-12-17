@@ -23,6 +23,7 @@ from tradedisha.core.connections import Connection, InstrumentSource, Role, inst
 from tradedisha.core.parameters.model import CORE_SECTION, ParamSection
 from tradedisha.core.parameters.service import ParameterService
 from tradedisha.core.store.feed_events import CORE_EVENT_KINDS, EventKind
+from tradedisha.core.store.owners import TickStoreKind
 from tradedisha.core.store.ticks import TickTable
 
 if TYPE_CHECKING:
@@ -72,6 +73,9 @@ class MarketPart:
     half second. Every hook is optional."""
 
     name: str = ""
+    # The hub owners the market wants keys under (`ConnectionHub.want` / `change`): a
+    # side-market tick is recorded as needed by each market whose owner wants its key.
+    owners: tuple[str, ...] = ()
     # The table the market's ticks are recorded in, and a replay plays: NSE's `ticks`,
     # the side markets' `bullion_ticks` (spec §6.1). The first market's gives the replay day.
     table: TickTable | None = None
@@ -227,6 +231,9 @@ class AppModule:
     params: ParamSection | None = None
     # the kinds of feed event the market writes (`core:store/feed_events.py`, spec §13)
     event_kinds: tuple[EventKind, ...] = ()
+    # the market's shares of the tick tables, listed and pruned in the Data drawer
+    # (`core:store/owners.py`, spec §10.4)
+    tick_stores: tuple[TickStoreKind, ...] = ()
 
     def routers(self) -> list[APIRouter]:
         """REST routers, under `/api`, included before core's."""
@@ -299,6 +306,19 @@ def event_kinds() -> dict[str, EventKind]:
             raise ValueError(f"feed event kind {k.kind!r} is declared twice")
         out[k.kind] = k
     return out
+
+
+def tick_stores() -> list[TickStoreKind]:
+    """Every installed market's tick stores (installed, not only the app's: a shared key's
+    other owner may be a market the app does not load). A store id declared twice is an
+    error."""
+    out: dict[str, TickStoreKind] = {}
+    for m in installed_modules().values():
+        for k in m.tick_stores:
+            if k.id in out:
+                raise ValueError(f"tick store {k.id!r} is declared twice")
+            out[k.id] = k
+    return list(out.values())
 
 
 class UnknownAppError(RuntimeError):

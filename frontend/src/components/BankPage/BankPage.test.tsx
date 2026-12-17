@@ -12,6 +12,7 @@ const cashMove = {
   direction: null,
   strike: null,
   trading_symbol: null,
+  own: true,
 } as const
 
 const rows: StatementRowOut[] = [
@@ -38,6 +39,7 @@ const rows: StatementRowOut[] = [
     direction: 'BUY_CE',
     strike: 25_000,
     trading_symbol: 'NIFTY 25000 CE',
+    own: true,
   },
   {
     ts: T0 + 1_800_000,
@@ -52,6 +54,7 @@ const rows: StatementRowOut[] = [
     direction: 'BUY_CE',
     strike: 25_000,
     trading_symbol: 'NIFTY 25000 CE',
+    own: true,
   },
   {
     ...cashMove,

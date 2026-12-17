@@ -85,6 +85,7 @@ def _near_price(tracker: BullionTracker, metal: str) -> float | None:
 
 class BullionMarket(MarketPart):
     name = "bullion"
+    owners = ("bullion", "bullion_options", "world")
     table: TickTable | None = "bullion_ticks"
 
     @property

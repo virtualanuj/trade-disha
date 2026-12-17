@@ -1744,22 +1744,62 @@ not call it: the Trades summary is worked out from the rows the table shows, wit
 groups and the same win rule.
 
 ### 10.4 Tick pruning
-`POST /data/prune-ticks {until_date}` deletes rows from `ticks` and `bullion_ticks` with
-`ts < start of (until_date + 1 day) IST`, so the chosen date is included (the owner's
-decision). Nothing else is deleted; `candles_1m`, `chain_minutes`, `bias_minutes`,
-`signals`, and `paper_trades` are untouched, so replay from candles remains possible. The
-call first returns a preview (`GET /data/usage?until_date=`: day count, row count,
-estimated MB, both tables together: the days either table has ticks on, and the file's
-size times the share of all tick rows that would go) and the UI requires confirmation.
-Deletion runs in batches of 50 k rows, yielding to the event loop between batches so the
-feed keeps flowing, followed by `PRAGMA incremental_vacuum`, which gives the freed pages
-back to the disk. Pruning the current day while the feed is live is allowed; the tick
-store simply continues appending. A file whose `auto_vacuum` is off (WAL was switched on
-before it was set, §11) only reuses pruned space and never shrinks: `make compact`
-(`tradedisha.core.tools.compact`) rewrites such a file once with `VACUUM` and turns incremental
-vacuum on. It refuses while the app answers on its port. A `feed_events` row
-(`ticks_pruned`, with the date and row count) is written. Trades from pruned days keep
-their rows but lose their chart (§10.7).
+Raw ticks are held in **stores**: one market's share of a tick table, declared by its
+package (`AppModule.tick_stores`, `core:store/owners.py`). nse has "NSE ticks" (all of
+`ticks`); bullion has "MCX bullion ticks" (the `MCX_FO|` keys of `bullion_ticks`) and
+"Spot ticks" (`CT|`, and the `US|` keys of days before the US ETFs were removed); macro has
+"Macro ticks" (the `NCD_FO|` and `MCX_FO|` keys it reads). An app lists and prunes only its
+own markets' stores, so on a database that several apps share, each cleans what is its own.
+
+A key in `bullion_ticks` may be needed by more than one market (the near gold and silver
+futures are read by macro and by bullion), so a row goes only when its **last owner lets
+go**. As a side-market tick is written, the markets whose hub owners want its key (each
+part's `owners`: `nse`, `nse_next`; `bullion`, `bullion_options`, `world`; `macro`) are
+recorded once per key and IST day in `tick_owners`. Ticks recorded before owners were have
+owners by segment alone, erring toward keeping: a currency future is macro's, a spot price
+bullion's, and every MCX key both macro's and bullion's. Rows in `ticks` have no owner rows:
+they are nse's alone. A store's prune records how far that store has let go in
+`prune_marks` (one mark per store, so pruning the spot prices does not let go of the MCX
+ones). A key's day of ticks is deleted once every owner's store has a mark at or past that
+day; an owner whose package is not installed never lets go. A day with no owner rows is
+deleted when a pruned store holds its key.
+
+`GET /data/usage?until_date=&stores=` reads every key's ticks per IST day (on a read-only
+connection of its own in a worker thread, so the feed's writes on the shared connection
+never wait for the count) and answers with each of the app's stores: rows, days, oldest and
+newest day, and, for the stores chosen (all by default), the rows and days a prune up to
+and including `until_date` would delete and the rows it would keep and for whom ("12,340
+rows kept: still needed by macro"). The top-level figures are the app's stores together, a
+row two stores share counted once; the byte estimate is the file's size times the share of
+all tick rows that would go. `POST /data/prune-ticks {until_date, stores}` prunes the named
+stores (all of the app's when none are named; a store the app does not load is refused
+with 422): it flushes the buffered ticks, deletes day by day in time order through the
+`ts` index (a day whose keys all go whole; otherwise only its going keys, a cursor passing
+the kept rows once), since one key's rows are spread over the whole day and deleting key
+by key would rewrite each page once per key (about nine times slower on live data). It
+deletes in batches of 50 k rows, yielding to the event loop between them so the feed keeps
+flowing, then moves the stores' marks (never back), then runs `PRAGMA incremental_vacuum`, which
+gives the freed pages back to the disk. In the full app with every store ticked, a prune
+deletes exactly what it deleted before stores: every tick up to the date. The chosen date
+is included (the owner's decision). Pruning the current day while the feed is live is
+allowed; the tick store simply continues appending.
+
+Nothing else in the database is deleted: `candles_1m`, `chain_minutes`, `bias_minutes`,
+`signals`, `signal_outcomes`, `paper_trades`, the bank ledger, the hints, `feed_events` and
+latency are history and are never pruned, so replay from candles remains possible. The day's
+**instrument files** (`data/instruments-<day>.json.gz`, `data/mcx-instruments-<day>.json.gz`)
+are the upstox connector's: after a prune, each day the prune emptied of an exchange's ticks
+loses that exchange's file (`InstrumentSource.forget`): the NSE file once neither the
+index's ticks nor the currency futures' are left that day, the MCX file once no MCX tick is.
+Today's files are never deleted, and the synthetic feed deletes none: its database shares
+`data/` with the live one, whose days' files are not its own.
+
+A file whose `auto_vacuum` is off (WAL was switched on before it was set, §11) only reuses
+pruned space and never shrinks: `make compact` (`tradedisha.core.tools.compact`) rewrites
+such a file once with `VACUUM` and turns incremental vacuum on. It refuses while the app
+answers on its port. A `feed_events` row (`ticks_pruned`, with the date, the stores, the row
+count and the files removed) is written. Trades from pruned days keep their rows but lose
+their chart (§10.7).
 
 ### 10.5 Paper bank
 A fake bank account funds paper trades. There is one account for every market: NIFTY,
@@ -1807,6 +1847,10 @@ available = balance − held
   change in what is blocked: + at `BLOCK`, − at `SETTLE`), `cash` (the change in the
   balance: a deposit +, a withdrawal −, the settled net ±), the balance, blocked and
   available after it, and the trade (id, market, direction, strike, symbol) for trade rows.
+  There is one account per database, so every app lists every row and the balance adds up
+  from the rows shown; `own` is false on a trade of a market the app does not load (no
+  loaded part `owns_trade` it), which the page shows as a plain ledger row (date, contract,
+  side, P&L) without its detail view or chart.
   The running figures are worked out over the whole history and then filtered, so a
   filtered row still shows the bank as it stood. A market filter keeps trade rows only.
   The opening deposit is always first: ledger rows carry the wall clock and trades the
@@ -1926,6 +1970,8 @@ so a build from before the split sees a newer file as current.
 | `paper_trade_hints` | core | id, trade_id, ts, hint, reason, price | every change of a paper trade's hint, with the time and the price then (§10.6) |
 | `bank_ledger` | core | id, ts, kind, amount, opening_balance, config_version | one cash move in the paper bank: the opening deposit, then a deposit or withdrawal per change of the opening balance (§10.5) |
 | `gift_nifty` | nse | day, ref_ts, ref_close, preopen_ts, preopen_price, fetched_at | GIFT Nifty's previous-close and pre-open prices per NSE day (§6.8); read by replay and `nse:tools/score.py` |
+| `tick_owners` | core | day, key, market | the markets that need a side-market key's ticks on an IST day (`bullion_ticks` only; §10.4) |
+| `prune_marks` | core | store, until_day | how far each tick store's prune has let go (§10.4) |
 | `feed_events` | core | ts, kind, detail, source, app | session starts, disconnects, gaps, bullion gaps, recentres, backfills, tick prunes; `source` is the package that wrote the event (its kind declared there, §14), `app` the app (NULL on rows from before the split) |
 | `latency_samples` | core | ts, hop, p50, p95, p99, n, app | one row per hop per minute, with the app that measured it (NULL before the split) |
 
@@ -2008,8 +2054,8 @@ market has none. The markets' fixed paths are registered before `/signals/{id}`.
 | GET | `/parameters/versions/{n}` | one version with its stored values; 404 if there is none |
 | POST | `/parameters/versions/{n}/revert` | `{tag?, shared?}`: saves version n's values for the app's markets (and the shared sections with `shared`) as a new version; 422 if n is unknown or nothing would change |
 | PUT | `/parameters/factors/{scope}/{name}` | `{enabled}`: flips one factor switch as its own version (§8.4); 422 for an unknown scope or factor; no new version when already so |
-| GET | `/data/usage?until_date=` | DB size, tick rows/days total, and what a prune up to `until_date` would remove |
-| POST | `/data/prune-ticks` | body `{until_date}` → deletes ticks up to and including that date; returns rows removed |
+| GET | `/data/usage?until_date=&stores=` | DB size, the app's tick rows/days together and per store, and what pruning the chosen stores (all by default) up to `until_date` would delete and keep, and for whom (§10.4) |
+| POST | `/data/prune-ticks` | body `{until_date, stores}` → deletes the chosen stores' ticks up to and including that date, a row another market still needs kept; returns the stores, rows removed, bytes freed and the instrument files removed |
 | GET | `/logs?level=&q=&pkg=&all_apps=&limit=` | this app's log's newest entries (§14), or every app's merged by time with `all_apps`, at `level` and up (default `WARNING`), of package `pkg` if given, containing `q` in message, module or traceback, newest first, at most `limit` (200, up to 1000); each with its `app` and `pkg`; `path` (this app's current file) and `more` (older entries also match). The files are read in a worker thread |
 | GET | `/logs/feed-events?problems=&all_apps=&limit=` | `feed_events` for the Logs drawer, newest first, each with its `label`, `source` and `app`: a gap's start and end as one `gap` row (market, `from_ms`, `duration_ms`, `ended`, `asleep`); this app's own (its packages' rows, and core's it wrote or from before the split), every app's with `all_apps`; with `problems` (the default) gaps and logouts only |
 | GET | `/metrics` | latency p50/p95/p99 per hop (last 1 and 15 min), event-loop lag |
@@ -2675,10 +2721,15 @@ NIFTY tab                           Headlines minimised
 - **Data drawer** (`DataDrawer`): what is stored, and the data as it streams.
   - Across the top, the stored figures: DB size, raw ticks, tick days held, oldest/newest
     tick date, read from `/data/usage` as the drawer opens and again on ↻ (no timer:
-    counting ticks is not cheap). **Delete old ticks…** opens a date picker for "delete
-    ticks up to and including"; a preview line ("N days, M rows, ~X MB") from
-    `/data/usage`; a confirm step that requires typing the date; progress and result.
-    Derived data is stated as unaffected.
+    counting ticks is not cheap). **Delete old ticks…** lists the app's tick stores
+    (§10.4), each with its rows, days and oldest–newest day and a tick box (all ticked),
+    and opens a date picker for "delete ticks up to and including"; a preview line ("N
+    days, M rows, ~X MB") from `/data/usage` for the ticked stores, with a line for each
+    store's rows another market still needs ("MCX bullion ticks: 12,340 rows kept: still
+    needed by macro"), which says "Counting…" until the figures for the chosen date and
+    stores are in (they take seconds); a confirm step that requires typing the date;
+    progress and result,
+    naming the instrument files removed. Derived data is stated as unaffected.
   - **Broker ticks**: every tick as its provider decoded it, from `/ws/raw` (§12.3), which
     is open only while this tab shows. Newest first, at most 1,000 rows. Columns: arrived
     (`t_in`) and exchange time to the millisecond, the lag between them (hidden in a
@@ -3035,7 +3086,7 @@ See §13.3 Performance. Additionally:
 | Candle builder | tick fixtures covering gaps, out-of-order ticks, minute boundaries |
 | Signal engine | table-driven lifecycle tests: fire, lapse, reversal, hysteresis, time cut-offs, expiry-day mode, open-trade interaction |
 | Paper trading | every exit path, slippage recording, cost netting, square-off timer, degraded-mode behaviour (entry refused, `after_gap` and `stale` fills), warning set/clear on bias change |
-| Tick pruning | preview matches deletion; derived tables untouched; prune during live append; vacuum reclaims space |
+| Tick pruning | preview matches deletion; derived tables untouched; prune during live append; vacuum reclaims space; the last-owner rule (a shared row kept until every owner lets go; each app only its own stores; pruning every store equals one prune of everything); instrument files go with their exchange's last ticks of a day, never today's or on the synthetic feed |
 | Integration | replay recorded ticks through the full session (fault injection, a recorded live day, a bullion evening) and assert the persisted results; there is no golden-file comparison |
 | API | FastAPI test client for REST contracts; WS `hello` and per-second frames |
 | Frontend | Vitest component tests beside each component (SignalCard states, EvidenceTable, TopBar, StatusBanner, BullionView, …) and store tests; no browser end-to-end suite |

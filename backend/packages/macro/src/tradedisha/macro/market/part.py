@@ -62,6 +62,7 @@ def mcx_clock_on(settings: MacroSettings, source: Callable[[], datetime] | None)
 
 class MacroMarket(MarketPart):
     name = "macro"
+    owners = ("macro",)
     table: TickTable | None = "bullion_ticks"
 
     @property

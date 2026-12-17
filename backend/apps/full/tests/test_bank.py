@@ -16,6 +16,7 @@ from tradedisha.core.engine.bank import PaperBank
 from tradedisha.core.engine.paper import PaperError
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
+from tradedisha.core.main import create_app
 from tradedisha.core.parameters.model import CORE_SECTION, CoreParams
 from tradedisha.core.parameters.schema import describe
 from tradedisha.testsupport.bullion import (
@@ -28,6 +29,7 @@ from tradedisha.testsupport.bullion import (
 from tradedisha.testsupport.bullion import at as mcx_at
 from tradedisha.testsupport.paper import BankHarness, IndexPaperHarness, at, with_opening
 from tradedisha.testsupport.params import full_params
+from tradedisha.testsupport.settings import FullSettings
 
 # -- parameters -------------------------------------------------------------------------------
 
@@ -505,3 +507,23 @@ def test_statement_endpoint_lists_and_filters(client: TestClient) -> None:
     assert [row["kind"] for row in only] == ["OPEN"]
     assert client.get("/api/bank/statement", params={"index": "silver"}).json()["rows"] == []
     assert client.get("/api/bank/statement", params={"kind": "NOPE"}).status_code == 422
+
+
+def test_another_markets_trades_are_plain_rows_and_the_balance_still_adds_up(
+    settings: FullSettings,
+) -> None:
+    """One account per database: the NSE-only app lists the gold trade, marked as not its
+    own (a plain ledger row, without its detail), and its figures are the full app's."""
+    with TestClient(create_app(settings)) as full:
+        r = full.post("/api/paper-trades", json={"signal_id": _gold_signal(full)})
+        assert r.status_code == 201, r.text
+        seen = full.get("/api/bank/statement").json()["rows"]
+    assert [(row["kind"], row["own"]) for row in seen] == [("OPEN", True), ("BLOCK", True)]
+
+    with TestClient(create_app(settings.model_copy(update={"app": "nse"}))) as nse:
+        rows = nse.get("/api/bank/statement").json()["rows"]
+    assert [(row["kind"], row["index"], row["own"]) for row in rows] == [
+        ("OPEN", None, True),
+        ("BLOCK", "GOLD", False),
+    ]
+    assert rows[-1]["available"] == seen[-1]["available"]

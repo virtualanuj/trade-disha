@@ -17,6 +17,7 @@ vi.mock('../../api/client', async (importOriginal) => {
       prune_rows: 0,
       prune_days: 0,
       prune_bytes_estimate: 0,
+      stores: [],
     }),
     fetchCtrader: vi.fn().mockResolvedValue({
       state: 'missing',

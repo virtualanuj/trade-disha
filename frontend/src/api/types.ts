@@ -757,6 +757,9 @@ export interface StatementRowOut {
   direction: SignalDirection | null
   strike: number | null
   trading_symbol: string | null
+  /** a cash move, or a trade of this app's markets; false: another app's market's trade,
+   * shown as a plain ledger row without its detail (one account per database) */
+  own: boolean
 }
 
 export interface BankStatementOut {
@@ -961,8 +964,33 @@ export interface JournalOut {
   open_trades: number
 }
 
+/** Rows up to the chosen date that another market still needs. */
+export interface KeptOut {
+  market: string
+  rows: number
+}
+
+/** One of the app's tick stores: a market's share of a tick table (spec §10.4). */
+export interface StoreUsageOut {
+  id: string
+  label: string
+  market: string
+  rows: number
+  days: number
+  oldest: string | null
+  newest: string | null
+  /** what pruning this store up to the date deletes; 0 when it is not ticked */
+  prune_rows: number
+  prune_days: number
+  prune_bytes_estimate: number
+  /** rows it would keep, and for whom: a shared row goes when its last owner lets go */
+  kept: KeptOut[]
+}
+
 export interface UsageOut {
+  /** the whole database file, which every table shares */
   db_bytes: number
+  /** the app's stores together, a row two stores share counted once */
   tick_rows: number
   tick_days: number
   oldest: string | null
@@ -970,12 +998,16 @@ export interface UsageOut {
   prune_rows: number
   prune_days: number
   prune_bytes_estimate: number
+  stores: StoreUsageOut[]
 }
 
 export interface PruneOut {
   until_date: string
+  stores: string[]
   rows_deleted: number
   bytes_freed: number
+  /** the instrument files no tick needed any more */
+  files_removed: string[]
 }
 
 /** A level of the app's log, lowest first (E60). */
