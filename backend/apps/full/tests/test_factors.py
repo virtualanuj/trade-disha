@@ -30,9 +30,10 @@ from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import SPEC, build_synthetic_master
 from tradedisha.nse.market.chain import ChainState
 from tradedisha.nse.parameters import NSE_SECTION, NiftyFactors, NseParams
-from tradedisha.testsupport.app import app_state, nse_of
-from tradedisha.testsupport.params import app_parameters, full_params
-from tradedisha.testsupport.settings import FullSettings
+from tradedisha.testsupport.app import app_state
+from tradedisha.testsupport.nse import nse_of
+from tradedisha.testsupport.params import app_parameters
+from tradedisha.testsupport.settings import FullSettings, full_params
 
 SHIPPED_NSE = REPO_ROOT / "config" / "nse" / "params.toml"
 SHIPPED_BULLION = REPO_ROOT / "config" / "bullion" / "params.toml"

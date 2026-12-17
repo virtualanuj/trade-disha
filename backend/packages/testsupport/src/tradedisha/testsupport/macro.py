@@ -1,16 +1,18 @@
-"""The macro markets in tests: currency futures and MCX crude, and a tracker fed with them."""
+"""The macro markets in tests (needs `tradedisha.macro` and `tradedisha.upstox`): currency
+futures and MCX crude, a tracker fed with them, and the macro part of a running app."""
 
 from __future__ import annotations
 
 from datetime import date, datetime
 from typing import Any
 
-from tradedisha.bullion.market.tracker import BullionContract
 from tradedisha.core.clock import IST, ist_to_ms
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.instruments.models import Instrument
 from tradedisha.core.market.candles import MINUTE_MS
+from tradedisha.core.market.session import Session
+from tradedisha.macro.market.part import MacroMarket
 from tradedisha.macro.market.tracker import (
     MacroTracker,
     macro_contracts_from,
@@ -99,8 +101,8 @@ def fed_macro_tracker(prices: dict[str, list[float]]) -> MacroTracker:
     return tracker
 
 
-def metal_contract(metal: str, key: str) -> BullionContract:
-    inst = Instrument(
-        key, f"{metal} FUT", "MCX", "MCX_FO", metal, "FUT", date(2026, 12, 4), None, 1, 1.0
-    )
-    return BullionContract(metal, inst, None)
+def macro_of(session: Session) -> MacroMarket:
+    """A session's macro market, which the test's app must have."""
+    part = MacroMarket.of(session)
+    assert part is not None, "the app has no macro market"
+    return part

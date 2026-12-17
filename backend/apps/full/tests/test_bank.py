@@ -28,8 +28,7 @@ from tradedisha.testsupport.bullion import (
 )
 from tradedisha.testsupport.bullion import at as mcx_at
 from tradedisha.testsupport.paper import BankHarness, IndexPaperHarness, at, with_opening
-from tradedisha.testsupport.params import full_params
-from tradedisha.testsupport.settings import FullSettings
+from tradedisha.testsupport.settings import FullSettings, full_params
 
 # -- parameters -------------------------------------------------------------------------------
 

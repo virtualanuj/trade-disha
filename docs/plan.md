@@ -2592,6 +2592,60 @@ owner rows goes with any pruned store that holds its key; an uninstalled owner n
 go; instrument files only for days the prune emptied, and never on the synthetic feed
 (its database shares `data/` with the live one); usage counted off the shared connection.
 
+## Milestone E77.8 — App gates (18/12/2026, enhancement 77)
+
+**Goal:** [tdv2.md](tdv2.md) decision 14, backend half: every `make check` proves the
+NSE-only and bullion-only apps carry no import of a package they leave out, in an
+environment that holds only their own packages. *Demo:* `.venv-bullion` has no
+`tradedisha.nse`, and its gate is green.
+
+**Built:**
+- `tradedisha-testsupport` depends on core alone. `testsupport/app.py` keeps the core
+  helpers (`app_state`, `feed_session`, `publish`, `wait_until`, `eventually`); the NSE
+  ones moved to a new `testsupport/nse.py`, `bullion_of` / `bullion` / `metal_contract` to
+  `testsupport/bullion.py`, `macro_of` to `testsupport/macro.py`, and `full_params` beside
+  `FullSettings` in `testsupport/settings.py`, the full app's module. The plugin imports
+  `FullSettings` only when a test asks for `settings`. `testsupport/apps.py:app_settings`
+  builds an app's own settings class with the test defaults; the lean apps' tests use it.
+- A smoke test per lean app (`apps/<app>/tests/test_<app>_smoke.py`): `create_app` on the
+  synthetic feed loads the app's modules, serves routes from its own packages only, names
+  exactly its packages in the startup line, sends a `hello` then a market frame (`chain`,
+  `bullion`), and, in the gate, holds no left-out package in `sys.modules` (skipped where
+  one is installed).
+- `nse` and `bullion` app pyprojects carry a dev group (testsupport, pytest,
+  pytest-asyncio, mypy, hypothesis) for their gate's environment.
+- `tradedisha.testsupport.gate` and `scripts/app-gate.sh`: `uv sync --package
+  tradedisha-app-<app>` into `backend/.venv-<app>`, then: no left-out package installed;
+  mypy with the workspace's settings over the app's packages only (their sources the only
+  ones on `mypy_path`); `pytest --collect-only` over the app's packages' tests; the app's
+  own tests. `scripts/check.sh` runs both gates after the full suite; `make gate APP=…`
+  runs one.
+
+**Found while building:** mypy silences errors in any folder an editable install names,
+testsupport's source among them, so a helper that the tests only reach through imports was
+never checked: an `import tradedisha.nse` in `testsupport/app.py` passed mypy and only
+collection caught it. The gate now lists as files the testsupport modules the app's tests
+reach (an AST walk of their imports), and mypy catches it.
+
+**Status (2026-12-18):** `make check` green (1,414 backend tests, 718 frontend), the two
+gates adding about 4 s (NSE: 216 files typed, 655 tests collected, 8 run; bullion: 195,
+533, 9). `.venv-bullion` cannot import `tradedisha.nse`, nor `.venv-nse` `tradedisha.bullion`
+or `tradedisha.ctrader`. Leak probes, each put back straight after: `import tradedisha.nse`
+in bullion's tracker, in a bullion test, and in `testsupport/app.py` each failed the
+bullion gate at mypy, and the one in the test failed collection as well. End to end: the bullion app started from
+`.venv-bullion` itself (synthetic feed, a temp home, the built page) came up live with
+modules bullion and macro, a startup line naming core, bullion, macro, upstox and ctrader
+(schema core:4, ctrader:1, upstox:1), `/api/instruments` 404, the four MCX tabs and no NSE
+tab, GOLD's price, options chain and chart live; no warning in its log, no console error.
+The page still shows the NIFTY tickers and the empty index and chain panels: one page for
+every app until E77.9's per-app bundles.
+
+**Builder's calls:** the gate's `mypy_path` lists the app's own sources (the installed set;
+`explicit_package_bases` needs them to name the modules), never every `packages/*/src`;
+the gate runner lives in testsupport, so the full gates lint and type it; lint runs once,
+in the full environment; testsupport helpers no test of the app reaches (`nse.py` in the
+bullion gate) are left to the full gates.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

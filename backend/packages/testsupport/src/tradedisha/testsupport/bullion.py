@@ -1,5 +1,6 @@
-"""MCX gold and silver futures in tests: contracts, candles, and harnesses around the
-bullion desk's bias, signal and paper engines."""
+"""MCX gold and silver futures in tests (needs `tradedisha.bullion`): the bullion part of a
+running app, contracts, candles, and harnesses around the bullion desk's bias, signal and
+paper engines."""
 
 from __future__ import annotations
 
@@ -8,10 +9,12 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from tradedisha.bullion.config import BullionSettings
 from tradedisha.bullion.engine.bias import BullionBiasEngine
 from tradedisha.bullion.engine.desk import BullionDesk
 from tradedisha.bullion.engine.paper import bullion_rules
 from tradedisha.bullion.engine.signals import BullionSignalEngine
+from tradedisha.bullion.market.part import BullionMarket
 from tradedisha.bullion.market.tracker import BullionContract, BullionTracker
 from tradedisha.bullion.market.us_events import UsEvent
 from tradedisha.bullion.parameters import BullionParams
@@ -29,17 +32,29 @@ from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.instruments.models import Instrument
 from tradedisha.core.market.candles import Candle
+from tradedisha.core.market.session import Session
 from tradedisha.core.parameters.model import CoreParams
 from tradedisha.core.store.db import connect
-from tradedisha.testsupport.app import app_state, bullion_of
+from tradedisha.testsupport.app import app_state, feed_session
 from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.params import app_parameters
-from tradedisha.testsupport.settings import FullSettings
 
 DAY = date(2026, 11, 16)  # a Monday
 M = 60_000
 GOLD_KEY = "MCX_FO|495213"
 SILVER_KEY = "MCX_FO|495214"
+
+
+def bullion_of(session: Session) -> BullionMarket:
+    """A session's bullion market, which the test's app must have."""
+    part = BullionMarket.of(session)
+    assert part is not None, "the app has no bullion market"
+    return part
+
+
+def bullion(client: TestClient) -> BullionMarket:
+    """The running session's bullion market (read it again after a new day's login)."""
+    return bullion_of(feed_session(client))
 
 
 def at(h: int, m: int, s: int = 0, day: date = DAY) -> int:
@@ -121,7 +136,7 @@ class SignalHarness:
         self.now = now
         self.live = True
         self.conn = connect(tmp_path / "s.sqlite")
-        app_parameters(self.conn, FullSettings(_env_file=None)).load()  # version 1
+        app_parameters(self.conn, BullionSettings(_env_file=None), "bullion").load()  # version 1
         self.params = BullionParams()
         self.core = CoreParams()  # the hints
         self.mcx = MarketClock(
@@ -227,3 +242,10 @@ def bullion_contracts(*, minis: bool = True) -> dict[str, BullionContract]:
             "SILVERM", fut_instrument("SILVERM", SILVERM_KEY, 5.0), None
         )
     return out
+
+
+def metal_contract(metal: str, key: str) -> BullionContract:
+    inst = Instrument(
+        key, f"{metal} FUT", "MCX", "MCX_FO", metal, "FUT", date(2026, 12, 4), None, 1, 1.0
+    )
+    return BullionContract(metal, inst, None)

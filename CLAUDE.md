@@ -30,7 +30,10 @@ make start      # build the frontend and serve everything from :8000
 make start APP=nse      # the NSE-only app; APP=bullion the bullion-only one (also on
 make dev APP=bullion    # backend and dev); unset, TRADEDISHA_APP in .env, else full
 make env-example        # regenerate .env.example from the settings models
-make check      # every gate: ruff check, ruff format --check, mypy, pytest, then frontend check
+make check      # every gate: ruff check, ruff format --check, mypy, pytest, the app gates,
+                # then frontend check
+make gate APP=bullion   # one app gate: in backend/.venv-<app> (that app's packages only),
+                        # mypy, test collection and the app's tests (spec §15)
 make compact    # one-off: shrink a database made before 25/11/2026 (stop the app first)
 ```
 
@@ -246,7 +249,7 @@ Things that are easy to get wrong:
   with `Session.fresh()` and the WS hub follows it (`SessionReplaced`); hold no
   reference to `state.session` across requests. A market's part is reached with
   `NseMarket.of(session)` / `BullionMarket.of(session)` / `MacroMarket.of(session)` (None
-  when the app has no such market; tests use `testsupport:app.py:nse_of` and friends), and
+  when the app has no such market; tests use `testsupport:nse.py:nse_of` and friends), and
   its pieces (`chains`, `bias`, `signals`, `shadow_signals`, `flow`, `outcomes`, `paper`,
   `gift`; bullion's `tracker`, `desk`, `world`; macro's `tracker`) are `None` until
   then, as are the session's `provider` and `hub`. `provider` is the hub's `exchange_feed` stream,
@@ -380,10 +383,15 @@ generation. Within a package the layering holds by convention: `api` depends on 
 - pytest runs with `asyncio_mode = "auto"`; async tests need no marker.
 - Helpers two test modules share live in `backend/packages/testsupport/` (imported as
   `tradedisha.testsupport`), under public names; a
-  test module never imports from another. `testsupport:app.py` gives the `client` fixture's
-  typed state (`app_state`, `feed_session`, the parts through `nse_of`, `bullion_of`,
-  `macro_of`), `publish`, and `wait_until` / `eventually`:
-  wait for a condition, never sleep for a guess. A test that opens a paper trade on the
+  test module never imports from another. testsupport depends on core alone, so the app
+  gates can load it: `testsupport:app.py` (core only) gives the `client` fixture's typed
+  state (`app_state`, `feed_session`), `publish`, and `wait_until` / `eventually`:
+  wait for a condition, never sleep for a guess. A market's or connector's helpers go in
+  its own module, which imports it (`testsupport:nse.py`: `nse_of`, `wait_for_chain`,
+  `hold_option_prices`, ...; `bullion.py`: `bullion_of`; `macro.py`: `macro_of`), never in
+  `app.py`. `FullSettings` (`settings.py`, the `settings` fixture) is for the full app's
+  tests; a lean app's tests build theirs with `testsupport:apps.py:app_settings`.
+  A test that opens a paper trade on the
   synthetic feed calls `hold_option_prices` first, or the random walk can hit its target
   or stop mid-test.
 - Frontend tests build API objects with `src/test/fixtures.ts` (`makeSignal`, `makeMetal`,

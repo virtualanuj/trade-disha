@@ -19,8 +19,8 @@ from tradedisha.core.store.db import connect
 from tradedisha.core.store.ticks import TickStore
 from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
-from tradedisha.testsupport.app import nse_of
 from tradedisha.testsupport.clock import ist_ms
+from tradedisha.testsupport.nse import nse_of
 from tradedisha.testsupport.params import app_parameters
 from tradedisha.testsupport.settings import FullSettings
 

@@ -20,8 +20,9 @@ from tradedisha.core.store.db import connect
 from tradedisha.core.store.ticks import TickStore
 from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
-from tradedisha.testsupport.app import app_state, bullion_of, nse_of
-from tradedisha.testsupport.bullion import GOLD_KEY, attach_desk
+from tradedisha.testsupport.app import app_state
+from tradedisha.testsupport.bullion import GOLD_KEY, attach_desk, bullion_of
+from tradedisha.testsupport.nse import nse_of
 from tradedisha.testsupport.params import app_parameters
 from tradedisha.testsupport.settings import FullSettings
 

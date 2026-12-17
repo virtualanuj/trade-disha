@@ -32,7 +32,6 @@ from tradedisha.core.parameters.model import Hints, ParameterSet
 from tradedisha.core.parameters.schema import FieldSpec, describe
 from tradedisha.nse.engine.paper import index_rules
 from tradedisha.nse.parameters import NseParams, effective_group_weights
-from tradedisha.testsupport.app import bullion_of, nse_of
 from tradedisha.testsupport.bullion import (
     CPI,
     GOLD_KEY,
@@ -44,7 +43,9 @@ from tradedisha.testsupport.bullion import (
     at,
     attach_desk,
     bullion_bias,
+    bullion_of,
 )
+from tradedisha.testsupport.nse import nse_of
 from tradedisha.testsupport.settings import FullSettings
 
 # -- parameters ----------------------------------------------------------------------------

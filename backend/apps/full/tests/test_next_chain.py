@@ -17,7 +17,8 @@ from tradedisha.core.feed.provider import SubscriptionChange, Tick
 from tradedisha.core.feed.synthetic import SyntheticProvider
 from tradedisha.nse.instruments.resolve import option_expiries
 from tradedisha.nse.market.next_expiry import NextChainUnavailableError
-from tradedisha.testsupport.app import app_state, nse_of, wait_until
+from tradedisha.testsupport.app import app_state, wait_until
+from tradedisha.testsupport.nse import nse_of
 
 
 def _expiries(client: TestClient) -> list[date]:

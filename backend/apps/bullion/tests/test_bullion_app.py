@@ -5,18 +5,20 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from tradedisha.core.main import create_app
-from tradedisha.testsupport.app import bullion_of, feed_session, wait_until
-from tradedisha.testsupport.settings import FullSettings
+from tradedisha.testsupport.app import feed_session, wait_until
+from tradedisha.testsupport.apps import app_settings
+from tradedisha.testsupport.bullion import bullion_of
 
 
 @pytest.fixture
-def bullion_client(settings: FullSettings) -> Iterator[TestClient]:
-    app = create_app(settings.model_copy(update={"app": "bullion", "synthetic_mcx": True}))
+def bullion_client(tmp_path: Path) -> Iterator[TestClient]:
+    app = create_app(app_settings("bullion", tmp_path, synthetic_mcx=True))
     with TestClient(app) as c:
         yield c
 

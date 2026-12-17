@@ -11,6 +11,10 @@ echo "== backend: mypy"
 (cd backend && uv run mypy)
 echo "== backend: pytest"
 (cd backend && uv run pytest -q)
+for app in nse bullion; do
+  echo "== backend: app gate $app"
+  scripts/app-gate.sh "$app"
+done
 
 echo "== frontend: typecheck + lint + format + test"
 (cd frontend && npm run check --silent)

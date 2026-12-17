@@ -14,7 +14,7 @@ from tradedisha.core.engine.paper import METALS, PaperError
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.store.db import connect
-from tradedisha.testsupport.app import app_state, bullion_of, publish
+from tradedisha.testsupport.app import app_state, publish
 from tradedisha.testsupport.bullion import (
     GOLD_KEY,
     GOLDM_KEY,
@@ -23,6 +23,7 @@ from tradedisha.testsupport.bullion import (
     at,
     bullion_bias,
     bullion_contracts,
+    bullion_of,
     rising_candles,
 )
 

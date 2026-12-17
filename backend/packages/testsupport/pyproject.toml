@@ -3,13 +3,10 @@ name = "tradedisha-testsupport"
 version = "0.1.0"
 description = "Test helpers and fixtures shared by every package's tests (development only)"
 requires-python = ">=3.12,<3.13"
+# core alone: a market's or connector's helpers (`nse.py`, `bullion.py`, `upstox.py`, ...)
+# import that package, which the tests using them have installed (the app gates check)
 dependencies = [
     "tradedisha-core",
-    "tradedisha-upstox",
-    "tradedisha-ctrader",
-    "tradedisha-macro",
-    "tradedisha-nse",
-    "tradedisha-bullion",
     "pytest>=8.3",
     "httpx>=0.28.1",
     "packaging>=26.3",
@@ -27,8 +24,3 @@ packages = ["src/tradedisha"]
 
 [tool.uv.sources]
 tradedisha-core = { workspace = true }
-tradedisha-upstox = { workspace = true }
-tradedisha-ctrader = { workspace = true }
-tradedisha-macro = { workspace = true }
-tradedisha-nse = { workspace = true }
-tradedisha-bullion = { workspace = true }

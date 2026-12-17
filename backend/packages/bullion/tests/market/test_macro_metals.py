@@ -22,14 +22,8 @@ from tradedisha.macro.market.tracker import (
     macro_contracts_from,
     minute_closes,
 )
-from tradedisha.testsupport.macro import (
-    NSE_RECORDS,
-    T0,
-    TODAY,
-    crude_record,
-    macro_tick,
-    metal_contract,
-)
+from tradedisha.testsupport.bullion import metal_contract
+from tradedisha.testsupport.macro import NSE_RECORDS, T0, TODAY, crude_record, macro_tick
 from tradedisha.upstox.instruments.master import parse_commodities, parse_currency_futures
 
 GOLD_KEY = "MCX_FO|1"

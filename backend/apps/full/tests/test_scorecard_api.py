@@ -5,14 +5,8 @@ from typing import Any
 from fastapi.testclient import TestClient
 
 from tradedisha.core.feed.provider import Tick
-from tradedisha.testsupport.app import (
-    feed_session,
-    fire_index_signal,
-    fire_shadow_signal,
-    hold_option_prices,
-    publish,
-    wait_until,
-)
+from tradedisha.testsupport.app import feed_session, publish, wait_until
+from tradedisha.testsupport.nse import fire_index_signal, fire_shadow_signal, hold_option_prices
 
 
 def test_signal_carries_its_outcome_and_the_scorecard_counts_it(client: TestClient) -> None:

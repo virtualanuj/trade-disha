@@ -1,4 +1,5 @@
-"""Parameters in tests: a whole set by section, and an app's parameter service."""
+"""An app's parameter service in tests (core only; the full app's whole set is
+`testsupport.settings.full_params`)."""
 
 from __future__ import annotations
 
@@ -6,29 +7,9 @@ import sqlite3
 from collections.abc import Mapping
 from pathlib import Path
 
-from tradedisha.bullion.parameters import BullionParams
 from tradedisha.core.config import CoreSettings
 from tradedisha.core.modules import app_modules, parameter_service, select_app
-from tradedisha.core.parameters import ParameterService, ParameterSet
-from tradedisha.core.parameters.model import CoreParams
-from tradedisha.nse.parameters import NseParams
-
-
-def full_params(
-    *,
-    core: CoreParams | None = None,
-    nse: NseParams | None = None,
-    bullion: BullionParams | None = None,
-) -> ParameterSet:
-    """The full app's set: each section given, or its model's defaults."""
-    return ParameterSet(
-        {
-            "core": core or CoreParams(),
-            "nse": nse or NseParams(),
-            "bullion": bullion or BullionParams(),
-        },
-        {},
-    )
+from tradedisha.core.parameters import ParameterService
 
 
 def app_parameters(

@@ -1,28 +1,30 @@
-"""Shared fixtures: an app wired to the synthetic feed and an in-memory database."""
+"""Shared fixtures: an app wired to the synthetic feed and an in-memory database.
+
+Loaded in every environment through the `pytest11` entry point, so it imports core alone:
+`FullSettings` (every package) is imported when a test asks for the `settings` fixture.
+"""
+
+from __future__ import annotations
 
 from collections.abc import Iterator
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 from fastapi.testclient import TestClient
 
 from tradedisha.core.main import create_app
-from tradedisha.testsupport.settings import FullSettings
+from tradedisha.testsupport.apps import settings_defaults
+
+if TYPE_CHECKING:
+    from tradedisha.testsupport.settings import FullSettings
 
 
 @pytest.fixture
 def settings(tmp_path: Path) -> FullSettings:
-    return FullSettings(
-        _env_file=None,  # the developer's own .env must not change what the tests see
-        db_path=tmp_path / "test.sqlite",
-        log_dir=tmp_path / "logs",  # the Logs drawer reads here (E60); never the repo's
-        feed_provider="synthetic",
-        synthetic_ticks_per_second=200,
-        synthetic_seed=7,
-        synthetic_mcx=False,  # NIFTY alone; the MCX tests turn it on
-        strike_window=2,
-        ws_tick_hz=50,
-    )
+    from tradedisha.testsupport.settings import FullSettings  # noqa: PLC0415
+
+    return FullSettings(**settings_defaults(tmp_path))
 
 
 @pytest.fixture

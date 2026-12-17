@@ -4,18 +4,20 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from tradedisha.core.main import create_app
-from tradedisha.testsupport.app import feed_session, wait_for_chain
-from tradedisha.testsupport.settings import FullSettings
+from tradedisha.testsupport.app import feed_session
+from tradedisha.testsupport.apps import app_settings
+from tradedisha.testsupport.nse import wait_for_chain
 
 
 @pytest.fixture
-def nse_client(settings: FullSettings) -> Iterator[TestClient]:
-    app = create_app(settings.model_copy(update={"app": "nse", "synthetic_mcx": True}))
+def nse_client(tmp_path: Path) -> Iterator[TestClient]:
+    app = create_app(app_settings("nse", tmp_path, synthetic_mcx=True))
     with TestClient(app) as c:
         yield c
 

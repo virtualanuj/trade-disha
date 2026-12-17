@@ -15,7 +15,8 @@ from tradedisha.core.store.db import connect
 from tradedisha.nse.indicators.gift import GiftSnapshot
 from tradedisha.nse.market.gift import GiftNifty
 from tradedisha.nse.store.gift import GiftStore
-from tradedisha.testsupport.app import app_state, nse_of
+from tradedisha.testsupport.app import app_state
+from tradedisha.testsupport.nse import nse_of
 from tradedisha.testsupport.upstox import upstox_rest
 
 MONDAY = date(2026, 11, 16)

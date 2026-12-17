@@ -3092,6 +3092,31 @@ See §13.3 Performance. Additionally:
 | Frontend | Vitest component tests beside each component (SignalCard states, EvidenceTable, TopBar, StatusBanner, BullionView, …) and store tests; no browser end-to-end suite |
 | Bullion | parameters, five-group aggregation (trend, OI, flow, macro, MCX options), the offset queue, the signal gates and lifecycle, short P&L, MCX square-off, ownership on restore, recording and replay |
 | Fault injection | replay provider configured to drop/delay ranges; assert reconnect, re-subscribe, and degraded-mode behaviour |
+| App gates | each lean app (`nse`, `bullion`) in an environment of its own packages only (below) |
+
+The full suite runs once, in the full environment, where every package is installed. Then
+`make check` runs an **app gate** for `nse` and for `bullion` (`scripts/app-gate.sh`,
+`tradedisha.testsupport.gate`; `make gate APP=…` runs one). Each gate runs only what can
+catch an import of a package its app leaves out:
+
+1. `uv sync --package tradedisha-app-<app>` into `backend/.venv-<app>`, with that app's dev
+   group (testsupport, pytest, mypy, hypothesis). A left-out package installed there fails
+   the gate.
+2. mypy with the workspace's settings over the app's packages, their tests and the
+   testsupport modules those tests reach. Only the app's own sources are on `mypy_path`,
+   so an absent package resolves nowhere. Reached helpers are listed as files because mypy
+   silences errors in a folder an editable install names.
+3. `pytest --collect-only` over the app's packages' tests: a module importing an absent
+   package fails.
+4. The app's own tests, its smoke test included: `create_app` on the synthetic feed loads
+   the app's modules, serves routes from its own packages only, names exactly those
+   packages in the startup line, sends a `hello` and a market frame, and holds no left-out
+   package in `sys.modules`.
+
+So that a lean environment can load the shared helpers, `tradedisha-testsupport` depends on
+core alone. `app.py` and `apps.py` are core only. A market's or connector's helpers are in
+a module of its own (`nse.py`, `bullion.py`, `macro.py`, `upstox.py`, ...) and import that
+package. `FullSettings` (`settings.py`) is for the full app's tests.
 
 Live verification per milestone is described in plan.md.
 

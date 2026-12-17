@@ -33,7 +33,8 @@ from tradedisha.core.market.quotes import merge_tick
 from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import LatencyTracker
 from tradedisha.core.store.db import connect
-from tradedisha.testsupport.app import bullion_of, nse_of, publish
+from tradedisha.testsupport.app import publish
+from tradedisha.testsupport.bullion import bullion_of
 from tradedisha.testsupport.mcx import (
     REAL_QUOTE,
     TODAY,
@@ -44,6 +45,7 @@ from tradedisha.testsupport.mcx import (
     stamped,
     with_bullion,
 )
+from tradedisha.testsupport.nse import nse_of
 from tradedisha.testsupport.params import app_parameters
 from tradedisha.testsupport.settings import FullSettings
 from tradedisha.testsupport.upstox import upstox_rest

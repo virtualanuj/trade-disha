@@ -12,8 +12,8 @@ from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import LatencyTracker
 from tradedisha.core.store.db import connect
 from tradedisha.core.store.ticks import TickStore
-from tradedisha.testsupport.app import nse_of
 from tradedisha.testsupport.master import nse_records
+from tradedisha.testsupport.nse import nse_of
 from tradedisha.testsupport.params import app_parameters
 from tradedisha.testsupport.settings import FullSettings
 from tradedisha.upstox.instruments.master import master_path

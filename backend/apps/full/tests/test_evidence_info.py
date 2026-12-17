@@ -32,9 +32,10 @@ from tradedisha.testsupport.bullion import (
     M,
     at,
     bullion_contracts,
+    metal_contract,
     rising_candles,
 )
-from tradedisha.testsupport.macro import T0, fed_macro_tracker, macro_tick, metal_contract
+from tradedisha.testsupport.macro import T0, fed_macro_tracker, macro_tick
 
 TODAY = date(2026, 11, 12)
 NSE = "09:15 to 15:30 IST"

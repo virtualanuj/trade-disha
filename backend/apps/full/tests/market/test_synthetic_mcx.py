@@ -12,7 +12,10 @@ from fastapi.testclient import TestClient
 
 from tradedisha.bullion.market.chain import feed_iv_pct
 from tradedisha.core.main import create_app
-from tradedisha.testsupport.app import bullion_of, feed_session, macro_of, nse_of, wait_until
+from tradedisha.testsupport.app import feed_session, wait_until
+from tradedisha.testsupport.bullion import bullion_of
+from tradedisha.testsupport.macro import macro_of
+from tradedisha.testsupport.nse import nse_of
 from tradedisha.testsupport.settings import FullSettings
 
 MARKETS = ("GOLD", "GOLDM", "SILVER", "SILVERM")

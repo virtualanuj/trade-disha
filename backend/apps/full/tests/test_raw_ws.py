@@ -19,7 +19,8 @@ from tradedisha.core.api.raw import (
 from tradedisha.core.api.schemas import RawTickOut
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
-from tradedisha.testsupport.app import app_state, nse_of, wait_until
+from tradedisha.testsupport.app import app_state, wait_until
+from tradedisha.testsupport.nse import nse_of
 
 GROUPS = ["NIFTY", "MCX", "Macro", "cTrader", "Other"]
 

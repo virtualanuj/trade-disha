@@ -14,6 +14,16 @@ dependencies = [
 [project.entry-points."tradedisha.apps"]
 bullion = "tradedisha.apps.bullion:APP"
 
+# the app gate's environment (`scripts/app-gate.sh`, `.venv-bullion`): the tests and mypy, no lint
+[dependency-groups]
+dev = [
+    "tradedisha-testsupport",
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "mypy>=1.13",
+    "hypothesis>=6.170.15",
+]
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
@@ -27,3 +37,4 @@ tradedisha-macro = { workspace = true }
 tradedisha-bullion = { workspace = true }
 tradedisha-upstox = { workspace = true }
 tradedisha-ctrader = { workspace = true }
+tradedisha-testsupport = { workspace = true }

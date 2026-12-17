@@ -34,8 +34,9 @@
 | E77.6b Revert per app, the filtered Versions list | done (`4c562c5`; plan.md "Milestone E77.6b") |
 | E77.7a Schema per package | done (`71b6d36`; plan.md "Milestone E77.7a") |
 | E77.7b Feed events and latency per package | done (`456b535`; plan.md "Milestone E77.7b") |
-| E77.7c Cleanup per app | built 18/12/2026, `make check` green, checked end to end; awaiting the owner's commit |
-| E77.8 – E77.11 | not started |
+| E77.7c Cleanup per app | done (`921d048`; plan.md "Milestone E77.7c") |
+| E77.8 App gates | built 18/12/2026, `make check` green, checked end to end; awaiting the owner's commit |
+| E77.9 – E77.11 | not started |
 
 ## Context
 
@@ -742,10 +743,11 @@ lean **app gate** (decision 14): only what can catch a leak, since the tests the
 already ran.
 1. `UV_PROJECT_ENVIRONMENT=.venv-<app> uv sync --package tradedisha-app-<app>`, plus the
    dev tools and testsupport.
-2. mypy on that app's packages, **against the installed packages only.** The gate's mypy
-   configuration lists only that app's sources and puts nothing on `mypy_path`. If every
-   `packages/*/src` were on the path, an import of `tradedisha.nse` would resolve from
-   source in the bullion gate and pass.
+2. mypy on that app's packages, **against the app's packages only.** The gate's mypy
+   configuration lists only that app's sources, on `mypy_path` too, never every
+   `packages/*/src`: then an import of `tradedisha.nse` would resolve from source in the
+   bullion gate and pass. The testsupport modules the app's tests reach are listed as
+   files, since mypy silences errors in a folder an editable install names.
 3. `pytest --collect-only` on that app's packages' tests, so a test module that imports
    an absent package fails. pytest has no `pythonpath` setting, now or later, so
    imports resolve only through the installed packages.
@@ -1057,9 +1059,8 @@ entry goes into plan.md.
      *Status:* done (`456b535`; plan.md "Milestone E77.7b").
    - **E77.7c Cleanup per app**: `tick_owners` and `prune_marks`, the per-store usage and
      prune API with the last-owner rule, instrument-file cleanup, the Storage tab's list of
-     stores, and the bank's plain rows for the other market (backend). *Status:* built
-     18/12/2026 (plan.md "Milestone E77.7c"), `make check` green, checked end to end;
-     awaiting the owner's commit.
+     stores, and the bank's plain rows for the other market (backend). *Status:* done
+     (`921d048`; plan.md "Milestone E77.7c").
 8. **E77.8 App gates.**
    - The testsupport package.
    - The backend half of the lean app gates in `make check` (decision 14): the per-app
@@ -1067,7 +1068,8 @@ entry goes into plan.md.
      test.
 
    *Demo:* `.venv-bullion` has no `tradedisha.nse`, and its gate is green.
-   *Status:* not started.
+   *Status:* built 18/12/2026 (plan.md "Milestone E77.8"), `make check` green, checked end to
+   end; awaiting the owner's commit.
 9. **E77.9 Frontend modules.**
    - The core / modules / connectors / apps layout, `FrontendModule`, the slices and the
      frame registry.
@@ -1157,6 +1159,22 @@ entry goes into plan.md.
   - A prune deletes day by day in time order through the `ts` index, not key by key (one
     key's rows are spread over its day: about nine times slower).
   - The bank's `own` flag is the backend half; the plain rows on the page are E77.9's.
+- **App gates (E77.8).**
+  - `tradedisha-testsupport` depends on core alone. `app.py` and `apps.py` are core only;
+    each market's or connector's helpers are in a module of their own that imports it
+    (`nse.py`, `bullion.py`, `macro.py`, ...); `FullSettings` and `full_params` are the
+    full app's (`settings.py`).
+  - The gate's `mypy_path` is the app's own sources (the installed set;
+    `explicit_package_bases` needs them to name the modules), not nothing: an absent
+    package still resolves nowhere.
+  - mypy silences errors in a folder an editable install names, testsupport's source
+    among them, so the gate lists as files the testsupport modules the app's tests reach
+    (an AST walk of their imports). Helpers no test of the app reaches are left to the full
+    gates.
+  - The smoke test's check that no left-out package is loaded is skipped where one is
+    installed, so it runs in the gate only.
+  - The gate runner is `tradedisha.testsupport.gate`, linted and typed by the full gates;
+    the lean apps' pyprojects carry the gate's dev group (no ruff: lint runs once).
 - **Env names.** They are kept as they are (no `TRADEDISHA_NSE_` prefix).
 - **Bundles and deployment.**
   - A bundle is code only, and the state lives in a home folder (`~/tradedisha` by

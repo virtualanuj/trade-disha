@@ -713,6 +713,15 @@ dependencies = [
     { name = "tradedisha-upstox" },
 ]
 
+[package.dev-dependencies]
+dev = [
+    { name = "hypothesis" },
+    { name = "mypy" },
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+    { name = "tradedisha-testsupport" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "tradedisha-bullion", editable = "packages/bullion" },
@@ -720,6 +729,15 @@ requires-dist = [
     { name = "tradedisha-ctrader", editable = "packages/ctrader" },
     { name = "tradedisha-macro", editable = "packages/macro" },
     { name = "tradedisha-upstox", editable = "packages/upstox" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "hypothesis", specifier = ">=6.170.15" },
+    { name = "mypy", specifier = ">=1.13" },
+    { name = "pytest", specifier = ">=8.3" },
+    { name = "pytest-asyncio", specifier = ">=0.24" },
+    { name = "tradedisha-testsupport", editable = "packages/testsupport" },
 ]
 
 [[package]]
@@ -756,12 +774,30 @@ dependencies = [
     { name = "tradedisha-upstox" },
 ]
 
+[package.dev-dependencies]
+dev = [
+    { name = "hypothesis" },
+    { name = "mypy" },
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+    { name = "tradedisha-testsupport" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "tradedisha-core", editable = "packages/core" },
     { name = "tradedisha-macro", editable = "packages/macro" },
     { name = "tradedisha-nse", editable = "packages/nse" },
     { name = "tradedisha-upstox", editable = "packages/upstox" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "hypothesis", specifier = ">=6.170.15" },
+    { name = "mypy", specifier = ">=1.13" },
+    { name = "pytest", specifier = ">=8.3" },
+    { name = "pytest-asyncio", specifier = ">=0.24" },
+    { name = "tradedisha-testsupport", editable = "packages/testsupport" },
 ]
 
 [[package]]
@@ -871,12 +907,7 @@ dependencies = [
     { name = "httpx" },
     { name = "packaging" },
     { name = "pytest" },
-    { name = "tradedisha-bullion" },
     { name = "tradedisha-core" },
-    { name = "tradedisha-ctrader" },
-    { name = "tradedisha-macro" },
-    { name = "tradedisha-nse" },
-    { name = "tradedisha-upstox" },
 ]
 
 [package.metadata]
@@ -884,12 +915,7 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "packaging", specifier = ">=26.3" },
     { name = "pytest", specifier = ">=8.3" },
-    { name = "tradedisha-bullion", editable = "packages/bullion" },
     { name = "tradedisha-core", editable = "packages/core" },
-    { name = "tradedisha-ctrader", editable = "packages/ctrader" },
-    { name = "tradedisha-macro", editable = "packages/macro" },
-    { name = "tradedisha-nse", editable = "packages/nse" },
-    { name = "tradedisha-upstox", editable = "packages/upstox" },
 ]
 
 [[package]]

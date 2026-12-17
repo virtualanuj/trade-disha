@@ -11,7 +11,8 @@ from tradedisha.core.feed.provider import Tick
 from tradedisha.core.metrics.latency import LatencyTracker, hop, market_hops
 from tradedisha.core.store.db import connect
 from tradedisha.nse.market.stats import SENSEX_KEY
-from tradedisha.testsupport.app import app_state, bullion_of, publish
+from tradedisha.testsupport.app import app_state, publish
+from tradedisha.testsupport.bullion import bullion_of
 from tradedisha.testsupport.mcx import with_bullion
 
 GOLD = "MCX_FO|495213"  # the near GOLD future in the bullion test master

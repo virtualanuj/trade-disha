@@ -12,7 +12,8 @@ from tradedisha.bullion.market.tracker import BullionTracker
 from tradedisha.bullion.parameters import Bullion
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.market.candles import MINUTE_MS, Candle
-from tradedisha.testsupport.app import app_state, bullion_of
+from tradedisha.testsupport.app import app_state
+from tradedisha.testsupport.bullion import bullion_of
 from tradedisha.testsupport.mcx import bullion_contract, quoted_tracker, stamped
 
 GOLD, GOLD_NEXT = "MCX_FO|495213", "MCX_FO|559933"

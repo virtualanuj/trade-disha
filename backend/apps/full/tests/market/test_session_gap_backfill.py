@@ -21,9 +21,10 @@ from tradedisha.core.store.db import connect
 from tradedisha.macro.market.tracker import MacroTracker
 from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
-from tradedisha.testsupport.app import bullion_of, macro_of, nse_of
-from tradedisha.testsupport.params import full_params
-from tradedisha.testsupport.settings import FullSettings
+from tradedisha.testsupport.bullion import bullion_of
+from tradedisha.testsupport.macro import macro_of
+from tradedisha.testsupport.nse import nse_of
+from tradedisha.testsupport.settings import FullSettings, full_params
 from tradedisha.testsupport.upstox import upstox_rest
 
 DAY = date(2026, 11, 13)

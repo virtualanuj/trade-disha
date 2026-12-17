@@ -16,8 +16,9 @@ from tradedisha.core.engine.paper import HintChange, PaperTradeStore
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.store.db import connect
 from tradedisha.core.store.ticks import TickStore
-from tradedisha.testsupport.app import app_state, feed_session, nse_of, open_index_trade, publish
+from tradedisha.testsupport.app import app_state, feed_session, publish
 from tradedisha.testsupport.bullion import GOLD_KEY, M, attach_desk, bullion_bias
+from tradedisha.testsupport.nse import nse_of, open_index_trade
 
 # -- the step --------------------------------------------------------------------------------
 

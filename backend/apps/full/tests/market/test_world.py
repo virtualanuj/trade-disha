@@ -25,8 +25,10 @@ from tradedisha.core.market.candles import MINUTE_MS
 from tradedisha.ctrader.connection import CtraderConnection, spot_candles
 from tradedisha.ctrader.feed import stream as ctrader_mod
 from tradedisha.ctrader.feed.stream import Bar
-from tradedisha.testsupport.app import app_state, bullion_of, nse_of, wait_until
+from tradedisha.testsupport.app import app_state, wait_until
+from tradedisha.testsupport.bullion import bullion_of
 from tradedisha.testsupport.ctrader import GOLD_ID, FakeServer, spot_event
+from tradedisha.testsupport.nse import nse_of
 from tradedisha.testsupport.settings import FullSettings
 
 SOURCE = "cTrader (demo)"

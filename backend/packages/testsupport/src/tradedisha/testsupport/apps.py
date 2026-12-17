@@ -1,15 +1,27 @@
-"""The app packages' declaration test (enhancement 77): what an app's `tradedisha.apps`
-entry point declares must be what its package depends on."""
+"""The app packages in tests (core only): what an app's `tradedisha.apps` entry point
+declares must be what its package depends on, an app's own settings for a test, and the
+lean apps' smoke test (decision 14)."""
 
 from __future__ import annotations
 
+import json
 from importlib.metadata import entry_points, requires
+from importlib.util import find_spec
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
+from fastapi.routing import APIRoute, APIWebSocketRoute
 from packaging.requirements import Requirement
 
 from tradedisha.core.apps import APP_GROUP, AppDeclaration
+from tradedisha.core.appsettings import settings_class
+from tradedisha.core.config import REPO_ROOT, CoreSettings
+
+if TYPE_CHECKING:
+    from fastapi.testclient import TestClient
 
 PREFIX = "tradedisha-"
+PACKAGES = REPO_ROOT / "backend" / "packages"
 
 
 def declaration(name: str) -> AppDeclaration:
@@ -32,3 +44,61 @@ def check_declaration(name: str) -> None:
     assert "core" in depends_on(name)
     assert set(app.bindings.values()) <= set(app.connectors)  # a role is bound to one of its own
     assert "exchange_feed" in app.bindings  # every market needs the exchange feed
+
+
+def settings_defaults(tmp_path: Path) -> dict[str, Any]:
+    """The settings every app test starts from: the synthetic feed, a database and logs in
+    `tmp_path`, and none of the developer's `.env` (a key the app does not read is ignored)."""
+    return {
+        "_env_file": None,  # the developer's own .env must not change what the tests see
+        "db_path": tmp_path / "test.sqlite",
+        "log_dir": tmp_path / "logs",  # the Logs drawer reads here (E60); never the repo's
+        "feed_provider": "synthetic",
+        "synthetic_ticks_per_second": 200,
+        "synthetic_seed": 7,
+        "synthetic_mcx": False,  # NIFTY alone; the MCX tests turn it on
+        "strike_window": 2,
+        "ws_tick_hz": 50,
+    }
+
+
+def app_settings(app: str, tmp_path: Path, **overrides: Any) -> CoreSettings:  # noqa: ANN401
+    """`app`'s own settings class (`core:appsettings.settings_class`) with the test defaults:
+    a lean app's tests use it, since `FullSettings` needs every package."""
+    values = settings_defaults(tmp_path) | {"app": app} | overrides
+    return settings_class(app)(**values)
+
+
+def left_out(name: str) -> set[str]:
+    """The workspace's markets and connectors the app leaves out (`testsupport` is for
+    development only, so it is not one of them)."""
+    every = {p.name for p in PACKAGES.iterdir() if (p / "pyproject.toml").is_file()}
+    return every - depends_on(name) - {"testsupport"}
+
+
+def installed(package: str) -> bool:
+    """Whether `tradedisha.<package>` can be imported here."""
+    return find_spec(f"tradedisha.{package}") is not None
+
+
+def route_packages(client: TestClient) -> set[str]:
+    """The packages whose code serves the app's routes (`core`, `nse`, ...)."""
+    out = set()
+    for r in client.app.routes:  # type: ignore[attr-defined]
+        if isinstance(r, APIRoute | APIWebSocketRoute):
+            parts = r.endpoint.__module__.split(".")
+            if parts[0] == "tradedisha":
+                out.add(parts[1])
+    return out
+
+
+def first_frame(client: TestClient, kind: str, within: int = 2000) -> dict[str, Any]:
+    """The first `kind` frame on `/ws` after the `hello` (failing after `within` frames)."""
+    with client.websocket_connect("/ws") as ws:
+        hello = json.loads(ws.receive_text())
+        assert hello["type"] == "hello"
+        for _ in range(within):
+            frame: dict[str, Any] = json.loads(ws.receive_text())
+            if frame["type"] == kind:
+                return frame
+    raise AssertionError(f"no {kind} frame in {within}")

@@ -1,4 +1,4 @@
-.PHONY: check backend compact env-example frontend dev setup start
+.PHONY: check gate backend compact env-example frontend dev setup start
 
 # APP=nse or APP=bullion runs that app (TRADEDISHA_APP); unset, the .env's or the full app
 APP ?=
@@ -9,8 +9,11 @@ setup:          ## install backend and frontend dependencies and git hooks
 	cd frontend && npm install
 	cd backend && uv run pre-commit install --config ../.pre-commit-config.yaml
 
-check:          ## run every lint, type and test gate
+check:          ## run every lint, type and test gate, the app gates included
 	./scripts/check.sh
+
+gate:           ## one app's gate in its own environment (APP=nse or APP=bullion)
+	./scripts/app-gate.sh $(or $(APP),$(error APP=nse or APP=bullion))
 
 backend:        ## run the API on http://127.0.0.1:8000 with reload
 	cd backend && $(APP_ENV)uv run tradedisha

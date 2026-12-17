@@ -16,7 +16,8 @@ from tradedisha.core.api.ws import WsHub
 from tradedisha.core.app_state import AppState
 from tradedisha.core.feed.provider import MarketDataProvider
 from tradedisha.core.market.session import Session
-from tradedisha.testsupport.app import app_state, nse_frames, nse_of
+from tradedisha.testsupport.app import app_state
+from tradedisha.testsupport.nse import nse_frames, nse_of
 
 
 def _login(client: TestClient) -> None:

@@ -7,7 +7,7 @@ from pathlib import Path
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.market.session import Session
 from tradedisha.core.store.ticks import TickStore
-from tradedisha.testsupport.app import bullion_of
+from tradedisha.testsupport.bullion import bullion_of
 from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.replay import replay_recorded
 

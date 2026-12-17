@@ -14,7 +14,8 @@ from tradedisha.core.engine.bias_common import BiasComputed, OverlayPoint
 from tradedisha.core.events import CandlesRepaired
 from tradedisha.core.market.news import Headline
 from tradedisha.nse.market.flow import FlowReading
-from tradedisha.testsupport.app import app_state, feed_session, nse_frames, wait_for_chain
+from tradedisha.testsupport.app import app_state, feed_session
+from tradedisha.testsupport.nse import nse_frames, wait_for_chain
 
 
 def test_hello_then_ticks(client: TestClient) -> None:

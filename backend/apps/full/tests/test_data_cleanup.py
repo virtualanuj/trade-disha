@@ -16,7 +16,9 @@ from tradedisha.core.clock import IST, ist_to_ms
 from tradedisha.core.main import create_app
 from tradedisha.core.modules import tick_stores
 from tradedisha.core.store.db import connect, installed_schemas
-from tradedisha.testsupport.app import app_state, bullion_of, feed_session, macro_of, wait_until
+from tradedisha.testsupport.app import app_state, feed_session, wait_until
+from tradedisha.testsupport.bullion import bullion_of
+from tradedisha.testsupport.macro import macro_of
 from tradedisha.testsupport.settings import FullSettings
 
 OLD = date(2026, 11, 10)

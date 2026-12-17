@@ -286,7 +286,8 @@ has beaten the live one over several sessions.
 ## Check
 
 ```bash
-make check                 # ruff check, ruff format --check, mypy, pytest, tsc, eslint, prettier, vitest
+make check                 # ruff check, ruff format --check, mypy, pytest, the app gates, tsc, eslint, prettier, vitest
+make gate APP=bullion      # one app gate: that app's packages alone in backend/.venv-bullion
 ```
 
 A milestone is not done while `make check` is red. The pre-commit hook runs the lint,

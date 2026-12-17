@@ -11,8 +11,9 @@ from tradedisha.core.api.paper import trade_out
 from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
-from tradedisha.testsupport.app import app_state, feed_session, nse_of, open_index_trade
+from tradedisha.testsupport.app import app_state, feed_session
 from tradedisha.testsupport.bullion import GOLD_KEY, M, attach_desk, bullion_bias
+from tradedisha.testsupport.nse import nse_of, open_index_trade
 
 
 def test_an_open_trade_comes_with_its_signal_and_live_pnl(client: TestClient) -> None:

@@ -32,9 +32,10 @@ from tradedisha.core.engine.signal_common import Direction
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.nse.parameters import NseParams
-from tradedisha.testsupport.app import feed_session, fire_index_signal, hold_option_prices, nse_of
+from tradedisha.testsupport.app import feed_session
 from tradedisha.testsupport.bullion import CPI, GOLD_KEY, PaperHarness, attach_desk
 from tradedisha.testsupport.bullion import at as mcx_at
+from tradedisha.testsupport.nse import fire_index_signal, hold_option_prices, nse_of
 from tradedisha.testsupport.paper import BankHarness, IndexPaperHarness, at
 
 EXPIRY = date(2026, 11, 17)  # a NIFTY weekly expiry in the synthetic master

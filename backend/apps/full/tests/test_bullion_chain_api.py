@@ -14,7 +14,8 @@ from tradedisha.bullion.parameters import BullionParams
 from tradedisha.core.api.ws import WsHub
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.market.candles import MINUTE_MS
-from tradedisha.testsupport.app import app_state, bullion_of
+from tradedisha.testsupport.app import app_state
+from tradedisha.testsupport.bullion import bullion_of
 from tradedisha.testsupport.mcx_options import (
     FUT,
     OPTIONS,

@@ -17,7 +17,7 @@ from tradedisha.macro.market.tracker import (
     load_macro_contracts,
     macro_contracts_from,
 )
-from tradedisha.testsupport.app import app_state, nse_of
+from tradedisha.testsupport.app import app_state
 from tradedisha.testsupport.macro import (
     NSE_RECORDS,
     T0,
@@ -26,6 +26,7 @@ from tradedisha.testsupport.macro import (
     macro_contracts,
     macro_tick,
 )
+from tradedisha.testsupport.nse import nse_of
 from tradedisha.testsupport.upstox import upstox_rest
 from tradedisha.upstox.instruments.master import parse_currency_futures
 

@@ -14,7 +14,8 @@ from tradedisha.core.feed.provider import Tick
 from tradedisha.core.indicators.chart import ChartPoint
 from tradedisha.core.market.candles import Candle
 from tradedisha.core.market.chart_bars import ChartBar
-from tradedisha.testsupport.app import app_state, nse_of
+from tradedisha.testsupport.app import app_state
+from tradedisha.testsupport.nse import nse_of
 
 
 def _state(client: TestClient) -> AppState:

@@ -1,0 +1,58 @@
+"""The app gates' setup (spec §15): what each lean app leaves out, and the mypy settings its
+gate writes, which must never put a left-out package's source in reach."""
+
+from __future__ import annotations
+
+import configparser
+
+import pytest
+
+from tradedisha.core.config import REPO_ROOT
+from tradedisha.testsupport.apps import depends_on, left_out
+from tradedisha.testsupport.gate import mypy_config
+
+SUPPORT = "packages/testsupport/src/tradedisha/testsupport"
+
+
+def test_each_lean_app_leaves_out_the_other_markets_packages() -> None:
+    assert left_out("bullion") == {"nse"}
+    assert left_out("nse") == {"bullion", "ctrader"}
+    assert left_out("full") == set()
+
+
+@pytest.mark.parametrize("app", ["nse", "bullion"])
+def test_a_gates_mypy_sees_only_the_apps_own_sources(app: str) -> None:
+    ini = configparser.ConfigParser()
+    ini.read_string(mypy_config(app, sorted(depends_on(app))))
+    mypy = ini["mypy"]
+    assert mypy["strict"] == "true"
+    assert mypy["plugins"] == "pydantic.mypy"
+    path = set(mypy["mypy_path"].split(","))
+    files = set(mypy["files"].split(","))
+    for p in left_out(app):
+        assert not any(f"packages/{p}/" in entry for entry in path | files)
+    for p in depends_on(app):
+        assert f"packages/{p}/src" in path
+        assert f"packages/{p}/src" in files
+    assert f"apps/{app}" in files
+    assert mypy["cache_dir"] == f".mypy_cache-{app}"
+    assert ini["mypy-tradedisha.upstox.feed.proto.*"]["ignore_errors"] == "true"
+
+
+def test_a_gate_checks_the_helpers_its_tests_reach_and_no_others() -> None:
+    def support(app: str) -> set[str]:
+        ini = configparser.ConfigParser()
+        ini.read_string(mypy_config(app, sorted(depends_on(app))))
+        files = ini["mypy"]["files"].split(",")
+        return {f.removeprefix(f"{SUPPORT}/") for f in files if f.startswith(SUPPORT)}
+
+    assert {"app.py", "bullion.py", "macro.py"} <= support("bullion")
+    assert not {"nse.py", "paper.py", "signals.py", "settings.py"} & support("bullion")
+    assert {"app.py", "nse.py", "paper.py"} <= support("nse")
+    assert not {"bullion.py", "ctrader.py", "settings.py"} & support("nse")
+
+
+def test_make_check_runs_both_gates() -> None:
+    check = (REPO_ROOT / "scripts" / "check.sh").read_text(encoding="utf-8")
+    assert "for app in nse bullion" in check
+    assert "scripts/app-gate.sh" in check

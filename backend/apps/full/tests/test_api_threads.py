@@ -17,13 +17,8 @@ from fastapi import APIRouter
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
-from tradedisha.testsupport.app import (
-    feed_session,
-    fire_index_signal,
-    hold_option_prices,
-    nse_of,
-    wait_until,
-)
+from tradedisha.testsupport.app import feed_session, wait_until
+from tradedisha.testsupport.nse import fire_index_signal, hold_option_prices, nse_of
 
 # Routes that touch nothing the loop changes and may block, so they stay in the threadpool.
 # (`/data/usage` counts millions of ticks on a read-only connection of its own, in a worker
