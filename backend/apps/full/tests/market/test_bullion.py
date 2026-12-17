@@ -421,6 +421,8 @@ def test_an_mcx_outage_after_the_nse_close_is_noticed_and_logged(tmp_path: Path)
     assert bullion_of(session).status() == ("live", None)
 
     assert _feed_events(session) == ["bullion_gap_start", "bullion_gap_end"]
+    sources = {r["source"] for r in session._conn.execute("SELECT source FROM feed_events")}
+    assert sources == {"bullion"}
     assert nse_of(session).gap_since is None  # the index session is closed: not an index outage
 
 

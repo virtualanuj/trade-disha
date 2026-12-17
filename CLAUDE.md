@@ -285,7 +285,9 @@ Things that are easy to get wrong:
   (rotating JSON lines with `app` and `pkg`; the older `tradedisha.log` is the full app's
   history; `core:logs.py`, set up by `create_app` only when it builds its own settings, so
   tests leave logging alone; `testsupport:logs.py` sets it up and puts it back), and
-  `feed_events` (`core:api/logs.py`). Check that file first when asked about errors; its
+  `feed_events` (`core:api/logs.py`; each row's `source` package and `app`, its kind
+  declared by that package: `EventKind` in `core:store/feed_events.py`, on its `AppModule`
+  or `ConnectorDeclaration`). Check the log file first when asked about errors; its
   first line at each start (`starting app=...`) says what ran. Secrets are masked
   (`hide_in_log`): a connector hands over each credential it reads.
 - The Data drawer (Tools → Data) shows raw broker ticks from a socket of its own,

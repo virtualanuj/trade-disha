@@ -103,18 +103,19 @@ class LatencyTracker:
         hops = self.hops if self.hops is not None else tuple(self._samples)
         return [self.summary(h, last_ms=last_ms) for h in hops]
 
-    def persist_minute(self, conn: sqlite3.Connection, minute_ts: int) -> None:
+    def persist_minute(self, conn: sqlite3.Connection, minute_ts: int, *, app: str) -> None:
         """Store the last 60 s of each hop with samples as one `latency_samples` row,
-        stamped `minute_ts` (a wall-clock minute, epoch ms)."""
+        stamped `minute_ts` (a wall-clock minute, epoch ms) and the app that measured it."""
         rows = [
-            (minute_ts, s.hop, s.p50, s.p95, s.p99, s.n)
+            (minute_ts, s.hop, s.p50, s.p95, s.p99, s.n, app)
             for s in self.summaries(last_ms=60_000)
             if s.n
         ]
         if rows:
             with conn:
                 conn.executemany(
-                    "INSERT INTO latency_samples (ts, hop, p50, p95, p99, n) VALUES (?,?,?,?,?,?)",
+                    "INSERT INTO latency_samples (ts, hop, p50, p95, p99, n, app)"
+                    " VALUES (?,?,?,?,?,?,?)",
                     rows,
                 )
 

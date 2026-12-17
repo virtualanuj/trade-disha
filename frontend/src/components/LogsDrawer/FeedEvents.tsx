@@ -12,17 +12,6 @@ const API: FeedEventsApi = { feedEvents: fetchFeedEvents }
 
 const CHIP = 'rounded px-2 py-0.5'
 
-/** what each stored kind is called on screen; an unknown kind is shown as it is */
-const LABELS: Record<string, string> = {
-  feed_gap: 'NSE feed silent, seen late',
-  logout: 'Logged out',
-  session_start: 'Feed started',
-  session_stop: 'Feed stopped',
-  backfill: 'Candles filled in',
-  recentre: 'Strikes re-centred',
-  ticks_pruned: 'Old ticks deleted',
-}
-
 const ENDED: Record<GapEnd, string> = {
   feed_back: 'until the feed came back',
   market_closed: 'until the market closed',
@@ -36,7 +25,8 @@ type Load =
  * The Logs drawer's Feed events tab (E60): `feed_events` in words, newest first. A gap's
  * start and end are one line with its length; a gap noted long after its last tick says
  * the app was not running then (the computer asleep). Problems (gaps and logouts) to
- * start with; All adds starts, stops, backfills, re-centres and prunes.
+ * start with; All adds starts, stops, backfills, re-centres and prunes. What each kind is
+ * called comes from the server: each package declares its own (`label`).
  */
 export function FeedEvents({ api = API }: { api?: FeedEventsApi | undefined }) {
   const [problems, setProblems] = useState(true)
@@ -145,10 +135,10 @@ function EventRow({ row }: { row: FeedEventOut }) {
         {fmtDate(row.t)} {fmtIstTime(row.t)}
       </td>
       <td className={`whitespace-nowrap pr-3 ${row.problem ? 'text-warn' : 'text-fg'}`}>
-        {gap ? `${row.market ?? ''} feed silent` : (LABELS[row.kind] ?? row.kind)}
+        {row.label}
       </td>
       <td className="text-fg">
-        {gap ? gapText(row) : row.kind === 'feed_gap' ? fmtDuration(row.duration_ms) : row.detail}
+        {gap ? gapText(row) : row.market != null ? fmtDuration(row.duration_ms) : row.detail}
         {row.asleep ? (
           <span className="ml-2 text-fg-muted">
             the app was not running: the computer was probably asleep

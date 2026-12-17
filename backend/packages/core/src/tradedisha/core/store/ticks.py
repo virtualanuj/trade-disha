@@ -234,24 +234,3 @@ class TickStore:
         self._conn.execute("PRAGMA incremental_vacuum").fetchall()
         self._conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
         return PruneResult(rows_deleted=deleted, bytes_freed=max(0, before - self.db_bytes()))
-
-
-class FeedEventLog:
-    """`feed_events`: feed gaps, backfills, logouts and prunes, each a kind and free text."""
-
-    def __init__(self, conn: sqlite3.Connection) -> None:
-        self._conn = conn
-
-    def write(self, ts: int, kind: str, detail: str) -> None:
-        with self._conn:
-            self._conn.execute(
-                "INSERT INTO feed_events (ts, kind, detail) VALUES (?, ?, ?)", (ts, kind, detail)
-            )
-
-    def recent(self, limit: int) -> list[tuple[int, str, str]]:
-        """The newest `limit` events as (ts, kind, detail), oldest first."""
-        rows = self._conn.execute(
-            "SELECT ts, kind, detail FROM feed_events ORDER BY ts DESC, rowid DESC LIMIT ?",
-            (limit,),
-        ).fetchall()
-        return [(int(ts), str(kind), str(detail)) for ts, kind, detail in reversed(rows)]

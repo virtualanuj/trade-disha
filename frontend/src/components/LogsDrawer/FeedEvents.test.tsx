@@ -11,7 +11,10 @@ function event(over: Partial<FeedEventOut>): FeedEventOut {
   return {
     t: END,
     kind: 'gap',
+    label: 'NSE feed silent',
     detail: '',
+    source: 'nse',
+    app: 'full',
     market: 'NSE',
     from_ms: FROM,
     duration_ms: 536_066,
@@ -26,6 +29,8 @@ const problems: FeedEventOut[] = [
   event({ asleep: true }),
   event({
     t: END - 600_000,
+    label: 'MCX feed silent',
+    source: 'bullion',
     market: 'MCX',
     from_ms: END - 700_000,
     duration_ms: 100_000,
@@ -35,6 +40,8 @@ const problems: FeedEventOut[] = [
   event({
     t: END - 1_000_000,
     kind: 'logout',
+    label: 'Logged out',
+    source: 'upstox',
     market: null,
     from_ms: null,
     duration_ms: null,
@@ -45,6 +52,8 @@ const problems: FeedEventOut[] = [
 const routine: FeedEventOut = event({
   t: END + 1_000,
   kind: 'session_start',
+  label: 'Feed started',
+  source: 'core',
   market: null,
   from_ms: null,
   duration_ms: null,
@@ -98,6 +107,24 @@ describe('FeedEvents', () => {
     await vi.waitFor(() => {
       expect(screen.queryByText('Feed started')).not.toBeInTheDocument()
     })
+  })
+
+  it('shows each kind as its package names it', async () => {
+    const next = event({
+      kind: 'next_chain',
+      label: "Next expiry's strikes added",
+      source: 'nse',
+      market: null,
+      from_ms: null,
+      duration_ms: null,
+      ended: null,
+      problem: false,
+      detail: 'NIFTY next +42 -0',
+    })
+    render(<FeedEvents api={{ feedEvents: vi.fn().mockResolvedValue([next]) }} />)
+    const [row] = await screen.findAllByTestId('feed-event')
+    expect(row).toHaveTextContent("Next expiry's strikes added")
+    expect(row).toHaveTextContent('NIFTY next +42 -0')
   })
 
   it('says so when there is nothing to show', async () => {

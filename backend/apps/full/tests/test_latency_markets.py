@@ -2,7 +2,6 @@
 suffixed by market, from the tick bus to the browser's paint."""
 
 import json
-import sqlite3
 
 from fastapi.testclient import TestClient
 
@@ -10,6 +9,7 @@ from tradedisha.bullion.market.world import WorldTracker
 from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.metrics.latency import LatencyTracker, hop, market_hops
+from tradedisha.core.store.db import connect
 from tradedisha.nse.market.stats import SENSEX_KEY
 from tradedisha.testsupport.app import app_state, bullion_of, publish
 from tradedisha.testsupport.mcx import with_bullion
@@ -49,10 +49,10 @@ def test_the_bullion_evaluation_lag_is_summarised_and_persisted() -> None:
     by = {s.hop: s for s in t.summaries()}
     assert by["bullion_eval_lag"].p50 == 20_400.0
 
-    conn = sqlite3.connect(":memory:")
-    conn.execute("CREATE TABLE latency_samples (ts, hop, p50, p95, p99, n)")
-    t.persist_minute(conn, 0)
-    assert [r[0] for r in conn.execute("SELECT hop FROM latency_samples")] == ["bullion_eval_lag"]
+    conn = connect(":memory:", [])
+    t.persist_minute(conn, 0, app="bullion")
+    rows = conn.execute("SELECT hop, app FROM latency_samples").fetchall()
+    assert [tuple(r) for r in rows] == [("bullion_eval_lag", "bullion")]
 
 
 def test_market_hops_are_summarised_and_persisted() -> None:
@@ -63,9 +63,8 @@ def test_market_hops_are_summarised_and_persisted() -> None:
     assert by["in_to_out_mcx"].n == 1
     assert by["src_to_in_spot"].p50 == 900.0
 
-    conn = sqlite3.connect(":memory:")
-    conn.execute("CREATE TABLE latency_samples (ts, hop, p50, p95, p99, n)")
-    t.persist_minute(conn, 0)
+    conn = connect(":memory:", [])
+    t.persist_minute(conn, 0, app="full")
     hops = {r[0] for r in conn.execute("SELECT hop FROM latency_samples")}
     assert hops == {"in_to_out_mcx", "src_to_in_spot"}
 

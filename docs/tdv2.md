@@ -32,8 +32,8 @@
 | E77.5d Logging and latency per app | done (`72a8913`; plan.md "Milestone E77.5d") |
 | E77.6a Parameter sections per module | done (`48b7446`) |
 | E77.6b Revert per app, the filtered Versions list | done (`4c562c5`; plan.md "Milestone E77.6b") |
-| E77.7a Schema per package | built 18/12/2026, `make check` green; awaiting the owner's check and commit |
-| E77.7b Feed events and latency per package | not started |
+| E77.7a Schema per package | done (`71b6d36`; plan.md "Milestone E77.7a") |
+| E77.7b Feed events and latency per package | built 18/12/2026, `make check` green; awaiting the owner's check and commit |
 | E77.7c Cleanup per app | not started |
 | E77.8 – E77.11 | not started |
 
@@ -612,12 +612,18 @@ prune works as it does today.
 **Feed events.**
 - The table gains two columns: `source` (the package that wrote the event) and `app`.
   - Old rows get `source` from their kind: `feed_gap*` is nse, `bullion_gap*` is bullion,
-    `logout` is upstox, and the rest are core.
+    `logout` is upstox, and the rest are core. As built (E77.7b), the rest go to the
+    package they were written for, by kind and detail: `backfill`, `next_chain`, a
+    re-centre of an index and an `nse:` backfill are nse's; a re-centre of a metal and an
+    `mcx:` or `spot:` backfill bullion's. Old rows keep no app.
 - Each package declares its own event kinds: the label, whether the kind is a problem,
   and which kinds pair up as a gap. `GAP_EDGES`, `PROBLEMS` and `market="NSE"` move into
   those declarations.
 - The tab shows the loaded packages' events, with "All apps". Feed events are never
-  pruned.
+  pruned. As built (E77.7b): the app's packages' rows whichever app wrote them, and
+  core's rows only when this app wrote them or their app is unknown; the gaps are paired
+  over every app's rows before that filter, so another app's stop still ends a gap. The
+  API has `all_apps`; the drawer's switch comes with E77.9's.
 
 **Latency.**
 - Markets and connectors register their own hops (nse: `nse`; bullion: `mcx`,
@@ -1045,11 +1051,11 @@ entry goes into plan.md.
      through the `tradedisha.schemas` entry points, the baselines, adoption of a database
      at 18, refusal of any other unversioned one (the owner's call), the two unused tables
      dropped, the legacy chain retired behind the equivalence test, and `schema_versions`
-     in the startup line. *Status:* built 18/12/2026 (plan.md "Milestone E77.7a"),
-     `make check` green; awaiting the owner's check and commit.
+     in the startup line. *Status:* done (`71b6d36`; plan.md "Milestone E77.7a").
    - **E77.7b Feed events and latency per package**: `feed_events.source` and `app`,
      event kinds declared per package, the app on each `latency_samples` row.
-     *Status:* not started.
+     *Status:* built 18/12/2026 (plan.md "Milestone E77.7b"), `make check` green;
+     awaiting the owner's check and commit.
    - **E77.7c Cleanup per app**: `tick_owners` and `prune_marks`, the per-store usage and
      prune API with the last-owner rule, instrument-file cleanup, the Storage tab's list of
      stores, and the bank's plain rows for the other market (backend). *Status:* not
@@ -1128,6 +1134,13 @@ entry goes into plan.md.
   - Instrument files are deleted with the last ticks of their day. That is new: today
     they are kept for ever.
 - **Logs.** There is one log file per app.
+- **Feed events (E77.7b).**
+  - A row's source is the package it was written for, not only the module that ran the
+    write: the session writes a re-centre or a gap's backfill under the market that asked.
+  - Event kinds are read from every installed package, not only the app's, so "All apps"
+    still pairs and names another app's events.
+  - Core's migration gives the old rows their package (one-time data from before the
+    packages); a package's own file would not run in an app without that package.
 - **Env names.** They are kept as they are (no `TRADEDISHA_NSE_` prefix).
 - **Bundles and deployment.**
   - A bundle is code only, and the state lives in a home folder (`~/tradedisha` by

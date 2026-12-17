@@ -29,6 +29,7 @@ from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.config import CoreSettings
 from tradedisha.core.feed.bus import StampedTick, TickBus
 from tradedisha.core.feed.provider import FeedHealth, MarketDataProvider
+from tradedisha.core.store.feed_events import EventKind
 
 if TYPE_CHECKING:
     import sqlite3
@@ -257,6 +258,8 @@ class ConnectorDeclaration:
     routers: tuple[APIRouter, ...] = ()
     # the latency hops of the prices it brings (`core:metrics/latency.py`, spec §14a)
     latency_hops: tuple[str, ...] = ()
+    # the kinds of feed event it writes (`core:store/feed_events.py`, spec §13)
+    event_kinds: tuple[EventKind, ...] = ()
     # Offline sources for the command-line tools (research): built from the settings and
     # the database, with no app running.
     history: Callable[[Path, float], HistorySource] | None = None

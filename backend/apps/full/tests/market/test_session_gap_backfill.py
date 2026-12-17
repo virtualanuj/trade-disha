@@ -6,6 +6,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 import httpx
+import pytest
 
 from tradedisha.bullion.market.tracker import BullionContract, BullionTracker
 from tradedisha.core.clock import IST, DrivenClock, MarketClock, ist_to_ms
@@ -119,10 +120,11 @@ async def test_an_nse_gap_is_repaired_stored_and_announced(tmp_path: Path) -> No
     ]
     stored = CandleStore(session._conn).read(spot, at(10, 1), at(10, 4))
     assert [(c.synthetic, c.close) for c in stored] == [(False, 102), (False, 103), (False, 104)]
-    detail = session._conn.execute(
-        "SELECT detail FROM feed_events WHERE kind = 'gap_backfill'"
-    ).fetchone()["detail"]
-    assert detail.startswith("nse:")
+    row = session._conn.execute(
+        "SELECT detail, source FROM feed_events WHERE kind = 'gap_backfill'"
+    ).fetchone()
+    assert row["detail"].startswith("nse:")
+    assert row["source"] == "nse"  # NIFTY's minutes, though the session put them in
     assert announced == ["nse"]
 
 
@@ -156,6 +158,10 @@ async def test_an_mcx_gap_repairs_bullion_and_macro(tmp_path: Path) -> None:
     assert [c.synthetic for c in stored] == [False, False, False]
     assert CandleStore(session._conn).read("NCD_FO|U1", at(10, 1), at(10, 4)) == []
     assert announced == ["mcx"]
+    source = session._conn.execute(
+        "SELECT source FROM feed_events WHERE kind = 'gap_backfill'"
+    ).fetchone()["source"]
+    assert source == "bullion"  # the metals' own minutes; macro's are not stored
 
 
 async def test_no_repair_off_the_live_feed(tmp_path: Path) -> None:
@@ -164,3 +170,22 @@ async def test_no_repair_off_the_live_feed(tmp_path: Path) -> None:
     session.gap_over("nse", at(10, 0), at(10, 5))
     await session.gap_repairs.idle()
     assert asked == []
+
+
+async def test_a_logout_is_the_exchange_connectors_event(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The session drops the socket after a logout; the event is the connector's (upstox),
+    written by this app."""
+    session, _, _ = _session(tmp_path)
+    dropped: list[bool] = []
+
+    class Stream:
+        async def drop(self) -> None:
+            dropped.append(True)
+
+    monkeypatch.setattr(Session, "provider", property(lambda _self: Stream()))
+    await session.drop_feed()
+    assert dropped == [True]
+    row = session._conn.execute("SELECT source, app FROM feed_events WHERE kind = 'logout'")
+    assert tuple(row.fetchone()) == ("upstox", "full")

@@ -2478,6 +2478,52 @@ NIFTY's chain from it. No error in any run.
 before the WAL switch, which would otherwise rewrite its header; `schema=` in the startup
 line moved here from E77.7b, with the table it reads.
 
+## Milestone E77.7b — Feed events and latency per package (18/12/2026, enhancement 77)
+
+**Goal:** the second of E77.7's three steps ([tdv2.md](tdv2.md), "Logging"): each feed event
+says which package and app wrote it, each package declares its own kinds, and an app shows
+its own events.
+
+**Built:**
+- `core:store/feed_events.py`: `EventKind` (label, problem, the market whose feed went
+  silent, and a gap's `edge`), `FeedEventRow`, core's kinds, and `FeedEventLog` (moved from
+  `core:store/ticks.py`), which writes `source` and the app.
+- The kinds are declared where they are written: nse's `feed_gap*`, `backfill`,
+  `next_chain` (`NseModule.event_kinds`), bullion's `bullion_gap*`, upstox's `logout`
+  (`ConnectorDeclaration.event_kinds`). `core:modules.py:event_kinds()` gathers every
+  installed package's and refuses a kind declared twice.
+- The writers name their package. The session writes a re-centre under the market that
+  asked for it, a gap's backfill under the market whose minutes it put back, and a logout
+  under the exchange connector.
+- Core's `003_events_per_package.sql`: `feed_events.source` and `app`,
+  `latency_samples.app`, and the old rows given their package by kind and detail.
+- `core:api/logs.py` pairs and names the events from the declarations (`GAP_EDGES`,
+  `PROBLEMS` and NSE's special case gone). It pairs before filtering, then shows the app's
+  packages' rows and core's rows of this app or from before the split; `all_apps` shows
+  every row. Each row carries `label`, `source` and `app`; the drawer shows the label, and
+  its own list of names is gone.
+- Each latency summary records its app.
+- Tests: pairing, labels and the filter on made-up kinds (`core/tests/test_feed_events.py`);
+  the real kinds and the endpoint's filter (`apps/full/tests/test_logs.py`); every kind
+  written is declared once (`test_feed_event_kinds.py`); the old rows' packages
+  (`test_schema.py`); each writer's source (gap, re-centre, backfill, MCX gap and backfill,
+  prune, logout); the app on latency rows; the equivalence test now cut at the baselines.
+
+**Status (2026-12-18):** `make check` green (1,370 backend tests, 714 frontend). On a copy
+of `live.sqlite` every row was kept and the 3,439 old events got their packages: nse 1,348
+(171 backfills, 899 gap edges, 237 re-centres, 26 NSE backfills, 10 next chains, 1 late
+gap), bullion 1,722 (1,585 gap edges, 17 metal re-centres, 120 MCX and spot backfills),
+upstox 6 logouts, core 363. End to end in the running app (replay of 17/12, the built
+page, one copy opened by each app in turn): the full app's Logs → Feed events showed every
+event under its package's label, its own start at the top; the bullion app's showed MCX
+gaps, metal re-centres, MCX and spot backfills, logouts, its own start and the history from
+before the split, and no NSE event nor the full app's start and stop of a minute before;
+`all_apps=true` brought those back. No error in either run.
+
+**Builder's calls:** a row's source is the market it was written for; kinds from every
+installed package; pairing before filtering; the drawer's "All apps" switch waits for
+E77.9, with the App log's.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

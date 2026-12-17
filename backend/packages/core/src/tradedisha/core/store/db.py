@@ -121,7 +121,9 @@ def migrate(
             "COMMIT;"
         )
     done = schema_versions(conn)
-    ordered = [CORE_SCHEMA, *(s for s in schemas if s.name != CORE_SCHEMA.name)]
+    # core's first, always: its own folder unless the caller gave one (a test's cut copy)
+    core = next((s for s in schemas if s.name == CORE_SCHEMA.name), CORE_SCHEMA)
+    ordered = [core, *(s for s in schemas if s.name != CORE_SCHEMA.name)]
     for schema in ordered:
         current = done.get(schema.name, 0)
         for sql_file in sorted(schema.files.glob("*.sql")):

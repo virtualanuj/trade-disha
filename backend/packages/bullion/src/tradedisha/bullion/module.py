@@ -23,6 +23,7 @@ from tradedisha.core.config import CoreSettings, settings_as
 from tradedisha.core.connections import InstrumentSource, futures
 from tradedisha.core.metrics.latency import market_hops
 from tradedisha.core.modules import AppModule, MarketPart
+from tradedisha.core.store.feed_events import EventKind
 from tradedisha.macro.market.part import mcx_clock_on
 
 if TYPE_CHECKING:
@@ -39,6 +40,11 @@ class BullionModule(AppModule):
     settings_model = BullionSettings
     # MCX's prices; and from a minute close to its evaluation (the spot hops: cTrader's)
     latency_hops = (*market_hops("mcx"), "bullion_eval_lag")
+    # MCX's feed going silent during its hours: the start and end, paired into one row
+    event_kinds = (
+        EventKind("bullion_gap_start", "MCX feed silent", market="MCX", edge="start"),
+        EventKind("bullion_gap_end", "MCX feed back", market="MCX", edge="end"),
+    )
     params = BULLION_SECTION
 
     def routers(self) -> list[APIRouter]:

@@ -5,6 +5,7 @@ from pathlib import Path
 
 from tradedisha.core.connections import ConnectorDeclaration
 from tradedisha.core.feed.history import HistorySource
+from tradedisha.core.store.feed_events import EventKind
 from tradedisha.upstox.api.auth import router
 from tradedisha.upstox.config import UpstoxSettings
 from tradedisha.upstox.connection import UpstoxConnection
@@ -23,4 +24,6 @@ CONNECTOR = ConnectorDeclaration(
     history=_history,
     instruments=UpstoxInstruments,
     settings_model=UpstoxSettings,
+    # the session drops the socket after a logout until the next login
+    event_kinds=(EventKind("logout", "Logged out", problem=True),),
 )

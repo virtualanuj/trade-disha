@@ -400,7 +400,7 @@ class BullionMarket(MarketPart):
             return
         got = tracker.fill(name, candles)
         detail = f"spot: {tracker.symbols[name]} minutes={len(got)}"
-        self.session.feed_log.write(epoch_ms_now(), "gap_backfill", detail)
+        self.session.feed_log.write(epoch_ms_now(), "gap_backfill", detail, source="bullion")
         log.info("gap backfill %s", detail)
         if got:
             self.session.announce_repair("spot")
@@ -577,7 +577,12 @@ class BullionMarket(MarketPart):
             b.was_live = True
             if b.gap_since is not None:
                 now = self.session.clock.now_ms()
-                log_.write(epoch_ms_now(), "bullion_gap_end", f"gap_ms={now - b.gap_since}")
+                log_.write(
+                    epoch_ms_now(),
+                    "bullion_gap_end",
+                    f"gap_ms={now - b.gap_since}",
+                    source="bullion",
+                )
                 self.session.gap_over("mcx", b.gap_since, now)
                 b.gap_since = None
         elif state == "stale":
@@ -586,10 +591,12 @@ class BullionMarket(MarketPart):
                 b.gap_since = last if last is not None else self.session.clock.now_ms()
                 if self.desk is not None:
                     self.desk.paper.mark_gap()
-                log_.write(epoch_ms_now(), "bullion_gap_start", f"last_tick_ts={last}")
+                log_.write(
+                    epoch_ms_now(), "bullion_gap_start", f"last_tick_ts={last}", source="bullion"
+                )
         else:  # MCX closed: an outage in progress ends with the session
             if b.gap_since is not None:
-                log_.write(epoch_ms_now(), "bullion_gap_end", "market_closed")
+                log_.write(epoch_ms_now(), "bullion_gap_end", "market_closed", source="bullion")
             b.gap_since = None
             b.was_live = False
 

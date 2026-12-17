@@ -135,6 +135,8 @@ def test_data_usage_and_prune(client: TestClient) -> None:
     state = app_state(client)
     kinds = [r["kind"] for r in state.conn.execute("SELECT kind FROM feed_events")]
     assert kinds.count("ticks_pruned") == 2
+    rows = state.conn.execute("SELECT source, app FROM feed_events WHERE kind = 'ticks_pruned'")
+    assert {tuple(r) for r in rows} == {("core", "full")}
 
 
 def test_the_space_freed_is_one_share_of_the_file_across_both_tables(

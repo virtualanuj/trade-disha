@@ -51,7 +51,8 @@ from tradedisha.core.market.chart_bars import ChartBar, ChartBars
 from tradedisha.core.market.gap_backfill import GapQueue, repair_gap
 from tradedisha.core.metrics.latency import LatencyTracker, hop
 from tradedisha.core.parameters.model import ParameterSet
-from tradedisha.core.store.ticks import FeedEventLog, TickStore, TickTable
+from tradedisha.core.store.feed_events import FeedEventLog
+from tradedisha.core.store.ticks import TickStore, TickTable
 
 if TYPE_CHECKING:
     from tradedisha.core.modules import AppModule, MarketPart
@@ -150,7 +151,7 @@ class Session:
         self.config_version: Callable[[], int | None] = lambda: None
         self.tick_bus = TickBus()
         self.tick_store = TickStore(conn)
-        self.feed_log = FeedEventLog(conn)
+        self.feed_log = FeedEventLog(conn, settings.app)
         self.prices = LatestPrices()
         self.candle_store = CandleStore(conn)
         self.replay_day: date | None = None
@@ -322,7 +323,12 @@ class Session:
         stream: object = self.provider
         if self.settings.feed_provider == "upstox" and isinstance(stream, Droppable):
             await stream.drop()
-            self.feed_log.write(epoch_ms_now(), "logout", "socket closed until the next login")
+            self.feed_log.write(
+                epoch_ms_now(),
+                "logout",
+                "socket closed until the next login",
+                source=self.settings.exchange_feed,  # the connector whose login ended
+            )
 
     # -- what the markets use ----------------------------------------------------
 
@@ -632,9 +638,12 @@ class Session:
         now = self.clock.now_ms()
         this_minute = now - now % MINUTE_MS
         notes: list[str] = []
+        owners: list[str] = []  # the markets whose own minutes these are
         filled = missing = False
         for part in self.parts:
             for name, builder, keys, stored in part.gap_builders(market):
+                if stored and part.name not in owners:
+                    owners.append(part.name)
                 r = await repair_gap(rest, builder, keys, start_ms, this_minute)
                 got = r.candles
                 if stored and got:
@@ -651,7 +660,9 @@ class Session:
             for part in self.parts:
                 part.after_repair(market, start_ms)
         detail = f"{market}: {'; '.join(notes) or 'nothing loaded'}"
-        self.feed_log.write(epoch_ms_now(), "gap_backfill", detail)
+        self.feed_log.write(
+            epoch_ms_now(), "gap_backfill", detail, source=owners[0] if owners else "core"
+        )
         log.info("gap backfill %s", detail)
         if filled:
             await self.events.publish(CandlesRepaired(market))
@@ -675,14 +686,17 @@ class Session:
             if self.hub is None:
                 continue
             await self.hub.change(owner, EXCHANGE_FEED, change.add, change.remove)
-            kind = "recentre"
+            kind, source = "recentre", "core"
             for part in self.parts:
                 got = await part.on_subscription_change(owner, change)
                 if got is not None:
-                    kind = got
+                    kind, source = got, part.name  # the market that asked for it
                     break
             self.feed_log.write(
-                epoch_ms_now(), kind, f"{change.index} +{len(change.add)} -{len(change.remove)}"
+                epoch_ms_now(),
+                kind,
+                f"{change.index} +{len(change.add)} -{len(change.remove)}",
+                source=source,
             )
 
     async def _housekeeping(self) -> None:
@@ -715,7 +729,7 @@ class Session:
             if minute != last_minute:
                 last_minute = minute
                 with chore("latency"):
-                    self.latency.persist_minute(self._conn, minute * 60_000)
+                    self.latency.persist_minute(self._conn, minute * 60_000, app=self.settings.app)
 
     def track_gaps(self) -> None:
         """Each market records when its feed goes quiet in its session, and for how long."""

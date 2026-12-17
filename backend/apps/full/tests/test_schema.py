@@ -13,6 +13,7 @@ from pathlib import Path
 
 from tradedisha.core.store.db import (
     LEGACY_VERSION,
+    Schema,
     connect,
     installed_schemas,
     schema_versions,
@@ -20,6 +21,9 @@ from tradedisha.core.store.db import (
 
 LEGACY = Path(__file__).parent / "fixtures" / "legacy_018.sql"
 DROPPED = {"app_state", "instruments"}
+# the files that stand for the legacy chain: each package's baseline, and core's drop of the
+# two unused tables; every later file changes the schema on purpose
+BASELINE = {"core": 2}
 NSE_TABLES = {"ticks", "chain_minutes", "signal_outcomes", "gift_nifty"}
 BULLION_APP = ["core", "upstox", "ctrader", "macro", "bullion"]
 FULL_APP = ["core", "upstox", "ctrader", "macro", "nse", "bullion"]
@@ -69,6 +73,19 @@ def _legacy(path: Path) -> None:
     raw.close()
 
 
+def _baselines(tmp_path: Path) -> list[Schema]:
+    """Every installed package's schema cut at its baseline (copies of those files)."""
+    out = []
+    for schema in installed_schemas():
+        folder = tmp_path / "baselines" / schema.name
+        folder.mkdir(parents=True)
+        for f in schema.files.glob("*.sql"):
+            if int(f.name.split("_", 1)[0]) <= BASELINE.get(schema.name, 1):
+                (folder / f.name).write_text(f.read_text())
+        out.append(Schema(schema.name, folder))
+    return out
+
+
 def _rows(conn: sqlite3.Connection, table: str) -> list[tuple[object, ...]]:
     return [tuple(r) for r in conn.execute(f"SELECT * FROM {table} ORDER BY rowid")]
 
@@ -77,7 +94,7 @@ def test_the_baselines_build_the_legacy_schema(tmp_path: Path) -> None:
     _legacy(tmp_path / "legacy.sqlite")
     legacy = sqlite3.connect(tmp_path / "legacy.sqlite")
     legacy.row_factory = sqlite3.Row
-    fresh = connect(tmp_path / "fresh.sqlite")
+    fresh = connect(tmp_path / "fresh.sqlite", _baselines(tmp_path))
     want = _shape(legacy, leave_out=DROPPED)
     got = _shape(fresh, leave_out={"schema_versions"})
     assert got == want
@@ -121,7 +138,7 @@ def test_a_database_the_chain_built_is_adopted_with_nothing_lost(tmp_path: Path)
 
     conn = connect(db, installed_schemas(FULL_APP))
     assert {t: _rows(conn, t) for t in before} == before
-    assert schema_versions(conn) == {"core": 2, "ctrader": 1, "nse": 1, "upstox": 1}
+    assert schema_versions(conn) == {"core": 3, "ctrader": 1, "nse": 1, "upstox": 1}
     conn.row_factory = sqlite3.Row
     fresh = connect(tmp_path / "fresh.sqlite")
     assert _shape(conn, leave_out=set()) == _shape(fresh, leave_out=set())
@@ -137,11 +154,52 @@ def test_the_bullion_app_makes_no_nse_tables_and_the_full_app_adds_them(
     assert not NSE_TABLES & tables
     assert {"bullion_ticks", "sessions", "ctrader_credentials"} <= tables
     assert "nse" not in schema_versions(bullion)
-    bullion.execute("INSERT INTO feed_events VALUES (1, 'session_start', 'bullion')")
+    bullion.execute(
+        "INSERT INTO feed_events (ts, kind, detail) VALUES (1, 'session_start', 'bullion')"
+    )
     bullion.close()
 
     full = connect(db, installed_schemas(FULL_APP))
     tables = {str(r[0]) for r in full.execute("SELECT name FROM sqlite_master")}
     assert tables >= NSE_TABLES
     assert schema_versions(full)["nse"] == 1
-    assert _rows(full, "feed_events") == [(1, "session_start", "bullion")]
+    assert _rows(full, "feed_events") == [(1, "session_start", "bullion", "core", None)]
+
+
+def test_old_feed_events_get_the_package_that_wrote_them(tmp_path: Path) -> None:
+    """Rows from before the packages, given their package by kind and detail."""
+    db = tmp_path / "live.sqlite"
+    _legacy(db)
+    old = [
+        ("session_start", "provider=upstox keys=197", "core"),
+        ("session_stop", "ticks_written=5", "core"),
+        ("ticks_pruned", "until=2026-11-30 rows=9", "core"),
+        ("feed_gap", "gap_ms=31000", "nse"),
+        ("feed_gap_start", "last_tick_ts=1", "nse"),
+        ("feed_gap_end", "gap_ms=9000", "nse"),
+        ("backfill", "NIFTY candles=221/221", "nse"),
+        ("next_chain", "NIFTY next +42 -0", "nse"),
+        ("recentre", "NIFTY +4 -4", "nse"),
+        ("recentre", "BANKNIFTY +4 -4", "nse"),
+        ("recentre", "GOLD options +6 -6", "bullion"),
+        ("recentre", "SILVERM +4 -4", "bullion"),
+        ("gap_backfill", "nse: nse minutes=9", "nse"),
+        ("gap_backfill", "mcx: bullion minutes=20", "bullion"),
+        ("gap_backfill", "spot: XAUUSD minutes=8", "bullion"),
+        ("bullion_gap_start", "last_tick_ts=1", "bullion"),
+        ("bullion_gap_end", "market_closed", "bullion"),
+        ("logout", "socket closed until the next login", "upstox"),
+    ]
+    raw = sqlite3.connect(db)
+    raw.executemany(
+        "INSERT INTO feed_events (ts, kind, detail) VALUES (?, ?, ?)",
+        [(i, kind, detail) for i, (kind, detail, _) in enumerate(old)],
+    )
+    raw.execute("INSERT INTO latency_samples VALUES (1, 'loop_lag', 1, 2, 3, 4)")
+    raw.commit()
+    raw.close()
+
+    conn = connect(db, installed_schemas(FULL_APP))
+    got = conn.execute("SELECT kind, detail, source, app FROM feed_events ORDER BY ts")
+    assert [tuple(r) for r in got] == [(k, d, s, None) for k, d, s in old]
+    assert conn.execute("SELECT app FROM latency_samples").fetchone()[0] is None

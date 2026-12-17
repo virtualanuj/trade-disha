@@ -16,6 +16,7 @@ from tradedisha.core.clock import MarketClock, load_holidays
 from tradedisha.core.config import CoreSettings, settings_as
 from tradedisha.core.metrics.latency import market_hops
 from tradedisha.core.modules import AppModule, MarketPart
+from tradedisha.core.store.feed_events import EventKind
 from tradedisha.nse.api import candles, chain, instruments, next_chain, signals, stats
 from tradedisha.nse.api.frames import NseFrames
 from tradedisha.nse.config import NseSettings
@@ -33,6 +34,15 @@ class NseModule(AppModule):
     requires = ("macro",)
     settings_model = NseSettings
     latency_hops = market_hops("nse")
+    # NSE's feed going silent (its start and end, and one seen only from the next tick's
+    # timestamp), the opening backfill and the next expiry's chain
+    event_kinds = (
+        EventKind("feed_gap", "NSE feed silent, seen late", problem=True, market="NSE"),
+        EventKind("feed_gap_start", "NSE feed silent", market="NSE", edge="start"),
+        EventKind("feed_gap_end", "NSE feed back", market="NSE", edge="end"),
+        EventKind("backfill", "Candles filled in"),
+        EventKind("next_chain", "Next expiry's strikes added"),
+    )
     params = NSE_SECTION
 
     def routers(self) -> list[APIRouter]:

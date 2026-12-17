@@ -308,7 +308,7 @@ class NseMarket(MarketPart):
                 log.warning("52-week range failed for %s: %s", index, type(exc).__name__)
                 counts.append("52w=failed")
             notes.append(f"{index} candles={'/'.join(counts[:-2])} {counts[-2]} {counts[-1]}")
-        self.session.feed_log.write(epoch_ms_now(), "backfill", "; ".join(notes))
+        self.session.feed_log.write(epoch_ms_now(), "backfill", "; ".join(notes), source="nse")
         log.info("backfill: %s", "; ".join(notes))
 
     # -- the tick path ----------------------------------------------------------------
@@ -327,7 +327,9 @@ class NseMarket(MarketPart):
             and self.expecting_ticks()
         ):
             self.last_gap = (prev, t.ts)
-            self.session.feed_log.write(epoch_ms_now(), "feed_gap", f"gap_ms={t.ts - prev}")
+            self.session.feed_log.write(
+                epoch_ms_now(), "feed_gap", f"gap_ms={t.ts - prev}", source="nse"
+            )
             self.session.gap_over("nse", prev, t.ts)
             if self.paper is not None:
                 self.paper.mark_gap()
@@ -566,7 +568,9 @@ class NseMarket(MarketPart):
             self._was_live = True
             if self.gap_since is not None:
                 self.last_gap = (self.gap_since, now)
-                log_.write(epoch_ms_now(), "feed_gap_end", f"gap_ms={now - self.gap_since}")
+                log_.write(
+                    epoch_ms_now(), "feed_gap_end", f"gap_ms={now - self.gap_since}", source="nse"
+                )
                 self.session.gap_over("nse", self.gap_since, now)
                 log.warning("feed back after %.1f s", (now - self.gap_since) / 1000)
                 self.gap_since = None
@@ -576,11 +580,11 @@ class NseMarket(MarketPart):
                 return
             last = self.last_index_tick_ts
             self.gap_since = last if last is not None else now
-            log_.write(epoch_ms_now(), "feed_gap_start", f"last_tick_ts={last}")
+            log_.write(epoch_ms_now(), "feed_gap_start", f"last_tick_ts={last}", source="nse")
             log.warning("feed gap: no ticks since %s", last)
         elif not self.expecting_ticks():
             # The market closed during the outage; nothing more will come today.
-            log_.write(epoch_ms_now(), "feed_gap_end", "market_closed")
+            log_.write(epoch_ms_now(), "feed_gap_end", "market_closed", source="nse")
             self.gap_since = None
             self._was_live = False
 

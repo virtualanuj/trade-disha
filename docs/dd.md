@@ -296,6 +296,7 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | **Market part** | A market's share of the running session (`core:modules.py:MarketPart`; `NseMarket`, `BullionMarket`, `MacroMarket`): it loads the market's instruments and engines, puts its consumers on the tick bus, says which keys it wants, and answers for its own liveness, gaps, paper trades and health. Reached with `NseMarket.of(session)` and the like. |
 | **Session (runtime)** | `core:market/session.py:Session`: one trading day's runtime. It owns the connection hub, the tick bus, prices, recording, chart bars and gap repair, and drives the app's market parts in order. A login on a later day replaces it. |
 | **Migration** | A numbered SQL file that changes the database schema (`store/migrations/NNN_*.sql` in the package that owns the tables); each package's are applied in order at startup, core's first, and recorded in `schema_versions`. |
+| **Event kind** | One kind of `feed_events` row as the package that writes it declares it (`core:store/feed_events.py:EventKind`): its label in the Logs drawer, whether it is a problem, and, for a gap's start and end, the market whose feed went silent. |
 | **Baseline** | A package's `001_baseline.sql`: its tables as the legacy chain (one list of files, 001–018, retired in E77.7a) left them, created only where missing. |
 | **Adoption (database)** | Opening a database the legacy chain made (`PRAGMA user_version` 18, no `schema_versions`): the baselines create nothing and each package's version is recorded. An unversioned file at any other version is refused, untouched. |
 | **Minute close detected** | The moment the candle builder closes a 1-minute candle: the first tick of the next minute, or a 2-second wall-clock fallback when ticks are sparse. The 100 ms signal latency budget starts here; the detection delay itself is reported separately. |
@@ -351,8 +352,8 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | `bank_ledger` | one paper bank cash move: the opening deposit, a deposit or a withdrawal |
 | `bullion_ticks` | one bullion (MCX) tick: the `ticks` columns plus the feed's day open, high and low; also the side markets' ticks (currency futures, MCX crude, and `CT|<symbol>`: each cTrader spot event, the mid of bid and ask; some recorded days also hold `US|<symbol>` ticks, which nothing reads) |
 | `gift_nifty` | one NSE trading day's GIFT Nifty reading: its close before the previous 15:30 and before 09:15 |
-| `feed_events` | one operational event (session start, disconnect, gap, bullion gap, re-centre, backfill, ticks pruned) |
-| `latency_samples` | one hop's latency percentiles for one minute; `hop` is `src_to_in`, `in_to_out`, `out_to_recv`, `recv_to_paint` (NSE), the same with `_mcx` or `_spot` for MCX and cTrader's spot prices (`_us` in rows from before the US ETFs were dropped), `bullion_eval_lag` (an MCX minute close to its bullion evaluation: the offset, about 20,000 ms, plus any delay; not budgeted), `loop_lag` |
+| `feed_events` | one operational event (session start, disconnect, gap, bullion gap, re-centre, backfill, ticks pruned), with the package that wrote it (`source`) and the app (NULL before the split) |
+| `latency_samples` | one hop's latency percentiles for one minute, with the app that measured it (NULL before the split); `hop` is `src_to_in`, `in_to_out`, `out_to_recv`, `recv_to_paint` (NSE), the same with `_mcx` or `_spot` for MCX and cTrader's spot prices (`_us` in rows from before the US ETFs were dropped), `bullion_eval_lag` (an MCX minute close to its bullion evaluation: the offset, about 20,000 ms, plus any delay; not budgeted), `loop_lag` |
 
 ---
 

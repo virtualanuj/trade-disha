@@ -83,6 +83,11 @@ async def test_replayed_outage_is_logged_and_recentre_resubscribes(tmp_path: Pat
         assert nse_of(session).last_gap == (at(10, 0, 59), at(10, 1, 30))
         events = {r["kind"]: r["detail"] for r in conn.execute("SELECT * FROM feed_events")}
         assert events["feed_gap"] == "gap_ms=31000"
+        sources = {r["kind"]: r["source"] for r in conn.execute("SELECT * FROM feed_events")}
+        # each event names the package that wrote it: the session's own are core's
+        assert sources["feed_gap"] == "nse"
+        assert sources["recentre"] == "nse"  # NIFTY asked for it
+        assert sources["session_start"] == "core"
 
         # the re-centre: window moved with the spot and the provider follows it
         assert (before.atm, after.atm) == (25_000, 25_150)

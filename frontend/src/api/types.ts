@@ -1015,8 +1015,15 @@ export interface FeedEventOut {
   t: number
   /** `gap`, or the stored kind: `feed_gap`, `logout`, `session_start`, `recentre` … */
   kind: string
+  /** what the kind's package calls it ("NSE feed silent" on a gap); an undeclared kind as is */
+  label: string
   detail: string
-  market: 'NSE' | 'MCX' | null
+  /** the package that wrote it: `core`, `nse`, `bullion`, `upstox` … */
+  source: string
+  /** the app that wrote it; null on events from before the split */
+  app: string | null
+  /** the market whose feed went silent (`NSE`, `MCX`), on a gap and a late-seen silence */
+  market: string | null
   /** a gap's last tick */
   from_ms: number | null
   duration_ms: number | null

@@ -1926,8 +1926,8 @@ so a build from before the split sees a newer file as current.
 | `paper_trade_hints` | core | id, trade_id, ts, hint, reason, price | every change of a paper trade's hint, with the time and the price then (§10.6) |
 | `bank_ledger` | core | id, ts, kind, amount, opening_balance, config_version | one cash move in the paper bank: the opening deposit, then a deposit or withdrawal per change of the opening balance (§10.5) |
 | `gift_nifty` | nse | day, ref_ts, ref_close, preopen_ts, preopen_price, fetched_at | GIFT Nifty's previous-close and pre-open prices per NSE day (§6.8); read by replay and `nse:tools/score.py` |
-| `feed_events` | core | ts, kind, detail | session starts, disconnects, gaps, bullion gaps, recentres, backfills, tick prunes |
-| `latency_samples` | core | ts, hop, p50, p95, p99, n | one row per hop per minute |
+| `feed_events` | core | ts, kind, detail, source, app | session starts, disconnects, gaps, bullion gaps, recentres, backfills, tick prunes; `source` is the package that wrote the event (its kind declared there, §14), `app` the app (NULL on rows from before the split) |
+| `latency_samples` | core | ts, hop, p50, p95, p99, n, app | one row per hop per minute, with the app that measured it (NULL before the split) |
 
 Indexes on `(key, ts)` for ticks and candles, `(idx, minute_ts)` for chain and bias.
 
@@ -2011,7 +2011,7 @@ market has none. The markets' fixed paths are registered before `/signals/{id}`.
 | GET | `/data/usage?until_date=` | DB size, tick rows/days total, and what a prune up to `until_date` would remove |
 | POST | `/data/prune-ticks` | body `{until_date}` → deletes ticks up to and including that date; returns rows removed |
 | GET | `/logs?level=&q=&pkg=&all_apps=&limit=` | this app's log's newest entries (§14), or every app's merged by time with `all_apps`, at `level` and up (default `WARNING`), of package `pkg` if given, containing `q` in message, module or traceback, newest first, at most `limit` (200, up to 1000); each with its `app` and `pkg`; `path` (this app's current file) and `more` (older entries also match). The files are read in a worker thread |
-| GET | `/logs/feed-events?problems=&limit=` | `feed_events` for the Logs drawer, newest first: a gap's start and end as one `gap` row (market, `from_ms`, `duration_ms`, `ended`, `asleep`); with `problems` (the default) gaps and logouts only |
+| GET | `/logs/feed-events?problems=&all_apps=&limit=` | `feed_events` for the Logs drawer, newest first, each with its `label`, `source` and `app`: a gap's start and end as one `gap` row (market, `from_ms`, `duration_ms`, `ended`, `asleep`); this app's own (its packages' rows, and core's it wrote or from before the split), every app's with `all_apps`; with `problems` (the default) gaps and logouts only |
 | GET | `/metrics` | latency p50/p95/p99 per hop (last 1 and 15 min), event-loop lag |
 | POST | `/metrics/client` | the browser's per-minute latency summary (receive and paint hops) |
 
@@ -2723,8 +2723,9 @@ NIFTY tab                           Headlines minimised
     and details. A gap is one line: its market, length, last tick and how it ended (the
     feed came back, the market closed, the app stopped) or "still silent"; a gap noted
     late says the app was not running then (the computer was probably asleep). Other
-    kinds have names (Logged out, Feed started, Feed stopped, Candles filled in, Strikes
-    re-centred, Old ticks deleted) and their stored detail. Problems (gaps and logouts)
+    kinds show the name their package gives them (`label`: Logged out, Feed started, Feed
+    stopped, Candles filled in, Strikes re-centred, Old ticks deleted, …) and their stored
+    detail. Problems (gaps and logouts)
     by default, All events for the rest; a status line counts the gaps shown, their total
     length and how many were while the app was not running.
 - **Config drawer** (`ConfigDrawer`, from Tools → Config): its header reads "Config  in
@@ -2873,7 +2874,17 @@ NIFTY tab                           Headlines minimised
     `Bearer ...`) and every value a connector hands over (`core:logs.py:hide_in_log`):
     Upstox its API secret and each access token, cTrader its client secret and both
     tokens as it reads or refreshes them. cTrader's token refresh sends its secret and
-    refresh token in the URL, which httpx logs. A gap in
+    refresh token in the URL, which httpx logs.
+  - **Feed events** (`core:store/feed_events.py`). Each `feed_events` row names the package
+    that wrote it (`source`) and the app. Each package declares its kinds (`EventKind`, on
+    its `AppModule` or `ConnectorDeclaration`; core's in `CORE_EVENT_KINDS`): the label,
+    whether it is a problem, and for a gap's start and end (`edge`) the market whose feed
+    went silent, so `core:api/logs.py` pairs and names them without knowing the markets.
+    nse declares `feed_gap*`, `backfill` and `next_chain`; bullion `bullion_gap*`; upstox
+    `logout`; core `session_start`, `session_stop`, `recentre`, `gap_backfill` and
+    `ticks_pruned`. A re-centre or a gap's backfill names the market it was for. The kinds
+    are read from every installed package, so another app's events still pair and read as
+    words; a kind declared twice is an error. Feed events are never pruned. A gap in
     `feed_events` noted more than 30 s after its last tick was noted when the app ran
     again (housekeeping notes one within the liveness limit plus half a second): the
     process was not running, usually because the computer slept.

@@ -19,9 +19,10 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from tradedisha.core.apps import AppDeclaration, installed_apps
 from tradedisha.core.config import CoreSettings
-from tradedisha.core.connections import Connection, InstrumentSource, Role
+from tradedisha.core.connections import Connection, InstrumentSource, Role, installed_connectors
 from tradedisha.core.parameters.model import CORE_SECTION, ParamSection
 from tradedisha.core.parameters.service import ParameterService
+from tradedisha.core.store.feed_events import CORE_EVENT_KINDS, EventKind
 from tradedisha.core.store.ticks import TickTable
 
 if TYPE_CHECKING:
@@ -224,6 +225,8 @@ class AppModule:
     latency_hops: tuple[str, ...] = ()
     # the market's section of the tunable parameters (`core:parameters/model.py`, §3.2)
     params: ParamSection | None = None
+    # the kinds of feed event the market writes (`core:store/feed_events.py`, spec §13)
+    event_kinds: tuple[EventKind, ...] = ()
 
     def routers(self) -> list[APIRouter]:
         """REST routers, under `/api`, included before core's."""
@@ -278,6 +281,23 @@ def installed_modules() -> dict[str, AppModule]:
         module = ep.load()
         if isinstance(module, AppModule):
             out[ep.name] = module
+    return out
+
+
+def event_kinds() -> dict[str, EventKind]:
+    """Every feed event kind by name: core's and every installed market's and connector's
+    (installed, not only the app's, so another app's events still read as words and pair).
+    A kind declared twice is an error."""
+    declared = [
+        *CORE_EVENT_KINDS,
+        *(k for m in installed_modules().values() for k in m.event_kinds),
+        *(k for c in installed_connectors().values() for k in c.event_kinds),
+    ]
+    out: dict[str, EventKind] = {}
+    for k in declared:
+        if k.kind in out:
+            raise ValueError(f"feed event kind {k.kind!r} is declared twice")
+        out[k.kind] = k
     return out
 
 
