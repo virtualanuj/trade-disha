@@ -75,8 +75,8 @@ class ChallengerHook:
             conn=s.conn,  # the replay's own database
             feed_live=nse.live,
             enforce_hours=s.enforce_hours,
-            market_open=s.settings.market_open,
-            market_close=s.settings.market_close,
+            market_open=nse.settings.market_open,
+            market_close=nse.settings.market_close,
             risk_free_rate=s.settings.risk_free_rate,
             on_signal=nse.on_signal,  # so the replay's outcome tracker scores it
             shadow=True,

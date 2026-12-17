@@ -21,15 +21,18 @@ from dataclasses import astuple, fields
 from datetime import date, datetime
 from pathlib import Path
 
+from tradedisha.core.appsettings import as_app, load_settings
 from tradedisha.core.clock import IST, DrivenClock, MarketClock, load_holidays
-from tradedisha.core.config import Settings, load_settings
+from tradedisha.core.config import settings_as
 from tradedisha.core.engine.signal_common import Signal
 from tradedisha.core.events import EventBus
 from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import LatencyTracker
+from tradedisha.core.modules import app_modules, select_app
 from tradedisha.core.parameters import ParameterService
 from tradedisha.core.store.db import connect
 from tradedisha.core.store.ticks import COLS, day_bounds_ms
+from tradedisha.nse.config import NseSettings
 from tradedisha.nse.engine.outcomes import Outcome, ScoreRow, scorecard
 from tradedisha.nse.market.part import NseMarket
 
@@ -103,10 +106,11 @@ def copy_gift(src: sqlite3.Connection, dst: sqlite3.Connection, day: date) -> No
 
 
 async def replay_day(
-    settings: Settings, day: date, *, prepare: Callable[[Session], None] | None = None
+    settings: NseSettings, day: date, *, prepare: Callable[[Session], None] | None = None
 ) -> tuple[list[Signal], dict[str, Outcome]]:
-    """Run one copied day through the whole pipeline and collect its scored signals.
+    """Run one copied day through the NSE app's pipeline and collect its scored signals.
     `prepare` is shown the session before it starts (the research adds a listener)."""
+    app = as_app(settings, "nse")
     driven = DrivenClock(datetime.combine(day, settings.pre_open_start, tzinfo=IST))
     clock = MarketClock(
         market_open=settings.market_open,
@@ -121,13 +125,14 @@ async def replay_day(
     )  # a scratch database: seeded from the file
     params.load()
     session = Session(
-        settings,
+        app,
         conn,
         clock,
         bus=EventBus(),
         latency=LatencyTracker(),
         params=lambda: params.params,
         driven_clock=driven,
+        modules=app_modules(select_app("nse")),
     )
     session.config_version = lambda: params.current.version
     if prepare is not None:
@@ -154,12 +159,12 @@ async def score_days(
     db_path: Path,
     data_dir: Path,
     params_path: Path,
-    base: Settings | None = None,
+    base: NseSettings | None = None,
 ) -> list[ScoreRow]:
     """Replay each day in its own scratch database and score them all together."""
     signals: list[Signal] = []
     outcomes: dict[str, Outcome] = {}
-    base = base or load_settings()
+    base = base or settings_as(load_settings(), NseSettings)
     for day in days:
         with tempfile.TemporaryDirectory(prefix="tradedisha-score-") as scratch:
             scratch_db = Path(scratch) / "day.sqlite"
@@ -214,7 +219,11 @@ def main(argv: Sequence[str] | None = None) -> None:
         raise SystemExit(f"no recorded ticks in {args.db}")
     rows = asyncio.run(
         score_days(
-            days, db_path=args.db, data_dir=base.data_dir, params_path=args.params, base=base
+            days,
+            db_path=args.db,
+            data_dir=base.data_dir,
+            params_path=args.params,
+            base=settings_as(base, NseSettings),
         )
     )
     span = f"{days[0].isoformat()} to {days[-1].isoformat()}"

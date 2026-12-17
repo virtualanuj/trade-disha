@@ -20,7 +20,7 @@ from datetime import date, datetime, time
 from typing import TYPE_CHECKING, cast
 
 from tradedisha.core.clock import IST, DrivenClock, MarketClock, epoch_ms_now, ist_to_ms
-from tradedisha.core.config import Settings, hours_enforced
+from tradedisha.core.config import CoreSettings, hours_enforced
 from tradedisha.core.connections import (
     EXCHANGE_FEED,
     SPOT_METALS,
@@ -104,7 +104,7 @@ def parse_drop_ranges(specs: list[str], day: date) -> list[tuple[int, int]]:
     return out
 
 
-def _default_modules(settings: Settings) -> list[AppModule]:
+def _default_modules(settings: CoreSettings) -> list[AppModule]:
     """The settings' app's markets (`TRADEDISHA_APP`), for a session built on its own."""
     from tradedisha.core.modules import app_modules, select_app  # noqa: PLC0415
 
@@ -119,7 +119,7 @@ class Session:
 
     def __init__(  # noqa: PLR0913 -- injected collaborators
         self,
-        settings: Settings,
+        settings: CoreSettings,
         conn: sqlite3.Connection,
         clock: MarketClock,
         *,

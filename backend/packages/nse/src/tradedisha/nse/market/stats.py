@@ -8,9 +8,9 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
-from tradedisha.core.config import Settings
 from tradedisha.core.market.candles import Candle
 from tradedisha.core.market.quotes import day_range
+from tradedisha.nse.config import NseSettings
 
 VIX_KEY = "NSE_INDEX|India VIX"
 SENSEX_KEY = "BSE_INDEX|SENSEX"
@@ -54,7 +54,7 @@ class MarketQuote:
     updated_ts: int | None
 
 
-def market_wide_keys(settings: Settings) -> list[str]:
+def market_wide_keys(settings: NseSettings) -> list[str]:
     """India VIX, every configured sector index and the strip's quotes, each once; none on
     the synthetic feed."""
     if settings.feed_provider == "synthetic":  # the generated market has none of them

@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 
+from tradedisha.core.config import settings_as
 from tradedisha.core.connections import (
     SPOT_PREFIX,
     AuthState,
@@ -22,6 +23,7 @@ from tradedisha.core.events import CtraderChanged, EventBus
 from tradedisha.core.feed.provider import FeedHealth, Tick
 from tradedisha.core.market.candles import Candle
 from tradedisha.ctrader.auth import CtraderCredentials
+from tradedisha.ctrader.config import CtraderSettings
 from tradedisha.ctrader.feed.stream import Bar, CtraderStream, History, Host, SocketFactory
 
 log = logging.getLogger(__name__)
@@ -61,10 +63,15 @@ class CtraderConnection:
 
     @classmethod
     def open(cls, ctx: ConnectorContext) -> CtraderConnection:
+        settings = settings_as(ctx.settings, CtraderSettings)
         creds = CtraderCredentials(
-            ctx.settings, ctx.conn, ctx.events, now_ms=ctx.now_ms, transport=ctx.transport
+            settings, ctx.conn, ctx.events, now_ms=ctx.now_ms, transport=ctx.transport
         )
-        return cls(creds, ctx.events, host=ctx.settings.ctrader_host, now_ms=ctx.now_ms)
+        return cls(creds, ctx.events, host=settings.ctrader_host, now_ms=ctx.now_ms)
+
+    @property
+    def label(self) -> str:
+        return f"cTrader ({self.host})"
 
     def key_for(self, symbol: str) -> str:
         return spot_key(symbol)

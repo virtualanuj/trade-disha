@@ -1,139 +1,136 @@
-"""Static settings loaded from the environment or a .env file.
+"""Process settings: values that need a restart and are not about the signal algorithm.
 
-These are values that need a restart and are not about the signal algorithm.
-Tunable signal parameters are versioned in the database (parameters/, Milestone C1);
-config/params.toml only seeds version 1 for a new database.
+Each package declares the keys it reads, as a model built on `CoreSettings`
+(`NseSettings`, `BullionSettings`, `UpstoxSettings`, ...), and the app's settings are one
+object of a class composed from the models of the packages it loads
+(`core:appsettings.py`), so a package's code types its settings as its own model. All keys
+are `TRADEDISHA_<FIELD>`. Each field's docstring is its help in the generated
+`.env.example`. Tunable signal parameters are not here: they are versioned in the database
+(spec §6.2), and `config/params.toml` only seeds version 1 for a new database.
 """
 
-from datetime import time
+from __future__ import annotations
+
+import os
 from pathlib import Path
 from typing import Literal
 
-from pydantic import field_validator
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# backend/packages/core/src/tradedisha/core/config.py: the repository is six folders up
+ENV_PREFIX = "TRADEDISHA_"
+# backend/packages/core/src/tradedisha/core/config.py: the repository is six folders up,
+# the home folder in development
 REPO_ROOT = Path(__file__).resolve().parents[6]
 
 FeedProviderName = Literal["synthetic", "replay", "upstox"]
 
 
-class Settings(BaseSettings):
-    """Process-level configuration."""
+def home_dir() -> Path:
+    """The home folder: `TRADEDISHA_HOME` from the real environment (it says where the
+    `.env` files are, so it cannot come from them), else the repository."""
+    raw = os.environ.get(f"{ENV_PREFIX}HOME")
+    return Path(raw).expanduser().resolve() if raw else REPO_ROOT
+
+
+class CoreSettings(BaseSettings):
+    """Core's process settings, and the base of every package's model."""
 
     model_config = SettingsConfigDict(
-        env_file=REPO_ROOT / ".env", env_prefix="TRADEDISHA_", extra="ignore"
+        env_prefix=ENV_PREFIX, extra="ignore", use_attribute_docstrings=True
     )
 
-    bind_host: str = "127.0.0.1"
-    bind_port: int = 8000
-    cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    home: Path = REPO_ROOT
+    """The home folder (`.env`, `config/`, `data/`); relative paths resolve against it.
+    Set it in the real environment only: the `.env` files are in it."""
 
-    frontend_url: str = "http://localhost:5173"  # where the Upstox login returns the browser
-    # A production build here is served by the backend itself (`make start`).
-    frontend_dist: Path = REPO_ROOT / "frontend" / "dist"
-    serve_frontend: bool = False
-    reload: bool = True  # restart the dev server when backend code changes
-
-    data_dir: Path = REPO_ROOT / "data"  # instrument-master cache
-    log_dir: Path = REPO_ROOT / "data" / "logs"  # the rotating log file (E60)
-    db_path: Path = REPO_ROOT / "data" / "tradedisha.sqlite"
-    holidays_file: Path = REPO_ROOT / "config" / "nse" / "nse-holidays.txt"
-    params_path: Path = REPO_ROOT / "config" / "params.toml"
-
-    indices: list[str] = ["NIFTY"]
-    # Sector indices shown on each index's panel (display only, Milestone E11): Upstox
-    # NSE_INDEX names. Changing them changes the subscription, so it needs a restart.
-    sector_indices: dict[str, list[str]] = {
-        "NIFTY": [
-            "Nifty Auto",
-            "Nifty FMCG",
-            "Nifty IT",
-            "Nifty Pharma",
-            "Nifty Metal",
-            "Nifty Energy",
-            "Nifty Realty",
-            "Nifty Media",
-            "Nifty Fin Service",
-            "Nifty PSU Bank",
-        ],
-    }
-    market_open: time = time(9, 15)
-    market_close: time = time(15, 30)
-    pre_open_start: time = time(9, 0)
-    # MCX bullion (signals and paper trades since E6, spec §6.6, §9a). MCX closes at 23:55
-    # while the US is on standard time (roughly November to March) and at 23:30 otherwise:
-    # change it with the season.
-    mcx_open: time = time(9, 0)
-    mcx_close: time = time(23, 30)
-    mcx_holidays_file: Path = REPO_ROOT / "config" / "macro" / "mcx-holidays.txt"
-    # US data releases that pause bullion signals (E18); read at start, IST.
-    us_events_file: Path = REPO_ROOT / "config" / "bullion" / "us-events.txt"
-    bullion_live_max_tick_age_ms: int = 15_000
-    # Headlines (display only, spec §6.7): which stocks. How often is `news.poll_seconds`
-    # in the parameters, edited in the app.
-    news_stocks_file: Path = REPO_ROOT / "config" / "core" / "news-stocks.txt"
-
-    # The app this process runs (`core:apps.py`): full, nse or bullion, from the app
-    # packages installed. It decides the markets loaded and the connections opened.
     app: str = "full"
+    """The app this process runs (full, nse or bullion, of those installed): the markets
+    loaded and the connections opened."""
+
+    bind_host: str = "127.0.0.1"
+    """The address the server listens on."""
+    bind_port: int = 8000
+    """The port the server listens on."""
+    cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    """Pages on other origins allowed to call the API (the Vite dev server)."""
+    frontend_url: str = "http://localhost:5173"
+    """Where a login sends the browser back to when the backend does not serve the page."""
+    frontend_dist: Path = Path("frontend/dist")
+    """The built web app, served by the backend when `serve_frontend` is on."""
+    serve_frontend: bool = False
+    """Serve the built web app from the backend (`make start` sets this)."""
+    reload: bool = True
+    """Restart the dev server when backend code changes."""
+
+    data_dir: Path = Path("data")
+    """Instrument files and other downloads."""
+    log_dir: Path = Path("data/logs")
+    """The rotating log file."""
+    db_path: Path = Path("data/tradedisha.sqlite")
+    """The database. Keep live recordings apart from synthetic ones (`data/live.sqlite`):
+    both use the same instrument keys. A replay reads the same file."""
+    params_path: Path = Path("config/params.toml")
+    """The starting parameters for a new database."""
+    news_stocks_file: Path = Path("config/core/news-stocks.txt")
+    """The stocks whose headlines are shown (at most 30)."""
+
     feed_provider: FeedProviderName = "synthetic"
-    # On the live feed, the connector bound to each role (core:connections.py); empty
-    # leaves the role unbound: the exchange feed is required, spot metals optional.
+    """synthetic, replay or upstox (live; log in from the top bar once a day)."""
     exchange_feed: str = "upstox"
+    """On the live feed, the connector bound to the exchange feed (NSE, MCX, NCD)."""
     spot_metals: str = "ctrader"
-    # None = enforce unless the feed is synthetic (which ticks around the clock anyway)
+    """On the live feed, the connector bound to spot gold and silver; empty leaves it
+    unbound."""
     enforce_signal_hours: bool | None = None
-    risk_free_rate: float = 0.065  # annual, for computed Greeks
-    feed_live_max_tick_age_ms: int = 5_000
-    strike_window: int = 10
-    recenter_strikes: int = 2
+    """Whether market hours gate signals, paper trades and the banner; unset: yes, unless
+    the feed is synthetic."""
+    risk_free_rate: float = 0.065
+    """The annual risk-free rate for Greeks computed when the feed has none."""
 
-    # Synthetic feed
     synthetic_ticks_per_second: float = 2.0
+    """The synthetic feed's tick rate."""
     synthetic_seed: int | None = None
-    synthetic_trend_per_tick: float = 0.0  # in strike-steps per spot tick; 0 = mean-reverting
-    # MCX bullion and macro (USD/INR, crude, gold, silver) on the synthetic feed too, from
-    # generated contracts; off, the synthetic feed is NIFTY's alone (the tests' default)
+    """A fixed seed for a repeatable synthetic walk; unset, a new walk each start."""
+    synthetic_trend_per_tick: float = 0.0
+    """Synthetic drift in strike steps per spot tick (to exercise re-centring); 0 is
+    mean-reverting."""
     synthetic_mcx: bool = True
+    """Walk MCX bullion and the macro contracts on the synthetic feed too, from generated
+    contracts."""
 
-    # Replay feed
-    replay_date: str | None = None  # YYYY-MM-DD; defaults to latest recorded day
-    replay_speed: float = 1.0  # 0 = as fast as possible
-    # Fault injection: IST time ranges whose ticks are withheld, e.g. ["10:05:00-10:07:30"]
+    replay_date: str | None = None
+    """The day a replay plays (YYYY-MM-DD); unset, the latest recorded."""
+    replay_speed: float = 1.0
+    """A replay's speed as a multiple of real time; 0 is as fast as possible."""
     replay_drop: list[str] = []
-    # Also replay that day's recorded bullion ticks (and run the bullion desk on them). Off by
-    # default: MCX trades until 23:30, so a bullion replay runs long past the NSE close.
+    """Fault injection: IST time ranges whose ticks a replay withholds, e.g.
+    ["10:05:00-10:07:30"]."""
     replay_bullion: bool = False
+    """Also replay the day's `bullion_ticks` (MCX, currency, crude, spot), with the bullion
+    desk on them. Off by default, as MCX trades until 23:30; the bullion app always
+    does."""
 
-    # Upstox (Milestone 1b, needs an account)
-    upstox_api_key: str = ""
-    upstox_api_secret: str = ""
-    upstox_redirect_uri: str = "http://127.0.0.1:8000/api/auth/callback"
+    ws_tick_hz: float = 20.0
+    """The most price frames per second per index or metal."""
+    ws_chain_hz: float = 2.0
+    """The most option-chain frames per second per index or metal."""
 
-    # cTrader Open API (E65): spot gold and silver (XAUUSD, XAGUSD) for bullion. The client id
-    # and secret here are defaults; what is saved in Tools -> cTrader wins, and the tokens
-    # are entered there only. Market data only: TradeDisha never sends a trading message.
-    ctrader_client_id: str = ""
-    ctrader_client_secret: str = ""
-    ctrader_host: Literal["demo", "live"] = "demo"
-    # the metal the bullion bias reads -> cTrader symbol
-    ctrader_symbols: dict[str, str] = {"gold": "XAUUSD", "silver": "XAGUSD"}
-
-    # WebSocket push
-    ws_tick_hz: float = 20.0  # max tick frames per second per index (50 ms gap)
-    ws_chain_hz: float = 2.0  # max chain frames per second per index
-
-    @field_validator("db_path", "data_dir", "log_dir", "frontend_dist", mode="after")
-    @classmethod
-    def _relative_to_repo(cls, v: Path) -> Path:
-        """`data/live.sqlite` in .env means the repo's data folder, wherever we start from."""
-        if str(v) == ":memory:" or v.is_absolute():
-            return v
-        return REPO_ROOT / v
+    @model_validator(mode="after")
+    def _paths_from_home(self) -> CoreSettings:
+        """A relative path means the home folder's, wherever the process starts from."""
+        for name, field in type(self).model_fields.items():
+            value = getattr(self, name)
+            if field.annotation is Path and name != "home" and not _absolute(value):
+                object.__setattr__(self, name, self.home / value)
+        return self
 
 
-def hours_enforced(settings: Settings) -> bool:
+def _absolute(p: Path) -> bool:
+    return str(p) == ":memory:" or p.is_absolute()
+
+
+def hours_enforced(settings: CoreSettings) -> bool:
     """Whether market hours gate signals, paper trades and the status banner.
 
     The synthetic feed ticks around the clock, so by default it ignores them.
@@ -143,6 +140,18 @@ def hours_enforced(settings: Settings) -> bool:
     return settings.feed_provider != "synthetic"
 
 
-def load_settings() -> Settings:
-    """Read settings once at startup."""
-    return Settings()
+def settings_as[T: CoreSettings](settings: CoreSettings, model: type[T]) -> T:
+    """`settings` as a package's own model: the app's class is composed from the models of
+    the packages it loads, so a package of the app always finds its keys."""
+    if not isinstance(settings, model):
+        raise TypeError(f"the app's settings have no {model.__name__} keys")
+    return settings
+
+
+def own_fields(model: type[CoreSettings]) -> list[str]:
+    """The fields a package's model declares itself (not those of the models below it)."""
+    inherited: set[str] = set()
+    for base in model.__mro__[1:]:
+        if isinstance(base, type) and issubclass(base, BaseSettings):
+            inherited |= set(base.model_fields)
+    return [n for n in model.model_fields if n not in inherited]

@@ -16,7 +16,7 @@ from importlib.metadata import entry_points
 from typing import TYPE_CHECKING, Any, Literal
 
 from tradedisha.core.apps import AppDeclaration, installed_apps
-from tradedisha.core.config import Settings
+from tradedisha.core.config import CoreSettings
 from tradedisha.core.connections import Connection, InstrumentSource, Role
 from tradedisha.core.store.ticks import TickTable
 
@@ -215,6 +215,8 @@ class AppModule:
 
     name: str = ""
     requires: tuple[str, ...] = ()
+    # the package's process settings (`core:config.py`): its keys, on core's
+    settings_model: type[CoreSettings] = CoreSettings
 
     def routers(self) -> list[APIRouter]:
         """REST routers, under `/api`, included before core's."""
@@ -225,7 +227,7 @@ class AppModule:
         return []
 
     def clock(
-        self, settings: Settings, source: Callable[[], datetime] | None
+        self, settings: CoreSettings, source: Callable[[], datetime] | None
     ) -> MarketClock | None:
         """The market's clock on the app's time source (None: the wall clock); the first
         market's is the app's clock (health, banner, the status pill). None: no hours."""

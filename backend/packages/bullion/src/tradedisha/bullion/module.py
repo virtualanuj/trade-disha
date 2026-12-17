@@ -11,13 +11,14 @@ from fastapi import APIRouter
 
 from tradedisha.bullion.api import signals, snapshot
 from tradedisha.bullion.api.frames import BullionFrames
+from tradedisha.bullion.config import BullionSettings
 from tradedisha.bullion.market.part import BullionMarket
 from tradedisha.bullion.market.tracker import CONTRACTS, MARKETS, contracts_from
 from tradedisha.core.api.frames import FrameSource
 from tradedisha.core.api.schemas import QuoteOut
 from tradedisha.core.api.signals import SignalPart
 from tradedisha.core.clock import MarketClock
-from tradedisha.core.config import Settings
+from tradedisha.core.config import CoreSettings, settings_as
 from tradedisha.core.connections import InstrumentSource, futures
 from tradedisha.core.modules import AppModule, MarketPart
 from tradedisha.macro.market.part import mcx_clock_on
@@ -33,15 +34,16 @@ NEAR_LOOKBACK_DAYS = 10  # how far back research looks for an MCX file
 class BullionModule(AppModule):
     name = "bullion"
     requires = ("macro",)
+    settings_model = BullionSettings
 
     def routers(self) -> list[APIRouter]:
         return [snapshot.router]
 
     def clock(
-        self, settings: Settings, source: Callable[[], datetime] | None
+        self, settings: CoreSettings, source: Callable[[], datetime] | None
     ) -> MarketClock | None:
         """MCX's hours and holidays."""
-        return mcx_clock_on(settings, source)
+        return mcx_clock_on(settings_as(settings, BullionSettings), source)
 
     def market(self, session: Session) -> MarketPart | None:
         return BullionMarket(session)

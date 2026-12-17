@@ -16,7 +16,6 @@ from tradedisha.bullion.api import snapshot as snapshot_api
 from tradedisha.bullion.market import world as world_mod
 from tradedisha.bullion.market.world import WorldTracker, spot_day
 from tradedisha.core.clock import IST, ist_to_ms
-from tradedisha.core.config import Settings
 from tradedisha.core.connections import Connection
 from tradedisha.core.events import CandlesRepaired
 from tradedisha.core.feed.bus import StampedTick
@@ -28,6 +27,7 @@ from tradedisha.ctrader.feed import stream as ctrader_mod
 from tradedisha.ctrader.feed.stream import Bar
 from tradedisha.testsupport.app import app_state, bullion_of, nse_of, wait_until
 from tradedisha.testsupport.ctrader import GOLD_ID, FakeServer, spot_event
+from tradedisha.testsupport.settings import FullSettings
 
 SOURCE = "cTrader (demo)"
 
@@ -48,7 +48,7 @@ class HoldServer(FakeServer):
 
 
 @pytest.fixture
-def app(settings: Settings) -> Iterator[TestClient]:
+def app(settings: FullSettings) -> Iterator[TestClient]:
     settings = settings.model_copy(
         update={"ctrader_client_id": "app-id", "ctrader_client_secret": "app-secret"}
     )

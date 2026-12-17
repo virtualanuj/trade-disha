@@ -9,7 +9,6 @@ from datetime import date, datetime
 from pathlib import Path
 
 from tradedisha.core.clock import IST, DrivenClock
-from tradedisha.core.config import Settings
 from tradedisha.core.events import EventBus
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.main import app_clock
@@ -20,6 +19,7 @@ from tradedisha.core.parameters import ParameterService
 from tradedisha.core.store.db import connect
 from tradedisha.core.store.ticks import TickStore
 from tradedisha.testsupport.mcx import mcx_records
+from tradedisha.testsupport.settings import FullSettings
 from tradedisha.upstox.instruments.master import mcx_master_path
 
 
@@ -38,7 +38,7 @@ async def replay_recorded(
     `replay_date` None leaves the day to the session."""
     with gzip.open(mcx_master_path(tmp_path, day), "wt", encoding="utf-8") as fh:
         json.dump(mcx_records(), fh)
-    settings = Settings(
+    settings = FullSettings(
         _env_file=None,
         app=app,
         db_path=tmp_path / "live.sqlite",

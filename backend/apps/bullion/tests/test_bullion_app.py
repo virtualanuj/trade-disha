@@ -9,13 +9,13 @@ from collections.abc import Iterator
 import pytest
 from fastapi.testclient import TestClient
 
-from tradedisha.core.config import Settings
 from tradedisha.core.main import create_app
 from tradedisha.testsupport.app import bullion_of, feed_session, wait_until
+from tradedisha.testsupport.settings import FullSettings
 
 
 @pytest.fixture
-def bullion_client(settings: Settings) -> Iterator[TestClient]:
+def bullion_client(settings: FullSettings) -> Iterator[TestClient]:
     app = create_app(settings.model_copy(update={"app": "bullion", "synthetic_mcx": True}))
     with TestClient(app) as c:
         yield c

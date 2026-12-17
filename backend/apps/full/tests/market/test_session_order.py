@@ -10,7 +10,6 @@ from datetime import date, datetime
 from pathlib import Path
 
 from tradedisha.core.clock import IST, DrivenClock, MarketClock
-from tradedisha.core.config import Settings
 from tradedisha.core.engine.bias_common import BiasComputed
 from tradedisha.core.events import EventBus
 from tradedisha.core.feed.provider import Tick
@@ -23,6 +22,7 @@ from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
 from tradedisha.testsupport.app import nse_of
 from tradedisha.testsupport.clock import ist_ms
+from tradedisha.testsupport.settings import FullSettings
 
 DAY = date(2026, 11, 12)
 MINUTE = 60_000
@@ -35,7 +35,7 @@ def at(h: int, m: int, s: int = 0) -> int:
 async def test_bias_reads_the_chain_of_its_own_minute_when_spot_ticks_first(
     tmp_path: Path,
 ) -> None:
-    settings = Settings(
+    settings = FullSettings(
         _env_file=None,
         db_path=tmp_path / "t.sqlite",
         data_dir=tmp_path,

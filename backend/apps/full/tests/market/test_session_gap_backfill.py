@@ -9,7 +9,6 @@ import httpx
 
 from tradedisha.bullion.market.tracker import BullionContract, BullionTracker
 from tradedisha.core.clock import IST, DrivenClock, MarketClock, ist_to_ms
-from tradedisha.core.config import Settings
 from tradedisha.core.events import CandlesRepaired, EventBus
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import FeedHealth, Tick
@@ -23,6 +22,7 @@ from tradedisha.macro.market.tracker import MacroTracker
 from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
 from tradedisha.testsupport.app import bullion_of, macro_of, nse_of
+from tradedisha.testsupport.settings import FullSettings
 from tradedisha.testsupport.upstox import upstox_rest
 
 DAY = date(2026, 11, 13)
@@ -45,7 +45,7 @@ def _rows(key: str, minutes: range) -> list[list[object]]:
 
 
 def _session(tmp_path: Path) -> tuple[Session, DrivenClock, list[str]]:
-    settings = Settings(
+    settings = FullSettings(
         _env_file=None,
         db_path=tmp_path / "t.sqlite",
         data_dir=tmp_path,

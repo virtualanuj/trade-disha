@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 from tradedisha.core.apps import AppDeclaration
 from tradedisha.core.clock import MarketClock
-from tradedisha.core.config import Settings
+from tradedisha.core.config import CoreSettings
 from tradedisha.core.connections import AuthState, Connection
 from tradedisha.core.events import EventBus, SessionReplaced
 from tradedisha.core.market.news import NewsService
@@ -31,7 +31,7 @@ class AppState:
     `session` is swapped on a new trading day, so hold no reference to it across requests.
     """
 
-    settings: Settings
+    settings: CoreSettings
     conn: sqlite3.Connection
     clock: MarketClock
     events: EventBus

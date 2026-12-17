@@ -17,8 +17,8 @@ from urllib.parse import urlencode
 import httpx
 
 from tradedisha.core.clock import IST, epoch_ms_now, ist_to_ms, ms_to_ist
-from tradedisha.core.config import Settings
 from tradedisha.core.events import AuthChanged, EventBus
+from tradedisha.upstox.config import UpstoxSettings
 
 AuthState = Literal["missing", "valid", "expired", "not_required"]
 
@@ -60,7 +60,7 @@ class AuthService:
         self,
         *,
         required: bool,
-        settings: Settings,
+        settings: UpstoxSettings,
         conn: sqlite3.Connection,
         events: EventBus,
         now_ms: Callable[[], int] = epoch_ms_now,

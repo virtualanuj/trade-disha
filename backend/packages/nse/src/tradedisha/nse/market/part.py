@@ -17,7 +17,7 @@ from datetime import date, datetime, time
 from typing import TYPE_CHECKING, Any
 
 from tradedisha.core.clock import IST, MarketClock, epoch_ms_now, ist_to_ms, ms_to_ist
-from tradedisha.core.config import Settings
+from tradedisha.core.config import settings_as
 from tradedisha.core.connections import EXCHANGE_FEED, Role
 from tradedisha.core.engine.paper import METALS, PaperTrade, PaperTradeManager, Price
 from tradedisha.core.engine.signal_common import Signal
@@ -32,6 +32,7 @@ from tradedisha.core.modules import Banner, GapBuilder, MarketPart, TradeSource
 from tradedisha.core.store.ticks import TickTable
 from tradedisha.macro.indicators.votes import index_macro_indicators
 from tradedisha.macro.market.part import MacroMarket
+from tradedisha.nse.config import NseSettings
 from tradedisha.nse.engine.bias import BiasEngine
 from tradedisha.nse.engine.outcomes import Outcome, OutcomeTracker
 from tradedisha.nse.engine.signals import SignalEngine
@@ -83,8 +84,8 @@ class NseMarket(MarketPart):
     table: TickTable | None = "ticks"
 
     @property
-    def settings(self) -> Settings:
-        return self.session.settings
+    def settings(self) -> NseSettings:
+        return settings_as(self.session.settings, NseSettings)
 
     @property
     def clock(self) -> MarketClock:

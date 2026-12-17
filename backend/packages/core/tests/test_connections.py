@@ -7,7 +7,7 @@ import asyncio
 from collections.abc import AsyncIterator, Awaitable
 from pathlib import Path
 
-from tradedisha.core.config import Settings
+from tradedisha.core.config import CoreSettings
 from tradedisha.core.connections import (
     EXCHANGE_FEED,
     SPOT_METALS,
@@ -54,6 +54,7 @@ class FakeStream:
 class FakeConnection:
     def __init__(self, name: str, *, ready: bool = True, refresh: bool = False) -> None:
         self.name = name
+        self.label = name
         self.ready = ready
         self.refresh = refresh
         self.opened: list[FakeStream] = []
@@ -205,7 +206,7 @@ async def test_a_stand_in_serves_every_role_and_reports_its_end() -> None:
 
 
 def test_bindings_come_from_the_settings(tmp_path: Path) -> None:
-    s = Settings(_env_file=None, data_dir=tmp_path)
+    s = CoreSettings(_env_file=None, data_dir=tmp_path)
     assert bindings(s, ["upstox", "ctrader"]) == {
         EXCHANGE_FEED: "upstox",
         SPOT_METALS: "ctrader",

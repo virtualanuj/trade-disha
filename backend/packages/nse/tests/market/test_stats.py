@@ -5,9 +5,9 @@ from datetime import date
 import httpx
 import pytest
 
-from tradedisha.core.config import Settings
 from tradedisha.core.market.candles import Candle
 from tradedisha.core.market.quotes import price_ago
+from tradedisha.nse.config import NseSettings
 from tradedisha.nse.market.stats import (
     SENSEX_KEY,
     VIX_KEY,
@@ -211,7 +211,7 @@ def test_compute_stats_carries_the_sectors() -> None:
 
 
 def test_market_wide_keys_are_vix_each_sector_and_sensex_once() -> None:
-    settings = Settings(_env_file=None, feed_provider="upstox")
+    settings = NseSettings(_env_file=None, feed_provider="upstox")
     keys = market_wide_keys(settings)
     assert keys[0] == VIX_KEY
     assert len(keys) == len(set(keys))
@@ -220,11 +220,11 @@ def test_market_wide_keys_are_vix_each_sector_and_sensex_once() -> None:
 
 
 def test_the_synthetic_feed_has_no_market_wide_keys() -> None:
-    assert market_wide_keys(Settings(_env_file=None, feed_provider="synthetic")) == []
+    assert market_wide_keys(NseSettings(_env_file=None, feed_provider="synthetic")) == []
 
 
 def test_default_sectors_as_decided() -> None:
-    sectors = Settings(_env_file=None).sector_indices
+    sectors = NseSettings(_env_file=None).sector_indices
     assert [sector_label(n) for n in sectors["NIFTY"]] == [
         "Auto", "FMCG", "IT", "Pharma", "Metal",
         "Energy", "Realty", "Media", "Fin Service", "PSU Bank",

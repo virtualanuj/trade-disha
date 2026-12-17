@@ -6,13 +6,13 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from tradedisha.core.config import Settings
 from tradedisha.core.main import create_app
+from tradedisha.testsupport.settings import FullSettings
 
 
 @pytest.fixture
 def live_client(tmp_path: Path) -> Iterator[TestClient]:
-    settings = Settings(
+    settings = FullSettings(
         _env_file=None,
         db_path=tmp_path / "live.sqlite",
         data_dir=tmp_path,
@@ -63,7 +63,7 @@ def test_backend_serves_the_built_web_app_when_asked(tmp_path: Path) -> None:
     dist = tmp_path / "dist"
     dist.mkdir()
     (dist / "index.html").write_text("<html><body>TradeDisha</body></html>")
-    settings = Settings(
+    settings = FullSettings(
         _env_file=None,
         db_path=tmp_path / "s.sqlite",
         feed_provider="synthetic",
@@ -79,7 +79,7 @@ def test_backend_serves_the_built_web_app_when_asked(tmp_path: Path) -> None:
 
 
 def test_without_a_build_nothing_is_served_at_the_root(tmp_path: Path) -> None:
-    settings = Settings(
+    settings = FullSettings(
         _env_file=None,
         db_path=tmp_path / "s.sqlite",
         feed_provider="synthetic",

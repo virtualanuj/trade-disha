@@ -8,10 +8,10 @@ import httpx
 import pytest
 
 from tradedisha.core.clock import IST, ist_to_ms
-from tradedisha.core.config import Settings
 from tradedisha.core.events import AuthChanged, EventBus
 from tradedisha.core.store.db import connect
 from tradedisha.upstox.auth import AuthError, AuthService, token_expiry_ms
+from tradedisha.upstox.config import UpstoxSettings
 
 
 def _ms(year: int, month: int, day: int, hour: int, minute: int) -> int:
@@ -33,7 +33,7 @@ def _service(
     clock: Clock | None = None,
     events: EventBus | None = None,
 ) -> AuthService:
-    settings = Settings(
+    settings = UpstoxSettings(
         _env_file=None,
         db_path=Path(":memory:"),
         feed_provider="upstox",

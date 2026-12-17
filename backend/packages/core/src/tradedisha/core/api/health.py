@@ -13,12 +13,12 @@ from tradedisha.core.api.schemas import (
     HealthResponse,
 )
 from tradedisha.core.app_state import AppState
-from tradedisha.core.config import Settings
+from tradedisha.core.config import CoreSettings
 
 router = APIRouter()
 
 
-def serves_frontend(settings: Settings) -> bool:
+def serves_frontend(settings: CoreSettings) -> bool:
     """True when this backend also serves the built web app (`make start`)."""
     return settings.serve_frontend and (settings.frontend_dist / "index.html").is_file()
 

@@ -8,8 +8,10 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from tradedisha.bullion.config import BullionSettings
 from tradedisha.core.api.trade_path import PATH_PAD_MS, path_step
 from tradedisha.core.clock import epoch_ms_now
+from tradedisha.core.config import settings_as
 from tradedisha.core.engine.paper import HintChange, PaperTradeStore
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.store.db import connect
@@ -135,7 +137,7 @@ def test_a_bullion_trades_path_reads_bullion_ticks_with_the_world_spot(
     assert body["underlying"]["name"] == "XAUUSD"
     assert body["underlying"]["key"] == "CT|XAUUSD"
     assert [p["p"] for p in body["underlying"]["points"]] == [4_300.5]
-    assert td.settings.ctrader_symbols["gold"] == "XAUUSD"
+    assert settings_as(td.settings, BullionSettings).ctrader_symbols["gold"] == "XAUUSD"
 
 
 def test_an_option_trade_before_the_session_resolves_has_no_underlying(

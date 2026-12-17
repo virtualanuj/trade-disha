@@ -29,8 +29,9 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from tradedisha.core.appsettings import load_settings
 from tradedisha.core.clock import load_holidays, ms_to_ist
-from tradedisha.core.config import Settings, load_settings
+from tradedisha.core.config import settings_as
 from tradedisha.core.connections import (
     ConnectorDeclaration,
     InstrumentSource,
@@ -38,6 +39,7 @@ from tradedisha.core.connections import (
     installed_connectors,
 )
 from tradedisha.core.modules import AppModule, installed_modules
+from tradedisha.nse.config import NseSettings
 from tradedisha.nse.research.challenger import Challenger
 from tradedisha.nse.research.history import HistoryStore, trading_days
 from tradedisha.nse.research.pull import SPOT_KEY, plan_for, pull
@@ -62,7 +64,7 @@ from tradedisha.nse.research.stats import (
 )
 
 
-def research_dir(settings: Settings) -> Path:
+def research_dir(settings: NseSettings) -> Path:
     return settings.data_dir / "research"
 
 
@@ -75,7 +77,7 @@ def read_only(path: Path) -> Iterator[sqlite3.Connection]:
         conn.close()
 
 
-def _connector(settings: Settings) -> ConnectorDeclaration:
+def _connector(settings: NseSettings) -> ConnectorDeclaration:
     """The exchange connector's offline sources (its history and its kept files)."""
     decl = installed_connectors().get(settings.exchange_feed)
     if decl is None or decl.history is None or decl.instruments is None:
@@ -83,13 +85,13 @@ def _connector(settings: Settings) -> ConnectorDeclaration:
     return decl
 
 
-def instrument_files(settings: Settings) -> InstrumentSource:
+def instrument_files(settings: NseSettings) -> InstrumentSource:
     make = _connector(settings).instruments
     assert make is not None
     return make(settings.data_dir)
 
 
-def rebuilt_days(settings: Settings) -> list[tuple[date, Path]]:
+def rebuilt_days(settings: NseSettings) -> list[tuple[date, Path]]:
     folder = research_dir(settings) / "rebuilt"
     return sorted((date.fromisoformat(p.stem), p) for p in folder.glob("*.sqlite"))
 
@@ -97,7 +99,7 @@ def rebuilt_days(settings: Settings) -> list[tuple[date, Path]]:
 # -- pull and rebuild -----------------------------------------------------------------
 
 
-def _pull(args: argparse.Namespace, settings: Settings) -> None:
+def _pull(args: argparse.Namespace, settings: NseSettings) -> None:
     out = research_dir(settings)
     out.mkdir(parents=True, exist_ok=True)
     days = trading_days(args.frm, args.to, load_holidays(settings.holidays_file))
@@ -143,7 +145,7 @@ def parse_overrides(items: Sequence[str]) -> dict[str, float | str]:
     return out
 
 
-def _rebuild(args: argparse.Namespace, settings: Settings) -> None:
+def _rebuild(args: argparse.Namespace, settings: NseSettings) -> None:
     out = research_dir(settings)
     store = HistoryStore(sqlite3.connect(out / "research.sqlite"))
     challenger = load_challenger(args.challenger) if args.challenger else None
@@ -182,7 +184,7 @@ def _in_range(m: Minute, frm: date | None, to: date | None) -> bool:
 
 
 def rebuilt_minutes(
-    settings: Settings, frm: date | None = None, to: date | None = None
+    settings: NseSettings, frm: date | None = None, to: date | None = None
 ) -> tuple[list[Minute], Move]:
     """NIFTY's rebuilt minutes in [frm, to] and the spot moves to score them on."""
     minutes: list[Minute] = []
@@ -212,7 +214,7 @@ def _with_sources(
     ]
 
 
-def live_minutes(settings: Settings, db: Path, index: str) -> tuple[list[Minute], Move]:
+def live_minutes(settings: NseSettings, db: Path, index: str) -> tuple[list[Minute], Move]:
     """The app's recorded minutes for an index or a metal, and the moves to score them on:
     NIFTY on its spot, a metal on the future each minute read."""
     module = _contract_module(index)
@@ -262,7 +264,7 @@ def format_ic(rows: Sequence[IcRow], horizons: Sequence[int] = HORIZONS) -> str:
     return "\n".join(lines)
 
 
-def _factors(args: argparse.Namespace, settings: Settings) -> None:
+def _factors(args: argparse.Namespace, settings: NseSettings) -> None:
     if args.live:
         minutes, move = live_minutes(settings, args.db, args.index)
         what = f"{args.index}, the app's record ({args.db.name})"
@@ -278,7 +280,7 @@ def _factors(args: argparse.Namespace, settings: Settings) -> None:
     sys.stdout.write(format_ic(ic_table(minutes, move)) + "\n")
 
 
-def _app_bias_params(settings: Settings) -> dict[str, Any]:
+def _app_bias_params(settings: NseSettings) -> dict[str, Any]:
     _, path = rebuilt_days(settings)[0]
     with read_only(path) as conn:
         raw = conn.execute(
@@ -288,7 +290,7 @@ def _app_bias_params(settings: Settings) -> dict[str, Any]:
     return bias
 
 
-def _fit(args: argparse.Namespace, settings: Settings) -> None:
+def _fit(args: argparse.Namespace, settings: NseSettings) -> None:
     minutes, move = rebuilt_minutes(settings, to=args.train_until)
     rows = ic_table(minutes, move, horizons=(args.horizon,))
     weights = fit(rows, horizon=args.horizon, min_t=args.min_t)
@@ -334,7 +336,7 @@ def format_scores(scores: Sequence[ModelScore]) -> str:
     return "\n".join(lines)
 
 
-def _score(args: argparse.Namespace, settings: Settings) -> None:
+def _score(args: argparse.Namespace, settings: NseSettings) -> None:
     trades: list[Trade] = []
     for _, path in rebuilt_days(settings):
         with read_only(path) as conn:
@@ -401,7 +403,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     }
     if args.command == "rebuild":
         logging.getLogger("tradedisha").setLevel(logging.WARNING)  # the replay's own lines
-    commands[args.command](args, settings)
+    commands[args.command](args, settings_as(settings, NseSettings))
 
 
 if __name__ == "__main__":

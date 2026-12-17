@@ -16,7 +16,6 @@ from pydantic import ValidationError
 from tradedisha.bullion.engine.bias import BullionBiasEngine
 from tradedisha.bullion.market.us_events import UsEvent
 from tradedisha.core.clock import epoch_ms_now, ms_to_ist
-from tradedisha.core.config import Settings
 from tradedisha.core.engine.aggregator import BULLION_IDLE, aggregate, bullion_weights
 from tradedisha.core.engine.paper import (
     PaperError,
@@ -43,6 +42,7 @@ from tradedisha.testsupport.bullion import (
     attach_desk,
     bullion_bias,
 )
+from tradedisha.testsupport.settings import FullSettings
 
 # -- parameters ----------------------------------------------------------------------------
 
@@ -765,13 +765,13 @@ def test_index_engines_ignore_bullion_bias(client: TestClient) -> None:
     assert gates.count("GOLD") == 1
 
 
-def _events_client(settings: Settings, tmp_path: Path, text: str) -> TestClient:
+def _events_client(settings: FullSettings, tmp_path: Path, text: str) -> TestClient:
     f = tmp_path / "us-events.txt"
     f.write_text(text)
     return TestClient(create_app(settings.model_copy(update={"us_events_file": f})))
 
 
-def test_the_session_reads_the_us_events_file(settings: Settings, tmp_path: Path) -> None:
+def test_the_session_reads_the_us_events_file(settings: FullSettings, tmp_path: Path) -> None:
     now = epoch_ms_now()
     release = ms_to_ist(now).strftime("%Y-%m-%d %H:%M")
     with _events_client(settings, tmp_path, f"{release}  CPI\n") as client:
@@ -785,7 +785,7 @@ def test_the_session_reads_the_us_events_file(settings: Settings, tmp_path: Path
 
 
 def test_a_bad_us_events_file_leaves_bullion_running_without_a_pause(
-    settings: Settings, tmp_path: Path
+    settings: FullSettings, tmp_path: Path
 ) -> None:
     with _events_client(settings, tmp_path, "tomorrow at seven: CPI\n") as client:
         td, desk = attach_desk(client)

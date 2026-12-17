@@ -11,7 +11,6 @@ from typing import Any
 from tradedisha.bullion.market import tracker as bullion_mod
 from tradedisha.bullion.market.tracker import BullionTracker
 from tradedisha.core.clock import IST, DrivenClock, MarketClock
-from tradedisha.core.config import Settings
 from tradedisha.core.events import EventBus
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
@@ -26,6 +25,7 @@ from tradedisha.macro.market.tracker import MacroTracker
 from tradedisha.testsupport.app import bullion_of, macro_of, nse_of
 from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.mcx import expiry_ms, fut_record, mcx_records
+from tradedisha.testsupport.settings import FullSettings
 from tradedisha.upstox.instruments.master import mcx_master_path, read_commodities
 
 DAY = date(2026, 11, 12)
@@ -63,7 +63,7 @@ def _file(tmp_path: Path, *, options: bool = True) -> None:
 
 
 def _session(tmp_path: Path, provider: str = "synthetic", **kw: Any) -> Session:  # noqa: ANN401
-    settings = Settings(
+    settings = FullSettings(
         _env_file=None,
         db_path=tmp_path / "live.sqlite",
         data_dir=tmp_path,

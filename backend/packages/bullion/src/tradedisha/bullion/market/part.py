@@ -16,6 +16,7 @@ from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
+from tradedisha.bullion.config import BullionSettings
 from tradedisha.bullion.engine.desk import BullionDesk
 from tradedisha.bullion.engine.evidence import option_info
 from tradedisha.bullion.indicators.metals import world_bullion_indicators
@@ -27,7 +28,7 @@ from tradedisha.bullion.market.tracker import BullionTracker, family
 from tradedisha.bullion.market.us_events import UsEvent, load_us_events
 from tradedisha.bullion.market.world import WorldTracker
 from tradedisha.core.clock import MarketStatus, epoch_ms_now
-from tradedisha.core.config import Settings
+from tradedisha.core.config import settings_as
 from tradedisha.core.connections import (
     EXCHANGE_FEED,
     SPOT_METALS,
@@ -86,13 +87,13 @@ class BullionMarket(MarketPart):
     table: TickTable | None = "bullion_ticks"
 
     @property
-    def settings(self) -> Settings:
-        return self.session.settings
+    def settings(self) -> BullionSettings:
+        return settings_as(self.session.settings, BullionSettings)
 
     def __init__(self, session: Session) -> None:
         self.session = session
         # MCX hours and holidays on the session's time source, so a replay drives both
-        self.mcx_clock = mcx_clock(session.settings, session.clock)
+        self.mcx_clock = mcx_clock(self.settings, session.clock)
         self.candle_listeners: list[Callable[[str, Candle], None]] = []
         self._clear()
 
@@ -322,8 +323,10 @@ class BullionMarket(MarketPart):
     # -- spot gold and silver, the `spot_metals` connection (E65, spec §6.8) ---------
 
     def _new_world(self) -> WorldTracker | None:
-        """Named after where the prices come from: cTrader is the spot connection today."""
-        source = f"cTrader ({self.settings.ctrader_host})"
+        """Named after where the prices come from: the spot connection, or in a replay
+        its recording."""
+        conn = self.session.spot_connection()
+        source = conn.label if conn is not None else "recorded spot prices"
         tracker = WorldTracker(self.settings.ctrader_symbols, source)
         return tracker if tracker.symbols else None
 

@@ -8,13 +8,13 @@ from collections.abc import Iterator
 import pytest
 from fastapi.testclient import TestClient
 
-from tradedisha.core.config import Settings
 from tradedisha.core.main import create_app
 from tradedisha.testsupport.app import feed_session, wait_for_chain
+from tradedisha.testsupport.settings import FullSettings
 
 
 @pytest.fixture
-def nse_client(settings: Settings) -> Iterator[TestClient]:
+def nse_client(settings: FullSettings) -> Iterator[TestClient]:
     app = create_app(settings.model_copy(update={"app": "nse", "synthetic_mcx": True}))
     with TestClient(app) as c:
         yield c

@@ -15,7 +15,6 @@ from tradedisha.bullion.market.tracker import BullionContract, BullionTracker
 from tradedisha.bullion.market.us_events import UsEvent
 from tradedisha.core.app_state import AppState
 from tradedisha.core.clock import MarketClock, ms_to_ist
-from tradedisha.core.config import Settings
 from tradedisha.core.engine.aggregator import Bias, Label
 from tradedisha.core.engine.bias_common import BiasComputed, OverlayPoint
 from tradedisha.core.engine.paper import (
@@ -34,6 +33,7 @@ from tradedisha.core.parameters.model import ParameterSet
 from tradedisha.core.store.db import connect
 from tradedisha.testsupport.app import app_state, bullion_of
 from tradedisha.testsupport.clock import ist_ms
+from tradedisha.testsupport.settings import FullSettings
 
 DAY = date(2026, 11, 16)  # a Monday
 M = 60_000
@@ -120,7 +120,7 @@ class SignalHarness:
         self.now = now
         self.live = True
         self.conn = connect(tmp_path / "s.sqlite")
-        ParameterService(self.conn, Settings(_env_file=None).params_path).load()  # version 1
+        ParameterService(self.conn, FullSettings(_env_file=None).params_path).load()  # version 1
         self.params = ParameterSet()
         self.mcx = MarketClock(
             market_open=time(9, 0),

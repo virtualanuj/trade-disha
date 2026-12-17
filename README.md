@@ -100,7 +100,7 @@ not read (spec §17).
 | [docs/enhancements.md](docs/enhancements.md) | Enhancements, the companion to intent.md: each request as it was asked, what was decided and where it was built. Merged into intent.md by hand from time to time and then taken out (git keeps them); open questions and deferred ideas stay. |
 | [docs/developer.md](docs/developer.md) | A guided reading of the code in data-flow order, starting with a signal from tick to screen. |
 | [docs/dd.md](docs/dd.md) | Data dictionary: every domain and technical term used in these documents. |
-| [docs/tdv2.md](docs/tdv2.md) | The plan for enhancement 77 (not built yet): the full, NSE-only and bullion-only apps, deployed on the Mac or a cloud server. |
+| [docs/tdv2.md](docs/tdv2.md) | The plan for enhancement 77, being built in milestones (its status table): the full, NSE-only and bullion-only apps, deployed on the Mac or a cloud server. The three apps run today ("The three apps" below); per-app pages and bundles are still to come. |
 | [docs/bias_research.md](docs/bias_research.md) | Research report: how well each part of NIFTY's bias predicts, on pulled history. |
 | [docs/strike_ladder_analysis.md](docs/strike_ladder_analysis.md) | Analysis (not built): what signals for ATM ±3 strikes would take. |
 
@@ -122,6 +122,11 @@ make setup                 # uv sync, npm install, git pre-commit hook
 cp .env.example .env       # Upstox key and secret are needed only for the live feed
 ```
 
+`.env.example` lists every setting with its default and what it does (it is generated:
+`make env-example`). A `.env.<app>` file (`.env.nse`, `.env.bullion`) overrides `.env` for
+that app only, and the real environment overrides both. A key the app does not read is
+named in the log at start.
+
 ## Run
 
 ```bash
@@ -136,8 +141,56 @@ For daily use, one command builds the web app and serves everything from the bac
 make start                 # then open http://127.0.0.1:8000
 ```
 
-Each of these runs the full app (NSE and MCX). `APP=nse` or `APP=bullion` (for example
-`make dev APP=bullion`, or `TRADEDISHA_APP` in `.env`) runs one market alone.
+### The three apps: full, NSE, bullion
+
+The same code runs as one of three apps. Each loads only its own markets and opens only the
+broker connections it needs:
+
+| App | Markets and tabs | Connections | Run it with |
+|---|---|---|---|
+| `full` (default) | NSE (NIFTY) and MCX (GOLD, GOLDM, SILVER, SILVERM), and the macro data both read | Upstox, cTrader | `make start` |
+| `nse` | NIFTY, with the macro data (USD/INR, crude, MCX gold and silver for its macro vote) | Upstox | `make start APP=nse` |
+| `bullion` | GOLD, GOLDM, SILVER, SILVERM, with the macro data | Upstox, cTrader (spot gold and silver) | `make start APP=bullion` |
+
+**Build and run one** (after the setup above): `make start APP=<app>` builds the web app
+(`frontend/dist`) and serves the app and its page on http://127.0.0.1:8000. In development,
+`make dev APP=<app>` runs the backend with reload and the Vite page on
+http://localhost:5173, and `make backend APP=<app>` the backend alone. Leaving `APP` out
+runs the app named by `TRADEDISHA_APP` in `.env`, or the full app.
+
+```bash
+make start                 # full app: NIFTY and the four MCX tabs
+make start APP=nse         # NIFTY only
+make start APP=bullion     # MCX bullion only
+make dev APP=bullion       # bullion, with reload and the Vite dev page
+```
+
+To make one app the default, set `TRADEDISHA_APP=nse` (or `bullion`) in `.env`. Settings
+for one app only go in `.env.nse` or `.env.bullion` beside `.env`, and win over it for
+that app (a different database or port, say). The startup log names the app and its
+markets (`app=bullion feed=upstox markets=bullion,macro`) and any setting it ignores.
+
+Things to know:
+
+- **One web build serves all three.** The page shows the tabs of the markets the backend
+  has; the bullion app's page opens with no tab chosen (pick an MCX tab), and its rates
+  strip still lists NIFTY and SENSEX with no price. Per-app pages are planned (E77.9 in
+  [docs/tdv2.md](docs/tdv2.md)).
+- **One app at a time on a machine.** The apps share the machine's database
+  (`TRADEDISHA_DB_PATH`): parameters, the paper bank and recorded ticks carry over when you
+  switch from one app to another. Stop one before starting the next.
+- **The port and the Upstox login.** Every app listens on 8000 unless
+  `TRADEDISHA_BIND_PORT` says otherwise. Upstox sends the login back to
+  `TRADEDISHA_UPSTOX_REDIRECT_URI`, which must be registered in the Upstox app exactly, so
+  an app on another port needs that URI registered too; `make dev` proxies to port 8000.
+- **Replay per app.** The NSE app replays NSE's recorded ticks, and the bullion app MCX's
+  (with the recorded spot prices) without `TRADEDISHA_REPLAY_BULLION`, taking the latest
+  day recorded for its markets: for example
+  `TRADEDISHA_FEED_PROVIDER=replay TRADEDISHA_REPLAY_SPEED=60 make start APP=bullion`.
+- **Synthetic.** The synthetic feed walks each app's own markets, so all three run without
+  a login.
+- Deployable per-app bundles (`make build APP=…`, a folder to copy to another machine or a
+  cloud server) are planned (E77.10 in [docs/tdv2.md](docs/tdv2.md)), not built yet.
 
 Deleting old ticks (Tools → Data) gives the space back to the disk. A database file whose
 incremental vacuum is off (an older one) needs this once, with the app stopped:

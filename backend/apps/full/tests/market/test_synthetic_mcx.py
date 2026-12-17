@@ -11,15 +11,15 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tradedisha.bullion.market.chain import feed_iv_pct
-from tradedisha.core.config import Settings
 from tradedisha.core.main import create_app
 from tradedisha.testsupport.app import bullion_of, feed_session, macro_of, nse_of, wait_until
+from tradedisha.testsupport.settings import FullSettings
 
 MARKETS = ("GOLD", "GOLDM", "SILVER", "SILVERM")
 
 
 @pytest.fixture
-def mcx_client(settings: Settings) -> Iterator[TestClient]:
+def mcx_client(settings: FullSettings) -> Iterator[TestClient]:
     with TestClient(create_app(settings.model_copy(update={"synthetic_mcx": True}))) as c:
         yield c
 
@@ -93,7 +93,7 @@ def test_a_gold_future_opens_by_hand(mcx_client: TestClient) -> None:
     assert r.json()["manual"] is True
 
 
-def test_with_hours_enforced_mcx_is_quiet_outside_them(settings: Settings) -> None:
+def test_with_hours_enforced_mcx_is_quiet_outside_them(settings: FullSettings) -> None:
     """MCX never opens (open = close), so its walks stay quiet while NIFTY ticks."""
     shut = settings.model_copy(
         update={

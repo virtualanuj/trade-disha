@@ -20,11 +20,11 @@ from datetime import date, datetime
 from pathlib import Path
 
 from tradedisha.core.clock import IST, ist_to_ms
-from tradedisha.core.config import Settings
 from tradedisha.core.feed.history import HistCandle
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.market.session import Session
 from tradedisha.core.store.db import connect
+from tradedisha.nse.config import NseSettings
 from tradedisha.nse.engine.signals import expiry_close_ms
 from tradedisha.nse.research.candle_ticks import OptionLeg, key_ticks, merge_keys
 from tradedisha.nse.research.challenger import CHALLENGER_SQL, Challenger, ChallengerHook
@@ -46,13 +46,13 @@ class Rebuilt:
     challenger_signals: int = 0
 
 
-def _session(candles: list[HistCandle], settings: Settings, day: date) -> list[HistCandle]:
+def _session(candles: list[HistCandle], settings: NseSettings, day: date) -> list[HistCandle]:
     start = ist_to_ms(datetime.combine(day, settings.market_open, tzinfo=IST))
     end = ist_to_ms(datetime.combine(day, settings.market_close, tzinfo=IST))
     return [c for c in candles if start <= c.minute_ts < end]
 
 
-def day_ticks(store: HistoryStore, plan: DayPlan, settings: Settings) -> list[Tick]:
+def day_ticks(store: HistoryStore, plan: DayPlan, settings: NseSettings) -> list[Tick]:
     """The day's spot, VIX, future and options as one time-ordered tick stream, inside
     the session only (Upstox has index candles after the close since 07/12)."""
     day = plan.day
@@ -131,7 +131,7 @@ async def rebuild_day(
     plan: DayPlan,
     *,
     out_dir: Path,
-    base: Settings,
+    base: NseSettings,
     live_db: Path | None,
     params_path: Path | None,
     challenger: Challenger | None = None,

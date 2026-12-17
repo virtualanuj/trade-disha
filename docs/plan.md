@@ -2223,7 +2223,47 @@ In the running bullion app (`APP=bullion`, replay of 16/12 at 300×) the four MC
 the bias with the world vote, the chart's spot series and the spot quotes played through;
 the NSE routes are 404 and nothing was logged above INFO. The page still starts focused on
 NIFTY ("Waiting for instruments…" until a tab is picked) and its rates strip keeps empty
-NIFTY and SENSEX entries: left for E77.9's per-module frontend.
+NIFTY and SENSEX entries: left for E77.9's per-module frontend. Committed (`4fe3208`).
+
+## Milestone E77.5c — Settings per package (17/12/2026, enhancement 77)
+
+**Goal:** the third of E77.5's four steps ([tdv2.md](tdv2.md)): each package declares the
+process settings it reads, and an app has only its packages' keys.
+
+**Built:**
+- `core:config.py:CoreSettings` (core's keys, each documented in a docstring;
+  `settings_as`, `own_fields`, `home_dir`) and a model on it in each package:
+  `NseSettings`, `MacroSettings`, `BullionSettings` (on macro's), `UpstoxSettings`,
+  `CtraderSettings`. `AppModule.settings_model` and `ConnectorDeclaration.settings_model`
+  name them.
+- `core:appsettings.py`: `settings_class(app)` composes one class from the app's models,
+  `load_settings` reads `.env`, then `.env.<app>`, then the real environment;
+  `TRADEDISHA_HOME` (real environment only) replaces the repo root, and relative paths are
+  the home folder's; `unread_keys` (logged once at start: a typo as a warning, another app's
+  key as a note); `as_app` (the NSE replay tools run as the NSE app); `env_example`.
+- `.env.example` is generated (`make env-example`, `core:tools/env_example.py`); the old
+  hand-kept one had drifted (Alpaca, the ETFs).
+- The parts' `settings` properties, the modules' clocks, the connectors and the tools read
+  their own model; core's app clock no longer falls back to NSE's hours.
+- `Connection.label` names a connection's prices in evidence ("cTrader (demo)"), so bullion
+  never reads cTrader's host; in a replay the spot source reads "recorded spot prices". The
+  cTrader drawer lists the spot keys wanted on its connection, not the symbol setting.
+- Tests: `core/tests/test_config.py` (home paths, own keys, `settings_as`),
+  `apps/full/tests/test_settings.py` (each app's keys, layered `.env`, unread keys,
+  `as_app`, `.env.example` current); `testsupport:settings.py:FullSettings` for the
+  tests; a package's own tests use its own model.
+
+**Builder's calls (agreed with the owner):** one composed settings object rather than core
+plus a dict (reads stay `settings.strike_window`); macro reads its own
+`currency_holidays_file` (NSE's file by default). Mine: `replay_bullion` is core's (the
+replay reads it); `ctrader_symbols` is bullion's (env name kept).
+
+**Status (2026-12-17):** `make check` green (1,280 backend tests, 707 frontend). The real
+`.env` loads with no unread key in the full app. On the live feed with that `.env` (a copy of the database): the full
+app started with no unread-key line, Upstox and cTrader connected, the cTrader drawer listed
+XAUUSD and XAGUSD, and GOLD's world vote named its source "cTrader (demo)"; the bullion app
+started with 94 Upstox keys (no NSE one), cTrader connected and MCX live. With an NSE key and
+a typo in the environment, the bullion app warns of the typo and notes the NSE key.
 
 ## Milestone S3 — Switch on, on evidence (planned)
 

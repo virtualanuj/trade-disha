@@ -6,10 +6,11 @@ from datetime import date, datetime
 from pathlib import Path
 
 from tradedisha.core.clock import IST, ist_to_ms
-from tradedisha.core.config import REPO_ROOT, Settings
+from tradedisha.core.config import REPO_ROOT
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.store.db import connect
 from tradedisha.core.store.ticks import TickStore
+from tradedisha.nse.config import NseSettings
 from tradedisha.nse.engine.outcomes import ScoreRow
 from tradedisha.nse.indicators.gift import GiftSnapshot
 from tradedisha.nse.store.gift import GiftStore
@@ -80,7 +81,7 @@ async def test_score_days_replays_without_touching_the_recorded_database(tmp_pat
         db_path=src,
         data_dir=tmp_path,
         params_path=REPO_PARAMS,
-        base=Settings(_env_file=None, indices=["NIFTY"], strike_window=2),
+        base=NseSettings(_env_file=None, indices=["NIFTY"], strike_window=2),
     )
 
     assert rows == []  # two ticks fire nothing

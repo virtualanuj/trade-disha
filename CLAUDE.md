@@ -26,8 +26,10 @@ make setup      # uv sync, npm install, install the pre-commit hook
 make backend    # API on http://127.0.0.1:8000, reload on change
 make frontend   # Vite on http://localhost:5173, proxies /api and /ws to the backend
 make dev        # both at once (backend in the background; Ctrl-C stops the frontend)
-                # APP=nse or APP=bullion on backend, dev or start runs that app
 make start      # build the frontend and serve everything from :8000
+make start APP=nse      # the NSE-only app; APP=bullion the bullion-only one (also on
+make dev APP=bullion    # backend and dev); unset, TRADEDISHA_APP in .env, else full
+make env-example        # regenerate .env.example from the settings models
 make check      # every gate: ruff check, ruff format --check, mypy, pytest, then frontend check
 make compact    # one-off: shrink a database made before 25/11/2026 (stop the app first)
 ```
@@ -57,8 +59,18 @@ A milestone is not done while `make check` is red. The pre-commit hook runs ruff
 
 ## Running without the market
 
-`TRADEDISHA_FEED_PROVIDER` in `.env` (repo root, all keys prefixed `TRADEDISHA_`, see
-`core:config.py`) selects the feed:
+`TRADEDISHA_FEED_PROVIDER` in `.env` selects the feed. Settings (spec §3.1) are per package:
+`core:config.py:CoreSettings` and a model on it in each package (`nse:config.py`,
+`macro:config.py`, `bullion:config.py`, `upstox:config.py`, `ctrader:config.py`), named by
+its module or connector (`settings_model`); the app's settings are one object of a class
+composed from its packages' models (`core:appsettings.py`), and a package reads its keys
+through `settings_as(settings, NseSettings)` (the parts' `settings` property does it).
+They come from the home folder's `.env`, then `.env.<app>`, then the real environment; the
+home folder is `TRADEDISHA_HOME` (real environment only; the repo by default) and relative
+paths are its. A new key goes in its package's model with a docstring (the help in
+`.env.example`), then `make env-example` (a test checks the file is current). Tests build
+the full app's settings with `testsupport:settings.py:FullSettings`, and a package's own
+tests its own model. The feeds:
 
 - `synthetic` (default): random-walk market, ticks around the clock, ignores market hours.
   NIFTY, and (`TRADEDISHA_SYNTHETIC_MCX`, on by default) MCX bullion and the macro
@@ -190,8 +202,8 @@ Things that are easy to get wrong:
   timestamps, so cut-offs and the 15:15 square-off behave as they did live.
   `epoch_ms_now()` is for wall-clock stamps (latency, log rows). Timestamps are epoch
   milliseconds; market times are IST.
-- **Parameters vs settings.** `core:config.py:Settings` is process configuration and needs a
-  restart. Everything that shapes the bias and signals is a `ParameterSet`
+- **Parameters vs settings.** The settings (`core:config.py`, per package) are process
+  configuration and need a restart. Everything that shapes the bias and signals is a `ParameterSet`
   (`core:parameters/model.py`), edited in the UI and stored as numbered, tagged versions in the
   `config_versions` table; the highest version is in force and `core:parameters/service.py`
   never rewrites one (a revert is a new version). `config/params.toml` only seeds version
@@ -199,7 +211,7 @@ Things that are easy to get wrong:
   at the next minute close, and each signal stores the `config_version` it fired under. A
   new tunable goes in the model (with a `description`, which is the editor's help text),
   `core:parameters/guide.py` (raise/lower text and its doc section; a test checks) and the TOML,
-  not in `Settings`. The factor switches (`factors`) are parameters that the
+  not in the settings. The factor switches (`factors`) are parameters that the
   typed editor skips (`core:parameters/schema.py:describe()`): each flip in the Config drawer's
   Factors tab is its own version via `ParameterService.set_factor`, and a new indicator
   needs a switch field (a test checks).
@@ -305,7 +317,7 @@ Things that are easy to get wrong:
   order (section 1: the signal, tick to screen), `docs/dd.md` data dictionary, `docs/enhancements.md`
   enhancements (the companion to intent.md), `docs/strike_ladder_analysis.md` an analysis
   of ATM ±3 signals (not built), `docs/tdv2.md` the plan for enhancement 77 (the full,
-  NSE-only and bullion-only apps; not built yet).
+  NSE-only and bullion-only apps; being built, its status table says how far).
 - **Enhancements are documented in enhancements.md, as a companion to intent.md.** A new
   request gets its own numbered item there: what was asked, what was decided (with the
   owner, and the builder's calls) and where it is built. Do not edit intent.md for it.

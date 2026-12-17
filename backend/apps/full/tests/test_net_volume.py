@@ -10,7 +10,6 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from tradedisha.core.clock import IST, DrivenClock, MarketClock, epoch_ms_now, ist_to_ms
-from tradedisha.core.config import Settings
 from tradedisha.core.events import EventBus
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
@@ -24,6 +23,7 @@ from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
 from tradedisha.testsupport.app import app_state, bullion_of, nse_of
 from tradedisha.testsupport.bullion import GOLD_KEY, attach_desk
+from tradedisha.testsupport.settings import FullSettings
 
 M = 60_000
 
@@ -134,7 +134,7 @@ def test_bullion_candles_carry_net_volume(client: TestClient) -> None:
 
 async def test_replay_rebuilds_net_volume_from_the_recorded_ticks(tmp_path: Path) -> None:
     day = date(2026, 11, 12)
-    settings = Settings(
+    settings = FullSettings(
         _env_file=None,
         db_path=tmp_path / "t.sqlite",
         data_dir=tmp_path,

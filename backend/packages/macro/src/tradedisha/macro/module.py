@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from tradedisha.core.modules import AppModule, MarketPart
+from tradedisha.macro.config import MacroSettings
 from tradedisha.macro.market.part import MacroMarket
 
 if TYPE_CHECKING:
@@ -13,6 +14,7 @@ if TYPE_CHECKING:
 
 class MacroModule(AppModule):
     name = "macro"
+    settings_model = MacroSettings
 
     def market(self, session: Session) -> MarketPart | None:
         return MacroMarket(session)

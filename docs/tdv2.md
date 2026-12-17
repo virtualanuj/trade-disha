@@ -27,8 +27,9 @@
 | E77.3 Synthetic MCX and macro | done (`fbef674`; plan.md "Milestone E77.3") |
 | E77.4 Connections | done (`3c9a167`; plan.md "Milestone E77.4") |
 | E77.5a Module seam and session split | done (`0bab8f1`; plan.md "Milestone E77.5a") |
-| E77.5b Replay per module | built 17/12/2026, `make check` green; awaiting the owner's check and commit |
-| E77.5c – E77.5d, E77.6 – E77.11 | not started |
+| E77.5b Replay per module | done (`4fe3208`; plan.md "Milestone E77.5b") |
+| E77.5c Settings per package | built 17/12/2026, `make check` green; awaiting the owner's check and commit |
+| E77.5d, E77.6 – E77.11 | not started |
 
 ## Context
 
@@ -984,9 +985,14 @@ entry goes into plan.md.
    - **E77.5b Replay per module**: each part names its table (`MarketPart.table`), the
      replay plays the loaded markets' tables and takes its day from the first market's,
      the bullion app replays `bullion_ticks` without `replay_bullion`, and a replay plays
-     the recorded `CT|` spot ticks (the owner's call). *Status:* built 17/12/2026 (plan.md
-     "Milestone E77.5b"), `make check` green; awaiting the owner's check and commit.
-   - **E77.5c Settings per package.** *Status:* not started.
+     the recorded `CT|` spot ticks (the owner's call). *Status:* done (`4fe3208`; plan.md
+     "Milestone E77.5b").
+   - **E77.5c Settings per package**: a settings model per package on core's, one
+     composed class per app (the owner's call, in place of core plus a dict), layered
+     `.env`, `TRADEDISHA_HOME`, unread keys logged, generated `.env.example`; macro's own
+     `currency_holidays_file`; `replay_bullion` core's, `ctrader_symbols` bullion's.
+     *Status:* built 17/12/2026 (plan.md "Milestone E77.5c"), `make check` green; awaiting
+     the owner's check and commit.
    - **E77.5d Logging and latency per app.** *Status:* not started.
 6. **E77.6 Parameters split.**
    - Sections per module, typed projections, unknown sections preserved, seed TOMLs per

@@ -14,6 +14,7 @@ from pathlib import Path
 
 import httpx
 
+from tradedisha.core.config import settings_as
 from tradedisha.core.connections import (
     AuthState,
     ConnectorContext,
@@ -27,6 +28,7 @@ from tradedisha.core.instruments.models import Instrument
 from tradedisha.core.market.candles import Candle
 from tradedisha.core.market.news import Headline
 from tradedisha.upstox.auth import AuthService
+from tradedisha.upstox.config import UpstoxSettings
 from tradedisha.upstox.feed.client import (
     SocketFactory,
     UpstoxProvider,
@@ -51,6 +53,7 @@ class UpstoxConnection:
     one client, so a start's dozens of requests share their connections."""
 
     name = "upstox"
+    label = "Upstox"
 
     def __init__(
         self,
@@ -70,7 +73,7 @@ class UpstoxConnection:
         s = ctx.settings
         auth = AuthService(
             required=s.feed_provider == "upstox",
-            settings=s,
+            settings=settings_as(s, UpstoxSettings),
             conn=ctx.conn,
             events=ctx.events,
             now_ms=ctx.now_ms,

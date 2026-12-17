@@ -10,8 +10,10 @@ from pydantic import BaseModel
 
 from tradedisha.core.api.deps import State
 from tradedisha.core.app_state import AppState
-from tradedisha.core.connections import SPOT_METALS, spot_key
+from tradedisha.core.config import settings_as
+from tradedisha.core.connections import SPOT_METALS
 from tradedisha.ctrader.auth import CtraderError, masked
+from tradedisha.ctrader.config import CtraderSettings
 from tradedisha.ctrader.connection import CtraderConnection
 
 log = logging.getLogger(__name__)
@@ -69,17 +71,20 @@ def _ctrader(state: AppState) -> CtraderConnection:
 
 
 def _symbols(state: AppState) -> list[CtraderSymbolOut]:
-    """The configured symbols a market has asked this connection for, at their last price."""
-    hub = state.session.hub
+    """The symbols the markets have asked this connection for, at their last price, named
+    as the markets name them."""
+    session = state.session
+    hub = session.hub
     bound = hub.roles.get(SPOT_METALS) if hub is not None else None
-    wanted = set(hub.wanted(bound)) if hub is not None and bound is not None else set()
-    prices = state.session.prices
+    wanted = sorted(hub.wanted(bound)) if hub is not None and bound is not None else []
+    names = session.instrument_names()
     out: list[CtraderSymbolOut] = []
-    for name, symbol in state.settings.ctrader_symbols.items():
-        key = spot_key(symbol.upper())
-        if key in wanted:
-            ltp, ts = prices.ltp.get(key), prices.ts.get(key)
-            out.append(CtraderSymbolOut(name=name, symbol=symbol.upper(), ltp=ltp, updated_ts=ts))
+    for key in wanted:
+        symbol = key.partition("|")[2] or key
+        ltp, ts = session.prices.ltp.get(key), session.prices.ts.get(key)
+        out.append(
+            CtraderSymbolOut(name=names.get(key, symbol), symbol=symbol, ltp=ltp, updated_ts=ts)
+        )
     return out
 
 
@@ -90,7 +95,7 @@ def ctrader_status(state: AppState) -> CtraderStatusOut:
     symbols = _symbols(state)
     return CtraderStatusOut(
         state=conn.creds.state(),
-        host=state.settings.ctrader_host,
+        host=settings_as(state.settings, CtraderSettings).ctrader_host,
         client_id=c.client_id or None,
         client_secret=masked(c.client_secret),
         access_token=masked(c.access_token),

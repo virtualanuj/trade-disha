@@ -9,10 +9,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tradedisha.core.api.logs import feed_events_out
-from tradedisha.core.config import Settings
 from tradedisha.core.logs import LOG_FILE, read_entries, setup_logging
 from tradedisha.core.store.ticks import FeedEventLog
 from tradedisha.testsupport.app import app_state
+from tradedisha.testsupport.settings import FullSettings
 
 
 @pytest.fixture
@@ -287,7 +287,9 @@ def test_newest_first_and_routine_events_are_not_problems() -> None:
 # --- the API
 
 
-def test_the_log_endpoint_reads_the_settings_folder(client: TestClient, settings: Settings) -> None:
+def test_the_log_endpoint_reads_the_settings_folder(
+    client: TestClient, settings: FullSettings
+) -> None:
     write(
         settings.log_dir / LOG_FILE,
         entry(1, "WARNING", "feed gap"),

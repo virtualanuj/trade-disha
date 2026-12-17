@@ -9,10 +9,11 @@ from pathlib import Path
 
 import pytest
 
-from tradedisha.core.config import REPO_ROOT, Settings
+from tradedisha.core.config import REPO_ROOT
 from tradedisha.core.feed.history import HistCandle
 from tradedisha.core.indicators.greeks import black76_price, years_between_ms
 from tradedisha.core.store.db import connect
+from tradedisha.nse.config import NseSettings
 from tradedisha.nse.research.challenger import Challenger
 from tradedisha.nse.research.history import HistoryStore
 from tradedisha.nse.research.pull import SPOT_KEY, VIX_KEY, DayPlan, plan_for
@@ -24,7 +25,7 @@ from tradedisha.upstox.instruments.master import UpstoxInstruments
 DAY = date(2026, 11, 16)
 MINUTES = 40
 REPO_PARAMS = REPO_ROOT / "config" / "params.toml"
-BASE = Settings(_env_file=None, indices=["NIFTY"], strike_window=2)
+BASE = NseSettings(_env_file=None, indices=["NIFTY"], strike_window=2)
 
 
 def _pulled(tmp_path: Path) -> tuple[HistoryStore, DayPlan]:

@@ -74,7 +74,7 @@ TradeDisha/
 ├── backend/                     # a uv workspace; backend paths are cited `<package>:<path>`
 │   ├── pyproject.toml           # the virtual root: members, the dev group, ruff/mypy/pytest
 │   ├── packages/                # each: pyproject.toml, src/tradedisha/<package>/, tests/
-│   │   ├── core/                # clock, config (Settings), events, logs, app_state and
+│   │   ├── core/                # clock, config (CoreSettings), events, logs, app_state and
 │   │   │                        # main (build_state), apps (AppDeclaration), modules (the
 │   │   │                        # seam: AppModule, MarketPart), connections
 │   │   │                        # (the protocols, the hub, the connector registry);
@@ -149,47 +149,70 @@ TradeDisha/
 
 Two kinds of configuration, deliberately separated:
 
-- **Static settings** (`core:config.py`, pydantic-settings, from environment / `.env`): things
-  that need a restart and are not about the algorithm. Credentials, paths, which indices,
-  market hours, bind address.
+- **Static settings** (pydantic-settings, from the environment and the home folder's
+  `.env` files): things that need a restart and are not about the algorithm. Credentials,
+  paths, which indices, market hours, bind address.
 - **Tunable parameters** (`ParameterSet`, stored as numbered versions in the database):
   everything that shapes a recommendation. Edited in the app; each save is a new version
   applied at the next minute close. See §3.2.
 
 ### 3.1 Static settings
 
-Fields of `core:config.py:Settings`, set as `TRADEDISHA_<NAME>` in the environment or `.env`.
+Each package declares the keys it reads as a model built on `core:config.py:CoreSettings`:
+`nse:config.py:NseSettings`, `macro:config.py:MacroSettings`,
+`bullion:config.py:BullionSettings` (on macro's, for MCX's hours),
+`upstox:config.py:UpstoxSettings`, `ctrader:config.py:CtraderSettings`; a market module or
+connector names its model (`settings_model`). The app's settings are one object of a class
+composed from the models of the packages it loads (`core:appsettings.py:settings_class`),
+so the bullion app has no NSE key. A package's code takes its settings as its own model
+(`settings_as`), and core's as `CoreSettings`.
 
-| Setting | Default | Notes |
-|---|---|---|
-| `upstox_api_key`, `upstox_api_secret`, `upstox_redirect_uri` | —, —, `http://127.0.0.1:8000/api/auth/callback` | required for the live feed |
-| `ctrader_client_id`, `ctrader_client_secret` | —, — | cTrader's application (§4.1); defaults for what is entered in the app, which wins; prices only |
-| `ctrader_host` | `demo` | `demo` or `live`: which cTrader server the spot prices come from (§6.8) |
-| `ctrader_symbols` | gold XAUUSD, silver XAGUSD | the metal the `world_metal` vote reads → its cTrader symbol (§6.8); JSON in the environment; a change needs a restart |
-| `feed_provider` | `synthetic` | `synthetic`, `replay` or `upstox` |
-| `exchange_feed`, `spot_metals` | `upstox`, `ctrader` | the connector each role is bound to on the live feed (§6.1); empty or not installed leaves the role unbound (without `spot_metals` only the `world_metal` vote is missing) |
-| `db_path`, `data_dir` | `data/tradedisha.sqlite`, `data/` | live recordings usually use `data/live.sqlite` |
-| `log_dir` | `data/logs/` | the rotating log file, `tradedisha.log` (§14) |
-| `indices` | `NIFTY` | NSE covers NIFTY only |
-| `sector_indices` | NIFTY: Auto, FMCG, IT, Pharma, Metal, Energy, Realty, Media, Fin Service, PSU Bank | Upstox `NSE_INDEX` names (`"Nifty Auto"`) per index; JSON in the environment; subscribed at start, so a change needs a restart (§7.4) |
-| `market_open`, `market_close`, `pre_open_start` | 09:15, 15:30, 09:00 | NSE, IST |
-| `holidays_file` | `config/nse/nse-holidays.txt` | |
-| `mcx_open`, `mcx_close` | 09:00, 23:30 | MCX; set the close to 23:55 while the US is on standard time |
-| `mcx_holidays_file` | `config/macro/mcx-holidays.txt` | `YYYY-MM-DD` closed, `YYYY-MM-DD HH:MM` opens late |
-| `us_events_file` | `config/bullion/us-events.txt` | `YYYY-MM-DD HH:MM label`, IST: US data releases that pause bullion signals (§9a) |
-| `news_stocks_file` | `config/core/news-stocks.txt` | headlines (§6.7); how often is the `news.poll_seconds` parameter (§3.2) |
-| `enforce_signal_hours` | unset | unset = enforce unless the feed is synthetic |
-| `feed_live_max_tick_age_ms` | 5000 | index liveness (§14) |
-| `bullion_live_max_tick_age_ms` | 15000 | bullion liveness (§6.6) |
-| `risk_free_rate` | 0.065 | for computed delta |
-| `strike_window`, `recenter_strikes` | 10, 2 | the option chain's width and re-centring; the `chain` parameters of §3.2 are not read (§17) |
-| `replay_date`, `replay_speed`, `replay_drop`, `replay_bullion` | latest, 1.0, none, false | §6.3, §9a |
-| `synthetic_ticks_per_second`, `synthetic_seed`, `synthetic_trend_per_tick` | 2.0, none, 0.0 | synthetic feed |
-| `synthetic_mcx` | true | the synthetic feed has MCX bullion and the macro contracts too (§6.1); the tests turn it off |
-| `ws_tick_hz`, `ws_chain_hz` | 20, 2 | WebSocket throttles (§12.2) |
-| `bind_host`, `bind_port` | 127.0.0.1, 8000 | |
-| `serve_frontend`, `frontend_dist`, `frontend_url`, `reload`, `cors_origins` | false, `frontend/dist`, `http://localhost:5173`, true, Vite's origins | how the app is served (`make start` vs `make backend`) |
-| `params_path` | `config/params.toml` | seeds version 1 of the parameters |
+- **Where they come from.** Each key is `TRADEDISHA_<NAME>`. `load_settings` reads the home
+  folder's `.env`, then `.env.<app>` over it (one app's own values, a different port say),
+  then the real environment over both. The **home folder** is `TRADEDISHA_HOME`, set in the
+  real environment only (the `.env` files are in it), and the repository by default;
+  relative paths (`data/live.sqlite`) are the home folder's.
+- **Unread keys.** A key set that the app does not read is ignored. At start the log names
+  them once: as a warning when no installed package reads it (a typo), as a note when only
+  another app does (an NSE key in the bullion app). It never refuses to start.
+- **`.env.example`** is generated from the models, each field's docstring as its comment
+  (`make env-example`, `core:tools/env_example.py`); a test fails when the committed copy is
+  not current.
+- **Tools that replay one market** (`nse:tools/score.py`, `nse:research/rebuild.py`) run as
+  that market's app, with the same values (`as_app`).
+
+| Setting | Package | Default | Notes |
+|---|---|---|---|
+| `app` | core | `full` | the app this process runs, of those installed (§6.1) |
+| `feed_provider` | core | `synthetic` | `synthetic`, `replay` or `upstox` |
+| `exchange_feed`, `spot_metals` | core | `upstox`, `ctrader` | the connector each role is bound to on the live feed (§6.1); empty or not installed leaves the role unbound (without `spot_metals` only the `world_metal` vote is missing) |
+| `db_path`, `data_dir` | core | `data/tradedisha.sqlite`, `data/` | live recordings usually use `data/live.sqlite` |
+| `log_dir` | core | `data/logs/` | the rotating log file, `tradedisha.log` (§14) |
+| `news_stocks_file` | core | `config/core/news-stocks.txt` | headlines (§6.7); how often is the `news.poll_seconds` parameter (§3.2) |
+| `enforce_signal_hours` | core | unset | unset = enforce unless the feed is synthetic |
+| `risk_free_rate` | core | 0.065 | for computed delta |
+| `replay_date`, `replay_speed`, `replay_drop`, `replay_bullion` | core | latest, 1.0, none, false | §6.3, §9a; the replay reads `replay_bullion` to choose its tables, so it is core's |
+| `synthetic_ticks_per_second`, `synthetic_seed`, `synthetic_trend_per_tick` | core | 2.0, none, 0.0 | synthetic feed |
+| `synthetic_mcx` | core | true | the synthetic feed has MCX bullion and the macro contracts too (§6.1); the tests turn it off |
+| `ws_tick_hz`, `ws_chain_hz` | core | 20, 2 | WebSocket throttles (§12.2) |
+| `bind_host`, `bind_port` | core | 127.0.0.1, 8000 | |
+| `serve_frontend`, `frontend_dist`, `frontend_url`, `reload`, `cors_origins` | core | false, `frontend/dist`, `http://localhost:5173`, true, Vite's origins | how the app is served (`make start` vs `make backend`) |
+| `params_path` | core | `config/params.toml` | seeds version 1 of the parameters |
+| `indices` | nse | `NIFTY` | NSE covers NIFTY only |
+| `sector_indices` | nse | NIFTY: Auto, FMCG, IT, Pharma, Metal, Energy, Realty, Media, Fin Service, PSU Bank | Upstox `NSE_INDEX` names (`"Nifty Auto"`) per index; JSON in the environment; subscribed at start, so a change needs a restart (§7.4) |
+| `market_open`, `market_close`, `pre_open_start` | nse | 09:15, 15:30, 09:00 | NSE, IST |
+| `holidays_file` | nse | `config/nse/nse-holidays.txt` | |
+| `feed_live_max_tick_age_ms` | nse | 5000 | index liveness (§14) |
+| `strike_window`, `recenter_strikes` | nse | 10, 2 | the option chain's width and re-centring; the `chain` parameters of §3.2 are not read (§17) |
+| `mcx_open`, `mcx_close` | macro | 09:00, 23:30 | MCX; set the close to 23:55 while the US is on standard time |
+| `mcx_holidays_file` | macro | `config/macro/mcx-holidays.txt` | `YYYY-MM-DD` closed, `YYYY-MM-DD HH:MM` opens late |
+| `currency_holidays_file` | macro | `config/nse/nse-holidays.txt` | the USD/INR future's trading days (it trades on NSE) |
+| `us_events_file` | bullion | `config/bullion/us-events.txt` | `YYYY-MM-DD HH:MM label`, IST: US data releases that pause bullion signals (§9a) |
+| `bullion_live_max_tick_age_ms` | bullion | 15000 | bullion liveness (§6.6) |
+| `ctrader_symbols` | bullion | gold XAUUSD, silver XAGUSD | the metal the `world_metal` vote reads → its spot symbol on the spot connection (§6.8); JSON in the environment; a change needs a restart |
+| `upstox_api_key`, `upstox_api_secret`, `upstox_redirect_uri` | upstox | —, —, `http://127.0.0.1:8000/api/auth/callback` | required for the live feed |
+| `ctrader_client_id`, `ctrader_client_secret` | ctrader | —, — | cTrader's application (§4.1); defaults for what is entered in the app, which wins; prices only |
+| `ctrader_host` | ctrader | `demo` | `demo` or `live`: which cTrader server the spot prices come from (§6.8) |
 
 All times are IST. The backend runs with `Asia/Kolkata` as its working timezone and stores
 UTC epoch milliseconds.
@@ -866,8 +889,8 @@ markets read it only through its `view` and `info`, so neither depends on the ot
   (`ctrader:connection.py:CtraderConnection`, its socket `ctrader:feed/stream.py`), JSON
   over one WebSocket to `demo.ctraderapi.com:5036` (`TRADEDISHA_CTRADER_HOST=live` for the
   live server), on the live feed when cTrader is set up (§4.1); the hub opens it once
-  credentials exist. Symbols are `ctrader_symbols` (gold XAUUSD, silver XAGUSD), and the
-  keys are core's spot keys (`core:connections.py:spot_key`).
+  credentials exist. Symbols are bullion's `ctrader_symbols` (gold XAUUSD, silver XAGUSD),
+  the keys core's spot keys (`core:connections.py:spot_key`).
 
   **Market data only.** cTrader's API can trade; this client cannot. It sends only the
   messages in `SENDABLE`: application auth (2100), the accounts for the token (2149),

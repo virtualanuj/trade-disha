@@ -23,7 +23,6 @@ from tradedisha.bullion.market.tracker import (
     metal_snapshot,
 )
 from tradedisha.core.clock import IST, DrivenClock, MarketClock, epoch_ms_now, ist_to_ms
-from tradedisha.core.config import Settings
 from tradedisha.core.connections import Quote
 from tradedisha.core.events import EventBus
 from tradedisha.core.feed.provider import FeedHealth, Tick
@@ -46,6 +45,7 @@ from tradedisha.testsupport.mcx import (
     stamped,
     with_bullion,
 )
+from tradedisha.testsupport.settings import FullSettings
 from tradedisha.testsupport.upstox import upstox_rest
 from tradedisha.upstox.feed.client import fetch_quotes, parse_full_quote
 from tradedisha.upstox.instruments.master import mcx_master_path, parse_commodities
@@ -344,7 +344,7 @@ class _Connected:
 def _hours_session(tmp_path: Path, start: datetime) -> tuple[Session, DrivenClock]:
     mcx_file = tmp_path / "mcx.txt"
     mcx_file.write_text("2026-12-25 17:00\n")
-    settings = Settings(
+    settings = FullSettings(
         _env_file=None,
         db_path=tmp_path / "t.sqlite",
         enforce_signal_hours=True,

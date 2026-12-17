@@ -9,7 +9,6 @@ from datetime import date, datetime
 from pathlib import Path
 
 from tradedisha.core.clock import IST, DrivenClock, MarketClock, ist_to_ms
-from tradedisha.core.config import Settings
 from tradedisha.core.events import EventBus
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.market.session import Session
@@ -19,6 +18,7 @@ from tradedisha.core.store.db import connect
 from tradedisha.core.store.ticks import TickStore
 from tradedisha.testsupport.app import eventually, nse_of
 from tradedisha.testsupport.master import nse_records
+from tradedisha.testsupport.settings import FullSettings
 from tradedisha.upstox.instruments.master import master_path
 
 DAY = date(2026, 11, 13)
@@ -32,7 +32,7 @@ def _ms(h: int, m: int, s: int = 0) -> int:
 async def test_a_snapshot_after_the_close_makes_no_candles_bars_or_bias(tmp_path: Path) -> None:
     with gzip.open(master_path(tmp_path, DAY), "wt", encoding="utf-8") as fh:
         json.dump(nse_records(), fh)
-    settings = Settings(
+    settings = FullSettings(
         _env_file=None,
         db_path=tmp_path / "live.sqlite",
         data_dir=tmp_path,

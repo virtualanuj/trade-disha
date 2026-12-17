@@ -4,14 +4,14 @@ order, takes a failed start back, and an app is chosen only when its markets are
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import date, datetime
+from datetime import date, datetime, time
 from pathlib import Path
 
 import pytest
 
 from tradedisha.core.apps import AppDeclaration
 from tradedisha.core.clock import IST, MarketClock
-from tradedisha.core.config import Settings
+from tradedisha.core.config import CoreSettings
 from tradedisha.core.events import EventBus
 from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import LatencyTracker
@@ -68,14 +68,16 @@ class FakeModule(AppModule):
 
 
 def _session(tmp_path: Path, parts: list[Recorder]) -> Session:
-    settings = Settings(_env_file=None, db_path=tmp_path / "t.sqlite", feed_provider="synthetic")
+    settings = CoreSettings(
+        _env_file=None, db_path=tmp_path / "t.sqlite", feed_provider="synthetic"
+    )
     conn = connect(settings.db_path)
     params = ParameterService(conn, settings.params_path)
     params.load()
     clock = MarketClock(
-        market_open=settings.market_open,
-        market_close=settings.market_close,
-        pre_open_start=settings.pre_open_start,
+        market_open=time(9, 15),
+        market_close=time(15, 30),
+        pre_open_start=time(9, 0),
         source=lambda: datetime(2026, 12, 17, 10, 0, tzinfo=IST),
     )
     modules = [FakeModule(p.name, lambda p=p: p) for p in parts]  # type: ignore[misc]

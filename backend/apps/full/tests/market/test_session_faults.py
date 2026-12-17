@@ -4,7 +4,6 @@ from datetime import date, datetime
 from pathlib import Path
 
 from tradedisha.core.clock import IST, DrivenClock, MarketClock
-from tradedisha.core.config import Settings
 from tradedisha.core.events import EventBus
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.market.session import Session, parse_drop_ranges
@@ -16,6 +15,7 @@ from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
 from tradedisha.testsupport.app import eventually, nse_of
 from tradedisha.testsupport.clock import ist_ms
+from tradedisha.testsupport.settings import FullSettings
 
 DAY = date(2026, 11, 12)
 
@@ -32,7 +32,7 @@ def test_drop_ranges_are_read_as_ist_times_on_the_replay_day() -> None:
 
 
 async def test_replayed_outage_is_logged_and_recentre_resubscribes(tmp_path: Path) -> None:
-    settings = Settings(
+    settings = FullSettings(
         _env_file=None,
         db_path=tmp_path / "t.sqlite",
         data_dir=tmp_path,

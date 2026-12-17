@@ -14,12 +14,13 @@ from datetime import date, datetime, time
 from typing import TYPE_CHECKING
 
 from tradedisha.core.clock import MarketCalendar, MarketClock, load_calendar, load_holidays
-from tradedisha.core.config import Settings
+from tradedisha.core.config import settings_as
 from tradedisha.core.connections import EXCHANGE_FEED, Role
 from tradedisha.core.feed.synthetic import SyntheticUniverse
 from tradedisha.core.indicators import EvidenceInfo
 from tradedisha.core.modules import GapBuilder, MarketPart
 from tradedisha.core.store.ticks import TickTable
+from tradedisha.macro.config import MacroSettings
 from tradedisha.macro.indicators.votes import MacroSeries
 from tradedisha.macro.instruments import synthetic_master as macro_synthetic
 from tradedisha.macro.market import tracker as macro_mod
@@ -33,11 +34,11 @@ log = logging.getLogger(__name__)
 GROUP_MACRO = "Macro"  # the Data drawer's group (E56)
 
 
-def mcx_calendar(settings: Settings) -> MarketCalendar:
+def mcx_calendar(settings: MacroSettings) -> MarketCalendar:
     return load_calendar(settings.mcx_holidays_file)
 
 
-def mcx_clock(settings: Settings, clock: MarketClock) -> MarketClock:
+def mcx_clock(settings: MacroSettings, clock: MarketClock) -> MarketClock:
     """MCX hours and holidays on `clock`'s time source, so a replay drives both."""
     return clock.with_hours(
         market_open=settings.mcx_open,
@@ -46,7 +47,7 @@ def mcx_clock(settings: Settings, clock: MarketClock) -> MarketClock:
     )
 
 
-def mcx_clock_on(settings: Settings, source: Callable[[], datetime] | None) -> MarketClock:
+def mcx_clock_on(settings: MacroSettings, source: Callable[[], datetime] | None) -> MarketClock:
     """MCX's clock on a time source, for an app whose first market trades on MCX."""
     cal = mcx_calendar(settings)
     return MarketClock(
@@ -64,13 +65,13 @@ class MacroMarket(MarketPart):
     table: TickTable | None = "bullion_ticks"
 
     @property
-    def settings(self) -> Settings:
-        return self.session.settings
+    def settings(self) -> MacroSettings:
+        return settings_as(self.session.settings, MacroSettings)
 
     def __init__(self, session: Session) -> None:
         self.session = session
         self.tracker: MacroTracker | None = None
-        self.mcx_clock = mcx_clock(session.settings, session.clock)
+        self.mcx_clock = mcx_clock(self.settings, session.clock)
 
     @classmethod
     def of(cls, session: Session) -> MacroMarket | None:
@@ -84,7 +85,7 @@ class MacroMarket(MarketPart):
         return self.session.clock.with_hours(
             market_open=time(9, 0),
             market_close=time(17, 0),
-            calendar=MarketCalendar(load_holidays(self.settings.holidays_file), {}),
+            calendar=MarketCalendar(load_holidays(self.settings.currency_holidays_file), {}),
         )
 
     # -- start ------------------------------------------------------------------------

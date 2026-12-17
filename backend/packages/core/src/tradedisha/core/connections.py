@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
 from tradedisha.core.clock import epoch_ms_now
+from tradedisha.core.config import CoreSettings
 from tradedisha.core.feed.bus import StampedTick, TickBus
 from tradedisha.core.feed.provider import FeedHealth, MarketDataProvider
 
@@ -35,7 +36,6 @@ if TYPE_CHECKING:
     import httpx
     from fastapi import APIRouter
 
-    from tradedisha.core.config import Settings
     from tradedisha.core.events import EventBus
     from tradedisha.core.feed.history import HistorySource
     from tradedisha.core.instruments.models import Instrument
@@ -202,6 +202,11 @@ class Connection(Protocol):
 
     name: str
 
+    @property
+    def label(self) -> str:
+        """How evidence and the page name the prices' source, e.g. cTrader (demo)."""
+        ...
+
     def auth_state(self) -> AuthState: ...
     def open_stream(self) -> MarketDataProvider | None:
         """A new stream, not yet connected; None when it cannot open now (no credentials)."""
@@ -234,7 +239,7 @@ class ConnectionHealth:
 class ConnectorContext:
     """What a connector is opened with. `transport` lets tests fake the broker's REST."""
 
-    settings: Settings
+    settings: CoreSettings
     conn: sqlite3.Connection
     events: EventBus
     now_ms: Callable[[], int] = epoch_ms_now
@@ -247,6 +252,8 @@ class ConnectorDeclaration:
 
     name: str
     open: Callable[[ConnectorContext], Connection]
+    # the connector's process settings (`core:config.py`): its keys, on core's
+    settings_model: type[CoreSettings] = CoreSettings
     routers: tuple[APIRouter, ...] = ()
     # Offline sources for the command-line tools (research): built from the settings and
     # the database, with no app running.
@@ -264,7 +271,7 @@ def installed_connectors() -> dict[str, ConnectorDeclaration]:
     return out
 
 
-def bindings(settings: Settings, names: Sequence[str]) -> dict[Role, str]:
+def bindings(settings: CoreSettings, names: Sequence[str]) -> dict[Role, str]:
     """Role -> connector for the live feed, from the settings; an empty or unknown name
     leaves the role unbound."""
     wanted: dict[Role, str] = {
@@ -279,6 +286,7 @@ class StandIn:
 
     def __init__(self, provider: MarketDataProvider) -> None:
         self.name = provider.name
+        self.label = provider.name
         self._provider: MarketDataProvider | None = provider
 
     def auth_state(self) -> AuthState:

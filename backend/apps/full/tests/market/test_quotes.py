@@ -5,16 +5,16 @@ import json
 from fastapi.testclient import TestClient
 
 from tradedisha.core.clock import epoch_ms_now
-from tradedisha.core.config import Settings
 from tradedisha.core.feed.provider import Tick
 from tradedisha.nse.market.stats import SENSEX_KEY, MarketQuote, market_quotes, market_wide_keys
 from tradedisha.testsupport.app import publish
+from tradedisha.testsupport.settings import FullSettings
 
 
 def test_sensex_is_a_market_wide_key_on_the_live_feed() -> None:
     assert SENSEX_KEY == "BSE_INDEX|SENSEX"
-    assert SENSEX_KEY in market_wide_keys(Settings(_env_file=None, feed_provider="upstox"))
-    assert SENSEX_KEY in market_wide_keys(Settings(_env_file=None, feed_provider="replay"))
+    assert SENSEX_KEY in market_wide_keys(FullSettings(_env_file=None, feed_provider="upstox"))
+    assert SENSEX_KEY in market_wide_keys(FullSettings(_env_file=None, feed_provider="replay"))
 
 
 def test_market_quotes_change_on_the_previous_close() -> None:

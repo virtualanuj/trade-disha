@@ -3,6 +3,12 @@ its routes (the cTrader drawer's credentials)."""
 
 from tradedisha.core.connections import ConnectorDeclaration
 from tradedisha.ctrader.api.routes import router
+from tradedisha.ctrader.config import CtraderSettings
 from tradedisha.ctrader.connection import CtraderConnection
 
-CONNECTOR = ConnectorDeclaration(name="ctrader", open=CtraderConnection.open, routers=(router,))
+CONNECTOR = ConnectorDeclaration(
+    name="ctrader",
+    open=CtraderConnection.open,
+    routers=(router,),
+    settings_model=CtraderSettings,
+)

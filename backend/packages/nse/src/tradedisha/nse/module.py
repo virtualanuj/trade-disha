@@ -13,10 +13,11 @@ from tradedisha.core.api.frames import FrameSource
 from tradedisha.core.api.schemas import QuoteOut
 from tradedisha.core.api.signals import SignalPart
 from tradedisha.core.clock import MarketClock, load_holidays
-from tradedisha.core.config import Settings
+from tradedisha.core.config import CoreSettings, settings_as
 from tradedisha.core.modules import AppModule, MarketPart
 from tradedisha.nse.api import candles, chain, instruments, next_chain, signals, stats
 from tradedisha.nse.api.frames import NseFrames
+from tradedisha.nse.config import NseSettings
 from tradedisha.nse.market.part import NseMarket
 
 if TYPE_CHECKING:
@@ -28,6 +29,7 @@ if TYPE_CHECKING:
 class NseModule(AppModule):
     name = "nse"
     requires = ("macro",)
+    settings_model = NseSettings
 
     def routers(self) -> list[APIRouter]:
         # signals before core's: its /signals/scorecard is no id
@@ -37,9 +39,10 @@ class NseModule(AppModule):
         return [next_chain.router]
 
     def clock(
-        self, settings: Settings, source: Callable[[], datetime] | None
+        self, settings: CoreSettings, source: Callable[[], datetime] | None
     ) -> MarketClock | None:
         """NSE's hours and holidays."""
+        settings = settings_as(settings, NseSettings)
         return MarketClock(
             market_open=settings.market_open,
             market_close=settings.market_close,

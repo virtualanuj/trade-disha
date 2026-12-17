@@ -1,4 +1,4 @@
-.PHONY: check backend compact frontend dev setup start
+.PHONY: check backend compact env-example frontend dev setup start
 
 # APP=nse or APP=bullion runs that app (TRADEDISHA_APP); unset, the .env's or the full app
 APP ?=
@@ -27,3 +27,6 @@ start:          ## build the web app and serve everything from http://127.0.0.1:
 
 compact:        ## give deleted ticks' space back to the disk (stop the app first)
 	cd backend && uv run python -m tradedisha.core.tools.compact
+
+env-example:    ## write .env.example from the settings models (a test checks it is current)
+	cd backend && uv run python -m tradedisha.core.tools.env_example full > ../.env.example

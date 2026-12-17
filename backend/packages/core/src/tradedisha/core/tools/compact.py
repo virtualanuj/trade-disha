@@ -20,7 +20,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from tradedisha.core.config import load_settings
+from tradedisha.core.appsettings import load_settings
 
 
 @dataclass(frozen=True)

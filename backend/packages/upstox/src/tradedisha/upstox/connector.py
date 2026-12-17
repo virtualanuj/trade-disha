@@ -6,6 +6,7 @@ from pathlib import Path
 from tradedisha.core.connections import ConnectorDeclaration
 from tradedisha.core.feed.history import HistorySource
 from tradedisha.upstox.api.auth import router
+from tradedisha.upstox.config import UpstoxSettings
 from tradedisha.upstox.connection import UpstoxConnection
 from tradedisha.upstox.feed.history import UpstoxHistory
 from tradedisha.upstox.instruments.master import UpstoxInstruments
@@ -21,4 +22,5 @@ CONNECTOR = ConnectorDeclaration(
     routers=(router,),
     history=_history,
     instruments=UpstoxInstruments,
+    settings_model=UpstoxSettings,
 )

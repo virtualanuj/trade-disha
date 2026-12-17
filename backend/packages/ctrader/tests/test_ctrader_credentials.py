@@ -5,7 +5,6 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from tradedisha.core.config import Settings
 from tradedisha.core.events import CtraderChanged, EventBus
 from tradedisha.core.store.db import connect
 from tradedisha.ctrader.auth import (
@@ -15,6 +14,7 @@ from tradedisha.ctrader.auth import (
     CtraderError,
     masked,
 )
+from tradedisha.ctrader.config import CtraderSettings
 
 T0 = 1_796_828_400_000
 
@@ -30,7 +30,9 @@ class Clock:
 def _creds(
     *, client_id: str = "env-id", secret: str = "env-secret", handler: object = None
 ) -> tuple[CtraderCredentials, Clock, list[str]]:
-    settings = Settings(_env_file=None, ctrader_client_id=client_id, ctrader_client_secret=secret)
+    settings = CtraderSettings(
+        _env_file=None, ctrader_client_id=client_id, ctrader_client_secret=secret
+    )
     events = EventBus()
     seen: list[str] = []
     events.subscribe(CtraderChanged, lambda e: seen.append(e.state))

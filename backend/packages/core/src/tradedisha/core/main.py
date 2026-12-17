@@ -30,8 +30,9 @@ from tradedisha.core.api.ws import WsHub
 from tradedisha.core.api.ws import router as ws_router
 from tradedisha.core.app_state import AppState
 from tradedisha.core.apps import AppDeclaration
-from tradedisha.core.clock import IST, DrivenClock, MarketClock, load_holidays
-from tradedisha.core.config import Settings, load_settings
+from tradedisha.core.appsettings import load_settings, unread_keys
+from tradedisha.core.clock import IST, DrivenClock, MarketClock
+from tradedisha.core.config import CoreSettings
 from tradedisha.core.connections import (
     Connection,
     ConnectorContext,
@@ -59,24 +60,18 @@ def open_connections(
 
 
 def app_clock(
-    settings: Settings, modules: list[AppModule], source: DrivenClock | None
+    settings: CoreSettings, modules: list[AppModule], source: DrivenClock | None
 ) -> MarketClock:
     """The app's clock: its first market's hours (NSE's, or MCX's in the bullion app), on
-    the replay's driven time when there is one. With no market's, NSE's hours."""
+    the replay's driven time when there is one."""
     for m in modules:
         clock = m.clock(settings, source)
         if clock is not None:
             return clock
-    return MarketClock(
-        market_open=settings.market_open,
-        market_close=settings.market_close,
-        pre_open_start=settings.pre_open_start,
-        holidays=load_holidays(settings.holidays_file),
-        source=source,
-    )
+    raise RuntimeError("no market of the app gives it a clock")
 
 
-def build_state(settings: Settings) -> AppState:
+def build_state(settings: CoreSettings) -> AppState:
     """Construct every long-lived component. No I/O beyond opening the database. The app
     (`TRADEDISHA_APP`) picks the markets and connectors; an unknown one refuses to start."""
     app = select_app(settings.app)
@@ -126,7 +121,7 @@ def app_connectors(app: AppDeclaration) -> dict[str, ConnectorDeclaration]:
 
 
 def build_news(
-    settings: Settings,
+    settings: CoreSettings,
     connections: Mapping[str, Connection],
     events: EventBus,
     params: ParameterService,
@@ -167,8 +162,18 @@ async def start_feed(state: AppState) -> None:
     log.info("app=%s feed=%s markets=%s", cfg.app, cfg.feed_provider, names)
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
-    """Build the application. Settings can be injected for tests.
+def report_unread_keys(settings: CoreSettings) -> None:
+    """Keys set in the environment or `.env` that the app ignores, once at start: a typo is
+    a warning; another app's key (an NSE key in the bullion app) is only noted."""
+    typos, others = unread_keys(settings)
+    if typos:
+        log.warning("settings no package reads (typos?), ignored: %s", ", ".join(typos))
+    if others:
+        log.info("settings for the other apps, ignored by %s: %s", settings.app, ", ".join(others))
+
+
+def create_app(settings: CoreSettings | None = None) -> FastAPI:
+    """Build the application. CoreSettings can be injected for tests.
 
     Run for real (no settings: `uvicorn` calls the factory, in the reload worker too), it
     sets up the log: the terminal and the rotating file under `log_dir` (E60). Tests
@@ -177,6 +182,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings is None:
         cfg = load_settings()
         setup_logging(cfg.log_dir)
+        report_unread_keys(cfg)
     else:
         cfg = settings
 

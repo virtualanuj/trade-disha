@@ -19,8 +19,8 @@ from typing import Literal
 import httpx
 
 from tradedisha.core.clock import epoch_ms_now
-from tradedisha.core.config import Settings
 from tradedisha.core.events import CtraderChanged, EventBus
+from tradedisha.ctrader.config import CtraderSettings
 from tradedisha.ctrader.feed.stream import Credentials, TokenRefreshError, refresh_tokens
 
 log = logging.getLogger(__name__)
@@ -63,7 +63,7 @@ class CtraderCredentials:
 
     def __init__(
         self,
-        settings: Settings,
+        settings: CtraderSettings,
         conn: sqlite3.Connection,
         events: EventBus,
         *,
