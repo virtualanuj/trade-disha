@@ -24,10 +24,10 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from tradedisha.core.api.schemas import RawTickOut
 from tradedisha.core.app_state import AppState
 from tradedisha.core.clock import epoch_ms_now
+from tradedisha.core.connections import SPOT_PREFIX
 from tradedisha.core.events import SessionReplaced
 from tradedisha.core.feed.bus import StampedTick
-from tradedisha.core.market.session import FeedSession
-from tradedisha.nse.market.stats import STRIP_QUOTES
+from tradedisha.core.market.session import Session
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -40,11 +40,8 @@ RAW_QUEUE_LIMIT = 16  # frames queued for a page before it is dropped
 RATE_WINDOW_MS = 2000  # ticks per second is measured over this long
 NAMES_TTL_MS = 10_000  # how long the instrument names are kept before they are re-read
 
-GROUP_MCX = "MCX"
-GROUP_MACRO = "Macro"
-GROUP_CTRADER = "cTrader"  # spot gold and silver (E65)
+GROUP_CTRADER = "cTrader"  # spot gold and silver (E65): the spot connection's keys
 GROUP_OTHER = "Other"
-SIDE_GROUPS = (GROUP_MCX, GROUP_MACRO, GROUP_CTRADER, GROUP_OTHER)
 
 
 @dataclass(frozen=True)
@@ -80,49 +77,22 @@ class _Client:
     seen: int = 0
 
 
-def _side_names(session: FeedSession) -> dict[str, str]:
-    """MCX futures and options, and the macro contracts."""
-    names: dict[str, str] = {}
-    insts = list(session.macro.contracts.values()) if session.macro is not None else []
-    if session.bullion is not None:
-        for c in session.bullion.contracts.values():
-            insts += [c.near] if c.next is None else [c.near, c.next]
-    for chain in session.bullion_chains.chains.values() if session.bullion_chains else ():
-        for p in chain.series.pairs if chain.series is not None else ():
-            insts += [p.ce, p.pe]
-    names.update((i.instrument_key, i.trading_symbol) for i in insts)
+def instrument_names(session: Session) -> dict[str, str]:
+    """Trading symbol per instrument key, from every contract the markets know; a spot
+    symbol (`CT|XAUUSD`) is named by its symbol."""
+    names = session.instrument_names()
+    for key in names:
+        if key.startswith(SPOT_PREFIX):
+            names[key] = key.partition("|")[2] or key
     return names
 
 
-def instrument_names(session: FeedSession) -> dict[str, str]:
-    """Trading symbol per instrument key, from every contract the session knows."""
-    names = {i.instrument_key: i.trading_symbol for i in session.master}
-    for r in session.resolved.values():
-        insts = [r.spot, r.future, *(i for p in r.strikes for i in (p.ce, p.pe))]
-        names.update((i.instrument_key, i.trading_symbol) for i in insts)
-    names.update(_side_names(session))
-    names.update((key, label) for label, key in STRIP_QUOTES)
-    names.update((key, key.partition("|")[2] or key) for key in session.world_keys)  # CT|XAUUSD
-    return names
-
-
-def instrument_groups(session: FeedSession) -> dict[str, str]:
+def instrument_groups(session: Session) -> dict[str, str]:
     """The drawer's group per key; a key not here is `Other`. Read on each send, since the
-    option windows move."""
-    out: dict[str, str] = {}
-    for key in session.world_keys:
-        out[key] = GROUP_CTRADER
-    for key in session.macro_keys:
-        out[key] = GROUP_MACRO
-    for key in session.bullion_keys | session.bullion_option_keys:
-        out[key] = GROUP_MCX
-    chains = session.chains.chains if session.chains is not None else {}
-    for index, r in session.resolved.items():
-        chain = chains.get(index)
-        for key in chain.key_set if chain is not None else ():
-            out[key] = index
-        out[r.spot.instrument_key] = index
-        out[r.future.instrument_key] = index
+    option windows move. A market's own group wins over cTrader's."""
+    groups = session.instrument_groups()
+    out = {k: GROUP_CTRADER for k in session.instrument_names() if k.startswith(SPOT_PREFIX)}
+    out.update(groups)
     return out
 
 
@@ -157,7 +127,7 @@ class RawTap:
         self._attach(state.session)
         state.events.subscribe(SessionReplaced, self._on_session_replaced)
 
-    def _attach(self, session: FeedSession) -> None:
+    def _attach(self, session: Session) -> None:
         session.tick_bus.subscribe(self._on_tick)
 
     def _on_session_replaced(self, _: SessionReplaced) -> None:
@@ -216,7 +186,7 @@ class RawTap:
 
     def groups(self) -> list[str]:
         """The drawer's filter chips: each index, then the side markets."""
-        return [*self._state.session.resolved, *SIDE_GROUPS]
+        return [*self._state.session.group_names(), GROUP_CTRADER, GROUP_OTHER]
 
     def _frame(self, type_: str, payload: object) -> str:
         """The main socket's envelope less `t_src` and `t_in`: each tick row has its own."""

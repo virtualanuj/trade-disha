@@ -17,12 +17,12 @@ from tradedisha.core.feed.provider import SubscriptionChange, Tick
 from tradedisha.core.feed.synthetic import SyntheticProvider
 from tradedisha.nse.instruments.resolve import option_expiries
 from tradedisha.nse.market.next_expiry import NextChainUnavailableError
-from tradedisha.testsupport.app import app_state, wait_until
+from tradedisha.testsupport.app import app_state, nse_of, wait_until
 
 
 def _expiries(client: TestClient) -> list[date]:
     s = app_state(client).session
-    return option_expiries(s.master, "NIFTY", s.clock.today())
+    return option_expiries(nse_of(s).master, "NIFTY", s.clock.today())
 
 
 def test_the_current_chain_names_the_next_expiry(client: TestClient) -> None:
@@ -45,7 +45,7 @@ def _next_keys(client: TestClient) -> set[str]:
     nxt = _expiries(client)[1]
     return {
         i.instrument_key
-        for i in s.master
+        for i in nse_of(s).master
         if i.name == "NIFTY" and i.instrument_type in ("CE", "PE") and i.expiry == nxt
     }
 
@@ -55,31 +55,31 @@ def test_watchers_share_the_subscription_and_the_last_one_drops_it(client: TestC
     s = app_state(client).session
     assert client.portal is not None
     assert not _sub(client) & _next_keys(client)
-    chain = client.portal.call(s.watch_next_chain, "NIFTY")
+    chain = client.portal.call(nse_of(s).watch_next_chain, "NIFTY")
     assert chain.expiry == _expiries(client)[1]
     keys = set(chain.keys())
     assert keys <= _next_keys(client)
     wait_until(lambda: keys <= _sub(client))
-    again = client.portal.call(s.watch_next_chain, "NIFTY")
+    again = client.portal.call(nse_of(s).watch_next_chain, "NIFTY")
     assert again is chain  # one chain, two watchers
-    client.portal.call(s.unwatch_next_chain, "NIFTY")
-    assert s.next_expiry.chains["NIFTY"] is not None
+    client.portal.call(nse_of(s).unwatch_next_chain, "NIFTY")
+    assert nse_of(s).next_expiry.chains["NIFTY"] is not None
     time.sleep(0.1)
     assert keys <= _sub(client)  # the other page still shows it
-    client.portal.call(s.unwatch_next_chain, "NIFTY")
-    assert "NIFTY" not in s.next_expiry.chains
+    client.portal.call(nse_of(s).unwatch_next_chain, "NIFTY")
+    assert "NIFTY" not in nse_of(s).next_expiry.chains
     wait_until(lambda: not _sub(client) & _next_keys(client))
-    client.portal.call(s.unwatch_next_chain, "NIFTY")  # one too many: nothing happens
-    assert "NIFTY" not in s.next_expiry.chains
+    client.portal.call(nse_of(s).unwatch_next_chain, "NIFTY")  # one too many: nothing happens
+    assert "NIFTY" not in nse_of(s).next_expiry.chains
 
 
 def test_a_recentre_while_watched_leaves_nothing_subscribed(client: TestClient) -> None:
     """Review focus 1: the strikes a re-centre added go when the last page leaves."""
     s = app_state(client).session
     assert client.portal is not None
-    chain = client.portal.call(s.watch_next_chain, "NIFTY")
+    chain = client.portal.call(nse_of(s).watch_next_chain, "NIFTY")
     before = set(chain.keys())
-    spot = s.resolved["NIFTY"].spot.instrument_key
+    spot = nse_of(s).resolved["NIFTY"].spot.instrument_key
     now = s.clock.now_ms()
     far = chain.atm + 6 * chain.step
 
@@ -92,7 +92,7 @@ def test_a_recentre_while_watched_leaves_nothing_subscribed(client: TestClient) 
     assert atm == far
     assert after - before  # strikes added, queued behind the first subscribe
     # (the synthetic spot walks back at once and re-centres again: only the end state counts)
-    client.portal.call(s.unwatch_next_chain, "NIFTY")
+    client.portal.call(nse_of(s).unwatch_next_chain, "NIFTY")
     wait_until(lambda: not _sub(client) & _next_keys(client))
 
 
@@ -100,15 +100,15 @@ def test_why_the_next_chain_cannot_be_shown(client: TestClient) -> None:
     s = app_state(client).session
     assert client.portal is not None
     with pytest.raises(NextChainUnavailableError, match="Unknown index"):
-        client.portal.call(s.watch_next_chain, "FINNIFTY")
+        client.portal.call(nse_of(s).watch_next_chain, "FINNIFTY")
     live = s.settings
     s.settings = live.model_copy(update={"feed_provider": "replay"})
     try:
         with pytest.raises(NextChainUnavailableError, match="Live feed only"):
-            s.watch_next_chain("NIFTY")
+            nse_of(s).watch_next_chain("NIFTY")
     finally:
         s.settings = live
-    assert "NIFTY" not in s.next_expiry.chains
+    assert "NIFTY" not in nse_of(s).next_expiry.chains
 
 
 def test_the_socket_sends_the_next_chain_and_closing_it_unwatches(client: TestClient) -> None:
@@ -120,8 +120,8 @@ def test_the_socket_sends_the_next_chain_and_closing_it_unwatches(client: TestCl
         assert frame["payload"]["expiry"] == _expiries(client)[1].isoformat()
         assert frame["payload"]["next_expiry"] is None
         assert isinstance(frame["t_out"], int)
-        assert s.next_expiry.watchers == {"NIFTY": 1}
-    wait_until(lambda: "NIFTY" not in s.next_expiry.chains)
+        assert nse_of(s).next_expiry.watchers == {"NIFTY": 1}
+    wait_until(lambda: "NIFTY" not in nse_of(s).next_expiry.chains)
     wait_until(lambda: not _sub(client) & _next_keys(client))
 
 
@@ -133,7 +133,7 @@ def test_the_socket_says_why_it_cannot_and_closes(client: TestClient) -> None:
             ws.receive_text()
     assert (
         "next_expiry" not in app_state(client).session.__dict__
-        or not app_state(client).session.next_expiry.chains
+        or not nse_of(app_state(client).session).next_expiry.chains
     )
 
 
@@ -156,7 +156,7 @@ def test_a_new_days_session_closes_the_socket(client: TestClient) -> None:
             assert closed.value.code == 1012
         finally:
             td.session = old
-    wait_until(lambda: "NIFTY" not in old.next_expiry.chains)
+    wait_until(lambda: "NIFTY" not in nse_of(old).next_expiry.chains)
 
 
 def test_watching_before_the_start_has_finished_is_not_started(client: TestClient) -> None:
@@ -167,7 +167,7 @@ def test_watching_before_the_start_has_finished_is_not_started(client: TestClien
     def mid_start() -> str:
         s.started = False
         try:
-            s.watch_next_chain("NIFTY")
+            nse_of(s).watch_next_chain("NIFTY")
         except NextChainUnavailableError as exc:
             return str(exc)
         finally:
@@ -175,7 +175,7 @@ def test_watching_before_the_start_has_finished_is_not_started(client: TestClien
         return "watched"
 
     assert client.portal.call(mid_start) == "Feed not started"
-    assert "next_expiry" not in s.__dict__ or not s.next_expiry.chains
+    assert "next_expiry" not in s.__dict__ or not nse_of(s).next_expiry.chains
 
 
 def test_a_session_still_starting_says_so_and_the_page_tries_again(client: TestClient) -> None:
@@ -212,18 +212,19 @@ def test_the_next_chain_is_the_one_the_dropdown_names_on_a_later_day(
     the one after the current chain's expiry, as the dropdown says."""
     s = app_state(client).session
     assert client.portal is not None
-    assert s.chains is not None
-    named = s.chains.chains["NIFTY"].next_expiry
+    mgr = nse_of(s).chains
+    assert mgr is not None
+    named = mgr.chains["NIFTY"].next_expiry
     later = _expiries(client)[0]  # the current expiry's day: the day after it, nothing changes
 
     def next_day() -> date:
         real = s.clock.today
         s.clock.today = lambda: later + timedelta(days=1)  # type: ignore[method-assign]
         try:
-            return s.watch_next_chain("NIFTY").expiry
+            return nse_of(s).watch_next_chain("NIFTY").expiry
         finally:
             s.clock.today = real  # type: ignore[method-assign]
-            s.unwatch_next_chain("NIFTY")
+            nse_of(s).unwatch_next_chain("NIFTY")
 
     assert client.portal.call(next_day) == named
 
@@ -233,10 +234,11 @@ def test_the_next_expirys_ticks_are_not_recorded(client: TestClient) -> None:
     closed (before the unsubscribe is applied); the current chain's still do."""
     s = app_state(client).session
     assert client.portal is not None
-    assert s.chains is not None
-    chain = client.portal.call(s.watch_next_chain, "NIFTY")
+    mgr = nse_of(s).chains
+    assert mgr is not None
+    chain = client.portal.call(nse_of(s).watch_next_chain, "NIFTY")
     nxt = next(iter(chain.keys()))
-    cur = next(iter(s.chains.chains["NIFTY"].keys()))
+    cur = next(iter(mgr.chains["NIFTY"].keys()))
     later = s.clock.now_ms() + 120_000  # apart from the synthetic ticks
 
     def send(key: str, ts: int) -> None:
@@ -246,7 +248,7 @@ def test_the_next_expirys_ticks_are_not_recorded(client: TestClient) -> None:
     client.portal.call(send, cur, later)
     strike, side = chain.key_set[nxt]
     assert getattr(chain.rows[strike], side).ltp == 101.0  # the page still sees it
-    client.portal.call(s.unwatch_next_chain, "NIFTY")
+    client.portal.call(nse_of(s).unwatch_next_chain, "NIFTY")
     client.portal.call(send, nxt, later + 1)  # a straggler
     client.portal.call(s.tick_store.flush)
 

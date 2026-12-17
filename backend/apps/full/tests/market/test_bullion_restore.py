@@ -12,7 +12,7 @@ from tradedisha.bullion.market.tracker import BullionTracker
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.market.candles import MINUTE_MS, Candle
 from tradedisha.core.parameters.model import Bullion
-from tradedisha.testsupport.app import app_state
+from tradedisha.testsupport.app import app_state, bullion_of
 from tradedisha.testsupport.mcx import bullion_contract, quoted_tracker, stamped
 
 GOLD, GOLD_NEXT = "MCX_FO|495213", "MCX_FO|559933"
@@ -128,9 +128,9 @@ def test_the_session_restores_from_the_bullion_ticks_table(client: TestClient) -
         {"GOLD": bullion_contract("GOLD"), "SILVER": bullion_contract("SILVER")}
     )
     day = date(2026, 11, 16)
-    assert td.session.restore_bullion(tracker, day, before_ms=T0 + MINUTE_MS) == 1
+    assert bullion_of(td.session).restore(tracker, day, before_ms=T0 + MINUTE_MS) == 1
     # the parameter sets how old the recording may be
     later = T0 + (td.session.params().bullion.restore_max_gap_minutes + 2) * MINUTE_MS
     fresh = BullionTracker({"GOLD": bullion_contract("GOLD"), "SILVER": bullion_contract("SILVER")})
-    assert td.session.restore_bullion(fresh, day, before_ms=later) == 0
+    assert bullion_of(td.session).restore(fresh, day, before_ms=later) == 0
     assert [b.oi for b in tracker.minute_book("GOLD", T0)] == [1000]

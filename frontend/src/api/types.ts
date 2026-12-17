@@ -107,6 +107,8 @@ export interface HealthResponse {
   /** MCX session state for the BULLION tab; null without bullion. Display only. */
   bullion: BullionStatusOut | null
   serves_frontend: boolean
+  /** the app's markets in its order (`nse`, `bullion`, `macro`); the first sets the status */
+  modules: string[]
 }
 
 export interface InstrumentOut {
@@ -182,28 +184,33 @@ interface FrameBase {
   lat?: 'mcx' | 'spot'
 }
 
+/**
+ * The `hello` snapshot. Each market adds its own keys (E77.5a): an app without NSE sends no
+ * `instruments`, `prices`, `chains`, `candles`, `stats` or `flow`, one without bullion no
+ * `bullion`, `bullion_candles` or `bullion_chains`; an absent key reads as empty.
+ */
 export interface HelloFrame extends FrameBase {
   type: 'hello'
   payload: {
     health: HealthResponse
-    instruments: ResolvedIndexOut[]
-    prices: IndexPrices[]
-    chains: ChainOut[]
-    candles: CandlesResponse[]
+    instruments?: ResolvedIndexOut[]
+    prices?: IndexPrices[]
+    chains?: ChainOut[]
+    candles?: CandlesResponse[]
     bias: BiasOut[]
     parameters: ParametersOut
     signals_active: SignalOut[]
     /** without evidence: only the signal card reads it, from `signals_active` */
     signals_today: SignalBriefOut[]
     gates: GateOut[]
-    flow: FlowOut[]
+    flow?: FlowOut[]
     paper_trades: PaperTradeOut[]
     bank: BankOut
-    stats: IndexStatsOut[]
-    bullion: BullionOut
-    bullion_candles: BullionCandlesOut[]
+    stats?: IndexStatsOut[]
+    bullion?: BullionOut
+    bullion_candles?: BullionCandlesOut[]
     /** GOLD's and SILVER's MCX options (E53); empty without them */
-    bullion_chains: BullionChainOut[]
+    bullion_chains?: BullionChainOut[]
     news: NewsOut
     quotes: QuoteOut[]
   }

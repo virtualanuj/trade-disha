@@ -75,7 +75,7 @@ function num(v: unknown): string {
 export function summarize(frame: Frame): string {
   switch (frame.type) {
     case 'hello':
-      return `${String(frame.payload.instruments.length)} indices, ${String(frame.payload.chains.length)} chains, ${String(frame.payload.signals_active.length)} live signals`
+      return `${String(frame.payload.instruments?.length ?? 0)} indices, ${String(frame.payload.chains?.length ?? 0)} chains, ${String(frame.payload.signals_active.length)} live signals`
     case 'tick':
       return `${frame.payload.index} spot ${num(frame.payload.spot_ltp)} · fut ${num(frame.payload.fut_ltp)}`
     case 'chain':

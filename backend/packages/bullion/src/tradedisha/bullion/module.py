@@ -1,0 +1,77 @@
+"""Bullion as a module of an app (core:modules.py): its market part, router, signals,
+frames, the spot quotes and its contracts for research."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from datetime import date, datetime, timedelta
+from typing import TYPE_CHECKING
+
+from fastapi import APIRouter
+
+from tradedisha.bullion.api import signals, snapshot
+from tradedisha.bullion.api.frames import BullionFrames
+from tradedisha.bullion.market.part import BullionMarket
+from tradedisha.bullion.market.tracker import CONTRACTS, MARKETS, contracts_from
+from tradedisha.core.api.frames import FrameSource
+from tradedisha.core.api.schemas import QuoteOut
+from tradedisha.core.api.signals import SignalPart
+from tradedisha.core.clock import MarketClock
+from tradedisha.core.config import Settings
+from tradedisha.core.connections import InstrumentSource, futures
+from tradedisha.core.modules import AppModule, MarketPart
+from tradedisha.macro.market.part import mcx_clock_on
+
+if TYPE_CHECKING:
+    from tradedisha.core.api.ws import WsHub
+    from tradedisha.core.app_state import AppState
+    from tradedisha.core.market.session import Session
+
+NEAR_LOOKBACK_DAYS = 10  # how far back research looks for an MCX file
+
+
+class BullionModule(AppModule):
+    name = "bullion"
+    requires = ("macro",)
+
+    def routers(self) -> list[APIRouter]:
+        return [snapshot.router]
+
+    def clock(
+        self, settings: Settings, source: Callable[[], datetime] | None
+    ) -> MarketClock | None:
+        """MCX's hours and holidays."""
+        return mcx_clock_on(settings, source)
+
+    def market(self, session: Session) -> MarketPart | None:
+        return BullionMarket(session)
+
+    def signal_part(self) -> SignalPart | None:
+        return signals.BullionSignals()
+
+    def frames(self, hub: WsHub) -> FrameSource | None:
+        return BullionFrames(hub)
+
+    def quotes(self, state: AppState) -> list[QuoteOut]:
+        return snapshot.world_quotes(state)
+
+    def research_names(self) -> tuple[str, ...]:
+        return tuple(MARKETS)
+
+    def near_symbol(self, files: InstrumentSource, day: date, name: str) -> str:
+        for back in range(NEAR_LOOKBACK_DAYS + 1):
+            master = files.recorded(day - timedelta(days=back), [futures("MCX_FO", CONTRACTS)])
+            if master is not None:
+                near = contracts_from(master, day).get(name)
+                return near.near.trading_symbol if near is not None else ""
+        return ""
+
+    def symbol_keys(self, files: InstrumentSource) -> dict[str, str]:
+        out: dict[str, str] = {}
+        for day in files.recorded_days("MCX_FO"):
+            for i in files.recorded(day, [futures("MCX_FO", CONTRACTS)]) or []:
+                out.setdefault(i.trading_symbol.upper(), i.instrument_key)
+        return out
+
+
+MODULE = BullionModule()

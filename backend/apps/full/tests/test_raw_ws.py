@@ -19,7 +19,7 @@ from tradedisha.core.api.raw import (
 from tradedisha.core.api.schemas import RawTickOut
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
-from tradedisha.testsupport.app import app_state, wait_until
+from tradedisha.testsupport.app import app_state, nse_of, wait_until
 
 GROUPS = ["NIFTY", "MCX", "Macro", "cTrader", "Other"]
 
@@ -56,7 +56,7 @@ def _row(**kw: object) -> RawTickOut:
 
 def test_hello_names_the_groups_then_ticks_stream_with_every_field(client: TestClient) -> None:
     td = app_state(client)
-    nifty = td.session.resolved["NIFTY"]
+    nifty = nse_of(td.session).resolved["NIFTY"]
     with client.websocket_connect("/ws/raw") as ws:
         hello = json.loads(ws.receive_text())
         assert hello["type"] == "raw_hello"

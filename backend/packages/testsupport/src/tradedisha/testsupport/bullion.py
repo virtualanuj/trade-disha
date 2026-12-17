@@ -32,7 +32,7 @@ from tradedisha.core.market.candles import Candle
 from tradedisha.core.parameters import ParameterService
 from tradedisha.core.parameters.model import ParameterSet
 from tradedisha.core.store.db import connect
-from tradedisha.testsupport.app import app_state
+from tradedisha.testsupport.app import app_state, bullion_of
 from tradedisha.testsupport.clock import ist_ms
 
 DAY = date(2026, 11, 16)  # a Monday
@@ -202,9 +202,10 @@ class PaperHarness(SignalHarness):
 
 def attach_desk(client: TestClient) -> tuple[AppState, BullionDesk]:
     td = app_state(client)
-    td.session.bullion_live = lambda: True  # type: ignore[method-assign]
-    td.session.attach_bullion(gold_silver_tracker())
-    desk = td.session.bullion_desk
+    b = bullion_of(td.session)
+    b.live = lambda: True  # type: ignore[method-assign]
+    b.attach(gold_silver_tracker())
+    desk = b.desk
     assert desk is not None
     return td, desk
 

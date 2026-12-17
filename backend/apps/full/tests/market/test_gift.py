@@ -15,7 +15,7 @@ from tradedisha.core.store.db import connect
 from tradedisha.nse.indicators.gift import GiftSnapshot
 from tradedisha.nse.market.gift import GiftNifty
 from tradedisha.nse.store.gift import GiftStore
-from tradedisha.testsupport.app import app_state
+from tradedisha.testsupport.app import app_state, nse_of
 from tradedisha.testsupport.upstox import upstox_rest
 
 MONDAY = date(2026, 11, 16)
@@ -121,15 +121,15 @@ def test_nifty_gets_the_gift_vote_and_bank_nifty_does_not(client: TestClient) ->
     s = td.session
     open_ms, _ = s.clock.session_bounds(MONDAY)
     minute = open_ms + 4 * MINUTE_MS  # the 09:19 candle: 5 minutes since the open
-    assert s.index_macro("NIFTY", minute) == []  # synthetic: no GIFT service, no macro
+    assert nse_of(s).macro_votes("NIFTY", minute) == []  # synthetic: no GIFT service, no macro
 
     store = GiftStore(td.conn)
-    s.gift = GiftNifty(store, s.clock)
-    nifty = s.index_macro("NIFTY", minute)
+    nse_of(s).gift = GiftNifty(store, s.clock)
+    nifty = nse_of(s).macro_votes("NIFTY", minute)
     assert [(r.name, r.quality) for r in nifty] == [("gift_nifty", "warming")]  # no row yet
 
     store.put(GiftSnapshot(MONDAY, 1, 25000.0, 2, 25125.0), 0)
-    (r,) = s.index_macro("NIFTY", minute)
+    (r,) = nse_of(s).macro_votes("NIFTY", minute)
     assert (r.name, r.quality) == ("gift_nifty", "ok")
     assert r.score == pytest.approx(1.0 * (1 - 5 / 30))  # +0.50 % at full 0.50
-    assert s.index_macro("FINNIFTY", minute) == []
+    assert nse_of(s).macro_votes("FINNIFTY", minute) == []

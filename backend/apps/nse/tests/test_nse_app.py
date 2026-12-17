@@ -1,0 +1,42 @@
+"""The NSE-only app on the synthetic feed: NIFTY's pipeline, no bullion anywhere."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Iterator
+
+import pytest
+from fastapi.testclient import TestClient
+
+from tradedisha.core.config import Settings
+from tradedisha.core.main import create_app
+from tradedisha.testsupport.app import feed_session, wait_for_chain
+
+
+@pytest.fixture
+def nse_client(settings: Settings) -> Iterator[TestClient]:
+    app = create_app(settings.model_copy(update={"app": "nse", "synthetic_mcx": True}))
+    with TestClient(app) as c:
+        yield c
+
+
+def test_the_nse_app_runs_nifty_and_macro_only(nse_client: TestClient) -> None:
+    s = feed_session(nse_client)
+    assert [m.name for m in s.modules] == ["nse", "macro"]
+    wait_for_chain(nse_client)
+    assert nse_client.get("/api/chain/NIFTY").status_code == 200
+    assert nse_client.get("/api/candles/NIFTY").status_code == 200
+    assert nse_client.get("/api/bullion").status_code == 404
+    health = nse_client.get("/api/health").json()
+    assert health["modules"] == ["nse", "macro"]
+    assert health["bullion"] is None
+    assert "ctrader" not in s.connections
+
+
+def test_its_hello_has_no_bullion_keys(nse_client: TestClient) -> None:
+    with nse_client.websocket_connect("/ws") as ws:
+        hello = json.loads(ws.receive_text())
+    payload = hello["payload"]
+    assert {"instruments", "chains", "candles", "stats", "flow"} <= payload.keys()
+    assert not {"bullion", "bullion_chains", "bullion_candles"} & payload.keys()
+    assert [i["index"] for i in payload["instruments"]] == ["NIFTY"]

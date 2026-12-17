@@ -25,12 +25,13 @@ from tradedisha.core.clock import IST, DrivenClock, MarketClock, load_holidays
 from tradedisha.core.config import Settings, load_settings
 from tradedisha.core.engine.signal_common import Signal
 from tradedisha.core.events import EventBus
-from tradedisha.core.market.session import FeedSession
+from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import LatencyTracker
 from tradedisha.core.parameters import ParameterService
 from tradedisha.core.store.db import connect
 from tradedisha.core.store.ticks import COLS, day_bounds_ms
 from tradedisha.nse.engine.outcomes import Outcome, ScoreRow, scorecard
+from tradedisha.nse.market.part import NseMarket
 
 COPY_BATCH = 20_000
 HEADINGS = (
@@ -102,7 +103,7 @@ def copy_gift(src: sqlite3.Connection, dst: sqlite3.Connection, day: date) -> No
 
 
 async def replay_day(
-    settings: Settings, day: date, *, prepare: Callable[[FeedSession], None] | None = None
+    settings: Settings, day: date, *, prepare: Callable[[Session], None] | None = None
 ) -> tuple[list[Signal], dict[str, Outcome]]:
     """Run one copied day through the whole pipeline and collect its scored signals.
     `prepare` is shown the session before it starts (the research adds a listener)."""
@@ -119,7 +120,7 @@ async def replay_day(
         conn, settings.params_path
     )  # a scratch database: seeded from the file
     params.load()
-    session = FeedSession(
+    session = Session(
         settings,
         conn,
         clock,
@@ -134,12 +135,14 @@ async def replay_day(
     try:
         await session.start()
         await session.feed_ended.wait()
-        assert session.signals is not None
-        assert session.outcomes is not None
+        nse = NseMarket.of(session)
+        assert nse is not None
+        assert nse.signals is not None
+        assert nse.outcomes is not None
         start, end = day_bounds_ms(day)
-        session.outcomes.tick(end)  # nothing more will come: close every open horizon
-        signals = session.signals.store.read(start, end)
-        return signals, session.outcomes.store.for_signals(signals)
+        nse.outcomes.tick(end)  # nothing more will come: close every open horizon
+        signals = nse.signals.store.read(start, end)
+        return signals, nse.outcomes.store.for_signals(signals)
     finally:
         await session.stop()
         conn.close()

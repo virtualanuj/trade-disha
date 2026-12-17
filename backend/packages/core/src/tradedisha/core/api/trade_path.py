@@ -8,15 +8,14 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from tradedisha.bullion.market.tracker import family
 from tradedisha.core.api.analysis import BiasPoint, bias_points
 from tradedisha.core.api.deps import State
 from tradedisha.core.api.paper import HintChangeOut, PaperTradeOut, find_trade, trade_out
 from tradedisha.core.app_state import AppState
-from tradedisha.core.connections import spot_key
 from tradedisha.core.engine.bias_common import BiasStore
-from tradedisha.core.engine.paper import METALS, PaperTrade, PaperTradeStore
-from tradedisha.core.store.ticks import TickStore, TickTable
+from tradedisha.core.engine.paper import PaperTrade, PaperTradeStore
+from tradedisha.core.modules import TradeSource
+from tradedisha.core.store.ticks import TickStore
 
 router = APIRouter()
 
@@ -60,15 +59,14 @@ class TradePathOut(BaseModel):
     bias: list[BiasPoint]
 
 
-def _underlying(state: AppState, t: PaperTrade) -> tuple[str, str, TickTable] | None:
-    """The underlying's name, tick key and table; None when it is not known."""
-    if t.index in METALS:
-        symbol = state.settings.ctrader_symbols.get(family(t.index).lower())
-        return (symbol.upper(), spot_key(symbol.upper()), "bullion_ticks") if symbol else None
-    resolved = state.session.resolved.get(t.index)
-    if resolved is None:
-        return None
-    return f"{t.index} spot", resolved.spot.instrument_key, "ticks"
+def _source(state: AppState, t: PaperTrade) -> TradeSource:
+    """The market that owns the trade says where its prices are; a trade no loaded market
+    owns reads `ticks`, with no underlying."""
+    for part in state.session.parts:
+        source = part.trade_source(t)
+        if source is not None:
+            return source
+    return TradeSource("ticks", None)
 
 
 def _points(rows: list[tuple[int, float]]) -> list[PathPointOut]:
@@ -89,9 +87,11 @@ async def trade_path(trade_id: str, state: State) -> TradePathOut:
     start = t.entry_ts - PATH_PAD_MS
     end = now if t.exit_ts is None else min(t.exit_ts + PATH_PAD_MS, max(now, t.exit_ts))
     step = path_step(end - start)
-    table: TickTable = "bullion_ticks" if t.index in METALS else "ticks"
-    points = TickStore(state.conn, table=table).price_path(t.instrument_key, start, end, step)
-    under = _underlying(state, t)
+    source = _source(state, t)
+    points = TickStore(state.conn, table=source.table).price_path(
+        t.instrument_key, start, end, step
+    )
+    under = source.underlying
     underlying = None
     if under is not None:
         name, key, utable = under

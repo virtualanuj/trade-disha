@@ -1,4 +1,4 @@
-"""Index day statistics for the details view, and the rates strip's market-wide quotes."""
+"""Index day statistics for the details view, and NSE's quotes on the rates strip."""
 
 from __future__ import annotations
 
@@ -7,9 +7,10 @@ from dataclasses import asdict
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from tradedisha.bullion.market.world import spot_day
 from tradedisha.core.api.deps import State
+from tradedisha.core.api.schemas import QuoteOut
 from tradedisha.core.app_state import AppState
+from tradedisha.nse.market.part import NseMarket
 from tradedisha.nse.market.stats import market_quotes
 
 router = APIRouter()
@@ -53,63 +54,21 @@ class IndexStatsOut(BaseModel):
     fut_ago_5m: float | None
 
 
-class QuoteOut(BaseModel):
-    """A market-wide rate on the rates strip, such as SENSEX (Milestone E22)."""
-
-    name: str
-    ltp: float | None
-    prev_close: float | None
-    change: float | None
-    change_pct: float | None
-    updated_ts: int | None
-    # the top bar's tickers (E70): spot only; None for SENSEX
-    day_high: float | None = None
-    day_low: float | None = None
-    ago_5m: float | None = None
-
-
-def all_quotes(state: AppState) -> list[QuoteOut]:
-    """SENSEX, then spot gold and silver (XAUUSD, XAGUSD) once cTrader is loaded (E65)."""
+def nse_quotes(state: AppState) -> list[QuoteOut]:
+    """NSE's part of the rates strip: SENSEX."""
     p = state.session.prices
-    out = [QuoteOut(**asdict(q)) for q in market_quotes(p.ltp, p.close_prev, p.ts)]
-    world = state.session.world_prices
-    if world is None:
-        return out
-    now = state.session.clock.now_ms()
-    day = spot_day(now)  # the spot day, 18:00 to 17:00 New York (E70)
-    for q in world.quotes():  # XAUUSD, XAGUSD (E65)
-        high, low = world.day_range(q.name, *day)
-        change = round(q.ltp - q.prev_close, 2) if q.ltp is not None and q.prev_close else None
-        pct = round(change / q.prev_close * 100, 2) if change is not None and q.prev_close else None
-        out.append(
-            QuoteOut(
-                name=q.symbol,
-                ltp=q.ltp,
-                prev_close=q.prev_close,
-                change=change,
-                change_pct=pct,
-                updated_ts=q.ts,
-                day_high=high,
-                day_low=low,
-                ago_5m=world.price_ago(q.name, now),
-            )
-        )
-    return out
-
-
-@router.get("/quotes", response_model=list[QuoteOut])
-async def quotes(state: State) -> list[QuoteOut]:
-    return all_quotes(state)
+    return [QuoteOut(**asdict(q)) for q in market_quotes(p.ltp, p.close_prev, p.ts)]
 
 
 def all_stats(state: AppState) -> list[IndexStatsOut]:
-    session = state.session
-    return [IndexStatsOut(**asdict(session.index_stats(i))) for i in session.resolved]
+    nse = NseMarket.of(state.session)
+    return [IndexStatsOut(**asdict(nse.index_stats(i))) for i in nse.resolved] if nse else []
 
 
 @router.get("/stats/{index}", response_model=IndexStatsOut)
 async def stats(index: str, state: State) -> IndexStatsOut:
+    nse = NseMarket.of(state.session)
     key = index.upper()
-    if key not in state.session.resolved:
+    if nse is None or key not in nse.resolved:
         raise HTTPException(status_code=404, detail=f"unknown index {index}")
-    return IndexStatsOut(**asdict(state.session.index_stats(key)))
+    return IndexStatsOut(**asdict(nse.index_stats(key)))

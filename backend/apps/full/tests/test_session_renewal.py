@@ -15,8 +15,8 @@ from fastapi.testclient import TestClient
 from tradedisha.core.api.ws import WsHub
 from tradedisha.core.app_state import AppState
 from tradedisha.core.feed.provider import MarketDataProvider
-from tradedisha.core.market.session import FeedSession
-from tradedisha.testsupport.app import app_state
+from tradedisha.core.market.session import Session
+from tradedisha.testsupport.app import app_state, nse_frames, nse_of
 
 
 def _login(client: TestClient) -> None:
@@ -89,26 +89,28 @@ def test_a_failed_fresh_start_still_moves_the_hub_so_a_retry_works(
     follow it anyway, or the retry's feed never reaches a page."""
     td, hub = app_state(client), _hub(client)
     _left_running_overnight(td)
-    real_start = FeedSession._start
+    real_start = Session._start
     calls = 0
 
-    async def flaky(self: FeedSession) -> None:
+    async def flaky(self: Session) -> None:
         nonlocal calls
         calls += 1
         if calls == 1:
             raise RuntimeError("instrument file not ready")
         await real_start(self)
 
-    monkeypatch.setattr(FeedSession, "_start", flaky)
+    monkeypatch.setattr(Session, "_start", flaky)
     with pytest.raises(RuntimeError):
         _login(client)
     assert not td.session.started
-    assert hub._on_candle in td.session.candle_listeners  # already on the new session
+    assert (
+        nse_frames(hub)._on_candle in nse_of(td.session).candle_listeners
+    )  # already on the new session
 
     _login(client)  # the trader tries again
     retried = td.session
     assert retried.started
-    assert retried.candle_listeners.count(hub._on_candle) == 1
+    assert nse_of(retried).candle_listeners.count(nse_frames(hub)._on_candle) == 1
     with client.websocket_connect("/ws") as ws:
         assert json.loads(ws.receive_text())["type"] == "hello"
         for _ in range(600):
@@ -124,15 +126,15 @@ def test_two_logins_at_once_on_a_new_day_replace_the_session_once(
     """Two tabs, or a double click, finish the login together: one fresh session, one hub."""
     td, hub = app_state(client), _hub(client)
     _left_running_overnight(td)
-    made: list[FeedSession] = []
-    real_fresh = FeedSession.fresh
+    made: list[Session] = []
+    real_fresh = Session.fresh
 
-    def counted(self: FeedSession) -> FeedSession:
+    def counted(self: Session) -> Session:
         s = real_fresh(self)
         made.append(s)
         return s
 
-    monkeypatch.setattr(FeedSession, "fresh", counted)
+    monkeypatch.setattr(Session, "fresh", counted)
 
     async def both() -> None:
         await asyncio.gather(td.start_session(), td.start_session())
@@ -142,7 +144,7 @@ def test_two_logins_at_once_on_a_new_day_replace_the_session_once(
     assert len(made) == 1
     assert td.session is made[0]
     assert td.session.started
-    assert td.session.candle_listeners.count(hub._on_candle) == 1
+    assert nse_of(td.session).candle_listeners.count(nse_frames(hub)._on_candle) == 1
 
 
 def test_a_start_that_runs_past_midnight_keeps_the_day_it_began(
@@ -153,13 +155,13 @@ def test_a_start_that_runs_past_midnight_keeps_the_day_it_began(
     td = app_state(client)
     _left_running_overnight(td)
     day = td.clock.today()
-    real_start = FeedSession._start
+    real_start = Session._start
 
-    async def past_midnight(self: FeedSession) -> None:
+    async def past_midnight(self: Session) -> None:
         await real_start(self)
         monkeypatch.setattr(td.clock, "today", lambda: day + timedelta(days=1))
 
-    monkeypatch.setattr(FeedSession, "_start", past_midnight)
+    monkeypatch.setattr(Session, "_start", past_midnight)
     _login(client)
     assert td.session.started_day == day
 
@@ -171,10 +173,10 @@ def test_a_start_that_fails_after_wiring_is_undone_so_a_retry_wires_once(
     them on it twice, or every tick would reach the candles, chain and trades twice."""
     td = app_state(client)
     _left_running_overnight(td)
-    real_start = FeedSession._start
+    real_start = Session._start
     calls = 0
 
-    async def fails_late(self: FeedSession) -> None:
+    async def fails_late(self: Session) -> None:
         nonlocal calls
         calls += 1
         if calls == 1:
@@ -192,14 +194,14 @@ def test_a_start_that_fails_after_wiring_is_undone_so_a_retry_wires_once(
             self._stand_in_stream = broken  # type: ignore[method-assign]
         await real_start(self)
 
-    monkeypatch.setattr(FeedSession, "_start", fails_late)
+    monkeypatch.setattr(Session, "_start", fails_late)
     with pytest.raises(RuntimeError):
         _login(client)
     failed = td.session
     assert not failed.started
     assert failed.provider is None  # the half-started feed is closed, not left open
-    assert failed.signals is None  # reads as not started
-    assert failed.paper is None
+    assert nse_of(failed).signals is None  # reads as not started
+    assert nse_of(failed).paper is None
 
     del failed._stand_in_stream  # the trader tries again, and the feed takes the keys
     _login(client)

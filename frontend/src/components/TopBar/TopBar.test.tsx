@@ -29,6 +29,7 @@ const health: HealthResponse = {
   banner: null,
   bullion: null,
   serves_frontend: false,
+  modules: ['nse', 'bullion', 'macro'],
 }
 
 const noop = () => undefined

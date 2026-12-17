@@ -30,6 +30,7 @@ from tradedisha.core.indicators import IndicatorResult
 from tradedisha.core.main import create_app
 from tradedisha.core.parameters.model import Bullion, ParameterSet
 from tradedisha.core.parameters.schema import describe
+from tradedisha.testsupport.app import bullion_of, nse_of
 from tradedisha.testsupport.bullion import (
     CPI,
     GOLD_KEY,
@@ -695,8 +696,9 @@ def test_a_bullion_signal_is_traded_and_closed_through_the_api(client: TestClien
     trade = r.json()
     assert (trade["direction"], trade["qty"], trade["index"]) == ("BUY_FUT", 100, "GOLD")
     assert trade["id"] in desk.paper.open_trades
-    assert td.session.paper is not None
-    assert trade["id"] not in td.session.paper.open_trades
+    index_paper = nse_of(td.session).paper
+    assert index_paper is not None
+    assert trade["id"] not in index_paper.open_trades
 
     closed = client.post(f"/api/paper-trades/{trade['id']}/close")
     assert closed.status_code == 200, closed.text
@@ -755,7 +757,7 @@ def test_index_engines_ignore_bullion_bias(client: TestClient) -> None:
     client.portal.call(td.session.tick_bus.publish, StampedTick(tick, now))
     desk._on_bias(bullion_bias("GOLD", now - M, 0.9))  # reaches every bias listener, as live
 
-    for engine in (td.session.signals, td.session.shadow_signals):
+    for engine in (nse_of(td.session).signals, nse_of(td.session).shadow_signals):
         assert engine is not None
         assert "GOLD" not in engine.gates
         assert "GOLD" not in engine.active
@@ -774,7 +776,7 @@ def test_the_session_reads_the_us_events_file(settings: Settings, tmp_path: Path
     release = ms_to_ist(now).strftime("%Y-%m-%d %H:%M")
     with _events_client(settings, tmp_path, f"{release}  CPI\n") as client:
         td, desk = attach_desk(client)
-        assert [e.label for e in td.session.us_events] == ["CPI"]
+        assert [e.label for e in bullion_of(td.session).us_events] == ["CPI"]
         assert client.portal is not None
         tick = Tick(key=GOLD_KEY, ts=now, ltp=135_000.0)
         client.portal.call(td.session.tick_bus.publish, StampedTick(tick, now))
@@ -787,7 +789,7 @@ def test_a_bad_us_events_file_leaves_bullion_running_without_a_pause(
 ) -> None:
     with _events_client(settings, tmp_path, "tomorrow at seven: CPI\n") as client:
         td, desk = attach_desk(client)
-        assert td.session.us_events == ()
+        assert bullion_of(td.session).us_events == ()
         now = epoch_ms_now()
         assert client.portal is not None
         tick = Tick(key=GOLD_KEY, ts=now, ltp=135_000.0)

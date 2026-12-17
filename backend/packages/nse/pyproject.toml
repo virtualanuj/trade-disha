@@ -11,6 +11,9 @@ dependencies = [
     "pydantic>=2.9",
 ]
 
+[project.entry-points."tradedisha.modules"]
+nse = "tradedisha.nse.module:MODULE"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

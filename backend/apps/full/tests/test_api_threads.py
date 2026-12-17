@@ -21,6 +21,7 @@ from tradedisha.testsupport.app import (
     feed_session,
     fire_index_signal,
     hold_option_prices,
+    nse_of,
     wait_until,
 )
 
@@ -75,8 +76,9 @@ def test_two_clicks_on_one_signal_open_one_trade(client: TestClient) -> None:
         t.join()
 
     assert sorted(codes) == [201, 409]
-    assert s.paper is not None
-    assert len(s.paper.open_trades) == 1
+    paper = nse_of(s).paper
+    assert paper is not None
+    assert len(paper.open_trades) == 1
     assert s.bank.summary().open_trades == 1
 
 
@@ -86,13 +88,13 @@ def test_a_failing_housekeeping_step_does_not_stop_the_others(
     """Before, one exception (a deque changed mid-read) ended the loop for good: no more
     lapses, square-off or gap tracking."""
     s = feed_session(client)
-    assert s.paper is not None
+    assert nse_of(s).paper is not None
     ticks: list[int] = []
 
     def broken() -> None:
         raise RuntimeError("deque mutated during iteration")
 
     monkeypatch.setattr(s.tick_store, "flush", broken)
-    monkeypatch.setattr(s.paper, "tick", ticks.append)
+    monkeypatch.setattr(nse_of(s).paper, "tick", ticks.append)
     # the loop runs every 0.5 s: a second pass came after the failing flush
     wait_until(lambda: len(ticks) >= 2, what="two housekeeping passes")

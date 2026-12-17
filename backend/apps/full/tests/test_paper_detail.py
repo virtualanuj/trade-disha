@@ -11,7 +11,7 @@ from tradedisha.core.api.paper import trade_out
 from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
-from tradedisha.testsupport.app import app_state, feed_session, open_index_trade
+from tradedisha.testsupport.app import app_state, feed_session, nse_of, open_index_trade
 from tradedisha.testsupport.bullion import GOLD_KEY, M, attach_desk, bullion_bias
 
 
@@ -54,7 +54,7 @@ def test_the_outcome_is_read_from_the_store_without_the_tracker(
 ) -> None:
     """Before the feed starts there is no tracker; a past trade still shows its outcome."""
     tid, sid = open_index_trade(client)
-    monkeypatch.setattr(feed_session(client), "outcomes", None)
+    monkeypatch.setattr(nse_of(feed_session(client)), "outcomes", None)
 
     signal = client.get(f"/api/paper-trades/{tid}").json()["signal"]
     assert signal["outcome"]["result"] == "open"
@@ -81,7 +81,7 @@ def test_a_trade_carries_its_hint_and_the_detail_its_hint_history(client: TestCl
     """Enhancement 64: the hint in force, every change, and what the first Book profit or Cut
     loss would have netted."""
     tid, _ = open_index_trade(client)
-    paper = feed_session(client).paper
+    paper = nse_of(feed_session(client)).paper
     assert paper is not None
     assert client.portal is not None
     client.portal.call(paper.tick, epoch_ms_now())

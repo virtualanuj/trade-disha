@@ -69,8 +69,9 @@ class HealthResponse(BaseModel):
     replay_day: str | None
     feed_live: bool = False
     banner: BannerOut | None = None
-    bullion: BullionStatusOut | None = None
+    bullion: BullionStatusOut | None = None  # the bullion market's, where it is loaded
     serves_frontend: bool = False
+    modules: list[str] = []  # the app's markets, in its order
 
 
 class InstrumentOut(BaseModel):
@@ -240,3 +241,19 @@ class RawTickOut(BaseModel):
     day_open: float | None
     day_high: float | None
     day_low: float | None
+
+
+class QuoteOut(BaseModel):
+    """A market-wide rate on the rates strip (Milestone E22): SENSEX from NSE, the world
+    spot prices (XAUUSD, XAGUSD, E65) from bullion."""
+
+    name: str
+    ltp: float | None
+    prev_close: float | None
+    change: float | None
+    change_pct: float | None
+    updated_ts: int | None
+    # the top bar's tickers (E70): spot only; None for SENSEX
+    day_high: float | None = None
+    day_low: float | None = None
+    ago_5m: float | None = None

@@ -31,7 +31,7 @@ from tradedisha.core.engine.signal_common import Direction
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.parameters.model import ParameterSet
-from tradedisha.testsupport.app import feed_session, fire_index_signal, hold_option_prices
+from tradedisha.testsupport.app import feed_session, fire_index_signal, hold_option_prices, nse_of
 from tradedisha.testsupport.bullion import CPI, GOLD_KEY, PaperHarness, attach_desk
 from tradedisha.testsupport.bullion import at as mcx_at
 from tradedisha.testsupport.paper import BankHarness, IndexPaperHarness, at
@@ -493,7 +493,7 @@ def test_no_manual_scope_without_manual_trades() -> None:
 def _priced_strike(client: TestClient) -> float:
     """A strike off the ATM whose call is priced, held there for the test."""
     hold_option_prices(client)
-    chains = feed_session(client).chains
+    chains = nse_of(feed_session(client)).chains
     assert chains is not None
     chain = chains.chains["NIFTY"]
     return next(s for s in chain.rows if s != chain.atm)

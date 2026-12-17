@@ -14,7 +14,7 @@ from tradedisha.core.engine.paper import HintChange, PaperTradeStore
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.store.db import connect
 from tradedisha.core.store.ticks import TickStore
-from tradedisha.testsupport.app import app_state, feed_session, open_index_trade, publish
+from tradedisha.testsupport.app import app_state, feed_session, nse_of, open_index_trade, publish
 from tradedisha.testsupport.bullion import GOLD_KEY, M, attach_desk, bullion_bias
 
 # -- the step --------------------------------------------------------------------------------
@@ -84,7 +84,7 @@ def test_an_open_trades_path_runs_to_now_with_the_index_spot(client: TestClient)
     assert body["hints"] == client.get(f"/api/paper-trades/{tid}").json()["hints"]
     under = body["underlying"]
     assert under["name"] == "NIFTY spot"
-    assert under["key"] == feed_session(client).resolved["NIFTY"].spot.instrument_key
+    assert under["key"] == nse_of(feed_session(client)).resolved["NIFTY"].spot.instrument_key
     assert under["points"]  # the index keeps ticking
 
 
@@ -142,7 +142,7 @@ def test_an_option_trade_before_the_session_resolves_has_no_underlying(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     tid, _ = open_index_trade(client)
-    monkeypatch.setattr(app_state(client).session, "resolved", {})
+    monkeypatch.setattr(nse_of(app_state(client).session), "resolved", {})
     body = client.get(f"/api/paper-trades/{tid}/path").json()
     assert body["underlying"] is None
 

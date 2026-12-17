@@ -1,0 +1,296 @@
+"""The module seam (spec §6.1): what a market package adds to an app.
+
+Each market package (`macro`, `nse`, `bullion`) publishes one `AppModule` as `MODULE` in
+the `tradedisha.modules` entry-point group. An app (`core:apps.py`) names its markets; the
+session builds each one's `MarketPart` and drives it, and the API and the WebSocket hub
+take the module's routers, signal part and frames. Core never imports a market: it knows
+them only through these classes, whose every hook does nothing by default.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Coroutine
+from dataclasses import dataclass
+from datetime import date, datetime
+from importlib.metadata import entry_points
+from typing import TYPE_CHECKING, Any, Literal
+
+from tradedisha.core.apps import AppDeclaration, installed_apps
+from tradedisha.core.config import Settings
+from tradedisha.core.connections import Connection, InstrumentSource, Role
+
+if TYPE_CHECKING:
+    from fastapi import APIRouter
+
+    from tradedisha.core.api.frames import FrameSource
+    from tradedisha.core.api.schemas import QuoteOut
+    from tradedisha.core.api.signals import SignalPart
+    from tradedisha.core.api.ws import WsHub
+    from tradedisha.core.app_state import AppState
+    from tradedisha.core.clock import MarketClock
+    from tradedisha.core.engine.paper import PaperTrade, PaperTradeManager
+    from tradedisha.core.feed.bus import StampedTick
+    from tradedisha.core.feed.provider import SubscriptionChange
+    from tradedisha.core.feed.synthetic import SyntheticUniverse
+    from tradedisha.core.market.candles import CandleBuilder
+    from tradedisha.core.market.session import Session
+    from tradedisha.core.metrics.latency import Market
+    from tradedisha.core.store.ticks import TickTable
+
+MODULE_GROUP = "tradedisha.modules"
+
+# (name, builder, keys, stored in `candles_1m`): what a market's gap repair fills (E69)
+GapBuilder = tuple[str, "CandleBuilder", list[str], bool]
+
+
+@dataclass(frozen=True)
+class Banner:
+    """Why the screen is not live, from the app's first market (§14)."""
+
+    code: str
+    level: Literal["error", "info"]
+    since_ms: int | None = None
+
+
+@dataclass(frozen=True)
+class TradeSource:
+    """Where a paper trade's chart reads its prices (E74): the traded instrument's tick
+    table, and its underlying (name, key, table), if known."""
+
+    table: TickTable
+    underlying: tuple[str, str, TickTable] | None
+
+
+class MarketPart:
+    """A market's runtime part. The `Session` builds it with the session (no network) and
+    drives it: `load` at start, the tick hooks on every tick, the housekeeping phases every
+    half second. Every hook is optional."""
+
+    name: str = ""
+
+    # -- start and stop ---------------------------------------------------------------
+
+    async def load(self, today: date) -> None:
+        """Instruments, backfill, and the consumers onto the tick bus. A market the app
+        cannot run without raises (the start fails and is taken back); the others fail
+        soft."""
+
+    def undo(self) -> None:
+        """A failed start: back to the state before `load`, so a retry starts clean."""
+
+    def stop(self) -> None:
+        """The session is stopping: flush what is buffered."""
+
+    def tasks(self) -> list[Coroutine[Any, Any, None]]:
+        """Background loops to run while the session runs."""
+        return []
+
+    # -- keys and ticks ---------------------------------------------------------------
+
+    def starting_keys(self) -> list[tuple[str, Role, list[str]]]:
+        """(owner, role, keys) the feed starts with, in subscription order."""
+        return []
+
+    def side_key(self, key: str) -> bool:
+        """A key of a side market: recorded in `bullion_ticks`, never the index pipeline."""
+        return False
+
+    def unrecorded(self, key: str) -> bool:
+        """A key whose ticks are for the page alone and are not recorded."""
+        return False
+
+    def latency_market(self, key: str) -> Market | None:
+        """The market a side-market tick is timed under, if it is timed."""
+        return None
+
+    def note_tick(self, st: StampedTick) -> None:
+        """Every exchange-side (not side-market) tick, before anything else hears it."""
+
+    def uses_side_ticks(self) -> bool:
+        """The market reads `bullion_ticks`: a replay plays them, a restart seeds from them."""
+        return False
+
+    def universes(self, walked: set[str]) -> list[SyntheticUniverse]:
+        """The synthetic feed's walks. A key in `walked` has a source already; add yours."""
+        return []
+
+    # -- charts -----------------------------------------------------------------------
+
+    def chart_session(self, key: str, ts: int) -> bool | None:
+        """Whether a chart key's bar at `ts` is in its session; None: not this market's."""
+        return None
+
+    def minute_builder(self, key: str) -> CandleBuilder | None:
+        """The builder that owns a chart key's 1-minute candles; None: not this market's."""
+        return None
+
+    # -- housekeeping, in three phases ------------------------------------------------
+
+    def close_minutes(self, now_ms: int) -> None:
+        """Close quiet minutes. Every market's run before any engine reads them."""
+
+    def timers(self, now_ms: int) -> None:
+        """Engines' and trades' timers: lapses, square-off, delayed evaluations."""
+
+    def track_gaps(self) -> None:
+        """Note an outage starting or ending (`feed_events`)."""
+
+    def gap_builders(self, gap_market: str) -> list[GapBuilder]:
+        """What a gap in `gap_market` (`nse` or `mcx`) repairs here."""
+        return []
+
+    def after_repair(self, gap_market: str, start_ms: int) -> None:
+        """A repair filled minutes from `start_ms` on."""
+
+    async def on_subscription_change(self, owner: str, change: SubscriptionChange) -> str | None:
+        """A change applied to the hub: follow-up work, and the `feed_events` kind it is
+        logged under. None: not this market's owner."""
+        return None
+
+    # -- connections ------------------------------------------------------------------
+
+    def on_bind(self, role: Role, conn: Connection) -> None:
+        """A connection was bound to `role`."""
+
+    def before_restart(self, role: Role) -> None:
+        """The connection bound to `role` is about to be reopened."""
+
+    # -- liveness and health ----------------------------------------------------------
+
+    def live(self) -> bool:
+        """The market's feed is delivering now."""
+        return False
+
+    def banner(self, started: bool) -> Banner | None:
+        """The market's banner when it is the app's first market (after the login ones)."""
+        return None
+
+    def health_key(self) -> tuple[object, ...]:
+        """What the market adds to the health frame's change check."""
+        return ()
+
+    def health_part(self) -> dict[str, object]:
+        """Fields the market adds to the health response."""
+        return {}
+
+    # -- paper trades -----------------------------------------------------------------
+
+    def owns_trade(self, index: str) -> bool:
+        """This market trades `index` (an index or a contract)."""
+        return False
+
+    def paper_manager(self) -> PaperTradeManager | None:
+        """The market's paper-trade manager, once loaded."""
+        return None
+
+    def not_loaded(self) -> str:
+        """Why a trade cannot be placed before the market loads."""
+        return f"{self.name} is not loaded"
+
+    def trade_source(self, t: PaperTrade) -> TradeSource | None:
+        """Where a trade's chart reads its prices; None: not this market's trade."""
+        return None
+
+    # -- the Data drawer (E56) --------------------------------------------------------
+
+    def instrument_names(self) -> dict[str, str]:
+        """Trading symbol per instrument key."""
+        return {}
+
+    def instrument_groups(self) -> dict[str, str]:
+        """The drawer's group per key."""
+        return {}
+
+    def group_names(self) -> list[str]:
+        """The market's groups, in the order the drawer lists them."""
+        return []
+
+
+class AppModule:
+    """A market package as an app sees it. Every hook is optional."""
+
+    name: str = ""
+    requires: tuple[str, ...] = ()
+
+    def routers(self) -> list[APIRouter]:
+        """REST routers, under `/api`, included before core's."""
+        return []
+
+    def ws_routers(self) -> list[APIRouter]:
+        """Socket routers, at the root."""
+        return []
+
+    def clock(
+        self, settings: Settings, source: Callable[[], datetime] | None
+    ) -> MarketClock | None:
+        """The market's clock on the app's time source (None: the wall clock); the first
+        market's is the app's clock (health, banner, the status pill). None: no hours."""
+        return None
+
+    def market(self, session: Session) -> MarketPart | None:
+        """The market's runtime part, built with the session."""
+        return None
+
+    def signal_part(self) -> SignalPart | None:
+        """The market's signals in the generic signal API."""
+        return None
+
+    def frames(self, hub: WsHub) -> FrameSource | None:
+        """The market's WebSocket frames and its part of `hello`."""
+        return None
+
+    def quotes(self, state: AppState) -> list[QuoteOut]:
+        """The market's quotes on the rates strip (the `quotes` frame, `/api/quotes`)."""
+        return []
+
+    def research_names(self) -> tuple[str, ...]:
+        """For research: the names (contracts) whose minutes are scored on the future each
+        minute read, not on an index spot."""
+        return ()
+
+    def near_symbol(self, files: InstrumentSource, day: date, name: str) -> str:
+        """For research: the future the app would have read for `name` on `day`, from the
+        nearest recorded file on or before it ("" if none)."""
+        return ""
+
+    def symbol_keys(self, files: InstrumentSource) -> dict[str, str]:
+        """For research: every recorded future's trading symbol (upper case) to its key."""
+        return {}
+
+
+def installed_modules() -> dict[str, AppModule]:
+    """Every market module installed in this environment, by name."""
+    out: dict[str, AppModule] = {}
+    for ep in entry_points(group=MODULE_GROUP):
+        module = ep.load()
+        if isinstance(module, AppModule):
+            out[ep.name] = module
+    return out
+
+
+class UnknownAppError(RuntimeError):
+    pass
+
+
+def select_app(name: str) -> AppDeclaration:
+    """The installed app called `name` (`TRADEDISHA_APP`); refuses an unknown one, and one
+    whose markets are not installed or miss a market they require."""
+    apps = installed_apps()
+    app = apps.get(name)
+    if app is None:
+        raise UnknownAppError(f"no app {name!r}; installed: {', '.join(sorted(apps)) or 'none'}")
+    modules = installed_modules()
+    missing = [m for m in app.markets if m not in modules]
+    if missing:
+        raise UnknownAppError(f"app {name!r} needs markets not installed: {', '.join(missing)}")
+    for m in app.markets:
+        absent = [r for r in modules[m].requires if r not in app.markets]
+        if absent:
+            raise UnknownAppError(f"market {m!r} requires {', '.join(absent)} in app {name!r}")
+    return app
+
+
+def app_modules(app: AppDeclaration) -> list[AppModule]:
+    """The app's market modules, in the app's order: the order the session drives them."""
+    modules = installed_modules()
+    return [modules[m] for m in app.markets]

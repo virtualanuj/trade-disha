@@ -30,7 +30,7 @@ changes.
                       Paper trade manager, outcome tracker                  │
                           │                                                 │
                           ▼                                                 ▼
-          listener lists on FeedSession (candle, bias, signal, trade, bullion) ──► WS hub
+   listener lists on Session and its market parts (candle, bias, signal, trade) ──► WS hub
           EventBus (low-rate state: feed health, auth, window, parameters, news)► WS hub
                                                                                  │
                                                        HTTP + WS (localhost)     ▼
@@ -41,6 +41,12 @@ changes.
 Single process, single user, runs on the trader's Mac. All state is in memory during the
 session and persisted to one SQLite file. The frontend never talks to Upstox directly.
 
+The process runs one **app** (`TRADEDISHA_APP`): `full` (NSE and MCX), `nse` or `bullion`.
+An app names its markets and connectors (§6.1); the drawing above is the full app. The NSE
+part (chain, candle builder, bias and signal engines, flow, outcomes) and the bullion part
+(tracker, desk) are each one market's part of the session; macro, read by both biases, is
+a market of its own in every app.
+
 ### 1.1 Principles
 - **One way in for market data.** Every tick enters through a `MarketDataProvider`
   stream that the connection hub opens (§6.1). Live (Upstox, with cTrader for spot
@@ -50,7 +56,8 @@ session and persisted to one SQLite file. The frontend never talks to Upstox dir
 - **Pure computation.** Indicators, aggregation, and signal rules are pure functions of
   their inputs. Side effects (persistence, push) happen in thin orchestrators.
 - **Event-driven push.** Per-tick and per-minute data (candles, bias, signals, trades,
-  bullion) reaches the WebSocket hub through callback lists on `FeedSession`; low-rate
+  bullion) reaches the WebSocket hub through callback lists on the `Session` and its
+  market parts; low-rate
   state changes (feed health, auth, strike window, parameters, headlines) go through the
   in-process `EventBus`. The frontend never polls for live data.
 - **Explainability is data.** Every bias and signal carries its full indicator breakdown
@@ -68,38 +75,45 @@ TradeDisha/
 │   ├── pyproject.toml           # the virtual root: members, the dev group, ruff/mypy/pytest
 │   ├── packages/                # each: pyproject.toml, src/tradedisha/<package>/, tests/
 │   │   ├── core/                # clock, config (Settings), events, logs, app_state and
-│   │   │                        # main (build_state), apps (AppDeclaration), connections
+│   │   │                        # main (build_state), apps (AppDeclaration), modules (the
+│   │   │                        # seam: AppModule, MarketPart), connections
 │   │   │                        # (the protocols, the hub, the connector registry);
 │   │   │                        # feed/ (provider interface, tick bus, replay, synthetic,
 │   │   │                        # the history interface); instruments/ (models, months,
 │   │   │                        # synthetic: the generated contracts' calendar and keys);
-│   │   │                        # market/ (FeedSession, candles, chart bars, gap backfill,
+│   │   │                        # market/ (Session, candles, chart bars, gap backfill,
 │   │   │                        # news, quotes); engine/ (bias_common, signal_common,
 │   │   │                        # aggregator, evidence, hints, paper trades, bank);
 │   │   │                        # indicators/ (series maths, trend, levels, chart, delta);
 │   │   │                        # parameters/; metrics/; store/ (SQLite, migrations, ticks);
-│   │   │                        # api/ (REST routers, WS hub, schemas); tools/compact.py
+│   │   │                        # api/ (REST routers, WS hub, frames, quotes, schemas);
+│   │   │                        # tools/compact.py
 │   │   ├── upstox/              # the Upstox connector: connection and connector (the
 │   │   │                        # registry entry), auth (OAuth, token store), api/auth,
 │   │   │                        # feed/ (socket and REST client, protobuf, history),
 │   │   │                        # instruments/master, market/backfill
 │   │   ├── ctrader/             # the cTrader connector: connection, connector, auth,
 │   │   │                        # feed/stream, api/routes
-│   │   ├── macro/               # market/tracker (MacroTracker), indicators/votes,
+│   │   ├── macro/               # module (MacroModule); market/ (part: MacroMarket, the MCX
+│   │   │                        # clock; tracker: MacroTracker), indicators/votes,
 │   │   │                        # instruments/synthetic_master (USD/INR, crude, gold, silver)
-│   │   ├── nse/                 # instruments/ (resolution, expiry rules, synthetic master);
-│   │   │                        # market/ (chain, chain manager, next expiry, flow, stats,
-│   │   │                        # GIFT Nifty); engine/ (bias, signals, outcomes,
-│   │   │                        # evidence); indicators/ (oi, premium, gift); store/;
-│   │   │                        # research/ (the bias research); tools/ (score.py,
-│   │   │                        # research.py); api/ (chain, next chain, stats, signals)
-│   │   ├── bullion/             # instruments/synthetic_master (the minis, the options);
-│   │   │                        # market/ (tracker, chain, world, us_events); engine/ (bias,
+│   │   ├── nse/                 # module (NseModule); instruments/ (resolution, expiry
+│   │   │                        # rules, synthetic master); market/ (part: NseMarket; chain,
+│   │   │                        # chain manager, next expiry, flow, stats, GIFT Nifty);
+│   │   │                        # engine/ (bias, signals, outcomes, evidence); indicators/
+│   │   │                        # (oi, premium, gift); store/; research/ (the bias
+│   │   │                        # research); tools/ (score.py, research.py); api/
+│   │   │                        # (instruments, chain, candles, next chain, stats, signals,
+│   │   │                        # frames)
+│   │   ├── bullion/             # module (BullionModule); instruments/synthetic_master (the
+│   │   │                        # minis, the options); market/ (part: BullionMarket;
+│   │   │                        # tracker, chain, world, us_events); engine/ (bias,
 │   │   │                        # signals, desk, evidence); indicators/ (futures, options,
-│   │   │                        # metals); api/ (snapshot, chain, signals)
+│   │   │                        # metals); api/ (snapshot, chain, signals, frames)
 │   │   └── testsupport/         # test helpers and fixtures (a pytest plugin); development only
-│   └── apps/                    # full, nse, bullion: each a declaration (markets, connectors,
-│                                # role bindings) as a `tradedisha.apps` entry point; full's
+│   └── apps/                    # full, nse, bullion: each a declaration (markets in the
+│                                # order the session drives them, connectors, role
+│                                # bindings) as a `tradedisha.apps` entry point; full's
 │                                # tests/ hold the tests that need the whole app
 ├── frontend/
 │   ├── package.json
@@ -306,9 +320,9 @@ manual step.
   then redirects to `/` when the backend serves the frontend, else to `frontend_url`. (Both
   routes sit under `/api`, like every REST route.)
 
-  Within a day a login keeps the running session (`FeedSession.start()` is idempotent).
+  Within a day a login keeps the running session (`Session.start()` is idempotent).
   A login on a later IST day than the session was started on replaces it with a fresh
-  one (`FeedSession.fresh()`), started as a process restart would be: today's instrument
+  one (`Session.fresh()`), started as a process restart would be: today's instrument
   file, expiries and strikes, and the day's candles backfilled. The token ends at 03:30,
   so this is each trading morning's first login. The WebSocket hub then follows the new
   session (`SessionReplaced`) and sends every open page a fresh `hello`. Left running
@@ -322,7 +336,7 @@ manual step.
 - `POST /auth/logout` ends the login before 03:30: the token is revoked at
   Upstox (`DELETE /v2/logout`, best effort: a failure is logged and the local logout
   still happens), every `sessions` row is deleted, `AuthChanged("missing")` is published,
-  and the Upstox socket is closed (`FeedSession.drop_feed()` → `UpstoxProvider.drop()`).
+  and the Upstox socket is closed (`Session.drop_feed()` → `UpstoxProvider.drop()`).
   The login belongs to the Upstox connection (`upstox:connection.py:UpstoxConnection`):
   its state is the exchange feed's `auth` in the health response, and its REST calls
   raise `LoginNeededError` (`core:connections.py`) without a token or on a 401.
@@ -361,9 +375,11 @@ TradeDisha has no login route for cTrader: the credentials are entered in the ap
   hub, §6.1), on **Refresh token now**, and once when cTrader refuses the token
   mid-stream; each is followed by a new connection.
 - **Save, refresh, forget** (`PUT`/`DELETE /ctrader/credentials`, `POST /ctrader/refresh`)
-  each end in `FeedSession.restart_world()`: the hub closes the `spot_metals` stream and
-  opens it again on the credentials in force (`ConnectionHub.restart`), with no app
-  restart. The tracker and its candles stay. Each change
+  each end in `Session.restart_role(SPOT_METALS)`: the bullion market first makes its spot
+  tracker if it has none and wants its symbols, then the hub closes the `spot_metals`
+  stream and opens it again on the credentials in force (`ConnectionHub.restart`), with no
+  app restart. The tracker and its candles stay. The drawer's prices are the symbols wanted
+  on that connection, at their last tick. Each change
   publishes `CtraderChanged`, so the `health` frame (`ctrader`) follows.
 - TradeDisha never builds a consent URL. The token's scope is whatever the Playground gave
   (shown in the drawer); either way the client sends no trading message (§6.8).
@@ -476,8 +492,8 @@ share; a market owns the keys it asks for, never the connection.
   reconnect's missing minutes, as core `Candle`s.
 - Connectors declare themselves in the `tradedisha.connectors` entry-point group
   (`ConnectorDeclaration`: how to open one, its routers, and offline history and
-  instrument sources for the tools). `build_state` opens every installed connector's
-  connection; none touches the network until a session opens its stream.
+  instrument sources for the tools). `build_state` opens the connection of each connector
+  the app names; none touches the network until a session opens its stream.
 - Markets ask for a **role**: `exchange_feed` (NSE, MCX and NCD keys) or `spot_metals`
   (XAUUSD, XAGUSD; optional). The settings bind each role to a connector
   (`exchange_feed = "upstox"`, `spot_metals = "ctrader"`, §3.1).
@@ -497,6 +513,36 @@ share; a market owns the keys it asks for, never the connection.
   once and needs no login (`not_required`). A replay's spot ticks are in its own
   recording; the synthetic feed has no spot walk.
 
+**Apps and markets** (`core:modules.py`). Core knows the markets only through this seam.
+
+- Each market package (`macro`, `nse`, `bullion`) publishes an `AppModule` in the
+  `tradedisha.modules` entry-point group: its name, the markets it `requires` (nse and
+  bullion require macro), its REST and socket routers, its clock, its runtime part
+  (`MarketPart`), its signals (`SignalPart`, §9), its WebSocket frames (`FrameSource`,
+  §12.2), its quotes on the rates strip, and, for the research tool, the contracts it
+  scores on their own future.
+- An app (`core:apps.py`) lists its markets in order: `full` is nse, bullion, macro;
+  `nse` is nse, macro; `bullion` is bullion, macro. `TRADEDISHA_APP` picks it, `full` by
+  default; an unknown app, or one whose markets are not installed or miss one they
+  require, refuses to start and names the installed apps.
+- The **first market** is the app's: its clock is the app's clock (NSE's hours, or MCX's
+  in the bullion app), its liveness is `feed_live` and its state the status banner (§14).
+- `core:market/session.py:Session` builds each market's part with the session and drives
+  them in the app's order: `load(today)` in `start` (nse's raises, so the start is taken
+  back; bullion's and macro's fail soft), the keys each wants and on which role, the tick
+  path (index liveness, which keys go to `bullion_ticks`, which are not recorded), the
+  synthetic walks, gap repairs, subscription changes and the half-second housekeeping in
+  three phases: every market's quiet minutes close, then every market's timers run (signal
+  lapses, square-off, the bullion desk), then every market tracks its gaps. A failed start
+  calls each part's `undo`; the parts are built once per session, so listeners already on
+  them (the WebSocket hub's) stay.
+- A market reaches another only through macro: `MacroMarket.of(session)` gives the macro
+  view both biases vote on. nse and bullion never import each other
+  (`core:tests/test_boundaries.py`).
+- Paper trades, the trade path (§10), the Data drawer's names and groups (§12.3) and the
+  health response ask each part for its own: the part that owns a trade's index places it,
+  says which tick table its chart reads and names its underlying.
+
 **Synthetic provider** (`core:feed/synthetic.py`). A seeded random walk for development
 and tests; nothing in it models the market. Each underlying is a `SyntheticUniverse`. An
 index has a spot that walks, a future at a small basis and the listed option chain, priced
@@ -509,7 +555,9 @@ file: GOLD, SILVER, CRUDEOIL and USD/INR (`macro:instruments/synthetic_master.py
 SILVERM and the GOLD and SILVER options (`bullion:instruments/synthetic_master.py`), on
 MCX's expiry rules (gold and silver on the 5th of their listed months, crude on the 19th,
 the minis and the options on the month's last business day) with the same key shapes as
-the live file. A key held by both bullion and macro has one walk. Where hours are enforced
+the live file. A key held by two markets has one walk: each market adds its walks in the
+app's order and skips keys already walked, so the metals' near futures are bullion's walk
+in the full app and macro's in the nse app. Where hours are enforced
 the MCX keys tick only while MCX is open and USD/INR only 09:00–17:00 on NSE days;
 otherwise everything ticks at any hour. Synthetic bullion has no start quote and no
 one-year range, so those read "—".
@@ -577,10 +625,11 @@ On startup (or after login) when the market is already open:
 
 **After a feed gap** (`core:market/gap_backfill.py`, Upstox only). While the socket is down,
 each quiet minute becomes a carried-forward candle (§7.1), or, for a key that has not
-ticked since, no candle yet. When a gap ends, `FeedSession` queues a repair on its
-`GapQueue`: an NSE gap (`feed_gap_end`, or a silence `_on_tick` notices) repairs the index
-spot and future, an MCX gap (`bullion_gap_end`) the four bullion contracts' near months,
-and either repairs the currency and crude contracts, which share the socket.
+ticked since, no candle yet. When a gap ends, the `Session` queues a repair on its
+`GapQueue`, and each market says what the gap repairs (`MarketPart.gap_builders`): an NSE
+gap (`feed_gap_end`, or a silence the NSE market notices on a tick) repairs the index spot
+and future, an MCX gap (`bullion_gap_end`) the four bullion contracts' near months, and
+either repairs the currency and crude contracts, which share the socket.
 - The repair waits 5 s (so the candle API has the gap's last minute), then, for each key
   with a carried-forward or missing minute in the gap, fetches today's 1-minute candles
   (the intraday call of step 1) and puts those minutes in with `CandleBuilder.fill`. A
@@ -606,6 +655,9 @@ Gold and silver on their own MCX tabs, GOLD, GOLDM, SILVER and SILVERM, beside t
 tabs (§13.2). Each contract has its own bias, long/short signals on the near-month future
 and paper trades (§9a). Bullion never feeds the index bias or signals, it never reaches
 the shared `CandleBuilder` or the `ticks` table, and there is no real-order path for it.
+The bullion market (`bullion:market/part.py:BullionMarket`, §6.1) owns all of it: the
+tracker, the desk, the options chains, the world prices and MCX liveness; the bullion app
+runs it without NSE.
 - **Contracts.** Upstox has no spot price for gold or silver, so the prices are MCX
   futures of `GOLD` (₹ per 10 g) and `SILVER` (₹ per kg). Upstox's MCX instrument file
   (`.../exchange/MCX.json.gz`, public) is downloaded once a day to
@@ -667,8 +719,9 @@ the shared `CandleBuilder` or the `ticks` table, and there is no real-order path
 - **Hours and liveness.** MCX keeps its own hours: `mcx_open`/`mcx_close` in settings
   (09:00 to 23:30; 23:55 while the US is on standard time, set by hand with the season) and
   `config/macro/mcx-holidays.txt`, where a line with a time (`2026-12-25 17:00`) is a day with
-  the morning shut and an evening session. `FeedSession.mcx_clock` is a second
-  `MarketClock` on the same time source, so replay drives both. One socket carries both
+  the morning shut and an evening session. The macro and bullion markets' `mcx_clock`
+  (`macro:market/part.py:mcx_clock`) is a second `MarketClock` on the app clock's time
+  source, so replay drives both; in the bullion app MCX's hours are the app clock's own. One socket carries both
   exchanges, but liveness is judged per exchange: index liveness (§14) counts NSE ticks
   only, so gold ticking never hides an index outage. Bullion is `live` when MCX is open
   and a bullion tick arrived within `bullion_live_max_tick_age_ms` (15 s); otherwise
@@ -749,7 +802,7 @@ bias, signals or paper trades, and nothing about it is stored.
   sorts newest first; items without a heading or a numeric time are skipped.
 - **`core:market/news.py`:** `NewsService` is built in `build_state` on the
   `exchange_feed` connection, hung on `AppState.news`, and started and
-  stopped in the lifespan. It is independent of `FeedSession`, so a login that has not
+  stopped in the lifespan. It is independent of the `Session`, so a login that has not
   started the feed still gets news, and it can never hold up the feed. Every
   `news.poll_seconds` (a parameter, §3.2; default 180, edited in the Config drawer) while
   that connection is logged in it fetches, and when the list or status changed publishes
@@ -769,7 +822,9 @@ The data behind the macro group of the bias (§8.6). There is no dollar index: U
 no DXY, and a rebuild from NSE's EUR/INR, GBP/INR and JPY/INR futures is too thin to be
 live (JPY/INR trades a few times a day), so the rupee (USD/INR) is the dollar read. Once the
 NSE currency market shuts at 17:00, the bullion bias has no dollar read; the world spot
-price (below) carries the move from abroad.
+price (below) carries the move from abroad. The macro market
+(`macro:market/part.py:MacroMarket`, §6.1) holds the tracker, and the NSE and bullion
+markets read it only through its `view` and `info`, so neither depends on the other.
 
 - **Contracts:** the near-month monthly USD/INR future (`NCD_FO` rows of the NSE file,
   `parse_currency_futures`; rows marked `weekly` are skipped, as they do not trade) and
@@ -777,14 +832,14 @@ price (below) carries the move from abroad.
   each by `resolve_commodity_months` (rolls on expiry day). Gold and silver are the same
   near futures the bullion tracker trades (§6.6), tracked here too, so the index's gold
   vote needs no bullion tracker; with both loaded, the key is subscribed once
-  (`FeedSession.subscription_keys()`).
+  (`Session.subscription_keys()`).
 - **`macro:market/tracker.py:MacroTracker`:** its own `CandleBuilder` (a quiet minute closes on
   time, as in every 1-minute builder) and the latest tick time per contract, which a late
   tick never moves back. `build_view()` gives each indicator its 1-minute closes up to the minute being
   evaluated (the forming minute included) and whether its last tick is within
   `macro.max_age_seconds`.
-- **Side market:** `FeedSession.is_side_market()` treats every `MCX_FO|` and `NCD_FO|` key
-  (and the trackers' keys) alike: never the index candle builder, never index liveness,
+- **Side market:** `Session.is_side_market()` treats every `MCX_FO|` and `NCD_FO|` key
+  (and any key a market claims, `MarketPart.side_key`) alike: never the index candle builder, never index liveness,
   recorded in `bullion_ticks` (currency trades to 17:00, crude to 23:30; `ticks` would
   stretch NSE replays).
 - **Loading:** with the `upstox` provider, and in replay with `replay_bullion` (contracts
@@ -824,7 +879,7 @@ price (below) carries the move from abroad.
   instead fetches each symbol's 1-minute bars from its last tick's minute to the last
   closed minute, when a whole minute was missed, and hands them to the session as core
   candles (`CtraderStream.on_gap` → the connection's `SpotHistory` hook →
-  `FeedSession._world_gap`), which puts them in for the missed
+  `BullionMarket._world_gap`), which puts them in for the missed
   minutes (`CandleBuilder.fill`), writes a `gap_backfill` row (`spot:`) and publishes
   `CandlesRepaired` (§6.5). A symbol that never ticked asks nothing, and a failed request
   leaves its minutes carried forward. Then spot prices are subscribed, with their
@@ -1442,7 +1497,7 @@ and bullion liveness (§6.6).
 
   OI and book readings come from `BullionTracker.minute_book()`: the near contract as it
   stood at the end of each minute (its last tick), kept 900 minutes. On a live start,
-  after the candle backfill, `FeedSession.restore_bullion` reads the day's recorded
+  after the candle backfill, `BullionMarket.restore` reads the day's recorded
   near-contract ticks from `bullion_ticks` (before the minute in progress) and
   `BullionTracker.restore` rebuilds that book and the buy/sell split of the backfilled
   minutes they traded in (`CandleBuilder.set_sides`); the candles stay Upstox's. Only
@@ -1820,7 +1875,7 @@ market has none. The markets' fixed paths are registered before `/signals/{id}`.
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | `/health` | app, auth state (the exchange feed's login), cTrader's credential state (`ctrader`, §4.1), feed health (with `limited`), `connections` (each bound connection: its roles, stream state, login, keys, reconnects and `limited`; empty before the session starts, §6.1), NSE market status, feed live, the banner, and the `bullion` status (§6.6) |
+| GET | `/health` | app, auth state (the exchange feed's login), cTrader's credential state (`ctrader`, §4.1), feed health (with `limited`), `connections` (each bound connection: its roles, stream state, login, keys, reconnects and `limited`; empty before the session starts, §6.1), `modules` (the app's markets, in its order), the first market's status (NSE's, or MCX's in the bullion app), feed live, the banner, and the `bullion` status (§6.6) |
 | GET | `/auth/login` | 302 to Upstox |
 | GET | `/auth/callback` | handles code, starts the feed, 302 to `/` or `frontend_url` (§4) |
 | POST | `/auth/logout` | revokes and forgets the token, closes the feed socket (§4) |
@@ -1877,7 +1932,10 @@ levels on a closed trade or levels the price has passed; the `detail` says which
 
 ### 12.2 WebSocket (`/ws`)
 
-Server → client JSON frames `{type, ts, payload}`:
+Server → client JSON frames `{type, ts, payload}`. Core's hub sends the generic ones; each
+market's frame source (`core:api/frames.py:FrameSource`; `nse:api/frames.py`,
+`bullion:api/frames.py`) sends its own and adds its part to the `hello`, so an app without
+a market leaves that market's `hello` keys and frames out:
 
 | type | cadence | payload |
 |---|---|---|
@@ -1968,12 +2026,12 @@ on reconnecting.
 
 The Option chain's next expiry (§13.2) on a socket of its own, open only while a page shows
 it; `/ws` and its hub are untouched. The socket being open is the watch
-(`FeedSession.watch_next_chain`): the first page builds the chain around the current spot
+(`NseMarket.watch_next_chain`): the first page builds the chain around the current spot
 and queues its strikes' subscription; later pages share it; when the last one closes, for
 whatever reason, the chain is dropped and the removal of the keys it has then is queued,
 behind any re-centre already queued, so no key stays on the feed. Display and view only:
 nothing reads it but the page, nothing of it is in `chain_minutes`, and no trade is opened
-from it. Its ticks are not recorded (`FeedSession._on_tick` skips any key a next
+from it. Its ticks are not recorded (`NseMarket.unrecorded` claims any key a next
 expiry's chain has subscribed this session, a tick arriving after the last page has left
 included): nothing would read them back.
 
@@ -2669,7 +2727,7 @@ NIFTY tab                           Headlines minimised
 
 - `MarketClock` provides `now()` and `status()` ∈ `pre_open | live | closed | holiday`
   from IST time and an NSE holiday list (static file for the year, editable). A second
-  `MarketClock` on the same time source, `FeedSession.mcx_clock`, does the same for MCX
+  `MarketClock` on the same time source, the markets' `mcx_clock`, does the same for MCX
   with its own hours and calendar, including evening-only days (§6.6).
 - **Clock source.** `MarketClock` is injected everywhere time is read (engine, paper
   manager, square-off timer, signal TTL). In live mode it reads the wall clock. In replay
@@ -2683,6 +2741,8 @@ NIFTY tab                           Headlines minimised
   - **live**: auth valid, market live → feed connected, engine running. The settings'
     connections are bound to their roles (§6.1); replay and synthetic stand in for the
     exchange feed alone.
+  - The app's first market (§6.1) gives these modes, the status pill and the banner: NSE in
+    the full and NSE apps, MCX in the bullion app (with the times below read as MCX's).
   - **standby**: NSE closed or holiday → no index ticks expected; the UI shows the last
     known state under an amber "NSE market closed" (or holiday) banner, and a quiet index
     feed is not an outage. No index candles, chart bars or bias are made outside the

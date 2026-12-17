@@ -25,20 +25,19 @@ import sys
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import replace
-from datetime import date, timedelta
+from datetime import date
 from pathlib import Path
 from typing import Any
 
-from tradedisha.bullion.market.tracker import CONTRACTS, contracts_from
 from tradedisha.core.clock import load_holidays, ms_to_ist
 from tradedisha.core.config import Settings, load_settings
 from tradedisha.core.connections import (
     ConnectorDeclaration,
     InstrumentSource,
     LoginNeededError,
-    futures,
     installed_connectors,
 )
+from tradedisha.core.modules import AppModule, installed_modules
 from tradedisha.nse.research.challenger import Challenger
 from tradedisha.nse.research.history import HistoryStore, trading_days
 from tradedisha.nse.research.pull import SPOT_KEY, plan_for, pull
@@ -61,8 +60,6 @@ from tradedisha.nse.research.stats import (
     read_minutes,
     source_symbol,
 )
-
-METALS = ("GOLD", "GOLDM", "SILVER", "SILVERM")
 
 
 def research_dir(settings: Settings) -> Path:
@@ -199,30 +196,17 @@ def rebuilt_minutes(
     return minutes, moves_from(closes)
 
 
-def _symbol_keys(files: InstrumentSource) -> dict[str, str]:
-    """Every MCX future's trading symbol to its key, from the kept MCX files."""
-    out: dict[str, str] = {}
-    for day in files.recorded_days("MCX_FO"):
-        for i in files.recorded(day, [futures("MCX_FO", CONTRACTS)]) or []:
-            out.setdefault(i.trading_symbol.upper(), i.instrument_key)
-    return out
+def _contract_module(index: str) -> AppModule | None:
+    """The installed market module whose contract `index` is (bullion's GOLD ...)."""
+    return next((m for m in installed_modules().values() if index in m.research_names()), None)
 
 
-def _near_symbol(files: InstrumentSource, day: date, metal: str) -> str:
-    """The future the app would have read for `metal` on `day`, from the nearest MCX
-    file on or before it ("" if none)."""
-    for back in range(11):
-        master = files.recorded(day - timedelta(days=back), [futures("MCX_FO", CONTRACTS)])
-        if master is not None:
-            near = contracts_from(master, day).get(metal)
-            return near.near.trading_symbol if near is not None else ""
-    return ""
-
-
-def _with_sources(minutes: list[Minute], files: InstrumentSource, metal: str) -> list[Minute]:
+def _with_sources(
+    minutes: list[Minute], files: InstrumentSource, module: AppModule, name: str
+) -> list[Minute]:
     """Minutes stored before the evidence named its source (E48) get the near future."""
     days = {ms_to_ist(m.ts).date() for m in minutes if not source_symbol(m)}
-    near = {d: _near_symbol(files, d, metal) for d in days}
+    near = {d: module.near_symbol(files, d, name) for d in days}
     return [
         m if source_symbol(m) else replace(m, source=near[ms_to_ist(m.ts).date()]) for m in minutes
     ]
@@ -231,13 +215,16 @@ def _with_sources(minutes: list[Minute], files: InstrumentSource, metal: str) ->
 def live_minutes(settings: Settings, db: Path, index: str) -> tuple[list[Minute], Move]:
     """The app's recorded minutes for an index or a metal, and the moves to score them on:
     NIFTY on its spot, a metal on the future each minute read."""
+    module = _contract_module(index)
+    if module is None and index not in settings.indices:
+        raise SystemExit(f"{index}: not an index, nor a contract of an installed market")
     with read_only(db) as conn:
-        minutes = read_minutes(conn, index, MCX_SESSION if index in METALS else NSE_SESSION)
-        if index not in METALS:
+        minutes = read_minutes(conn, index, MCX_SESSION if module else NSE_SESSION)
+        if module is None:
             return minutes, moves_from(read_closes(conn, SPOT_KEY))
         files = instrument_files(settings)
-        minutes = _with_sources(minutes, files, index)
-        keys = _symbol_keys(files)
+        minutes = _with_sources(minutes, files, module, index)
+        keys = module.symbol_keys(files)
         series = {
             sym: read_closes(conn, keys[sym.upper()])
             for sym in {source_symbol(m) for m in minutes}

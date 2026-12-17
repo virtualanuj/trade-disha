@@ -7,6 +7,7 @@ from fastapi import APIRouter
 from tradedisha.core.api.deps import State
 from tradedisha.core.api.schemas import InstrumentOut, ResolvedIndexOut, StrikePairOut
 from tradedisha.core.instruments.models import Instrument, ResolvedIndex
+from tradedisha.nse.market.part import NseMarket
 
 router = APIRouter()
 
@@ -40,4 +41,5 @@ def resolved_out(r: ResolvedIndex) -> ResolvedIndexOut:
 
 @router.get("/instruments", response_model=list[ResolvedIndexOut])
 async def instruments(state: State) -> list[ResolvedIndexOut]:
-    return [resolved_out(r) for r in state.session.resolved.values()]
+    nse = NseMarket.of(state.session)
+    return [resolved_out(r) for r in nse.resolved.values()] if nse is not None else []

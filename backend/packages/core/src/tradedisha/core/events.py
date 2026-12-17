@@ -53,7 +53,7 @@ class NewsChanged:
 
 @dataclass(frozen=True)
 class SessionReplaced:
-    """A login on a new day replaced the earlier day's `FeedSession` with a fresh, started
+    """A login on a new day replaced the earlier day's `Session` with a fresh, started
     one (enhancement 45): whatever was wired to the old one wires itself to the new."""
 
 

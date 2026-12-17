@@ -1,4 +1,5 @@
 import { frameLog } from '../lib/frameLog'
+import { makeIndex, makeMetal } from '../test/fixtures'
 import { useMarketStore } from '../state/store'
 import { MarketSocket, PING_MS, SILENT_MS } from './ws'
 
@@ -28,8 +29,8 @@ class FakeSocket {
     this.onopen?.()
   }
 
-  frame(type: string) {
-    this.onmessage?.({ data: JSON.stringify({ type, t_mkt: Date.now(), payload: null }) })
+  frame(type: string, payload: unknown = null) {
+    this.onmessage?.({ data: JSON.stringify({ type, t_mkt: Date.now(), payload }) })
   }
 
   /** the browser's close event, whenever it comes */
@@ -107,6 +108,42 @@ describe('MarketSocket', () => {
     vi.advanceTimersByTime(PING_MS)
     expect(latest().closed).toBe(false)
     expect(latest().sent).toHaveLength(2)
+  })
+
+  // what every app's hello carries; each market adds its own keys (E77.5a)
+  const coreHello = {
+    health: {},
+    bias: [],
+    parameters: {},
+    signals_active: [],
+    signals_today: [],
+    gates: [],
+    paper_trades: [],
+    bank: {},
+    quotes: [],
+    news: { headlines: [] },
+  }
+
+  it('reads the bullion keys of an app without bullion as empty', () => {
+    socket.start()
+    latest().open()
+    const nse = { instruments: [makeIndex()], prices: [], chains: [], candles: [], stats: [] }
+    latest().frame('hello', { ...coreHello, ...nse, flow: [] })
+    const s = useMarketStore.getState()
+    expect(s.instruments.map((i) => i.index)).toEqual(['NIFTY'])
+    expect(s.bullion).toEqual({ metals: [], ratio: null })
+    expect(s.bullionChains).toEqual({})
+  })
+
+  it('reads the index keys of an app without NSE as empty', () => {
+    socket.start()
+    latest().open()
+    const bullion = { metals: [makeMetal()], ratio: null }
+    latest().frame('hello', { ...coreHello, bullion, bullion_candles: [], bullion_chains: [] })
+    const s = useMarketStore.getState()
+    expect(s.instruments).toEqual([])
+    expect(s.chains).toEqual({})
+    expect(s.bullion?.metals.map((m) => m.metal)).toEqual(['GOLD'])
   })
 
   it('leaves a stopped socket no say over the next one', () => {

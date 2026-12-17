@@ -2,7 +2,7 @@
 
 Display only: nothing here reaches the bias, the signals or the paper trades, and nothing is
 stored. Upstox carries news for stocks only (index, F&O and MCX keys return nothing), so the
-stocks come from a hand-edited list. `NewsService` runs apart from `FeedSession`, so it can
+stocks come from a hand-edited list. `NewsService` runs apart from `Session`, so it can
 never hold up the market feed, and every failure is caught and shown, not raised.
 """
 

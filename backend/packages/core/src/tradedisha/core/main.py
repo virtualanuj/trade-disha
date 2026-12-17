@@ -14,8 +14,6 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from tradedisha.bullion.api.signals import BullionSignals
-from tradedisha.bullion.api.snapshot import router as bullion_router
 from tradedisha.core.api.analysis import router as analysis_router
 from tradedisha.core.api.data import router as data_router
 from tradedisha.core.api.health import router as health_router
@@ -23,6 +21,7 @@ from tradedisha.core.api.health import serves_frontend
 from tradedisha.core.api.logs import router as logs_router
 from tradedisha.core.api.metrics import router as metrics_router
 from tradedisha.core.api.paper import router as paper_router
+from tradedisha.core.api.quotes import router as quotes_router
 from tradedisha.core.api.raw import RawTap
 from tradedisha.core.api.raw import router as raw_router
 from tradedisha.core.api.signals import router as signals_router
@@ -30,6 +29,7 @@ from tradedisha.core.api.trade_path import router as trade_path_router
 from tradedisha.core.api.ws import WsHub
 from tradedisha.core.api.ws import router as ws_router
 from tradedisha.core.app_state import AppState
+from tradedisha.core.apps import AppDeclaration
 from tradedisha.core.clock import IST, DrivenClock, MarketClock, load_holidays
 from tradedisha.core.config import Settings, load_settings
 from tradedisha.core.connections import (
@@ -41,16 +41,11 @@ from tradedisha.core.connections import (
 from tradedisha.core.events import EventBus
 from tradedisha.core.logs import setup_logging
 from tradedisha.core.market.news import NewsFeed, NewsService, load_news_stocks
-from tradedisha.core.market.session import FeedSession
+from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import LatencyTracker, sample_loop_lag
+from tradedisha.core.modules import AppModule, app_modules, select_app
 from tradedisha.core.parameters import ParameterService
 from tradedisha.core.store.db import connect
-from tradedisha.nse.api.chain import router as chain_router
-from tradedisha.nse.api.instruments import router as instruments_router
-from tradedisha.nse.api.next_chain import router as next_chain_router
-from tradedisha.nse.api.signals import NseSignals
-from tradedisha.nse.api.signals import router as nse_signals_router
-from tradedisha.nse.api.stats import router as stats_router
 
 log = logging.getLogger(__name__)
 
@@ -63,29 +58,42 @@ def open_connections(
     return {name: decl.open(ctx) for name, decl in connectors.items()}
 
 
-def build_state(settings: Settings) -> AppState:
-    """Construct every long-lived component. No I/O beyond opening the database."""
-    driven: DrivenClock | None = None
-    source = None
-    if settings.feed_provider == "replay":
-        driven = DrivenClock(datetime.now(tz=IST))
-        source = driven
-    clock = MarketClock(
+def app_clock(
+    settings: Settings, modules: list[AppModule], source: DrivenClock | None
+) -> MarketClock:
+    """The app's clock: its first market's hours (NSE's, or MCX's in the bullion app), on
+    the replay's driven time when there is one. With no market's, NSE's hours."""
+    for m in modules:
+        clock = m.clock(settings, source)
+        if clock is not None:
+            return clock
+    return MarketClock(
         market_open=settings.market_open,
         market_close=settings.market_close,
         pre_open_start=settings.pre_open_start,
         holidays=load_holidays(settings.holidays_file),
         source=source,
     )
+
+
+def build_state(settings: Settings) -> AppState:
+    """Construct every long-lived component. No I/O beyond opening the database. The app
+    (`TRADEDISHA_APP`) picks the markets and connectors; an unknown one refuses to start."""
+    app = select_app(settings.app)
+    modules = app_modules(app)
+    driven: DrivenClock | None = None
+    if settings.feed_provider == "replay":
+        driven = DrivenClock(datetime.now(tz=IST))
+    clock = app_clock(settings, modules, driven)
     conn = connect(settings.db_path)
     events = EventBus()
     latency = LatencyTracker()
     params = ParameterService(conn, settings.params_path)
     params.load()  # nothing saved yet and an invalid file -> refuse to start
     connections = open_connections(
-        installed_connectors(), ConnectorContext(settings=settings, conn=conn, events=events)
+        app_connectors(app), ConnectorContext(settings=settings, conn=conn, events=events)
     )
-    session = FeedSession(
+    session = Session(
         settings,
         conn,
         clock,
@@ -94,6 +102,7 @@ def build_state(settings: Settings) -> AppState:
         params=lambda: params.params,
         driven_clock=driven,
         connections=connections,
+        modules=modules,
     )
     session.config_version = lambda: params.current.version
     return AppState(
@@ -106,8 +115,14 @@ def build_state(settings: Settings) -> AppState:
         session=session,
         params=params,
         news=build_news(settings, connections, events, params),
-        signal_parts=[NseSignals(), BullionSignals()],
+        signal_parts=[p for m in modules if (p := m.signal_part()) is not None],
+        app=app,
     )
+
+
+def app_connectors(app: AppDeclaration) -> dict[str, ConnectorDeclaration]:
+    """The installed connectors the app is made of."""
+    return {n: d for n, d in installed_connectors().items() if n in app.connectors}
 
 
 def build_news(
@@ -148,7 +163,8 @@ async def start_feed(state: AppState) -> None:
         # Keep the app up so the trader can see the problem and log in again to retry.
         log.exception("the live feed did not start")
         return
-    log.info("feed=%s indices=%s", cfg.feed_provider, ",".join(state.session.resolved))
+    names = ",".join(m.name for m in state.session.modules)
+    log.info("app=%s feed=%s markets=%s", cfg.app, cfg.feed_provider, names)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -201,27 +217,28 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
-    # each installed connector's own routes (its login, its settings drawer)
-    connector_routers = [r for d in installed_connectors().values() for r in d.routers]
+    declared = select_app(cfg.app)
+    modules = app_modules(declared)
+    # each connector's own routes (its login, its settings drawer)
+    connector_routers = [r for d in app_connectors(declared).values() for r in d.routers]
     rest = (
         health_router,
         *connector_routers,
-        instruments_router,
-        chain_router,
+        # each market's, before `signals_router`: a fixed /signals/... path is no id
+        *(r for m in modules for r in m.routers()),
         analysis_router,
-        nse_signals_router,  # before `signals_router`: its /signals/scorecard is no id
         signals_router,
         paper_router,
         trade_path_router,
         metrics_router,
         data_router,
         logs_router,
-        stats_router,
-        bullion_router,
+        quotes_router,
     )
     for r in rest:
         app.include_router(r, prefix="/api")
-    for r in (ws_router, raw_router, next_chain_router):  # the sockets, at the root
+    sockets = (ws_router, raw_router, *(r for m in modules for r in m.ws_routers()))
+    for r in sockets:  # at the root
         app.include_router(r)
     if serves_frontend(cfg):
         # Last, so /api and /ws win. The web app uses hash routes, so no fallback is needed.

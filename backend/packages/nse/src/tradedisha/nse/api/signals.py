@@ -15,8 +15,10 @@ from tradedisha.core.app_state import AppState
 from tradedisha.core.engine.paper import METALS
 from tradedisha.core.engine.signal_common import Gate, LiveLevels, Signal, SignalStore
 from tradedisha.core.store.ticks import day_bounds_ms
-from tradedisha.nse.engine.outcomes import Outcome, OutcomeStore, scorecard
+from tradedisha.nse.engine.outcomes import Outcome, OutcomeStore, OutcomeTracker, scorecard
+from tradedisha.nse.engine.signals import SignalEngine
 from tradedisha.nse.market.flow import FlowReading
+from tradedisha.nse.market.part import NseMarket
 
 router = APIRouter()
 
@@ -97,6 +99,16 @@ def outcome_out(s: Signal, o: Outcome) -> OutcomeOut:
     )
 
 
+def _engine(state: AppState) -> SignalEngine | None:
+    nse = NseMarket.of(state.session)
+    return nse.signals if nse is not None else None
+
+
+def _outcomes(state: AppState) -> OutcomeTracker | None:
+    nse = NseMarket.of(state.session)
+    return nse.outcomes if nse is not None else None
+
+
 class NseSignals:
     """The index signals (`SignalPart`): the live engine's, and their outcomes."""
 
@@ -104,21 +116,21 @@ class NseSignals:
         return index not in METALS
 
     def active(self, state: AppState) -> list[Signal]:
-        eng = state.session.signals
+        eng = _engine(state)
         return list(eng.active.values()) if eng else []
 
     def gates(self, state: AppState) -> list[Gate]:
-        eng = state.session.signals
+        eng = _engine(state)
         return list(eng.gates.values()) if eng else []
 
     def live(self, state: AppState, s: Signal) -> LiveLevels | None:
-        eng = state.session.signals
+        eng = _engine(state)
         return eng.live(s) if eng else None
 
     def extras(self, state: AppState, s: Signal) -> dict[str, dict[str, object] | None]:
         """The outcome; before the feed starts there is no tracker, but past outcomes are
         stored."""
-        tracker = state.session.outcomes
+        tracker = _outcomes(state)
         o = tracker.get(s.id) if tracker is not None else OutcomeStore(state.conn).get(s.id)
         return {"outcome": outcome_out(s, o).model_dump() if o is not None else None}
 
@@ -128,7 +140,8 @@ def flow_out(state: AppState, r: FlowReading) -> FlowOut:
 
 
 def flow_readings(state: AppState) -> list[FlowOut]:
-    tracker = state.session.flow
+    nse = NseMarket.of(state.session)
+    tracker = nse.flow if nse is not None else None
     return [flow_out(state, r) for r in tracker.latest.values()] if tracker else []
 
 
@@ -140,7 +153,7 @@ async def get_scorecard(
     end: Annotated[date | None, Query(alias="to")] = None,
 ) -> list[ScoreRowOut]:
     """How the signals of a date range turned out; today when no range is given."""
-    tracker = state.session.outcomes
+    tracker = _outcomes(state)
     today = state.clock.today()
     first, last = start or end or today, end or start or today
     if last < first:

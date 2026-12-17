@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.engine.signal_common import SignalStore
 from tradedisha.core.feed.provider import Tick
-from tradedisha.testsupport.app import app_state, feed_session, wait_for_chain, wait_until
+from tradedisha.testsupport.app import app_state, feed_session, nse_of, wait_for_chain, wait_until
 from tradedisha.testsupport.outcomes import make_signal
 
 
@@ -187,8 +187,8 @@ def test_stored_signals_are_served_before_the_feed_starts(client: TestClient) ->
     now = epoch_ms_now()
     s = replace(make_signal("stored-1", fired=now), status="lapsed", status_ts=now)
     SignalStore(state.conn).upsert(s)
-    state.session.signals = None  # as before a login starts the feed
-    state.session.outcomes = None
+    nse_of(state.session).signals = None  # as before a login starts the feed
+    nse_of(state.session).outcomes = None
     assert "stored-1" in {x["id"] for x in client.get("/api/signals").json()}
     assert client.get("/api/signals/stored-1").json()["status"] == "lapsed"
     assert client.get("/api/signals/scorecard").status_code == 200

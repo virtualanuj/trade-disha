@@ -15,14 +15,14 @@ from tradedisha.core.events import EventBus
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.market.candles import CandleBuilder, CandleStore
-from tradedisha.core.market.session import FeedSession
+from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import LatencyTracker
 from tradedisha.core.parameters import ParameterService
 from tradedisha.core.store.db import connect
 from tradedisha.core.store.ticks import TickStore
 from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
-from tradedisha.testsupport.app import app_state
+from tradedisha.testsupport.app import app_state, bullion_of, nse_of
 from tradedisha.testsupport.bullion import GOLD_KEY, attach_desk
 
 M = 60_000
@@ -57,7 +57,7 @@ def test_volume_across_a_feed_gap_is_counted_but_not_signed() -> None:
 
 def test_index_candles_carry_the_futures_net_volume(client: TestClient) -> None:
     td = app_state(client)
-    fut = td.session.resolved["NIFTY"].future.instrument_key
+    fut = nse_of(td.session).resolved["NIFTY"].future.instrument_key
     # Well ahead of the synthetic feed, so its own ticks for this key arrive late and are
     # ignored; one closed minute of ours.
     t0 = (epoch_ms_now() // M + 600) * M
@@ -66,9 +66,9 @@ def test_index_candles_carry_the_futures_net_volume(client: TestClient) -> None:
         # One call, so no synthetic tick lands between ours, and a first tick of ours just
         # before the minute: a synthetic tick before it would otherwise set the volume
         # baseline, and its volume would count in our first tick (seen as v=881).
-        td.session.candles.apply(Tick(key=fut, ts=t0 - 1, ltp=100.0, volume=1_000))
+        nse_of(td.session).candles.apply(Tick(key=fut, ts=t0 - 1, ltp=100.0, volume=1_000))
         for t in _trades(fut, t0):
-            td.session.candles.apply(t)
+            nse_of(td.session).candles.apply(t)
 
     assert client.portal is not None
     client.portal.call(feed)
@@ -93,7 +93,7 @@ def test_index_candles_carry_the_futures_net_volume(client: TestClient) -> None:
 
 def test_the_futures_candle_frame_carries_net_volume(client: TestClient) -> None:
     td = app_state(client)
-    fut = td.session.resolved["NIFTY"].future.instrument_key
+    fut = nse_of(td.session).resolved["NIFTY"].future.instrument_key
     # Two minutes ahead: past the synthetic feed's own ticks for this key (late, so ignored)
     # yet close enough that the gap filled before it is a candle or two. Far ahead within
     # the same IST day (gaps are filled within a day) the fill sent hundreds of candle
@@ -103,9 +103,9 @@ def test_the_futures_candle_frame_carries_net_volume(client: TestClient) -> None
 
     def feed() -> None:
         # one call, after a tick of ours that sets the volume baseline (see the test above)
-        td.session.candles.apply(Tick(key=fut, ts=t0 - 1, ltp=100.0, volume=1_000))
+        nse_of(td.session).candles.apply(Tick(key=fut, ts=t0 - 1, ltp=100.0, volume=1_000))
         for t in _trades(fut, t0):
-            td.session.candles.apply(t)
+            nse_of(td.session).candles.apply(t)
 
     assert client.portal is not None
     with client.websocket_connect("/ws") as ws:
@@ -123,7 +123,7 @@ def test_the_futures_candle_frame_carries_net_volume(client: TestClient) -> None
 
 def test_bullion_candles_carry_net_volume(client: TestClient) -> None:
     td, _ = attach_desk(client)
-    assert td.session.bullion is not None
+    assert bullion_of(td.session).tracker is not None
     t0 = (epoch_ms_now() // M - 3) * M
     assert client.portal is not None
     for t in _trades(GOLD_KEY, t0):
@@ -162,7 +162,7 @@ async def test_replay_rebuilds_net_volume_from_the_recorded_ticks(tmp_path: Path
     )
     params = ParameterService(conn, settings.params_path)
     params.load()
-    session = FeedSession(
+    session = Session(
         settings,
         conn,
         clock,

@@ -12,6 +12,7 @@ from pydantic import BaseModel
 
 from tradedisha.bullion.indicators.options import pcr_at, skew_at, walls_at, window_ends
 from tradedisha.bullion.market.chain import ChainMinute, MetalChain, StrikeMinute, feed_iv_pct
+from tradedisha.bullion.market.part import BullionMarket
 from tradedisha.core.app_state import AppState
 from tradedisha.core.parameters.model import ParameterSet
 
@@ -139,17 +140,17 @@ def bullion_chain_out(
 
 def all_bullion_chains(state: AppState) -> list[BullionChainOut]:
     """Every metal's chain, its future named by the tab that trades it."""
-    s = state.session
-    chains = s.bullion_chains
-    if chains is None:
+    b = BullionMarket.of(state.session)
+    chains = b.chains if b is not None else None
+    if b is None or chains is None:
         return []
     symbols: dict[str, str] = {}
-    if s.bullion is not None:
-        for c in s.bullion.contracts.values():
+    if b.tracker is not None:
+        for c in b.tracker.contracts.values():
             symbols[c.near.instrument_key] = c.near.trading_symbol
             if c.next is not None:
                 symbols[c.next.instrument_key] = c.next.trading_symbol
-    p = s.params()
+    p = state.session.params()
     return [
         bullion_chain_out(c, p, symbols.get(c.series.underlying_key) if c.series else None)
         for c in chains.chains.values()

@@ -12,12 +12,12 @@ from tradedisha.core.clock import IST, DrivenClock, MarketClock, ist_to_ms
 from tradedisha.core.config import Settings
 from tradedisha.core.events import EventBus
 from tradedisha.core.feed.provider import Tick
-from tradedisha.core.market.session import FeedSession
+from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import LatencyTracker
 from tradedisha.core.parameters import ParameterService
 from tradedisha.core.store.db import connect
 from tradedisha.core.store.ticks import TickStore
-from tradedisha.testsupport.app import eventually
+from tradedisha.testsupport.app import eventually, nse_of
 from tradedisha.testsupport.master import nse_records
 from tradedisha.upstox.instruments.master import master_path
 
@@ -65,7 +65,7 @@ async def test_a_snapshot_after_the_close_makes_no_candles_bars_or_bias(tmp_path
     )
     params = ParameterService(conn, settings.params_path)
     params.load()
-    session = FeedSession(
+    session = Session(
         settings,
         conn,
         clock,
@@ -78,10 +78,12 @@ async def test_a_snapshot_after_the_close_makes_no_candles_bars_or_bias(tmp_path
     try:
         await asyncio.wait_for(session.feed_ended.wait(), timeout=5)
         # a housekeeping pass (every 0.5 s): the stale flush ran on the clock
-        await eventually(lambda: session.candles.current(SPOT) is None, what="the stale flush")
-        minutes = [c.minute_ts for c in session.candles.closed(SPOT)]
+        await eventually(
+            lambda: nse_of(session).candles.current(SPOT) is None, what="the stale flush"
+        )
+        minutes = [c.minute_ts for c in nse_of(session).candles.closed(SPOT)]
         assert minutes == [_ms(15, 27), _ms(15, 28), _ms(15, 29)]
-        assert session.candles.current(SPOT) is None
+        assert nse_of(session).candles.current(SPOT) is None
         stored = conn.execute(
             "SELECT COUNT(*) FROM candles_1m WHERE key = ? AND minute_ts >= ?", (SPOT, _ms(15, 30))
         ).fetchone()[0]

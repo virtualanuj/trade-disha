@@ -1,0 +1,64 @@
+"""NSE as a module of an app (core:modules.py): its market part, routers, signals, frames
+and quotes."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from datetime import datetime
+from typing import TYPE_CHECKING
+
+from fastapi import APIRouter
+
+from tradedisha.core.api.frames import FrameSource
+from tradedisha.core.api.schemas import QuoteOut
+from tradedisha.core.api.signals import SignalPart
+from tradedisha.core.clock import MarketClock, load_holidays
+from tradedisha.core.config import Settings
+from tradedisha.core.modules import AppModule, MarketPart
+from tradedisha.nse.api import candles, chain, instruments, next_chain, signals, stats
+from tradedisha.nse.api.frames import NseFrames
+from tradedisha.nse.market.part import NseMarket
+
+if TYPE_CHECKING:
+    from tradedisha.core.api.ws import WsHub
+    from tradedisha.core.app_state import AppState
+    from tradedisha.core.market.session import Session
+
+
+class NseModule(AppModule):
+    name = "nse"
+    requires = ("macro",)
+
+    def routers(self) -> list[APIRouter]:
+        # signals before core's: its /signals/scorecard is no id
+        return [instruments.router, chain.router, candles.router, signals.router, stats.router]
+
+    def ws_routers(self) -> list[APIRouter]:
+        return [next_chain.router]
+
+    def clock(
+        self, settings: Settings, source: Callable[[], datetime] | None
+    ) -> MarketClock | None:
+        """NSE's hours and holidays."""
+        return MarketClock(
+            market_open=settings.market_open,
+            market_close=settings.market_close,
+            pre_open_start=settings.pre_open_start,
+            holidays=load_holidays(settings.holidays_file),
+            source=source,
+        )
+
+    def market(self, session: Session) -> MarketPart | None:
+        return NseMarket(session)
+
+    def signal_part(self) -> SignalPart | None:
+        return signals.NseSignals()
+
+    def frames(self, hub: WsHub) -> FrameSource | None:
+        return NseFrames(hub)
+
+    def quotes(self, state: AppState) -> list[QuoteOut]:
+        return stats.nse_quotes(state)
+
+
+MODULE = NseModule()

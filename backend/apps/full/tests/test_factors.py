@@ -27,7 +27,7 @@ from tradedisha.nse.indicators.gift import gift_gap
 from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import SPEC, build_synthetic_master
 from tradedisha.nse.market.chain import ChainState
-from tradedisha.testsupport.app import app_state
+from tradedisha.testsupport.app import app_state, nse_of
 
 SHIPPED = REPO_ROOT / "config" / "params.toml"
 
@@ -197,7 +197,7 @@ def test_the_api_refuses_an_unknown_scope_or_factor(client: TestClient) -> None:
 def test_the_next_bias_leaves_out_a_factor_switched_off(client: TestClient) -> None:
     client.put("/api/parameters/factors/NIFTY/pcr", json={"enabled": False})
     td = app_state(client)
-    engine = td.session.bias
+    engine = nse_of(td.session).bias
     assert engine is not None
     engine.evaluate("NIFTY", 0)
     nifty = {c.result.name: c for c in engine.latest["NIFTY"].bias.contributions}

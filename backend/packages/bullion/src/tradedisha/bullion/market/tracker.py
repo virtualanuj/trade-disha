@@ -206,7 +206,7 @@ class BullionTracker:
         keys = set(self._metal_of_near)
         keys.update(c.next.instrument_key for c in contracts.values() if c.next)
         self.keys: frozenset[str] = frozenset(keys)
-        # Liveness, judged by FeedSession against MCX hours; display only.
+        # Liveness, judged by Session against MCX hours; display only.
         self.last_tick_ts: int | None = None
         self.gap_since: int | None = None  # start of an MCX outage in progress
         self.was_live = False

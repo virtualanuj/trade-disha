@@ -7,14 +7,14 @@ from tradedisha.core.clock import IST, DrivenClock, MarketClock
 from tradedisha.core.config import Settings
 from tradedisha.core.events import EventBus
 from tradedisha.core.feed.provider import Tick
-from tradedisha.core.market.session import FeedSession, parse_drop_ranges
+from tradedisha.core.market.session import Session, parse_drop_ranges
 from tradedisha.core.metrics.latency import LatencyTracker
 from tradedisha.core.parameters import ParameterService
 from tradedisha.core.store.db import connect
 from tradedisha.core.store.ticks import TickStore
 from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
-from tradedisha.testsupport.app import eventually
+from tradedisha.testsupport.app import eventually, nse_of
 from tradedisha.testsupport.clock import ist_ms
 
 DAY = date(2026, 11, 12)
@@ -61,7 +61,7 @@ async def test_replayed_outage_is_logged_and_recentre_resubscribes(tmp_path: Pat
     )
     params = ParameterService(conn, settings.params_path)
     params.load()
-    session = FeedSession(
+    session = Session(
         settings,
         conn,
         clock,
@@ -73,14 +73,14 @@ async def test_replayed_outage_is_logged_and_recentre_resubscribes(tmp_path: Pat
     await session.start()
     try:
         await session.feed_ended.wait()  # set when the recording ends
-        after = session.resolved["NIFTY"]
+        after = nse_of(session).resolved["NIFTY"]
         assert session.provider is not None
         subscribed = session.provider._subscribed  # type: ignore[attr-defined]
         # the queued re-subscribe is applied in a task of its own
         await eventually(lambda: set(after.option_keys) <= subscribed, what="the re-subscribe")
 
         # the outage: ticks from 10:01:00 to 10:01:29 never arrived
-        assert session.last_gap == (at(10, 0, 59), at(10, 1, 30))
+        assert nse_of(session).last_gap == (at(10, 0, 59), at(10, 1, 30))
         events = {r["kind"]: r["detail"] for r in conn.execute("SELECT * FROM feed_events")}
         assert events["feed_gap"] == "gap_ms=31000"
 

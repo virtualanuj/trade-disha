@@ -74,6 +74,9 @@ class Settings(BaseSettings):
     # in the parameters, edited in the app.
     news_stocks_file: Path = REPO_ROOT / "config" / "core" / "news-stocks.txt"
 
+    # The app this process runs (`core:apps.py`): full, nse or bullion, from the app
+    # packages installed. It decides the markets loaded and the connections opened.
+    app: str = "full"
     feed_provider: FeedProviderName = "synthetic"
     # On the live feed, the connector bound to each role (core:connections.py); empty
     # leaves the role unbound: the exchange feed is required, spot metals optional.

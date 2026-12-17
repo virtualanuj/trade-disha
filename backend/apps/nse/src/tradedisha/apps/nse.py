@@ -5,9 +5,10 @@ from tradedisha.core.apps import AppDeclaration
 
 APP = AppDeclaration(
     name="nse",
+    # the order the session drives them in; the first is the app's clock and status
     markets=(
-        "macro",
         "nse",
+        "macro",
     ),
     connectors=("upstox",),
     bindings={"exchange_feed": "upstox"},

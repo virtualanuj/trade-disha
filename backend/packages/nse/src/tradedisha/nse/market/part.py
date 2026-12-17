@@ -1,0 +1,708 @@
+"""NSE's market part: the index options pipeline in the session (spec §6.2 to §6.5, §8 to §10).
+
+The day's instruments and strikes, the option chains and their re-centring, the index
+candles, the bias, the live and shadow signal engines, order flow, outcomes, the index
+paper trades, backfill, GIFT Nifty, the next expiry's chain and index liveness. The app
+cannot run without it where it is loaded: its load raises, and the start is taken back.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import functools
+import logging
+from collections.abc import Callable, Coroutine
+from dataclasses import replace
+from datetime import date, datetime, time
+from typing import TYPE_CHECKING, Any
+
+from tradedisha.core.clock import IST, MarketClock, epoch_ms_now, ist_to_ms, ms_to_ist
+from tradedisha.core.config import Settings
+from tradedisha.core.connections import EXCHANGE_FEED, Role
+from tradedisha.core.engine.paper import METALS, PaperTrade, PaperTradeManager, Price
+from tradedisha.core.engine.signal_common import Signal
+from tradedisha.core.feed.bus import StampedTick
+from tradedisha.core.feed.provider import SubscriptionChange
+from tradedisha.core.feed.synthetic import SyntheticUniverse
+from tradedisha.core.indicators import EvidenceInfo, IndicatorResult
+from tradedisha.core.instruments.models import Instrument, ResolvedIndex
+from tradedisha.core.market.candles import MINUTE_MS, Candle, CandleBuilder
+from tradedisha.core.market.quotes import price_ago
+from tradedisha.core.modules import Banner, GapBuilder, MarketPart, TradeSource
+from tradedisha.macro.indicators.votes import index_macro_indicators
+from tradedisha.macro.market.part import MacroMarket
+from tradedisha.nse.engine.bias import BiasEngine
+from tradedisha.nse.engine.outcomes import Outcome, OutcomeTracker
+from tradedisha.nse.engine.signals import SignalEngine
+from tradedisha.nse.indicators.gift import gift_gap
+from tradedisha.nse.instruments.resolve import (
+    INDEX_SPOT_NAMES,
+    ResolutionError,
+    index_requests,
+    resolve_index,
+)
+from tradedisha.nse.instruments.synthetic_master import SPEC, build_synthetic_master
+from tradedisha.nse.market.chain import ChainState, apply_baseline
+from tradedisha.nse.market.chain_manager import ChainManager
+from tradedisha.nse.market.flow import FlowReading, FlowTracker
+from tradedisha.nse.market.gift import GiftNifty
+from tradedisha.nse.market.next_expiry import (
+    NEXT_LABEL,
+    NOT_STARTED,
+    NextChainUnavailableError,
+    NextExpiryChains,
+)
+from tradedisha.nse.market.stats import (
+    STRIP_QUOTES,
+    VIX_KEY,
+    FutDay,
+    IndexStats,
+    compute_stats,
+    market_wide_keys,
+    sector_quotes,
+)
+from tradedisha.nse.store.gift import GiftStore
+
+if TYPE_CHECKING:
+    from tradedisha.core.market.session import Session
+
+log = logging.getLogger(__name__)
+
+
+def _spot_key(master: list[Instrument], index: str) -> str:
+    wanted = INDEX_SPOT_NAMES.get(index, index)
+    for inst in master:
+        if inst.instrument_type == "INDEX" and inst.name == wanted:
+            return inst.instrument_key
+    raise ResolutionError(f"spot instrument for {index} not in master")
+
+
+class NseMarket(MarketPart):
+    name = "nse"
+
+    @property
+    def settings(self) -> Settings:
+        return self.session.settings
+
+    @property
+    def clock(self) -> MarketClock:
+        """NSE's hours: nse is the first market of every app it is in."""
+        return self.session.clock
+
+    def __init__(self, session: Session) -> None:
+        self.session = session
+        self.range_52w: dict[str, tuple[float, float]] = {}  # index -> (high, low) to yesterday
+        self.gap_since: int | None = None  # start of the feed outage in progress, if any
+        self.last_gap: tuple[int, int] | None = None  # (start, end) of the last finished one
+        self._was_live = False
+        # Latest index-side tick time. Liveness is judged on the index keys alone, so MCX
+        # ticks (which run to 23:30) never hide an NSE outage, and the other way round.
+        self.last_index_tick_ts: int | None = None
+        self.master: list[Instrument] = []
+        self.resolved: dict[str, ResolvedIndex] = {}
+        # NSE candles only inside the NSE session (enhancement 45): no evening fillers
+        self.candles = CandleBuilder(session=self._in_session)
+        self.candle_listeners: list[Callable[[Candle], None]] = []
+        self.flow_listeners: list[Callable[[FlowReading], None]] = []
+        self.candles.on_close(self._on_candle_close)
+        self._clear()
+
+    def _clear(self) -> None:
+        self.chains: ChainManager | None = None
+        self.bias: BiasEngine | None = None
+        self.signals: SignalEngine | None = None
+        self.shadow_signals: SignalEngine | None = None  # the entry rule that is not live
+        self.flow: FlowTracker | None = None
+        self.paper: PaperTradeManager | None = None
+        self.outcomes: OutcomeTracker | None = None
+        self.gift: GiftNifty | None = None  # GIFT Nifty's overnight move: live, or stored
+
+    @classmethod
+    def of(cls, session: Session) -> NseMarket | None:
+        part = session.market(cls.name)
+        return part if isinstance(part, NseMarket) else None
+
+    def _in_session(self, _key: str, minute_ts: int) -> bool:
+        """The NSE trading session, where market hours are enforced (enhancement 45)."""
+        return not self.session.enforce_hours or self.clock.in_session(minute_ts)
+
+    # -- start ------------------------------------------------------------------------
+
+    async def load(self, today: date) -> None:
+        """Resolve the day's instruments and wire the index pipeline onto the tick bus,
+        then backfill. The instrument file and the spot quotes, the network work most
+        likely to fail, come first, before anything is wired."""
+        s = self.session
+        day, master, spots = await self._load_instruments(today)
+        self.master = master
+        for index in self.settings.indices:
+            self.resolved[index] = resolve_index(
+                self.master, index, day, spots[index], strike_window=self.settings.strike_window
+            )
+        self.chains = ChainManager(
+            master=self.master,
+            resolved=self.resolved,
+            today=day,
+            strike_window=self.settings.strike_window,
+            recenter_strikes=self.settings.recenter_strikes,
+            conn=s.conn,
+            events=s.events,
+            on_subscription_change=s.queue("nse"),
+        )
+        s.tick_bus.subscribe(self.chains.on_tick)
+        s.tick_bus.subscribe(self._apply_candles)  # after the chain (see there)
+        for index, r in self.resolved.items():
+            s.chart.add(index, r.spot.instrument_key, r.future.instrument_key)
+        s.tick_bus.subscribe(s.chart.on_tick)
+        self.bias = BiasEngine(
+            candles=self.candles,
+            chains=self.chains.chains,
+            resolved=self.resolved,
+            params=s.params,
+            conn=s.conn,
+            on_bias=s.on_bias,
+            macro=self.macro_votes,
+            hours=self.clock.hours_text(),
+        )
+        # the live entry rule and the other one in shadow, both fed every bias
+        self.signals = self._signal_engine(shadow=False)
+        self.shadow_signals = self._signal_engine(shadow=True)
+        s.bias_listeners.append(self.signals.on_bias)
+        s.bias_listeners.append(self.shadow_signals.on_bias)
+        # After the chain, so a flow reading sees the quote that came with the same tick.
+        self.flow = FlowTracker(
+            params=s.params,
+            resolved=self.resolved,
+            chains=self.chains.chains,
+            on_flow=self._on_flow,
+        )
+        s.tick_bus.subscribe(self.flow.on_tick)
+        self.outcomes = OutcomeTracker(
+            params=s.params,
+            conn=s.conn,
+            spot_keys={i: r.spot.instrument_key for i, r in self.resolved.items()},
+            spot_before=self._spot_before,
+            on_outcome=self._on_outcome,
+        )
+        s.tick_bus.subscribe(self.outcomes.on_tick)
+        self.paper = PaperTradeManager(
+            clock=self.clock,
+            params=s.params,
+            conn=s.conn,
+            signals=self.signals,
+            price=s.price,
+            feed_live=self.live,
+            enforce_hours=s.enforce_hours,
+            last_recorded=self._last_recorded,
+            on_trade=s.on_trade,
+            bank=s.bank,
+        )
+        s.tick_bus.subscribe(self.paper.on_tick)
+        s.bias_listeners.append(self.paper.on_bias)
+        await self._backfill()
+        if self.settings.feed_provider in ("upstox", "replay"):
+            self.gift = GiftNifty(GiftStore(s.conn), self.clock)
+
+    def undo(self) -> None:
+        self._clear()
+        self.__dict__.pop("next_expiry", None)  # its consumer went with the bus's truncate
+
+    def stop(self) -> None:
+        if self.outcomes is not None:
+            self.outcomes.flush()
+
+    def tasks(self) -> list[Coroutine[Any, Any, None]]:
+        if self.settings.feed_provider == "upstox" and self.gift is not None:
+            return [self._gift_poll()]
+        return []
+
+    async def _load_instruments(
+        self, today: date
+    ) -> tuple[date, list[Instrument], dict[str, float]]:
+        """The day to resolve for, the instrument master, and a spot price per index."""
+        s = self.settings
+        if s.feed_provider == "upstox":
+            rest = self.session.rest()
+            if rest is None:
+                raise RuntimeError(
+                    f"{s.exchange_feed} login required before the live feed can start"
+                )
+            master = await rest.instruments(today, index_requests(s.indices))
+            spot_keys = {i: _spot_key(master, i) for i in s.indices}
+            ltp = await rest.ltp(list(spot_keys.values()))
+            return today, master, {i: ltp[k] for i, k in spot_keys.items()}
+        if s.feed_provider == "replay":
+            day = self.session.recorded_day()
+            recorded = await self.session.recorded(day, index_requests(s.indices))
+            if recorded is not None:  # a recorded live session: use that day's instruments
+                spots: dict[str, float] = {}
+                for index in s.indices:
+                    first = self.session.tick_store.first_tick(day, _spot_key(recorded, index))
+                    if first is not None:
+                        spots[index] = first.ltp
+                if len(spots) == len(s.indices):
+                    return day, recorded, spots
+        return (
+            today,
+            build_synthetic_master(today),
+            {i: float(SPEC[i]["base"]) for i in s.indices},
+        )
+
+    async def _backfill(self) -> None:
+        """The live feed only: today's candles and opening OI, so a late start is not a
+        blind one.
+
+        Every part may fail on its own; whatever is missing is logged and the app carries
+        on, warming up from live data as it did before backfill existed.
+        """
+        rest = self.session.rest()
+        if rest is None or self.chains is None:
+            return
+        store = self.session.candle_store
+        now = self.clock.now_ms()
+        this_minute = now - now % MINUTE_MS
+        open_ms, _ = self.clock.session_bounds()
+        late = now > open_ms + MINUTE_MS
+        today = self.clock.today()
+        notes: list[str] = []
+        for index, r in self.resolved.items():
+            counts: list[str] = []
+            for inst in (r.spot, r.future):
+                key = inst.instrument_key
+                try:
+                    got = await rest.intraday(key, before_ms=this_minute)
+                    candles = [c for c in got if c.minute_ts >= open_ms]
+                    store.write_many(candles)
+                except Exception as exc:
+                    log.warning("candle backfill failed for %s: %s", key, type(exc).__name__)
+                    candles = store.read(key, open_ms, this_minute)
+                    counts.append("failed")
+                self.candles.seed(key, candles)
+                counts.append(str(len(candles)))
+            if self.bias is not None:
+                self.bias.warm(index)
+            chain = self.chains.chains[index]
+            if late:
+                chain.oi_baseline = "partial"  # until the snapshot says otherwise
+            try:
+                snaps = await rest.snapshot(r.spot.instrument_key, r.options_expiry)
+                legs = apply_baseline(chain, snaps)
+                counts.append(f"baseline={legs}/{len(chain.keys())}")
+            except Exception as exc:
+                log.warning("OI baseline failed for %s: %s", index, type(exc).__name__)
+                counts.append("baseline=failed")
+            try:
+                found = await rest.year_range(r.spot.instrument_key, today)
+                if found is not None:
+                    self.range_52w[index] = found
+                counts.append("52w=ok" if found else "52w=empty")
+            except Exception as exc:
+                log.warning("52-week range failed for %s: %s", index, type(exc).__name__)
+                counts.append("52w=failed")
+            notes.append(f"{index} candles={'/'.join(counts[:-2])} {counts[-2]} {counts[-1]}")
+        self.session.feed_log.write(epoch_ms_now(), "backfill", "; ".join(notes))
+        log.info("backfill: %s", "; ".join(notes))
+
+    # -- the tick path ----------------------------------------------------------------
+
+    def note_tick(self, st: StampedTick) -> None:
+        """Index liveness on every index-side tick, and a silence the half-second timer
+        did not catch (fast replay, a stalled loop)."""
+        t = st.tick
+        prev = self.last_index_tick_ts
+        if prev is None or t.ts > prev:
+            self.last_index_tick_ts = t.ts
+        if (
+            prev is not None
+            and t.ts - prev > self.settings.feed_live_max_tick_age_ms
+            and self.gap_since is None
+            and self.expecting_ticks()
+        ):
+            self.last_gap = (prev, t.ts)
+            self.session.feed_log.write(epoch_ms_now(), "feed_gap", f"gap_ms={t.ts - prev}")
+            self.session.gap_over("nse", prev, t.ts)
+            if self.paper is not None:
+                self.paper.mark_gap()
+
+    def _apply_candles(self, st: StampedTick) -> None:
+        """Spot and futures candles; a spot close runs the bias and the signal engines.
+
+        Subscribed after the chain manager, so on a tick that opens a new minute the chain
+        has closed its minute before the bias reads it.
+        """
+        if st.tick.key in self._candle_keys():
+            self.candles.apply(st.tick)
+
+    def _candle_keys(self) -> set[str]:
+        keys: set[str] = set()
+        for r in self.resolved.values():
+            keys.add(r.spot.instrument_key)
+            keys.add(r.future.instrument_key)
+        return keys
+
+    def _on_candle_close(self, c: Candle) -> None:
+        self.session.candle_store.write(c)
+        for fn in self.candle_listeners:
+            fn(c)
+        self.session.chart.on_minute_close(c)
+
+    def unrecorded(self, key: str) -> bool:
+        """A next expiry's option key (E68): for the page alone; never one before the
+        first watch."""
+        nexts: NextExpiryChains | None = self.__dict__.get("next_expiry")
+        return nexts is not None and nexts.owns(key)
+
+    def starting_keys(self) -> list[tuple[str, Role, list[str]]]:
+        keys = [k for r in self.resolved.values() for k in r.all_keys]
+        keys += market_wide_keys(self.settings)  # India VIX and the sector indices
+        return [("nse", EXCHANGE_FEED, keys)]
+
+    def universes(self, walked: set[str]) -> list[SyntheticUniverse]:
+        out = [SyntheticUniverse.from_master(self.master, r) for r in self.resolved.values()]
+        for u in out:
+            walked.add(u.fut_key)
+        return out
+
+    def chart_session(self, key: str, ts: int) -> bool | None:
+        """NSE keys keep NSE hours on the chart too."""
+        return self._in_session(key, ts)
+
+    def minute_builder(self, key: str) -> CandleBuilder | None:
+        return self.candles if key in self._candle_keys() else None
+
+    # -- engines ----------------------------------------------------------------------
+
+    def _signal_engine(self, *, shadow: bool) -> SignalEngine:
+        """An index signal engine; with `shadow`, the entry rule that is not live (its
+        signals are scored, never offered)."""
+        assert self.chains is not None
+        s = self.session
+        return SignalEngine(
+            clock=self.clock,
+            params=s.params,
+            resolved=self.resolved,
+            chains=self.chains.chains,
+            conn=s.conn,
+            feed_live=self.live,
+            enforce_hours=s.enforce_hours,
+            market_open=self.settings.market_open,
+            market_close=self.settings.market_close,
+            risk_free_rate=self.settings.risk_free_rate,
+            on_signal=self.on_signal,
+            shadow=shadow,
+            config_version=s.config_version,
+            spot_candles=self.spot_candles,
+        )
+
+    def on_signal(self, sig: Signal) -> None:
+        if self.outcomes is not None:
+            self.outcomes.on_signal(sig)
+        self.session.on_signal(sig)
+
+    def spot_candles(self, index: str) -> list[Candle]:
+        """An index's closed 1-minute spot candles, for its ATR-sized levels (E55)."""
+        r = self.resolved.get(index)
+        return self.candles.closed(r.spot.instrument_key) if r is not None else []
+
+    def _on_flow(self, reading: FlowReading) -> None:
+        for engine in (self.signals, self.shadow_signals):
+            if engine is not None:
+                engine.on_flow(reading.index, reading.ts, reading.score)
+        for fn in self.flow_listeners:
+            fn(reading)
+
+    def _on_outcome(self, o: Outcome) -> None:
+        """A result or a closed horizon: send the signal out again so screens show it."""
+        if o.result == "open" or self.signals is None:
+            return  # the signal itself is announced just after its outcome starts
+        sig = self.signals.store.get(o.signal_id)
+        if sig is not None:
+            self.session.on_signal(sig)
+
+    def _spot_before(self, index: str, before_ms: int) -> float | None:
+        """Spot at the close of the last whole minute that ended by `before_ms`."""
+        r = self.resolved.get(index)
+        if r is None:
+            return None
+        for c in reversed(self.candles.closed(r.spot.instrument_key)):
+            if c.minute_ts + MINUTE_MS <= before_ms:
+                return c.close
+        return None
+
+    def _last_recorded(self, key: str, before_ms: int) -> Price | None:
+        t = self.session.tick_store.last_tick_before(key, before_ms)
+        return None if t is None else Price(t.ltp, t.ts)
+
+    # -- the macro group (spec §6.8, §8.6) --------------------------------------------
+
+    def macro_votes(self, index: str, minute_ts: int) -> list[IndicatorResult]:
+        """The index bias's macro group: the other markets when the macro market is loaded,
+        and for NIFTY the GIFT Nifty gap when the service is (live or replay)."""
+        p = self.session.params().macro
+        out: list[IndicatorResult] = []
+        macro = MacroMarket.of(self.session)
+        if macro is not None and macro.tracker is not None:
+            out = index_macro_indicators(macro.view(minute_ts), p, macro.info(minute_ts))
+        if index == "NIFTY" and self.gift is not None:
+            day = ms_to_ist(minute_ts).date()
+            open_ms, _ = self.clock.session_bounds(day)
+            minutes = (minute_ts + MINUTE_MS - open_ms) / MINUTE_MS  # the minute has closed
+            snap = self.gift.snapshot(day)
+            info = EvidenceInfo(
+                "GIFT Nifty (Upstox GLOBAL_INDEX|SGX NIFTY, fetched over REST): the previous"
+                " NSE close against just before today's open",
+                f"Read once NSE opens; weighted for the first {p.gift_fade_minutes} minutes",
+                snap.ref_ts if snap else None,
+                snap.preopen_ts if snap else None,
+            )
+            out.append(replace(gift_gap(snap, minutes, p), info=info))
+        return out
+
+    async def _gift_poll(self) -> None:
+        """Live: fetch GIFT Nifty's overnight move once NSE is open, retrying until it comes."""
+        while True:
+            await asyncio.sleep(5)
+            gift = self.gift
+            rest = self.session.rest()
+            if gift is None or rest is None or not gift.due(self.clock.now_ms()):
+                continue
+            try:
+                await gift.fetch(rest)
+            except Exception as exc:
+                log.warning("GIFT Nifty fetch failed: %s", type(exc).__name__)
+
+    # -- housekeeping -----------------------------------------------------------------
+
+    def close_minutes(self, now_ms: int) -> None:
+        self.candles.flush_stale(now_ms)
+
+    def timers(self, now_ms: int) -> None:
+        for engine in (self.signals, self.shadow_signals):
+            if engine is not None:
+                engine.tick(now_ms)
+        if self.paper is not None:
+            self.paper.tick(now_ms)
+        if self.outcomes is not None:
+            self.outcomes.tick(now_ms)
+
+    def gap_builders(self, gap_market: str) -> list[GapBuilder]:
+        if gap_market != "nse":
+            return []
+        return [("nse", self.candles, sorted(self._candle_keys()), True)]
+
+    def after_repair(self, gap_market: str, start_ms: int) -> None:
+        """The repaired minutes redraw the index lines."""
+        if gap_market == "nse" and self.bias is not None:
+            for index in self.resolved:
+                self.bias.redraw(index, start_ms - start_ms % MINUTE_MS)
+
+    async def on_subscription_change(self, owner: str, change: SubscriptionChange) -> str | None:
+        """A re-centre's new strikes, or the next expiry's chain, need an opening OI."""
+        if owner not in ("nse", "nse_next"):
+            return None
+        if change.add:
+            await self._baseline_new_strikes(change)
+        return "next_chain" if change.index.endswith(NEXT_LABEL) else "recentre"
+
+    async def _baseline_new_strikes(self, change: SubscriptionChange) -> None:
+        """Strikes that entered the window on a re-centre need an opening OI too; so do the
+        next expiry's chain when it opens and its own re-centres (E68)."""
+        rest = self.session.rest()
+        if rest is None or self.chains is None:
+            return
+        if change.index.endswith(NEXT_LABEL):
+            index = change.index.removesuffix(NEXT_LABEL)
+            # not the property: a change queued before a failed start must not make one
+            nexts: NextExpiryChains | None = self.__dict__.get("next_expiry")
+            mgr = nexts.manager(change.index) if nexts is not None else None
+            chain = mgr.chains.get(index) if mgr is not None else None
+            r = mgr.resolved.get(index) if mgr is not None else None
+        else:
+            chain = self.chains.chains.get(change.index)
+            r = self.resolved.get(change.index)
+        if chain is None or r is None:
+            return
+        try:
+            snaps = await rest.snapshot(r.spot.instrument_key, r.options_expiry)
+            apply_baseline(chain, snaps, only=set(change.add))
+        except Exception as exc:
+            chain.oi_baseline = "partial"
+            log.warning("OI baseline for new strikes failed: %s", type(exc).__name__)
+
+    # -- liveness ---------------------------------------------------------------------
+
+    def live(self) -> bool:
+        """The index feed is delivering: connected, and an NSE tick arrived recently."""
+        last = self.last_index_tick_ts
+        if not self.session.connected() or last is None:
+            return False
+        return self.clock.now_ms() - last <= self.settings.feed_live_max_tick_age_ms
+
+    def expecting_ticks(self) -> bool:
+        """Silence outside market hours is not an outage."""
+        return not self.session.enforce_hours or self.clock.status() == "live"
+
+    def track_gaps(self) -> None:
+        """Record when the feed goes quiet during the session, and for how long."""
+        log_ = self.session.feed_log
+        now = self.clock.now_ms()
+        if self.live():
+            self._was_live = True
+            if self.gap_since is not None:
+                self.last_gap = (self.gap_since, now)
+                log_.write(epoch_ms_now(), "feed_gap_end", f"gap_ms={now - self.gap_since}")
+                self.session.gap_over("nse", self.gap_since, now)
+                log.warning("feed back after %.1f s", (now - self.gap_since) / 1000)
+                self.gap_since = None
+            return
+        if self.gap_since is None:
+            if not self._was_live or not self.expecting_ticks():
+                return
+            last = self.last_index_tick_ts
+            self.gap_since = last if last is not None else now
+            log_.write(epoch_ms_now(), "feed_gap_start", f"last_tick_ts={last}")
+            log.warning("feed gap: no ticks since %s", last)
+        elif not self.expecting_ticks():
+            # The market closed during the outage; nothing more will come today.
+            log_.write(epoch_ms_now(), "feed_gap_end", "market_closed")
+            self.gap_since = None
+            self._was_live = False
+
+    def banner(self, started: bool) -> Banner | None:
+        """The NSE session's state first, then a start that has not happened, then a gap."""
+        if self.session.enforce_hours:
+            market = self.clock.status()
+            if market != "live":
+                return Banner("market_closed" if market == "closed" else market, "info")
+        if not started:
+            return Banner("feed_not_started", "error")
+        if not self.live():
+            return Banner("feed_gap", "error", self.gap_since or self.last_index_tick_ts)
+        return None
+
+    def health_key(self) -> tuple[object, ...]:
+        return (self.live(), self.gap_since)
+
+    # -- paper trades -----------------------------------------------------------------
+
+    def owns_trade(self, index: str) -> bool:
+        return index not in METALS
+
+    def paper_manager(self) -> PaperTradeManager | None:
+        return self.paper
+
+    def not_loaded(self) -> str:
+        return "the feed has not started yet"
+
+    def trade_source(self, t: PaperTrade) -> TradeSource | None:
+        """An option's chart: `ticks`, under its index spot (E74)."""
+        if t.index in METALS:
+            return None
+        r = self.resolved.get(t.index)
+        if r is None:
+            return TradeSource("ticks", None)
+        return TradeSource("ticks", (f"{t.index} spot", r.spot.instrument_key, "ticks"))
+
+    # -- the next expiry's chain (E68) --------------------------------------------------
+
+    @functools.cached_property
+    def next_expiry(self) -> NextExpiryChains:
+        """The next expiry's chains, made on the first watch (the feed has started by
+        then) and fed from the tick bus from then on."""
+        chains = NextExpiryChains(
+            master=self.master,
+            # the day the current chain was resolved on: a session runs past midnight until
+            # the next login, and the next chain is the one after the current chain's expiry
+            today=self.session.started_day or self.clock.today(),
+            strike_window=self.settings.strike_window,
+            recenter_strikes=self.settings.recenter_strikes,
+            queue=self.session.queue("nse_next"),
+        )
+        self.session.tick_bus.subscribe(chains.on_tick)
+        return chains
+
+    def _next_unavailable(self, index: str) -> str | None:
+        """Why the next expiry's chain cannot be shown now; None: it can."""
+        if self.settings.feed_provider == "replay":
+            return "Live feed only"  # a replay plays what was recorded; it cannot subscribe
+        if not self.session.started or self.chains is None:
+            return NOT_STARTED  # the provider exists before `_start` has finished
+        if index not in self.chains.chains:
+            return "Unknown index"
+        return None
+
+    def watch_next_chain(self, index: str) -> ChainState:
+        """A page shows the next expiry's chain (`NextExpiryChains.watch`). Raises
+        `NextChainUnavailableError`. View only: nothing reads it but the page."""
+        reason = self._next_unavailable(index)
+        if reason is not None:
+            raise NextChainUnavailableError(reason)
+        assert self.chains is not None
+        return self.next_expiry.watch(index, self.chains.chains[index])
+
+    def unwatch_next_chain(self, index: str) -> None:
+        """A page stopped showing it; nothing if no page ever did."""
+        if "next_expiry" in self.__dict__:
+            self.next_expiry.unwatch(index)
+
+    # -- the index's day (spec §7.4) ---------------------------------------------------
+
+    def index_stats(self, index: str) -> IndexStats:
+        """Day statistics for the details view."""
+        r = self.resolved[index]
+        p = self.session.prices
+        spot_key, fut_key = r.spot.instrument_key, r.future.instrument_key
+        day_start = ist_to_ms(datetime.combine(self.clock.today(), time(0, 0), tzinfo=IST))
+        now = self.clock.now_ms()
+        fut = FutDay(
+            ltp=p.ltp.get(fut_key),
+            prev_close=p.close_prev.get(fut_key),
+            candles=tuple(self._today_candles(fut_key, day_start)),
+            ago_5m=price_ago(self.candles.closed(fut_key), now),
+        )
+        return compute_stats(
+            index,
+            spot=p.ltp.get(spot_key),
+            fut=fut,
+            spot_ago_5m=price_ago(self.candles.closed(spot_key), now),
+            prev_close=p.close_prev.get(spot_key),
+            candles=self._today_candles(spot_key, day_start),
+            range_52w=self.range_52w.get(index),
+            vix=p.ltp.get(VIX_KEY),
+            vix_prev_close=p.close_prev.get(VIX_KEY),
+            updated_ts=p.ts.get(spot_key),
+            sectors=sector_quotes(self.settings.sector_indices.get(index, []), p.ltp, p.close_prev),
+        )
+
+    def _today_candles(self, key: str, day_start: int) -> list[Candle]:
+        """A key's candles from `day_start` on, the forming one last."""
+        day = [c for c in self.candles.closed(key) if c.minute_ts >= day_start]
+        forming = self.candles.current(key)
+        if forming is not None and forming.minute_ts >= day_start:
+            day.append(forming)
+        return day
+
+    # -- the Data drawer --------------------------------------------------------------
+
+    def instrument_names(self) -> dict[str, str]:
+        names = {i.instrument_key: i.trading_symbol for i in self.master}
+        for r in self.resolved.values():
+            insts = [r.spot, r.future, *(i for p in r.strikes for i in (p.ce, p.pe))]
+            names.update((i.instrument_key, i.trading_symbol) for i in insts)
+        names.update((key, label) for label, key in STRIP_QUOTES)
+        return names
+
+    def instrument_groups(self) -> dict[str, str]:
+        """Each index's spot, future and current option-chain keys under the index."""
+        out: dict[str, str] = {}
+        chains = self.chains.chains if self.chains is not None else {}
+        for index, r in self.resolved.items():
+            out[r.spot.instrument_key] = index
+            out[r.future.instrument_key] = index
+            chain = chains.get(index)
+            for key in chain.key_set if chain is not None else ():
+                out[key] = index
+        return out
+
+    def group_names(self) -> list[str]:
+        return list(self.resolved)

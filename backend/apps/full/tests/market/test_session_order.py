@@ -14,13 +14,14 @@ from tradedisha.core.config import Settings
 from tradedisha.core.engine.bias_common import BiasComputed
 from tradedisha.core.events import EventBus
 from tradedisha.core.feed.provider import Tick
-from tradedisha.core.market.session import FeedSession
+from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import LatencyTracker
 from tradedisha.core.parameters import ParameterService
 from tradedisha.core.store.db import connect
 from tradedisha.core.store.ticks import TickStore
 from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
+from tradedisha.testsupport.app import nse_of
 from tradedisha.testsupport.clock import ist_ms
 
 DAY = date(2026, 11, 12)
@@ -62,7 +63,7 @@ async def test_bias_reads_the_chain_of_its_own_minute_when_spot_ticks_first(
     )
     params = ParameterService(conn, settings.params_path)
     params.load()
-    session = FeedSession(
+    session = Session(
         settings,
         conn,
         clock,
@@ -74,8 +75,9 @@ async def test_bias_reads_the_chain_of_its_own_minute_when_spot_ticks_first(
     seen: list[tuple[int, int | None]] = []
 
     def on_bias(b: BiasComputed) -> None:
-        assert session.chains is not None
-        history = session.chains.chains["NIFTY"].history
+        mgr = nse_of(session).chains
+        assert mgr is not None
+        history = mgr.chains["NIFTY"].history
         seen.append((b.minute_ts, history[-1].minute_ts if history else None))
 
     session.bias_listeners.append(on_bias)

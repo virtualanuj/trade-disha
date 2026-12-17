@@ -25,8 +25,9 @@
 | E77.1 Seams, no moves | done (`5d88610`; plan.md "Milestone E77.1") |
 | E77.2 Workspace and the move | done (`55b62c5`; plan.md "Milestone E77.2") |
 | E77.3 Synthetic MCX and macro | done (`fbef674`; plan.md "Milestone E77.3") |
-| E77.4 Connections | built 17/12/2026, `make check` green; awaiting the owner's check and commit |
-| E77.5 – E77.11 | not started |
+| E77.4 Connections | done (`3c9a167`; plan.md "Milestone E77.4") |
+| E77.5a Module seam and session split | built 17/12/2026, `make check` green; awaiting the owner's check and commit |
+| E77.5b – E77.5d, E77.6 – E77.11 | not started |
 
 ## Context
 
@@ -957,8 +958,7 @@ entry goes into plan.md.
    - The no-order scan test.
 
    *Demo:* the full app is unchanged on live login, cTrader, replay and synthetic.
-   *Status:* built 17/12/2026 (plan.md "Milestone E77.4"), `make check` green; awaiting
-   the owner's check and commit.
+   *Status:* done (`3c9a167`; plan.md "Milestone E77.4").
 5. **E77.5 Module seam and session split.**
    - `AppModule` and `MarketPart`; a core `Session`; `NseMarket`, `BullionMarket` and
      `MacroMarket`; liveness and clocks per module.
@@ -972,7 +972,19 @@ entry goes into plan.md.
      (all three installed in development since E77.2).
 
    *Demo:* the full app works on synthetic, replay and live login, and `make dev
-   APP=bullion` and `APP=nse` run on synthetic and replay. *Status:* not started.
+   APP=bullion` and `APP=nse` run on synthetic and replay.
+
+   Built in four steps, each checked and committed on its own (the owner's call):
+   - **E77.5a Module seam and session split**: `AppModule` and `MarketPart`
+     (`core:modules.py`), `Session` and the three parts, liveness and clocks per module,
+     routers, hello, frames, quotes and health from the modules, the raw tap and trade
+     path through the parts, and `TRADEDISHA_APP`. The boundary test's known crossings are
+     gone. *Status:* built 17/12/2026 (plan.md "Milestone E77.5a"), `make check` green;
+     awaiting the owner's check and commit.
+   - **E77.5b Replay per module**, including whether a bullion replay plays the recorded
+     `CT|` spot ticks. *Status:* not started.
+   - **E77.5c Settings per package.** *Status:* not started.
+   - **E77.5d Logging and latency per app.** *Status:* not started.
 6. **E77.6 Parameters split.**
    - Sections per module, typed projections, unknown sections preserved, seed TOMLs per
      module, and guide, schema and factors assembled from the modules.
@@ -1107,13 +1119,16 @@ entry goes into plan.md.
     metals' recorded minutes (`factors --live --index GOLD`);
   - `api/ws.py`, `api/health.py` and `market/session.py` still hold both markets, as
     planned for E77.5.
+  - All closed in E77.5a: the trade path asks the part that owns a trade, the signal
+    parts come from the modules, research asks the bullion module for a metal's contracts
+    (`near_symbol`, `symbol_keys`), and the hub, health and session are generic.
 - **Found while building E77.4:**
   - A replay never plays the recorded `CT|` spot ticks: the replay stream plays only the
     keys subscribed, and the spot keys never were, so the world vote is empty in every
     replay. Kept as it was (replays match); E77.5's replay per module is the place to
     decide whether a bullion replay should play them.
   - The stand-ins bind `exchange_feed` alone. The spot role is bound only on the live feed
-    (or by `FeedSession.bind_spot`), so restarting it can never restart a replay or the
+    (or by `Session.bind_spot`), so restarting it can never restart a replay or the
     synthetic walk.
   - A connection's upkeep runs before its stream opens, so a cTrader token due for
     refresh is refreshed before the first socket, as the session did before.

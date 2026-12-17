@@ -8,7 +8,6 @@ from tradedisha.core import __version__
 from tradedisha.core.api.deps import State
 from tradedisha.core.api.schemas import (
     BannerOut,
-    BullionStatusOut,
     ConnectionOut,
     FeedHealthOut,
     HealthResponse,
@@ -63,49 +62,49 @@ def connections_out(state: AppState) -> list[ConnectionOut]:
 
 
 def status_banner(state: AppState) -> BannerOut | None:
-    """Why the screen is not live, most important reason first. None when all is well."""
+    """Why the screen is not live, most important reason first: the login, then the app's
+    first market (its hours, a start not yet made, a gap). None when all is well."""
     auth = state.exchange_auth()
     if auth == "missing":
         return BannerOut(code="login_missing", level="error")
     if auth == "expired":
         return BannerOut(code="login_expired", level="error")
     session = state.session
-    if session.enforce_hours:
-        market = state.clock.status()
-        if market != "live":
-            code = "market_closed" if market == "closed" else market
-            return BannerOut(code=code, level="info")
-    if not session.started:
-        return BannerOut(code="feed_not_started", level="error")
-    if not session.feed_live():
-        since = session.gap_since or session.last_index_tick_ts
-        return BannerOut(code="feed_gap", level="error", since_ms=since)
-    return None
+    primary = session.primary()
+    if primary is None:
+        return None if session.started else BannerOut(code="feed_not_started", level="error")
+    b = primary.banner(session.started)
+    return None if b is None else BannerOut(code=b.code, level=b.level, since_ms=b.since_ms)
 
 
-def bullion_status_out(state: AppState) -> BullionStatusOut | None:
-    st = state.session.bullion_status()
-    return None if st is None else BullionStatusOut(status=st[0], since_ms=st[1])
+def market_parts(state: AppState) -> dict[str, object]:
+    """What each loaded market adds to the health body (bullion: its MCX status)."""
+    out: dict[str, object] = {}
+    for part in state.session.parts:
+        out.update(part.health_part())
+    return out
 
 
 def build_health(state: AppState) -> HealthResponse:
     """`/health`, the `health` frame and `hello`'s health: one body for all three."""
-    return HealthResponse(
-        status="ok",
-        app="tradedisha",
-        version=__version__,
-        market_status=state.clock.status(),
-        now_ms=state.clock.now_ms(),
-        auth=state.exchange_auth(),
-        ctrader=state.spot_auth(),
-        feed=feed_health_out(state),
-        connections=connections_out(state),
-        replay_day=state.session.replay_day.isoformat() if state.session.replay_day else None,
-        feed_live=state.session.feed_live(),
-        banner=status_banner(state),
-        bullion=bullion_status_out(state),
-        serves_frontend=serves_frontend(state.settings),
-    )
+    s = state.session
+    body: dict[str, object] = {
+        "status": "ok",
+        "app": "tradedisha",
+        "version": __version__,
+        "market_status": state.clock.status(),
+        "now_ms": state.clock.now_ms(),
+        "auth": state.exchange_auth(),
+        "ctrader": state.spot_auth(),
+        "feed": feed_health_out(state),
+        "connections": connections_out(state),
+        "replay_day": s.replay_day.isoformat() if s.replay_day else None,
+        "feed_live": s.feed_live(),
+        "banner": status_banner(state),
+        "serves_frontend": serves_frontend(state.settings),
+        "modules": [m.name for m in s.modules],
+    }
+    return HealthResponse.model_validate(body | market_parts(state))
 
 
 @router.get("/health", response_model=HealthResponse)

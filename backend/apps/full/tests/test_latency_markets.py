@@ -11,7 +11,7 @@ from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.metrics.latency import HOPS, LatencyTracker, hop
 from tradedisha.nse.market.stats import SENSEX_KEY
-from tradedisha.testsupport.app import app_state, publish
+from tradedisha.testsupport.app import app_state, bullion_of, publish
 from tradedisha.testsupport.mcx import with_bullion
 
 GOLD = "MCX_FO|495213"  # the near GOLD future in the bullion test master
@@ -63,7 +63,8 @@ def test_market_hops_are_summarised_and_persisted() -> None:
 def _with_spot(client: TestClient) -> None:
     assert client.portal is not None
     client.portal.call(
-        app_state(client).session.attach_world, WorldTracker({"gold": "XAUUSD"}, "cTrader (demo)")
+        bullion_of(app_state(client).session).attach_world,
+        WorldTracker({"gold": "XAUUSD"}, "cTrader (demo)"),
     )
 
 

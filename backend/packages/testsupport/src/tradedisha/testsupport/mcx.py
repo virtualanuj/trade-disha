@@ -15,7 +15,7 @@ from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.instruments.months import resolve_commodity_months
 from tradedisha.core.market.candles import Candle
-from tradedisha.testsupport.app import app_state
+from tradedisha.testsupport.app import app_state, bullion_of
 from tradedisha.testsupport.clock import ist_ms
 from tradedisha.upstox.feed.client import parse_full_quote
 from tradedisha.upstox.instruments.master import parse_commodities
@@ -108,8 +108,8 @@ def with_bullion(client: TestClient) -> tuple[AppState, BullionTracker]:
     td = app_state(client)
     tracker = BullionTracker(
         {"GOLD": bullion_contract("GOLD"), "SILVER": bullion_contract("SILVER")},
-        on_candle=td.session._on_bullion_candle,
+        on_candle=bullion_of(td.session).on_candle,
     )
-    td.session.bullion = tracker
+    bullion_of(td.session).tracker = tracker
     td.session.tick_bus.subscribe(tracker.on_tick)
     return td, tracker

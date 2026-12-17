@@ -17,7 +17,7 @@ from tradedisha.macro.market.tracker import (
     load_macro_contracts,
     macro_contracts_from,
 )
-from tradedisha.testsupport.app import app_state
+from tradedisha.testsupport.app import app_state, nse_of
 from tradedisha.testsupport.macro import (
     NSE_RECORDS,
     T0,
@@ -96,11 +96,12 @@ def test_side_market_ticks_never_reach_index_candles_or_liveness(
     td = app_state(client)
     s = td.session
     assert client.portal is not None
-    before = s.last_index_tick_ts
+    before = nse_of(s).last_index_tick_ts
     future = (before or 0) + 10 * MINUTE_MS  # far ahead: would move liveness if it counted
     client.portal.call(s.tick_bus.publish, StampedTick(Tick(key=key, ts=future, ltp=88.0), future))
-    assert s.last_index_tick_ts is None or s.last_index_tick_ts < future
-    assert s.candles.current(key) is None
+    last = nse_of(s).last_index_tick_ts
+    assert last is None or last < future
+    assert nse_of(s).candles.current(key) is None
     s.bullion_tick_store.flush()
     rows = td.conn.execute("SELECT ltp FROM bullion_ticks WHERE key = ?", (key,)).fetchall()
     assert [r["ltp"] for r in rows] == [88.0]  # recorded with MCX, out of the NSE replay

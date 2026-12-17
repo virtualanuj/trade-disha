@@ -23,7 +23,7 @@ from tradedisha.core.clock import IST, ist_to_ms
 from tradedisha.core.config import Settings
 from tradedisha.core.feed.history import HistCandle
 from tradedisha.core.feed.provider import Tick
-from tradedisha.core.market.session import FeedSession
+from tradedisha.core.market.session import Session
 from tradedisha.core.store.db import connect
 from tradedisha.nse.engine.signals import expiry_close_ms
 from tradedisha.nse.research.candle_ticks import OptionLeg, key_ticks, merge_keys
@@ -171,7 +171,7 @@ async def rebuild_day(
         }
     )
 
-    def prepare(session: FeedSession) -> None:
+    def prepare(session: Session) -> None:
         if challenger is not None:
             session.bias_listeners.append(ChallengerHook(session, challenger))
 

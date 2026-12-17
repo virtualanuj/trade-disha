@@ -136,6 +136,9 @@ For daily use, one command builds the web app and serves everything from the bac
 make start                 # then open http://127.0.0.1:8000
 ```
 
+Each of these runs the full app (NSE and MCX). `APP=nse` or `APP=bullion` (for example
+`make dev APP=bullion`, or `TRADEDISHA_APP` in `.env`) runs one market alone.
+
 Deleting old ticks (Tools → Data) gives the space back to the disk. A database file whose
 incremental vacuum is off (an older one) needs this once, with the app stopped:
 

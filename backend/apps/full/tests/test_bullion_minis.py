@@ -14,7 +14,7 @@ from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.parameters.model import ParameterSet
 from tradedisha.core.store.db import connect
-from tradedisha.testsupport.app import app_state, publish
+from tradedisha.testsupport.app import app_state, bullion_of, publish
 from tradedisha.testsupport.bullion import (
     GOLD_KEY,
     GOLDM_KEY,
@@ -202,9 +202,9 @@ def test_the_minis_have_their_own_factor_switches() -> None:
 
 def test_minis_through_the_api(client: TestClient) -> None:
     td = app_state(client)
-    td.session.bullion_live = lambda: True  # type: ignore[method-assign]
-    td.session.attach_bullion(_tracker())
-    desk = td.session.bullion_desk
+    bullion_of(td.session).live = lambda: True  # type: ignore[method-assign]
+    bullion_of(td.session).attach(_tracker())
+    desk = bullion_of(td.session).desk
     assert desk is not None
     cur = td.params.current.params
     td.params.save(

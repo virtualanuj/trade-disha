@@ -26,6 +26,7 @@ make setup      # uv sync, npm install, install the pre-commit hook
 make backend    # API on http://127.0.0.1:8000, reload on change
 make frontend   # Vite on http://localhost:5173, proxies /api and /ws to the backend
 make dev        # both at once (backend in the background; Ctrl-C stops the frontend)
+                # APP=nse or APP=bullion on backend, dev or start runs that app
 make start      # build the frontend and serve everything from :8000
 make check      # every gate: ruff check, ruff format --check, mypy, pytest, then frontend check
 make compact    # one-off: shrink a database made before 25/11/2026 (stop the app first)
@@ -87,9 +88,8 @@ and `apps/bullion` each hold one declaration (`core:apps.py:AppDeclaration`); te
 the whole app are in `backend/apps/full/tests/`. Paths below are written
 `<package>:<path in the package>`. The layering is checked by
 `backend/packages/core/tests/test_boundaries.py`: core ← connectors, core ← macro ← {nse,
-bullion}; markets never import a connector nor each other. The crossings that remain (the
-composition still in core until E77.5) are listed there with the milestone that removes
-each; the list only shrinks. `backend/packages/core/tests/test_no_orders.py` scans every installed
+bullion}; markets never import a connector nor each other, and core imports no market (its
+list of known crossings is empty and stays so). `backend/packages/core/tests/test_no_orders.py` scans every installed
 connector for an order, position or trade call.
 
 **Connections** (`core:connections.py`, spec §6.1): each connector package (`upstox`,
@@ -106,8 +106,16 @@ two-socket limit). Tests fake Upstox's REST with `testsupport:upstox.py:upstox_r
 
 `core:main.py:build_state` constructs every long-lived object once and hangs it on
 `app.state.td` as an `AppState`; routers reach it through the `State` dependency in
-`core:api/deps.py`. The centre of the runtime is `core:market/session.py:FeedSession`, which owns
-the connection hub and wires the pipeline in `_start()`:
+`core:api/deps.py`. `TRADEDISHA_APP` (`full`, `nse` or `bullion`) picks the app
+(`core:modules.py:select_app`): an ordered list of market modules. Each market package
+declares an `AppModule` (`nse:module.py`, `bullion:module.py`, `macro:module.py`; the
+`tradedisha.modules` entry-point group) giving its routers, its frame source
+(`core:api/frames.py:FrameSource`), its signal part, its quotes and its **market part**
+(`MarketPart`: `nse:market/part.py:NseMarket`, `bullion:market/part.py:BullionMarket`,
+`macro:market/part.py:MacroMarket`). The first market in the app gives its clock,
+liveness and banner (MCX's in the bullion app). The centre of the runtime is
+`core:market/session.py:Session`, which owns the connection hub, builds the parts and
+drives them in the app's order; each part's `load()` wires its piece of the pipeline:
 
 ```
 ConnectionHub (core:connections.py): one pump per MarketDataProvider stream
@@ -134,8 +142,9 @@ ConnectionHub (core:connections.py): one pump per MarketDataProvider stream
             -> BullionDesk (bullion:engine/desk.py), on mcx_clock:
                  candle close queued -> eval_offset_seconds later
                  -> BullionBiasEngine -> BullionSignalEngine -> its own PaperTradeManager
-  -> listener lists on FeedSession (candle, bias, signal, trade, flow, bullion candle)
-       -> core:api/ws.py:WsHub -> browser
+  -> listener lists on Session (bias, signal, trade, chart bar) and on the parts
+     (NseMarket: candle, flow; BullionMarket: bullion candle)
+       -> core:api/ws.py:WsHub + each module's FrameSource -> browser
 ```
 
 Bullion is loaded with the `upstox` provider, on the synthetic feed with `synthetic_mcx`,
@@ -150,10 +159,10 @@ come from cTrader's Open API on a socket of their own, the `spot_metals` connect
 `SENDABLE`, never a trading one), published on the same tick bus as `CT|<symbol>` keys
 (`core:connections.py:spot_key`), for the bullion `world_metal` vote; the credentials are
 entered in Tools → cTrader (`ctrader:auth.py`, `ctrader_credentials`) and
-`FeedSession.restart_world()` reopens the stream on them (`ConnectionHub.restart`)
+`Session.restart_role(SPOT_METALS)` reopens the stream on them (`ConnectionHub.restart`)
 without a restart. A replay does not play the recorded `CT|` ticks (they are not
 subscribed), so the world vote is empty in replay. Every `MCX_FO|` / `NCD_FO|` / `CT|` key is a side market
-(`FeedSession.is_side_market`): never the index candles or liveness, recorded in
+(`Session.is_side_market`): never the index candles or liveness, recorded in
 `bullion_ticks`. (`US|` is too: the Alpaca US ETFs were removed in E66, but older recorded
 days still hold such ticks.)
 `nse:market/gift.py:GiftNifty` is not on the socket: Upstox has GIFT Nifty only as
@@ -165,13 +174,13 @@ Headlines (spec §6.7) sit outside this pipeline: `core:market/news.py:NewsServi
 `AppState.news`, polls the exchange connection's headlines (Upstox's news API) while the
 login is valid, and publishes
 `NewsChanged` on the `EventBus`; `WsHub` sends a `news` frame. Display only, nothing stored,
-and it never touches `FeedSession`. Upstox has news for `NSE_EQ` stocks only, so the stocks
+and it never touches the `Session`. Upstox has news for `NSE_EQ` stocks only, so the stocks
 come from `config/core/news-stocks.txt` (at most 30).
 
 Things that are easy to get wrong:
 
 - **Two fan-out mechanisms.** Hot-path data (ticks, candles, bias, signals, trades) goes
-  through synchronous callback lists on `FeedSession`. `core:events.py:EventBus` is only for
+  through synchronous callback lists on the `Session` and its parts. `core:events.py:EventBus` is only for
   low-rate state changes (feed health, auth, strike-window change, parameters reloaded,
   headlines changed).
 - **Time.** Nothing reads the wall clock directly. Use the injected `MarketClock`
@@ -200,20 +209,22 @@ Things that are easy to get wrong:
   `PRAGMA user_version`. Add a new numbered file; never edit one that has shipped.
   The connection is a single shared `sqlite3` connection in autocommit mode with WAL.
 - **Starting can be deferred.** With `upstox` and no valid token the app comes up without
-  a feed and `FeedSession.start()` is called from the login callback (`upstox:api/auth.py`,
+  a feed and `Session.start()` is called from the login callback (`upstox:api/auth.py`,
   through `AppState.start_session`); it is idempotent within a day, and `_start()` does
   all network work before wiring anything. A login on a later day replaces the session
-  with `FeedSession.fresh()` and the WS hub follows it (`SessionReplaced`); hold no
-  reference to `state.session` across requests. Parts of
-  `FeedSession` (`chains`, `bias`, `signals`, `shadow_signals`, `flow`, `outcomes`,
-  `paper`, `provider`, `hub`, `bullion`, `bullion_desk`, `macro`, `gift`,
-  `world_prices`) are `None` until then. `provider` is the hub's `exchange_feed` stream,
+  with `Session.fresh()` and the WS hub follows it (`SessionReplaced`); hold no
+  reference to `state.session` across requests. A market's part is reached with
+  `NseMarket.of(session)` / `BullionMarket.of(session)` / `MacroMarket.of(session)` (None
+  when the app has no such market; tests use `testsupport:app.py:nse_of` and friends), and
+  its pieces (`chains`, `bias`, `signals`, `shadow_signals`, `flow`, `outcomes`, `paper`,
+  `gift`; bullion's `tracker`, `desk`, `world`; macro's `tracker`) are `None` until
+  then, as are the session's `provider` and `hub`. `provider` is the hub's `exchange_feed` stream,
   read-only; a test that needs a connected feed patches `session.health`.
 - **Degraded mode.** When the feed is silent during market hours, signals stop,
   paper-trade entry and manual close are refused, and fills after the gap are marked. See
-  `feed_live()`, `_track_gap()` and spec §14. Liveness means NSE ticks arriving: bullion
-  ticks share the socket but are judged separately against MCX hours (`mcx_clock`,
-  `bullion_status()`), and only gate bullion signals and trades. Upstox stamps ticks with
+  `Session.feed_live()`, `NseMarket.track_gaps()` and spec §14. Liveness means NSE ticks arriving: bullion
+  ticks share the socket but are judged separately against MCX hours (`BullionMarket.mcx_clock`,
+  `BullionMarket.status()`), and only gate bullion signals and trades. Upstox stamps ticks with
   its send time, so a price frozen at the source (seen on 2026-11-16: index spot stuck from
   15:15 while futures traded) still counts as live. Check the `ticks` table for distinct
   `ltp` per minute before blaming the app.
@@ -334,7 +345,8 @@ generation. Within a package the layering holds by convention: `api` depends on 
 - Helpers two test modules share live in `backend/packages/testsupport/` (imported as
   `tradedisha.testsupport`), under public names; a
   test module never imports from another. `testsupport:app.py` gives the `client` fixture's
-  typed state (`app_state`, `feed_session`), `publish`, and `wait_until` / `eventually`:
+  typed state (`app_state`, `feed_session`, the parts through `nse_of`, `bullion_of`,
+  `macro_of`), `publish`, and `wait_until` / `eventually`:
   wait for a condition, never sleep for a guess. A test that opens a paper trade on the
   synthetic feed calls `hold_option_prices` first, or the random walk can hit its target
   or stop mid-test.

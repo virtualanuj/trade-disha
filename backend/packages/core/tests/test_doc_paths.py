@@ -107,10 +107,10 @@ def test_every_cited_path_exists(doc: str) -> None:
 
 def test_the_check_reads_paths() -> None:
     """The check finds paths of each kind, so a broken parser cannot pass by finding none."""
-    assert _path_of("core:market/session.py:FeedSession") == ("core", "market/session.py")
+    assert _path_of("core:market/session.py:Session") == ("core", "market/session.py")
     assert _path_of("lib/tabs.ts:tabGroups") == (None, "lib/tabs.ts")
     assert _path_of("data/live.sqlite") is None
-    assert _path_of("FeedSession") is None
+    assert _path_of("Session") is None
     assert exists("core", "market/session.py")
     assert not exists("core", "market/bullion.py")
     assert len(_cited("docs/spec.md")) > 50

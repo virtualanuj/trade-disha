@@ -1,11 +1,11 @@
-"""Candles with overlays, bias with evidence, and the tunable parameters."""
+"""The shapes every market's candles, charts and bias share; the charts; the tunable
+parameters. A market's own candle and bias routes are its own (`nse:api/candles.py`)."""
 
 from __future__ import annotations
 
 import json
 import sqlite3
 from dataclasses import asdict
-from datetime import date
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
@@ -22,7 +22,6 @@ from tradedisha.core.parameters.model import ParameterSet
 from tradedisha.core.parameters.schema import describe
 from tradedisha.core.parameters.service import load_file
 from tradedisha.core.store.config_versions import ConfigVersion
-from tradedisha.core.store.ticks import day_bounds_ms
 
 router = APIRouter()
 
@@ -77,15 +76,6 @@ class BiasPoint(BaseModel):
     bias: float
     label: str
     strength: int
-
-
-class CandlesResponse(BaseModel):
-    index: str
-    spot_key: str
-    candles: list[CandleOut]
-    overlays: list[OverlayOut]
-    fut_candles: list[CandleOut] = []  # the near-month future's, for net volume
-    bias: list[BiasPoint] = []  # today's stored bias per minute, for the chart's hover (E63)
 
 
 class EvidenceInfoOut(BaseModel):
@@ -247,26 +237,6 @@ def bias_points(rows: list[sqlite3.Row]) -> list[BiasPoint]:
     ]
 
 
-def candles_response(state: AppState, index: str, minutes: int) -> CandlesResponse:
-    """The last `minutes` closed 1-minute candles of an index's spot and future, and the
-    bias engine's lines (none before the feed starts). `index` must be resolved."""
-    r = state.session.resolved[index]
-    candles = state.session.candles.closed(r.spot.instrument_key)[-minutes:]
-    fut = state.session.candles.closed(r.future.instrument_key)[-minutes:]
-    engine = state.session.bias
-    overlays = engine.overlays.get(index, [])[-minutes:] if engine else []
-    today = day_bounds_ms(state.clock.today())
-    points = bias_points(engine.history(index, *today))[-minutes:] if engine else []
-    return CandlesResponse(
-        index=index,
-        spot_key=r.spot.instrument_key,
-        candles=[candle_out(c) for c in candles],
-        overlays=[overlay_out(o) for o in overlays],
-        fut_candles=[candle_out(c) for c in fut],
-        bias=points,
-    )
-
-
 def parameters_out(state: AppState) -> ParametersOut:
     cur = state.params.current
     return ParametersOut(
@@ -294,19 +264,7 @@ async def _announce(state: AppState) -> ParametersOut:
     return parameters_out(state)
 
 
-def _index(state: AppState, index: str) -> str:
-    key = index.upper()
-    if key not in state.session.resolved:
-        raise HTTPException(status_code=404, detail=f"unknown index {index}")
-    return key
-
-
 # -- routes -----------------------------------------------------------------------
-
-
-@router.get("/candles/{index}", response_model=CandlesResponse)
-async def candles(index: str, state: State, minutes: int = 375) -> CandlesResponse:
-    return candles_response(state, _index(state, index), max(1, min(minutes, 400)))
 
 
 @router.get("/chart/{name}", response_model=ChartOut)
@@ -327,26 +285,6 @@ async def chart(
         overlays=[overlay_out(o) for o in lines],
         vol_candles=[candle_out(c) for c in vol],
     )
-
-
-@router.get("/bias/{index}", response_model=BiasOut | None)
-async def bias(index: str, state: State) -> BiasOut | None:
-    key = _index(state, index)
-    engine = state.session.bias
-    latest = engine.latest.get(key) if engine else None
-    return bias_out(latest) if latest else None
-
-
-@router.get("/bias/{index}/history", response_model=list[BiasPoint])
-async def bias_history(index: str, state: State, day: date | None = None) -> list[BiasPoint]:
-    """An index's stored bias per minute over an IST day (today by the market clock);
-    empty before the feed starts."""
-    key = _index(state, index)
-    engine = state.session.bias
-    if engine is None:
-        return []
-    start, end = day_bounds_ms(day or state.clock.today())
-    return bias_points(engine.history(key, start, end))
 
 
 @router.get("/parameters", response_model=ParametersOut)

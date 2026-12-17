@@ -9,11 +9,12 @@ from tradedisha.core.clock import IST, DrivenClock, MarketClock
 from tradedisha.core.config import Settings
 from tradedisha.core.events import EventBus
 from tradedisha.core.feed.provider import Tick
-from tradedisha.core.market.session import FeedSession
+from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import LatencyTracker
 from tradedisha.core.parameters import ParameterService
 from tradedisha.core.store.db import connect
 from tradedisha.core.store.ticks import TickStore
+from tradedisha.testsupport.app import bullion_of
 from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.mcx import mcx_records
 from tradedisha.upstox.instruments.master import mcx_master_path
@@ -26,7 +27,7 @@ def at(h: int, m: int, s: int = 0) -> int:
     return ist_ms(DAY, h, m, s)
 
 
-async def _replay(tmp_path: Path, *, bullion: bool) -> FeedSession:
+async def _replay(tmp_path: Path, *, bullion: bool) -> Session:
     with gzip.open(mcx_master_path(tmp_path, DAY), "wt", encoding="utf-8") as fh:
         json.dump(mcx_records(), fh)
     settings = Settings(
@@ -58,7 +59,7 @@ async def _replay(tmp_path: Path, *, bullion: bool) -> FeedSession:
     )
     params = ParameterService(conn, settings.params_path)
     params.load()
-    session = FeedSession(
+    session = Session(
         settings,
         conn,
         clock,
@@ -87,6 +88,6 @@ async def test_a_recorded_bullion_evening_fires_signals_at_the_offset(tmp_path: 
 
 async def test_without_replay_bullion_nse_replay_is_unchanged(tmp_path: Path) -> None:
     session = await _replay(tmp_path, bullion=False)
-    assert session.bullion is None
+    assert bullion_of(session).tracker is None
     assert session._conn.execute("SELECT COUNT(*) FROM signals").fetchone()[0] == 0
     assert session.replay_day == DAY

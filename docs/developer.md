@@ -123,10 +123,18 @@ The session decides **what to listen to** before any data flows.
    points; `upstox:connection.py:UpstoxConnection` holds the login, socket, REST calls and
    instrument files, `ctrader:connection.py:CtraderConnection` the spot stream and its
    credentials). Nothing connects yet.
-2. `core:market/session.py:FeedSession.start` runs `_start` once per day. The Upstox login
-   callback calls it (`upstox:api/auth.py`, through `AppState.start_session`). The synthetic and
-   replay feeds start at once.
-3. `FeedSession._start`, in order:
+2. `build_state` also picks the **app** (`TRADEDISHA_APP`, `core:modules.py:select_app`):
+   full, nse or bullion, each declared in `backend/apps/` as an ordered list of market
+   modules. Each market package declares an `AppModule` (`nse:module.py`,
+   `bullion:module.py`, `macro:module.py`, in the `tradedisha.modules` entry-point group)
+   that gives its routers, its frame source, its signal part and its **market part**. The
+   first market in the app gives the app its clock, liveness and status banner.
+3. `core:market/session.py:Session` builds each module's part (`nse:market/part.py:NseMarket`,
+   `bullion:market/part.py:BullionMarket`, `macro:market/part.py:MacroMarket`) and drives
+   them in the app's order. `Session.start` runs `_start` once per day. The Upstox login
+   callback calls it (`upstox:api/auth.py`, through `AppState.start_session`). The
+   synthetic and replay feeds start at once.
+4. `Session._start` calls each part's `load(today)`, in order. `NseMarket.load`:
    - `_load_instruments`: the day's instrument master and each index's spot price, from
      the `exchange_feed` connection's capabilities (`instruments`, `ltp`); a replay
      reads the recorded day's file from the same connector, with no network.
@@ -138,7 +146,7 @@ The session decides **what to listen to** before any data flows.
      are not read (enhancements.md, open item 8b).
    - Each consumer is subscribed to the tick bus **in the order it must see a tick**: the
      chain manager, then the candles (so a minute's chain closes before its bias reads
-     it), the chart bars, flow, outcomes and paper trades.
+     it), flow, outcomes and paper trades.
    - The engines are built and chained:
      - `BiasEngine` subscribes itself to the candle builder's closes.
      - `SignalEngine` (live) and a second one with `shadow=True` go on `bias_listeners`.
@@ -146,16 +154,18 @@ The session decides **what to listen to** before any data flows.
    - `_backfill`: today's earlier 1-minute candles, so the indicators are warm after a
      restart. Markets call capabilities (`CandleSource.intraday`, `QuoteSource.quotes`,
      ...), never a broker's URL or token.
-   - `_load_side_markets`: bullion, the macro trackers and the spot prices.
-     Each fails soft, so the index feed always starts.
+
+   NSE's load raises if it fails, before anything is wired. Bullion's and macro's fail
+   soft, so the index feed always starts. Then the session:
    - `_build_hub`: a `ConnectionHub` with each role bound as the settings say
      (`exchange_feed` → Upstox, `spot_metals` → cTrader), or one replay or synthetic
-     stand-in for the exchange feed. `_want_keys` puts each market's starting keys on it
+     stand-in for the exchange feed. `_want_keys` puts each part's `starting_keys` on it
      under the market's name (a key two markets want is subscribed once), and
      `hub.open()` connects, subscribes and starts one pump per stream. Then the background
-     tasks: `_housekeeping` (every 0.5 s; it runs each connection's upkeep too) and the
-     resubscribe queue (`hub.change(owner, ...)`).
-4. A start that fails after the wiring is undone by `_undo_start`, so a retried login
+     tasks: `_housekeeping` (every 0.5 s: every part's `close_minutes`, the chart bars,
+     every part's `timers`, then `track_gaps`, each connection's upkeep and health), the
+     resubscribe queue (`hub.change(owner, ...)`), and each part's `tasks()`.
+5. A start that fails after the wiring is undone by `_undo_start`, so a retried login
    wires everything once.
 
 Tests: `backend/apps/full/tests/market/test_session_order.py`, `backend/apps/full/tests/test_session_renewal.py`.
@@ -189,12 +199,13 @@ Tests: `backend/apps/full/tests/market/test_session_order.py`, `backend/apps/ful
    arrival time (`StampedTick(tick, t_in)`) and calls `core:feed/bus.py:TickBus.publish`. That
    is a synchronous fan-out: every consumer runs on that tick before the next one is read.
    A consumer that raises is logged and skipped.
-4. **First consumer, `FeedSession._on_tick`:**
+4. **First consumer, `Session._on_tick`:**
    - updates the latest prices (`prices`);
    - records the tick (`core:store/ticks.py:TickStore`, batched; a side market goes to
-     `bullion_ticks`; a replay records nothing);
-   - tracks NSE liveness (`last_index_tick_ts`, gaps), which gates signals later
-     (`feed_live`, spec §14).
+     `bullion_ticks`; a replay records nothing; a key a part claims with `unrecorded` is
+     skipped);
+   - passes an index-side tick to `NseMarket.note_tick`, which tracks NSE liveness
+     (`last_index_tick_ts`, gaps); that gates signals later (`feed_live`, spec §14).
 
 What is collected, per index:
 
@@ -242,7 +253,7 @@ Tests: `backend/packages/nse/tests/market/test_chain.py`, `backend/packages/nse/
 
 **In:** spot and future ticks. **Out:** closed `Candle`s, and a running VWAP.
 
-1. `FeedSession._apply_candles` passes spot and future keys to
+1. `NseMarket._apply_candles` passes spot and future keys to
    `core:market/candles.py:CandleBuilder.apply`. It is subscribed **after** the chain manager.
 2. `CandleBuilder.apply` groups ticks by the minute of their exchange `ts`. The first tick
    of a later minute closes the bar in progress (`_close`). A minute with no ticks is
@@ -250,7 +261,7 @@ Tests: `backend/packages/nse/tests/market/test_chain.py`, `backend/packages/nse/
    `flush_stale`, run from housekeeping, closes a quiet minute 2 s after it ends.
 3. Each close adds to the key's VWAP sums (`Σ close×volume / Σ volume`, read by
    `vwap(key)` for the future) and calls the listeners in order:
-   - `FeedSession._on_candle_close` stores the candle (`candles_1m`);
+   - `NseMarket._on_candle_close` stores the candle (`candles_1m`);
    - then `BiasEngine._on_candle_close` runs.
 
 Tests: `backend/packages/core/tests/market/test_candles.py`.
@@ -267,14 +278,14 @@ It calls `evaluate(index, minute_ts)`:
    - the future's VWAP;
    - the index's `ChainState`, with its 60-minute history.
 3. `run_indicators(...)` gives the nine votes (step 5). `self._macro(index, minute_ts)`
-   (`FeedSession.index_macro`) adds the macro group.
+   (`NseMarket.macro_votes`) adds the macro group.
 4. `core:engine/evidence.py:with_info` attaches each reading's source and data span, shown on
    hover (E48).
 5. `p.factors.off_for(index)`: the factors switched off in the Config drawer's Factors tab.
 6. `core:engine/aggregator.py:aggregate` gives the `Bias` (step 6).
 7. The chart lines (`compute_overlays`) are computed, the bias is written to `bias_minutes`
    (`BiasStore`; both shared with bullion in `core:engine/bias_common.py`), and a
-   `BiasComputed` goes to `on_bias` → `FeedSession._on_bias` → every `bias_listeners`
+   `BiasComputed` goes to `on_bias` → `Session.on_bias` → every `bias_listeners`
    entry (the two signal engines, paper trades, the WebSocket hub).
 
 `minute_ts` is the **start** of the minute; it is evaluated at its close,
@@ -309,7 +320,7 @@ They never touch I/O or the clock, which is what makes them easy to test and rep
 | premium | `premium_confirmation` | `premium.py:premium_confirmation` | `history`, 5 min | the move's own leg rising: `clamp(roc / 10)`; lagging: −0.5 against the move |
 | macro | `usd_inr`, `crude`, `gold` | `macro:indicators/votes.py:index_macro_indicators` | each market's closes, 30 min | `−clamp(move% / full%)`: a rise reads bearish for the index |
 | macro | `silver` | same | silver closes | `info` only, never weighted |
-| macro | `gift_nifty` (NIFTY) | `nse:indicators/gift.py` via `FeedSession.index_macro` | the overnight gap | the gap, fading over 30 min after 09:15 |
+| macro | `gift_nifty` (NIFTY) | `nse:indicators/gift.py` via `NseMarket.macro_votes` | the overnight gap | the gap, fading over 30 min after 09:15 |
 
 The helpers are in `core:indicators/series.py` (`ema`, `atr`, `supertrend`, `bars_since_flip`,
 `roc_pct`). Each vote's reasoning and its known weaknesses are in
@@ -364,7 +375,7 @@ tick, and at most once per second of tick time (`EVAL_MS`) per index produces a
 - its signed traded volume (0.3);
 - the ATM call's flow minus the ATM put's (0.3).
 
-`FeedSession._on_flow` passes it to both signal engines' `on_flow`. Order flow is not a
+`NseMarket._on_flow` passes it to both signal engines' `on_flow`. Order flow is not a
 vote in the index bias; it only times the trigger rule.
 
 Tests: `backend/packages/nse/tests/market/test_flow.py`.
@@ -432,7 +443,7 @@ Tests: `backend/packages/nse/tests/test_signals.py` (table-driven lifecycle).
    - `entry_ask`, `spread_pct`, `entry_mode`, `shadow` and `flow_score`;
    - the `config_version` it fired under.
 5. The signal is stored with `SignalStore.upsert` (the `signals` table), held as
-   `self.active[index]` and published through `on_signal` → `FeedSession._on_signal`:
+   `self.active[index]` and published through `on_signal` → `NseMarket.on_signal` → `Session.on_signal`:
    - `OutcomeTracker.on_signal` starts scoring it (step 12);
    - `signal_listeners` passes it on to the WebSocket hub.
 
@@ -493,7 +504,7 @@ reaches the index candles (spec §6.6, §9a).
 
 | | Index | Bullion |
 |---|---|---|
-| Data | `FeedSession` keys | `bullion:market/tracker.py:BullionTracker` (own `CandleBuilder`, the book per minute) |
+| Data | `BullionMarket` keys | `bullion:market/tracker.py:BullionTracker` (own `CandleBuilder`, the book per minute) |
 | When | at the spot candle's close | `eval_offset_seconds` (20 s) after the close, on `mcx_clock` (`bullion:engine/bias.py:BullionBiasEngine.queue` / `run_due`, driven from `bullion:engine/desk.py:BullionDesk`) |
 | Votes | 9 + macro | trend on the future, futures OI build-up, order flow (net volume, book lean), macro (rupee, the other metal, cTrader's spot price), the metal's MCX options (PCR change, OI walls, IV skew); weights `aggregator.bullion_weights` |
 | Threshold | 0.50 | `bullion.entry_threshold` 0.60 |

@@ -8,6 +8,9 @@ dependencies = [
     "httpx>=0.28.1",
 ]
 
+[project.entry-points."tradedisha.modules"]
+macro = "tradedisha.macro.module:MODULE"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

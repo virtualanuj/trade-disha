@@ -10,6 +10,7 @@ from pydantic import BaseModel
 
 from tradedisha.core.api.deps import State
 from tradedisha.core.app_state import AppState
+from tradedisha.core.connections import SPOT_METALS, spot_key
 from tradedisha.ctrader.auth import CtraderError, masked
 from tradedisha.ctrader.connection import CtraderConnection
 
@@ -67,15 +68,26 @@ def _ctrader(state: AppState) -> CtraderConnection:
     return conn
 
 
+def _symbols(state: AppState) -> list[CtraderSymbolOut]:
+    """The configured symbols a market has asked this connection for, at their last price."""
+    hub = state.session.hub
+    bound = hub.roles.get(SPOT_METALS) if hub is not None else None
+    wanted = set(hub.wanted(bound)) if hub is not None and bound is not None else set()
+    prices = state.session.prices
+    out: list[CtraderSymbolOut] = []
+    for name, symbol in state.settings.ctrader_symbols.items():
+        key = spot_key(symbol.upper())
+        if key in wanted:
+            ltp, ts = prices.ltp.get(key), prices.ts.get(key)
+            out.append(CtraderSymbolOut(name=name, symbol=symbol.upper(), ltp=ltp, updated_ts=ts))
+    return out
+
+
 def ctrader_status(state: AppState) -> CtraderStatusOut:
     conn = _ctrader(state)
     c = conn.creds.current()
     stream = conn.stream
-    world = state.session.world_prices
-    symbols = [
-        CtraderSymbolOut(name=q.name, symbol=q.symbol, ltp=q.ltp, updated_ts=q.ts)
-        for q in (world.quotes() if world is not None else [])
-    ]
+    symbols = _symbols(state)
     return CtraderStatusOut(
         state=conn.creds.state(),
         host=state.settings.ctrader_host,
@@ -114,7 +126,7 @@ async def save_ctrader(state: State, body: CtraderCredentialsIn) -> CtraderStatu
         access_token=body.access_token,
         refresh_token=body.refresh_token,
     )
-    await state.session.restart_world()
+    await state.session.restart_role(SPOT_METALS)
     return ctrader_status(state)
 
 
@@ -125,7 +137,7 @@ async def refresh_ctrader(state: State) -> CtraderStatusOut:
         await _ctrader(state).creds.refresh()
     except CtraderError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    await state.session.restart_world()
+    await state.session.restart_role(SPOT_METALS)
     return ctrader_status(state)
 
 
@@ -133,5 +145,5 @@ async def refresh_ctrader(state: State) -> CtraderStatusOut:
 async def forget_ctrader(state: State) -> CtraderStatusOut:
     """Drop both tokens and stop the stream; the client id and secret stay."""
     await _ctrader(state).creds.forget()
-    await state.session.restart_world()
+    await state.session.restart_role(SPOT_METALS)
     return ctrader_status(state)

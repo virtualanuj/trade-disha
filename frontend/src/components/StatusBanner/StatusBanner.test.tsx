@@ -28,6 +28,7 @@ function health(banner: BannerOut | null, bullion: BullionStatusOut | null = nul
     banner,
     bullion,
     serves_frontend: false,
+    modules: ['nse', 'bullion', 'macro'],
   }
 }
 

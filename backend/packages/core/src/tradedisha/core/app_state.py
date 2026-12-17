@@ -8,12 +8,13 @@ import sqlite3
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from tradedisha.core.apps import AppDeclaration
 from tradedisha.core.clock import MarketClock
 from tradedisha.core.config import Settings
 from tradedisha.core.connections import AuthState, Connection
 from tradedisha.core.events import EventBus, SessionReplaced
 from tradedisha.core.market.news import NewsService
-from tradedisha.core.market.session import FeedSession
+from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import LatencyTracker
 from tradedisha.core.parameters import ParameterService
 
@@ -38,11 +39,12 @@ class AppState:
     # every connector installed, by name (core:connections.py); each session binds the
     # roles it needs to them
     connections: dict[str, Connection]
-    session: FeedSession
+    session: Session
     params: ParameterService
     news: NewsService  # headlines (spec §6.7), apart from the feed
     # each market's signals, in the order they are listed (`api/signals.py`)
     signal_parts: list[SignalPart] = field(default_factory=list)
+    app: AppDeclaration | None = None  # what the app is made of (`TRADEDISHA_APP`)
     # one start or swap at a time: two logins together must not both replace the session
     _start_lock: asyncio.Lock = field(default_factory=asyncio.Lock, init=False, repr=False)
 

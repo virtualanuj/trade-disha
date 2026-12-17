@@ -2134,7 +2134,57 @@ split (E77.5a) would have had to carry them across the NSE/bullion line.
 - Docs: spec (§2, §3.1, §6.1, §6.4, §6.6, §12, §13.2, §14, §14a), README, CLAUDE.md, developer, dd and
   tdv2.
 
-**Status (2026-12-17):** built; `make check` green (1,257 backend tests, 705 frontend); awaiting the owner's check and commit.
+**Status (2026-12-17):** `make check` green (1,257 backend tests, 705 frontend). Committed (`3bf4a53`).
+
+## Milestone E77.5a — Module seam and session split (17/12/2026, enhancement 77)
+
+**Goal:** the first of E77.5's four steps ([tdv2.md](tdv2.md)): the composition leaves
+core. The 1,825-line `FeedSession` splits into a core `Session` and three market parts,
+and every other place that held both markets (WS hub, health, routers, raw tap, trade
+path, research) takes what each loaded module contributes. `TRADEDISHA_APP` picks the
+app.
+
+**Built:**
+- `core:modules.py`: `AppModule` (routers, ws routers, clock, market part, signal part,
+  frames, quotes, research hooks), `MarketPart` (load, undo, stop, tasks, starting keys,
+  side keys, tick notes, the three housekeeping phases, gap builders and repair, the
+  synthetic universes, liveness, banner, health, paper trades, the raw tap's names), the
+  `tradedisha.modules` entry points, `select_app` with `requires`. Each market package
+  declares its module (`nse:module.py`, `bullion:module.py`, `macro:module.py`); the app
+  declarations are in the order the session drives them, the first giving the clock and
+  status.
+- `core:market/session.py:Session` (renamed, no alias): the hub, the tick bus and
+  `_on_tick`, prices, recording, chart bars, gap repair, subscription changes, and
+  housekeeping in phases (every part's minutes, the chart, every part's timers, then gaps).
+- `nse:market/part.py:NseMarket` (instruments, chains, candles, bias and signals, flow,
+  outcomes, paper, backfill, GIFT, the next expiry, stats, index liveness),
+  `bullion:market/part.py:BullionMarket` (tracker, restore, options, desk, world prices,
+  MCX liveness and banner), `macro:market/part.py:MacroMarket` (the tracker and its
+  `view` / `info` for the other two).
+- `core:api/frames.py:FrameSource` with `nse:api/frames.py` and `bullion:api/frames.py`;
+  the WS hub is generic. `/api/quotes` and the `quotes` frame come from the modules.
+  NSE's candle and bias routes moved to `nse:api/candles.py`. Health gains `modules`; its
+  banner and status are the first market's. Paper, the trade path and the raw tap ask the
+  parts. Research asks the bullion module for a metal's contracts.
+- `Settings.app` and `make backend|dev|start APP=nse|bullion`. The page reads absent hello
+  parts as empty.
+- Tests: `core/tests/test_modules.py` (order, phases, failed and fail-soft loads, one walk
+  per key, `requires`), the NSE and bullion app tests, app selection; about 190 test
+  references moved onto `nse_of` / `bullion_of` / `macro_of`. The boundary test's
+  known crossings are empty.
+
+**Builder's calls:** the ETFs were removed first (E78) rather than carried across the
+split; the bullion app's status pill and banner follow MCX.
+
+**Status (2026-12-17):** `make check` green (1,269 backend tests, 707 frontend). Replays
+of 15/12 and 16/12 match the E77.4 dumps: 15/12's 4,162 bias rows are identical; on 16/12
+two end-of-day bullion rows (23:55 SILVER, 23:57 GOLD) differ, as they already did
+between two runs of the old code; signals differ only in `status_ts`. On synthetic, the
+NSE and bullion apps serve their own routes and frames and 404 the other market's. On
+the live feed (a copy of `live.sqlite`, after the NSE close) the full app loaded all three
+markets with Upstox and cTrader connected: the MCX tabs, a bullion signal with its macro
+group and spot price, the Data drawer's groups, and the trade paths of the day's NIFTY and
+SILVER trades all worked, with nothing logged above INFO.
 
 ## Milestone S3 — Switch on, on evidence (planned)
 

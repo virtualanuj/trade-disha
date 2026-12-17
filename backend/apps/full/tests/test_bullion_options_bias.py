@@ -14,7 +14,7 @@ from tradedisha.bullion.market.chain import BullionChains, MetalChain
 from tradedisha.core.indicators import IndicatorResult
 from tradedisha.core.market.candles import MINUTE_MS
 from tradedisha.core.parameters.model import ParameterSet
-from tradedisha.testsupport.app import app_state
+from tradedisha.testsupport.app import app_state, bullion_of
 from tradedisha.testsupport.bullion import GOLD_KEY, BiasHarness
 from tradedisha.testsupport.mcx_options import OPTIONS, T0, T0_DAY, fut_tick, opt_tick
 
@@ -98,11 +98,11 @@ def test_option_rows_name_the_series_and_strikes() -> None:
 def test_goldm_and_silverm_read_their_metal_s_options(client: TestClient) -> None:
     td = app_state(client)
     s = td.session
-    assert s.bullion_options("SILVERM", T0) == []  # no chains loaded
-    s.bullion_chains = BullionChains({"SILVER": _silver_chain(31)})
+    assert bullion_of(s).option_votes("SILVERM", T0) == []  # no chains loaded
+    bullion_of(s).chains = BullionChains({"SILVER": _silver_chain(31)})
     upto = T0 + 30 * MINUTE_MS
-    rows = s.bullion_options("SILVERM", upto)
+    rows = bullion_of(s).option_votes("SILVERM", upto)
     assert [r.name for r in rows] == list(VOTES)
     assert rows[0].quality == "ok"  # 31 minutes recorded: the 30-minute window reads
     assert all(r.info is not None and r.info.source.startswith("SILVER options") for r in rows)
-    assert s.bullion_options("GOLD", upto) == []  # no GOLD chain
+    assert bullion_of(s).option_votes("GOLD", upto) == []  # no GOLD chain

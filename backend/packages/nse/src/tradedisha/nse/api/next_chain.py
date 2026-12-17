@@ -19,10 +19,11 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from tradedisha.core.app_state import AppState
 from tradedisha.core.clock import epoch_ms_now
-from tradedisha.core.market.session import FeedSession
+from tradedisha.core.market.session import Session
 from tradedisha.nse.api.chain import chain_out
 from tradedisha.nse.market.chain import ChainState
 from tradedisha.nse.market.next_expiry import NOT_STARTED, NextChainUnavailableError
+from tradedisha.nse.market.part import NseMarket
 
 router = APIRouter()
 
@@ -41,7 +42,7 @@ def _moved(chain: ChainState) -> tuple[object, ...]:
 
 
 async def _send_while_open(
-    ws: WebSocket, state: AppState, session: FeedSession, chain: ChainState
+    ws: WebSocket, state: AppState, session: Session, chain: ChainState
 ) -> None:
     """The chain at once, then as it moves; closes when the session is replaced."""
     every = 1.0 / max(state.settings.ws_chain_hz, 0.1)
@@ -67,10 +68,13 @@ async def _read_until_closed(ws: WebSocket) -> None:
 async def next_chain_endpoint(ws: WebSocket, index: str) -> None:
     state: AppState = ws.app.state.td
     session = state.session  # the watch belongs to this session, even after a new day's
+    nse = NseMarket.of(session)
     name = index.upper()
     await ws.accept()
     try:
-        chain = session.watch_next_chain(name)
+        if nse is None:
+            raise NextChainUnavailableError("Unknown index")
+        chain = nse.watch_next_chain(name)
     except NextChainUnavailableError as exc:
         # a session still starting (a new day's, or before the login) is worth another try;
         # the other reasons are final
@@ -91,4 +95,4 @@ async def next_chain_endpoint(ws: WebSocket, index: str) -> None:
         for t in tasks:
             with contextlib.suppress(asyncio.CancelledError, WebSocketDisconnect, Exception):
                 await t
-        session.unwatch_next_chain(name)
+        nse.unwatch_next_chain(name)

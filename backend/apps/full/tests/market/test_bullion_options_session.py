@@ -16,13 +16,14 @@ from tradedisha.core.events import EventBus
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.market.candles import MINUTE_MS
-from tradedisha.core.market.session import FeedSession
+from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import LatencyTracker
 from tradedisha.core.parameters import ParameterService
 from tradedisha.core.parameters.model import ParameterSet
 from tradedisha.core.store.db import connect
 from tradedisha.core.store.ticks import TickStore
 from tradedisha.macro.market.tracker import MacroTracker
+from tradedisha.testsupport.app import bullion_of, macro_of, nse_of
 from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.mcx import expiry_ms, fut_record, mcx_records
 from tradedisha.upstox.instruments.master import mcx_master_path, read_commodities
@@ -61,7 +62,7 @@ def _file(tmp_path: Path, *, options: bool = True) -> None:
         json.dump(rows, fh)
 
 
-def _session(tmp_path: Path, provider: str = "synthetic", **kw: Any) -> FeedSession:  # noqa: ANN401
+def _session(tmp_path: Path, provider: str = "synthetic", **kw: Any) -> Session:  # noqa: ANN401
     settings = Settings(
         _env_file=None,
         db_path=tmp_path / "live.sqlite",
@@ -81,7 +82,7 @@ def _session(tmp_path: Path, provider: str = "synthetic", **kw: Any) -> FeedSess
     )
     params = ParameterService(conn, settings.params_path)
     params.load()
-    return FeedSession(
+    return Session(
         settings,
         conn,
         clock,
@@ -99,20 +100,20 @@ def _tracker(tmp_path: Path) -> BullionTracker:
 
 async def test_without_an_mcx_file_bullion_starts_with_no_options(tmp_path: Path) -> None:
     s = _session(tmp_path)
-    assert await s._load_bullion_options(DAY, BullionTracker({}), price=None) is None
+    assert await bullion_of(s).load_options(DAY, BullionTracker({}), price=None) is None
     _file(tmp_path, options=False)
-    assert await s._load_bullion_options(DAY, _tracker(tmp_path), price=None) is None
+    assert await bullion_of(s).load_options(DAY, _tracker(tmp_path), price=None) is None
 
 
 async def test_the_option_and_underlying_keys_are_subscribed_at_start(tmp_path: Path) -> None:
     _file(tmp_path)
     s = _session(tmp_path)
     tracker = _tracker(tmp_path)
-    s.attach_bullion(tracker)
-    chains = await s._load_bullion_options(DAY, tracker, price={"GOLD": 136_100.0})
+    bullion_of(s).attach(tracker)
+    chains = await bullion_of(s).load_options(DAY, tracker, price={"GOLD": 136_100.0})
     assert chains is not None
-    s.attach_bullion_options(chains)
-    s.attach_macro(MacroTracker({"gold": tracker.contracts["GOLD"].near}))
+    bullion_of(s).attach_options(chains)
+    macro_of(s).attach(MacroTracker({"gold": tracker.contracts["GOLD"].near}))
     keys = s.subscription_keys()
     assert okey("CE", 136_000.0) in keys
     assert okey("PE", 134_000.0) in keys
@@ -129,17 +130,17 @@ async def test_option_ticks_are_recorded_and_never_reach_the_index_pipeline(
     _file(tmp_path)
     s = _session(tmp_path)
     tracker = _tracker(tmp_path)
-    s.attach_bullion(tracker)
-    chains = await s._load_bullion_options(DAY, tracker, price={"GOLD": 136_100.0})
+    bullion_of(s).attach(tracker)
+    chains = await bullion_of(s).load_options(DAY, tracker, price={"GOLD": 136_100.0})
     assert chains is not None
-    s.attach_bullion_options(chains)
+    bullion_of(s).attach_options(chains)
     tick = Tick(key=okey("CE", 136_000.0), ts=at(19, 0, 5), ltp=900.0, oi=50)
     assert s.is_side_market(tick.key)
     s.tick_bus.publish(StampedTick(tick, at(19, 0, 5)))
     s.bullion_tick_store.flush()
     assert TickStore(s._conn, table="bullion_ticks").count() == 1
     assert TickStore(s._conn).count() == 0
-    assert s.candles.closed(tick.key) == []
+    assert nse_of(s).candles.closed(tick.key) == []
     assert tracker.ltp("GOLD") is None  # the futures' tracker ignores it
     assert chains.for_market("GOLD").latest(tick.key) is not None  # type: ignore[union-attr]
 
@@ -150,17 +151,17 @@ async def test_a_recentre_queues_a_subscription_change_that_keeps_the_futures(
     _file(tmp_path)
     s = _session(tmp_path)
     tracker = _tracker(tmp_path)
-    s.attach_bullion(tracker)
+    bullion_of(s).attach(tracker)
     narrow = ParameterSet.model_validate(
         {"bullion": {"option_strike_window": 4, "option_pcr_strikes": 1}}
     )
     s.params = lambda: narrow  # ATM ± 4 of the nine strikes, so a move swaps some
-    chains = await s._load_bullion_options(DAY, tracker, price={"GOLD": 134_000.0})
+    chains = await bullion_of(s).load_options(DAY, tracker, price={"GOLD": 134_000.0})
     assert chains is not None
-    s.attach_bullion_options(chains)
+    bullion_of(s).attach_options(chains)
     s.subscription_keys()  # what start subscribes
     s.tick_bus.publish(StampedTick(Tick(key=GOLD, ts=at(19, 0, 1), ltp=138_000.0), 0))
-    s.close_option_minutes(at(19, 1))
+    bullion_of(s).close_option_minutes(at(19, 1))
     owner, change = s._sub_changes.get_nowait()
     assert (owner, change.index) == ("bullion_options", "GOLD options")
     assert GOLD not in change.add
@@ -176,9 +177,9 @@ async def test_a_restart_restores_today_s_option_minutes(tmp_path: Path) -> None
         store.add(Tick(key=okey("CE", 136_000.0), ts=at(19, i, 5), ltp=900.0, oi=50 + i))
     store.flush()
     tracker = _tracker(tmp_path)
-    chains = await s._load_bullion_options(DAY, tracker, price={"GOLD": 136_000.0})
+    chains = await bullion_of(s).load_options(DAY, tracker, price={"GOLD": 136_000.0})
     assert chains is not None
-    assert s.restore_bullion_options(chains, DAY, before_ms=at(19, 5)) == 5
+    assert bullion_of(s).restore_options(chains, DAY, before_ms=at(19, 5)) == 5
     gold = chains.for_market("GOLD")
     assert gold is not None
     assert len(gold.history(at(19, 5))) == 5
@@ -206,8 +207,9 @@ async def test_replay_rebuilds_the_chain_from_recorded_option_ticks(tmp_path: Pa
     await s.start()
     await s.feed_ended.wait()  # set when the recording ends
     await s.stop()
-    assert s.bullion_chains is not None
-    gold = s.bullion_chains.for_market("GOLD")
+    chains = bullion_of(s).chains
+    assert chains is not None
+    gold = chains.for_market("GOLD")
     assert gold is not None
     assert len(gold.history(at(19, 40))) >= 35
     rows = s._conn.execute(

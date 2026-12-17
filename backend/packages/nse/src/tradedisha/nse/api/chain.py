@@ -8,6 +8,7 @@ from tradedisha.core.api.deps import State
 from tradedisha.core.api.schemas import ChainOut, ChainRowOut, LegOut
 from tradedisha.core.app_state import AppState
 from tradedisha.nse.market.chain import ChainState, LegState
+from tradedisha.nse.market.part import NseMarket
 
 router = APIRouter()
 
@@ -48,7 +49,8 @@ def chain_out(c: ChainState) -> ChainOut:
 
 
 def get_chain(state: AppState, index: str) -> ChainState:
-    mgr = state.session.chains
+    nse = NseMarket.of(state.session)
+    mgr = nse.chains if nse is not None else None
     if mgr is None or index not in mgr.chains:
         raise HTTPException(status_code=404, detail=f"unknown index {index}")
     return mgr.chains[index]

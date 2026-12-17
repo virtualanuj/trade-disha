@@ -1199,7 +1199,7 @@ parameters.
 | Bias and the offset queue | `bullion:engine/bias.py`; the dollar from `macro:indicators/votes.py` (`bullion_macro_indicators`), the other metal and the spot price from `bullion:indicators/metals.py` (`peer_metal`, `world_bullion_indicators`) |
 | Futures OI build-up, net volume, book lean | `bullion:indicators/futures.py`; the per-minute readings from `BullionTracker.minute_book()` |
 | The MCX options: series, window, minutes, roll | `bullion:market/chain.py` (`MetalChain`, `BullionChains`); IV from `core:indicators/greeks.py` (`black76_iv`) |
-| The options votes | `bullion:indicators/options.py`; wired in by `FeedSession.bullion_options` |
+| The options votes | `bullion:indicators/options.py`; wired in by `BullionMarket.load_options` |
 | Group weights and idle groups | `core:engine/aggregator.py` (`bullion_weights`, `BULLION_IDLE`) |
 | Gates, building the signal, its life cycle, live levels | `bullion:engine/signals.py` (`future_level_set`); the ATR maths in `core:indicators/levels.py` |
 | US data releases and the pause window | `bullion:market/us_events.py`; the file is `config/bullion/us-events.txt` |

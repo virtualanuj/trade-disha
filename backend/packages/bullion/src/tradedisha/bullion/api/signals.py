@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from pydantic import BaseModel
 
+from tradedisha.bullion.engine.desk import BullionDesk
+from tradedisha.bullion.market.part import BullionMarket
 from tradedisha.core.app_state import AppState
 from tradedisha.core.engine.paper import METALS
 from tradedisha.core.engine.signal_common import Gate, LiveLevels, Signal
@@ -20,10 +22,15 @@ class TradeOut(BaseModel):
     qty: int
 
 
+def _desk(state: AppState) -> BullionDesk | None:
+    b = BullionMarket.of(state.session)
+    return b.desk if b is not None else None
+
+
 def trade_out(state: AppState, s: Signal) -> TradeOut | None:
     """An active bullion signal's trade as configured; None for an ended signal, or a
     configured mini that is not loaded."""
-    desk = state.session.bullion_desk
+    desk = _desk(state)
     if not s.is_active or desk is None:
         return None
     c = desk.signals.trade_contract(s)
@@ -42,15 +49,15 @@ class BullionSignals:
         return index in METALS
 
     def active(self, state: AppState) -> list[Signal]:
-        desk = state.session.bullion_desk
+        desk = _desk(state)
         return list(desk.signals.active.values()) if desk else []
 
     def gates(self, state: AppState) -> list[Gate]:
-        desk = state.session.bullion_desk
+        desk = _desk(state)
         return list(desk.signals.gates.values()) if desk else []
 
     def live(self, state: AppState, s: Signal) -> LiveLevels | None:
-        desk = state.session.bullion_desk
+        desk = _desk(state)
         return desk.signals.live(s) if desk else None
 
     def extras(self, state: AppState, s: Signal) -> dict[str, dict[str, object] | None]:

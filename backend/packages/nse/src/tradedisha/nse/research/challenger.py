@@ -18,9 +18,10 @@ from dataclasses import dataclass, replace
 
 from tradedisha.core.engine.aggregator import Bias, Label
 from tradedisha.core.engine.bias_common import BiasComputed
-from tradedisha.core.market.session import FeedSession
+from tradedisha.core.market.session import Session
 from tradedisha.core.parameters.model import ParameterSet
 from tradedisha.nse.engine.signals import SignalEngine
+from tradedisha.nse.market.part import NseMarket
 from tradedisha.nse.research.stats import combine
 
 CHALLENGER_SQL = "shadow = 1 AND entry_mode = 'minute_close'"  # its signals, in `signals`
@@ -56,29 +57,31 @@ class ChallengerHook:
     """Add to a session's bias listeners before it starts; the engine is built at the
     first minute close, once the session has resolved its instruments."""
 
-    def __init__(self, session: FeedSession, challenger: Challenger) -> None:
+    def __init__(self, session: Session, challenger: Challenger) -> None:
         self._session = session
         self._challenger = challenger
         self.engine: SignalEngine | None = None
 
     def _build(self) -> SignalEngine:
         s = self._session
-        assert s.chains is not None
+        nse = NseMarket.of(s)
+        assert nse is not None
+        assert nse.chains is not None
         return SignalEngine(
             clock=s.clock,
             params=lambda: challenger_params(s.params(), self._challenger),
-            resolved=s.resolved,
-            chains=s.chains.chains,
-            conn=s._conn,  # the replay's own database
-            feed_live=s.feed_live,
+            resolved=nse.resolved,
+            chains=nse.chains.chains,
+            conn=s.conn,  # the replay's own database
+            feed_live=nse.live,
             enforce_hours=s.enforce_hours,
             market_open=s.settings.market_open,
             market_close=s.settings.market_close,
             risk_free_rate=s.settings.risk_free_rate,
-            on_signal=s._on_signal,  # so the replay's outcome tracker scores it
+            on_signal=nse.on_signal,  # so the replay's outcome tracker scores it
             shadow=True,
             config_version=s.config_version,
-            spot_candles=s._spot_candles,
+            spot_candles=nse.spot_candles,
         )
 
     def __call__(self, b: BiasComputed) -> None:

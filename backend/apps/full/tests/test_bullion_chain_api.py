@@ -14,7 +14,7 @@ from tradedisha.core.api.ws import WsHub
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.market.candles import MINUTE_MS
 from tradedisha.core.parameters.model import ParameterSet
-from tradedisha.testsupport.app import app_state
+from tradedisha.testsupport.app import app_state, bullion_of
 from tradedisha.testsupport.mcx_options import (
     FUT,
     OPTIONS,
@@ -86,7 +86,7 @@ def test_hello_carries_the_chains_and_an_option_tick_pushes_a_frame(client: Test
     chains = BullionChains({"SILVER": _chain()})
 
     def attach() -> None:
-        td.session.attach_bullion_options(chains)
+        bullion_of(td.session).attach_options(chains)
 
     client.portal.call(attach)
     with client.websocket_connect("/ws") as ws:

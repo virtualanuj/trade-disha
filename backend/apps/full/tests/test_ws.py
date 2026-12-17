@@ -14,7 +14,7 @@ from tradedisha.core.engine.bias_common import BiasComputed, OverlayPoint
 from tradedisha.core.events import CandlesRepaired
 from tradedisha.core.market.news import Headline
 from tradedisha.nse.market.flow import FlowReading
-from tradedisha.testsupport.app import app_state, feed_session, wait_for_chain
+from tradedisha.testsupport.app import app_state, feed_session, nse_frames, wait_for_chain
 
 
 def test_hello_then_ticks(client: TestClient) -> None:
@@ -118,7 +118,7 @@ def test_a_bias_frame_carries_the_gate_of_its_own_minute(client: TestClient) -> 
     with client.websocket_connect("/ws") as ws:
         ws.receive_text()  # hello
         assert client.portal is not None
-        client.portal.call(s._on_bias, computed)  # every bias listener, on the loop
+        client.portal.call(s.on_bias, computed)  # every bias listener, on the loop
         for _ in range(400):
             frame = json.loads(ws.receive_text())
             p = frame["payload"]
@@ -162,8 +162,8 @@ def test_the_pusher_survives_an_index_the_session_no_longer_has(client: TestClie
     assert client.portal is not None
 
     def queue_ghosts() -> None:
-        hub._dirty["GONE"] = epoch_ms_now()
-        hub._chain_dirty["GONE"] = epoch_ms_now()
+        nse_frames(hub)._dirty["GONE"] = epoch_ms_now()
+        nse_frames(hub)._chain_dirty["GONE"] = epoch_ms_now()
 
     with client.websocket_connect("/ws") as ws:
         assert json.loads(ws.receive_text())["type"] == "hello"
@@ -187,9 +187,9 @@ def test_flow_queued_while_no_page_is_open_is_not_sent_later(client: TestClient)
     stale = FlowReading(
         index="FINNIFTY", ts=1, score=0.9, fut_book=None, fut_trades=None, options=None
     )
-    client.portal.call(hub._flow_pending.__setitem__, "FINNIFTY", stale)
+    client.portal.call(nse_frames(hub)._flow_pending.__setitem__, "FINNIFTY", stale)
     client.portal.call(asyncio.sleep, 0.1)  # pusher passes with no page open
-    assert "FINNIFTY" not in hub._flow_pending
+    assert "FINNIFTY" not in nse_frames(hub)._flow_pending
 
 
 def test_repaired_candles_send_every_page_a_fresh_hello(client: TestClient) -> None:

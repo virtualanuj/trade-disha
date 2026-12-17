@@ -17,7 +17,6 @@ from tradedisha.core.api.signals import SignalOut, signal_out
 from tradedisha.core.app_state import AppState
 from tradedisha.core.engine.bank import StatementKind
 from tradedisha.core.engine.paper import (
-    METALS,
     JournalStats,
     LevelChange,
     PaperError,
@@ -249,9 +248,8 @@ def trade_out(state: AppState, t: PaperTrade) -> PaperTradeOut:
 
 
 def _managers(state: AppState) -> list[PaperTradeManager]:
-    """The index manager, and the bullion one when bullion is loaded."""
-    desk = state.session.bullion_desk
-    mgrs = [state.session.paper, desk.paper if desk else None]
+    """Each loaded market's manager, in the app's order."""
+    mgrs = [p.paper_manager() for p in state.session.parts]
     return [m for m in mgrs if m is not None]
 
 
@@ -273,15 +271,16 @@ def today_trades(state: AppState) -> list[PaperTradeOut]:
 
 
 def _manager(state: AppState, index: str | None) -> PaperTradeManager:
-    """The manager for a market: bullion trades go to the bullion desk."""
-    desk = state.session.bullion_desk
-    if index in METALS:
-        if desk is None:
-            raise HTTPException(status_code=409, detail="bullion is not loaded")
-        return desk.paper
-    mgr = state.session.paper
+    """The manager of the market that trades `index`. An unknown signal or trade (no
+    index) goes to the app's first market, whose manager refuses it."""
+    session = state.session
+    part = next((p for p in session.parts if index is not None and p.owns_trade(index)), None)
+    part = part or session.primary()
+    if part is None:
+        raise HTTPException(status_code=409, detail="no market is loaded")
+    mgr = part.paper_manager()
     if mgr is None:
-        raise HTTPException(status_code=409, detail="the feed has not started yet")
+        raise HTTPException(status_code=409, detail=part.not_loaded())
     return mgr
 
 

@@ -2,7 +2,7 @@ import { frameLog, utf8Bytes } from '../lib/frameLog'
 import { clientLatency } from '../lib/latency'
 import { syncMarketClock } from '../lib/marketClock'
 import { useMarketStore } from '../state/store'
-import type { Frame } from './types'
+import type { BullionOut, Frame } from './types'
 
 const MIN_BACKOFF = 500
 const MAX_BACKOFF = 10_000
@@ -10,6 +10,9 @@ const MAX_BACKOFF = 10_000
 export const PING_MS = 5_000
 /** how long a ping may go unanswered before the socket is taken for dead */
 export const SILENT_MS = 15_000
+
+/** the bullion snapshot of an app without bullion (its hello has none) */
+const NO_BULLION: BullionOut = { metals: [], ratio: null }
 
 /** A socket's handlers off: nothing it reports any more reaches the store. */
 function detach(ws: WebSocket) {
@@ -151,28 +154,31 @@ export class MarketSocket {
     syncMarketClock(frame.t_mkt, recvAt)
     const s = useMarketStore.getState()
     switch (frame.type) {
-      case 'hello':
+      case 'hello': {
+        // a market the app does not run sends none of its keys: read as empty
+        const p = frame.payload
         s.applyHello(
-          frame.payload.health,
-          frame.payload.instruments,
-          frame.payload.prices,
-          frame.payload.chains,
-          frame.payload.candles,
-          frame.payload.bias,
-          frame.payload.parameters,
-          frame.payload.signals_active,
-          frame.payload.signals_today,
-          frame.payload.gates,
-          frame.payload.paper_trades,
-          frame.payload.stats,
-          frame.payload.flow,
+          p.health,
+          p.instruments ?? [],
+          p.prices ?? [],
+          p.chains ?? [],
+          p.candles ?? [],
+          p.bias,
+          p.parameters,
+          p.signals_active,
+          p.signals_today,
+          p.gates,
+          p.paper_trades,
+          p.stats ?? [],
+          p.flow ?? [],
         )
-        s.applyBullion(frame.payload.bullion, frame.payload.bullion_candles)
-        s.applyNews(frame.payload.news)
-        s.applyBank(frame.payload.bank)
-        s.applyQuotes(frame.payload.quotes)
-        s.applyBullionChains(frame.payload.bullion_chains)
+        s.applyBullion(p.bullion ?? NO_BULLION, p.bullion_candles ?? [])
+        s.applyNews(p.news)
+        s.applyBank(p.bank)
+        s.applyQuotes(p.quotes)
+        s.applyBullionChains(p.bullion_chains ?? [])
         break
+      }
       case 'bullion_chain':
         s.applyBullionChains(frame.payload)
         break

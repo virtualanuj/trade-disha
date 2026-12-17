@@ -5,9 +5,9 @@ import a connector, connectors never import a market, nse and bullion never impo
 other, and core imports none of them. Indicators stay pure: no api, feed or store module
 and no connector.
 
-The crossings that exist today are listed in `KNOWN`, each with the milestone that
-removes it. A crossing not on the list fails, and so does an entry that no longer
-crosses, so the list only shrinks.
+Core knows the markets only through the module seam (`core:modules.py`). `KNOWN` would
+list a crossing with the milestone that removes it; it is empty, and a crossing not on it
+fails, as does an entry that no longer crosses.
 """
 
 from __future__ import annotations
@@ -26,22 +26,10 @@ MAY_IMPORT: dict[str, frozenset[str]] = {
     "bullion": frozenset({"core", "macro"}),
 }
 GENERATED = "upstox/feed/proto"
-COMPOSITION = "E77.5: the composition leaves core (module seam, Session split)"
 
-# (importing module, imported package) -> the milestone that removes the crossing
-KNOWN: dict[tuple[str, str], str] = {
-    ("tradedisha.core.main", "nse"): COMPOSITION,
-    ("tradedisha.core.main", "bullion"): COMPOSITION,
-    ("tradedisha.core.market.session", "macro"): COMPOSITION,
-    ("tradedisha.core.market.session", "nse"): COMPOSITION,
-    ("tradedisha.core.market.session", "bullion"): COMPOSITION,
-    ("tradedisha.core.api.ws", "nse"): COMPOSITION,
-    ("tradedisha.core.api.ws", "bullion"): COMPOSITION,
-    ("tradedisha.core.api.raw", "nse"): COMPOSITION,
-    ("tradedisha.core.api.trade_path", "bullion"): COMPOSITION,
-    ("tradedisha.nse.tools.research", "bullion"): COMPOSITION,
-    ("tradedisha.nse.api.stats", "bullion"): COMPOSITION,
-}
+# (importing module, imported package) -> the milestone that removes the crossing; empty
+# since E77.5a took the composition out of core. A new crossing fails.
+KNOWN: dict[tuple[str, str], str] = {}
 
 
 def _modules(pkg: str) -> list[tuple[str, Path]]:
