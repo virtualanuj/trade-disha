@@ -38,6 +38,7 @@ describe('defaultPaperLots', () => {
     tag: 'seed',
     created_ts: 0,
     params: { nse: { paper } },
+    sections: [{ name: 'nse', label: 'NIFTY' }],
   })
 
   it('is the index default lots in force, when there is one', () => {

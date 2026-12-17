@@ -510,11 +510,19 @@ export interface BiasOut {
 export type ParamValues = Record<string, Record<string, unknown>>
 
 /** The config in force: a numbered, tagged version of the tunable parameters. */
+/** A parameter section: its stored name ("nse") and its name on the screens ("NIFTY"). */
+export interface ParamSectionRef {
+  name: string
+  label: string
+}
+
 export interface ParametersOut {
   version: number
   tag: string
   created_ts: number
   params: ParamValues
+  /** the sections this app loads, in `params`' order ("core" first) */
+  sections: ParamSectionRef[]
 }
 
 /** One editable value, as `GET /api/parameters/schema` describes it. */
@@ -551,6 +559,8 @@ export interface ConfigVersionOut {
   source: 'seed' | 'edit' | 'revert'
   reverted_from: number | null
   active: boolean
+  /** the sections whose values differ from the version before (the first: all it holds) */
+  changed: ParamSectionRef[]
 }
 
 export interface ConfigVersionDetail extends ConfigVersionOut {

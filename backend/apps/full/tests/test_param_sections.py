@@ -212,3 +212,29 @@ def test_a_bullion_save_keeps_nifty_and_a_nifty_save_keeps_bullion(tmp_path: Pat
     assert again.params.section(BullionParams).bullion.goldm_lots == 4
     assert again.params.section(NseParams).bias.entry_threshold == 0.6
     assert again.version == 3
+
+
+def test_a_revert_in_one_app_restores_its_own_markets_only(tmp_path: Path) -> None:
+    conn = connect(tmp_path / "p.sqlite")
+    settings = FullSettings(_env_file=None)
+    full = app_parameters(conn, settings)
+    full.load()  # v1
+    b = full.params.section(BullionParams)
+    nse = full.params.section(NseParams)
+    more = b.model_copy(update={"bullion": b.bullion.model_copy(update={"goldm_lots": 4})})
+    higher = nse.model_copy(update={"bias": nse.bias.model_copy(update={"entry_threshold": 0.6})})
+    full.save(full.params.with_section("bullion", more).with_section("nse", higher), "both")
+
+    bullion_app = app_parameters(conn, settings, "bullion")
+    bullion_app.load()
+    back = bullion_app.revert(1)
+    lots = BullionParams().bullion.goldm_lots
+    assert back.params.section(BullionParams).bullion.goldm_lots == lots
+    again = app_parameters(conn, settings).load()
+    assert again.params.section(NseParams).bias.entry_threshold == 0.6  # NIFTY's kept
+    assert full.changes()[3] == ["bullion"]
+
+    full.load()
+    both = full.revert(2)  # the full app restores both markets
+    assert both.params.section(BullionParams).bullion.goldm_lots == 4
+    assert both.params.section(NseParams).bias.entry_threshold == 0.6

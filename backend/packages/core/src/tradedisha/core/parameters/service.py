@@ -26,7 +26,7 @@ from typing import Any
 from pydantic import BaseModel, ValidationError
 
 from tradedisha.core.clock import epoch_ms_now
-from tradedisha.core.parameters.model import ParameterSet, ParamSection
+from tradedisha.core.parameters.model import CORE_SECTION, ParameterSet, ParamSection
 from tradedisha.core.store.config_versions import ConfigVersion, ConfigVersionStore, Source
 
 log = logging.getLogger(__name__)
@@ -291,9 +291,13 @@ class ParameterService:
             new = parent.model_copy(update={a: new})
         return self.save(cur.with_section(section.name, new), f"Factor {scope}.{name}: {value}")
 
-    def revert(self, version: int, tag: str | None = None) -> LoadedParameters:
-        """Put an old version's values back in force, as a new version. A section the old
-        version lacks keeps its current values."""
+    def revert(
+        self, version: int, tag: str | None = None, *, shared: bool = False
+    ) -> LoadedParameters:
+        """Put an old version's values back in force, as a new version (spec §3.2): the
+        sections of this app's markets, and core's shared ones only when `shared`. A section
+        the old version lacks, and every section of a market this app does not load, keeps
+        its current values."""
         old = self._store.get(version)
         if old is None:
             raise ParameterValidationError(
@@ -301,19 +305,34 @@ class ParameterService:
             )
         nested = self.values_of(old)
         cur = self.current.params
-        sections = {
-            s.name: validate_section(s, nested[s.name])
-            if s.name in nested
-            else cur.sections[s.name]
-            for s in self.sections
-        }
-        others = {**cur.others, **{k: v for k, v in nested.items() if k not in sections}}
+        sections = dict(cur.sections)
+        for s in self.sections:
+            if s.name in nested and (shared or s.name != CORE_SECTION.name):
+                sections[s.name] = validate_section(s, nested[s.name])
         return self.save(
-            ParameterSet(sections, others),
+            ParameterSet(sections, cur.others),
             tag or f"Revert to v{version}",
             source="revert",
             reverted_from=version,
         )
+
+    def changes(self) -> dict[int, list[str]]:
+        """Each version's sections whose values differ from the version before it, by
+        version; the first version changed every section it holds. A version saved before
+        the sections is compared as converted, so the split itself changes nothing."""
+        out: dict[int, list[str]] = {}
+        before: dict[str, Any] = {}
+        for v in sorted(self._store.list(), key=lambda v: v.version):
+            nested = self.values_of(v)
+            out[v.version] = [k for k, values in nested.items() if values != before.get(k)]
+            before = nested
+        return out
+
+    def label(self, name: str) -> str:
+        """A section's name as the screens show it ("NIFTY"); a section no installed module
+        declares is shown by its stored name."""
+        section = self._installed.get(name)
+        return section.label if section is not None else name
 
     def versions(self) -> list[ConfigVersion]:
         """Every saved version, newest first."""

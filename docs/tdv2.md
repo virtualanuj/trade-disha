@@ -30,8 +30,8 @@
 | E77.5b Replay per module | done (`4fe3208`; plan.md "Milestone E77.5b") |
 | E77.5c Settings per package | done (`4d0bd31`; plan.md "Milestone E77.5c") |
 | E77.5d Logging and latency per app | done (`72a8913`; plan.md "Milestone E77.5d") |
-| E77.6a Parameter sections per module | built 17/12/2026, `make check` green; awaiting the owner's check and commit |
-| E77.6b Revert per app, the filtered Versions list | not started |
+| E77.6a Parameter sections per module | done (`48b7446`) |
+| E77.6b Revert per app, the filtered Versions list | built 17/12/2026, `make check` green; awaiting the owner's check and commit |
 | E77.7 – E77.11 | not started |
 
 ## Context
@@ -1008,13 +1008,13 @@ entry goes into plan.md.
      macro fields go per market, field by field (see "Bias and signal engines"), through
      the `split per market` version. *Demo:* the Config drawer shows Trend under NIFTY and
      under bullion; a bullion-only save leaves NSE's sections intact; a replay scores the
-     same signals before and after. *Status:* built 17/12/2026 (plan.md "Milestone
-     E77.6a"), `make check` green; awaiting the owner's check and commit.
+     same signals before and after. *Status:* done (`48b7446`; plan.md "Milestone
+     E77.6a").
    - **E77.6b Revert per app and the filtered Versions list** (decision 12): a restore in
      an app restores only its markets' sections, core's only when "also restore shared
      settings" is ticked; the Versions tab lists the versions that changed a loaded
-     section, with "Show all". Until then a revert restores every section the version
-     holds. *Status:* not started.
+     section, with "Show all". *Status:* built 17/12/2026 (plan.md "Milestone E77.6b"),
+     `make check` green; awaiting the owner's check and commit.
 7. **E77.7 Database per module, cleanup per app.**
    - `schema_versions`, the baselines, adoption of existing databases, the
      schema-equivalence test, the two unused tables dropped, and the legacy chain retired.

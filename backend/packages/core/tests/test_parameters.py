@@ -450,4 +450,87 @@ def test_a_flat_version_can_be_reverted_to(
     assert svc.values_of(old)["demo"]["knobs"]["level"] == 0.6  # shown converted
     back = svc.revert(1)
     assert back.params.section(DemoParams).knobs.level == 0.6
-    assert back.params.others["other"]["knobs"]["level"] == 0.9
+    assert back.params.others["other"]["knobs"]["level"] == 0.9  # as it was in force
+
+
+def _with_balance(p: ParameterSet, balance: float) -> ParameterSet:
+    bank = p.core.bank.model_copy(update={"opening_balance": balance})
+    return p.with_section("core", p.core.model_copy(update={"bank": bank}))
+
+
+def test_a_revert_restores_this_apps_markets_and_shared_settings_only_when_asked(
+    conn: sqlite3.Connection, seeds: dict[str, Path]
+) -> None:
+    demo = _service(conn, seeds)
+    demo.load()  # v1: core and demo from their files
+    other = _service(conn, seeds, (OTHER,))
+    other.load()  # v2: other seeded
+    other.save(other.params.with_section("other", OtherParams(knobs=Knobs(level=0.8))), "o")
+    demo.load()
+    demo.save(_with_balance(_with_level(demo.params, 0.6), 1_000_000), "higher, richer")
+
+    back = demo.revert(1)
+    assert back.params.section(DemoParams).knobs.level == 0.5  # this app's market
+    assert back.params.core.bank.opening_balance == 1_000_000  # shared: not asked
+    assert back.params.others["other"]["knobs"]["level"] == 0.8  # another app's: kept
+    with pytest.raises(ParameterValidationError) as e:
+        demo.revert(1)  # only the shared settings differ, and they were not asked for
+    assert e.value.errors[0]["field"] == "<params>"
+
+    both = demo.revert(1, shared=True)
+    assert both.params.core.bank.opening_balance == CoreParams().bank.opening_balance
+    assert both.params.others["other"]["knobs"]["level"] == 0.8
+    assert _stored(conn)["other"]["knobs"]["level"] == 0.8
+
+
+def test_a_section_the_old_version_lacks_keeps_its_values(
+    conn: sqlite3.Connection, seeds: dict[str, Path]
+) -> None:
+    _service(conn, seeds, (OTHER,)).load()  # v1 holds core and other only
+    demo = _service(conn, seeds)
+    demo.load()  # v2: demo seeded
+    demo.save(_with_balance(_with_level(demo.params, 0.6), 1_000_000), "higher, richer")
+    back = demo.revert(1, shared=True)
+    assert back.params.core.bank.opening_balance == CoreParams().bank.opening_balance
+    assert back.params.section(DemoParams).knobs.level == 0.6
+
+
+def test_each_version_says_which_sections_it_changed(
+    conn: sqlite3.Connection, seeds: dict[str, Path]
+) -> None:
+    demo = _service(conn, seeds)
+    demo.load()
+    demo.save(_with_level(demo.params, 0.6), "higher")
+    demo.set_factor("DEMO", "pcr", enabled=False)
+    demo.save(_with_balance(demo.params, 1_000_000), "richer")
+    demo.revert(1, shared=True)
+    _service(conn, seeds, (OTHER,)).load()  # seeds other
+    assert demo.changes() == {
+        1: ["core", "demo"],
+        2: ["demo"],
+        3: ["demo"],
+        4: ["core"],
+        5: ["core", "demo"],
+        6: ["other"],
+    }
+    assert (demo.label("demo"), demo.label("core"), demo.label("gone")) == (
+        "Demo",
+        "Shared",
+        "gone",
+    )
+
+
+def test_the_split_of_a_flat_version_changes_nothing(
+    conn: sqlite3.Connection, seeds: dict[str, Path]
+) -> None:
+    flat = {"knobs": {"level": 0.6}, "other": {"level": 0.9}}
+    conn.execute(
+        "INSERT INTO config_versions (version, tag, created_ts, source, params_json)"
+        " VALUES (1, 'old', 1, 'edit', ?)",
+        (json.dumps(flat),),
+    )
+    svc = _service(conn, seeds)
+    assert svc.load().tag == "split per market"
+    changes = svc.changes()
+    assert set(changes[1]) == {"core", "demo", "other"}
+    assert changes[2] == []

@@ -60,7 +60,13 @@ class NoSocket {
   }
 }
 
-const params: ParametersOut = { version: 7, tag: 'wider stop', created_ts: 0, params: {} }
+const params: ParametersOut = {
+  version: 7,
+  tag: 'wider stop',
+  created_ts: 0,
+  params: {},
+  sections: [],
+}
 
 describe('ToolsMenu', () => {
   beforeEach(() => {

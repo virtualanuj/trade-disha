@@ -11,6 +11,7 @@ const v3: ConfigVersionDetail = {
   source: 'edit',
   reverted_from: null,
   active: false,
+  changed: [{ name: 'nse', label: 'NIFTY' }],
   params: {
     nse: {
       bias: { entry_threshold: 0.6, neutral_band: 0.2 },
@@ -31,6 +32,7 @@ function current(entry: number) {
           signal: { entry_mode: 'minute_close', last_signal_time: '15:00:00' },
         },
       },
+      sections: [{ name: 'nse', label: 'NIFTY' }],
     },
   })
 }

@@ -239,8 +239,10 @@ bar shows the version in force and opens a drawer on the right with three tabs:
   fields and nothing changes.
 - **Factors**: a switch per factor of each index and metal, with a one-line explanation. A
   flip is saved at once as its own version.
-- **Versions**: every version, the one in force marked; any other can be reverted to (as a
-  new version).
+- **Versions**: the versions that changed this app's settings (Show all lists every one),
+  the one in force marked; any other can be reverted to, as a new version. A revert
+  restores this app's markets, and the shared settings (hints, bank, news) only when you
+  tick that box.
 
 Each signal shows the config version it fired under; hover it for that version's values.
 Two parameters, `chain.strike_window` and `chain.recenter_strikes`, are not read yet: the

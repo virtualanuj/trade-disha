@@ -23,7 +23,16 @@ const v1: ParametersOut = {
       },
     },
   },
+  sections: [
+    { name: 'core', label: 'Shared' },
+    { name: 'nse', label: 'NIFTY' },
+    { name: 'bullion', label: 'Bullion' },
+  ],
 }
+
+const NIFTY = { name: 'nse', label: 'NIFTY' }
+const BULLION = { name: 'bullion', label: 'Bullion' }
+const SHARED = { name: 'core', label: 'Shared' }
 
 function field(
   path: string,
@@ -77,6 +86,7 @@ const history: ConfigVersionOut[] = [
     source: 'edit',
     reverted_from: null,
     active: true,
+    changed: [NIFTY],
   },
   {
     version: 1,
@@ -85,6 +95,7 @@ const history: ConfigVersionOut[] = [
     source: 'seed',
     reverted_from: null,
     active: false,
+    changed: [SHARED, NIFTY, BULLION],
   },
 ]
 
@@ -333,7 +344,56 @@ describe('ConfigDrawer', () => {
     await vi.waitFor(() => {
       expect(onSaved).toHaveBeenCalledTimes(1)
     })
-    expect(api.revert).toHaveBeenCalledWith(1, 'back to the start')
+    expect(api.revert).toHaveBeenCalledWith(1, 'back to the start', false)
+  })
+
+  it("lists the versions that changed this app's sections, and every one with Show all", async () => {
+    const bullionOnly: ConfigVersionOut = {
+      version: 3,
+      tag: 'bullion edit',
+      created_ts: 1_794_820_000_000,
+      source: 'edit',
+      reverted_from: null,
+      active: false,
+      changed: [BULLION],
+    }
+    const split: ConfigVersionOut = { ...bullionOnly, version: 4, tag: 'split', changed: [] }
+    const nseApp: ParametersOut = { ...v1, version: 2, sections: [SHARED, NIFTY] }
+    setup({ versions: vi.fn().mockResolvedValue([split, bullionOnly, ...history]) }, nseApp)
+    fireEvent.click(screen.getByRole('tab', { name: 'Versions' }))
+
+    const two = await screen.findByTestId('config-version-2')
+    expect(two).toHaveTextContent('changed NIFTY')
+    expect(screen.getByTestId('config-version-1')).toHaveTextContent(
+      'changed Shared · NIFTY · Bullion',
+    )
+    expect(screen.queryByTestId('config-version-3')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('config-version-4')).not.toBeInTheDocument()
+    expect(screen.getByTestId('config-history')).toHaveTextContent(
+      'The versions that changed Shared · NIFTY; 2 others hidden.',
+    )
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Show all' }))
+    expect(screen.getByTestId('config-version-3')).toHaveTextContent('changed Bullion')
+    expect(screen.getByTestId('config-version-4')).toHaveTextContent('no value changed')
+  })
+
+  it("a revert restores this app's markets, and the shared settings only when ticked", async () => {
+    const { api } = setup({}, { ...v1, version: 2, tag: 'higher bar' })
+    fireEvent.click(screen.getByRole('tab', { name: 'Versions' }))
+    const oldest = await screen.findByTestId('config-version-1')
+    fireEvent.click(within(oldest).getByRole('button', { name: 'Revert to version 1' }))
+
+    expect(oldest).toHaveTextContent('Restores NIFTY · Bullion as in v1')
+    const shared = within(oldest).getByRole('checkbox', {
+      name: 'also restore shared settings (hints, bank, news)',
+    })
+    expect(shared).not.toBeChecked()
+    fireEvent.click(shared)
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm revert' }))
+    await vi.waitFor(() => {
+      expect(api.revert).toHaveBeenCalledWith(1, 'Revert to v1', true)
+    })
   })
 
   describe('factors (E16)', () => {

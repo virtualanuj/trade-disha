@@ -335,8 +335,16 @@ unchanged on each save, so a save in the bullion app never touches NIFTY's value
   the field errors (named from the section, `nse.bias`) and nothing changes. A save with
   no change or without a tag is refused the same way.
 - **Revert.** `POST /api/parameters/versions/{n}/revert` saves version n's values as a new
-  version (tag "Revert to vN" unless one is given), so history is only ever added to. A
-  section version n lacks keeps its current values.
+  version (tag "Revert to vN" unless one is given), so history is only ever added to. It
+  restores the sections of the app's own markets; core's shared sections (`hints`, `bank`,
+  `news`) only when the body's `shared` is set ("also restore shared settings", off by
+  default). The sections of a market the app does not load, and a section version n
+  lacks, keep their current values. A revert that would change nothing is refused like a
+  save.
+- **What a version changed.** Each version lists the sections whose values differ from
+  the version before it (`ParameterService.changes`; the first version: every section it
+  holds). A version saved before the sections is compared as converted, so the split
+  itself changes nothing.
 - Each change publishes `ParametersChanged`, which sends the `parameters` frame.
 - **Per database.** Live and synthetic data use separate database files (§6), so each has
   its own version history. The offline scoring tool replays into a fresh scratch
@@ -1978,12 +1986,12 @@ market has none. The markets' fixed paths are registered before `/signals/{id}`.
 | GET | `/bank/statement?from=&to=&kind=&index=` | every cash move with the bank's figures after it: deposits, withdrawals, each trade's block and settlement (§10.5) |
 | GET | `/bullion` | the GOLD, GOLDM, SILVER and SILVERM snapshot (§6.6) |
 | GET | `/bullion/{metal}/candles` | today's bullion candles with VWAP, and `bias`: the contract's bias per minute today |
-| GET | `/parameters` | the config in force: version, tag, created_ts and the `ParameterSet` |
+| GET | `/parameters` | the config in force: version, tag, created_ts, the `ParameterSet` and `sections` (the app's, each with its name and label) |
 | GET | `/parameters/schema` | one entry per editable value: path, group, kind (number, integer, choice, time), limits, choices, help |
 | PUT | `/parameters` | `{tag, params}`: saves a new version; 200 with it, or 422 with field errors (nothing saved) |
-| GET | `/parameters/versions` | every version, newest first, with `active` on the one in force |
+| GET | `/parameters/versions` | every version, newest first, with `active` on the one in force and `changed`: the sections it changed (name and label) |
 | GET | `/parameters/versions/{n}` | one version with its stored values; 404 if there is none |
-| POST | `/parameters/versions/{n}/revert` | `{tag?}`: saves version n's values as a new version; 422 if n is unknown or already in force |
+| POST | `/parameters/versions/{n}/revert` | `{tag?, shared?}`: saves version n's values for the app's markets (and the shared sections with `shared`) as a new version; 422 if n is unknown or nothing would change |
 | PUT | `/parameters/factors/{scope}/{name}` | `{enabled}`: flips one factor switch as its own version (§8.4); 422 for an unknown scope or factor; no new version when already so |
 | GET | `/data/usage?until_date=` | DB size, tick rows/days total, and what a prune up to `until_date` would remove |
 | POST | `/data/prune-ticks` | body `{until_date}` → deletes ticks up to and including that date; returns rows removed |
@@ -2727,10 +2735,14 @@ NIFTY tab                           Headlines minimised
     it (`FACTOR_HELP` in
     `lib/factors.ts`); a factor switched off is dimmed. A flip is saved at once as its own
     version; "saving…" shows while it is in flight.
-  - **Versions**: every version, newest first, with its date, time and
-    source (from the seed files, edited, revert to vN); the one in force carries an "in
-    force" badge and the others a Revert button, which asks for a tag (pre-filled "Revert
-    to vN") and a confirmation.
+  - **Versions**: the versions that changed a section the app loads, and the one in
+    force, newest first; "Show all" lists every version, and a line above says how many
+    are hidden. Each shows its date, time, source (from the seed files, edited, revert to
+    vN) and the sections it changed ("changed NIFTY · Bullion", or "no value changed").
+    The one in force carries an "in force" badge and the others a Revert button, which
+    asks for a tag (pre-filled "Revert to vN") and a confirmation, says which markets it
+    restores, and has an "also restore shared settings (hints, bank, news)" box, off by
+    default.
   There is no "Reload config" button.
 - **ConfigVersionChip**: "v7" beside a signal in the signal card and in the Config column
   of "Signals today"; nothing for a signal with no version. Hovering or focusing it opens

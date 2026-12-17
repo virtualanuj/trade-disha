@@ -4,6 +4,7 @@ parameters. A market's own candle and bias routes are its own (`nse:api/candles.
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Sequence
 from dataclasses import asdict
 from typing import Any, Literal
 
@@ -116,11 +117,19 @@ class BiasOut(BaseModel):
     indicators: list[IndicatorOut]
 
 
+class SectionOut(BaseModel):
+    """A parameter section: its stored name ("nse") and its name on the screens ("NIFTY")."""
+
+    name: str
+    label: str
+
+
 class ParametersOut(BaseModel):
     version: int
     tag: str
     created_ts: int
     params: dict[str, Any]  # by section: "core", then each loaded market's
+    sections: list[SectionOut]  # the sections this app loads, in `params`' order
 
 
 class ParameterFieldOut(BaseModel):
@@ -151,6 +160,7 @@ class ParametersIn(BaseModel):
 
 class RevertIn(BaseModel):
     tag: str | None = None
+    shared: bool = False  # also restore core's shared sections (hints, bank, news)
 
 
 class ConfigVersionOut(BaseModel):
@@ -163,6 +173,7 @@ class ConfigVersionOut(BaseModel):
     source: str
     reverted_from: int | None
     active: bool
+    changed: list[SectionOut]  # the sections whose values differ from the version before
 
 
 class ConfigVersionDetail(ConfigVersionOut):
@@ -238,12 +249,23 @@ def bias_points(rows: list[sqlite3.Row]) -> list[BiasPoint]:
 def parameters_out(state: AppState) -> ParametersOut:
     cur = state.params.current
     return ParametersOut(
-        version=cur.version, tag=cur.tag, created_ts=cur.created_ts, params=cur.params.values()
+        version=cur.version,
+        tag=cur.tag,
+        created_ts=cur.created_ts,
+        params=cur.params.values(),
+        sections=[_section_out(state, name) for name in cur.params.sections],
     )
 
 
-def _version_out(state: AppState, v: ConfigVersion) -> ConfigVersionOut:
-    """A stored version, marked active when it is the one in force."""
+def _section_out(state: AppState, name: str) -> SectionOut:
+    return SectionOut(name=name, label=state.params.label(name))
+
+
+def _version_out(
+    state: AppState, v: ConfigVersion, changed: Sequence[str] = ()
+) -> ConfigVersionOut:
+    """A stored version, marked active when it is the one in force, with the sections it
+    changed (`ParameterService.changes`)."""
     return ConfigVersionOut(
         version=v.version,
         tag=v.tag,
@@ -251,6 +273,7 @@ def _version_out(state: AppState, v: ConfigVersion) -> ConfigVersionOut:
         source=v.source,
         reverted_from=v.reverted_from,
         active=v.version == state.params.current.version,
+        changed=[_section_out(state, name) for name in changed],
     )
 
 
@@ -313,7 +336,8 @@ async def save_parameters(body: ParametersIn, state: State) -> ParametersOut:
 
 @router.get("/parameters/versions", response_model=list[ConfigVersionOut])
 async def parameter_versions(state: State) -> list[ConfigVersionOut]:
-    return [_version_out(state, v) for v in state.params.versions()]
+    changes = state.params.changes()
+    return [_version_out(state, v, changes.get(v.version, ())) for v in state.params.versions()]
 
 
 @router.get("/parameters/versions/{version}", response_model=ConfigVersionDetail)
@@ -323,8 +347,9 @@ async def parameter_version(version: int, state: State) -> ConfigVersionDetail:
     v = state.params.get(version)
     if v is None:
         raise HTTPException(status_code=404, detail=f"there is no config version {version}")
+    changed = state.params.changes().get(version, [])
     return ConfigVersionDetail(
-        **_version_out(state, v).model_dump(), params=state.params.values_of(v)
+        **_version_out(state, v, changed).model_dump(), params=state.params.values_of(v)
     )
 
 
@@ -334,9 +359,10 @@ async def parameter_version(version: int, state: State) -> ConfigVersionDetail:
     responses={422: {"model": list[ReloadError]}},
 )
 async def revert_parameters(version: int, body: RevertIn, state: State) -> ParametersOut:
-    """Put an old version's values back in force, as a new version."""
+    """Put an old version's values back in force, as a new version: this app's markets'
+    sections, and core's shared ones when `shared` is set."""
     try:
-        state.params.revert(version, body.tag)
+        state.params.revert(version, body.tag, shared=body.shared)
     except ParameterValidationError as e:
         raise HTTPException(status_code=422, detail=e.errors) from e
     return await _announce(state)

@@ -210,7 +210,8 @@ Things that are easy to get wrong:
   `trend` and `macro` groups). The set in force is a `ParameterSet`, edited in the UI and
   stored as numbered, tagged versions in the `config_versions` table, every section by name;
   an app validates its own sections and keeps the others as stored. The highest version is
-  in force and `core:parameters/service.py` never rewrites one (a revert is a new version).
+  in force and `core:parameters/service.py` never rewrites one (a revert is a new version, and
+  restores only the app's own markets, core's shared sections when asked).
   `config/<section>/params.toml` only seeds a section a database lacks; a version saved
   before the sections (one flat set) is converted through each section's `from_flat` and
   saved split. Components take their section as a callable (the part's `params()`, which is

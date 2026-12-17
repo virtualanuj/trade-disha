@@ -124,13 +124,19 @@ export function getConfigVersion(version: number): Promise<ConfigVersionDetail> 
   return hit
 }
 
-/** Put an old version's values back in force, as a new version. */
-export function revertConfigVersion(version: number, tag?: string): Promise<ParametersOut> {
-  return sendConfig(
-    `/api/parameters/versions/${String(version)}/revert`,
-    'POST',
-    tag ? { tag } : {},
-  )
+/**
+ * Put an old version's values back in force, as a new version: this app's markets, and the
+ * shared settings (hints, bank, news) only when `shared`.
+ */
+export function revertConfigVersion(
+  version: number,
+  tag?: string,
+  shared = false,
+): Promise<ParametersOut> {
+  return sendConfig(`/api/parameters/versions/${String(version)}/revert`, 'POST', {
+    ...(tag ? { tag } : {}),
+    shared,
+  })
 }
 
 /** The server refused; `message` is its reason, fit to show the trader. */

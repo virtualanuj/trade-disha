@@ -9,7 +9,13 @@ import {
   setFactor,
   type ConfigError,
 } from '../../api/client'
-import type { ConfigVersionOut, ParameterField, ParametersOut, ParamValues } from '../../api/types'
+import type {
+  ConfigVersionOut,
+  ParameterField,
+  ParametersOut,
+  ParamSectionRef,
+  ParamValues,
+} from '../../api/types'
 import { changedPaths, flatten, rangeHint, same, toValues, type Draft } from '../../lib/config'
 import {
   FACTOR_HELP,
@@ -27,7 +33,7 @@ export interface ConfigApi {
   schema: () => Promise<ParameterField[]>
   save: (tag: string, params: ParamValues) => Promise<ParametersOut>
   versions: () => Promise<ConfigVersionOut[]>
-  revert: (version: number, tag?: string) => Promise<ParametersOut>
+  revert: (version: number, tag?: string, shared?: boolean) => Promise<ParametersOut>
   /** one factor switch flipped: a new version with a fixed tag (E16) */
   setFactor: (scope: string, name: string, enabled: boolean) => Promise<ParametersOut>
 }
@@ -137,7 +143,12 @@ export function ConfigDrawer({ parameters, effectiveFrom, onSaved, onClose, api 
           <FactorsTab parameters={parameters} setFactor={api.setFactor} onSaved={saved} />
         </div>
       ) : (
-        <History key={parameters.version} api={api} onSaved={saved} />
+        <History
+          key={parameters.version}
+          api={api}
+          sections={parameters.sections}
+          onSaved={saved}
+        />
       )}
     </Drawer>
   )
@@ -474,15 +485,40 @@ const SOURCE: Record<ConfigVersionOut['source'], string> = {
   revert: 'revert',
 }
 
+/** the core section: the shared settings (hints, bank, news) */
+const SHARED = 'core'
+
+/** "NIFTY · Bullion" */
+function labels(sections: ParamSectionRef[]): string {
+  return sections.map((s) => s.label).join(' · ')
+}
+
+interface HistoryProps {
+  api: ConfigApi
+  /** the sections this app loads */
+  sections: ParamSectionRef[]
+  onSaved: (p: ParametersOut) => void
+}
+
 /**
- * Every version, each but the one in force with a Revert that asks for a tag first.
- * Keyed by the version in force, so a save or revert reloads it.
+ * The versions that changed a section this app loads, and the one in force ("Show all" lists
+ * every version). Each but the one in force has a Revert that asks for a tag first: it
+ * restores this app's markets, and the shared settings only when that box is ticked. Keyed
+ * by the version in force, so a save or revert reloads it.
  */
-function History({ api, onSaved }: { api: ConfigApi; onSaved: (p: ParametersOut) => void }) {
+function History({ api, sections, onSaved }: HistoryProps) {
   const [rows, setRows] = useState<ConfigVersionOut[] | null>(null)
   const [errors, setErrors] = useState<ConfigError[]>([])
-  const [target, setTarget] = useState<{ version: number; tag: string } | null>(null)
+  const [target, setTarget] = useState<{ version: number; tag: string; shared: boolean } | null>(
+    null,
+  )
   const [busy, setBusy] = useState(false)
+  const [showAll, setShowAll] = useState(false)
+  const loaded = new Set(sections.map((s) => s.name))
+  const markets = sections.filter((s) => s.name !== SHARED)
+  const mine = (v: ConfigVersionOut) => v.active || v.changed.some((c) => loaded.has(c.name))
+  const shown = (rows ?? []).filter((v) => showAll || mine(v))
+  const hidden = (rows?.length ?? 0) - shown.length
 
   useEffect(() => {
     let live = true
@@ -505,7 +541,7 @@ function History({ api, onSaved }: { api: ConfigApi; onSaved: (p: ParametersOut)
     setErrors([])
     try {
       // no reset of `busy` on success: the new version remounts this list
-      onSaved(await api.revert(target.version, target.tag.trim() || undefined))
+      onSaved(await api.revert(target.version, target.tag.trim() || undefined, target.shared))
     } catch (e: unknown) {
       setErrors(describe(e))
       setBusy(false)
@@ -520,7 +556,30 @@ function History({ api, onSaved }: { api: ConfigApi; onSaved: (p: ParametersOut)
         </div>
       ))}
       {rows === null && errors.length === 0 ? <div className="text-fg-muted">Loading…</div> : null}
-      {(rows ?? []).map((v) => (
+      {rows !== null ? (
+        <div className="mb-2 flex items-baseline gap-2 text-xs text-fg-muted">
+          <span className="min-w-0 flex-1">
+            {showAll
+              ? 'Every version.'
+              : `The versions that changed ${labels(sections)}${
+                  hidden > 0
+                    ? `; ${String(hidden)} ${hidden === 1 ? 'other' : 'others'} hidden`
+                    : ''
+                }.`}
+          </span>
+          <label className="flex shrink-0 items-center gap-1">
+            <input
+              type="checkbox"
+              checked={showAll}
+              onChange={(e) => {
+                setShowAll(e.target.checked)
+              }}
+            />
+            Show all
+          </label>
+        </div>
+      ) : null}
+      {shown.map((v) => (
         <div
           key={v.version}
           className="border-t border-border/40 py-1.5"
@@ -542,7 +601,11 @@ function History({ api, onSaved }: { api: ConfigApi; onSaved: (p: ParametersOut)
                 disabled={busy}
                 aria-label={`Revert to version ${String(v.version)}`}
                 onClick={() => {
-                  setTarget({ version: v.version, tag: `Revert to v${String(v.version)}` })
+                  setTarget({
+                    version: v.version,
+                    tag: `Revert to v${String(v.version)}`,
+                    shared: false,
+                  })
                 }}
               >
                 Revert
@@ -552,6 +615,8 @@ function History({ api, onSaved }: { api: ConfigApi; onSaved: (p: ParametersOut)
           <div className="pl-10 text-[11px] text-fg-muted">
             {fmtDate(v.created_ts)} {fmtIstTime(v.created_ts)} · {SOURCE[v.source]}
             {v.reverted_from != null ? ` to v${String(v.reverted_from)}` : ''}
+            {' · '}
+            {v.changed.length > 0 ? `changed ${labels(v.changed)}` : 'no value changed'}
           </div>
           {target?.version === v.version ? (
             <div className="mt-1 flex items-center gap-2 pl-10">
@@ -561,7 +626,7 @@ function History({ api, onSaved }: { api: ConfigApi; onSaved: (p: ParametersOut)
                 maxLength={MAX_TAG}
                 value={target.tag}
                 onChange={(e) => {
-                  setTarget({ version: v.version, tag: e.target.value })
+                  setTarget({ ...target, tag: e.target.value })
                 }}
               />
               <button
@@ -584,6 +649,25 @@ function History({ api, onSaved }: { api: ConfigApi; onSaved: (p: ParametersOut)
               >
                 {busy ? 'Reverting…' : 'Confirm revert'}
               </button>
+            </div>
+          ) : null}
+          {target?.version === v.version ? (
+            <div className="mt-1 pl-10 text-[11px] text-fg-muted">
+              <div>
+                Restores {labels(markets)} as in v{v.version}; other apps&apos; markets keep their
+                values.
+              </div>
+              <label className="mt-0.5 flex items-center gap-1">
+                <input
+                  type="checkbox"
+                  checked={target.shared}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setTarget({ ...target, shared: e.target.checked })
+                  }}
+                />
+                also restore shared settings (hints, bank, news)
+              </label>
             </div>
           ) : null}
         </div>

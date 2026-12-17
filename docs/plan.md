@@ -2379,10 +2379,55 @@ NIFTY and one bullion value was in the next minute's bullion weights; a NIFTY an
 switch were each a version of their own, and GOLD's left GOLDM's factor alone. The NSE app
 and the bullion app each showed only their own groups, saved their own section and kept
 the other's unchanged, and refused the other market's switch (its message now says the
-market is not in the app). Nothing above INFO in any of the three logs.
+market is not in the app). Nothing above INFO in any of the three logs. Committed
+(`48b7446`).
 
 **Builder's calls:** listed in tdv2.md under "Parameters (E77.6a)". Until E77.6b a revert
 restores every section the version holds.
+
+## Milestone E77.6b — Revert per app, the filtered Versions list (17/12/2026, enhancement 77)
+
+**Goal:** the second of E77.6's two steps ([tdv2.md](tdv2.md), decision 12): a revert in
+an app changes only that app's markets, and its Versions tab lists the versions that
+changed something it uses.
+
+**Built:**
+- `ParameterService.revert(n, tag, *, shared=False)` restores version n's sections of the
+  app's own markets, and core's (`hints`, `bank`, `news`) only with `shared`. A market the
+  app does not load keeps its values, as does a section version n lacks; a revert that
+  would change nothing is refused like a save. `POST .../revert` takes `{tag?, shared?}`.
+- `ParameterService.changes()`: each version's sections whose values differ from the
+  version before (the first: all it holds), a version saved before the sections compared
+  as converted, so `split per market` changes nothing. The versions API gives each version
+  its `changed` sections and `GET /api/parameters` the app's `sections`, each with its
+  name and label (`ParameterService.label`).
+- The Versions tab lists the versions that changed one of the app's sections and the one
+  in force, says how many others are hidden, and has "Show all"; each version shows what
+  it changed. Revert says which markets it restores and has an "also restore shared
+  settings (hints, bank, news)" box, off by default.
+- Tests: core's service on its own sections (`core/tests/test_parameters.py`: a revert
+  restores the app's market, the shared settings only when asked, another app's section
+  never; a section the old version lacks keeps its values; what each version changed,
+  through seeds, edits, flips, reverts and the split); a bullion revert keeps NIFTY's
+  values and a full-app revert restores both (`apps/full/tests/test_param_sections.py`);
+  the API's `changed`, `sections` and `shared` (`apps/full/tests/test_config_api.py`); the
+  tab's filter, Show all, what changed and the box (`ConfigDrawer.test.tsx`).
+
+**Status (2026-12-17):** `make check` green (1,346 backend tests, 713 frontend). On the live
+feed (a copy of `live.sqlite`, MCX open), after a save in the full app that changed the
+opening balance, NIFTY's setup threshold and bullion's macro share: the bullion app's
+Versions tab listed the versions that changed Shared or Bullion (12 others hidden), each
+with what it changed; a revert to v18 there brought back bullion's macro share alone,
+in the next minute's bias for all four contracts, with NIFTY's threshold and the balance
+kept; the same revert with "also restore shared settings" ticked brought back the
+balance alone, booked by the bank as a withdrawal. The NSE app's tab hid the bullion-only
+versions and the split (10 hidden), and "Show all" listed all 24. Nothing above INFO in
+any of the three logs.
+
+**Builder's calls:** the version in force is always listed, whatever it changed; "Show
+all" is not remembered between openings of the drawer; one app runs on a machine at a
+time (decision 5), so a save carries the other apps' sections as this app last loaded
+them.
 
 ## Milestone S3 — Switch on, on evidence (planned)
 
