@@ -24,6 +24,7 @@ ENV_PREFIX = "TRADEDISHA_"
 REPO_ROOT = Path(__file__).resolve().parents[6]
 
 FeedProviderName = Literal["synthetic", "replay", "upstox"]
+LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
 
 
 def home_dir() -> Path:
@@ -66,7 +67,12 @@ class CoreSettings(BaseSettings):
     data_dir: Path = Path("data")
     """Instrument files and other downloads."""
     log_dir: Path = Path("data/logs")
-    """The rotating log file."""
+    """The app's rotating log file, `tradedisha-<app>.log`."""
+    log_level: LogLevel = "INFO"
+    """The least severe level logged."""
+    log_levels: dict[str, LogLevel] = {}
+    """A level per package over `log_level`, e.g. {"upstox":"DEBUG"}; a key that is not a
+    package names a library's logger (httpx)."""
     db_path: Path = Path("data/tradedisha.sqlite")
     """The database. Keep live recordings apart from synthetic ones (`data/live.sqlite`):
     both use the same instrument keys. A replay reads the same file."""

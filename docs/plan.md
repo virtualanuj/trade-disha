@@ -2265,6 +2265,62 @@ XAUUSD and XAGUSD, and GOLD's world vote named its source "cTrader (demo)"; the 
 started with 94 Upstox keys (no NSE one), cTrader connected and MCX live. With an NSE key and
 a typo in the environment, the bullion app warns of the typo and notes the NSE key.
 
+## Milestone E77.5d — Logging and latency per app (17/12/2026, enhancement 77)
+
+**Goal:** the last of E77.5's four steps ([tdv2.md](tdv2.md)): every log line says which
+app and package wrote it, each app has its own log file, and each app measures only its own
+markets' latency.
+
+**Built:**
+- `core:logs.py`: a filter adds `app` and `pkg` to every record; the file is
+  `tradedisha-<app>.log` (10 MB × 6), the terminal tags lines `[<app>]`; the older
+  `tradedisha.log` is read as the full app's history. `read_entries` reads one app's files
+  or every app's merged by time (`all_apps`), and filters by package; `/api/logs` takes
+  `pkg` and `all_apps` and returns each entry's `app` and `pkg` (the drawer's controls for
+  them are E77.9's).
+- Settings `log_level` and `log_levels` (core's): a level per package, or per library
+  logger (`httpx`); a key naming neither is a warning at start.
+- One startup line (`main.py:startup_summary`): the app, its packages' versions, the role
+  bindings, the feed, the home folder, the `.env` files present, the database and its
+  schema version.
+- Secrets masked in both outputs: credential-named parameters (`client_secret=`,
+  `refresh_token=`, `code=`, JSON `"access_token"`, `Bearer`) and every value a connector
+  hands to `hide_in_log` (Upstox: the API secret and each token; cTrader: the client
+  secret and both tokens). Found while building it: cTrader's token refresh sends the
+  secret and refresh token in the URL, and httpx logs every request URL at INFO, so the
+  next automatic refresh would have written both into the log (none had yet).
+- Latency: the fixed market list is gone. `AppModule.latency_hops` (nse: NSE's four;
+  bullion: MCX's four and `bullion_eval_lag`) and `ConnectorDeclaration.latency_hops`
+  (cTrader: the spot four) give the app's hops, `loop_lag` core's; `LatencyTracker(hops=)`
+  keeps those alone and drops a sample of another market. The debug overlay shows a
+  section only for a market whose hops `/metrics` lists.
+- Tests: the log fields, file per app, legacy history, all-apps merge, package filter and
+  levels (`apps/full/tests/test_logs.py`); redaction, and a login (Upstox) and a refresh
+  (cTrader) against fakes writing no token or secret (`testsupport:logs.py:log_output`);
+  a real start from a home folder writes one startup line to the bullion app's file, with
+  the level and typo warnings (`apps/full/tests/test_startup.py`); each app's hops
+  (`core/tests/test_latency.py`, `test_latency_markets.py`, the nse and bullion app
+  tests); the overlay's sections.
+
+**Status (2026-12-17):** `make check` green (1,307 backend tests, 708 frontend). The
+bullion app on the live feed (a copy of the database, logs to a scratch folder): only
+`tradedisha-bullion.log` written, every line `"app":"bullion"` and no `nse` package; the
+startup line named the packages, `exchange_feed:upstox,spot_metals:ctrader`, the home
+folder, `.env` and the database; `/api/metrics` listed MCX's, `bullion_eval_lag`, spot's
+and `loop_lag` only, with live MCX and spot samples; none of the Upstox token, its API
+secret or cTrader's secret and tokens anywhere in the file or the terminal. The check found
+that a library which makes its loggers on first use (httpcore) was refused as "no package
+or logger"; a key naming an installed module is now taken as its logger, and with
+`{"httpcore":"DEBUG"}` only httpcore's lines turned verbose.
+
+**Builder's calls:** the terminal tag is the app (the logger name already shows the
+package); a value shorter than eight characters is not masked on its own; the startup
+line names the `.env` files present in the home folder. Left for E77.7 (each needs a
+migration, and E77.7 brings the schema work together): `feed_events.source` and `app` with
+event kinds per package, the app on each `latency_samples` row, and `schema_versions` in
+the startup line (it shows `user_version` until then). Left for E77.9: the Logs drawer's
+package filter and "All apps" switch, and the frame log's module tags.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

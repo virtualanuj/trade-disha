@@ -18,6 +18,7 @@ import httpx
 
 from tradedisha.core.clock import IST, epoch_ms_now, ist_to_ms, ms_to_ist
 from tradedisha.core.events import AuthChanged, EventBus
+from tradedisha.core.logs import hide_in_log
 from tradedisha.upstox.config import UpstoxSettings
 
 AuthState = Literal["missing", "valid", "expired", "not_required"]
@@ -50,6 +51,7 @@ def valid_token(conn: sqlite3.Connection, now_ms: int) -> str | None:
     row = conn.execute("SELECT token, expires_at FROM sessions ORDER BY id DESC LIMIT 1").fetchone()
     if row is None or now_ms >= int(row[1]):
         return None
+    hide_in_log(str(row[0]))
     return str(row[0])
 
 
@@ -73,6 +75,7 @@ class AuthService:
         self._events = events
         self._now_ms = now_ms
         self._transport = transport
+        hide_in_log(settings.upstox_api_secret)
         self._pending: list[str] = []  # `state` values of logins in flight
 
     # -- state -------------------------------------------------------------
@@ -156,6 +159,7 @@ class AuthService:
         token = resp.json().get("access_token")
         if not isinstance(token, str) or not token:
             raise AuthError("Upstox replied without an access token.")
+        hide_in_log(token)
         now = self._now_ms()
         self._conn.execute(
             "INSERT INTO sessions (token, obtained_at, expires_at) VALUES (?, ?, ?)",

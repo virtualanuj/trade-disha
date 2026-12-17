@@ -20,6 +20,7 @@ from tradedisha.core.api.signals import SignalPart
 from tradedisha.core.clock import MarketClock
 from tradedisha.core.config import CoreSettings, settings_as
 from tradedisha.core.connections import InstrumentSource, futures
+from tradedisha.core.metrics.latency import market_hops
 from tradedisha.core.modules import AppModule, MarketPart
 from tradedisha.macro.market.part import mcx_clock_on
 
@@ -35,6 +36,8 @@ class BullionModule(AppModule):
     name = "bullion"
     requires = ("macro",)
     settings_model = BullionSettings
+    # MCX's prices; and from a minute close to its evaluation (the spot hops: cTrader's)
+    latency_hops = (*market_hops("mcx"), "bullion_eval_lag")
 
     def routers(self) -> list[APIRouter]:
         return [snapshot.router]

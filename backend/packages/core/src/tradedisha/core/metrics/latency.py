@@ -4,8 +4,10 @@ Hops (spec §14a): src_to_in (exchange ts → ingest), in_to_out (ingest → WS 
 out_to_recv and recv_to_paint (reported by the browser), bullion_eval_lag (an MCX minute
 close to its bullion evaluation, the configured offset and any delay on top; not budgeted)
 and loop_lag (asyncio scheduling).
-The first four are kept per market (enhancement 43): NSE under the plain names, MCX and US
-suffixed (`in_to_out_mcx`, `src_to_in_us`), so the stored NSE history carries on.
+The first four are kept per market (enhancement 43): NSE under the plain names, the others
+suffixed (`in_to_out_mcx`, `src_to_in_spot`), so the stored NSE history carries on. Each
+market and connector declares its own hops (`AppModule.latency_hops`,
+`ConnectorDeclaration.latency_hops`); the tracker keeps only the app's.
 """
 
 from __future__ import annotations
@@ -14,23 +16,25 @@ import asyncio
 import math
 import sqlite3
 from collections import defaultdict, deque
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Literal
 
 from tradedisha.core.clock import epoch_ms_now
 
-# "spot": cTrader's spot gold and silver (E65); it replaced the US ETFs' "us" (E66)
-Market = Literal["nse", "mcx", "spot"]
-MARKETS: tuple[Market, ...] = ("nse", "mcx", "spot")
 MARKET_HOPS = ("src_to_in", "in_to_out", "out_to_recv", "recv_to_paint")
+# the market whose hops keep the plain names: the stored history began with it alone
+PLAIN_MARKET = "nse"
+CORE_HOPS = ("loop_lag",)
 
 
-def hop(base: str, market: Market) -> str:
-    """A hop's name for a market: NSE keeps the plain name, MCX and spot are suffixed."""
-    return base if market == "nse" else f"{base}_{market}"
+def hop(base: str, market: str) -> str:
+    """A hop's name for a market: NSE keeps the plain name, the others are suffixed."""
+    return base if market == PLAIN_MARKET else f"{base}_{market}"
 
 
-HOPS = (*(hop(b, m) for m in MARKETS for b in MARKET_HOPS), "bullion_eval_lag", "loop_lag")
+def market_hops(market: str) -> tuple[str, ...]:
+    """A timed market's four hops, as a package declares them."""
+    return tuple(hop(b, market) for b in MARKET_HOPS)
 
 
 @dataclass(frozen=True)
@@ -53,9 +57,17 @@ def percentile(sorted_values: list[float], q: float) -> float:
 
 
 class LatencyTracker:
-    """Keeps the last `window_ms` of samples per hop in memory."""
+    """Keeps the last `window_ms` of samples per hop in memory: of the `hops` given (the
+    app's; a sample of another is dropped), in their order, or of any hop recorded."""
 
-    def __init__(self, *, window_ms: int = 15 * 60_000, max_per_hop: int = 20_000) -> None:
+    def __init__(
+        self,
+        *,
+        hops: Iterable[str] | None = None,
+        window_ms: int = 15 * 60_000,
+        max_per_hop: int = 20_000,
+    ) -> None:
+        self.hops: tuple[str, ...] | None = tuple(dict.fromkeys(hops)) if hops is not None else None
         self._window = window_ms
         self._samples: dict[str, deque[tuple[int, float]]] = defaultdict(
             lambda: deque(maxlen=max_per_hop)
@@ -64,6 +76,8 @@ class LatencyTracker:
     def record(self, hop: str, value_ms: float, *, at_ms: int | None = None) -> None:
         if value_ms < 0:
             return  # clock skew; ignore rather than pollute
+        if self.hops is not None and hop not in self.hops:
+            return  # a market this app does not load
         self._samples[hop].append((at_ms if at_ms is not None else epoch_ms_now(), value_ms))
 
     def _recent(self, hop: str, since_ms: int) -> list[float]:
@@ -86,7 +100,8 @@ class LatencyTracker:
         )
 
     def summaries(self, *, last_ms: int | None = None) -> list[HopSummary]:
-        return [self.summary(h, last_ms=last_ms) for h in HOPS]
+        hops = self.hops if self.hops is not None else tuple(self._samples)
+        return [self.summary(h, last_ms=last_ms) for h in hops]
 
     def persist_minute(self, conn: sqlite3.Connection, minute_ts: int) -> None:
         """Store the last 60 s of each hop with samples as one `latency_samples` row,

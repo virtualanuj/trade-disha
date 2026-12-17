@@ -80,7 +80,9 @@ milestone, is in [docs/plan.md](docs/plan.md).
 - **Data:** Tools → Data shows what the database holds and deletes old raw ticks (giving
   the space back to the disk), and streams the raw data: every broker tick with all its
   fields, filtered by market or name, and every frame the page was sent.
-- **Logs:** the app logs to `data/logs/tradedisha.log` (rotating) as well as the terminal;
+- **Logs:** the app logs to `data/logs/tradedisha-<app>.log` (rotating; one file per app,
+  `TRADEDISHA_LOG_LEVELS` turns one package up, e.g. `{"upstox":"DEBUG"}`) as well as the
+  terminal;
   Tools → Logs shows its warnings and errors with their tracebacks, searchable, and the
   feed's gaps in words: how long, from when, and whether the computer was asleep.
 

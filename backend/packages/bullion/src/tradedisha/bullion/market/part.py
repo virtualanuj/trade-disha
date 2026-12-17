@@ -46,7 +46,6 @@ from tradedisha.core.feed.synthetic import SyntheticUniverse
 from tradedisha.core.indicators import IndicatorResult
 from tradedisha.core.instruments.models import Instrument
 from tradedisha.core.market.candles import MINUTE_MS, Candle, CandleBuilder
-from tradedisha.core.metrics.latency import Market
 from tradedisha.core.modules import Banner, GapBuilder, MarketPart, TradeSource
 from tradedisha.core.store.ticks import TickTable
 from tradedisha.macro.indicators.votes import bullion_macro_indicators
@@ -470,7 +469,7 @@ class BullionMarket(MarketPart):
     def side_key(self, key: str) -> bool:
         return key in self.keys
 
-    def latency_market(self, key: str) -> Market | None:
+    def latency_market(self, key: str) -> str | None:
         """MCX bullion is timed as `mcx`, the spot metals as `spot` (enhancement 43)."""
         if key in self.keys:
             return "mcx"

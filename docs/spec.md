@@ -187,7 +187,8 @@ so the bullion app has no NSE key. A package's code takes its settings as its ow
 | `feed_provider` | core | `synthetic` | `synthetic`, `replay` or `upstox` |
 | `exchange_feed`, `spot_metals` | core | `upstox`, `ctrader` | the connector each role is bound to on the live feed (§6.1); empty or not installed leaves the role unbound (without `spot_metals` only the `world_metal` vote is missing) |
 | `db_path`, `data_dir` | core | `data/tradedisha.sqlite`, `data/` | live recordings usually use `data/live.sqlite` |
-| `log_dir` | core | `data/logs/` | the rotating log file, `tradedisha.log` (§14) |
+| `log_dir` | core | `data/logs/` | the app's rotating log file, `tradedisha-<app>.log` (§14) |
+| `log_level`, `log_levels` | core | `INFO`, none | the least severe level logged, and a level per package over it as JSON (`{"upstox":"DEBUG"}`; a key that is not a package names a library's logger, `httpx`); a key naming neither is a warning at start (§14) |
 | `news_stocks_file` | core | `config/core/news-stocks.txt` | headlines (§6.7); how often is the `news.poll_seconds` parameter (§3.2) |
 | `enforce_signal_hours` | core | unset | unset = enforce unless the feed is synthetic |
 | `risk_free_rate` | core | 0.065 | for computed delta |
@@ -1948,7 +1949,7 @@ market has none. The markets' fixed paths are registered before `/signals/{id}`.
 | PUT | `/parameters/factors/{scope}/{name}` | `{enabled}`: flips one factor switch as its own version (§8.4); 422 for an unknown scope or factor; no new version when already so |
 | GET | `/data/usage?until_date=` | DB size, tick rows/days total, and what a prune up to `until_date` would remove |
 | POST | `/data/prune-ticks` | body `{until_date}` → deletes ticks up to and including that date; returns rows removed |
-| GET | `/logs?level=&q=&limit=` | the log file's newest entries (§14) at `level` and up (default `WARNING`) containing `q` in message, module or traceback, newest first, at most `limit` (200, up to 1000); `path` and `more` (older entries also match). The file is read in a worker thread |
+| GET | `/logs?level=&q=&pkg=&all_apps=&limit=` | this app's log's newest entries (§14), or every app's merged by time with `all_apps`, at `level` and up (default `WARNING`), of package `pkg` if given, containing `q` in message, module or traceback, newest first, at most `limit` (200, up to 1000); each with its `app` and `pkg`; `path` (this app's current file) and `more` (older entries also match). The files are read in a worker thread |
 | GET | `/logs/feed-events?problems=&limit=` | `feed_events` for the Logs drawer, newest first: a gap's start and end as one `gap` row (market, `from_ms`, `duration_ms`, `ended`, `asleep`); with `problems` (the default) gaps and logouts only |
 | GET | `/metrics` | latency p50/p95/p99 per hop (last 1 and 15 min), event-loop lag |
 | POST | `/metrics/client` | the browser's per-minute latency summary (receive and paint hops) |
@@ -2786,12 +2787,26 @@ NIFTY tab                           Headlines minimised
     known LTP marked `stale`. Entering and leaving degraded mode are recorded in
     `feed_events` with the gap duration. On the live feed, leaving it queues the repair
     of the minutes the gap carried forward (§6.5).
-  - **The log.** The app logs INFO and up to the terminal (text) and to
-    `<log_dir>/tradedisha.log` (§3.1), one JSON record a line (`t` epoch ms, `level`,
-    `logger`, `msg`, `exc` with the traceback), 10 MB a file with five older ones kept
-    (`.1` the newest of them). It is set up by the app factory when it runs for real, in
-    the dev server's reload worker too; tests leave logging alone. uvicorn's own errors
-    reach the file, its access lines do not. The Logs drawer reads it (§13.2). A gap in
+  - **The log.** The app logs `log_level` (INFO) and up, and a package in `log_levels`
+    from its own level (§3.1), to the terminal (text, tagged `[<app>]`) and to its own
+    file, `<log_dir>/tradedisha-<app>.log`, so apps on one machine never share one: one
+    JSON record a line (`t` epoch ms, `level`, `logger`, `app`, `pkg` the package that
+    wrote it, `msg`, `exc` with the traceback), 10 MB a file with five older ones kept
+    (`.1` the newest of them). The older shared `tradedisha.log` is read as the full app's
+    history. It is set up by the app factory when it runs for real, in the dev server's
+    reload worker too; tests leave logging alone. uvicorn's own errors reach the file, its
+    access lines do not. The Logs drawer reads it (§13.2).
+  - **The startup line.** Once the state is built, one INFO line says what the process
+    is: the app, its packages with their versions, the roles and the connectors bound to
+    them (the stand-in's name on replay and synthetic), the feed, the home folder, the
+    `.env` files present, the database and its schema version. Keys no package reads and
+    `log_levels` keys naming no package or logger are warnings of their own (§3.1).
+  - **No secrets.** Both outputs mask the values of credential-named parameters
+    (`client_secret=`, `refresh_token=`, `code=`, a JSON `"access_token": "..."`,
+    `Bearer ...`) and every value a connector hands over (`core:logs.py:hide_in_log`):
+    Upstox its API secret and each access token, cTrader its client secret and both
+    tokens as it reads or refreshes them. cTrader's token refresh sends its secret and
+    refresh token in the URL, which httpx logs. A gap in
     `feed_events` noted more than 30 s after its last tick was noted when the app ran
     again (housekeeping notes one within the liveness limit plus half a second): the
     process was not running, usually because the computer slept.
@@ -2888,6 +2903,13 @@ See §13.3 Performance. Additionally:
   Only a frame an MCX or spot tick set off is measured; it carries `lat: "mcx" | "spot"`,
   so a `quotes` frame moved only by SENSEX counts for neither. The browser posts them as `mcx` and `spot` beside NSE's samples
   (`core:metrics/latency.py:hop`).
+- **The app's hops.** Each market and connector declares the hops it records
+  (`AppModule.latency_hops`, `ConnectorDeclaration.latency_hops`): nse NSE's four,
+  bullion MCX's four and `bullion_eval_lag`, cTrader the spot four; `loop_lag` is core's.
+  The tracker keeps only the app's, in that order, and drops a sample of another (the
+  browser posts every market's lists), so `/api/metrics` and `latency_samples` hold the
+  loaded markets alone and the overlay shows a section only for a market whose hops
+  `/metrics` lists.
 
   The source hop means different things. For NSE and MCX it starts at Upstox's send stamp,
   so it covers the network and decode. For spot it starts at cTrader's spot-event

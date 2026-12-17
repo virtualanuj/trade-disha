@@ -14,6 +14,7 @@ from tradedisha.core.api.schemas import QuoteOut
 from tradedisha.core.api.signals import SignalPart
 from tradedisha.core.clock import MarketClock, load_holidays
 from tradedisha.core.config import CoreSettings, settings_as
+from tradedisha.core.metrics.latency import market_hops
 from tradedisha.core.modules import AppModule, MarketPart
 from tradedisha.nse.api import candles, chain, instruments, next_chain, signals, stats
 from tradedisha.nse.api.frames import NseFrames
@@ -30,6 +31,7 @@ class NseModule(AppModule):
     name = "nse"
     requires = ("macro",)
     settings_model = NseSettings
+    latency_hops = market_hops("nse")
 
     def routers(self) -> list[APIRouter]:
         # signals before core's: its /signals/scorecard is no id

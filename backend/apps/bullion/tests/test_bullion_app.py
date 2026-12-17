@@ -49,3 +49,19 @@ def test_its_hello_has_no_index_keys(bullion_client: TestClient) -> None:
     payload = hello["payload"]
     assert {"bullion", "bullion_chains", "bullion_candles", "quotes"} <= payload.keys()
     assert not {"instruments", "chains", "candles", "stats", "flow"} & payload.keys()
+
+
+def test_its_latency_hops_are_the_metals_and_spot(bullion_client: TestClient) -> None:
+    hops = [h["hop"] for h in bullion_client.get("/api/metrics").json()["last_15m"]]
+    assert hops == [
+        "src_to_in_mcx",
+        "in_to_out_mcx",
+        "out_to_recv_mcx",
+        "recv_to_paint_mcx",
+        "bullion_eval_lag",
+        "src_to_in_spot",
+        "in_to_out_spot",
+        "out_to_recv_spot",
+        "recv_to_paint_spot",
+        "loop_lag",
+    ]

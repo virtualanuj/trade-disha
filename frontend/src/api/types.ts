@@ -974,11 +974,15 @@ export interface LogEntryOut {
   msg: string
   /** the traceback, when it logged one */
   exc: string | null
+  /** the app that wrote it (full, nse, bullion) */
+  app: string
+  /** the package that wrote it (`tradedisha.<pkg>`), else the library (`httpx`, `uvicorn`) */
+  pkg: string
 }
 
 /** `GET /api/logs`: the newest entries that match, newest first. */
 export interface LogsOut {
-  /** the log file on the server */
+  /** this app's current log file on the server, `tradedisha-<app>.log` */
   path: string
   entries: LogEntryOut[]
   /** older entries also match: narrow the search to see them */

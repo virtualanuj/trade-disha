@@ -20,6 +20,7 @@ vi.mock('../../api/client', () => ({
 }))
 
 const { DebugOverlay } = await import('./DebugOverlay')
+const { fetchMetrics } = await import('../../api/client')
 
 async function loaded() {
   await act(async () => {
@@ -51,5 +52,20 @@ describe('DebugOverlay', () => {
     const row = within(mcx).getByText('MCX close → bullion worked out (not budgeted)').closest('tr')
     expect(row).toHaveTextContent('3201002040020400—') // n, p50, p95, p99, no budget
     expect(row).not.toHaveClass('text-bear')
+  })
+
+  it('shows only the markets the app loads', async () => {
+    // the NSE app: no MCX or spot hops
+    vi.mocked(fetchMetrics).mockResolvedValueOnce({
+      last_1m: metrics.last_1m.filter((h) => !/_(mcx|spot)$|bullion_eval_lag/.test(h.hop)),
+      last_15m: [],
+    })
+    render(<DebugOverlay />)
+    await loaded()
+    expect(screen.getByTestId('lat-section-nse')).toBeInTheDocument()
+    expect(screen.queryByTestId('lat-section-mcx')).toBeNull()
+    expect(screen.queryByTestId('lat-section-spot')).toBeNull()
+    expect(screen.getByText(/live recv \/ paint/)).not.toHaveTextContent('MCX')
+    expect(screen.getByText('backend event-loop lag')).toBeInTheDocument()
   })
 })

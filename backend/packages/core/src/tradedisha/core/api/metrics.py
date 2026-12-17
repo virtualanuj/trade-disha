@@ -6,7 +6,7 @@ from fastapi import APIRouter, Response
 
 from tradedisha.core.api.deps import State
 from tradedisha.core.api.schemas import ClientLatencyIn, HopOut, MarketLatencyIn, MetricsResponse
-from tradedisha.core.metrics.latency import HopSummary, Market, hop
+from tradedisha.core.metrics.latency import HopSummary, hop
 
 router = APIRouter()
 
@@ -29,7 +29,7 @@ async def metrics(state: State) -> MetricsResponse:
 async def client_metrics(body: ClientLatencyIn, state: State) -> Response:
     """Take the browser's per-minute latency samples into the backend's hops, per market
     (enhancement 43): NSE's under the plain hop names. At most `MAX_CLIENT_SAMPLES` a list."""
-    markets: tuple[tuple[Market, MarketLatencyIn], ...] = (
+    markets: tuple[tuple[str, MarketLatencyIn], ...] = (
         (
             "nse",
             MarketLatencyIn(

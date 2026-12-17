@@ -10,7 +10,7 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel
 
 from tradedisha.core.api.deps import State
-from tradedisha.core.logs import LOG_FILE, read_entries
+from tradedisha.core.logs import log_file, read_entries
 from tradedisha.core.store.ticks import FeedEventLog
 
 router = APIRouter()
@@ -43,10 +43,13 @@ class LogEntryOut(BaseModel):
     logger: str
     msg: str
     exc: str | None
+    app: str  # the app that wrote it
+    pkg: str  # the package that wrote it (`tradedisha.<pkg>`, else the library: httpx)
 
 
 class LogsOut(BaseModel):
-    """The newest entries that match, newest first; `more` when older ones also match."""
+    """The newest entries that match, newest first; `more` when older ones also match.
+    `path` is this app's current file."""
 
     path: str
     entries: list[LogEntryOut]
@@ -73,18 +76,30 @@ async def logs(
     state: State,
     level: Level = "WARNING",
     q: str = "",
+    pkg: str = "",
+    all_apps: bool = False,
     limit: Annotated[int, Query(ge=1, le=1000)] = 200,
 ) -> LogsOut:
-    """The log file's newest entries at `level` and up containing `q`. The file is read in a
-    worker thread: it can be tens of MB, and it is nothing the event loop changes."""
-    log_dir = state.settings.log_dir
+    """This app's log's newest entries (every app's, merged by time, with `all_apps`) at
+    `level` and up, of package `pkg` if given, containing `q`. The files are read in a
+    worker thread: they can be tens of MB, and they are nothing the event loop changes."""
+    cfg = state.settings
     entries, more = await asyncio.to_thread(
-        read_entries, log_dir, min_level=level, text=q.strip(), limit=limit
+        read_entries,
+        cfg.log_dir,
+        cfg.app,
+        all_apps=all_apps,
+        pkg=pkg.strip(),
+        min_level=level,
+        text=q.strip(),
+        limit=limit,
     )
     return LogsOut(
-        path=str(log_dir / LOG_FILE),
+        path=str(cfg.log_dir / log_file(cfg.app)),
         entries=[
-            LogEntryOut(t=e.t, level=e.level, logger=e.logger, msg=e.msg, exc=e.exc)
+            LogEntryOut(
+                t=e.t, level=e.level, logger=e.logger, msg=e.msg, exc=e.exc, app=e.app, pkg=e.pkg
+            )
             for e in entries
         ],
         more=more,

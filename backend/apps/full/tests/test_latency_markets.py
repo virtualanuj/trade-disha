@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from tradedisha.bullion.market.world import WorldTracker
 from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.feed.provider import Tick
-from tradedisha.core.metrics.latency import HOPS, LatencyTracker, hop
+from tradedisha.core.metrics.latency import LatencyTracker, hop, market_hops
 from tradedisha.nse.market.stats import SENSEX_KEY
 from tradedisha.testsupport.app import app_state, bullion_of, publish
 from tradedisha.testsupport.mcx import with_bullion
@@ -21,17 +21,30 @@ def test_hop_names_keep_nse_unsuffixed() -> None:
     assert hop("src_to_in", "nse") == "src_to_in"
     assert hop("in_to_out", "mcx") == "in_to_out_mcx"
     assert hop("recv_to_paint", "spot") == "recv_to_paint_spot"
-    for market in ("mcx", "spot"):
-        for base in ("src_to_in", "in_to_out", "out_to_recv", "recv_to_paint"):
-            assert hop(base, market) in HOPS
-    assert HOPS[-1] == "loop_lag"  # shared, last
+    assert market_hops("spot") == (
+        "src_to_in_spot",
+        "in_to_out_spot",
+        "out_to_recv_spot",
+        "recv_to_paint_spot",
+    )
+
+
+def test_the_full_app_keeps_every_markets_hops(client: TestClient) -> None:
+    """Each market and connector declares its hops; the full app has them all, its
+    markets' in the app's order, the connectors', then the shared loop lag."""
+    assert app_state(client).latency.hops == (
+        *market_hops("nse"),
+        *market_hops("mcx"),
+        "bullion_eval_lag",
+        *market_hops("spot"),
+        "loop_lag",
+    )
 
 
 def test_the_bullion_evaluation_lag_is_summarised_and_persisted() -> None:
     """Recorded each bullion minute since the desk was built, but never summarised: it was
-    missing from `HOPS`, so neither `/metrics` nor `latency_samples` had it."""
-    assert "bullion_eval_lag" in HOPS
-    t = LatencyTracker()
+    missing from the hops, so neither `/metrics` nor `latency_samples` had it."""
+    t = LatencyTracker(hops=["bullion_eval_lag", "loop_lag"])
     t.record("bullion_eval_lag", 20_400.0)
     by = {s.hop: s for s in t.summaries()}
     assert by["bullion_eval_lag"].p50 == 20_400.0

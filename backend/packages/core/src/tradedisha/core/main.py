@@ -7,6 +7,7 @@ import contextlib
 import logging
 from collections.abc import AsyncIterator, Mapping
 from datetime import datetime
+from importlib.metadata import PackageNotFoundError, version
 from typing import cast
 
 import uvicorn
@@ -30,20 +31,22 @@ from tradedisha.core.api.ws import WsHub
 from tradedisha.core.api.ws import router as ws_router
 from tradedisha.core.app_state import AppState
 from tradedisha.core.apps import AppDeclaration
-from tradedisha.core.appsettings import load_settings, unread_keys
+from tradedisha.core.appsettings import env_files, load_settings, unread_keys
 from tradedisha.core.clock import IST, DrivenClock, MarketClock
 from tradedisha.core.config import CoreSettings
 from tradedisha.core.connections import (
+    EXCHANGE_FEED,
     Connection,
     ConnectorContext,
     ConnectorDeclaration,
+    bindings,
     installed_connectors,
 )
 from tradedisha.core.events import EventBus
 from tradedisha.core.logs import setup_logging
 from tradedisha.core.market.news import NewsFeed, NewsService, load_news_stocks
 from tradedisha.core.market.session import Session
-from tradedisha.core.metrics.latency import LatencyTracker, sample_loop_lag
+from tradedisha.core.metrics.latency import CORE_HOPS, LatencyTracker, sample_loop_lag
 from tradedisha.core.modules import AppModule, app_modules, select_app
 from tradedisha.core.parameters import ParameterService
 from tradedisha.core.store.db import connect
@@ -82,11 +85,19 @@ def build_state(settings: CoreSettings) -> AppState:
     clock = app_clock(settings, modules, driven)
     conn = connect(settings.db_path)
     events = EventBus()
-    latency = LatencyTracker()
+    connectors = app_connectors(app)
+    # the hops of the app's markets and connectors alone (spec §14a)
+    latency = LatencyTracker(
+        hops=[
+            *(h for m in modules for h in m.latency_hops),
+            *(h for d in connectors.values() for h in d.latency_hops),
+            *CORE_HOPS,
+        ]
+    )
     params = ParameterService(conn, settings.params_path)
     params.load()  # nothing saved yet and an invalid file -> refuse to start
     connections = open_connections(
-        app_connectors(app), ConnectorContext(settings=settings, conn=conn, events=events)
+        connectors, ConnectorContext(settings=settings, conn=conn, events=events)
     )
     session = Session(
         settings,
@@ -162,6 +173,33 @@ async def start_feed(state: AppState) -> None:
     log.info("app=%s feed=%s markets=%s", cfg.app, cfg.feed_provider, names)
 
 
+def _version(dist: str) -> str:
+    try:
+        return version(dist)
+    except PackageNotFoundError:
+        return "?"
+
+
+def startup_summary(state: AppState) -> str:
+    """One line at start (spec §13): what this process is: the app, its packages and their
+    versions, the connections and the roles they serve, the feed, the home folder, the `.env`
+    files read, and the database with its schema version."""
+    cfg = state.settings
+    packages = ["core", *(m.name for m in state.session.modules), *state.connections]
+    versions = ",".join(f"{p}={_version(f'tradedisha-{p}')}" for p in packages)
+    if cfg.feed_provider == "upstox":
+        roles = bindings(cfg, list(state.connections))
+    else:  # replay and synthetic: one stand-in stream for every role
+        roles = {EXCHANGE_FEED: cfg.feed_provider}
+    bound = ",".join(f"{r}:{c}" for r, c in roles.items()) or "none"
+    env = ",".join(p.name for p in env_files(cfg.home, cfg.app) if p.is_file()) or "none"
+    schema = state.conn.execute("PRAGMA user_version").fetchone()[0]
+    return (
+        f"starting app={cfg.app} packages={versions} roles={bound} feed={cfg.feed_provider}"
+        f" home={cfg.home} env={env} db={cfg.db_path} schema={schema}"
+    )
+
+
 def report_unread_keys(settings: CoreSettings) -> None:
     """Keys set in the environment or `.env` that the app ignores, once at start: a typo is
     a warning; another app's key (an NSE key in the bullion app) is only noted."""
@@ -179,9 +217,12 @@ def create_app(settings: CoreSettings | None = None) -> FastAPI:
     sets up the log: the terminal and the rotating file under `log_dir` (E60). Tests
     inject settings and leave the process's logging as it is.
     """
+    own = settings is None
     if settings is None:
         cfg = load_settings()
-        setup_logging(cfg.log_dir)
+        _, unknown = setup_logging(cfg.log_dir, cfg.app, level=cfg.log_level, levels=cfg.log_levels)
+        if unknown:
+            log.warning("log levels for no package or logger, ignored: %s", ", ".join(unknown))
         report_unread_keys(cfg)
     else:
         cfg = settings
@@ -192,6 +233,8 @@ def create_app(settings: CoreSettings | None = None) -> FastAPI:
         raw tap and headlines; on shutdown stop them all and close the database last."""
         state = build_state(cfg)
         app.state.td = state
+        if own:
+            log.info("%s", startup_summary(state))
         hub = WsHub(state)
         app.state.ws_hub = hub
         tap = RawTap(state)  # the Data drawer's broker ticks (enhancement 56)

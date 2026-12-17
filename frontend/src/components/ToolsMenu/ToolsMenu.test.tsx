@@ -40,7 +40,7 @@ vi.mock('../../api/client', async (importOriginal) => {
       symbols: [],
     }),
     fetchLogs: vi.fn().mockResolvedValue({
-      path: 'data/logs/tradedisha.log',
+      path: 'data/logs/tradedisha-full.log',
       entries: [],
       more: false,
     }),

@@ -255,6 +255,8 @@ class ConnectorDeclaration:
     # the connector's process settings (`core:config.py`): its keys, on core's
     settings_model: type[CoreSettings] = CoreSettings
     routers: tuple[APIRouter, ...] = ()
+    # the latency hops of the prices it brings (`core:metrics/latency.py`, spec §14a)
+    latency_hops: tuple[str, ...] = ()
     # Offline sources for the command-line tools (research): built from the settings and
     # the database, with no app running.
     history: Callable[[Path, float], HistorySource] | None = None

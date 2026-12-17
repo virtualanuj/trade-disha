@@ -3,7 +3,9 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { LogsDrawer, type LogsApi } from './LogsDrawer'
 
 const api: LogsApi = {
-  logs: vi.fn().mockResolvedValue({ path: 'data/logs/tradedisha.log', entries: [], more: false }),
+  logs: vi
+    .fn()
+    .mockResolvedValue({ path: 'data/logs/tradedisha-full.log', entries: [], more: false }),
   feedEvents: vi.fn().mockResolvedValue([]),
 }
 

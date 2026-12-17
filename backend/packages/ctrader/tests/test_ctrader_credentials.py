@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import logging
+from pathlib import Path
+
 import httpx
 import pytest
 
@@ -15,6 +18,7 @@ from tradedisha.ctrader.auth import (
     masked,
 )
 from tradedisha.ctrader.config import CtraderSettings
+from tradedisha.testsupport.logs import log_output
 
 T0 = 1_796_828_400_000
 
@@ -158,3 +162,27 @@ def test_a_secret_shows_only_its_last_four_characters() -> None:
     assert masked("abcdefghijkl") == "••••ijkl"
     c, _, _ = _creds()
     assert "env-secret" not in repr(c.current())
+
+
+async def test_a_refresh_writes_no_token_or_secret_to_the_log(tmp_path: Path) -> None:
+    """cTrader's refresh sends its secret and refresh token in the URL, which httpx logs:
+    both are masked there, and the new pair is masked wherever it would be logged."""
+    old_refresh, new_access, new_refresh = (
+        "refresh-token-one-0123",
+        "access-two-0123",
+        "refresh-two-0123",
+    )
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        return _token_reply(new_access, new_refresh)
+
+    with log_output(tmp_path) as written:
+        c, _, _ = _creds(secret="env-secret-0123", handler=handler)
+        await c.save(access_token="access-one-0123", refresh_token=old_refresh)
+        await c.refresh()
+        logging.getLogger("tradedisha.ctrader.test").debug("by mistake: %s", c.current())
+        logging.getLogger("tradedisha.ctrader.test").debug("%s %s", new_access, new_refresh)
+        out = written()
+    assert "apps/token?grant_type=refresh_token&refresh_token=***" in out
+    for value in ("env-secret-0123", old_refresh, "access-one-0123", new_access, new_refresh):
+        assert value not in out

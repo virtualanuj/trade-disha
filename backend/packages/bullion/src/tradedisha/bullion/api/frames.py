@@ -11,7 +11,7 @@ from tradedisha.bullion.market.part import BullionMarket
 from tradedisha.core.api.analysis import candle_out
 from tradedisha.core.api.frames import FrameSource, Throttle
 from tradedisha.core.clock import epoch_ms_now
-from tradedisha.core.metrics.latency import Market, hop
+from tradedisha.core.metrics.latency import hop
 
 if TYPE_CHECKING:
     from tradedisha.core.api.ws import WsHub
@@ -88,7 +88,7 @@ class BullionFrames(FrameSource):
         body = bullion_out(self.hub.state)
         stamps = [m.updated_ts for m in body.metals if m.updated_ts is not None]
         payload = body.model_dump(mode="json")
-        lat: Market | None = "mcx" if mcx_t_in is not None else None
+        lat: str | None = "mcx" if mcx_t_in is not None else None
         t_src = max(stamps, default=None)
         self.hub.broadcast(self.hub.frame("bullion", payload, t_src=t_src, t_in=t_in, lat=lat))
         if mcx_t_in is not None:

@@ -40,3 +40,14 @@ def test_its_hello_has_no_bullion_keys(nse_client: TestClient) -> None:
     assert {"instruments", "chains", "candles", "stats", "flow"} <= payload.keys()
     assert not {"bullion", "bullion_chains", "bullion_candles"} & payload.keys()
     assert [i["index"] for i in payload["instruments"]] == ["NIFTY"]
+
+
+def test_its_latency_hops_are_nses_alone(nse_client: TestClient) -> None:
+    # the browser posts every market's samples; another market's are dropped
+    nse_client.post(
+        "/api/metrics/client",
+        json={"out_to_recv_ms": [1.0], "recv_to_paint_ms": [2.0], "mcx": {"out_to_recv_ms": [3.0]}},
+    )
+    hops = {h["hop"]: h["n"] for h in nse_client.get("/api/metrics").json()["last_15m"]}
+    assert list(hops) == ["src_to_in", "in_to_out", "out_to_recv", "recv_to_paint", "loop_lag"]
+    assert hops["out_to_recv"] == 1

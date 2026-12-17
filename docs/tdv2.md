@@ -28,8 +28,9 @@
 | E77.4 Connections | done (`3c9a167`; plan.md "Milestone E77.4") |
 | E77.5a Module seam and session split | done (`0bab8f1`; plan.md "Milestone E77.5a") |
 | E77.5b Replay per module | done (`4fe3208`; plan.md "Milestone E77.5b") |
-| E77.5c Settings per package | built 17/12/2026, `make check` green; awaiting the owner's check and commit |
-| E77.5d, E77.6 – E77.11 | not started |
+| E77.5c Settings per package | done (`4d0bd31`; plan.md "Milestone E77.5c") |
+| E77.5d Logging and latency per app | built 17/12/2026, `make check` green; awaiting the owner's check and commit |
+| E77.6 – E77.11 | not started |
 
 ## Context
 
@@ -991,9 +992,14 @@ entry goes into plan.md.
      composed class per app (the owner's call, in place of core plus a dict), layered
      `.env`, `TRADEDISHA_HOME`, unread keys logged, generated `.env.example`; macro's own
      `currency_holidays_file`; `replay_bullion` core's, `ctrader_symbols` bullion's.
-     *Status:* built 17/12/2026 (plan.md "Milestone E77.5c"), `make check` green; awaiting
-     the owner's check and commit.
-   - **E77.5d Logging and latency per app.** *Status:* not started.
+     *Status:* done (`4d0bd31`; plan.md "Milestone E77.5c").
+   - **E77.5d Logging and latency per app**: `app` and `pkg` on every line, a file per app
+     (the old file the full app's history), the startup line, levels per package, secrets
+     masked, latency hops declared per market and connector. `feed_events.source`/`app`,
+     the app on `latency_samples` and `schema_versions` in the startup line move to E77.7
+     (migrations); the drawer's package filter and "All apps" to E77.9. *Status:* built
+     17/12/2026 (plan.md "Milestone E77.5d"), `make check` green; awaiting the owner's
+     check and commit.
 6. **E77.6 Parameters split.**
    - Sections per module, typed projections, unknown sections preserved, seed TOMLs per
      module, and guide, schema and factors assembled from the modules.
@@ -1009,7 +1015,8 @@ entry goes into plan.md.
    - `schema_versions`, the baselines, adoption of existing databases, the
      schema-equivalence test, the two unused tables dropped, and the legacy chain retired.
    - `tick_owners` and `prune_marks`; `feed_events.source` and `app`; event kinds per
-     package.
+     package; the app on each `latency_samples` row and `schema_versions` in the startup
+     line (moved here from E77.5d).
    - The per-store usage and prune API, the last-owner rule, and instrument-file cleanup.
    - The bank's plain rows for the other market.
 
@@ -1147,6 +1154,10 @@ entry goes into plan.md.
   matched the earlier dumps. The likely cause: the housekeeping runs every half second of
   wall-clock time, so where it falls in a flat-out stream of ticks, and so which minute an
   option's OI lands in, can depend on how fast the replay runs. Recorded, not changed.
+- **Found while building E77.5d:** cTrader's token refresh sends the client secret and
+  the refresh token as URL parameters, and httpx logs every request URL at INFO, so the
+  next automatic refresh would have written both into the log file (none had yet). The
+  redaction in core's log now masks them, with a test against the fake token endpoint.
 - **Seen in E77.5b's bullion-app check, for E77.9:** the bullion app's page starts focused
   on NIFTY ("Waiting for instruments…" until an MCX tab is picked), and its rates strip
   keeps empty NIFTY and SENSEX entries.

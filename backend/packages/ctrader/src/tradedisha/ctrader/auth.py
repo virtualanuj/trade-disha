@@ -20,6 +20,7 @@ import httpx
 
 from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.events import CtraderChanged, EventBus
+from tradedisha.core.logs import hide_in_log
 from tradedisha.ctrader.config import CtraderSettings
 from tradedisha.ctrader.feed.stream import Credentials, TokenRefreshError, refresh_tokens
 
@@ -83,8 +84,9 @@ class CtraderCredentials:
         ).fetchone()
         s = self._settings
         if row is None:
+            hide_in_log(s.ctrader_client_secret)
             return CtraderSet(s.ctrader_client_id, s.ctrader_client_secret)
-        return CtraderSet(
+        c = CtraderSet(
             str(row["client_id"]) or s.ctrader_client_id,
             str(row["client_secret"]) or s.ctrader_client_secret,
             str(row["access_token"]),
@@ -93,6 +95,8 @@ class CtraderCredentials:
             int(row["saved_at"]),
             str(row["source"]),
         )
+        hide_in_log(c.client_secret, c.access_token, c.refresh_token)
+        return c
 
     def state(self) -> CtraderState:
         c = self.current()
@@ -154,6 +158,7 @@ class CtraderCredentials:
             raise CtraderError(f"cTrader refused the refresh: {exc}") from exc
         except httpx.HTTPError as exc:
             raise CtraderError(f"Could not reach cTrader: {type(exc).__name__}") from exc
+        hide_in_log(pair.access_token, pair.refresh_token)
         lifetime = pair.expires_in_s * 1000 if pair.expires_in_s > 0 else TOKEN_LIFETIME_MS
         self._insert(
             CtraderSet(

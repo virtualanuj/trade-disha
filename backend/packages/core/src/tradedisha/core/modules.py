@@ -35,7 +35,6 @@ if TYPE_CHECKING:
     from tradedisha.core.feed.synthetic import SyntheticUniverse
     from tradedisha.core.market.candles import CandleBuilder
     from tradedisha.core.market.session import Session
-    from tradedisha.core.metrics.latency import Market
     from tradedisha.core.store.ticks import TickTable
 
 MODULE_GROUP = "tradedisha.modules"
@@ -103,7 +102,7 @@ class MarketPart:
         """A key whose ticks are for the page alone and are not recorded."""
         return False
 
-    def latency_market(self, key: str) -> Market | None:
+    def latency_market(self, key: str) -> str | None:
         """The market a side-market tick is timed under, if it is timed."""
         return None
 
@@ -217,6 +216,8 @@ class AppModule:
     requires: tuple[str, ...] = ()
     # the package's process settings (`core:config.py`): its keys, on core's
     settings_model: type[CoreSettings] = CoreSettings
+    # the latency hops the market records (`core:metrics/latency.py`, spec §14a)
+    latency_hops: tuple[str, ...] = ()
 
     def routers(self) -> list[APIRouter]:
         """REST routers, under `/api`, included before core's."""

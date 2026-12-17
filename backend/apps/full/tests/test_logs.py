@@ -9,25 +9,28 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tradedisha.core.api.logs import feed_events_out
-from tradedisha.core.logs import LOG_FILE, read_entries, setup_logging
+from tradedisha.core.logs import (
+    LEGACY_FILE,
+    hide_in_log,
+    log_file,
+    read_entries,
+    redact,
+    setup_logging,
+)
 from tradedisha.core.store.ticks import FeedEventLog
 from tradedisha.testsupport.app import app_state
+from tradedisha.testsupport.logs import log_output, restored_logging
 from tradedisha.testsupport.settings import FullSettings
 
 
 @pytest.fixture
 def restore_logging() -> Iterator[None]:
     """setup_logging changes the process's loggers: put them back after the test."""
-    loggers = [logging.getLogger(), logging.getLogger("uvicorn")]
-    saved = [(lg, list(lg.handlers), lg.level, lg.propagate) for lg in loggers]
-    yield
-    for lg, handlers, level, propagate in saved:
-        for h in lg.handlers:
-            if h not in handlers:
-                h.close()
-        lg.handlers[:] = handlers
-        lg.setLevel(level)
-        lg.propagate = propagate
+    with restored_logging():
+        yield
+
+
+LOG_FILE = log_file("full")
 
 
 def lines(path: Path) -> list[dict[str, object]]:
@@ -50,7 +53,7 @@ def entry(t: int, level: str, msg: str, logger: str = "tradedisha.x") -> dict[st
 
 @pytest.mark.usefixtures("restore_logging")
 def test_each_record_is_one_json_line_with_its_traceback(tmp_path: Path) -> None:
-    path = setup_logging(tmp_path)
+    path, _ = setup_logging(tmp_path)
     log = logging.getLogger("tradedisha.test")
     log.info("started\nsecond line")
     try:
@@ -75,7 +78,7 @@ def test_each_record_is_one_json_line_with_its_traceback(tmp_path: Path) -> None
 
 @pytest.mark.usefixtures("restore_logging")
 def test_debug_is_left_out(tmp_path: Path) -> None:
-    path = setup_logging(tmp_path)
+    path, _ = setup_logging(tmp_path)
     logging.getLogger("tradedisha.test").debug("noise")
     assert not path.exists() or path.read_text(encoding="utf-8") == ""
 
@@ -83,7 +86,7 @@ def test_debug_is_left_out(tmp_path: Path) -> None:
 @pytest.mark.usefixtures("restore_logging")
 def test_a_second_setup_replaces_the_first(tmp_path: Path) -> None:
     setup_logging(tmp_path / "a")
-    second = setup_logging(tmp_path / "b")
+    second, _ = setup_logging(tmp_path / "b")
     logging.getLogger("tradedisha.test").warning("once")
 
     assert [g["msg"] for g in lines(second)] == ["once"]
@@ -100,9 +103,109 @@ def test_a_second_setup_replaces_the_first(tmp_path: Path) -> None:
 def test_the_servers_own_errors_reach_the_file_once(tmp_path: Path, propagate: bool) -> None:
     # uvicorn sets its loggers up not to pass records up to the root logger
     logging.getLogger("uvicorn").propagate = propagate
-    path = setup_logging(tmp_path)
+    path, _ = setup_logging(tmp_path)
     logging.getLogger("uvicorn.error").error("Exception in ASGI application")
     assert [g["logger"] for g in lines(path)] == ["uvicorn.error"]
+
+
+@pytest.mark.usefixtures("restore_logging")
+def test_each_line_names_its_app_and_package(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path, _ = setup_logging(tmp_path, "bullion")
+    assert path.name == "tradedisha-bullion.log"
+    logging.getLogger("tradedisha.bullion.engine.desk").warning("desk")
+    logging.getLogger("httpx").warning("request")
+    got = lines(path)
+    assert [(g["app"], g["pkg"]) for g in got] == [("bullion", "bullion"), ("bullion", "httpx")]
+    assert "WARNING [bullion] tradedisha.bullion.engine.desk desk" in capsys.readouterr().err
+
+
+@pytest.mark.usefixtures("restore_logging")
+def test_a_package_logs_from_its_own_level(tmp_path: Path) -> None:
+    path, unknown = setup_logging(
+        tmp_path, level="WARNING", levels={"upstox": "DEBUG", "nosuch": "DEBUG"}
+    )
+    assert unknown == ["nosuch"]
+    logging.getLogger("tradedisha.upstox.feed.client").debug("verbose")
+    logging.getLogger("tradedisha.nse.market.part").info("quiet")
+    logging.getLogger("tradedisha.nse.market.part").warning("loud")
+    assert [g["msg"] for g in lines(path)] == ["verbose", "loud"]
+
+    # a second setup takes the package's level back
+    path, _ = setup_logging(tmp_path / "again", level="WARNING")
+    logging.getLogger("tradedisha.upstox.feed.client").debug("verbose")
+    assert not path.exists() or path.read_text(encoding="utf-8") == ""
+
+
+@pytest.mark.usefixtures("restore_logging")
+def test_a_level_for_a_library_logger(tmp_path: Path) -> None:
+    logging.getLogger("httpx")  # exists once the library is imported
+    path, unknown = setup_logging(tmp_path, level="WARNING", levels={"httpx": "INFO"})
+    assert unknown == []
+    logging.getLogger("httpx").info("HTTP Request: GET https://example.test")
+    assert [g["pkg"] for g in lines(path)] == ["httpx"]
+
+
+@pytest.mark.usefixtures("restore_logging")
+def test_a_level_for_a_library_that_has_not_logged_yet(tmp_path: Path) -> None:
+    """httpcore makes its loggers on its first request, after the log is set up."""
+    _, unknown = setup_logging(tmp_path, levels={"sqlite3": "DEBUG", "": "DEBUG"})
+    assert unknown == [""]
+    assert logging.getLogger("sqlite3").level == logging.DEBUG
+
+
+@pytest.mark.parametrize(
+    ("text", "want"),
+    [
+        (
+            "HTTP Request: POST https://openapi.ctrader.com/apps/token?grant_type=refresh_token"
+            '&refresh_token=r-123&client_id=the-id&client_secret=s-456 "HTTP/1.1 200 OK"',
+            "HTTP Request: POST https://openapi.ctrader.com/apps/token?grant_type=refresh_token"
+            '&refresh_token=***&client_id=the-id&client_secret=*** "HTTP/1.1 200 OK"',
+        ),
+        (
+            "wss://feed.test/socket?requestId=7&code=abc",
+            "wss://feed.test/socket?requestId=7&code=***",
+        ),
+        ('{"access_token": "abc", "user_id": "X"}', '{"access_token": "***", "user_id": "X"}'),
+        ('{"accessToken":"abc","expiresIn":1}', '{"accessToken":"***","expiresIn":1}'),
+        ("Authorization: Bearer eyJ.abc-def", "Authorization: Bearer ***"),
+        # not credentials: kept
+        ("status_code=500 exit code 3", "status_code=500 exit code 3"),
+        (
+            "Upstox rejected the access token; login needed",
+            "Upstox rejected the access token; login needed",
+        ),
+        (
+            "cTrader error CH_ACCESS_TOKEN_INVALID: expired",
+            "cTrader error CH_ACCESS_TOKEN_INVALID: expired",
+        ),
+    ],
+)
+def test_credential_parameters_are_masked(text: str, want: str) -> None:
+    assert redact(text) == want
+
+
+def test_a_handed_over_value_is_masked_anywhere() -> None:
+    hide_in_log("a-very-private-value", "short", None)
+    assert redact("x a-very-private-value y") == "x *** y"
+    assert redact("short") == "short"  # too short to mask on its own
+
+
+def test_no_secret_reaches_either_output(tmp_path: Path) -> None:
+    hide_in_log("another-private-value")
+    with log_output(tmp_path) as written:
+        log = logging.getLogger("tradedisha.test")
+        log.info("token another-private-value")
+        try:
+            raise ValueError("client_secret=xyz-secret")
+        except ValueError:
+            log.exception("failed")
+        out = written()
+    assert "another-private-value" not in out
+    assert "xyz-secret" not in out
+    assert out.count("token ***") == 2  # the file and the terminal
 
 
 # --- reading
@@ -186,6 +289,47 @@ def test_long_lines_across_read_blocks(tmp_path: Path) -> None:
     got, _ = read_entries(tmp_path, block=1024)
     assert [e.msg[:1] for e in got] == ["4", "3", "2", "1", "0"]
     assert all(len(e.msg) == 5001 for e in got)
+
+
+def test_the_full_apps_history_goes_on_into_the_shared_file(tmp_path: Path) -> None:
+    write(tmp_path / f"{LEGACY_FILE}.1", entry(1, "ERROR", "oldest"))
+    write(tmp_path / LEGACY_FILE, entry(2, "ERROR", "shared"))
+    write(tmp_path / f"{LOG_FILE}.1", entry(3, "ERROR", "older"))
+    write(tmp_path / LOG_FILE, entry(4, "ERROR", "now"))
+    write(tmp_path / log_file("bullion"), entry(5, "ERROR", "bullion"))
+    got, _ = read_entries(tmp_path)
+    assert [e.msg for e in got] == ["now", "older", "shared", "oldest"]
+    assert {e.app for e in got} == {"full"}  # lines from before the field: the file's app
+    got, _ = read_entries(tmp_path, "bullion")
+    assert [e.msg for e in got] == ["bullion"]  # never the shared file
+
+
+def test_all_apps_are_merged_by_time(tmp_path: Path) -> None:
+    write(tmp_path / LEGACY_FILE, entry(1, "ERROR", "shared"))
+    write(tmp_path / LOG_FILE, entry(3, "ERROR", "full"), entry(6, "ERROR", "full later"))
+    write(tmp_path / log_file("bullion"), entry(2, "ERROR", "b"), entry(5, "ERROR", "b later"))
+    write(tmp_path / f"{log_file('nse')}.1", entry(4, "ERROR", "nse"))
+    got, more = read_entries(tmp_path, "bullion", all_apps=True, limit=5)
+    assert [(e.app, e.msg) for e in got] == [
+        ("full", "full later"),
+        ("bullion", "b later"),
+        ("nse", "nse"),
+        ("full", "full"),
+        ("bullion", "b"),
+    ]
+    assert more is True
+
+
+def test_the_package_filter(tmp_path: Path) -> None:
+    write(
+        tmp_path / LOG_FILE,
+        entry(1, "ERROR", "a", logger="tradedisha.nse.market.flow"),
+        {**entry(2, "ERROR", "b", logger="tradedisha.x.y"), "pkg": "upstox"},
+        entry(3, "ERROR", "c", logger="httpx"),
+    )
+    assert [e.msg for e in read_entries(tmp_path, pkg="nse")[0]] == ["a"]
+    assert [e.msg for e in read_entries(tmp_path, pkg="upstox")[0]] == ["b"]  # as written
+    assert [e.msg for e in read_entries(tmp_path, pkg="httpx")[0]] == ["c"]
 
 
 def test_no_file_yet_reads_as_empty(tmp_path: Path) -> None:
@@ -300,11 +444,43 @@ def test_the_log_endpoint_reads_the_settings_folder(
     assert body["path"] == str(settings.log_dir / LOG_FILE)
     assert body["more"] is False
     assert body["entries"] == [
-        {"t": 2, "level": "ERROR", "logger": "tradedisha.x", "msg": "boom", "exc": "Traceback"},
-        {"t": 1, "level": "WARNING", "logger": "tradedisha.x", "msg": "feed gap", "exc": None},
+        {
+            "t": 2,
+            "level": "ERROR",
+            "logger": "tradedisha.x",
+            "msg": "boom",
+            "exc": "Traceback",
+            "app": "full",
+            "pkg": "x",
+        },
+        {
+            "t": 1,
+            "level": "WARNING",
+            "logger": "tradedisha.x",
+            "msg": "feed gap",
+            "exc": None,
+            "app": "full",
+            "pkg": "x",
+        },
     ]
     body = client.get("/api/logs", params={"level": "INFO", "q": "start", "limit": 5}).json()
     assert [e["msg"] for e in body["entries"]] == ["started"]
+
+
+def test_the_log_endpoint_filters_by_package_and_reads_every_app(
+    client: TestClient, settings: FullSettings
+) -> None:
+    write(settings.log_dir / LOG_FILE, entry(1, "ERROR", "mine", logger="tradedisha.nse.a"))
+    write(settings.log_dir / log_file("bullion"), entry(2, "ERROR", "theirs"))
+    body = client.get("/api/logs").json()
+    assert [e["msg"] for e in body["entries"]] == ["mine"]
+    body = client.get("/api/logs", params={"all_apps": True}).json()
+    assert [(e["app"], e["msg"]) for e in body["entries"]] == [
+        ("bullion", "theirs"),
+        ("full", "mine"),
+    ]
+    body = client.get("/api/logs", params={"pkg": "nse", "all_apps": True}).json()
+    assert [e["msg"] for e in body["entries"]] == ["mine"]
 
 
 def test_the_log_endpoint_refuses_an_unknown_level(client: TestClient) -> None:

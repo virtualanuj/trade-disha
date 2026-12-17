@@ -71,12 +71,18 @@ function Row({ base, market, h }: { base: string; market: LatMarket; h: HopOut |
   )
 }
 
+/** The markets the app loads: those whose hops `/metrics` lists (each app keeps only its
+ * own markets' hops). */
+function loadedMarkets(grid: Map<string, Partial<Record<LatMarket, HopOut>>>): LatMarket[] {
+  return LAT_MARKETS.filter((mk) => MARKET_HOPS.some((b) => grid.get(b)?.[mk] !== undefined))
+}
+
 /** The browser's newest receive and paint times per market, as "recv 2.0 · paint 5.0". */
-function LiveLine() {
+function LiveLine({ markets }: { markets: readonly LatMarket[] }) {
   return (
     <>
       live recv / paint:{' '}
-      {LAT_MARKETS.map((m, i) => {
+      {markets.map((m, i) => {
         const l = clientLatency.latest[m]
         const ms = (v: number | null) => (v === null ? '—' : fmtMs(v))
         return (
@@ -113,12 +119,18 @@ function useMetrics(): MetricsResponse | null {
   return m
 }
 
-/** One section per market (enhancement 43), its four hops (MCX's then the bullion
- * evaluation lag); the shared loop lag last. */
-function OverlayBody({ grid }: { grid: Map<string, Partial<Record<LatMarket, HopOut>>> }) {
+/** One section per market the app loads (enhancement 43), its four hops (MCX's then the
+ * bullion evaluation lag); the shared loop lag last. */
+function OverlayBody({
+  grid,
+  markets,
+}: {
+  grid: Map<string, Partial<Record<LatMarket, HopOut>>>
+  markets: readonly LatMarket[]
+}) {
   return (
     <>
-      {LAT_MARKETS.map((mk) => (
+      {markets.map((mk) => (
         <tbody key={mk} data-testid={`lat-section-${mk}`}>
           <tr>
             <th colSpan={6} className="pt-1 text-left font-semibold">
@@ -144,13 +156,15 @@ function OverlayBody({ grid }: { grid: Map<string, Partial<Record<LatMarket, Hop
 /** the latency table per market and hop, the backend's last minute; Tools, Latency or `?debug` */
 export function DebugOverlay() {
   const m = useMetrics()
+  const grid = m ? byMarket(m.last_1m) : null
+  const markets = grid ? loadedMarkets(grid) : LAT_MARKETS
 
   return (
     <div className="fixed right-4 bottom-4 z-10 rounded border border-border bg-bg-elev p-3 text-xs shadow-lg">
       <div className="mb-2 flex items-baseline justify-between gap-6">
         <span className="font-semibold">Latency, last 1 min (ms)</span>
         <span className="font-mono text-fg-muted">
-          <LiveLine />
+          <LiveLine markets={markets} />
         </span>
       </div>
       <table>
@@ -164,7 +178,7 @@ export function DebugOverlay() {
             <th className="text-right font-normal">budget</th>
           </tr>
         </thead>
-        {m ? <OverlayBody grid={byMarket(m.last_1m)} /> : <tbody />}
+        {grid ? <OverlayBody grid={grid} markets={markets} /> : <tbody />}
       </table>
     </div>
   )

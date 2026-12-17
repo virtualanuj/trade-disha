@@ -7,7 +7,7 @@ import { AppLog, type AppLogApi } from './AppLog'
 const T = Date.UTC(2026, 11, 11, 9, 1, 53)
 
 const out: LogsOut = {
-  path: '/repo/data/logs/tradedisha.log',
+  path: '/repo/data/logs/tradedisha-full.log',
   entries: [
     {
       t: T,
@@ -15,6 +15,8 @@ const out: LogsOut = {
       logger: 'tradedisha.market.session',
       msg: 'the Upstox feed did not start',
       exc: 'Traceback (most recent call last):\nKeyError: NIFTY',
+      app: 'full',
+      pkg: 'market',
     },
     {
       t: T - 60_000,
@@ -22,6 +24,8 @@ const out: LogsOut = {
       logger: 'uvicorn.error',
       msg: 'feed gap: no ticks since 1796978164791',
       exc: null,
+      app: 'full',
+      pkg: 'uvicorn',
     },
   ],
   more: false,
@@ -46,7 +50,9 @@ describe('AppLog', () => {
     expect(rows[0]).toHaveTextContent('market.session')
     expect(rows[0]).not.toHaveTextContent('tradedisha.')
     expect(rows[1]).toHaveTextContent('uvicorn.error')
-    expect(screen.getByTestId('app-log-status')).toHaveTextContent('/repo/data/logs/tradedisha.log')
+    expect(screen.getByTestId('app-log-status')).toHaveTextContent(
+      '/repo/data/logs/tradedisha-full.log',
+    )
     expect(screen.getByRole('button', { name: 'Warnings' })).toHaveAttribute('aria-pressed', 'true')
   })
 

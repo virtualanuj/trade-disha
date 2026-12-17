@@ -1,5 +1,6 @@
 """The Upstox login: state, the 03:30 expiry rule, and the code-for-token exchange."""
 
+import logging
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -10,6 +11,7 @@ import pytest
 from tradedisha.core.clock import IST, ist_to_ms
 from tradedisha.core.events import AuthChanged, EventBus
 from tradedisha.core.store.db import connect
+from tradedisha.testsupport.logs import log_output
 from tradedisha.upstox.auth import AuthError, AuthService, token_expiry_ms
 from tradedisha.upstox.config import UpstoxSettings
 
@@ -188,3 +190,24 @@ async def test_logout_without_a_token_calls_nobody() -> None:
     await auth.logout()
     assert seen == []
     assert auth.state() == "missing"
+
+
+async def test_no_token_or_secret_reaches_the_log(tmp_path: Path) -> None:
+    """The login's secret and its new token are masked wherever they would be logged
+    (here at DEBUG, httpx's request lines included)."""
+    token = "upstox-access-token-0123456789"
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"access_token": token})
+
+    with log_output(tmp_path) as written:
+        auth = _service(httpx.MockTransport(handle))
+        state = parse_qs(urlparse(auth.begin_login()).query)["state"][0]
+        await auth.complete_login("the-one-time-code", state)
+        assert auth.token == token
+        log = logging.getLogger("tradedisha.upstox.test")
+        log.debug("by mistake: %s %s Bearer %s", token, "the-secret", token)
+        out = written()
+    assert "HTTP Request: POST" in out  # the request was logged
+    for value in (token, "the-secret"):
+        assert value not in out

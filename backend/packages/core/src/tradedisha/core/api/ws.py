@@ -39,7 +39,7 @@ from tradedisha.core.events import (
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.market.chart_bars import ChartBar
 from tradedisha.core.market.session import Session
-from tradedisha.core.metrics.latency import Market, hop
+from tradedisha.core.metrics.latency import hop
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -62,7 +62,7 @@ class WsHub:
         self._clients: set[asyncio.Queue[str]] = set()
         self._quotes_dirty: int | None = None  # t_in of newest strip-quote tick
         # the market a quote tick timed (spot, enhancement 43) and its newest t_in
-        self._quotes_lat: tuple[Market, int] | None = None
+        self._quotes_lat: tuple[str, int] | None = None
         self._last_quotes_push = 0.0
         self._health_dirty = False
         # Frames to send on the next pusher pass; a callable is built then (see `_on_bias`).
@@ -127,7 +127,7 @@ class WsHub:
             if src.on_tick(st):
                 return
 
-    def quotes_due(self, t_in: int, lat: Market | None = None) -> None:
+    def quotes_due(self, t_in: int, lat: str | None = None) -> None:
         """A strip quote moved (a source's tick): the `quotes` frame is due; `lat`, the
         market whose ingest-to-send it times."""
         self._quotes_dirty = t_in
@@ -212,7 +212,7 @@ class WsHub:
         *,
         t_src: int | None,
         t_in: int | None,
-        lat: Market | None = None,
+        lat: str | None = None,
     ) -> str:
         """One frame as compact JSON. `t_src` (exchange time of the newest data in it) and
         `t_in` (when the backend took that data in) are None when the frame carries no
