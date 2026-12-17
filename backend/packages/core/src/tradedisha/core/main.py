@@ -49,7 +49,7 @@ from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import CORE_HOPS, LatencyTracker, sample_loop_lag
 from tradedisha.core.modules import AppModule, app_modules, parameter_service, select_app
 from tradedisha.core.parameters import ParameterService
-from tradedisha.core.store.db import connect
+from tradedisha.core.store.db import connect, installed_schemas, schema_versions
 
 log = logging.getLogger(__name__)
 
@@ -83,7 +83,8 @@ def build_state(settings: CoreSettings) -> AppState:
     if settings.feed_provider == "replay":
         driven = DrivenClock(datetime.now(tz=IST))
     clock = app_clock(settings, modules, driven)
-    conn = connect(settings.db_path)
+    # the app's own packages' tables alone: a file the bullion app made has no NSE tables
+    conn = connect(settings.db_path, installed_schemas(["core", *app.connectors, *app.markets]))
     events = EventBus()
     connectors = app_connectors(app)
     # the hops of the app's markets and connectors alone (spec §14a)
@@ -183,7 +184,7 @@ def _version(dist: str) -> str:
 def startup_summary(state: AppState) -> str:
     """One line at start (spec §13): what this process is: the app, its packages and their
     versions, the connections and the roles they serve, the feed, the home folder, the `.env`
-    files read, and the database with its schema version."""
+    files read, and the database with each package's schema version."""
     cfg = state.settings
     packages = ["core", *(m.name for m in state.session.modules), *state.connections]
     versions = ",".join(f"{p}={_version(f'tradedisha-{p}')}" for p in packages)
@@ -193,7 +194,7 @@ def startup_summary(state: AppState) -> str:
         roles = {EXCHANGE_FEED: cfg.feed_provider}
     bound = ",".join(f"{r}:{c}" for r, c in roles.items()) or "none"
     env = ",".join(p.name for p in env_files(cfg.home, cfg.app) if p.is_file()) or "none"
-    schema = state.conn.execute("PRAGMA user_version").fetchone()[0]
+    schema = ",".join(f"{m}:{v}" for m, v in schema_versions(state.conn).items())
     return (
         f"starting app={cfg.app} packages={versions} roles={bound} feed={cfg.feed_provider}"
         f" home={cfg.home} env={env} db={cfg.db_path} schema={schema}"

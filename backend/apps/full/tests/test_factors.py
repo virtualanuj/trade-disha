@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import sqlite3
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -23,7 +22,7 @@ from tradedisha.core.parameters import ParameterService, ParameterValidationErro
 from tradedisha.core.parameters.model import CORE_SECTION, switched_off
 from tradedisha.core.parameters.schema import describe
 from tradedisha.core.parameters.service import validate_section
-from tradedisha.core.store.db import MIGRATIONS_DIR, connect
+from tradedisha.core.store.db import connect
 from tradedisha.macro.indicators.votes import bullion_macro_indicators, index_macro_indicators
 from tradedisha.nse.engine.bias import run_indicators
 from tradedisha.nse.indicators.gift import gift_gap
@@ -226,19 +225,6 @@ def test_the_next_bias_leaves_out_a_factor_switched_off(client: TestClient) -> N
     nifty = {c.result.name: c for c in engine.latest["NIFTY"].bias.contributions}
     assert (nifty["pcr"].enabled, nifty["pcr"].weight) == (False, 0.0)
     assert nifty["ema_cross"].enabled
-
-
-def test_the_old_switch_store_is_cleared(tmp_path: Path) -> None:
-    db = tmp_path / "old.sqlite"
-    conn = sqlite3.connect(db)
-    for sql_file in sorted(MIGRATIONS_DIR.glob("*.sql"))[:13]:  # a database at version 13
-        conn.executescript(sql_file.read_text())
-    conn.execute("INSERT INTO app_state VALUES ('factors_off', '{\"NIFTY\":[\"pcr\"]}')")
-    conn.execute("PRAGMA user_version = 13")
-    conn.commit()
-    conn.close()
-    migrated = connect(db)
-    assert migrated.execute("SELECT COUNT(*) FROM app_state").fetchone()[0] == 0
 
 
 def test_a_breakdown_stored_before_switches_existed_reads_as_on() -> None:

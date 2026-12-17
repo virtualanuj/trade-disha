@@ -1,44 +1,144 @@
-"""Connection setup and versioned SQL migrations."""
+"""Connection setup, and each package's numbered SQL migrations (spec §11).
+
+Every package that has tables ships them as `store/migrations/NNN_*.sql`, tracked per
+package in `schema_versions`. Core's run first, always; the others are found through the
+`tradedisha.schemas` entry points, so this module imports no market or connector. An app
+opens the database with its own packages' schemas alone (`core:main.py:build_state`), so a
+file the bullion app made has no NSE tables until the full or nse app opens it.
+
+A database made by the legacy chain (one list of files, 001-018, tracked by `PRAGMA
+user_version`) is adopted when it stands at 18: the baselines create only what is missing,
+which is nothing. One below or above 18 is refused. `user_version` itself stays at 18 from
+then on, so a build from before the split sees the file as current and runs no old ALTER.
+"""
 
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Sequence
+from dataclasses import dataclass
+from importlib.metadata import entry_points
 from pathlib import Path
 
-MIGRATIONS_DIR = Path(__file__).parent / "migrations"
+SCHEMA_GROUP = "tradedisha.schemas"
+LEGACY_VERSION = 18  # the last file of the legacy chain; `user_version` is kept at it
 
 
-def connect(path: Path | str) -> sqlite3.Connection:
-    """Open (creating if needed) with WAL and incremental vacuum, and apply migrations."""
+@dataclass(frozen=True)
+class Schema:
+    """One package's tables: its folder of `NNN_*.sql` files, applied in order."""
+
+    name: str
+    files: Path
+
+
+CORE_SCHEMA = Schema("core", Path(__file__).parent / "migrations")
+
+
+class SchemaError(RuntimeError):
+    """The file is not a database this build can open (spec §11)."""
+
+
+def installed_schemas(names: Sequence[str] | None = None) -> list[Schema]:
+    """Core's schema, then the named packages' that have one (a package with no tables has
+    none). `None`: every installed package's, by name."""
+    found: dict[str, Schema] = {}
+    for ep in entry_points(group=SCHEMA_GROUP):
+        schema = ep.load()
+        if isinstance(schema, Schema):
+            found[ep.name] = schema
+    wanted = sorted(found) if names is None else [n for n in names if n != CORE_SCHEMA.name]
+    return [CORE_SCHEMA, *(found[n] for n in wanted if n in found)]
+
+
+def connect(path: Path | str, schemas: Sequence[Schema] | None = None) -> sqlite3.Connection:
+    """Open (creating if needed) with WAL and incremental vacuum, and apply the schemas'
+    migrations: core's and `schemas` (`None`: every installed package's)."""
     if path != ":memory:":
         Path(path).parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
     conn.row_factory = sqlite3.Row
-    # First: auto_vacuum only takes on a file before anything is written to it, and switching
-    # to WAL writes the header. An older file made the other way round has auto_vacuum off
-    # until `tradedisha.core.tools.compact` rewrites it.
-    conn.execute("PRAGMA auto_vacuum=INCREMENTAL")
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("PRAGMA synchronous=NORMAL")
-    conn.execute("PRAGMA foreign_keys=ON")
-    migrate(conn)
+    try:
+        # Before any pragma: switching to WAL rewrites the header, and a refused file must be
+        # left exactly as it was.
+        if not _has_table(conn, "schema_versions"):
+            _check_legacy(conn, path)
+        # Then auto_vacuum only takes on a file before anything is written to it, and
+        # switching to WAL writes the header. An older file made the other way round has
+        # auto_vacuum off until `tradedisha.core.tools.compact` rewrites it.
+        conn.execute("PRAGMA auto_vacuum=INCREMENTAL")
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA synchronous=NORMAL")
+        conn.execute("PRAGMA foreign_keys=ON")
+        migrate(conn, installed_schemas() if schemas is None else schemas, path=path)
+    except BaseException:
+        conn.close()
+        raise
     return conn
 
 
-def schema_version(conn: sqlite3.Connection) -> int:
-    row = conn.execute("PRAGMA user_version").fetchone()
-    return int(row[0])
+def schema_versions(conn: sqlite3.Connection) -> dict[str, int]:
+    """Each package's applied migration number, by package."""
+    rows = conn.execute("SELECT module, version FROM schema_versions ORDER BY module")
+    return {str(m): int(v) for m, v in rows}
 
 
-def migrate(conn: sqlite3.Connection) -> None:
-    """Apply NNN_*.sql files above the current user_version, in order, each in a transaction."""
-    current = schema_version(conn)
-    for sql_file in sorted(MIGRATIONS_DIR.glob("*.sql")):
-        version = int(sql_file.name.split("_", 1)[0])
-        if version <= current:
-            continue
-        # executescript commits any open transaction and runs the file as one batch;
-        # wrap the file in BEGIN/COMMIT ourselves so a failing migration leaves nothing behind.
+def _has_table(conn: sqlite3.Connection, name: str) -> bool:
+    row = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (name,)
+    ).fetchone()
+    return row is not None
+
+
+def _check_legacy(conn: sqlite3.Connection, path: Path | str) -> None:
+    """A file without `schema_versions` must be new and empty, or the legacy chain's last
+    version (adopted); anything else is refused, untouched."""
+    version = int(conn.execute("PRAGMA user_version").fetchone()[0])
+    tables = conn.execute("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'").fetchone()
+    if version == LEGACY_VERSION or (version == 0 and int(tables[0]) == 0):
+        return
+    raise SchemaError(
+        f"{path} is at schema {version}, from before E77.7 (this build adopts only"
+        f" {LEGACY_VERSION}): open it once with a build before E77.7 (git checkout 4c562c5)"
+        " to bring it up to date, or delete it"
+    )
+
+
+def migrate(
+    conn: sqlite3.Connection, schemas: Sequence[Schema], *, path: Path | str = "database"
+) -> None:
+    """Apply each schema's files above its recorded version, core's first, each file in one
+    transaction with its version, so a failing one leaves nothing behind."""
+    if not _has_table(conn, "schema_versions"):
+        _check_legacy(conn, path)
         conn.executescript(
-            f"BEGIN;\n{sql_file.read_text()}\nPRAGMA user_version={version};\nCOMMIT;"
+            "BEGIN;\n"
+            "CREATE TABLE schema_versions (\n"
+            "    module  TEXT PRIMARY KEY,\n"
+            "    version INTEGER NOT NULL\n"
+            ");\n"
+            f"PRAGMA user_version={LEGACY_VERSION};\n"
+            "COMMIT;"
         )
+    done = schema_versions(conn)
+    ordered = [CORE_SCHEMA, *(s for s in schemas if s.name != CORE_SCHEMA.name)]
+    for schema in ordered:
+        current = done.get(schema.name, 0)
+        for sql_file in sorted(schema.files.glob("*.sql")):
+            version = int(sql_file.name.split("_", 1)[0])
+            if version <= current:
+                continue
+            # executescript commits any open transaction and runs the file as one batch;
+            # wrap the file in BEGIN/COMMIT ourselves so a failing one leaves nothing behind.
+            try:
+                conn.executescript(
+                    f"BEGIN;\n{sql_file.read_text()}\n;\n"
+                    "INSERT INTO schema_versions (module, version)"
+                    f" VALUES ('{schema.name}', {version})"
+                    " ON CONFLICT (module) DO UPDATE SET version = excluded.version;\n"
+                    "COMMIT;"
+                )
+            except sqlite3.Error:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK")
+                raise

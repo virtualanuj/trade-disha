@@ -14,6 +14,9 @@ dependencies = [
 [project.entry-points."tradedisha.modules"]
 nse = "tradedisha.nse.module:MODULE"
 
+[project.entry-points."tradedisha.schemas"]
+nse = "tradedisha.nse.store:SCHEMA"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

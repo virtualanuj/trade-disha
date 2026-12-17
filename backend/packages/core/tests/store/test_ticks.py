@@ -4,7 +4,7 @@ from datetime import date, datetime
 
 from tradedisha.core.clock import IST, ist_to_ms
 from tradedisha.core.feed.provider import Tick
-from tradedisha.core.store.db import connect, schema_version
+from tradedisha.core.store.db import connect, schema_versions
 from tradedisha.core.store.ticks import TickStore
 from tradedisha.testsupport.clock import ist_ms
 
@@ -13,13 +13,12 @@ def ms(day: date, h: int, m: int, s: int = 0) -> int:
     return ist_ms(day, h, m, s)
 
 
-def test_migrations_apply_once() -> None:
+def test_every_installed_package_creates_its_tables() -> None:
     conn = connect(":memory:")
-    assert schema_version(conn) == 18
+    assert set(schema_versions(conn)) >= {"core", "nse", "upstox", "ctrader"}
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert {
         "ticks",
-        "instruments",
         "feed_events",
         "latency_samples",
         "sessions",
@@ -28,6 +27,7 @@ def test_migrations_apply_once() -> None:
         "paper_trade_levels",
         "ctrader_credentials",
     } <= tables
+    assert not {"app_state", "instruments"} & tables
 
 
 def test_batches_and_reads_back_in_order() -> None:

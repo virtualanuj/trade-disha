@@ -2429,6 +2429,55 @@ all" is not remembered between openings of the drawer; one app runs on a machine
 time (decision 5), so a save carries the other apps' sections as this app last loaded
 them.
 
+## Milestone E77.7a — Schema per package (18/12/2026, enhancement 77)
+
+**Goal:** the first of E77.7's three steps ([tdv2.md](tdv2.md), "Database"; the owner's
+call to build it in steps a, b and c): each package creates only its own tables, so an
+app's database holds its own packages' tables alone.
+
+**Built:**
+- `core:store/db.py`: a `Schema` per package (its `store/migrations/NNN_*.sql`), tracked
+  per package in the new `schema_versions` table. Core's always run first; the others are
+  found through the `tradedisha.schemas` entry points (nse, upstox, ctrader; macro and
+  bullion have no tables), so the store imports no market. `connect(path, schemas)` takes
+  the schemas (`None`: every installed package's); `build_state` passes the app's own, so
+  a file the bullion app makes has no NSE tables until the full or nse app opens it.
+- The baselines: each package's `001_baseline.sql` creates its tables as migration 018 left
+  them (`CREATE ... IF NOT EXISTS`, the old comments kept). Core's `002_drop_unused.sql`
+  drops `app_state` and `instruments` (read by no code; empty in `live.sqlite`). The legacy
+  chain (`core:store/migrations/001–018`) is gone from the tree.
+- A database at 18 without `schema_versions` is adopted on the same path as a new one: the
+  baselines change nothing and the versions are recorded. Any other unversioned file (below
+  18, above, or one with tables but no version) is refused before anything is written, so
+  the app does not start and the file is left as it was. `PRAGMA user_version` stays at 18,
+  so a build from before the split sees the file as current.
+- The startup line's `schema=` lists each package's version (`core:2,ctrader:1,nse:1,upstox:1`).
+- Tests: the schema mechanics on fake packages (`core/tests/store/test_db.py`: fresh, named
+  only, applied once, a failing file leaves nothing, refusal to the byte, adoption, every
+  package with migrations registered); the baselines against the chain's schema
+  (`apps/full/tests/test_schema.py` with `fixtures/legacy_018.sql`, generated once from the
+  chain: columns, indexes and foreign keys equal; a file the chain built adopted with every
+  row kept; the bullion app's file gaining the NSE tables in the full app); the bullion
+  app's real start logs no nse schema (`test_startup.py`). The test of migration 014's
+  cleanup went with the chain.
+
+**Status (2026-12-18):** `make check` green (1,359 backend tests, 713 frontend). A copy of `live.sqlite` (4.9 M NSE ticks,
+7.4 M bullion ticks) was adopted in 0.01 s, with every table's row count unchanged and the
+two unused tables gone. A second copy started in replay as the bullion app
+(`schema=core:2,ctrader:1,upstox:1`, its NSE rows untouched), then as the full app (`nse:1`
+added). The old `data/tradedisha.sqlite` (schema 4) is refused, byte for byte unchanged. End to end in the
+running app (replay, the built page): the full app took over a fresh copy at start; Bank showed
+the balance with realised P&L matching the original's banked trades (₹2,52,724.92 over 150),
+Trades all 186 with a NIFTY trade's chart drawn from its ticks, and the Config drawer
+v1–v21 (v21 being E77.6a's split, which this copy had not had yet). The bullion app took over
+another fresh copy (no nse in `schema=`), replayed 17/12 with the four MCX tabs, GOLD's bias,
+evidence, options and spot; the full app then opened that file, added `nse:1`, and served
+NIFTY's chain from it. No error in any run.
+
+**Builder's calls:** `user_version` frozen at 18 for older builds; a refused file is checked
+before the WAL switch, which would otherwise rewrite its header; `schema=` in the startup
+line moved here from E77.7b, with the table it reads.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

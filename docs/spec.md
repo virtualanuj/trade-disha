@@ -85,15 +85,15 @@ TradeDisha/
 │   │   │                        # news, quotes); engine/ (bias_common, signal_common,
 │   │   │                        # aggregator, evidence, hints, paper trades, bank);
 │   │   │                        # indicators/ (series maths, trend, levels, chart, delta);
-│   │   │                        # parameters/; metrics/; store/ (SQLite, migrations, ticks);
+│   │   │                        # parameters/; metrics/; store/ (SQLite, schemas, ticks);
 │   │   │                        # api/ (REST routers, WS hub, frames, quotes, schemas);
 │   │   │                        # tools/compact.py
 │   │   ├── upstox/              # the Upstox connector: connection and connector (the
 │   │   │                        # registry entry), auth (OAuth, token store), api/auth,
 │   │   │                        # feed/ (socket and REST client, protobuf, history),
-│   │   │                        # instruments/master, market/backfill
+│   │   │                        # instruments/master, market/backfill, store/ (sessions)
 │   │   ├── ctrader/             # the cTrader connector: connection, connector, auth,
-│   │   │                        # feed/stream, api/routes
+│   │   │                        # feed/stream, api/routes, store/ (credentials)
 │   │   ├── macro/               # module (MacroModule); market/ (part: MacroMarket, the MCX
 │   │   │                        # clock; tracker: MacroTracker), indicators/votes,
 │   │   │                        # instruments/synthetic_master (USD/INR, crude, gold, silver)
@@ -101,8 +101,9 @@ TradeDisha/
 │   │   │                        # rules, synthetic master); market/ (part: NseMarket; chain,
 │   │   │                        # chain manager, next expiry, flow, stats, GIFT Nifty);
 │   │   │                        # engine/ (bias, signals, outcomes, evidence); indicators/
-│   │   │                        # (oi, premium, gift); store/; research/ (the bias
-│   │   │                        # research); tools/ (score.py, research.py); api/
+│   │   │                        # (oi, premium, gift); store/ (its tables, chain,
+│   │   │                        # GIFT); research/ (the bias research); tools/
+│   │   │                        # (score.py, research.py); api/
 │   │   │                        # (instruments, chain, candles, next chain, stats, signals,
 │   │   │                        # frames)
 │   │   ├── bullion/             # module (BullionModule); instruments/synthetic_master (the
@@ -922,7 +923,7 @@ markets read it only through its `view` and `info`, so neither depends on the ot
   once NSE has been open a minute, the previous NSE trading day's and today's 1-minute
   candles (`fetch_day_candles`, `fetch_intraday_candles`), retrying every 2 minutes until
   it has a reading, and stores GIFT's last close before the previous 15:30 and its last
-  close before today's 09:15 in `gift_nifty` (migration 013), one row per day. Replay reads
+  close before today's 09:15 in `gift_nifty`, one row per day. Replay reads
   that row whatever `replay_bullion` says; `nse:tools/score.py` copies it with the ticks. On
   synthetic there is none.
 - **Spot gold and silver (XAUUSD, XAGUSD):** world spot prices, which trade about 23 hours
@@ -1624,8 +1625,8 @@ and bullion liveness (§6.6).
   `lot_size` the rupees per point per lot (the MCX file's `qty_multiplier`: GOLD 100,
   GOLDM 10, SILVER 30, SILVERM 5). Bullion signals skip the outcome yardstick and the
   scorecard (they score NSE spot moves).
-- **Recording and replay.** Bullion ticks go to `bullion_ticks` (migration 011; the `ticks`
-  columns plus the feed's day candle); closed bullion candles to `candles_1m` under the MCX
+- **Recording and replay.** Bullion ticks go to `bullion_ticks` (the `ticks` columns plus
+  the feed's day candle); closed bullion candles to `candles_1m` under the MCX
   key. `TRADEDISHA_REPLAY_BULLION=true` (always, in the bullion app) merges that day's
   bullion ticks into the replay, the recorded spot prices included, and loads the day's
   contracts from the cached MCX file (no network).
@@ -1889,30 +1890,44 @@ gap). A trade whose ticks were pruned (§10.4) has no points, and the drawer say
 ## 11. Persistence (SQLite)
 
 One shared `sqlite3` connection in autocommit mode with WAL; tick inserts are batched. All
-timestamps epoch ms UTC. The schema is plain numbered SQL files in `core:store/migrations/`,
-applied in order at startup and tracked by `PRAGMA user_version`.
+timestamps epoch ms UTC.
 
-| Table | Key columns | Purpose |
-|---|---|---|
-| `sessions` | id, token, obtained_at, expires_at | daily auth |
-| `ctrader_credentials` | id, client_id, client_secret, access_token, refresh_token, expires_at, saved_at, source | cTrader's credentials as entered in the app (§4.1); each save, refresh or forget a new row, the latest in force; a blank client id or secret means `.env`'s |
-| `instruments` | instrument_key, trading_symbol, exchange, segment, name, instrument_type, expiry, strike, lot_size, tick_size, loaded_on (key: instrument_key, loaded_on) | unused: the master is read into memory from the day's cached file (§5.1) |
-| `ticks` | key, ts, ltp, volume, oi, bid, ask, iv, delta, close_prev, bid_qty, ask_qty, bid_qty5, ask_qty5, tbq, tsq, atp, ltq | raw NSE feed, replay source |
-| `bullion_ticks` | the `ticks` columns plus day_open, day_high, day_low | raw MCX bullion feed, kept apart so evening ticks never stretch an NSE replay |
-| `candles_1m` | key, minute_ts, o, h, l, c, v, synthetic, bv, sv | index and bullion candles, keyed by instrument; bv/sv = buyer-/seller-initiated volume (migration 012), NULL with no side information |
-| `chain_minutes` | idx, minute_ts, strike, ce_* / pe_* (ltp, oi, oi_chg_open, iv, buildup), atm, pcr, max_pain | per-strike per-minute chain snapshot |
-| `bias_minutes` | idx, minute_ts, bias, label, strength, breakdown_json | evidence history (NIFTY and each bullion contract) |
-| `signals` | the `Signal` fields (§9.2), with `index` stored as `idx` | every signal, live and shadow, index and bullion |
-| `signal_outcomes` | signal_id, end_ts, result, result_ts, best/worst price and ts, px_1m/5m/15m, spot_at_fire, spot_pre_move, spot_best_move, final | what each index signal's option did next (§9.5) |
-| `config_versions` | version, tag, created_ts, source, reverted_from, params_json | every saved parameter set (§3.2) |
-| `paper_trades` | id, signal_id, idx, instrument_key, trading_symbol, direction, strike, expiry, lots, qty, signal_entry, entry_price, entry_ts, slippage, target_price, stop_price, cost, status, exit_price, exit_ts, exit_reason, exit_fill_quality, exit_price_age_ms, gross, net, warning, blocked, banked, levels_edited, hint, hint_reason, hint_ts, best_price, first_exit_hint, first_exit_hint_ts, first_exit_hint_price | index and bullion paper trades; `blocked` and `banked` are the paper bank's (§10.5); `signal_id` is `manual` for a trade opened by hand, and `levels_edited` marks a target or stop changed after the fill (§10.1); the hint fields and `best_price` are §10.6's |
-| `paper_trade_levels` | id, trade_id, ts, target, stop, ltp, source | every set of levels a paper trade has had: `entry`, then each `edit`, with the time and the price then (§10.1) |
-| `paper_trade_hints` | id, trade_id, ts, hint, reason, price | every change of a paper trade's hint, with the time and the price then (§10.6) |
-| `bank_ledger` | id, ts, kind, amount, opening_balance, config_version | one cash move in the paper bank: the opening deposit, then a deposit or withdrawal per change of the opening balance (§10.5) |
-| `app_state` | key, value | unused |
-| `gift_nifty` | day, ref_ts, ref_close, preopen_ts, preopen_price, fetched_at | GIFT Nifty's previous-close and pre-open prices per NSE day (§6.8); read by replay and `nse:tools/score.py` |
-| `feed_events` | ts, kind, detail | session starts, disconnects, gaps, bullion gaps, recentres, backfills, tick prunes |
-| `latency_samples` | ts, hop, p50, p95, p99, n | one row per hop per minute |
+**Schema per package** (`core:store/db.py`). Each package that has tables ships them as
+numbered SQL files, `<package>:store/migrations/NNN_*.sql`, and registers them in the
+`tradedisha.schemas` entry points (core's are always applied, first). At startup each
+package's files above its recorded number are applied in order, each in one transaction
+with its number, and recorded in `schema_versions`. The app opens the file with its own
+packages' schemas (`core:main.py:build_state`): a database the bullion app made has no NSE
+tables until the full or nse app opens it. Tools and tests open it with every installed
+package's. A shipped file is never edited; a change is a new file in the owning package.
+
+Each package's `001_baseline.sql` creates its tables only where missing, so a database
+made before the split (one chain of files, 001–018, tracked by `PRAGMA user_version`) is
+adopted when it stands at 18: nothing is created and the versions are recorded. An
+unversioned file at any other version, or one with tables and no version, is refused
+before anything is written, and the app does not start. `PRAGMA user_version` stays at 18,
+so a build from before the split sees a newer file as current.
+
+| Table | Owner | Key columns | Purpose |
+|---|---|---|---|
+| `schema_versions` | core | module, version | each package's applied migration number |
+| `sessions` | upstox | id, token, obtained_at, expires_at | daily auth |
+| `ctrader_credentials` | ctrader | id, client_id, client_secret, access_token, refresh_token, expires_at, saved_at, source | cTrader's credentials as entered in the app (§4.1); each save, refresh or forget a new row, the latest in force; a blank client id or secret means `.env`'s |
+| `ticks` | nse | key, ts, ltp, volume, oi, bid, ask, iv, delta, close_prev, bid_qty, ask_qty, bid_qty5, ask_qty5, tbq, tsq, atp, ltq | raw NSE feed, replay source |
+| `bullion_ticks` | core | the `ticks` columns plus day_open, day_high, day_low | raw MCX bullion feed, kept apart so evening ticks never stretch an NSE replay |
+| `candles_1m` | core | key, minute_ts, o, h, l, c, v, synthetic, bv, sv | index and bullion candles, keyed by instrument; bv/sv = buyer-/seller-initiated volume, NULL with no side information |
+| `chain_minutes` | nse | idx, minute_ts, strike, ce_* / pe_* (ltp, oi, oi_chg_open, iv, buildup), atm, pcr, max_pain | per-strike per-minute chain snapshot |
+| `bias_minutes` | core | idx, minute_ts, bias, label, strength, breakdown_json | evidence history (NIFTY and each bullion contract) |
+| `signals` | core | the `Signal` fields (§9.2), with `index` stored as `idx` | every signal, live and shadow, index and bullion |
+| `signal_outcomes` | nse | signal_id, end_ts, result, result_ts, best/worst price and ts, px_1m/5m/15m, spot_at_fire, spot_pre_move, spot_best_move, final | what each index signal's option did next (§9.5) |
+| `config_versions` | core | version, tag, created_ts, source, reverted_from, params_json | every saved parameter set (§3.2) |
+| `paper_trades` | core | id, signal_id, idx, instrument_key, trading_symbol, direction, strike, expiry, lots, qty, signal_entry, entry_price, entry_ts, slippage, target_price, stop_price, cost, status, exit_price, exit_ts, exit_reason, exit_fill_quality, exit_price_age_ms, gross, net, warning, blocked, banked, levels_edited, hint, hint_reason, hint_ts, best_price, first_exit_hint, first_exit_hint_ts, first_exit_hint_price | index and bullion paper trades; `blocked` and `banked` are the paper bank's (§10.5); `signal_id` is `manual` for a trade opened by hand, and `levels_edited` marks a target or stop changed after the fill (§10.1); the hint fields and `best_price` are §10.6's |
+| `paper_trade_levels` | core | id, trade_id, ts, target, stop, ltp, source | every set of levels a paper trade has had: `entry`, then each `edit`, with the time and the price then (§10.1) |
+| `paper_trade_hints` | core | id, trade_id, ts, hint, reason, price | every change of a paper trade's hint, with the time and the price then (§10.6) |
+| `bank_ledger` | core | id, ts, kind, amount, opening_balance, config_version | one cash move in the paper bank: the opening deposit, then a deposit or withdrawal per change of the opening balance (§10.5) |
+| `gift_nifty` | nse | day, ref_ts, ref_close, preopen_ts, preopen_price, fetched_at | GIFT Nifty's previous-close and pre-open prices per NSE day (§6.8); read by replay and `nse:tools/score.py` |
+| `feed_events` | core | ts, kind, detail | session starts, disconnects, gaps, bullion gaps, recentres, backfills, tick prunes |
+| `latency_samples` | core | ts, hop, p50, p95, p99, n | one row per hop per minute |
 
 Indexes on `(key, ts)` for ticks and candles, `(idx, minute_ts)` for chain and bias.
 

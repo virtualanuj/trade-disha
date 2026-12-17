@@ -31,8 +31,11 @@
 | E77.5c Settings per package | done (`4d0bd31`; plan.md "Milestone E77.5c") |
 | E77.5d Logging and latency per app | done (`72a8913`; plan.md "Milestone E77.5d") |
 | E77.6a Parameter sections per module | done (`48b7446`) |
-| E77.6b Revert per app, the filtered Versions list | built 17/12/2026, `make check` green; awaiting the owner's check and commit |
-| E77.7 – E77.11 | not started |
+| E77.6b Revert per app, the filtered Versions list | done (`4c562c5`; plan.md "Milestone E77.6b") |
+| E77.7a Schema per package | built 18/12/2026, `make check` green; awaiting the owner's check and commit |
+| E77.7b Feed events and latency per package | not started |
+| E77.7c Cleanup per app | not started |
+| E77.8 – E77.11 | not started |
 
 ## Context
 
@@ -483,6 +486,15 @@ database.
   Opening one runs the loaded modules' baselines, which change nothing, and records them.
   A database that the bullion app created gets the NSE tables the first time the full or
   nse app opens it.
+- **Older databases are refused** (the owner's call, 18/12/2026): an unversioned file below
+  18, above it, or with tables and no version stops the start, with a message saying to
+  open it once with a build before E77.7 or delete it. It is checked before anything is
+  written, so the file is left as it was.
+- **`user_version` stays at 18** in every file, new or adopted, so a build from before the
+  split sees the file as current and runs none of the old ALTERs.
+- **Discovery.** A package's schema is registered in the `tradedisha.schemas` entry points,
+  so the store finds it without importing the market. An app opens the database with its
+  own packages' schemas; tools and tests with every installed one.
 - **The legacy chain is retired.** `store/migrations/001–018` leaves the tree (git keeps
   it) and is never edited. A test proves that a fresh database built from the baselines
   has exactly the schema the legacy chain produces, less the two dropped tables. It
@@ -1013,8 +1025,7 @@ entry goes into plan.md.
    - **E77.6b Revert per app and the filtered Versions list** (decision 12): a restore in
      an app restores only its markets' sections, core's only when "also restore shared
      settings" is ticked; the Versions tab lists the versions that changed a loaded
-     section, with "Show all". *Status:* built 17/12/2026 (plan.md "Milestone E77.6b"),
-     `make check` green; awaiting the owner's check and commit.
+     section, with "Show all". *Status:* done (`4c562c5`; plan.md "Milestone E77.6b").
 7. **E77.7 Database per module, cleanup per app.**
    - `schema_versions`, the baselines, adoption of existing databases, the
      schema-equivalence test, the two unused tables dropped, and the legacy chain retired.
@@ -1026,7 +1037,23 @@ entry goes into plan.md.
 
    *Demo:* `live.sqlite` (a copy) opens unchanged. A fresh bullion-only database has no
    NSE tables. A bullion-only prune leaves NSE ticks and macro's gold ticks in place. A
-   full prune matches today's. *Status:* not started.
+   full prune matches today's.
+
+   Built in three steps, each checked and committed on its own (the owner's call,
+   18/12/2026):
+   - **E77.7a Schema per package**: `schema_versions`, a `Schema` per package found
+     through the `tradedisha.schemas` entry points, the baselines, adoption of a database
+     at 18, refusal of any other unversioned one (the owner's call), the two unused tables
+     dropped, the legacy chain retired behind the equivalence test, and `schema_versions`
+     in the startup line. *Status:* built 18/12/2026 (plan.md "Milestone E77.7a"),
+     `make check` green; awaiting the owner's check and commit.
+   - **E77.7b Feed events and latency per package**: `feed_events.source` and `app`,
+     event kinds declared per package, the app on each `latency_samples` row.
+     *Status:* not started.
+   - **E77.7c Cleanup per app**: `tick_owners` and `prune_marks`, the per-store usage and
+     prune API with the last-owner rule, instrument-file cleanup, the Storage tab's list of
+     stores, and the bank's plain rows for the other market (backend). *Status:* not
+     started.
 8. **E77.8 App gates.**
    - The testsupport package.
    - The backend half of the lean app gates in `make check` (decision 14): the per-app
@@ -1082,7 +1109,11 @@ entry goes into plan.md.
   layout.
 - **Database.**
   - The legacy migration chain is retired behind a schema-equivalence test, rather than
-    kept in core, because it creates NSE tables.
+    kept in core, because it creates NSE tables. The test compares the baselines with
+    `apps/full/tests/fixtures/legacy_018.sql`, the chain's schema generated once.
+  - `user_version` is frozen at 18, so an older build can still open a new file.
+  - Schemas are found through their own entry-point group (`tradedisha.schemas`), not the
+    module declarations, so a test or tool opens a database without loading the markets.
   - `bullion_ticks` keeps its name and sits in core, because it also holds the macro (and
     old `US|`) ticks.
   - `app_state` and `instruments` are dropped, after they are checked to be empty.

@@ -295,7 +295,9 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | **Market module** | A market package's `AppModule` (`core:modules.py`; `nse:module.py`, `bullion:module.py`, `macro:module.py`), found through the `tradedisha.modules` entry points: its routers, websocket frames, signal part, quotes and market part. |
 | **Market part** | A market's share of the running session (`core:modules.py:MarketPart`; `NseMarket`, `BullionMarket`, `MacroMarket`): it loads the market's instruments and engines, puts its consumers on the tick bus, says which keys it wants, and answers for its own liveness, gaps, paper trades and health. Reached with `NseMarket.of(session)` and the like. |
 | **Session (runtime)** | `core:market/session.py:Session`: one trading day's runtime. It owns the connection hub, the tick bus, prices, recording, chart bars and gap repair, and drives the app's market parts in order. A login on a later day replaces it. |
-| **Migration** | A versioned SQL script that changes the database schema; applied in order at startup. |
+| **Migration** | A numbered SQL file that changes the database schema (`store/migrations/NNN_*.sql` in the package that owns the tables); each package's are applied in order at startup, core's first, and recorded in `schema_versions`. |
+| **Baseline** | A package's `001_baseline.sql`: its tables as the legacy chain (one list of files, 001–018, retired in E77.7a) left them, created only where missing. |
+| **Adoption (database)** | Opening a database the legacy chain made (`PRAGMA user_version` 18, no `schema_versions`): the baselines create nothing and each package's version is recorded. An unversioned file at any other version is refused, untouched. |
 | **Minute close detected** | The moment the candle builder closes a 1-minute candle: the first tick of the next minute, or a 2-second wall-clock fallback when ticks are sparse. The 100 ms signal latency budget starts here; the detection delay itself is reported separately. |
 | **mypy (strict)** | Python static type checker run with all strictness flags. |
 | **orjson** | A fast JSON library. Named in the original plan; **not used** (frames are serialised with the standard library via pydantic). |
@@ -333,9 +335,9 @@ ones: nothing of bullion feeds the index market view or recommendations.
 
 | Table | One row is |
 |---|---|
+| `schema_versions` | one package's applied migration number (`core`, `nse`, `upstox`, `ctrader`); `PRAGMA user_version` stays at 18, the legacy chain's last |
 | `sessions` | one Upstox login (token, obtained, expires); a logout deletes every row |
 | `ctrader_credentials` | one save, refresh or forget of cTrader's credentials (client id and secret, blank when `.env`'s; access and refresh tokens; expiry; when; which); the latest is in force |
-| `instruments` | unused: the instrument master is read into memory from the day's cached file |
 | `ticks` | one tick for one instrument |
 | `candles_1m` | one 1-minute candle for one instrument, with its buyer- and seller-initiated volume where known |
 | `chain_minutes` | one strike of one index at one minute close (CE and PE values) |
@@ -347,7 +349,6 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | `paper_trade_hints` | one change of a paper trade's hint: the time, Book profit / Cut loss / Hold, the reason and the price then |
 | `paper_trade_levels` | one set of target and stop a paper trade has had: the ones it opened with (`entry`), then each change (`edit`), with the time and the price then |
 | `bank_ledger` | one paper bank cash move: the opening deposit, a deposit or a withdrawal |
-| `app_state` | one key/value of application state; unused (migration 014 removed its old `factors_off` row; the schema version itself is SQLite's `PRAGMA user_version`) |
 | `bullion_ticks` | one bullion (MCX) tick: the `ticks` columns plus the feed's day open, high and low; also the side markets' ticks (currency futures, MCX crude, and `CT|<symbol>`: each cTrader spot event, the mid of bid and ask; some recorded days also hold `US|<symbol>` ticks, which nothing reads) |
 | `gift_nifty` | one NSE trading day's GIFT Nifty reading: its close before the previous 15:30 and before 09:15 |
 | `feed_events` | one operational event (session start, disconnect, gap, bullion gap, re-centre, backfill, ticks pruned) |

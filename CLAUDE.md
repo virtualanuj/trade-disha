@@ -227,8 +227,13 @@ Things that are easy to get wrong:
   chain series (no api, feed or store module, no connector; the boundary test checks). The
   engines in its `engine/` folder orchestrate them and do the persistence. Each bias and signal is
   stored with its full evidence breakdown.
-- **Schema.** `core:store/db.py` applies `core:store/migrations/NNN_*.sql` in order, tracked by
-  `PRAGMA user_version`. Add a new numbered file; never edit one that has shipped.
+- **Schema.** Each package owns its tables (spec §11): `<package>:store/migrations/NNN_*.sql`,
+  registered in the `tradedisha.schemas` entry points (core's always run first) and tracked
+  per package in `schema_versions`. `core:store/db.py:connect` applies them; the app passes
+  its own packages' schemas, tools and tests get every installed one. A new table goes in a
+  new numbered file of the package that owns it; never edit one that has shipped (the
+  `001_baseline.sql` files included). `PRAGMA user_version` stays at 18 (the retired legacy
+  chain's last), and an unversioned file at any other version is refused.
   The connection is a single shared `sqlite3` connection in autocommit mode with WAL.
 - **Starting can be deferred.** With `upstox` and no valid token the app comes up without
   a feed and `Session.start()` is called from the login callback (`upstox:api/auth.py`,

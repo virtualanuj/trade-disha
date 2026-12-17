@@ -13,6 +13,9 @@ dependencies = [
 [project.entry-points."tradedisha.connectors"]
 ctrader = "tradedisha.ctrader.connector:CONNECTOR"
 
+[project.entry-points."tradedisha.schemas"]
+ctrader = "tradedisha.ctrader.store:SCHEMA"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
