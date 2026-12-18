@@ -40,7 +40,7 @@ describe('the NSE app’s page', () => {
     act(() => {
       applyHello(
         makeHello({
-          health: makeHealth({ modules: ['nse', 'macro'] }),
+          health: makeHealth({ app: 'nse', modules: ['nse', 'macro'] }),
           instruments: [makeIndex()],
           // the backend's quotes carry no metal here, but a stray one must not show
           quotes: [makeQuote({ name: 'XAUUSD', ltp: 2_600 })],
@@ -64,6 +64,18 @@ describe('the NSE app’s page', () => {
     expect(screen.getByTestId('rate-SENSEX')).toBeInTheDocument()
     expect(screen.queryByTestId('rate-GOLD')).not.toBeInTheDocument()
     expect(screen.queryByTestId('rate-XAUUSD')).not.toBeInTheDocument()
+  })
+
+  it('says so when the server runs another app (E77.10)', () => {
+    act(() => {
+      useMarketStore.setState({
+        health: makeHealth({ app: 'full', modules: ['nse', 'bullion', 'macro'] }),
+      })
+    })
+    render(<App app={APP} />)
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      "This page is the nse app's, but the server runs the full app",
+    )
   })
 
   it('offers no cTrader in Tools', () => {

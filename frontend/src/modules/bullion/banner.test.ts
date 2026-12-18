@@ -9,7 +9,7 @@ function health(
 ): HealthResponse & BullionHealth {
   return {
     status: 'ok',
-    app: 'tradedisha',
+    app: 'full',
     version: '0.1.0',
     market_status: 'live',
     now_ms: 0,

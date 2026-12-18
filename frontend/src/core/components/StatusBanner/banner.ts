@@ -78,14 +78,16 @@ export type FocusBanner = (health: HealthResponse, server: Banner | null) => Ban
 /**
  * The single most important reason the screen is not live, or null.
  *
- * The backend connection first; then the server's banner (login, the feed, the app's
- * market session), unless the tab in focus belongs to a market with its own (`focus`):
- * bullion's tabs follow MCX hours.
+ * The backend connection first; then a server running another app than the page's
+ * (`page`, the page's app name; E77.10: only in development, as a bundle serves its own
+ * page); then the server's banner (login, the feed, the app's market session), unless the
+ * tab in focus belongs to a market with its own (`focus`): bullion's tabs follow MCX hours.
  */
 export function currentBanner(
   health: HealthResponse | null,
   ws: WsState,
   focus?: FocusBanner,
+  page?: string,
 ): Banner | null {
   // once a hello has come (health is set), "connecting" is a retry: still disconnected
   if (ws === 'closed' || (ws === 'connecting' && health !== null)) {
@@ -93,6 +95,14 @@ export function currentBanner(
       level: 'error',
       text: 'Lost connection to the TradeDisha backend. Retrying. What you see is the last known data.',
       stale: true,
+      login: false,
+    }
+  }
+  if (health && page !== undefined && health.app !== page) {
+    return {
+      level: 'error',
+      text: `This page is the ${page} app's, but the server runs the ${health.app} app: open that app's page, or run make dev APP=${health.app}.`,
+      stale: false,
       login: false,
     }
   }

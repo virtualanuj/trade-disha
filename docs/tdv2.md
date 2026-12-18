@@ -39,7 +39,8 @@
 | E77.9a Frontend seams, files not moved | done (`be03e41`; plan.md "Milestone E77.9a") |
 | E77.9b The move, the boundaries, the per-app builds | done (`f209788`; plan.md "Milestone E77.9b") |
 | E77.9c Views across apps | done (`c9a5111`; plan.md "Milestone E77.9c") |
-| E77.10, E77.11 | not started |
+| E77.10 Bundles and the home folder (local only) | built (plan.md "Milestone E77.10") |
+| E77.11 | not started |
 
 ## Context
 
@@ -83,6 +84,11 @@ that app's code:
    - An app runs on the Mac or on a cloud server.
    - On one machine, one app runs at a time. Every app on that machine uses the
      machine's one database, and the owner may switch apps from day to day.
+     (Owner, 18/12/2026: documented, not enforced, for now. Two apps at once on one
+     database would record the shared macro ticks in `bullion_ticks` twice (no unique
+     key), let one app's parameter save undo the other's (a version carries every
+     section as the saving app loaded it), split the Upstox login and the two sockets,
+     and race the bank's funds check.)
    - Apps on different machines run at the same time, each with its own database.
    - Nothing is shared or synced between machines, and no history is pulled from one
      machine to another.
@@ -764,6 +770,10 @@ checks the layering inside the full workspace as well.
 
 ### Deploying an app
 
+*As built (E77.10): the bundles and the home folder, on the Mac. Everything for a server
+below (systemd, Caddy, the server's Upstox API app, two machines at once) is not planned
+for now (owner, 18/12/2026: everything stays local); the text is kept for when it is.*
+
 **Home folder vs bundle.**
 - A bundle is code only: wheels, web, default config. A **home folder** holds the
   machine's state: `.env`, `.env.<app>`, `config/`, `data/` (the database, instrument
@@ -1090,20 +1100,22 @@ entry goes into plan.md.
      "Milestone E77.9c").
 
    *Demo:* each app's bundle builds and its page shows only its tabs.
-10. **E77.10 Bundles and deployment.**
+10. **E77.10 Bundles and the home folder (local only).**
     - `make build|start APP=…` and the `dist/` layout, pinned to the repo's lock.
-    - The home folder, `run.sh` with `install-service`, and the generated README.
+    - The home folder, `run.sh` and the generated README.
     - The health app field and the mismatch banner.
-    - plan.md's E77 milestones.
+    - plan.md's E77 milestones (an entry per milestone, as built).
 
-    *Demo:*
-    - The bullion bundle runs on a Linux server under systemd behind Caddy, opened over
-      HTTPS from another network (a phone on mobile data, say).
-    - The nse bundle runs on the Mac at the same time.
-    - Both log in to Upstox and stream for a full day.
-    - The cTrader check is done.
+    *Demo:* the bullion bundle, copied out of the repo, runs on a fresh home folder;
+    an upgrade keeps the home's data and config edits.
 
-    *Status:* not started.
+    **Not planned for now** (owner, 18/12/2026: everything stays local): the Linux
+    server, `run.sh install-service` (systemd) and `install-proxy` (Caddy), the server's
+    Upstox API app, the two machines streaming for a full day, and the cTrader
+    two-session check. A password at the proxy was offered and declined (decision 15
+    stands).
+
+    *Status:* built, not committed (plan.md "Milestone E77.10").
 11. **E77.11 Docs rewrite** (see "Docs"), in this order:
     1. intent.md is brought up to date with E77 as built (it was rewritten in the docs
        baseline).
@@ -1258,6 +1270,24 @@ entry goes into plan.md.
     domain), with systemd, and is opened over the public internet; there is no sign-in
     for now (decision 15).
   - The server gets a second Upstox API app, with its redirect on the server's domain.
+    (The server items are not planned for now: owner, 18/12/2026.)
+- **Bundles, as built (E77.10).**
+  - The bundle's `config/` is what the app reads, listed by
+    `core:tools/config_files.py` from its parameter sections' seeds and its settings'
+    file paths, not a copy of whole package folders. Macro reads
+    `config/nse/nse-holidays.txt` as the currency futures' calendar, so the bullion
+    bundle carries that one NSE file (moving it would strand every home's edited copy).
+  - The bundle's `pyproject.toml` names every `tradedisha-*` package as a dependency with
+    its wheel as the source, and the libraries as `constraint-dependencies` from `uv
+    export` (markers kept). On first run `uv sync` writes the bundle's own `uv.lock`.
+  - `run.sh` sets `TRADEDISHA_APP` itself, so a home's `.env` cannot start another app
+    from a bundle that does not hold it.
+  - `make start` runs `scripts/build.sh --run`: the bundle, with the repo as its home
+    (`TRADEDISHA_HOME` when set). `make dev` and `make backend` still run the workspace.
+  - Health's `app` is the app's name; a page for another app shows an error banner
+    after a lost connection and before the server's banner. Only development can show
+    it: a bundle serves its own page.
+  - One app per host at a time is documented in the bundle's README, not enforced.
 - **Synthetic.** A key contributed by two universes has one source: the market that
   trades it (bullion for GOLD and SILVER) when loaded.
 - **Macro split.** Fields read by both markets are copied; fields read by one market move
@@ -1359,15 +1389,15 @@ entry goes into plan.md.
   - The markets' tests get small fake capabilities.
 - **Two machines on one Upstox account.** They sit at the 2-socket limit, and token
   independence is unverified. Hence the second API app (with its own redirect on the
-  server's domain), and a full-day check in E77.10.
+  server's domain), and a full-day check, once a server is planned (not for now).
 - **No sign-in on a public server** (decision 15). Anyone with the address can use the
   page (see Deploying an app); it cannot place a real order or read a token. Adding a
   sign-in later is a core change.
 - **A plain `uv sync` in the workspace.** Without the root `dev` group naming the app
   packages, it would uninstall every member. E77.2's demo includes a fresh clone, a plain
   `uv sync`, and `make check`.
-- **Bundles on Linux.** The lock is universal and the packages are pure Python. E77.10
-  proves it on a real Linux host.
+- **Bundles on Linux.** The lock is universal and the packages are pure Python. Proving
+  it on a Linux host waits for the server, which is not planned for now.
 - **The intent.md rewrite** could change a requirement silently. Every statement is
   checked against the built app and its enhancement, each correction is listed for the
   owner, and the old text stays in git.
@@ -1414,10 +1444,12 @@ entry goes into plan.md.
      - `TRADEDISHA_LOG_LEVELS={"upstox":"DEBUG"}` makes only the upstox lines verbose.
   9. **Config.**
      - The bullion Config drawer shows only core's, macro's and bullion's sections.
-     - `dist/bullion/config/` has no `nse/`, and its `.env.example` has no NSE keys.
+     - `dist/bullion/config/` has no NSE `params.toml` (only macro's `nse-holidays.txt`),
+       and its `.env.example` has no NSE keys.
      - `.env.bullion` overrides `.env` for bullion only.
      - A leftover NSE key is named in the startup warning.
-  10. **Deployment.**
+  10. **Deployment** (not planned for now, except the upgrade, checked on the Mac in
+      E77.10).
       - The bullion bundle runs under systemd on a UTC Linux host, and its market times
         and cut-offs are IST.
       - It is opened over HTTPS from another network, and the Upstox login completes

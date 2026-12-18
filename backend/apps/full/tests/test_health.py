@@ -18,6 +18,7 @@ def test_health_reports_feed_and_market(client: TestClient) -> None:
     body = client.get("/api/health").json()
 
     assert body["status"] == "ok"
+    assert body["app"] == "full"  # the app it runs: the page compares it with its own
     assert "milestone" not in body  # a leftover of the first milestone, read by nothing
     assert body["market_status"] in {"pre_open", "live", "closed", "holiday"}
     assert body["auth"] == "not_required"

@@ -1,4 +1,4 @@
-.PHONY: check gate backend compact env-example frontend dev setup start
+.PHONY: check gate backend build compact env-example frontend dev setup start
 
 # APP=nse or APP=bullion runs that app (TRADEDISHA_APP); unset, the .env's or the full app
 APP ?=
@@ -24,9 +24,11 @@ frontend:       ## run the Vite dev server on http://localhost:5173 (APP=… bui
 dev:            ## run both (backend in background; Ctrl-C stops the frontend)
 	$(MAKE) backend & $(MAKE) frontend
 
-start:          ## build the web app and serve everything from http://127.0.0.1:8000
-	cd frontend && $(APP_ENV)npm run build
-	cd backend && $(APP_ENV)TRADEDISHA_SERVE_FRONTEND=true TRADEDISHA_RELOAD=false uv run tradedisha
+build:          ## build an app's bundle in dist/<app>/ (wheels, page, config, run.sh)
+	./scripts/build.sh $(APP)
+
+start:          ## build the app's bundle and run it on http://127.0.0.1:8000, the repo as its home
+	./scripts/build.sh --run $(APP)
 
 compact:        ## give deleted ticks' space back to the disk (stop the app first)
 	cd backend && uv run python -m tradedisha.core.tools.compact

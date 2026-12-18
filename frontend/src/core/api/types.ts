@@ -43,6 +43,7 @@ export type CtraderState = 'not_configured' | 'missing' | 'valid' | 'expired'
 
 export interface HealthResponse {
   status: string
+  /** the app the server runs (`full`, `nse`, `bullion`): a page for another says so */
   app: string
   version: string
   market_status: MarketStatus

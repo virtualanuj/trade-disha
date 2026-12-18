@@ -7,7 +7,7 @@ import { StatusBanner } from './StatusBanner'
 function health(banner: BannerOut | null): HealthResponse {
   return {
     status: 'ok',
-    app: 'tradedisha',
+    app: 'full',
     version: '0.1.0',
     market_status: 'live',
     now_ms: 0,
@@ -98,5 +98,20 @@ describe('StatusBanner', () => {
     expect(b?.text).toMatch(/Lost connection to the TradeDisha backend/)
     expect(b?.stale).toBe(true)
     expect(currentBanner(null, 'connecting')).toBeNull() // the first load: nothing shown yet
+  })
+
+  it("says when the server runs another app than the page's (E77.10)", () => {
+    const login: BannerOut = { code: 'login_missing', level: 'error', since_ms: null }
+    const b = currentBanner({ ...health(login), app: 'bullion' }, 'open', undefined, 'nse')
+    expect(b?.level).toBe('error')
+    expect(b?.text).toBe(
+      "This page is the nse app's, but the server runs the bullion app: open that app's page, or run make dev APP=bullion.",
+    )
+    // the same app: the server's own banner as before
+    expect(currentBanner(health(login), 'open', undefined, 'full')?.login).toBe(true)
+    // a lost connection still comes first
+    expect(
+      currentBanner({ ...health(null), app: 'bullion' }, 'closed', undefined, 'nse')?.text,
+    ).toMatch(/Lost connection/)
   })
 })

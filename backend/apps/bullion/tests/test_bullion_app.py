@@ -39,6 +39,7 @@ def test_its_status_follows_mcx(bullion_client: TestClient) -> None:
     s = feed_session(bullion_client)
     wait_until(lambda: bullion_of(s).live(), what="MCX ticks")
     health = bullion_client.get("/api/health").json()
+    assert health["app"] == "bullion"
     assert health["modules"] == ["bullion", "macro"]
     assert health["feed_live"] is True  # MCX ticks: no index feed to wait for
     assert health["bullion"]["status"] == "live"

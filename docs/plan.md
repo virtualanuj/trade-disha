@@ -2770,6 +2770,51 @@ either log.
 
 **Builder's calls:** see tdv2.md "Builder's calls", Views across apps (E77.9c).
 
+## Milestone E77.10 — Bundles and the home folder (18/12/2026, enhancement 77)
+
+**Goal:** [tdv2.md](tdv2.md) E77.10, local only (the owner's call: the Linux server,
+systemd, Caddy and the two-machine day are not planned for now). *Demo:* an app's bundle,
+copied out of the repo, runs on a fresh home folder, and an upgrade keeps the home's data
+and config edits.
+
+**Built:**
+- `scripts/build.sh <app>` (`make build APP=…`) writes `dist/<app>/`: the app's wheels
+  and its packages' (from `uv export`'s workspace lines), the page built through the
+  guard, the default config files the app reads (`core:tools/config_files.py`: its
+  sections' seeds and its settings' files), the app's `.env.example`, a `pyproject.toml`
+  naming each wheel as its source and pinning every library to `uv.lock`
+  (`constraint-dependencies`), `run.sh`, `MANIFEST` and a README. `--run` runs it:
+  `make start APP=…`, with the repo as home (`TRADEDISHA_HOME` when set).
+- `run.sh`: the home is `TRADEDISHA_HOME`, else `~/tradedisha`; each default config file
+  the home lacks is copied in, never over one already there; `uv sync`; then the app,
+  with `TRADEDISHA_APP` fixed to the bundle's and its own page.
+- Health's `app` is the app's name (it was the constant `tradedisha`); the page shows a
+  red band when the server runs another app.
+- One app per host at a time is documented (spec §3.1, README, CLAUDE.md), not enforced.
+
+**Status (2026-12-18):** `make check` green (backend 1419 passed; frontend 105 files, 751
+tests). Bundles: full 7 wheels (412 kB) + page 704 kB, 51 settings keys; nse 5 wheels
+(328 kB) + 680 kB, 45 keys, no ctrader wheel; bullion 6 wheels (312 kB) + 688 kB, 42 keys,
+no `tradedisha/nse` in any wheel and no NSE `params.toml` (only macro's
+`nse-holidays.txt`). The bullion bundle, copied out of the repo, on a fresh temp home
+(synthetic, port 8001): `./run.sh` copied the six config files, health gave
+`app: bullion`, the page opened on GOLD (MCX tabs only, no banner), a manual GOLD short
+opened and settled in the bank, the log was `tradedisha-bullion.log`, and the 25
+installed libraries equal the pins (and only the six bullion-app packages are
+installed). Upgrade: an edited `config/bullion/us-events.txt` in the home, a rebuilt
+bundle in place of the old: nothing copied over it, the edit read (1 release), parameters
+still v1, the trade kept. `make start APP=nse` (a temp home, port 8002) built and ran the
+NSE bundle (`app: nse`). The bullion page served by the NSE server showed "This page is
+the bullion app's, but the server runs the nse app…". `build.sh ..` and `build.sh gold`
+are refused. End to end, `make start APP=full` on a temp home (port 8003): the bundle's
+seven packages started, health `app: full` with no banner, the NIFTY and four MCX tabs and
+NIFTY, SENSEX, GOLD and SILVER on the strip, a NIFTY 24600 CE paper trade opened from the
+chain and closed (settled in the bank), the GOLD tab's ticket, Tools with cTrader, and the
+Logs package list core, nse, bullion, macro, upstox, ctrader. No console warning, and no
+warning in any log.
+
+**Builder's calls:** see tdv2.md "Builder's calls", Bundles, as built (E77.10).
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

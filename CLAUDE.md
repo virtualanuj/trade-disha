@@ -26,9 +26,10 @@ make setup      # uv sync, npm install, install the pre-commit hook
 make backend    # API on http://127.0.0.1:8000, reload on change
 make frontend   # Vite on http://localhost:5173, proxies /api and /ws to the backend
 make dev        # both at once (backend in the background; Ctrl-C stops the frontend)
-make start      # build the frontend and serve everything from :8000
+make start      # build the app's bundle (dist/<app>/) and run it on :8000, the repo as home
 make start APP=nse      # the NSE-only app; APP=bullion the bullion-only one (also on
-make dev APP=bullion    # backend and dev); unset, TRADEDISHA_APP in .env, else full
+make dev APP=bullion    # backend, build and dev); unset, TRADEDISHA_APP in .env, else full
+make build APP=bullion  # the bundle alone: wheels, page, config, pinned pyproject, run.sh
 make env-example        # regenerate .env.example from the settings models
 make check      # every gate: ruff check, ruff format --check, mypy, pytest, the app gates,
                 # then frontend check
@@ -242,6 +243,13 @@ Things that are easy to get wrong:
   spec §10.4): a side-market key's owners are recorded per day in `tick_owners` from the
   hub (each part's `owners` names its hub owners; a new owner name goes there), and a row
   goes only when every owner's store has a `prune_marks` mark past its day.
+- **One app per home at a time.** The apps on a machine share its home's database, one
+  after another; nothing enforces it (owner's call). Two at once would record the shared
+  macro ticks in `bullion_ticks` twice and could undo each other's parameter saves (a
+  version carries every section as the saving app loaded it). A bundle
+  (`scripts/build.sh`, `dist/<app>/run.sh`) is code only; its home is `TRADEDISHA_HOME`,
+  else `~/tradedisha`, and the config files it reads are listed by
+  `core:tools/config_files.py`.
 - **Starting can be deferred.** With `upstox` and no valid token the app comes up without
   a feed and `Session.start()` is called from the login callback (`upstox:api/auth.py`,
   through `AppState.start_session`); it is idempotent within a day, and `_start()` does

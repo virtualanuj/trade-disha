@@ -30,6 +30,7 @@ def test_the_nse_app_runs_nifty_and_macro_only(nse_client: TestClient) -> None:
     assert nse_client.get("/api/candles/NIFTY").status_code == 200
     assert nse_client.get("/api/bullion").status_code == 404
     health = nse_client.get("/api/health").json()
+    assert health["app"] == "nse"
     assert health["modules"] == ["nse", "macro"]
     assert health["bullion"] is None
     assert "ctrader" not in s.connections

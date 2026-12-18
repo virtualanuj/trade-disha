@@ -216,7 +216,10 @@ export default function App({ app }: { app: AppDefinition }) {
     [selectIndex, view, showView],
   )
 
-  const banner = useMemo(() => currentBanner(health, ws, market?.banner), [health, ws, market])
+  const banner = useMemo(
+    () => currentBanner(health, ws, market?.banner, app.name),
+    [health, ws, market, app.name],
+  )
   /** last-known data is dimmed so it is never mistaken for live */
   const staleCls = banner?.stale ? 'opacity-60' : ''
   const paperTrade = useCallback(

@@ -141,7 +141,8 @@ make frontend              # Vite on http://localhost:5173 (proxies /api and /ws
 make dev                   # both at once (backend in the background; Ctrl-C stops the frontend)
 ```
 
-For daily use, one command builds the web app and serves everything from the backend:
+For daily use, one command builds the app's bundle and runs it, serving everything from
+the backend:
 
 ```bash
 make start                 # then open http://127.0.0.1:8000
@@ -158,8 +159,9 @@ broker connections it needs:
 | `nse` | NIFTY, with the macro data (USD/INR, crude, MCX gold and silver for its macro vote) | Upstox | `make start APP=nse` |
 | `bullion` | GOLD, GOLDM, SILVER, SILVERM, with the macro data | Upstox, cTrader (spot gold and silver) | `make start APP=bullion` |
 
-**Build and run one** (after the setup above): `make start APP=<app>` builds the web app
-(`frontend/dist`, that app's page) and serves the app and its page on http://127.0.0.1:8000. In development,
+**Build and run one** (after the setup above): `make start APP=<app>` builds that app's
+bundle (`dist/<app>/`, below) and runs it with the repository as its home folder, on
+http://127.0.0.1:8000. In development,
 `make dev APP=<app>` runs the backend with reload and the Vite page on
 http://localhost:5173, and `make backend APP=<app>` the backend alone. Leaving `APP` out
 runs the app named by `TRADEDISHA_APP` in `.env`, or the full app.
@@ -180,13 +182,15 @@ Things to know:
 
 - **Each app has its own page.** `make start APP=…` and `make dev APP=…` build the page
   with that app's markets and connectors only: the bullion page opens on GOLD and carries
-  no NSE code, the NSE page has no MCX tab and no Tools → cTrader. `frontend/dist` holds
-  the page last built, so build again when you switch apps. A page against a backend
-  running fewer markets than it has (the full page against the bullion app, say) shows
-  only the backend's markets.
+  no NSE code, the NSE page has no MCX tab and no Tools → cTrader. A page against a
+  backend running fewer markets than it has (the full page against the bullion app, say)
+  shows only the backend's markets, and a page built for another app than the server
+  runs says so in a red band (`make dev APP=nse` against a full backend, say).
 - **One app at a time on a machine.** The apps share the machine's database
   (`TRADEDISHA_DB_PATH`): parameters, the paper bank and recorded ticks carry over when you
-  switch from one app to another. Stop one before starting the next.
+  switch from one app to another. Stop one before starting the next: nothing stops a
+  second one, but two at once would record the shared macro ticks twice and could undo
+  each other's parameter saves.
 - **The port and the Upstox login.** Every app listens on 8000 unless
   `TRADEDISHA_BIND_PORT` says otherwise. Upstox sends the login back to
   `TRADEDISHA_UPSTOX_REDIRECT_URI`, which must be registered in the Upstox app exactly, so
@@ -197,8 +201,14 @@ Things to know:
   `TRADEDISHA_FEED_PROVIDER=replay TRADEDISHA_REPLAY_SPEED=60 make start APP=bullion`.
 - **Synthetic.** The synthetic feed walks each app's own markets, so all three run without
   a login.
-- Deployable per-app bundles (`make build APP=…`, a folder to copy to another machine or a
-  cloud server) are planned (E77.10 in [docs/tdv2.md](docs/tdv2.md)), not built yet.
+- **Bundles.** `make build APP=<app>` writes `dist/<app>/`: the app's code only (its
+  wheels and page), its default `config/` files and `.env.example`, a `pyproject.toml`
+  pinning every library to `uv.lock`, `MANIFEST`, a README, and `dist/<app>/run.sh`. Copy
+  the folder anywhere on a machine with uv and run its run.sh: it uses the home folder
+  `TRADEDISHA_HOME`, else `~/tradedisha` (its `.env`, `config/` and `data/`), copies
+  in each default config file the home lacks, and serves on http://127.0.0.1:8000. To
+  upgrade, replace the folder; the home keeps the data and your config edits. Machines
+  never share a database. Running on a server (systemd, HTTPS) is not planned for now.
 
 Deleting old ticks (Tools → Data) gives the space back to the disk. A database file whose
 incremental vacuum is off (an older one) needs this once, with the app stopped:

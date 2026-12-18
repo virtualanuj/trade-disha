@@ -58,7 +58,7 @@ class HealthResponse(BaseModel):
     session's bound connections, empty before it starts."""
 
     status: str
-    app: str
+    app: str  # the app it runs (`full`, `nse`, `bullion`): the page checks it is its own
     version: str
     market_status: str
     now_ms: int

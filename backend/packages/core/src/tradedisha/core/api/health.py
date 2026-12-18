@@ -90,7 +90,7 @@ def build_health(state: AppState) -> HealthResponse:
     s = state.session
     body: dict[str, object] = {
         "status": "ok",
-        "app": "tradedisha",
+        "app": state.settings.app,
         "version": __version__,
         "market_status": state.clock.status(),
         "now_ms": state.clock.now_ms(),

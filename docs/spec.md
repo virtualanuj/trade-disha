@@ -160,7 +160,11 @@ TradeDisha/
 │   ├── bullion/us-events.txt    # US data releases that pause bullion signals (§9a)
 │   └── core/news-stocks.txt     # stocks whose news fills the Headlines panel (§6.7)
 ├── data/                        # SQLite files, instrument caches (gitignored)
+├── dist/<app>/                  # an app's bundle, `make build APP=…` (gitignored): wheels/,
+│                                #   web/, config/, .env.example, pyproject.toml pinned to
+│                                #   uv.lock, run.sh, MANIFEST, README.md
 ├── scripts/check.sh             # every gate, run by `make check`
+├── scripts/build.sh             # an app's bundle (`--run` runs it: `make start`)
 └── docs/
 ```
 
@@ -193,6 +197,21 @@ so the bullion app has no NSE key. A package's code takes its settings as its ow
   then the real environment over both. The **home folder** is `TRADEDISHA_HOME`, set in the
   real environment only (the `.env` files are in it), and the repository by default;
   relative paths (`data/live.sqlite`) are the home folder's.
+- **Bundles and the home folder.** `scripts/build.sh <app>` writes `dist/<app>/`, code
+  only: the app's wheels and those of the packages it depends on, its page (`dist/<app>/web/`), the
+  default files it reads from `config/` (`core:tools/config_files.py`: its parameter
+  sections' seeds and its settings' files), its `.env.example`, a `pyproject.toml` that
+  pins every library to the repository's `uv.lock`, `MANIFEST` and a README. Its `dist/<app>/run.sh`
+  takes `TRADEDISHA_HOME`, else `~/tradedisha`, copies each default config file the home
+  lacks (never one already there), installs with `uv sync`, and runs the app on its own
+  page with `TRADEDISHA_APP` set to the bundle's. Upgrading is replacing the bundle
+  folder: the home keeps the data and config edits. `make start APP=…` builds the
+  bundle and runs it with the repository as its home.
+- **One app per host at a time.** Every app on a machine uses its home's one database,
+  one after another. Nothing stops two at once, but they would record the shared macro
+  ticks in `bullion_ticks` twice, let one app's parameter save undo the other's (a
+  version carries every section as the saving app loaded it), split the Upstox login
+  and sockets, and race the bank's funds check. Machines never share a database.
 - **Unread keys.** A key set that the app does not read is ignored. At start the log names
   them once: as a warning when no installed package reads it (a typo), as a note when only
   another app does (an NSE key in the bullion app). It never refuses to start.
@@ -2031,7 +2050,7 @@ market has none. The markets' fixed paths are registered before `/signals/{id}`.
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | `/health` | app, auth state (the exchange feed's login), cTrader's credential state (`ctrader`, §4.1), feed health (with `limited`), `connections` (each bound connection: its roles, stream state, login, keys, reconnects and `limited`; empty before the session starts, §6.1), `modules` (the app's markets, in its order), the first market's status (NSE's, or MCX's in the bullion app), feed live, the banner, and the `bullion` status (§6.6) |
+| GET | `/health` | `app` (the app it runs: `full`, `nse` or `bullion`), auth state (the exchange feed's login), cTrader's credential state (`ctrader`, §4.1), feed health (with `limited`), `connections` (each bound connection: its roles, stream state, login, keys, reconnects and `limited`; empty before the session starts, §6.1), `modules` (the app's markets, in its order), the first market's status (NSE's, or MCX's in the bullion app), feed live, the banner, and the `bullion` status (§6.6) |
 | GET | `/auth/login` | 302 to Upstox |
 | GET | `/auth/callback` | handles code, starts the feed, 302 to `/` or `frontend_url` (§4) |
 | POST | `/auth/logout` | revokes and forgets the token, closes the feed socket (§4) |
@@ -2347,7 +2366,11 @@ NIFTY tab                           Headlines minimised
   never mistaken for a quiet feed. On an MCX tab the bullion status decides the banner;
   login and connection problems still come first. A page reconnecting after it was
   connected shows the lost-backend band at once, not only once the retry fails; the first
-  connect of a page load shows none.
+  connect of a page load shows none. A page built for another app than the server runs
+  (health's `app` is not the page's) shows a red band naming both, after the lost
+  backend and before the server's banner: "This page is the nse app's, but the server
+  runs the bullion app…". Only development can show it, as a bundle serves its own
+  page.
 - **IndexTabs**: the tabs grouped by exchange, each group behind a small muted label with
   a thin rule between (`core/lib/tabs.ts:tabGroups`): **NSE** — NIFTY; **MCX** — GOLD, GOLDM,
   SILVER and SILVERM, one tab per contract loaded (§6.6). A group with no tabs is left
