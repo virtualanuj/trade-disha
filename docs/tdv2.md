@@ -36,7 +36,7 @@
 | E77.7b Feed events and latency per package | done (`456b535`; plan.md "Milestone E77.7b") |
 | E77.7c Cleanup per app | done (`921d048`; plan.md "Milestone E77.7c") |
 | E77.8 App gates | done (`d149747`; plan.md "Milestone E77.8") |
-| E77.9a Frontend seams, files not moved | built, awaiting commit (plan.md "Milestone E77.9a") |
+| E77.9a Frontend seams, files not moved | done (`be03e41`; plan.md "Milestone E77.9a") |
 | E77.9b, E77.9c, E77.10, E77.11 | not started |
 
 ## Context
@@ -1077,7 +1077,7 @@ entry goes into plan.md.
      a store per module, the frame registry, the types split per module, and `App`,
      `Live` and the shared files reading the registry. The full app's behaviour is
      unchanged; the bullion app's page opens on its first metal, with no NSE entry on the
-     strip. *Status:* built, awaiting commit (plan.md "Milestone E77.9a").
+     strip. *Status:* done (`be03e41`; plan.md "Milestone E77.9a").
    - **E77.9b The move, the boundaries and the per-app builds.** The core / modules /
      connectors / apps layout, the ESLint boundaries, the app alias and `flavourGuard`,
      the app list test, the frontend half of the app gates, and the latency overlay's
