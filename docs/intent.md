@@ -15,15 +15,15 @@ can test the recommendations with virtual money and build a track record of how 
 work.
 
 The markets are kept apart, so that each can be run as an app of its own: the full suite,
-the NSE index options alone, or gold and silver alone, on the trader's own computer or on
-a server of their own (see "The apps").
+the NSE index options alone, or gold and silver alone, on the trader's own computer (see
+"The apps"; a server of their own is for later).
 
 ## Who it is for
 
 A single trader, looking at the app in a web browser through the trading day and the MCX
-evening session. The app runs on the trader's own computer, or on a cloud server of their
-own, opened over the internet. It is for that one trader: there are no other users and no
-accounts to manage, and it is not a service offered to anyone else.
+evening session. The app runs on the trader's own computer. It is for that one trader:
+there are no other users and no accounts to manage, and it is not a service offered to
+anyone else.
 
 ## What success looks like
 
@@ -39,8 +39,9 @@ accounts to manage, and it is not a service offered to anyone else.
 - Over weeks of use, the paper trades' summary and the scores kept for every
   recommendation give an honest answer to the question "are these signals worth real
   money?"
-- The trader can run gold and silver on a server through the evening while the index app
-  runs on their own computer, each using only what its market needs.
+- The trader can run the index app or the gold and silver app on its own, each using only
+  what its markets need, and switch between them on the same computer with the whole
+  history kept.
 
 ## What would make it a failure
 
@@ -65,8 +66,8 @@ These apply to the whole product, not to one feature.
    a second of it reaching the application, and a new recommendation should appear within
    a tenth of a second of the app seeing the minute close. The delay between each data
    provider and the application is outside the app's control, but it is measured and
-   shown, for the NSE, MCX and spot prices alike, so the trader always knows how fresh the
-   data is. The app must stay this responsive for a full trading day without slowing
+   shown for each market the app runs (NSE, MCX, the spot prices), so the trader always
+   knows how fresh the data is. The app must stay this responsive for a full trading day without slowing
    down, including after hours in a browser tab left in the background.
 3. **Clean, maintainable code.** The code is written so that a competent developer who has
    never seen it can read it, change it, and trust it: small well-named parts, automated
@@ -96,26 +97,33 @@ These apply to the whole product, not to one feature.
   app carries no gold and silver code. Each app uses only the data connections, files and
   resources its markets need.
 - Any app (the full suite, or any combination of markets, as built) runs on the trader's
-  own computer or on a cloud server of their own. On the computer it is opened from that
-  computer; on a cloud server it is opened from anywhere over the public internet, for the
-  trader's own use.
+  own computer and is opened there in the browser.
+- Running an app on a cloud server of the trader's own, opened from anywhere over the
+  public internet, is wanted later and not planned for now. When it comes, anyone who has
+  the server's address can open the app (that is the trader's choice), and the broker's
+  daily login is made from the browser at that address.
 - The app has no sign-in of its own for now. The broker's daily login and the spot-price
-  provider's credentials are still required. On a server, anyone who has its address can
-  open the app; that is the trader's choice.
+  provider's credentials are still required.
+- Each app has its own page, showing only its own markets: their tabs, rates, panels and
+  tools. It opens on its first market.
+- An app comes as a folder that is copied onto the machine and started there. The
+  machine's history, settings and the lists the trader edits (holidays, US data releases,
+  headline stocks) are kept apart from it, in one place on the machine, so replacing the
+  folder with a newer one keeps them.
 - Each machine keeps one store of history for the apps run on it. One app runs on a
   machine at a time; the trader may switch between apps there, and each sees that
-  machine's whole history.
-- Apps on different machines run at the same time and independently: for example the
-  index app on the trader's computer during the day, and the gold and silver app on a
-  server until the MCX close. Nothing is shared or copied between machines.
+  machine's whole history. Nothing stops a second app from starting, so keeping to one is
+  the trader's part: two at once would record some prices twice and could undo each
+  other's settings.
+- Apps on different machines run independently, each with its own history. Nothing is
+  shared or copied between machines.
 - Each market is tuned by its own settings, so a change for one never moves another, and
   each app's settings tune only its own markets. Settings every market uses (the paper
   bank, the trade advice, the headlines) are shared by the apps on one machine.
 - The paper bank of a machine shows every one of its movements in every app. A trade of a
-  market the app does not run is shown as a plain line (date, contract, result), without
-  its detail.
-- Each app needs the daily broker login, on a server too, made by the trader from the
-  browser, wherever the app runs.
+  market the app does not run is shown as a plain line (its date, contract and side, and
+  its money like any other line), without its detail or a way to open it.
+- Each app needs the daily broker login, made by the trader from the browser.
 
 ### 2. Every app
 
@@ -138,11 +146,15 @@ These apply to the whole product, not to one feature.
   minutes carried through the gap, so the chart and the view read the real market. What
   the app saw and decided during the gap is kept as it was.
 - Raw tick data is the bulky part. The trader can delete raw ticks up to and including a
-  chosen date from within the app, and the space goes back to the disk. Everything
-  derived from them (minute candles, option-chain history, market views,
+  chosen date from within the app, and the space goes back to the disk. An app deletes
+  only its own markets' ticks. Ticks that more than one market reads (the near gold and
+  silver futures, read by the index's other-market view and by the metals) are kept until
+  every market that reads them has let them go, and the app says what is kept and for
+  whom. Everything derived from them (minute candles, option-chain history, market views,
   recommendations, paper trades) is always kept.
-- The app keeps a lasting log of its warnings and errors, and a record of every feed
-  event (starts, stops, silences, logouts, repairs), readable in the app.
+- Each app keeps a lasting log of its warnings and errors, and a record of every feed
+  event (starts, stops, silences, logouts, repairs), readable in the app. Every entry
+  says which app, and which part of it, wrote it.
 - The raw data as each provider sent it can be watched live in the app, field by field,
   along with what the app sent to the page.
 
@@ -300,8 +312,8 @@ These apply to the whole product, not to one feature.
   - on the right, the three pages (Dashboard, Bank, Trades): Trades with the count of open
     trades and, on hover, every open trade with its live profit or loss and their total;
     Dashboard with a small count of the panels minimised, named on hover;
-  - the **Tools** menu: Configuration, Data, Logs and the spot-price provider's
-    credentials, each a drawer on the right, and the latency overlay, ticked while on;
+  - the **Tools** menu: Configuration, Data, Logs and, in an app with gold and silver, the
+    spot-price provider's credentials, each a drawer on the right, and the latency overlay, ticked while on;
     beside it, a chip when the spot-price provider's token is missing or has expired;
   - light or dark;
   - last, on its own, the only sign of the broker login: a green Logout while the login
@@ -343,13 +355,16 @@ These apply to the whole product, not to one feature.
   a narrow strip on the right edge, with its name written down it, and expands from
   there.
 - **Bank** and **Trades** pages, as described under "Paper trading".
-- **Data**: the stored figures and an action to delete raw tick data up to and including a
-  chosen date, which first shows how many days and how much space will be freed and asks
-  for confirmation; then the broker's ticks as they arrive, filtered by group or name,
+- **Data**: the stored figures, one set for each market the app runs, and an action to
+  delete the chosen markets' raw tick data up to and including a chosen date, which first
+  shows how many days and how much space will be freed, and what is kept for another
+  market, and asks for confirmation; then the broker's ticks as they arrive, filtered by group or name,
   with pause and clear, and the messages the page received.
-- **Logs**: the app's log, warnings and errors first, searchable, each entry opening to
-  its full message; and the feed's events in plain words, problems first, with each
-  silence shown as one line with its length and whether the app was running through it.
+- **Logs**: the app's log, warnings and errors first, searchable and narrowed to one part
+  of the app, each entry opening to its full message; and the feed's events in plain
+  words, problems first, with each silence shown as one line with its length and whether
+  the app was running through it. Both show the app's own entries, or at a switch every
+  app's on the machine, each with the app that wrote it.
 - **Spot-price provider**: its credentials and token, which the trader pastes in and
   refreshes there without a restart, with the secrets masked.
 - Everything on screen updates live without the trader refreshing the page. If the page
@@ -382,7 +397,8 @@ These apply to the whole product, not to one feature.
   save is a numbered version, and so is each flip of an evidence switch. An invalid value
   is refused with the reason and the previous values stay. Any earlier version can be
   brought back; in an app that runs some of the markets, bringing one back changes only
-  that app's own markets' settings. Every recommendation shows the version it was made
+  that app's own markets' settings, and the versions list shows only the versions that
+  changed something the app uses. Every recommendation shows the version it was made
   under, and hovering it shows that version's values.
 - The panel closes with a clear button, by clicking outside it, or with Escape.
 
@@ -613,7 +629,9 @@ money instead of at the money (analysed in
 (multi-day levels from daily candles with open interest, a volatility gauge to size
 targets and stops, the US gold and silver futures, which are not free); a stop confirmed
 over a few seconds with a hard stop further out, a pause after a stop, and break-even or
-trailing stops; a re-weighted index view, which the measurement did not support.
+trailing stops; a re-weighted index view, which the measurement did not support; running
+an app on a cloud server of the trader's own (opened from anywhere, kept running by the
+server, served over HTTPS).
 
 ## Assumptions and defaults chosen during planning
 
@@ -641,8 +659,8 @@ These were set by the planner, not the trader, and can be changed.
   the top bar opens none.
 - After a feed gap, the missed minutes are asked for a few seconds after the feed returns,
   and once more a minute later for any still missing.
-- Raw tick data is kept until the trader deletes it; nothing is pruned automatically. The
-  log keeps 10 MB a file and five older files.
+- Raw tick data is kept until the trader deletes it; nothing is pruned automatically. Each
+  app's log keeps 10 MB a file and five older files.
 - Every panel starts expanded; the index details view and every card's details start
   closed, and the sectors block open. The chart starts at 1-minute bars with its
   view bar shown, from the MCX contract with the sessions shown on a metal; a trade's
@@ -703,6 +721,6 @@ These were set by the planner, not the trader, and can be changed.
 - For spot gold and silver, an account with a cTrader broker (a demo account is enough)
   and an application registered for its market-data API, whose token the trader pastes
   into the app. Without it the app runs as before, and the spot votes carry no weight.
-- For a server, a domain name pointing at it, so the app is served over HTTPS.
-- To run an app on a server at the same time as another on the trader's computer, a
-  second broker API application for the server, so each machine has its own login.
+- When an app runs on a server (for later): a domain name pointing at it, so the app is
+  served over HTTPS; and, to run it beside another app on the trader's computer, a second
+  broker API application for the server, so each machine has its own login.

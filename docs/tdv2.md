@@ -40,7 +40,8 @@
 | E77.9b The move, the boundaries, the per-app builds | done (`f209788`; plan.md "Milestone E77.9b") |
 | E77.9c Views across apps | done (`c9a5111`; plan.md "Milestone E77.9c") |
 | E77.10 Bundles and the home folder (local only) | done (`b7e4ff6`; plan.md "Milestone E77.10") |
-| E77.11 | not started |
+| E77.11a intent.md brought up to date | built (plan.md "Milestone E77.11a") |
+| E77.11b–d spec.md in parts; signal, developer, dd; README, CLAUDE.md, closing notes | not started |
 
 ## Context
 
@@ -1127,7 +1128,11 @@ entry goes into plan.md.
 
     *Demo:* both doc tests are green, and the Config drawer's help links open the right
     sections. The owner gets a list of every requirement changed in intent.md.
-    *Status:* not started.
+
+    In four steps (the owner's call, 18/12/2026), each with its own commit: **11a**
+    intent.md; **11b** spec.md in parts, renumbered, with `test_spec_citations`; **11c**
+    signal.md, developer.md and dd.md; **11d** README, CLAUDE.md and the closing notes.
+    *Status:* 11a built, not committed (plan.md "Milestone E77.11a"); 11b–d not started.
 
 ## Builder's calls (stated so the owner can correct them)
 

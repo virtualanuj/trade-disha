@@ -2815,6 +2815,44 @@ warning in any log.
 
 **Builder's calls:** see tdv2.md "Builder's calls", Bundles, as built (E77.10).
 
+## Milestone E77.11a — intent.md brought up to date with E77 (18/12/2026, enhancement 77)
+
+**Goal:** [tdv2.md](tdv2.md) E77.11, first of four steps: intent.md says what the apps
+do as built, and the owner gets every requirement changed.
+
+**Changed in intent.md** (before → after):
+- **The server.** "Runs on the trader's own computer or on a cloud server, opened from
+  anywhere" (Purpose, Who it is for, a success criterion, The apps, Before it can run
+  live) → runs on the trader's computer; a cloud server is wanted later and not planned
+  for now, listed under "Considered and left for later", with its prerequisites (the
+  domain, a second broker API application) kept as "for later".
+- **Success.** "Gold and silver on a server through the evening beside the index app" →
+  either app on its own, switching between them on one computer with the whole history.
+- **One app at a time** → the same, and nothing stops a second one starting: keeping to
+  one is the trader's part, with why (prices recorded twice, settings undone).
+- **New in The apps:** each app has its own page (its markets' tabs, rates, panels,
+  tools; it opens on its first market); an app comes as a folder copied onto the machine,
+  its history, settings and edited lists kept apart, so a newer folder keeps them.
+- **Apps on different machines:** "at the same time, the index on the computer and gold
+  and silver on a server" → independently, each with its own history.
+- **The bank's plain line:** "(date, contract, result)" → its date, contract and side,
+  and its money like any line, without its detail or a way to open it.
+- **Deleting ticks:** an app deletes only its own markets' ticks; ticks more than one
+  market reads are kept until each has let them go, and the app says what is kept and for
+  whom. The Data drawer shows one set of figures per market.
+- **Log and feed events:** each app keeps its own log, and every entry names the app and
+  the part that wrote it; the Logs drawer narrows to one part and shows every app's
+  entries at a switch.
+- **Tools:** the spot-price provider's credentials only in an app with gold and silver.
+- **Versions:** the list shows only the versions that changed something the app uses.
+- **Latency:** shown for each market the app runs.
+- **Defaults:** "the log keeps 10 MB a file and five older files" → each app's log does.
+
+**Not changed:** the ETF lines (the rates strip, NSE's read-only instruments). Their
+removal is enhancement 78, which stays in enhancements.md until the owner merges it.
+
+**Status (2026-12-18):** `make check` green.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and
