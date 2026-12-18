@@ -336,7 +336,7 @@ export interface ParameterField {
   /** what raising it does (later, for a time); null for a choice */
   higher: string | null
   lower: string | null
-  /** where it is explained: "signal.md §6.2" */
+  /** where it is explained: "signal.md §7.2" */
   doc: string
 }
 

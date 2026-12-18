@@ -3,14 +3,16 @@
 This document explains, end to end, how TradeDisha decides to raise a "buy call" or "buy
 put" signal: what data goes in, how it becomes a single bias number each minute, the two
 entry rules, how targets and stops are set, how a signal ends, and how every signal is
-scored afterwards. Section 13 explains the separate engine for gold and silver, which
-buys or sells a future instead of an option.
+scored afterwards. Section 1 sets out what every market shares; Part A (sections 2 to 13)
+is NIFTY's engine, which buys a call or a put, and Part B (sections 14 to 24) the engine
+for gold and silver, which buys or sells a future.
 
-It describes the code as it stands. The design reference is `docs/spec.md` §20 (indicators)
-and spec §21 (signal engine). Most tunable numbers mentioned here are config parameters (section
-11) and the values quoted are the shipped defaults. A few are process settings in `.env`
-that need a restart (`TRADEDISHA_FEED_LIVE_MAX_TICK_AGE_MS` 5 s, `TRADEDISHA_RISK_FREE_RATE`
-6.5 %, `TRADEDISHA_BULLION_LIVE_MAX_TICK_AGE_MS` 15 s, `TRADEDISHA_STRIKE_WINDOW` 10 and
+It describes the code as it stands. The design reference is spec.md: spec §7 (what the
+markets share), spec §20 and §21 (NIFTY), and spec §25 and §26 (gold and silver). Most
+tunable numbers mentioned here are config parameters (sections 12 and 23) and the values
+quoted are the shipped defaults. A few are process settings in `.env` that need a restart
+(`TRADEDISHA_FEED_LIVE_MAX_TICK_AGE_MS` 5 s, `TRADEDISHA_RISK_FREE_RATE` 6.5 %,
+`TRADEDISHA_BULLION_LIVE_MAX_TICK_AGE_MS` 15 s, `TRADEDISHA_STRIKE_WINDOW` 10 and
 `TRADEDISHA_RECENTER_STRIKES` 2), and a few are fixed in the code (the 15 % fallback IV, the
 10-minute pre-move of lateness, the `/10` scale of premium confirmation, the 5-minute gap
 the bullion OI vote tolerates).
@@ -19,23 +21,112 @@ Each section starts with a **Note** that explains the terms it is about to use.
 
 ## Contents
 
-1. [The big picture](#1-the-big-picture)
-2. [Inputs](#2-inputs)
-3. [Step 1: nine indicators vote](#3-step-1-nine-indicators-vote)
-4. [Step 2: the votes become one bias](#4-step-2-the-votes-become-one-bias)
-5. [Step 3: order flow](#5-step-3-order-flow)
-6. [Step 4: the entry rules](#6-step-4-the-entry-rules)
-7. [Step 5: building the signal](#7-step-5-building-the-signal)
-8. [Step 6: how a signal ends](#8-step-6-how-a-signal-ends)
-9. [The shadow engine](#9-the-shadow-engine)
-10. [Scoring every signal](#10-scoring-every-signal)
-11. [Parameters](#11-parameters)
-12. [Where the code is](#12-where-the-code-is)
-13. [Bullion signals: gold and silver](#13-bullion-signals-gold-and-silver)
+1. [What the markets share](#1-what-the-markets-share)
+
+**Part A. NIFTY**
+
+2. [The big picture](#2-the-big-picture)
+3. [Inputs](#3-inputs)
+4. [Step 1: nine indicators vote](#4-step-1-nine-indicators-vote)
+5. [Step 2: the votes become one bias](#5-step-2-the-votes-become-one-bias)
+6. [Step 3: order flow](#6-step-3-order-flow)
+7. [Step 4: the entry rules](#7-step-4-the-entry-rules)
+8. [Step 5: building the signal](#8-step-5-building-the-signal)
+9. [Step 6: how a signal ends](#9-step-6-how-a-signal-ends)
+10. [The shadow engine](#10-the-shadow-engine)
+11. [Scoring every signal](#11-scoring-every-signal)
+12. [Parameters](#12-parameters)
+13. [Where the NIFTY code is](#13-where-the-nifty-code-is)
+
+**Part B. Gold and silver**
+
+14. [The big picture: gold and silver](#14-the-big-picture-gold-and-silver)
+15. [Inputs](#15-inputs)
+16. [Step 1: the indicators vote](#16-step-1-the-indicators-vote)
+17. [Step 2: the votes become one bias](#17-step-2-the-votes-become-one-bias)
+18. [When it is worked out: the 20-second offset](#18-when-it-is-worked-out-the-20-second-offset)
+19. [Step 3: the gates](#19-step-3-the-gates)
+20. [Step 4: building the signal](#20-step-4-building-the-signal)
+21. [Step 5: how a bullion signal ends](#21-step-5-how-a-bullion-signal-ends)
+22. [Paper trades on bullion](#22-paper-trades-on-bullion)
+23. [Bullion parameters](#23-bullion-parameters)
+24. [Where the bullion code is](#24-where-the-bullion-code-is)
 
 ---
 
-## 1. The big picture
+## 1. What the markets share
+
+> **Note: terms used in this section**
+>
+> - **Market**: NIFTY, or one of the four MCX gold and silver contracts. Each has its own
+>   bias, signals and paper trades.
+> - **Vote** (or **factor**): one indicator's reading, from −1 (bearish) to +1 (bullish).
+> - **Group**: the votes about one kind of evidence (the price's trend, open interest, …).
+
+NIFTY's engine (Part A) and the engine for gold and silver (Part B) read different
+evidence and trade different things (a call or a put; a future). They are built from the
+same parts, which are core's:
+
+- **Votes become one bias.** Each vote has a quality: `ok`, or `warming` (not enough data
+  yet), `partial` or `info` (shown, never counted). A group's score is the average of its
+  `ok` votes; the groups are weighted and summed into the bias, clamped to −1..+1, and
+  labelled Bullish, Bearish or Neutral by the market's neutral band. Some groups give
+  their weight back to the others in proportion while none of their votes is ready, so
+  a vote still warming up never drags the bias toward zero: NIFTY's macro group, and the
+  metals' OI, flow, macro and options groups. Any other group then scores 0. One function,
+  `aggregate()`, does this for every market, with that market's groups, weights and
+  neutral band (sections 5 and 17).
+- **The evidence is kept.** Each minute's bias is stored with every vote's score, note,
+  raw values, weight and contribution, and where its data came from: the instrument and
+  feed, the hours that market trades, and the first and last minute of data the vote
+  had. A signal keeps a copy of the breakdown it fired on, and the Evidence panel shows
+  it.
+- **One active signal per market.** It is worked out at a minute close and fires when
+  the bias reaches the entry threshold and the gates pass (signal hours, a live feed,
+  re-arm). It ends `lapsed` (its time ran out), `reversed` (the bias turned or fell into
+  the neutral band) or `traded` (a paper trade was opened from it). Open paper trades never
+  block a signal.
+- **Target and stop.** By default the stop is sized from the ATR (the average 1-minute
+  range) of the market's own candles, held between a smallest and a largest distance, and
+  the target is a multiple of that distance. Every level is a whole rupee. The levels as
+  fired are stored and never change; while a signal waits, its live levels are the same
+  rule applied to the price now, and a paper trade opened from it takes those.
+- **Paper trades** are followed tick by tick to an exit: the target, the stop, the
+  market's square-off time or a close by hand. While one is open it shows a hint (Book
+  profit, Cut loss or Hold) with its reason. Every trade draws on one paper bank. Nothing
+  is ever sent to a broker.
+- **Parameters** come in sections: the shared values (the hints, the bank, the headlines)
+  and each market's own, NIFTY's and the metals'. Each save is a new version, applied from
+  the next minute close (sections 12 and 23).
+
+**Switching a factor off.** Every factor is on by default. In **Config → Factors** each
+index and metal lists its factors with a switch; a flip is saved at once as a new config
+version tagged, for example, `Factor NIFTY.pcr: off`, and applies from the next minute
+close. A factor switched off is still worked out and shown in the Evidence panel (its
+switch there shows the state, read only; the row is dimmed and marked "(off)") but carries
+no weight: it is left out of its group's average, so the group's other ready factors share
+the group's weight. If every factor of a group is off, the group's share is handed to the
+other groups in proportion, as an idle group's is. Switches are per index or metal (crude
+off on NIFTY leaves GOLD alone). Until the next minute close the Evidence row
+says "off from the next minute close" (or "on from the next minute close" when a factor is
+switched back on).
+
+| Shared part | File |
+|---|---|
+| Votes into one bias | `core:engine/aggregator.py` (`aggregate`) |
+| Where each vote's data came from | `core:engine/evidence.py` |
+| The trend votes both engines use (EMA cross, VWAP, supertrend) | `core:indicators/trend.py` |
+| The stored bias and the chart's lines | `core:engine/bias_common.py` |
+| The signal, its table, whole rupees and live levels | `core:engine/signal_common.py` |
+| ATR-sized target and stop | `core:indicators/levels.py` |
+| Paper trades and their exits, hints, the paper bank | `core:engine/paper.py`, `core:engine/hints.py`, `core:engine/bank.py` |
+| Parameter versions and factor switches | `core:parameters/service.py` (`set_factor`), `core:parameters/model.py` |
+
+---
+
+# Part A. NIFTY
+
+## 2. The big picture
 
 > **Note: terms used in this section**
 >
@@ -70,8 +161,8 @@ ticks ─┬─> 1-minute candles ─┐
 In one sentence: **nine indicators (plus the macro votes of other markets) each vote
 between −1 and +1, the votes are averaged into a bias, and when the bias is strong enough
 (and a few safety checks pass) the engine raises a signal to buy the call or the put
-nearest the current index level.** Sections 1 to 12 describe this index engine; gold and
-silver run a smaller engine of their own that buys or sells a future (section 13).
+nearest the current index level.** Part A describes this index engine; gold and silver
+run a smaller engine of their own that buys or sells a future (Part B).
 
 Three properties hold throughout:
 
@@ -84,7 +175,7 @@ Three properties hold throughout:
 
 ---
 
-## 2. Inputs
+## 3. Inputs
 
 > **Note: terms used in this section**
 >
@@ -132,7 +223,7 @@ live.
 
 ---
 
-## 3. Step 1: nine indicators vote
+## 4. Step 1: nine indicators vote
 
 > **Note: how to read a vote**
 >
@@ -148,11 +239,11 @@ live.
 > "Full strength" is the reading at which an indicator's score reaches ±1.
 
 The indicators are in three groups of three, and a fourth, smaller macro group
-(section 3.4) reads the dollar, crude and gold. They are pure functions in
+(section 4.4) reads the dollar, crude and gold. They are pure functions in
 each package's `indicators/` folder (`core:indicators/`, `macro:indicators/`,
 `nse:indicators/`, `bullion:indicators/`).
 
-### 3.1 Trend group: what is the price doing
+### 4.1 Trend group: what is the price doing
 
 > **Note: terms used here**
 >
@@ -174,7 +265,7 @@ each package's `indicators/` folder (`core:indicators/`, `macro:indicators/`,
 | `vwap_position` | Futures close against futures VWAP, in % | `clamp(distance% / 0.3)`. 0.3 % above VWAP is full strength. |
 | `supertrend` | Side of the supertrend line (period 10, multiplier 3) the spot is on | +1 above, −1 below, scaled by `bars since flip / 3` so a fresh flip counts 1/3, then 2/3, then fully. Needs 11 bars. |
 
-### 3.2 OI group: what positions are being built
+### 4.2 OI group: what positions are being built
 
 > **Note: terms used here**
 >
@@ -214,7 +305,7 @@ The score is `(bullish OI − bearish OI) / (bullish OI + bearish OI)`. A leg wh
 OI did not change in the minute is ignored. If no leg in range has a build-up reading, the
 vote is `warming` (no weight), not 0.
 
-### 3.3 Premium group: are option prices agreeing
+### 4.3 Premium group: are option prices agreeing
 
 > **Note: terms used here**
 >
@@ -230,7 +321,7 @@ All three compare the ATM call and put now with N minutes ago, using the chain h
 | `iv_change` | Change in ATM IV over 15 minutes, with the direction of the spot move | Only **rising** IV counts: `sign(spot move) × clamp(IV change / 2, 0, 1)`. IV up 2 points while spot rises is +1; while spot falls, −1. Falling IV scores 0. |
 | `premium_confirmation` | Whether premiums back the 5-minute spot move | Spot up and calls up (by at least as much as puts fell): `+clamp(call ROC / 10)`. Spot down and puts up: `−clamp(put ROC / 10)`. If they disagree: −0.5 on an up-move, +0.5 on a down-move, so a divergence pulls **against** the move. Spot flat: 0. |
 
-### 3.4 Macro group: the rupee, crude and gold
+### 4.4 Macro group: the rupee, crude and gold
 
 > **Note: terms used here**
 >
@@ -273,7 +364,7 @@ from 25 237.5 to 25 154.0, −0.33 %; at the 09:19 close (5 minutes in) it score
 
 ---
 
-## 4. Step 2: the votes become one bias
+## 5. Step 2: the votes become one bias
 
 > **Note: terms used in this section**
 >
@@ -282,7 +373,7 @@ from 25 237.5 to 25 154.0, −0.33 %; at the 09:19 close (5 minutes in) it score
 > - **Strength**: the bias without its sign, as a whole number from 0 to 100.
 
 At every minute close of the spot candle, `BiasEngine` runs all nine indicators, adds the
-macro readings (section 3.4) and `aggregate()` combines them.
+macro readings (section 4.4) and `aggregate()` combines them.
 
 **1. Average within each group.** A group's score is the plain average of its `ok`
 indicators. Warming indicators are left out, so with two of three ready the group is the
@@ -306,17 +397,9 @@ bias is exactly the three-group bias (last column). On expiry day the two hand-b
 happen one after the other, so with no live macro price the weights (0.505 / 0.180 / 0.316)
 differ from the three-group expiry weights (0.508 / 0.175 / 0.317) by under 0.01.
 
-**Switching a factor off.** Every factor is on by default. In **Config → Factors** each
-index and metal lists its factors with a switch; a flip is saved at once as a new config
-version tagged, for example, `Factor NIFTY.pcr: off`, and applies from the next minute
-close. A factor switched off is still worked out and shown in the Evidence panel (its
-switch there shows the state, read only; the row is dimmed and marked "(off)") but carries
-no weight: it is left out of its group's average, so the group's other ready factors share
-the group's weight. If every factor of a group is off, the group's share is handed to the
-other groups in proportion, as with no live macro price. Switches are per index or metal
-(crude off on NIFTY leaves GOLD alone). Until the next minute close the Evidence row
-says "off from the next minute close" (or "on from the next minute close" when a factor is
-switched back on).
+**Switching a factor off** works as for every market (section 1): a NIFTY factor
+switched off is left out of its group's average, and a group whose every factor is off
+hands its share to the others in proportion, as with no live macro price.
 
 **3. Sum and clamp.** `bias = Σ (group weight × group score)`, clamped to −1..+1.
 
@@ -342,7 +425,7 @@ any signal fired from it, so you can always see why.
 
 ---
 
-## 5. Step 3: order flow
+## 6. Step 3: order flow
 
 > **Note: terms used in this section**
 >
@@ -379,7 +462,7 @@ only by the trigger entry rule below.
 
 ---
 
-## 6. Step 4: the entry rules
+## 7. Step 4: the entry rules
 
 > **Note: terms used in this section**
 >
@@ -395,19 +478,19 @@ only by the trigger entry rule below.
 > - **Signal hours**: the part of the day in which signals may fire.
 
 There are two entry rules. `signal.entry_mode` chooses which one is **live**; the other
-runs in shadow (section 9). The default live rule is `minute_close`.
+runs in shadow (section 10). The default live rule is `minute_close`.
 
-### 6.1 What happens at every minute close (both rules)
+### 7.1 What happens at every minute close (both rules)
 
 `SignalEngine.on_bias()` runs for the index, in this order:
 
-1. **Lapse** any active signal whose time has run out (section 8).
+1. **Lapse** any active signal whose time has run out (section 9).
 2. **Reversal check**: if there is an active signal and the new bias no longer supports
-   it, end it as `reversed` (section 8).
+   it, end it as `reversed` (section 9).
 3. **Re-arm bookkeeping** (only if `bias.rearm_hysteresis` > 0; off by default).
 4. Hand over to the entry rule.
 
-### 6.2 Rule A, `minute_close` (the default)
+### 7.2 Rule A, `minute_close` (the default)
 
 The signal fires **at the minute close**, at the option's last traded price, if every
 gate passes. Gates are checked in this order and the first failure is the reason shown:
@@ -423,7 +506,7 @@ gate passes. Gates are checked in this order and the first failure is the reason
 
 Direction is the sign of the bias: positive fires `BUY_CE`, negative fires `BUY_PE`.
 
-### 6.3 Rule B, `trigger`
+### 7.3 Rule B, `trigger`
 
 This rule splits the decision in two, to enter earlier in a move and only when buyers or
 sellers are visibly acting.
@@ -451,7 +534,7 @@ fires only when all of this is true:
 The signal then fires **inside the minute**, priced at the **ask** (what a buyer would
 actually pay), and records the flow score that triggered it.
 
-### 6.4 Signal hours
+### 7.4 Signal hours
 
 Signals may fire from market open (09:15 IST) until `signal.last_signal_time` (15:00), or
 until `signal.last_signal_time_expiry` (13:00) on expiry day, and only on trading days.
@@ -461,7 +544,7 @@ final hours.
 Hours are enforced for the live and replay feeds. The synthetic feed runs around the
 clock and ignores them unless `TRADEDISHA_ENFORCE_SIGNAL_HOURS=true`.
 
-### 6.5 Re-arm (optional, off by default)
+### 7.5 Re-arm (optional, off by default)
 
 > **Note:** **hysteresis** means requiring a signal to back off by a margin before it may
 > trigger again, to stop it flickering on and off around a threshold.
@@ -471,7 +554,7 @@ again until \|bias\| has dipped below `threshold − h` at some minute close. Wi
 default of 0 there is no such block: if a signal lapses and the bias is still strong, a
 new one fires at the next minute close.
 
-### 6.6 What does not gate a signal
+### 7.6 What does not gate a signal
 
 Open paper trades never block a new signal. The only link is a warning: if the bias turns
 against an open paper trade's direction, the trade is flagged `bias_reversed` until the
@@ -481,7 +564,7 @@ Hold (spec §8.6), advice only.
 
 ---
 
-## 7. Step 5: building the signal
+## 8. Step 5: building the signal
 
 > **Note: terms used in this section**
 >
@@ -566,7 +649,7 @@ entry (₹2), so the stop moves out to ₹1.
 | `expires_at` | `ts_fired` + TTL (300 s) |
 | `entry_ask`, `spread_pct` | the ask and spread at firing, whichever rule fired |
 | `entry_mode`, `shadow`, `flow_score` | which rule fired it, whether it was the shadow rule, and the flow score for a trigger signal |
-| `config_version` | the config version in force when it fired (section 11) |
+| `config_version` | the config version in force when it fired (section 12) |
 | `status`, `status_ts` | where it is in its life (next section) |
 
 **Live levels while the signal waits.** The three prices above are the **fired** levels
@@ -580,7 +663,7 @@ stop at that price (`rescale_levels` in `core:engine/signal_common.py`).
 
 ---
 
-## 8. Step 6: how a signal ends
+## 9. Step 6: how a signal ends
 
 A signal starts `active` and ends in exactly one of three ways:
 
@@ -612,7 +695,7 @@ Signals resume by themselves when ticks return.
 
 ---
 
-## 9. The shadow engine
+## 10. The shadow engine
 
 > **Note:** a **shadow** run executes a rule for real on live data but keeps its results
 > separate, so it can be measured without anyone acting on it.
@@ -632,7 +715,7 @@ change and takes effect at the next minute close.
 
 ---
 
-## 10. Scoring every signal
+## 11. Scoring every signal
 
 > **Note: terms used in this section**
 >
@@ -683,7 +766,7 @@ Where to see it:
 
 ---
 
-## 11. Parameters
+## 12. Parameters
 
 > **Note:** a **config version** is one saved set of all the parameters, with a number
 > and a tag you type. The highest version is the one in force.
@@ -703,7 +786,7 @@ earlier version can be reverted to from the **Versions** tab. Versions are store
 `config/nse/params.toml`, `config/bullion/params.toml`) only supplies it for a new
 database.
 
-The factor switches (section 4) are parameters too, but are not in the Parameters tab:
+The factor switches (section 1) are parameters too, but are not in the Parameters tab:
 each flip in the **Factors** tab (toggle, factor name and a one-line explanation) is its
 own version with a fixed tag such as `Factor NIFTY.pcr: off`.
 
@@ -739,7 +822,7 @@ values and highlights the ones that differ from the current config.
 | `signal.expiry_points.<INDEX>` | 40/20, 100/50 | expiry-day target and stop in index points |
 | `signal.outcome_horizon_minutes` | 30 | how long each signal is scored for |
 | `signal.last_signal_time` / `_expiry` | 15:00 / 13:00 | last time a signal may fire |
-| `chain.strike_window` / `recenter_strikes` | 10 / 2 | **not read by the code** (open item, spec §31). The chain's width and re-centring, which decide the "ATM" strike (section 2), come from the process settings `TRADEDISHA_STRIKE_WINDOW` / `TRADEDISHA_RECENTER_STRIKES` and need a restart |
+| `chain.strike_window` / `recenter_strikes` | 10 / 2 | **not read by the code** (open item, spec §31). The chain's width and re-centring, which decide the "ATM" strike (section 3), come from the process settings `TRADEDISHA_STRIKE_WINDOW` / `TRADEDISHA_RECENTER_STRIKES` and need a restart |
 | `paper.square_off_time` | 15:15 | open index paper trades close |
 | `paper.cost_per_trade` | ₹60 | round-trip cost per lot |
 | `paper.lots` | 1 | default lots per paper trade (the signal card and a ticket can change them) |
@@ -755,24 +838,24 @@ values and highlights the ones that differ from the current config.
 | `premium.confirmation_minutes` / `divergence_score` | 5 / −0.5 | premium-confirmation window and the vote when premiums disagree with spot |
 | `news.poll_seconds` | 180 | seconds between headline fetches (30–3600); display only, applies at once |
 
-The bullion parameters are in 13.10.
+The bullion parameters are in section 23.
 
 ---
 
-## 12. Where the code is
+## 13. Where the NIFTY code is
 
 | Part | File |
 |---|---|
 | Indicators (pure maths) | `core:indicators/trend.py`, `nse:indicators/oi.py`, `nse:indicators/premium.py`, `macro:indicators/votes.py`, `nse:indicators/gift.py`, `core:indicators/series.py`, `core:indicators/greeks.py` |
 | Macro data: currency, crude, gold and silver contracts, candles, the evidence view | `macro:market/tracker.py` (`MacroTracker`, `build_view`) |
 | GIFT Nifty's overnight reading: fetch and store | `nse:market/gift.py` (`GiftNifty`), `nse:store/gift.py` |
-| Combining votes into the bias | `core:engine/aggregator.py` |
+| Combining votes into the bias | `core:engine/aggregator.py` (`INDEX_IDLE`; shared, section 1) |
 | Running indicators each minute, storing the bias | `nse:engine/bias.py`; the stored bias and chart lines in `core:engine/bias_common.py` |
 | Order-flow score | `nse:market/flow.py` |
 | Entry rules, gates, target and stop, signal life cycle | `nse:engine/signals.py`; the signal, its levels and table in `core:engine/signal_common.py`; the ATR maths in `core:indicators/levels.py` |
 | Live levels while a signal waits | `core:engine/signal_common.py` (`rescale_levels`), `SignalEngine.live`, `core:api/signals.py` (`live_out`, through each market's `SignalPart`), the `signal_live` frame in `core:api/ws.py` |
 | Outcomes and the scorecard | `nse:engine/outcomes.py` |
-| Wiring (live and shadow engines, flow, outcomes) | `core:market/session.py` |
+| Wiring (live and shadow engines, flow, outcomes) | `nse:market/part.py` (`NseMarket`), driven by the session, `core:market/session.py` |
 | Option chain, build-up, PCR, max pain | `nse:market/chain.py` |
 | Parameters | `nse:parameters.py` (NIFTY's fields and their guide), `core:parameters/model.py` (the shared ones), `core:parameters/service.py` (versions), `config/nse/params.toml` (starting values) |
 | Factor switches | `nse:parameters.py` (`NiftyFactors`), `switched_off`, `ParameterService.set_factor`, `PUT /api/parameters/factors/{scope}/{name}` in `core:api/analysis.py`; on screen `frontend/src/core/components/ConfigDrawer/ConfigDrawer.tsx` (Factors tab, explanations in `core/lib/factors.ts`) and `EvidenceTable.tsx` (read only) |
@@ -780,7 +863,9 @@ The bullion parameters are in 13.10.
 
 ---
 
-## 13. Bullion signals: gold and silver
+# Part B. Gold and silver
+
+## 14. The big picture: gold and silver
 
 Four MCX contracts are worked out, each on its own: GOLD, its mini GOLDM, SILVER and its
 mini SILVERM. Each has its own market view, from its own candles, OI and order book, and
@@ -824,14 +909,14 @@ MCX GOLD, GOLDM, SILVER, SILVERM ticks ─> BullionTracker (its own 1-minute can
         └──────────── live price ─────────────────────> live levels, paper trade
 ```
 
-### 13.1 How it differs from the index engine
+### 14.1 How it differs from the index engine
 
 | | Index (NIFTY) | Bullion (GOLD, GOLDM, SILVER, SILVERM) |
 |---|---|---|
 | What a signal trades | buy the ATM call or put | buy or sell the near-month future |
 | Evidence | 9 indicators: trend, OI, premium; plus macro (USD/INR, crude, gold; silver shown as info; NIFTY also the GIFT Nifty gap) | 3 trend votes; the future's OI build-up; order flow (net volume, the book's lean); USD/INR, the other metal's trend and the metal's spot price; the metal's MCX options (PCR change, OI walls, IV skew) |
 | Candles the trend reads | spot (EMAs, supertrend), future (VWAP) | the near-month future for all three |
-| Order flow | read at the trigger (section 5), not in the bias | two votes in the bias, the `flow` group |
+| Order flow | read at the trigger (section 6), not in the bias | two votes in the bias, the `flow` group |
 | When it is worked out | at the minute close | 20 s after the minute close |
 | Entry threshold | \|bias\| ≥ 0.50 | \|bias\| ≥ 0.60 |
 | Entry rules | `minute_close` and `trigger`, with a shadow engine | `minute_close` only, no shadow |
@@ -840,7 +925,9 @@ MCX GOLD, GOLDM, SILVER, SILVERM ticks ─> BullionTracker (its own 1-minute can
 | Square-off | 15:15 | 23:00 |
 | Scored by the outcome yardstick | yes | no (it measures NSE spot moves) |
 
-### 13.2 Inputs
+---
+
+## 15. Inputs
 
 > **Note:** a **contract roll** is the switch from the expiring future to the next one.
 
@@ -855,7 +942,7 @@ For each contract, from the MCX instrument file of the day:
 | Per-minute OI and book | the near contract as it stood at the end of each minute (its last tick): OI, total buy and sell quantity, five-level bid and ask quantity; kept 900 minutes | `futures_oi`, `book_imbalance` |
 | The other metal's candles | its full near-month future (GOLD or SILVER), up to the same minute | `peer_metal` |
 | Next-month price | the next contract | display only (calendar spread) |
-| USD/INR | NSE currency future, as for the indices (section 3.4) | the macro group |
+| USD/INR | NSE currency future, as for the indices (section 4.4) | the macro group |
 | Spot price | cTrader's XAUUSD or XAGUSD, 1-minute candles of the mid price | `world_metal` |
 | MCX options | the metal's option chain at each minute's end: OI, IV and premiums per strike, and the future it is written on (a mini reads its metal's) | the options group |
 
@@ -864,7 +951,9 @@ are not cold. A bullion candle closes on the first tick of the next minute, or 2
 after the minute ends if no tick comes. These candles live in the tracker's own builder
 and are stored under the MCX key; they never reach the index candle builder.
 
-### 13.3 Step 1: the indicators vote
+---
+
+## 16. Step 1: the indicators vote
 
 > **Note: terms used here**
 >
@@ -877,7 +966,7 @@ and are stored under the MCX key; they never reach the index candle builder.
 >   −1..+1.
 
 There are five groups. The trend indicators are the same functions, with the same
-settings, as the index trend group (section 3.1); only the candles differ: here every
+settings, as the index trend group (section 4.1); only the candles differ: here every
 trend input is the contract's own near-month future.
 
 **Trend** (`trend`):
@@ -901,7 +990,7 @@ trend input is the contract's own near-month future.
 | `net_volume` | Buyer- less seller-initiated volume over the last 15 candles (`flow_window_minutes`), as a share of the signed volume | `clamp(share / 0.50)` (`flow_trades_full`). Warms until 15 live minutes (backfilled ones have no sides); nothing traded scores 0. |
 | `book_imbalance` | The book lean now (mean of the total-quantity and five-level leans) against its average over the last 30 readings (`flow_book_minutes`) | `clamp((lean − average) / 0.20)` (`flow_book_full`). MCX books lean one way for hours (silver's pending sell quantity often runs well above its buy quantity), so only a change in the lean counts. Warms until 30 readings. |
 
-**Other markets** (`macro`): `usd_inr` as in section 3.4, and:
+**Other markets** (`macro`): `usd_inr` as in section 4.4, and:
 
 | Indicator | What it measures | Score |
 |---|---|---|
@@ -933,7 +1022,9 @@ that never ticks leaves the bias as it would be without it.
 Only candles and readings up to and including the minute being worked out are used, even
 though the evaluation runs 20 seconds into the next minute.
 
-### 13.4 Step 2: the votes become one bias
+---
+
+## 17. Step 2: the votes become one bias
 
 > **Note:** the group weights come from `bullion_weights()`: OI 0.15
 > (`bullion.oi_weight`), flow 0.15 (`bullion.flow_weight`), other markets 0.10
@@ -985,7 +1076,9 @@ Each minute's bias is stored in `bias_minutes` under its contract (`GOLD`, `GOLD
 `SILVERM`), with its full
 breakdown, and shown in the Market view and Evidence panels of the metal's MCX tab.
 
-### 13.5 When it is worked out: the 20-second offset
+---
+
+## 18. When it is worked out: the 20-second offset
 
 > **Note:** the **offset** (`bullion.eval_offset_seconds`, default 20, range 0–50) is how
 > long after a minute closes the bullion bias and signal are worked out.
@@ -1004,10 +1097,12 @@ The signal then carries two times: `minute_ts`, the minute evaluated, and `ts_fi
 evaluation instant (about 20 s after that minute closed). The entry price and the TTL
 come from `ts_fired`.
 
-### 13.6 Step 3: the gates
+---
+
+## 19. Step 3: the gates
 
 At each evaluation `BullionSignalEngine.on_bias()` first lapses an expired signal, checks
-for a reversal (13.8) and does the re-arm bookkeeping, as in section 6.1. It then checks,
+for a reversal (section 21) and does the re-arm bookkeeping, as in section 7.1. It then checks,
 in order, and the first failure is the reason shown on the card:
 
 | # | Gate | Reason code if it fails |
@@ -1027,7 +1122,7 @@ and silver sharply, and a 1-minute trend vote just before one, or in the whipsaw
 it, is mostly noise. The releases are kept by hand in `config/bullion/us-events.txt`, one per line
 in IST (`2026-12-10 19:00  CPI`), and read at start. With the defaults a 19:00 release
 pauses signals from 18:45 to before 19:15. The bias is still worked out and shown; only
-firing stops. Two switches, off by default, stop more (sections 13.8 and 13.9).
+firing stops. Two switches, off by default, stop more (sections 21 and 22).
 
 Direction is the sign of the bias: positive fires `BUY_FUT`, negative fires `SELL_FUT`.
 The four contracts are independent: each has its own bias, active signal and gates. Hours
@@ -1037,14 +1132,16 @@ prices, `synthetic_mcx`), ticking at any hour unless hours are enforced.
 The index feed plays no part: an NSE outage does not stop bullion signals, and a bullion
 outage does not put the index engines into degraded mode.
 
-### 13.7 Step 4: building the signal
+---
+
+## 20. Step 4: building the signal
 
 > **Note:** the **mid price** is halfway between the best bid and the best ask.
 
 **Entry** is the near future's last traded price at the evaluation instant.
 
 **Target and stop** are sized from the contract's own ATR (the average 1-minute range,
-section 7; `bullion.levels = atr`), on the signal's side:
+section 8; `bullion.levels = atr`), on the signal's side:
 
 - distance = `atr_stop_mult` (10) × the future's ATR, held between `atr_min_stop_pct`
   (0.4 %) and `atr_max_stop_pct` (1.2 %) of the entry
@@ -1055,7 +1152,7 @@ section 7; `bullion.levels = atr`), on the signal's side:
 | Target | entry + 2 × distance | entry − 2 × distance |
 | Stop | entry − distance | entry + distance |
 
-Both are rounded to the whole rupee, half a rupee up, as in section 7. A quiet market's
+Both are rounded to the whole rupee, half a rupee up, as in section 8. A quiet market's
 stop sits near 0.4 %, a fast one's at most 1.2 %. Until the contract has
 `atr_period` (14) closed 1-minute candles today, or with `levels = pct`, they are
 percentages of the entry instead: target `bullion.target_pct`, stop `bullion.stop_pct`.
@@ -1077,7 +1174,7 @@ single loss halved (−₹67k against −₹1.30 lakh). Enhancement 55.
 | Point value | ₹100 | ₹30 |
 | Gross at target | +₹2,00,000 | +₹90,000 |
 | Gross at stop | −₹1,00,000 | −₹45,000 |
-| Cost (13.9) | ₹3,300 | ₹1,284 |
+| Cost (section 22) | ₹3,300 | ₹1,284 |
 
 **What the signal records** (the same `signals` table as the indices):
 
@@ -1100,9 +1197,11 @@ ones: an ATR signal keeps its rupee distances from the future's price now (for t
 above, at ₹1,69,000 the live target is ₹1,66,000 and stop ₹1,70,500); a percentage signal
 keeps its ratios.
 
-### 13.8 Step 5: how a bullion signal ends
+---
 
-The same three endings as section 8:
+## 21. Step 5: how a bullion signal ends
+
+The same three endings as section 9:
 
 | Ending | When |
 |---|---|
@@ -1114,7 +1213,9 @@ With `bullion.event_end_waiting = on`, a signal still waiting when a US-release 
 starts also ends as `lapsed` (at the next evaluation or housekeeping pass, so within half
 a second), so it is not traded into the release.
 
-### 13.9 Paper trades on bullion
+---
+
+## 22. Paper trades on bullion
 
 > **Note:** **CTT** (Commodity Transaction Tax) is charged on the sale value of commodity
 > futures; with exchange charges, stamp duty and GST it scales with the value traded.
@@ -1146,7 +1247,9 @@ a second), so it is not traded into the release.
   survive a restart without touching the index trades. In the Trades page's summary they appear as
   GOLD, SILVER and a Bullion total; "Index options" (the overall line) leaves them out.
 
-### 13.10 Bullion parameters
+---
+
+## 23. Bullion parameters
 
 All in the `bullion` section of the Config drawer's Parameters tab:
 
@@ -1197,7 +1300,9 @@ The indicator periods come from the `[trend]` table, shared with the indices. MC
 and holidays are process settings (`mcx_open`, `mcx_close`, `config/macro/mcx-holidays.txt`), not
 parameters.
 
-### 13.11 Where the bullion code is
+---
+
+## 24. Where the bullion code is
 
 | Part | File |
 |---|---|
@@ -1211,6 +1316,7 @@ parameters.
 | US data releases and the pause window | `bullion:market/us_events.py`; the file is `config/bullion/us-events.txt` |
 | Bias, signals and paper trades wired together | `bullion:engine/desk.py` |
 | Side-aware P&L, bullion cost and square-off rules | `core:engine/paper.py`, with bullion's rules in `bullion:engine/paper.py` (`bullion_rules`) |
-| Bullion liveness, recording, replay | `core:market/session.py` |
+| MCX liveness, the restore after a restart, the spot tracker | `bullion:market/part.py` (`BullionMarket`: `status`, `restore`, `load_options`) |
+| Recording side-market ticks, replay | `core:market/session.py` (`is_side_market`), `core:feed/replay.py` |
 | Tests | `backend/apps/full/tests/test_bullion_trading.py`, `test_live_levels.py`, `backend/apps/full/tests/market/test_bullion_replay.py`, `backend/packages/bullion/tests/market/test_us_events.py`, `backend/packages/bullion/tests/indicators/test_futures.py` |
 

@@ -1,8 +1,10 @@
 # Developer guide
 
-A guided reading of the code, one topic per section. Each section opens with a plain
-explanation of what the feature does and why, for anyone who needs the idea without the
-code. It then walks the code in the order the data flows, so you can open the files one
+A guided reading of the code. Section 0 is how the suite is put together: its packages,
+apps, seams and start-up. Section 1 follows a signal from the broker's tick to the screen.
+Section 2 holds the checklists for adding a market or a connector. Section 1 opens with a
+plain explanation of what a signal is and why, for anyone who needs the idea without the
+code; it then walks the code in the order the data flows, so you can open the files one
 after another and follow along.
 
 Companion documents:
@@ -21,12 +23,130 @@ Config drawer last saved.
 
 ---
 
+## 0. How the suite is put together
+
+TradeDisha is a set of Python packages and one React page, put together into three
+**apps**: `full` (NIFTY options and MCX gold and silver), `nse` (NIFTY alone) and
+`bullion` (gold and silver alone). An app is one process (FastAPI, asyncio, one SQLite
+file) and its own page; the apps on one machine use one database, one at a time.
+
+### The packages
+
+Each is `backend/packages/<name>/`, its code in `src/tradedisha/<name>/` (`tradedisha` is
+a namespace with no `__init__.py`) and its tests in `tests/`. Paths below are written
+`<package>:<path in the package>`.
+
+| Package | Kind | What it holds | Imports |
+|---|---|---|---|
+| `core` | the frame | the clock, settings, the session and the tick bus, candles and chart bars, the bias and signal foundations, paper trades and the bank, the database, the API and the WebSocket hub, logs and latency | no other package of ours |
+| `upstox` | connector | the daily login, the market-data socket, the REST calls as capabilities, the instrument files | core |
+| `ctrader` | connector | spot gold and silver on a socket of its own, its credentials | core |
+| `macro` | market | USD/INR, crude and the MCX gold and silver near futures, for both biases' macro votes; MCX's clock | core |
+| `nse` | market | NIFTY: the option chain, bias, signals, order flow, outcomes, GIFT Nifty | core, macro |
+| `bullion` | market | GOLD, GOLDM, SILVER, SILVERM: tracker, MCX options, spot prices, bias, the desk | core, macro |
+| `testsupport` | tests only | the shared fixtures and helpers (a pytest plugin) | core |
+
+`core:tests/test_boundaries.py` keeps the layering: core imports no market or connector,
+no market imports a connector, and nse and bullion never import each other (each reaches
+macro's view through `MacroMarket.of(session)`). `core:tests/test_no_orders.py` scans
+every installed connector for an order, position or trade call.
+
+### Apps
+
+An app is a package in `backend/apps/<app>/` holding one `AppDeclaration`
+(`core:apps.py`), registered in the `tradedisha.apps` entry points: its markets in the
+order the session drives them, its connectors, and which connector serves each **role**.
+`full` is nse, bullion, macro; `nse` is nse, macro; `bullion` is bullion, macro.
+`TRADEDISHA_APP` picks one (`core:modules.py:select_app`), and an app whose markets are
+not installed, or miss one they require, refuses to start. The first market is the app's:
+its clock, liveness and status banner. Everything else an app has comes from its
+packages alone: its settings class (`core:appsettings.py:settings_class`, composed from
+each package's model), its tables, routes, parameter sections, feed-event kinds, tick
+stores and latency hops.
+
+### The module seam: what a market adds
+
+A market package declares an `AppModule` (`core:modules.py`) in the `tradedisha.modules`
+entry points (`nse:module.py`, `bullion:module.py`, `macro:module.py`):
+
+- what it is: `name`, `requires`, `settings_model`, `params` (its `ParamSection`),
+  `event_kinds`, `tick_stores`, `latency_hops`;
+- what it serves: `routers()` and `ws_routers()`, `signal_part()` (its fields on core's
+  signal routes, `core:api/signals.py:SignalPart`), `frames(hub)` (its WebSocket frames
+  and its part of the `hello`, `core:api/frames.py:FrameSource`), `quotes()` (its rates);
+- what runs: `clock()` and `market(session)`, its `MarketPart`.
+
+The **market part** (`nse:market/part.py:NseMarket`, `bullion:market/part.py:BullionMarket`,
+`macro:market/part.py:MacroMarket`) is the market's runtime. `core:market/session.py:Session`
+builds one per market and drives them in the app's order:
+
+- `load(today)` / `undo()` / `stop()`: its piece of the pipeline, wired once a day;
+- `starting_keys()`: the keys it wants, on which role, under its owner names;
+  `side_key()` and `unrecorded()`: how its ticks are kept;
+- `note_tick()` for liveness, then the half-second housekeeping in three phases:
+  `close_minutes()`, `timers()`, `track_gaps()`;
+- `gap_builders()` and `after_repair()` for a feed gap, `live()`, `banner()` and
+  `health_part()` for the page, `owns_trade()` and `paper_manager()` for its trades.
+
+### Connections and roles: what a connector adds
+
+A connector package declares a `ConnectorDeclaration` (`core:connections.py`) in the
+`tradedisha.connectors` entry points (`upstox:connector.py`, `ctrader:connector.py`): its
+`name`, `open(ConnectorContext)` returning its `Connection`, `settings_model`, `routers`,
+`event_kinds`, `latency_hops`, and offline `history` and `instruments` for the tools.
+
+A `Connection` has `auth_state()`, `open_stream()` (a `MarketDataProvider`, or None while it
+cannot open), `housekeeping(now_ms)` and `close()`, and serves **capabilities**:
+`InstrumentSource`, `CandleSource`, `QuoteSource`, `OptionChainSource`, `NewsSource`,
+`LoginState`, and for a spot stream `SpotHistory`. They are protocols in core's types, so no
+broker JSON, URL or token reaches a market. Markets ask for a role, `exchange_feed` (NSE,
+MCX, NCD keys) or `spot_metals` (XAUUSD, XAGUSD), never a broker. The session's
+`ConnectionHub` binds each role to a connection, counts each market's keys per connection
+(a key two markets want is subscribed once and dropped when neither does), pumps every
+stream onto the one tick bus, and reports health per connection. Replay and synthetic are
+one `StandIn` stream on `exchange_feed`.
+
+### Start-up, in order
+
+1. `core:main.py:create_app` → `build_state`: the settings (the home folder's `.env`, then
+   `.env.<app>`, then the environment), the log, the app's modules and connectors, the
+   database with its packages' schemas, the parameters (each section, in force from the
+   highest version), one connection per connector, the `Session`, the `WsHub` and the
+   `NewsService`. Nothing touches the network yet.
+2. The session starts at once on replay and synthetic, and after the Upstox login on the
+   live feed. It loads each part in order, binds the roles, wants each part's keys, opens
+   the streams and starts the housekeeping (section 1, step 0).
+3. A page connects to `/ws` and gets a `hello` built from core's state and each market's
+   frame source, then the frames as they happen.
+
+### Bundles
+
+`scripts/build.sh <app>` (`make build APP=…`) writes `dist/<app>/`: the app's wheels and
+its packages', its page, the default config files it reads (`core:tools/config_files.py`),
+a `pyproject.toml` pinned to `backend/uv.lock`, and `dist/<app>/run.sh`. That script runs the
+app with `TRADEDISHA_HOME` (else `~/tradedisha`) as its home: the data and edited config
+live there, so a newer bundle replaces the folder and keeps them. `make start APP=…` builds
+and runs one with the repository as its home.
+
+### The page
+
+`frontend/src/` mirrors the backend: `core/` (the page's frame: `App.tsx`, the socket,
+core's store and shared components), `modules/<market>/` (each a `FrontendModule` in
+`module.ts`: its store, types, components and the frames it handles), `connectors/<name>/`
+(each a `FrontendConnector` in `index.ts`) and `apps/<app>.ts` (an `AppDefinition`: the
+app's markets and connectors, checked against `backend/apps` by `apps/apps.test.ts`).
+`main.tsx` imports `@app/modules`, which `vite.config.ts` points at the app's file, so each
+app builds its own page; `flavourGuard` fails a build that holds a module or connector its
+app leaves out, and ESLint's `boundaries/folders` rule keeps core from importing a module.
+
+---
+
 ## 1. Signal
 
 ### What a signal is, and how one comes about
 
-A **signal** is TradeDisha's suggestion to make one specific trade now. On NIFTY or BANK
-NIFTY it says *buy this call* (`BUY_CE`, expecting the index to rise) or *buy this put*
+A **signal** is TradeDisha's suggestion to make one specific trade now. On NIFTY it
+says *buy this call* (`BUY_CE`, expecting the index to rise) or *buy this put*
 (`BUY_PE`, expecting it to fall). It names the exact option (the strike nearest the
 market), the price to enter at, a **target** to take profit and a **stop** to cut a loss.
 It also says how long the offer stands (5 minutes) and shows all the evidence behind it.
@@ -325,7 +445,7 @@ They never touch I/O or the clock, which is what makes them easy to test and rep
 
 The helpers are in `core:indicators/series.py` (`ema`, `atr`, `supertrend`, `bars_since_flip`,
 `roc_pct`). Each vote's reasoning and its known weaknesses are in
-[signal.md](signal.md) §3.
+[signal.md](signal.md) §4.
 
 Tests: `backend/packages/nse/tests/indicators/test_indicators.py`, `backend/packages/macro/tests/indicators/test_macro.py`.
 
@@ -508,7 +628,7 @@ reaches the index candles (spec §23.2, §26).
 |---|---|---|
 | Data | `BullionMarket` keys | `bullion:market/tracker.py:BullionTracker` (own `CandleBuilder`, the book per minute) |
 | When | at the spot candle's close | `eval_offset_seconds` (20 s) after the close, on `mcx_clock` (`bullion:engine/bias.py:BullionBiasEngine.queue` / `run_due`, driven from `bullion:engine/desk.py:BullionDesk`) |
-| Votes | 9 + macro | trend on the future, futures OI build-up, order flow (net volume, book lean), macro (rupee, the other metal, cTrader's spot price), the metal's MCX options (PCR change, OI walls, IV skew); weights `aggregator.bullion_weights` |
+| Votes | 9 + macro | trend on the future, futures OI build-up, order flow (net volume, book lean), macro (rupee, the other metal, cTrader's spot price), the metal's MCX options (PCR change, OI walls, IV skew); weights `bullion:parameters.py:bullion_weights` |
 | Threshold | 0.50 | `bullion.entry_threshold` 0.60 |
 | Signal | buy the ATM CE or PE | `BUY_FUT` or `SELL_FUT` on the near-month future (`bullion:engine/signals.py:BullionSignalEngine`) |
 | Levels | ATR via delta, % of premium | ATR of the future (10 ATRs, held to 0.4–1.2 % of the price), target 2 × stop |
@@ -533,3 +653,57 @@ Tests: `backend/apps/full/tests/test_bullion_trading.py`, `backend/packages/bull
   in `backend/packages/nse/tests/test_signals.py` or `backend/packages/nse/tests/indicators/test_indicators.py`. A new tunable goes in
   its market's section, `nse:parameters.py` (with its `description` and its entry in
   `NSE_GUIDE`), and `config/nse/params.toml`. A new vote also needs a factor switch.
+
+---
+
+## 2. Checklists
+
+### Adding a market
+
+1. **The package.** `backend/packages/<name>/` with `src/tradedisha/<name>/` and `tests/`;
+   its `pyproject.toml` depends on `tradedisha-core` (and `tradedisha-macro` if it reads the
+   macro votes). The workspace takes every folder under `packages/`.
+2. **The declaration.** `module.py` with its `AppModule`, in
+   `[project.entry-points."tradedisha.modules"]`, with `requires`.
+3. **Settings.** `config.py`, a model on `CoreSettings` whose fields carry docstrings (the
+   help in `.env.example`); run `make env-example`.
+4. **Parameters.** A `ParamSection`: the model (each field with a `description`), the guide
+   (raise, lower and the doc section of each field), a factor switch per vote with its
+   `factor_scopes`, and the seed file `config/<name>/params.toml`.
+5. **The runtime.** `<name>:market/part.py`, a `MarketPart`: `load` (failing soft, unless the
+   market is an app's first), `starting_keys` on a role under its owner names, the
+   housekeeping phases, its gap builders and liveness, and a `PaperRules` manager if it
+   trades. Pure maths in `indicators/`, the engines in `engine/`.
+6. **Its data.** Tables in `store/migrations/001_*.sql`, in
+   `[project.entry-points."tradedisha.schemas"]`; its tick stores (`tick_stores`, with each
+   owner name in its part's `owners`) and feed-event kinds.
+7. **The API.** Routers, a `SignalPart` if it signals, a `FrameSource` for its frames and
+   its part of the `hello`.
+8. **The apps.** Add it to an app's declaration in `backend/apps/<app>/`, in the order the
+   session should drive it, or make a new app package.
+9. **The page.** `frontend/src/modules/<name>/`: `module.ts` (a `FrontendModule`: its
+   contribution, the frames it handles, its store), `types.ts` mirroring its schemas, and
+   `modules/<name>/test/fixtures.ts`; list it in the app files that load it.
+10. **Tests and docs.** Its tests beside it, shared helpers in `testsupport:<name>.py`; `make
+    check` runs the app gates (`make gate APP=…` one). spec.md gets a part, signal.md a part
+    if it signals, dd.md its terms.
+
+### Adding a connector
+
+1. **The package.** `connection.py` with its `Connection` (`auth_state`, `open_stream`
+   returning a `MarketDataProvider`, `housekeeping`, `close`, and the capabilities it
+   serves, in core's types only), and `connector.py` with its `ConnectorDeclaration`, in
+   `[project.entry-points."tradedisha.connectors"]`.
+2. **Settings and secrets.** A settings model; every credential it reads goes through
+   `core:logs.py:hide_in_log`, so no log shows it.
+3. **Its role.** `exchange_feed` or `spot_metals` (a new role goes in `core:connections.py`),
+   bound in each app's `bindings` and by the settings of the role's name. A new key segment
+   that is a side market is named in `core:connections.py` (`spot_key`).
+4. **Its data and routes.** Tables in its `<name>:store/migrations/`, routes, event kinds, latency
+   hops.
+5. **No trading.** `core:tests/test_no_orders.py` scans it. A broker whose API can trade
+   gets an allow-list of the messages the client may send and of the hosts it may reach,
+   tested, as cTrader's `SENDABLE` and `DATA_HOSTS`.
+6. **The page.** `frontend/src/connectors/<name>/`: `index.ts` (a `FrontendConnector`) and
+   `api.ts`, listed in the app files that use it.
+7. **Tests.** A fake of its REST or socket in `testsupport:<name>.py`.

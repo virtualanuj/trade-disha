@@ -1958,7 +1958,7 @@ NIFTY tab                           Headlines minimised
     "Bullion", the metals' own group, "Bullion · trend"), in the app's sections only. Each row
     has two columns. On the left: the field's name, its one-line help, then "Higher: …"
     and "Lower: …" ("Later" / "Earlier" for a time; none for a choice), and a muted line
-    with the default and the doc section ("default 0.50 · signal.md §6.2", plus "in force
+    with the default and the doc section ("default 0.50 · signal.md §7.2", plus "in force
     differs" when the saved value is not the default). On the right: the input, with the
     allowed range directly under it ("0 – 1", "> 0, ≤ 1", "≥ 1, whole number", "HH:MM
     IST"; the input's accessible description). A changed field is outlined and shows its

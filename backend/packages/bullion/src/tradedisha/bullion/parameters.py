@@ -568,181 +568,179 @@ def bullion_from_flat(flat: Mapping[str, Any]) -> dict[str, Any]:
 
 
 BULLION_GUIDE: dict[str, Guide] = {
-    # -- bullion (signal.md §13) -----------------------------------------------------------
-    "bullion.signals": g(None, None, f"{SIG}13.6"),
+    # -- bullion (signal.md §23) -----------------------------------------------------------
+    "bullion.signals": g(None, None, f"{SIG}19"),
     "bullion.entry_threshold": g(
         "fewer bullion signals, only on a strong bias; some moves missed",
         "more bullion signals, earlier, with more false starts",
-        f"{SIG}13.6",
+        f"{SIG}19",
     ),
     "bullion.neutral_band": g(
         "more Neutral minutes, and an active bullion signal reverses sooner",
         "an active bullion signal survives a weaker bias",
-        f"{SIG}13.8",
+        f"{SIG}21",
     ),
     "bullion.rearm_hysteresis": g(
         "after a signal ends, the bias must fall back further before the same side fires again",
         "a quicker repeat in the same direction; 0 means no wait at all",
-        f"{SIG}13.6",
+        f"{SIG}19",
     ),
     "bullion.signal_ttl_seconds": g(
         "a bullion signal waits longer to be traded",
         "a bullion signal lapses sooner if not acted on",
-        f"{SIG}13.8",
+        f"{SIG}21",
     ),
     "bullion.eval_offset_seconds": g(
         "bullion runs further from the index minute close; its signals come a little later",
         "bullion runs nearer the minute close, closer to the index engines' busy moment",
-        f"{SIG}13.5",
+        f"{SIG}18",
     ),
     "bullion.first_signal_time": g(
         "bullion signals start later, after the opening swings",
         "bullion signals start earlier in the MCX day",
-        f"{SIG}13.6",
+        f"{SIG}19",
     ),
     "bullion.last_signal_time": g(
         "bullion signals fire later, with less time before square-off",
         "bullion signals stop earlier in the evening",
-        f"{SIG}13.6",
+        f"{SIG}19",
     ),
     "bullion.square_off_time": g(
         "bullion paper trades stay open later, nearer the MCX close",
         "bullion paper trades are closed earlier",
-        f"{SIG}13.9",
+        f"{SIG}22",
     ),
     "bullion.target_pct": g(
         "a further target: bigger wins, reached less often",
         "a nearer target: smaller wins, reached more often",
-        f"{SIG}13.7",
+        f"{SIG}20",
     ),
     "bullion.stop_pct": g(
         "a wider stop: more room, bigger losses when hit",
         "a tighter stop: smaller losses, stopped out more often",
-        f"{SIG}13.7",
+        f"{SIG}20",
     ),
-    "bullion.levels": g(None, None, f"{SIG}13.7"),
+    "bullion.levels": g(None, None, f"{SIG}20"),
     "bullion.atr_period": g(
         "a slower ATR: levels follow the day's pace, not the last few minutes",
         "a faster ATR: levels follow the last few minutes",
-        f"{SIG}13.7",
+        f"{SIG}20",
     ),
     "bullion.atr_stop_mult": g(
         "a wider stop: fewer stops on ordinary spikes, bigger losses when hit",
         "a tighter stop: smaller losses, stopped out more often by noise",
-        f"{SIG}13.7",
+        f"{SIG}20",
     ),
     "bullion.reward_risk": g(
         "a further target for the same stop: bigger wins, reached less often",
         "a nearer target: smaller wins, reached more often",
-        f"{SIG}13.7",
+        f"{SIG}20",
     ),
     "bullion.atr_min_stop_pct": g(
         "a quiet market still gets a wider stop",
         "a quiet market's stop can sit closer",
-        f"{SIG}13.7",
+        f"{SIG}20",
     ),
     "bullion.atr_max_stop_pct": g(
         "a fast market's stop may sit further away: bigger losses when hit",
         "a fast market's stop is capped closer: smaller losses, stopped out more often",
-        f"{SIG}13.7",
+        f"{SIG}20",
     ),
-    "bullion.gold_lots": g("bigger GOLD paper trades", "smaller GOLD trades", f"{SIG}13.9"),
-    "bullion.goldm_lots": g("bigger GOLDM paper trades", "smaller GOLDM trades", f"{SIG}13.9"),
-    "bullion.silver_lots": g("bigger SILVER paper trades", "smaller SILVER trades", f"{SIG}13.9"),
-    "bullion.silverm_lots": g(
-        "bigger SILVERM paper trades", "smaller SILVERM trades", f"{SIG}13.9"
-    ),
+    "bullion.gold_lots": g("bigger GOLD paper trades", "smaller GOLD trades", f"{SIG}22"),
+    "bullion.goldm_lots": g("bigger GOLDM paper trades", "smaller GOLDM trades", f"{SIG}22"),
+    "bullion.silver_lots": g("bigger SILVER paper trades", "smaller SILVER trades", f"{SIG}22"),
+    "bullion.silverm_lots": g("bigger SILVERM paper trades", "smaller SILVERM trades", f"{SIG}22"),
     "bullion.event_pause_before_minutes": g(
         "signals pause earlier before each US data release",
         "a shorter pause before; 0 with the 'after' value at 0 means no pause",
-        f"{SIG}13.6",
+        f"{SIG}19",
     ),
     "bullion.event_pause_after_minutes": g(
         "signals stay paused longer through the whipsaw after a release",
         "signals resume sooner after a release",
-        f"{SIG}13.6",
+        f"{SIG}19",
     ),
-    "bullion.event_end_waiting": g(None, None, f"{SIG}13.8"),
-    "bullion.event_block_trades": g(None, None, f"{SIG}13.9"),
+    "bullion.event_end_waiting": g(None, None, f"{SIG}21"),
+    "bullion.event_block_trades": g(None, None, f"{SIG}22"),
     "bullion.macro_weight": g(
         "the dollar, rupee, the other metal and the US ETFs sway the bullion bias more; trend "
         "counts less",
         "other markets count for less; trend takes the share",
-        f"{SIG}13.4",
+        f"{SIG}17",
     ),
     "bullion.oi_weight": g(
         "the future's OI build-up sways the bias more; trend counts less",
         "OI counts for less; trend takes the share",
-        f"{SIG}13.4",
+        f"{SIG}17",
     ),
     "bullion.flow_weight": g(
         "net volume and the book's lean sway the bias more; trend counts less",
         "order flow counts for less; trend takes the share",
-        f"{SIG}13.4",
+        f"{SIG}17",
     ),
-    "bullion.oi_window_minutes": g(WIN_UP, WIN_DOWN, f"{SIG}13.3"),
-    "bullion.oi_full_pct": g(FULL_UP, FULL_DOWN, f"{SIG}13.3"),
+    "bullion.oi_window_minutes": g(WIN_UP, WIN_DOWN, f"{SIG}16"),
+    "bullion.oi_full_pct": g(FULL_UP, FULL_DOWN, f"{SIG}16"),
     "bullion.oi_price_flat_pct": g(
         "more small price moves count as flat: fewer build-up readings",
         "tiny price moves already read as build-up or unwinding",
-        f"{SIG}13.3",
+        f"{SIG}16",
     ),
     "bullion.oi_unwind_factor": g(
         "covering and unwinding count nearly as much as new positions",
         "covering and unwinding count for less; 0 ignores them",
-        f"{SIG}13.3",
+        f"{SIG}16",
     ),
-    "bullion.flow_window_minutes": g(WIN_UP, WIN_DOWN, f"{SIG}13.3"),
-    "bullion.flow_trades_full": g(FULL_UP, FULL_DOWN, f"{SIG}13.3"),
+    "bullion.flow_window_minutes": g(WIN_UP, WIN_DOWN, f"{SIG}16"),
+    "bullion.flow_trades_full": g(FULL_UP, FULL_DOWN, f"{SIG}16"),
     "bullion.flow_book_minutes": g(
         "the book's usual lean is averaged over longer: a change stands out for longer",
         "a shorter baseline: only a sudden change in the lean counts",
-        f"{SIG}13.3",
+        f"{SIG}16",
     ),
-    "bullion.flow_book_full": g(FULL_UP, FULL_DOWN, f"{SIG}13.3"),
+    "bullion.flow_book_full": g(FULL_UP, FULL_DOWN, f"{SIG}16"),
     "bullion.restore_max_gap_minutes": g(
         "older recordings rebuild the OI and flow votes after a restart, across longer gaps",
         "only a recording right up to the restart is used; otherwise the votes warm up afresh",
-        f"{SIG}13.3",
+        f"{SIG}16",
     ),
     "bullion.options_weight": g(
         "the MCX options count for more in the bullion bias, trend for less",
         "they count for less, trend for more",
-        f"{SIG}13.4",
+        f"{SIG}17",
     ),
     "bullion.option_roll_days": g(
         "the options roll to the next series earlier before expiry",
         "they stay on the expiring series closer to its expiry",
-        f"{SIG}13.3",
+        f"{SIG}16",
     ),
     "bullion.option_strike_window": g(
         "more strikes read: walls further out are seen, at more subscriptions",
         "fewer strikes read, closer to the price",
-        f"{SIG}13.3",
+        f"{SIG}16",
     ),
     "bullion.option_recenter_strikes": g(
         "the options window follows the price less often",
         "it re-centres sooner as the price moves",
-        f"{SIG}13.3",
+        f"{SIG}16",
     ),
     "bullion.option_pcr_strikes": g(
         "the put/call ratio sums more strikes, further from the price",
         "it sums only strikes near the price",
-        f"{SIG}13.3",
+        f"{SIG}16",
     ),
     "bullion.option_window_minutes": g(
         "the options votes compare with longer ago: slower, steadier",
         "they compare with more recently: quicker, noisier",
-        f"{SIG}13.3",
+        f"{SIG}16",
     ),
-    "bullion.option_pcr_full_change": g(FULL_UP, FULL_DOWN, f"{SIG}13.3"),
-    "bullion.option_wall_full_strikes": g(FULL_UP, FULL_DOWN, f"{SIG}13.3"),
-    "bullion.option_skew_full_pts": g(FULL_UP, FULL_DOWN, f"{SIG}13.3"),
+    "bullion.option_pcr_full_change": g(FULL_UP, FULL_DOWN, f"{SIG}16"),
+    "bullion.option_wall_full_strikes": g(FULL_UP, FULL_DOWN, f"{SIG}16"),
+    "bullion.option_skew_full_pts": g(FULL_UP, FULL_DOWN, f"{SIG}16"),
     "bullion.cost_fixed_per_lot": g(
-        "bullion paper P&L is charged more per lot", "charged less", f"{SIG}13.9"
+        "bullion paper P&L is charged more per lot", "charged less", f"{SIG}22"
     ),
     "bullion.cost_pct_of_value": g(
-        "bullion paper P&L is charged more on the value traded", "charged less", f"{SIG}13.9"
+        "bullion paper P&L is charged more on the value traded", "charged less", f"{SIG}22"
     ),
     "bullion.gold_margin_pct": g(
         "a GOLD or GOLDM trade blocks more of the paper bank: fewer fit at once",
@@ -754,8 +752,8 @@ BULLION_GUIDE: dict[str, Guide] = {
         "blocks less: more trades fit",
         f"{SPEC}8.5",
     ),
-    "bullion.world_window_minutes": g(WIN_UP, WIN_DOWN, f"{SIG}13.3"),
-    "bullion.world_metal_full_pct": g(FULL_UP, FULL_DOWN, f"{SIG}13.3"),
+    "bullion.world_window_minutes": g(WIN_UP, WIN_DOWN, f"{SIG}16"),
+    "bullion.world_metal_full_pct": g(FULL_UP, FULL_DOWN, f"{SIG}16"),
     **MACRO_GUIDE,
     **TREND_GUIDE,
 }

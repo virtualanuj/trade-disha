@@ -66,7 +66,7 @@ export function offNames(switches: Switches | undefined): string[] {
     .map(([k]) => k)
 }
 
-/** One or two plain sentences on what each factor reads and which way it votes (docs/signal.md §3). */
+/** One or two plain sentences on what each factor reads and which way it votes (docs/signal.md §4). */
 export const FACTOR_HELP: Record<string, string> = {
   ema_cross:
     'Gap between the fast (9) and slow (21) EMA of spot closes. Fast above slow is bullish.',

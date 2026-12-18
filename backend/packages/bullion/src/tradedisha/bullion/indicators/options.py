@@ -1,4 +1,4 @@
-"""The MCX options votes for the bullion bias (E53). Spec §25, signal.md §13.3.
+"""The MCX options votes for the bullion bias (E53). Spec §25, signal.md §16.
 
 Each compares the latest closed minute of a metal's options chain (`ChainMinute`, from
 `market/bullion_chain.py`) with the one `option_window_minutes` before:

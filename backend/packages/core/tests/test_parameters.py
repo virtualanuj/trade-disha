@@ -89,7 +89,7 @@ def _other_from_flat(flat: Mapping[str, Any]) -> dict[str, Any]:
     return {"knobs": flat["other"]} if "other" in flat else {}
 
 
-UP, DOWN, DOC = "more", "less", "signal.md §6.2"
+UP, DOWN, DOC = "more", "less", "signal.md §7.2"
 DEMO_GUIDE: dict[str, Guide] = {
     "knobs.level": g(UP, DOWN, DOC),
     "knobs.floor": g(UP, DOWN, DOC),

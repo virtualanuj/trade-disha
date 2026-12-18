@@ -46,7 +46,7 @@ def test_schema_carries_the_guide_and_the_seed_default(client: TestClient) -> No
     assert f["default"] == 0.5  # the seed's value, not the 0.6 in force
     assert f["higher"]
     assert f["lower"]
-    assert f["doc"] == "signal.md §6.2"
+    assert f["doc"] == "signal.md §7.2"
     assert fields["nse.signal.entry_mode"]["higher"] is None
     assert fields["nse.signal.last_signal_time"]["default"] == "15:00"
 

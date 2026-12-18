@@ -65,16 +65,16 @@ def macro_from_flat(flat: Mapping[str, Any], model: type[MacroParams]) -> dict[s
 
 # the macro group's guide entries, by their path in a market's section
 MACRO_GUIDE: dict[str, Guide] = {
-    "macro.window_minutes": g(WIN_UP, WIN_DOWN, f"{SIG}3.4"),
+    "macro.window_minutes": g(WIN_UP, WIN_DOWN, f"{SIG}4.4"),
     "macro.max_age_seconds": g(
         "an older macro price still counts; a shut market's last move lingers in the bias",
         "a macro price drops out sooner when its market goes quiet",
-        f"{SIG}3.4",
+        f"{SIG}4.4",
     ),
-    "macro.usdinr_full_pct": g(FULL_UP, FULL_DOWN, f"{SIG}3.4"),
+    "macro.usdinr_full_pct": g(FULL_UP, FULL_DOWN, f"{SIG}4.4"),
 }
 INDEX_MACRO_GUIDE: dict[str, Guide] = {
     **MACRO_GUIDE,
-    "macro.crude_full_pct": g(FULL_UP, FULL_DOWN, f"{SIG}3.4"),
-    "macro.gold_full_pct": g(FULL_UP, FULL_DOWN, f"{SIG}3.4"),
+    "macro.crude_full_pct": g(FULL_UP, FULL_DOWN, f"{SIG}4.4"),
+    "macro.gold_full_pct": g(FULL_UP, FULL_DOWN, f"{SIG}4.4"),
 }

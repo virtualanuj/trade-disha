@@ -72,35 +72,35 @@ CORE_GUIDE: dict[str, Guide] = {
     ),
 }
 
-# every market's `trend` group (signal.md §3.1)
+# every market's `trend` group (signal.md §4.1)
 TREND_GUIDE: dict[str, Guide] = {
-    # -- trend (signal.md §3.1) ------------------------------------------------------------
+    # -- trend (signal.md §4.1) ------------------------------------------------------------
     "trend.ema_fast": g(
-        "the fast average lags more: fewer, later crossovers", WIN_DOWN, f"{SIG}3.1"
+        "the fast average lags more: fewer, later crossovers", WIN_DOWN, f"{SIG}4.1"
     ),
     "trend.ema_slow": g(
         "the slow average follows the bigger trend; needs more bars to warm up",
         "closer to the fast average: the vote flips more often",
-        f"{SIG}3.1",
+        f"{SIG}4.1",
     ),
     "trend.ema_k": g(
         "a small EMA gap already scores near ±1: sharper, more on/off",
         "the vote grows gently with the gap; it takes a wide gap to score fully",
-        f"{SIG}3.1",
+        f"{SIG}4.1",
     ),
-    "trend.vwap_full_pct": g(FULL_UP, FULL_DOWN, f"{SIG}3.1"),
+    "trend.vwap_full_pct": g(FULL_UP, FULL_DOWN, f"{SIG}4.1"),
     "trend.supertrend_period": g(
-        "ATR over more minutes: a steadier line, fewer flips", WIN_DOWN, f"{SIG}3.1"
+        "ATR over more minutes: a steadier line, fewer flips", WIN_DOWN, f"{SIG}4.1"
     ),
     "trend.supertrend_mult": g(
         "the line trails further away: fewer flips, later",
         "the line hugs the price: more flips, earlier and noisier",
-        f"{SIG}3.1",
+        f"{SIG}4.1",
     ),
     "trend.supertrend_ramp_bars": g(
         "a fresh flip takes longer to count fully: fewer whipsaw signals, later ones",
         "a fresh flip counts fully sooner; 1 means at once",
-        f"{SIG}3.1",
+        f"{SIG}4.1",
     ),
 }
 

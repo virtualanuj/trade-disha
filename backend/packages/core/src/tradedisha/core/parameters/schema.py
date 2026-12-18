@@ -37,7 +37,7 @@ class FieldSpec:
     default: Value | None = None  # the seed's value (config/<section>/params.toml), if any
     higher: str | None = None  # what raising it does; later, for a time
     lower: str | None = None
-    doc: str = ""  # "signal.md §6.2"
+    doc: str = ""  # "signal.md §7.2"
 
 
 def _limits(info: FieldInfo) -> dict[str, float]:

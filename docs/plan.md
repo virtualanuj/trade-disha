@@ -2909,6 +2909,57 @@ seven parts, renumbered once, with every citation rewritten in the same change.
 
 **Status (2026-12-18):** `make check` green.
 
+## Milestone E77.11c — signal, developer and dd docs for the suite (18/12/2026, enhancement 77)
+
+**Goal:** [tdv2.md](tdv2.md) E77.11, third of four steps: the three explaining documents
+read as the suite is built.
+
+**Built:**
+- **signal.md** opens with a new section 1, **What the markets share**: votes into one
+  bias (with which groups give their weight back while idle), the evidence kept, one
+  active signal per market and how it ends, ATR-sized levels in whole rupees, paper
+  trades and hints, parameter sections, the factor switches (moved here from the index
+  bias step, which now points to it) and a table of the shared code. **Part A, NIFTY**
+  is the index engine (sections 2 to 13, ending with "Where the NIFTY code is", whose
+  wiring row now names `nse:market/part.py`). **Part B, Gold and silver** is the old
+  section 13 with its subsections made sections (14 to 24, ending with "Where the bullion
+  code is", which now names `bullion:market/part.py` for MCX liveness and the restore).
+  The contents list both parts.
+- **Citations of signal.md rewritten** from the map below: 131, of which 108 are the
+  parameter guides' `SIG` entries (the Config editor's help), with the frontend's
+  ConfigDrawer test and the backend's config API test; the worded "section N" references
+  inside signal.md likewise. The two that cited the whole of the old section 13 were chosen
+  by hand: §20 for `core:indicators/levels.py`, §23 for the bullion guides' heading.
+- **developer.md** gains section 0, **How the suite is put together**: the packages (what
+  each holds and may import), apps, the module seam (`AppModule`, `MarketPart`), connections
+  and roles (`ConnectorDeclaration`, `Connection`, capabilities, the hub), start-up in order,
+  bundles and the page's mirror of the layout; and section 2, **Checklists** for adding a
+  market and adding a connector. Section 1 already walked the signal tick → connection →
+  hub → bus → market part → engines → WebSocket → browser with `pkg:path` paths; a
+  leftover "BANK NIFTY" and a wrong home for `bullion_weights` are corrected.
+- **dd.md:** the suite's terms added to its architecture section (app package, bundle,
+  connector, core, frontend module and connector, last-owner rule, market package,
+  schema versions), beside those already there (app, app gate, home folder, market module,
+  market part, session, role, capability, connection hub, tick store, tick owner, prune
+  mark); the section sorted alphabetically again, and the second "Tick store" (the writer)
+  renamed `TickStore`. The table list gains an **Owner** column, from the migration files.
+
+**signal.md, old → new.** Earlier milestones cite the old numbers.
+
+| Old | New | Old | New |
+|---|---|---|---|
+| (new) | §1 What the markets share | §8, §9, §10 | §9, §10, §11 |
+| §1, §2 | §2, §3 | §11, §12 | §12, §13 |
+| §3, §3.1–3.4 | §4, §4.1–4.4 | §13, §13.1 | §14, §14.1 |
+| §4 (the factor switches: §1) | §5 | §13.2–13.4 | §15–17 |
+| §5 | §6 | §13.5–13.8 | §18–21 |
+| §6, §6.1–6.6 | §7, §7.1–7.6 | §13.9–13.11 | §22–24 |
+| §7 | §8 | | |
+
+**Status (2026-12-18):** `make check` green. End to end (the full app, synthetic, a home of
+its own): the Config editor shows 132 help lines, each naming the new section that explains
+it (the bullion lots §22, the evaluation offset §18, the index weights §5).
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

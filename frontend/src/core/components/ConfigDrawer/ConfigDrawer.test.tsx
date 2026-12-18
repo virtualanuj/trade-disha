@@ -68,7 +68,7 @@ const fields = [
     default: 0.5,
     higher: 'fewer signals',
     lower: 'more signals',
-    doc: 'signal.md §6.2',
+    doc: 'signal.md §7.2',
   }),
   field('nse.bias.neutral_band', 'number', { default: 0.25 }),
   field('nse.signal.entry_mode', 'choice', { choices: ['minute_close', 'trigger'] }),
@@ -181,7 +181,7 @@ describe('ConfigDrawer', () => {
     expect(row).toHaveTextContent('Higher: fewer signals')
     expect(row).toHaveTextContent('Lower: more signals')
     expect(row).toHaveTextContent('default 0.5')
-    expect(row).toHaveTextContent('signal.md §6.2')
+    expect(row).toHaveTextContent('signal.md §7.2')
     expect(row).not.toHaveTextContent('differs')
     // a time reads later / earlier
     const time = screen.getByTestId('cfg-row-nse.signal.last_signal_time')

@@ -506,164 +506,164 @@ def nse_from_flat(flat: Mapping[str, Any]) -> dict[str, Any]:
 
 
 NSE_GUIDE: dict[str, Guide] = {
-    # -- weights (signal.md §4) ------------------------------------------------------------
-    "weights.trend": g(SHARE_UP, SHARE_DOWN, f"{SIG}4"),
-    "weights.oi": g(SHARE_UP, SHARE_DOWN, f"{SIG}4"),
-    "weights.premium": g(SHARE_UP, SHARE_DOWN, f"{SIG}4"),
+    # -- weights (signal.md §5) ------------------------------------------------------------
+    "weights.trend": g(SHARE_UP, SHARE_DOWN, f"{SIG}5"),
+    "weights.oi": g(SHARE_UP, SHARE_DOWN, f"{SIG}5"),
+    "weights.premium": g(SHARE_UP, SHARE_DOWN, f"{SIG}5"),
     "weights.expiry_oi_weight_factor": g(
         "OI keeps more of its weight on expiry day, when its readings are distorted by closing",
         "OI counts for less on expiry day; trend and premium take its share",
-        f"{SIG}4",
+        f"{SIG}5",
     ),
     "weights.macro": g(
         "the dollar, rupee, crude and gold sway the bias more; the three main groups shrink",
         "macro counts for less; 0 leaves it out of the bias entirely",
-        f"{SIG}4",
+        f"{SIG}5",
     ),
-    # -- bias thresholds (signal.md §6) ----------------------------------------------------
+    # -- bias thresholds (signal.md §7) ----------------------------------------------------
     "bias.entry_threshold": g(
         "fewer signals, only on stronger, clearer bias; some moves are entered later or missed",
         "more signals, earlier in a move, with more false starts",
-        f"{SIG}6.2",
+        f"{SIG}7.2",
     ),
     "bias.setup_threshold": g(
         "the trigger rule waits for a stronger bias before watching order flow: fewer setups",
         "more setups for order flow to confirm, earlier in a move",
-        f"{SIG}6.3",
+        f"{SIG}7.3",
     ),
     "bias.neutral_band": g(
         "more minutes read Neutral, and an active signal is reversed sooner as the bias fades",
         "fewer Neutral minutes; an active signal survives a weaker bias before reversing",
-        f"{SIG}8",
+        f"{SIG}9",
     ),
     "bias.rearm_hysteresis": g(
         "after a signal ends, the bias must fall back further before the same side fires again",
         "a quicker repeat in the same direction; 0 means no wait at all",
-        f"{SIG}6.5",
+        f"{SIG}7.5",
     ),
-    # -- OI (signal.md §3.2) ---------------------------------------------------------------
+    # -- OI (signal.md §4.2) ---------------------------------------------------------------
     "oi.pcr_strike_range": g(
         "the put-call ratio covers more strikes: broader, slower to change",
         "only strikes near ATM: more about today's action, jumpier",
-        f"{SIG}3.2",
+        f"{SIG}4.2",
     ),
     "oi.pcr_centre": g(
         "a PCR must be higher to read bullish: the vote leans bearish",
         "a lower PCR already reads bullish: the vote leans bullish",
-        f"{SIG}3.2",
+        f"{SIG}4.2",
     ),
-    "oi.pcr_full_dev": g(FULL_UP, FULL_DOWN, f"{SIG}3.2"),
+    "oi.pcr_full_dev": g(FULL_UP, FULL_DOWN, f"{SIG}4.2"),
     "oi.oi_change_strike_range": g(
         "the build-up vote reads more strikes: broader, includes less-traded ones",
         "only strikes nearest ATM, where most trading is",
-        f"{SIG}3.2",
+        f"{SIG}4.2",
     ),
-    "oi.maxpain_drift_minutes": g(WIN_UP, WIN_DOWN, f"{SIG}3.2"),
-    "oi.maxpain_full_steps": g(FULL_UP, FULL_DOWN, f"{SIG}3.2"),
-    # -- premium (signal.md §3.3) ----------------------------------------------------------
-    "premium.premium_roc_minutes": g(WIN_UP, WIN_DOWN, f"{SIG}3.3"),
-    "premium.premium_roc_full_spread": g(FULL_UP, FULL_DOWN, f"{SIG}3.3"),
-    "premium.iv_change_minutes": g(WIN_UP, WIN_DOWN, f"{SIG}3.3"),
-    "premium.iv_full_change": g(FULL_UP, FULL_DOWN, f"{SIG}3.3"),
-    "premium.confirmation_minutes": g(WIN_UP, WIN_DOWN, f"{SIG}3.3"),
+    "oi.maxpain_drift_minutes": g(WIN_UP, WIN_DOWN, f"{SIG}4.2"),
+    "oi.maxpain_full_steps": g(FULL_UP, FULL_DOWN, f"{SIG}4.2"),
+    # -- premium (signal.md §4.3) ----------------------------------------------------------
+    "premium.premium_roc_minutes": g(WIN_UP, WIN_DOWN, f"{SIG}4.3"),
+    "premium.premium_roc_full_spread": g(FULL_UP, FULL_DOWN, f"{SIG}4.3"),
+    "premium.iv_change_minutes": g(WIN_UP, WIN_DOWN, f"{SIG}4.3"),
+    "premium.iv_full_change": g(FULL_UP, FULL_DOWN, f"{SIG}4.3"),
+    "premium.confirmation_minutes": g(WIN_UP, WIN_DOWN, f"{SIG}4.3"),
     "premium.divergence_score": g(
         "closer to 0: a divergence between premiums and spot matters less",
         "towards -1: a divergence pulls harder against the move",
-        f"{SIG}3.3",
+        f"{SIG}4.3",
     ),
-    # -- order flow (signal.md §5, §6.3) ---------------------------------------------------
-    "flow.window_seconds": g("the flow score is smoother and slower to turn", WIN_DOWN, f"{SIG}5"),
+    # -- order flow (signal.md §6, §7.3) ---------------------------------------------------
+    "flow.window_seconds": g("the flow score is smoother and slower to turn", WIN_DOWN, f"{SIG}6"),
     "flow.trigger_score": g(
         "the trigger rule needs heavier buying or selling: fewer, surer trigger signals",
         "lighter flow is enough: more trigger signals, earlier",
-        f"{SIG}6.3",
+        f"{SIG}7.3",
     ),
     "flow.hold_seconds": g(
         "flow must agree for longer: fewer signals from a brief burst, slightly later entries",
         "fires on a shorter burst; 0 fires the moment the score crosses",
-        f"{SIG}6.3",
+        f"{SIG}7.3",
     ),
     "flow.w_fut_book": g(
-        "orders waiting in the futures book count more", "the book counts less", f"{SIG}5"
+        "orders waiting in the futures book count more", "the book counts less", f"{SIG}6"
     ),
     "flow.w_fut_trades": g(
-        "trades actually done in the future count more", "futures trades count less", f"{SIG}5"
+        "trades actually done in the future count more", "futures trades count less", f"{SIG}6"
     ),
     "flow.w_options": g(
-        "ATM call against put flow counts more", "option flow counts less", f"{SIG}5"
+        "ATM call against put flow counts more", "option flow counts less", f"{SIG}6"
     ),
-    # -- signal (signal.md §6-§10) ---------------------------------------------------------
+    # -- signal (signal.md §7-§11) ---------------------------------------------------------
     "signal.signal_ttl_seconds": g(
         "a signal waits longer to be traded, perhaps at a price that has moved on",
         "a signal lapses sooner if not acted on",
-        f"{SIG}8",
+        f"{SIG}9",
     ),
     "signal.target_pct": g(
         "a further target: bigger wins, reached less often",
         "a nearer target: smaller wins, reached more often",
-        f"{SIG}7",
+        f"{SIG}8",
     ),
     "signal.stop_pct": g(
         "closer to 0: a tighter stop, smaller losses but stopped out more often",
         "more negative: a wider stop, more room, bigger losses when hit",
-        f"{SIG}7",
+        f"{SIG}8",
     ),
-    "signal.levels": g(None, None, f"{SIG}7"),
+    "signal.levels": g(None, None, f"{SIG}8"),
     "signal.atr_period": g(
         "a slower ATR: levels follow the day's pace, not the last few minutes",
         "a faster ATR: levels follow the last few minutes",
-        f"{SIG}7",
+        f"{SIG}8",
     ),
     "signal.atr_stop_mult": g(
         "a wider stop: fewer stops on ordinary spikes, bigger losses when hit",
         "a tighter stop: smaller losses, stopped out more often by noise",
-        f"{SIG}7",
+        f"{SIG}8",
     ),
     "signal.reward_risk": g(
         "a further target for the same stop: bigger wins, reached less often",
         "a nearer target: smaller wins, reached more often",
-        f"{SIG}7",
+        f"{SIG}8",
     ),
     "signal.atr_min_stop_pct": g(
         "a quiet market still gets a wider stop",
         "a quiet market's stop can sit closer",
-        f"{SIG}7",
+        f"{SIG}8",
     ),
     "signal.atr_max_stop_pct": g(
         "a fast market's stop may sit further away: bigger losses when hit",
         "a fast market's stop is capped closer: smaller losses, stopped out more often",
-        f"{SIG}7",
+        f"{SIG}8",
     ),
     "signal.expiry_points.*.target": g(
         "a further expiry-day target: bigger wins, reached less often",
         "a nearer target: smaller wins, reached more often",
-        f"{SIG}7",
+        f"{SIG}8",
     ),
     "signal.expiry_points.*.stop": g(
         "a wider expiry-day stop: more room, bigger losses when hit",
         "a tighter stop: smaller losses, stopped out more often",
-        f"{SIG}7",
+        f"{SIG}8",
     ),
     "signal.outcome_horizon_minutes": g(
         "each signal is followed longer before it scores 'neither'",
         "a shorter yardstick: more signals end as 'neither'",
-        f"{SIG}10",
+        f"{SIG}11",
     ),
-    "signal.entry_mode": g(None, None, f"{SIG}6"),
+    "signal.entry_mode": g(None, None, f"{SIG}7"),
     "signal.max_spread_pct": g(
         "trigger signals may fire into wider spreads, which cost more to enter",
         "only tight spreads: fewer trigger signals, cheaper entries",
-        f"{SIG}6.3",
+        f"{SIG}7.3",
     ),
     "signal.last_signal_time": g(
         "signals fire later into the afternoon, with less time before square-off",
         "signals stop earlier in the day",
-        f"{SIG}6.4",
+        f"{SIG}7.4",
     ),
     "signal.last_signal_time_expiry": g(
         "expiry-day signals fire later, when premiums decay and swing fastest",
         "expiry-day signals stop earlier",
-        f"{SIG}6.4",
+        f"{SIG}7.4",
     ),
     # -- chain (spec.md §18.1) --------------------------------------------------------------
     "chain.strike_window": g(
@@ -690,13 +690,13 @@ NSE_GUIDE: dict[str, Guide] = {
         "smaller trades",
         f"{SPEC}8.1",
     ),
-    "macro.gift_full_pct": g(FULL_UP, FULL_DOWN, f"{SIG}3.4"),
+    "macro.gift_full_pct": g(FULL_UP, FULL_DOWN, f"{SIG}4.4"),
     "macro.gift_fade_minutes": g(
         "the overnight gap keeps a say for longer after the open",
         "the gap's vote fades out sooner",
-        f"{SIG}3.4",
+        f"{SIG}4.4",
     ),
-    "macro.gift_direction": g(None, None, f"{SIG}3.4"),
+    "macro.gift_direction": g(None, None, f"{SIG}4.4"),
     **INDEX_MACRO_GUIDE,
     **TREND_GUIDE,
 }
