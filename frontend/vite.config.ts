@@ -65,6 +65,7 @@ export default defineConfig(({ mode }) => {
           codeSplitting: {
             groups: [
               {
+                debugName: 'libraries', // a label for the bundler's timing report only
                 name: (id) => {
                   if (!id.includes('node_modules')) return null
                   return /lightweight-charts|fancy-canvas/.test(id) ? 'charts' : 'vendor'
