@@ -615,7 +615,8 @@ Only one signal can be active per index; the next one can fire once it has ended
   `GET /api/signals/scorecard`.
 - **Offline.** `uv run python -m tradedisha.nse.tools.score --days … --params trial.toml`
   replays recorded days through this same pipeline with trial parameters. It is the way
-  to test a change before saving it.
+  to test a change before saving it. `make bench` (spec §13.6) replays a recorded stretch
+  for the cost instead: what a change does to each app's CPU, memory and disk.
 
 Tests: `backend/packages/nse/tests/test_outcomes.py`, `backend/apps/full/tests/test_scorecard_api.py`, `backend/packages/nse/tests/tools/`.
 

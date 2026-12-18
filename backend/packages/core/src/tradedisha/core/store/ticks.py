@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Iterator
 from datetime import date, datetime, timedelta
 from typing import Literal
 
@@ -32,6 +33,7 @@ def day_bounds_ms(day: date) -> tuple[int, int]:
 
 
 PRUNE_BATCH = 50_000
+READ_SPAN_MS = 5_000  # what `iter_day` reads at once: short enough not to hold up the loop
 
 
 class TickStore:
@@ -90,6 +92,19 @@ class TickStore:
             params.extend(keys)
         sql += " ORDER BY ts, rowid"
         return [self._to_tick(r) for r in self._conn.execute(sql, params)]
+
+    def iter_day(self, day: date) -> Iterator[Tick]:
+        """`read_day`'s ticks a few seconds at a time: a replay holds only those in memory,
+        and no read is left open on the database it writes to."""
+        start, end = day_bounds_ms(day)
+        sql = f"SELECT * FROM {self._table} WHERE ts >= ? AND ts < ? ORDER BY ts, rowid"
+        lo, last = self._conn.execute(
+            f"SELECT MIN(ts), MAX(ts) FROM {self._table} WHERE ts >= ? AND ts < ?", (start, end)
+        ).fetchone()
+        while lo is not None and lo <= last:
+            hi = min(lo + READ_SPAN_MS, end)
+            yield from [self._to_tick(r) for r in self._conn.execute(sql, (lo, hi)).fetchall()]
+            lo = hi
 
     def first_tick(self, day: date, key: str) -> Tick | None:
         """The earliest recorded tick of one instrument on an IST calendar day."""

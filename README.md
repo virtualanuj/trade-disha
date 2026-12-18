@@ -147,6 +147,34 @@ cp .env.example .env       # Upstox key and secret are needed only for the live 
 that app only, and the real environment overrides both. A key the app does not read is
 named in the log at start.
 
+### System requirements
+
+Measured on 18/12/2026 (`make bench`, spec §13.6) on an M3 Pro, the three apps replaying
+the same recorded market with one page open. The figures are small, and memory is set by
+the start, when the instrument files are read, more than by the app chosen.
+
+| | Full | NSE | Bullion |
+|---|---:|---:|---:|
+| CPU, % of one M3 Pro core | 5.8 | 3.2 | 2.7 |
+| Memory, settled | 134 MB | 140 MB | 95 MB |
+| Memory, peak at start (replay) | 354 MB | 326 MB | 348 MB |
+| Memory, peak at start (live feed) | to be measured | to be measured | 438 MB |
+| Smallest Linux container that ran it (replay) | 256 MB, 0.25 CPU | 256 MB, 0.25 CPU | 256 MB, 0.25 CPU |
+| Sent to one open page | 152 MB/h | 63 MB/h | 84 MB/h |
+| Database growth, a full session's ticks kept (estimate) | 740 MB/day | 330 MB/day | 425 MB/day |
+
+**What to run it on** (provisional until the full and NSE apps are measured live):
+
+- **Any app, Mac or Linux server: 1 CPU and 1 GB of memory for the app.** That is the
+  live start's peak with half as much again, rounded up. The container's CPUs were the
+  Mac's, and a cloud vCPU is usually slower, so 0.25 CPU is not a size to rent.
+- **Disk: 1 GB for the app, and the growth above** until old ticks are deleted (Tools →
+  Data). A month of sessions is about 16 GB for full, 7 GB for NSE and 9 GB for bullion.
+- Python 3.12 (uv installs it) and, to build a bundle, Node as above.
+
+To measure again: `make bench-fixture` once, then `make bench` (about 35 minutes),
+`make bench-docker`, and `make bench-attach` against the app running live.
+
 ## Run
 
 ```bash

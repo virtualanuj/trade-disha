@@ -49,9 +49,37 @@ crossed the line between the NSE and bullion markets.
 
 **Built:** Milestone E78 (plan.md).
 
+### 79. What each app costs to run (18/12/2026)
+
+**Asked:** "how to find out the performance, system requirements, resource requirements
+to contrast app running in full, nse and bullion mode."
+
+**Decided (with the owner):**
+- A benchmark kept in the repository and run again after changes, not a one-time
+  measurement.
+- For both targets: this Mac, and a small cloud Linux server (found in Docker under CPU
+  and memory caps).
+
+**Builder's calls:**
+- All three apps replay the same recorded stretch, since live hours on different days do
+  not compare. A live app is measured separately, read-only, for what a replay leaves out.
+- The replay now reads the day as it plays it, instead of holding it all in memory, which
+  would have hidden the app's own use.
+- The benchmark is in `testsupport`, so no app ships it, and it builds its bundles apart
+  from `dist/`.
+- A server's memory is the live peak with half as much again.
+
+**Built:** Milestone E79 (plan.md); spec §13.6; the README's system requirements. The full
+and NSE apps' live figures are still to be taken in market hours.
+
 ## Open
 
-These came up in merged items and wait for the owner. They are not requirements.
+### 79.1. Each recorded tick is its own commit
+
+Found by the benchmark (18/12/2026). `TickStore.flush` is meant to write its batch in one
+transaction, but the connection is in autocommit mode (`core:store/db.py:connect`), where
+`with conn:` opens none, so every row commits alone. The live bullion app made about 43
+commits a second and wrote 71 MB a minute to disk for about 0.4 MB of data.
 
 ### 8b. Chain parameters that are not read
 

@@ -1,4 +1,4 @@
-.PHONY: check gate backend build compact env-example frontend dev setup start
+.PHONY: bench bench-attach bench-docker bench-fixture check gate backend build compact env-example frontend dev setup start
 
 # APP=nse or APP=bullion runs that app (TRADEDISHA_APP); unset, the .env's or the full app
 APP ?=
@@ -32,6 +32,22 @@ start:          ## build the app's bundle and run it on http://127.0.0.1:8000, t
 
 compact:        ## give deleted ticks' space back to the disk (stop the app first)
 	cd backend && uv run python -m tradedisha.core.tools.compact
+
+# APPS="nse bullion" limits the apps compared; ARGS passes more (--help lists them)
+BENCH = cd backend && uv run python -m tradedisha.testsupport.bench
+BENCH_APPS = $(if $(APPS),--apps $(APPS))
+
+bench-fixture:  ## copy the recorded stretch the benchmark replays (once; reads live.sqlite)
+	$(BENCH) fixture $(ARGS)
+
+bench:          ## compare what the apps cost to run: CPU, memory, disk, latency (spec §13.6)
+	$(BENCH) run $(BENCH_APPS) $(ARGS)
+
+bench-attach:   ## measure the app already running on :8000 for ten minutes (reads only)
+	$(BENCH) attach $(ARGS)
+
+bench-docker:   ## find the smallest server each app runs on (Docker must be running)
+	$(BENCH) docker $(BENCH_APPS) $(ARGS)
 
 env-example:    ## write .env.example from the settings models (a test checks it is current)
 	cd backend && uv run python -m tradedisha.core.tools.env_example full > ../.env.example

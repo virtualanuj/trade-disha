@@ -2273,6 +2273,41 @@ See §11.3 Performance. Additionally:
 - Per-minute summaries are stored in `latency_samples` so a slow afternoon can be
   diagnosed afterwards.
 
+### 13.6 What an app costs to run
+
+*Package:* `testsupport` (`testsupport:bench.py`, `testsupport:bench_usage.py`); no app
+ships it.
+
+The latency hops say how fast an app is, not what it takes to run. The benchmark compares
+the three apps' CPU, memory, disk and latency on the same market.
+
+- **The recording.** `make bench-fixture` copies one stretch recorded by the full app
+  (both tick tables, no gap: 18/12/2026, 10:23:30 to 12:49:00) into `data/bench/fixture/`, with
+  the saved parameters and that day's instrument files. The source is opened read-only,
+  and no login, credential or trade is copied.
+- **`make bench`** builds each app's bundle into `data/bench/dist/` (`scripts/build.sh` with
+  `TRADEDISHA_DIST`; never `dist/`, which a live app may be running from), then replays the
+  recording through each in turn, on port 8011 in a temporary home folder:
+  - `steady`: market speed with one WebSocket client, ten minutes measured after one of
+    warm-up. Gives CPU as a share of one core, memory, and the hops' p95.
+  - `flat`: speed 0 to the recording's end, with no client. Gives CPU seconds per market
+    hour and how many times faster than the market the app can go.
+- **`make bench-attach`** measures the app already running on port 8000 and only reads from
+  it. It covers what a replay leaves out: the broker's socket and its decoding, the
+  backfill at start, and the tick writes.
+- **`make bench-docker`** finds the smallest server: `steady` runs in a Linux container
+  with no swap, the memory raised from 128 MB until a run passes with one CPU, then the
+  CPU halved while it still passes. A run passes when the app is not killed and the p95 of
+  `loop_lag` and `in_to_out` are within their budgets (§13.2). The CPUs are the host's, so
+  the CPU figure is a guide to a server's, not a measurement of it.
+- **Counters.** On macOS the kernel's own for the process (`proc_pid_rusage`), read without
+  pausing it: memory is its footprint, as Activity Monitor shows it. In a container, its
+  cgroup's. A hop's p95 is the median of its minutes' p95.
+- **A replay streams.** `TickStore.iter_day` reads the day a few seconds at a time, so the
+  replay's own memory stays out of the figures (and a full day fits a small machine).
+- Results are printed as a table and kept in `data/bench/results/` with the commit and the
+  machine. The README's system requirements come from them.
+
 ---
 
 # Part III. Connectors

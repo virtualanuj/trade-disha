@@ -35,6 +35,9 @@ make check      # every gate: ruff check, ruff format --check, mypy, pytest, the
                 # then frontend check
 make gate APP=bullion   # one app gate: in backend/.venv-<app> (that app's packages only),
                         # mypy, test collection and the app's tests (spec §29)
+make bench      # what each app costs to run (spec §13.6): CPU, memory, disk, latency, on a
+                # recorded stretch; first make bench-fixture. bench-attach measures the app
+                # running on :8000 (reads only), bench-docker finds the smallest server
 make compact    # one-off: shrink a database made before 25/11/2026 (stop the app first)
 ```
 

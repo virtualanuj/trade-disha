@@ -68,8 +68,9 @@ class ReplayProvider:
 
     async def ticks(self) -> AsyncIterator[Tick]:
         """The day's recorded ticks in time order, only subscribed keys once any are set."""
-        days = [store.read_day(self._day) for store in self._stores]
-        rows = days[0] if len(days) == 1 else list(heapq.merge(*days, key=lambda t: t.ts))
+        # read as they are played: a full day held at once is two million ticks
+        days = [store.iter_day(self._day) for store in self._stores]
+        rows = heapq.merge(*days, key=lambda t: t.ts)
         prev_ts: int | None = None
         for tick in rows:
             if self._closed:

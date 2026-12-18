@@ -3005,6 +3005,36 @@ a record.
 
 **Status (2026-12-18):** `make check` green. Enhancement 77 is complete.
 
+## Milestone E79 — What each app costs to run (18/12/2026, enhancement 79)
+
+**Goal:** compare the full, NSE and bullion apps' CPU, memory, disk and latency on the same
+market, and say what machine each needs.
+
+**Built:**
+- `testsupport:bench.py` and `testsupport:bench_usage.py` (spec §13.6), with
+  `make bench-fixture`, `bench`, `bench-attach` and `bench-docker`; `scripts/bench.Dockerfile`;
+  `scripts/build.sh` takes `TRADEDISHA_DIST`.
+- `TickStore.iter_day`: a replay reads its day a few seconds at a time.
+- Tests: `core/tests/test_bench.py`, and `iter_day` in `core/tests/store/test_ticks.py`.
+
+**Measured** (M3 Pro, 18/12/2026 10:23:30 to 12:49:00 replayed, the bullion app live beside it):
+
+| | Full | NSE | Bullion |
+|---|---:|---:|---:|
+| Market speed: CPU, % of one core | 5.8 | 3.2 | 2.7 |
+| Market speed: memory settled / peak, MB | 134 / 354 | 140 / 326 | 95 / 348 |
+| Market speed: tick to frame sent p95, ms | 13 | 13 | 14 |
+| Flat out: times faster than the market | 259 | 629 | 788 |
+| Flat out: CPU s per market hour | 13.9 | 5.7 | 4.5 |
+| Container, 1 CPU: 192 MB / 256 MB | killed / passed | killed / passed | killed / passed |
+
+Bullion live for ten minutes: 3.7% of one core, 136 MB, 438 MB at its peak, 71 MB a minute
+written to disk (enhancements.md 79.1). Flat runs repeated twice agreed within 1% on
+instructions.
+
+**Left:** `make bench-attach` on the full and the NSE app in market hours, then the README's
+requirements are final.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

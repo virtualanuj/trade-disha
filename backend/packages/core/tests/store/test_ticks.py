@@ -5,7 +5,7 @@ from datetime import date, datetime
 from tradedisha.core.clock import IST, ist_to_ms
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.store.db import connect, schema_versions
-from tradedisha.core.store.ticks import TickStore
+from tradedisha.core.store.ticks import TickStore, TickTable
 from tradedisha.testsupport.clock import ist_ms
 
 
@@ -130,3 +130,40 @@ def test_bullion_ticks_keep_their_own_table_and_day_candle() -> None:
     )
     assert mcx.last_tick_before("MCX_FO|495213", ms(day, 21, 0)) == gold
     assert (nse.count(), mcx.count()) == (1, 1)
+
+
+def _store_with(table: TickTable, ticks: list[Tick]) -> TickStore:
+    store = TickStore(connect(":memory:"), table=table)
+    for t in ticks:
+        store.add(t)
+    store.flush()
+    return store
+
+
+def test_iter_day_gives_the_ticks_of_read_day_in_its_order() -> None:
+    """Read a minute at a time: the minutes' edges, equal timestamps, an empty stretch and
+    the day's own edges lose and reorder nothing."""
+    d = date(2026, 11, 12)
+    edge = ms(d, 9, 16)
+    times = [edge + 1, edge, edge - 1, edge, ms(d, 0, 0), ms(d, 23, 59, 59) + 999, ms(d, 14, 0)]
+    outside = [ms(d, 0, 0) - 1, ms(date(2026, 11, 13), 0, 0)]
+    store = _store_with(
+        "ticks", [Tick(key=f"K{i}", ts=t, ltp=float(i)) for i, t in enumerate(times + outside)]
+    )
+    got = list(store.iter_day(d))
+    assert got == store.read_day(d)
+    assert [t.key for t in got] == ["K4", "K2", "K1", "K3", "K0", "K6", "K5"]
+    assert list(store.iter_day(date(2026, 11, 20))) == []
+
+
+def test_iter_day_holds_no_statement_open_between_minutes() -> None:
+    """A replay writes to the database it reads: no read may pin the WAL under it."""
+    d = date(2026, 11, 12)
+    store = _store_with(
+        "ticks", [Tick(key="A", ts=ms(d, 9, 15 + i), ltp=float(i)) for i in range(3)]
+    )
+    ticks = store.iter_day(d)
+    assert next(ticks).ltp == 0.0
+    store.add(Tick(key="A", ts=ms(d, 9, 17, 2), ltp=9.0))
+    store.flush()
+    assert [t.ltp for t in ticks] == [1.0, 2.0, 9.0]

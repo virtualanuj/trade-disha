@@ -6,7 +6,8 @@
 #
 # The app is the argument, else TRADEDISHA_APP, else the repo .env's, else full (as the
 # page's build chooses it). --run then runs the bundle with the repo as its home folder
-# (TRADEDISHA_HOME, when set, instead). The bundle holds:
+# (TRADEDISHA_HOME, when set, instead). TRADEDISHA_DIST, an absolute path, is where the
+# bundle goes instead of dist/ (the benchmark's, spec §13.6). The bundle holds:
 #   wheels/          the app package and each workspace package it depends on (pure Python)
 #   web/             the app's page, built through flavourGuard
 #   config/          the default files the app reads from its home's config/
@@ -31,7 +32,7 @@ if [[ ! "$app" =~ ^[a-z][a-z0-9_]*$ || ! -d "$root/backend/apps/$app" ]]; then
     exit 1
 fi
 
-out="$root/dist/$app"
+out="${TRADEDISHA_DIST:-$root/dist}/$app"
 rm -rf "$out"
 mkdir -p "$out/wheels" "$out/config"
 cd "$root/backend"
@@ -170,7 +171,7 @@ folder keeps the data, the settings and your config edits. `MANIFEST` says what 
 bundle holds and the commit it was built from.
 EOF
 
-echo "dist/$app: $(du -sh "$out" | cut -f1) ($(ls "$out/wheels" | wc -l | tr -d ' ') wheels)"
+echo "$out: $(du -sh "$out" | cut -f1) ($(ls "$out/wheels" | wc -l | tr -d ' ') wheels)"
 
 if $run; then
     export TRADEDISHA_HOME="${TRADEDISHA_HOME:-$root}"
