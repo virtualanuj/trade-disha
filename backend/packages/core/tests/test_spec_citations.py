@@ -1,12 +1,13 @@
 """Every § citation names a section that exists (E77.11b).
 
-Code comments, tests, the page's sources and the living docs cite spec.md and signal.md by
-section number (`spec §8.5`, `signal.md §6.2`). A citation belongs to signal.md when the
-text since the citation before it names signal.md, to spec.md when it names spec; one
-separated from the citation before it only by a list separator (`, `, ` and `, ` to `, a
-line break) is in that one's document (`signal.md §7, §13`). Any other bare citation is
-spec.md's in code and in spec.md itself, and its own document's elsewhere (dd.md's `§1a`).
-plan.md and tdv2.md are history and cite the numbering of their day, so they are not read.
+Code comments, tests, the page's sources, the build scripts and the living docs cite spec.md
+and signal.md by section number (`spec §8.5`, `signal.md §6.2`). A citation belongs to
+signal.md when the text since the citation before it names signal.md, to spec.md when it
+names spec; one separated from the citation before it only by a list separator (`, `,
+` and `, ` to `, a line break) is in that one's document (`signal.md §7, §13`). Any other
+bare citation is spec.md's in code and in spec.md itself, and its own document's elsewhere
+(dd.md's `§1a`). plan.md and tdv2.md are history and cite the numbering of their day, so
+they are not read.
 """
 
 from __future__ import annotations
@@ -77,6 +78,11 @@ def _files() -> list[tuple[Path, str]]:
                 and not any(x.startswith(".venv") or x in ("proto", "node_modules") for x in parts)
             ):
                 out.append((p, "spec.md"))
+    # the build and gate scripts and the page's build config cite spec.md too
+    for p in [*sorted((REPO / "scripts").glob("*.sh")), REPO / "Makefile"]:
+        out.append((p, "spec.md"))
+    for p in sorted((REPO / "frontend").glob("*.[jt]s")):
+        out.append((p, "spec.md"))
     for name in DOCS:
         own = Path(name).name
         out.append((REPO / name, "spec.md" if own == "spec.md" else own))

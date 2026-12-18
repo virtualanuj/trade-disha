@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One app's gate (spec §15): its own environment, backend/.venv-<app>, holding only that
+# One app's gate (spec §29): its own environment, backend/.venv-<app>, holding only that
 # app's packages, then mypy, test collection and the app's tests there; then the app's page,
 # built through flavourGuard (no module or connector the app leaves out), and its App tests.
 # make check runs it for nse and bullion; `make gate APP=bullion` runs one.

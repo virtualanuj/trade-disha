@@ -13,6 +13,19 @@ The requirements are in [docs/intent.md](docs/intent.md), with enhancements not 
 into it in [docs/enhancements.md](docs/enhancements.md); how it was built, milestone by
 milestone, is in [docs/plan.md](docs/plan.md).
 
+It comes as three apps from one code base, each with its own page ("The three apps"
+below):
+
+- **full**: NIFTY options and the four MCX contracts, side by side, everything below.
+- **nse**: NIFTY options alone: the index's market data, view, signals and scorecard; no MCX
+  tab, no cTrader.
+- **bullion**: GOLD, GOLDM, SILVER and SILVERM alone, with the world spot price from
+  cTrader; no NSE tab.
+
+Paper trading, the bank, Config, Data and Logs are in all three, each showing its own
+markets; the macro data (USD/INR, crude, gold and silver) runs in each, for the votes
+that read it. What follows is the full app.
+
 - **Market data:** the live Upstox feed (daily login, Logout at any time), with synthetic
   and replay feeds for testing. Index spot and futures, the option chain around ATM, India
   VIX and the sector indices; SENSEX; MCX GOLD and SILVER near-month futures and their minis
@@ -101,18 +114,19 @@ not read (spec §31).
 |---|---|
 | [docs/intent.md](docs/intent.md) | Requirements: purpose, scope, behaviour, qualities. No technical detail. |
 | [docs/plan.md](docs/plan.md) | Development plan and build history: the milestones, each ending in a runnable demo. |
-| [docs/spec.md](docs/spec.md) | Architecture and detailed design: components, data model, indicators, signal engine, API, frontend, performance budget, code standards. |
-| [docs/signal.md](docs/signal.md) | How a signal is worked out, end to end, for the indices and for bullion, with worked examples. |
+| [docs/spec.md](docs/spec.md) | Architecture and detailed design, in seven parts: the suite (packages, apps, bundles, configuration, time), core, the connectors, macro, NSE, bullion, and quality (code standards, testing, security). Its section numbers are fixed; code cites them. |
+| [docs/signal.md](docs/signal.md) | How a signal is worked out, end to end: what the markets share, then Part A for NIFTY and Part B for gold and silver, with worked examples. |
 | [docs/enhancements.md](docs/enhancements.md) | Enhancements, the companion to intent.md: each request as it was asked, what was decided and where it was built. Merged into intent.md by hand from time to time and then taken out (git keeps them); open questions and deferred ideas stay. |
-| [docs/developer.md](docs/developer.md) | A guided reading of the code in data-flow order, starting with a signal from tick to screen. |
-| [docs/dd.md](docs/dd.md) | Data dictionary: every domain and technical term used in these documents. |
-| [docs/tdv2.md](docs/tdv2.md) | The plan for enhancement 77, being built in milestones (its status table): the full, NSE-only and bullion-only apps, deployed on the Mac or a cloud server. The three apps run today ("The three apps" below); per-app pages and bundles are still to come. |
+| [docs/developer.md](docs/developer.md) | A guided reading of the code: how the suite is put together (packages, apps, the module seam, connections), a signal from tick to screen, and checklists for adding a market or a connector. |
+| [docs/dd.md](docs/dd.md) | Data dictionary: every domain and technical term used in these documents, and every table with the package that owns it. |
+| [docs/tdv2.md](docs/tdv2.md) | The plan for enhancement 77, the full, NSE-only and bullion-only apps, built in milestones E77.0 to E77.11 (its status table). Kept as a record; the design is in spec.md. |
 | [docs/bias_research.md](docs/bias_research.md) | Research report: how well each part of NIFTY's bias predicts, on pulled history. |
 | [docs/strike_ladder_analysis.md](docs/strike_ladder_analysis.md) | Analysis (not built): what signals for ATM ±3 strikes would take. |
 
 ## Stack
 
-- Backend: Python 3.12 (uv), FastAPI, asyncio, SQLite. Lint and types: ruff, mypy strict.
+- Backend: Python 3.12, a uv workspace of packages, FastAPI, asyncio, SQLite. Lint and
+  types: ruff, mypy strict.
 - Frontend: Vite, React 19, TypeScript strict, Tailwind v4. Lint: ESLint strict, Prettier,
   Vitest.
 - Data: Upstox API (free with an Upstox account): OAuth login, V3 websocket market feed.
@@ -311,11 +325,19 @@ not the tests, so run `make check` before calling something done.
 ## Layout
 
 ```
-backend/    Python package `tradedisha`, tests
-frontend/   React app
-config/     NSE and MCX holiday lists; us-events.txt, the US data releases that pause bullion;
-            news-stocks.txt, the stocks whose headlines are shown; core/, nse/, bullion/
-            params.toml, each section's starting parameters for a new database
-docs/       intent, plan, spec, signal, enhancements, data dictionary, strike ladder analysis
-scripts/    check.sh
+backend/packages/   core; the connectors upstox and ctrader; the markets macro, nse and
+                    bullion; testsupport. Each is src/tradedisha/<name>/ with tests/ beside it
+backend/apps/       full, nse, bullion: one app declaration each (the full app's tests too)
+frontend/src/       core/ (the page's frame), modules/<market>/, connectors/<name>/,
+                    apps/<app>.ts (each app's markets and connectors)
+config/             each package's files: core/ (params.toml, news-stocks.txt), nse/
+                    (params.toml, nse-holidays.txt), macro/ (mcx-holidays.txt), bullion/
+                    (params.toml, us-events.txt, the US releases that pause bullion)
+docs/               intent, enhancements, spec, signal, plan, developer, data dictionary,
+                    tdv2, bias research, strike ladder analysis
+scripts/            check.sh (make check), app-gate.sh (make gate), build.sh (make build)
+data/, dist/        the database, logs and instrument cache; the built bundles (both ignored by git)
 ```
+
+How to add a market or a connector is in [docs/developer.md](docs/developer.md),
+section 2.

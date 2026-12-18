@@ -13,6 +13,12 @@ notes as they were written, with each milestone's file-by-file list, tests and d
 in git: `git show b5d2d13:docs/plan.md` for those before E20, and
 `git show f06ba34:docs/plan.md` for E20 to E31.
 
+**Reading older entries.** Milestones before E77.2 name files in the single package of the
+time (`backend/tradedisha/engine/signals.py`, now `nse:engine/signals.py`); where each went
+is in [tdv2.md](tdv2.md), "Target structure", and the E77.2 entry. Milestones before
+E77.11b cite spec.md's old section numbers, and those before E77.11c signal.md's; the
+E77.11b and E77.11c entries map them to today's.
+
 Milestones before E77.2 cite the single-package layout (`backend/tradedisha/...`, tests in
 `backend/tests/`). The E77.2 entry maps each of those paths to where it is now.
 
@@ -2959,6 +2965,45 @@ read as the suite is built.
 **Status (2026-12-18):** `make check` green. End to end (the full app, synthetic, a home of
 its own): the Config editor shows 132 help lines, each naming the new section that explains
 it (the bullion lots §22, the evaluation offset §18, the index weights §5).
+
+## Milestone E77.11d — README, CLAUDE.md and the closing notes (18/12/2026, enhancement 77)
+
+**Goal:** [tdv2.md](tdv2.md) E77.11, the last of four steps, and so the last of
+enhancement 77: the entry documents read as the suite is built, and the plan is closed as
+a record.
+
+**Built:**
+- **README:** "What it does" opens with the three apps, what each carries and what all
+  three share (paper trading, the bank, Config, Data, Logs, the macro data); the
+  Documents table describes spec.md's seven parts, signal.md's two, developer.md's
+  sections 0 to 2 and dd.md's table owners, and tdv2.md as a record (it still said the
+  per-app pages and bundles were to come, and named a cloud server); Stack names the uv
+  workspace; Layout is the packages, the apps, the page's folders, `config/` per package,
+  the three scripts, `data/` and `dist/`. Setup, run and build per app were already
+  current (E77.9, E77.10); the server stays not planned for now.
+- **CLAUDE.md:** tests per package and the whole-app tests among the commands; the
+  frontend test path moved with E77.9 (`src/core/components/…`); a "where a new thing
+  goes" list (core, a market package, macro, a connector, an app) after the layering; the
+  things easy to get wrong grouped as core, NSE, bullion and connectors (the index's
+  liveness and frozen prices under NSE; Upstox's quote and candle quirks and cTrader's
+  prices-only stream under connectors); the documents line describes the docs as they now
+  are.
+- **plan.md:** a note under the title on reading older entries: the single-package paths
+  before E77.2 (tdv2's "Target structure" and the E77.2 entry), and the old spec.md and
+  signal.md numbers before E77.11b and E77.11c (their entries' maps).
+- **tdv2.md:** a line at the top: a record, with spec, intent and plan holding where they
+  differ. The status table is final. `make clean` (cleanup rule 8) is marked not built:
+  `make build` replaces `dist/<app>/` whole and `make gate` syncs its `.venv-<app>`, so
+  nothing builds up.
+- **strike_ladder_analysis.md:** its paths in the packages (`nse:engine/signals.py`,
+  `core:engine/paper.py`, …) and the new table as a migration of nse's.
+  **bias_research.md** already gave the current commands, checked against the tool.
+- **Two citations the E77.11b rewrite missed**, because it did not read `scripts/`:
+  `scripts/app-gate.sh` cited the old §15 (now §29, testing) and `scripts/build.sh` the old
+  §2 (now §2.3, bundles). `test_spec_citations` now also reads `scripts/*.sh`, the
+  Makefile and the page's build config.
+
+**Status (2026-12-18):** `make check` green. Enhancement 77 is complete.
 
 ## Milestone S3 — Switch on, on evidence (planned)
 

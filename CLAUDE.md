@@ -42,9 +42,11 @@ Individual gates and single tests:
 
 ```bash
 cd backend
+uv run pytest packages/bullion                                 # one package's tests
+uv run pytest apps/full/tests                                  # the whole-app tests
 uv run pytest packages/nse/tests/test_signals.py               # one file
 uv run pytest packages/nse/tests/test_signals.py::test_name    # one test
-uv run pytest -k "reversal"                         # by keyword
+uv run pytest -k "reversal"                                    # by keyword
 uv run ruff check . && uv run ruff format --check . && uv run mypy
 
 # replay recorded days through the real pipeline and print how the signals turned out;
@@ -53,7 +55,7 @@ uv run python -m tradedisha.nse.tools.score --days 2026-11-12 2026-11-13 \
     --params /path/to/trial.toml
 
 cd frontend
-npx vitest run src/components/SignalCard/SignalCard.test.tsx   # one file
+npx vitest run src/core/components/SignalCard/SignalCard.test.tsx   # one file
 npx vitest run -t "name of the test"                           # by name
 npm run typecheck && npm run lint && npm run format:check      # eslint runs with --max-warnings 0
 ```
@@ -109,6 +111,23 @@ the whole app are in `backend/apps/full/tests/`. Paths below are written
 bullion}; markets never import a connector nor each other, and core imports no market (its
 list of known crossings is empty and stays so). `backend/packages/core/tests/test_no_orders.py` scans every installed
 connector for an order, position or trade call.
+
+Where a new thing goes (docs/developer.md section 2 has the checklists):
+
+- **Core**: what every market uses (the clock, the bus, candles, chart bars, paper trades,
+  the bank, the database, the API and WS frame, logs), never naming a market. A market
+  reaches core only through the seams (`AppModule`, `MarketPart`, `FrameSource`,
+  `ParamSection`, `EventKind`, `TickStoreKind`).
+- **A market package** (`nse`, `bullion`): its instruments, indicators, engines, tables,
+  routes, frames, parameter section and page module. A new market is a new package with
+  its `AppModule` entry point, added to the apps that carry it.
+- **macro**: data both markets' votes read (USD/INR, crude, the MCX gold and silver near
+  futures, MCX's clock); a market may import macro, never the other market.
+- **A connector** (`upstox`, `ctrader`): everything that talks to a broker, served to the
+  markets only as capabilities on a role. A new broker is a new connector package with a
+  `ConnectorDeclaration`; it never gains an order, position or trade call.
+- **An app**: `backend/apps/<app>` (its `AppDeclaration`) and `frontend/src/apps/<app>.ts`,
+  listing the same markets and connectors in the same order (a test checks).
 
 **Connections** (`core:connections.py`, spec §6.1): each connector package (`upstox`,
 `ctrader`) declares a `ConnectorDeclaration` in the `tradedisha.connectors` entry-point
@@ -195,7 +214,9 @@ login is valid, and publishes
 and it never touches the `Session`. Upstox has news for `NSE_EQ` stocks only, so the stocks
 come from `config/core/news-stocks.txt` (at most 30).
 
-Things that are easy to get wrong:
+Things that are easy to get wrong, by package.
+
+**Core (every app):**
 
 - **Two fan-out mechanisms.** Hot-path data (ticks, candles, bias, signals, trades) goes
   through synchronous callback lists on the `Session` and its parts. `core:events.py:EventBus` is only for
@@ -264,12 +285,21 @@ Things that are easy to get wrong:
   read-only; a test that needs a connected feed patches `session.health`.
 - **Degraded mode.** When the feed is silent during market hours, signals stop,
   paper-trade entry and manual close are refused, and fills after the gap are marked. See
-  `Session.feed_live()`, `NseMarket.track_gaps()` and spec §4. Liveness means NSE ticks arriving: bullion
-  ticks share the socket but are judged separately against MCX hours (`BullionMarket.mcx_clock`,
-  `BullionMarket.status()`), and only gate bullion signals and trades. Upstox stamps ticks with
-  its send time, so a price frozen at the source (seen on 2026-11-16: index spot stuck from
-  15:15 while futures traded) still counts as live. Check the `ticks` table for distinct
-  `ltp` per minute before blaming the app.
+  `Session.feed_live()`, each part's `track_gaps()` and spec §4. The app's first market
+  gives its liveness and banner, and each market is judged on its own ticks against its own
+  hours.
+
+**NSE:**
+
+- **Index liveness.** Liveness means NSE ticks arriving (`NseMarket.track_gaps()`): bullion
+  ticks share the socket but are judged separately against MCX hours
+  (`BullionMarket.mcx_clock`, `BullionMarket.status()`), and only gate bullion signals and
+  trades. A price frozen at the source (seen on 2026-11-16: index spot stuck from 15:15
+  while futures traded) still counts as live, because Upstox stamps ticks with its send
+  time. Check the `ticks` table for distinct `ltp` per minute before blaming the app.
+
+**Bullion:**
+
 - **Bullion has its own pipeline** (spec §23, §26). The MCX gold and silver futures come
   from the same Upstox socket but must never reach the shared `CandleBuilder` (it drives
   the index bias engine) or the `ticks` table (MCX trades until 23:30 and would stretch
@@ -278,13 +308,21 @@ Things that are easy to get wrong:
   `eval_offset_seconds` after each minute close. Bullion signals are futures, long or short
   (`BUY_FUT` / `SELL_FUT`); paper P&L is side-aware and each `PaperTradeManager` owns only
   its market's trades (`PaperRules`). "overall" in the trades summary is index options
-  only. Every bullion load step fails soft so the index feed always starts. Upstox's full
-  quote returns the live price in `ohlc.close`, and an untraded future's daily candles
-  carry placeholder prices (`parse_range(..., traded_only=True)`). The four contracts
+  only. Every bullion load step fails soft so the index feed always starts. The four contracts
   GOLD, GOLDM, SILVER and SILVERM (`bullion:market/tracker.py:MARKETS`) are each a market of their
   own: own candles, book, bias, signals and MCX tab. A mini shares its metal's margin rate
   and unit (`family`), and each contract's peer is the other metal's full future. A
   bullion signal's paper trade opens its own contract with that contract's lots.
+
+**Connectors:**
+
+- **Upstox's quirks.** Its full quote returns the live price in `ohlc.close`, and an
+  untraded future's daily candles carry placeholder prices
+  (`upstox:market/backfill.py:parse_range(..., traded_only=True)`). It stamps ticks with its
+  send time (above), and its socket limit is two per account (`limited` health).
+- **Prices only.** cTrader's stream can send only the messages in `SENDABLE`
+  (`ctrader:feed/stream.py`), never a trading one, and `core:tests/test_no_orders.py` scans
+  every installed connector.
 - **Generated code.** `upstox:feed/proto/` is protoc output and is excluded from ruff and
   mypy; do not edit it by hand.
 
@@ -375,11 +413,14 @@ Things that are easy to get wrong:
 
 - `docs/intent.md` requirements, `docs/spec.md` design (section numbers are cited in code
   comments), `docs/plan.md` milestones, `docs/signal.md` how a signal is worked out
-  (indices and bullion), `docs/developer.md` a guided reading of the code in data-flow
-  order (section 1: the signal, tick to screen), `docs/dd.md` data dictionary, `docs/enhancements.md`
-  enhancements (the companion to intent.md), `docs/strike_ladder_analysis.md` an analysis
-  of ATM ±3 signals (not built), `docs/tdv2.md` the plan for enhancement 77 (the full,
-  NSE-only and bullion-only apps; being built, its status table says how far).
+  (section 1 what the markets share, Part A NIFTY, Part B gold and silver),
+  `docs/developer.md` a guided reading of the code (section 0 how the suite is put
+  together, section 1 the signal from tick to screen, section 2 the checklists for adding
+  a market or a connector), `docs/dd.md` data dictionary (with each table's owning
+  package), `docs/enhancements.md` enhancements (the companion to intent.md),
+  `docs/bias_research.md` the research on NIFTY's factors, `docs/strike_ladder_analysis.md`
+  an analysis of ATM ±3 signals (not built), `docs/tdv2.md` the plan for enhancement 77
+  (the full, NSE-only and bullion-only apps; built, kept as a record).
 - **Enhancements are documented in enhancements.md, as a companion to intent.md.** A new
   request gets its own numbered item there: what was asked, what was decided (with the
   owner, and the builder's calls) and where it is built. Do not edit intent.md for it.

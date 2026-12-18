@@ -1,5 +1,10 @@
 # TradeDisha v2: one codebase, separately deployable apps (enhancement 77)
 
+> **A record.** Enhancement 77 is built (the status table below). The design is now in
+> [spec.md](spec.md), the requirements in [intent.md](intent.md), and how each step was
+> built in [plan.md](plan.md), milestones E77.0 to E77.11d. Where this plan and those
+> differ, they hold.
+
 ## At a glance
 
 - **What.** The code is split into packages. Core is shared by every app. The markets are
@@ -43,7 +48,7 @@
 | E77.11a intent.md brought up to date | done (`d1b375e`; plan.md "Milestone E77.11a") |
 | E77.11b spec.md in parts, renumbered | done (`8a0aace`; plan.md "Milestone E77.11b", with the old → new map) |
 | E77.11c signal, developer and dd docs for the suite | done (`926a120`; plan.md "Milestone E77.11c", with the signal.md map) |
-| E77.11d README, CLAUDE.md and the closing notes | not started |
+| E77.11d README, CLAUDE.md and the closing notes | built (plan.md "Milestone E77.11d") |
 
 ## Context
 
@@ -567,8 +572,9 @@ prune works as it does today.
    - Logs rotate per app.
    - `data/research/` belongs to nse.
    - `make compact` is a core tool.
-   - `make clean APP=…` removes `dist/<app>/` and `.venv-<app>`. It never touches the
-     home folder.
+   - `make clean APP=…` would remove `dist/<app>/` and `.venv-<app>`, never the home
+     folder. Not built: `make build` replaces `dist/<app>/` whole, and `make gate`
+     syncs its `.venv-<app>` to the app's packages, so neither builds up.
 
 **API and UI.**
 - `GET /api/data/usage?until_date=` returns one entry per loaded store: rows, days, oldest
@@ -1134,7 +1140,7 @@ entry goes into plan.md.
     In four steps (the owner's call, 18/12/2026), each with its own commit: **11a**
     intent.md; **11b** spec.md in parts, renumbered, with `test_spec_citations`; **11c**
     signal.md, developer.md and dd.md; **11d** README, CLAUDE.md and the closing notes.
-    *Status:* 11a done (`d1b375e`); 11b done (`8a0aace`; plan.md "Milestone E77.11b"); 11c done (`926a120`; plan.md "Milestone E77.11c"); 11d not started.
+    *Status:* 11a done (`d1b375e`); 11b done (`8a0aace`; plan.md "Milestone E77.11b"); 11c done (`926a120`; plan.md "Milestone E77.11c"); 11d built (plan.md "Milestone E77.11d").
 
 ## Builder's calls (stated so the owner can correct them)
 

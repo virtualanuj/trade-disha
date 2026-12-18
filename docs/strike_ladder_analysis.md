@@ -26,13 +26,13 @@ ticks → candles + option chain (±10 strikes) → bias per index per minute (o
 
 - **The strike plays no part in the decision.** Bias, direction, gates, lapse and
   reversal are all index-level.
-- **The strike comes in at one point:** `engine/signals.py` `_fire()` and the
+- **The strike comes in at one point:** `nse:engine/signals.py` `_fire()` and the
   trigger-mode `_quote_gate()` both take `chain.rows.get(chain.atm)`.
 - **Everything after that assumes one option per signal:**
   - The `signals` row has a single `instrument_key`, `strike`, entry, target and stop.
-  - `engine/outcomes.py:OutcomeTracker` follows that one key.
+  - `nse:engine/outcomes.py:OutcomeTracker` follows that one key.
   - `SignalEngine.live()` and `levels_at()` read that one leg.
-  - `engine/paper.py:PaperTradeManager.open(signal_id)` buys the signal's contract
+  - `core:engine/paper.py:PaperTradeManager.open(signal_id)` buys the signal's contract
     (`trade_contract`: for an index, the signal's own option).
   - The signal card shows one option.
 
@@ -63,7 +63,7 @@ switching the setting and waiting.
   read), so a leg at offset ±3 sits at most about 5 strikes from the
   centre, still inside the window.
 - **History:** every strike in the window is recorded in `ticks` (114 option keys on
-  2026-11-17). The replay scorer (`tools/score.py`) can therefore backtest the ladder on
+  2026-11-17). The replay scorer (`nse:tools/score.py`) can therefore backtest the ladder on
   days already recorded.
 
 **Measured on 2026-11-16** (NIFTY and BANK NIFTY, sampled every 15 s through the
@@ -107,11 +107,11 @@ the same for calls and puts.
 
 | Area | Change | Size |
 |---|---|---|
-| `engine/signals.py` | Pull leg pricing (entry, delta, target and stop) out of `_fire()` and run it for 7 strikes; `live()` and `levels_at()` work per leg; the spread check per leg | M |
-| Migration 015 (the next free number) | A new `signal_legs` table (signal_id, offset, strike, key, entry, target, stop, delta, spread). The `signals` row keeps the ATM leg so the journal, old data and the scorecard keep working | S |
-| `engine/outcomes.py` | Track (signal, offset) pairs; outcomes keyed by leg (a new table or a `leg` column); look trackers up by instrument key instead of looping over all of them | M |
-| `engine/paper.py`, `api/paper.py` | `open(signal_id, offset=0)`: buy the chosen leg at its live levels | S |
-| `tools/score.py` and the scorecard | Results per offset (hit rate, best and worst, late share), which is the point of the exercise | M |
+| `nse:engine/signals.py` | Pull leg pricing (entry, delta, target and stop) out of `_fire()` and run it for 7 strikes; `live()` and `levels_at()` work per leg; the spread check per leg | M |
+| A migration in `nse:store/migrations/` (its next number) | A new `signal_legs` table (signal_id, offset, strike, key, entry, target, stop, delta, spread). The `signals` row keeps the ATM leg so the journal, old data and the scorecard keep working | S |
+| `nse:engine/outcomes.py` | Track (signal, offset) pairs; outcomes keyed by leg (a new table or a `leg` column); look trackers up by instrument key instead of looping over all of them | M |
+| `core:engine/paper.py`, `core:api/paper.py` | `open(signal_id, offset=0)`: buy the chosen leg at its live levels | S |
+| `nse:tools/score.py` and the scorecard | Results per offset (hit rate, best and worst, late share), which is the point of the exercise | M |
 | API and WS | `SignalOut.legs`; `signal_live` carries 7 legs | S |
 | Frontend | Signal card gets a strike-ladder table (strike, moneyness, live LTP, target, stop, delta, spread, a Paper trade button per row); scorecard by offset | M-L |
 | `ParameterSet` | `signal.ladder_offsets` (default 0, or −3…+3) and the per-strike target rule | S |
@@ -140,7 +140,7 @@ changes, because it is still one option per signal.
 
 ## Suggested order
 
-1. **Backtest offline first.** Extend `tools/score.py` to score ATM −3…+3 for every
+1. **Backtest offline first.** Extend `nse:tools/score.py` to score ATM −3…+3 for every
    recorded signal on the days already recorded, using the delta-scaled target and stop.
    It needs no UI and no schema change, and it shows whether any non-ATM strike beats ATM
    before the app is changed.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build one app's bundle (E77.10; spec §2): dist/<app>/, code only, which runs from any
+# Build one app's bundle (E77.10; spec §2.3): dist/<app>/, code only, which runs from any
 # folder with `./run.sh` against a home folder that holds the machine's state.
 #
 #   scripts/build.sh [--run] [full|nse|bullion]    (make build APP=..., make start APP=...)
