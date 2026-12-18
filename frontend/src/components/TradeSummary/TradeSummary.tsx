@@ -5,6 +5,7 @@ import type { ExitReason, PaperTradeOut } from '../../api/types'
 import { instrumentName, sideTag } from '../../lib/direction'
 import { fmtDuration, fmtMoney, fmtSigned, pnlColour } from '../../lib/format'
 import { REASON_TEXT } from '../../lib/tradeText'
+import { useTradeGroups } from '../../lib/modules'
 import { summarise, summaryScopes } from '../../lib/tradeStats'
 import type { SummaryScope, TradeSummary as Summary } from '../../lib/tradeStats'
 
@@ -29,7 +30,8 @@ const tradeName = (t: PaperTradeOut) => `${t.index} ${instrumentName(t)} ${sideT
  */
 export const TradeSummary = memo(function TradeSummary({ trades }: Props) {
   const all = useMemo(() => summarise(trades), [trades])
-  const scopes = useMemo(() => summaryScopes(trades), [trades])
+  const groups = useTradeGroups()
+  const scopes = useMemo(() => summaryScopes(trades, groups), [trades, groups])
   if (all.closed === 0 && all.open === 0) return null
   return (
     <div className="flex flex-col gap-3" data-testid="trade-summary">

@@ -176,10 +176,10 @@ markets (`app=bullion feed=upstox markets=bullion,macro`) and any setting it ign
 
 Things to know:
 
-- **One web build serves all three.** The page shows the tabs of the markets the backend
-  has; the bullion app's page opens with no tab chosen (pick an MCX tab), and its rates
-  strip still lists NIFTY and SENSEX with no price. Per-app pages are planned (E77.9 in
-  [docs/tdv2.md](docs/tdv2.md)).
+- **One web build serves all three.** The page shows only the markets the backend runs:
+  the bullion app's page opens on GOLD, with no NSE tab, rate or panel. The build still
+  carries every market's code (and the NSE app's page still offers Tools → cTrader);
+  per-app builds are planned (E77.9b in [docs/tdv2.md](docs/tdv2.md)).
 - **One app at a time on a machine.** The apps share the machine's database
   (`TRADEDISHA_DB_PATH`): parameters, the paper bank and recorded ticks carry over when you
   switch from one app to another. Stop one before starting the next.

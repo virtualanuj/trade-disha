@@ -1,5 +1,9 @@
-import type { BullionOut, IndexPrices, QuoteOut } from '../api/types'
-import { spotRead, stripRates, visibleRates } from './rates'
+import type { BullionOut } from '../api/bullionTypes'
+import type { IndexPrices, IndexStatsOut } from '../api/nseTypes'
+import type { QuoteOut } from '../api/types'
+import { bullionRates, spotRead } from './bullion/rates'
+import { nseRates } from './nse/rates'
+import { visibleRates, type Rate } from './rates'
 import { makeMetal, makeQuote, makeStats } from '../test/fixtures'
 
 const nifty: IndexPrices = {
@@ -17,6 +21,18 @@ const bullion: BullionOut = {
     makeMetal({ metal: 'SILVER', ltp: 170_115, change_pct: 0.2 }),
   ],
   ratio: 79.31,
+}
+
+/** the full app's strip: NSE's rates, then bullion's */
+function stripRates(
+  nifty: IndexPrices | undefined,
+  niftyStats: IndexStatsOut | undefined,
+  quotes: QuoteOut[],
+  bullion: BullionOut | null,
+  tabs: readonly string[],
+  now = 0,
+): Rate[] {
+  return [...nseRates(nifty, niftyStats, quotes, tabs), ...bullionRates(bullion, quotes, tabs, now)]
 }
 
 describe('visibleRates', () => {

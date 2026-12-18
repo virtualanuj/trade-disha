@@ -1,4 +1,4 @@
-import { memo } from 'react'
+import { memo, type ReactNode } from 'react'
 
 import { fmtPrice, fmtSigned } from '../../lib/format'
 import type { Rate } from '../../lib/rates'
@@ -10,17 +10,11 @@ function changeColour(v: number | null): string {
 }
 
 /**
- * The rates strip under the top bar (E26, spec §13.2): NIFTY, SENSEX, the metals and the
- * spot prices, each with its price and day change %. An entry with a tab opens it.
+ * The rates strip under the top bar (E26, spec §13.2): each market's entries, from its
+ * module (`MarketContribution.RatesPart`, which draws them with `RateItems`): NIFTY,
+ * SENSEX, the metals and the spot prices, each with its price and day change %.
  */
-export function RatesStrip({
-  rates,
-  onOpen,
-}: {
-  rates: Rate[]
-  /** stable: the tab to show */
-  onOpen: (tab: string) => void
-}) {
+export function RatesStrip({ children }: { children: ReactNode }) {
   return (
     <div
       className="flex items-center gap-x-1 overflow-x-auto whitespace-nowrap border-b border-border bg-bg-elev px-3 py-1 text-xs"
@@ -28,18 +22,31 @@ export function RatesStrip({
       aria-label="Rates"
       data-testid="rates-strip"
     >
-      {rates.map((r, i) => (
-        <span key={r.name} role="listitem" className="flex items-center">
-          {i > 0 ? (
-            <span aria-hidden="true" className="px-2 text-border">
-              │
-            </span>
-          ) : null}
-          <RateEntry r={r} onOpen={onOpen} />
-        </span>
-      ))}
+      {children}
     </div>
   )
+}
+
+/**
+ * One market's entries on the strip. An entry with a tab opens it. A rule goes before every
+ * entry but the strip's first, whichever market's that is.
+ */
+export function RateItems({
+  rates,
+  onOpen,
+}: {
+  rates: Rate[]
+  /** stable: the tab to show */
+  onOpen: (tab: string) => void
+}) {
+  return rates.map((r) => (
+    <span key={r.name} role="listitem" className="group/rate flex items-center">
+      <span aria-hidden="true" className="hidden px-2 text-border group-not-first/rate:inline">
+        │
+      </span>
+      <RateEntry r={r} onOpen={onOpen} />
+    </span>
+  ))
 }
 
 const RateEntry = memo(function RateEntry({

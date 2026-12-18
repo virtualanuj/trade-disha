@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import { NextChainSocket, type SocketFactory } from '../api/nextChainFeed'
-import type { ChainOut } from '../api/types'
+import type { ChainOut } from '../api/nseTypes'
 
 export interface NextChainView {
   /** the next expiry's chain, once its socket has sent it */

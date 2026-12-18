@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 
-import type { ChainOut, LegOut } from '../../api/types'
+import type { ChainOut, LegOut } from '../../api/nseTypes'
 import { oiHeat } from '../../lib/chain'
 import { OptionChain } from './OptionChain'
 

@@ -1,9 +1,14 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { ComponentProps } from 'react'
+
+import type { BullionHealth } from '../../api/bullionTypes'
 import type { HealthResponse } from '../../api/types'
+import { BULLION } from '../../lib/bullion/module'
 import { fmtTickAge, tickAgeColour } from '../../lib/format'
 import { OPEN_DELAY_MS } from '../HoverCard/HoverCard'
+import { UpstoxAccount } from '../UpstoxAccount/UpstoxAccount'
 import { TopBar } from './TopBar'
 
 const health: HealthResponse = {
@@ -27,17 +32,37 @@ const health: HealthResponse = {
   replay_day: null,
   feed_live: true,
   banner: null,
-  bullion: null,
   serves_frontend: false,
   modules: ['nse', 'bullion', 'macro'],
 }
 
 const noop = () => undefined
 
+/**
+ * The bar as the page draws it: the Upstox login as its account control (E77.9), and on an
+ * MCX tab bullion's market pill.
+ */
+function Bar({
+  onLogout,
+  bullionTab = false,
+  ...props
+}: ComponentProps<typeof TopBar> & {
+  onLogout?: () => Promise<void>
+  bullionTab?: boolean
+}) {
+  return (
+    <TopBar
+      {...props}
+      account={<UpstoxAccount health={props.health} onLogout={onLogout} />}
+      {...(bullionTab ? { pill: BULLION.market?.pill(props.health) } : {})}
+    />
+  )
+}
+
 describe('TopBar', () => {
   it('shows market status, feed provider and tick age', () => {
     render(
-      <TopBar
+      <Bar
         health={health}
         ws="open"
         now={1400}
@@ -59,7 +84,7 @@ describe('TopBar', () => {
 
   it('shows the open tab’s tickers beside the status (E70)', () => {
     render(
-      <TopBar
+      <Bar
         health={health}
         ws="open"
         now={1400}
@@ -75,7 +100,7 @@ describe('TopBar', () => {
 
   it('keeps the tick age a fixed width, so a changing number never moves what follows', () => {
     const bar = (now: number) => (
-      <TopBar
+      <Bar
         health={health}
         ws="open"
         now={now}
@@ -111,7 +136,7 @@ describe('TopBar', () => {
   it('takes the brand home to the dashboard, and puts the page tabs on the right', () => {
     const onView = vi.fn()
     render(
-      <TopBar
+      <Bar
         health={health}
         ws="open"
         now={1400}
@@ -139,7 +164,7 @@ describe('TopBar', () => {
 
   it('puts Logout last, after the tools, and offers the theme by name', () => {
     render(
-      <TopBar
+      <Bar
         health={{ ...health, auth: 'valid' }}
         ws="open"
         now={1400}
@@ -160,7 +185,7 @@ describe('TopBar', () => {
   it('spells out a feed state other than connected', () => {
     const down: HealthResponse = { ...health, feed: { ...health.feed, state: 'disconnected' } }
     render(
-      <TopBar
+      <Bar
         health={down}
         ws="open"
         now={1400}
@@ -183,18 +208,18 @@ describe('TopBar', () => {
       theme: 'dark',
       onToggleTheme: noop,
     } as const
-    const { rerender } = render(<TopBar health={refused} {...props} />)
+    const { rerender } = render(<Bar health={refused} {...props} />)
     expect(screen.getByTestId('feed-pill')).toHaveAttribute(
       'title',
       expect.stringContaining('upstox refused the socket: its connection limit'),
     )
-    rerender(<TopBar health={{ ...health, feed }} {...props} />)
+    rerender(<Bar health={{ ...health, feed }} {...props} />)
     expect(screen.getByTestId('feed-pill').getAttribute('title')).not.toContain('limit')
   })
 
   it('reports a dropped backend socket', () => {
     render(
-      <TopBar
+      <Bar
         health={health}
         ws="closed"
         now={0}
@@ -208,7 +233,7 @@ describe('TopBar', () => {
 
   it('offers the Upstox login when the live feed has no valid login', () => {
     render(
-      <TopBar
+      <Bar
         health={{ ...health, auth: 'missing' }}
         ws="open"
         now={0}
@@ -224,7 +249,7 @@ describe('TopBar', () => {
 
   it('shows a valid login as a green Logout instead of Login (E70)', () => {
     render(
-      <TopBar
+      <Bar
         health={{ ...health, auth: 'valid' }}
         ws="open"
         now={0}
@@ -244,7 +269,7 @@ describe('TopBar', () => {
 
   it('offers Login again once the login has expired', () => {
     render(
-      <TopBar
+      <Bar
         health={{ ...health, auth: 'expired' }}
         ws="open"
         now={0}
@@ -267,7 +292,7 @@ describe('TopBar', () => {
         }),
     )
     render(
-      <TopBar
+      <Bar
         health={{ ...health, auth: 'valid' }}
         ws="open"
         now={0}
@@ -294,7 +319,7 @@ describe('TopBar', () => {
   it('shows why a logout failed', async () => {
     const onLogout = vi.fn(() => Promise.reject(new Error('Upstox is down')))
     render(
-      <TopBar
+      <Bar
         health={{ ...health, auth: 'valid' }}
         ws="open"
         now={0}
@@ -311,7 +336,7 @@ describe('TopBar', () => {
 
   it('offers no logout without a valid login or a handler', () => {
     const { rerender } = render(
-      <TopBar
+      <Bar
         health={{ ...health, auth: 'missing' }}
         ws="open"
         now={0}
@@ -323,7 +348,7 @@ describe('TopBar', () => {
     )
     expect(screen.queryByRole('button', { name: 'Logout' })).not.toBeInTheDocument()
     rerender(
-      <TopBar
+      <Bar
         health={{ ...health, auth: 'valid' }}
         ws="open"
         now={0}
@@ -344,7 +369,7 @@ describe('TopBar', () => {
 
   it('notes the panels minimised on the Dashboard tab, with no Restore (E71)', () => {
     const bar = (hidden: string[], view: 'dashboard' | 'bank' = 'dashboard') => (
-      <TopBar
+      <Bar
         health={health}
         ws="open"
         now={1400}
@@ -375,7 +400,7 @@ describe('TopBar', () => {
 
   it('has no Headlines button: minimised, they wait in the right-hand strip (E72)', () => {
     render(
-      <TopBar
+      <Bar
         health={health}
         ws="open"
         now={1400}
@@ -402,7 +427,7 @@ describe('TopBar', () => {
       onView,
       openTradeCount: 2,
     }
-    const { rerender } = render(<TopBar {...base} view="dashboard" />)
+    const { rerender } = render(<Bar {...base} view="dashboard" />)
     const pages = within(screen.getByRole('navigation', { name: 'Pages' }))
     expect(pages.getByRole('button', { name: 'Dashboard' })).toHaveAttribute('aria-pressed', 'true')
     const trades = pages.getByRole('button', { name: /Trades/ })
@@ -411,7 +436,7 @@ describe('TopBar', () => {
     fireEvent.click(pages.getByRole('button', { name: /Trades/ }))
     expect(onView).toHaveBeenLastCalledWith('trades')
 
-    rerender(<TopBar {...base} view="trades" />)
+    rerender(<Bar {...base} view="trades" />)
     expect(pages.getByRole('button', { name: 'Trades' })).toHaveAttribute('aria-pressed', 'true')
     expect(pages.getByRole('button', { name: 'Dashboard' })).toHaveAttribute(
       'aria-pressed',
@@ -423,9 +448,9 @@ describe('TopBar', () => {
 
   describe('NSE and MCX keep different hours', () => {
     const closedNse: HealthResponse = { ...health, market_status: 'closed', feed_live: false }
-    const pill = (h: HealthResponse, bullionTab = false, lastTickTs = 1000) =>
+    const pill = (h: HealthResponse & BullionHealth, bullionTab = false, lastTickTs = 1000) =>
       render(
-        <TopBar
+        <Bar
           health={h}
           ws="open"
           now={60_000}
@@ -470,7 +495,7 @@ describe('TopBar', () => {
 describe('TopBar hover cards (E27)', () => {
   const bar = (view: 'dashboard' | 'trades') =>
     render(
-      <TopBar
+      <Bar
         health={health}
         ws="open"
         now={1400}

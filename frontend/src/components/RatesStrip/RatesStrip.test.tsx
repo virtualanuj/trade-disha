@@ -1,7 +1,15 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 
 import type { Rate } from '../../lib/rates'
-import { RatesStrip } from './RatesStrip'
+import { RateItems, RatesStrip } from './RatesStrip'
+
+function Strip({ rates, onOpen }: { rates: Rate[]; onOpen: (tab: string) => void }) {
+  return (
+    <RatesStrip>
+      <RateItems rates={rates} onOpen={onOpen} />
+    </RatesStrip>
+  )
+}
 
 const rates: Rate[] = [
   { name: 'NIFTY', ltp: 24_512.3, changePct: 0.42, tab: 'NIFTY' },
@@ -12,7 +20,7 @@ const rates: Rate[] = [
 
 describe('RatesStrip', () => {
   it('shows each rate with its price and day change %, coloured by side', () => {
-    render(<RatesStrip rates={rates} onOpen={vi.fn()} />)
+    render(<Strip rates={rates} onOpen={vi.fn()} />)
     expect(screen.getByTestId('rate-NIFTY')).toHaveTextContent('NIFTY24,512.30+0.42%')
     expect(screen.getByText('+0.42%')).toHaveClass('text-bull')
     expect(screen.getByText('−0.38%')).toHaveClass('text-bear')
@@ -23,7 +31,7 @@ describe('RatesStrip', () => {
 
   it('opens the tab: NIFTY or an MCX metal; SENSEX and a metal with no tab have nowhere to go', () => {
     const onOpen = vi.fn()
-    render(<RatesStrip rates={rates} onOpen={onOpen} />)
+    render(<Strip rates={rates} onOpen={onOpen} />)
     fireEvent.click(screen.getByTestId('rate-NIFTY'))
     fireEvent.click(screen.getByTestId('rate-GOLD'))
     fireEvent.click(screen.getByTestId('rate-SILVER'))
@@ -36,7 +44,7 @@ describe('RatesStrip', () => {
 describe('RatesStrip spot prices (E65)', () => {
   it('dims a spot price with no recent tick and says why', () => {
     render(
-      <RatesStrip
+      <Strip
         rates={[
           { name: 'XAUUSD', ltp: 2600.1, changePct: 0.4, tab: null, live: true },
           { name: 'XAGUSD', ltp: 29.9, changePct: -0.1, tab: null, live: false },

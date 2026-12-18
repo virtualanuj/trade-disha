@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 
-import type { CtraderState, ParametersOut } from '../../api/types'
+import type { CtraderState, HealthResponse, ParametersOut } from '../../api/types'
+import { CTRADER } from '../../lib/connectors'
 import { ToolsMenu } from './ToolsMenu'
 
 vi.mock('../../api/client', async (importOriginal) => {
@@ -90,7 +91,8 @@ describe('ToolsMenu', () => {
         onSaved={vi.fn()}
         latency={latency}
         onToggleLatency={onToggleLatency}
-        ctrader={ctrader}
+        tools={CTRADER.tools}
+        health={{ ctrader } as HealthResponse}
       />,
     )
     return screen.getByRole('button', { name: 'Tools' })

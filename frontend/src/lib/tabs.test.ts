@@ -1,8 +1,13 @@
 import { asHiddenExchanges, fallbackTab, shownGroups, tabGroups, tabIds } from './tabs'
 
+const TWO = [
+  { exchange: 'NSE', tabs: ['NIFTY', 'FINNIFTY'] },
+  { exchange: 'MCX', tabs: ['GOLD', 'SILVER'] },
+] as const satisfies readonly { exchange: string; tabs: readonly string[] }[]
+
 describe('tabGroups (E32)', () => {
   it('puts the indices on NSE, and each metal on MCX', () => {
-    const groups = tabGroups(['NIFTY', 'FINNIFTY'], ['GOLD', 'SILVER'])
+    const groups = tabGroups(TWO)
     expect(groups).toEqual([
       {
         exchange: 'NSE',
@@ -23,7 +28,7 @@ describe('tabGroups (E32)', () => {
   })
 
   it('leaves out what has no data: no MCX group', () => {
-    expect(tabGroups(['NIFTY', 'FINNIFTY'], [])).toEqual([
+    expect(tabGroups([TWO[0], { exchange: 'MCX', tabs: [] }])).toEqual([
       {
         exchange: 'NSE',
         tabs: [
@@ -36,7 +41,7 @@ describe('tabGroups (E32)', () => {
 })
 
 describe('hiding an exchange’s tabs', () => {
-  const groups = tabGroups(['NIFTY', 'FINNIFTY'], ['GOLD', 'SILVER'])
+  const groups = tabGroups(TWO)
 
   it('collapses a hidden exchange while another stays open', () => {
     expect(shownGroups(groups, ['NSE']).map((g) => [g.exchange, g.collapsed])).toEqual([
@@ -48,7 +53,7 @@ describe('hiding an exchange’s tabs', () => {
 
   it('never collapses the last open exchange', () => {
     expect(shownGroups(groups, ['NSE', 'MCX']).map((g) => g.collapsed)).toEqual([false, false])
-    const nseOnly = tabGroups(['NIFTY'], [])
+    const nseOnly = tabGroups([{ exchange: 'NSE', tabs: ['NIFTY'] }])
     expect(shownGroups(nseOnly, ['NSE'])[0]?.collapsed).toBe(false)
   })
 
@@ -58,8 +63,9 @@ describe('hiding an exchange’s tabs', () => {
     expect(fallbackTab(shown, 'SILVER')).toBeNull() // visible: stays
   })
 
-  it('reads a stored choice safely', () => {
-    expect(asHiddenExchanges(['NSE', 'bogus', 3])).toEqual(['NSE'])
+  it('reads a stored choice safely: names only; one this app lacks is kept and ignored', () => {
+    expect(asHiddenExchanges(['NSE', 'bogus', 3])).toEqual(['NSE', 'bogus'])
+    expect(shownGroups(groups, ['bogus']).every((g) => !g.collapsed)).toBe(true)
     expect(asHiddenExchanges('NSE')).toEqual([])
   })
 })

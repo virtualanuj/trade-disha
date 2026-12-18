@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 
 import { asChartSource } from '../../lib/chartSource'
-import { spotSymbol } from '../../lib/rates'
+import { spotSymbol } from '../../lib/bullion/rates'
 import { ChartSource } from './ChartSource'
 
 describe('ChartSource', () => {

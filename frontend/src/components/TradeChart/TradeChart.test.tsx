@@ -1,7 +1,9 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import type { BiasPoint, PaperTradeOut, TradePathOut } from '../../api/types'
+import { useNseStore } from '../../state/nseStore'
 import { useMarketStore } from '../../state/store'
+import { WithModules } from '../../test/WithModules'
 import { closedTrade, trade } from '../../test/fixtures'
 
 /** what the stub chart was given, by series title, plus its crosshair listener */
@@ -145,7 +147,9 @@ function pathOf(t: PaperTradeOut, over: Partial<TradePathOut> = {}): TradePathOu
 
 async function show(path: TradePathOut, onClose = vi.fn()) {
   const load = vi.fn().mockResolvedValue(path)
-  render(<TradeChart tradeId={path.trade.id} theme="dark" onClose={onClose} load={load} />)
+  render(<TradeChart tradeId={path.trade.id} theme="dark" onClose={onClose} load={load} />, {
+    wrapper: WithModules,
+  })
   await screen.findByTestId('trade-chart-readout')
   // the readout is there with the first render; the chart is fed in an effect after it, which
   // a busy run can leave pending: flush it before the test looks
@@ -161,7 +165,8 @@ beforeEach(() => {
   drawn.priceLines = []
   drawn.chartOptions = null
   drawn.leftWidth = 0
-  useMarketStore.setState({ trades: [], prices: {}, quotes: [], biasPoints: {} })
+  useMarketStore.setState({ trades: [], quotes: [], biasPoints: {} })
+  useNseStore.setState({ prices: {} })
   localStorage.clear()
 })
 
@@ -340,6 +345,7 @@ describe('TradeChart (E74)', () => {
         onClose={vi.fn()}
         load={vi.fn().mockResolvedValue(withHint)}
       />,
+      { wrapper: WithModules },
     )
     expect(await screen.findAllByTestId('hint-pin')).toHaveLength(1)
     fireEvent.click(screen.getByRole('checkbox', { name: 'Hints' }))
@@ -437,6 +443,9 @@ describe('TradeChart (E74)', () => {
     act(() => {
       useMarketStore.setState({
         trades: [{ ...open, ltp: 150, ltp_ts: T0 + 90 * S, target_price: 160, stop_price: 95 }],
+      })
+      // the index spot is NSE's own price (`watchUnderlying`)
+      useNseStore.setState({
         prices: {
           NIFTY: {
             index: 'NIFTY',
@@ -496,7 +505,9 @@ describe('TradeChart (E74)', () => {
       .fn()
       .mockRejectedValueOnce(new Error('unknown trade'))
       .mockResolvedValueOnce(pathOf(closed))
-    render(<TradeChart tradeId="c1" theme="dark" onClose={vi.fn()} load={load} />)
+    render(<TradeChart tradeId="c1" theme="dark" onClose={vi.fn()} load={load} />, {
+      wrapper: WithModules,
+    })
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Could not load the chart: unknown trade',
     )

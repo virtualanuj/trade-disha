@@ -2646,6 +2646,51 @@ the gate runner lives in testsupport, so the full gates lint and type it; lint r
 in the full environment; testsupport helpers no test of the app reaches (`nse.py` in the
 bullion gate) are left to the full gates.
 
+## Milestone E77.9a — Frontend seams (18/12/2026, enhancement 77)
+
+**Goal:** [tdv2.md](tdv2.md) E77.9, first of three steps (the owner's call): the
+frontend gets the backend's module seam with every file where it was, so E77.9b's move is
+mechanical. The full app's behaviour is unchanged. *Demo:* the full app as before; the
+full page against a bullion backend opens on GOLD with no NSE tab, rate or chain.
+
+**Built:**
+- `lib/modules.ts`: `FrontendModule` (name, hello part, frame handlers and their
+  Sent-to-browser lines, a `MarketContribution` for a market) and `FrontendConnector`
+  (top-bar control, Tools entries); `loadedModules` (filtered by `health.modules`),
+  `moduleFor` (the market claiming a name, else NSE, the market for the rest),
+  `ModulesContext`, `useModules`, `useFactorScopes`, `useTradeGroups`.
+  `lib/registry.ts` lists the full app's modules and connectors in the backend's order.
+- The modules: `lib/nse/module.ts`, `lib/bullion/module.ts` (with their rates, tickers,
+  views and summaries beside them), `lib/macro/module.ts`; the connectors
+  `lib/connectors.ts` (Upstox's login control in `components/UpstoxAccount`, cTrader's
+  drawer and chip). Their components: `components/Live/NseLive.tsx` and
+  `BullionLive.tsx` (the bullion chart's source and sessions preferences moved there).
+- One store per module: core's `useMarketStore` keeps the name-keyed generic slices and a
+  `tabs` record; `useNseStore` and `useBullionStore` hold the markets' own. One tab rule
+  in core (`settleTab`) replaces the two fallbacks.
+- `api/ws.ts`: core's frames in the switch, the markets' through `frameRoutes`; `hello`
+  runs core's part, each module's, then the tab rule. The frame log records each frame's
+  owner. `api/types.ts` keeps core's types; `nseTypes.ts` and `bullionTypes.ts` hold the
+  markets'.
+- The shared files take the focus market's contribution instead of branching on metals:
+  the banner, TopBar's pill and account slot, the rates strip (each market's part; the
+  separators in CSS), tickers, ToolsMenu (the connectors' entries), signalBias, factors,
+  tradeStats, TradeChart's underlying, App's close block and trade markets.
+- Tests: `resetStores`, `WithModules`, `makeHealth`, `makeHello`; the registry and the
+  filter (`lib/modules.test.ts`), frame-route ownership and uniqueness (`ws.test.ts`), the
+  tab rule (`store.test.ts`), and a bullion-only `App` test.
+
+**Status (2026-12-18):** `make check` green (backend unchanged; frontend 89 files, 730
+tests). The `App` re-render checks hold. End to end on the synthetic feed (a temp home,
+the built page served by the backend): the full app as before on NIFTY (pill, tickers,
+rates strip, tiles, chain, market view) and on GOLD (MCX pill, card, MCX options, the
+chart's source, sessions and bias); the bullion app's page opened on GOLD with only the
+MCX tabs and GOLD and SILVER on the strip, and a manual GOLD paper trade opened and
+closed, the Trades page's market filter listing the four contracts alone. No console
+warning, no warning in either log.
+
+**Builder's calls:** see tdv2.md "Builder's calls", Frontend seams (E77.9a).
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

@@ -1,5 +1,9 @@
-import type { Frame } from '../api/types'
+import type { WireFrame } from '../api/types'
 import { FrameLog, summarize, utf8Bytes } from './frameLog'
+import { NSE } from './nse/module'
+
+/** what the drawer shows for a frame: its module's line when its module has one */
+const line = (frame: WireFrame) => summarize({ frame, line: NSE.lines?.[frame.type] })
 
 const base = { ts: 0, t_src: null, t_in: null, t_out: 0, t_mkt: 0 }
 
@@ -18,33 +22,37 @@ describe('FrameLog', () => {
 })
 
 describe('summarize', () => {
-  it('says what a known frame carries, and lists the keys of any other', () => {
+  it('says what a known frame carries (core’s, or its module’s), and lists the keys of any other', () => {
     const chain = {
       ...base,
       type: 'chain',
       payload: { index: 'FINNIFTY', atm: 52000, rows: [{}, {}] },
-    } as unknown as Frame
-    expect(summarize(chain)).toBe('FINNIFTY 2 strikes · ATM 52000')
+    } as unknown as WireFrame
+    expect(line(chain)).toBe('FINNIFTY 2 strikes · ATM 52000')
     const bank = {
       ...base,
       type: 'bank',
       payload: { a: 1, b: 2, c: 3, d: 4, e: 5, f: 6 },
-    } as unknown as Frame
-    expect(summarize(bank)).toBe('a, b, c, d, e, …')
+    } as unknown as WireFrame
+    expect(line(bank)).toBe('a, b, c, d, e, …')
     const bar = {
       ...base,
       type: 'chart_bar',
       payload: { name: 'NIFTY', interval: '30s', role: 'price', candle: { c: 25010.5 } },
-    } as unknown as Frame
-    expect(summarize(bar)).toBe('NIFTY 30s price close 25010.5')
+    } as unknown as WireFrame
+    expect(line(bar)).toBe('NIFTY 30s price close 25010.5')
     const flow = {
       ...base,
       type: 'flow',
       payload: { index: 'NIFTY', score: 0.0679 },
-    } as unknown as Frame
-    expect(summarize(flow)).toBe('NIFTY score 0.07')
-    const bullionChain = { ...base, type: 'bullion_chain', payload: [{}, {}] } as unknown as Frame
-    expect(summarize(bullionChain)).toBe('2 items')
+    } as unknown as WireFrame
+    expect(line(flow)).toBe('NIFTY score 0.07')
+    const bullionChain = {
+      ...base,
+      type: 'bullion_chain',
+      payload: [{}, {}],
+    } as unknown as WireFrame
+    expect(line(bullionChain)).toBe('2 items')
   })
 })
 

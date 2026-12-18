@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react'
 
-import type { BullionChainOut, OptionSideOut } from '../../api/types'
+import type { BullionChainOut, OptionSideOut } from '../../api/bullionTypes'
 import { BullionOptions } from './BullionOptions'
 
 const side = (oi: number | null, chg: number | null, ltp: number | null, iv: number | null) =>

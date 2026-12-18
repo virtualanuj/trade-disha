@@ -1,9 +1,10 @@
 import { memo, useCallback } from 'react'
 import type { ReactNode } from 'react'
 
-import type { BullionMetalOut, BullionOut, TicketTarget } from '../../api/types'
+import type { BullionMetalOut, BullionOut } from '../../api/bullionTypes'
+import type { TicketTarget } from '../../api/types'
 import { fmtCount, fmtDate, fmtOi, fmtPrice, fmtSigned, pnlColour } from '../../lib/format'
-import type { SpotRead } from '../../lib/rates'
+import type { SpotRead } from '../../lib/bullion/rates'
 import { usePref } from '../../lib/usePref'
 import { Fact, Group, Price, RangeBar } from '../Facts/Facts'
 

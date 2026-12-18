@@ -1,7 +1,12 @@
 import { frameLog } from '../lib/frameLog'
-import { makeIndex, makeMetal } from '../test/fixtures'
+import type { FrontendModule } from '../lib/modules'
+import { MODULES } from '../lib/registry'
+import { useBullionStore } from '../state/bullionStore'
+import { useNseStore } from '../state/nseStore'
 import { useMarketStore } from '../state/store'
-import { MarketSocket, PING_MS, SILENT_MS } from './ws'
+import { makeIndex, makeMetal } from '../test/fixtures'
+import { resetStores } from '../test/modules'
+import { frameRoutes, MarketSocket, PING_MS, SILENT_MS } from './ws'
 
 /** A WebSocket the test opens, feeds and closes by hand. */
 class FakeSocket {
@@ -52,8 +57,9 @@ describe('MarketSocket', () => {
     vi.useFakeTimers()
     FakeSocket.made = []
     vi.stubGlobal('WebSocket', FakeSocket)
+    resetStores()
     useMarketStore.setState({ ws: 'connecting' })
-    socket = new MarketSocket()
+    socket = new MarketSocket(MODULES)
   })
 
   afterEach(() => {
@@ -129,10 +135,10 @@ describe('MarketSocket', () => {
     latest().open()
     const nse = { instruments: [makeIndex()], prices: [], chains: [], candles: [], stats: [] }
     latest().frame('hello', { ...coreHello, ...nse, flow: [] })
-    const s = useMarketStore.getState()
-    expect(s.instruments.map((i) => i.index)).toEqual(['NIFTY'])
-    expect(s.bullion).toEqual({ metals: [], ratio: null })
-    expect(s.bullionChains).toEqual({})
+    expect(useNseStore.getState().instruments.map((i) => i.index)).toEqual(['NIFTY'])
+    expect(useBullionStore.getState().bullion).toEqual({ metals: [], ratio: null })
+    expect(useBullionStore.getState().bullionChains).toEqual({})
+    expect(useMarketStore.getState().selectedIndex).toBe('NIFTY')
   })
 
   it('reads the index keys of an app without NSE as empty', () => {
@@ -140,21 +146,48 @@ describe('MarketSocket', () => {
     latest().open()
     const bullion = { metals: [makeMetal()], ratio: null }
     latest().frame('hello', { ...coreHello, bullion, bullion_candles: [], bullion_chains: [] })
-    const s = useMarketStore.getState()
-    expect(s.instruments).toEqual([])
-    expect(s.chains).toEqual({})
-    expect(s.bullion?.metals.map((m) => m.metal)).toEqual(['GOLD'])
+    expect(useNseStore.getState().instruments).toEqual([])
+    expect(useNseStore.getState().chains).toEqual({})
+    expect(useBullionStore.getState().bullion?.metals.map((m) => m.metal)).toEqual(['GOLD'])
+    // the bullion app opens on its first tab, not on NIFTY (E77.9)
+    expect(useMarketStore.getState().selectedIndex).toBe('GOLD')
   })
 
   it('leaves a stopped socket no say over the next one', () => {
     socket.start()
     const old = latest()
     socket.stop()
-    const next = new MarketSocket()
+    const next = new MarketSocket(MODULES)
     next.start()
     latest().open()
     old.closeEvent() // the stopped socket's close arrives after the new one opened
     expect(useMarketStore.getState().ws).toBe('open')
     next.stop()
+  })
+
+  it('hands a module’s frame to that module and tags it in the frame log', () => {
+    socket.start()
+    latest().open()
+    latest().frame('flow', { index: 'NIFTY', score: 0.3 })
+    expect(useNseStore.getState().flow.NIFTY?.score).toBe(0.3)
+    expect(frameLog.list()[0]?.owner).toBe('nse')
+  })
+})
+
+describe('frameRoutes', () => {
+  it('gives each frame type of the full app one owner', () => {
+    const routes = frameRoutes(MODULES)
+    expect(routes.get('tick')?.owner).toBe('nse')
+    expect(routes.get('bullion_chain')?.owner).toBe('bullion')
+    expect(routes.has('hello')).toBe(false) // core's
+  })
+
+  it('refuses two modules that claim one frame type', () => {
+    const twin: FrontendModule = {
+      name: 'twin',
+      hello: () => undefined,
+      frames: { tick: () => undefined },
+    }
+    expect(() => frameRoutes([...MODULES, twin])).toThrow(/tick/)
   })
 })

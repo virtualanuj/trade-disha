@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 
-import type { BullionMetalOut, BullionOut } from '../../api/types'
+import type { BullionMetalOut, BullionOut } from '../../api/bullionTypes'
 import { makeMetal } from '../../test/fixtures'
 import { BullionCards } from './BullionView'
 

@@ -1,10 +1,15 @@
 import { render, screen } from '@testing-library/react'
 
-import type { BannerOut, BullionStatusOut, HealthResponse } from '../../api/types'
+import type { BullionHealth, BullionStatusOut } from '../../api/bullionTypes'
+import type { BannerOut, HealthResponse } from '../../api/types'
+import { bullionBanner } from '../../lib/bullion/banner'
 import { currentBanner } from './banner'
 import { StatusBanner } from './StatusBanner'
 
-function health(banner: BannerOut | null, bullion: BullionStatusOut | null = null): HealthResponse {
+function health(
+  banner: BannerOut | null,
+  bullion: BullionStatusOut | null = null,
+): HealthResponse & BullionHealth {
   return {
     status: 'ok',
     app: 'tradedisha',
@@ -101,13 +106,13 @@ describe('StatusBanner', () => {
     expect(currentBanner(null, 'connecting')).toBeNull() // the first load: nothing shown yet
   })
 
-  describe('on the BULLION tab (MCX keeps its own hours)', () => {
+  describe('on an MCX tab (bullion’s banner: MCX keeps its own hours)', () => {
     const closed: BannerOut = { code: 'market_closed', level: 'info', since_ms: null }
 
     it('hides the NSE "market closed" banner while MCX is live', () => {
-      expect(currentBanner(health(closed, { status: 'live', since_ms: null }), 'open', true)).toBe(
-        null,
-      )
+      expect(
+        currentBanner(health(closed, { status: 'live', since_ms: null }), 'open', bullionBanner),
+      ).toBe(null)
       expect(currentBanner(health(closed, { status: 'live', since_ms: null }), 'open')?.title).toBe(
         'NSE market closed',
       )
@@ -117,7 +122,7 @@ describe('StatusBanner', () => {
       const b = currentBanner(
         health(closed, { status: 'stale', since_ms: 1_794_548_100_000 }),
         'open',
-        true,
+        bullionBanner,
       )
       expect(b?.level).toBe('error')
       expect(b?.text).toMatch(/Bullion prices are not updating from \d\d:\d\d:\d\d/)
@@ -126,23 +131,33 @@ describe('StatusBanner', () => {
 
     it('says MCX is closed or on holiday', () => {
       expect(
-        currentBanner(health(null, { status: 'closed', since_ms: null }), 'open', true)?.title,
+        currentBanner(health(null, { status: 'closed', since_ms: null }), 'open', bullionBanner)
+          ?.title,
       ).toBe('MCX closed')
       expect(
-        currentBanner(health(null, { status: 'holiday', since_ms: null }), 'open', true)?.title,
+        currentBanner(health(null, { status: 'holiday', since_ms: null }), 'open', bullionBanner)
+          ?.title,
       ).toBe('MCX holiday')
     })
 
     it('still warns of an index outage, without dimming live bullion', () => {
       const gap: BannerOut = { code: 'feed_gap', level: 'error', since_ms: 1_794_548_100_000 }
-      const b = currentBanner(health(gap, { status: 'live', since_ms: null }), 'open', true)
+      const b = currentBanner(
+        health(gap, { status: 'live', since_ms: null }),
+        'open',
+        bullionBanner,
+      )
       expect(b?.text).toMatch(/Feed is not delivering prices/)
       expect(b?.stale).toBe(false)
     })
 
     it('keeps the login banner first', () => {
       const login: BannerOut = { code: 'login_expired', level: 'error', since_ms: null }
-      const b = currentBanner(health(login, { status: 'live', since_ms: null }), 'open', true)
+      const b = currentBanner(
+        health(login, { status: 'live', since_ms: null }),
+        'open',
+        bullionBanner,
+      )
       expect(b?.login).toBe(true)
     })
   })

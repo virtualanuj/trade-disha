@@ -4,7 +4,10 @@ import { shownGroups, tabGroups } from '../../lib/tabs'
 import { IndexTabs } from './IndexTabs'
 
 describe('IndexTabs (E32)', () => {
-  const groups = tabGroups(['NIFTY', 'FINNIFTY'], ['GOLD', 'SILVER'])
+  const groups = tabGroups([
+    { exchange: 'NSE', tabs: ['NIFTY', 'FINNIFTY'] },
+    { exchange: 'MCX', tabs: ['GOLD', 'SILVER'] },
+  ])
 
   it('labels each exchange and names each tab by its exchange', () => {
     render(<IndexTabs groups={groups} selected="GOLD" onSelect={vi.fn()} />)
@@ -24,7 +27,10 @@ describe('IndexTabs (E32)', () => {
 })
 
 describe('IndexTabs: showing and hiding an exchange', () => {
-  const groups = tabGroups(['NIFTY', 'FINNIFTY'], ['GOLD', 'SILVER'])
+  const groups = tabGroups([
+    { exchange: 'NSE', tabs: ['NIFTY', 'FINNIFTY'] },
+    { exchange: 'MCX', tabs: ['GOLD', 'SILVER'] },
+  ])
 
   it('collapses a hidden exchange to its label with its tab count', () => {
     render(
@@ -61,7 +67,7 @@ describe('IndexTabs: showing and hiding an exchange', () => {
   it('cannot hide the only open exchange', () => {
     render(
       <IndexTabs
-        groups={shownGroups(tabGroups(['NIFTY'], []), [])}
+        groups={shownGroups(tabGroups([{ exchange: 'NSE', tabs: ['NIFTY'] }]), [])}
         selected="NIFTY"
         onSelect={vi.fn()}
         onToggle={vi.fn()}

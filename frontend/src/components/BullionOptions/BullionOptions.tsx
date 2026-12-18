@@ -1,6 +1,6 @@
 import { memo } from 'react'
 
-import type { BullionChainOut, OptionRowOut, OptionSideOut } from '../../api/types'
+import type { BullionChainOut, OptionRowOut, OptionSideOut } from '../../api/bullionTypes'
 import { fmtCount, fmtDate, fmtIstTime, fmtOi, fmtPrice, fmtSigned } from '../../lib/format'
 
 /** OI change with its sign: +40, -15. */

@@ -1,4 +1,4 @@
-import type { ChainOut, NextChainFrame } from './types'
+import type { ChainOut, NextChainFrame } from './nseTypes'
 
 const MIN_BACKOFF = 500
 const MAX_BACKOFF = 10_000

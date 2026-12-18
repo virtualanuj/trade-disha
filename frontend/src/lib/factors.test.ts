@@ -1,4 +1,4 @@
-import { factorSwitches, offNames } from './factors'
+import { factorSwitches, offNames, type FactorScope } from './factors'
 import { paramGroup } from './params'
 
 const params = {
@@ -7,18 +7,24 @@ const params = {
   bullion: { factors: { gold: { peer_metal: 'off' }, goldm: { peer_metal: 'on' } } },
 }
 
+const scope = (name: string, ...path: string[]): FactorScope => ({ scope: name, path, label: name })
+const NIFTY = scope('NIFTY', 'nse', 'factors')
+const GOLD = scope('GOLD', 'bullion', 'factors', 'gold')
+const GOLDM = scope('GOLDM', 'bullion', 'factors', 'goldm')
+const SILVER = scope('SILVER', 'bullion', 'factors', 'silver')
+
 describe('factorSwitches', () => {
   it('finds an index’s switches in its section and a metal’s under its contract', () => {
-    expect(factorSwitches(params, 'NIFTY')).toEqual({ pcr: 'off', crude: 'on' })
-    expect(offNames(factorSwitches(params, 'GOLD'))).toEqual(['peer_metal'])
-    expect(offNames(factorSwitches(params, 'GOLDM'))).toEqual([])
+    expect(factorSwitches(params, NIFTY)).toEqual({ pcr: 'off', crude: 'on' })
+    expect(offNames(factorSwitches(params, GOLD))).toEqual(['peer_metal'])
+    expect(offNames(factorSwitches(params, GOLDM))).toEqual([])
   })
 
   it('has none for a market the app does not load, or an unknown scope', () => {
-    expect(factorSwitches({ core: {}, bullion: params.bullion }, 'NIFTY')).toBeUndefined()
-    expect(factorSwitches(params, 'SILVER')).toBeUndefined()
-    expect(factorSwitches(params, 'FINNIFTY')).toBeUndefined()
-    expect(factorSwitches(undefined, 'NIFTY')).toBeUndefined()
+    expect(factorSwitches({ core: {}, bullion: params.bullion }, NIFTY)).toBeUndefined()
+    expect(factorSwitches(params, SILVER)).toBeUndefined()
+    expect(factorSwitches(params, undefined)).toBeUndefined()
+    expect(factorSwitches(undefined, NIFTY)).toBeUndefined()
   })
 })
 

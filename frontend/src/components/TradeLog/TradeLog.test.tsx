@@ -5,6 +5,7 @@ import type { JournalQuery } from '../../api/client'
 import type { PaperTradeDetailOut, PaperTradeOut } from '../../api/types'
 import { makeSignal, trade } from '../../test/fixtures'
 import { useMarketStore } from '../../state/store'
+import { WithModules } from '../../test/WithModules'
 import { TradeLog } from './TradeLog'
 
 const DAY = 86_400_000
@@ -151,7 +152,7 @@ function setup(trades: PaperTradeOut[] = [win, loss, gold], extra: Extra = {}) {
       closeBlock={closeBlock}
     />
   )
-  const { rerender } = render(page(latest))
+  const { rerender } = render(page(latest), { wrapper: WithModules })
   return {
     load,
     loadDetail,
@@ -460,6 +461,7 @@ describe('TradeLog', () => {
         load={() => Promise.resolve([hinted])}
         loadDetail={loadDetail}
       />,
+      { wrapper: WithModules },
     )
     const row = await screen.findByTestId('trade-o1')
     expect(within(row).getByTestId('trade-hint-o1')).toHaveTextContent('Book profit')
@@ -572,6 +574,7 @@ describe('TradeLog', () => {
     )
     render(
       <TradeLog markets={['NIFTY']} now={NOW} revision={0} load={load} loadDetail={loadDetail} />,
+      { wrapper: WithModules },
     )
     await screen.findByTestId('trade-w1')
     await act(async () => {
@@ -588,6 +591,7 @@ describe('TradeLog', () => {
     const loadDetail = vi.fn(() => Promise.resolve(detailOf(win)))
     const { rerender } = render(
       <TradeLog markets={['NIFTY']} now={NOW} revision={0} load={load} loadDetail={loadDetail} />,
+      { wrapper: WithModules },
     )
     await screen.findByTestId('trade-w1')
     rerender(
@@ -617,6 +621,7 @@ describe('TradeLog trades opened by hand and changed levels', () => {
     )
     render(
       <TradeLog markets={['NIFTY']} now={NOW} revision={0} load={load} loadDetail={loadDetail} />,
+      { wrapper: WithModules },
     )
     const row = await screen.findByTestId('trade-m1')
     expect(row).toHaveTextContent('manual')
@@ -644,6 +649,7 @@ describe('TradeLog trades opened by hand and changed levels', () => {
         load={vi.fn(() => Promise.resolve([open]))}
         saveLevels={saveLevels}
       />,
+      { wrapper: WithModules },
     )
     await screen.findByTestId('trade-o1')
     fireEvent.click(screen.getByRole('button', { name: 'Levels' }))

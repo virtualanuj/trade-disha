@@ -36,7 +36,8 @@
 | E77.7b Feed events and latency per package | done (`456b535`; plan.md "Milestone E77.7b") |
 | E77.7c Cleanup per app | done (`921d048`; plan.md "Milestone E77.7c") |
 | E77.8 App gates | done (`d149747`; plan.md "Milestone E77.8") |
-| E77.9 – E77.11 | not started |
+| E77.9a Frontend seams, files not moved | built, awaiting commit (plan.md "Milestone E77.9a") |
+| E77.9b, E77.9c, E77.10, E77.11 | not started |
 
 ## Context
 
@@ -1069,15 +1070,22 @@ entry goes into plan.md.
 
    *Demo:* `.venv-bullion` has no `tradedisha.nse`, and its gate is green.
    *Status:* done (`d149747`; plan.md "Milestone E77.8").
-9. **E77.9 Frontend modules.**
-   - The core / modules / connectors / apps layout, `FrontendModule`, the slices and the
-     frame registry.
-   - The ESLint boundaries, the app alias and `flavourGuard`.
-   - The Logs drawer's package filter and "All apps" switch, and the bank's plain rows.
-   - The frontend half of the app gates.
+9. **E77.9 Frontend modules**, in three steps (the owner's call, 18/12/2026), each with
+   its own commit:
+   - **E77.9a Seams in place, files not moved.** `FrontendModule` and
+     `FrontendConnector` (`lib/modules.ts`), the full app's registry (`lib/registry.ts`),
+     a store per module, the frame registry, the types split per module, and `App`,
+     `Live` and the shared files reading the registry. The full app's behaviour is
+     unchanged; the bullion app's page opens on its first metal, with no NSE entry on the
+     strip. *Status:* built, awaiting commit (plan.md "Milestone E77.9a").
+   - **E77.9b The move, the boundaries and the per-app builds.** The core / modules /
+     connectors / apps layout, the ESLint boundaries, the app alias and `flavourGuard`,
+     the app list test, the frontend half of the app gates, and the latency overlay's
+     rows for the loaded markets only. *Status:* not started.
+   - **E77.9c Views across apps.** The Logs drawer's package filter and "All apps"
+     switch, and the bank's plain rows. *Status:* not started.
 
-   *Demo:* each app's bundle builds and its page shows only its tabs. *Status:* not
-   started.
+   *Demo:* each app's bundle builds and its page shows only its tabs.
 10. **E77.10 Bundles and deployment.**
     - `make build|start APP=…` and the `dist/` layout, pinned to the repo's lock.
     - The home folder, `run.sh` with `install-service`, and the generated README.
@@ -1174,6 +1182,28 @@ entry goes into plan.md.
     installed, so it runs in the gate only.
   - The gate runner is `tradedisha.testsupport.gate`, linted and typed by the full gates;
     the lean apps' pyprojects carry the gate's dev group (no ruff: lint runs once).
+- **Frontend seams (E77.9a).**
+  - One Zustand store per module (core's `useMarketStore`, `useNseStore`,
+    `useBullionStore`), not slices of one store: they type cleanly when the module list is
+    chosen at build time, and a bullion bundle never imports NSE's store.
+  - A module contributes components (rendered by core, keyed by the module's name), pure
+    functions, and `Reader`s over its own store (`lib/reader.ts`, read through
+    `useSyncExternalStore`). Core never calls a module's hook in a loop, so the hook order
+    stays fixed when the focus moves between markets.
+  - The bundle's list is filtered at run time by `health.modules`, so the full bundle
+    against a bullion backend shows bullion and macro only. Before the first health (no
+    list yet) every module counts as loaded.
+  - The tabs are core's (`tabs`, by module): each module sets its own, and one rule picks
+    the first offered tab when the open one is no longer offered. During a hello every
+    module sets its tabs first and the rule runs once after, so a metal tab survives a
+    reconnect.
+  - A name no market claims (any index) is NSE's (`rest`), as the backend has it.
+  - The factor labels and help text stay in core: they are display text for the Factors
+    tab, and the scopes come from the modules.
+  - Connectors are not filtered at run time (the health lists none): the nse app's page
+    shows the cTrader entry until E77.9b's per-app bundle drops it.
+  - Macro has no frames and no types file of its own yet; its module only says it is
+    loaded.
 - **Env names.** They are kept as they are (no `TRADEDISHA_NSE_` prefix).
 - **Bundles and deployment.**
   - A bundle is code only, and the state lives in a home folder (`~/tradedisha` by
@@ -1257,7 +1287,8 @@ entry goes into plan.md.
   redaction in core's log now masks them, with a test against the fake token endpoint.
 - **Seen in E77.5b's bullion-app check, for E77.9:** the bullion app's page starts focused
   on NIFTY ("Waiting for instruments…" until an MCX tab is picked), and its rates strip
-  keeps empty NIFTY and SENSEX entries.
+  keeps empty NIFTY and SENSEX entries. Fixed in E77.9a (the run-time filter and the
+  first-tab rule; an App test checks).
 
 **Risks:**
 - **Behaviour drift in the session split** (E77.5) is the biggest risk.

@@ -39,13 +39,6 @@ export interface BannerOut {
   since_ms: number | null
 }
 
-/** Bullion trades MCX hours (to 23:30), not NSE's; mirrors `BullionStatusOut`. */
-export interface BullionStatusOut {
-  status: 'live' | 'stale' | 'closed' | 'holiday'
-  /** when prices went stale */
-  since_ms: number | null
-}
-
 export type CtraderState = 'not_configured' | 'missing' | 'valid' | 'expired'
 
 /** one cTrader spot symbol in the drawer: its last price and when; null before the first */
@@ -104,46 +97,9 @@ export interface HealthResponse {
   feed_live: boolean
   /** why the screen is not live; null when all is well */
   banner: BannerOut | null
-  /** MCX session state for the BULLION tab; null without bullion. Display only. */
-  bullion: BullionStatusOut | null
   serves_frontend: boolean
   /** the app's markets in its order (`nse`, `bullion`, `macro`); the first sets the status */
   modules: string[]
-}
-
-export interface InstrumentOut {
-  instrument_key: string
-  trading_symbol: string
-  instrument_type: 'INDEX' | 'FUT' | 'CE' | 'PE'
-  expiry: string | null
-  strike: number | null
-  lot_size: number
-}
-
-export interface StrikePairOut {
-  strike: number
-  ce: InstrumentOut
-  pe: InstrumentOut
-}
-
-export interface ResolvedIndexOut {
-  index: string
-  spot: InstrumentOut
-  future: InstrumentOut
-  options_expiry: string
-  is_expiry_day: boolean
-  strike_step: number
-  atm: number
-  lot_size: number
-  strikes: StrikePairOut[]
-}
-
-export interface IndexPrices {
-  index: string
-  spot_ltp: number | null
-  spot_ts: number | null
-  fut_ltp: number | null
-  fut_ts: number | null
 }
 
 export interface HopOut {
@@ -172,7 +128,7 @@ export interface MetricsResponse {
   last_15m: HopOut[]
 }
 
-interface FrameBase {
+export interface FrameBase {
   ts: number
   t_src: number | null
   t_in: number | null
@@ -185,35 +141,26 @@ interface FrameBase {
 }
 
 /**
- * The `hello` snapshot. Each market adds its own keys (E77.5a): an app without NSE sends no
- * `instruments`, `prices`, `chains`, `candles`, `stats` or `flow`, one without bullion no
- * `bullion`, `bullion_candles` or `bullion_chains`; an absent key reads as empty.
+ * The `hello` snapshot: core's keys. Each market adds its own (E77.5a), read by its module
+ * (`HelloPayload & NseHello`, `& BullionHello`); an app without that market sends none.
  */
+export interface HelloPayload {
+  health: HealthResponse
+  bias: BiasOut[]
+  parameters: ParametersOut
+  signals_active: SignalOut[]
+  /** without evidence: only the signal card reads it, from `signals_active` */
+  signals_today: SignalBriefOut[]
+  gates: GateOut[]
+  paper_trades: PaperTradeOut[]
+  bank: BankOut
+  news: NewsOut
+  quotes: QuoteOut[]
+}
+
 export interface HelloFrame extends FrameBase {
   type: 'hello'
-  payload: {
-    health: HealthResponse
-    instruments?: ResolvedIndexOut[]
-    prices?: IndexPrices[]
-    chains?: ChainOut[]
-    candles?: CandlesResponse[]
-    bias: BiasOut[]
-    parameters: ParametersOut
-    signals_active: SignalOut[]
-    /** without evidence: only the signal card reads it, from `signals_active` */
-    signals_today: SignalBriefOut[]
-    gates: GateOut[]
-    flow?: FlowOut[]
-    paper_trades: PaperTradeOut[]
-    bank: BankOut
-    stats?: IndexStatsOut[]
-    bullion?: BullionOut
-    bullion_candles?: BullionCandlesOut[]
-    /** GOLD's and SILVER's MCX options (E53); empty without them */
-    bullion_chains?: BullionChainOut[]
-    news: NewsOut
-    quotes: QuoteOut[]
-  }
+  payload: HelloPayload
 }
 
 /** A market-wide rate on the rates strip that no other view carries: SENSEX (E26). */
@@ -230,75 +177,9 @@ export interface QuoteOut {
   ago_5m: number | null
 }
 
-/** Every metal's MCX options for the panel (E53), at most once a chain interval. */
-export interface BullionChainFrame extends FrameBase {
-  type: 'bullion_chain'
-  payload: BullionChainOut[]
-}
-
-/** One side of a strike in the MCX options panel; `oi_chg` is over the window. */
-export interface OptionSideOut {
-  ltp: number | null
-  oi: number | null
-  oi_chg: number | null
-  iv: number | null
-}
-
-export interface OptionRowOut {
-  strike: number
-  call: OptionSideOut
-  put: OptionSideOut
-}
-
-/** A metal's MCX options (E53): mirrors `api/bullion_chain.py:BullionChainOut`. */
-export interface BullionChainOut {
-  /** GOLD or SILVER: a mini's tab shows its metal's */
-  metal: string
-  expiry: string | null
-  /** the future the series is written on (its key when no tab trades it) */
-  underlying_symbol: string | null
-  price: number | null
-  atm: number | null
-  step: number | null
-  /** the last closed minute the summary reads */
-  minute_ts: number | null
-  pcr: number | null
-  pcr_change: number | null
-  skew: number | null
-  call_wall: number | null
-  put_wall: number | null
-  window_minutes: number
-  rows: OptionRowOut[]
-  /** the last option tick */
-  updated_ts: number | null
-}
-
 export interface QuotesFrame extends FrameBase {
   type: 'quotes'
   payload: QuoteOut[]
-}
-
-/** Order-flow score for an index and its parts, each -1 (selling) to +1 (buying). */
-export interface FlowOut {
-  index: string
-  ts: number
-  /** null when no part has data */
-  score: number | null
-  fut_book: number | null
-  fut_trades: number | null
-  options: number | null
-  /** true when signals fire on it; false while it is only recorded (shadow) */
-  live: boolean
-}
-
-export interface FlowFrame extends FrameBase {
-  type: 'flow'
-  payload: FlowOut
-}
-
-export interface TickFrame extends FrameBase {
-  type: 'tick'
-  payload: IndexPrices
 }
 
 export interface HealthFrame extends FrameBase {
@@ -311,70 +192,26 @@ export interface PongFrame extends FrameBase {
   payload: null
 }
 
+/** Core's frames. A market's are its module's (`nseTypes.ts`, `bullionTypes.ts`). */
 export type Frame =
   | HelloFrame
   | QuotesFrame
-  | BullionChainFrame
-  | TickFrame
   | HealthFrame
   | PongFrame
-  | ChainFrame
-  | CandleFrame
   | BiasFrame
   | ParametersFrame
   | SignalFrame
   | PaperTradeFrame
   | SignalLiveFrame
-  | StatsFrame
-  | FlowFrame
-  | BullionFrame
-  | BullionCandleFrame
   | ChartBarFrame
   | ChartFormingFrame
   | NewsFrame
   | BankFrame
 
-export type BuildUp =
-  'long_buildup' | 'short_buildup' | 'short_covering' | 'long_unwinding' | 'none'
-
-export interface LegOut {
-  ltp: number | null
-  chg_pct: number | null
-  oi: number | null
-  oi_chg_open: number | null
-  oi_chg_min: number | null
-  iv: number | null
-  buildup: BuildUp
-}
-
-export interface ChainRowOut {
-  strike: number
-  ce: LegOut
-  pe: LegOut
-}
-
-export interface ChainOut {
-  index: string
-  expiry: string
-  /** the options expiry after this one, ISO, which the panel can show instead (E68); null on
-   * the next expiry's own chain and when there is none. Absent from older test fixtures. */
-  next_expiry?: string | null
-  step: number
-  atm: number
-  spot: number | null
-  pcr: number | null
-  max_pain: number | null
-  total_ce_oi: number
-  total_pe_oi: number
-  oi_baseline: 'session_open' | 'partial'
-  max_abs_oi_chg: number
-  updated_ts: number | null
-  rows: ChainRowOut[]
-}
-
-export interface ChainFrame extends FrameBase {
-  type: 'chain'
-  payload: ChainOut
+/** Any frame as it comes off the socket, before its owner (core or a module) reads it. */
+export interface WireFrame extends FrameBase {
+  type: string
+  payload: unknown
 }
 
 export interface CandleOut {
@@ -439,17 +276,6 @@ export interface FormingBarOut {
 export interface ChartFormingFrame extends FrameBase {
   type: 'chart_forming'
   payload: { bars: FormingBarOut[] }
-}
-
-export interface CandlesResponse {
-  index: string
-  spot_key: string
-  candles: CandleOut[]
-  overlays: OverlayOut[]
-  /** the near-month future's candles, for net volume under the index chart */
-  fut_candles: CandleOut[]
-  /** today's bias per minute, for the 1-minute chart's hover (E63) */
-  bias: BiasPoint[]
 }
 
 /** A market's bias at one minute close, without the evidence. Mirrors api BiasPoint. */
@@ -567,11 +393,6 @@ export interface ConfigVersionDetail extends ConfigVersionOut {
   /** by section, not re-validated: an old version may not have today's fields (one saved
    * before the sections is shown converted) */
   params: ParamValues
-}
-
-export interface CandleFrame extends FrameBase {
-  type: 'candle'
-  payload: { index: string; role: 'spot' | 'fut'; candle: CandleOut }
 }
 
 export interface BiasFrame extends FrameBase {
@@ -1066,131 +887,6 @@ export interface FeedEventOut {
   problem: boolean
 }
 
-/** Day statistics for the index details view. A null means the feed has no source for it. */
-export interface IndexStatsOut {
-  index: string
-  day_open: number | null
-  day_high: number | null
-  day_low: number | null
-  /** 0 at the day's low, 1 at the day's high */
-  range_pos: number | null
-  prev_close: number | null
-  change: number | null
-  change_pct: number | null
-  high_52w: number | null
-  low_52w: number | null
-  /** futures price minus spot */
-  fut_premium: number | null
-  vix: number | null
-  vix_change_pct: number | null
-  updated_ts: number | null
-  /** sector indices shown on the panel, in config order (E11); display only */
-  sectors: SectorOut[]
-  /** the top bar's tickers (E70): the future's own day, and each price five minutes ago */
-  fut_day_high: number | null
-  fut_day_low: number | null
-  fut_change_pct: number | null
-  spot_ago_5m: number | null
-  fut_ago_5m: number | null
-}
-
-/** A sector index beside the index it helps explain (E11). */
-export interface SectorOut {
-  /** Upstox NSE_INDEX name: "Nifty Fin Service" */
-  name: string
-  /** shown: "Fin Service" */
-  label: string
-  ltp: number | null
-  prev_close: number | null
-  /** points */
-  change: number | null
-  change_pct: number | null
-}
-
-export interface StatsFrame extends FrameBase {
-  type: 'stats'
-  payload: IndexStatsOut
-}
-
-/**
- * One metal on the BULLION tab: its MCX near-month future (spec §6.6). Display only.
- * GOLD is quoted per 10 g, SILVER per kg. A null means Upstox has not sent it.
- */
-export interface BullionMetalOut {
-  /** GOLD or SILVER */
-  metal: string
-  /** e.g. "GOLD FUT 04 DEC 26" */
-  trading_symbol: string
-  /** ISO date */
-  expiry: string | null
-  lot_size: number
-  ltp: number | null
-  prev_close: number | null
-  change: number | null
-  change_pct: number | null
-  day_open: number | null
-  day_high: number | null
-  day_low: number | null
-  /** 0 at the day's low, 1 at the high */
-  range_pos: number | null
-  /** average traded price, the exchange's VWAP */
-  atp: number | null
-  volume: number | null
-  oi: number | null
-  bid: number | null
-  ask: number | null
-  bid_qty: number | null
-  ask_qty: number | null
-  /** ask minus bid */
-  spread: number | null
-  /** total quantity waiting to buy / to sell */
-  tbq: number | null
-  tsq: number | null
-  buy_sell_ratio: number | null
-  /** the contract's high and low over the last year, including today */
-  range_high: number | null
-  range_low: number | null
-  lower_circuit: number | null
-  upper_circuit: number | null
-  next_symbol: string | null
-  next_expiry: string | null
-  next_ltp: number | null
-  /** next month minus near month */
-  calendar_spread: number | null
-  calendar_spread_pct: number | null
-  updated_ts: number | null
-  /** rupees per point per lot */
-  point_value: number
-  /** the price five minutes ago, for the top bar's fast move (E70) */
-  ago_5m: number | null
-}
-
-export interface BullionOut {
-  /** empty without the live Upstox feed */
-  metals: BullionMetalOut[]
-  /** kilograms of silver one kilogram of gold buys */
-  ratio: number | null
-}
-
-export interface BullionCandlesOut {
-  metal: string
-  candles: CandleOut[]
-  /** only `vwap` is set */
-  overlays: OverlayOut[]
-  /** today's bias per minute, for the 1-minute chart's hover (E63) */
-  bias: BiasPoint[]
-}
-
-export interface BullionFrame extends FrameBase {
-  type: 'bullion'
-  payload: BullionOut
-}
-
-export interface BullionCandleFrame extends FrameBase {
-  type: 'bullion_candle'
-  payload: { metal: string; candle: CandleOut; overlay: OverlayOut }
-}
-
 /** One story from Upstox's news API (spec §6.7), merged across the stocks it names. */
 export interface HeadlineOut {
   heading: string
@@ -1270,12 +966,6 @@ export interface RawTicksPayload {
   /** newest first */
   ticks: RawTickOut[]
 }
-
-/** The frames of `/ws/next-chain/{index}`, the next expiry's chain (E68, spec §12.4).
- * `retry`: the session is still starting, so the page tries again; otherwise final. */
-export type NextChainFrame =
-  | { type: 'chain'; payload: ChainOut; t_out: number }
-  | { type: 'unavailable'; reason: string; retry: boolean }
 
 /** The frames of `/ws/raw`, the Data drawer's own socket (spec §12.3). */
 export type RawFrame =

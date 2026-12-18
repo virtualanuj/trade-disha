@@ -139,11 +139,15 @@ const FrameRow = memo(function FrameRow({
         }}
       >
         <td className="pr-2">{fmtIstMillis(f.recvAt)}</td>
-        <td className="pr-2 text-fg">{f.type}</td>
+        <td className="pr-2 text-fg">
+          {f.type}
+          {/* the module that reads it (E77.9); core's frames are left untagged */}
+          {f.owner === 'core' ? null : <span className="text-fg-muted"> · {f.owner}</span>}
+        </td>
         <td className="pr-2 text-right">{size(f.bytes)}</td>
         <td className="pr-2 text-right">{tIn == null ? '' : fmtCount(tOut - tIn)}</td>
-        <td className="max-w-0 truncate font-sans" title={summarize(f.frame)}>
-          {summarize(f.frame)}
+        <td className="max-w-0 truncate font-sans" title={summarize(f)}>
+          {summarize(f)}
         </td>
       </tr>
       {open ? (

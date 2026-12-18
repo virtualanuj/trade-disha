@@ -1,8 +1,9 @@
 import { frameLog, utf8Bytes } from '../lib/frameLog'
 import { clientLatency } from '../lib/latency'
 import { syncMarketClock } from '../lib/marketClock'
+import type { FrameHandler, FrameLine, FrameModule } from '../lib/modules'
 import { useMarketStore } from '../state/store'
-import type { BullionOut, Frame } from './types'
+import type { Frame, HelloPayload, WireFrame } from './types'
 
 const MIN_BACKOFF = 500
 const MAX_BACKOFF = 10_000
@@ -11,8 +12,25 @@ export const PING_MS = 5_000
 /** how long a ping may go unanswered before the socket is taken for dead */
 export const SILENT_MS = 15_000
 
-/** the bullion snapshot of an app without bullion (its hello has none) */
-const NO_BULLION: BullionOut = { metals: [], ratio: null }
+/** a module's frame type: who reads it, and its line for the Data drawer */
+interface Route {
+  owner: string
+  handle: FrameHandler
+  line: FrameLine | undefined
+}
+
+/** each module frame type's route; a type two modules claim is a mistake in the registry */
+export function frameRoutes(modules: readonly FrameModule[]): Map<string, Route> {
+  const routes = new Map<string, Route>()
+  for (const m of modules) {
+    for (const [type, handle] of Object.entries(m.frames)) {
+      const held = routes.get(type)
+      if (held) throw new Error(`frame '${type}' is both ${held.owner}'s and ${m.name}'s`)
+      routes.set(type, { owner: m.name, handle, line: m.lines?.[type] })
+    }
+  }
+  return routes
+}
 
 /** A socket's handlers off: nothing it reports any more reaches the store. */
 function detach(ws: WebSocket) {
@@ -29,7 +47,20 @@ function wsUrl(): string {
 }
 
 /**
- * Keeps one WebSocket open, with exponential reconnect, feeding the market store.
+ * A hello into the stores: core's part, then each module's (a market the app does not run
+ * sends none of its keys, and its module reads them as empty), then the open tab gives way
+ * if no market offers it any more. Hello replaces all live state.
+ */
+export function applyHello(p: HelloPayload, modules: readonly FrameModule[]) {
+  const s = useMarketStore.getState()
+  s.applyHello(p)
+  for (const m of modules) m.hello(p)
+  s.settleTab()
+}
+
+/**
+ * Keeps one WebSocket open, with exponential reconnect, feeding the stores: core's frames
+ * go to core's store, a market's to its module (E77.9), and `hello` to both.
  *
  * A socket can stay open and go silent (a stalled backend, a dead network path): the page
  * would show frozen prices as live. So a quiet socket is pinged, and one that leaves a
@@ -45,6 +76,12 @@ export class MarketSocket {
   private lastRecv = 0
   /** when the unanswered ping was sent; null when none is awaited */
   private pingSentAt: number | null = null
+  private readonly routes: Map<string, Route>
+
+  /** `modules`: the app's (`lib/registry.ts`); each frame type a module declares is its own */
+  constructor(private readonly modules: readonly FrameModule[] = []) {
+    this.routes = frameRoutes(modules)
+  }
 
   /** connects, and starts the latency summary; reconnects until `stop` */
   start() {
@@ -81,8 +118,10 @@ export class MarketSocket {
     }
     ws.onmessage = (ev: MessageEvent<string>) => {
       this.lastRecv = Date.now()
-      const frame = JSON.parse(ev.data) as Frame
-      frameLog.record(frame, utf8Bytes(ev.data), this.lastRecv) // the Data drawer's log (E56)
+      const frame = JSON.parse(ev.data) as WireFrame
+      const route = this.routes.get(frame.type)
+      // the Data drawer's log (E56), each frame with its owner (E77.9)
+      frameLog.record(frame, utf8Bytes(ev.data), this.lastRecv, route?.owner, route?.line)
       this.handle(frame)
     }
     ws.onclose = () => {
@@ -146,41 +185,23 @@ export class MarketSocket {
   }
 
   /**
-   * One frame into the store. Every frame re-bases the market clock on its `t_mkt` first;
-   * price frames (`tick`, and `bullion` / `quotes` set off by a tick) are timed for latency.
+   * One frame into the stores. Every frame re-bases the market clock on its `t_mkt` first;
+   * price frames (a module's `tick` and `bullion`, and `quotes` set off by a tick) are timed
+   * for latency.
    */
-  private handle(frame: Frame) {
+  private handle(wire: WireFrame) {
     const recvAt = Date.now()
-    syncMarketClock(frame.t_mkt, recvAt)
+    syncMarketClock(wire.t_mkt, recvAt)
+    const route = this.routes.get(wire.type)
+    if (route) {
+      route.handle(wire, recvAt)
+      return
+    }
+    const frame = wire as Frame
     const s = useMarketStore.getState()
     switch (frame.type) {
-      case 'hello': {
-        // a market the app does not run sends none of its keys: read as empty
-        const p = frame.payload
-        s.applyHello(
-          p.health,
-          p.instruments ?? [],
-          p.prices ?? [],
-          p.chains ?? [],
-          p.candles ?? [],
-          p.bias,
-          p.parameters,
-          p.signals_active,
-          p.signals_today,
-          p.gates,
-          p.paper_trades,
-          p.stats ?? [],
-          p.flow ?? [],
-        )
-        s.applyBullion(p.bullion ?? NO_BULLION, p.bullion_candles ?? [])
-        s.applyNews(p.news)
-        s.applyBank(p.bank)
-        s.applyQuotes(p.quotes)
-        s.applyBullionChains(p.bullion_chains ?? [])
-        break
-      }
-      case 'bullion_chain':
-        s.applyBullionChains(frame.payload)
+      case 'hello':
+        applyHello(frame.payload, this.modules)
         break
       case 'quotes':
         if (frame.lat) clientLatency.recordFrame(frame.t_out, recvAt, frame.lat) // US (enh. 43)
@@ -192,40 +213,20 @@ export class MarketSocket {
       case 'news':
         s.applyNews(frame.payload)
         break
-      case 'bullion':
-        if (frame.lat) clientLatency.recordFrame(frame.t_out, recvAt, frame.lat) // MCX (enh. 43)
-        s.applyBullion(frame.payload)
-        break
       case 'chart_bar':
         s.applyChartBar(frame.payload)
         break
       case 'chart_forming':
         s.applyForming(frame.payload.bars)
         break
-      case 'bullion_candle':
-        s.applyBullionCandle(frame.payload.metal, frame.payload.candle, frame.payload.overlay)
-        break
-      case 'tick':
-        clientLatency.recordFrame(frame.t_out, recvAt)
-        s.applyTick(frame.payload)
-        break
       case 'health':
         s.applyHealth(frame.payload)
-        break
-      case 'chain':
-        s.applyChain(frame.payload)
-        break
-      case 'candle':
-        s.applyCandle(frame.payload.index, frame.payload.role, frame.payload.candle)
         break
       case 'bias':
         s.applyBias(frame.payload.bias, frame.payload.overlay, frame.payload.gates)
         break
       case 'signal':
         s.applySignal(frame.payload.signal, frame.payload.gates)
-        break
-      case 'stats':
-        s.applyStats(frame.payload)
         break
       case 'paper_trade':
         s.applyTrades(frame.payload.trades)
@@ -235,9 +236,6 @@ export class MarketSocket {
         break
       case 'parameters':
         s.applyParameters(frame.payload, frame.payload.effective_from_minute_ts)
-        break
-      case 'flow':
-        s.applyFlow(frame.payload)
         break
       case 'pong':
         break

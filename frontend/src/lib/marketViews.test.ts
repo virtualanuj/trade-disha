@@ -1,6 +1,10 @@
-import type { BullionOut, IndexPrices, PaperTradeOut } from '../api/types'
+import type { BullionOut } from '../api/bullionTypes'
+import type { IndexPrices } from '../api/nseTypes'
+import type { PaperTradeOut } from '../api/types'
 import { trade } from '../test/fixtures'
-import { newestBullionTs, newestIndexTickTs, openTradeCount, tradeRevision } from './marketViews'
+import { newestBullionTs } from './bullion/views'
+import { openTradeCount, tradeRevision } from './marketViews'
+import { newestIndexTickTs } from './nse/views'
 
 const price = (index: string, spot: number | null, fut: number | null): IndexPrices => ({
   index,

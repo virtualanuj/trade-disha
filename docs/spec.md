@@ -119,11 +119,15 @@ TradeDisha/
 ├── frontend/
 │   ├── package.json
 │   └── src/
-│       ├── api/                 # REST client, WS client, hand-written types
-│       ├── state/               # Zustand store
+│       ├── api/                 # REST client, WS client, hand-written types (core's
+│       │                        # types.ts, nseTypes.ts, bullionTypes.ts)
+│       ├── state/               # Zustand stores: core's, NSE's, bullion's
 │       ├── lib/                 # formatting, panels, prefs, latency, direction, summaries,
 │       │                        # config form helpers, factor names and help, news, tabs,
-│       │                        # rates, market clock
+│       │                        # rates, market clock; modules.ts (the module seam),
+│       │                        # registry.ts (the app's modules and connectors),
+│       │                        # connectors.ts; nse/, bullion/, macro/ (each module's
+│       │                        # declaration, rates, tickers, summaries)
 │       ├── theme/               # dark/light theme
 │       └── components/          # one folder per component, test beside it: TopBar,
 │                                # IndexTabs, IndexTiles, BullionView, BiasMeter, PriceChart,
@@ -2843,20 +2847,42 @@ NIFTY tab                           Headlines minimised
   clock tick cannot change are memoised; no layout thrash on tick.
 
 ### 13.4 State and data flow
-- WS client with exponential reconnect; on `hello` replaces all live stores.
-- One Zustand store (`state/store.ts`), keyed by index name where it varies: `prices`,
-  `chains`, `candles`, `futCandles`, `overlays`, `bias`, `signals` (the
-  active one, with `live` levels), `gates`, `flow`, `stats`; plus `ws`, `instruments`,
-  `selectedIndex`, `trades`, `signalHistory` (briefs: a `signal` frame's evidence is not
-  kept there), `health`, `parameters`, `parametersEffectiveFrom`, `bullion`,
-  `bullionCandles`, `bullionOverlays`, `bullionChains`, `quotes`, `news` and `bank`; for
-  the charts (§13.2), `biasPoints`, `chartBars`, `chartLoading`, `forming` and `helloSeq`;
-  and `chartTradeId`, the trade whose chart is open. `selectedIndex` is an index or a
-  metal contract.
-  The metal contracts use the same per-name maps as the indices. A slice that changes with
-  the frames is read by the component that shows it (`components/Live/`), not by `App`,
-  which selects small values (`lib/marketViews.ts`); `useNow` is one shared clock per
-  interval.
+- **Modules.** The page has the backend's seam (§6.1): each market is a `FrontendModule`
+  (`lib/modules.ts`; `lib/nse/module.ts`, `lib/bullion/module.ts`, `lib/macro/module.ts`)
+  and each connector a `FrontendConnector` (`lib/connectors.ts`), listed for the app in
+  `lib/registry.ts` in the backend app's order (nse, bullion, macro; upstox, ctrader).
+  A module gives its part of `hello`, its frame handlers and their Sent-to-browser lines,
+  and, for a market, a `MarketContribution`: its exchange, the names it claims (NSE
+  claims every name no other market does), its trade group, factor scopes and neutral
+  band, its liveness, pill and banner, its newest tick (a `Reader` over its own store,
+  `lib/reader.ts`), and the components core renders for the focus: tiles, chart, chain,
+  any bias extra (NSE's flow line), tickers and its part of the rates strip. A connector
+  gives its top-bar control (Upstox's login) and its Tools entries (cTrader's drawer and
+  chip). Core never calls a module's hook in a loop, so the hooks stay in one order when
+  the focus moves between markets. The list is filtered at run time by the health's
+  `modules`, so a page against a lean app shows only that app's markets; before the first
+  health every module counts.
+- WS client with exponential reconnect; on `hello` replaces all live stores: core's keys
+  first, then each loaded module's own, then the tab rule below. Core's frames are handled
+  in the client; a market's go to the module that declares them (`frameRoutes`; two
+  modules may not claim one type), and the frame log records which module owns each.
+- **Stores.** One Zustand store per module, keyed by name where it varies:
+  - core's (`state/store.ts`): `bias`, `overlays`, `signals` (the active one, with `live`
+    levels), `gates`, `ws`, `selectedIndex`, `tabs` (each module's tab names), `trades`,
+    `signalHistory` (briefs: a `signal` frame's evidence is not kept there), `health`,
+    `parameters`, `parametersEffectiveFrom`, `quotes`, `news` and `bank`; for the charts
+    (§13.2), `biasPoints`, `chartBars`, `chartLoading`, `forming` and `helloSeq`; and
+    `chartTradeId`, the trade whose chart is open;
+  - NSE's (`state/nseStore.ts`): `instruments`, `prices`, `chains`, `candles`,
+    `futCandles`, `flow` and `stats`;
+  - bullion's (`state/bullionStore.ts`): `bullion`, `bullionCandles`, `bullionOverlays`
+    and `bullionChains`.
+
+  `selectedIndex` is any module's tab (an index or a metal contract). When the open tab
+  is no longer offered, the first offered tab opens: a bullion-only app opens on its first
+  metal. A slice that changes with the frames is read by the component that shows it
+  (`components/Live/`, a module's components), not by `App`, which selects small values
+  (`lib/marketViews.ts`); `useNow` is one shared clock per interval.
 - Per-browser preferences in `localStorage`, read through one small hook with a
   try/catch fallback to defaults: theme, `layout` (`{chainWidth, chartHeight, newsHeight}`),
   `panels` (which panels are minimised; an older `chainOpen` key is read once to carry

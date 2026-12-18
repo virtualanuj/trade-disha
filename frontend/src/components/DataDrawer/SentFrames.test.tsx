@@ -1,10 +1,12 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 
+import type { TickFrame } from '../../api/nseTypes'
 import type { Frame } from '../../api/types'
 import { FrameLog } from '../../lib/frameLog'
+import { NSE } from '../../lib/nse/module'
 import { REDRAW_MS, SentFrames } from './SentFrames'
 
-function tickFrame(spot: number): Frame {
+function tickFrame(spot: number): TickFrame {
   return {
     type: 'tick',
     ts: 0,
@@ -42,12 +44,13 @@ describe('SentFrames', () => {
 
   it('lists the frames received before it opened, newest first, with JSON on click', () => {
     const log = new FrameLog()
-    log.record(tickFrame(24500), 120, 1_794_800_000_000)
+    log.record(tickFrame(24500), 120, 1_794_800_000_000, 'nse', NSE.lines?.tick)
     log.record(pong, 60, 1_794_800_000_500)
     render(<SentFrames log={log} />)
     const rows = screen.getAllByRole('row', { expanded: false })
     expect(rows[0]).toHaveTextContent('pong')
-    expect(rows[1]).toHaveTextContent('tick')
+    expect(rows[1]).toHaveTextContent('tick · nse') // the module that owns the frame (E77.9)
+    expect(rows[0]).not.toHaveTextContent('·') // core's frames carry no owner
     expect(rows[1]).toHaveTextContent('NIFTY spot 24500 · fut —')
     expect(rows[1]).toHaveTextContent('120 B')
     expect(within(nth(rows, 1)).getAllByRole('cell')[3]).toHaveTextContent('4')

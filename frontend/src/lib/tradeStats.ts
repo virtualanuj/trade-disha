@@ -1,5 +1,4 @@
 import type { ExitReason, PaperTradeOut } from '../api/types'
-import { METAL_TABS } from '../state/store'
 
 /**
  * The Trades page's summary, worked out from the trades the table shows, so it follows
@@ -118,17 +117,26 @@ export interface SummaryScope {
   summary: TradeSummary
 }
 
+/** A market's group of signal trades: 'Index options', 'Bullion' (its module's `tradeGroup`) */
+export interface TradeGroup {
+  key: string
+  label: string
+  /** whether a trade on this index or metal is in the group */
+  owns: (name: string) => boolean
+}
+
 /**
- * As the server splits them: index options and each index, bullion and each metal, from
- * signal trades; then the trades opened by hand, kept apart so the rest measure the
- * signals. Groups with no trades are left out, and a group is split only when it has more
- * than one market.
+ * As the server splits them: each market's group (index options and each index, bullion
+ * and each metal) from signal trades, in the app's order; then the trades opened by hand,
+ * kept apart so the rest measure the signals. Groups with no trades are left out, and a
+ * group is split only when it has more than one market.
  */
-export function summaryScopes(trades: PaperTradeOut[]): SummaryScope[] {
+export function summaryScopes(
+  trades: PaperTradeOut[],
+  groups: readonly TradeGroup[],
+): SummaryScope[] {
   const manual = trades.filter((t) => t.manual)
   const signalled = trades.filter((t) => !t.manual)
-  const options = signalled.filter((t) => !METAL_TABS.includes(t.index))
-  const bullion = signalled.filter((t) => METAL_TABS.includes(t.index))
   const out: SummaryScope[] = []
   const group = (key: string, label: string, list: PaperTradeOut[], split: boolean) => {
     if (list.length === 0) return
@@ -140,8 +148,14 @@ export function summaryScopes(trades: PaperTradeOut[]): SummaryScope[] {
       out.push({ key: m, label: m, total: false, summary: summarise(mine) })
     }
   }
-  group('overall', 'Index options', options, true)
-  group('bullion', 'Bullion', bullion, true)
+  for (const g of groups) {
+    group(
+      g.key,
+      g.label,
+      signalled.filter((t) => g.owns(t.index)),
+      true,
+    )
+  }
   group('manual', 'Opened by hand', manual, false)
   return out
 }

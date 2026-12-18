@@ -4,6 +4,7 @@ import { ConfigRejected } from '../../api/client'
 import type { ConfigVersionOut, ParameterField, ParametersOut } from '../../api/types'
 import { fmtIstTime } from '../../lib/format'
 import { DRAWER_HOST } from '../Drawer/Drawer'
+import { WithModules } from '../../test/WithModules'
 import { ConfigDrawer, type ConfigApi } from './ConfigDrawer'
 
 const v1: ParametersOut = {
@@ -118,6 +119,7 @@ function setup(over: Partial<ConfigApi> = {}, parameters: ParametersOut = v1) {
       onClose={onClose}
       api={api}
     />,
+    { wrapper: WithModules },
   )
   return { api, onSaved, onClose, ...view }
 }

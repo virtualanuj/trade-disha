@@ -1,28 +1,8 @@
-import type {
-  BiasOut,
-  BullionOut,
-  CandleOut,
-  ChainOut,
-  IndexPrices,
-  IndexStatsOut,
-  PaperTradeOut,
-  SignalBriefOut,
-  SignalOut,
-} from '../api/types'
+import type { BiasOut, CandleOut, PaperTradeOut, SignalBriefOut, SignalOut } from '../api/types'
 import { instrumentLabel } from './direction'
-import { countdown, fmtMoney, fmtPrice, fmtSigned } from './format'
+import { countdown, fmtMoney, fmtPrice } from './format'
 
 /** One line per panel, shown on its title bar while it is minimised. Unknowns read "—". */
-
-/** the Index tiles: spot, with the day's change once the stats have it */
-export function tilesSummary(
-  prices: IndexPrices | undefined,
-  stats: IndexStatsOut | undefined,
-): string {
-  if (prices?.spot_ltp == null) return '—'
-  const spot = fmtPrice(prices.spot_ltp)
-  return stats?.change_pct == null ? spot : `${spot} · ${fmtSigned(stats.change_pct, 2)}%`
-}
 
 /** the bias panel: strength, then label */
 export function biasSummary(bias: BiasOut | undefined): string {
@@ -62,22 +42,4 @@ export function historySummary(signals: SignalBriefOut[], index: string): string
   const mine = signals.filter((s) => s.index === index)
   const shadow = mine.filter((s) => s.shadow).length
   return `${String(mine.length - shadow)} today` + (shadow ? ` · ${String(shadow)} shadow` : '')
-}
-
-/** the option chain: PCR and the max-pain strike */
-export function chainSummary(chain: ChainOut | undefined): string {
-  if (!chain) return '—'
-  const pcr = chain.pcr == null ? '—' : chain.pcr.toFixed(2)
-  const pain = chain.max_pain == null ? '—' : String(chain.max_pain)
-  return `PCR ${pcr} · max pain ${pain}`
-}
-
-/** A bullion tiles panel minimised: its metal's (or every metal's) prices and the ratio. */
-export function bullionSummary(bullion: BullionOut | null, metal?: string): string {
-  const all = bullion?.metals ?? []
-  const metals = metal === undefined ? all : all.filter((m) => m.metal === metal)
-  if (metals.length === 0) return '—'
-  const parts = metals.map((m) => `${m.metal} ${fmtPrice(m.ltp)}`)
-  if (bullion?.ratio != null) parts.push(`ratio ${bullion.ratio.toFixed(2)}`)
-  return parts.join(' · ')
 }

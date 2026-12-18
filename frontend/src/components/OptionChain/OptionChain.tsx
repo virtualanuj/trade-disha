@@ -1,6 +1,6 @@
 import { memo, type ReactNode } from 'react'
 
-import type { BuildUp, ChainOut, ChainRowOut, LegOut } from '../../api/types'
+import type { BuildUp, ChainOut, ChainRowOut, LegOut } from '../../api/nseTypes'
 import { oiHeat } from '../../lib/chain'
 import { fmtDate, fmtIstTime, fmtOi, fmtPrice, fmtSigned } from '../../lib/format'
 

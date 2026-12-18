@@ -46,6 +46,7 @@ import {
   type PathSlot,
 } from '../../lib/tradePath'
 import { usePref } from '../../lib/usePref'
+import { moduleFor, useModules } from '../../lib/modules'
 import { useMarketStore } from '../../state/store'
 import type { Theme } from '../../theme/useTheme'
 import { BAR_H, BAR_TOP, BiasBar, type Bar } from '../BiasBar/BiasBar'
@@ -122,16 +123,8 @@ export function TradeChart({ tradeId, theme, onClose, load = fetchTradePath }: P
 
 type StoreState = ReturnType<typeof useMarketStore.getState>
 
-/** the underlying's live price: the index spot, or the rates strip's spot quote by name */
-function liveUnderlying(
-  s: StoreState,
-  index: string,
-  name: string,
-): { ltp: number | null; ts: number | null } {
-  if (name === `${index} spot`) {
-    const p = s.prices[index]
-    return { ltp: p?.spot_ltp ?? null, ts: p?.spot_ts ?? null }
-  }
+/** the underlying's live price from the rates strip's quotes, by name (a metal's spot) */
+function quotedUnderlying(s: StoreState, name: string): { ltp: number | null; ts: number | null } {
   const q = s.quotes.find((x) => x.name === name)
   return { ltp: q?.ltp ?? null, ts: q?.updated_ts ?? null }
 }
@@ -154,19 +147,32 @@ function PathView({ path, theme }: { path: TradePathOut; theme: Theme }) {
   const id = path.trade.id
   const index = path.trade.index
   const underName = path.underlying?.name
+  const modules = useModules()
   useEffect(() => {
     if (path.trade.status !== 'open') return
-    return useMarketStore.subscribe((s) => {
+    const onUnder = (ltp: number | null, ts: number | null) => {
+      setUnder((p) => withLive(p, ts, ltp))
+    }
+    // the trade's market's own price (an index spot), else a quote (a metal's world spot)
+    const own =
+      underName === undefined
+        ? null
+        : (moduleFor(modules, index)?.market?.watchUnderlying?.(index, underName, onUnder) ?? null)
+    const stop = useMarketStore.subscribe((s) => {
       const t = s.trades.find((x) => x.id === id)
       if (t?.status !== 'open') return
       setPoints((p) => withLive(p, t.ltp_ts, t.ltp))
       setAllHints((h) => withLiveHint(h, t))
-      if (underName !== undefined) {
-        const u = liveUnderlying(s, index, underName)
-        setUnder((p) => withLive(p, u.ts, u.ltp))
+      if (underName !== undefined && own === null) {
+        const u = quotedUnderlying(s, underName)
+        onUnder(u.ltp, u.ts)
       }
     })
-  }, [path.trade.status, id, index, underName])
+    return () => {
+      stop()
+      own?.()
+    }
+  }, [path.trade.status, id, index, underName, modules])
 
   // each change of hint, never the same one twice in a row
   const hints = useMemo(() => hintChanges(allHints), [allHints])

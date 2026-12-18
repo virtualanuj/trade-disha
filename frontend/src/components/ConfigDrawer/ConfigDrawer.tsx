@@ -17,13 +17,8 @@ import type {
   ParamValues,
 } from '../../api/types'
 import { changedPaths, flatten, rangeHint, same, toValues, type Draft } from '../../lib/config'
-import {
-  FACTOR_HELP,
-  FACTOR_LABEL,
-  FACTOR_SCOPES,
-  factorSwitches,
-  offNames,
-} from '../../lib/factors'
+import { FACTOR_HELP, FACTOR_LABEL, factorSwitches, offNames } from '../../lib/factors'
+import { useFactorScopes } from '../../lib/modules'
 import { fmtDate, fmtIstTime } from '../../lib/format'
 import { marketNow, useMarketNow } from '../../lib/marketClock'
 import { Drawer, DrawerTabs } from '../Drawer/Drawer'
@@ -77,6 +72,8 @@ function describe(e: unknown): ConfigError[] {
 
 /** The parameters, factor switches and versions, in a drawer opened from the Tools menu. */
 export function ConfigDrawer({ parameters, effectiveFrom, onSaved, onClose, api = API }: Props) {
+  /** the loaded markets' indices and metals with factor switches (E16, E77.9) */
+  const scopes = useFactorScopes()
   const [tab, setTab] = useState<Tab>('parameters')
   const [fields, setFields] = useState<ParameterField[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -102,8 +99,8 @@ export function ConfigDrawer({ parameters, effectiveFrom, onSaved, onClose, api 
   const saved = (p: ParametersOut) => {
     onSaved(p, nextMinute())
   }
-  const factorsOff = FACTOR_SCOPES.reduce(
-    (n, s) => n + offNames(factorSwitches(parameters.params, s.scope)).length,
+  const factorsOff = scopes.reduce(
+    (n, s) => n + offNames(factorSwitches(parameters.params, s)).length,
     0,
   )
   const tabs: { id: Tab; label: string }[] = [
@@ -405,6 +402,7 @@ function FactorsTab({
   setFactor: ConfigApi['setFactor']
   onSaved: (p: ParametersOut) => void
 }) {
+  const scopes = useFactorScopes()
   const [busy, setBusy] = useState<string | null>(null)
   const [errors, setErrors] = useState<ConfigError[]>([])
 
@@ -434,8 +432,9 @@ function FactorsTab({
           {e.message}
         </div>
       ))}
-      {FACTOR_SCOPES.map(({ scope, label }) => {
-        const switches = factorSwitches(parameters.params, scope)
+      {scopes.map((s) => {
+        const { scope, label } = s
+        const switches = factorSwitches(parameters.params, s)
         if (!switches) return null
         const off = offNames(switches).length
         return (

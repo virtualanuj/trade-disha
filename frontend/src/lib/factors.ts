@@ -32,26 +32,25 @@ export const FACTOR_LABEL: Record<string, string> = {
   option_skew: 'Call/put IV skew',
 }
 
-/** The scopes with factor switches, as the engines name them, and where their switches sit
- * in the parameters (section, then group, then the contract for a metal). */
-export const FACTOR_SCOPES = [
-  { scope: 'NIFTY', path: ['nse', 'factors'], label: 'NIFTY' },
-  { scope: 'GOLD', path: ['bullion', 'factors', 'gold'], label: 'GOLD' },
-  { scope: 'GOLDM', path: ['bullion', 'factors', 'goldm'], label: 'GOLDM' },
-  { scope: 'SILVER', path: ['bullion', 'factors', 'silver'], label: 'SILVER' },
-  { scope: 'SILVERM', path: ['bullion', 'factors', 'silverm'], label: 'SILVERM' },
-] as const
+/** A scope with factor switches, as its engine names it, and where its switches sit in the
+ * parameters (section, then group, then the contract for a metal). Each market module
+ * declares its own (`MarketContribution.factorScopes`). */
+export interface FactorScope {
+  scope: string
+  path: readonly string[]
+  label: string
+}
 
 /** factor name -> 'on' | 'off' */
 export type Switches = Record<string, string>
 
-/** One index's or metal's switches in the config in force (E16); undefined if the app does
- * not load that market. */
+/** One index's or metal's switches in the config in force (E16); undefined without a scope
+ * or when the parameters do not hold its market. */
 export function factorSwitches(
   params: ParamValues | undefined,
-  scope: string,
+  scope: FactorScope | undefined,
 ): Switches | undefined {
-  const path = FACTOR_SCOPES.find((s) => s.scope === scope)?.path
+  const path = scope?.path
   if (!path) return undefined
   let value: unknown = params
   for (const key of path) {

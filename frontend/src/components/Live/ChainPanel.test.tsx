@@ -1,10 +1,12 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import type { ChainOut, HealthResponse, LegOut } from '../../api/types'
+import type { ChainOut, LegOut } from '../../api/nseTypes'
+import type { HealthResponse } from '../../api/types'
 import { fmtPrice } from '../../lib/format'
+import { useNseStore } from '../../state/nseStore'
 import { useMarketStore } from '../../state/store'
-import { ChainPanel } from './Live'
+import { ChainPanel } from './NseLive'
 
 /** A next-chain socket, opened and fed by hand. */
 class FakeWs {
@@ -56,24 +58,23 @@ function chain(expiry: string, next: string | null, ltp: number): ChainOut {
 const frame = { id: 'chain' as const, minimised: false, onToggle: () => undefined }
 
 function setup(provider = 'upstox') {
-  useMarketStore.setState({
-    chains: { NIFTY: chain('2026-12-15', '2026-12-22', 100) },
-    health: { feed: { provider } } as unknown as HealthResponse,
-  })
+  useNseStore.setState({ chains: { NIFTY: chain('2026-12-15', '2026-12-22', 100) } })
+  useMarketStore.setState({ health: { feed: { provider } } as unknown as HealthResponse })
   const made: FakeWs[] = []
   const factory = (url: string) => {
     const ws = new FakeWs(url)
     made.push(ws)
     return ws as unknown as WebSocket
   }
-  render(<ChainPanel frame={frame} index="NIFTY" socketFactory={factory} />)
+  render(<ChainPanel frame={frame} focus="NIFTY" socketFactory={factory} />)
   const select = screen.getByRole('combobox', { name: 'Expiry' })
   return { made, select }
 }
 
 describe('ChainPanel: the next expiry (E68)', () => {
   beforeEach(() => {
-    useMarketStore.setState({ chains: {}, health: null })
+    useNseStore.setState({ chains: {} })
+    useMarketStore.setState({ health: null })
   })
 
   it('opens on the current expiry, with no socket and its trade buttons', () => {

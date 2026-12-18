@@ -1,11 +1,12 @@
 import { render, screen } from '@testing-library/react'
 
 import { closedTrade, trade } from '../../test/fixtures'
+import { WithModules } from '../../test/WithModules'
 import { TradeSummary } from './TradeSummary'
 
 describe('TradeSummary', () => {
   it('shows nothing with no trades', () => {
-    const { container } = render(<TradeSummary trades={[]} />)
+    const { container } = render(<TradeSummary trades={[]} />, { wrapper: WithModules })
     expect(container).toBeEmptyDOMElement()
   })
 
@@ -20,6 +21,7 @@ describe('TradeSummary', () => {
           { ...trade, id: 'o', live_net: 590 },
         ]}
       />,
+      { wrapper: WithModules },
     )
     expect(screen.getByTestId('summary-net')).toHaveTextContent('+₹150')
     expect(screen.getByTestId('summary-net')).toHaveTextContent('cost −₹60')

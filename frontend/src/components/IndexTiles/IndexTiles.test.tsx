@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 
-import type { IndexPrices, SectorOut } from '../../api/types'
+import type { IndexPrices, SectorOut } from '../../api/nseTypes'
 import { makeIndex, makeInstrument, makeStats } from '../../test/fixtures'
 import { IndexTiles } from './IndexTiles'
 

@@ -1,4 +1,5 @@
-import type { Frame } from '../api/types'
+import type { Frame, WireFrame } from '../api/types'
+import type { FrameLine } from './modules'
 
 /**
  * A string's UTF-8 length: what a text frame weighs on the wire. Counted, not encoded, so
@@ -29,7 +30,11 @@ export interface LoggedFrame {
   type: string
   /** the frame's size as sent, in UTF-8 bytes (`utf8Bytes`) */
   bytes: number
-  frame: Frame
+  frame: WireFrame
+  /** who reads it: 'core', or the module that owns its type (E77.9) */
+  owner: string
+  /** the owner's line on what it carries; absent: core's */
+  line?: FrameLine | undefined
 }
 
 /**
@@ -44,9 +49,9 @@ export class FrameLog {
   constructor(readonly max = FRAME_LOG_MAX) {}
 
   /** keeps the frame, dropping the oldest past `max`, and tells every subscriber */
-  record(frame: Frame, bytes: number, recvAt = Date.now()) {
+  record(frame: WireFrame, bytes: number, recvAt = Date.now(), owner = 'core', line?: FrameLine) {
     this.seq += 1
-    this.items.push({ seq: this.seq, recvAt, type: frame.type, bytes, frame })
+    this.items.push({ seq: this.seq, recvAt, type: frame.type, bytes, frame, owner, line })
     if (this.items.length > this.max) this.items.shift()
     for (const fn of this.subs) fn()
   }
@@ -66,28 +71,25 @@ export class FrameLog {
 
 export const frameLog = new FrameLog()
 
-/** a field that may be null or missing: a dash, not "null" */
-function num(v: unknown): string {
+/** a field that may be null or missing: a dash, not "null" (the modules' lines use it too) */
+export function num(v: unknown): string {
   return typeof v === 'number' ? String(v) : '—'
 }
 
-/** One line on what a frame carries, for its row. */
-export function summarize(frame: Frame): string {
+/** One line on what a logged frame carries, for its row: its owner's, else core's. */
+export function summarize(f: Pick<LoggedFrame, 'frame' | 'line'>): string {
+  return f.line ? f.line(f.frame) : coreLine(f.frame as Frame)
+}
+
+/** core's line for a frame; a frame of an unknown type is described by its keys */
+function coreLine(frame: Frame): string {
   switch (frame.type) {
     case 'hello':
-      return `${String(frame.payload.instruments?.length ?? 0)} indices, ${String(frame.payload.chains?.length ?? 0)} chains, ${String(frame.payload.signals_active.length)} live signals`
-    case 'tick':
-      return `${frame.payload.index} spot ${num(frame.payload.spot_ltp)} · fut ${num(frame.payload.fut_ltp)}`
-    case 'chain':
-      return `${frame.payload.index} ${String(frame.payload.rows.length)} strikes · ATM ${String(frame.payload.atm)}`
-    case 'candle':
-      return `${frame.payload.index} ${frame.payload.role} close ${String(frame.payload.candle.c)}`
+      return `${frame.payload.health.modules.join(', ') || 'no markets'} · ${String(frame.payload.signals_active.length)} live signals`
     case 'bias':
       return `${frame.payload.bias.index} ${frame.payload.bias.label} ${frame.payload.bias.bias.toFixed(2)}`
     case 'signal':
       return `${frame.payload.signal.index} ${frame.payload.signal.direction} ${frame.payload.signal.trading_symbol}`
-    case 'flow':
-      return `${frame.payload.index} score ${frame.payload.score?.toFixed(2) ?? '—'}`
     case 'chart_bar':
       return `${frame.payload.name} ${frame.payload.interval} ${frame.payload.role} close ${String(frame.payload.candle.c)}`
     case 'chart_forming':
@@ -96,8 +98,6 @@ export function summarize(frame: Frame): string {
       return `${String(frame.payload.trades.length)} trades`
     case 'signal_live':
       return `${String(frame.payload.signals.length)} signals`
-    case 'stats':
-      return frame.payload.index
     case 'quotes':
       return frame.payload.map((q) => `${q.name} ${num(q.ltp)}`).join(' · ')
     case 'pong':
@@ -108,7 +108,7 @@ export function summarize(frame: Frame): string {
 }
 
 /** a frame type with no line of its own: an array's length, or an object's first five keys */
-function describe(payload: unknown): string {
+export function describe(payload: unknown): string {
   if (Array.isArray(payload)) return `${String(payload.length)} items`
   if (payload === null || typeof payload !== 'object') return String(payload)
   const keys = Object.keys(payload)

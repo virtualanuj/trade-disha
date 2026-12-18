@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
+import { TRADE_GROUPS } from '../test/modules'
+
 import type { PaperTradeOut } from '../api/types'
 import { closedTrade, trade } from '../test/fixtures'
 import { summarise, summaryScopes } from './tradeStats'
@@ -81,12 +83,15 @@ describe('summarise', () => {
 
 describe('summaryScopes', () => {
   it('splits like the server: index options and each index, bullion and each metal, by hand', () => {
-    const scopes = summaryScopes([
-      closedTrade('n', 100),
-      closedTrade('b', 100, { index: 'FINNIFTY' }),
-      closedTrade('g', 100, { index: 'GOLD', direction: 'SELL_FUT' }),
-      closedTrade('m', 100, { manual: true }),
-    ])
+    const scopes = summaryScopes(
+      [
+        closedTrade('n', 100),
+        closedTrade('b', 100, { index: 'FINNIFTY' }),
+        closedTrade('g', 100, { index: 'GOLD', direction: 'SELL_FUT' }),
+        closedTrade('m', 100, { manual: true }),
+      ],
+      TRADE_GROUPS,
+    )
     expect(scopes.map((s) => [s.label, s.summary.closed])).toEqual([
       ['Index options', 2],
       ['FINNIFTY', 1],
@@ -102,8 +107,8 @@ describe('summaryScopes', () => {
   })
 
   it('leaves out groups with no trades, and splits a group only with two markets or more', () => {
-    expect(summaryScopes([closedTrade('g', 100, { index: 'SILVER' })]).map((s) => s.label)).toEqual(
-      ['Bullion'],
-    )
+    expect(
+      summaryScopes([closedTrade('g', 100, { index: 'SILVER' })], TRADE_GROUPS).map((s) => s.label),
+    ).toEqual(['Bullion'])
   })
 })

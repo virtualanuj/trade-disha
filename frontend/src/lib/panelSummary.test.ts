@@ -1,21 +1,13 @@
-import type {
-  BiasOut,
-  BullionOut,
-  CandleOut,
-  ChainOut,
-  IndexPrices,
-  IndexStatsOut,
-  PaperTradeOut,
-  SignalOut,
-} from '../api/types'
+import type { BullionOut } from '../api/bullionTypes'
+import type { ChainOut, IndexPrices, IndexStatsOut } from '../api/nseTypes'
+import type { BiasOut, CandleOut, PaperTradeOut, SignalOut } from '../api/types'
+import { bullionSummary } from './bullion/summary'
+import { chainSummary, tilesSummary } from './nse/summary'
 import {
   biasSummary,
-  bullionSummary,
-  chainSummary,
   chartSummary,
   historySummary,
   signalSummary,
-  tilesSummary,
   tradesSummary,
 } from './panelSummary'
 import { makeSignal } from '../test/fixtures'

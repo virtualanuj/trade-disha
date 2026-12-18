@@ -1,19 +1,13 @@
-import { Fragment, useEffect, useState, type ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 
 import type { HealthResponse } from '../../api/types'
 import { fmtDate, fmtIstTime, fmtTickAge, tickAgeColour } from '../../lib/format'
+import type { PillView } from '../../lib/modules'
+import { appPill } from '../../lib/pill'
 import { toolClass } from '../../lib/toolbar'
 import { VIEW_LABEL, VIEWS, type View } from '../../lib/view'
 import { HoverCard } from '../HoverCard/HoverCard'
-import {
-  BankIcon,
-  DashboardIcon,
-  LoginIcon,
-  LogoutIcon,
-  MoonIcon,
-  SunIcon,
-  TradesIcon,
-} from '../Icons/Icons'
+import { BankIcon, DashboardIcon, MoonIcon, SunIcon, TradesIcon } from '../Icons/Icons'
 
 const VIEW_ICON: Record<View, () => ReactNode> = {
   dashboard: DashboardIcon,
@@ -29,8 +23,8 @@ interface Props {
   now: number
   /** newest tick of the market on screen: the indices, or MCX bullion on its tab */
   lastTickTs: number | null
-  /** the BULLION tab is selected: market and feed follow MCX hours, not NSE */
-  bullionTab?: boolean
+  /** the session of the market in focus (an MCX tab follows MCX hours); absent: the app's */
+  pill?: PillView | undefined
   theme: Theme
   onToggleTheme: () => void
   /** the Tools menu: Config, Data and Latency (E56) */
@@ -43,8 +37,8 @@ interface Props {
   tradesPeek?: ReactNode
   /** the names of the dashboard's panels minimised: a note on its tab (E71) */
   hiddenPanels?: readonly string[]
-  /** ends the Upstox login; resolves once the server has done it. Omitted hides Logout. */
-  onLogout?: (() => Promise<void>) | undefined
+  /** the rightmost control: the exchange connector's login (`FrontendConnector.Account`) */
+  account?: ReactNode
   /** the open tab's tickers (E70), beside the status; they read their own prices */
   tickers?: ReactNode
 }
@@ -56,36 +50,16 @@ const MARKET_LABEL: Record<HealthResponse['market_status'], string> = {
   holiday: 'HOLIDAY',
 }
 
-/** MCX session for the BULLION tab; a stale feed is still an open market. */
-function mcxStatus(health: HealthResponse | null): HealthResponse['market_status'] | undefined {
-  const b = health?.bullion?.status
-  return b === 'stale' ? 'live' : b
-}
-
-/** Whether silence from the market on screen would be a fault (it is open, or ticking). */
-function ticksExpected(health: HealthResponse | null, bullionTab: boolean): boolean {
-  if (bullionTab) return mcxStatus(health) === 'live'
-  return health?.market_status === 'live' || health?.feed_live === true
-}
-
-/** NSE's session, or MCX's on a bullion tab, and the IST clock (`now` is market time) */
-function MarketPill({
-  health,
-  now,
-  bullionTab,
-}: {
-  health: HealthResponse | null
-  now: number
-  bullionTab: boolean
-}) {
-  const status = bullionTab ? mcxStatus(health) : health?.market_status
+/** the session of the market in focus, and the IST clock (`now` is market time) */
+function MarketPill({ pill, now }: { pill: PillView; now: number }) {
+  const { status } = pill
   const colour =
     status === 'live' ? 'text-bull' : status === 'pre_open' ? 'text-warn' : 'text-fg-muted'
   return (
     <span className={`flex items-center gap-1.5 ${colour}`} data-testid="market-pill">
       <span aria-hidden="true">●</span>
       <span className="font-medium">
-        {bullionTab ? 'MCX ' : ''}
+        {pill.label}
         {status ? MARKET_LABEL[status] : '…'}
       </span>
       <span className="font-mono tabular-nums text-fg-muted">{fmtIstTime(now)} IST</span>
@@ -102,13 +76,13 @@ function FeedPill({
   ws,
   now,
   lastTickTs,
-  bullionTab,
+  ticksExpected,
 }: {
   health: HealthResponse | null
   ws: WsState
   now: number
   lastTickTs: number | null
-  bullionTab: boolean
+  ticksExpected: boolean
 }) {
   if (ws !== 'open') {
     return (
@@ -123,7 +97,7 @@ function FeedPill({
   const state = feed?.state ?? 'disconnected'
   // Silence from a closed market is expected: only a fresh tick is worth colouring then.
   const ageColour = tickAgeColour(age)
-  const quietOk = !ticksExpected(health, bullionTab) && ageColour !== 'text-bull'
+  const quietOk = !ticksExpected && ageColour !== 'text-bull'
   const colour = state !== 'connected' ? 'text-bear' : quietOk ? 'text-fg-muted' : ageColour
   return (
     <span
@@ -148,95 +122,10 @@ function FeedPill({
   )
 }
 
-const CONFIRM_MS = 4000
 const NO_PANELS: readonly string[] = []
 
-/**
- * The rightmost control, and the only sign of the login (E70): Logout, green, while it is
- * valid; Login while it is missing or expired; nothing when the feed needs none.
- */
-function AuthButton({
-  health,
-  onLogout,
-}: {
-  health: HealthResponse | null
-  onLogout?: (() => Promise<void>) | undefined
-}) {
-  const auth = health?.auth
-  if (auth === 'valid') {
-    return onLogout ? <LogoutButton onLogout={onLogout} /> : null
-  }
-  if (auth === 'missing' || auth === 'expired') {
-    return (
-      <a
-        href="/api/auth/login"
-        className="inline-flex items-center gap-1.5 rounded-md bg-accent px-2.5 py-1 font-medium whitespace-nowrap text-bg hover:opacity-90"
-        title="Sign in to Upstox to start the live feed (needed once a day)"
-      >
-        <LoginIcon />
-        Login
-      </a>
-    )
-  }
-  return null
-}
-
-/** Two clicks: the first asks, the second logs out. The ask lapses after a few seconds. */
-function LogoutButton({ onLogout }: { onLogout: () => Promise<void> }) {
-  const [step, setStep] = useState<'idle' | 'confirm' | 'busy'>('idle')
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (step !== 'confirm') return
-    const t = setTimeout(() => {
-      setStep('idle')
-    }, CONFIRM_MS)
-    return () => {
-      clearTimeout(t)
-    }
-  }, [step])
-
-  const click = () => {
-    if (step === 'idle') {
-      setError(null)
-      setStep('confirm')
-      return
-    }
-    setStep('busy')
-    onLogout()
-      .catch((e: unknown) => {
-        setError(e instanceof Error ? e.message : 'logout failed')
-      })
-      .finally(() => {
-        setStep('idle')
-      })
-  }
-
-  const label = step === 'confirm' ? 'Confirm logout?' : step === 'busy' ? 'Logging out…' : 'Logout'
-  return (
-    <>
-      <button
-        type="button"
-        onClick={click}
-        disabled={step === 'busy'}
-        className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-medium whitespace-nowrap hover:border-bear hover:bg-bear/10 hover:text-bear disabled:opacity-60 ${
-          step === 'confirm'
-            ? 'border-warn bg-warn/10 text-warn'
-            : 'border-bull bg-bull/10 text-bull'
-        }`}
-        data-testid="logout"
-        title="Logged in to Upstox. Click to end the login now; the live feed stops until you log in again"
-      >
-        <LogoutIcon />
-        {label}
-      </button>
-      {error ? <span className="text-bear">{error}</span> : null}
-    </>
-  )
-}
-
-/** A thin rule between groups of the bar. */
-function Rule() {
+/** A thin rule between groups of the bar; a connector's account control starts with one. */
+export function Rule() {
   return <span className="mx-0.5 h-5 w-px shrink-0 bg-border" aria-hidden="true" />
 }
 
@@ -331,8 +220,9 @@ function HiddenPanelsBadge({ names }: { names: readonly string[] }) {
  */
 export function TopBar(props: Props) {
   const { health, ws, now, lastTickTs, theme, onToggleTheme, toolsMenu } = props
-  const { view, onView, openTradeCount = 0, tradesPeek, bullionTab = false } = props
-  const { hiddenPanels = NO_PANELS, onLogout, tickers } = props
+  const { view, onView, openTradeCount = 0, tradesPeek } = props
+  const pill = props.pill ?? appPill(health)
+  const { hiddenPanels = NO_PANELS, account, tickers } = props
   return (
     <header className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border bg-bg-elev px-4 py-1.5 text-xs">
       {/* a real link home: a plain click switches page in place, a new tab opens the app */}
@@ -353,14 +243,14 @@ export function TopBar(props: Props) {
         role="group"
         aria-label="Status"
       >
-        <MarketPill health={health} now={now} bullionTab={bullionTab} />
+        <MarketPill pill={pill} now={now} />
         <span className="h-3 w-px bg-border" aria-hidden="true" />
         <FeedPill
           health={health}
           ws={ws}
           now={now}
           lastTickTs={lastTickTs}
-          bullionTab={bullionTab}
+          ticksExpected={pill.ticksExpected}
         />
         {health?.replay_day ? (
           <>
@@ -393,27 +283,8 @@ export function TopBar(props: Props) {
         >
           {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
         </button>
-        <AuthSlot health={health} onLogout={onLogout} />
+        {account}
       </div>
     </header>
-  )
-}
-
-/** Login or Logout, set apart from the tools by a rule; nothing when neither applies. */
-function AuthSlot({
-  health,
-  onLogout,
-}: {
-  health: HealthResponse | null
-  onLogout?: (() => Promise<void>) | undefined
-}) {
-  const auth = health?.auth
-  const shown = auth === 'valid' ? onLogout !== undefined : auth === 'missing' || auth === 'expired'
-  if (!shown) return null
-  return (
-    <>
-      <Rule />
-      <AuthButton health={health} onLogout={onLogout} />
-    </>
   )
 }

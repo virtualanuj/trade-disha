@@ -1,10 +1,6 @@
 import { create } from 'zustand'
 
 import type {
-  BullionCandlesOut,
-  BullionChainOut,
-  BullionOut,
-  FlowOut,
   BiasOut,
   BiasPoint,
   CandleOut,
@@ -12,34 +8,23 @@ import type {
   FormingBarOut,
   ChartInterval,
   ChartOut,
-  CandlesResponse,
-  ChainOut,
   GateOut,
   HealthResponse,
-  IndexPrices,
-  IndexStatsOut,
+  HelloPayload,
   NewsOut,
   BankOut,
   OverlayOut,
   PaperTradeOut,
   ParametersOut,
   QuoteOut,
-  ResolvedIndexOut,
   SignalBriefOut,
   SignalOut,
 } from '../api/types'
 
-const MAX_CANDLES = 400
-/** MCX trades 09:00 to 23:30 */
-const MAX_BULLION_CANDLES = 900
-/** MCX's tabs, one per contract: each metal and its mini (E32, E29); the bullion markets of
- * `engine/paper.py` */
-export const METAL_TABS: readonly string[] = ['GOLD', 'GOLDM', 'SILVER', 'SILVERM']
-
-/** An MCX tab whose data the snapshot does not have: a metal not loaded. */
-function bullionTabGone(selected: string, bullion: BullionOut): boolean {
-  return METAL_TABS.includes(selected) && !bullion.metals.some((m) => m.metal === selected)
-}
+/** an index's minutes kept (NSE trades 09:15 to 15:30) */
+export const MAX_CANDLES = 400
+/** a day's minutes kept, for the longest market (MCX trades 09:00 to 23:30) */
+export const MAX_DAY_MINUTES = 900
 
 /** gates keyed by index, to merge over the ones held; a later entry for an index wins */
 function gatesByIndex(gates: GateOut[]): Record<string, GateOut> {
@@ -61,7 +46,7 @@ function without<T>(record: Record<string, T>, key: string): Record<string, T> {
 }
 
 /** a bar onto a series: one with the last bar's `t` replaces it; only the newest `max` are kept */
-function pushCapped<T extends { t: number }>(list: T[], item: T, max = MAX_CANDLES): T[] {
+export function pushCapped<T extends { t: number }>(list: T[], item: T, max = MAX_CANDLES): T[] {
   const last = list[list.length - 1]
   const next = last && last.t === item.t ? [...list.slice(0, -1), item] : [...list, item]
   return next.length > max ? next.slice(next.length - max) : next
@@ -120,12 +105,6 @@ export type WsState = 'connecting' | 'open' | 'closed'
 interface MarketStore {
   ws: WsState
   health: HealthResponse | null
-  instruments: ResolvedIndexOut[]
-  prices: Record<string, IndexPrices>
-  chains: Record<string, ChainOut>
-  candles: Record<string, CandleOut[]>
-  /** the near-month future's candles per index: their buy/sell split is the net volume */
-  futCandles: Record<string, CandleOut[]>
   overlays: Record<string, OverlayOut[]>
   bias: Record<string, BiasOut>
   /** today's bias at each minute close, per index or metal: the 1-minute chart's hover (E63) */
@@ -140,52 +119,31 @@ interface MarketStore {
    */
   signalHistory: SignalBriefOut[]
   gates: Record<string, GateOut>
-  /** latest order-flow reading per index */
-  flow: Record<string, FlowOut>
   /** open trades plus today's, newest first */
   trades: PaperTradeOut[]
-  /** day statistics per index, for the details view */
-  stats: Record<string, IndexStatsOut>
-  /** gold and silver for the BULLION tab; null until the first hello */
-  bullion: BullionOut | null
-  /** the rates strip's market-wide quotes (SENSEX) */
+  /** the market-wide quotes: SENSEX for the rates strip, cTrader's spot prices (E65) */
   quotes: QuoteOut[]
-  bullionCandles: Record<string, CandleOut[]>
-  bullionOverlays: Record<string, OverlayOut[]>
-  /** each metal's MCX options (E53), GOLD and SILVER; a mini's tab reads its metal's */
-  bullionChains: Record<string, BullionChainOut>
   /** headlines (spec §6.7); null until the first hello */
   news: NewsOut | null
   /** the paper bank (spec §10.5); null until the first hello */
   bank: BankOut | null
-  /** an index (NSE) or a metal (MCX) */
+  /** each loaded module's tabs (E77.9), in the order the modules first set them */
+  tabs: Record<string, string[]>
+  /** the open tab: an index (NSE) or a metal (MCX); '' until a module has tabs */
   selectedIndex: string
   /** the trade whose chart drawer is open (E74); null: none */
   chartTradeId: string | null
 
   setWs: (s: WsState) => void
-  applyHello: (
-    h: HealthResponse,
-    i: ResolvedIndexOut[],
-    p: IndexPrices[],
-    c: ChainOut[],
-    candles: CandlesResponse[],
-    bias: BiasOut[],
-    parameters: ParametersOut,
-    signalsActive: SignalOut[],
-    signalsToday: SignalBriefOut[],
-    gates: GateOut[],
-    trades: PaperTradeOut[],
-    stats: IndexStatsOut[],
-    flow: FlowOut[],
+  /** core's part of a hello; each module applies its own (`lib/modules.ts`) */
+  applyHello: (p: HelloPayload) => void
+  /** a market's day so far from its hello: the lines at each minute, and the bias at each
+   * close (E63), by index or metal; the names not given keep theirs */
+  applyDay: (
+    overlays: Record<string, OverlayOut[]>,
+    biasPoints: Record<string, BiasPoint[]>,
   ) => void
-  applyFlow: (f: FlowOut) => void
-  applyStats: (s: IndexStatsOut) => void
-  /** the snapshot; with candles (from hello) the chart series are replaced too */
-  applyBullion: (b: BullionOut, candles?: BullionCandlesOut[]) => void
   applyQuotes: (quotes: QuoteOut[]) => void
-  applyBullionChains: (chains: BullionChainOut[]) => void
-  applyBullionCandle: (metal: string, c: CandleOut, o: OverlayOut) => void
   /** the chart at other intervals, by `chartKey`; only loaded series take frames */
   chartBars: Record<string, ChartSeries>
   /**
@@ -208,27 +166,23 @@ interface MarketStore {
   applyNews: (news: NewsOut) => void
   applyBank: (bank: BankOut) => void
   applyTrades: (t: PaperTradeOut[]) => void
-  applyTick: (p: IndexPrices) => void
   applyHealth: (h: HealthResponse) => void
-  applyChain: (c: ChainOut) => void
-  applyCandle: (index: string, role: 'spot' | 'fut', c: CandleOut) => void
   applyBias: (b: BiasOut, o: OverlayOut, gates?: GateOut[]) => void
   applySignal: (s: SignalOut, gates: GateOut[]) => void
   /** the per-second live levels of waiting signals; never revives one that has ended */
   applySignalLive: (signals: SignalOut[]) => void
   applyParameters: (p: ParametersOut, effectiveFrom: number | null) => void
+  /** a module's tabs; unless `settle` is false, a tab no longer offered gives way (`settleTab`) */
+  setTabs: (module: string, tabs: string[], settle?: boolean) => void
+  /** the open tab, when no module offers it any more: the first tab offered (none: kept) */
+  settleTab: () => void
   selectIndex: (index: string) => void
   showTradeChart: (tradeId: string | null) => void
 }
 
-export const useMarketStore = create<MarketStore>((set) => ({
+export const useMarketStore = create<MarketStore>((set, get) => ({
   ws: 'connecting',
   health: null,
-  instruments: [],
-  prices: {},
-  chains: {},
-  candles: {},
-  futCandles: {},
   overlays: {},
   bias: {},
   biasPoints: {},
@@ -237,21 +191,16 @@ export const useMarketStore = create<MarketStore>((set) => ({
   signals: {},
   signalHistory: [],
   gates: {},
-  flow: {},
   trades: [],
-  stats: {},
-  bullion: null,
   quotes: [],
-  bullionCandles: {},
-  bullionOverlays: {},
-  bullionChains: {},
   chartBars: {},
   chartLoading: {},
   forming: {},
   helloSeq: 0,
   news: null,
   bank: null,
-  selectedIndex: 'NIFTY',
+  tabs: {},
+  selectedIndex: '',
   chartTradeId: null,
 
   setWs: (ws) => {
@@ -263,101 +212,33 @@ export const useMarketStore = create<MarketStore>((set) => ({
   applyBank: (bank) => {
     set({ bank })
   },
-  applyHello: (
-    health,
-    instruments,
-    prices,
-    chains,
-    candles,
-    bias,
-    parameters,
-    signalsActive,
-    signalsToday,
-    gates,
-    trades,
-    stats,
-    flow,
-  ) => {
-    const byIndex: Record<string, IndexPrices> = {}
-    for (const p of prices) {
-      byIndex[p.index] = p
-    }
-    const chainsByIndex: Record<string, ChainOut> = {}
-    for (const c of chains) {
-      chainsByIndex[c.index] = c
-    }
-    const candlesByIndex: Record<string, CandleOut[]> = {}
-    const futCandlesByIndex: Record<string, CandleOut[]> = {}
-    const overlaysByIndex: Record<string, OverlayOut[]> = {}
-    const biasPointsByIndex: Record<string, BiasPoint[]> = {}
-    for (const c of candles) {
-      candlesByIndex[c.index] = c.candles
-      futCandlesByIndex[c.index] = c.fut_candles
-      overlaysByIndex[c.index] = c.overlays
-      biasPointsByIndex[c.index] = c.bias
-    }
-    const biasByIndex: Record<string, BiasOut> = {}
-    for (const b of bias) {
-      biasByIndex[b.index] = b
-    }
-    const signalsByIndex: Record<string, SignalOut> = {}
-    for (const s of signalsActive) {
-      signalsByIndex[s.index] = s
-    }
+  applyHello: (p) => {
     set((s) => ({
-      health,
-      instruments,
-      prices: byIndex,
-      chains: chainsByIndex,
-      candles: candlesByIndex,
-      futCandles: futCandlesByIndex,
-      overlays: overlaysByIndex,
+      health: p.health,
       // a reconnect may have missed bars: the charts at other intervals load afresh
       chartBars: {},
       chartLoading: {},
       forming: {},
       helloSeq: s.helloSeq + 1,
-      bias: biasByIndex,
-      // the metals' points come with the bullion candles, just after
-      biasPoints: { ...s.biasPoints, ...biasPointsByIndex },
-      parameters,
-      signals: signalsByIndex,
-      signalHistory: signalsToday,
-      gates: gatesByIndex(gates),
-      flow: Object.fromEntries(flow.map((x) => [x.index, x])),
-      trades,
-      stats: Object.fromEntries(stats.map((x) => [x.index, x])),
-      // the bullion tabs are judged when bullion arrives, just after
-      selectedIndex:
-        METAL_TABS.includes(s.selectedIndex) || instruments.some((i) => i.index === s.selectedIndex)
-          ? s.selectedIndex
-          : (instruments[0]?.index ?? s.selectedIndex),
+      bias: Object.fromEntries(p.bias.map((b) => [b.index, b])),
+      parameters: p.parameters,
+      signals: Object.fromEntries(p.signals_active.map((x) => [x.index, x])),
+      signalHistory: p.signals_today,
+      gates: gatesByIndex(p.gates),
+      trades: p.paper_trades,
+      bank: p.bank,
+      news: p.news,
+      quotes: p.quotes,
     }))
   },
-  applyBullion: (bullion, candles) => {
+  applyDay: (overlays, biasPoints) => {
     set((s) => ({
-      bullion,
-      ...(candles
-        ? {
-            bullionCandles: Object.fromEntries(candles.map((c) => [c.metal, c.candles])),
-            bullionOverlays: Object.fromEntries(candles.map((c) => [c.metal, c.overlays])),
-            biasPoints: {
-              ...s.biasPoints,
-              ...Object.fromEntries(candles.map((c) => [c.metal, c.bias])),
-            },
-          }
-        : {}),
-      // no data for the tab (synthetic, replay, or the file failed): back to the first index
-      selectedIndex: bullionTabGone(s.selectedIndex, bullion)
-        ? (s.instruments[0]?.index ?? 'NIFTY')
-        : s.selectedIndex,
+      overlays: { ...s.overlays, ...overlays },
+      biasPoints: { ...s.biasPoints, ...biasPoints },
     }))
   },
   applyQuotes: (quotes) => {
     set({ quotes })
-  },
-  applyBullionChains: (chains) => {
-    set({ bullionChains: Object.fromEntries(chains.map((c) => [c.metal, c])) })
   },
   beginChart: (key) => {
     const token = ++chartTokens
@@ -409,21 +290,6 @@ export const useMarketStore = create<MarketStore>((set) => ({
     }
     set({ forming })
   },
-  applyBullionCandle: (metal, c, o) => {
-    set((s) => ({
-      bullionCandles: {
-        ...s.bullionCandles,
-        [metal]: pushCapped(s.bullionCandles[metal] ?? [], c, MAX_BULLION_CANDLES),
-      },
-      bullionOverlays: {
-        ...s.bullionOverlays,
-        [metal]: pushCapped(s.bullionOverlays[metal] ?? [], o, MAX_BULLION_CANDLES),
-      },
-    }))
-  },
-  applyStats: (x) => {
-    set((s) => ({ stats: { ...s.stats, [x.index]: x } }))
-  },
   applyTrades: (incoming) => {
     set((s) => {
       const byId = new Map(s.trades.map((t) => [t.id, t]))
@@ -431,23 +297,8 @@ export const useMarketStore = create<MarketStore>((set) => ({
       return { trades: [...byId.values()].sort((a, b) => b.entry_ts - a.entry_ts) }
     })
   },
-  applyTick: (p) => {
-    set((s) => ({ prices: { ...s.prices, [p.index]: p } }))
-  },
   applyHealth: (health) => {
     set({ health })
-  },
-  applyChain: (c) => {
-    set((s) => ({ chains: { ...s.chains, [c.index]: c } }))
-  },
-  applyCandle: (index, role, c) => {
-    if (role === 'fut') {
-      set((s) => ({
-        futCandles: { ...s.futCandles, [index]: pushCapped(s.futCandles[index] ?? [], c) },
-      }))
-      return
-    }
-    set((s) => ({ candles: { ...s.candles, [index]: pushCapped(s.candles[index] ?? [], c) } }))
   },
   applyBias: (b, o, gates) => {
     set((s) => ({
@@ -457,7 +308,7 @@ export const useMarketStore = create<MarketStore>((set) => ({
         [b.index]: pushCapped(
           s.biasPoints[b.index] ?? [],
           { t: b.minute_ts, bias: b.bias, label: b.label, strength: b.strength },
-          MAX_BULLION_CANDLES,
+          MAX_DAY_MINUTES,
         ),
       },
       overlays: { ...s.overlays, [b.index]: pushCapped(s.overlays[b.index] ?? [], o) },
@@ -491,11 +342,24 @@ export const useMarketStore = create<MarketStore>((set) => ({
       return signals === s.signals ? {} : { signals }
     })
   },
-  applyFlow: (f) => {
-    set((s) => ({ flow: { ...s.flow, [f.index]: f } }))
-  },
   applyParameters: (parameters, parametersEffectiveFrom) => {
     set({ parameters, parametersEffectiveFrom })
+  },
+  setTabs: (module, tabs, settle = true) => {
+    set((s) => {
+      const held = s.tabs[module]
+      const same = held?.length === tabs.length && held.every((t, i) => t === tabs[i])
+      return same ? {} : { tabs: { ...s.tabs, [module]: tabs } }
+    })
+    if (settle) get().settleTab()
+  },
+  settleTab: () => {
+    set((s) => {
+      const offered = Object.values(s.tabs).flat()
+      const first = offered[0]
+      if (first === undefined || offered.includes(s.selectedIndex)) return {}
+      return { selectedIndex: first }
+    })
   },
   selectIndex: (selectedIndex) => {
     set({ selectedIndex })

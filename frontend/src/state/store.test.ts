@@ -1,19 +1,27 @@
+import type { BullionChainOut, BullionFrame, BullionMetalOut } from '../api/bullionTypes'
+import type { FlowOut } from '../api/nseTypes'
 import type {
   BankOut,
   BiasOut,
-  BullionChainOut,
-  BullionMetalOut,
   CandleOut,
-  FlowOut,
-  HealthResponse,
   NewsOut,
   OverlayOut,
-  ParametersOut,
-  ResolvedIndexOut,
   SignalBriefOut,
   SignalOut,
 } from '../api/types'
+import { applyHello } from '../api/ws'
+import { BULLION } from '../lib/bullion/module'
+import { MODULES } from '../lib/registry'
+import { makeHello, makeIndex } from '../test/fixtures'
+import { resetStores } from '../test/modules'
+import { useBullionStore } from './bullionStore'
+import { useNseStore } from './nseStore'
 import { chartKey, useMarketStore } from './store'
+
+/** a hello as the socket applies it: core's part, each module's, then the open tab */
+const hello = (over: Parameters<typeof makeHello>[0] = {}) => {
+  applyHello(makeHello(over), MODULES)
+}
 
 const sig = (over: Partial<SignalOut>): SignalOut =>
   ({
@@ -27,7 +35,7 @@ const sig = (over: Partial<SignalOut>): SignalOut =>
 
 describe('market store', () => {
   beforeEach(() => {
-    useMarketStore.setState({ signals: {}, signalHistory: [], flow: {} })
+    resetStores()
   })
 
   it('never makes a shadow signal the active one, but keeps it in the history', () => {
@@ -67,23 +75,11 @@ describe('market store', () => {
     const brief = Object.fromEntries(
       Object.entries(full).filter(([k]) => k !== 'breakdown'),
     ) as SignalBriefOut
-    useMarketStore
-      .getState()
-      .applyHello(
-        {} as HealthResponse,
-        [{ index: 'NIFTY' } as ResolvedIndexOut],
-        [],
-        [],
-        [],
-        [],
-        {} as ParametersOut,
-        [full],
-        [brief, { ...brief, id: 'ended', status: 'lapsed', ts_fired: 500 }],
-        [],
-        [],
-        [],
-        [],
-      )
+    hello({
+      instruments: [makeIndex()],
+      signals_active: [full],
+      signals_today: [brief, { ...brief, id: 'ended', status: 'lapsed', ts_fired: 500 }],
+    })
     const s = useMarketStore.getState()
     expect(s.signals.NIFTY?.breakdown).toEqual(evidence) // what the signal card reads
     expect(s.signalHistory.map((x) => x.id)).toEqual(['a', 'ended'])
@@ -98,13 +94,13 @@ describe('market store', () => {
     expect(s.signalHistory.map((x) => 'breakdown' in x)).toEqual([false])
   })
 
-  it('keeps the latest order-flow reading per index', () => {
+  it('keeps the latest order-flow reading per index (NSE’s store)', () => {
     const flow = { index: 'NIFTY', score: 0.2 } as FlowOut
-    useMarketStore.getState().applyFlow(flow)
-    useMarketStore.getState().applyFlow({ ...flow, index: 'FINNIFTY' })
-    useMarketStore.getState().applyFlow({ ...flow, score: 0.5 })
+    useNseStore.getState().applyFlow(flow)
+    useNseStore.getState().applyFlow({ ...flow, index: 'FINNIFTY' })
+    useNseStore.getState().applyFlow({ ...flow, score: 0.5 })
 
-    const s = useMarketStore.getState()
+    const s = useNseStore.getState()
     expect(s.flow.NIFTY?.score).toBe(0.5)
     expect(s.flow.FINNIFTY?.score).toBe(0.2)
   })
@@ -112,13 +108,13 @@ describe('market store', () => {
 
 describe('futures candles for net volume', () => {
   it('keeps the futures candles from frames, apart from the spot ones', () => {
-    useMarketStore.setState({ candles: {}, futCandles: {} })
-    const { applyCandle } = useMarketStore.getState()
+    useNseStore.setState({ candles: {}, futCandles: {} })
+    const { applyCandle } = useNseStore.getState()
     const k = (t: number) => ({ t, o: 1, h: 1, l: 1, c: 1, v: 5, synthetic: false, bv: 3, sv: 2 })
     applyCandle('NIFTY', 'spot', k(1))
     applyCandle('NIFTY', 'fut', k(1))
     applyCandle('NIFTY', 'fut', k(2))
-    const s = useMarketStore.getState()
+    const s = useNseStore.getState()
     expect(s.candles.NIFTY?.map((x) => x.t)).toEqual([1])
     expect(s.futCandles.NIFTY?.map((x) => x.t)).toEqual([1, 2])
   })
@@ -130,13 +126,9 @@ describe('bias per minute, for the chart hover (E63)', () => {
   const overlay = (t: number) => ({ t }) as OverlayOut
 
   it('takes today’s points from hello and the bullion candles, then adds each bias frame', () => {
-    const s = useMarketStore.getState()
-    s.applyHello(
-      {} as HealthResponse,
-      [{ index: 'NIFTY' } as ResolvedIndexOut],
-      [],
-      [],
-      [
+    hello({
+      instruments: [makeIndex()],
+      candles: [
         {
           index: 'NIFTY',
           spot_key: 'k',
@@ -146,23 +138,16 @@ describe('bias per minute, for the chart hover (E63)', () => {
           bias: [{ t: 1, bias: 0.4, label: 'Bullish', strength: 40 }],
         },
       ],
-      [],
-      {} as ParametersOut,
-      [],
-      [],
-      [],
-      [],
-      [],
-      [],
-    )
-    s.applyBullion({ metals: [], ratio: null }, [
-      {
-        metal: 'GOLD',
-        candles: [],
-        overlays: [],
-        bias: [{ t: 7, bias: -0.3, label: 'Bearish', strength: 30 }],
-      },
-    ])
+      bullion_candles: [
+        {
+          metal: 'GOLD',
+          candles: [],
+          overlays: [],
+          bias: [{ t: 7, bias: -0.3, label: 'Bearish', strength: 30 }],
+        },
+      ],
+    })
+    const s = useMarketStore.getState()
     s.applyBias(bias('NIFTY', 2, 0.1), overlay(2))
     s.applyBias(bias('NIFTY', 2, 0.15), overlay(2)) // the same minute again: replaced
     s.applyBias(bias('GOLD', 8, 0.2), overlay(8))
@@ -175,66 +160,68 @@ describe('bias per minute, for the chart hover (E63)', () => {
   })
 
   it('keeps the metals’ points when a bullion snapshot comes without candles', () => {
-    const s = useMarketStore.getState()
-    s.applyBullion({ metals: [], ratio: null })
+    useBullionStore.getState().applyBullion({ metals: [], ratio: null })
     expect(useMarketStore.getState().biasPoints.GOLD?.map((p) => p.t)).toEqual([7, 8])
   })
 })
 
-describe('bullion in the store', () => {
+describe('the open tab (E77.9: each module gives its tabs)', () => {
   const metal = { metal: 'GOLD' } as BullionMetalOut
+  const bullionFrame = (metals: BullionMetalOut[]) =>
+    ({ type: 'bullion', payload: { metals, ratio: null } }) as unknown as BullionFrame
 
   beforeEach(() => {
-    useMarketStore.setState({
-      selectedIndex: 'NIFTY',
-      instruments: [{ index: 'NIFTY' } as ResolvedIndexOut],
-      bullion: null,
-      bullionCandles: {},
-      bullionOverlays: {},
-    })
+    resetStores()
   })
 
-  it('keeps a metal tab selected across a hello', () => {
-    const s = useMarketStore.getState()
-    s.selectIndex('GOLD')
-    s.applyHello(
-      {} as HealthResponse,
-      [{ index: 'NIFTY' } as ResolvedIndexOut],
-      [],
-      [],
-      [],
-      [],
-      {} as ParametersOut,
-      [],
-      [],
-      [],
-      [],
-      [],
-      [],
-    )
-    s.applyBullion({ metals: [metal], ratio: null }, [
-      { metal: 'GOLD', candles: [{ t: 1 } as CandleOut], overlays: [], bias: [] },
-    ])
-    const after = useMarketStore.getState()
-    expect(after.selectedIndex).toBe('GOLD')
-    expect(after.bullionCandles.GOLD).toHaveLength(1)
-  })
-
-  it('leaves a metal tab when that metal is not loaded (E32)', () => {
-    const s = useMarketStore.getState()
-    s.selectIndex('SILVER')
-    s.applyBullion({ metals: [metal], ratio: null })
+  it('opens on the first market’s first tab, NSE’s in the full app', () => {
+    hello({ instruments: [makeIndex()], bullion: { metals: [metal], ratio: null } })
+    expect(useMarketStore.getState().tabs).toEqual({ nse: ['NIFTY'], bullion: ['GOLD'] })
     expect(useMarketStore.getState().selectedIndex).toBe('NIFTY')
   })
 
+  it('opens on an MCX tab in an app without NSE', () => {
+    hello({ bullion: { metals: [metal], ratio: null } })
+    expect(useMarketStore.getState().selectedIndex).toBe('GOLD')
+  })
+
+  it('keeps a metal tab selected across a hello', () => {
+    hello({ instruments: [makeIndex()] })
+    useMarketStore.getState().selectIndex('GOLD')
+    hello({
+      instruments: [makeIndex()],
+      bullion: { metals: [metal], ratio: null },
+      bullion_candles: [
+        { metal: 'GOLD', candles: [{ t: 1 } as CandleOut], overlays: [], bias: [] },
+      ],
+    })
+    expect(useMarketStore.getState().selectedIndex).toBe('GOLD')
+    expect(useBullionStore.getState().bullionCandles.GOLD).toHaveLength(1)
+  })
+
+  it('leaves a metal tab when that metal is not loaded (E32)', () => {
+    hello({ instruments: [makeIndex()], bullion: { metals: [metal], ratio: null } })
+    useMarketStore.getState().selectIndex('SILVER')
+    BULLION.frames.bullion?.(bullionFrame([metal]), 0)
+    expect(useMarketStore.getState().selectedIndex).toBe('NIFTY')
+  })
+
+  it('keeps the tab while no market offers any (before the first hello)', () => {
+    useMarketStore.getState().selectIndex('GOLD')
+    useMarketStore.getState().settleTab()
+    expect(useMarketStore.getState().selectedIndex).toBe('GOLD')
+  })
+})
+
+describe('bullion in the store', () => {
   it('adds closed candles, replacing one for the same minute', () => {
-    const s = useMarketStore.getState()
+    const s = useBullionStore.getState()
     const c = (t: number, close: number) => ({ t, c: close }) as CandleOut
     const o = (t: number) => ({ t, vwap: 1 }) as OverlayOut
     s.applyBullionCandle('GOLD', c(1, 10), o(1))
     s.applyBullionCandle('GOLD', c(1, 11), o(1))
     s.applyBullionCandle('GOLD', c(2, 12), o(2))
-    expect(useMarketStore.getState().bullionCandles.GOLD?.map((x) => x.c)).toEqual([11, 12])
+    expect(useBullionStore.getState().bullionCandles.GOLD?.map((x) => x.c)).toEqual([11, 12])
   })
 
   it('keeps the latest headlines as sent', () => {
@@ -332,21 +319,7 @@ describe('the chart at other intervals (E27)', () => {
     const s = useMarketStore.getState()
     const token = s.beginChart(chartKey('NIFTY', '10s'))
     const seq = useMarketStore.getState().helloSeq
-    s.applyHello(
-      {} as HealthResponse,
-      [],
-      [],
-      [],
-      [],
-      [],
-      {} as ParametersOut,
-      [],
-      [],
-      [],
-      [],
-      [],
-      [],
-    )
+    hello()
     expect(useMarketStore.getState().helloSeq).toBe(seq + 1)
     s.loadChart(fetched, token) // its bars are from before the reconnect
     expect(series()).toBeUndefined()
@@ -423,11 +396,11 @@ describe('the chart at other intervals (E27)', () => {
 describe('MCX options in the store (E53)', () => {
   it('keeps each metal’s chain from the hello and from a frame', () => {
     const silver = { metal: 'SILVER', rows: [] } as unknown as BullionChainOut
-    const s = useMarketStore.getState()
+    const s = useBullionStore.getState()
     s.applyBullionChains([silver])
-    expect(useMarketStore.getState().bullionChains).toEqual({ SILVER: silver })
+    expect(useBullionStore.getState().bullionChains).toEqual({ SILVER: silver })
     s.applyBullionChains([])
-    expect(useMarketStore.getState().bullionChains).toEqual({})
+    expect(useBullionStore.getState().bullionChains).toEqual({})
   })
 })
 
@@ -463,21 +436,7 @@ describe('forming bars (E59)', () => {
   it('a reconnect forgets them', () => {
     const s = useMarketStore.getState()
     s.applyForming([{ name: 'NIFTY', interval: '1m', role: 'price', candle: candle(0, 1) }])
-    s.applyHello(
-      {} as HealthResponse,
-      [],
-      [],
-      [],
-      [],
-      [],
-      {} as ParametersOut,
-      [],
-      [],
-      [],
-      [],
-      [],
-      [],
-    )
+    hello()
     expect(forming()).toEqual({})
   })
 })

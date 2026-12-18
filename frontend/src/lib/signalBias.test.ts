@@ -62,14 +62,18 @@ describe('neutralBand: the bias meter’s middle band, as set for the focus', ()
     bullion: { bullion: { neutral_band: 0.25 } },
   }
 
+  // where each market's module keeps it (`MarketContribution.biasBand`)
+  const NSE = ['nse', 'bias'] as const
+  const BULLION = ['bullion', 'bullion'] as const
+
   it('reads the index setting on an index and the bullion one on a metal', () => {
-    expect(neutralBand(params, 'NIFTY')).toBe(0.15)
-    expect(neutralBand(params, 'GOLD')).toBe(0.25)
-    expect(neutralBand(params, 'SILVERM')).toBe(0.25)
+    expect(neutralBand(params, NSE)).toBe(0.15)
+    expect(neutralBand(params, BULLION)).toBe(0.25)
   })
 
   it('falls back to the default until the parameters have come', () => {
-    expect(neutralBand(undefined, 'NIFTY')).toBe(0.2)
-    expect(neutralBand({ bias: {} }, 'NIFTY')).toBe(0.2)
+    expect(neutralBand(undefined, NSE)).toBe(0.2)
+    expect(neutralBand({ bias: {} }, NSE)).toBe(0.2)
+    expect(neutralBand(params, undefined)).toBe(0.2) // no market in focus
   })
 })

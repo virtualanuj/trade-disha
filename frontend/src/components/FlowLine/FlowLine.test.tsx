@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react'
 
-import type { FlowOut } from '../../api/types'
+import type { FlowOut } from '../../api/nseTypes'
 import { FlowLine } from './FlowLine'
 
 const flow: FlowOut = {

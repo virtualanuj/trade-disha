@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import type { CtraderState, ParametersOut } from '../../api/types'
+import type { HealthResponse, ParametersOut } from '../../api/types'
+import type { ToolEntry } from '../../lib/modules'
 import { toolClass } from '../../lib/toolbar'
 import { ConfigDrawer } from '../ConfigDrawer/ConfigDrawer'
-import { CtraderDrawer } from '../CtraderDrawer/CtraderDrawer'
 import { DataDrawer } from '../DataDrawer/DataDrawer'
-import { ConfigIcon, DataIcon, KeyIcon, LatencyIcon, LogsIcon, ToolsIcon } from '../Icons/Icons'
+import { ConfigIcon, DataIcon, LatencyIcon, LogsIcon, ToolsIcon } from '../Icons/Icons'
 import { LogsDrawer } from '../LogsDrawer/LogsDrawer'
 
-type Open = 'config' | 'data' | 'logs' | 'ctrader' | null
+/** core's drawers, or a connector's entry by its id */
+type Open = string | null
 
 interface Props {
   parameters: ParametersOut | null
@@ -18,20 +19,25 @@ interface Props {
   /** the latency overlay is on screen (`?debug=1`) */
   latency: boolean
   onToggleLatency: () => void
-  /** cTrader's credentials (E65): a lapsed or missing token shows a chip that opens its drawer */
-  ctrader?: CtraderState | undefined
+  /** the connectors' entries (E77.9): cTrader's drawer (E65) */
+  tools?: readonly ToolEntry[]
+  /** for the entries' chips: a lapsed or missing token shows one that opens its drawer */
+  health?: HealthResponse | null
 }
+
+const NO_TOOLS: readonly ToolEntry[] = []
 
 const ITEM =
   'flex w-full items-center gap-2 rounded px-2 py-1 text-left text-fg hover:bg-bg-row disabled:opacity-50 disabled:hover:bg-transparent'
 
 /**
- * The top bar's Tools menu (enhancement 56): Config, Data, Logs (E60) and cTrader (E65), each a right-hand
- * drawer, and Latency, which turns the latency overlay on or off (ticked while it is on). A
+ * The top bar's Tools menu (enhancement 56): Config, Data, Logs (E60) and the connectors'
+ * entries (cTrader, E65), each a right-hand drawer, and Latency, which turns the latency overlay on or off (ticked while it is on). A
  * plain button; the version in force and when a save applies are in the Config drawer.
  */
 export function ToolsMenu(props: Props) {
-  const { parameters, effectiveFrom, onSaved, latency, onToggleLatency, ctrader } = props
+  const { parameters, effectiveFrom, onSaved, latency, onToggleLatency } = props
+  const { tools = NO_TOOLS, health = null } = props
   const [menu, setMenu] = useState(false)
   const [open, setOpen] = useState<Open>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -55,30 +61,29 @@ export function ToolsMenu(props: Props) {
     }
   }, [menu])
 
-  const choose = (which: Open) => {
+  const choose = (which: string) => {
     setMenu(false)
     setOpen(which)
   }
 
-  const lapsed = ctrader === 'missing' || ctrader === 'expired'
   return (
     <div className="relative flex items-center gap-1.5 text-xs" ref={box}>
-      {lapsed ? (
-        <button
-          type="button"
-          className="rounded border border-warn/60 px-1.5 py-0.5 text-warn hover:bg-warn/10"
-          title={
-            ctrader === 'expired'
-              ? 'The cTrader token has expired: spot gold and silver are off. Open to paste a new one.'
-              : 'No cTrader token: spot gold and silver are off. Open to paste one.'
-          }
-          onClick={() => {
-            choose('ctrader')
-          }}
-        >
-          cTrader {ctrader === 'expired' ? 'expired' : 'token'}
-        </button>
-      ) : null}
+      {tools.map((t) => {
+        const chip = t.chip?.(health)
+        return chip ? (
+          <button
+            key={t.id}
+            type="button"
+            className="rounded border border-warn/60 px-1.5 py-0.5 text-warn hover:bg-warn/10"
+            title={chip.title}
+            onClick={() => {
+              choose(t.id)
+            }}
+          >
+            {chip.text}
+          </button>
+        ) : null
+      })}
       <button
         type="button"
         className={toolClass(menu || open !== null)}
@@ -133,17 +138,20 @@ export function ToolsMenu(props: Props) {
             <LogsIcon />
             Logs
           </button>
-          <button
-            type="button"
-            role="menuitem"
-            className={ITEM}
-            onClick={() => {
-              choose('ctrader')
-            }}
-          >
-            <KeyIcon />
-            cTrader
-          </button>
+          {tools.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="menuitem"
+              className={ITEM}
+              onClick={() => {
+                choose(t.id)
+              }}
+            >
+              <t.Icon />
+              {t.label}
+            </button>
+          ))}
           <button
             type="button"
             role="menuitemcheckbox"
@@ -174,7 +182,7 @@ export function ToolsMenu(props: Props) {
       ) : null}
       {open === 'data' ? <DataDrawer onClose={close} /> : null}
       {open === 'logs' ? <LogsDrawer onClose={close} /> : null}
-      {open === 'ctrader' ? <CtraderDrawer onClose={close} /> : null}
+      {tools.map((t) => (open === t.id ? <t.Drawer key={t.id} onClose={close} /> : null))}
     </div>
   )
 }

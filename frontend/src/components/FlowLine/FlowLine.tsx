@@ -1,4 +1,4 @@
-import type { FlowOut } from '../../api/types'
+import type { FlowOut } from '../../api/nseTypes'
 import { fmtSigned } from '../../lib/format'
 
 const HELP =

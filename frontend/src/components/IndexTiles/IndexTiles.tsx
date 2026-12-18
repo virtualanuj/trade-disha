@@ -1,7 +1,7 @@
 import { memo } from 'react'
 import type { ReactNode } from 'react'
 
-import type { IndexPrices, IndexStatsOut, ResolvedIndexOut, SectorOut } from '../../api/types'
+import type { IndexPrices, IndexStatsOut, ResolvedIndexOut, SectorOut } from '../../api/nseTypes'
 import { fmtDate, fmtPrice, fmtSigned, pnlColour } from '../../lib/format'
 import { Fact, Group, Price, RangeBar } from '../Facts/Facts'
 import { useFlash } from '../../lib/useFlash'

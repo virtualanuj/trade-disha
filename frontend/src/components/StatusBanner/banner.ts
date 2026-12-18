@@ -1,4 +1,4 @@
-import type { BannerOut, BullionStatusOut, HealthResponse } from '../../api/types'
+import type { BannerOut, HealthResponse } from '../../api/types'
 import { fmtIstTime } from '../../lib/format'
 import type { WsState } from '../../state/store'
 
@@ -72,50 +72,20 @@ function fromServer(b: BannerOut): Banner {
   }
 }
 
-/** MCX's state on a bullion tab; null while live. A stale MCX feed is an open market gone quiet */
-function fromBullion(b: BullionStatusOut): Banner | null {
-  switch (b.status) {
-    case 'live':
-      return null
-    case 'stale': {
-      const since = b.since_ms == null ? '' : ` from ${fmtIstTime(b.since_ms)}`
-      return {
-        level: 'error',
-        text: `Bullion prices are not updating${since}. Showing the last known MCX prices.`,
-        stale: true,
-        login: false,
-      }
-    }
-    case 'closed':
-      return {
-        level: 'info',
-        title: 'MCX closed',
-        text: 'Showing the last known bullion prices.',
-        stale: false,
-        login: false,
-      }
-    case 'holiday':
-      return {
-        level: 'info',
-        title: 'MCX holiday',
-        text: 'No MCX trading today (holiday or weekend). Showing the last known bullion prices.',
-        stale: false,
-        login: false,
-      }
-  }
-}
+/** a market's own banner for its tabs, given the server's (`MarketContribution.banner`) */
+export type FocusBanner = (health: HealthResponse, server: Banner | null) => Banner | null
 
 /**
  * The single most important reason the screen is not live, or null.
  *
- * The BULLION tab follows MCX hours, so there the NSE session banners give way to the
- * bullion one. Login and connection problems still come first, and an index outage is
- * still shown, without dimming bullion prices that are live.
+ * The backend connection first; then the server's banner (login, the feed, the app's
+ * market session), unless the tab in focus belongs to a market with its own (`focus`):
+ * bullion's tabs follow MCX hours.
  */
 export function currentBanner(
   health: HealthResponse | null,
   ws: WsState,
-  onBullion = false,
+  focus?: FocusBanner,
 ): Banner | null {
   // once a hello has come (health is set), "connecting" is a retry: still disconnected
   if (ws === 'closed' || (ws === 'connecting' && health !== null)) {
@@ -127,10 +97,5 @@ export function currentBanner(
     }
   }
   const server = health?.banner ? fromServer(health.banner) : null
-  if (!onBullion || !health?.bullion) return server
-  if (server?.login || health.banner?.code === 'feed_not_started') return server
-  const bullion = fromBullion(health.bullion)
-  if (bullion?.level === 'error') return bullion
-  if (server && health.banner?.code === 'feed_gap') return { ...server, stale: false }
-  return bullion
+  return health && focus ? focus(health, server) : server
 }

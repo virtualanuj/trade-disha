@@ -282,12 +282,27 @@ Things that are easy to get wrong:
 
 ## Frontend architecture (`frontend/src/`)
 
-- `api/ws.ts:MarketSocket` keeps one WebSocket with exponential reconnect and feeds the
-  Zustand store in `state/store.ts`. The `hello` frame replaces all live state; later
-  frames (`tick`, `chain`, `candle`, `bias`, `signal`, `signal_live`, `paper_trade`,
-  `bank`, `stats`, `flow`, `bullion`, `bullion_candle`, `bullion_chain`, `chart_bar`, `chart_forming`, `quotes`, `health`,
-  `parameters`, `news`) update it; `pong` answers the client's ping. Live data is never
-  polled.
+- **Modules** (spec §13.4; tdv2 E77.9): each market is a `FrontendModule` and each
+  connector a `FrontendConnector` (`lib/modules.ts`), declared in `lib/nse/module.ts`,
+  `lib/bullion/module.ts`, `lib/macro/module.ts` and `lib/connectors.ts`, and listed for
+  the app in `lib/registry.ts` (the backend app's order). A market's `MarketContribution`
+  gives core what it shows for the focus: components (tiles, chart, chain, tickers, rates
+  part; `components/Live/NseLive.tsx`, `BullionLive.tsx`), pure functions (liveness,
+  pill, banner) and `Reader`s over its store (`lib/reader.ts`). Core and `App` never branch
+  on a market's names: they ask `moduleFor(modules, name)` (the market claiming the name,
+  else NSE) and never call a module's hook in a loop. The list is filtered at run time by
+  `health.modules` (`useModules()`). The files move into core, modules and connectors
+  folders in E77.9b; until then the seams hold by convention.
+- `api/ws.ts:MarketSocket` keeps one WebSocket with exponential reconnect. One Zustand
+  store per module: core's `state/store.ts` (bias, signals, trades, charts, quotes, news,
+  bank, `selectedIndex` and each module's `tabs`), `state/nseStore.ts` and
+  `state/bullionStore.ts`. The `hello` frame replaces all live state (core's part, each
+  module's, then `settleTab`: an open tab no market offers moves to the first offered).
+  Core's frames (`bias`, `signal`, `signal_live`, `paper_trade`, `bank`, `chart_bar`,
+  `chart_forming`, `quotes`, `health`, `parameters`, `news`) are handled in the client; a
+  market's (`tick`, `chain`, `candle`, `stats`, `flow`; `bullion`, `bullion_candle`,
+  `bullion_chain`) go to the module that declares them (`frameRoutes`). `pong` answers the
+  client's ping. Live data is never polled.
 - Tools → Logs reads the server's log, one file per app, `data/logs/tradedisha-<app>.log`
   (rotating JSON lines with `app` and `pkg`; the older `tradedisha.log` is the full app's
   history; `core:logs.py`, set up by `create_app` only when it builds its own settings, so
@@ -308,7 +323,7 @@ Things that are easy to get wrong:
   one shared timer per interval.
 - The tabs are grouped by exchange (`lib/tabs.ts`): NSE has the indices (NIFTY);
   MCX has one tab per contract (`GOLD`,
-  `GOLDM`, `SILVER`, `SILVERM`, `METAL_TABS` in `state/store.ts`). Each exchange's label
+  `GOLDM`, `SILVER`, `SILVERM`, `METAL_TABS` in `state/bullionStore.ts`). Each exchange's label
   hides or shows its tabs (`tradedisha.hiddenExchanges`, display only). `selectedIndex`
   is any of those ids, and the metals are not in `instruments`; code keyed by the selected
   index must allow for it. A bullion tab shows only while its data exists. The main-column
@@ -319,8 +334,9 @@ Things that are easy to get wrong:
 - `api/client.ts` is plain `fetch` for history, the bank statement and mutations.
   Paper-trade actions wait for the server (no optimistic UI) because the fill price comes
   from it.
-- `api/types.ts` is a hand-written mirror of `core:api/schemas.py` and the
-  WS frames. Change both sides together.
+- `api/types.ts` (core's), `api/nseTypes.ts` and `api/bullionTypes.ts` are a hand-written
+  mirror of `core:api/schemas.py` and the WS frames, split by the module that reads them.
+  Change both sides together.
 - Every frame carries `t_src`, `t_in`, `t_out`; `lib/latency.ts` adds receive and paint
   times and posts a per-minute summary. `?debug=1` shows the overlay. Budget: ingest to
   painted under 250 ms p95.
@@ -395,5 +411,8 @@ generation. Within a package the layering holds by convention: `api` depends on 
   synthetic feed calls `hold_option_prices` first, or the random walk can hit its target
   or stop mid-test.
 - Frontend tests build API objects with `src/test/fixtures.ts` (`makeSignal`, `makeMetal`,
-  `trade`, ...), whole and typed, not partial `as unknown as` casts.
+  `trade`, `makeHello`, ...), whole and typed, not partial `as unknown as` casts. A test
+  loads the markets as the socket does (`applyHello(makeHello({...}), MODULES)`), resets
+  every store with `test/modules.ts:resetStores`, and renders a component that reads the
+  modules inside `test/WithModules.tsx`.
 - TypeScript strict, typescript-eslint strict with zero warnings allowed, Prettier.

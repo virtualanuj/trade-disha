@@ -3,15 +3,15 @@
  * component reading a field the test does not care about gets the API's `null`, never
  * `undefined` from a partial cast. A test overrides only what it is about.
  */
+import type { BullionHello, BullionMetalOut } from '../api/bullionTypes'
+import type { IndexStatsOut, InstrumentOut, NseHello, ResolvedIndexOut } from '../api/nseTypes'
 import type {
-  BullionMetalOut,
   CandleOut,
-  IndexStatsOut,
-  InstrumentOut,
+  HealthResponse,
+  HelloPayload,
   OutcomeOut,
   PaperTradeOut,
   QuoteOut,
-  ResolvedIndexOut,
   SignalOut,
 } from '../api/types'
 
@@ -274,4 +274,66 @@ export function makeQuote(over: Partial<QuoteOut> = {}): QuoteOut {
 /** A traded 1-minute candle at `t`, flat at 1 unless overridden, with no side volume. */
 export function makeCandle(over: Partial<CandleOut> = {}): CandleOut {
   return { t: T0, o: 1, h: 1, l: 1, c: 1, v: 0, synthetic: false, bv: null, sv: null, ...over }
+}
+
+/** The backend's health on the synthetic feed, all well, running the full app's markets. */
+export function makeHealth(over: Partial<HealthResponse> = {}): HealthResponse {
+  return {
+    status: 'ok',
+    app: 'tradedisha',
+    version: '0.1.0',
+    market_status: 'live',
+    now_ms: T0,
+    auth: 'not_required',
+    ctrader: 'not_configured',
+    feed: {
+      state: 'connected',
+      last_tick_ts: T0,
+      tick_age_ms: 100,
+      reconnects: 0,
+      subscribed: 44,
+      provider: 'synthetic',
+      limited: false,
+    },
+    connections: [],
+    replay_day: null,
+    feed_live: true,
+    banner: null,
+    serves_frontend: false,
+    modules: ['nse', 'bullion', 'macro'],
+    ...over,
+  }
+}
+
+/**
+ * A `hello` with nothing in it but core's keys; a test adds the markets' keys it is about
+ * (NSE's `instruments`, bullion's `bullion`, …), as a backend with those markets sends them.
+ */
+export function makeHello(
+  over: Partial<HelloPayload> & NseHello & BullionHello = {},
+): HelloPayload & NseHello & BullionHello {
+  return {
+    health: makeHealth(),
+    bias: [],
+    parameters: { version: 1, tag: 'seed', created_ts: T0, params: {}, sections: [] },
+    signals_active: [],
+    signals_today: [],
+    gates: [],
+    paper_trades: [],
+    bank: {
+      opening_balance: 2_500_000,
+      opened_ts: T0,
+      deposited: 0,
+      withdrawn: 0,
+      realised: 0,
+      balance: 2_500_000,
+      blocked: 0,
+      available: 2_500_000,
+      open_trades: 0,
+      ledger: [],
+    },
+    news: { status: 'ok', error: null, fetched_at: null, items: [], stock_indices: {} },
+    quotes: [],
+    ...over,
+  }
 }

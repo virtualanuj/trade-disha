@@ -1,5 +1,5 @@
 import { NextChainSocket } from './nextChainFeed'
-import type { ChainOut } from './types'
+import type { ChainOut } from './nseTypes'
 
 /** A socket opened and fed by hand. */
 class FakeWs {

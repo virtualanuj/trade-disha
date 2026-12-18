@@ -3,23 +3,22 @@ export interface Tab {
   label: string
 }
 
-/** One exchange's tabs on the dashboard (E32). */
+/** One exchange's tabs on the dashboard (E32): a market module's (NSE, MCX). */
 export interface TabGroup {
-  exchange: 'NSE' | 'MCX'
+  exchange: Exchange
   tabs: Tab[]
 }
 
 /**
- * NSE: the indices. MCX: one tab per metal loaded. A group with no tabs is left out.
+ * Each market's tab ids under its exchange, in the app's order (NSE: the indices; MCX: one
+ * tab per contract loaded). A group with no tabs is left out.
  */
-export function tabGroups(indices: string[], metals: string[]): TabGroup[] {
-  const nse: Tab[] = indices.map((i) => ({ id: i, label: i }))
-  const mcx: Tab[] = metals.map((m) => ({ id: m, label: m }))
-  const groups: TabGroup[] = [
-    { exchange: 'NSE', tabs: nse },
-    { exchange: 'MCX', tabs: mcx },
-  ]
-  return groups.filter((g) => g.tabs.length > 0)
+export function tabGroups(
+  markets: readonly { exchange: Exchange; tabs: readonly string[] }[],
+): TabGroup[] {
+  return markets
+    .filter((m) => m.tabs.length > 0)
+    .map((m) => ({ exchange: m.exchange, tabs: m.tabs.map((id) => ({ id, label: id })) }))
 }
 
 /** Every tab's id, in order: what the rates strip may open. */
@@ -27,16 +26,17 @@ export function tabIds(groups: TabGroup[]): string[] {
   return groups.flatMap((g) => g.tabs.map((t) => t.id))
 }
 
-export type Exchange = TabGroup['exchange']
-const EXCHANGES: readonly Exchange[] = ['NSE', 'MCX']
+/** an exchange's name as its market module gives it ('NSE', 'MCX') */
+export type Exchange = string
 
 /** Exchanges whose tabs the trader has hidden, remembered in this browser. */
 export const HIDDEN_EXCHANGES_KEY = 'tradedisha.hiddenExchanges'
 
-/** `usePref`'s parser: the known exchanges in the stored list, in tab order; anything else: none */
+/** `usePref`'s parser: the stored names (an exchange this app lacks is kept, and ignored);
+ * anything else: none */
 export function asHiddenExchanges(v: unknown): Exchange[] {
   if (!Array.isArray(v)) return []
-  return EXCHANGES.filter((e) => v.includes(e))
+  return v.filter((e): e is string => typeof e === 'string')
 }
 
 /** A group as the tab bar draws it: collapsed to its label when hidden. */

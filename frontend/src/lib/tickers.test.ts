@@ -1,16 +1,32 @@
-import type { BullionOut, IndexPrices, IndexStatsOut, QuoteOut } from '../api/types'
+import type { BullionOut } from '../api/bullionTypes'
+import type { IndexPrices, IndexStatsOut } from '../api/nseTypes'
+import type { QuoteOut } from '../api/types'
 import {
   atExtreme,
   EXTREME_HOLD_MS,
   FAST_MOVE_PCT,
   fastMove,
   heldExtreme,
-  tabTickers,
   type Ticker,
 } from './tickers'
 import { makeMetal, makeQuote, makeStats } from '../test/fixtures'
+import { metalTickers } from './bullion/tickers'
+import { indexTickers } from './nse/tickers'
 
 const NOW = 1_796_828_400_000
+
+/** the open tab's tickers, from its market's module: an index's or a metal's */
+function tabTickers(
+  focus: string,
+  onBullion: boolean,
+  prices: Record<string, IndexPrices>,
+  stats: Record<string, IndexStatsOut>,
+  bullion: BullionOut | null,
+  quotes: QuoteOut[],
+  now: number,
+): Ticker[] {
+  return onBullion ? metalTickers(focus, bullion, quotes, now) : indexTickers(focus, prices, stats)
+}
 
 const prices: Record<string, IndexPrices> = {
   NIFTY: { index: 'NIFTY', spot_ltp: 25_100, spot_ts: 1, fut_ltp: 25_160, fut_ts: 1 },

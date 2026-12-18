@@ -1,63 +1,36 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
 
-import type {
-  BullionOut,
-  ChartInterval,
-  NewsOut,
-  PaperTradeOut,
-  SignalBriefOut,
-  SignalOut,
-  TicketTarget,
-} from '../../api/types'
-import { isLong } from '../../lib/direction'
-import { factorSwitches } from '../../lib/factors'
-import { neutralBand } from '../../lib/signalBias'
-import { newestBullionTs, newestIndexTickTs, openTradeCount } from '../../lib/marketViews'
-import { newsSummary } from '../../lib/news'
-import {
-  biasSummary,
-  bullionSummary,
-  chainSummary,
-  historySummary,
-  signalSummary,
-  tilesSummary,
-  tradesSummary,
-} from '../../lib/panelSummary'
-import { useMarketNow } from '../../lib/marketClock'
-import { chainTicket, defaultPaperLots } from '../../lib/ticket'
-import { useNow } from '../../lib/useNow'
-import { useNextChain } from '../../lib/useNextChain'
-import type { SocketFactory } from '../../api/nextChainFeed'
 import { fetchChart } from '../../api/client'
+import type { ChartInterval, NewsOut, SignalBriefOut, SignalOut } from '../../api/types'
 import { INTERVAL_MS, INTERVAL_TEXT } from '../../lib/chartIntervals'
 import { withForming } from '../../lib/chartSeries'
+import { isLong } from '../../lib/direction'
+import { factorSwitches } from '../../lib/factors'
+import { useMarketNow } from '../../lib/marketClock'
+import { openTradeCount } from '../../lib/marketViews'
+import type { FrameProps, MarketContribution } from '../../lib/modules'
+import { newsSummary } from '../../lib/news'
+import { biasSummary, historySummary, signalSummary, tradesSummary } from '../../lib/panelSummary'
+import { constant, useReader } from '../../lib/reader'
+import { neutralBand } from '../../lib/signalBias'
+import { defaultPaperLots } from '../../lib/ticket'
+import { useNow } from '../../lib/useNow'
 import { chartKey, useMarketStore } from '../../state/store'
 import type { Theme } from '../../theme/useTheme'
-import { ChartSide } from '../ChartSide/ChartSide'
-import { PriceChart } from '../PriceChart/PriceChart'
 import { Bank } from '../Bank/Bank'
 import { BiasMeter } from '../BiasMeter/BiasMeter'
-import { spotRead, stripRates, visibleRates } from '../../lib/rates'
-import type { Exchange } from '../../lib/tabs'
-import { tabTickers } from '../../lib/tickers'
-import { BullionCards } from '../BullionView/BullionView'
-import { RatesStrip } from '../RatesStrip/RatesStrip'
+import { ChartSide } from '../ChartSide/ChartSide'
 import { EvidenceTable } from '../EvidenceTable/EvidenceTable'
-import { ExpirySelect, type ExpiryChoice } from '../ExpirySelect/ExpirySelect'
-import { FlowLine } from '../FlowLine/FlowLine'
 import { Headlines } from '../Headlines/Headlines'
-import { IndexTiles } from '../IndexTiles/IndexTiles'
 import { OpenTrades, OpenTradesPeek } from '../OpenTrades/OpenTrades'
-import { BullionOptions } from '../BullionOptions/BullionOptions'
-import { OptionChain } from '../OptionChain/OptionChain'
 import { PanelFrame } from '../PanelFrame/PanelFrame'
+import { PriceChart } from '../PriceChart/PriceChart'
+import { RatesStrip } from '../RatesStrip/RatesStrip'
 import { SignalCard } from '../SignalCard/SignalCard'
 import { SignalHistory } from '../SignalHistory/SignalHistory'
-import { TabTickers } from '../TabTickers/TabTickers'
 import { TopBar } from '../TopBar/TopBar'
 import { TradeLog } from '../TradeLog/TradeLog'
-import { TradeTicket } from '../TradeTicket/TradeTicket'
 
 /*
  * The page's live pieces, each reading the store itself.
@@ -67,11 +40,8 @@ import { TradeTicket } from '../TradeTicket/TradeTicket'
  * piece that shows that slice. Each one renders exactly what `App` rendered in its place.
  */
 
-/** what `App` gives a panel: its minimise control and, in the left column, move buttons */
-export type FrameProps = Pick<
-  ComponentProps<typeof PanelFrame>,
-  'id' | 'minimised' | 'onToggle' | 'move'
->
+/** what `App` gives a panel (`lib/modules.ts`) */
+export type { FrameProps }
 
 /** the open trades, a new list only when the trades slice changes, so memos on it hold */
 function useOpenTrades() {
@@ -87,18 +57,21 @@ function LiveTradesPeek() {
 
 const TRADES_PEEK = <LiveTradesPeek />
 
+const NO_TICK = constant<number | null>(null)
+
 /**
- * The top bar's clock, feed age and open-trade count move here, not in `App`. On a bullion
- * tab the feed age is the newest MCX tick's, else the newest index tick's.
+ * The top bar's clock, feed age and open-trade count move here, not in `App`. The feed age
+ * and the market pill are the focus's market's (an MCX tab's are MCX's).
  */
-export function LiveTopBar(
-  props: Omit<ComponentProps<typeof TopBar>, 'now' | 'lastTickTs' | 'openTradeCount'>,
-) {
+export function LiveTopBar({
+  market,
+  ...props
+}: Omit<ComponentProps<typeof TopBar>, 'now' | 'lastTickTs' | 'openTradeCount' | 'pill'> & {
+  /** the market whose tab is open; none before a hello */
+  market: MarketContribution | undefined
+}) {
   const now = useMarketNow(500)
-  const bullionTab = props.bullionTab ?? false
-  const lastTickTs = useMarketStore((s) =>
-    bullionTab ? newestBullionTs(s.bullion) : newestIndexTickTs(s.prices),
-  )
+  const lastTickTs = useReader(market?.lastTickTs ?? NO_TICK)
   const count = useMarketStore((s) => openTradeCount(s.trades))
   return (
     <TopBar
@@ -107,100 +80,38 @@ export function LiveTopBar(
       lastTickTs={lastTickTs}
       openTradeCount={count}
       tradesPeek={TRADES_PEEK}
+      pill={market?.pill(props.health)}
     />
   )
 }
 
+const NONE_HIDDEN: readonly string[] = []
+
 /**
- * The open tab's tickers in the top bar (E70), reading their own prices so a tick
- * re-renders them alone. Every frame of the four slices is a new snapshot; the clock
- * ticks each second for the day high and low's hold and the spot price's age.
+ * The rates strip (E26): each market's entries in the app's order, each part reading its
+ * own prices so their frames re-render only it.
  */
-export function LiveTabTickers({ focus, onBullion }: { focus: string; onBullion: boolean }) {
-  const prices = useMarketStore((s) => s.prices)
-  const stats = useMarketStore((s) => s.stats)
-  const bullion = useMarketStore((s) => s.bullion)
-  const quotes = useMarketStore((s) => s.quotes)
-  const now = useMarketNow(1_000)
-  const tickers = useMemo(
-    () => tabTickers(focus, onBullion, prices, stats, bullion, quotes, now),
-    [focus, onBullion, prices, stats, bullion, quotes, now],
-  )
-  return <TabTickers tickers={tickers} now={now} />
-}
-
-const NONE_HIDDEN: readonly Exchange[] = []
-
-/** The rates strip (E26), reading its own prices so their frames re-render only it. */
 export function LiveRatesStrip({
+  markets,
   tabs,
   hidden = NONE_HIDDEN,
   onOpen,
 }: {
+  markets: readonly { name: string; market: MarketContribution }[]
   tabs: readonly string[]
   /** exchanges whose tabs are hidden: their rates leave the strip too (enhancement 42) */
-  hidden?: readonly Exchange[]
+  hidden?: readonly string[]
   onOpen: (tab: string) => void
 }) {
-  const nifty = useMarketStore((s) => s.prices.NIFTY)
-  const niftyStats = useMarketStore((s) => s.stats.NIFTY)
-  const quotes = useMarketStore((s) => s.quotes)
-  const bullion = useMarketStore((s) => s.bullion)
-  const now = useMarketNow(5_000) // a US price turns stale with time, not only with frames
-  const rates = useMemo(
-    () => visibleRates(stripRates(nifty, niftyStats, quotes, bullion, tabs, now), hidden),
-    [nifty, niftyStats, quotes, bullion, tabs, now, hidden],
-  )
-  return <RatesStrip rates={rates} onOpen={onOpen} />
-}
-
-/** An index tab's Index panel: its tile, and price and change as the minimised summary. */
-export function IndexTilesPanel({ frame, index }: { frame: FrameProps; index: string }) {
-  const instruments = useMarketStore((s) => s.instruments)
-  const prices = useMarketStore((s) => s.prices)
-  const stats = useMarketStore((s) => s.stats)
-  const shown = useMemo(() => instruments.filter((i) => i.index === index), [instruments, index])
+  const now = useMarketNow(5_000) // a spot price turns stale with time, not only with frames
   return (
-    <PanelFrame {...frame} title="Index" summary={tilesSummary(prices[index], stats[index])}>
-      <IndexTiles instruments={shown} prices={prices} stats={stats} />
-    </PanelFrame>
-  )
-}
-
-/** The ticket for a trade opened by hand (E23), and the trade it opens put in the store. */
-function useTicket() {
-  const [ticket, setTicket] = useState<TicketTarget | null>(null)
-  const applyTrades = useMarketStore((s) => s.applyTrades)
-  const close = useCallback(() => {
-    setTicket(null)
-  }, [])
-  const opened = useCallback(
-    (t: PaperTradeOut) => {
-      applyTrades([t])
-    },
-    [applyTrades],
-  )
-  return { ticket, setTicket, close, opened }
-}
-
-/** The live price of the contract a bullion ticket is for: each contract is its own market. */
-function ticketLtp(bullion: BullionOut | null, t: TicketTarget): number | null {
-  return bullion?.metals.find((x) => x.metal === t.index)?.ltp ?? null
-}
-
-/** An MCX tab's tiles (E32): its contract's future (GOLD, GOLDM, SILVER or SILVERM, E29). */
-export function BullionTilesPanel({ frame, metal }: { frame: FrameProps; metal: string }) {
-  const bullion = useMarketStore((s) => s.bullion)
-  const quotes = useMarketStore((s) => s.quotes)
-  const now = useMarketNow(5_000)
-  const spot = spotRead(quotes, metal, now)
-  const { ticket, setTicket, close, opened } = useTicket()
-  const ltp = ticket ? ticketLtp(bullion, ticket) : null
-  return (
-    <PanelFrame {...frame} title={metal} summary={bullionSummary(bullion, metal)}>
-      <BullionCards bullion={bullion} metal={metal} onTrade={setTicket} spot={spot} />
-      {ticket ? <TradeTicket target={ticket} ltp={ltp} onClose={close} onOpened={opened} /> : null}
-    </PanelFrame>
+    <RatesStrip>
+      {markets.map(({ name, market }) =>
+        market.RatesPart ? (
+          <market.RatesPart key={name} tabs={tabs} hidden={hidden} onOpen={onOpen} now={now} />
+        ) : null,
+      )}
+    </RatesStrip>
   )
 }
 
@@ -255,33 +166,30 @@ export function SignalPanel({
 export function BiasPanel({
   frame,
   focus,
-  flowIndex,
+  market,
 }: {
   frame: FrameProps
   focus: string
-  /** the index whose order flow is shown under the evidence; null on BULLION */
-  flowIndex: string | null
+  /** the focus's market: where its neutral band and factor switches sit, and what it shows
+   * under the evidence (NSE's order flow) */
+  market: MarketContribution | undefined
 }) {
   const bias = useMarketStore((s) => s.bias[focus])
   const params = useMarketStore((s) => s.parameters?.params)
-  const switches = useMemo(() => factorSwitches(params, focus), [params, focus])
+  const scope = market?.factorScopes.find((x) => x.scope === focus)
+  const switches = useMemo(() => factorSwitches(params, scope), [params, scope])
+  const Extra = market?.BiasExtra
   return (
     <PanelFrame {...frame} title="Market view" summary={biasSummary(bias)}>
       <div className="flex flex-col gap-3">
-        <BiasMeter bias={bias} band={neutralBand(params, focus)} />
+        <BiasMeter bias={bias} band={neutralBand(params, market?.biasBand)} />
         <div className="border-t border-border pt-3">
           <EvidenceTable bias={bias} switches={switches} />
-          {flowIndex === null ? null : <LiveFlowLine index={flowIndex} />}
+          {Extra ? <Extra focus={focus} /> : null}
         </div>
       </div>
     </PanelFrame>
   )
-}
-
-/** about one reading a second: only this line re-renders for it */
-function LiveFlowLine({ index }: { index: string }) {
-  const flow = useMarketStore((s) => s.flow[index])
-  return <FlowLine flow={flow} />
 }
 
 /**
@@ -322,101 +230,6 @@ export function HistoryPanel({ frame, focus }: { frame: FrameProps; focus: strin
   return (
     <PanelFrame {...frame} title="Signals today" summary={historySummary(signals, focus)}>
       <SignalHistory signals={signals} index={focus} />
-    </PanelFrame>
-  )
-}
-
-/** An MCX tab's options (E53): GOLDM and SILVERM show their metal's chain. */
-export function BullionOptionsPanel({ frame, market }: { frame: FrameProps; market: string }) {
-  const metal = market.startsWith('SILVER') ? 'SILVER' : 'GOLD'
-  const chain = useMarketStore((s) => s.bullionChains[metal])
-  const summary = chain?.pcr != null ? `${metal} PCR ${chain.pcr.toFixed(2)}` : metal
-  return (
-    <PanelFrame {...frame} title="MCX options" summary={summary} fill>
-      <BullionOptions chain={chain} metal={metal} />
-    </PanelFrame>
-  )
-}
-
-/**
- * An index's option chain; an LTP click opens a ticket for a trade by hand (E23). The
- * expiry dropdown (E68) shows the next expiry instead, from a socket of its own open only
- * while it is shown, with no trade buttons. It opens on the current expiry every time.
- */
-export function ChainPanel({
-  frame,
-  index,
-  socketFactory,
-}: {
-  frame: FrameProps
-  index: string
-  /** the next expiry's socket, for tests */
-  socketFactory?: SocketFactory
-}) {
-  const chain = useMarketStore((s) => s.chains[index])
-  const replay = useMarketStore((s) => s.health?.feed.provider === 'replay')
-  /** which expiry is shown, and for which index: another index starts on the current one */
-  const [choice, setChoice] = useState<{ index: string; value: ExpiryChoice }>({
-    index,
-    value: 'current',
-  })
-  const onNext = choice.index === index && choice.value === 'next'
-  const next = useNextChain(index, onNext, socketFactory)
-  const { ticket, setTicket, close, opened } = useTicket()
-  const onTrade = useCallback(
-    (strike: number, side: 'ce' | 'pe') => {
-      setTicket(chainTicket(index, strike, side))
-    },
-    [index, setTicket],
-  )
-  // the ticket's own chain: it stays open when the tab changes, and its strike may leave
-  // the window as the chain re-centres
-  const ticketChain = useMarketStore((s) => (ticket ? s.chains[ticket.index] : undefined))
-  const row = ticket ? ticketChain?.rows.find((r) => r.strike === ticket.strike) : undefined
-  const ltp = row ? (ticket?.direction === 'BUY_CE' ? row.ce.ltp : row.pe.ltp) : null
-  const expiry = chain ? (
-    <ExpirySelect
-      current={chain.expiry}
-      next={chain.next_expiry ?? null}
-      value={onNext ? 'next' : 'current'}
-      nextBlocked={replay ? 'Live feed only' : null}
-      onChange={(value) => {
-        setChoice({ index, value })
-      }}
-    />
-  ) : null
-  return (
-    <PanelFrame
-      {...frame}
-      title="Option chain"
-      summary={
-        onNext ? `next expiry · ${chainSummary(next.chain ?? undefined)}` : chainSummary(chain)
-      }
-      fill
-    >
-      {!onNext ? (
-        <OptionChain chain={chain} onTrade={onTrade} expiry={expiry} />
-      ) : next.chain ? (
-        <OptionChain chain={next.chain} expiry={expiry} />
-      ) : (
-        <div className="flex flex-col gap-2 text-xs">
-          <span className="text-sm font-semibold">
-            {index} {expiry}
-          </span>
-          <p className={next.unavailable ? 'text-warn' : 'text-fg-muted'} role="status">
-            {next.unavailable ?? 'Loading the next expiry…'}
-          </p>
-        </div>
-      )}
-      {ticket ? (
-        <TradeTicket
-          target={ticket}
-          ltp={ltp}
-          ltpGone={row === undefined}
-          onClose={close}
-          onOpened={opened}
-        />
-      ) : null}
     </PanelFrame>
   )
 }

@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 
-import { logout, openPaperTrade } from './api/client'
+import { openPaperTrade } from './api/client'
 import type { PaperTradeOut, SignalOut } from './api/types'
 import { MarketSocket } from './api/ws'
 import { DebugOverlay } from './components/DebugOverlay/DebugOverlay'
@@ -12,27 +12,17 @@ import { IndexTabs } from './components/IndexTabs/IndexTabs'
 import { BankPage } from './components/BankPage/BankPage'
 import {
   BiasPanel,
-  BullionTilesPanel,
-  BullionOptionsPanel,
-  ChainPanel,
   HistoryPanel,
-  IndexTilesPanel,
   LiveBank,
-  LiveIntervalChart,
-  LiveMinuteChart,
   LiveRatesStrip,
-  LiveTabTickers,
   LiveTopBar,
   LiveTradeLog,
   NewsPanel,
   SignalPanel,
   TradesPanel,
 } from './components/Live/Live'
-import { PanelFrame } from './components/PanelFrame/PanelFrame'
 import { ChartIntervals } from './components/ChartIntervals/ChartIntervals'
 import { ChartBias } from './components/ChartBias/ChartBias'
-import { ChartSessions } from './components/ChartSessions/ChartSessions'
-import { ChartSource } from './components/ChartSource/ChartSource'
 import { RightColumn } from './components/RightColumn/RightColumn'
 import { TradeChart } from './components/TradeChart/TradeChart'
 import { currentBanner } from './components/StatusBanner/banner'
@@ -41,9 +31,10 @@ import { ToolsMenu } from './components/ToolsMenu/ToolsMenu'
 import { clampLayout, DEFAULT_LAYOUT, LIMITS, parseLayout } from './lib/layout'
 import type { Layout } from './lib/layout'
 import { tradeRevision } from './lib/marketViews'
+import { loadedModules, moduleFor, ModulesContext } from './lib/modules'
 import { PANEL_NAMES, unitOf, useOpenOnNew, usePanels } from './lib/panels'
 import type { PanelId, UnitId } from './lib/panels'
-import { chartSummary } from './lib/panelSummary'
+import { CONNECTORS, MODULES } from './lib/registry'
 import {
   asHiddenExchanges,
   fallbackTab,
@@ -56,15 +47,10 @@ import type { Exchange } from './lib/tabs'
 import { useNewsSeen } from './lib/useNewsSeen'
 import { asInterval } from './lib/chartIntervals'
 import { CHART_BIAS_KEY, asShowBias } from './lib/biasBar'
-import { asShowSessions } from './lib/sessions'
-import { asChartSource } from './lib/chartSource'
-import { spotSymbol } from './lib/rates'
 import { usePref } from './lib/usePref'
 import { hashFor, viewFromHash, type View } from './lib/view'
-import { METAL_TABS, useMarketStore } from './state/store'
+import { useMarketStore } from './state/store'
 import { useTheme } from './theme/useTheme'
-
-const EMPTY: never[] = []
 
 /** the latency overlay: on when the URL has `?debug`, toggled from the Tools menu; not kept */
 function useDebugFlag(): [boolean, () => void] {
@@ -79,8 +65,8 @@ function useDebugFlag(): [boolean, () => void] {
 
 const LAYOUT_KEY = 'tradedisha.layout'
 const CHART_INTERVAL_KEY = 'tradedisha.chartInterval'
-const CHART_SESSIONS_KEY = 'tradedisha.chartSessions'
-const CHART_SOURCE_KEY = 'tradedisha.chartSource'
+/** the connectors' Tools entries (cTrader's drawer) */
+const TOOLS = CONNECTORS.flatMap((c) => c.tools)
 
 /** the window's inner width in px, following resizes: what the panel sizes are clamped to */
 function useWindowWidth(): number {
@@ -134,6 +120,9 @@ function useView(): [View, (view: View) => void] {
  * The page. It holds the layout, the panels' state and the slow-moving data; the panels
  * that show fast-moving data (prices, chains, bullion, flow, the clock) read it themselves
  * (`components/Live/`), so a frame re-renders the piece that shows it, not the whole page.
+ *
+ * It imports no market (E77.9): the app's modules (`lib/registry.ts`) give the tabs, and the
+ * open tab's market gives its panels; only the markets the backend runs are shown.
  */
 export default function App() {
   const [view, showView] = useView()
@@ -142,17 +131,21 @@ export default function App() {
   const [theme, toggleTheme] = useTheme()
   /** the chart's bar size, one choice for every tab (E27) */
   const [chartInterval, setChartInterval] = usePref(CHART_INTERVAL_KEY, asInterval)
-  /** the London and US session bands on a bullion chart (E57) */
-  const [showSessions, setShowSessions] = usePref(CHART_SESSIONS_KEY, asShowSessions)
   /** the bias bar along the top of the price chart (E75) */
   const [showBias, setShowBias] = usePref(CHART_BIAS_KEY, asShowBias)
-  /** a bullion chart's source, MCX or cTrader's spot price: one choice for every metal (E67) */
-  const [chartSource, setChartSource] = usePref(CHART_SOURCE_KEY, asChartSource)
   const [debug, toggleDebug] = useDebugFlag()
 
   const ws = useMarketStore((s) => s.ws)
   const health = useMarketStore((s) => s.health)
-  const instruments = useMarketStore((s) => s.instruments)
+  /** the modules the backend runs, in the app's order (all of them before it says) */
+  const running = useMarketStore(useShallow((s) => s.health?.modules ?? []))
+  const modules = useMemo(() => loadedModules(MODULES, running), [running])
+  const markets = useMemo(
+    () => modules.flatMap((m) => (m.market ? [{ name: m.name, market: m.market }] : [])),
+    [modules],
+  )
+  /** each market's tabs: the contracts and indices with data */
+  const tabsBy = useMarketStore((s) => s.tabs)
   const selected = useMarketStore((s) => s.selectedIndex)
   const selectIndex = useMarketStore((s) => s.selectIndex)
   /** the trade whose chart drawer is open (E74), from a row's chart icon */
@@ -161,21 +154,11 @@ export default function App() {
   const closeTradeChart = useCallback(() => {
     showTradeChart(null)
   }, [showTradeChart])
-  const indexCandles = useMarketStore((s) => s.candles[s.selectedIndex]) ?? EMPTY
-  const indexOverlays = useMarketStore((s) => s.overlays[s.selectedIndex]) ?? EMPTY
-  const indexFutCandles = useMarketStore((s) => s.futCandles[s.selectedIndex]) ?? EMPTY
   const signalHistory = useMarketStore((s) => s.signalHistory)
   const parameters = useMarketStore((s) => s.parameters)
   const parametersEffectiveFrom = useMarketStore((s) => s.parametersEffectiveFrom)
   const applyParameters = useMarketStore((s) => s.applyParameters)
-  /** the selected metal's candles; none on an NSE tab, so an MCX candle does not re-render it */
-  const metalCandles = useMarketStore((s) => s.bullionCandles[s.selectedIndex])
-  const metalOverlays = useMarketStore((s) => s.bullionOverlays[s.selectedIndex])
   const news = useMarketStore((s) => s.news)
-  /** the metals' names only: the bullion snapshot itself changes with every MCX frame */
-  const metalNames = useMarketStore(
-    useShallow((s) => (s.bullion?.metals ?? []).map((m) => m.metal)),
-  )
   /** changes whenever a trade opens or closes, so the bank and trades pages refetch */
   const tradesRevision = useMarketStore((s) => tradeRevision(s.trades))
   /** a deposit or withdrawal adds a ledger row, so the statement refetches */
@@ -183,32 +166,24 @@ export default function App() {
   /** the headlines list is on screen: dots stay, and the newest is recorded as seen */
   const newsVisible = view === 'dashboard' && !panels.minimised.news
   const newsSeenTs = useNewsSeen(news, newsVisible)
-  /** an MCX tab: one metal's future, signals and trades (E32, spec §9a) */
-  const onBullion = metalNames.includes(selected)
-  const metal = onBullion ? selected : (metalNames[0] ?? 'GOLD')
-  /** what the Trades page filters by: every index, and the metals even before bullion loads */
+  /** the open tab's market: its panels, prices and hours (an MCX tab's are MCX's, spec §9a) */
+  const focusModule = moduleFor(modules, selected)
+  const market = focusModule?.market
+  /** what the Trades page filters by: every tab, and a market's own even before it loads */
   const tradeMarkets = useMemo(
-    () => [...new Set([...instruments.map((i) => i.index), ...METAL_TABS, ...metalNames])],
-    [instruments, metalNames],
+    () => [
+      ...new Set(markets.flatMap(({ name, market: m }) => [...(tabsBy[name] ?? []), ...m.markets])),
+    ],
+    [markets, tabsBy],
   )
-  /** what the panels show: the selected index, or on an MCX tab its metal (spec §9a) */
+  /** what the panels show: the open tab's index or metal (spec §9a) */
   const focus = selected
-  const candles = onBullion ? (metalCandles ?? EMPTY) : indexCandles
-  const overlays = onBullion ? (metalOverlays ?? EMPTY) : indexOverlays
-  /** the metal's spot symbol, whose chart can stand in for the MCX one (E67) */
-  const spotSym = spotSymbol(metal)
-  /** whether it has a price: a boolean, so a quote frame does not re-render the page */
-  const spotReady = useMarketStore((s) => s.quotes.some((q) => q.name === spotSym && q.ltp != null))
-  const onSpot = onBullion && chartSource === 'spot' && spotReady
-  /** net volume comes from a traded future: the index's, or the metal itself */
-  const netVolume = onBullion ? candles : indexFutCandles
   const groups = useMemo(
     () =>
       tabGroups(
-        instruments.map((i) => i.index),
-        metalNames,
+        markets.map(({ name, market: m }) => ({ exchange: m.exchange, tabs: tabsBy[name] ?? [] })),
       ),
-    [instruments, metalNames],
+    [markets, tabsBy],
   )
   const tabs = useMemo(() => tabIds(groups), [groups])
   /** exchanges whose tabs are hidden in the tab bar (enhancement 42): display only, remembered */
@@ -235,8 +210,7 @@ export default function App() {
     [selectIndex, view, showView],
   )
 
-  const feedLive = ws === 'open' && health?.feed_live === true
-  const banner = useMemo(() => currentBanner(health, ws, onBullion), [health, ws, onBullion])
+  const banner = useMemo(() => currentBanner(health, ws, market?.banner), [health, ws, market])
   /** last-known data is dimmed so it is never mistaken for live */
   const staleCls = banner?.stale ? 'opacity-60' : ''
   const paperTrade = useCallback(
@@ -246,24 +220,18 @@ export default function App() {
     [applyTrades],
   )
 
-  /** bullion trades on MCX prices and hours, not the index feed (spec §9a) */
-  const bullionLive = ws === 'open' && health?.bullion?.status === 'live'
-  const tradeLive = onBullion ? bullionLive : feedLive
-  const notLive = onBullion
-    ? 'Bullion prices not live: no price to trade at'
-    : 'Feed not live: no price to trade at'
+  /** a market trades on its own prices and hours: MCX's for bullion (spec §9a) */
+  const tradeLive = ws === 'open' && health !== null && market?.live(health) === true
+  const notLive = market?.notLive.open ?? 'No market on this tab: no price to trade at'
 
   /** on the Trades page each open trade is judged by its own market's prices */
   const closeBlock = useCallback(
-    (t: PaperTradeOut) =>
-      METAL_TABS.includes(t.index)
-        ? bullionLive
-          ? null
-          : 'Bullion prices not live: no price to close at'
-        : feedLive
-          ? null
-          : 'Feed not live: no price to close at',
-    [bullionLive, feedLive],
+    (t: PaperTradeOut) => {
+      const own = moduleFor(modules, t.index)?.market
+      if (!own) return 'Not a market of this app: no price to close at'
+      return ws === 'open' && health !== null && own.live(health) ? null : own.notLive.close
+    },
+    [modules, ws, health],
   )
   const { open: openPanel } = panels
   /** the panels minimised, by name, for the Dashboard tab's note (E71) */
@@ -307,7 +275,7 @@ export default function App() {
   useOpenOnNew(openTradeIds, openTradesPanel)
 
   useEffect(() => {
-    const socket = new MarketSocket()
+    const socket = new MarketSocket(MODULES)
     socket.start()
     return () => {
       socket.stop()
@@ -319,30 +287,15 @@ export default function App() {
     [signalHistory, focus],
   )
 
-  const intervals = (
-    <>
-      {onBullion ? (
-        <ChartSource
-          value={chartSource}
-          spot={spotSym}
-          spotReady={spotReady}
-          onChange={setChartSource}
-        />
-      ) : null}
-      <ChartIntervals value={chartInterval} onChange={setChartInterval} />
-      {onBullion ? <ChartSessions value={showSessions} onChange={setShowSessions} /> : null}
-      <ChartBias value={showBias} onChange={setShowBias} />
-    </>
-  )
-  const sessions = onBullion && showSessions
+  /** core's chart controls; the focus's market places its own around them */
+  const intervals = <ChartIntervals value={chartInterval} onChange={setChartInterval} />
+  const biasToggle = <ChartBias value={showBias} onChange={setShowBias} />
 
   /** the left column's units; drawn in the order the trader has put them in */
   const units: Record<UnitId, ReactNode> = {
-    tiles: onBullion ? (
-      <BullionTilesPanel frame={frame('tiles')} metal={metal} />
-    ) : (
-      <IndexTilesPanel frame={frame('tiles')} index={selected} />
-    ),
+    tiles: market ? (
+      <market.TilesPanel key={focusModule.name} frame={frame('tiles')} focus={focus} />
+    ) : null,
     signal: (
       <SignalPanel
         frame={frame('signal')}
@@ -352,59 +305,21 @@ export default function App() {
       />
     ),
     // the view and the evidence that produced it, in one full-width panel (E9)
-    bias: <BiasPanel frame={frame('bias')} focus={focus} flowIndex={onBullion ? null : selected} />,
-    chart: (
+    bias: <BiasPanel frame={frame('bias')} focus={focus} market={market} />,
+    chart: market ? (
       <>
-        <PanelFrame
-          {...frame('chart')}
-          title="Price chart"
-          summary={onSpot ? `${spotSym} · cTrader` : chartSummary(candles)}
-          keepMounted
-          bodyClassName=""
-        >
-          {onSpot ? (
-            // cTrader's spot price at any interval, with the contract's bias on hover and no
-            // signal arrows or volume (E67)
-            <LiveIntervalChart
-              name={spotSym}
-              interval={chartInterval}
-              signals={EMPTY}
-              theme={theme}
-              height={layout.chartHeight}
-              side={intervals}
-              sessions={sessions}
-              volume={false}
-              biasOf={metal}
-              biasBar={showBias}
-            />
-          ) : chartInterval === '1m' ? (
-            <LiveMinuteChart
-              name={onBullion ? metal : selected}
-              candles={candles}
-              overlays={overlays}
-              signals={markers}
-              netVolume={netVolume}
-              dataKey={onBullion ? `bullion-${metal}` : selected}
-              theme={theme}
-              height={layout.chartHeight}
-              side={intervals}
-              sessions={sessions}
-              biasBar={showBias}
-            />
-          ) : (
-            <LiveIntervalChart
-              name={onBullion ? metal : selected}
-              interval={chartInterval}
-              signals={markers}
-              theme={theme}
-              height={layout.chartHeight}
-              side={intervals}
-              sessions={sessions}
-              biasOf={onBullion ? metal : selected}
-              biasBar={showBias}
-            />
-          )}
-        </PanelFrame>
+        <market.ChartPanel
+          key={focusModule.name}
+          frame={frame('chart')}
+          focus={focus}
+          theme={theme}
+          height={layout.chartHeight}
+          interval={chartInterval}
+          biasBar={showBias}
+          markers={markers}
+          intervals={intervals}
+          biasToggle={biasToggle}
+        />
         {panels.minimised.chart ? null : (
           <Divider
             orientation="horizontal"
@@ -421,98 +336,109 @@ export default function App() {
           />
         )}
       </>
-    ),
+    ) : null,
     trades: <TradesPanel frame={frame('trades')} focus={focus} canClose={tradeLive} />,
     history: <HistoryPanel frame={frame('history')} focus={focus} />,
   }
 
   return (
-    <div className="flex h-full flex-col">
-      <LiveTopBar
-        health={health}
-        ws={ws}
-        bullionTab={onBullion}
-        theme={theme}
-        onToggleTheme={toggleTheme}
-        view={view}
-        onView={showView}
-        hiddenPanels={hiddenPanels}
-        onLogout={logout}
-        tickers={<LiveTabTickers focus={selected} onBullion={onBullion} />}
-        toolsMenu={
-          <ToolsMenu
-            parameters={parameters}
-            effectiveFrom={parametersEffectiveFrom}
-            onSaved={applyParameters}
-            latency={debug}
-            onToggleLatency={toggleDebug}
-            ctrader={health?.ctrader}
-          />
-        }
-      />
-      <LiveRatesStrip tabs={tabs} hidden={hiddenEx} onOpen={openRate} />
-      <StatusBanner banner={banner} />
-      <main id={DRAWER_HOST} className="relative flex min-h-0 flex-1">
-        {chartTradeId ? (
-          <TradeChart
-            key={chartTradeId}
-            tradeId={chartTradeId}
-            theme={theme}
-            onClose={closeTradeChart}
-          />
-        ) : null}
-        {view === 'bank' ? (
-          <BankPage
-            markets={tradeMarkets}
-            revision={tradesRevision}
-            cashMoves={cashMoves}
-            bank={<LiveBank />}
-          />
-        ) : view === 'trades' ? (
-          <LiveTradeLog markets={tradeMarkets} revision={tradesRevision} closeBlock={closeBlock} />
-        ) : (
-          <>
-            <section
-              className={`flex min-w-0 flex-1 flex-col gap-3 overflow-auto p-4 ${staleCls}`}
-              data-stale={banner?.stale ? 'true' : undefined}
-            >
-              <IndexTabs
-                groups={shown}
-                selected={selected}
-                onSelect={selectIndex}
-                onToggle={toggleExchange}
-              />
-              {panels.order.map((unit) => (
-                <Fragment key={unit}>{units[unit]}</Fragment>
-              ))}
-            </section>
-            <RightColumn
-              chain={
-                onBullion ? (
-                  <BullionOptionsPanel frame={frame('chain')} market={selected} />
-                ) : (
-                  <ChainPanel frame={frame('chain')} index={selected} />
-                )
-              }
-              chainName={onBullion ? 'MCX options' : 'option chain'}
-              chainMinimised={panels.minimised.chain}
-              news={<NewsPanel frame={frame('news')} news={news} seenTs={newsSeenTs} />}
-              newsMinimised={panels.minimised.news}
-              onOpen={openPanel}
-              width={layout.chainWidth}
-              onWidth={(chainWidth) => {
-                setLayout({ chainWidth })
-              }}
-              newsHeight={layout.newsHeight}
-              onNewsHeight={(newsHeight) => {
-                setLayout({ newsHeight })
-              }}
-              chainClassName={staleCls}
+    <ModulesContext value={MODULES}>
+      <div className="flex h-full flex-col">
+        <LiveTopBar
+          market={market}
+          health={health}
+          ws={ws}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          view={view}
+          onView={showView}
+          hiddenPanels={hiddenPanels}
+          account={CONNECTORS.map((c) =>
+            c.Account ? <c.Account key={c.name} health={health} /> : null,
+          )}
+          tickers={market ? <market.Tickers key={focusModule.name} focus={selected} /> : null}
+          toolsMenu={
+            <ToolsMenu
+              parameters={parameters}
+              effectiveFrom={parametersEffectiveFrom}
+              onSaved={applyParameters}
+              latency={debug}
+              onToggleLatency={toggleDebug}
+              tools={TOOLS}
+              health={health}
             />
-          </>
-        )}
-      </main>
-      {debug ? <DebugOverlay /> : null}
-    </div>
+          }
+        />
+        <LiveRatesStrip markets={markets} tabs={tabs} hidden={hiddenEx} onOpen={openRate} />
+        <StatusBanner banner={banner} />
+        <main id={DRAWER_HOST} className="relative flex min-h-0 flex-1">
+          {chartTradeId ? (
+            <TradeChart
+              key={chartTradeId}
+              tradeId={chartTradeId}
+              theme={theme}
+              onClose={closeTradeChart}
+            />
+          ) : null}
+          {view === 'bank' ? (
+            <BankPage
+              markets={tradeMarkets}
+              revision={tradesRevision}
+              cashMoves={cashMoves}
+              bank={<LiveBank />}
+            />
+          ) : view === 'trades' ? (
+            <LiveTradeLog
+              markets={tradeMarkets}
+              revision={tradesRevision}
+              closeBlock={closeBlock}
+            />
+          ) : (
+            <>
+              <section
+                className={`flex min-w-0 flex-1 flex-col gap-3 overflow-auto p-4 ${staleCls}`}
+                data-stale={banner?.stale ? 'true' : undefined}
+              >
+                <IndexTabs
+                  groups={shown}
+                  selected={selected}
+                  onSelect={selectIndex}
+                  onToggle={toggleExchange}
+                />
+                {panels.order.map((unit) => (
+                  <Fragment key={unit}>{units[unit]}</Fragment>
+                ))}
+              </section>
+              <RightColumn
+                chain={
+                  market ? (
+                    <market.ChainPanel
+                      key={focusModule.name}
+                      frame={frame('chain')}
+                      focus={focus}
+                    />
+                  ) : null
+                }
+                chainName={market?.chainName ?? 'option chain'}
+                chainMinimised={panels.minimised.chain}
+                news={<NewsPanel frame={frame('news')} news={news} seenTs={newsSeenTs} />}
+                newsMinimised={panels.minimised.news}
+                onOpen={openPanel}
+                width={layout.chainWidth}
+                onWidth={(chainWidth) => {
+                  setLayout({ chainWidth })
+                }}
+                newsHeight={layout.newsHeight}
+                onNewsHeight={(newsHeight) => {
+                  setLayout({ newsHeight })
+                }}
+                chainClassName={staleCls}
+              />
+            </>
+          )}
+        </main>
+        {debug ? <DebugOverlay /> : null}
+      </div>
+    </ModulesContext>
   )
 }

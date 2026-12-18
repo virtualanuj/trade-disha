@@ -2,9 +2,14 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { BullionChainOut, FlowOut, IndexPrices } from './api/types'
+import type { BullionChainOut } from './api/bullionTypes'
+import type { FlowOut, IndexPrices } from './api/nseTypes'
+import { MODULES } from './lib/registry'
+import { useBullionStore } from './state/bullionStore'
+import { useNseStore } from './state/nseStore'
 import { useMarketStore } from './state/store'
-import { makeCandle, makeIndex, makeMetal } from './test/fixtures'
+import { makeCandle, makeHealth, makeHello, makeIndex, makeMetal } from './test/fixtures'
+import { resetStores } from './test/modules'
 
 /** App renders the chart itself and the chart reads nothing from the store: so the chart
  * re-renders exactly when App does, which is what these tests count. */
@@ -30,8 +35,9 @@ vi.mock('./components/TradeChart/TradeChart', () => ({
     </div>
   ),
 }))
-// no socket in a test; the store is fed by hand
-vi.mock('./api/ws', () => ({
+// no socket in a test; the stores are fed by hand, a hello through the socket's own code
+vi.mock('./api/ws', async (actual) => ({
+  ...(await actual<typeof import('./api/ws')>()),
   MarketSocket: class {
     start = vi.fn()
     stop = vi.fn()
@@ -39,6 +45,12 @@ vi.mock('./api/ws', () => ({
 }))
 
 const { default: App } = await import('./App')
+const { applyHello } = await import('./api/ws')
+
+/** a full app's hello, NIFTY loaded, as the socket applies it; a test adds its markets */
+function load(over: Parameters<typeof makeHello>[0] = {}) {
+  applyHello(makeHello({ instruments: [makeIndex()], ...over }), MODULES)
+}
 
 const tick = (ts: number): IndexPrices => ({
   index: 'NIFTY',
@@ -51,15 +63,17 @@ const tick = (ts: number): IndexPrices => ({
 describe('App', () => {
   beforeEach(() => {
     chartRenders.n = 0
-    useMarketStore.setState({ ws: 'open', selectedIndex: 'NIFTY', prices: {}, chains: {} })
+    resetStores()
+    load()
+    useMarketStore.setState({ ws: 'open' })
   })
 
   it('does not re-render the page for a tick, a chain or a flow reading', () => {
     render(<App />)
     const before = chartRenders.n
     act(() => {
-      for (let i = 1; i <= 20; i++) useMarketStore.getState().applyTick(tick(i))
-      useMarketStore.getState().applyFlow({ index: 'NIFTY', ts: 1, score: 0.4 } as FlowOut)
+      for (let i = 1; i <= 20; i++) useNseStore.getState().applyTick(tick(i))
+      useNseStore.getState().applyFlow({ index: 'NIFTY', ts: 1, score: 0.4 } as FlowOut)
     })
     expect(chartRenders.n).toBe(before)
   })
@@ -81,7 +95,7 @@ describe('App', () => {
     const before = chartRenders.n
     const candle = makeCandle({ t: 60_000, h: 2, c: 2 })
     act(() => {
-      useMarketStore.getState().applyCandle('NIFTY', 'spot', candle)
+      useNseStore.getState().applyCandle('NIFTY', 'spot', candle)
     })
     expect(chartRenders.n).toBe(before + 1)
   })
@@ -91,7 +105,7 @@ describe('App', () => {
     const before = chartRenders.n
     const candle = makeCandle({ t: 60_000, h: 2, c: 2 })
     act(() => {
-      useMarketStore.getState().applyBullionCandle('GOLD', candle, { t: 60_000 } as never)
+      useBullionStore.getState().applyBullionCandle('GOLD', candle, { t: 60_000 } as never)
     })
     expect(chartRenders.n).toBe(before)
   })
@@ -99,10 +113,10 @@ describe('App', () => {
   it('still shows the tick: the tiles read it themselves', () => {
     render(<App />)
     act(() => {
-      useMarketStore.getState().applyTick(tick(5))
+      useNseStore.getState().applyTick(tick(5))
     })
     expect(screen.getByTestId('price-chart')).toBeInTheDocument()
-    expect(useMarketStore.getState().prices.NIFTY?.spot_ts).toBe(5)
+    expect(useNseStore.getState().prices.NIFTY?.spot_ts).toBe(5)
   })
 
   it('minimised headlines wait in the right-hand strip and count on the Dashboard tab (E72)', () => {
@@ -123,8 +137,7 @@ describe('App', () => {
 
   it('shows the open tab’s tickers in the top bar, which read their own prices (E70)', () => {
     act(() => {
-      useMarketStore.setState({
-        instruments: [makeIndex()],
+      load({
         bullion: {
           metals: [
             makeMetal({ metal: 'SILVER', ltp: 170_000, day_high: 171_000, day_low: 168_000 }),
@@ -137,7 +150,7 @@ describe('App', () => {
     render(<App />)
     const before = chartRenders.n
     act(() => {
-      useMarketStore.getState().applyTick(tick(5))
+      useNseStore.getState().applyTick(tick(5))
     })
     expect(chartRenders.n).toBe(before) // the tickers re-render, not the page
     const tickers = screen.getByRole('group', { name: 'Tickers' })
@@ -154,7 +167,7 @@ describe('App', () => {
     render(<App />)
     const before = chartRenders.n
     act(() => {
-      useMarketStore.getState().applyTick(tick(5))
+      useNseStore.getState().applyTick(tick(5))
       useMarketStore.getState().applyQuotes([
         {
           name: 'SENSEX',
@@ -177,8 +190,7 @@ describe('App', () => {
   it('groups the tabs by exchange; MCX GOLD shows its metal (E32)', () => {
     const gold = makeMetal()
     act(() => {
-      useMarketStore.setState({
-        instruments: [makeIndex()],
+      load({
         bullion: { metals: [gold], ratio: null },
       })
     })
@@ -196,8 +208,7 @@ describe('App', () => {
     localStorage.removeItem('tradedisha.chartSessions')
     const gold = makeMetal()
     act(() => {
-      useMarketStore.setState({
-        instruments: [makeIndex()],
+      load({
         bullion: { metals: [gold], ratio: null },
       })
     })
@@ -219,8 +230,7 @@ describe('App', () => {
   it('offers the bias bar on every chart, on by default and remembered (E75)', () => {
     localStorage.removeItem('tradedisha.chartBias')
     act(() => {
-      useMarketStore.setState({
-        instruments: [makeIndex()],
+      load({
         bullion: { metals: [makeMetal()], ratio: null },
       })
     })
@@ -255,8 +265,7 @@ describe('App', () => {
       ago_5m: null,
     })
     act(() => {
-      useMarketStore.setState({
-        instruments: [makeIndex()],
+      load({
         bullion: { metals, ratio: null },
         quotes: [],
       })
@@ -305,8 +314,7 @@ describe('App', () => {
     localStorage.removeItem('tradedisha.hiddenExchanges')
     const gold = makeMetal()
     act(() => {
-      useMarketStore.setState({
-        instruments: [makeIndex()],
+      load({
         bullion: { metals: [gold], ratio: null },
       })
     })
@@ -347,7 +355,7 @@ describe('App', () => {
 
     const before = chartRenders.n
     act(() => {
-      useMarketStore.getState().applyTick(tick(7))
+      useNseStore.getState().applyTick(tick(7))
       useMarketStore.getState().applyChartBar({
         name: 'NIFTY',
         interval: '10s',
@@ -368,10 +376,9 @@ describe('App', () => {
       rows: [],
     } as unknown as BullionChainOut
     act(() => {
-      useMarketStore.setState({
-        instruments: [makeIndex()],
+      load({
         bullion: { metals: ['GOLD', 'GOLDM', 'SILVER'].map(metal), ratio: null },
-        bullionChains: { GOLD: gold },
+        bullion_chains: [gold],
       })
     })
     render(<App />)
@@ -384,8 +391,7 @@ describe('App', () => {
   it('gives each mini its own MCX tab, with its own card and chart (E29)', () => {
     const metal = (name: string) => makeMetal({ metal: name, ltp: 1 })
     act(() => {
-      useMarketStore.setState({
-        instruments: [makeIndex()],
+      load({
         bullion: {
           metals: ['GOLD', 'GOLDM', 'SILVER', 'SILVERM'].map(metal),
           ratio: null,
@@ -401,5 +407,40 @@ describe('App', () => {
     expect(screen.getByTestId('bullion-GOLDM')).toBeInTheDocument()
     expect(screen.queryByTestId('bullion-GOLD')).not.toBeInTheDocument()
     expect(screen.getByTestId('price-chart')).toBeInTheDocument()
+  })
+
+  it('opens a bullion-only app on its first metal, with no NSE tab, rate or chain (E77.9)', () => {
+    act(() => {
+      resetStores()
+      applyHello(
+        makeHello({
+          health: makeHealth({ modules: ['bullion', 'macro'] }),
+          bullion: { metals: [makeMetal()], ratio: null },
+          quotes: [
+            {
+              name: 'SENSEX',
+              ltp: 80_911.05,
+              prev_close: 80_605.95,
+              change: 305.1,
+              change_pct: 0.38,
+              updated_ts: 5,
+              day_high: null,
+              day_low: null,
+              ago_5m: null,
+            },
+          ],
+        }),
+        MODULES,
+      )
+    })
+    render(<App />)
+    expect(useMarketStore.getState().selectedIndex).toBe('GOLD')
+    expect(screen.getByRole('tablist', { name: 'Market' })).toHaveTextContent('MCXGOLD') // one exchange: no hide toggle
+    expect(screen.queryByRole('tab', { name: 'NSE NIFTY' })).not.toBeInTheDocument()
+    expect(screen.queryByTestId('rate-NIFTY')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('rate-SENSEX')).not.toBeInTheDocument()
+    expect(screen.getByTestId('rate-GOLD')).toBeInTheDocument()
+    expect(screen.getByTestId('bullion-GOLD')).toBeInTheDocument()
+    expect(screen.getByText('No option data for GOLD')).toBeInTheDocument() // MCX options, not NIFTY's chain
   })
 })
