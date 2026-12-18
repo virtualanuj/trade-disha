@@ -42,7 +42,7 @@
 | E77.10 Bundles and the home folder (local only) | done (`b7e4ff6`; plan.md "Milestone E77.10") |
 | E77.11a intent.md brought up to date | done (`d1b375e`; plan.md "Milestone E77.11a") |
 | E77.11b spec.md in parts, renumbered | done (`8a0aace`; plan.md "Milestone E77.11b", with the old → new map) |
-| E77.11c signal, developer and dd docs for the suite | built (plan.md "Milestone E77.11c", with the signal.md map) |
+| E77.11c signal, developer and dd docs for the suite | done (`926a120`; plan.md "Milestone E77.11c", with the signal.md map) |
 | E77.11d README, CLAUDE.md and the closing notes | not started |
 
 ## Context
@@ -1134,7 +1134,7 @@ entry goes into plan.md.
     In four steps (the owner's call, 18/12/2026), each with its own commit: **11a**
     intent.md; **11b** spec.md in parts, renumbered, with `test_spec_citations`; **11c**
     signal.md, developer.md and dd.md; **11d** README, CLAUDE.md and the closing notes.
-    *Status:* 11a done (`d1b375e`); 11b done (`8a0aace`; plan.md "Milestone E77.11b"); 11c built (plan.md "Milestone E77.11c"); 11d not started.
+    *Status:* 11a done (`d1b375e`); 11b done (`8a0aace`; plan.md "Milestone E77.11b"); 11c done (`926a120`; plan.md "Milestone E77.11c"); 11d not started.
 
 ## Builder's calls (stated so the owner can correct them)
 
