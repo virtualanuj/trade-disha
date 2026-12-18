@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
+from tradedisha.core.store.db import transaction
 from tradedisha.nse.market.chain import ChainSnapshotMinute, ChainState
 
 INSERT = (
@@ -43,7 +44,7 @@ class ChainMinuteStore:
             )
             for r in chain.rows.values()
         ]
-        with self._conn:
+        with transaction(self._conn):
             self._conn.executemany(INSERT, rows)
         return len(rows)
 

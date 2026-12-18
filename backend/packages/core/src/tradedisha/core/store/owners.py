@@ -16,6 +16,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
+from tradedisha.core.store.db import transaction
 from tradedisha.core.store.ticks import PRUNE_BATCH, TickTable, day_bounds_ms
 
 IST_OFFSET_MS = 19_800_000  # IST is UTC+5:30 all year
@@ -198,7 +199,7 @@ def read_marks(conn: sqlite3.Connection) -> dict[str, date]:
 
 
 def write_marks(conn: sqlite3.Connection, marks: Mapping[str, date]) -> None:
-    with conn:
+    with transaction(conn):
         conn.executemany(
             "INSERT INTO prune_marks (store, until_day) VALUES (?, ?)"
             " ON CONFLICT (store) DO UPDATE SET until_day = excluded.until_day",
@@ -236,7 +237,7 @@ async def delete_groups(
                 chunk = ordered[i : i + _KEYS_PER_PASS]
                 deleted += await _delete_span(conn, table, start, end, chunk, batch)
         if table == OWNED_TABLE:
-            with conn:
+            with transaction(conn):
                 conn.executemany(
                     "DELETE FROM tick_owners WHERE day = ? AND key = ?",
                     [(day.isoformat(), k) for k in ordered],
@@ -301,7 +302,7 @@ class TickOwners:
             return  # nobody wants it yet: asked again on its next tick
         self._seen.add(key)
         day = day_of(d).isoformat()
-        with self._conn:
+        with transaction(self._conn):
             self._conn.executemany(
                 "INSERT OR IGNORE INTO tick_owners (day, key, market) VALUES (?, ?, ?)",
                 [(day, key, m) for m in markets],

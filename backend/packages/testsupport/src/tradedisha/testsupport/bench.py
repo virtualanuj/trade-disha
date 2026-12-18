@@ -38,7 +38,7 @@ from websockets.exceptions import WebSocketException
 from websockets.sync.client import connect as ws_connect
 
 from tradedisha.core.clock import IST, ist_to_ms
-from tradedisha.core.store.db import connect
+from tradedisha.core.store.db import connect, transaction
 from tradedisha.core.store.ticks import TABLE_COLS
 from tradedisha.testsupport.apps import PACKAGES
 from tradedisha.testsupport.bench_usage import (
@@ -116,8 +116,7 @@ def make_fixture(source: Path, dest: Path, span: tuple[int, int]) -> dict[str, i
 def _copy(
     out: sqlite3.Connection, table: str, cols: Sequence[str], rows: Iterator[tuple[object, ...]]
 ) -> int:
-    with out:
-        out.execute("BEGIN")
+    with transaction(out):
         out.executemany(
             f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
             rows,

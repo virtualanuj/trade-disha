@@ -2198,7 +2198,8 @@ detection delay is not measured.
   standard library; protobuf decode in the feed task only.
 - The tick bus is a synchronous fan-out; consumers never block. SQLite writes are kept
   off the per-tick path: ticks are buffered and written in batches (500 rows, or the
-  twice-a-second flush).
+  twice-a-second flush), each batch one commit (`core:store/db.py:transaction`; the
+  connection is in autocommit mode, where `with conn:` alone commits row by row).
 - Chain derived values are recomputed over the window on each tick that changes OI or
   LTP (§19.1); with at most 21 rows this is cheap.
 - WS push is throttled per channel (§10.2) on the leading edge and coalesced: a dirty

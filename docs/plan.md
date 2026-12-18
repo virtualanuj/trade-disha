@@ -3029,10 +3029,25 @@ market, and say what machine each needs.
 | Container, 1 CPU: 192 MB / 256 MB | killed / passed | killed / passed | killed / passed |
 
 Bullion live for ten minutes: 3.7% of one core, 136 MB, 438 MB at its peak, 71 MB a minute
-written to disk (enhancements.md 79.1). Flat runs repeated twice agreed within 1% on
+written to disk (before the fix below). Flat runs repeated twice agreed within 1% on
 instructions.
 
-**Left:** `make bench-attach` on the full and the NSE app in market hours, then the README's
+**One commit per batch (79.1):** `core:store/db.py:transaction`, used by every multi-row
+save, with tests in `core/tests/store/`. The full app recording the synthetic feed (about
+120 ticks a second, one page open), three five-minute runs of each:
+
+| | Before | After |
+|---|---:|---:|
+| Disk written, MB a minute | 161 to 173 | 68 to 72 |
+| Event-loop lag p95, ms | 8 to 11 | 4 to 5 |
+| NSE tick to frame sent p95, ms | 13 | 13 to 14 |
+| MCX tick to frame sent p95, ms | 42 to 43 | 41 to 46 |
+| Instructions, billion | 38.7 to 40.6 | 34.0 to 34.5 |
+| CPU, % of one core | 7.5 to 9.2 | 8.1 to 8.9 |
+
+The MCX figure is the 20 frames a second limit, which coalesces its steady synthetic ticks.
+
+**Left:** `make bench-attach` on the full, NSE and (for the fix) bullion app in market hours, then the README's
 requirements are final.
 
 ## Milestone S3 — Switch on, on evidence (planned)

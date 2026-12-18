@@ -20,6 +20,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from tradedisha.core.clock import epoch_ms_now
+from tradedisha.core.store.db import transaction
 
 MARKET_HOPS = ("src_to_in", "in_to_out", "out_to_recv", "recv_to_paint")
 # the market whose hops keep the plain names: the stored history began with it alone
@@ -112,7 +113,7 @@ class LatencyTracker:
             if s.n
         ]
         if rows:
-            with conn:
+            with transaction(conn):
                 conn.executemany(
                     "INSERT INTO latency_samples (ts, hop, p50, p95, p99, n, app)"
                     " VALUES (?,?,?,?,?,?,?)",

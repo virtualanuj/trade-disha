@@ -9,6 +9,7 @@ from typing import Literal
 
 from tradedisha.core.clock import IST, ist_to_ms, ms_to_ist
 from tradedisha.core.feed.provider import Tick
+from tradedisha.core.store.db import transaction
 
 FLOW_COLS = ("bid_qty", "ask_qty", "bid_qty5", "ask_qty5", "tbq", "tsq", "atp", "ltq")
 COLS = ("key", "ts", "ltp", "volume", "oi", "bid", "ask", "iv", "delta", "close_prev", *FLOW_COLS)
@@ -73,7 +74,7 @@ class TickStore:
         if not self._buffer:
             return 0
         rows, self._buffer = self._buffer, []
-        with self._conn:
+        with transaction(self._conn):
             self._conn.executemany(self._insert, rows)
         self.written += len(rows)
         return len(rows)

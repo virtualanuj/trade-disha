@@ -72,14 +72,18 @@ to contrast app running in full, nse and bullion mode."
 **Built:** Milestone E79 (plan.md); spec §13.6; the README's system requirements. The full
 and NSE apps' live figures are still to be taken in market hours.
 
+**79.1. Each recorded tick was its own commit (fixed 18/12/2026).** The benchmark found the
+live bullion app writing 71 MB a minute to disk for about 0.4 MB of data.
+`TickStore.flush` meant to write its batch in one transaction, but the connection is in
+autocommit mode, where `with conn:` opens none, so every row committed alone (about 43 a
+second). The owner asked what batching would do to signals, paper trades and live prices,
+then approved it: nothing live reads the tick tables, and the buffer already waited half
+a second, so only the commit changed. `core:store/db.py:transaction` now makes one commit
+of each multi-row save (ticks, backfilled candles, chain minutes, latency, owners). A save
+that fails partway now loses its whole batch, at most half a second of recording. The
+measurements are in plan.md (Milestone E79).
+
 ## Open
-
-### 79.1. Each recorded tick is its own commit
-
-Found by the benchmark (18/12/2026). `TickStore.flush` is meant to write its batch in one
-transaction, but the connection is in autocommit mode (`core:store/db.py:connect`), where
-`with conn:` opens none, so every row commits alone. The live bullion app made about 43
-commits a second and wrote 71 MB a minute to disk for about 0.4 MB of data.
 
 ### 8b. Chain parameters that are not read
 

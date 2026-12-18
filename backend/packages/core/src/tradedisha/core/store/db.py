@@ -15,7 +15,8 @@ then on, so a build from before the split sees the file as current and runs no o
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from importlib.metadata import entry_points
 from pathlib import Path
@@ -75,6 +76,28 @@ def connect(path: Path | str, schemas: Sequence[Schema] | None = None) -> sqlite
         conn.close()
         raise
     return conn
+
+
+@contextmanager
+def transaction(conn: sqlite3.Connection) -> Iterator[None]:
+    """The block's writes as one commit, or none of them if it raises. Inside an open
+    transaction it is part of that one.
+
+    For a block that writes several rows: the connection is in autocommit mode, where
+    `with conn:` opens nothing and each row of an `executemany` commits alone. Never await
+    inside it: the app shares one connection, so another task's writes would join in."""
+    inside = conn.in_transaction
+    if inside:
+        yield
+        return
+    conn.execute("BEGIN")
+    try:
+        yield
+        conn.execute("COMMIT")
+    except BaseException:
+        if conn.in_transaction:  # SQLite has already rolled back after some errors
+            conn.execute("ROLLBACK")
+        raise
 
 
 def schema_versions(conn: sqlite3.Connection) -> dict[str, int]:

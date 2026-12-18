@@ -16,6 +16,7 @@ from tradedisha.core.store.db import (
     connect,
     installed_schemas,
     schema_versions,
+    transaction,
 )
 
 PACKAGES = Path(__file__).resolve().parents[3]
@@ -157,3 +158,43 @@ def test_every_package_with_migrations_registers_them() -> None:
         group = project["project"]["entry-points"].get("tradedisha.schemas", {})
         assert group.get(pkg) == f"tradedisha.{pkg}.store:SCHEMA", pkg
         assert pkg in {s.name for s in installed_schemas()}, pkg
+
+
+def _count(conn: sqlite3.Connection) -> int:
+    return int(conn.execute("SELECT COUNT(*) FROM prune_marks").fetchone()[0])
+
+
+def _mark(conn: sqlite3.Connection, *stores: str) -> None:
+    """One statement a store, in one transaction."""
+    with transaction(conn):
+        for store in stores:
+            conn.execute(
+                "INSERT INTO prune_marks (store, until_day) VALUES (?, '2026-12-18')", (store,)
+            )
+
+
+def test_a_transaction_commits_its_rows_together_or_leaves_none(tmp_path: Path) -> None:
+    conn, other = connect(tmp_path / "a.sqlite"), connect(tmp_path / "a.sqlite")
+    with transaction(conn):
+        _mark(conn, "nse")
+        _mark(conn, "bullion")
+        assert _count(other) == 0  # not seen until both are in
+    assert _count(other) == 2
+    with pytest.raises(sqlite3.IntegrityError):
+        _mark(conn, "macro", "nse")  # nse is there already
+    assert _count(conn) == 2
+    assert not conn.in_transaction
+
+
+def test_a_transaction_inside_another_is_part_of_it() -> None:
+    conn = connect(":memory:")
+
+    def fail_late() -> None:
+        with transaction(conn):
+            _mark(conn, "nse")
+            assert conn.in_transaction  # the inner one did not commit
+            raise RuntimeError("late")
+
+    with pytest.raises(RuntimeError, match="late"):
+        fail_late()
+    assert _count(conn) == 0

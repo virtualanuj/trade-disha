@@ -1,6 +1,9 @@
 """Tick persistence and read-back."""
 
+import sqlite3
 from datetime import date, datetime
+
+import pytest
 
 from tradedisha.core.clock import IST, ist_to_ms
 from tradedisha.core.feed.provider import Tick
@@ -167,3 +170,35 @@ def test_iter_day_holds_no_statement_open_between_minutes() -> None:
     store.add(Tick(key="A", ts=ms(d, 9, 17, 2), ltp=9.0))
     store.flush()
     assert [t.ltp for t in ticks] == [1.0, 2.0, 9.0]
+
+
+def test_a_flush_is_one_commit() -> None:
+    """The connection is in autocommit: without a BEGIN every row commits alone, and the
+    live app rewrote the same pages 43 times a second (enhancement 79.1)."""
+    conn = connect(":memory:")
+    store = TickStore(conn)
+    for i in range(5):
+        store.add(Tick(key="A", ts=ms(date(2026, 11, 12), 10, 0, i), ltp=float(i)))
+    said: list[str] = []
+    conn.set_trace_callback(said.append)
+    assert store.flush() == 5
+    conn.set_trace_callback(None)
+    assert [s for s in said if s in ("BEGIN", "COMMIT")] == ["BEGIN", "COMMIT"]
+    assert said[0] == "BEGIN"
+    assert said[-1] == "COMMIT"
+    assert not conn.in_transaction
+
+
+def test_a_failed_flush_stores_none_of_its_batch_and_the_next_one_works() -> None:
+    conn = connect(":memory:")
+    store = TickStore(conn)
+    t0 = ms(date(2026, 11, 12), 10, 0)
+    store.add(Tick(key="A", ts=t0, ltp=1.0))
+    store.add(Tick(key="A", ts=t0 + 1, ltp=None))  # type: ignore[arg-type]
+    with pytest.raises(sqlite3.IntegrityError):
+        store.flush()
+    assert store.count() == 0
+    assert not conn.in_transaction
+    store.add(Tick(key="A", ts=t0 + 2, ltp=3.0))
+    assert store.flush() == 1
+    assert store.count() == 1

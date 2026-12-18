@@ -36,6 +36,7 @@ from dataclasses import dataclass, field
 
 from tradedisha.core.clock import ms_to_ist
 from tradedisha.core.feed.provider import Tick
+from tradedisha.core.store.db import transaction
 
 MINUTE_MS = 60_000
 SIDE_GAP_MS = 30_000  # a volume jump after a longer silence is not one trade: no side
@@ -387,7 +388,7 @@ class CandleStore:
 
     def write_many(self, candles: list[Candle]) -> None:
         """Backfilled candles, in one transaction."""
-        with self._conn:
+        with transaction(self._conn):
             self._conn.executemany(self.INSERT, [self._row(c) for c in candles])
 
     def read(self, key: str, start_ms: int, end_ms: int) -> list[Candle]:
