@@ -1,4 +1,4 @@
-"""Macro's own gold and silver legs (E77.1, spec §6.8): NIFTY's gold vote reads the same
+"""Macro's own gold and silver legs (E77.1, spec §16.1): NIFTY's gold vote reads the same
 near future bullion trades, built from the same ticks, without the bullion tracker.
 
 These tests read both packages on purpose: they prove the two trackers agree.

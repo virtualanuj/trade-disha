@@ -1,6 +1,6 @@
 """Per-hop latency samples with percentile summaries.
 
-Hops (spec §14a): src_to_in (exchange ts → ingest), in_to_out (ingest → WS frame sent),
+Hops (spec §13): src_to_in (exchange ts → ingest), in_to_out (ingest → WS frame sent),
 out_to_recv and recv_to_paint (reported by the browser), bullion_eval_lag (an MCX minute
 close to its bullion evaluation, the configured offset and any delay on top; not budgeted)
 and loop_lag (asyncio scheduling).

@@ -1,5 +1,5 @@
 """Bullion's part of the signals API: what an active signal's paper trade would open.
-Spec §9a."""
+Spec §26."""
 
 from __future__ import annotations
 

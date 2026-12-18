@@ -1,4 +1,4 @@
-"""Combine indicator results into one bias. Spec §8.4."""
+"""Combine indicator results into one bias. Spec §7.2."""
 
 from __future__ import annotations
 

@@ -172,7 +172,7 @@ export default function App({ app }: { app: AppDefinition }) {
   /** the headlines list is on screen: dots stay, and the newest is recorded as seen */
   const newsVisible = view === 'dashboard' && !panels.minimised.news
   const newsSeenTs = useNewsSeen(news, newsVisible)
-  /** the open tab's market: its panels, prices and hours (an MCX tab's are MCX's, spec §9a) */
+  /** the open tab's market: its panels, prices and hours (an MCX tab's are MCX's, spec §23.2) */
   const focusModule = moduleFor(modules, selected)
   const market = focusModule?.market
   /** what the Trades page filters by: every tab, and a market's own even before it loads */
@@ -182,7 +182,7 @@ export default function App({ app }: { app: AppDefinition }) {
     ],
     [markets, tabsBy],
   )
-  /** what the panels show: the open tab's index or metal (spec §9a) */
+  /** what the panels show: the open tab's index or metal (spec §27.2) */
   const focus = selected
   const groups = useMemo(
     () =>
@@ -229,7 +229,7 @@ export default function App({ app }: { app: AppDefinition }) {
     [applyTrades],
   )
 
-  /** a market trades on its own prices and hours: MCX's for bullion (spec §9a) */
+  /** a market trades on its own prices and hours: MCX's for bullion (spec §23.2) */
   const tradeLive = ws === 'open' && health !== null && market?.live(health) === true
   const notLive = market?.notLive.open ?? 'No market on this tab: no price to trade at'
 

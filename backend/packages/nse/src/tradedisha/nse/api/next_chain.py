@@ -1,4 +1,4 @@
-"""The next expiry's option chain for the page (E68, spec §12.4), on a socket of its own.
+"""The next expiry's option chain for the page (E68, spec §18.3), on a socket of its own.
 
 A page opens `/ws/next-chain/{index}` only while its Option chain panel shows the next
 expiry. The socket being open is the watch: its first frame is the chain as it stands,

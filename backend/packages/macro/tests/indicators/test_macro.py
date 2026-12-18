@@ -1,4 +1,4 @@
-"""Macro evidence (spec §8.6): each instrument's move over a window."""
+"""Macro evidence (spec §16.2): each instrument's move over a window."""
 
 from __future__ import annotations
 

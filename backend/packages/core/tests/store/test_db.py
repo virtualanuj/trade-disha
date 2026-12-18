@@ -1,4 +1,4 @@
-"""Connection setup and the schema per package (docs/tdv2.md "Database", spec §11)."""
+"""Connection setup and the schema per package (docs/tdv2.md "Database", spec §9.1)."""
 
 from __future__ import annotations
 

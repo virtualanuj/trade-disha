@@ -1,6 +1,6 @@
 """Pure functions that pick the instruments TradeDisha subscribes to for one index.
 
-Rules (spec §5.2):
+Rules (spec §17.2):
 - spot: the index instrument
 - future: nearest monthly future with expiry >= today
 - options: nearest expiry >= today among that index's options (weekly or monthly, the data

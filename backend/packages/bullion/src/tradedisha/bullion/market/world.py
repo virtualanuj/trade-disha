@@ -1,4 +1,4 @@
-"""World spot gold and silver for bullion (E65, spec §6.8): XAUUSD and XAGUSD from cTrader.
+"""World spot gold and silver for bullion (E65, spec §24.2): XAUUSD and XAGUSD from cTrader.
 
 The ticks come from the `spot_metals` connection (cTrader's `ctrader:feed/stream.py`) on the
 same tick bus under `CT|<symbol>` keys (`core:connections.py:spot_key`), so they

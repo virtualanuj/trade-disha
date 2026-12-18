@@ -1,5 +1,5 @@
 """The Data panel: what each of the app's tick stores holds, and deleting raw ticks up to a
-chosen date, store by store, with the last-owner rule (spec §10.4)."""
+chosen date, store by store, with the last-owner rule (spec §9.2)."""
 
 from __future__ import annotations
 

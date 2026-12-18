@@ -39,7 +39,7 @@ from tradedisha.macro.parameters import INDEX_MACRO_GUIDE, IndexMacro, macro_fro
 
 
 class Weights(BaseModel):
-    """Each group's share of the index bias (spec §8.4); `macro` is carved out first."""
+    """Each group's share of the index bias (spec §7.2); `macro` is carved out first."""
 
     model_config = ConfigDict(extra="forbid")
     trend: float = Field(
@@ -85,7 +85,7 @@ class Weights(BaseModel):
 
 
 class Bias(BaseModel):
-    """The |bias| levels at which the index reads Neutral, sets up and fires (spec §8.4, §9.6)."""
+    """The |bias| levels at which the index reads Neutral, sets up and fires (spec §7.2, §21.4)."""
 
     model_config = ConfigDict(extra="forbid")
     entry_threshold: float = Field(
@@ -132,7 +132,7 @@ class Bias(BaseModel):
 
 
 class OI(BaseModel):
-    """The open-interest group's votes on the index option chain (spec §8.2)."""
+    """The open-interest group's votes on the index option chain (spec §20.2)."""
 
     model_config = ConfigDict(extra="forbid")
     pcr_strike_range: int = Field(
@@ -156,7 +156,7 @@ class OI(BaseModel):
 
 
 class Premium(BaseModel):
-    """The premium-behaviour group's votes on the ATM legs' minute history (spec §8.3)."""
+    """The premium-behaviour group's votes on the ATM legs' minute history (spec §20.3)."""
 
     model_config = ConfigDict(extra="forbid")
     premium_roc_minutes: int = Field(
@@ -190,7 +190,7 @@ class Premium(BaseModel):
 
 
 class Flow(BaseModel):
-    """Order-flow score and the trigger that reads it. Spec §8.5, §9.6."""
+    """Order-flow score and the trigger that reads it. Spec §19.4, §21.4."""
 
     model_config = ConfigDict(extra="forbid")
     window_seconds: float = Field(
@@ -240,7 +240,7 @@ class Flow(BaseModel):
 
 
 class ExpiryPoints(BaseModel):
-    """One index's expiry-day target and stop, in index points (spec §9.3)."""
+    """One index's expiry-day target and stop, in index points (spec §21.2)."""
 
     model_config = ConfigDict(extra="forbid")
     target: float = Field(
@@ -260,9 +260,9 @@ class ExpiryPoints(BaseModel):
 
 
 class Signal(BaseModel):
-    """When an index signal may fire, how long it waits, and its target and stop (spec §9).
+    """When an index signal may fire, how long it waits, and its target and stop (spec §21).
 
-    Expiry day uses `expiry_points` in place of the percentage or ATR levels (spec §9.3).
+    Expiry day uses `expiry_points` in place of the percentage or ATR levels (spec §21.2).
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -359,7 +359,7 @@ class Signal(BaseModel):
 
 
 class Chain(BaseModel):
-    """The index option chain's strike window and when it re-centres (spec §5.3)."""
+    """The index option chain's strike window and when it re-centres (spec §18.1)."""
 
     model_config = ConfigDict(extra="forbid")
     strike_window: int = Field(
@@ -374,7 +374,7 @@ class Chain(BaseModel):
 
 
 class Paper(BaseModel):
-    """Index paper trades: lots, costs and the square-off time (spec §10)."""
+    """Index paper trades: lots, costs and the square-off time (spec §8)."""
 
     model_config = ConfigDict(extra="forbid")
     square_off_time: time = Field(
@@ -665,30 +665,30 @@ NSE_GUIDE: dict[str, Guide] = {
         "expiry-day signals stop earlier",
         f"{SIG}6.4",
     ),
-    # -- chain (spec.md §5.3) --------------------------------------------------------------
+    # -- chain (spec.md §18.1) --------------------------------------------------------------
     "chain.strike_window": g(
-        "more strikes kept (not read yet: the process setting decides, spec §17)",
+        "more strikes kept (not read yet: the process setting decides, spec §31)",
         "fewer strikes kept (not read yet)",
-        f"{SPEC}5.3",
+        f"{SPEC}18.1",
     ),
     "chain.recenter_strikes": g(
         "the chain re-centres less often (not read yet: the process setting decides)",
         "re-centres more often (not read yet)",
-        f"{SPEC}5.3",
+        f"{SPEC}18.1",
     ),
-    # -- paper trades and the bank (spec.md §10) -------------------------------------------
+    # -- paper trades and the bank (spec.md §8) -------------------------------------------
     "paper.square_off_time": g(
         "index paper trades stay open later, nearer the 15:30 close",
         "index paper trades are closed earlier",
-        f"{SPEC}10.1",
+        f"{SPEC}8.1",
     ),
     "paper.cost_per_trade": g(
-        "paper P&L is charged more per trade", "paper P&L is charged less", f"{SPEC}10.2"
+        "paper P&L is charged more per trade", "paper P&L is charged less", f"{SPEC}8.2"
     ),
     "paper.lots": g(
         "bigger index paper trades: P&L and money blocked scale up",
         "smaller trades",
-        f"{SPEC}10.1",
+        f"{SPEC}8.1",
     ),
     "macro.gift_full_pct": g(FULL_UP, FULL_DOWN, f"{SIG}3.4"),
     "macro.gift_fade_minutes": g(

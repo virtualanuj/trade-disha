@@ -2853,6 +2853,62 @@ removal is enhancement 78, which stays in enhancements.md until the owner merges
 
 **Status (2026-12-18):** `make check` green.
 
+## Milestone E77.11b — spec.md in parts, renumbered (18/12/2026, enhancement 77)
+
+**Goal:** [tdv2.md](tdv2.md) E77.11, second of four steps: spec.md laid out by package, in
+seven parts, renumbered once, with every citation rewritten in the same change.
+
+**Built:**
+- **spec.md in seven parts** (decision 8): I. The suite (§1–4), II. Core (§5–13), III.
+  Connectors (§14–15), IV. Macro (§16), V. NSE (§17–22), VI. Bullion (§23–27), VII.
+  Quality (§28–31). Each section opens with its package and code root. The text was moved,
+  not rewritten (a script took every line of the old file exactly once): old sections
+  that mixed packages were split at their bullets (old §6.1, §6.6, §6.8, §8.6, §9a, §12.1's
+  route table, §13.2's components, §14's logging), with a joining line where a section
+  now opens differently, and three citations of a section to itself turned into "above"
+  or "below".
+- **Citations rewritten** from the map below: 531 in 140 files (spec.md itself, code
+  comments and tests in every package, the page's sources, the parameter guides' `SPEC`
+  entries, signal.md, developer.md, dd.md, README, CLAUDE.md, strike_ladder_analysis.md).
+  The 236 citations of a split section were each chosen from their context, 65 of them
+  by hand. Two old
+  comments were also wrong and are corrected: "spec §13" (the frontend) where the log was
+  meant, now §13, and `core:market/quotes.py`'s mention of the removed NSE ETFs.
+- **`core:tests/test_spec_citations.py`:** every `§` citation in code, tests, the page and
+  the living docs names a heading of spec.md, or of signal.md when it says so; a list
+  keeps its document across commas and a line break (`signal.md §7, §13`); a made-up
+  `§99.9` fails. plan.md and tdv2.md are history and not read.
+- **CLAUDE.md** restates the numbering rule: the numbers are fixed from now on, and a new
+  topic is a new subsection at the end of its section.
+
+**Old → new.** Milestones before this one cite the old numbers; this is how to read them.
+
+| Old | New | Old | New |
+|---|---|---|---|
+| §1, §1.1 | §1, §1.1 | §8 (intro: results, evidence) | §7.1 |
+| §2 | §2.1 | §8.1–8.3 | §20.1–20.3 |
+| §3, §3.1 | §3, §3.1 (bundles, one app: §2.3) | §8.4 | §7.2 |
+| §3.2 | §3.2 | §8.5 | §19.4 |
+| §4 | §14.1 | §8.6 | §16.2 (GIFT Nifty gap: §20.4) |
+| §4.1 | §15.1 | §9.1 | §21.1 |
+| §5.1, §5.2 | §17.1, §17.2 | §9.2 | §7.3 |
+| §5.3, §5.4 | §18.1, §18.2 | §9.3 | §21.2 |
+| §6.1 | §6.1 (apps and markets: §2.2; synthetic: §6.2) | §9.4 | §8.4 |
+| §6.2 | §14.2 (India VIX: §19.3) | §9.5, §9.6 | §21.3, §21.4 |
+| §6.3 | §6.3 | §9a | §25 (bias), §26 (signals, desk, US releases), §23.2 (recording) |
+| §6.4 | §5.1 | §10.1–10.3 | §8.1–8.3 |
+| §6.5 | §5.3 | §10.4 | §9.2 |
+| §6.6 | §23 (contracts, hours: §23.1, §23.2), §24.1 (MCX options), §27.1 (API) | §10.5–10.7 | §8.5–8.7 |
+| §6.7 | §12 | §11 | §9.1 |
+| §6.8 | §16.1 (macro data), §19.5 (GIFT Nifty), §15.2 (the cTrader stream), §24.2 (world spot prices) | §12.1 | §10.1 (routes: Upstox §14.3, cTrader §15.3, NSE §22.1, bullion §27.1) |
+| §7.1 | §5.2 | §12.2, §12.3 | §10.2, §10.3 |
+| §7.2–7.4 | §19.1–19.3 | §12.4 | §18.3 |
+| §13.1, §13.3, §13.4 | §11.1, §11.3, §11.4 | §13.2 | §11.2 (IndexTiles, OptionChain: §22.2; MCX tabs, BullionCards, BullionOptions: §27.2; cTrader drawer: §15.3) |
+| §14 | §4 (logging, startup line, secrets, feed events: §13.1) | §14a | §13 (§13.2–13.5) |
+| §14b, §15 | §28, §29 | §16, §17 | §30, §31 |
+
+**Status (2026-12-18):** `make check` green.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

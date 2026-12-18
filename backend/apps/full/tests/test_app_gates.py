@@ -1,4 +1,4 @@
-"""The app gates' setup (spec §15): what each lean app leaves out, and the mypy settings its
+"""The app gates' setup (spec §29): what each lean app leaves out, and the mypy settings its
 gate writes, which must never put a left-out package's source in reach."""
 
 from __future__ import annotations

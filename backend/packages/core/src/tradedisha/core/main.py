@@ -87,7 +87,7 @@ def build_state(settings: CoreSettings) -> AppState:
     conn = connect(settings.db_path, installed_schemas(["core", *app.connectors, *app.markets]))
     events = EventBus()
     connectors = app_connectors(app)
-    # the hops of the app's markets and connectors alone (spec §14a)
+    # the hops of the app's markets and connectors alone (spec §13)
     latency = LatencyTracker(
         hops=[
             *(h for m in modules for h in m.latency_hops),
@@ -138,7 +138,7 @@ def build_news(
     events: EventBus,
     params: ParameterService,
 ) -> NewsService:
-    """The headlines poller (spec §6.7), on the exchange feed's connection. A bad stock
+    """The headlines poller (spec §12), on the exchange feed's connection. A bad stock
     list is shown in the panel, not raised."""
     config_error = None
     try:

@@ -1,4 +1,4 @@
-"""GIFT Nifty's overnight snapshot (spec §6.8): fetch, store, and NIFTY's macro group."""
+"""GIFT Nifty's overnight snapshot (spec §19.5): fetch, store, and NIFTY's macro group."""
 
 from __future__ import annotations
 

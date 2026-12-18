@@ -6,8 +6,8 @@ entry rules, how targets and stops are set, how a signal ends, and how every sig
 scored afterwards. Section 13 explains the separate engine for gold and silver, which
 buys or sells a future instead of an option.
 
-It describes the code as it stands. The design reference is `docs/spec.md` §8 (indicators)
-and §9 (signal engine). Most tunable numbers mentioned here are config parameters (section
+It describes the code as it stands. The design reference is `docs/spec.md` §20 (indicators)
+and spec §21 (signal engine). Most tunable numbers mentioned here are config parameters (section
 11) and the values quoted are the shipped defaults. A few are process settings in `.env`
 that need a restart (`TRADEDISHA_FEED_LIVE_MAX_TICK_AGE_MS` 5 s, `TRADEDISHA_RISK_FREE_RATE`
 6.5 %, `TRADEDISHA_BULLION_LIVE_MAX_TICK_AGE_MS` 15 s, `TRADEDISHA_STRIKE_WINDOW` 10 and
@@ -477,7 +477,7 @@ Open paper trades never block a new signal. The only link is a warning: if the b
 against an open paper trade's direction, the trade is flagged `bias_reversed` until the
 bias stops opposing it. Nothing is closed automatically for that reason. On the page that
 flag is one of the trade's hint reasons: each open trade is hinted Book profit, Cut loss or
-Hold (spec §10.6), advice only.
+Hold (spec §8.6), advice only.
 
 ---
 
@@ -739,11 +739,11 @@ values and highlights the ones that differ from the current config.
 | `signal.expiry_points.<INDEX>` | 40/20, 100/50 | expiry-day target and stop in index points |
 | `signal.outcome_horizon_minutes` | 30 | how long each signal is scored for |
 | `signal.last_signal_time` / `_expiry` | 15:00 / 13:00 | last time a signal may fire |
-| `chain.strike_window` / `recenter_strikes` | 10 / 2 | **not read by the code** (open item, spec §17). The chain's width and re-centring, which decide the "ATM" strike (section 2), come from the process settings `TRADEDISHA_STRIKE_WINDOW` / `TRADEDISHA_RECENTER_STRIKES` and need a restart |
+| `chain.strike_window` / `recenter_strikes` | 10 / 2 | **not read by the code** (open item, spec §31). The chain's width and re-centring, which decide the "ATM" strike (section 2), come from the process settings `TRADEDISHA_STRIKE_WINDOW` / `TRADEDISHA_RECENTER_STRIKES` and need a restart |
 | `paper.square_off_time` | 15:15 | open index paper trades close |
 | `paper.cost_per_trade` | ₹60 | round-trip cost per lot |
 | `paper.lots` | 1 | default lots per paper trade (the signal card and a ticket can change them) |
-| `bank.opening_balance` | ₹25,00,000 | cash in the paper bank; raising it deposits the difference, lowering it withdraws (spec §10.5) |
+| `bank.opening_balance` | ₹25,00,000 | cash in the paper bank; raising it deposits the difference, lowering it withdraws (spec §8.5) |
 | `trend.ema_fast` / `ema_slow` / `ema_k` | 9 / 21 / 8 | EMA periods and the `tanh` scale of the crossover vote |
 | `trend.vwap_full_pct` | 0.3 | % above or below VWAP that counts as full strength |
 | `trend.supertrend_period` / `supertrend_mult` / `supertrend_ramp_bars` | 10 / 3.0 / 3 | supertrend ATR period and multiplier, and bars a fresh flip takes to count fully |
@@ -908,12 +908,12 @@ trend input is the contract's own near-month future.
 | `peer_metal` | The other metal's trend, from its full future: SILVER's for GOLD and GOLDM, GOLD's for SILVER and SILVERM | the mean of its `ok` trend votes, up to the same minute. Its trend, not its bias, so neither metal reads itself. |
 | `world_metal` | The metal's world spot price over the last 15 minutes (`bullion.world_window_minutes`): XAUUSD for GOLD and GOLDM, XAGUSD for SILVER and SILVERM, from cTrader | `+clamp(move% / 0.25)` (`bullion.world_metal_full_pct`): spot rising is bullish. MCX bullion is the world price in rupees, so this is the most direct world read. |
 
-`world_metal` comes only with cTrader's credentials, entered in Tools → cTrader (spec §4.1,
-§6.8). Spot trades about 23 hours a day, so it is live through most of the MCX session;
+`world_metal` comes only with cTrader's credentials, entered in Tools → cTrader (spec §15.1,
+§24.2). Spot trades about 23 hours a day, so it is live through most of the MCX session;
 it rests only in spot's short daily break and at weekends. There is no dollar vote in the
 evening: once the NSE currency market shuts, the world price carries the move from abroad.
 
-**The metal's MCX options** (`options`; spec §6.6). GOLD and SILVER each have an option
+**The metal's MCX options** (`options`; spec §24.1). GOLD and SILVER each have an option
 chain: the nearest series expiring more than 2 days ahead (`option_roll_days`), ATM ± 10
 strikes (`option_strike_window`) on the future the series is written on, re-centred after a
 3-strike move. GOLDM and SILVERM read their metal's chain. At each minute's end the chain
@@ -1138,7 +1138,7 @@ a second), so it is not traded into the release.
 - **Cost**, fixed at entry: `cost_fixed_per_lot × lots + cost_pct_of_value / 100 × entry
   × quantity × 2` = ₹60 per lot + 0.012 % of the round-trip value. A GOLD lot at
   ₹1,35,000 is worth ₹1.35 crore, so 60 + 0.012 % × 2.7 crore = **₹3,300**.
-- **Paper bank** (spec §10.5): the trade blocks its margin, `gold_margin_pct` (10) or
+- **Paper bank** (spec §8.5): the trade blocks its margin, `gold_margin_pct` (10) or
   `silver_margin_pct` (12) of entry × quantity, plus the cost, from the account shared
   with index options. That GOLD lot blocks ₹13.5 lakh + ₹3,300; if the bank cannot cover
   it, the trade is refused.
@@ -1169,7 +1169,7 @@ All in the `bullion` section of the Config drawer's Parameters tab:
 | `bullion.event_end_waiting` | `off` | `on` ends a signal still waiting when a pause starts |
 | `bullion.event_block_trades` | `off` | `on` refuses opening a bullion paper trade during a pause |
 | `bullion.cost_fixed_per_lot` / `cost_pct_of_value` | ₹60 / 0.012 % | paper-trade cost |
-| `bullion.gold_margin_pct` / `silver_margin_pct` | 10 / 12 | % of the future's value a paper trade blocks in the paper bank (spec §10.5) |
+| `bullion.gold_margin_pct` / `silver_margin_pct` | 10 / 12 | % of the future's value a paper trade blocks in the paper bank (spec §8.5) |
 | `bullion.macro_weight` | 0.10 | other markets' share: USD/INR, the other metal and the world spot price |
 | `bullion.world_window_minutes` / `world_metal_full_pct` | 15 / 0.25 | the spot vote: window, and the XAUUSD or XAGUSD move (%) at full strength |
 | `bullion.oi_weight` / `flow_weight` | 0.15 / 0.15 | the futures OI and order-flow shares; trend has what the four (with macro and options) leave, and they must leave it some |

@@ -1,5 +1,5 @@
 """The metals' cross-market votes: the other metal's trend, and the world spot price.
-Spec §8.6, §9a.
+Spec §16.2, §25.
 
 Bullion's own evidence; the series maths and `macro_move` come from the macro group.
 """

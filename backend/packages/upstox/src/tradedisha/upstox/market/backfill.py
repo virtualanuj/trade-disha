@@ -1,4 +1,4 @@
-"""What the app missed by starting after the market opened. Spec §6.5.
+"""What the app missed by starting after the market opened. Spec §5.3.
 
 Two things are fetched from Upstox REST: today's 1-minute candles for spot and futures, so
 EMA/VWAP/supertrend have history at once, and the option-chain snapshot, whose previous

@@ -1,4 +1,4 @@
-"""Instrument resolution rules (spec §5.2)."""
+"""Instrument resolution rules (spec §17.2)."""
 
 from datetime import date
 

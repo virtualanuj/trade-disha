@@ -111,7 +111,7 @@ class IndexPaperHarness:
     def open(self, fill: float = 101.0) -> PaperTrade:
         """Signal at 100 (target 130, stop 85), trader clicks when the price is `fill`.
 
-        The trade's target and stop are the signal's +30 % / -15 % from the fill (§10.1),
+        The trade's target and stop are the signal's +30 % / -15 % from the fill (§8.1),
         in whole rupees: 131 / 86 at the default 101.
         """
         signal = self.fire()

@@ -71,7 +71,7 @@ def chore(name: str) -> Iterator[None]:
         log.exception("housekeeping: %s failed", name)
 
 
-# Side markets with their own trackers and table (spec §6.6, §6.8): MCX and NSE currency.
+# Side markets with their own trackers and table (spec §23, §16.1): MCX and NSE currency.
 # "US|": the US ETFs once recorded from Alpaca (removed, E66): a bullion replay of such a day
 # still plays them, and they must stay out of the index pipeline. "CT|": the spot metals.
 SIDE_MARKET_SEGMENTS = ("MCX_FO|", "NCD_FO|", "US|", SPOT_PREFIX)
@@ -316,10 +316,10 @@ class Session:
         )
 
     async def drop_feed(self) -> None:
-        """After a logout: close the exchange socket and wait for the next login (spec §4).
+        """After a logout: close the exchange socket and wait for the next login (spec §14.1).
 
         Everything else stays wired; with no ticks the feed reads as down (degraded mode,
-        §14), and the provider reconnects by itself once a new token exists.
+        §4), and the provider reconnects by itself once a new token exists.
         """
         stream: object = self.provider
         if self.settings.feed_provider == "upstox" and isinstance(stream, Droppable):
@@ -335,7 +335,7 @@ class Session:
 
     @functools.cached_property
     def bank(self) -> PaperBank:
-        """One paper bank funds every market's trades; it needs no feed (E17, §10.5)."""
+        """One paper bank funds every market's trades; it needs no feed (E17, §8.5)."""
         # late-bound: main.py replaces `config_version` after the session is built
         return PaperBank(
             self._conn,
@@ -544,7 +544,7 @@ class Session:
         side market's tick goes to `bullion_ticks`. A replay records nothing: its ticks are
         the recording. Nor is a tick a market keeps for the page alone (E68)."""
         t = st.tick
-        if self.is_side_market(t.key):  # bullion and macro have their own candles (§6.6, §6.8)
+        if self.is_side_market(t.key):  # bullion and macro have their own candles (§23, §16.1)
             self.prices.update(t)
             if self.settings.feed_provider != "replay":
                 self.bullion_tick_store.add(t)  # its own table: never stretches an NSE replay
@@ -622,7 +622,7 @@ class Session:
 
     @functools.cached_property
     def tick_owners(self) -> TickOwners:
-        """Which markets need each recorded side-market key, per day (spec §10.4)."""
+        """Which markets need each recorded side-market key, per day (spec §9.2)."""
         return TickOwners(self._conn, self.markets_wanting)
 
     def markets_wanting(self, key: str) -> list[str]:
@@ -788,7 +788,7 @@ class Session:
         return self.health().state == "connected"
 
     def primary(self) -> MarketPart | None:
-        """The app's first market: its liveness and banner are the app's (§14)."""
+        """The app's first market: its liveness and banner are the app's (§4)."""
         return next(iter(self.markets.values()), None)
 
     def feed_live(self) -> bool:

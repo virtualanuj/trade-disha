@@ -1,7 +1,7 @@
 """What every market's signal engine shares: the signal, its gate, its levels and the
-`signals` table. Spec §9.
+`signals` table. Spec §7.3.
 
-The index's engine is `signals.py`; bullion's is `bullion_signals.py` (spec §9a).
+The index's engine is `signals.py`; bullion's is `bullion_signals.py` (spec §26).
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ import sqlite3
 from dataclasses import astuple, dataclass, fields
 from typing import Literal
 
-# Index options are bought; a bullion future (spec §9a) is bought or sold.
+# Index options are bought; a bullion future (spec §26) is bought or sold.
 Direction = Literal["BUY_CE", "BUY_PE", "BUY_FUT", "SELL_FUT"]
 Status = Literal["active", "traded", "lapsed", "reversed"]
 EntryMode = Literal["minute_close", "trigger"]
@@ -110,7 +110,7 @@ class ManualContract:
 
 @dataclass(frozen=True)
 class LiveLevels:
-    """Where an active signal's entry, target and stop are now (spec §9.2)."""
+    """Where an active signal's entry, target and stop are now (spec §7.3)."""
 
     ltp: float
     target: float

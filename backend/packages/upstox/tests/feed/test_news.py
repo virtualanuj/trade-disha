@@ -1,4 +1,4 @@
-"""Headlines through the Upstox connection (spec §6.7): merging Upstox's per-stock lists,
+"""Headlines through the Upstox connection (spec §12): merging Upstox's per-stock lists,
 and the poller's fetches with their failures."""
 
 from __future__ import annotations

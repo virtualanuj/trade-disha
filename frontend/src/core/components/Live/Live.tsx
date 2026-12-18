@@ -194,7 +194,7 @@ export function BiasPanel({
 
 /**
  * The paper bank (every open trade) over the focus's own open trades; `canClose` is false
- * while the focus's prices are not live (NSE feed, or MCX on a bullion tab; spec §14).
+ * while the focus's prices are not live (NSE feed, or MCX on a bullion tab; spec §4).
  */
 export function TradesPanel({
   frame,

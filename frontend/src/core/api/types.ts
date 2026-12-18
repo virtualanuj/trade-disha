@@ -264,9 +264,9 @@ export interface EvidenceInfo {
 
 export interface IndicatorOut {
   name: string
-  /** 'macro' since E12: the dollar, USD/INR, crude and gold (spec §8.6), plus NIFTY's
+  /** 'macro' since E12: the dollar, USD/INR, crude and gold (spec §16.2), plus NIFTY's
    * GIFT Nifty gap since E14; 'flow' since E13, bullion only: net traded volume and the
-   * order book's lean (spec §9a) */
+   * order book's lean (spec §25) */
   group: 'trend' | 'oi' | 'premium' | 'flow' | 'macro' | 'options'
   score: number
   note: string
@@ -375,7 +375,7 @@ export interface LiveLevelsOut {
 }
 
 export type SignalStatus = 'active' | 'traded' | 'lapsed' | 'reversed'
-/** index options are bought; a bullion future is bought or sold (spec §9a) */
+/** index options are bought; a bullion future is bought or sold (spec §26) */
 export type SignalDirection = 'BUY_CE' | 'BUY_PE' | 'BUY_FUT' | 'SELL_FUT'
 
 /** A signal without its evidence: today's list in `hello` (enhancement 46). */
@@ -485,7 +485,7 @@ export interface SignalFrame extends FrameBase {
 export type ExitReason = 'TARGET' | 'STOP' | 'SQUARE_OFF' | 'MANUAL'
 export type FillQuality = 'live' | 'after_gap' | 'stale'
 
-/** The paper bank that funds paper trades (spec §10.5). Mirrors api/paper.py BankOut. */
+/** The paper bank that funds paper trades (spec §8.5). Mirrors api/paper.py BankOut. */
 /** One cash move in the paper bank: the opening deposit, then one per change of it. */
 export interface BankLedgerEntryOut {
   id: number
@@ -522,7 +522,7 @@ export interface BankOut {
 
 export type StatementKind = 'OPEN' | 'DEPOSIT' | 'WITHDRAW' | 'BLOCK' | 'SETTLE'
 
-/** one cash move in the paper bank and its figures after it (spec §10.5) */
+/** one cash move in the paper bank and its figures after it (spec §8.5) */
 export interface StatementRowOut {
   /** epoch ms: wall clock for a cash move, market time for a trade */
   ts: number
@@ -753,7 +753,7 @@ export interface KeptOut {
   rows: number
 }
 
-/** One of the app's tick stores: a market's share of a tick table (spec §10.4). */
+/** One of the app's tick stores: a market's share of a tick table (spec §9.2). */
 export interface StoreUsageOut {
   id: string
   label: string
@@ -849,7 +849,7 @@ export interface FeedEventOut {
   problem: boolean
 }
 
-/** One story from Upstox's news API (spec §6.7), merged across the stocks it names. */
+/** One story from Upstox's news API (spec §12), merged across the stocks it names. */
 export interface HeadlineOut {
   heading: string
   summary: string | null
@@ -929,7 +929,7 @@ export interface RawTicksPayload {
   ticks: RawTickOut[]
 }
 
-/** The frames of `/ws/raw`, the Data drawer's own socket (spec §12.3). */
+/** The frames of `/ws/raw`, the Data drawer's own socket (spec §10.3). */
 export type RawFrame =
   | {
       type: 'raw_hello'

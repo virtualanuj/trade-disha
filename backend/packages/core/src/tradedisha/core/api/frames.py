@@ -1,4 +1,4 @@
-"""A market's part of the main socket (spec §12.2): the frames its ticks and events make
+"""A market's part of the main socket (spec §10.2): the frames its ticks and events make
 due, and its part of `hello`.
 
 Each market module gives the hub one `FrameSource` (`AppModule.frames`). The hub keeps the

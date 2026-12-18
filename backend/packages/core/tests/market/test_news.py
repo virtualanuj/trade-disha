@@ -1,4 +1,4 @@
-"""Headlines (spec §6.7): the stock list and the poll interval. Parsing and the poller's
+"""Headlines (spec §12): the stock list and the poll interval. Parsing and the poller's
 fetches, through the Upstox connection: `upstox/tests/feed/test_news.py`."""
 
 from __future__ import annotations

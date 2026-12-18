@@ -289,7 +289,7 @@ function PaperTradeRow({
 }
 
 /**
- * The levels the signal fired with, and the same rule applied to the price now (spec §9.2).
+ * The levels the signal fired with, and the same rule applied to the price now (spec §7.3).
  * A paper trade takes the live row at its fill.
  */
 function Levels({ signal }: { signal: SignalOut }) {

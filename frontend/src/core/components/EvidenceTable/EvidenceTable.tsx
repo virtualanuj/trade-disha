@@ -96,8 +96,8 @@ export function EvidenceTable({ bias, switches }: Props) {
     return <p className="text-xs text-fg-muted">Evidence appears after the first minute closes.</p>
   }
   // A group with no indicators and no weight plays no part: bullion has no premium group
-  // and the index no MCX options (spec §9a), the index has no flow group, and without the
-  // live feed there is no macro data (spec §8.6).
+  // and the index no MCX options (spec §25), the index has no flow group, and without the
+  // live feed there is no macro data (spec §16.2).
   const offCount = offNames(switches).length
   const groups = (['trend', 'oi', 'options', 'premium', 'flow', 'macro'] as const).filter(
     (g) => (bias.group_weights[g] ?? 0) > 0 || bias.indicators.some((i) => i.group === g),

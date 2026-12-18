@@ -1,4 +1,4 @@
-"""The bullion trading pipeline in one place (spec §9a): bias -> signals -> paper trades.
+"""The bullion trading pipeline in one place (spec §26): bias -> signals -> paper trades.
 
 Built by `Session` once the MCX contracts are loaded. It runs on the MCX clock and on
 bullion liveness, never on NSE's, and it shares only the stores and the listener lists

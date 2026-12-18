@@ -9,8 +9,8 @@ Companion documents:
 
 - [signal.md](signal.md): every vote, rule and parameter explained in depth for a
   non-developer.
-- [spec.md](spec.md): the design (§6 feed, §7 market state, §8 indicators, §9 signals,
-  §9a bullion).
+- [spec.md](spec.md): the design, in parts (spec §5 to §13 core, spec §17 to §22 NSE, spec
+  §23 to §27 bullion).
 - [dd.md](dd.md): the data dictionary.
 
 Paths are relative to `backend/packages/` unless they start with `frontend/`, `config/`
@@ -206,7 +206,7 @@ Tests: `backend/apps/full/tests/market/test_session_order.py`, `backend/apps/ful
      `bullion_ticks`; a replay records nothing; a key a part claims with `unrecorded` is
      skipped);
    - passes an index-side tick to `NseMarket.note_tick`, which tracks NSE liveness
-     (`last_index_tick_ts`, gaps); that gates signals later (`feed_live`, spec §14).
+     (`last_index_tick_ts`, gaps); that gates signals later (`feed_live`, spec §4).
 
 What is collected, per index:
 
@@ -502,7 +502,7 @@ Tests: `backend/packages/nse/tests/test_outcomes.py`, `backend/apps/full/tests/t
 #### Step 13: gold and silver, what differs
 
 The bullion pipeline mirrors the index one on its own objects, so an MCX tick never
-reaches the index candles (spec §6.6, §9a).
+reaches the index candles (spec §23.2, §26).
 
 | | Index | Bullion |
 |---|---|---|

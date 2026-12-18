@@ -1,5 +1,5 @@
 """Signals of every market: the day's list, those on offer, why the last minute did or did
-not fire, and one signal. Spec §9.
+not fire, and one signal. Spec §7.3.
 
 What only one market adds (the index's outcome, a bullion signal's contract) comes from
 that market's `SignalPart` (`api/nse_signals.py`, `api/bullion_signals.py`), listed in
@@ -49,7 +49,7 @@ class SignalPart(Protocol):
 
 
 class LiveLevelsOut(BaseModel):
-    """An active signal's entry, target and stop at the current price (spec §9.2)."""
+    """An active signal's entry, target and stop at the current price (spec §7.3)."""
 
     ltp: float
     target: float
@@ -60,7 +60,7 @@ class SignalBriefOut(BaseModel):
     """A signal without its evidence: today's list in `hello`, which the page shows only as
     the "Signals today" rows and the chart markers (enhancement 46).
 
-    `outcome` (an index signal's, spec §9.5) and `trade` (an active bullion signal's
+    `outcome` (an index signal's, spec §21.3) and `trade` (an active bullion signal's
     contract and lots, E28) are filled by the market that owns the signal, and are None
     for the others: every signal carries both keys."""
 
@@ -98,7 +98,7 @@ class SignalBriefOut(BaseModel):
 
 
 class SignalOut(SignalBriefOut):
-    """A signal with the evidence breakdown it fired on (spec §9)."""
+    """A signal with the evidence breakdown it fired on (spec §7.3)."""
 
     breakdown: dict[str, object]
 

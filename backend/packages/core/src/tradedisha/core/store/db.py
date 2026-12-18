@@ -1,4 +1,4 @@
-"""Connection setup, and each package's numbered SQL migrations (spec §11).
+"""Connection setup, and each package's numbered SQL migrations (spec §9.1).
 
 Every package that has tables ships them as `store/migrations/NNN_*.sql`, tracked per
 package in `schema_versions`. Core's run first, always; the others are found through the
@@ -36,7 +36,7 @@ CORE_SCHEMA = Schema("core", Path(__file__).parent / "migrations")
 
 
 class SchemaError(RuntimeError):
-    """The file is not a database this build can open (spec §11)."""
+    """The file is not a database this build can open (spec §9.1)."""
 
 
 def installed_schemas(names: Sequence[str] | None = None) -> list[Schema]:

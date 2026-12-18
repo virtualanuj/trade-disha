@@ -1,5 +1,5 @@
 """The index's part of the signals API: what each signal's option did next, the scorecard
-of the two entry rules, and the order-flow readings. Spec §9.4, §9.5."""
+of the two entry rules, and the order-flow readings. Spec §8.4, §21.3."""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ router = APIRouter()
 
 
 class OutcomeOut(BaseModel):
-    """What the option did after the signal fired (spec §9.5)."""
+    """What the option did after the signal fired (spec §21.3)."""
 
     result: str  # open | target | stop | neither
     result_ts: int | None

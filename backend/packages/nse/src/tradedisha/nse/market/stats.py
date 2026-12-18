@@ -1,4 +1,4 @@
-"""Day statistics for one index, for the details view. Spec §7.4.
+"""Day statistics for one index, for the details view. Spec §19.3.
 
 Display only: no indicator, signal or paper trade reads these.
 """
@@ -80,7 +80,7 @@ def market_quotes(
 
 @dataclass(frozen=True)
 class IndexStats:
-    """One index's day statistics for the details view (spec §7.4): the day's range from its
+    """One index's day statistics for the details view (spec §19.3): the day's range from its
     spot candles and latest tick, the 52-week range widened by today, the futures premium,
     VIX and the sectors. A value not known yet is None."""
 

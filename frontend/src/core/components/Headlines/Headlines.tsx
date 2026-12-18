@@ -118,7 +118,7 @@ const Row = memo(function Row({ h, unseen, fresh, stockIndices }: RowProps) {
 
 /**
  * Upstox headlines for the heaviest index stocks, newest first and grouped by IST day
- * (spec §6.7, §13.2). Display only. Colour says how fresh a story is and which index its
+ * (spec §12, §11.2). Display only. Colour says how fresh a story is and which index its
  * stocks move. An error or an expired login keeps the last list with a note above it.
  */
 export function Headlines({ news, seenTs, now }: Props) {

@@ -1,4 +1,4 @@
-"""Macro's market part: the currency, crude, gold and silver tracker in the session (§6.8).
+"""Macro's market part: the currency, crude, gold and silver tracker in the session (§16.1).
 
 Loaded on the live feed, on the synthetic feed with `synthetic_mcx`, and in a replay that
 plays the side markets (`Session.replays_side_markets`); every step fails soft. NSE and
@@ -177,7 +177,7 @@ class MacroMarket(MarketPart):
             return []
         return [("macro", self.tracker.candles, sorted(self.tracker.keys), False)]
 
-    # -- the macro group (spec §6.8, §8.6) --------------------------------------------
+    # -- the macro group (spec §16.1, §16.2) --------------------------------------------
 
     def info(self, minute_ts: int) -> dict[str, EvidenceInfo]:
         """Where each macro series comes from and the minutes it holds, for the evidence

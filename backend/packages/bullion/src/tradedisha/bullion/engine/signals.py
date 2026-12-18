@@ -1,5 +1,5 @@
 """Bullion signals: buy or sell an MCX near-month future (GOLD, GOLDM, SILVER or SILVERM,
-each a market of its own, E29). Spec §9a.
+each a market of its own, E29). Spec §26.
 
 The minute-close rule only: when a metal's trend bias reaches `bullion.entry_threshold`,
 a long (`BUY_FUT`) or short (`SELL_FUT`) signal fires at the future's latest price, with

@@ -93,7 +93,7 @@ milestone, is in [docs/plan.md](docs/plan.md).
 What is still open: the order-flow trigger goes live only once enough live sessions of
 shadow scores show it is better; the bullion weights are starting values to be tuned on
 recorded weeks; `chain.strike_window` and `chain.recenter_strikes` are shown in Config but
-not read (spec §17).
+not read (spec §31).
 
 ## Documents
 
@@ -262,7 +262,7 @@ bar shows the version in force and opens a drawer on the right with three tabs:
 
 Each signal shows the config version it fired under; hover it for that version's values.
 Two parameters, `chain.strike_window` and `chain.recenter_strikes`, are not read yet: the
-chain uses `TRADEDISHA_STRIKE_WINDOW` / `TRADEDISHA_RECENTER_STRIKES` (open item, spec §17).
+chain uses `TRADEDISHA_STRIKE_WINDOW` / `TRADEDISHA_RECENTER_STRIKES` (open item, spec §31).
 
 Versions are kept in the database, so the live and synthetic databases each have their own
 history. Each section's file (`config/core/params.toml`, the shared values;

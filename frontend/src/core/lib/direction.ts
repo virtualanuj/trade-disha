@@ -2,7 +2,7 @@ import type { SignalDirection } from '../api/types'
 
 /**
  * Index signals buy a call or a put; bullion signals buy or sell the MCX future
- * (spec §9a). "Long" is the side that gains when the price rises: a call or a bought future.
+ * (spec §26). "Long" is the side that gains when the price rises: a call or a bought future.
  */
 export function isLong(d: SignalDirection): boolean {
   return d === 'BUY_CE' || d === 'BUY_FUT'

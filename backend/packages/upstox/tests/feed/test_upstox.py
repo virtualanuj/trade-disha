@@ -272,7 +272,7 @@ async def test_fetch_ltp_raises_unauthorized_on_401() -> None:
             await fetch_ltp(client, "tok", ["NSE_INDEX|Nifty 50"])
 
 
-# -- news (spec §6.7) ---------------------------------------------------------------
+# -- news (spec §12) ---------------------------------------------------------------
 
 
 def _news_page(page: int, total_pages: int | None, items: dict[str, list[object]]) -> object:

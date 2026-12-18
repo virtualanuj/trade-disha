@@ -1,4 +1,4 @@
-"""Open-interest group: PCR, ATM build-up balance, max-pain drift. Spec §8.2."""
+"""Open-interest group: PCR, ATM build-up balance, max-pain drift. Spec §20.2."""
 
 from __future__ import annotations
 

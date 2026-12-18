@@ -1,4 +1,4 @@
-"""Runs all indicators at each spot-candle close and publishes the bias. Spec §8.
+"""Runs all indicators at each spot-candle close and publishes the bias. Spec §20.
 
 Reads the active NseParams at the start of each evaluation, so a config reload takes
 effect at the next minute close, never mid-computation.
@@ -39,7 +39,7 @@ def run_indicators(
     chain: ChainState,
     p: NseParams,
 ) -> list[IndicatorResult]:
-    """An index's trend, OI and premium votes at a minute close (spec §8.1-8.3); the
+    """An index's trend, OI and premium votes at a minute close (spec §20.1-8.3); the
     macro group is added by the engine."""
     fut_close = fut[-1].close if fut else None
     return [
@@ -74,7 +74,7 @@ class BiasEngine:
         """Subscribes to `candles`: only a spot key's close starts an evaluation."""
         self._candles = candles
         self._hours = hours  # NSE's session, shown with the evidence (E48)
-        self._macro = macro  # an index's macro group for a minute (spec §8.6); none without data
+        self._macro = macro  # an index's macro group for a minute (spec §16.2); none without data
         self._chains = chains
         self._resolved = resolved
         self._params = params

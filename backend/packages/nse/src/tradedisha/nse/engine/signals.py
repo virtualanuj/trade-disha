@@ -1,4 +1,4 @@
-"""Signal lifecycle. Spec §9.
+"""Signal lifecycle. Spec §21.
 
 Two entry rules (`signal.entry_mode`):
 

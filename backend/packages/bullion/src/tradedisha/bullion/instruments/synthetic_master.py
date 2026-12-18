@@ -1,5 +1,5 @@
 """Bullion's contracts for the synthetic feed: the gold and silver futures and their minis,
-and the GOLD and SILVER options (spec §6.6, §9a).
+and the GOLD and SILVER options (spec §23.1, §24.1).
 
 GOLD and SILVER come from macro's specs, so their keys are the ones macro reads. A mini
 trades at its metal's quote; options are monthly, expiring on the month's last business

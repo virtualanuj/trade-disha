@@ -1,4 +1,4 @@
-"""Price-trend group: EMA crossover, position vs VWAP, supertrend. Spec §8.1."""
+"""Price-trend group: EMA crossover, position vs VWAP, supertrend. Spec §20.1."""
 
 from __future__ import annotations
 

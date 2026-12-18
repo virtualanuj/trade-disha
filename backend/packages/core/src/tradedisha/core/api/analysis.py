@@ -29,7 +29,7 @@ router = APIRouter()
 
 class CandleOut(BaseModel):
     """A closed (or forming) bar as the page draws it; `t` is the bar's start, epoch ms.
-    `synthetic`: a carried-forward bar for a minute with no ticks (spec §7.1)."""
+    `synthetic`: a carried-forward bar for a minute with no ticks (spec §5.2)."""
 
     t: int
     o: float
@@ -103,7 +103,7 @@ class IndicatorOut(BaseModel):
 
 
 class BiasOut(BaseModel):
-    """An index's or metal's bias at a minute close with its full evidence (spec §8.4):
+    """An index's or metal's bias at a minute close with its full evidence (spec §7.2):
     `bias` in [-1, +1], `strength` its size as 0 to 100."""
 
     index: str

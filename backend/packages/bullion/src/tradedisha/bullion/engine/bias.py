@@ -1,4 +1,4 @@
-"""Bullion bias on each MCX near-month future: GOLD, GOLDM, SILVER, SILVERM (E29). Spec §9a.
+"""Bullion bias on each MCX near-month future: GOLD, GOLDM, SILVER, SILVERM (E29). Spec §25.
 
 The evidence is the trend group (EMA cross, VWAP position, supertrend on the 1-minute
 candles), the future's open-interest build-up, order flow (net traded volume, the book's
@@ -80,7 +80,7 @@ class BullionBiasEngine:
         until `attach`."""
         self._tracker = tracker
         self._hours = hours  # MCX's session, shown with the evidence (E48)
-        self._macro = macro  # the dollar for a minute (spec §8.6); none without currency data
+        self._macro = macro  # the dollar for a minute (spec §16.2); none without currency data
         self._world = world  # a metal's spot price vote (E65); none without cTrader
         self._options = options  # the metal's MCX options votes (E53); none without them
         self._params = params

@@ -115,7 +115,7 @@ the same for calls and puts.
 | API and WS | `SignalOut.legs`; `signal_live` carries 7 legs | S |
 | Frontend | Signal card gets a strike-ladder table (strike, moneyness, live LTP, target, stop, delta, spread, a Paper trade button per row); scorecard by offset | M-L |
 | `ParameterSet` | `signal.ladder_offsets` (default 0, or −3…+3) and the per-strike target rule | S |
-| Docs | spec §9, signal.md, plan, enhancements | S |
+| Docs | spec §21, signal.md, plan, enhancements | S |
 
 **Option B** is small: one parameter, `_fire()` and the spread check picking
 `atm + offset × step` (from the true ATM), plus docs and tests. Nothing downstream
@@ -124,7 +124,7 @@ changes, because it is still one option per signal.
 ## Performance
 
 - **At fire time:** 7 legs × (a dictionary lookup plus at most one Black-Scholes delta) is
-  microseconds, against the 100 ms signal budget (spec §14a).
+  microseconds, against the 100 ms signal budget (spec §13).
 - **Outcome tracking:**
   - **Load:** the feed averaged 92 ticks/s on 2026-11-16, peaking at 219/s. About 80
     signals a day (live and shadow) with a 30-minute horizon means around 7 open trackers

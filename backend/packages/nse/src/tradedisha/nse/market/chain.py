@@ -1,7 +1,7 @@
 """In-memory option chain for one index, with the derived values the dashboard shows.
 
 Everything here is incremental per tick and pure with respect to time: the caller tells
-the chain when a minute has closed. Spec §7.2.
+the chain when a minute has closed. Spec §19.1.
 """
 
 from __future__ import annotations

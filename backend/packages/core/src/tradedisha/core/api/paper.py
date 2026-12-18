@@ -117,7 +117,7 @@ class LedgerEntryOut(BaseModel):
 
 
 class BankOut(BaseModel):
-    """The paper bank (spec §10.5): money held, blocked by open trades, and free."""
+    """The paper bank (spec §8.5): money held, blocked by open trades, and free."""
 
     opening_balance: float
     opened_ts: int
@@ -153,7 +153,7 @@ class StatementRowOut(BaseModel):
 
 
 class BankStatementOut(BaseModel):
-    """Every cash move in the paper bank, oldest first, with the figures after it (§10.5)."""
+    """Every cash move in the paper bank, oldest first, with the figures after it (§8.5)."""
 
     rows: list[StatementRowOut]
 
@@ -380,7 +380,7 @@ async def set_levels(trade_id: str, body: LevelsRequest, state: State) -> PaperT
 @router.post("/paper-trades/{trade_id}/close", response_model=PaperTradeOut)
 async def close_trade(trade_id: str, state: State) -> PaperTradeOut:
     """Close an open trade by hand at the current price; refused while the feed is not
-    live (spec §14)."""
+    live (spec §4)."""
     try:
         known = PaperTradeStore(state.conn).get(trade_id)
         index = known.index if known else None

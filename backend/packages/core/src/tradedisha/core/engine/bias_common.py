@@ -1,5 +1,5 @@
 """What every market's bias engine shares: the computed bias, its chart lines and the
-`bias_minutes` table. Spec §8.
+`bias_minutes` table. Spec §7.
 
 Each engine (the index's in `bias_engine.py`, bullion's in `bullion_bias.py`) passes its
 own parameters in; nothing here reads a market's settings.

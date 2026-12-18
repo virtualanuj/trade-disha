@@ -1,4 +1,4 @@
-"""The paper bank (Milestone E17): money blocked at entry, P&L settled at exit. Spec §10.5."""
+"""The paper bank (Milestone E17): money blocked at entry, P&L settled at exit. Spec §8.5."""
 
 from __future__ import annotations
 

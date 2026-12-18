@@ -41,7 +41,7 @@ class AppState:
     connections: dict[str, Connection]
     session: Session
     params: ParameterService
-    news: NewsService  # headlines (spec §6.7), apart from the feed
+    news: NewsService  # headlines (spec §12), apart from the feed
     # each market's signals, in the order they are listed (`api/signals.py`)
     signal_parts: list[SignalPart] = field(default_factory=list)
     app: AppDeclaration | None = None  # what the app is made of (`TRADEDISHA_APP`)
@@ -49,7 +49,7 @@ class AppState:
     _start_lock: asyncio.Lock = field(default_factory=asyncio.Lock, init=False, repr=False)
 
     async def start_session(self) -> None:
-        """Start the feed, as the Upstox login callback does (spec §4).
+        """Start the feed, as the Upstox login callback does (spec §14.1).
 
         A session started on an earlier IST day is replaced first (enhancement 45): left
         running overnight it would open the next morning on yesterday's instruments and a

@@ -1,4 +1,4 @@
-"""Bullion's frames on the main socket (spec §12.2): `bullion`, `bullion_chain` and
+"""Bullion's frames on the main socket (spec §10.2): `bullion`, `bullion_chain` and
 `bullion_candle`, the spot prices' share of `quotes`, and its part of `hello`."""
 
 from __future__ import annotations

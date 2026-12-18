@@ -1,7 +1,7 @@
 """Macro data: USD/INR (an NSE currency future), MCX crude, and the MCX gold and silver
-near futures. Spec §6.8.
+near futures. Spec §16.1.
 
-Read by the macro group of the index and bullion bias (spec §8.6). Like bullion these are
+Read by the macro group of the index and bullion bias (spec §16.2). Like bullion these are
 side markets: their ticks have their own candle builder and never reach the shared one
 (which drives the index bias) or index liveness, and they are recorded with the MCX ticks
 in `bullion_ticks` (currency trades to 17:00, MCX to 23:30). Gold and silver are tracked
@@ -101,7 +101,7 @@ def build_view(
     return view
 
 
-# NSE currency derivatives trade 09:00 to 17:00 (spec §6.8)
+# NSE currency derivatives trade 09:00 to 17:00 (spec §16.1)
 CURRENCY_HOURS = "09:00 to 17:00 IST"
 UPSTOX = "Upstox market feed"
 

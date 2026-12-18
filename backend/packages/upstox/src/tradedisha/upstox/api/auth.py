@@ -1,4 +1,4 @@
-"""Upstox login: send the browser to Upstox, take the code it comes back with (spec §4)."""
+"""Upstox login: send the browser to Upstox, take the code it comes back with (spec §14.1)."""
 
 from __future__ import annotations
 

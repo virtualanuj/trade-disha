@@ -35,7 +35,7 @@ def parse_time(v: object) -> object:
 
 
 class Trend(BaseModel):
-    """The price-trend group's votes on spot and futures candles (spec §8.1)."""
+    """The price-trend group's votes on spot and futures candles (spec §20.1)."""
 
     model_config = ConfigDict(extra="forbid")
     ema_fast: int = Field(
@@ -96,7 +96,7 @@ def drop_retired(data: object, names: tuple[str, ...]) -> object:
 
 class Hints(BaseModel):
     """When an open paper trade is hinted Book profit, Cut loss or Hold (enhancement 64,
-    spec §10.6). Advice only: no trade is closed or changed. Index and bullion alike."""
+    spec §8.6). Advice only: no trade is closed or changed. Index and bullion alike."""
 
     model_config = ConfigDict(extra="forbid")
     target_share: float = Field(
@@ -143,7 +143,7 @@ class Hints(BaseModel):
 
 
 class Bank(BaseModel):
-    """The paper bank that funds paper trades (Milestone E17). Spec §10.5."""
+    """The paper bank that funds paper trades (Milestone E17). Spec §8.5."""
 
     model_config = ConfigDict(extra="forbid")
     opening_balance: float = Field(
@@ -159,7 +159,7 @@ class Bank(BaseModel):
 
 
 class News(BaseModel):
-    """The Headlines panel (spec §6.7). Display only: nothing here shapes a signal."""
+    """The Headlines panel (spec §12). Display only: nothing here shapes a signal."""
 
     model_config = ConfigDict(extra="forbid")
     poll_seconds: int = Field(

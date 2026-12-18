@@ -1,4 +1,4 @@
-"""The module seam (spec §6.1): what a market package adds to an app.
+"""The module seam (spec §2.2): what a market package adds to an app.
 
 Each market package (`macro`, `nse`, `bullion`) publishes one `AppModule` as `MODULE` in
 the `tradedisha.modules` entry-point group. An app (`core:apps.py`) names its markets; the
@@ -51,7 +51,7 @@ GapBuilder = tuple[str, "CandleBuilder", list[str], bool]
 
 @dataclass(frozen=True)
 class Banner:
-    """Why the screen is not live, from the app's first market (§14)."""
+    """Why the screen is not live, from the app's first market (§4)."""
 
     code: str
     level: Literal["error", "info"]
@@ -77,7 +77,7 @@ class MarketPart:
     # side-market tick is recorded as needed by each market whose owner wants its key.
     owners: tuple[str, ...] = ()
     # The table the market's ticks are recorded in, and a replay plays: NSE's `ticks`,
-    # the side markets' `bullion_ticks` (spec §6.1). The first market's gives the replay day.
+    # the side markets' `bullion_ticks` (spec §6.3). The first market's gives the replay day.
     table: TickTable | None = None
 
     # -- start and stop ---------------------------------------------------------------
@@ -225,14 +225,14 @@ class AppModule:
     requires: tuple[str, ...] = ()
     # the package's process settings (`core:config.py`): its keys, on core's
     settings_model: type[CoreSettings] = CoreSettings
-    # the latency hops the market records (`core:metrics/latency.py`, spec §14a)
+    # the latency hops the market records (`core:metrics/latency.py`, spec §13)
     latency_hops: tuple[str, ...] = ()
     # the market's section of the tunable parameters (`core:parameters/model.py`, §3.2)
     params: ParamSection | None = None
     # the kinds of feed event the market writes (`core:store/feed_events.py`, spec §13)
     event_kinds: tuple[EventKind, ...] = ()
     # the market's shares of the tick tables, listed and pruned in the Data drawer
-    # (`core:store/owners.py`, spec §10.4)
+    # (`core:store/owners.py`, spec §9.2)
     tick_stores: tuple[TickStoreKind, ...] = ()
 
     def routers(self) -> list[APIRouter]:

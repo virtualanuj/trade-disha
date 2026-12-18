@@ -1,4 +1,4 @@
-"""Cleanup per app (spec §10.4): each app lists and prunes its own markets' tick stores, a
+"""Cleanup per app (spec §9.2): each app lists and prunes its own markets' tick stores, a
 shared row goes when its last owner lets go, and a day's instrument files go with the
 last ticks of their exchange."""
 

@@ -1,4 +1,4 @@
-"""Who needs each recorded tick, and pruning by store with the last-owner rule (spec §10.4).
+"""Who needs each recorded tick, and pruning by store with the last-owner rule (spec §9.2).
 
 A **store** is one market's share of a tick table, declared by its package
 (`AppModule.tick_stores`): NSE's `ticks`, and bullion's MCX and spot ticks and macro's ticks

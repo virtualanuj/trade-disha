@@ -1,6 +1,6 @@
 import type { CandleOut } from '../api/types'
 
-/** One minute's net volume: buyer- minus seller-initiated (spec §7.1, Milestone E8). */
+/** One minute's net volume: buyer- minus seller-initiated (spec §5.2, Milestone E8). */
 export interface NetVolumeBar {
   /** the minute's start, epoch ms */
   time: number

@@ -1,6 +1,6 @@
 """The MCX options chain of each metal, read as evidence for the bullion bias (E53).
 
-Spec §6.6. MCX options are written on a future, not on a spot index, and each series
+Spec §24.1. MCX options are written on a future, not on a spot index, and each series
 expires days to weeks before its future, sometimes on a later future than the near month.
 So the chain is its own: the series in use is the nearest expiring more than
 `bullion.option_roll_days` days ahead; strikes are read on the series' own future

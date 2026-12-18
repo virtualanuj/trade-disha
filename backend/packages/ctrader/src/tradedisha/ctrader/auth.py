@@ -1,4 +1,4 @@
-"""cTrader's credentials (E65, spec §4.1): entered in the app, stored, kept fresh.
+"""cTrader's credentials (E65, spec §15.1): entered in the app, stored, kept fresh.
 
 The owner takes an access token and a refresh token from cTrader's Playground and pastes
 them into Tools -> cTrader, with the application's client id and secret (which default to

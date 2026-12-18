@@ -1,4 +1,4 @@
-"""Macro data (spec §6.8): currency and crude contracts, the tracker, the evidence view."""
+"""Macro data (spec §16.1): currency and crude contracts, the tracker, the evidence view."""
 
 from __future__ import annotations
 

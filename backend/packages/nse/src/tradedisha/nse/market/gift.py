@@ -1,4 +1,4 @@
-"""GIFT Nifty's overnight move, fetched once a day for NIFTY's opening-gap vote. Spec §6.8.
+"""GIFT Nifty's overnight move, fetched once a day for NIFTY's opening-gap vote. Spec §19.5.
 
 Upstox carries GIFT Nifty as a global index (`GLOBAL_INDEX|SGX NIFTY`, from its global
 instrument file) refreshed every 120 s, with candles from the REST API; the WebSocket is

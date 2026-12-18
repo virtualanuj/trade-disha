@@ -19,7 +19,7 @@ import type { Reader } from './reader'
 import type { TradeGroup } from './tradeStats'
 
 /*
- * The frontend's module seam (E77.9, spec §13; tdv2.md "Frontend"). A market module (nse,
+ * The frontend's module seam (E77.9, spec §11.4; tdv2.md "Frontend"). A market module (nse,
  * bullion, macro) and a connector (upstox, ctrader) each declare what they add to the page;
  * core renders the contributions and imports no module. The app's list is
  * `lib/registry.ts`.

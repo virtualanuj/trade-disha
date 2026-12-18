@@ -1,4 +1,4 @@
-"""US data releases that pause bullion signals (Milestone E18, spec §9a).
+"""US data releases that pause bullion signals (Milestone E18, spec §26).
 
 CPI, payrolls and Fed decisions move gold and silver sharply, so a 1-minute trend signal
 just before or after one is mostly noise. The releases come from a hand-kept file

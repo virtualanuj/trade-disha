@@ -15,7 +15,7 @@ function keyboardFocus(el: Element): boolean {
 }
 
 /**
- * A read-only preview under a top-bar button (E27, spec §13.2): open after a short hover or
+ * A read-only preview under a top-bar button (E27, spec §11.2): open after a short hover or
  * on keyboard focus, closed on leaving, Esc or a click (the click does the button's own
  * thing). `card` null means there is nothing to preview (its full view is already showing).
  * The card is only mounted while open, so what it reads costs nothing otherwise.

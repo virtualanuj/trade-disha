@@ -34,7 +34,7 @@ make env-example        # regenerate .env.example from the settings models
 make check      # every gate: ruff check, ruff format --check, mypy, pytest, the app gates,
                 # then frontend check
 make gate APP=bullion   # one app gate: in backend/.venv-<app> (that app's packages only),
-                        # mypy, test collection and the app's tests (spec §15)
+                        # mypy, test collection and the app's tests (spec §29)
 make compact    # one-off: shrink a database made before 25/11/2026 (stop the app first)
 ```
 
@@ -91,7 +91,7 @@ tests its own model. The feeds:
 - `upstox`: live feed; needs API key/secret and a daily login through the app. MCX hours
   are `TRADEDISHA_MCX_OPEN` / `TRADEDISHA_MCX_CLOSE` (23:30, or 23:55 while the US is on
   standard time; changed by hand) and `config/macro/mcx-holidays.txt`. US data releases that
-  pause bullion signals are hand-kept in `config/bullion/us-events.txt` (IST; spec §9a).
+  pause bullion signals are hand-kept in `config/bullion/us-events.txt` (IST; spec §26).
 
 Live recordings are kept in a separate file (`TRADEDISHA_DB_PATH=data/live.sqlite`)
 because synthetic and live data use the same instrument keys. `data/` is gitignored.
@@ -188,7 +188,7 @@ days still hold such ticks.)
 open, stored per day in `gift_nifty` (replay and `nse:tools/score.py` read that row) and used
 only as NIFTY's opening-gap vote in the macro group.
 
-Headlines (spec §6.7) sit outside this pipeline: `core:market/news.py:NewsService` hangs on
+Headlines (spec §12) sit outside this pipeline: `core:market/news.py:NewsService` hangs on
 `AppState.news`, polls the exchange connection's headlines (Upstox's news API) while the
 login is valid, and publishes
 `NewsChanged` on the `EventBus`; `WsHub` sends a `news` frame. Display only, nothing stored,
@@ -231,7 +231,7 @@ Things that are easy to get wrong:
   chain series (no api, feed or store module, no connector; the boundary test checks). The
   engines in its `engine/` folder orchestrate them and do the persistence. Each bias and signal is
   stored with its full evidence breakdown.
-- **Schema.** Each package owns its tables (spec §11): `<package>:store/migrations/NNN_*.sql`,
+- **Schema.** Each package owns its tables (spec §9.1): `<package>:store/migrations/NNN_*.sql`,
   registered in the `tradedisha.schemas` entry points (core's always run first) and tracked
   per package in `schema_versions`. `core:store/db.py:connect` applies them; the app passes
   its own packages' schemas, tools and tests get every installed one. A new table goes in a
@@ -240,7 +240,7 @@ Things that are easy to get wrong:
   chain's last), and an unversioned file at any other version is refused.
   The connection is a single shared `sqlite3` connection in autocommit mode with WAL.
   Raw ticks are pruned per **tick store** (`AppModule.tick_stores`, `core:store/owners.py`;
-  spec §10.4): a side-market key's owners are recorded per day in `tick_owners` from the
+  spec §9.2): a side-market key's owners are recorded per day in `tick_owners` from the
   hub (each part's `owners` names its hub owners; a new owner name goes there), and a row
   goes only when every owner's store has a `prune_marks` mark past its day.
 - **One app per home at a time.** The apps on a machine share its home's database, one
@@ -264,13 +264,13 @@ Things that are easy to get wrong:
   read-only; a test that needs a connected feed patches `session.health`.
 - **Degraded mode.** When the feed is silent during market hours, signals stop,
   paper-trade entry and manual close are refused, and fills after the gap are marked. See
-  `Session.feed_live()`, `NseMarket.track_gaps()` and spec §14. Liveness means NSE ticks arriving: bullion
+  `Session.feed_live()`, `NseMarket.track_gaps()` and spec §4. Liveness means NSE ticks arriving: bullion
   ticks share the socket but are judged separately against MCX hours (`BullionMarket.mcx_clock`,
   `BullionMarket.status()`), and only gate bullion signals and trades. Upstox stamps ticks with
   its send time, so a price frozen at the source (seen on 2026-11-16: index spot stuck from
   15:15 while futures traded) still counts as live. Check the `ticks` table for distinct
   `ltp` per minute before blaming the app.
-- **Bullion has its own pipeline** (spec §6.6, §9a). The MCX gold and silver futures come
+- **Bullion has its own pipeline** (spec §23, §26). The MCX gold and silver futures come
   from the same Upstox socket but must never reach the shared `CandleBuilder` (it drives
   the index bias engine) or the `ticks` table (MCX trades until 23:30 and would stretch
   replays); they go to `BullionTracker`'s own builder and `bullion_ticks`.
@@ -290,7 +290,7 @@ Things that are easy to get wrong:
 
 ## Frontend architecture (`frontend/src/`)
 
-- **Layout and boundaries** (spec §13.4; tdv2 E77.9): `core/` (the page's frame:
+- **Layout and boundaries** (spec §11.4; tdv2 E77.9): `core/` (the page's frame:
   `App.tsx`, the socket, client, core's store and shared components and lib),
   `modules/<market>/` (`nse`, `bullion`, `macro`: each a `FrontendModule` in `module.ts`,
   its own store, types, components and test fixtures), `connectors/<name>/` (`upstox`,
@@ -389,7 +389,12 @@ Things that are easy to get wrong:
   enhancements.md together are the requirements. Only change intent.md when the owner
   asks for that.
 - spec.md describes the design as it is, as one design: no milestone tags, dates or
-  "added later" wording, and its section numbers stay fixed (code cites them).
+  "added later" wording. It is in seven parts (the suite, core, connectors, macro, NSE,
+  bullion, quality; spec §1 to §31), each section opening with the package that owns
+  it. Its section numbers stay fixed (code and the docs cite them, `spec §19.4`): a new
+  topic is a new subsection at the end of the section it belongs to, never a renumbering.
+  `core:tests/test_spec_citations.py` checks that every `§` in code, tests, the page and
+  the living docs names a heading of spec.md (or of signal.md, written `signal.md §…`).
 - Work is done in milestones; each ends with a runnable demo, one commit
   (`Milestone N: ...`) and the README's "What it does" summary kept current. A behaviour
   change is reflected in enhancements.md, spec and plan as well as the code; plan.md is

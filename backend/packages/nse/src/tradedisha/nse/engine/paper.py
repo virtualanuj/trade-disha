@@ -1,4 +1,4 @@
-"""NIFTY's paper-trading rules (spec §10): options are bought, a flat fee per lot."""
+"""NIFTY's paper-trading rules (spec §8): options are bought, a flat fee per lot."""
 
 from __future__ import annotations
 

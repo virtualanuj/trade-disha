@@ -1,5 +1,5 @@
 """Bullion: the MCX gold and silver futures and their minis, each a market of its own.
-Spec §6.6, §9a.
+Spec §23, §25.
 
 The tracker keeps the latest tick per contract, the day's range, the near contracts'
 1-minute candles in their own builder (the shared one drives the index bias engine) and,

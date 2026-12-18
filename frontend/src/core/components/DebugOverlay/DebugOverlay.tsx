@@ -30,7 +30,7 @@ const SRC_LABEL: Record<LatMarket, string> = {
 const label = (base: string, market: LatMarket): string =>
   base === 'src_to_in' ? SRC_LABEL[market] : (HOP_LABEL[base] ?? base)
 
-/** The same budget for every market (spec §14a); the source hop has none. */
+/** The same budget for every market (spec §13); the source hop has none. */
 const BUDGET_P95: Record<string, number> = {
   in_to_out: 50,
   out_to_recv: 20,

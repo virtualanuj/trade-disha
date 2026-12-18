@@ -8,7 +8,7 @@ export const REASON_TEXT: Record<ExitReason, string> = {
   MANUAL: 'Manual',
 }
 
-/** The badge for an exit that was not filled on a live price (spec §14). */
+/** The badge for an exit that was not filled on a live price (spec §4). */
 export const QUALITY_TEXT: Record<
   Exclude<FillQuality, 'live'>,
   { label: string; title: string }

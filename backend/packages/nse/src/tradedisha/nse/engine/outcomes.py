@@ -1,4 +1,4 @@
-"""Scores every signal by what its option did next. Spec §9.5.
+"""Scores every signal by what its option did next. Spec §21.3.
 
 A signal is followed from the moment it fires, whether or not anyone traded it and
 whatever became of it (lapsed, reversed, traded), until the horizon or the square-off

@@ -1,4 +1,4 @@
-"""WebSocket push: `hello` snapshot on connect, then the frames of spec §12.2 (prices, chains,
+"""WebSocket push: `hello` snapshot on connect, then the frames of spec §10.2 (prices, chains,
 candles, bias, signals, trades, the bank, bullion, charts, health, parameters, headlines).
 
 Every frame carries t_src (exchange ts of the newest data in it), t_in (backend ingest of
@@ -373,7 +373,7 @@ class WsHub:
         if not bars or bars == self._last_forming:
             return
         self._last_forming = bars
-        # the newest bar's start: the frame is no fresher than that (latency, §13.1)
+        # the newest bar's start: the frame is no fresher than that (latency, §11.1)
         t_src = max(f.candle.minute_ts for f in forming)
         self.broadcast(self.frame("chart_forming", {"bars": bars}, t_src=t_src, t_in=None))
 

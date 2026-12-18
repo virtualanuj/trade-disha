@@ -1,4 +1,4 @@
-"""Black-Scholes helpers used when the feed does not supply Greeks (spec §7.3), and Black-76
+"""Black-Scholes helpers used when the feed does not supply Greeks (spec §19.2), and Black-76
 for MCX options, which are written on a future (E53)."""
 
 from __future__ import annotations

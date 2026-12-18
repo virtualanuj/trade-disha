@@ -1,4 +1,4 @@
-"""MCX tabs: the gold and silver MCX futures. Spec §6.6."""
+"""MCX tabs: the gold and silver MCX futures. Spec §27.1."""
 
 from __future__ import annotations
 

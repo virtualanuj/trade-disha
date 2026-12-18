@@ -1,4 +1,4 @@
-"""An app gate (spec §15): `python -m tradedisha.testsupport.gate <app>`, run
+"""An app gate (spec §29): `python -m tradedisha.testsupport.gate <app>`, run
 with the Python of the app's own environment (`.venv-<app>`, `scripts/app-gate.sh`).
 
 The full test suite has already run in the full environment, so a gate runs only what can

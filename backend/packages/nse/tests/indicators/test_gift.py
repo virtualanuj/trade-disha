@@ -1,4 +1,4 @@
-"""GIFT Nifty's overnight move as an opening-gap vote for NIFTY (spec §8.6)."""
+"""GIFT Nifty's overnight move as an opening-gap vote for NIFTY (spec §20.4)."""
 
 from __future__ import annotations
 

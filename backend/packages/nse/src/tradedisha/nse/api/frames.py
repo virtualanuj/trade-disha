@@ -1,4 +1,4 @@
-"""NSE's frames on the main socket (spec §12.2): `tick`, `chain`, `candle`, `flow` and
+"""NSE's frames on the main socket (spec §10.2): `tick`, `chain`, `candle`, `flow` and
 `stats`, and its part of `hello` (instruments, prices, chains, candles, flow, stats)."""
 
 from __future__ import annotations

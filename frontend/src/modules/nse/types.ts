@@ -167,7 +167,7 @@ export interface StatsFrame extends FrameBase {
   payload: IndexStatsOut
 }
 
-/** The frames of `/ws/next-chain/{index}`, the next expiry's chain (E68, spec §12.4).
+/** The frames of `/ws/next-chain/{index}`, the next expiry's chain (E68, spec §18.3).
  * `retry`: the session is still starting, so the page tries again; otherwise final. */
 export type NextChainFrame =
   | { type: 'chain'; payload: ChainOut; t_out: number }

@@ -1,4 +1,4 @@
-"""Macro's parameter models (spec §8.6): each instrument's move over a window of 1-minute
+"""Macro's parameter models (spec §16.2): each instrument's move over a window of 1-minute
 closes. Macro has no section of its own: each market's section holds a `macro` group built
 on these (nse `NiftyMacro`, bullion `MacroParams`), so a market's macro votes are tuned on
 their own.

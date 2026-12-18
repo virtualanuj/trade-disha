@@ -217,7 +217,7 @@ def test_signal_without_a_quote_has_no_ask_or_spread() -> None:
     assert (s.entry_ask, s.spread_pct) == (None, None)
 
 
-# -- trigger mode: setup at minute close, then order flow (spec §9.6) -----------------
+# -- trigger mode: setup at minute close, then order flow (spec §21.4) -----------------
 
 
 def trig(*, feed_live: bool = True) -> IndexSignalHarness:

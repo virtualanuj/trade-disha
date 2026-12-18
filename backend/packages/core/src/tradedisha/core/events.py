@@ -48,7 +48,7 @@ class ParametersChanged:
 
 @dataclass(frozen=True)
 class NewsChanged:
-    """The headlines list or its status changed (spec §6.7)."""
+    """The headlines list or its status changed (spec §12)."""
 
 
 @dataclass(frozen=True)

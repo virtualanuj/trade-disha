@@ -1,4 +1,4 @@
-"""Broker authentication: the daily Upstox OAuth login and the token it yields (spec §4).
+"""Broker authentication: the daily Upstox OAuth login and the token it yields (spec §14.1).
 
 The access token lives in the `sessions` table of the local, gitignored database. It is
 never logged and never leaves this machine except in requests to Upstox.

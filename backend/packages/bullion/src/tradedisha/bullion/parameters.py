@@ -1,4 +1,4 @@
-"""The metals' section of the parameters (spec §3.2, §9a): the `bullion` group (thresholds,
+"""The metals' section of the parameters (spec §3.2, §25): the `bullion` group (thresholds,
 times, levels, lots, costs and every vote's settings, the world vote's included), the
 metals' trend and macro groups, and each contract's factor switches. Stored under
 `bullion`.
@@ -37,7 +37,7 @@ from tradedisha.macro.parameters import MACRO_GUIDE, MacroParams, macro_from_fla
 
 
 class Bullion(BaseModel):
-    """MCX GOLD and SILVER near-month futures, long or short. Spec §9a.
+    """MCX GOLD and SILVER near-month futures, long or short. Spec §26.
 
     Evidence: trend, the future's open-interest build-up, order flow, and other markets
     (the rupee, the other metal, US prices), each with a share of the bias.
@@ -504,7 +504,7 @@ WORLD_FIELDS = ("world_window_minutes", "world_metal_full_pct")
 
 
 class MetalFactors(BaseModel):
-    """Each contract's factor switches (spec §8.4). Each flip in Config is a version."""
+    """Each contract's factor switches (spec §7.2). Each flip in Config is a version."""
 
     model_config = ConfigDict(extra="forbid")
     gold: BullionFactors = Field(default_factory=BullionFactors)
@@ -532,7 +532,7 @@ class BullionParams(BaseModel):
 
 
 def bullion_weights(p: BullionParams) -> dict[Group, float]:
-    """Bullion (spec §9a): trend has what the future's OI build-up, order flow, other
+    """Bullion (spec §25): trend has what the future's OI build-up, order flow, other
     markets and the metal's MCX options (E53) leave. No premium group: the options are
     read in their own."""
     b = p.bullion
@@ -747,12 +747,12 @@ BULLION_GUIDE: dict[str, Guide] = {
     "bullion.gold_margin_pct": g(
         "a GOLD or GOLDM trade blocks more of the paper bank: fewer fit at once",
         "blocks less: more trades fit",
-        f"{SPEC}10.5",
+        f"{SPEC}8.5",
     ),
     "bullion.silver_margin_pct": g(
         "a SILVER or SILVERM trade blocks more of the paper bank: fewer fit at once",
         "blocks less: more trades fit",
-        f"{SPEC}10.5",
+        f"{SPEC}8.5",
     ),
     "bullion.world_window_minutes": g(WIN_UP, WIN_DOWN, f"{SIG}13.3"),
     "bullion.world_metal_full_pct": g(FULL_UP, FULL_DOWN, f"{SIG}13.3"),

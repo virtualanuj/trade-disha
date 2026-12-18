@@ -1,4 +1,4 @@
-"""Paper trades: opened only by the trader, tracked tick by tick to an exit. Spec §10.
+"""Paper trades: opened only by the trader, tracked tick by tick to an exit. Spec §8.
 
 A trade opens at the price prevailing when the trader clicks (not the signal's entry
 price) and closes at target, stop, the square-off time, or by hand. Nothing here places a
@@ -10,7 +10,7 @@ It takes the signal rule's target and stop at the fill, or levels the trader typ
 held to the same gates plus the signal cut-off. The target and stop of any open trade can
 be changed; every set of levels a trade has had is kept in `paper_trade_levels`.
 
-Index options are always bought. A bullion future (spec §9a) is bought or sold, so P&L and
+Index options are always bought. A bullion future (spec §26) is bought or sold, so P&L and
 the target/stop checks take the trade's side. Each manager runs one market's rules (its
 clock, square-off, lots, cost) and owns only that market's trades, so the index manager and
 the bullion manager share the `paper_trades` table without touching each other's rows.
@@ -611,7 +611,7 @@ class PaperTradeManager[P]:
 
     def close_manual(self, trade_id: str) -> PaperTrade:
         """Close an open trade by hand at the current price. Refused while the feed is not
-        live (spec §14): there would be no fair price to close at."""
+        live (spec §4): there would be no fair price to close at."""
         trade = self.open_trades.get(trade_id)
         if trade is None:
             if self.store.get(trade_id) is None:

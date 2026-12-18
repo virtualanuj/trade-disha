@@ -1,4 +1,4 @@
-"""The metals' section of the parameters (spec §3.2, §9a): its model, seed file and editor
+"""The metals' section of the parameters (spec §3.2, §26): its model, seed file and editor
 fields."""
 
 from __future__ import annotations

@@ -1,4 +1,4 @@
-"""Chain derived values against hand-computed answers (spec §7.2)."""
+"""Chain derived values against hand-computed answers (spec §19.1)."""
 
 from datetime import date
 

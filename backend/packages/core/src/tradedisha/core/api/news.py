@@ -1,4 +1,4 @@
-"""Headlines for the browser (spec §6.7). Pushed over the WebSocket only; no REST route."""
+"""Headlines for the browser (spec §12). Pushed over the WebSocket only; no REST route."""
 
 from __future__ import annotations
 

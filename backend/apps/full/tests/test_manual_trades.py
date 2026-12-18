@@ -1,4 +1,4 @@
-"""Paper trades opened by hand (enhancement 23, Milestone E20). Spec §10.1, §10.3.
+"""Paper trades opened by hand (enhancement 23, Milestone E20). Spec §8.1, §8.3.
 
 Any option in the chain window, or a GOLD / SILVER future long or short, with the signal
 formula's target and stop at the fill unless the trader typed their own. The same gates as a

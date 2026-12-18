@@ -10,7 +10,7 @@ function changeColour(v: number | null): string {
 }
 
 /**
- * The rates strip under the top bar (E26, spec §13.2): each market's entries, from its
+ * The rates strip under the top bar (E26, spec §11.2): each market's entries, from its
  * module (`MarketContribution.RatesPart`, which draws them with `RateItems`): NIFTY,
  * SENSEX, the metals and the spot prices, each with its price and day change %.
  */

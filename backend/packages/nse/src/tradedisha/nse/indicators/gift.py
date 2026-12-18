@@ -1,4 +1,4 @@
-"""GIFT Nifty's overnight move as an opening-gap vote for NIFTY. Spec §8.6.
+"""GIFT Nifty's overnight move as an opening-gap vote for NIFTY. Spec §20.4.
 
 GIFT Nifty (NSE IX) trades while NSE is shut, so at 09:15 it says how far NIFTY moved
 overnight. During NSE hours it is only a delayed copy of the NIFTY future, so the vote

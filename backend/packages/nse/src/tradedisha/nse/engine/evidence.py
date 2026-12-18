@@ -1,5 +1,5 @@
 """The index's evidence rows (E48): where its spot trend, the future's VWAP and the option
-chain votes come from. Spec §8."""
+chain votes come from. Spec §7.1."""
 
 from __future__ import annotations
 

@@ -123,9 +123,9 @@ interface MarketStore {
   trades: PaperTradeOut[]
   /** the market-wide quotes: SENSEX for the rates strip, cTrader's spot prices (E65) */
   quotes: QuoteOut[]
-  /** headlines (spec §6.7); null until the first hello */
+  /** headlines (spec §12); null until the first hello */
   news: NewsOut | null
-  /** the paper bank (spec §10.5); null until the first hello */
+  /** the paper bank (spec §8.5); null until the first hello */
   bank: BankOut | null
   /** each loaded module's tabs (E77.9), in the order the modules first set them */
   tabs: Record<string, string[]>

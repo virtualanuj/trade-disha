@@ -13,7 +13,7 @@ function parseSeen(v: unknown): number | null {
 }
 
 /**
- * The time headlines must be newer than to count as new (spec §13.2 Headlines).
+ * The time headlines must be newer than to count as new (spec §11.2 Headlines).
  *
  * While the list is visible, the newest headline is recorded as seen, but the value
  * returned stays at what had been seen when the panel opened, so a headline that is new

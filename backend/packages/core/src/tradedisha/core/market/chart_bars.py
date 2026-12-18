@@ -1,6 +1,6 @@
 """The chart's other intervals (E27): 10 s and 30 s bars built from ticks, 5 m bars from the
 1-minute candles, and the chart's lines over each. Display only: the bias, signals and
-paper trades read the 1-minute candles alone (spec §7.1).
+paper trades read the 1-minute candles alone (spec §5.2).
 
 Each chart is a name (an index, a metal or a spot symbol) with a price key and a volume key:
 an index's spot and its near future (whose VWAP and net volume the chart shows), a metal's

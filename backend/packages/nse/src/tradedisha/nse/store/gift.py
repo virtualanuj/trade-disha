@@ -1,4 +1,4 @@
-"""GIFT Nifty snapshots, one per NSE trading day (spec §6.8)."""
+"""GIFT Nifty snapshots, one per NSE trading day (spec §19.5)."""
 
 from __future__ import annotations
 

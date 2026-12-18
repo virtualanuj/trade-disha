@@ -1,4 +1,4 @@
-"""Bullion positioning and order flow: futures OI, net volume, the book. Spec §9a.
+"""Bullion positioning and order flow: futures OI, net volume, the book. Spec §25.
 
 Bullion has no option chain, so its open-interest and order-flow evidence come from the
 near future itself. Open interest and the order book are read from one reading per minute

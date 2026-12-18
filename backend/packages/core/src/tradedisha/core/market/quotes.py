@@ -2,7 +2,8 @@
 a price sits in it, the price five minutes ago, and merging a partial tick into the last
 full one.
 
-Shared by bullion's cards (spec §6.6) and the NSE ETFs on the rates strip (spec §6.8).
+Shared by bullion's cards (spec §23.1), the spot symbols' quotes (spec §24.2) and NIFTY's day
+statistics (spec §19.3).
 """
 
 from __future__ import annotations

@@ -1,4 +1,4 @@
-"""The paper bank: the money behind paper trades (Milestone E17). Spec §10.5.
+"""The paper bank: the money behind paper trades (Milestone E17). Spec §8.5.
 
 One account funds every market's paper trades (index options and bullion futures). A
 trade blocks money when it opens (an option's premium, a future's margin, plus the

@@ -1,4 +1,4 @@
-"""Bullion's market part (spec §6.6, §9a): GOLD, GOLDM, SILVER and SILVERM in the session.
+"""Bullion's market part (spec §23, §26): GOLD, GOLDM, SILVER and SILVERM in the session.
 
 The tracker and its own candle builder, the MCX options chains, the trading desk (bias,
 signals, paper trades on `mcx_clock`), the US data releases and the spot metals
@@ -107,8 +107,8 @@ class BullionMarket(MarketPart):
         self._clear()
 
     def _clear(self) -> None:
-        self.tracker: BullionTracker | None = None  # GOLD, GOLDM, SILVER, SILVERM (§6.6)
-        self.desk: BullionDesk | None = None  # bullion bias, signals, paper (§9a)
+        self.tracker: BullionTracker | None = None  # GOLD, GOLDM, SILVER, SILVERM (§23)
+        self.desk: BullionDesk | None = None  # bullion bias, signals, paper (§26)
         self.chains: BullionChains | None = None  # GOLD and SILVER's MCX options (E53)
         self.world: WorldTracker | None = None  # spot gold and silver, `spot_metals` (E65)
         # the synthetic feed's generated MCX futures and options, when it plays bullion
@@ -150,7 +150,7 @@ class BullionMarket(MarketPart):
         self._clear()
 
     async def _load_live(self, today: date) -> BullionTracker | None:
-        """Gold and silver contracts, their start-of-day data and today's candles (§6.6)."""
+        """Gold and silver contracts, their start-of-day data and today's candles (§23.1)."""
         rest = self.session.rest()
         if rest is None:
             return None
@@ -330,7 +330,7 @@ class BullionMarket(MarketPart):
             if add or remove:
                 queue(SubscriptionChange(change.index, add, remove))
 
-    # -- spot gold and silver, the `spot_metals` connection (E65, spec §6.8) ---------
+    # -- spot gold and silver, the `spot_metals` connection (E65, spec §15.2) ---------
 
     def _new_world(self) -> WorldTracker | None:
         """Named after where the prices come from: the spot connection, or in a replay
@@ -539,7 +539,7 @@ class BullionMarket(MarketPart):
     # -- liveness ---------------------------------------------------------------------
 
     def status(self) -> tuple[BullionState, int | None] | None:
-        """MCX session state for the MCX tabs, and since when prices are stale (spec §6.6).
+        """MCX session state for the MCX tabs, and since when prices are stale (spec §23.2).
         Bullion signals and paper trades need it live (`live`). With hours not enforced
         (the synthetic feed, by default) MCX is open whenever its ticks are fresh, as the
         index feed's liveness never reads the hours. None without bullion."""

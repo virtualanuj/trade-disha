@@ -1,4 +1,4 @@
-"""Order flow: who is leaning on the book and who is paying up. Spec §8.5.
+"""Order flow: who is leaning on the book and who is paying up. Spec §19.4.
 
 Three parts per index, each from -1 (selling) to +1 (buying):
 

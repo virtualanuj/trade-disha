@@ -1,4 +1,4 @@
-"""NSE's market part: the index options pipeline in the session (spec §6.2 to §6.5, §8 to §10).
+"""NSE's market part: the index options pipeline in the session (spec §17 to §22).
 
 The day's instruments and strikes, the option chains and their re-centring, the index
 candles, the bias, the live and shadow signal engines, order flow, outcomes, the index
@@ -451,7 +451,7 @@ class NseMarket(MarketPart):
         t = self.session.tick_store.last_tick_before(key, before_ms)
         return None if t is None else Price(t.ltp, t.ts)
 
-    # -- the macro group (spec §6.8, §8.6) --------------------------------------------
+    # -- the macro group (spec §16.1, §16.2) --------------------------------------------
 
     def macro_votes(self, index: str, minute_ts: int) -> list[IndicatorResult]:
         """The index bias's macro group: the other markets when the macro market is loaded,
@@ -666,7 +666,7 @@ class NseMarket(MarketPart):
         if "next_expiry" in self.__dict__:
             self.next_expiry.unwatch(index)
 
-    # -- the index's day (spec §7.4) ---------------------------------------------------
+    # -- the index's day (spec §19.3) ---------------------------------------------------
 
     def index_stats(self, index: str) -> IndexStats:
         """Day statistics for the details view."""

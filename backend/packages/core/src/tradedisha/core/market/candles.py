@@ -1,4 +1,4 @@
-"""1-minute OHLCV candles per instrument, built from ticks. Spec §7.1.
+"""1-minute OHLCV candles per instrument, built from ticks. Spec §5.2.
 
 Minute boundaries are driven by exchange timestamps. A wall-clock fallback (`flush_stale`)
 closes a candle when no tick arrives for a while. Minutes with no ticks produce a

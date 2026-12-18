@@ -55,7 +55,7 @@ export interface BullionChainOut {
 }
 
 /**
- * One metal on the BULLION tab: its MCX near-month future (spec §6.6). Display only.
+ * One metal on the BULLION tab: its MCX near-month future (spec §23.1). Display only.
  * GOLD is quoted per 10 g, SILVER per kg. A null means Upstox has not sent it.
  */
 export interface BullionMetalOut {

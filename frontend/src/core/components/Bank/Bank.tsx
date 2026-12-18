@@ -8,7 +8,7 @@ interface Props {
 }
 
 /**
- * The paper bank that funds paper trades (spec §10.5): one account for every market. Its
+ * The paper bank that funds paper trades (spec §8.5): one account for every market. Its
  * statement, every cash move, is the Bank page.
  */
 export function Bank({ bank, openTrades }: Props) {

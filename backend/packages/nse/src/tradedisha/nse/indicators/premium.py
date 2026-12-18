@@ -1,4 +1,4 @@
-"""Premium-behaviour group: CE vs PE momentum, IV change, premium confirmation. Spec §8.3.
+"""Premium-behaviour group: CE vs PE momentum, IV change, premium confirmation. Spec §20.3.
 
 All three read the chain's per-minute history of ATM leg values.
 """

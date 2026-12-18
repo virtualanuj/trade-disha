@@ -53,7 +53,7 @@ class BullionStatusOut(BaseModel):
 class HealthResponse(BaseModel):
     """`/health`, the `health` frame and `hello`'s health. `market_status` and `now_ms` are
     the market clock's (in replay, the recorded day's); `feed_live` is NSE ticks arriving
-    (spec §14); `auth` is not_required, missing, valid or expired; `ctrader` is cTrader's
+    (spec §4); `auth` is not_required, missing, valid or expired; `ctrader` is cTrader's
     credentials (E65): not_configured, missing, valid or expired; `connections` the
     session's bound connections, empty before it starts."""
 
@@ -200,7 +200,7 @@ class HeadlineOut(BaseModel):
 
 
 class NewsOut(BaseModel):
-    """The Headlines panel (spec §6.7): in `hello` and the `news` frame."""
+    """The Headlines panel (spec §12): in `hello` and the `news` frame."""
 
     status: Literal["needs_login", "loading", "ok", "error"]
     error: str | None

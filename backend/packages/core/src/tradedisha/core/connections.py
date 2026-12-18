@@ -57,7 +57,7 @@ AuthState = Literal["missing", "valid", "expired", "not_required", "not_configur
 Segment = Literal["NSE_INDEX", "NSE_FO", "NCD_FO", "MCX_FO"]
 
 # A world spot symbol's key (XAUUSD -> CT|XAUUSD): the stored ticks use it, so every spot
-# connector maps its symbols onto it (cTrader was the first). A side market (spec §6.8).
+# connector maps its symbols onto it (cTrader was the first). A side market (spec §15.2).
 SPOT_PREFIX = "CT|"
 
 
@@ -260,7 +260,7 @@ class ConnectorDeclaration:
     # the connector's process settings (`core:config.py`): its keys, on core's
     settings_model: type[CoreSettings] = CoreSettings
     routers: tuple[APIRouter, ...] = ()
-    # the latency hops of the prices it brings (`core:metrics/latency.py`, spec §14a)
+    # the latency hops of the prices it brings (`core:metrics/latency.py`, spec §13)
     latency_hops: tuple[str, ...] = ()
     # the kinds of feed event it writes (`core:store/feed_events.py`, spec §13)
     event_kinds: tuple[EventKind, ...] = ()

@@ -6,7 +6,7 @@ object of a class composed from the models of the packages it loads
 (`core:appsettings.py`), so a package's code types its settings as its own model. All keys
 are `TRADEDISHA_<FIELD>`. Each field's docstring is its help in the generated
 `.env.example`. Tunable signal parameters are not here: they are versioned in the database
-(spec §6.2), and `config/params.toml` only seeds version 1 for a new database.
+(spec §14.2), and `config/params.toml` only seeds version 1 for a new database.
 """
 
 from __future__ import annotations

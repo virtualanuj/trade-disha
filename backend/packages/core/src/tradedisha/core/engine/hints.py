@@ -1,5 +1,5 @@
 """What to do with an open paper trade now: book the profit, cut the loss, or hold
-(enhancement 64, spec §10.6). Advice only: nothing here closes or changes a trade.
+(enhancement 64, spec §8.6). Advice only: nothing here closes or changes a trade.
 
 A pure function of the trade's prices, its market's latest bias label and the time left to
 square-off; `PaperTradeManager` feeds it and records each change.
