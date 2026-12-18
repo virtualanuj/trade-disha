@@ -3197,7 +3197,10 @@ future), so the chain is its own, not the index chain of §18.1:
 - Option ticks are `MCX_FO|` keys, so they are side-market ticks recorded in
   `bullion_ticks`, never the index pipeline; `BullionTracker` ignores them. After a live
   restart the day's recorded option ticks rebuild the chain's minutes, under the rule
-  the futures use (`restore_max_gap_minutes`), judged on the chain's recording as a whole.
+  the futures use (`restore_max_gap_minutes`), judged on the chain's recording as a whole
+  (`TickStore.unbroken_since`). Only each key's last tick of each minute is read
+  (`TickStore.minute_ends`, with the minute's last IV when that tick has none), as that is
+  all a `ChainMinute` holds: about a thirtieth of the ticks, so a late restart stays small.
 - Everything fails soft: without the file, the rows or a tick the options group is idle
   and bullion runs as without it.
 

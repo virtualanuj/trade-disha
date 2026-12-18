@@ -346,14 +346,3 @@ class BullionChains:
 
     def close_through(self, now_ms: int) -> list[SubscriptionChange]:
         return [ch for c in self.chains.values() if (ch := c.close_through(now_ms)) is not None]
-
-    def restore(
-        self, ticks: Iterable[Tick], *, before_ms: int, max_gap_ms: int | None = None
-    ) -> int:
-        """Each metal's chain rebuilt from the same ticks (listed once, as each reads them
-        all). Returns the minutes rebuilt across both."""
-        recorded = list(ticks)
-        return sum(
-            c.restore(recorded, before_ms=before_ms, max_gap_ms=max_gap_ms)
-            for c in self.chains.values()
-        )

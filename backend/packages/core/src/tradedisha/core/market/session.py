@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import functools
+import heapq
 import logging
 import sqlite3
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -596,11 +597,12 @@ class Session:
         keys = sorted(self.chart.keys)
         # `ticks` is NSE's table: an app without NSE has none
         records_ticks = any(p.table == "ticks" for p in self.parts)
-        ticks = self.tick_store.read_day(today, keys) if records_ticks else []
+        stores = [self.tick_store] if records_ticks else []
         if self.uses_side_ticks():
-            ticks += self.bullion_tick_store.read_day(today, keys)
-            ticks.sort(key=lambda t: t.ts)
-        self.chart.seed(ticks)
+            stores.append(self.bullion_tick_store)
+        # read as they are applied: late in the day they are hundreds of thousands
+        days = [store.iter_day(today, keys) for store in stores]
+        self.chart.seed(heapq.merge(*days, key=lambda t: t.ts))
 
     def _on_chart_bar(self, bar: ChartBar) -> None:
         for fn in self.chart_bar_listeners:

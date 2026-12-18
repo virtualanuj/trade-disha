@@ -83,6 +83,15 @@ of each multi-row save (ticks, backfilled candles, chain minutes, latency, owner
 that fails partway now loses its whole batch, at most half a second of recording. The
 measurements are in plan.md (Milestone E79).
 
+**79.2. A late restart held the day's ticks in memory (fixed 18/12/2026).** The live bullion
+app's start peaked at 438 MB at 17:13 and 810 MB at 21:08. The owner asked why it needs 1.13
+million ticks to rebuild the option chains: it does not. A chain keeps each strike's last
+reading of a minute, for 121 minutes, so a restart now reads only those ticks
+(`TickStore.minute_ends`, about 38,000), with the silence rule still judged on every tick
+(`TickStore.unbroken_since`). The chart's bars are rebuilt from a stream. The futures' book
+still reads every tick of its contracts, as their buy and sell volume is worked out tick by
+tick.
+
 ## Open
 
 ### 8b. Chain parameters that are not read

@@ -49,7 +49,7 @@ from tradedisha.core.instruments.models import Instrument
 from tradedisha.core.market.candles import MINUTE_MS, Candle, CandleBuilder
 from tradedisha.core.modules import Banner, GapBuilder, MarketPart, TradeSource
 from tradedisha.core.parameters.model import Trend
-from tradedisha.core.store.ticks import TickTable
+from tradedisha.core.store.ticks import TickTable, day_bounds_ms
 from tradedisha.macro.indicators.votes import bullion_macro_indicators
 from tradedisha.macro.market.part import MacroMarket, mcx_clock
 
@@ -305,11 +305,21 @@ class BullionMarket(MarketPart):
 
     def restore_options(self, chains: BullionChains, day: date, *, before_ms: int) -> int:
         """After a restart, as `restore` (E49): the day's recorded option ticks, only a
-        recording that runs up to the restart. Returns the minutes rebuilt."""
-        keys = sorted(chains.series_keys)
-        ticks = self.session.bullion_tick_store.read_day(day, keys) if keys else []
+        recording that runs up to the restart. A chain keeps each strike's last reading of a
+        minute, so only those ticks are read (E79), but the silences are judged on all of
+        them. Returns the minutes rebuilt."""
+        store = self.session.bullion_tick_store
         max_gap_ms = self.params().bullion.restore_max_gap_minutes * MINUTE_MS
-        restored = chains.restore(ticks, before_ms=before_ms, max_gap_ms=max_gap_ms)
+        restored = 0
+        for chain in chains.chains.values():
+            keys = sorted(chain.series_keys)
+            since = store.unbroken_since(keys, day_bounds_ms(day)[0], before_ms, max_gap_ms)
+            if chain.series is None or since is None:
+                continue
+            # the future's first price too: a window not yet placed is placed by it
+            first = store.first_tick(day, chain.series.underlying_key, since_ms=since)
+            ticks = store.minute_ends(keys, since, before_ms)
+            restored += chain.restore([first, *ticks] if first else ticks, before_ms=before_ms)
         if restored:
             log.info("bullion options: %d minutes restored from recorded ticks", restored)
         return restored

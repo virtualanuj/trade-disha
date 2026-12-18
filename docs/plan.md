@@ -3046,8 +3046,22 @@ save, with tests in `core/tests/store/`. The full app recording the synthetic fe
 | CPU, % of one core | 7.5 to 9.2 | 8.1 to 8.9 |
 
 The MCX figure is the 20 frames a second limit, which coalesces its steady synthetic ticks.
+On the live feed the bullion app went from 71 to 45 MB a minute while its ticks rose from
+about 43 to 54 a second, with MCX tick to frame sent at 14 ms p95 (budget 50).
 
-**Left:** `make bench-attach` on the full, NSE and (for the fix) bullion app in market hours, then the README's
+**A late restart (79.2):** rebuilding both option chains from the 18/12/2026 recording as of
+21:30 took 11.2 s and 832 MB at its peak from every tick, and 1.0 s and 115 MB from the minute
+ends; the chart's reload went from 186 to 18 MB. Compared at nine restart times, every reading
+of the rebuilt minutes is the same with the window placed at start, as the live app does when
+the series is on the near future. With it not yet placed, the recording's first minute can
+keep one strike the old way dropped (an option tick in the same millisecond as the future's
+first).
+
+Live, the bullion app restarted at 21:51 took 4.9 s to start and peaked at 363 MB, against
+14.7 s and 810 MB at 21:08. Over ten minutes it then held 134 MB (315 MB before) and 4.9% of
+one core, wrote 38 MB a minute to disk, and sent an MCX tick's frame in 13 ms p95.
+
+**Left:** `make bench-attach` on the full and the NSE app in market hours, then the README's
 requirements are final.
 
 ## Milestone S3 — Switch on, on evidence (planned)

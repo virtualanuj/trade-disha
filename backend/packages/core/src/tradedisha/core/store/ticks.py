@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from datetime import date, datetime, timedelta
 from typing import Literal
 
@@ -94,22 +94,72 @@ class TickStore:
         sql += " ORDER BY ts, rowid"
         return [self._to_tick(r) for r in self._conn.execute(sql, params)]
 
-    def iter_day(self, day: date) -> Iterator[Tick]:
-        """`read_day`'s ticks a few seconds at a time: a replay holds only those in memory,
+    def iter_day(self, day: date, keys: Sequence[str] | None = None) -> Iterator[Tick]:
+        """`read_day`'s ticks a few seconds at a time: the caller holds only those in memory,
         and no read is left open on the database it writes to."""
         start, end = day_bounds_ms(day)
-        sql = f"SELECT * FROM {self._table} WHERE ts >= ? AND ts < ? ORDER BY ts, rowid"
+        only = "" if keys is None else f" AND key IN ({','.join('?' * len(keys))})"
+        picked = list(keys or [])
+        sql = f"SELECT * FROM {self._table} WHERE ts >= ? AND ts < ?{only} ORDER BY ts, rowid"
         lo, last = self._conn.execute(
             f"SELECT MIN(ts), MAX(ts) FROM {self._table} WHERE ts >= ? AND ts < ?", (start, end)
         ).fetchone()
         while lo is not None and lo <= last:
             hi = min(lo + READ_SPAN_MS, end)
-            yield from [self._to_tick(r) for r in self._conn.execute(sql, (lo, hi)).fetchall()]
+            rows = self._conn.execute(sql, (lo, hi, *picked)).fetchall()
+            yield from [self._to_tick(r) for r in rows]
             lo = hi
 
-    def first_tick(self, day: date, key: str) -> Tick | None:
-        """The earliest recorded tick of one instrument on an IST calendar day."""
+    def minute_ends(self, keys: Sequence[str], start_ms: int, end_ms: int) -> list[Tick]:
+        """Each key's last tick of each minute in [start_ms, end_ms), by time: all that a
+        state kept per minute needs, and about a thirtieth of the ticks. Of ticks at one
+        moment the last recorded is the last. Before one with no IV comes the minute's last
+        with one, as the feed's None is "unchanged"."""
+        rows = self._conn.execute(
+            f"SELECT * FROM {self._table} WHERE rowid IN ("
+            f" SELECT MAX(t.rowid) FROM {self._table} t JOIN ("
+            f"  SELECT key, MAX(ts) AS ts FROM {self._table}"
+            f"  WHERE key IN ({','.join('?' * len(keys))}) AND ts >= ? AND ts < ?"
+            "  GROUP BY key, ts / 60000) e ON t.key = e.key AND t.ts = e.ts"
+            " GROUP BY t.key, t.ts) ORDER BY ts, rowid",
+            (*keys, start_ms, end_ms),
+        ).fetchall()
+        with_iv = (
+            f"SELECT rowid, * FROM {self._table} WHERE key = ? AND ts >= ? AND ts <= ?"
+            " AND iv IS NOT NULL ORDER BY ts DESC, rowid DESC LIMIT 1"
+        )
+        extra = []
+        for r in rows:
+            if r["iv"] is None:
+                start = max(start_ms, r["ts"] - r["ts"] % 60_000)
+                extra += self._conn.execute(with_iv, (r["key"], start, r["ts"])).fetchall()
+        # stable: an extra tick at the same moment as its minute's last stays before it
+        return [self._to_tick(r) for r in sorted([*extra, *rows], key=lambda r: int(r["ts"]))]
+
+    def unbroken_since(
+        self, keys: Sequence[str], start_ms: int, before_ms: int, max_gap_ms: int
+    ) -> int | None:
+        """When the keys' recording last began after a silence longer than `max_gap_ms`, read
+        back from `before_ms` to `start_ms` at most; None when it does not run to within
+        `max_gap_ms` of `before_ms`. Only the ticks' times are read."""
+        times = self._conn.execute(
+            f"SELECT ts FROM {self._table} WHERE ts >= ? AND ts < ?"
+            f" AND +key IN ({','.join('?' * len(keys))}) ORDER BY ts DESC",  # by the ts index
+            (start_ms, before_ms, *keys),
+        )
+        since: int | None = None
+        for (ts,) in times:
+            if (before_ms if since is None else since) - ts > max_gap_ms:
+                break
+            since = int(ts)
+        times.close()
+        return since
+
+    def first_tick(self, day: date, key: str, *, since_ms: int = 0) -> Tick | None:
+        """The earliest recorded tick of one instrument on an IST calendar day, from
+        `since_ms` on."""
         start, end = day_bounds_ms(day)
+        start = max(start, since_ms)
         row = self._conn.execute(
             f"SELECT * FROM {self._table} WHERE key = ? AND ts >= ? AND ts < ?"
             " ORDER BY ts, rowid LIMIT 1",

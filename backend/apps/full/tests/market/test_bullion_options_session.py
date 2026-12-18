@@ -4,11 +4,15 @@ from __future__ import annotations
 
 import gzip
 import json
+import random
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from tradedisha.bullion.market import tracker as bullion_mod
+from tradedisha.bullion.market.chain import MetalChain
 from tradedisha.bullion.market.tracker import BullionTracker
 from tradedisha.bullion.parameters import BullionParams
 from tradedisha.core.clock import IST, DrivenClock, MarketClock
@@ -187,6 +191,61 @@ async def test_a_restart_restores_today_s_option_minutes(tmp_path: Path) -> None
     gold = chains.for_market("GOLD")
     assert gold is not None
     assert len(gold.history(at(19, 5))) == 5
+
+
+@pytest.mark.parametrize("price", [{"GOLD": 136_000.0}, {}], ids=["placed", "not placed"])
+async def test_a_restart_rebuilds_what_every_tick_would_have(
+    tmp_path: Path, price: dict[str, float]
+) -> None:
+    """Only each minute's last ticks are read (79.2); the chain is the one the whole
+    recording gives: across a silence, a move that re-centres the window, strikes that are
+    quiet for minutes, and a window its future's first price places."""
+    _file(tmp_path)
+    s = _session(tmp_path)
+    narrow = full_params(
+        bullion=BullionParams.model_validate(
+            {"bullion": {"option_strike_window": 4, "option_pcr_strikes": 1}}
+        )
+    )
+    s.params = lambda: narrow
+    rng = random.Random(7)
+    ticks = []
+    for sec in range(0, 40 * 60, 4):
+        if 10 * 60 <= sec < 16 * 60:
+            continue  # six minutes of silence: what came before is not read
+        ts = at(19, 0) + sec * 1000 + rng.randrange(4000)
+        if rng.random() < 0.2:  # the future climbs from 134,000 to 138,000
+            ticks.append(Tick(key=GOLD, ts=ts, ltp=134_000.0 + 4_000 * sec / 2400))
+            continue
+        key = okey(rng.choice(("CE", "PE")), rng.choice(STRIKES))
+        iv = rng.choice((None, rng.uniform(0.1, 0.3)))  # None: unchanged
+        ltp, oi = rng.uniform(500, 900), rng.randrange(1, 99)
+        ticks.append(Tick(key=key, ts=ts, ltp=ltp, oi=oi, iv=iv))
+    store = s.bullion_tick_store
+    for t in ticks:
+        store.add(t)
+    store.flush()
+    before = at(19, 40)
+
+    async def chain() -> MetalChain:
+        chains = await bullion_of(s).load_options(DAY, _tracker(tmp_path), price=price)
+        assert chains is not None
+        gold = chains.for_market("GOLD")
+        assert gold is not None
+        if built_by_the_session:
+            assert bullion_of(s).restore_options(chains, DAY, before_ms=before) == 24
+        else:
+            gold.restore(ticks, before_ms=before, max_gap_ms=5 * MINUTE_MS)
+        return gold
+
+    built_by_the_session = False
+    every = await chain()
+    built_by_the_session = True
+    ends = await chain()
+    assert ends.history(before) == every.history(before)
+    assert (ends.window, ends.price) == (every.window, every.price)
+    assert ends.last_tick_ts == every.last_tick_ts
+    assert [ends.latest(k) for k in ends.keys] == [every.latest(k) for k in ends.keys]
 
 
 async def test_replay_rebuilds_the_chain_from_recorded_option_ticks(tmp_path: Path) -> None:

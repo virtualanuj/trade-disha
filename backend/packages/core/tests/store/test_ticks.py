@@ -157,6 +157,7 @@ def test_iter_day_gives_the_ticks_of_read_day_in_its_order() -> None:
     assert got == store.read_day(d)
     assert [t.key for t in got] == ["K4", "K2", "K1", "K3", "K0", "K6", "K5"]
     assert list(store.iter_day(date(2026, 11, 20))) == []
+    assert list(store.iter_day(d, ["K1", "K5"])) == store.read_day(d, ["K1", "K5"])
 
 
 def test_iter_day_holds_no_statement_open_between_minutes() -> None:
@@ -202,3 +203,59 @@ def test_a_failed_flush_stores_none_of_its_batch_and_the_next_one_works() -> Non
     store.add(Tick(key="A", ts=t0 + 2, ltp=3.0))
     assert store.flush() == 1
     assert store.count() == 1
+
+
+def test_minute_ends_are_each_key_s_last_tick_of_each_minute() -> None:
+    d = date(2026, 11, 12)
+    m = ms(d, 19, 0)
+    rows = [
+        ("A", m - 1, 1.0),  # before the span
+        ("A", m, 2.0),
+        ("A", m + 59_999, 4.0),
+        ("A", m + 59_999, 5.0),  # the same moment: the later row is the last
+        ("B", m + 30_000, 6.0),
+        ("A", m + 10_000, 3.0),  # recorded late
+        ("C", m + 20_000, 9.0),  # not asked for
+        ("B", m + 120_000, 7.0),  # a minute B was quiet in lies between
+        ("A", m + 180_000, 8.0),  # the span's end is left out
+    ]
+    store = _store_with("bullion_ticks", [Tick(key=k, ts=t, ltp=p) for k, t, p in rows])
+    got = store.minute_ends(["A", "B"], m, m + 180_000)
+    assert [(t.key, t.ltp) for t in got] == [("B", 6.0), ("A", 5.0), ("B", 7.0)]
+    assert store.minute_ends([], m, m + 180_000) == []
+
+
+def test_a_minute_end_without_an_iv_follows_the_minutes_last_tick_with_one() -> None:
+    d = date(2026, 11, 12)
+    m = ms(d, 19, 0)
+    rows = [(m + 1, 1.0, 0.2), (m + 2, 2.0, 0.3), (m + 3, 3.0, None), (m + 3, 4.0, None)]
+    rows += [(m + 60_000, 5.0, None), (m + 120_000, 6.0, 0.4)]  # a minute with none at all
+    store = _store_with("bullion_ticks", [Tick(key="A", ts=t, ltp=p, iv=iv) for t, p, iv in rows])
+    got = store.minute_ends(["A"], m, m + 180_000)
+    assert [(t.ltp, t.iv) for t in got] == [(2.0, 0.3), (4.0, None), (5.0, None), (6.0, 0.4)]
+    assert [t.ltp for t in store.minute_ends(["A"], m + 3, m + 60_000)] == [4.0]
+
+
+@pytest.mark.parametrize(
+    ("seconds", "restart", "since"),
+    [
+        ([0, 100, 200], 500, 0),
+        ([0, 300, 600], 900, 0),  # silences of exactly the limit do not break it
+        ([0, 301, 600], 700, 301),  # one just over does
+        ([0, 400, 500, 900], 950, 900),  # only the last silence counts
+        ([0, 100, 500], 400, 0),  # a tick from the restart on is not read
+        ([0, 100], 401, None),  # stale: it stopped more than the limit before
+        ([], 500, None),
+    ],
+)
+def test_unbroken_since_the_last_long_silence(
+    seconds: list[int], restart: int, since: int | None
+) -> None:
+    """Judged over the keys together, with a limit of 300 s."""
+    d = date(2026, 11, 12)
+    m = ms(d, 19, 0)
+    ticks = [Tick(key="AB"[i % 2], ts=m + s * 1000, ltp=1.0) for i, s in enumerate(seconds)]
+    other = Tick(key="X", ts=m + 250_000, ltp=1.0)  # another key's tick fills no silence
+    store = _store_with("bullion_ticks", [*ticks, other])
+    got = store.unbroken_since(["A", "B"], ms(d, 0, 0), m + restart * 1000, 300_000)
+    assert got == (None if since is None else m + since * 1000)
