@@ -37,7 +37,7 @@
 | E77.7c Cleanup per app | done (`921d048`; plan.md "Milestone E77.7c") |
 | E77.8 App gates | done (`d149747`; plan.md "Milestone E77.8") |
 | E77.9a Frontend seams, files not moved | done (`be03e41`; plan.md "Milestone E77.9a") |
-| E77.9b The move, the boundaries, the per-app builds | built, awaiting commit (plan.md "Milestone E77.9b") |
+| E77.9b The move, the boundaries, the per-app builds | done (`f209788`; plan.md "Milestone E77.9b") |
 | E77.9c, E77.10, E77.11 | not started |
 
 ## Context
@@ -1082,7 +1082,7 @@ entry goes into plan.md.
    - **E77.9b The move, the boundaries and the per-app builds.** The core / modules /
      connectors / apps layout, the ESLint boundaries, the app alias and `flavourGuard`,
      the app list test, the frontend half of the app gates, and the latency overlay's
-     rows for the loaded markets only. *Status:* built, awaiting commit (plan.md
+     rows for the loaded markets only. *Status:* done (`f209788`; plan.md
      "Milestone E77.9b").
    - **E77.9c Views across apps.** The Logs drawer's package filter and "All apps"
      switch, and the bank's plain rows. *Status:* not started.
