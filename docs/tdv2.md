@@ -39,7 +39,7 @@
 | E77.9a Frontend seams, files not moved | done (`be03e41`; plan.md "Milestone E77.9a") |
 | E77.9b The move, the boundaries, the per-app builds | done (`f209788`; plan.md "Milestone E77.9b") |
 | E77.9c Views across apps | done (`c9a5111`; plan.md "Milestone E77.9c") |
-| E77.10 Bundles and the home folder (local only) | built (plan.md "Milestone E77.10") |
+| E77.10 Bundles and the home folder (local only) | done (`b7e4ff6`; plan.md "Milestone E77.10") |
 | E77.11 | not started |
 
 ## Context
@@ -1115,7 +1115,7 @@ entry goes into plan.md.
     two-session check. A password at the proxy was offered and declined (decision 15
     stands).
 
-    *Status:* built, not committed (plan.md "Milestone E77.10").
+    *Status:* done (`b7e4ff6`; plan.md "Milestone E77.10").
 11. **E77.11 Docs rewrite** (see "Docs"), in this order:
     1. intent.md is brought up to date with E77 as built (it was rewritten in the docs
        baseline).
