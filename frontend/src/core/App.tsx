@@ -126,6 +126,11 @@ function useView(): [View, (view: View) => void] {
 export default function App({ app }: { app: AppDefinition }) {
   const { modules: all, connectors } = app
   const tools = useMemo(() => connectors.flatMap((c) => c.tools), [connectors])
+  /** the Logs drawer's package filter: core, the app's markets, its connectors (E77.9c) */
+  const packages = useMemo(
+    () => ['core', ...all.map((m) => m.name), ...connectors.map((c) => c.name)],
+    [all, connectors],
+  )
   const [view, showView] = useView()
   const [layout, setLayout] = useLayout()
   const panels = usePanels()
@@ -367,6 +372,7 @@ export default function App({ app }: { app: AppDefinition }) {
               onToggleLatency={toggleDebug}
               tools={tools}
               health={health}
+              packages={packages}
             />
           }
         />

@@ -16,15 +16,19 @@ const TABS: { id: Tab; label: string }[] = [
 interface Props {
   onClose: () => void
   api?: LogsApi
+  /** the app's packages, in order: `core`, its markets, its connectors (the package filter) */
+  packages?: readonly string[]
 }
 
 /**
  * What went wrong, readably (enhancement 60): the server's log file (warnings, errors and
  * their tracebacks) and the feed's events (gaps, logouts, restarts), each read when its
- * tab shows and on ↻.
+ * tab shows and on ↻. "All apps" (E77.9c) is held here, so it holds across the tabs; it
+ * is off each time the drawer opens.
  */
-export function LogsDrawer({ onClose, api }: Props) {
+export function LogsDrawer({ onClose, api, packages }: Props) {
   const [tab, setTab] = useState<Tab>('app')
+  const [allApps, setAllApps] = useState(false)
   return (
     <Drawer
       name="Logs"
@@ -32,7 +36,11 @@ export function LogsDrawer({ onClose, api }: Props) {
       onClose={onClose}
     >
       <DrawerTabs tabs={TABS} active={tab} onSelect={setTab} />
-      {tab === 'app' ? <AppLog api={api} /> : <FeedEvents api={api} />}
+      {tab === 'app' ? (
+        <AppLog api={api} packages={packages} allApps={allApps} onAllApps={setAllApps} />
+      ) : (
+        <FeedEvents api={api} allApps={allApps} onAllApps={setAllApps} />
+      )}
     </Drawer>
   )
 }

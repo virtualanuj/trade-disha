@@ -2739,6 +2739,37 @@ no warning in any of the three logs.
 
 **Builder's calls:** see tdv2.md "Builder's calls", Frontend layout and builds (E77.9b).
 
+## Milestone E77.9c — Views across apps (18/12/2026, enhancement 77)
+
+**Goal:** [tdv2.md](tdv2.md) E77.9, third step: the page uses what the backend already
+gives for a database shared by apps. *Demo:* the NSE page's Logs show the bullion app's
+lines and events with All apps, and its Bank shows a GOLD trade as a plain row.
+
+**Built:**
+- Logs drawer: an "All apps" switch in both tabs (`all_apps`), held by the drawer, with an
+  app column while on; the App log's package filter (`pkg`): the app's own packages from
+  its `AppDefinition`, then any other seen. `LogQuery` gains `pkg` and `allApps`,
+  `fetchFeedEvents` `allApps`.
+- Bank page: a statement row with `own` false (another app's market's trade) shows its
+  trade as plain text, no link to the Trades page; its money as any row.
+- Tests: the drawer's tabs and switch, the query strings (`core/api/client.test.ts`), the
+  plain row, and each lean app's package list (`apps/nse.test.tsx`,
+  `apps/bullion.test.tsx`).
+
+**Status (2026-12-18):** `npm run check` green (105 files, 749 tests); `make check` green.
+End to end on the synthetic feed, the bullion app (:8001) and the nse app (:8002) running at
+once on one temp home, each serving its own page: a GOLD short opened and closed by hand
+in the bullion page (net −₹2,921.64); the nse page's Bank showed its Blocked and Settled
+rows as plain "GOLD FUT short" with no link and that title, and the balance
+₹24,97,078 as the bullion app's. The nse page's Logs listed core, nse, macro, upstox (then
+uvicorn, seen); All apps added the app column, "every app's log", the bullion app's
+lines (the trade's open and close) and `bullion` to the list, whose filter kept only
+bullion's line; on Feed events the switch was still on, showing both apps' starts and
+bullion's re-centres, and off, the nse start alone. No console warning, no warning in
+either log.
+
+**Builder's calls:** see tdv2.md "Builder's calls", Views across apps (E77.9c).
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

@@ -1,8 +1,9 @@
-import { memo, useEffect, useState } from 'react'
+import { memo, useEffect, useMemo, useState } from 'react'
 
 import { fetchLogs, type LogQuery } from '../../api/client'
 import type { LogEntryOut, LogLevel, LogsOut } from '../../api/types'
 import { fmtCount, fmtDate, fmtIstTime } from '../../lib/format'
+import { AllAppsChip } from './AllAppsChip'
 
 export interface AppLogApi {
   logs: (query: LogQuery, signal?: AbortSignal) => Promise<LogsOut>
@@ -31,13 +32,44 @@ const TONE: Record<LogLevel, string> = {
 type Load =
   { kind: 'loading' } | { kind: 'done'; out: LogsOut } | { kind: 'error'; message: string }
 
+interface Props {
+  api?: AppLogApi | undefined
+  /** the app's packages, in order: `core`, its markets, its connectors */
+  packages?: readonly string[] | undefined
+  /** every app's log (the drawer holds the switch, so it outlives the tab) */
+  allApps?: boolean | undefined
+  onAllApps?: ((on: boolean) => void) | undefined
+}
+
+const NO_PACKAGES: readonly string[] = ['core']
+
+function ignore(): void {
+  // a standalone tab has no drawer to keep the switch
+}
+
+/** the package choices: the app's own in its order, then any other seen, sorted */
+function packageChoices(own: readonly string[], seen: readonly string[]): string[] {
+  const extra = seen.filter((p) => !own.includes(p)).sort()
+  return [...own, ...extra]
+}
+
 /**
  * The Logs drawer's App log tab (E60): the server's log file, newest first. Warnings and
  * errors to start with; a search on the message, module or traceback. Read when the tab
  * opens, when a choice changes and on ↻: the log is not pushed, and nothing here polls.
+ * A package filter, and All apps for every app's file merged by time (E77.9c), which adds
+ * the app column.
  */
-export function AppLog({ api = API }: { api?: AppLogApi | undefined }) {
+export function AppLog({
+  api = API,
+  packages = NO_PACKAGES,
+  allApps = false,
+  onAllApps = ignore,
+}: Props) {
   const [level, setLevel] = useState<LogLevel>('WARNING')
+  const [pkg, setPkg] = useState('')
+  // packages seen in an answer that are not the app's own: a library, another app's
+  const [seen, setSeen] = useState<readonly string[]>([])
   const [text, setText] = useState('')
   const [q, setQ] = useState('')
   const [revision, setRevision] = useState(0)
@@ -57,10 +89,16 @@ export function AppLog({ api = API }: { api?: AppLogApi | undefined }) {
   useEffect(() => {
     const ctl = new AbortController()
     api
-      .logs({ level, q }, ctl.signal)
+      .logs({ level, q, pkg, allApps }, ctl.signal)
       .then((out) => {
         setLoad({ kind: 'done', out })
         setOpen(null)
+        setSeen((before) => {
+          const added = out.entries
+            .map((e) => e.pkg)
+            .filter((p, i, all) => p && all.indexOf(p) === i && !before.includes(p))
+          return added.length ? [...before, ...added] : before
+        })
       })
       .catch((e: unknown) => {
         if (!ctl.signal.aborted)
@@ -69,9 +107,11 @@ export function AppLog({ api = API }: { api?: AppLogApi | undefined }) {
     return () => {
       ctl.abort()
     }
-  }, [api, level, q, revision])
+  }, [api, level, q, pkg, allApps, revision])
 
   const entries = load.kind === 'done' ? load.out.entries : []
+  const choices = useMemo(() => packageChoices(packages, seen), [packages, seen])
+  const columns = allApps ? 5 : 4
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="app-log">
       <div className="flex shrink-0 flex-wrap items-center gap-1.5 px-4 py-2 text-xs">
@@ -88,6 +128,23 @@ export function AppLog({ api = API }: { api?: AppLogApi | undefined }) {
             {l.label}
           </button>
         ))}
+        <select
+          aria-label="Package"
+          title="the package that wrote the line"
+          className="ml-2 rounded border border-border bg-bg px-1 py-0.5 text-fg focus:border-accent focus:outline-none"
+          value={pkg}
+          onChange={(e) => {
+            setPkg(e.target.value)
+          }}
+        >
+          <option value="">All packages</option>
+          {choices.map((p) => (
+            <option key={p} value={p}>
+              {p}
+            </option>
+          ))}
+        </select>
+        <AllAppsChip on={allApps} onChange={onAllApps} />
         <input
           type="search"
           aria-label="Search the log"
@@ -118,9 +175,15 @@ export function AppLog({ api = API }: { api?: AppLogApi | undefined }) {
         {load.kind === 'loading' ? <span>reading…</span> : null}
         {load.kind === 'done' ? (
           <>
-            <span className="font-mono" title="the log file on the server">
-              {load.out.path}
-            </span>
+            {allApps ? (
+              <span title="every app's log file in this home, merged by time">
+                every app&apos;s log
+              </span>
+            ) : (
+              <span className="font-mono" title="the log file on the server">
+                {load.out.path}
+              </span>
+            )}
             <span>showing {fmtCount(entries.length)}</span>
             {load.out.more ? (
               <span className="text-accent">older entries also match: search to narrow</span>
@@ -138,6 +201,7 @@ export function AppLog({ api = API }: { api?: AppLogApi | undefined }) {
           <thead className="sticky top-0 bg-bg-elev text-left text-fg-muted">
             <tr>
               <th className="pr-3 font-normal">time</th>
+              {allApps ? <th className="pr-3 font-normal">app</th> : null}
               <th className="pr-3 font-normal">level</th>
               <th className="pr-3 font-normal">module</th>
               <th className="font-normal">message</th>
@@ -150,6 +214,7 @@ export function AppLog({ api = API }: { api?: AppLogApi | undefined }) {
                 entry={e}
                 index={i}
                 open={open === i}
+                columns={columns}
                 onToggle={setOpen}
               />
             ))}
@@ -157,7 +222,11 @@ export function AppLog({ api = API }: { api?: AppLogApi | undefined }) {
         </table>
         {load.kind === 'done' && entries.length === 0 ? (
           <div className="py-6 text-center text-fg-muted">
-            {q ? 'Nothing matches the search.' : 'Nothing logged at this level.'}
+            {q
+              ? 'Nothing matches the search.'
+              : pkg
+                ? 'Nothing logged by this package at this level.'
+                : 'Nothing logged at this level.'}
           </div>
         ) : null}
       </div>
@@ -174,11 +243,14 @@ const EntryRow = memo(function EntryRow({
   entry,
   index,
   open,
+  columns,
   onToggle,
 }: {
   entry: LogEntryOut
   index: number
   open: boolean
+  /** 5 with the app column (All apps) */
+  columns: number
   onToggle: (index: number | null) => void
 }) {
   const firstLine = entry.msg.split('\n', 1)[0] ?? ''
@@ -195,6 +267,7 @@ const EntryRow = memo(function EntryRow({
         <td className="whitespace-nowrap pr-3 font-mono text-fg-muted">
           {fmtDate(entry.t)} {fmtIstTime(entry.t)}
         </td>
+        {columns === 5 ? <td className="pr-3 text-fg-muted">{entry.app}</td> : null}
         <td className={`pr-3 font-medium ${TONE[entry.level]}`}>{entry.level}</td>
         <td className="max-w-[14rem] truncate pr-3 font-mono text-fg-muted" title={entry.logger}>
           {moduleName(entry.logger)}
@@ -210,7 +283,7 @@ const EntryRow = memo(function EntryRow({
       </tr>
       {open ? (
         <tr data-testid="log-detail">
-          <td colSpan={4} className="pb-2">
+          <td colSpan={columns} className="pb-2">
             <pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded bg-bg-row px-2 py-1 font-mono text-[11px] text-fg">
               {entry.msg}
               {entry.exc ? `\n\n${entry.exc}` : ''}

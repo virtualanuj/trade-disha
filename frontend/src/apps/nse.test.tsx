@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 
 import { useMarketStore } from '../core/state/store'
@@ -69,5 +69,23 @@ describe('the NSE app’s page', () => {
   it('offers no cTrader in Tools', () => {
     render(<App app={APP} />)
     expect(toolNames()).toEqual(['Config', 'Data', 'Logs'])
+  })
+  it('filters the Logs drawer by its own packages (E77.9c)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        Promise.resolve(new Response(JSON.stringify({ path: '', entries: [], more: false }))),
+      ),
+    )
+    render(<App app={APP} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Logs' }))
+    const select = await screen.findByRole('combobox', { name: 'Package' })
+    expect(
+      within(select)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['All packages', 'core', 'nse', 'macro', 'upstox'])
+    vi.unstubAllGlobals()
   })
 })

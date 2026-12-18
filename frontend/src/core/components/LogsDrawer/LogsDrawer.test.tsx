@@ -22,4 +22,22 @@ describe('LogsDrawer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close logs' }))
     expect(onClose).toHaveBeenCalled()
   })
+
+  it("keeps All apps across its tabs, and lists the app's packages", async () => {
+    render(<LogsDrawer onClose={vi.fn()} api={api} packages={['core', 'bullion', 'ctrader']} />)
+    await screen.findByTestId('app-log')
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'All packages',
+      'core',
+      'bullion',
+      'ctrader',
+    ])
+    fireEvent.click(screen.getByRole('button', { name: 'All apps' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Feed events' }))
+    await screen.findByTestId('feed-events')
+    expect(screen.getByRole('button', { name: 'All apps' })).toHaveAttribute('aria-pressed', 'true')
+    await vi.waitFor(() => {
+      expect(api.feedEvents).toHaveBeenLastCalledWith(true, true, expect.anything())
+    })
+  })
 })

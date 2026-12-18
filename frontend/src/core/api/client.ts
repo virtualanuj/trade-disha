@@ -314,19 +314,34 @@ export interface LogQuery {
   level: LogLevel
   /** text in the message, module or traceback; any case */
   q: string
+  /** the package that wrote it (`core`, `nse`, `upstox`, `httpx`); empty: every package */
+  pkg?: string
+  /** every app's log in this home, merged by time; else this app's file */
+  allApps?: boolean
   limit?: number
 }
 
-/** the app's log file, newest first (E60) */
+/** the app's log file, newest first (E60); with `allApps`, every app's (E77.9c) */
 export function fetchLogs(query: LogQuery, signal?: AbortSignal): Promise<LogsOut> {
   const p = new URLSearchParams({ level: query.level, limit: String(query.limit ?? 200) })
   if (query.q.trim()) p.set('q', query.q.trim())
+  if (query.pkg?.trim()) p.set('pkg', query.pkg.trim())
+  if (query.allApps) p.set('all_apps', 'true')
   return getJson<LogsOut>(`/api/logs?${p.toString()}`, signal)
 }
 
-/** the feed's events, newest first, gaps paired; `problems` keeps gaps and logouts only */
-export function fetchFeedEvents(problems: boolean, signal?: AbortSignal): Promise<FeedEventOut[]> {
-  return getJson<FeedEventOut[]>(`/api/logs/feed-events?problems=${String(problems)}`, signal)
+/**
+ * The feed's events, newest first, gaps paired; `problems` keeps gaps and logouts only.
+ * This app's packages' events; with `allApps`, every app's in the database (E77.9c).
+ */
+export function fetchFeedEvents(
+  problems: boolean,
+  allApps: boolean,
+  signal?: AbortSignal,
+): Promise<FeedEventOut[]> {
+  const p = new URLSearchParams({ problems: String(problems) })
+  if (allApps) p.set('all_apps', 'true')
+  return getJson<FeedEventOut[]>(`/api/logs/feed-events?${p.toString()}`, signal)
 }
 
 /** Switch one factor of an index's or metal's bias on or off: a new config version tagged

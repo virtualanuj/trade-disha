@@ -321,9 +321,10 @@ Things that are easy to get wrong:
   tests leave logging alone; `testsupport:logs.py` sets it up and puts it back), and
   `feed_events` (`core:api/logs.py`; each row's `source` package and `app`, its kind
   declared by that package: `EventKind` in `core:store/feed_events.py`, on its `AppModule`
-  or `ConnectorDeclaration`). Check the log file first when asked about errors; its
-  first line at each start (`starting app=...`) says what ran. Secrets are masked
-  (`hide_in_log`): a connector hands over each credential it reads.
+  or `ConnectorDeclaration`). The drawer filters the log by package and has an "All apps"
+  switch for every app's log and events. Check the log file first when asked about
+  errors; its first line at each start (`starting app=...`) says what ran. Secrets are
+  masked (`hide_in_log`): a connector hands over each credential it reads.
 - The Data drawer (Tools → Data) shows raw broker ticks from a socket of its own,
   `/ws/raw` (`core:api/raw.py`, `core/api/rawFeed.ts`), open only while its tab shows, so its load
   never touches `/ws`. `MarketSocket` records each frame in `core/lib/frameLog.ts` (outside the

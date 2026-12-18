@@ -38,7 +38,8 @@
 | E77.8 App gates | done (`d149747`; plan.md "Milestone E77.8") |
 | E77.9a Frontend seams, files not moved | done (`be03e41`; plan.md "Milestone E77.9a") |
 | E77.9b The move, the boundaries, the per-app builds | done (`f209788`; plan.md "Milestone E77.9b") |
-| E77.9c, E77.10, E77.11 | not started |
+| E77.9c Views across apps | built (plan.md "Milestone E77.9c") |
+| E77.10, E77.11 | not started |
 
 ## Context
 
@@ -626,7 +627,7 @@ prune works as it does today.
   pruned. As built (E77.7b): the app's packages' rows whichever app wrote them, and
   core's rows only when this app wrote them or their app is unknown; the gaps are paired
   over every app's rows before that filter, so another app's stop still ends a gap. The
-  API has `all_apps`; the drawer's switch comes with E77.9's.
+  API has `all_apps`, and the drawer's switch (E77.9c) sends it.
 
 **Latency.**
 - Markets and connectors register their own hops (nse: `nse`; bullion: `mcx`,
@@ -1085,7 +1086,8 @@ entry goes into plan.md.
      rows for the loaded markets only. *Status:* done (`f209788`; plan.md
      "Milestone E77.9b").
    - **E77.9c Views across apps.** The Logs drawer's package filter and "All apps"
-     switch, and the bank's plain rows. *Status:* not started.
+     switch, and the bank's plain rows. *Status:* built, not committed (plan.md
+     "Milestone E77.9c").
 
    *Demo:* each app's bundle builds and its page shows only its tabs.
 10. **E77.10 Bundles and deployment.**
@@ -1167,7 +1169,7 @@ entry goes into plan.md.
     on live.sqlite), so the feed's writes never wait for them.
   - A prune deletes day by day in time order through the `ts` index, not key by key (one
     key's rows are spread over its day: about nine times slower).
-  - The bank's `own` flag is the backend half; the plain rows on the page are E77.9's.
+  - The bank's `own` flag is the backend half; the page shows those rows plain (E77.9c).
 - **App gates (E77.8).**
   - `tradedisha-testsupport` depends on core alone. `app.py` and `apps.py` are core only;
     each market's or connector's helpers are in a module of their own that imports it
@@ -1235,6 +1237,18 @@ entry goes into plan.md.
     `/api/metrics` lists (E77.5d), so the loaded markets' rows alone.
   - The CSS is the same for every app: Tailwind scans all of `src` for class names. Class
     names only, no code.
+- **Views across apps (E77.9c).**
+  - One "All apps" switch for the Logs drawer, shown in both tabs and held by the drawer,
+    so it holds across the tabs; it is off each time the drawer opens (not remembered),
+    so the drawer always opens on this app's own.
+  - The package filter lists the app's own packages in its order (`core`, its markets,
+    its connectors: `App` passes the names through the Tools menu, so core never reads
+    an app file), then any other package seen in an answer since the drawer opened (a
+    library, another app's), sorted. No package list is asked of the server.
+  - The app column shows only with All apps: without it every row is this app's.
+  - A plain bank row keeps its contract, side and money as any other row and loses only
+    its link to the Trades page, which holds only this app's markets; its title says the
+    detail is in that app. The Bank page has no chart link of its own to hide.
 - **Env names.** They are kept as they are (no `TRADEDISHA_NSE_` prefix).
 - **Bundles and deployment.**
   - A bundle is code only, and the state lives in a home folder (`~/tradedisha` by

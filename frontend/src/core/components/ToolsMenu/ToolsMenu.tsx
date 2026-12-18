@@ -23,6 +23,8 @@ interface Props {
   tools?: readonly ToolEntry[]
   /** for the entries' chips: a lapsed or missing token shows one that opens its drawer */
   health?: HealthResponse | null
+  /** the app's packages, for the Logs drawer's package filter (E77.9c) */
+  packages?: readonly string[]
 }
 
 const NO_TOOLS: readonly ToolEntry[] = []
@@ -37,7 +39,7 @@ const ITEM =
  */
 export function ToolsMenu(props: Props) {
   const { parameters, effectiveFrom, onSaved, latency, onToggleLatency } = props
-  const { tools = NO_TOOLS, health = null } = props
+  const { tools = NO_TOOLS, health = null, packages } = props
   const [menu, setMenu] = useState(false)
   const [open, setOpen] = useState<Open>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -181,7 +183,7 @@ export function ToolsMenu(props: Props) {
         />
       ) : null}
       {open === 'data' ? <DataDrawer onClose={close} /> : null}
-      {open === 'logs' ? <LogsDrawer onClose={close} /> : null}
+      {open === 'logs' ? <LogsDrawer onClose={close} {...(packages ? { packages } : {})} /> : null}
       {tools.map((t) => (open === t.id ? <t.Drawer key={t.id} onClose={close} /> : null))}
     </div>
   )

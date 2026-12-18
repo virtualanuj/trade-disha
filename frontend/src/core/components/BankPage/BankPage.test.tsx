@@ -204,6 +204,43 @@ describe('BankPage: the paper bank statement', () => {
     })
   })
 
+  it("shows another app's market's trade as a plain row: its money, no link", async () => {
+    const other: StatementRowOut = {
+      ts: T0 + 900_000,
+      kind: 'SETTLE',
+      held: -42_000,
+      cash: -1_250,
+      balance: 2_498_750,
+      blocked: 0,
+      available: 2_498_750,
+      trade_id: 'g1',
+      index: 'GOLD',
+      direction: 'SELL_FUT',
+      strike: 0,
+      trading_symbol: 'GOLD FUT 05 FEB 27',
+      own: false,
+    }
+    setup({ rows: [...rows.slice(0, 1), other, ...rows.slice(1, 2)] })
+    const lines = await screen.findAllByTestId('statement-row')
+    const plain = lines.find((l) => l.textContent.includes('GOLD'))
+    if (!plain) throw new Error('the GOLD row')
+    expect(plain).toHaveTextContent('GOLD FUT short')
+    expect(within(plain).queryByRole('link')).not.toBeInTheDocument()
+    expect(within(plain).getByText('GOLD FUT short')).toHaveAttribute(
+      'title',
+      "Another app's market: its detail is on that app's Trades page",
+    )
+    // the money is shown as for any row, so the balance adds up
+    expect(plain).toHaveTextContent('Settled')
+    expect(plain).toHaveTextContent('−₹42,000')
+    expect(plain).toHaveTextContent('−₹1,250')
+    expect(plain).toHaveTextContent('₹24,98,750')
+    // this app's own trade keeps its link
+    const own = lines.find((l) => l.textContent.includes('NIFTY'))
+    if (!own) throw new Error('the NIFTY row')
+    expect(within(own).getByRole('link', { name: 'NIFTY 25000 CE' })).toBeInTheDocument()
+  })
+
   it('says when nothing matches', async () => {
     setup({ rows: [] })
     expect(await screen.findByText('No cash moves match.')).toBeInTheDocument()

@@ -98,10 +98,10 @@ describe('FeedEvents', () => {
     const a = api()
     render(<FeedEvents api={a} />)
     await screen.findAllByTestId('feed-event')
-    expect(a.feedEvents).toHaveBeenLastCalledWith(true, expect.anything())
+    expect(a.feedEvents).toHaveBeenLastCalledWith(true, false, expect.anything())
     fireEvent.click(screen.getByRole('button', { name: 'All events' }))
     expect(await screen.findByText('Feed started')).toBeInTheDocument()
-    expect(a.feedEvents).toHaveBeenLastCalledWith(false, expect.anything())
+    expect(a.feedEvents).toHaveBeenLastCalledWith(false, false, expect.anything())
     expect(screen.getByText('provider=upstox keys=197')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Problems' }))
     await vi.waitFor(() => {
@@ -125,6 +125,30 @@ describe('FeedEvents', () => {
     const [row] = await screen.findAllByTestId('feed-event')
     expect(row).toHaveTextContent("Next expiry's strikes added")
     expect(row).toHaveTextContent('NIFTY next +42 -0')
+  })
+
+  it("reads every app's events with All apps, and shows which app wrote each", async () => {
+    const a = api()
+    const onAllApps = vi.fn()
+    const { rerender } = render(<FeedEvents api={a} onAllApps={onAllApps} />)
+    await screen.findAllByTestId('feed-event')
+    expect(screen.queryByRole('columnheader', { name: 'app' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'All apps' }))
+    expect(onAllApps).toHaveBeenCalledWith(true)
+
+    a.feedEvents.mockResolvedValue([event({ app: 'bullion' }), event({ app: null })])
+    rerender(<FeedEvents api={a} allApps onAllApps={onAllApps} />)
+    await vi.waitFor(() => {
+      expect(a.feedEvents).toHaveBeenLastCalledWith(true, true, expect.anything())
+    })
+    expect(screen.getByRole('columnheader', { name: 'app' })).toBeInTheDocument()
+    await vi.waitFor(() => {
+      expect(screen.getAllByTestId('feed-event')).toHaveLength(2)
+    })
+    const rows = screen.getAllByTestId('feed-event')
+    expect(rows[0]).toHaveTextContent('bullion')
+    // written before events had an app
+    expect(rows[1]).toHaveTextContent('—')
   })
 
   it('says so when there is nothing to show', async () => {

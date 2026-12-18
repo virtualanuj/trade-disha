@@ -230,8 +230,13 @@ function tradeText(r: StatementRowOut): string {
   return `${r.index} ${label}`
 }
 
+/** a trade of a market this app does not run: its Trades page is in the app that does */
+const OTHER_APP = "Another app's market: its detail is on that app's Trades page"
+
 /**
- * One statement line. A block moves no cash (it only raises Blocked), so its Cash cell is
+ * One statement line. Another app's market's trade (`own` false; one account per database,
+ * E77.9c) is a plain ledger line: its money as any other, so the balance adds up, but no
+ * link, since this app's Trades page does not hold it. A block moves no cash (it only raises Blocked), so its Cash cell is
  * blank; the opening deposit is shown unsigned, every other move signed.
  */
 function Row({ r }: { r: StatementRowOut }) {
@@ -245,11 +250,15 @@ function Row({ r }: { r: StatementRowOut }) {
         {KIND_TEXT[r.kind]}
       </td>
       <td className="pl-3 font-sans">
-        {trade ? (
+        {!trade ? null : r.own ? (
           <a href="#trades" className="hover:underline" title="Open the Trades page">
             {trade}
           </a>
-        ) : null}
+        ) : (
+          <span className="text-fg-muted" title={OTHER_APP}>
+            {trade}
+          </span>
+        )}
       </td>
       <td className="text-right text-fg-muted">{r.held === 0 ? '' : fmtMoney(r.held)}</td>
       <td className={`text-right ${pnlColour(r.cash)}`}>

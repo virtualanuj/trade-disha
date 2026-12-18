@@ -1867,8 +1867,9 @@ available = balance − held
   available after it, and the trade (id, market, direction, strike, symbol) for trade rows.
   There is one account per database, so every app lists every row and the balance adds up
   from the rows shown; `own` is false on a trade of a market the app does not load (no
-  loaded part `owns_trade` it), which the page shows as a plain ledger row (date, contract,
-  side, P&L) without its detail view or chart.
+  loaded part `owns_trade` it), which the page shows as a plain ledger row: its date,
+  contract and side and its money as any other row, but no link to the Trades page, which
+  holds only this app's markets (and so no detail view or chart).
   The running figures are worked out over the whole history and then filtered, so a
   filtered row still shows the bank as it stood. A market filter keeps trade rows only.
   The opening deposit is always first: ledger rows carry the wall clock and trades the
@@ -2634,8 +2635,9 @@ NIFTY tab                           Headlines minimised
   the Date header (↓ / ↑), flips the order, which is remembered in the browser; only the
   display flips, the rows keep their figures and nothing is refetched. Each row: date and
   time, kind (Opening deposit, Deposit, Withdrawal, Blocked, Settled), the trade (linking
-  to the Trades page), held, cash, then balance, blocked and available after the row
-  (available at or below zero in red). It is filtered by market, kind and
+  to the Trades page; another app's market's trade, `own` false, as plain muted text whose
+  title says its detail is on that app's Trades page), held, cash, then balance, blocked
+  and available after the row (available at or below zero in red). It is filtered by market, kind and
   date range on the server, and refetched when a trade changes or the socket's bank shows a
   new cash move.
 - **Trades page** (`#trades`, `TradeLog`): paper trades, index options and bullion,
@@ -2781,13 +2783,20 @@ NIFTY tab                           Headlines minimised
   - While the state is `missing` or `expired` (and cTrader is set up), a warn chip beside
     Tools, "cTrader token" or "cTrader expired", opens this drawer.
 - **Logs drawer** (`LogsDrawer`): what went wrong, readably. Two tabs, each read when it
-  shows, on a change and on ↻ (no timer, nothing pushed):
+  shows, on a change and on ↻ (no timer, nothing pushed). Each tab's chips end with an
+  **All apps** switch, held by the drawer so it holds across the tabs and off each time it
+  opens: off, this app's own (its log file, its packages' events); on, every app's in the
+  home (`all_apps`), with an **app** column after the time (`—` for an event from before
+  events had an app).
   - **App log**: the log file (§14) from `/logs`, newest first, at most 200 rows. Level
     chips Errors · Warnings (the default: warnings and errors) · Everything (INFO and up),
-    and a search on message, module or traceback. Each row: date and time, level
-    (coloured), module (the app's own without `tradedisha.`), the message's first line; a
-    row opens to the whole message and its traceback. A status line names the file and
-    says when older entries also match.
+    and a search on message, module or traceback. A package filter (`pkg`): All packages,
+    then the app's own in its order (`core`, its markets, its connectors, from the page's
+    app), then any other package seen in an answer since the drawer opened (a library
+    such as `httpx`, or with All apps another app's), sorted. Each row: date and time,
+    level (coloured), module (the app's own without `tradedisha.`), the message's first
+    line; a row opens to the whole message and its traceback. A status line names the
+    file (with All apps, "every app's log") and says when older entries also match.
   - **Feed events**: `feed_events` from `/logs/feed-events`, newest first, as time, what
     and details. A gap is one line: its market, length, last tick and how it ended (the
     feed came back, the market closed, the app stopped) or "still silent"; a gap noted

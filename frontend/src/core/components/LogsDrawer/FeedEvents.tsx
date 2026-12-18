@@ -3,9 +3,10 @@ import { useEffect, useState } from 'react'
 import { fetchFeedEvents } from '../../api/client'
 import type { FeedEventOut, GapEnd } from '../../api/types'
 import { fmtDate, fmtDuration, fmtIstTime } from '../../lib/format'
+import { AllAppsChip } from './AllAppsChip'
 
 export interface FeedEventsApi {
-  feedEvents: (problems: boolean, signal?: AbortSignal) => Promise<FeedEventOut[]>
+  feedEvents: (problems: boolean, allApps: boolean, signal?: AbortSignal) => Promise<FeedEventOut[]>
 }
 
 const API: FeedEventsApi = { feedEvents: fetchFeedEvents }
@@ -21,14 +22,26 @@ const ENDED: Record<GapEnd, string> = {
 type Load =
   { kind: 'loading' } | { kind: 'done'; rows: FeedEventOut[] } | { kind: 'error'; message: string }
 
+interface Props {
+  api?: FeedEventsApi | undefined
+  /** every app's events (the drawer holds the switch, so it outlives the tab) */
+  allApps?: boolean | undefined
+  onAllApps?: ((on: boolean) => void) | undefined
+}
+
+function ignore(): void {
+  // a standalone tab has no drawer to keep the switch
+}
+
 /**
  * The Logs drawer's Feed events tab (E60): `feed_events` in words, newest first. A gap's
  * start and end are one line with its length; a gap noted long after its last tick says
  * the app was not running then (the computer asleep). Problems (gaps and logouts) to
  * start with; All adds starts, stops, backfills, re-centres and prunes. What each kind is
- * called comes from the server: each package declares its own (`label`).
+ * called comes from the server: each package declares its own (`label`). This app's
+ * packages' events; All apps shows the whole table, with the app that wrote each (E77.9c).
  */
-export function FeedEvents({ api = API }: { api?: FeedEventsApi | undefined }) {
+export function FeedEvents({ api = API, allApps = false, onAllApps = ignore }: Props) {
   const [problems, setProblems] = useState(true)
   const [revision, setRevision] = useState(0)
   const [load, setLoad] = useState<Load>({ kind: 'loading' })
@@ -36,7 +49,7 @@ export function FeedEvents({ api = API }: { api?: FeedEventsApi | undefined }) {
   useEffect(() => {
     const ctl = new AbortController()
     api
-      .feedEvents(problems, ctl.signal)
+      .feedEvents(problems, allApps, ctl.signal)
       .then((rows) => {
         setLoad({ kind: 'done', rows })
       })
@@ -47,7 +60,7 @@ export function FeedEvents({ api = API }: { api?: FeedEventsApi | undefined }) {
     return () => {
       ctl.abort()
     }
-  }, [api, problems, revision])
+  }, [api, problems, allApps, revision])
 
   const rows = load.kind === 'done' ? load.rows : []
   const gaps = rows.filter((r) => r.kind === 'gap')
@@ -72,6 +85,7 @@ export function FeedEvents({ api = API }: { api?: FeedEventsApi | undefined }) {
             {c.label}
           </button>
         ))}
+        <AllAppsChip on={allApps} onChange={onAllApps} />
         <button
           type="button"
           className="ml-auto rounded px-1.5 py-0.5 text-fg-muted hover:bg-bg-row hover:text-fg"
@@ -107,13 +121,14 @@ export function FeedEvents({ api = API }: { api?: FeedEventsApi | undefined }) {
           <thead className="sticky top-0 bg-bg-elev text-left text-fg-muted">
             <tr>
               <th className="pr-3 font-normal">time</th>
+              {allApps ? <th className="pr-3 font-normal">app</th> : null}
               <th className="pr-3 font-normal">what</th>
               <th className="font-normal">details</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((r, i) => (
-              <EventRow key={`${String(r.t)}-${r.kind}-${String(i)}`} row={r} />
+              <EventRow key={`${String(r.t)}-${r.kind}-${String(i)}`} row={r} showApp={allApps} />
             ))}
           </tbody>
         </table>
@@ -127,13 +142,21 @@ export function FeedEvents({ api = API }: { api?: FeedEventsApi | undefined }) {
   )
 }
 
-function EventRow({ row }: { row: FeedEventOut }) {
+function EventRow({ row, showApp }: { row: FeedEventOut; showApp: boolean }) {
   const gap = row.kind === 'gap'
   return (
     <tr className="align-top hover:bg-bg-row" data-testid="feed-event">
       <td className="whitespace-nowrap pr-3 font-mono text-fg-muted">
         {fmtDate(row.t)} {fmtIstTime(row.t)}
       </td>
+      {showApp ? (
+        <td
+          className="whitespace-nowrap pr-3 text-fg-muted"
+          title={row.app === null ? 'written before events had an app' : undefined}
+        >
+          {row.app ?? '—'}
+        </td>
+      ) : null}
       <td className={`whitespace-nowrap pr-3 ${row.problem ? 'text-warn' : 'text-fg'}`}>
         {row.label}
       </td>

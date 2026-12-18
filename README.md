@@ -47,7 +47,8 @@ milestone, is in [docs/plan.md](docs/plan.md).
   reason, wherever it is shown (advice only; every change is kept, with what the first
   Book profit or Cut loss would have netted). Trades opened by hand are kept out of the signal stats. The Bank page is the
   bank's statement, newest or oldest first: every deposit, withdrawal, trade block and
-  settlement with the balance and money free after it. The Trades page lists open trades
+  settlement with the balance and money free after it (another app's market's trades as
+  plain rows). The Trades page lists open trades
   live and closed ones by day, each opening to its fills, signal, outcome and evidence,
   headed by a summary (net, hit rate, profit factor, expectancy and R, best and worst,
   drawdown) that follows the filters. Every trade has a chart icon, there and in the open
@@ -85,8 +86,9 @@ milestone, is in [docs/plan.md](docs/plan.md).
 - **Logs:** the app logs to `data/logs/tradedisha-<app>.log` (rotating; one file per app,
   `TRADEDISHA_LOG_LEVELS` turns one package up, e.g. `{"upstox":"DEBUG"}`) as well as the
   terminal;
-  Tools → Logs shows its warnings and errors with their tracebacks, searchable, and the
-  feed's gaps in words: how long, from when, and whether the computer was asleep.
+  Tools → Logs shows its warnings and errors with their tracebacks, searchable and by
+  package, and the feed's gaps in words: how long, from when, and whether the computer was
+  asleep; "All apps" shows every app's log and events in the home.
 
 What is still open: the order-flow trigger goes live only once enough live sessions of
 shadow scores show it is better; the bullion weights are starting values to be tuned on

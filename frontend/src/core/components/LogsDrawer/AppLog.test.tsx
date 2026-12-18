@@ -42,7 +42,10 @@ describe('AppLog', () => {
     const a = api()
     render(<AppLog api={a} />)
     const rows = await screen.findAllByTestId('log-row')
-    expect(a.logs).toHaveBeenCalledWith({ level: 'WARNING', q: '' }, expect.anything())
+    expect(a.logs).toHaveBeenCalledWith(
+      { level: 'WARNING', q: '', pkg: '', allApps: false },
+      expect.anything(),
+    )
     expect(rows).toHaveLength(2)
     expect(rows[0]).toHaveTextContent('11/12/2026 14:31:53')
     expect(rows[0]).toHaveTextContent('ERROR')
@@ -74,17 +77,26 @@ describe('AppLog', () => {
     await screen.findAllByTestId('log-row')
     fireEvent.click(screen.getByRole('button', { name: 'Errors' }))
     await vi.waitFor(() => {
-      expect(a.logs).toHaveBeenLastCalledWith({ level: 'ERROR', q: '' }, expect.anything())
+      expect(a.logs).toHaveBeenLastCalledWith(
+        { level: 'ERROR', q: '', pkg: '', allApps: false },
+        expect.anything(),
+      )
     })
     fireEvent.click(screen.getByRole('button', { name: 'Everything' }))
     await vi.waitFor(() => {
-      expect(a.logs).toHaveBeenLastCalledWith({ level: 'INFO', q: '' }, expect.anything())
+      expect(a.logs).toHaveBeenLastCalledWith(
+        { level: 'INFO', q: '', pkg: '', allApps: false },
+        expect.anything(),
+      )
     })
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search the log' }), {
       target: { value: 'gap' },
     })
     await vi.waitFor(() => {
-      expect(a.logs).toHaveBeenLastCalledWith({ level: 'INFO', q: 'gap' }, expect.anything())
+      expect(a.logs).toHaveBeenLastCalledWith(
+        { level: 'INFO', q: 'gap', pkg: '', allApps: false },
+        expect.anything(),
+      )
     })
     const calls = a.logs.mock.calls.length
     fireEvent.click(screen.getByRole('button', { name: 'Read the log again' }))
@@ -103,6 +115,56 @@ describe('AppLog', () => {
   it('says so when nothing is logged at the level', async () => {
     render(<AppLog api={api({ ...out, entries: [] })} />)
     expect(await screen.findByText('Nothing logged at this level.')).toBeInTheDocument()
+  })
+
+  it("filters by package: the app's own in order, then any other seen", async () => {
+    const a = api()
+    render(<AppLog api={a} packages={['core', 'nse', 'macro', 'upstox']} />)
+    await screen.findAllByTestId('log-row')
+    const select = screen.getByRole('combobox', { name: 'Package' })
+    const names = within(select)
+      .getAllByRole('option')
+      .map((o) => o.textContent)
+    // `market` and `uvicorn` came in the answer: after the app's own, sorted
+    expect(names).toEqual(['All packages', 'core', 'nse', 'macro', 'upstox', 'market', 'uvicorn'])
+    fireEvent.change(select, { target: { value: 'upstox' } })
+    await vi.waitFor(() => {
+      expect(a.logs).toHaveBeenLastCalledWith(
+        { level: 'WARNING', q: '', pkg: 'upstox', allApps: false },
+        expect.anything(),
+      )
+    })
+  })
+
+  it("reads every app's log with All apps, and shows which app wrote each line", async () => {
+    const a = api({
+      ...out,
+      entries: out.entries.map((e, i) => (i === 0 ? { ...e, app: 'bullion', pkg: 'bullion' } : e)),
+    })
+    const onAllApps = vi.fn()
+    const { rerender } = render(<AppLog api={a} onAllApps={onAllApps} />)
+    await screen.findAllByTestId('log-row')
+    expect(screen.queryByRole('columnheader', { name: 'app' })).not.toBeInTheDocument()
+    const chip = screen.getByRole('button', { name: 'All apps' })
+    expect(chip).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(chip)
+    expect(onAllApps).toHaveBeenCalledWith(true)
+
+    rerender(<AppLog api={a} allApps onAllApps={onAllApps} />)
+    await vi.waitFor(() => {
+      expect(a.logs).toHaveBeenLastCalledWith(
+        { level: 'WARNING', q: '', pkg: '', allApps: true },
+        expect.anything(),
+      )
+    })
+    expect(screen.getByRole('button', { name: 'All apps' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('columnheader', { name: 'app' })).toBeInTheDocument()
+    const rows = await screen.findAllByTestId('log-row')
+    expect(rows[0]).toHaveTextContent('bullion')
+    expect(rows[1]).toHaveTextContent('full')
+    // one path would mislead: every app's file is read
+    expect(screen.getByTestId('app-log-status')).toHaveTextContent("every app's log")
+    expect(screen.getByTestId('app-log-status')).not.toHaveTextContent('tradedisha-full.log')
   })
 
   it('says so when the log cannot be read', async () => {
