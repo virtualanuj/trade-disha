@@ -68,7 +68,7 @@ parameter model and `config/nse/params.toml` so the editor stops offering them.
 ### 47.13. What R means
 
 Raised in the frontend code review of 2026-12-10 (item 47). The trades summary
-(`lib/tradeStats.ts`) takes the risk as `|entry − stop|`. The trade detail takes it signed
+(`core/lib/tradeStats.ts`) takes the risk as `|entry − stop|`. The trade detail takes it signed
 by side and shows no R when it is not positive. They agree for every normal trade and
 differ only for one whose stop is on the wrong side of its entry (a typed stop, or a fill
 past the stop). Which one is meant is the owner's call.
@@ -87,7 +87,7 @@ needs); nothing is built.
 Zoom-in and zoom-out buttons on the charts. Left for now (decided 2026-11-13).
 
 Notes:
-- The chart is `frontend/src/components/PriceChart/PriceChart.tsx` (lightweight-charts).
+- The chart is `frontend/src/core/components/PriceChart/PriceChart.tsx` (lightweight-charts).
 - A "reset" or "fit the day" button alongside is worth considering when this is picked up.
 
 ### More evidence for gold and silver

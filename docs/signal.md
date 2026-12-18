@@ -775,7 +775,7 @@ The bullion parameters are in 13.10.
 | Wiring (live and shadow engines, flow, outcomes) | `core:market/session.py` |
 | Option chain, build-up, PCR, max pain | `nse:market/chain.py` |
 | Parameters | `nse:parameters.py` (NIFTY's fields and their guide), `core:parameters/model.py` (the shared ones), `core:parameters/service.py` (versions), `config/nse/params.toml` (starting values) |
-| Factor switches | `nse:parameters.py` (`NiftyFactors`), `switched_off`, `ParameterService.set_factor`, `PUT /api/parameters/factors/{scope}/{name}` in `core:api/analysis.py`; on screen `frontend/src/components/ConfigDrawer/ConfigDrawer.tsx` (Factors tab, explanations in `lib/factors.ts`) and `EvidenceTable.tsx` (read only) |
+| Factor switches | `nse:parameters.py` (`NiftyFactors`), `switched_off`, `ParameterService.set_factor`, `PUT /api/parameters/factors/{scope}/{name}` in `core:api/analysis.py`; on screen `frontend/src/core/components/ConfigDrawer/ConfigDrawer.tsx` (Factors tab, explanations in `core/lib/factors.ts`) and `EvidenceTable.tsx` (read only) |
 | Tests | `backend/packages/nse/tests/test_signals.py`, `test_outcomes.py`, `test_factors.py`, `backend/packages/nse/tests/market/test_flow.py`, `backend/packages/nse/tests/indicators/` |
 
 ---

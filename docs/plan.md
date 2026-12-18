@@ -2691,6 +2691,54 @@ warning, no warning in either log.
 
 **Builder's calls:** see tdv2.md "Builder's calls", Frontend seams (E77.9a).
 
+## Milestone E77.9b — Frontend layout and per-app builds (18/12/2026, enhancement 77)
+
+**Goal:** [tdv2.md](tdv2.md) E77.9, second step: the frontend in tdv2's layout, its
+boundaries enforced, and each app's page built with that app's markets and connectors
+only. *Demo:* the bullion page carries no NSE code, the NSE page no cTrader; each builds
+through the guard.
+
+**Built:**
+- The move (221 files, `git mv`, imports rewritten by a script): `src/core/` (App, the
+  socket, client, core's store, shared components and lib, `test/`), `src/modules/{nse,
+  bullion,macro}/` (each module's declaration, store, types, components, fixtures),
+  `src/connectors/{upstox,ctrader}/` (each connector's `index.ts`, its REST calls in
+  `api.ts`; cTrader's types), `src/apps/{full,nse,bullion}.ts` (each an `AppDefinition`).
+- `main.tsx` imports the app from `@app/modules` and renders `<App app={APP}/>`.
+  `vite.config.ts` points the alias at `apps/${TRADEDISHA_APP}.ts` (else the repo `.env`'s,
+  else full; any other name fails), and `flavourGuard` fails a build whose bundle holds a
+  module or connector the app file does not import. `make dev`, `make frontend` and
+  `make start` pass `APP` on.
+- ESLint's local rule `boundaries/folders` (`eslint.config.js`): core imports no module,
+  connector or app (its tests the full app's list and `apps/test`); a module core, macro
+  and itself; a connector core and itself; only `main.tsx` names `@app/modules`.
+- Tests: each module's own moved into it (rates, summaries, views, store, banner, pill,
+  fixtures); the ones across markets into `apps/` (`full.test.tsx`, `full.hello.test.ts`,
+  `full.rates.test.ts`, `full.tickers.test.ts`); Upstox's login and logout in the top bar
+  to its connector. New: `apps/nse.test.tsx` and `apps/bullion.test.tsx` (each page's
+  tabs, strip, panels and Tools), `apps/apps.test.ts` (each list against `backend/apps`).
+- `scripts/app-gate.sh` builds the app's page through the guard and runs its page tests.
+
+**Status (2026-12-18):** `npm run check` green (104 files, 740 tests). Bundles: full
+259.4 kB, nse 234.9 kB, bullion 240.5 kB (JS, before gzip). The bullion bundle holds no
+`max pain`, no next-chain socket; the nse bundle no `/api/ctrader`. Leak probes, each put
+back at once: a bullion file importing an NSE file, NSE's importing bullion's types, macro
+importing NSE's store, core importing a module or `@app/modules`, a connector importing the
+other or a module, and a core test importing a module's fixtures were each refused by the
+rule with its reason; the bullion build with an NSE import and the NSE build with a cTrader
+import each failed in `flavourGuard`, naming the file; the app list test failed when the
+NSE app listed cTrader. End to end on the synthetic feed (a temp home), each backend serving its own
+page built with `TRADEDISHA_APP`: the full app as before (NSE and MCX tabs, NSE's flow
+line, GOLD's card, MCX options and chart source, Tools → cTrader opening its drawer on its
+own API, the latency overlay's NSE, MCX and Spot sections); the bullion page opened on
+GOLD with the MCX tabs alone, GOLD and SILVER on the strip, the overlay's MCX and Spot
+sections only, Tools → cTrader, and a manual GOLD short opened and closed, the Trades
+filter listing the four contracts; the NSE page showed NIFTY alone, NIFTY and SENSEX on
+the strip, the overlay's NSE section only, and Tools without cTrader. No console warning,
+no warning in any of the three logs.
+
+**Builder's calls:** see tdv2.md "Builder's calls", Frontend layout and builds (E77.9b).
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

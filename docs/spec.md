@@ -118,25 +118,39 @@ TradeDisha/
 │                                # tests/ hold the tests that need the whole app
 ├── frontend/
 │   ├── package.json
+│   ├── vite.config.ts           # the app alias (@app/modules) and flavourGuard
+│   ├── eslint.config.js         # the boundary rule (boundaries/folders)
 │   └── src/
-│       ├── api/                 # REST client, WS client, hand-written types (core's
-│       │                        # types.ts, nseTypes.ts, bullionTypes.ts)
-│       ├── state/               # Zustand stores: core's, NSE's, bullion's
-│       ├── lib/                 # formatting, panels, prefs, latency, direction, summaries,
-│       │                        # config form helpers, factor names and help, news, tabs,
-│       │                        # rates, market clock; modules.ts (the module seam),
-│       │                        # registry.ts (the app's modules and connectors),
-│       │                        # connectors.ts; nse/, bullion/, macro/ (each module's
-│       │                        # declaration, rates, tickers, summaries)
-│       ├── theme/               # dark/light theme
-│       └── components/          # one folder per component, test beside it: TopBar,
-│                                # IndexTabs, IndexTiles, BullionView, BiasMeter, PriceChart,
-│                                # SignalCard, EvidenceTable, OpenTrades, SignalHistory,
-│                                # OptionChain, BankPage, ToolsMenu, Drawer, ConfigDrawer,
-│                                # DataDrawer, StatusBanner, PanelFrame, SidePanel, RightColumn,
-│                                # Headlines, Divider, DebugOverlay, FactorSwitch, FlowLine,
-│                                # ConfigVersionChip, Facts, TradeTicket, LevelsEditor,
-│                                # RatesStrip, HoverCard, TradeLog, Bank, …
+│       ├── main.tsx             # the entry: renders the chosen app's page
+│       ├── core/                # the page's frame, test beside each file:
+│       │   ├── App.tsx
+│       │   ├── api/             # REST client, WS client (frame registry), core's types
+│       │   ├── state/           # core's Zustand store
+│       │   ├── lib/             # formatting, panels, prefs, latency, direction, summaries,
+│       │   │                    # config form helpers, factor names and help, news, tabs,
+│       │   │                    # rates, market clock; modules.ts (the module seam)
+│       │   ├── theme/           # dark/light theme
+│       │   ├── test/            # core's fixtures, the fake socket
+│       │   └── components/      # one folder per shared component: TopBar, IndexTabs,
+│       │                        # BiasMeter, PriceChart, SignalCard, EvidenceTable,
+│       │                        # OpenTrades, SignalHistory, BankPage, ToolsMenu, Drawer,
+│       │                        # ConfigDrawer, DataDrawer, StatusBanner, PanelFrame,
+│       │                        # SidePanel, RightColumn, Headlines, Divider, DebugOverlay,
+│       │                        # FactorSwitch, ConfigVersionChip, Facts, TradeTicket,
+│       │                        # LevelsEditor, RatesStrip, HoverCard, TradeLog, Bank, Live, …
+│       ├── modules/
+│       │   ├── nse/             # module.ts, store, types, rates, tickers, summaries, the
+│       │   │                    # next chain; components: NseLive, IndexTiles, OptionChain,
+│       │   │                    # FlowLine, ExpirySelect; test fixtures
+│       │   ├── bullion/         # module.ts, store, types, banner, rates, tickers, summaries,
+│       │   │                    # chart source; components: BullionLive, BullionView,
+│       │   │                    # BullionOptions, ChartSessions, ChartSource; test fixtures
+│       │   └── macro/           # module.ts
+│       ├── connectors/
+│       │   ├── upstox/          # index.ts, api.ts (logout), UpstoxAccount (Login/Logout)
+│       │   └── ctrader/         # index.ts, api.ts, types.ts, CtraderDrawer
+│       └── apps/                # full.ts, nse.ts, bullion.ts (each app's markets and
+│                                # connectors); tests across markets; test support
 ├── config/
 │   ├── core/params.toml         # each section's starting parameters for a new database
 │   ├── nse/params.toml          #   (§3.2): core's, NIFTY's and the metals'
@@ -2104,7 +2118,7 @@ a market leaves that market's `hello` keys and frames out:
 Every frame carries `t_src` (exchange ts), `t_in` (backend ingest), `t_out` (backend send)
 so the client can compute per-hop latency, and `t_mkt`, the market clock when it was sent
 (in replay, the recorded day's; `ts` is the wall clock). The page re-bases its market
-clock on each frame (`lib/marketClock.ts`) and measures against it everything compared
+clock on each frame (`core/lib/marketClock.ts`) and measures against it everything compared
 with market timestamps: the signal countdown, time held, the feed's age, the top-bar clock
 and the "applies from" minute. Headlines and latency stay on the wall clock. Frames are
 serialised with pydantic and the standard `json` module; throttled channels send only the
@@ -2313,7 +2327,7 @@ NIFTY tab                           Headlines minimised
     in five minutes against `ago_5m` (§7.4): 0.20 % for the index and its future, 0.25 %
     for gold, 0.40 % for silver; `▲ +0.42% · 5m` tinted green or red, solid with a double
     arrow from twice the threshold. The hover gives the move and the thresholds.
-  `lib/tickers.ts` picks the tickers and judges both (pure, display only, the thresholds
+  `core/lib/tickers.ts` picks the tickers and judges both (pure, display only, the thresholds
   are constants); `LiveTabTickers` reads `prices`, `stats`, `bullion` and `quotes` and the
   market clock each second, so their frames re-render only it, never `App`.
 - **RatesStrip**: a thin strip under the top bar on every page: NIFTY and SENSEX (NSE),
@@ -2324,7 +2338,7 @@ NIFTY tab                           Headlines minimised
   the stats' previous close; SENSEX comes from `quotes`; the metals from
   `bullion`. A rate not known yet (synthetic has no SENSEX) shows "—". A click opens the
   entry's tab on the dashboard: NIFTY its tab, GOLD or SILVER its MCX tab; SENSEX has no
-  tab and is not a button, nor is an entry whose tab is not there. Too narrow a window scrolls it sideways. `lib/rates.ts:stripRates`
+  tab and is not a button, nor is an entry whose tab is not there. Too narrow a window scrolls it sideways. `core/lib/rates.ts:stripRates`
   builds the entries; `LiveRatesStrip` reads the store, so its frames never re-render `App`.
 - **StatusBanner**: one band under the rates strip. Errors (login, feed gap, lost backend)
   are red with ⚠. A market's session state (closed, holiday, pre-open; NSE, or MCX on an
@@ -2334,16 +2348,16 @@ NIFTY tab                           Headlines minimised
   connected shows the lost-backend band at once, not only once the retry fails; the first
   connect of a page load shows none.
 - **IndexTabs**: the tabs grouped by exchange, each group behind a small muted label with
-  a thin rule between (`lib/tabs.ts:tabGroups`): **NSE** — NIFTY; **MCX** — GOLD, GOLDM,
+  a thin rule between (`core/lib/tabs.ts:tabGroups`): **NSE** — NIFTY; **MCX** — GOLD, GOLDM,
   SILVER and SILVERM, one tab per contract loaded (§6.6). A group with no tabs is left
   out. Each tab is named for assistive tech with its exchange ("MCX GOLD"). Selection
   drives chart, meter, signal, evidence and chain panel. The selected tab survives a
   reconnect and falls back to the first index when its data goes away (a metal not
   loaded). Each exchange label is also a switch ("NSE ▾"): it hides that exchange's tabs
   down to the label and their count ("NSE ▸ 3") and shows them again
-  (`lib/tabs.ts:shownGroups`). The choice is kept in the browser. A hidden exchange's
+  (`core/lib/tabs.ts:shownGroups`). The choice is kept in the browser. A hidden exchange's
   rates leave the RatesStrip too (NSE: NIFTY, SENSEX; MCX: GOLD,
-  SILVER; the spot prices always stay, `lib/rates.ts:visibleRates`). It is display only,
+  SILVER; the spot prices always stay, `core/lib/rates.ts:visibleRates`). It is display only,
   so a hidden exchange's data, signals and trades carry on. The last open exchange cannot
   be hidden; its label is then plain text. A selected tab whose exchange is hidden moves
   to the first open tab (`fallbackTab`).
@@ -2408,7 +2422,7 @@ NIFTY tab                           Headlines minimised
   "Market view", `signal`, `trades`, `chart`, `history`, `chain`, `news` "Headlines"). It
   owns the box and a 32 px title bar with the panel's title and one minimise / expand
   button; the panel components inside draw no box or duplicate heading of their own.
-  Minimised, only the title bar is left, with a one-line summary (`lib/panelSummary.ts`:
+  Minimised, only the title bar is left, with a one-line summary (`core/lib/panelSummary.ts`:
   spot and change, or on an MCX tab the contract's price and the ratio; strength and
   label; signal with entry and time left; open trades with live P&L; last close; signals
   today; PCR and max pain), and the panels below move up. Contents are not rendered while
@@ -2436,7 +2450,7 @@ NIFTY tab                           Headlines minimised
   carried over: `view` becomes `signal`, `bias` in its place and `evidence` is dropped; a
   stored `evidence` minimised flag is ignored. The default order comes back only by moving
   the panels. Units are keyed, so a moved chart is not
-  remounted and keeps its zoom. `lib/panels.ts` holds the order logic.
+  remounted and keeps its zoom. `core/lib/panels.ts` holds the order logic.
 - **SidePanel / SideStrip** (the right-hand column holding the option chain and the
   headlines, and the strip beside it): a minimised chain or headlines panel leaves the
   column for the 28 px strip on the right edge (`SideStrip`, "Minimised panels"), a
@@ -2451,10 +2465,10 @@ NIFTY tab                           Headlines minimised
   article in a new tab (`rel="noopener noreferrer"`; a link that is not http(s) is shown
   as plain text), and the summary behind a click (`aria-expanded`). No thumbnails.
 
-  Colour (`lib/news.ts`), never green or red, which mean bullish and bearish here:
+  Colour (`core/lib/news.ts`), never green or red, which mean bullish and bearish here:
   - Freshness: the time is accent within the last hour, normal earlier today; an earlier
     day's row (time and heading) is muted, and so is its header.
-  - Unseen: an accent bar down the row's left edge (`lib/useNewsSeen.ts`). While the list
+  - Unseen: an accent bar down the row's left edge (`core/lib/useNewsSeen.ts`). While the list
     is on screen the newest headline is recorded as seen (`tradedisha.newsSeen`), but the
     bar is measured against what had been seen when the panel opened, so a new headline
     keeps its bar until the panel is next opened; nothing is unseen on a first visit.
@@ -2500,7 +2514,7 @@ NIFTY tab                           Headlines minimised
   runs along the top of the chart, as on a trade's chart (§10.7; `components/BiasBar`):
   each bar's bias is the latest minute recorded within it (its own minute at 1 m, the
   minute it falls in at 10 s and 30 s, the newest so far at 5 m;
-  `lib/biasBar.ts:biasRuns`), and bars in a row that show the same minute make one
+  `core/lib/biasBar.ts:biasRuns`), and bars in a row that show the same minute make one
   stretch, from half a bar's spacing before the first to half after the last (placed from
   `timeToCoordinate` on the next frame after new bars, a scroll, a zoom or a resize, and
   clipped off the right price scale). Red (Bearish), grey (Neutral) or green (Bullish),
@@ -2509,14 +2523,14 @@ NIFTY tab                           Headlines minimised
   and `biasHoverText`. A bar with no bias (backfilled, or the minute still forming) leaves
   a gap. A **Bias** checkbox in the side column, on every tab and on by default, hides it
   (`tradedisha.chartBias`, one choice for every chart). Display only. At every interval
-  the bar still open is drawn after the closed ones (`lib/chartSeries.ts:withForming`,
+  the bar still open is drawn after the closed ones (`core/lib/chartSeries.ts:withForming`,
   from the store's `forming`, which each `chart_forming` frame replaces and `hello`
   clears), so the last bar moves every 5 s; one not newer than the last closed bar is left
   out, so the close replaces it. The 1-minute chart reads it in `LiveMinuteChart`, so
   those frames re-render the chart alone. When a bar is added, the one before it is
   updated too (`update(bar, true)`): it was drawn while forming and gets its close. On an
   MCX tab the chart also shades the **London and US sessions** behind the bars
-  (`lib/sessions.ts`, drawn by the `SessionBands` series primitive): London 08:00–16:30
+  (`core/lib/sessions.ts`, drawn by the `SessionBands` series primitive): London 08:00–16:30
   London time, with the LBMA gold-price auctions (10:30 "AM", 15:00 "PM") as dashed lines,
   and the US stock market 09:30–16:00 New York time. Each band is labelled at its start
   and the legend gives the day's hours in IST. Hours are kept in each city's own time and
@@ -2546,7 +2560,7 @@ NIFTY tab                           Headlines minimised
   not active), beside it a **Lots** box and the quantity it makes, and for a bullion signal
   what the click opens ("trades GOLDM ×3", from `trade`, following the lots typed), link to
   full breakdown. The Lots box starts at the lots the market last opened a trade with
-  (`lib/ticket.ts:rememberedLots`, shared with TradeTicket, kept until the page reloads),
+  (`core/lib/ticket.ts:rememberedLots`, shared with TradeTicket, kept until the page reloads),
   else the default (`paper.lots`, or the bullion contract's in `trade`); it sends lots
   only once typed or remembered, so a box left at the default leaves the server's default
   to apply. Anything but a whole number from 1 to 100 disables Paper trade, with the
@@ -2588,7 +2602,7 @@ NIFTY tab                           Headlines minimised
   that opens the **TradeTicket** for that option.
   The expiry is a dropdown (`ExpirySelect`) of the current and the next expiry dates,
   DD/MM/YYYY. It opens on the current one every time (not remembered). The next one opens
-  `/ws/next-chain/{index}` (§12.4, `lib/useNextChain.ts`) for as long as it is shown and
+  `/ws/next-chain/{index}` (§12.4, `modules/nse/useNextChain.ts`) for as long as it is shown and
   draws that chain with no trade buttons ("Loading the next expiry…" until its first
   frame, or the server's reason it cannot), and the panel's summary starts "next expiry".
   Switching back closes the socket; a ticket already open stays on the current chain. In
@@ -2651,7 +2665,7 @@ NIFTY tab                           Headlines minimised
   now, net and R so far instead of the exit. A trade opened by hand reads "Opened by hand:
   no signal is behind this trade" in place of the signal, outcome and evidence, and
   "Ticket → fill" for its slippage. A trade whose levels were changed lists each set of
-  levels, when and at what price. The summary (`TradeSummary`, `lib/tradeStats.ts`) heads
+  levels, when and at what price. The summary (`TradeSummary`, `core/lib/tradeStats.ts`) heads
   the same box and is worked out on the page from the rows the table shows, so every
   filter moves it, exit reason and fill included. It stays when the table is folded.
   Headline figures for closed trades: net (with gross and cost), hit rate (won and lost; a
@@ -2675,12 +2689,12 @@ NIFTY tab                           Headlines minimised
   `tradedisha.tradeChartHints`, `tradedisha.tradeChartBias`; a hidden layer stays built,
   only out of sight, and the readout and notes leave it out), a readout of the hovered
   moment (time, price, the underlying, and the net P&L had the trade closed there,
-  `lib/pnl.ts:netAt`), and a lightweight-charts canvas that takes the drawer's height the
+  `core/lib/pnl.ts:netAt`), and a lightweight-charts canvas that takes the drawer's height the
   facts and notes leave (at least 300px): the price line, the boldest (right scale), the
   entry as a dashed price line, markers for the entry and the exit with its reason, and
   the underlying on the left scale, a bolder line with its latest value labelled. Each
   underlying point is coloured by its move over the minute before it
-  (`lib/tradePath.ts:trendOf`): light green (`--underlying-with`) the trade's way, that is
+  (`core/lib/tradePath.ts:trendOf`): light green (`--underlying-with`) the trade's way, that is
   rising for a call or long future and falling for a put or short future; light red
   (`--underlying-against`) against; soft gold (`--underlying`) before it has moved. The
   right scale carries a pill each for the entry, the target (green), the stop (red) and,
@@ -2690,24 +2704,24 @@ NIFTY tab                           Headlines minimised
   quarter kept clear for it, with a stem and an arrowhead down to the price where it
   changed (`HintPins`, an HTML layer over the canvas that never takes the mouse, placed
   again after new data, a scroll, a zoom or a resize). Pills that would overlap stack in
-  rows (`lib/tradePath.ts:stackPins`). Along the top runs the bias bar
+  rows (`core/lib/tradePath.ts:stackPins`). Along the top runs the bias bar
   (`components/BiasBar`, shared with the price chart, over the canvas, the hint band just
   under it): each minute's bias from its close to the next close, at most two minutes
-  (`lib/tradePath.ts:biasSegments`), snapped to the price points, red (Bearish), grey
+  (`core/lib/tradePath.ts:biasSegments`), snapped to the price points, red (Bearish), grey
   (Neutral) or green (Bullish), its opacity from a quarter at 0 to full at ±1
-  (`lib/biasBar.ts:biasAlpha`). Its number (`fmtSigned`, two places) is stamped on the bar
+  (`core/lib/biasBar.ts:biasAlpha`). Its number (`fmtSigned`, two places) is stamped on the bar
   at the first minute and at each whose bias has moved 0.10 or more from the last number
-  stamped (`lib/biasBar.ts:biasStamps`, `BIAS_STAMP_MOVE`), unless it would sit within 36
+  stamped (`core/lib/biasBar.ts:biasStamps`, `BIAS_STAMP_MOVE`), unless it would sit within 36
   px of the last stamp shown; hovering a stretch shows the close's time and
   `biasHoverText` (“Bias +0.42 Bullish · 42”). While open, the minutes that close come
   from the store's `biasPoints` (`mergeBias`). The pins and the bar are placed from the
   time scale's x plus the left scale's width while it shows. A hint is pinned only where
   it changes: a run of the same hint, a new reason included, is marked once
-  (`lib/tradePath.ts:hintChanges`). While open, a new hint from the live frames is added
+  (`core/lib/tradePath.ts:hintChanges`). While open, a new hint from the live frames is added
   at the moment it first showed (`withLiveHint`), and a later frame with the same hint
   neither repeats nor moves it. Notes under it explain the bias bar (or say none is
   recorded), name the underlying, say when it has none or nothing recorded, and count the
-  gaps over a minute where the line breaks (`lib/tradePath.ts`). With no ticks recorded it
+  gaps over a minute where the line breaks (`core/lib/tradePath.ts`). With no ticks recorded it
   says so in place of the canvas; a failed load says why, with Try again.
 - **Tools menu** (`ToolsMenu`, in the TopBar): a plain "Tools" button; its menu holds
   **Config**, **Data**, **Logs** and **cTrader**, each opening a drawer, and **Latency**,
@@ -2745,7 +2759,7 @@ NIFTY tab                           Headlines minimised
     what arrives (the socket stays open); Clear empties it. A status line gives the
     provider, ticks a second over every instrument, the rows shown and any skipped.
   - **Sent to browser**: the frames the page's main socket received (§12.2), newest first,
-    from a log of the last 500 kept since page load outside the store (`lib/frameLog.ts`;
+    from a log of the last 500 kept since page load outside the store (`core/lib/frameLog.ts`;
     recording one re-renders nothing). Each row: received time, type, size, the server's
     ingest-to-send time, and a line on what it carries ("NIFTY spot … · fut …", "NIFTY
     21 strikes · ATM …"); a row opens to the frame's JSON, built only then. A type filter,
@@ -2804,7 +2818,7 @@ NIFTY tab                           Headlines minimised
     contract (NIFTY, GOLD, GOLDM, SILVER, SILVERM) with its count of factors
     off. Each row has the toggle, the factor's name and a one-line plain explanation below
     it (`FACTOR_HELP` in
-    `lib/factors.ts`); a factor switched off is dimmed. A flip is saved at once as its own
+    `core/lib/factors.ts`); a factor switched off is dimmed. A flip is saved at once as its own
     version; "saving…" shows while it is in flight.
   - **Versions**: the versions that changed a section the app loads, and the one in
     force, newest first; "Show all" lists every version, and a line above says how many
@@ -2829,7 +2843,7 @@ NIFTY tab                           Headlines minimised
   same names. Bullish green, bearish red, neutral slate. There is no colour-blind palette;
   one would be another token swap.
 - **Dates**: every date shown is DD/MM/YYYY, produced by one `fmtDate` helper in
-  `lib/format.ts` that accepts an ISO date string or epoch ms (IST). This covers the Bank
+  `core/lib/format.ts` that accepts an ISO date string or epoch ms (IST). This covers the Bank
   and Trades pages' dates, option and futures expiry on the tiles, signal card and chain
   header, the replay day in the top bar, and the Data drawer (oldest/newest day, preview,
   result). Dates stay ISO on the wire, in the config file and in file names. Native date
@@ -2838,7 +2852,7 @@ NIFTY tab                           Headlines minimised
 - **Density**: tabular numerals, 12–13 px data rows, 4 px vertical rhythm in the chain.
   The top bar, rates strip, tabs and right-hand column stay in place; the main column
   scrolls (§13.1).
-- **Motion**: value changes flash subtly (150 ms, `lib/useFlash.ts`) and the meter eases
+- **Motion**: value changes flash subtly (150 ms, `core/lib/useFlash.ts`) and the meter eases
   over 300 ms. The only continuous animation is the pulsing dot on the Trades page's open
   trades, which reduced motion stills.
 - **Performance**: incoming WS frames are merged into the store and each panel reads only
@@ -2848,41 +2862,57 @@ NIFTY tab                           Headlines minimised
 
 ### 13.4 State and data flow
 - **Modules.** The page has the backend's seam (§6.1): each market is a `FrontendModule`
-  (`lib/modules.ts`; `lib/nse/module.ts`, `lib/bullion/module.ts`, `lib/macro/module.ts`)
-  and each connector a `FrontendConnector` (`lib/connectors.ts`), listed for the app in
-  `lib/registry.ts` in the backend app's order (nse, bullion, macro; upstox, ctrader).
+  (`core/lib/modules.ts`; `modules/nse/module.ts`, `modules/bullion/module.ts`,
+  `modules/macro/module.ts`) and each connector a `FrontendConnector`
+  (`connectors/upstox/index.ts`, `connectors/ctrader/index.ts`). Each app's page lists its
+  markets and connectors in its backend app's order (`apps/full.ts`, `apps/nse.ts`,
+  `apps/bullion.ts`; a test checks them against `backend/apps`).
   A module gives its part of `hello`, its frame handlers and their Sent-to-browser lines,
   and, for a market, a `MarketContribution`: its exchange, the names it claims (NSE
   claims every name no other market does), its trade group, factor scopes and neutral
   band, its liveness, pill and banner, its newest tick (a `Reader` over its own store,
-  `lib/reader.ts`), and the components core renders for the focus: tiles, chart, chain,
+  `core/lib/reader.ts`), and the components core renders for the focus: tiles, chart, chain,
   any bias extra (NSE's flow line), tickers and its part of the rates strip. A connector
   gives its top-bar control (Upstox's login) and its Tools entries (cTrader's drawer and
   chip). Core never calls a module's hook in a loop, so the hooks stay in one order when
   the focus moves between markets. The list is filtered at run time by the health's
   `modules`, so a page against a lean app shows only that app's markets; before the first
   health every module counts.
+- **One page per app.** `main.tsx` imports the app from `@app/modules`, which
+  `vite.config.ts` points at `apps/<app>.ts` for `TRADEDISHA_APP` (else the repo `.env`'s,
+  else full), and renders `App` with it; only what that file imports is bundled, so the
+  bullion page carries no NSE code and the NSE page no cTrader. `flavourGuard`, a plugin in
+  the same file, fails the build when the bundle holds a module or connector the app file
+  does not import. The boundaries are an ESLint rule of the project's own
+  (`boundaries/folders` in `eslint.config.js`), checked on resolved paths, type imports
+  included: core imports no module, connector or app (its tests may use the full app's
+  list and `apps/test`); a module imports core, macro and itself; a connector core and
+  itself. A market's tests live with it; tests across markets (the whole page, the hello,
+  the full rates strip) are the app's, in `apps/`. Each app gate builds its page through
+  the guard and runs its page tests (§15). The factor names and help text, and the latency
+  overlay's labels, are core's display text: the stored evidence of any market reads
+  with them.
 - WS client with exponential reconnect; on `hello` replaces all live stores: core's keys
   first, then each loaded module's own, then the tab rule below. Core's frames are handled
   in the client; a market's go to the module that declares them (`frameRoutes`; two
   modules may not claim one type), and the frame log records which module owns each.
 - **Stores.** One Zustand store per module, keyed by name where it varies:
-  - core's (`state/store.ts`): `bias`, `overlays`, `signals` (the active one, with `live`
+  - core's (`core/state/store.ts`): `bias`, `overlays`, `signals` (the active one, with `live`
     levels), `gates`, `ws`, `selectedIndex`, `tabs` (each module's tab names), `trades`,
     `signalHistory` (briefs: a `signal` frame's evidence is not kept there), `health`,
     `parameters`, `parametersEffectiveFrom`, `quotes`, `news` and `bank`; for the charts
     (§13.2), `biasPoints`, `chartBars`, `chartLoading`, `forming` and `helloSeq`; and
     `chartTradeId`, the trade whose chart is open;
-  - NSE's (`state/nseStore.ts`): `instruments`, `prices`, `chains`, `candles`,
+  - NSE's (`modules/nse/store.ts`): `instruments`, `prices`, `chains`, `candles`,
     `futCandles`, `flow` and `stats`;
-  - bullion's (`state/bullionStore.ts`): `bullion`, `bullionCandles`, `bullionOverlays`
+  - bullion's (`modules/bullion/store.ts`): `bullion`, `bullionCandles`, `bullionOverlays`
     and `bullionChains`.
 
   `selectedIndex` is any module's tab (an index or a metal contract). When the open tab
   is no longer offered, the first offered tab opens: a bullion-only app opens on its first
   metal. A slice that changes with the frames is read by the component that shows it
-  (`components/Live/`, a module's components), not by `App`, which selects small values
-  (`lib/marketViews.ts`); `useNow` is one shared clock per interval.
+  (`core/components/Live/`, a module's components), not by `App`, which selects small values
+  (`core/lib/marketViews.ts`); `useNow` is one shared clock per interval.
 - Per-browser preferences in `localStorage`, read through one small hook with a
   try/catch fallback to defaults: theme, `layout` (`{chainWidth, chartHeight, newsHeight}`),
   `panels` (which panels are minimised; an older `chainOpen` key is read once to carry
@@ -2891,7 +2921,7 @@ NIFTY tab                           Headlines minimised
   `newsSeen`, `chartInterval`, `chartSessions`, `chartBias`, `chartSource`,
   `hiddenExchanges`, `tradeTableOpen`, `tradeChartUnderlying`, `tradeChartHints`,
   `tradeChartBias` and `bankOrder`. All keys are prefixed `tradedisha.`.
-- REST via plain `fetch` (`api/client.ts`) for history, the bank statement and mutations
+- REST via plain `fetch` (`core/api/client.ts`) for history, the bank statement and mutations
   (`POST /paper-trades`).
 - Optimistic UI is not used for paper trades; the button shows a spinner until the server
   confirms, because the fill price comes from the server.
@@ -3027,7 +3057,7 @@ See §13.3 Performance. Additionally:
   tick; `React.memo` on chain rows keyed by strike; chart updates via `series.update()`
   not `setData()`.
 - A store slice that changes with the frames (prices, chains, bullion, flow, stats, the
-  live signal and trades) is read by the component that shows it (`components/Live/`),
+  live signal and trades) is read by the component that shows it (`core/components/Live/`),
   never by `App`, so a tick re-renders the tiles and the top bar, not the page; a clock
   tick re-renders only what shows time.
 - The clock (`useNow`) is one shared timer per interval: every reader sees the same
@@ -3089,11 +3119,14 @@ See §13.3 Performance. Additionally:
   to split.
 - **TypeScript**: `strict: true`, ESLint (typescript-eslint strict + react-hooks +
   jsx-a11y) with zero warnings, Prettier, no `any`. API types are a hand-written mirror of
-  `core:api/schemas.py` and the WS frames in `frontend/src/api/types.ts`; both sides change
-  together.
+  `core:api/schemas.py` and the WS frames, split by the part that reads them
+  (`frontend/src/core/api/types.ts`, `modules/nse/types.ts`, `modules/bullion/types.ts`,
+  `connectors/ctrader/types.ts`); both sides change together.
 - **Structure**: dependencies point inward: `api` → `engine`/`market` → `store`;
-  `indicators` imports nothing from `api`, `feed` or `store`. Kept by convention (no tool
-  enforces it).
+  `indicators` imports nothing from `api`, `feed` or `store`. Kept by convention within a
+  package; between packages the boundary test enforces it, and in the frontend the
+  `boundaries/folders` ESLint rule between core, the modules, the connectors and the apps
+  (§13.4).
 - **Tests**: see §15. Trading logic is written test-first, with table-driven lifecycle
   tests and property tests for score bounds. Coverage is not measured.
 - **Automation**: pre-commit runs ruff (with `--fix`), ruff format, mypy, ESLint, Prettier
@@ -3115,7 +3148,7 @@ See §13.3 Performance. Additionally:
 | Tick pruning | preview matches deletion; derived tables untouched; prune during live append; vacuum reclaims space; the last-owner rule (a shared row kept until every owner lets go; each app only its own stores; pruning every store equals one prune of everything); instrument files go with their exchange's last ticks of a day, never today's or on the synthetic feed |
 | Integration | replay recorded ticks through the full session (fault injection, a recorded live day, a bullion evening) and assert the persisted results; there is no golden-file comparison |
 | API | FastAPI test client for REST contracts; WS `hello` and per-second frames |
-| Frontend | Vitest component tests beside each component (SignalCard states, EvidenceTable, TopBar, StatusBanner, BullionView, …) and store tests; no browser end-to-end suite |
+| Frontend | Vitest component tests beside each component (SignalCard states, EvidenceTable, TopBar, StatusBanner, BullionView, …) and store tests, a market's in its module; each app's page (`apps/<app>.test.tsx`: its tabs, rates strip, panels and Tools) and its list against the backend app's (`apps/apps.test.ts`); no browser end-to-end suite |
 | Bullion | parameters, five-group aggregation (trend, OI, flow, macro, MCX options), the offset queue, the signal gates and lifecycle, short P&L, MCX square-off, ownership on restore, recording and replay |
 | Fault injection | replay provider configured to drop/delay ranges; assert reconnect, re-subscribe, and degraded-mode behaviour |
 | App gates | each lean app (`nse`, `bullion`) in an environment of its own packages only (below) |
@@ -3138,6 +3171,9 @@ catch an import of a package its app leaves out:
    the app's modules, serves routes from its own packages only, names exactly those
    packages in the startup line, sends a `hello` and a market frame, and holds no left-out
    package in `sys.modules`.
+5. The app's page: `TRADEDISHA_APP=<app> vite build`, through `flavourGuard` (a module or
+   connector the app leaves out in the bundle fails it), then the page's tests
+   (`src/apps/<app>.test.tsx`).
 
 So that a lean environment can load the shared helpers, `tradedisha-testsupport` depends on
 core alone. `app.py` and `apps.py` are core only. A market's or connector's helpers are in

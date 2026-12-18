@@ -459,11 +459,11 @@ Tests: `backend/packages/nse/tests/test_signals.py`, `backend/apps/full/tests/te
    option's price now, with the target and stop recomputed from it
    (`SignalEngine.live` → `levels_at` → `rescale_levels`).
 3. The browser side:
-   - `frontend/src/api/ws.ts:MarketSocket` dispatches the frames into
-     `frontend/src/state/store.ts` (`applySignal`, `applySignalLive`);
-   - `frontend/src/components/SignalCard/SignalCard.tsx` shows the signal;
-   - `frontend/src/components/EvidenceTable/EvidenceTable.tsx` shows the votes, from the
-     breakdown (`frontend/src/lib/signalBias.ts:biasFromSignal`).
+   - `frontend/src/core/api/ws.ts:MarketSocket` dispatches the frames into
+     `frontend/src/core/state/store.ts` (`applySignal`, `applySignalLive`);
+   - `frontend/src/core/components/SignalCard/SignalCard.tsx` shows the signal;
+   - `frontend/src/core/components/EvidenceTable/EvidenceTable.tsx` shows the votes, from the
+     breakdown (`frontend/src/core/lib/signalBias.ts:biasFromSignal`).
 4. Taking it: `POST /api/paper-trades` → `core:engine/paper.py:PaperTradeManager.open`, which
    fills at the price now with the live levels and calls `SignalEngine.mark_traded`.
 

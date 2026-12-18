@@ -37,7 +37,8 @@
 | E77.7c Cleanup per app | done (`921d048`; plan.md "Milestone E77.7c") |
 | E77.8 App gates | done (`d149747`; plan.md "Milestone E77.8") |
 | E77.9a Frontend seams, files not moved | done (`be03e41`; plan.md "Milestone E77.9a") |
-| E77.9b, E77.9c, E77.10, E77.11 | not started |
+| E77.9b The move, the boundaries, the per-app builds | built, awaiting commit (plan.md "Milestone E77.9b") |
+| E77.9c, E77.10, E77.11 | not started |
 
 ## Context
 
@@ -1081,7 +1082,8 @@ entry goes into plan.md.
    - **E77.9b The move, the boundaries and the per-app builds.** The core / modules /
      connectors / apps layout, the ESLint boundaries, the app alias and `flavourGuard`,
      the app list test, the frontend half of the app gates, and the latency overlay's
-     rows for the loaded markets only. *Status:* not started.
+     rows for the loaded markets only. *Status:* built, awaiting commit (plan.md
+     "Milestone E77.9b").
    - **E77.9c Views across apps.** The Logs drawer's package filter and "All apps"
      switch, and the bank's plain rows. *Status:* not started.
 
@@ -1204,6 +1206,35 @@ entry goes into plan.md.
     shows the cTrader entry until E77.9b's per-app bundle drops it.
   - Macro has no frames and no types file of its own yet; its module only says it is
     loaded.
+- **Frontend layout and builds (E77.9b).**
+  - `App` takes its app as a prop (`<App app={APP}/>`); only `main.tsx` imports
+    `@app/modules`. Core then never needs the alias, and each app's page is tested in the
+    one Vitest run (`apps/<app>.test.tsx`), not by rerunning the App tests with the alias
+    switched. The gate's build, through the guard, proves what each bundle holds.
+  - The boundaries are a local ESLint rule (`boundaries/folders` in `eslint.config.js`),
+    not `no-restricted-imports`: that rule matches the import string, and an import between
+    sibling modules (`'../bullion/store'` from `modules/nse`) never names `modules/`. The
+    local rule resolves each import's path and checks it against the table. No new
+    dependency.
+  - Core's tests may import the full app's list (`apps/full`) and its test support
+    (`apps/test`: `resetStores`, `WithModules`), never a module's file. A test of one
+    module lives in it; a test across markets (the whole page, the hello across modules,
+    the full rates strip and tickers) is the full app's, in `apps/`, as the backend's
+    `apps/full/tests`.
+  - `flavourGuard` takes the folders an app may bundle from what its `apps/<app>.ts`
+    imports, so the list is written once.
+  - The app list test reads the backend's declarations as text through Vite's `?raw`;
+    Vitest alone may read `backend/apps` (`server.fs.allow`).
+  - Six files both markets use but core does not (`Facts`, `TabTickers`, `TradeTicket`,
+    `tickers`, `useFlash`, `useTicket`) stay in core as shared parts.
+  - cTrader's REST calls and types and Upstox's logout moved to their connectors; the
+    health's `auth` and `ctrader` fields stay core's, as in core's backend schema.
+  - The factor names and help text and the latency overlay's labels stay in core: they
+    are display text, and the Trades and Bank pages read stored evidence of any market
+    (retired factors included) with them. The overlay already shows only the hops
+    `/api/metrics` lists (E77.5d), so the loaded markets' rows alone.
+  - The CSS is the same for every app: Tailwind scans all of `src` for class names. Class
+    names only, no code.
 - **Env names.** They are kept as they are (no `TRADEDISHA_NSE_` prefix).
 - **Bundles and deployment.**
   - A bundle is code only, and the state lives in a home folder (`~/tradedisha` by

@@ -18,14 +18,14 @@ gate:           ## one app's gate in its own environment (APP=nse or APP=bullion
 backend:        ## run the API on http://127.0.0.1:8000 with reload
 	cd backend && $(APP_ENV)uv run tradedisha
 
-frontend:       ## run the Vite dev server on http://localhost:5173
-	cd frontend && npm run dev
+frontend:       ## run the Vite dev server on http://localhost:5173 (APP=… builds that app's page)
+	cd frontend && $(APP_ENV)npm run dev
 
 dev:            ## run both (backend in background; Ctrl-C stops the frontend)
 	$(MAKE) backend & $(MAKE) frontend
 
 start:          ## build the web app and serve everything from http://127.0.0.1:8000
-	cd frontend && npm run build
+	cd frontend && $(APP_ENV)npm run build
 	cd backend && $(APP_ENV)TRADEDISHA_SERVE_FRONTEND=true TRADEDISHA_RELOAD=false uv run tradedisha
 
 compact:        ## give deleted ticks' space back to the disk (stop the app first)

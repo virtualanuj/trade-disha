@@ -1,0 +1,448 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type { BullionChainOut } from '../modules/bullion/types'
+import type { FlowOut, IndexPrices } from '../modules/nse/types'
+import { APP } from './full'
+import { useBullionStore } from '../modules/bullion/store'
+import { useNseStore } from '../modules/nse/store'
+import { useMarketStore } from '../core/state/store'
+import { makeCandle, makeHealth, makeHello } from '../core/test/fixtures'
+import { makeMetal } from '../modules/bullion/test/fixtures'
+import { makeIndex } from '../modules/nse/test/fixtures'
+import { resetStores } from './test/modules'
+
+/** App renders the chart itself and the chart reads nothing from the store: so the chart
+ * re-renders exactly when App does, which is what these tests count. */
+const chartRenders = vi.hoisted(() => ({ n: 0 }))
+vi.mock('../core/components/PriceChart/PriceChart', () => ({
+  PriceChart: ({ side, biasBar }: { side?: ReactNode; biasBar?: boolean }) => {
+    chartRenders.n++
+    return (
+      <div data-testid="price-chart" data-bias-bar={String(biasBar)}>
+        {side /* the interval buttons sit in the chart's side column (E52) */}
+      </div>
+    )
+  },
+}))
+// the trade chart drawer loads over the network: a stub that shows which trade it is for
+vi.mock('../core/components/TradeChart/TradeChart', () => ({
+  TradeChart: ({ tradeId, onClose }: { tradeId: string; onClose: () => void }) => (
+    <div data-testid="trade-chart-drawer">
+      {tradeId}
+      <button type="button" onClick={onClose}>
+        Close chart
+      </button>
+    </div>
+  ),
+}))
+// no socket in a test; the stores are fed by hand, a hello through the socket's own code
+vi.mock('../core/api/ws', async (actual) => ({
+  ...(await actual<typeof import('../core/api/ws')>()),
+  MarketSocket: class {
+    start = vi.fn()
+    stop = vi.fn()
+  },
+}))
+
+const { default: App } = await import('../core/App')
+const { applyHello } = await import('../core/api/ws')
+
+/** a full app's hello, NIFTY loaded, as the socket applies it; a test adds its markets */
+function load(over: Parameters<typeof makeHello>[0] = {}) {
+  applyHello(makeHello({ instruments: [makeIndex()], ...over }), APP.modules)
+}
+
+const tick = (ts: number): IndexPrices => ({
+  index: 'NIFTY',
+  spot_ltp: 25_000 + ts,
+  spot_ts: ts,
+  fut_ltp: 25_050 + ts,
+  fut_ts: ts,
+})
+
+describe('App', () => {
+  beforeEach(() => {
+    chartRenders.n = 0
+    resetStores()
+    load()
+    useMarketStore.setState({ ws: 'open' })
+  })
+
+  it('does not re-render the page for a tick, a chain or a flow reading', () => {
+    render(<App app={APP} />)
+    const before = chartRenders.n
+    act(() => {
+      for (let i = 1; i <= 20; i++) useNseStore.getState().applyTick(tick(i))
+      useNseStore.getState().applyFlow({ index: 'NIFTY', ts: 1, score: 0.4 } as FlowOut)
+    })
+    expect(chartRenders.n).toBe(before)
+  })
+
+  it('opens the trade chart drawer for the trade a row asks for, and closes it (E74)', () => {
+    render(<App app={APP} />)
+    expect(screen.queryByTestId('trade-chart-drawer')).toBeNull()
+    act(() => {
+      useMarketStore.getState().showTradeChart('t9')
+    })
+    expect(screen.getByTestId('trade-chart-drawer')).toHaveTextContent('t9')
+    fireEvent.click(screen.getByRole('button', { name: 'Close chart' }))
+    expect(screen.queryByTestId('trade-chart-drawer')).toBeNull()
+    expect(useMarketStore.getState().chartTradeId).toBeNull()
+  })
+
+  it('does re-render it for a new candle, which the chart shows', () => {
+    render(<App app={APP} />)
+    const before = chartRenders.n
+    const candle = makeCandle({ t: 60_000, h: 2, c: 2 })
+    act(() => {
+      useNseStore.getState().applyCandle('NIFTY', 'spot', candle)
+    })
+    expect(chartRenders.n).toBe(before + 1)
+  })
+
+  it('does not re-render an NSE tab for a metal’s candle, which it does not show', () => {
+    render(<App app={APP} />)
+    const before = chartRenders.n
+    const candle = makeCandle({ t: 60_000, h: 2, c: 2 })
+    act(() => {
+      useBullionStore.getState().applyBullionCandle('GOLD', candle, { t: 60_000 } as never)
+    })
+    expect(chartRenders.n).toBe(before)
+  })
+
+  it('still shows the tick: the tiles read it themselves', () => {
+    render(<App app={APP} />)
+    act(() => {
+      useNseStore.getState().applyTick(tick(5))
+    })
+    expect(screen.getByTestId('price-chart')).toBeInTheDocument()
+    expect(useNseStore.getState().prices.NIFTY?.spot_ts).toBe(5)
+  })
+
+  it('minimised headlines wait in the right-hand strip and count on the Dashboard tab (E72)', () => {
+    localStorage.clear()
+    render(<App app={APP} />)
+    expect(screen.queryByRole('button', { name: 'Headlines' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Minimise headlines' }))
+    const strip = screen.getByRole('navigation', { name: 'Minimised panels' })
+    expect(within(strip).getByRole('button', { name: 'Show headlines' })).toBeInTheDocument()
+    expect(screen.getByTestId('hidden-panels')).toHaveAttribute(
+      'title',
+      '1 panel minimised: Headlines',
+    )
+    fireEvent.click(within(strip).getByRole('button', { name: 'Show headlines' }))
+    expect(screen.queryByRole('navigation', { name: 'Minimised panels' })).toBeNull()
+    expect(screen.queryByTestId('hidden-panels')).toBeNull()
+  })
+
+  it('shows the open tab’s tickers in the top bar, which read their own prices (E70)', () => {
+    act(() => {
+      load({
+        bullion: {
+          metals: [
+            makeMetal({ metal: 'SILVER', ltp: 170_000, day_high: 171_000, day_low: 168_000 }),
+          ],
+          ratio: null,
+        },
+        quotes: [],
+      })
+    })
+    render(<App app={APP} />)
+    const before = chartRenders.n
+    act(() => {
+      useNseStore.getState().applyTick(tick(5))
+    })
+    expect(chartRenders.n).toBe(before) // the tickers re-render, not the page
+    const tickers = screen.getByRole('group', { name: 'Tickers' })
+    expect(within(tickers).getByTestId('ticker-NIFTY')).toHaveTextContent('25,005')
+    expect(within(tickers).getByTestId('ticker-NIFTY FUT')).toHaveTextContent('25,055')
+
+    fireEvent.click(screen.getByRole('tab', { name: 'MCX SILVER' }))
+    const metal = screen.getByRole('group', { name: 'Tickers' })
+    expect(within(metal).getByTestId('ticker-SILVER')).toHaveTextContent('1,70,000')
+    expect(within(metal).queryByTestId('ticker-NIFTY')).not.toBeInTheDocument()
+  })
+
+  it('shows the rates strip, which reads its prices itself (E26)', () => {
+    render(<App app={APP} />)
+    const before = chartRenders.n
+    act(() => {
+      useNseStore.getState().applyTick(tick(5))
+      useMarketStore.getState().applyQuotes([
+        {
+          name: 'SENSEX',
+          ltp: 80_911.05,
+          prev_close: 80_605.95,
+          change: 305.1,
+          change_pct: 0.38,
+          updated_ts: 5,
+          day_high: null,
+          day_low: null,
+          ago_5m: null,
+        },
+      ])
+    })
+    expect(chartRenders.n).toBe(before)
+    expect(screen.getByTestId('rate-NIFTY')).toHaveTextContent('25,005.00')
+    expect(screen.getByTestId('rate-SENSEX')).toHaveTextContent('80,911.05+0.38%')
+  })
+
+  it('groups the tabs by exchange; MCX GOLD shows its metal (E32)', () => {
+    const gold = makeMetal()
+    act(() => {
+      load({
+        bullion: { metals: [gold], ratio: null },
+      })
+    })
+    render(<App app={APP} />)
+    expect(screen.getByRole('tablist', { name: 'Market' })).toHaveTextContent('NSE ▾NIFTYMCX ▾GOLD')
+    expect(screen.queryByRole('tab', { name: 'NSE BULLION' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('tab', { name: 'MCX GOLD' }))
+    expect(screen.getByTestId('bullion-GOLD')).toBeInTheDocument()
+    expect(screen.getByTestId('price-chart')).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Metal' })).not.toBeInTheDocument() // no switch
+  })
+
+  it('offers the session bands on an MCX chart only, and remembers the choice (E57)', () => {
+    localStorage.removeItem('tradedisha.chartSessions')
+    const gold = makeMetal()
+    act(() => {
+      load({
+        bullion: { metals: [gold], ratio: null },
+      })
+    })
+    const { unmount } = render(<App app={APP} />)
+    expect(screen.queryByRole('checkbox', { name: 'Sessions' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('tab', { name: 'MCX GOLD' }))
+    const box = screen.getByRole('checkbox', { name: 'Sessions' })
+    expect(box).toBeChecked() // on by default
+    fireEvent.click(box)
+    expect(localStorage.getItem('tradedisha.chartSessions')).toBe('false')
+    unmount()
+
+    render(<App app={APP} />)
+    expect(screen.getByRole('checkbox', { name: 'Sessions' })).not.toBeChecked()
+    localStorage.removeItem('tradedisha.chartSessions')
+  })
+
+  it('offers the bias bar on every chart, on by default and remembered (E75)', () => {
+    localStorage.removeItem('tradedisha.chartBias')
+    act(() => {
+      load({
+        bullion: { metals: [makeMetal()], ratio: null },
+      })
+    })
+    const { unmount } = render(<App app={APP} />)
+    const box = screen.getByRole('checkbox', { name: 'Bias' })
+    expect(box).toBeChecked()
+    expect(screen.getByTestId('price-chart')).toHaveAttribute('data-bias-bar', 'true')
+    fireEvent.click(box)
+    expect(screen.getByTestId('price-chart')).toHaveAttribute('data-bias-bar', 'false')
+    expect(localStorage.getItem('tradedisha.chartBias')).toBe('false')
+    unmount()
+
+    render(<App app={APP} />)
+    fireEvent.click(screen.getByRole('tab', { name: 'MCX GOLD' }))
+    expect(screen.getByRole('checkbox', { name: 'Bias' })).not.toBeChecked() // one choice
+    expect(screen.getByTestId('price-chart')).toHaveAttribute('data-bias-bar', 'false')
+    localStorage.removeItem('tradedisha.chartBias')
+  })
+
+  it('switches an MCX chart to cTrader’s spot price, for every metal tab (E67)', () => {
+    localStorage.removeItem('tradedisha.chartSource')
+    const metals = ['GOLD', 'GOLDM'].map((m) => makeMetal({ metal: m }))
+    const quote = (ltp: number | null) => ({
+      name: 'XAUUSD',
+      ltp,
+      prev_close: 2_590,
+      change: null,
+      change_pct: null,
+      updated_ts: 1,
+      day_high: null,
+      day_low: null,
+      ago_5m: null,
+    })
+    act(() => {
+      load({
+        bullion: { metals, ratio: null },
+        quotes: [],
+      })
+      // loaded already, so the spot chart draws without a fetch
+      useMarketStore.getState().loadChart({
+        name: 'XAUUSD',
+        interval: '1m',
+        candles: [],
+        overlays: [],
+        vol_candles: [],
+      })
+    })
+    const { unmount } = render(<App app={APP} />)
+    expect(screen.queryByRole('combobox', { name: 'Chart source' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('tab', { name: 'MCX GOLDM' }))
+    const source = screen.getByRole('combobox', { name: 'Chart source' })
+    expect(screen.getByRole('option', { name: 'Spot XAUUSD · cTrader' })).toBeDisabled()
+    act(() => {
+      useMarketStore.getState().applyQuotes([quote(2_600)])
+    })
+    expect(screen.getByRole('option', { name: 'Spot XAUUSD · cTrader' })).toBeEnabled()
+    fireEvent.change(source, { target: { value: 'spot' } })
+    expect(source).toHaveValue('spot')
+    expect(localStorage.getItem('tradedisha.chartSource')).toBe('"spot"')
+    expect(screen.queryByTestId('interval-chart-loading')).not.toBeInTheDocument()
+
+    const before = chartRenders.n
+    act(() => {
+      useMarketStore.getState().applyQuotes([quote(2_601)]) // a new price: the page stays
+    })
+    expect(chartRenders.n).toBe(before)
+    unmount()
+
+    render(<App app={APP} />)
+    fireEvent.click(screen.getByRole('tab', { name: 'MCX GOLD' }))
+    expect(screen.getByRole('combobox', { name: 'Chart source' })).toHaveValue('spot')
+    act(() => {
+      useMarketStore.getState().applyQuotes([]) // no spot price: the MCX chart
+    })
+    expect(screen.getByRole('combobox', { name: 'Chart source' })).toHaveValue('mcx')
+    localStorage.removeItem('tradedisha.chartSource')
+  })
+
+  it('hides the NSE tabs from their label, moves to MCX, and remembers it (enhancement 42)', () => {
+    localStorage.removeItem('tradedisha.hiddenExchanges')
+    const gold = makeMetal()
+    act(() => {
+      load({
+        bullion: { metals: [gold], ratio: null },
+      })
+    })
+    const { unmount } = render(<App app={APP} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Hide the NSE tabs' }))
+    expect(screen.queryByRole('tab', { name: 'NSE NIFTY' })).not.toBeInTheDocument()
+    expect(useMarketStore.getState().selectedIndex).toBe('GOLD')
+    expect(screen.queryByTestId('rate-NIFTY')).not.toBeInTheDocument() // the strip as well
+    expect(screen.getByTestId('rate-GOLD')).toBeInTheDocument()
+    expect(JSON.parse(localStorage.getItem('tradedisha.hiddenExchanges') ?? '[]')).toEqual(['NSE'])
+    unmount()
+
+    render(<App app={APP} />)
+    expect(screen.queryByRole('tab', { name: 'NSE NIFTY' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Show the NSE tabs (1)' }))
+    expect(screen.getByRole('tab', { name: 'NSE NIFTY' })).toBeInTheDocument()
+    expect(screen.getByTestId('rate-NIFTY')).toBeInTheDocument()
+    localStorage.removeItem('tradedisha.hiddenExchanges')
+  })
+
+  it('switches the chart interval, remembers it, and a closed bar redraws only the chart (E27)', () => {
+    const bar = { t: 10_000, o: 1, h: 2, l: 1, c: 2, v: 0, synthetic: false, bv: null, sv: null }
+    act(() => {
+      useMarketStore.getState().loadChart({
+        name: 'NIFTY',
+        interval: '10s',
+        candles: [],
+        overlays: [],
+        vol_candles: [],
+      })
+    })
+    render(<App app={APP} />)
+    expect(screen.getByRole('radio', { name: '1m' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(screen.getByRole('radio', { name: '10s' }))
+    expect(screen.getByRole('radio', { name: '10s' })).toHaveAttribute('aria-checked', 'true')
+    expect(localStorage.getItem('tradedisha.chartInterval')).toBe('"10s"')
+    expect(screen.getByTestId('price-chart')).toBeInTheDocument()
+
+    const before = chartRenders.n
+    act(() => {
+      useNseStore.getState().applyTick(tick(7))
+      useMarketStore.getState().applyChartBar({
+        name: 'NIFTY',
+        interval: '10s',
+        role: 'price',
+        candle: bar,
+        overlay: null,
+      })
+    })
+    expect(chartRenders.n).toBe(before + 1) // the chart, not the page
+  })
+
+  it('an MCX tab shows its metal’s options in the right column, a mini its metal’s (E53)', () => {
+    const metal = (name: string) => makeMetal({ metal: name, ltp: 1 })
+    const gold = {
+      metal: 'GOLD',
+      expiry: '2026-12-31',
+      underlying_symbol: 'GOLD FUT 05 FEB 27',
+      rows: [],
+    } as unknown as BullionChainOut
+    act(() => {
+      load({
+        bullion: { metals: ['GOLD', 'GOLDM', 'SILVER'].map(metal), ratio: null },
+        bullion_chains: [gold],
+      })
+    })
+    render(<App app={APP} />)
+    fireEvent.click(screen.getByRole('tab', { name: 'MCX GOLDM' }))
+    expect(screen.getByTestId('bullion-options')).toHaveTextContent('GOLD options')
+    fireEvent.click(screen.getByRole('tab', { name: 'MCX SILVER' }))
+    expect(screen.getByText('No option data for SILVER')).toBeInTheDocument()
+  })
+
+  it('gives each mini its own MCX tab, with its own card and chart (E29)', () => {
+    const metal = (name: string) => makeMetal({ metal: name, ltp: 1 })
+    act(() => {
+      load({
+        bullion: {
+          metals: ['GOLD', 'GOLDM', 'SILVER', 'SILVERM'].map(metal),
+          ratio: null,
+        },
+      })
+    })
+    render(<App app={APP} />)
+    expect(screen.getByRole('tablist', { name: 'Market' })).toHaveTextContent(
+      'NSE ▾NIFTYMCX ▾GOLDGOLDMSILVERSILVERM',
+    )
+    fireEvent.click(screen.getByRole('tab', { name: 'MCX GOLDM' }))
+    expect(useMarketStore.getState().selectedIndex).toBe('GOLDM')
+    expect(screen.getByTestId('bullion-GOLDM')).toBeInTheDocument()
+    expect(screen.queryByTestId('bullion-GOLD')).not.toBeInTheDocument()
+    expect(screen.getByTestId('price-chart')).toBeInTheDocument()
+  })
+
+  it('opens a bullion-only app on its first metal, with no NSE tab, rate or chain (E77.9)', () => {
+    act(() => {
+      resetStores()
+      applyHello(
+        makeHello({
+          health: makeHealth({ modules: ['bullion', 'macro'] }),
+          bullion: { metals: [makeMetal()], ratio: null },
+          quotes: [
+            {
+              name: 'SENSEX',
+              ltp: 80_911.05,
+              prev_close: 80_605.95,
+              change: 305.1,
+              change_pct: 0.38,
+              updated_ts: 5,
+              day_high: null,
+              day_low: null,
+              ago_5m: null,
+            },
+          ],
+        }),
+        APP.modules,
+      )
+    })
+    render(<App app={APP} />)
+    expect(useMarketStore.getState().selectedIndex).toBe('GOLD')
+    expect(screen.getByRole('tablist', { name: 'Market' })).toHaveTextContent('MCXGOLD') // one exchange: no hide toggle
+    expect(screen.queryByRole('tab', { name: 'NSE NIFTY' })).not.toBeInTheDocument()
+    expect(screen.queryByTestId('rate-NIFTY')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('rate-SENSEX')).not.toBeInTheDocument()
+    expect(screen.getByTestId('rate-GOLD')).toBeInTheDocument()
+    expect(screen.getByTestId('bullion-GOLD')).toBeInTheDocument()
+    expect(screen.getByText('No option data for GOLD')).toBeInTheDocument() // MCX options, not NIFTY's chain
+  })
+})

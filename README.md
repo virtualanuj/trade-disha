@@ -157,7 +157,7 @@ broker connections it needs:
 | `bullion` | GOLD, GOLDM, SILVER, SILVERM, with the macro data | Upstox, cTrader (spot gold and silver) | `make start APP=bullion` |
 
 **Build and run one** (after the setup above): `make start APP=<app>` builds the web app
-(`frontend/dist`) and serves the app and its page on http://127.0.0.1:8000. In development,
+(`frontend/dist`, that app's page) and serves the app and its page on http://127.0.0.1:8000. In development,
 `make dev APP=<app>` runs the backend with reload and the Vite page on
 http://localhost:5173, and `make backend APP=<app>` the backend alone. Leaving `APP` out
 runs the app named by `TRADEDISHA_APP` in `.env`, or the full app.
@@ -176,10 +176,12 @@ markets (`app=bullion feed=upstox markets=bullion,macro`) and any setting it ign
 
 Things to know:
 
-- **One web build serves all three.** The page shows only the markets the backend runs:
-  the bullion app's page opens on GOLD, with no NSE tab, rate or panel. The build still
-  carries every market's code (and the NSE app's page still offers Tools → cTrader);
-  per-app builds are planned (E77.9b in [docs/tdv2.md](docs/tdv2.md)).
+- **Each app has its own page.** `make start APP=…` and `make dev APP=…` build the page
+  with that app's markets and connectors only: the bullion page opens on GOLD and carries
+  no NSE code, the NSE page has no MCX tab and no Tools → cTrader. `frontend/dist` holds
+  the page last built, so build again when you switch apps. A page against a backend
+  running fewer markets than it has (the full page against the bullion app, say) shows
+  only the backend's markets.
 - **One app at a time on a machine.** The apps share the machine's database
   (`TRADEDISHA_DB_PATH`): parameters, the paper bank and recorded ticks carry over when you
   switch from one app to another. Stop one before starting the next.
