@@ -38,7 +38,7 @@
 | E77.8 App gates | done (`d149747`; plan.md "Milestone E77.8") |
 | E77.9a Frontend seams, files not moved | done (`be03e41`; plan.md "Milestone E77.9a") |
 | E77.9b The move, the boundaries, the per-app builds | done (`f209788`; plan.md "Milestone E77.9b") |
-| E77.9c Views across apps | built (plan.md "Milestone E77.9c") |
+| E77.9c Views across apps | done (`c9a5111`; plan.md "Milestone E77.9c") |
 | E77.10, E77.11 | not started |
 
 ## Context
@@ -1086,7 +1086,7 @@ entry goes into plan.md.
      rows for the loaded markets only. *Status:* done (`f209788`; plan.md
      "Milestone E77.9b").
    - **E77.9c Views across apps.** The Logs drawer's package filter and "All apps"
-     switch, and the bank's plain rows. *Status:* built, not committed (plan.md
+     switch, and the bank's plain rows. *Status:* done (`c9a5111`; plan.md
      "Milestone E77.9c").
 
    *Demo:* each app's bundle builds and its page shows only its tabs.
