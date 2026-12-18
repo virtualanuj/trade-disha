@@ -369,6 +369,29 @@ describe('App', () => {
     expect(chartRenders.n).toBe(before + 1) // the chart, not the page
   })
 
+  it('asks for no chart before the hello names a tab, then for that tab’s', () => {
+    localStorage.setItem('tradedisha.chartInterval', '"10s"') // a chart that is fetched
+    const fetchMock = vi.fn<(path: string, init?: RequestInit) => Promise<Response>>(
+      () => new Promise(() => undefined), // never answers: only the asking counts
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const charts = () =>
+      fetchMock.mock.calls.map(([path]) => path).filter((p) => p.startsWith('/api/chart/'))
+    try {
+      act(() => {
+        resetStores() // the page before its first hello: no tab, so no focus
+      })
+      render(<App app={APP} />)
+      expect(charts()).toEqual([])
+      act(() => {
+        load()
+      })
+      expect(charts()).toEqual(['/api/chart/NIFTY?interval=10s'])
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('an MCX tab shows its metal’s options in the right column, a mini its metal’s (E53)', () => {
     const metal = (name: string) => makeMetal({ metal: name, ltp: 1 })
     const gold = {

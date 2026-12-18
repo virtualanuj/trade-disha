@@ -33,4 +33,8 @@ describe('moduleFor', () => {
   it('gives nothing for a name no loaded market claims', () => {
     expect(moduleFor(loadedModules(APP.modules, ['bullion', 'macro']), 'NIFTY')).toBeUndefined()
   })
+
+  it('gives nothing for no name: the focus before the first hello', () => {
+    expect(moduleFor(APP.modules, '')).toBeUndefined()
+  })
 })

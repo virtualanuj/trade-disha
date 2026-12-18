@@ -200,11 +200,15 @@ export function loadedModules(
   return all.filter((m) => names.includes(m.name))
 }
 
-/** the market a tab, signal or trade name belongs to: the one claiming it, else the rest */
+/**
+ * the market a tab, signal or trade name belongs to: the one claiming it, else the rest. No
+ * name (the page before its first hello names a tab) is no market's, so none draws for it.
+ */
 export function moduleFor(
   modules: readonly FrontendModule[],
   name: string,
 ): FrontendModule | undefined {
+  if (name === '') return undefined
   return modules.find((m) => m.market?.claims(name)) ?? modules.find((m) => m.market?.rest === true)
 }
 
