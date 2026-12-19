@@ -1,7 +1,7 @@
 """cTrader's credentials (E65, spec §15.1): entered in the app, stored, kept fresh.
 
 The owner takes an access token and a refresh token from cTrader's Playground and pastes
-them into Tools -> cTrader, with the application's client id and secret (which default to
+them into Admin -> cTrader, with the application's client id and secret (which default to
 `.env`). Each save, refresh or forget is a new row of `ctrader_credentials` holding the
 whole set; the latest is in force. An access token lasts about 30 days and the refresh
 token does not expire, so `ensure_fresh` swaps the pair for a new one when under three days

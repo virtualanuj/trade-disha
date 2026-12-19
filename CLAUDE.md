@@ -202,7 +202,7 @@ come from cTrader's Open API on a socket of their own, the `spot_metals` connect
 (`ctrader:connection.py`, `ctrader:feed/stream.py`; it can send only the messages in
 `SENDABLE`, never a trading one), published on the same tick bus as `CT|<symbol>` keys
 (`core:connections.py:spot_key`), for the bullion `world_metal` vote; the credentials are
-entered in Tools → cTrader (`ctrader:auth.py`, `ctrader_credentials`) and
+entered in Admin → cTrader (`ctrader:auth.py`, `ctrader_credentials`) and
 `Session.restart_role(SPOT_METALS)` reopens the stream on them (`ConnectionHub.restart`)
 without a restart. A replay that plays `bullion_ticks` plays the recorded `CT|` ticks on
 its one stream, so the world vote reads as it did live. Every `MCX_FO|` / `NCD_FO|` / `CT|` key is a side market
@@ -365,7 +365,7 @@ Things that are easy to get wrong, by package.
   filtered at run time by `health.modules` (`useModules()`), so a page against a backend
   running fewer markets shows only those.
 - **Trades on the page** (spec §11.4): `modules/trade/module.ts` has a `TradingContribution`
-  (its pages, the open trades panel, an overlay, `SignalActions` under a signal, the ticket).
+  (its page, the open trades panel, an overlay, `SignalActions` under a signal, the ticket).
   Core and the markets reach it only through `useTrading()` / `useTicket()`, and must work when
   it is absent: no trade buttons, panel or pages, and `#bank` / `#trades` open the dashboard.
   Market tests use the stub in `core/test/trading.tsx`.
@@ -379,7 +379,7 @@ Things that are easy to get wrong, by package.
   module's (`tick`, `chain`, `candle`, `stats`, `flow`; `bullion`, `bullion_candle`,
   `bullion_chain`; `paper_trade`, `bank`) go to the module that declares them (`frameRoutes`). `pong` answers the
   client's ping. Live data is never polled.
-- Tools → Logs reads the server's log, one file per app, `data/logs/tradedisha-<app>.log`
+- Admin → Logs reads the server's log, one file per app, `data/logs/tradedisha-<app>.log`
   (rotating JSON lines with `app` and `pkg`; the older `tradedisha.log` is the full app's
   history; `core:logs.py`, set up by `create_app` only when it builds its own settings, so
   tests leave logging alone; `testsupport:logs.py` sets it up and puts it back), and
@@ -389,7 +389,7 @@ Things that are easy to get wrong, by package.
   switch for every app's log and events. Check the log file first when asked about
   errors; its first line at each start (`starting app=...`) says what ran. Secrets are
   masked (`hide_in_log`): a connector hands over each credential it reads.
-- The Data drawer (Tools → Data) shows raw broker ticks from a socket of its own,
+- The Data drawer (Admin → Data) shows raw broker ticks from a socket of its own,
   `/ws/raw` (`core:api/raw.py`, `core/api/rawFeed.ts`), open only while its tab shows, so its load
   never touches `/ws`. `MarketSocket` records each frame in `core/lib/frameLog.ts` (outside the
   store) for the drawer's Sent to browser tab.
@@ -423,7 +423,8 @@ Things that are easy to get wrong, by package.
   ticks, minutes) uses `useMarketNow` (`core/lib/marketClock.ts`, re-based on each frame's
   `t_mkt`), so a replay reads as the recorded day. `useNow` is the wall clock, for
   headlines and latency only.
-- Routing is the URL hash (`#bank`, `#trades`; `core/lib/view.ts`; the old `#journal` opens Bank). Browser preferences
+- Routing is the URL hash (`core/lib/view.ts`): `#trades` is the Trade page, `#bank` (and the old
+  `#journal`) the same page on its bank statement (`PageEntry.also`, `useHash`). Browser preferences
   (panel sizes, minimised panels, details open) go through `core/lib/usePref.ts` to
   `localStorage`.
 - Dates are shown as DD/MM/YYYY; the API, config and file names stay ISO.

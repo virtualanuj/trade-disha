@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import type { ReactNode } from 'react'
 
 import { fetchBankStatement } from '../../api'
 import type { StatementQuery } from '../../api'
@@ -38,17 +37,15 @@ interface Props {
   revision: number
   /** the number of cash moves the socket's bank shows: a deposit or withdrawal refetches */
   cashMoves: number
-  /** the paper bank strip, shown above the filters */
-  bank?: ReactNode
   load?: (q: StatementQuery, signal: AbortSignal) => Promise<BankStatementOut>
 }
 
 /**
- * The Bank page: the paper bank's statement (E26), every cash move with the balance, the
- * money blocked and the money available after it; newest first unless the trader flips the
- * order. The summary cards are on the Trades page.
+ * The paper bank's statement (E26), a view of the Trade page (E81): every cash move with the
+ * balance, the money blocked and the money available after it; newest first unless the trader
+ * flips the order.
  */
-export function BankPage({ markets, revision, cashMoves, bank, load = fetchBankStatement }: Props) {
+export function BankStatement({ markets, revision, cashMoves, load = fetchBankStatement }: Props) {
   const [index, setIndex] = useState('')
   const [kind, setKind] = useState<StatementKind | ''>('')
   const [from, setFrom] = useState('')
@@ -82,11 +79,9 @@ export function BankPage({ markets, revision, cashMoves, bank, load = fetchBankS
   return (
     <section
       className="flex min-w-0 flex-1 flex-col gap-3 overflow-auto p-4 text-xs"
-      data-testid="bank-page"
+      data-testid="statement"
     >
-      {bank ? <div className="rounded border border-border bg-bg-elev p-3">{bank}</div> : null}
       <div className="flex flex-wrap items-end gap-3">
-        <h1 className="mr-4 text-base font-semibold">Paper bank statement</h1>
         <label className="flex flex-col gap-1 text-fg-muted">
           Market
           <select
@@ -151,13 +146,6 @@ export function BankPage({ markets, revision, cashMoves, bank, load = fetchBankS
         >
           {ORDER_TEXT[order]}
         </button>
-        <span className="pb-1 text-fg-muted">
-          Each trade, and the summary figures, are on the{' '}
-          <a href="#trades" className="text-accent hover:underline">
-            Trades page
-          </a>
-          .
-        </span>
       </div>
 
       {error ? (
@@ -230,13 +218,13 @@ function tradeText(r: StatementRowOut): string {
   return `${r.index} ${label}`
 }
 
-/** a trade of a market this app does not run: its Trades page is in the app that does */
-const OTHER_APP = "Another app's market: its detail is on that app's Trades page"
+/** a trade of a market this app does not run: its Trade page is in the app that does */
+const OTHER_APP = "Another app's market: its detail is on that app's Trade page"
 
 /**
  * One statement line. Another app's market's trade (`own` false; one account per database,
  * E77.9c) is a plain ledger line: its money as any other, so the balance adds up, but no
- * link, since this app's Trades page does not hold it. A block moves no cash (it only raises Blocked), so its Cash cell is
+ * link, since this app's Trade page does not hold it. A block moves no cash (it only raises Blocked), so its Cash cell is
  * blank; the opening deposit is shown unsigned, every other move signed.
  */
 function Row({ r }: { r: StatementRowOut }) {
@@ -251,7 +239,7 @@ function Row({ r }: { r: StatementRowOut }) {
       </td>
       <td className="pl-3 font-sans">
         {!trade ? null : r.own ? (
-          <a href="#trades" className="hover:underline" title="Open the Trades page">
+          <a href="#trades" className="hover:underline" title="Show the trades">
             {trade}
           </a>
         ) : (

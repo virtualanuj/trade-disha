@@ -263,7 +263,6 @@ export function TradeLog({
       data-testid="trade-log"
     >
       <div className="flex flex-wrap items-end gap-3">
-        <h1 className="mr-4 text-base font-semibold">Executed paper trades</h1>
         <label className="flex flex-col gap-1 text-fg-muted">
           Market
           <select
@@ -528,10 +527,10 @@ const TradeRows = memo(function TradeRows({
           </button>
         </td>
         <td className="text-right">{t.qty}</td>
-        <td className="text-right">{fmtIstTime(t.entry_ts)}</td>
-        <td className="text-right">{t.exit_ts == null ? '—' : fmtIstTime(t.exit_ts)}</td>
-        <td className="text-right">{fmtPrice(t.entry_price)}</td>
-        <td className={`text-right ${live ? 'text-fg-muted' : ''}`}>
+        <td className="pl-1.5 text-right">{fmtIstTime(t.entry_ts)}</td>
+        <td className="pl-1.5 text-right">{t.exit_ts == null ? '—' : fmtIstTime(t.exit_ts)}</td>
+        <td className="pl-1.5 text-right">{fmtPrice(t.entry_price)}</td>
+        <td className={`pl-1.5 text-right ${live ? 'text-fg-muted' : ''}`}>
           {live ? <span title="The price now">{fmtPrice(t.ltp)}</span> : fmtPrice(t.exit_price)}
         </td>
         <td className="pl-3 font-sans">

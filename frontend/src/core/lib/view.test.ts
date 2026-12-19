@@ -1,22 +1,23 @@
 import type { PageEntry } from './modules'
 import { hashFor, viewFromHash } from './view'
 
-const page = (id: string, was?: string[]): PageEntry => ({
+const page = (id: string, also?: string[]): PageEntry => ({
   id,
   label: id,
   Icon: () => null,
   Page: () => null,
-  ...(was ? { was } : {}),
+  ...(also ? { also } : {}),
 })
-const PAGES = [page('bank', ['journal']), page('trades')]
+const PAGES = [page('trades', ['bank', 'journal']), page('other')]
 
 describe('view hash', () => {
   it.each([
     ['', 'dashboard'],
     ['#', 'dashboard'],
-    ['#bank', 'bank'],
-    ['#journal', 'bank'], // the page's old name: old links and bookmarks still open it
     ['#trades', 'trades'],
+    ['#bank', 'trades'], // a view of the page, with a hash of its own (E81)
+    ['#journal', 'trades'], // an old name: old links and bookmarks still open it
+    ['#other', 'other'],
     ['#dashboard', 'dashboard'],
     ['#bogus', 'dashboard'],
   ] as const)('%s is the %s', (hash, view) => {
@@ -24,7 +25,7 @@ describe('view hash', () => {
   })
 
   it('round-trips every page', () => {
-    for (const v of ['dashboard', 'bank', 'trades']) {
+    for (const v of ['dashboard', 'trades', 'other']) {
       expect(viewFromHash(`#${hashFor(v)}`, PAGES)).toBe(v)
     }
   })

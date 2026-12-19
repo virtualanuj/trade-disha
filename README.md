@@ -58,10 +58,10 @@ that read it. What follows is the full app.
   square-off or by hand, and the target and stop of an open trade can be changed; P&L is
   net of costs. Each open trade carries a hint, Book profit, Cut loss or Hold, with its
   reason, wherever it is shown (advice only; every change is kept, with what the first
-  Book profit or Cut loss would have netted). Trades opened by hand are kept out of the signal stats. The Bank page is the
-  bank's statement, newest or oldest first: every deposit, withdrawal, trade block and
+  Book profit or Cut loss would have netted). Trades opened by hand are kept out of the signal stats. The Trade page has the
+  bank's balance on top and two views. Bank statement lists, newest or oldest first, every deposit, withdrawal, trade block and
   settlement with the balance and money free after it (another app's market's trades as
-  plain rows). The Trades page lists open trades
+  plain rows). Trades lists open trades
   live and closed ones by day, each opening to its fills, signal, outcome and evidence,
   headed by a summary (net, hit rate, profit factor, expectancy and R, best and worst,
   drawdown) that follows the filters. Every trade has a chart icon, there and in the open
@@ -74,8 +74,8 @@ that read it. What follows is the full app.
   its label; panels that resize, minimise and re-order; a top bar with the market and feed
   status, the open tab's tickers (NIFTY spot and future, or the MCX contract and its spot
   price; marked at the day's high or low and on a fast 5-minute move), the pages, the tools
-  (Config, Data, Logs, cTrader and Latency under a Tools menu) and Login, or Logout in green
-  while logged in (hover Trades for a quick look); under it a strip of rates (NIFTY, SENSEX, gold, silver, then
+  (Config, Data, Logs, cTrader and Latency under an Admin menu) and Login, or Logout in green
+  while logged in (hover Trade for a quick look); under it a strip of rates (NIFTY, SENSEX, gold, silver, then
   XAUUSD and XAGUSD, with the day's change; a click opens the tab); DD/MM/YYYY dates; dark and
   light themes. A banner says why the screen isn't live. The option chain's expiry is a
   dropdown: pick the next expiry to view its chain (not in a replay; no trades from it). An MCX tab shows its metal's
@@ -87,11 +87,11 @@ that read it. What follows is the full app.
   top shows the bias minute by minute (red, grey, green, deeper the stronger, its number
   stamped at each 0.10 move; a Bias box hides it). On an MCX tab a dropdown switches the
   chart between the MCX future (Upstox) and the metal's spot price (XAUUSD or XAGUSD, cTrader).
-- **Config:** every tunable value is edited in the app (Tools → Config: a wide drawer with Parameters,
+- **Config:** every tunable value is edited in the app (Admin → Config: a wide drawer with Parameters,
   each explained with its effect, default and range, Factors and Versions), saved as a
   numbered, tagged version you can revert to; each signal records the version it fired
   under.
-- **Data:** Tools → Data shows what the database holds and deletes old raw ticks, store by
+- **Data:** Admin → Data shows what the database holds and deletes old raw ticks, store by
   store (each app only its own markets'; a row two markets share goes when the last of them
   lets go; a day's instrument files go with their exchange's last ticks), giving the space
   back to the disk, and streams the raw data: every broker tick with all its
@@ -99,7 +99,7 @@ that read it. What follows is the full app.
 - **Logs:** the app logs to `data/logs/tradedisha-<app>.log` (rotating; one file per app,
   `TRADEDISHA_LOG_LEVELS` turns one package up, e.g. `{"upstox":"DEBUG"}`) as well as the
   terminal;
-  Tools → Logs shows its warnings and errors with their tracebacks, searchable and by
+  Admin → Logs shows its warnings and errors with their tracebacks, searchable and by
   package, and the feed's gaps in words: how long, from when, and whether the computer was
   asleep; "All apps" shows every app's log and events in the home.
 
@@ -168,7 +168,7 @@ app chosen: it reads the instrument files, and a restart reads back recorded tic
 - **Any app, Mac or Linux server: 1 CPU and 1 GB of memory for the app.** That is
   over twice the live start's peak. The container's CPUs were the Mac's, and a cloud vCPU
   is usually slower, so 0.25 CPU is not a size to rent.
-- **Disk: 1 GB for the app, and the growth above** until old ticks are deleted (Tools →
+- **Disk: 1 GB for the app, and the growth above** until old ticks are deleted (Admin →
   Data). A month of sessions is about 16 GB for full, 7 GB for NSE and 9 GB for bullion.
 - Python 3.12 (uv installs it) and, to build a bundle, Node as above.
 
@@ -224,7 +224,7 @@ Things to know:
 
 - **Each app has its own page.** `make start APP=…` and `make dev APP=…` build the page
   with that app's markets and connectors only: the bullion page opens on GOLD and carries
-  no NSE code, the NSE page has no MCX tab and no Tools → cTrader. A page against a
+  no NSE code, the NSE page has no MCX tab and no Admin → cTrader. A page against a
   backend running fewer markets than it has (the full page against the bullion app, say)
   shows only the backend's markets, and a page built for another app than the server
   runs says so in a red band (`make dev APP=nse` against a full backend, say).
@@ -252,14 +252,14 @@ Things to know:
   upgrade, replace the folder; the home keeps the data and your config edits. Machines
   never share a database. Running on a server (systemd, HTTPS) is not planned for now.
 
-Deleting old ticks (Tools → Data) gives the space back to the disk. A database file whose
+Deleting old ticks (Admin → Data) gives the space back to the disk. A database file whose
 incremental vacuum is off (an older one) needs this once, with the app stopped:
 
 ```bash
 make compact               # the database in .env; needs free disk about the size of the data kept
 ```
 
-In development, open http://localhost:5173. Add `?debug=1` (or choose **Tools → Latency**) for the
+In development, open http://localhost:5173. Add `?debug=1` (or choose **Admin → Latency**) for the
 per-hop latency overlay.
 
 ### Feed modes
@@ -270,7 +270,7 @@ Set `TRADEDISHA_FEED_PROVIDER` in `.env`:
 |---|---|
 | `synthetic` (default) | Random-walk prices for NIFTY (spot, future and option chain), and for the MCX tabs (GOLD, GOLDM, SILVER, SILVERM, with the gold and silver options) and the macro contracts (USD/INR, crude) from made-up contracts, ticking regardless of market hours; `TRADEDISHA_SYNTHETIC_MCX=false` leaves NIFTY alone. With `TRADEDISHA_ENFORCE_SIGNAL_HOURS=true` each market ticks only in its own hours. Ticks are recorded to SQLite. `TRADEDISHA_SYNTHETIC_TREND_PER_TICK=0.02` adds an upward drift (in strike steps per spot tick) to exercise re-centring. |
 | `replay` | Replays a recorded day from SQLite, driving the app clock from tick timestamps. `TRADEDISHA_REPLAY_DATE=YYYY-MM-DD` picks the day (default: latest); `TRADEDISHA_REPLAY_SPEED=0` runs as fast as possible. `TRADEDISHA_REPLAY_DROP='["10:05:00-10:07:30"]'` withholds the ticks in those IST time ranges, to see how the app behaves through a feed outage. |
-| `upstox` | Live market data. Needs `TRADEDISHA_UPSTOX_API_KEY` / `_SECRET` in `.env` and an Upstox app whose redirect URL is `http://127.0.0.1:8000/api/auth/callback`. Press **Login** in the top bar once a day (the token ends at 03:30 IST); **Logout** ends it sooner. Set `TRADEDISHA_DB_PATH=data/live.sqlite` so live recordings stay apart from synthetic ones; replay with the same path replays a live day against that day's real instruments. The MCX tabs (GOLD, GOLDM, SILVER, SILVERM) come from this feed; a replay shows them only with `TRADEDISHA_REPLAY_BULLION=true`, which also replays that day's recorded bullion ticks (`APP=bullion` replays them without it). SENSEX is recorded with the NSE ticks, so a replay of a day recorded with it shows it. The macro ticks (currency futures, crude) and cTrader's spot gold and silver (XAUUSD, XAGUSD; the app's client id and secret in `.env` as `TRADEDISHA_CTRADER_CLIENT_ID` / `_SECRET`, or in the app, and the access and refresh tokens from its Playground pasted into **Tools → cTrader**; demo server unless `TRADEDISHA_CTRADER_HOST=live`; prices only) are recorded with the bullion ticks, so a replay has macro evidence only with that flag too; NIFTY's GIFT Nifty gap replays either way. MCX closes at 23:30, or 23:55 while the US is on standard time: set `TRADEDISHA_MCX_CLOSE=23:55` for those months. |
+| `upstox` | Live market data. Needs `TRADEDISHA_UPSTOX_API_KEY` / `_SECRET` in `.env` and an Upstox app whose redirect URL is `http://127.0.0.1:8000/api/auth/callback`. Press **Login** in the top bar once a day (the token ends at 03:30 IST); **Logout** ends it sooner. Set `TRADEDISHA_DB_PATH=data/live.sqlite` so live recordings stay apart from synthetic ones; replay with the same path replays a live day against that day's real instruments. The MCX tabs (GOLD, GOLDM, SILVER, SILVERM) come from this feed; a replay shows them only with `TRADEDISHA_REPLAY_BULLION=true`, which also replays that day's recorded bullion ticks (`APP=bullion` replays them without it). SENSEX is recorded with the NSE ticks, so a replay of a day recorded with it shows it. The macro ticks (currency futures, crude) and cTrader's spot gold and silver (XAUUSD, XAGUSD; the app's client id and secret in `.env` as `TRADEDISHA_CTRADER_CLIENT_ID` / `_SECRET`, or in the app, and the access and refresh tokens from its Playground pasted into **Admin → cTrader**; demo server unless `TRADEDISHA_CTRADER_HOST=live`; prices only) are recorded with the bullion ticks, so a replay has macro evidence only with that flag too; NIFTY's GIFT Nifty gap replays either way. MCX closes at 23:30, or 23:55 while the US is on standard time: set `TRADEDISHA_MCX_CLOSE=23:55` for those months. |
 
 Trading holidays are read from `config/nse/nse-holidays.txt`, and MCX's (which differ, and
 include evening-only days) from `config/macro/mcx-holidays.txt`. US data releases (CPI, payrolls)

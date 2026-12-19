@@ -47,7 +47,7 @@ it to this one.
                                                                                  │
                                                        HTTP + WS (localhost)     ▼
               Frontend (React, single page): top bar, NSE and MCX tabs,
-              panels, option chain, Bank page
+              panels, option chain, Trade page
 ```
 
 Single process, single user, runs on the trader's Mac. All state is in memory during the
@@ -156,7 +156,7 @@ TradeDisha/
 │       │   ├── test/            # core's fixtures, the fake socket
 │       │   └── components/      # one folder per shared component: TopBar, IndexTabs,
 │       │                        # BiasMeter, PriceChart, SignalCard, EvidenceTable,
-│       │                        # SignalHistory, ToolsMenu, Drawer, ConfigDrawer,
+│       │                        # SignalHistory, AdminMenu, Drawer, ConfigDrawer,
 │       │                        # DataDrawer, StatusBanner, PanelFrame, SidePanel,
 │       │                        # RightColumn, Headlines, Divider, DebugOverlay,
 │       │                        # FactorSwitch, ConfigVersionChip, Facts, RatesStrip,
@@ -171,7 +171,8 @@ TradeDisha/
 │       │   ├── macro/           # module.ts
 │       │   └── trade/           # a feature: module.ts, store, types, api.ts, lib/ (P&L,
 │       │                        # ticket, stats, trade path); components: TradeLive, Bank,
-│       │                        # BankPage, TradeLog, TradeSummary, OpenTrades, TradeChart,
+│       │                        # TradePage, BankStatement, TradeLog, TradeSummary,
+│       │                        # OpenTrades, TradeChart,
 │       │                        # SignalActions, TradeTicket, LevelsEditor, …; fixtures
 │       ├── connectors/
 │       │   ├── upstox/          # index.ts, api.ts (logout), UpstoxAccount (Login/Logout)
@@ -1003,7 +1004,7 @@ Exit fill uses the LTP that triggered the exit (no simulated slippage on exit).
 While the feed is down, target/stop are not evaluated (no prices). On the first tick after
 resume, all open trades on that instrument are evaluated against it. The square-off timer
 fires regardless of feed state. Entry always requires a live feed, so there is no entry
-fill quality. The Trades page shows a badge for anything other than `live`.
+fill quality. The Trade page shows a badge for anything other than `live`.
 
 ### 8.2 P&L
 
@@ -1028,7 +1029,7 @@ the signals. Last, when there are any, `manual`: every trade opened by hand, ind
 bullion together. For each: trades, hits, hit rate, average win (net), average loss (net),
 net total, gross total, average duration, breakdown by exit reason, count of non-`live`
 fills. Computed on request from `paper_trades`; small enough not to cache. The page does
-not call it: the Trades summary is worked out from the rows the table shows, with the same
+not call it: the trade summary is worked out from the rows the table shows, with the same
 groups and the same win rule.
 
 ### 8.4 Open trades and signals
@@ -1085,7 +1086,7 @@ available = balance − held
   realised, balance, blocked, available, open trades and the ledger (oldest first). The
   same object is in `hello` (`bank`) and in a `bank` frame after any paper-trade change
   and after a parameters change. The page shows it as a strip above the open trades and
-  at the top of the Bank page, with unrealised P&L (the open trades' live net) beside it.
+  at the top of the Trade page, with unrealised P&L (the open trades' live net) beside it.
   Each open trade shows what it blocks.
 - **Statement.** `GET /api/bank/statement?from=&to=&kind=&index=` lists every cash move,
   oldest first. The ledger's rows come first: `OPEN`, `DEPOSIT`, `WITHDRAW`. Then, for each
@@ -1096,13 +1097,13 @@ available = balance − held
   There is one account per database, so every app lists every row and the balance adds up
   from the rows shown; `own` is false on a trade of a market the app does not load (no
   loaded part's `MarketTrading` owns it), which the page shows as a plain ledger row: its date,
-  contract and side and its money as any other row, but no link to the Trades page, which
+  contract and side and its money as any other row, but no link to the Trade page, which
   holds only this app's markets (and so no detail view or chart).
   The running figures are worked out over the whole history and then filtered, so a
   filtered row still shows the bank as it stood. A market filter keeps trade rows only.
   The opening deposit is always first: ledger rows carry the wall clock and trades the
   market clock, which in a replay is another day. The last row's figures equal the
-  summary's. The Bank page is this statement.
+  summary's. The Trade page's Bank statement view is this statement.
 
 ### 8.6 Trade hints
 
@@ -1141,7 +1142,7 @@ following the hint would have made. A closed trade keeps the hint it closed unde
 The page shows the hint wherever a trade is shown, as one bold, bordered badge (green Book
 profit, red Cut loss, blue Hold) with the reason on hover: the Open trades panel, the
 open-trades peek and the open trades on the signal card (each with the reason beside it),
-and the Trades page rows. The Trades page detail adds the hint and reason ("Hint at close"
+and the Trade page rows. The Trade page detail adds the hint and reason ("Hint at close"
 for a closed trade), the first Book profit or Cut loss with its time, price and net, and
 every change (`GET /paper-trades/{id}` returns them as `hints`).
 
@@ -1474,7 +1475,7 @@ about paper trades and the bank in `frontend/src/modules/trade/` (§11.4).
 ```
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ TradeDisha  ● LIVE 11:42:07  ● Feed 0.4s   NIFTY 24,512.40   FUT 24,548.10   │
-│                           Dashboard   Bank   Trades 1   Tools ▾   ☾   Logout │
+│                                  Dashboard   Trade 1    Admin ▾   ☾   Logout │
 │ NIFTY 24,512.40 +0.42% │ SENSEX 80,911.05 +0.38% │ GOLD 1,34,914.00 −1.31% │…│
 ├────────────────────────────────────────────────┬─────────────────────────────┤
 │ NSE [NIFTY] │ MCX GOLD GOLDM SILVER SILVERM    │ OPTION CHAIN             [–]│
@@ -1552,9 +1553,9 @@ NIFTY tab                           Headlines minimised
   market status (pre-open / live / closed / holiday, with clock) and feed health with tick
   age colour (green < 2 s, amber < 10 s, red otherwise) (the login shows only as the Login
   or Logout button, §14.1); the open tab's tickers (TabTickers, below); on the right the
-  pages as tabs, Dashboard · Bank · Trades (`#bank`, `#trades`; the old `#journal` opens
-  Bank; Bank and Trades are the `trade` module's, §11.4) with icons, the open-trade count on Trades and, on Dashboard, an amber count of
-  the panels minimised, naming them on hover; then the tools (Tools, a menu holding
+  pages as tabs, Dashboard · Trade (`#trades`; the `trade` module's page, §11.4, which holds
+  the bank too) with icons, the open-trade count on Trade and, on Dashboard, an amber count
+  of the panels minimised, naming them on hover; then the tools (Admin, a menu holding
   Config, Data, Logs, cTrader and Latency, with the cTrader chip beside it while its token
   is missing or expired; theme) and Login or a green Logout last. There is no Restore
   panels or Headlines button: each panel expands from its own frame, or the chain and
@@ -1564,14 +1565,14 @@ NIFTY tab                           Headlines minimised
   an MCX tab they read `MCX LIVE` / `MCX CLOSED` and the newest bullion tick. While that
   market is closed, a quiet feed is shown muted instead of amber or red; a dropped
   connection is always red.
-  - **Hover card** (`HoverCard`): Trades shows a read-only preview under
+  - **Hover card** (`HoverCard`): Trade shows a read-only preview under
     the button, after a quarter-second hover (a pass across the bar opens nothing) or on
     keyboard focus; it stays while the pointer moves into it and closes on leaving, Esc or
     a click, which does the button's own thing unchanged. No card while its full view is
-    showing (the Trades page), and the
+    showing (the Trade page), and the
     button carries no native `title`, which would cover the card. A card is mounted only
     while open, so what it reads costs nothing otherwise.
-    - Trades: every open paper trade in all markets, one line each (market, instrument,
+    - Trade: every open paper trade in all markets, one line each (market, instrument,
       quantity, entry → now, live net P&L and the hint with its reason (§8.6), live from
       `paper_trade` frames), the total, or "No open paper trades." (`OpenTradesPeek`). The
       card is wider than others (up to 42rem, `HoverCard wide`) so each trade stays on one
@@ -1830,17 +1831,21 @@ NIFTY tab                           Headlines minimised
   kept (the note under the boxes says which). A refusal is shown and Open is disabled.
   Open waits for the server (`POST /paper-trades/manual`), puts the trade in the store and
   closes; a refusal is shown under the boxes. Escape, Cancel or the backdrop close it.
-- **Bank page** (`#bank`, `BankPage`): the paper bank's strip and its statement (§8.5),
+- **Trade page** (`TradePage`): the paper bank's strip (§8.5) on top, which stays in view as
+  the page scrolls, then two views as tabs: **Trades** (`#trades`) and **Bank statement**
+  (`#bank`; the old `#journal` opens it too). Each has its own hash, so a reload, the back
+  button and a link keep the view. Trade in the top bar opens the first.
+- **Bank statement** (`#bank`, `BankStatement`): every cash move (§8.5),
   newest first by default: a "Newest first" / "Oldest first" button beside the filters, or
   the Date header (↓ / ↑), flips the order, which is remembered in the browser; only the
   display flips, the rows keep their figures and nothing is refetched. Each row: date and
   time, kind (Opening deposit, Deposit, Withdrawal, Blocked, Settled), the trade (linking
-  to the Trades page; another app's market's trade, `own` false, as plain muted text whose
-  title says its detail is on that app's Trades page), held, cash, then balance, blocked
+  to the Trades view; another app's market's trade, `own` false, as plain muted text whose
+  title says its detail is on that app's Trade page), held, cash, then balance, blocked
   and available after the row (available at or below zero in red). It is filtered by market, kind and
   date range on the server, and refetched when a trade changes or the socket's bank shows a
   new cash move.
-- **Trades page** (`#trades`, `TradeLog`): paper trades, index options and bullion,
+- **Trades view** (`#trades`, `TradeLog`): paper trades, index options and bullion,
   filtered by market and dates on the server. Open trades come first under "Open now" with
   their unrealised total: the price now, net so far and time held, ticking from the
   socket's `paper_trade` frames (a close shows before the page refetches). Open trades
@@ -1881,7 +1886,7 @@ NIFTY tab                           Headlines minimised
   markets when it has two or more. Signal trades and trades opened by hand are kept apart,
   as in §8.3.
 - **TradeChartButton**: a small line-chart icon ("Chart of this trade") on each trade row of
-  the Trades page and the Open paper trades panel; it sets the trade store's `chartTradeId`,
+  the Trade page and the Open paper trades panel; it sets the trade store's `chartTradeId`,
   and the module's overlay (`TradeLive`) opens TradeChart for it. It works with the feed down.
 - **TradeChart** (the "Chart" drawer, §8.7, the wide drawer): the facts (entry price and
   time; exit price, time and reason, or the price now; net, or net so far; the step, and
@@ -1925,7 +1930,7 @@ NIFTY tab                           Headlines minimised
   recorded), name the underlying, say when it has none or nothing recorded, and count the
   gaps over a minute where the line breaks (`modules/trade/lib/tradePath.ts`). With no ticks recorded it
   says so in place of the canvas; a failed load says why, with Try again.
-- **Tools menu** (`ToolsMenu`, in the TopBar): a plain "Tools" button; its menu holds
+- **Admin menu** (`AdminMenu`, in the TopBar): a plain "Admin" button; its menu holds
   **Config**, **Data**, **Logs** and **cTrader**, each opening a drawer, and **Latency**,
   which turns the latency overlay (§13) on or off and is ticked while it is on. It opens
   over an open drawer, and a choice there swaps the drawers. It closes on a choice, a
@@ -1990,7 +1995,7 @@ NIFTY tab                           Headlines minimised
     detail. Problems (gaps and logouts)
     by default, All events for the rest; a status line counts the gaps shown, their total
     length and how many were while the app was not running.
-- **Config drawer** (`ConfigDrawer`, from Tools → Config): its header reads "Config  in
+- **Config drawer** (`ConfigDrawer`, from Admin → Config): its header reads "Config  in
   force: v7 higher bar, saved DD/MM/YYYY HH:MM", with "applies from HH:MM" after a save
   until that minute comes. Three tabs:
   - **Parameters**: a form built from `/parameters/schema`, one group per section and
@@ -2037,8 +2042,8 @@ NIFTY tab                           Headlines minimised
   same names. Bullish green, bearish red, neutral slate. There is no colour-blind palette;
   one would be another token swap.
 - **Dates**: every date shown is DD/MM/YYYY, produced by one `fmtDate` helper in
-  `core/lib/format.ts` that accepts an ISO date string or epoch ms (IST). This covers the Bank
-  and Trades pages' dates, option and futures expiry on the tiles, signal card and chain
+  `core/lib/format.ts` that accepts an ISO date string or epoch ms (IST). This covers the Trade
+  page's dates, option and futures expiry on the tiles, signal card and chain
   header, the replay day in the top bar, and the Data drawer (oldest/newest day, preview,
   result). Dates stay ISO on the wire, in the config file and in file names. Native date
   pickers follow the browser's locale and are not overridden *(my call)*; the Data
@@ -2047,7 +2052,7 @@ NIFTY tab                           Headlines minimised
   The top bar, rates strip, tabs and right-hand column stay in place; the main column
   scrolls (§11.1).
 - **Motion**: value changes flash subtly (150 ms, `core/lib/useFlash.ts`) and the meter eases
-  over 300 ms. The only continuous animation is the pulsing dot on the Trades page's open
+  over 300 ms. The only continuous animation is the pulsing dot on the Trade page's open
   trades, which reduced motion stills.
 - **Performance**: incoming WS frames are merged into the store and each panel reads only
   the slice it shows (§13), so a frame re-renders what it changes and nothing else; the
@@ -2069,20 +2074,20 @@ NIFTY tab                           Headlines minimised
   band, its liveness, pill and banner, its newest tick (a `Reader` over its own store,
   `core/lib/reader.ts`), and the components core renders for the focus: tiles, chart, chain,
   any bias extra (NSE's flow line), tickers and its part of the rates strip. A connector
-  gives its top-bar control (Upstox's login) and its Tools entries (cTrader's drawer and
+  gives its top-bar control (Upstox's login) and its Admin entries (cTrader's drawer and
   chip). Core never calls a module's hook in a loop, so the hooks stay in one order when
   the focus moves between markets. The list is filtered at run time by the health's
   `modules`, so a page against a lean app shows only that app's markets; before the first
   health every module counts.
 - **Trades on the page.** The `trade` module has a `TradingContribution` in place of a
-  market's: its pages (Bank, and Trades with its open count and hover card), the open trades
+  market's: its page (Trade, with its open count and hover card), the open trades
   panel, an overlay mounted on every page (the trade chart's drawer, and opening the panel on
   a new trade), what goes under a signal (`SignalActions`) and the ticket. Core and the markets
   reach it only through `useTrading()`, and no market imports it. A market says what one of its
   trades takes by default (`MarketContribution.defaultLots`) and asks for the ticket with
   `useTicket()`. Without the module (an app that leaves it out, or a backend whose
-  `health.modules` lacks it) the page has no trade buttons, ticket, open trades panel, Bank or
-  Trades page; `#bank` and `#trades` open the dashboard, and the panel keeps its place in the
+  `health.modules` lacks it) the page has no trade buttons, ticket, open trades panel or
+  Trade page; `#bank` and `#trades` open the dashboard, and the panel keeps its place in the
   saved order for an app that has it.
 - **One page per app.** `main.tsx` imports the app from `@app/modules`, which
   `vite.config.ts` points at `apps/<app>.ts` for `TRADEDISHA_APP` (else the repo `.env`'s,
@@ -2279,7 +2284,7 @@ See §11.3 Performance. Additionally:
   never by `App`, so a tick re-renders the tiles and the top bar, not the page; a clock
   tick re-renders only what shows time.
 - The clock (`useNow`) is one shared timer per interval: every reader sees the same
-  moment, and only readers re-render. Headline rows and Trades-page rows are memoised and
+  moment, and only readers re-render. Headline rows and Trade-page rows are memoised and
   given what they show (a headline's freshness band, `now` only for an open trade), so
   the clock does not re-render a row whose text cannot change.
 - The production build (`vite.config.ts`) splits the libraries from the app's code:
@@ -2296,7 +2301,7 @@ See §11.3 Performance. Additionally:
   received since the last paint, and none is queued while the tab is hidden: a hidden tab
   paints nothing, so callbacks queued there would pile up and then report minutes of
   "paint" time.
-- `/api/metrics` and the dev overlay (toggle with `?debug=1` or Tools → Latency) show
+- `/api/metrics` and the dev overlay (toggle with `?debug=1` or Admin → Latency) show
   per-hop p50/p95/p99.
 - **Per market.** The four price hops (`src_to_in`, `in_to_out`, `out_to_recv`,
   `recv_to_paint`) are kept for each market's tickers under the same budget:
@@ -2554,7 +2559,7 @@ like, or a token-invalidated event) stops the stream until new credentials or a 
   - A line on getting the tokens from the Playground, with a link to
     `openapi.ctrader.com/apps`.
   - While the state is `missing` or `expired` (and cTrader is set up), a warn chip beside
-    Tools, "cTrader token" or "cTrader expired", opens this drawer.
+    Admin, "cTrader token" or "cTrader expired", opens this drawer.
 
 ---
 
@@ -3513,7 +3518,7 @@ and bullion liveness (§23.2).
 | Tick pruning | preview matches deletion; derived tables untouched; prune during live append; vacuum reclaims space; the last-owner rule (a shared row kept until every owner lets go; each app only its own stores; pruning every store equals one prune of everything); instrument files go with their exchange's last ticks of a day, never today's or on the synthetic feed |
 | Integration | replay recorded ticks through the full session (fault injection, a recorded live day, a bullion evening) and assert the persisted results; there is no golden-file comparison |
 | API | FastAPI test client for REST contracts; WS `hello` and per-second frames |
-| Frontend | Vitest component tests beside each component (SignalCard states, EvidenceTable, TopBar, StatusBanner, BullionView, …) and store tests, a market's in its module; each app's page (`apps/<app>.test.tsx`: its tabs, rates strip, panels and Tools) and its list against the backend app's (`apps/apps.test.ts`); no browser end-to-end suite |
+| Frontend | Vitest component tests beside each component (SignalCard states, EvidenceTable, TopBar, StatusBanner, BullionView, …) and store tests, a market's in its module; each app's page (`apps/<app>.test.tsx`: its tabs, rates strip, panels and Admin menu) and its list against the backend app's (`apps/apps.test.ts`); no browser end-to-end suite |
 | Bullion | parameters, five-group aggregation (trend, OI, flow, macro, MCX options), the offset queue, the signal gates and lifecycle, short P&L, MCX square-off, ownership on restore, recording and replay |
 | Fault injection | replay provider configured to drop/delay ranges; assert reconnect, re-subscribe, and degraded-mode behaviour |
 | App gates | each lean app (`nse`, `bullion`) in an environment of its own packages only (below) |

@@ -153,7 +153,7 @@ function OverlayBody({
   )
 }
 
-/** the latency table per market and hop, the backend's last minute; Tools, Latency or `?debug` */
+/** the latency table per market and hop, the backend's last minute; Admin, Latency or `?debug` */
 export function DebugOverlay() {
   const m = useMetrics()
   const grid = m ? byMarket(m.last_1m) : null

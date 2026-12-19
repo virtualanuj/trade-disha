@@ -111,7 +111,7 @@ export interface MarketContribution {
   claims: (name: string) => boolean
   /** every name no other market claims is this one's: NSE's indices, past ones too */
   rest?: boolean
-  /** the Trades and Bank pages' filter: its markets beyond its tabs (a metal not loaded) */
+  /** the Trade page's filters: its markets beyond its tabs (a metal not loaded) */
   markets: readonly string[]
   /** its group in the trade summary: 'Index options', 'Bullion' */
   tradeGroup: { key: string; label: string }
@@ -162,10 +162,11 @@ export interface PageProps {
 
 /** A page beside the dashboard, with its button in the top bar. */
 export interface PageEntry {
-  /** its place in the URL hash: 'bank' → `#bank` */
+  /** its place in the URL hash: 'trades' → `#trades` */
   id: string
-  /** hashes it was once at, which still open it */
-  was?: readonly string[]
+  /** other hashes that open it: a view of its own, or an old name (the page reads which with
+   * `useHash`) */
+  also?: readonly string[]
   label: string
   Icon: ComponentType
   Page: ComponentType<PageProps>
@@ -245,17 +246,17 @@ export interface FrontendModule {
 /** what the socket needs of a module: its part of hello and its frames */
 export type FrameModule = Pick<FrontendModule, 'name' | 'hello' | 'frames' | 'lines'>
 
-/** One Tools menu entry and its drawer (Config, Data and Logs are core's). */
+/** One Admin menu entry and its drawer (Config, Data and Logs are core's). */
 export interface ToolEntry {
   id: string
   label: string
   Icon: ComponentType
   Drawer: ComponentType<{ onClose: () => void }>
-  /** a chip beside the Tools button that opens the drawer (a lapsed token); null: none */
+  /** a chip beside the Admin button that opens the drawer (a lapsed token); null: none */
   chip?: (health: HealthResponse | null) => { text: string; title: string } | null
 }
 
-/** A connector's part of the page: its account control and its Tools entries. */
+/** A connector's part of the page: its account control and its Admin entries. */
 export interface FrontendConnector {
   name: string
   /** the top bar's rightmost control (the login), with its own rule before it */
@@ -322,7 +323,7 @@ export function useFactorScopes(): FactorScope[] {
 }
 
 /** The app's trading module, if it has one and the backend runs it: without it there are no
- * trade buttons, no ticket, and no Bank or Trades page (E80). */
+ * trade buttons, no ticket, and no Trade page (E80). */
 export function useTrading(): TradingContribution | undefined {
   return tradingOf(useModules())
 }

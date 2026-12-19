@@ -1,0 +1,54 @@
+import type { ComponentType } from 'react'
+
+import { BankIcon, TradesIcon } from '../../../../core/components/Icons/Icons'
+import type { PageProps } from '../../../../core/lib/modules'
+import { useHash } from '../../../../core/lib/view'
+import { BANK_HASHES } from '../../lib/views'
+import { LiveBank, LiveBankStatement, LiveTradeLog } from '../TradeLive/TradeLive'
+
+/**
+ * The Trade page (E81): the paper bank on top, then the trades or the bank's statement. Each
+ * view has its own hash (#trades, #bank), so a reload, the back button and a link keep it.
+ */
+export function TradePage(props: PageProps) {
+  const onBank = BANK_HASHES.includes(useHash())
+  return (
+    <div className="flex min-w-0 flex-1 flex-col text-xs" data-testid="trade-page">
+      <div className="flex flex-col gap-2 px-4 pt-4">
+        <div className="rounded border border-border bg-bg-elev p-3">
+          <LiveBank />
+        </div>
+        <nav className="flex border-b border-border" aria-label="Trades and bank">
+          <ViewLink href="#trades" label="Trades" Icon={TradesIcon} active={!onBank} />
+          <ViewLink href="#bank" label="Bank statement" Icon={BankIcon} active={onBank} />
+        </nav>
+      </div>
+      {onBank ? <LiveBankStatement {...props} /> : <LiveTradeLog {...props} />}
+    </div>
+  )
+}
+
+function ViewLink({
+  href,
+  label,
+  Icon,
+  active,
+}: {
+  href: string
+  label: string
+  Icon: ComponentType
+  active: boolean
+}) {
+  return (
+    <a
+      href={href}
+      aria-current={active ? 'page' : undefined}
+      className={`-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-1.5 text-sm font-medium ${
+        active ? 'border-accent text-fg' : 'border-transparent text-fg-muted hover:text-fg'
+      }`}
+    >
+      <Icon />
+      {label}
+    </a>
+  )
+}

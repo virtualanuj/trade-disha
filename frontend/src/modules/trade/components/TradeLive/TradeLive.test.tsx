@@ -11,7 +11,7 @@ beforeEach(() => {
   useTradeStore.setState({ trades: [], bank: makeBank(), chartTradeId: null })
 })
 
-describe('the Trades button’s count and hover card (E27)', () => {
+describe('the Trade button’s count and hover card (E27)', () => {
   it('counts the open trades of every market, and says nothing with none open', () => {
     const { container } = render(<TradesBadge />)
     expect(container).toBeEmptyDOMElement()

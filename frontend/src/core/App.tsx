@@ -20,7 +20,7 @@ import { ChartBias } from './components/ChartBias/ChartBias'
 import { RightColumn } from './components/RightColumn/RightColumn'
 import { currentBanner } from './components/StatusBanner/banner'
 import { StatusBanner } from './components/StatusBanner/StatusBanner'
-import { ToolsMenu } from './components/ToolsMenu/ToolsMenu'
+import { AdminMenu } from './components/AdminMenu/AdminMenu'
 import { clampLayout, DEFAULT_LAYOUT, LIMITS, parseLayout } from './lib/layout'
 import type { Layout } from './lib/layout'
 import { loadedModules, moduleFor, ModulesContext, tradingOf } from './lib/modules'
@@ -40,11 +40,11 @@ import { useNewsSeen } from './lib/useNewsSeen'
 import { asInterval } from './lib/chartIntervals'
 import { CHART_BIAS_KEY, asShowBias } from './lib/biasBar'
 import { usePref } from './lib/usePref'
-import { DASHBOARD, hashFor, viewFromHash, type View } from './lib/view'
+import { DASHBOARD, hashFor, useHash, viewFromHash, type View } from './lib/view'
 import { useMarketStore } from './state/store'
 import { useTheme } from './theme/useTheme'
 
-/** the latency overlay: on when the URL has `?debug`, toggled from the Tools menu; not kept */
+/** the latency overlay: on when the URL has `?debug`, toggled from the Admin menu; not kept */
 function useDebugFlag(): [boolean, () => void] {
   const [debug, setDebug] = useState(() => new URLSearchParams(location.search).has('debug'))
   return [
@@ -94,16 +94,7 @@ function useLayout(): [Layout, (change: Partial<Layout>) => void] {
 /** The page shown, kept in the URL hash so reload and the back button work; the hash of a
  * page that is not among `pages` shows the dashboard. */
 function useView(pages: readonly PageEntry[]): [View, (view: View) => void] {
-  const [hash, setHash] = useState(() => location.hash)
-  useEffect(() => {
-    const sync = () => {
-      setHash(location.hash)
-    }
-    window.addEventListener('hashchange', sync)
-    return () => {
-      window.removeEventListener('hashchange', sync)
-    }
-  }, [])
+  const hash = useHash()
   /** stable: the rates strip's memoised entries take a callback built on it */
   const show = useCallback((next: View) => {
     location.hash = hashFor(next)
@@ -347,8 +338,8 @@ export default function App({ app }: { app: AppDefinition }) {
             c.Account ? <c.Account key={c.name} health={health} /> : null,
           )}
           tickers={market ? <market.Tickers key={focusModule.name} focus={selected} /> : null}
-          toolsMenu={
-            <ToolsMenu
+          adminMenu={
+            <AdminMenu
               parameters={parameters}
               effectiveFrom={parametersEffectiveFrom}
               onSaved={applyParameters}

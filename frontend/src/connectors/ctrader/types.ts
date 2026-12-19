@@ -1,7 +1,7 @@
 import type { CtraderState } from '../../core/api/types'
 
 /*
- * cTrader's REST types (the backend's `ctrader:api`), the Tools drawer's. The health's
+ * cTrader's REST types (the backend's `ctrader:api`), the Admin drawer's. The health's
  * `ctrader` state is core's: core's health schema carries it.
  */
 
@@ -13,7 +13,7 @@ export interface CtraderSymbolOut {
   updated_ts: number | null
 }
 
-/** Tools -> cTrader (E65): the credentials, each secret masked, and how the stream is doing */
+/** Admin -> cTrader (E65): the credentials, each secret masked, and how the stream is doing */
 export interface CtraderStatusOut {
   state: CtraderState
   host: 'demo' | 'live'

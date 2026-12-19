@@ -15,7 +15,7 @@ import { tradesSummary } from '../../lib/summary'
 import { useTradeStore } from '../../store'
 import type { PaperTradeOut } from '../../types'
 import { Bank } from '../Bank/Bank'
-import { BankPage } from '../BankPage/BankPage'
+import { BankStatement } from '../BankStatement/BankStatement'
 import { OpenTrades, OpenTradesPeek } from '../OpenTrades/OpenTrades'
 import { TradeChart } from '../TradeChart/TradeChart'
 import { TradeLog } from '../TradeLog/TradeLog'
@@ -60,7 +60,7 @@ export function TradesPanel({ frame, focus, canClose }: TradesPanelProps) {
 /**
  * On every page: the trade chart drawer a row's chart icon opens (E74), and a newly opened
  * trade bringing its minimised panel back, once. It is never unmounted, so going to the
- * Bank page and back does not make the same trades new again.
+ * Trade page and back does not make the same trades new again.
  */
 export function TradeOverlay({ theme, focus, onNewTrade }: OverlayProps) {
   const chartTradeId = useTradeStore((s) => s.chartTradeId)
@@ -80,24 +80,22 @@ export function TradeOverlay({ theme, focus, onNewTrade }: OverlayProps) {
   ) : null
 }
 
-/** The paper bank with the open trades' live P&L, for the Bank page. */
-function LiveBank() {
+/** The paper bank with the open trades' live P&L, on top of the Trade page. */
+export function LiveBank() {
   const bank = useTradeStore((s) => s.bank)
   const open = useOpenTrades()
   return <Bank bank={bank} openTrades={open} />
 }
 
-/** The Bank page; it refetches when a trade opens or closes, or cash moves. */
-export function LiveBankPage({ markets }: PageProps) {
+/** The bank's statement; it refetches when a trade opens or closes, or cash moves. */
+export function LiveBankStatement({ markets }: PageProps) {
   const revision = useTradeStore((s) => tradeRevision(s.trades))
   /** a deposit or withdrawal adds a ledger row */
   const cashMoves = useTradeStore((s) => s.bank?.ledger.length ?? 0)
-  return (
-    <BankPage markets={markets} revision={revision} cashMoves={cashMoves} bank={<LiveBank />} />
-  )
+  return <BankStatement markets={markets} revision={revision} cashMoves={cashMoves} />
 }
 
-/** The Trades page, with the socket's trades and the clock for open trades' time held. */
+/** The trade log, with the socket's trades and the clock for open trades' time held. */
 export function LiveTradeLog({ markets, closeBlock }: PageProps) {
   const now = useMarketNow(500)
   const trades = useTradeStore((s) => s.trades)
@@ -114,7 +112,7 @@ export function LiveTradeLog({ markets, closeBlock }: PageProps) {
   )
 }
 
-/** The open-trade count on the Trades button; nothing with none open. */
+/** The open-trade count on the Trade button; nothing with none open. */
 export function TradesBadge() {
   const n = useTradeStore((s) => openTradeCount(s.trades))
   if (n === 0) return null
@@ -129,7 +127,7 @@ export function TradesBadge() {
   )
 }
 
-/** The Trades button's hover card (E27): mounted only while it is open, and its own reader
+/** The Trade button's hover card (E27): mounted only while it is open, and its own reader
  * of the trades, so the top bar's clock does not re-render it. */
 export const TradesPeek = memo(function TradesPeek() {
   const trades = useTradeStore((s) => s.trades)

@@ -1,21 +1,21 @@
-import { BankIcon, TradesIcon } from '../../core/components/Icons/Icons'
+import { TradesIcon } from '../../core/components/Icons/Icons'
 import { helloPart, line, on, type FrontendModule } from '../../core/lib/modules'
 import { SignalActions } from './components/SignalActions/SignalActions'
 import {
-  LiveBankPage,
   LiveTicket,
-  LiveTradeLog,
   TradeOverlay,
   TradesBadge,
   TradesPanel,
   TradesPeek,
 } from './components/TradeLive/TradeLive'
+import { TradePage } from './components/TradePage/TradePage'
+import { BANK_HASHES } from './lib/views'
 import { useTradeStore } from './store'
 import type { BankFrame, PaperTradeFrame, TradeHello } from './types'
 
 /**
  * The trade module (E80; the backend's `tradedisha.trade`): paper trades and the paper
- * bank, for whichever markets the app has. No market itself: it adds its pages, its panel
+ * bank, for whichever markets the app has. No market itself: it adds its page, its panel
  * and its part of the signal card through `trading`, and an app that does not list it has
  * signals and no trades.
  */
@@ -37,13 +37,12 @@ export const TRADE: FrontendModule = {
   },
   trading: {
     pages: [
-      // '#journal' is the page's old name: links and bookmarks still open it
-      { id: 'bank', was: ['journal'], label: 'Bank', Icon: BankIcon, Page: LiveBankPage },
       {
         id: 'trades',
-        label: 'Trades',
+        also: BANK_HASHES, // the same page, on the bank's statement (E81)
+        label: 'Trade',
         Icon: TradesIcon,
-        Page: LiveTradeLog,
+        Page: TradePage,
         Badge: TradesBadge,
         peek: { label: 'Open trades', Card: TradesPeek },
       },

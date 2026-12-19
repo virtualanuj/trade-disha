@@ -70,7 +70,7 @@ function describe(e: unknown): ConfigError[] {
   return [{ field: '<request>', message: e instanceof Error ? e.message : String(e) }]
 }
 
-/** The parameters, factor switches and versions, in a drawer opened from the Tools menu. */
+/** The parameters, factor switches and versions, in a drawer opened from the Admin menu. */
 export function ConfigDrawer({ parameters, effectiveFrom, onSaved, onClose, api = API }: Props) {
   /** the loaded markets' indices and metals with factor switches (E16, E77.9) */
   const scopes = useFactorScopes()

@@ -31,7 +31,7 @@ export function InfoIcon() {
   )
 }
 
-/** the Tools menu's Data drawer: a database */
+/** the Admin menu's Data drawer: a database */
 export function DataIcon() {
   return (
     <Svg>
@@ -42,7 +42,7 @@ export function DataIcon() {
   )
 }
 
-/** the Tools menu's cTrader drawer (E65): a key */
+/** the Admin menu's cTrader drawer (E65): a key */
 export function KeyIcon() {
   return (
     <Svg>
@@ -52,7 +52,7 @@ export function KeyIcon() {
   )
 }
 
-/** the Tools menu's Logs drawer (E60): a page of lines */
+/** the Admin menu's Logs drawer (E60): a page of lines */
 export function LogsIcon() {
   return (
     <Svg>
@@ -62,7 +62,7 @@ export function LogsIcon() {
   )
 }
 
-/** the Tools menu's Config drawer: sliders */
+/** the Admin menu's Config drawer: sliders */
 export function ConfigIcon() {
   return (
     <Svg>
@@ -74,8 +74,8 @@ export function ConfigIcon() {
   )
 }
 
-/** the Tools menu (E56): a wrench */
-export function ToolsIcon() {
+/** the Admin menu (E56): a wrench */
+export function AdminIcon() {
   return (
     <Svg>
       <path d="M10.5 2.2a3.2 3.2 0 0 0-3.9 4.2L2.4 10.6a1.4 1.4 0 0 0 2 2l4.2-4.2a3.2 3.2 0 0 0 4.2-3.9l-2 2-1.8-.5-.5-1.8z" />
@@ -83,7 +83,7 @@ export function ToolsIcon() {
   )
 }
 
-/** the Tools menu's latency overlay: a pulse trace */
+/** the Admin menu's latency overlay: a pulse trace */
 export function LatencyIcon() {
   return (
     <Svg>

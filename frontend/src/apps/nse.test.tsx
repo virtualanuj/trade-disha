@@ -28,9 +28,9 @@ vi.mock('../core/api/ws', async (actual) => ({
 const { default: App } = await import('../core/App')
 const { applyHello } = await import('../core/api/ws')
 
-/** the Tools menu's entries, opened */
+/** the Admin menu's entries, opened */
 function toolNames(): string[] {
-  fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Admin' }))
   return screen.getAllByRole('menuitem').map((i) => i.textContent)
 }
 
@@ -78,7 +78,7 @@ describe('the NSE app’s page', () => {
     )
   })
 
-  it('offers no cTrader in Tools', () => {
+  it('offers no cTrader in Admin', () => {
     render(<App app={APP} />)
     expect(toolNames()).toEqual(['Config', 'Data', 'Logs'])
   })
@@ -90,7 +90,7 @@ describe('the NSE app’s page', () => {
       ),
     )
     render(<App app={APP} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Admin' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Logs' }))
     const select = await screen.findByRole('combobox', { name: 'Package' })
     expect(

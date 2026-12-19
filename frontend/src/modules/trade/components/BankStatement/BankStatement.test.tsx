@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 
 import type { StatementQuery } from '../../api'
 import type { BankStatementOut, StatementRowOut } from '../../types'
-import { BankPage, ORDER_KEY } from './BankPage'
+import { BankStatement, ORDER_KEY } from './BankStatement'
 
 const T0 = Date.UTC(2026, 10, 20, 4, 0) // 20/11/2026 09:30 IST
 
@@ -73,11 +73,10 @@ function setup(statement: BankStatementOut = { rows }) {
     Promise.resolve(statement),
   )
   const page = (revision: number, cashMoves: number) => (
-    <BankPage
+    <BankStatement
       markets={['NIFTY', 'GOLD']}
       revision={revision}
       cashMoves={cashMoves}
-      bank={<div data-testid="bank-strip" />}
       load={load}
     />
   )
@@ -90,12 +89,11 @@ function setup(statement: BankStatementOut = { rows }) {
   }
 }
 
-describe('BankPage: the paper bank statement', () => {
-  it('lists every cash move with the figures after it, under the bank strip', async () => {
+describe('BankStatement: the paper bank’s cash moves', () => {
+  it('lists every cash move with the figures after it', async () => {
     localStorage.setItem(ORDER_KEY, JSON.stringify('asc'))
     setup()
     const lines = await screen.findAllByTestId('statement-row')
-    expect(screen.getByTestId('bank-strip')).toBeInTheDocument()
     expect(lines).toHaveLength(4)
     const blockRow = lines[1]
     if (!blockRow) throw new Error('rows')
@@ -165,13 +163,6 @@ describe('BankPage: the paper bank statement', () => {
     expect(lines[0]).toHaveTextContent('Opening deposit')
   })
 
-  it('no longer shows the summary cards, and points to the Trades page', async () => {
-    setup()
-    await screen.findAllByTestId('statement-row')
-    expect(screen.queryByTestId('stats-overall')).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Trades page' })).toHaveAttribute('href', '#trades')
-  })
-
   it('asks the server for the market, kind and dates chosen', async () => {
     const { load } = setup()
     await screen.findAllByTestId('statement-row')
@@ -228,7 +219,7 @@ describe('BankPage: the paper bank statement', () => {
     expect(within(plain).queryByRole('link')).not.toBeInTheDocument()
     expect(within(plain).getByText('GOLD FUT short')).toHaveAttribute(
       'title',
-      "Another app's market: its detail is on that app's Trades page",
+      "Another app's market: its detail is on that app's Trade page",
     )
     // the money is shown as for any row, so the balance adds up
     expect(plain).toHaveTextContent('Settled')
@@ -248,7 +239,7 @@ describe('BankPage: the paper bank statement', () => {
 
   it('shows the error from the server', async () => {
     const load = vi.fn().mockRejectedValue(new Error('boom'))
-    render(<BankPage markets={[]} revision={0} cashMoves={0} load={load} />)
+    render(<BankStatement markets={[]} revision={0} cashMoves={0} load={load} />)
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the statement: boom')
   })
 })

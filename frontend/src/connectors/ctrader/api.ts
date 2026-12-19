@@ -1,7 +1,7 @@
 import { getJson } from '../../core/api/client'
 import type { CtraderCredentialsIn, CtraderStatusOut } from './types'
 
-/** Tools -> cTrader (E65): the credentials in force, masked, and the stream's state */
+/** Admin -> cTrader (E65): the credentials in force, masked, and the stream's state */
 export function fetchCtrader(signal?: AbortSignal): Promise<CtraderStatusOut> {
   return getJson<CtraderStatusOut>('/api/ctrader', signal)
 }

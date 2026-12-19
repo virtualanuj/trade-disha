@@ -25,7 +25,7 @@ describe('loadedModules', () => {
 
 describe('tradingOf', () => {
   it('is the trade module’s part of the page, or none in an app without it (E80)', () => {
-    expect(tradingOf(APP.modules)?.pages.map((p) => p.id)).toEqual(['bank', 'trades'])
+    expect(tradingOf(APP.modules)?.pages.map((p) => p.id)).toEqual(['trades'])
     expect(tradingOf(loadedModules(APP.modules, ['nse', 'macro']))).toBeUndefined()
   })
 })

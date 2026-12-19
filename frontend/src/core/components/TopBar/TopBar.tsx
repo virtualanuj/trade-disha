@@ -21,8 +21,8 @@ interface Props {
   pill?: PillView | undefined
   theme: Theme
   onToggleTheme: () => void
-  /** the Tools menu: Config, Data and Latency (E56) */
-  toolsMenu?: ReactNode
+  /** the Admin menu: Config, Data and Latency (E56) */
+  adminMenu?: ReactNode
   /** which page is showing; with `onView`, draws the Dashboard button and one per page */
   view?: View
   onView?: (view: View) => void
@@ -224,7 +224,7 @@ function HiddenPanelsBadge({ names }: { names: readonly string[] }) {
  * nothing is ever hidden off the edge.
  */
 export function TopBar(props: Props) {
-  const { health, ws, now, lastTickTs, theme, onToggleTheme, toolsMenu } = props
+  const { health, ws, now, lastTickTs, theme, onToggleTheme, adminMenu } = props
   const { view, onView, pages = NO_PAGES } = props
   const pill = props.pill ?? appPill(health)
   const { hiddenPanels = NO_PANELS, account, tickers } = props
@@ -272,7 +272,7 @@ export function TopBar(props: Props) {
             <Rule />
           </>
         ) : null}
-        {toolsMenu}
+        {adminMenu}
         <button
           type="button"
           onClick={onToggleTheme}

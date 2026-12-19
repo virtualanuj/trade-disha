@@ -38,7 +38,7 @@ const PAGES: PageEntry[] = [
   { id: 'bank', label: 'Bank', Icon: () => null, Page: () => null },
   {
     id: 'trades',
-    label: 'Trades',
+    label: 'Trade',
     Icon: () => null,
     Page: () => null,
     Badge: () => <span>2</span>,
@@ -271,13 +271,13 @@ describe('TopBar', () => {
     const { rerender } = render(<Bar {...base} view="dashboard" />)
     const pages = within(screen.getByRole('navigation', { name: 'Pages' }))
     expect(pages.getByRole('button', { name: 'Dashboard' })).toHaveAttribute('aria-pressed', 'true')
-    const trades = pages.getByRole('button', { name: /Trades/ })
-    expect(trades).toHaveTextContent('Trades2')
-    fireEvent.click(pages.getByRole('button', { name: /Trades/ }))
+    const trades = pages.getByRole('button', { name: /Trade/ })
+    expect(trades).toHaveTextContent('Trade2')
+    fireEvent.click(pages.getByRole('button', { name: /Trade/ }))
     expect(onView).toHaveBeenLastCalledWith('trades')
 
     rerender(<Bar {...base} view="trades" />)
-    expect(pages.getByRole('button', { name: 'Trades' })).toHaveAttribute('aria-pressed', 'true')
+    expect(pages.getByRole('button', { name: 'Trade' })).toHaveAttribute('aria-pressed', 'true')
     expect(pages.getByRole('button', { name: 'Dashboard' })).toHaveAttribute(
       'aria-pressed',
       'false',
@@ -336,15 +336,15 @@ describe('TopBar hover cards (E27)', () => {
     vi.useRealTimers()
   })
 
-  it('previews the open trades on the Trades tab, but not on the Trades page', () => {
+  it('previews the open trades on the Trade button, but not on the Trade page', () => {
     const { unmount } = bar('dashboard')
-    hover(screen.getByRole('button', { name: /Trades/ }))
+    hover(screen.getByRole('button', { name: /Trade/ }))
     expect(screen.getByRole('tooltip', { name: 'Open trades' })).toContainElement(
       screen.getByTestId('trades-peek'),
     )
     unmount()
     bar('trades')
-    hover(screen.getByRole('button', { name: /Trades/ }))
+    hover(screen.getByRole('button', { name: /Trade/ }))
     expect(screen.queryByTestId('trades-peek')).not.toBeInTheDocument()
   })
 })

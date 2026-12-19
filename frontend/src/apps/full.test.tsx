@@ -110,7 +110,7 @@ describe('App', () => {
     expect(screen.getByTestId('open-trades')).toHaveTextContent('116.00')
   })
 
-  it('opens a page from the top bar and from its hash, its old name too (E80)', () => {
+  it('keeps the bank inside Trades: one button, its old hashes still open it (E81)', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(() => new Promise(() => undefined)),
@@ -119,10 +119,12 @@ describe('App', () => {
     try {
       render(<App app={APP} />)
       const pages = within(screen.getByRole('navigation', { name: 'Pages' }))
-      expect(pages.getByRole('button', { name: 'Bank' })).toHaveAttribute('aria-pressed', 'true')
-      expect(screen.getByText('Paper bank statement')).toBeInTheDocument()
-      fireEvent.click(pages.getByRole('button', { name: 'Trades' }))
+      expect(pages.queryByRole('button', { name: 'Bank' })).toBeNull()
+      expect(pages.getByRole('button', { name: 'Trade' })).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.getByTestId('statement')).toBeInTheDocument()
+      fireEvent.click(pages.getByRole('button', { name: 'Trade' }))
       expect(location.hash).toBe('#trades')
+      expect(await screen.findByTestId('trade-log')).toBeInTheDocument()
     } finally {
       location.hash = ''
       vi.unstubAllGlobals()

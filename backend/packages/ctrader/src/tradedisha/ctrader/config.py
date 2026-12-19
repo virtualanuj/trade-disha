@@ -9,7 +9,7 @@ from tradedisha.core.config import CoreSettings
 
 class CtraderSettings(CoreSettings):
     """The cTrader Open API application (spot gold and silver, prices only). The client id
-    and secret here are defaults: what is saved in Tools -> cTrader wins, and the tokens
+    and secret here are defaults: what is saved in Admin -> cTrader wins, and the tokens
     are entered there only."""
 
     ctrader_client_id: str = ""

@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 
 import type { CtraderState, HealthResponse, ParametersOut } from '../../api/types'
 import { APP } from '../../../apps/full'
-import { ToolsMenu } from './ToolsMenu'
+import { AdminMenu } from './AdminMenu'
 
 vi.mock('../../api/client', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../api/client')>()
@@ -76,7 +76,7 @@ const params: ParametersOut = {
   sections: [],
 }
 
-describe('ToolsMenu', () => {
+describe('AdminMenu', () => {
   beforeEach(() => {
     vi.stubGlobal('WebSocket', NoSocket)
   })
@@ -91,7 +91,7 @@ describe('ToolsMenu', () => {
     ctrader: CtraderState = 'valid',
   ) {
     render(
-      <ToolsMenu
+      <AdminMenu
         parameters={parameters}
         effectiveFrom={null}
         onSaved={vi.fn()}
@@ -101,12 +101,12 @@ describe('ToolsMenu', () => {
         health={{ ctrader } as HealthResponse}
       />,
     )
-    return screen.getByRole('button', { name: 'Tools' })
+    return screen.getByRole('button', { name: 'Admin' })
   }
 
-  it('is a plain Tools button whose menu holds Config, Data, Logs, cTrader and Latency', () => {
+  it('is a plain Admin button whose menu holds Config, Data, Logs, cTrader and Latency', () => {
     const button = setup()
-    expect(button).toHaveTextContent(/^Tools$/)
+    expect(button).toHaveTextContent(/^Admin$/)
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
     fireEvent.click(button)
     expect(button).toHaveAttribute('aria-expanded', 'true')

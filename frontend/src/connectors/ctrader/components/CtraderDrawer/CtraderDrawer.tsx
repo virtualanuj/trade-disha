@@ -77,7 +77,7 @@ function streamText(s: CtraderStatusOut): { text: string; tone: string } {
 }
 
 /**
- * Tools -> cTrader (enhancement 65): the credentials for spot gold and silver (XAUUSD,
+ * Admin -> cTrader (enhancement 65): the credentials for spot gold and silver (XAUUSD,
  * XAGUSD), pasted from cTrader's Playground, and how the stream is doing. A save reconnects
  * at once, with no restart; a blank field keeps what is saved. Secrets come back masked.
  * Read every 2 s while open, to show the reconnect; nothing reads it while closed.

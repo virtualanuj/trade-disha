@@ -1,6 +1,6 @@
 import type { ExitReason, FillQuality, HintKind } from '../types'
 
-/** How a paper trade ended, as the Bank and Trades pages word it. */
+/** How a paper trade ended, as the Trade page words it. */
 export const REASON_TEXT: Record<ExitReason, string> = {
   TARGET: 'Target',
   STOP: 'Stop',

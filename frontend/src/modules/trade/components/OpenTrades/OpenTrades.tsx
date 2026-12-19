@@ -221,7 +221,7 @@ export function OpenTrades({
 }
 
 /**
- * The Trades tab's hover card (E27): every open trade, all markets, one line each with its
+ * The Trade button's hover card (E27): every open trade, all markets, one line each with its
  * live net P&L, and the total. Read only: closing and levels stay on the panel and the page.
  */
 export function OpenTradesPeek({ trades }: { trades: PaperTradeOut[] }) {
@@ -265,7 +265,7 @@ export function OpenTradesPeek({ trades }: { trades: PaperTradeOut[] }) {
           </tr>
         </tbody>
       </table>
-      <div className="mt-2 text-fg-muted">Click for the Trades page.</div>
+      <div className="mt-2 text-fg-muted">Click for the Trade page.</div>
     </div>
   )
 }

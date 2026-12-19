@@ -31,7 +31,7 @@ export function ChartSource({ value, spot, spotReady, onChange }: Props) {
         title={
           spotReady
             ? `${spot} spot from cTrader (USD/oz, no volume)`
-            : `cTrader: no ${spot} price yet (Tools → cTrader)`
+            : `cTrader: no ${spot} price yet (Admin → cTrader)`
         }
       >
         {`Spot ${spot} · cTrader`}

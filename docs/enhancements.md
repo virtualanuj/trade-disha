@@ -95,8 +95,8 @@ tick.
 ### 80. Paper trades and the bank as a module of their own (19/12/2026)
 
 **Asked:** "what it takes to make bank and paper trade a separate module for a clean
-architecture and running the app on light mode with minimum functionality"; then, after an
-evaluation, a plan for both steps, with the module called `trade`, not `paper`.
+architecture"; then, after an evaluation, a plan for both steps, with the module called
+`trade`, not `paper`.
 
 **Decided (with the owner):**
 - Step 1 tidies the code inside core. Step 2 makes it a package (`trade`) and a module of
@@ -118,10 +118,24 @@ evaluation, a plan for both steps, with the module called `trade`, not `paper`.
   under a signal. Without it the page has none of them, and nothing else moves.
 - In the open trades panel each trade's hint is on a line of its own, because long prices (gold,
   silver) ran together in one row.
-- `light` is an app with every market and no trades. It is simpler, not much cheaper to run:
-  start-up and tick recording are the main costs (item 79).
 
-**Built:** Milestones E80.1 to E80.4 (plan.md); spec §8.
+**Built:** Milestones E80.1 to E80.3 (plan.md); spec §8, §11.4.
+
+### 81. The bank inside Trade, and Tools renamed to Admin (19/12/2026)
+
+**Asked:** "Include bank in Trade in UI. no separate bank menu item on top bar, accommodate it
+inside Trade. Rename Tools to Admin"; then "rename Trades to Trade in menu".
+
+**Builder's calls:**
+- The bank's figures are on top of the Trade page and stay in view. Under them are two tabs,
+  Trades and Bank statement.
+- The button opens the Trades tab; the page's hash stays `#trades`.
+- Old `#bank` and `#journal` links open the Bank statement tab.
+- The two page headings are gone, since the tabs say the same. The bank strip on the dashboard's
+  open trades panel stays.
+- The Trades table keeps a gap between its figures in a narrow window, where they ran together.
+
+**Built:** Milestone E81 (plan.md); spec §11.2, §11.4.
 
 ## Open
 

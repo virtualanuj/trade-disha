@@ -997,7 +997,7 @@ trend input is the contract's own near-month future.
 | `peer_metal` | The other metal's trend, from its full future: SILVER's for GOLD and GOLDM, GOLD's for SILVER and SILVERM | the mean of its `ok` trend votes, up to the same minute. Its trend, not its bias, so neither metal reads itself. |
 | `world_metal` | The metal's world spot price over the last 15 minutes (`bullion.world_window_minutes`): XAUUSD for GOLD and GOLDM, XAGUSD for SILVER and SILVERM, from cTrader | `+clamp(move% / 0.25)` (`bullion.world_metal_full_pct`): spot rising is bullish. MCX bullion is the world price in rupees, so this is the most direct world read. |
 
-`world_metal` comes only with cTrader's credentials, entered in Tools → cTrader (spec §15.1,
+`world_metal` comes only with cTrader's credentials, entered in Admin → cTrader (spec §15.1,
 §24.2). Spot trades about 23 hours a day, so it is live through most of the MCX session;
 it rests only in spot's short daily break and at weekends. There is no dollar vote in the
 evening: once the NSE currency market shuts, the world price carries the move from abroad.
@@ -1244,7 +1244,7 @@ a second), so it is not traded into the release.
   with index options. That GOLD lot blocks ₹13.5 lakh + ₹3,300; if the bank cannot cover
   it, the trade is refused.
 - A separate paper-trade manager owns bullion trades, so they square off on MCX time and
-  survive a restart without touching the index trades. In the Trades page's summary they appear as
+  survive a restart without touching the index trades. In the Trade page's summary they appear as
   GOLD, SILVER and a Bullion total; "Index options" (the overall line) leaves them out.
 
 ---

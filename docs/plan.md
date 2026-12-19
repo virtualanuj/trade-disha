@@ -3120,7 +3120,15 @@ the markets reach only through an interface. The three pages look and behave as 
 **Changed on screen:** the open trades panel puts each hint on its own line and keeps a gap
 between the figures, which ran together on gold's prices.
 
-**Left:** E80.4 (the `light` app).
+## Milestone E81 — The bank inside Trade, and the Admin menu (19/12/2026, enhancement 81)
+
+**Goal:** one Trade button in the top bar for the trades and the bank, and Tools renamed Admin.
+
+**Built:**
+- `modules/trade/components/TradePage`: the bank strip, then the trade log or the statement by
+  hash (`core/lib/view.ts:useHash`; `PageEntry.also` lists a page's other hashes). `BankPage`
+  became `BankStatement`.
+- `core/components/AdminMenu`, which was `ToolsMenu`; its entries are unchanged.
 
 ## Milestone S3 — Switch on, on evidence (planned)
 

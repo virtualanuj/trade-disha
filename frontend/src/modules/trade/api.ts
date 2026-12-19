@@ -94,7 +94,7 @@ function query(q: JournalQuery | StatementQuery): string {
   return text ? `?${text}` : ''
 }
 
-/** the Trades page's rows, by index, ISO date range and status */
+/** the Trade page's rows, by index, ISO date range and status */
 export function fetchPaperTrades(q: JournalQuery, signal?: AbortSignal): Promise<PaperTradeOut[]> {
   return getJson<PaperTradeOut[]>(`/api/paper-trades${query(q)}`, signal)
 }
@@ -119,7 +119,7 @@ export interface StatementQuery {
   kind?: StatementKind | ''
 }
 
-/** the Bank page's statement, by index, ISO date range and kind */
+/** the bank's statement, by index, ISO date range and kind */
 export function fetchBankStatement(
   q: StatementQuery,
   signal?: AbortSignal,
