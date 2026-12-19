@@ -343,16 +343,17 @@ Things that are easy to get wrong, by package.
 - **Layout and boundaries** (spec §11.4; tdv2 E77.9): `core/` (the page's frame:
   `App.tsx`, the socket, client, core's store and shared components and lib),
   `modules/<market>/` (`nse`, `bullion`, `macro`: each a `FrontendModule` in `module.ts`,
-  its own store, types, components and test fixtures), `connectors/<name>/` (`upstox`,
+  its own store, types, components and test fixtures), `modules/trade/` (the feature: paper
+  trades and the bank, the same shape), `connectors/<name>/` (`upstox`,
   `ctrader`: each a `FrontendConnector` in `index.ts`, its REST calls in `api.ts`), and
   `apps/<app>.ts` (`full`, `nse`, `bullion`: an `AppDefinition` listing the backend app's
-  markets and connectors in its order; `apps/apps.test.ts` checks them against
+  markets, features and connectors in its order; `apps/apps.test.ts` checks them against
   `backend/apps`). `main.tsx` alone imports `@app/modules` (`vite.config.ts` points it at
   the app file `TRADEDISHA_APP` names, else the `.env`'s, else full) and renders `<App app={APP}/>`,
   so `make dev APP=bullion` serves the bullion page. ESLint's local `boundaries/folders`
   rule (`eslint.config.js`, by resolved path, type imports included): core imports no
-  module, connector or app (its tests may use `apps/full` and `apps/test`); a module
-  imports core, macro and itself; a connector core and itself. `flavourGuard` fails a
+  module, connector or app (its tests, and a feature's, may use `apps/full` and
+  `apps/test`); a module imports core, macro and itself, so a market never imports `trade`; a connector core and itself. `flavourGuard` fails a
   build whose bundle holds a module or connector its app file does not import. A test of
   one module lives in it; a test across markets (the whole page, the hello) in `apps/`.
 - **Modules**: a market's `MarketContribution` (`core/lib/modules.ts`) gives core what it
@@ -363,15 +364,20 @@ Things that are easy to get wrong, by package.
   claiming the name, else NSE) and never call a module's hook in a loop. The list is
   filtered at run time by `health.modules` (`useModules()`), so a page against a backend
   running fewer markets shows only those.
+- **Trades on the page** (spec §11.4): `modules/trade/module.ts` has a `TradingContribution`
+  (its pages, the open trades panel, an overlay, `SignalActions` under a signal, the ticket).
+  Core and the markets reach it only through `useTrading()` / `useTicket()`, and must work when
+  it is absent: no trade buttons, panel or pages, and `#bank` / `#trades` open the dashboard.
+  Market tests use the stub in `core/test/trading.tsx`.
 - `core/api/ws.ts:MarketSocket` keeps one WebSocket with exponential reconnect. One Zustand
-  store per module: core's `core/state/store.ts` (bias, signals, trades, charts, quotes, news,
-  bank, `selectedIndex` and each module's `tabs`), `modules/nse/store.ts` and
-  `modules/bullion/store.ts`. The `hello` frame replaces all live state (core's part, each
+  store per module: core's `core/state/store.ts` (bias, signals, charts, quotes, news,
+  `selectedIndex` and each module's `tabs`), `modules/nse/store.ts`,
+  `modules/bullion/store.ts` and `modules/trade/store.ts` (`trades`, `bank`, `chartTradeId`). The `hello` frame replaces all live state (core's part, each
   module's, then `settleTab`: an open tab no market offers moves to the first offered).
-  Core's frames (`bias`, `signal`, `signal_live`, `paper_trade`, `bank`, `chart_bar`,
+  Core's frames (`bias`, `signal`, `signal_live`, `chart_bar`,
   `chart_forming`, `quotes`, `health`, `parameters`, `news`) are handled in the client; a
-  market's (`tick`, `chain`, `candle`, `stats`, `flow`; `bullion`, `bullion_candle`,
-  `bullion_chain`) go to the module that declares them (`frameRoutes`). `pong` answers the
+  module's (`tick`, `chain`, `candle`, `stats`, `flow`; `bullion`, `bullion_candle`,
+  `bullion_chain`; `paper_trade`, `bank`) go to the module that declares them (`frameRoutes`). `pong` answers the
   client's ping. Live data is never polled.
 - Tools → Logs reads the server's log, one file per app, `data/logs/tradedisha-<app>.log`
   (rotating JSON lines with `app` and `pkg`; the older `tradedisha.log` is the full app's
@@ -388,9 +394,10 @@ Things that are easy to get wrong, by package.
   never touches `/ws`. `MarketSocket` records each frame in `core/lib/frameLog.ts` (outside the
   store) for the drawer's Sent to browser tab.
 - Read a store slice that changes with the frames (prices, chains, bullion, flow, stats,
-  the live signal or trades) in the component that shows it (`core/components/Live/Live.tsx`),
+  the live signal or trades) in the component that shows it (`core/components/Live/Live.tsx`,
+  `modules/trade/components/TradeLive/TradeLive.tsx`),
   never in `App`: read there, every frame re-renders the whole page (`apps/full.test.tsx`
-  checks). `App` selects small values (`core/lib/marketViews.ts`, `useShallow`). `useNow` is
+  checks). `App` selects small values (`useShallow`). `useNow` is
   one shared timer per interval.
 - The tabs are grouped by exchange (`core/lib/tabs.ts`): NSE has the indices (NIFTY);
   MCX has one tab per contract (`GOLD`,
@@ -402,11 +409,12 @@ Things that are easy to get wrong, by package.
   and gates are keyed by that name.
 - A waiting signal carries `live` levels (entry, target, stop at the current price); the
   `signal_live` frame refreshes them once a second and never revives an ended signal.
-- `core/api/client.ts` is plain `fetch` for history, the bank statement and mutations.
+- `core/api/client.ts` is plain `fetch` for history and mutations; the trades' and the bank's
+  calls are in `modules/trade/api.ts`.
   Paper-trade actions wait for the server (no optimistic UI) because the fill price comes
   from it.
-- `core/api/types.ts` (core's), `modules/nse/types.ts` and `modules/bullion/types.ts` are a hand-written
-  mirror of `core:api/schemas.py` and the WS frames, split by the module that reads them.
+- `core/api/types.ts` (core's) and the `types.ts` of `modules/nse`, `modules/bullion` and
+  `modules/trade` are a hand-written mirror of `core:api/schemas.py` and the WS frames, split by the module that reads them.
   Change both sides together.
 - Every frame carries `t_src`, `t_in`, `t_out`; `core/lib/latency.ts` adds receive and paint
   times and posts a per-minute summary. `?debug=1` shows the overlay. Budget: ingest to
@@ -490,8 +498,9 @@ generation. Within a package the layering holds by convention: `api` depends on 
   synthetic feed calls `hold_option_prices` first, or the random walk can hit its target
   or stop mid-test.
 - Frontend tests build API objects with the fixtures, whole and typed, not partial `as
-  unknown as` casts: core's in `src/core/test/fixtures.ts` (`makeSignal`, `trade`,
-  `makeHello`, ...), a market's in its own `modules/<market>/test/fixtures.ts` (`makeIndex`, `makeMetal`). A
+  unknown as` casts: core's in `src/core/test/fixtures.ts` (`makeSignal`,
+  `makeHello`, ...), a module's in its own `modules/<name>/test/fixtures.ts` (`makeIndex`,
+  `makeMetal`, `trade`, `makeBank`). A
   test loads the markets as the socket does (`applyHello(makeHello({...}), APP.modules)`),
   resets every store with `apps/test/modules.ts:resetStores`, and renders a component that
   reads the modules inside `apps/test/WithModules.tsx`.

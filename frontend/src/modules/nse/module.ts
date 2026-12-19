@@ -14,6 +14,7 @@ import { clientLatency } from '../../core/lib/latency'
 import { helloPart, line, on, type FrontendModule } from '../../core/lib/modules'
 import { appPill } from '../../core/lib/pill'
 import { reader } from '../../core/lib/reader'
+import { defaultPaperLots } from './ticket'
 import { newestIndexTickTs } from './views'
 
 /**
@@ -80,6 +81,7 @@ export const NSE: FrontendModule = {
     tradeGroup: { key: 'overall', label: 'Index options' },
     factorScopes: [{ scope: 'NIFTY', path: ['nse', 'factors'], label: 'NIFTY' }],
     biasBand: ['nse', 'bias'],
+    defaultLots: defaultPaperLots,
     live: (health) => health.feed_live,
     notLive: {
       open: 'Feed not live: no price to trade at',

@@ -86,7 +86,7 @@ describe('the bullion app’s page', () => {
       within(select)
         .getAllByRole('option')
         .map((o) => o.textContent),
-    ).toEqual(['All packages', 'core', 'bullion', 'macro', 'upstox', 'ctrader'])
+    ).toEqual(['All packages', 'core', 'bullion', 'macro', 'trade', 'upstox', 'ctrader'])
     vi.unstubAllGlobals()
   })
 })

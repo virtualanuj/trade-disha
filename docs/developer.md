@@ -136,9 +136,11 @@ and runs one with the repository as its home.
 
 `frontend/src/` mirrors the backend: `core/` (the page's frame: `App.tsx`, the socket,
 core's store and shared components), `modules/<market>/` (each a `FrontendModule` in
-`module.ts`: its store, types, components and the frames it handles), `connectors/<name>/`
+`module.ts`: its store, types, components and the frames it handles), `modules/trade/` (the
+feature: a `FrontendModule` with a `trading` contribution, which core and the markets reach
+through `useTrading()`), `connectors/<name>/`
 (each a `FrontendConnector` in `index.ts`) and `apps/<app>.ts` (an `AppDefinition`: the
-app's markets and connectors, checked against `backend/apps` by `apps/apps.test.ts`).
+app's markets, features and connectors, checked against `backend/apps` by `apps/apps.test.ts`).
 `main.tsx` imports `@app/modules`, which `vite.config.ts` points at the app's file, so each
 app builds its own page; `flavourGuard` fails a build that holds a module or connector its
 app leaves out, and ESLint's `boundaries/folders` rule keeps core from importing a module.
@@ -688,7 +690,8 @@ Tests: `backend/apps/full/tests/test_bullion_trading.py`, `backend/packages/bull
 8. **The apps.** Add it to an app's declaration in `backend/apps/<app>/`, in the order the
    session should drive it, or make a new app package.
 9. **The page.** `frontend/src/modules/<name>/`: `module.ts` (a `FrontendModule`: its
-   contribution, the frames it handles, its store), `types.ts` mirroring its schemas, and
+   contribution, the frames it handles, its store; `defaultLots` if it trades, and its trade
+   buttons through `useTicket()`), `types.ts` mirroring its schemas, and
    `modules/<name>/test/fixtures.ts`; list it in the app files that load it.
 10. **Tests and docs.** Its tests beside it, shared helpers in `testsupport:<name>.py`; `make
     check` runs the app gates (`make gate APP=…` one). spec.md gets a part, signal.md a part

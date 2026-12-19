@@ -156,11 +156,11 @@ TradeDisha/
 │       │   ├── test/            # core's fixtures, the fake socket
 │       │   └── components/      # one folder per shared component: TopBar, IndexTabs,
 │       │                        # BiasMeter, PriceChart, SignalCard, EvidenceTable,
-│       │                        # OpenTrades, SignalHistory, BankPage, ToolsMenu, Drawer,
-│       │                        # ConfigDrawer, DataDrawer, StatusBanner, PanelFrame,
-│       │                        # SidePanel, RightColumn, Headlines, Divider, DebugOverlay,
-│       │                        # FactorSwitch, ConfigVersionChip, Facts, TradeTicket,
-│       │                        # LevelsEditor, RatesStrip, HoverCard, TradeLog, Bank, Live, …
+│       │                        # SignalHistory, ToolsMenu, Drawer, ConfigDrawer,
+│       │                        # DataDrawer, StatusBanner, PanelFrame, SidePanel,
+│       │                        # RightColumn, Headlines, Divider, DebugOverlay,
+│       │                        # FactorSwitch, ConfigVersionChip, Facts, RatesStrip,
+│       │                        # HoverCard, Live, …
 │       ├── modules/
 │       │   ├── nse/             # module.ts, store, types, rates, tickers, summaries, the
 │       │   │                    # next chain; components: NseLive, IndexTiles, OptionChain,
@@ -168,12 +168,16 @@ TradeDisha/
 │       │   ├── bullion/         # module.ts, store, types, banner, rates, tickers, summaries,
 │       │   │                    # chart source; components: BullionLive, BullionView,
 │       │   │                    # BullionOptions, ChartSessions, ChartSource; test fixtures
-│       │   └── macro/           # module.ts
+│       │   ├── macro/           # module.ts
+│       │   └── trade/           # a feature: module.ts, store, types, api.ts, lib/ (P&L,
+│       │                        # ticket, stats, trade path); components: TradeLive, Bank,
+│       │                        # BankPage, TradeLog, TradeSummary, OpenTrades, TradeChart,
+│       │                        # SignalActions, TradeTicket, LevelsEditor, …; fixtures
 │       ├── connectors/
 │       │   ├── upstox/          # index.ts, api.ts (logout), UpstoxAccount (Login/Logout)
 │       │   └── ctrader/         # index.ts, api.ts, types.ts, CtraderDrawer
-│       └── apps/                # full.ts, nse.ts, bullion.ts (each app's markets and
-│                                # connectors); tests across markets; test support
+│       └── apps/                # full.ts, nse.ts, bullion.ts (each app's markets, features
+│                                # and connectors); tests across markets; test support
 ├── config/
 │   ├── core/params.toml         # each section's starting parameters for a new database
 │   ├── nse/params.toml          #   (§3.2): core's, NIFTY's, the metals' and
@@ -902,7 +906,8 @@ stop} (§21.2).
 ## 8. Paper trading
 
 *Package:* `trade` (`trade:trades.py`, `trade:bank.py`, `trade:hints.py`), a feature an app
-lists (§2.2), its tables in core's schema (§9);
+lists (§2.2), its tables in core's schema (§9); on the page,
+`frontend/src/modules/trade/` (§11.4);
 each market gives its rules (`TradeRules`: `nse:engine/trade_rules.py`,
 `bullion:engine/trade_rules.py`).
 
@@ -1461,7 +1466,8 @@ on reconnecting.
 ## 11. Frontend core
 
 *Package:* `frontend/src/core/`, with `frontend/src/main.tsx` and the app files in
-`frontend/src/apps/`; each market's part is in its module (§22.2, §27.2).
+`frontend/src/apps/`; each market's part is in its module (§22.2, §27.2), and everything
+about paper trades and the bank in `frontend/src/modules/trade/` (§11.4).
 
 ### 11.1 Layout
 
@@ -1547,7 +1553,7 @@ NIFTY tab                           Headlines minimised
   age colour (green < 2 s, amber < 10 s, red otherwise) (the login shows only as the Login
   or Logout button, §14.1); the open tab's tickers (TabTickers, below); on the right the
   pages as tabs, Dashboard · Bank · Trades (`#bank`, `#trades`; the old `#journal` opens
-  Bank) with icons, the open-trade count on Trades and, on Dashboard, an amber count of
+  Bank; Bank and Trades are the `trade` module's, §11.4) with icons, the open-trade count on Trades and, on Dashboard, an amber count of
   the panels minimised, naming them on hover; then the tools (Tools, a menu holding
   Config, Data, Logs, cTrader and Latency, with the cTrader chip beside it while its token
   is missing or expired; theme) and Login or a green Logout last. There is no Restore
@@ -1774,17 +1780,18 @@ NIFTY tab                           Headlines minimised
   not active), beside it a **Lots** box and the quantity it makes, and for a bullion signal
   what the click opens ("trades GOLDM ×3", from `trade`, following the lots typed), link to
   full breakdown. The Lots box starts at the lots the market last opened a trade with
-  (`core/lib/ticket.ts:rememberedLots`, shared with TradeTicket, kept until the page reloads),
+  (`modules/trade/lib/ticket.ts:rememberedLots`, shared with TradeTicket, kept until the page reloads),
   else the default (`paper.lots`, or the bullion contract's in `trade`); it sends lots
   only once typed or remembered, so a box left at the default leaves the server's default
   to apply. Anything but a whole number from 1 to 100 disables Paper trade, with the
   reason beside the box. With no active signal it says so, with the reason
-  the last minute did not fire.
+  the last minute did not fire. The open trades, the button and the Lots box are the `trade`
+  module's `SignalActions` (§11.4), not the card's: without it the card ends at the levels.
 - **OpenTrades** (the "Open paper trades" panel): one row per open paper trade on the
   selected index: option and quantity (a mini named, "GOLDM FUT long"), entry, current
   price, target, stop, live net P&L, the net P&L at the target and at the stop (from the
-  fill, after cost, side-aware), time open, the trade's hint (§8.6), a "manual" badge on
-  a trade opened by hand, the chart icon (TradeChartButton), a Levels button and a Close
+  fill, after cost, side-aware), time open, a "manual" badge on a trade opened by hand, the
+  trade's hint with its reason on a line of its own under the row (§8.6), the chart icon (TradeChartButton), a Levels button and a Close
   button (Levels and Close disabled while that market's prices are not live). Levels opens
   the **LevelsEditor** under the row: target and stop boxes filled with the trade's, the
   net P&L at each as typed, Save (`PATCH /paper-trades/{id}/levels`, waits for the server,
@@ -1860,7 +1867,7 @@ NIFTY tab                           Headlines minimised
   now, net and R so far instead of the exit. A trade opened by hand reads "Opened by hand:
   no signal is behind this trade" in place of the signal, outcome and evidence, and
   "Ticket → fill" for its slippage. A trade whose levels were changed lists each set of
-  levels, when and at what price. The summary (`TradeSummary`, `core/lib/tradeStats.ts`) heads
+  levels, when and at what price. The summary (`TradeSummary`, `modules/trade/lib/tradeStats.ts`) heads
   the same box and is worked out on the page from the rows the table shows, so every
   filter moves it, exit reason and fill included. It stays when the table is folded.
   Headline figures for closed trades: net (with gross and cost), hit rate (won and lost; a
@@ -1874,8 +1881,8 @@ NIFTY tab                           Headlines minimised
   markets when it has two or more. Signal trades and trades opened by hand are kept apart,
   as in §8.3.
 - **TradeChartButton**: a small line-chart icon ("Chart of this trade") on each trade row of
-  the Trades page and the Open paper trades panel; it sets the store's `chartTradeId`,
-  and `App` opens TradeChart for it. It works with the feed down.
+  the Trades page and the Open paper trades panel; it sets the trade store's `chartTradeId`,
+  and the module's overlay (`TradeLive`) opens TradeChart for it. It works with the feed down.
 - **TradeChart** (the "Chart" drawer, §8.7, the wide drawer): the facts (entry price and
   time; exit price, time and reason, or the price now; net, or net so far; the step, and
   "live" while open), three boxes that show or hide a layer, **Underlying (NIFTY spot)**
@@ -1884,12 +1891,12 @@ NIFTY tab                           Headlines minimised
   `tradedisha.tradeChartHints`, `tradedisha.tradeChartBias`; a hidden layer stays built,
   only out of sight, and the readout and notes leave it out), a readout of the hovered
   moment (time, price, the underlying, and the net P&L had the trade closed there,
-  `core/lib/pnl.ts:netAt`), and a lightweight-charts canvas that takes the drawer's height the
+  `modules/trade/lib/pnl.ts:netAt`), and a lightweight-charts canvas that takes the drawer's height the
   facts and notes leave (at least 300px): the price line, the boldest (right scale), the
   entry as a dashed price line, markers for the entry and the exit with its reason, and
   the underlying on the left scale, a bolder line with its latest value labelled. Each
   underlying point is coloured by its move over the minute before it
-  (`core/lib/tradePath.ts:trendOf`): light green (`--underlying-with`) the trade's way, that is
+  (`modules/trade/lib/tradePath.ts:trendOf`): light green (`--underlying-with`) the trade's way, that is
   rising for a call or long future and falling for a put or short future; light red
   (`--underlying-against`) against; soft gold (`--underlying`) before it has moved. The
   right scale carries a pill each for the entry, the target (green), the stop (red) and,
@@ -1899,10 +1906,10 @@ NIFTY tab                           Headlines minimised
   quarter kept clear for it, with a stem and an arrowhead down to the price where it
   changed (`HintPins`, an HTML layer over the canvas that never takes the mouse, placed
   again after new data, a scroll, a zoom or a resize). Pills that would overlap stack in
-  rows (`core/lib/tradePath.ts:stackPins`). Along the top runs the bias bar
+  rows (`modules/trade/lib/tradePath.ts:stackPins`). Along the top runs the bias bar
   (`components/BiasBar`, shared with the price chart, over the canvas, the hint band just
   under it): each minute's bias from its close to the next close, at most two minutes
-  (`core/lib/tradePath.ts:biasSegments`), snapped to the price points, red (Bearish), grey
+  (`modules/trade/lib/tradePath.ts:biasSegments`), snapped to the price points, red (Bearish), grey
   (Neutral) or green (Bullish), its opacity from a quarter at 0 to full at ±1
   (`core/lib/biasBar.ts:biasAlpha`). Its number (`fmtSigned`, two places) is stamped on the bar
   at the first minute and at each whose bias has moved 0.10 or more from the last number
@@ -1912,11 +1919,11 @@ NIFTY tab                           Headlines minimised
   from the store's `biasPoints` (`mergeBias`). The pins and the bar are placed from the
   time scale's x plus the left scale's width while it shows. A hint is pinned only where
   it changes: a run of the same hint, a new reason included, is marked once
-  (`core/lib/tradePath.ts:hintChanges`). While open, a new hint from the live frames is added
+  (`modules/trade/lib/tradePath.ts:hintChanges`). While open, a new hint from the live frames is added
   at the moment it first showed (`withLiveHint`), and a later frame with the same hint
   neither repeats nor moves it. Notes under it explain the bias bar (or say none is
   recorded), name the underlying, say when it has none or nothing recorded, and count the
-  gaps over a minute where the line breaks (`core/lib/tradePath.ts`). With no ticks recorded it
+  gaps over a minute where the line breaks (`modules/trade/lib/tradePath.ts`). With no ticks recorded it
   says so in place of the canvas; a failed load says why, with Try again.
 - **Tools menu** (`ToolsMenu`, in the TopBar): a plain "Tools" button; its menu holds
   **Config**, **Data**, **Logs** and **cTrader**, each opening a drawer, and **Latency**,
@@ -2051,9 +2058,10 @@ NIFTY tab                           Headlines minimised
 
 - **Modules.** The page has the backend's seam (§2.2): each market is a `FrontendModule`
   (`core/lib/modules.ts`; `modules/nse/module.ts`, `modules/bullion/module.ts`,
-  `modules/macro/module.ts`) and each connector a `FrontendConnector`
+  `modules/macro/module.ts`), so is each feature (`modules/trade/module.ts`), and each
+  connector a `FrontendConnector`
   (`connectors/upstox/index.ts`, `connectors/ctrader/index.ts`). Each app's page lists its
-  markets and connectors in its backend app's order (`apps/full.ts`, `apps/nse.ts`,
+  markets, then its features, and its connectors in its backend app's order (`apps/full.ts`, `apps/nse.ts`,
   `apps/bullion.ts`; a test checks them against `backend/apps`).
   A module gives its part of `hello`, its frame handlers and their Sent-to-browser lines,
   and, for a market, a `MarketContribution`: its exchange, the names it claims (NSE
@@ -2066,6 +2074,16 @@ NIFTY tab                           Headlines minimised
   the focus moves between markets. The list is filtered at run time by the health's
   `modules`, so a page against a lean app shows only that app's markets; before the first
   health every module counts.
+- **Trades on the page.** The `trade` module has a `TradingContribution` in place of a
+  market's: its pages (Bank, and Trades with its open count and hover card), the open trades
+  panel, an overlay mounted on every page (the trade chart's drawer, and opening the panel on
+  a new trade), what goes under a signal (`SignalActions`) and the ticket. Core and the markets
+  reach it only through `useTrading()`, and no market imports it. A market says what one of its
+  trades takes by default (`MarketContribution.defaultLots`) and asks for the ticket with
+  `useTicket()`. Without the module (an app that leaves it out, or a backend whose
+  `health.modules` lacks it) the page has no trade buttons, ticket, open trades panel, Bank or
+  Trades page; `#bank` and `#trades` open the dashboard, and the panel keeps its place in the
+  saved order for an app that has it.
 - **One page per app.** `main.tsx` imports the app from `@app/modules`, which
   `vite.config.ts` points at `apps/<app>.ts` for `TRADEDISHA_APP` (else the repo `.env`'s,
   else full), and renders `App` with it; only what that file imports is bundled, so the
@@ -2074,8 +2092,8 @@ NIFTY tab                           Headlines minimised
   does not import. The boundaries are an ESLint rule of the project's own
   (`boundaries/folders` in `eslint.config.js`), checked on resolved paths, type imports
   included: core imports no module, connector or app (its tests may use the full app's
-  list and `apps/test`); a module imports core, macro and itself; a connector core and
-  itself. A market's tests live with it; tests across markets (the whole page, the hello,
+  list and `apps/test`, as may a feature's); a module imports core, macro and itself, so no
+  market imports `trade` nor `trade` a market; a connector core and itself. A market's tests live with it; tests across markets (the whole page, the hello,
   the full rates strip) are the app's, in `apps/`. Each app gate builds its page through
   the guard and runs its page tests (§29). The factor names and help text, and the latency
   overlay's labels, are core's display text: the stored evidence of any market reads
@@ -2086,21 +2104,22 @@ NIFTY tab                           Headlines minimised
   modules may not claim one type), and the frame log records which module owns each.
 - **Stores.** One Zustand store per module, keyed by name where it varies:
   - core's (`core/state/store.ts`): `bias`, `overlays`, `signals` (the active one, with `live`
-    levels), `gates`, `ws`, `selectedIndex`, `tabs` (each module's tab names), `trades`,
+    levels), `gates`, `ws`, `selectedIndex`, `tabs` (each module's tab names),
     `signalHistory` (briefs: a `signal` frame's evidence is not kept there), `health`,
-    `parameters`, `parametersEffectiveFrom`, `quotes`, `news` and `bank`; for the charts
-    (§11.2), `biasPoints`, `chartBars`, `chartLoading`, `forming` and `helloSeq`; and
-    `chartTradeId`, the trade whose chart is open;
+    `parameters`, `parametersEffectiveFrom`, `quotes` and `news`; for the charts
+    (§11.2), `biasPoints`, `chartBars`, `chartLoading`, `forming` and `helloSeq`;
   - NSE's (`modules/nse/store.ts`): `instruments`, `prices`, `chains`, `candles`,
     `futCandles`, `flow` and `stats`;
   - bullion's (`modules/bullion/store.ts`): `bullion`, `bullionCandles`, `bullionOverlays`
-    and `bullionChains`.
+    and `bullionChains`;
+  - the trades' (`modules/trade/store.ts`): `trades`, `bank` and `chartTradeId`, the trade
+    whose chart is open.
 
   `selectedIndex` is any module's tab (an index or a metal contract). When the open tab
   is no longer offered, the first offered tab opens: a bullion-only app opens on its first
   metal. A slice that changes with the frames is read by the component that shows it
   (`core/components/Live/`, a module's components), not by `App`, which selects small values
-  (`core/lib/marketViews.ts`); `useNow` is one shared clock per interval.
+  (`useShallow`); `useNow` is one shared clock per interval.
 - Per-browser preferences in `localStorage`, read through one small hook with a
   try/catch fallback to defaults: theme, `layout` (`{chainWidth, chartHeight, newsHeight}`),
   `panels` (which panels are minimised; an older `chainOpen` key is read once to carry
@@ -2109,8 +2128,8 @@ NIFTY tab                           Headlines minimised
   `newsSeen`, `chartInterval`, `chartSessions`, `chartBias`, `chartSource`,
   `hiddenExchanges`, `tradeTableOpen`, `tradeChartUnderlying`, `tradeChartHints`,
   `tradeChartBias` and `bankOrder`. All keys are prefixed `tradedisha.`.
-- REST via plain `fetch` (`core/api/client.ts`) for history, the bank statement and mutations
-  (`POST /paper-trades`).
+- REST via plain `fetch` (`core/api/client.ts`) for history and mutations; a module's own
+  calls are in its `api.ts` (`modules/trade/api.ts`: the bank statement, `/paper-trades`).
 - Optimistic UI is not used for paper trades; the button shows a spinner until the server
   confirms, because the fill price comes from the server.
 
@@ -3463,7 +3482,7 @@ and bullion liveness (§23.2).
   jsx-a11y) with zero warnings, Prettier, no `any`. API types are a hand-written mirror of
   `core:api/schemas.py` and the WS frames, split by the part that reads them
   (`frontend/src/core/api/types.ts`, `modules/nse/types.ts`, `modules/bullion/types.ts`,
-  `connectors/ctrader/types.ts`); both sides change together.
+  `modules/trade/types.ts`, `connectors/ctrader/types.ts`); both sides change together.
 - **Structure**: dependencies point inward: `api` → `engine`/`market` → `store`;
   `indicators` imports nothing from `api`, `feed` or `store`. Kept by convention within a
   package; between packages the boundary test enforces it, and in the frontend the

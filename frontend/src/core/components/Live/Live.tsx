@@ -2,35 +2,30 @@ import { useEffect, useMemo, useState } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
 
 import { fetchChart } from '../../api/client'
-import type { ChartInterval, NewsOut, SignalBriefOut, SignalOut } from '../../api/types'
+import type { ChartInterval, NewsOut, SignalBriefOut } from '../../api/types'
 import { INTERVAL_MS, INTERVAL_TEXT } from '../../lib/chartIntervals'
 import { withForming } from '../../lib/chartSeries'
 import { isLong } from '../../lib/direction'
 import { factorSwitches } from '../../lib/factors'
 import { useMarketNow } from '../../lib/marketClock'
-import { openTradeCount } from '../../lib/marketViews'
-import type { FrameProps, MarketContribution } from '../../lib/modules'
+import { useTrading, type FrameProps, type MarketContribution } from '../../lib/modules'
 import { newsSummary } from '../../lib/news'
-import { biasSummary, historySummary, signalSummary, tradesSummary } from '../../lib/panelSummary'
+import { biasSummary, historySummary, signalSummary } from '../../lib/panelSummary'
 import { constant, useReader } from '../../lib/reader'
 import { neutralBand } from '../../lib/signalBias'
-import { defaultPaperLots } from '../../lib/ticket'
 import { useNow } from '../../lib/useNow'
 import { chartKey, useMarketStore } from '../../state/store'
 import type { Theme } from '../../theme/useTheme'
-import { Bank } from '../Bank/Bank'
 import { BiasMeter } from '../BiasMeter/BiasMeter'
 import { ChartSide } from '../ChartSide/ChartSide'
 import { EvidenceTable } from '../EvidenceTable/EvidenceTable'
 import { Headlines } from '../Headlines/Headlines'
-import { OpenTrades, OpenTradesPeek } from '../OpenTrades/OpenTrades'
 import { PanelFrame } from '../PanelFrame/PanelFrame'
 import { PriceChart } from '../PriceChart/PriceChart'
 import { RatesStrip } from '../RatesStrip/RatesStrip'
 import { SignalCard } from '../SignalCard/SignalCard'
 import { SignalHistory } from '../SignalHistory/SignalHistory'
 import { TopBar } from '../TopBar/TopBar'
-import { TradeLog } from '../TradeLog/TradeLog'
 
 /*
  * The page's live pieces, each reading the store itself.
@@ -43,46 +38,22 @@ import { TradeLog } from '../TradeLog/TradeLog'
 /** what `App` gives a panel (`lib/modules.ts`) */
 export type { FrameProps }
 
-/** the open trades, a new list only when the trades slice changes, so memos on it hold */
-function useOpenTrades() {
-  const trades = useMarketStore((s) => s.trades)
-  return useMemo(() => trades.filter((t) => t.status === 'open'), [trades])
-}
-
-/** The Trades tab's hover card: mounted only while it is open, so trades cost nothing else. */
-function LiveTradesPeek() {
-  const trades = useMarketStore((s) => s.trades)
-  return <OpenTradesPeek trades={trades} />
-}
-
-const TRADES_PEEK = <LiveTradesPeek />
-
 const NO_TICK = constant<number | null>(null)
 
 /**
- * The top bar's clock, feed age and open-trade count move here, not in `App`. The feed age
+ * The top bar's clock and feed age move here, not in `App`. The feed age
  * and the market pill are the focus's market's (an MCX tab's are MCX's).
  */
 export function LiveTopBar({
   market,
   ...props
-}: Omit<ComponentProps<typeof TopBar>, 'now' | 'lastTickTs' | 'openTradeCount' | 'pill'> & {
+}: Omit<ComponentProps<typeof TopBar>, 'now' | 'lastTickTs' | 'pill'> & {
   /** the market whose tab is open; none before a hello */
   market: MarketContribution | undefined
 }) {
   const now = useMarketNow(500)
   const lastTickTs = useReader(market?.lastTickTs ?? NO_TICK)
-  const count = useMarketStore((s) => openTradeCount(s.trades))
-  return (
-    <TopBar
-      {...props}
-      now={now}
-      lastTickTs={lastTickTs}
-      openTradeCount={count}
-      tradesPeek={TRADES_PEEK}
-      pill={market?.pill(props.health)}
-    />
-  )
+  return <TopBar {...props} now={now} lastTickTs={lastTickTs} pill={market?.pill(props.health)} />
 }
 
 const NONE_HIDDEN: readonly string[] = []
@@ -117,25 +88,22 @@ export function LiveRatesStrip({
 
 /**
  * The focus's signal card, its border green or red with a live signal, dashed without.
- * `blocked` (the focus's prices not live) disables Paper trade; the clock is for the countdown.
+ * The app's trading module adds its part below (E80); `blocked` (the focus's prices not live)
+ * is for it. The clock is for the countdown.
  */
 export function SignalPanel({
   frame,
   focus,
   blocked,
-  onPaperTrade,
 }: {
   frame: FrameProps
   focus: string
   blocked: string | undefined
-  onPaperTrade: (s: SignalOut, lots: number | undefined) => Promise<unknown>
 }) {
   const now = useMarketNow(500)
   const signal = useMarketStore((s) => s.signals[focus])
-  const defaultLots = useMarketStore((s) => defaultPaperLots(s.parameters))
   const gate = useMarketStore((s) => s.gates[focus])
-  const open = useOpenTrades()
-  const openOnIndex = useMemo(() => open.filter((t) => t.index === focus), [open, focus])
+  const trading = useTrading()
   return (
     <PanelFrame
       {...frame}
@@ -153,10 +121,9 @@ export function SignalPanel({
         signal={signal}
         gate={gate}
         now={now}
-        openTrades={openOnIndex}
-        blocked={blocked}
-        defaultLots={defaultLots}
-        onPaperTrade={onPaperTrade}
+        actions={
+          trading ? <trading.SignalActions signal={signal} now={now} blocked={blocked} /> : null
+        }
       />
     </PanelFrame>
   )
@@ -187,38 +154,6 @@ export function BiasPanel({
           <EvidenceTable bias={bias} switches={switches} />
           {Extra ? <Extra focus={focus} /> : null}
         </div>
-      </div>
-    </PanelFrame>
-  )
-}
-
-/**
- * The paper bank (every open trade) over the focus's own open trades; `canClose` is false
- * while the focus's prices are not live (NSE feed, or MCX on a bullion tab; spec §4).
- */
-export function TradesPanel({
-  frame,
-  focus,
-  canClose,
-}: {
-  frame: FrameProps
-  focus: string
-  canClose: boolean
-}) {
-  const now = useMarketNow(500)
-  const bank = useMarketStore((s) => s.bank)
-  const open = useOpenTrades()
-  const openOnIndex = useMemo(() => open.filter((t) => t.index === focus), [open, focus])
-  return (
-    <PanelFrame
-      {...frame}
-      title="Open paper trades"
-      summary={tradesSummary(openOnIndex)}
-      border={openOnIndex.length > 0 ? 'border-accent/50' : 'border-border'}
-    >
-      <div className="flex flex-col gap-2">
-        <Bank bank={bank} openTrades={open} />
-        <OpenTrades trades={openOnIndex} now={now} canClose={canClose} />
       </div>
     </PanelFrame>
   )
@@ -259,20 +194,6 @@ export function NewsPanel({
       <Headlines news={news} seenTs={seenTs} now={now} />
     </PanelFrame>
   )
-}
-
-/** The paper bank with the open trades' live P&L, for the Bank page. */
-export function LiveBank() {
-  const bank = useMarketStore((s) => s.bank)
-  const open = useOpenTrades()
-  return <Bank bank={bank} openTrades={open} />
-}
-
-/** The Trades page, with the socket's trades and the clock for open trades' time held. */
-export function LiveTradeLog(props: Omit<ComponentProps<typeof TradeLog>, 'latest' | 'now'>) {
-  const now = useMarketNow(500)
-  const trades = useMarketStore((s) => s.trades)
-  return <TradeLog {...props} latest={trades} now={now} />
 }
 
 /** a chart's bars still open (E59), from the `chart_forming` frames */

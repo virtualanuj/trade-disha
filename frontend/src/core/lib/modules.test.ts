@@ -1,9 +1,9 @@
-import { loadedModules, marketsOf, moduleFor } from './modules'
+import { loadedModules, marketsOf, moduleFor, tradingOf } from './modules'
 import { APP } from '../../apps/full'
 
-describe('the full app’s registry (E77.9)', () => {
-  it('lists the markets and connectors in the backend’s order', () => {
-    expect(APP.modules.map((m) => m.name)).toEqual(['nse', 'bullion', 'macro'])
+describe('the full app’s modules and connectors (E77.9)', () => {
+  it('lists the markets, features and connectors in the backend’s order', () => {
+    expect(APP.modules.map((m) => m.name)).toEqual(['nse', 'bullion', 'macro', 'trade'])
     expect(APP.connectors.map((c) => c.name)).toEqual(['upstox', 'ctrader'])
     expect(marketsOf(APP.modules).map((m) => m.exchange)).toEqual(['NSE', 'MCX'])
   })
@@ -20,6 +20,13 @@ describe('loadedModules', () => {
   it('keeps them all before the backend has said (no health yet)', () => {
     expect(loadedModules(APP.modules, [])).toBe(APP.modules)
     expect(loadedModules(APP.modules, undefined)).toBe(APP.modules)
+  })
+})
+
+describe('tradingOf', () => {
+  it('is the trade module’s part of the page, or none in an app without it (E80)', () => {
+    expect(tradingOf(APP.modules)?.pages.map((p) => p.id)).toEqual(['bank', 'trades'])
+    expect(tradingOf(loadedModules(APP.modules, ['nse', 'macro']))).toBeUndefined()
   })
 })
 

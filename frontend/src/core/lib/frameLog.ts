@@ -94,8 +94,6 @@ function coreLine(frame: Frame): string {
       return `${frame.payload.name} ${frame.payload.interval} ${frame.payload.role} close ${String(frame.payload.candle.c)}`
     case 'chart_forming':
       return `${String(frame.payload.bars.length)} open bars`
-    case 'paper_trade':
-      return `${String(frame.payload.trades.length)} trades`
     case 'signal_live':
       return `${String(frame.payload.signals.length)} signals`
     case 'quotes':

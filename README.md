@@ -357,8 +357,8 @@ not the tests, so run `make check` before calling something done.
 backend/packages/   core; the connectors upstox and ctrader; the markets macro, nse and
                     bullion; trade (paper trades and the bank); testsupport. Each is src/tradedisha/<name>/ with tests/ beside it
 backend/apps/       full, nse, bullion: one app declaration each (the full app's tests too)
-frontend/src/       core/ (the page's frame), modules/<market>/, connectors/<name>/,
-                    apps/<app>.ts (each app's markets and connectors)
+frontend/src/       core/ (the page's frame), modules/<market>/, modules/trade/ (paper trades
+                    and the bank), connectors/<name>/, apps/<app>.ts (what each app's page loads)
 config/             each package's files: core/ (params.toml, news-stocks.txt), nse/
                     (params.toml, nse-holidays.txt), macro/ (mcx-holidays.txt), bullion/
                     (params.toml, us-events.txt, the US releases that pause bullion), trade/

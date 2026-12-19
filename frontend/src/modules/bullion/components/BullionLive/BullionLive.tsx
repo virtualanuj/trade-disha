@@ -22,7 +22,6 @@ import { ChartSource } from '../ChartSource/ChartSource'
 import { PanelFrame } from '../../../../core/components/PanelFrame/PanelFrame'
 import { RateItems } from '../../../../core/components/RatesStrip/RatesStrip'
 import { TabTickers } from '../../../../core/components/TabTickers/TabTickers'
-import { TradeTicket } from '../../../../core/components/TradeTicket/TradeTicket'
 import { LiveIntervalChart, LiveMinuteChart } from '../../../../core/components/Live/Live'
 
 /*
@@ -46,12 +45,17 @@ export function BullionTilesPanel({ frame, focus: metal }: FocusProps) {
   const quotes = useMarketStore((s) => s.quotes)
   const now = useMarketNow(5_000)
   const spot = spotRead(quotes, metal, now)
-  const { ticket, setTicket, close, opened } = useTicket()
+  const { trading, ticket, openTicket, close } = useTicket()
   const ltp = ticket ? ticketLtp(bullion, ticket) : null
   return (
     <PanelFrame {...frame} title={metal} summary={bullionSummary(bullion, metal)}>
-      <BullionCards bullion={bullion} metal={metal} onTrade={setTicket} spot={spot} />
-      {ticket ? <TradeTicket target={ticket} ltp={ltp} onClose={close} onOpened={opened} /> : null}
+      <BullionCards
+        bullion={bullion}
+        metal={metal}
+        {...(openTicket ? { onTrade: openTicket } : {})}
+        spot={spot}
+      />
+      {ticket && trading ? <trading.Ticket target={ticket} ltp={ltp} onClose={close} /> : null}
     </PanelFrame>
   )
 }

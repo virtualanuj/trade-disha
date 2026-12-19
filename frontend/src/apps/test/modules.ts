@@ -1,8 +1,9 @@
 import { moduleFor } from '../../core/lib/modules'
 import { APP } from '../full'
-import type { TradeGroup } from '../../core/lib/tradeStats'
+import type { TradeGroup } from '../../modules/trade/lib/tradeStats'
 import { useBullionStore } from '../../modules/bullion/store'
 import { useNseStore } from '../../modules/nse/store'
+import { useTradeStore } from '../../modules/trade/store'
 import { useMarketStore } from '../../core/state/store'
 
 /*
@@ -14,6 +15,7 @@ const INITIAL = {
   core: useMarketStore.getState(),
   nse: useNseStore.getState(),
   bullion: useBullionStore.getState(),
+  trade: useTradeStore.getState(),
 }
 
 /** every store (core's and each module's) as a fresh page has it */
@@ -21,6 +23,7 @@ export function resetStores() {
   useMarketStore.setState(INITIAL.core, true)
   useNseStore.setState(INITIAL.nse, true)
   useBullionStore.setState(INITIAL.bullion, true)
+  useTradeStore.setState(INITIAL.trade, true)
 }
 
 /** the full app's trade groups: index options, then bullion */

@@ -58,6 +58,7 @@ export const ORDER_KEY = 'tradedisha.panelOrder'
 /** Headlines once taken out of the right-hand column (E10): read once as minimised (E72) */
 export const LEGACY_NEWS_HIDDEN_KEY = 'tradedisha.newsHidden'
 export const DEFAULT_ORDER: Order = UNIT_IDS
+const NONE_ABSENT: readonly PanelId[] = []
 
 /** The unit a panel moves with; null for a panel that does not move. */
 export function unitOf(id: PanelId): UnitId | null {
@@ -89,14 +90,25 @@ export function parseOrder(v: unknown): Order {
   return out.every((id, i) => id === DEFAULT_ORDER[i]) ? DEFAULT_ORDER : out
 }
 
-/** `order` with `unit` one place up (-1) or down (+1); `order` itself at either end. */
-export function moveUnit(order: Order, unit: UnitId, dir: -1 | 1): Order {
+/**
+ * `order` with `unit` one place up (-1) or down (+1); `order` itself at either end. A unit in
+ * `absent` (not on this app's page) is stepped over, so a move always shows; it keeps its
+ * place for the app that has it.
+ */
+export function moveUnit(
+  order: Order,
+  unit: UnitId,
+  dir: -1 | 1,
+  absent: readonly PanelId[] = NONE_ABSENT,
+): Order {
   const from = order.indexOf(unit)
-  const other = order[from + dir]
+  let to = from + dir
+  for (let at = order[to]; at !== undefined && absent.includes(at); at = order[to]) to += dir
+  const other = order[to]
   if (from < 0 || other === undefined) return order
   const next = [...order]
   next[from] = other
-  next[from + dir] = unit
+  next[to] = unit
   return next.every((id, i) => id === DEFAULT_ORDER[i]) ? DEFAULT_ORDER : next
 }
 
@@ -141,8 +153,12 @@ export interface Panels {
   move: (id: PanelId, dir: -1 | 1) => void
 }
 
-/** Which panels are minimised and what order they are in, remembered in this browser. */
-export function usePanels(): Panels {
+/**
+ * Which panels are minimised and what order they are in, remembered in this browser.
+ * `absent` (a stable list): the panels this app's page has not got (the open trades, in one
+ * without trades, E80). Their saved state is kept, but nothing counts or moves past them.
+ */
+export function usePanels(absent: readonly PanelId[] = NONE_ABSENT): Panels {
   const [minimised, store] = usePref(PANELS_KEY, parseStored)
   /** the flags as last written, so two changes in the same moment both land */
   const latest = useRef(minimised)
@@ -182,16 +198,16 @@ export function usePanels(): Panels {
   const move = useCallback(
     (id: PanelId, dir: -1 | 1) => {
       const unit = unitOf(id)
-      if (unit) writeOrder(moveUnit(latestOrder.current, unit, dir))
+      if (unit) writeOrder(moveUnit(latestOrder.current, unit, dir, absent))
     },
-    [writeOrder],
+    [writeOrder, absent],
   )
   const canMove = useCallback(
     (id: PanelId, dir: -1 | 1) => {
       const unit = unitOf(id)
-      return unit !== null && moveUnit(order, unit, dir) !== order
+      return unit !== null && moveUnit(order, unit, dir, absent) !== order
     },
-    [order],
+    [order, absent],
   )
 
   // headlines taken off the page before E72 come back minimised, in the strip, once
@@ -202,7 +218,10 @@ export function usePanels(): Panels {
     localStorage.removeItem(LEGACY_NEWS_HIDDEN_KEY)
   }, [write])
 
-  const hidden = useMemo(() => PANEL_IDS.filter((id) => minimised[id]), [minimised])
+  const hidden = useMemo(
+    () => PANEL_IDS.filter((id) => minimised[id] && !absent.includes(id)),
+    [minimised, absent],
+  )
 
   return useMemo(
     () => ({

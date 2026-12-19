@@ -3099,7 +3099,28 @@ before, and no saved parameter changes.
 **Upgrading a home that several apps share:** back up the database and replace every bundle
 together. An older build run after the move reads the default hints and opening balance.
 
-**Left:** E80.3 (the page's module), E80.4 (the `light` app and the documents).
+## Milestone E80.3 — The page's trade module (19/12/2026, enhancement 80)
+
+**Goal:** everything on the page about paper trades and the bank is one module, which core and
+the markets reach only through an interface. The three pages look and behave as before.
+
+**Built:**
+- `frontend/src/modules/trade/`: the Bank and Trades pages, the open trades panel, the ticket,
+  the trade chart, the levels editor and what goes under a signal (`SignalActions`), with their
+  store, types, REST calls, sums and fixtures, out of core.
+- `core/lib/modules.ts:TradingContribution` and `useTrading()`; the top bar's pages, the hash
+  and the panels come from it. Without it there are no trade controls, and the saved panel order
+  keeps the panel's place.
+- The apps list `trade` after their markets; `apps.test.ts` checks it against the backend's
+  `features`. ESLint's boundary rule already kept markets and features apart; a feature's tests
+  may load the full app, as core's may.
+- Tests: the module and its parts, `apps/full.test.tsx` for a backend without trades, and that a
+  trade or bank frame does not re-render the page.
+
+**Changed on screen:** the open trades panel puts each hint on its own line and keeps a gap
+between the figures, which ran together on gold's prices.
+
+**Left:** E80.4 (the `light` app).
 
 ## Milestone S3 — Switch on, on evidence (planned)
 

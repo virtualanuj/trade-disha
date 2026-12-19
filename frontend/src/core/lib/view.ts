@@ -1,26 +1,21 @@
-/** The pages, kept in the URL hash so reload and the back button work. */
-export const VIEWS = ['dashboard', 'bank', 'trades'] as const
-export type View = (typeof VIEWS)[number]
+import type { PageEntry } from './modules'
 
-export const VIEW_LABEL: Record<View, string> = {
-  dashboard: 'Dashboard',
-  bank: 'Bank',
-  trades: 'Trades',
-}
+/** The page shown: the dashboard, or a module's own page by its id (`PageEntry`). Kept in
+ * the URL hash so reload and the back button work. */
+export type View = string
 
-/** Hashes of pages since renamed, so old links and bookmarks still open them. */
-const RENAMED: Record<string, View> = { journal: 'bank' }
+export const DASHBOARD = 'dashboard'
 
-/** "#bank" → bank ("#journal", its old name, too); anything unknown is the dashboard. */
-export function viewFromHash(hash: string): View {
-  const raw = hash.replace(/^#/, '')
-  const name = RENAMED[raw] ?? raw
-  return name !== 'dashboard' && (VIEWS as readonly string[]).includes(name)
-    ? (name as View)
-    : 'dashboard'
+/**
+ * "#bank" → bank, if the app has that page ("#journal", its old name, too); anything else,
+ * a page of another app's among them, is the dashboard.
+ */
+export function viewFromHash(hash: string, pages: readonly PageEntry[]): View {
+  const name = hash.replace(/^#/, '')
+  return pages.find((p) => p.id === name || p.was?.includes(name))?.id ?? DASHBOARD
 }
 
 /** The hash for a page; the dashboard has none. */
 export function hashFor(view: View): string {
-  return view === 'dashboard' ? '' : view
+  return view === DASHBOARD ? '' : view
 }

@@ -1,0 +1,257 @@
+/*
+ * The trade module's types: a hand-written mirror of `trade:api/trades.py` and
+ * `trade:api/trade_path.py`, and the frames it sends. Change both sides together.
+ */
+import type { BiasPoint, FrameBase, SignalDirection, SignalOut } from '../../core/api/types'
+
+export type ExitReason = 'TARGET' | 'STOP' | 'SQUARE_OFF' | 'MANUAL'
+export type FillQuality = 'live' | 'after_gap' | 'stale'
+
+/** One cash move in the paper bank: the opening deposit, then one per change of it. */
+export interface BankLedgerEntryOut {
+  id: number
+  /** epoch ms */
+  ts: number
+  kind: 'OPEN' | 'DEPOSIT' | 'WITHDRAW'
+  /** always positive */
+  amount: number
+  /** the opening balance after this entry */
+  opening_balance: number
+  config_version: number | null
+}
+
+/** The paper bank that funds paper trades (spec §8.5). Mirrors trade:api/trades.py BankOut. */
+export interface BankOut {
+  /** the parameter in force: cash put in, net of withdrawals */
+  opening_balance: number
+  /** epoch ms when the opening deposit was recorded */
+  opened_ts: number
+  /** cash deposited and withdrawn after the opening */
+  deposited: number
+  withdrawn: number
+  /** net of every closed trade the bank funded */
+  realised: number
+  /** opening balance plus realised */
+  balance: number
+  /** held by open trades */
+  blocked: number
+  /** balance minus blocked: what a new trade can draw on */
+  available: number
+  open_trades: number
+  /** oldest first */
+  ledger: BankLedgerEntryOut[]
+}
+
+export type StatementKind = 'OPEN' | 'DEPOSIT' | 'WITHDRAW' | 'BLOCK' | 'SETTLE'
+
+/** one cash move in the paper bank and its figures after it (spec §8.5) */
+export interface StatementRowOut {
+  /** epoch ms: wall clock for a cash move, market time for a trade */
+  ts: number
+  kind: StatementKind
+  /** change in what is blocked: + when a trade opens, − when it settles */
+  held: number
+  /** change in the balance: deposit +, withdrawal −, a settled trade's net ± */
+  cash: number
+  balance: number
+  blocked: number
+  available: number
+  /** the trade, for BLOCK and SETTLE rows */
+  trade_id: string | null
+  index: string | null
+  direction: SignalDirection | null
+  strike: number | null
+  trading_symbol: string | null
+  /** a cash move, or a trade of this app's markets; false: another app's market's trade,
+   * shown as a plain ledger row without its detail (one account per database) */
+  own: boolean
+}
+
+export interface BankStatementOut {
+  /** oldest first; the running figures are over the whole history, whatever the filter */
+  rows: StatementRowOut[]
+}
+
+export interface PaperTradeOut {
+  id: string
+  /** "manual" for a trade opened by hand; read `manual`, not this */
+  signal_id: string
+  index: string
+  instrument_key: string
+  trading_symbol: string
+  direction: SignalDirection
+  strike: number
+  expiry: string
+  lots: number
+  qty: number
+  /** the signal's entry price; opened by hand, the price the ticket showed */
+  signal_entry: number
+  entry_price: number
+  entry_ts: number
+  /** fill minus `signal_entry` */
+  slippage: number
+  target_price: number
+  stop_price: number
+  /** round-trip cost for the whole trade */
+  cost: number
+  status: 'open' | 'closed'
+  exit_price: number | null
+  exit_ts: number | null
+  exit_reason: ExitReason | null
+  exit_fill_quality: FillQuality | null
+  exit_price_age_ms: number | null
+  gross: number | null
+  net: number | null
+  warning: 'bias_reversed' | null
+  /** money held in the paper bank while open (E17) */
+  blocked: number
+  /** funded by the paper bank; false for trades from before it */
+  banked: boolean
+  /** target or stop changed after it opened (E23) */
+  levels_edited: boolean
+  /** opened by hand, with no signal (E23) */
+  manual: boolean
+  /** the hint (E64): what to do now, and why; a closed trade's is the one it closed under */
+  hint: HintKind | null
+  hint_reason: string | null
+  hint_ts: number | null
+  /** the first Book profit or Cut loss, its time and price, and the net had it closed then */
+  first_exit_hint: HintKind | null
+  first_exit_hint_ts: number | null
+  first_exit_hint_price: number | null
+  first_exit_hint_net: number | null
+  /** live view while open */
+  ltp: number | null
+  ltp_ts: number | null
+  live_gross: number | null
+  live_net: number | null
+}
+
+/** An open paper trade's hint (E64). Advice only: nothing is closed for the trader. */
+export type HintKind = 'BOOK_PROFIT' | 'CUT_LOSS' | 'HOLD'
+
+/** One change of a trade's hint (E64). */
+export interface HintChangeOut {
+  ts: number
+  hint: HintKind
+  reason: string
+  /** the traded instrument's price then */
+  price: number
+}
+
+/** One set of levels a trade has had: at entry, then after each edit (E23). */
+export interface LevelChangeOut {
+  ts: number
+  target: number
+  stop: number
+  /** the price when they were set */
+  ltp: number
+  source: 'entry' | 'edit'
+}
+
+/** One step of a trade's chart (E74): the last price recorded in it. */
+export interface PathPointOut {
+  /** epoch ms of the step's last tick */
+  t: number
+  p: number
+}
+
+/** The underlying on a trade's chart: the index spot (an option) or the metal's world spot
+ * (a future). Mirrors trade:api/trade_path.py UnderlyingOut. */
+export interface UnderlyingOut {
+  /** "NIFTY spot", "XAUUSD" */
+  name: string
+  key: string
+  /** empty when none is recorded for the window */
+  points: PathPointOut[]
+}
+
+/** A trade's chart (`GET /api/paper-trades/{id}/path`, E74): its instrument's price from
+ * two minutes before the entry to two after the exit (to now while open). */
+export interface TradePathOut {
+  trade: PaperTradeOut
+  /** every hint change, oldest first; the chart drops repeats of the same hint */
+  hints: HintChangeOut[]
+  start_ms: number
+  end_ms: number
+  step_ms: number
+  points: PathPointOut[]
+  /** null: no underlying known for this market */
+  underlying: UnderlyingOut | null
+  /** the market's bias at each minute close, oldest first, from the one in force at the
+   * start; `t` is the minute's start, so each holds from t + 1 minute */
+  bias: BiasPoint[]
+}
+
+/** One trade and the signal it was taken from (`GET /api/paper-trades/{id}`, E19). */
+export interface PaperTradeDetailOut {
+  trade: PaperTradeOut
+  /** null when opened by hand, or if the signal row is missing */
+  signal: SignalOut | null
+  /** oldest first; empty for trades from before E23 */
+  levels: LevelChangeOut[]
+  /** every hint, oldest first (E64) */
+  hints: HintChangeOut[]
+}
+
+/** What a trade opened by hand would be now (`GET /api/paper-trades/ticket`, E23). */
+export interface TicketOut {
+  index: string
+  direction: SignalDirection
+  instrument_key: string
+  trading_symbol: string
+  strike: number
+  expiry: string
+  lots: number
+  qty: number
+  ltp: number | null
+  ltp_ts: number | null
+  /** the signal rule's target and stop at the current price */
+  target: number | null
+  stop: number | null
+  cost: number | null
+  /** what the paper bank would hold */
+  blocked: number | null
+  /** free money in the paper bank */
+  available: number | null
+  /** why an open would be refused now */
+  refusal: string | null
+}
+
+export interface PaperTradeFrame extends FrameBase {
+  type: 'paper_trade'
+  payload: { trades: PaperTradeOut[] }
+}
+
+export interface JournalStatsOut {
+  /** "overall", an index, "bullion", a metal, or "manual" (opened by hand) */
+  scope: string
+  trades: number
+  hits: number
+  hit_rate: number | null
+  avg_win: number | null
+  avg_loss: number | null
+  net_total: number
+  gross_total: number
+  avg_duration_s: number | null
+  by_reason: Partial<Record<ExitReason, number>>
+  non_live_fills: number
+}
+
+export interface JournalOut {
+  stats: JournalStatsOut[]
+  open_trades: number
+}
+
+/** Sent when a paper trade opens, closes or changes, and when the parameters change. */
+export interface BankFrame extends FrameBase {
+  type: 'bank'
+  payload: BankOut
+}
+
+/** The trades' keys in `hello`; an app without the trade module sends none. */
+export interface TradeHello {
+  /** open trades plus today's */
+  paper_trades: PaperTradeOut[]
+  bank: BankOut
+}

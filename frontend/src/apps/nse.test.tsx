@@ -97,7 +97,7 @@ describe('the NSE app’s page', () => {
       within(select)
         .getAllByRole('option')
         .map((o) => o.textContent),
-    ).toEqual(['All packages', 'core', 'nse', 'macro', 'upstox'])
+    ).toEqual(['All packages', 'core', 'nse', 'macro', 'trade', 'upstox'])
     vi.unstubAllGlobals()
   })
 })

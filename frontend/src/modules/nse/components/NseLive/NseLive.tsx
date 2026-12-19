@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 
 import type { SocketFactory } from '../../nextChainFeed'
 import { useMarketNow } from '../../../../core/lib/marketClock'
@@ -8,7 +8,7 @@ import { chainSummary, tilesSummary } from '../../summary'
 import { indexTickers } from '../../tickers'
 import { chartSummary } from '../../../../core/lib/panelSummary'
 import { visibleRates } from '../../../../core/lib/rates'
-import { chainTicket } from '../../../../core/lib/ticket'
+import { chainTicket } from '../../ticket'
 import { useNextChain } from '../../useNextChain'
 import { useTicket } from '../../../../core/lib/useTicket'
 import { useNseStore } from '../../store'
@@ -20,7 +20,6 @@ import { OptionChain } from '../OptionChain/OptionChain'
 import { PanelFrame } from '../../../../core/components/PanelFrame/PanelFrame'
 import { RateItems } from '../../../../core/components/RatesStrip/RatesStrip'
 import { TabTickers } from '../../../../core/components/TabTickers/TabTickers'
-import { TradeTicket } from '../../../../core/components/TradeTicket/TradeTicket'
 import { LiveIntervalChart, LiveMinuteChart } from '../../../../core/components/Live/Live'
 
 /*
@@ -103,7 +102,8 @@ export function LiveFlowLine({ focus }: { focus: string }) {
 }
 
 /**
- * An index's option chain; an LTP click opens a ticket for a trade by hand (E23). The
+ * An index's option chain; an LTP click opens a ticket for a trade by hand (E23), in an
+ * app with trades (E80). The
  * expiry dropdown (E68) shows the next expiry instead, from a socket of its own open only
  * while it is shown, with no trade buttons. It opens on the current expiry every time.
  */
@@ -124,12 +124,15 @@ export function ChainPanel({
   })
   const onNext = choice.index === index && choice.value === 'next'
   const next = useNextChain(index, onNext, socketFactory)
-  const { ticket, setTicket, close, opened } = useTicket()
-  const onTrade = useCallback(
-    (strike: number, side: 'ce' | 'pe') => {
-      setTicket(chainTicket(index, strike, side))
-    },
-    [index, setTicket],
+  const { trading, ticket, openTicket, close } = useTicket()
+  const onTrade = useMemo(
+    () =>
+      openTicket
+        ? (strike: number, side: 'ce' | 'pe') => {
+            openTicket(chainTicket(index, strike, side))
+          }
+        : undefined,
+    [index, openTicket],
   )
   // the ticket's own chain: it stays open when the tab changes, and its strike may leave
   // the window as the chain re-centres
@@ -157,7 +160,7 @@ export function ChainPanel({
       fill
     >
       {!onNext ? (
-        <OptionChain chain={chain} onTrade={onTrade} expiry={expiry} />
+        <OptionChain chain={chain} {...(onTrade ? { onTrade } : {})} expiry={expiry} />
       ) : next.chain ? (
         <OptionChain chain={next.chain} expiry={expiry} />
       ) : (
@@ -170,14 +173,8 @@ export function ChainPanel({
           </p>
         </div>
       )}
-      {ticket ? (
-        <TradeTicket
-          target={ticket}
-          ltp={ltp}
-          ltpGone={row === undefined}
-          onClose={close}
-          onOpened={opened}
-        />
+      {ticket && trading ? (
+        <trading.Ticket target={ticket} ltp={ltp} ltpGone={row === undefined} onClose={close} />
       ) : null}
     </PanelFrame>
   )

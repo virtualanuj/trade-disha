@@ -1,22 +1,17 @@
-import { useState } from 'react'
+import type { ReactNode } from 'react'
 
-import type { GateOut, PaperTradeOut, SignalOut } from '../../api/types'
+import type { GateOut, SignalOut } from '../../api/types'
 import {
   countdown,
   fmtCount,
   fmtDate,
-  fmtDuration,
   fmtIstTime,
-  fmtMoney,
   fmtPrice,
   fmtSigned,
   pnlColour,
 } from '../../lib/format'
 import { directionLabel, instrumentLabel, isFuture, isLong } from '../../lib/direction'
-import { parseLots, rememberLots, rememberedLots } from '../../lib/ticket'
-import { useInFlight } from '../../lib/useInFlight'
 import { ConfigVersionChip } from '../ConfigVersionChip/ConfigVersionChip'
-import { TradeHint } from '../TradeHint/TradeHint'
 
 const REASON_TEXT: Record<NonNullable<GateOut['reason']>, string> = {
   below_threshold: 'bias below the entry threshold',
@@ -47,36 +42,23 @@ interface Props {
   signal: SignalOut | undefined
   gate: GateOut | undefined
   now: number
-  /** open paper trades on this index, shown whether or not they agree with the signal */
-  openTrades?: PaperTradeOut[]
-  /** why a paper trade cannot be opened right now, if it cannot */
-  blocked?: string | undefined
-  /** the index paper trades' default lots in Config, when known; a bullion signal carries
-   * its contract's in `trade` */
-  defaultLots?: number | undefined
-  /** opens a paper trade, at `lots` when typed (E73); rejects with the server's reason */
-  onPaperTrade?: (signal: SignalOut, lots: number | undefined) => Promise<unknown>
+  /** what the app's trading module adds below (E80); without one there is no trading */
+  actions?: ReactNode
 }
 
 /**
- * The active signal of the market on screen: levels fired and live, expiry countdown, top
- * reasons, open trades it would add to, and the Paper trade button. With none, why the last
- * minute gave none. `now` is market time, for the countdown and the trades' held time.
+ * The active signal of the market on screen: levels fired and live, expiry countdown and top
+ * reasons, then the trading module's part. With none, why the last minute gave none. `now`
+ * is market time, for the countdown. `actions` keeps its place with and without a signal,
+ * so what it holds (a request in flight) outlives a look at another tab.
  */
-export function SignalCard({
-  signal,
-  gate,
-  now,
-  openTrades = [],
-  blocked,
-  defaultLots,
-  onPaperTrade,
-}: Props) {
-  const { busy: opening, errors, run } = useInFlight()
-  if (!signal) {
-    return (
-      <div className="text-xs text-fg-muted" data-testid="signal-card">
-        <div>
+export function SignalCard({ signal, gate, now, actions }: Props) {
+  return (
+    <div className="text-xs" data-testid="signal-card">
+      {signal ? (
+        <ActiveSignal signal={signal} now={now} trading={actions != null} />
+      ) : (
+        <div className="text-fg-muted">
           No active signal
           {gate?.reason ? (
             <span>
@@ -85,16 +67,27 @@ export function SignalCard({
             </span>
           ) : null}
         </div>
-      </div>
-    )
-  }
+      )}
+      {actions}
+    </div>
+  )
+}
+
+/** the signal itself, what it fired on and when it lapses */
+function ActiveSignal({
+  signal,
+  now,
+  trading,
+}: {
+  signal: SignalOut
+  now: number
+  trading: boolean
+}) {
   const long = isLong(signal.direction)
-  const busy = opening.has(signal.id) // tied to this signal: the card is reused across tabs
-  const error = errors[signal.id]
   const remaining = countdown(signal.expires_at, now)
   const urgent = signal.expires_at - now < 60_000
   return (
-    <div className="text-xs" data-testid="signal-card">
+    <>
       <div className="flex items-baseline justify-between">
         <span className={`text-base font-semibold ${long ? 'text-bull' : 'text-bear'}`}>
           {directionLabel(signal.direction)} {signal.index}{' '}
@@ -134,9 +127,11 @@ export function SignalCard({
           ? `Fired at the ask · spread ${signal.spread_pct != null ? signal.spread_pct.toFixed(2) : '—'}%. `
           : ''}
         {levelsNote(signal)}
-        {signal.live
-          ? 'A paper trade opens at the live price with the live target and stop.'
-          : 'Live levels appear with the next price.'}
+        {!signal.live
+          ? 'Live levels appear with the next price.'
+          : trading
+            ? 'A paper trade opens at the live price with the live target and stop.'
+            : ''}
       </div>
       {signal.delta_used != null ? (
         <div className="mt-1 text-[10px] text-fg-muted">
@@ -148,143 +143,7 @@ export function SignalCard({
           <li key={r}>{r}</li>
         ))}
       </ul>
-      {openTrades.length > 0 ? (
-        <div
-          className="mt-3 rounded border border-warn/60 bg-warn/10 p-2"
-          data-testid="signal-open-trades"
-        >
-          <div className="font-medium text-warn">
-            {openTrades.length} paper trade{openTrades.length === 1 ? '' : 's'} already open on{' '}
-            {signal.index}
-          </div>
-          <ul className="mt-1 font-mono">
-            {openTrades.map((t) => (
-              <li key={t.id}>
-                {instrumentLabel(t)} @ {fmtPrice(t.entry_price)} →{' '}
-                <span className={pnlColour(t.live_net)}>{fmtMoney(t.live_net)}</span>{' '}
-                <span className="text-fg-muted">({fmtDuration(now - t.entry_ts)})</span>
-                {t.direction !== signal.direction ? (
-                  <span className="ml-2 font-sans text-warn">opposite side</span>
-                ) : null}
-                <TradeHint trade={t} withReason />
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-      <PaperTradeRow
-        key={signal.id} // each signal its own box: the card is reused across tabs
-        signal={signal}
-        defaultLots={signal.trade?.lots ?? defaultLots}
-        blocked={blocked}
-        busy={busy}
-        error={error}
-        onOpen={
-          onPaperTrade
-            ? (lots, done) => {
-                run(
-                  signal.id,
-                  async () => {
-                    await onPaperTrade(signal, lots)
-                    done()
-                  },
-                  'could not open',
-                )
-              }
-            : undefined
-        }
-      />
-    </div>
-  )
-}
-
-/**
- * The Paper trade button and its Lots box (E73): it starts at the lots the market last opened
- * with, else the default, and sends lots only once typed (left alone, the server's default
- * applies at the fill). Lots are remembered for the market once a trade opens with them.
- */
-function PaperTradeRow({
-  signal,
-  defaultLots,
-  blocked,
-  busy,
-  error,
-  onOpen,
-}: {
-  signal: SignalOut
-  defaultLots: number | undefined
-  blocked: string | undefined
-  busy: boolean
-  error: string | undefined
-  /** `done` runs once the trade has opened */
-  onOpen: ((lots: number | undefined, done: () => void) => void) | undefined
-}) {
-  const market = signal.trade?.contract ?? signal.index
-  const [lotsText, setLotsText] = useState<string | null>(() => {
-    const last = rememberedLots(market)
-    return last === undefined ? null : String(last)
-  })
-  const typed = lotsText === null ? undefined : parseLots(lotsText)
-  const lots = typed ?? (lotsText === null ? defaultLots : undefined)
-  const badLots = typed === null
-  return (
-    <div className="mt-3 flex flex-wrap items-center gap-3">
-      <button
-        type="button"
-        className="rounded border border-accent px-3 py-1 font-medium text-accent hover:bg-accent/10 disabled:opacity-50"
-        disabled={!onOpen || busy || blocked !== undefined || badLots}
-        title={blocked ?? 'Open a paper trade at the current price. No real order is placed.'}
-        onClick={() => {
-          if (!onOpen || badLots) return
-          onOpen(typed, () => {
-            if (typed !== undefined) rememberLots(market, typed)
-          })
-        }}
-      >
-        {busy ? 'Opening…' : 'Paper trade'}
-      </button>
-      <label
-        className="flex items-center gap-1"
-        title="Lots for this trade, 1 to 100; the default is set in Config"
-        data-testid="signal-lots"
-      >
-        <span className="text-fg-muted">Lots</span>
-        <input
-          type="number"
-          inputMode="numeric"
-          step="1"
-          min="1"
-          max="100"
-          aria-label="Lots"
-          placeholder="default"
-          value={lotsText ?? (defaultLots === undefined ? '' : String(defaultLots))}
-          onChange={(e) => {
-            setLotsText(e.target.value)
-          }}
-          className="w-14 rounded border border-border bg-bg px-1 py-0.5 text-right font-mono text-fg"
-        />
-        {badLots ? (
-          <span className="text-bear">lots must be a whole number from 1 to 100</span>
-        ) : lots !== undefined ? (
-          <span className="font-mono text-fg-muted">qty {signal.lot_size * lots}</span>
-        ) : null}
-      </label>
-      {signal.trade ? (
-        <span
-          className="font-mono text-fg-muted"
-          data-testid="signal-trade"
-          title={`${signal.trade.trading_symbol}: the contract set in Config, Bullion`}
-        >
-          trades {signal.trade.contract} ×{lots ?? signal.trade.lots}
-        </span>
-      ) : null}
-      {blocked ? <span className="text-fg-muted">{blocked}</span> : null}
-      {error !== undefined ? (
-        <span className="text-bear" role="alert">
-          Not opened: {error}
-        </span>
-      ) : null}
-    </div>
+    </>
   )
 }
 

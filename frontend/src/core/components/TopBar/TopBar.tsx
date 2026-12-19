@@ -1,19 +1,13 @@
-import { Fragment, type ReactNode } from 'react'
+import type { ComponentType, ReactNode } from 'react'
 
 import type { HealthResponse } from '../../api/types'
 import { fmtDate, fmtIstTime, fmtTickAge, tickAgeColour } from '../../lib/format'
-import type { PillView } from '../../lib/modules'
+import type { PageEntry, PillView } from '../../lib/modules'
 import { appPill } from '../../lib/pill'
 import { toolClass } from '../../lib/toolbar'
-import { VIEW_LABEL, VIEWS, type View } from '../../lib/view'
+import { DASHBOARD, type View } from '../../lib/view'
 import { HoverCard } from '../HoverCard/HoverCard'
-import { BankIcon, DashboardIcon, MoonIcon, SunIcon, TradesIcon } from '../Icons/Icons'
-
-const VIEW_ICON: Record<View, () => ReactNode> = {
-  dashboard: DashboardIcon,
-  bank: BankIcon,
-  trades: TradesIcon,
-}
+import { DashboardIcon, MoonIcon, SunIcon } from '../Icons/Icons'
 import type { WsState } from '../../state/store'
 import type { Theme } from '../../theme/useTheme'
 
@@ -29,12 +23,11 @@ interface Props {
   onToggleTheme: () => void
   /** the Tools menu: Config, Data and Latency (E56) */
   toolsMenu?: ReactNode
-  /** which page is showing; with `onView`, draws the Dashboard · Bank · Trades buttons */
+  /** which page is showing; with `onView`, draws the Dashboard button and one per page */
   view?: View
   onView?: (view: View) => void
-  openTradeCount?: number
-  /** the Trades tab's hover card (E27); it reads the trades itself, so it is passed in */
-  tradesPeek?: ReactNode
+  /** the pages beside the dashboard (the trade module's Bank and Trades, E80) */
+  pages?: readonly PageEntry[]
   /** the names of the dashboard's panels minimised: a note on its tab (E71) */
   hiddenPanels?: readonly string[]
   /** the rightmost control: the exchange connector's login (`FrontendConnector.Account`) */
@@ -123,6 +116,7 @@ function FeedPill({
 }
 
 const NO_PANELS: readonly string[] = []
+const NO_PAGES: readonly PageEntry[] = []
 
 /** A thin rule between groups of the bar; a connector's account control starts with one. */
 export function Rule() {
@@ -133,14 +127,12 @@ export function Rule() {
 function PageTabs({
   view,
   onView,
-  openTradeCount,
-  tradesPeek,
+  pages,
   hiddenPanels,
 }: {
   view: View
   onView: (view: View) => void
-  openTradeCount: number
-  tradesPeek: ReactNode
+  pages: readonly PageEntry[]
   hiddenPanels: readonly string[]
 }) {
   return (
@@ -148,48 +140,61 @@ function PageTabs({
       className="flex items-center gap-0.5 rounded-md border border-border bg-bg p-0.5"
       aria-label="Pages"
     >
-      {VIEWS.map((v) => {
-        const Icon = VIEW_ICON[v]
+      <PageTab id={DASHBOARD} label="Dashboard" Icon={DashboardIcon} view={view} onView={onView}>
+        {hiddenPanels.length > 0 ? <HiddenPanelsBadge names={hiddenPanels} /> : null}
+      </PageTab>
+      {pages.map(({ id, label, Icon, Badge, peek }) => {
         const tab = (
-          <button
-            key={v}
-            type="button"
-            onClick={() => {
-              onView(v)
-            }}
-            className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded px-2 py-0.5 ${
-              view === v
-                ? 'bg-accent/15 font-medium text-accent'
-                : 'text-fg-muted hover:bg-bg-row hover:text-fg'
-            }`}
-            aria-pressed={view === v}
-          >
-            <Icon />
-            {VIEW_LABEL[v]}
-            {v === 'trades' && openTradeCount > 0 && view !== 'trades' ? (
-              <span
-                className="min-w-4 rounded-full bg-accent px-1 text-center text-[10px] leading-4 font-semibold text-bg"
-                title={`${String(openTradeCount)} open paper trade${openTradeCount === 1 ? '' : 's'}`}
-                aria-label={`${String(openTradeCount)} open`}
-              >
-                {openTradeCount}
-              </span>
-            ) : null}
-            {v === 'dashboard' && hiddenPanels.length > 0 ? (
-              <HiddenPanelsBadge names={hiddenPanels} />
-            ) : null}
-          </button>
+          <PageTab key={id} id={id} label={label} Icon={Icon} view={view} onView={onView}>
+            {Badge && view !== id ? <Badge /> : null}
+          </PageTab>
         )
-        // hovered, the open trades (E27); not on the Trades page, which lists them
-        return v === 'trades' && tradesPeek != null ? (
-          <HoverCard key={v} card={view === 'trades' ? null : tradesPeek} label="Open trades" wide>
+        // hovered, what the page holds (E27); not on the page itself, which shows it
+        return peek ? (
+          <HoverCard key={id} card={view === id ? null : <peek.Card />} label={peek.label} wide>
             {tab}
           </HoverCard>
         ) : (
-          <Fragment key={v}>{tab}</Fragment>
+          tab
         )
       })}
     </nav>
+  )
+}
+
+/** one page's button; `children`: its count */
+function PageTab({
+  id,
+  label,
+  Icon,
+  view,
+  onView,
+  children,
+}: {
+  id: View
+  label: string
+  Icon: ComponentType
+  view: View
+  onView: (view: View) => void
+  children: ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        onView(id)
+      }}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded px-2 py-0.5 ${
+        view === id
+          ? 'bg-accent/15 font-medium text-accent'
+          : 'text-fg-muted hover:bg-bg-row hover:text-fg'
+      }`}
+      aria-pressed={view === id}
+    >
+      <Icon />
+      {label}
+      {children}
+    </button>
   )
 }
 
@@ -220,7 +225,7 @@ function HiddenPanelsBadge({ names }: { names: readonly string[] }) {
  */
 export function TopBar(props: Props) {
   const { health, ws, now, lastTickTs, theme, onToggleTheme, toolsMenu } = props
-  const { view, onView, openTradeCount = 0, tradesPeek } = props
+  const { view, onView, pages = NO_PAGES } = props
   const pill = props.pill ?? appPill(health)
   const { hiddenPanels = NO_PANELS, account, tickers } = props
   return (
@@ -233,7 +238,7 @@ export function TopBar(props: Props) {
         onClick={(e) => {
           if (!onView || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
           e.preventDefault()
-          onView('dashboard')
+          onView(DASHBOARD)
         }}
       >
         TradeDisha
@@ -263,13 +268,7 @@ export function TopBar(props: Props) {
       <div className="ml-auto flex flex-wrap items-center gap-x-1 gap-y-1.5">
         {view && onView ? (
           <>
-            <PageTabs
-              view={view}
-              onView={onView}
-              openTradeCount={openTradeCount}
-              tradesPeek={tradesPeek}
-              hiddenPanels={hiddenPanels}
-            />
+            <PageTabs view={view} onView={onView} pages={pages} hiddenPanels={hiddenPanels} />
             <Rule />
           </>
         ) : null}

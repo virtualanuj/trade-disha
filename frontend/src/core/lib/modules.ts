@@ -7,7 +7,10 @@ import type {
   HealthResponse,
   HelloPayload,
   MarketStatus,
+  ParamValues,
   SignalBriefOut,
+  SignalOut,
+  TicketTarget,
   WireFrame,
 } from '../api/types'
 import type { PanelFrame } from '../components/PanelFrame/PanelFrame'
@@ -16,13 +19,12 @@ import { useMarketStore } from '../state/store'
 import type { Theme } from '../theme/useTheme'
 import type { FactorScope } from './factors'
 import type { Reader } from './reader'
-import type { TradeGroup } from './tradeStats'
 
 /*
  * The frontend's module seam (E77.9, spec §11.4; tdv2.md "Frontend"). A market module (nse,
- * bullion, macro) and a connector (upstox, ctrader) each declare what they add to the page;
- * core renders the contributions and imports no module. The app's list is
- * `lib/registry.ts`.
+ * bullion, macro), a feature module (trade) and a connector (upstox, ctrader) each declare
+ * what they add to the page; core renders the contributions and imports no module. The
+ * app's list is `src/apps/<app>.ts`.
  *
  * A contribution is a component (rendered by core, keyed by the module's name), a pure
  * function, or a `Reader` over the module's own store. Core never calls a module's hook in
@@ -117,6 +119,9 @@ export interface MarketContribution {
   factorScopes: readonly FactorScope[]
   /** where its `neutral_band` sits: [section, group] */
   biasBand: readonly [string, string]
+  /** the lots Config gives its signals' paper trades, when the signal does not say its own
+   * (a bullion signal's `trade` does); absent: it has no such setting */
+  defaultLots?: (params: ParamValues | undefined) => number | undefined
   /** its prices are live (ticks arriving in its hours): what trading on its tabs needs */
   live: (health: HealthResponse) => boolean
   /** why a trade cannot be opened, or closed, while its prices are not live */
@@ -147,6 +152,81 @@ export interface MarketContribution {
   RatesPart?: ComponentType<RatesPartProps>
 }
 
+/** what a page of its own is given */
+export interface PageProps {
+  /** the markets to filter by: every tab, and a market's own even before it loads */
+  markets: string[]
+  /** why nothing on this market (an index or metal) can be closed right now, or null */
+  closeBlock: (name: string) => string | null
+}
+
+/** A page beside the dashboard, with its button in the top bar. */
+export interface PageEntry {
+  /** its place in the URL hash: 'bank' → `#bank` */
+  id: string
+  /** hashes it was once at, which still open it */
+  was?: readonly string[]
+  label: string
+  Icon: ComponentType
+  Page: ComponentType<PageProps>
+  /** a count on its button, while another page is open */
+  Badge?: ComponentType
+  /** a card shown on hovering its button, while another page is open */
+  peek?: { label: string; Card: ComponentType }
+}
+
+/** what the open trades panel is given */
+export interface TradesPanelProps extends FocusProps {
+  /** false while the focus's prices are not live: a close needs one */
+  canClose: boolean
+}
+
+/** what the always-mounted part is given */
+export interface OverlayProps {
+  theme: Theme
+  focus: string
+  /** a trade has just opened on the focus: bring its panel back if minimised */
+  onNewTrade: () => void
+}
+
+/** what the signal card's lower part is given */
+export interface SignalActionsProps {
+  /** the focus's active signal; it stays mounted without one, and shows nothing */
+  signal: SignalOut | undefined
+  /** market time */
+  now: number
+  /** why no trade can be opened on the focus right now, if none can */
+  blocked: string | undefined
+}
+
+/** what a ticket for a trade by hand is given, by the market whose price was clicked */
+export interface TicketProps {
+  target: TicketTarget
+  /** the instrument's price now, from the socket; the ticket's own until it has one */
+  ltp: number | null
+  /** the instrument has left the live feed (a strike gone from the chain's window) */
+  ltpGone?: boolean
+  onClose: () => void
+}
+
+/**
+ * What the module that keeps the trades adds to the page (E80, spec §11.4): the `trade`
+ * module's paper trades and bank. Core and the markets reach it only through `useTrading`,
+ * so an app without it is whole: signals, and nothing to trade them with.
+ */
+export interface TradingContribution {
+  /** its pages, in the top bar's order */
+  pages: readonly PageEntry[]
+  /** the dashboard's open trades panel (`trades` in `lib/panels.ts`) */
+  Panel: ComponentType<TradesPanelProps>
+  /** mounted on every page: its drawers, and what must outlive a change of page */
+  Overlay: ComponentType<OverlayProps>
+  /** under the signal: the trades it would add to, and the button that opens one */
+  SignalActions: ComponentType<SignalActionsProps>
+  /** a trade by hand (E23) */
+  Ticket: ComponentType<TicketProps>
+}
+
 export interface FrontendModule {
   /** the backend package's name (`health.modules`) */
   name: string
@@ -158,6 +238,8 @@ export interface FrontendModule {
   lines?: Readonly<Record<string, FrameLine>>
   /** a market with tabs; absent for one that only feeds others (macro) */
   market?: MarketContribution
+  /** the trades and the bank; absent for every module but `trade` */
+  trading?: TradingContribution
 }
 
 /** what the socket needs of a module: its part of hello and its frames */
@@ -182,7 +264,8 @@ export interface FrontendConnector {
 }
 
 /**
- * One app's page (E77.9b): its markets and connectors in the backend app's order
+ * One app's page (E77.9b): its markets, then its features, and its connectors, in the
+ * backend app's order
  * (`backend/apps/<app>`; `src/apps/<app>.ts`, chosen at build time by `@app/modules`).
  */
 export interface AppDefinition {
@@ -217,6 +300,11 @@ export function marketsOf(modules: readonly FrontendModule[]): MarketContributio
   return modules.flatMap((m) => (m.market ? [m.market] : []))
 }
 
+/** what the modules' trading module adds to the page; none in an app without trades */
+export function tradingOf(modules: readonly FrontendModule[]): TradingContribution | undefined {
+  return modules.find((m) => m.trading)?.trading
+}
+
 /** The app's modules, for core's components below `App`; set by `App`. */
 export const ModulesContext = createContext<readonly FrontendModule[]>([])
 
@@ -233,16 +321,8 @@ export function useFactorScopes(): FactorScope[] {
   return useMemo(() => marketsOf(modules).flatMap((m) => m.factorScopes), [modules])
 }
 
-/** Each loaded market's group of signal trades, for the trade summary (`summaryScopes`). */
-export function useTradeGroups(): TradeGroup[] {
-  const modules = useModules()
-  return useMemo(
-    () =>
-      modules.flatMap((m) =>
-        m.market
-          ? [{ ...m.market.tradeGroup, owns: (name: string) => moduleFor(modules, name) === m }]
-          : [],
-      ),
-    [modules],
-  )
+/** The app's trading module, if it has one and the backend runs it: without it there are no
+ * trade buttons, no ticket, and no Bank or Trades page (E80). */
+export function useTrading(): TradingContribution | undefined {
+  return tradingOf(useModules())
 }

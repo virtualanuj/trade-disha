@@ -102,6 +102,37 @@ describe('panel order', () => {
   })
 })
 
+describe('a panel this app has not got (E80)', () => {
+  const none = ['trades'] as const
+
+  it('is stepped over, and keeps its place for the app that has it', () => {
+    // tiles, signal, bias, chart, trades, history: the history goes up past the chart
+    expect(moveUnit(DEFAULT_ORDER, 'history', -1, none)).toEqual([
+      'tiles',
+      'signal',
+      'bias',
+      'history',
+      'trades',
+      'chart',
+    ])
+    expect(moveUnit(DEFAULT_ORDER, 'chart', 1, none).indexOf('history')).toBe(3)
+    const last = ['tiles', 'signal', 'bias', 'chart', 'history', 'trades'] as const
+    expect(moveUnit(last, 'history', 1, none)).toBe(last) // nothing to see below it
+  })
+
+  it('is not counted as minimised, and stays so in storage', () => {
+    localStorage.clear()
+    localStorage.setItem(PANELS_KEY, JSON.stringify({ trades: true, news: true }))
+    const { result } = renderHook(() => usePanels(none))
+    expect(result.current.hidden).toEqual(['news'])
+    act(() => {
+      result.current.toggleMinimise('news')
+    })
+    expect(JSON.parse(localStorage.getItem(PANELS_KEY) ?? '{}')).toMatchObject({ trades: true })
+    localStorage.clear()
+  })
+})
+
 describe('usePanels', () => {
   beforeEach(() => {
     localStorage.clear()

@@ -114,6 +114,10 @@ evaluation, a plan for both steps, with the module called `trade`, not `paper`.
   leaves them alone unless the shared settings are asked for.
 - Core no longer names the metals. Each market says which names it trades, and the trade
   summary tells options from futures by the trade's direction.
+- On the page, the module gives its pages, the open trades panel, the ticket and what goes
+  under a signal. Without it the page has none of them, and nothing else moves.
+- In the open trades panel each trade's hint is on a line of its own, because long prices (gold,
+  silver) ran together in one row.
 - `light` is an app with every market and no trades. It is simpler, not much cheaper to run:
   start-up and tick recording are the main costs (item 79).
 
@@ -136,7 +140,7 @@ parameter model and `config/nse/params.toml` so the editor stops offering them.
 ### 47.13. What R means
 
 Raised in the frontend code review of 2026-12-10 (item 47). The trades summary
-(`core/lib/tradeStats.ts`) takes the risk as `|entry − stop|`. The trade detail takes it signed
+(`modules/trade/lib/tradeStats.ts`) takes the risk as `|entry − stop|`. The trade detail takes it signed
 by side and shows no R when it is not positive. They agree for every normal trade and
 differ only for one whose stop is on the wrong side of its entry (a typed stop, or a fill
 past the stop). Which one is meant is the owner's call.

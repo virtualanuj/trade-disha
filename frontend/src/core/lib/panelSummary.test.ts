@@ -1,11 +1,5 @@
-import type { BiasOut, CandleOut, PaperTradeOut, SignalOut } from '../api/types'
-import {
-  biasSummary,
-  chartSummary,
-  historySummary,
-  signalSummary,
-  tradesSummary,
-} from './panelSummary'
+import type { BiasOut, CandleOut, SignalOut } from '../api/types'
+import { biasSummary, chartSummary, historySummary, signalSummary } from './panelSummary'
 import { makeSignal } from '../test/fixtures'
 
 const signal = (over: Partial<SignalOut> = {}): SignalOut =>
@@ -21,13 +15,6 @@ describe('panel summaries', () => {
     expect(signalSummary(signal(), 0)).toBe('24800 CE · entry 112.00 · 2:10 left')
     expect(signalSummary(signal({ direction: 'BUY_PE' }), 0)).toContain('24800 PE')
     expect(signalSummary(undefined, 0)).toBe('No signal')
-  })
-
-  it('open trades: how many and the live profit or loss', () => {
-    const trades = [{ live_net: 1000 }, { live_net: 240.4 }] as PaperTradeOut[]
-    expect(tradesSummary(trades)).toBe('2 open · +₹1,240')
-    expect(tradesSummary([{ live_net: null }] as PaperTradeOut[])).toBe('1 open · —')
-    expect(tradesSummary([])).toBe('None open')
   })
 
   it('chart: the last close', () => {

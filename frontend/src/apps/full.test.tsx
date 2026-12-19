@@ -7,8 +7,10 @@ import type { FlowOut, IndexPrices } from '../modules/nse/types'
 import { APP } from './full'
 import { useBullionStore } from '../modules/bullion/store'
 import { useNseStore } from '../modules/nse/store'
+import { useTradeStore } from '../modules/trade/store'
 import { useMarketStore } from '../core/state/store'
-import { makeCandle, makeHealth, makeHello } from '../core/test/fixtures'
+import { makeCandle, makeHealth, makeHello, makeSignal } from '../core/test/fixtures'
+import { makeBank, trade } from '../modules/trade/test/fixtures'
 import { makeMetal } from '../modules/bullion/test/fixtures'
 import { makeIndex } from '../modules/nse/test/fixtures'
 import { resetStores } from './test/modules'
@@ -27,7 +29,7 @@ vi.mock('../core/components/PriceChart/PriceChart', () => ({
   },
 }))
 // the trade chart drawer loads over the network: a stub that shows which trade it is for
-vi.mock('../core/components/TradeChart/TradeChart', () => ({
+vi.mock('../modules/trade/components/TradeChart/TradeChart', () => ({
   TradeChart: ({ tradeId, onClose }: { tradeId: string; onClose: () => void }) => (
     <div data-testid="trade-chart-drawer">
       {tradeId}
@@ -84,12 +86,73 @@ describe('App', () => {
     render(<App app={APP} />)
     expect(screen.queryByTestId('trade-chart-drawer')).toBeNull()
     act(() => {
-      useMarketStore.getState().showTradeChart('t9')
+      useTradeStore.getState().showTradeChart('t9')
     })
     expect(screen.getByTestId('trade-chart-drawer')).toHaveTextContent('t9')
     fireEvent.click(screen.getByRole('button', { name: 'Close chart' }))
     expect(screen.queryByTestId('trade-chart-drawer')).toBeNull()
-    expect(useMarketStore.getState().chartTradeId).toBeNull()
+    expect(useTradeStore.getState().chartTradeId).toBeNull()
+  })
+
+  it('does not re-render the page for a trade’s live price or the bank (E80)', () => {
+    act(() => {
+      load({ paper_trades: [trade], bank: makeBank() })
+    })
+    render(<App app={APP} />)
+    expect(screen.getByTestId('open-trades')).toHaveTextContent('25000 CE')
+    const before = chartRenders.n
+    act(() => {
+      const s = useTradeStore.getState()
+      for (let i = 1; i <= 5; i++) s.applyTrades([{ ...trade, ltp: 111 + i }])
+      s.applyBank(makeBank({ blocked: 6_625 }))
+    })
+    expect(chartRenders.n).toBe(before)
+    expect(screen.getByTestId('open-trades')).toHaveTextContent('116.00')
+  })
+
+  it('opens a page from the top bar and from its hash, its old name too (E80)', () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise(() => undefined)),
+    )
+    location.hash = 'journal'
+    try {
+      render(<App app={APP} />)
+      const pages = within(screen.getByRole('navigation', { name: 'Pages' }))
+      expect(pages.getByRole('button', { name: 'Bank' })).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.getByText('Paper bank statement')).toBeInTheDocument()
+      fireEvent.click(pages.getByRole('button', { name: 'Trades' }))
+      expect(location.hash).toBe('#trades')
+    } finally {
+      location.hash = ''
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('has signals and nothing to trade them with when the backend has no trades (E80)', () => {
+    act(() => {
+      resetStores()
+      load({
+        health: makeHealth({ modules: ['nse', 'bullion', 'macro'] }),
+        instruments: [makeIndex()],
+        bullion: { metals: [makeMetal()], ratio: null },
+        signals_active: [makeSignal({ live: { ltp: 160, target: 208, stop: 136 } })],
+      })
+    })
+    location.hash = 'bank' // a bookmark from the app with trades
+    try {
+      render(<App app={APP} />)
+      const pages = within(screen.getByRole('navigation', { name: 'Pages' }))
+      expect(pages.getAllByRole('button').map((b) => b.textContent)).toEqual(['Dashboard'])
+      expect(screen.getByTestId('levels-live')).toHaveTextContent('160.00')
+      expect(document.body).not.toHaveTextContent(/paper/i)
+      expect(screen.queryByRole('button', { name: /paper trade/i })).not.toBeInTheDocument()
+      fireEvent.click(screen.getByRole('tab', { name: 'MCX GOLD' }))
+      expect(screen.getByTestId('bullion-GOLD')).toBeInTheDocument()
+      expect(screen.queryByRole('group', { name: 'Paper trade' })).not.toBeInTheDocument()
+    } finally {
+      location.hash = ''
+    }
   })
 
   it('does re-render it for a new candle, which the chart shows', () => {
@@ -439,7 +502,7 @@ describe('App', () => {
       resetStores()
       applyHello(
         makeHello({
-          health: makeHealth({ modules: ['bullion', 'macro'] }),
+          health: makeHealth({ modules: ['bullion', 'macro', 'trade'] }),
           bullion: { metals: [makeMetal()], ratio: null },
           quotes: [
             {

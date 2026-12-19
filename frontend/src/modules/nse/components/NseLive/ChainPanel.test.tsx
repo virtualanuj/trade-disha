@@ -6,6 +6,7 @@ import type { HealthResponse } from '../../../../core/api/types'
 import { fmtPrice } from '../../../../core/lib/format'
 import { useNseStore } from '../../store'
 import { useMarketStore } from '../../../../core/state/store'
+import { WithTrading } from '../../../../core/test/trading'
 import { ChainPanel } from './NseLive'
 
 /** A next-chain socket, opened and fed by hand. */
@@ -57,7 +58,7 @@ function chain(expiry: string, next: string | null, ltp: number): ChainOut {
 
 const frame = { id: 'chain' as const, minimised: false, onToggle: () => undefined }
 
-function setup(provider = 'upstox') {
+function setup(provider = 'upstox', trades = true) {
   useNseStore.setState({ chains: { NIFTY: chain('2026-12-15', '2026-12-22', 100) } })
   useMarketStore.setState({ health: { feed: { provider } } as unknown as HealthResponse })
   const made: FakeWs[] = []
@@ -66,7 +67,10 @@ function setup(provider = 'upstox') {
     made.push(ws)
     return ws as unknown as WebSocket
   }
-  render(<ChainPanel frame={frame} focus="NIFTY" socketFactory={factory} />)
+  render(
+    <ChainPanel frame={frame} focus="NIFTY" socketFactory={factory} />,
+    trades ? { wrapper: WithTrading } : {},
+  )
   const select = screen.getByRole('combobox', { name: 'Expiry' })
   return { made, select }
 }
@@ -108,6 +112,20 @@ describe('ChainPanel: the next expiry (E68)', () => {
       fireEvent.change(select, { target: { value: v } })
     }
     expect(made.filter((w) => !w.closed)).toHaveLength(1)
+  })
+
+  it('opens the app’s ticket on an LTP click, at the live price, until it is closed (E23)', () => {
+    setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Paper trade 25000 PE' }))
+    expect(screen.getByTestId('ticket')).toHaveTextContent('NIFTY BUY_PE 25000 at 101')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByTestId('ticket')).toBeNull()
+  })
+
+  it('has prices but no trade buttons in an app without trades (E80)', () => {
+    setup('upstox', false)
+    expect(screen.getAllByText(fmtPrice(100))).not.toHaveLength(0)
+    expect(screen.queryByRole('button', { name: /Paper trade/ })).not.toBeInTheDocument()
   })
 
   it('says why the next expiry cannot be shown', () => {

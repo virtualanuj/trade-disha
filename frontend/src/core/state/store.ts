@@ -12,9 +12,7 @@ import type {
   HealthResponse,
   HelloPayload,
   NewsOut,
-  BankOut,
   OverlayOut,
-  PaperTradeOut,
   ParametersOut,
   QuoteOut,
   SignalBriefOut,
@@ -119,20 +117,14 @@ interface MarketStore {
    */
   signalHistory: SignalBriefOut[]
   gates: Record<string, GateOut>
-  /** open trades plus today's, newest first */
-  trades: PaperTradeOut[]
   /** the market-wide quotes: SENSEX for the rates strip, cTrader's spot prices (E65) */
   quotes: QuoteOut[]
   /** headlines (spec §12); null until the first hello */
   news: NewsOut | null
-  /** the paper bank (spec §8.5); null until the first hello */
-  bank: BankOut | null
   /** each loaded module's tabs (E77.9), in the order the modules first set them */
   tabs: Record<string, string[]>
   /** the open tab: an index (NSE) or a metal (MCX); '' until a module has tabs */
   selectedIndex: string
-  /** the trade whose chart drawer is open (E74); null: none */
-  chartTradeId: string | null
 
   setWs: (s: WsState) => void
   /** core's part of a hello; each module applies its own (`lib/modules.ts`) */
@@ -164,8 +156,6 @@ interface MarketStore {
   forming: Record<string, FormingBars>
   applyForming: (bars: FormingBarOut[]) => void
   applyNews: (news: NewsOut) => void
-  applyBank: (bank: BankOut) => void
-  applyTrades: (t: PaperTradeOut[]) => void
   applyHealth: (h: HealthResponse) => void
   applyBias: (b: BiasOut, o: OverlayOut, gates?: GateOut[]) => void
   applySignal: (s: SignalOut, gates: GateOut[]) => void
@@ -177,7 +167,6 @@ interface MarketStore {
   /** the open tab, when no module offers it any more: the first tab offered (none: kept) */
   settleTab: () => void
   selectIndex: (index: string) => void
-  showTradeChart: (tradeId: string | null) => void
 }
 
 export const useMarketStore = create<MarketStore>((set, get) => ({
@@ -191,26 +180,20 @@ export const useMarketStore = create<MarketStore>((set, get) => ({
   signals: {},
   signalHistory: [],
   gates: {},
-  trades: [],
   quotes: [],
   chartBars: {},
   chartLoading: {},
   forming: {},
   helloSeq: 0,
   news: null,
-  bank: null,
   tabs: {},
   selectedIndex: '',
-  chartTradeId: null,
 
   setWs: (ws) => {
     set({ ws })
   },
   applyNews: (news) => {
     set({ news })
-  },
-  applyBank: (bank) => {
-    set({ bank })
   },
   applyHello: (p) => {
     set((s) => ({
@@ -225,8 +208,6 @@ export const useMarketStore = create<MarketStore>((set, get) => ({
       signals: Object.fromEntries(p.signals_active.map((x) => [x.index, x])),
       signalHistory: p.signals_today,
       gates: gatesByIndex(p.gates),
-      trades: p.paper_trades,
-      bank: p.bank,
       news: p.news,
       quotes: p.quotes,
     }))
@@ -289,13 +270,6 @@ export const useMarketStore = create<MarketStore>((set, get) => ({
       forming[key] = { ...forming[key], [b.role]: b.candle }
     }
     set({ forming })
-  },
-  applyTrades: (incoming) => {
-    set((s) => {
-      const byId = new Map(s.trades.map((t) => [t.id, t]))
-      for (const t of incoming) byId.set(t.id, t)
-      return { trades: [...byId.values()].sort((a, b) => b.entry_ts - a.entry_ts) }
-    })
   },
   applyHealth: (health) => {
     set({ health })
@@ -363,8 +337,5 @@ export const useMarketStore = create<MarketStore>((set, get) => ({
   },
   selectIndex: (selectedIndex) => {
     set({ selectedIndex })
-  },
-  showTradeChart: (chartTradeId) => {
-    set({ chartTradeId })
   },
 }))

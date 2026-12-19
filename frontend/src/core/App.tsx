@@ -2,37 +2,29 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 
-import { openPaperTrade } from './api/client'
-import type { PaperTradeOut, SignalOut } from './api/types'
 import { MarketSocket } from './api/ws'
 import { DebugOverlay } from './components/DebugOverlay/DebugOverlay'
 import { Divider } from './components/Divider/Divider'
 import { DRAWER_HOST } from './components/Drawer/Drawer'
 import { IndexTabs } from './components/IndexTabs/IndexTabs'
-import { BankPage } from './components/BankPage/BankPage'
 import {
   BiasPanel,
   HistoryPanel,
-  LiveBank,
   LiveRatesStrip,
   LiveTopBar,
-  LiveTradeLog,
   NewsPanel,
   SignalPanel,
-  TradesPanel,
 } from './components/Live/Live'
 import { ChartIntervals } from './components/ChartIntervals/ChartIntervals'
 import { ChartBias } from './components/ChartBias/ChartBias'
 import { RightColumn } from './components/RightColumn/RightColumn'
-import { TradeChart } from './components/TradeChart/TradeChart'
 import { currentBanner } from './components/StatusBanner/banner'
 import { StatusBanner } from './components/StatusBanner/StatusBanner'
 import { ToolsMenu } from './components/ToolsMenu/ToolsMenu'
 import { clampLayout, DEFAULT_LAYOUT, LIMITS, parseLayout } from './lib/layout'
 import type { Layout } from './lib/layout'
-import { tradeRevision } from './lib/marketViews'
-import { loadedModules, moduleFor, ModulesContext } from './lib/modules'
-import type { AppDefinition } from './lib/modules'
+import { loadedModules, moduleFor, ModulesContext, tradingOf } from './lib/modules'
+import type { AppDefinition, PageEntry } from './lib/modules'
 import { PANEL_NAMES, unitOf, useOpenOnNew, usePanels } from './lib/panels'
 import type { PanelId, UnitId } from './lib/panels'
 import {
@@ -48,7 +40,7 @@ import { useNewsSeen } from './lib/useNewsSeen'
 import { asInterval } from './lib/chartIntervals'
 import { CHART_BIAS_KEY, asShowBias } from './lib/biasBar'
 import { usePref } from './lib/usePref'
-import { hashFor, viewFromHash, type View } from './lib/view'
+import { DASHBOARD, hashFor, viewFromHash, type View } from './lib/view'
 import { useMarketStore } from './state/store'
 import { useTheme } from './theme/useTheme'
 
@@ -65,7 +57,10 @@ function useDebugFlag(): [boolean, () => void] {
 
 const LAYOUT_KEY = 'tradedisha.layout'
 const CHART_INTERVAL_KEY = 'tradedisha.chartInterval'
-/** the connectors' Tools entries (cTrader's drawer) */
+const NO_PAGES: readonly PageEntry[] = []
+/** the panel an app without trades has not got (E80); its saved place and state are kept */
+const NO_TRADES: readonly PanelId[] = ['trades']
+const ALL_PANELS: readonly PanelId[] = []
 
 /** the window's inner width in px, following resizes: what the panel sizes are clamped to */
 function useWindowWidth(): number {
@@ -96,12 +91,13 @@ function useLayout(): [Layout, (change: Partial<Layout>) => void] {
   return [layout, update]
 }
 
-/** The page shown, kept in the URL hash so reload and the back button work. */
-function useView(): [View, (view: View) => void] {
-  const [view, setView] = useState<View>(() => viewFromHash(location.hash))
+/** The page shown, kept in the URL hash so reload and the back button work; the hash of a
+ * page that is not among `pages` shows the dashboard. */
+function useView(pages: readonly PageEntry[]): [View, (view: View) => void] {
+  const [hash, setHash] = useState(() => location.hash)
   useEffect(() => {
     const sync = () => {
-      setView(viewFromHash(location.hash))
+      setHash(location.hash)
     }
     window.addEventListener('hashchange', sync)
     return () => {
@@ -112,7 +108,7 @@ function useView(): [View, (view: View) => void] {
   const show = useCallback((next: View) => {
     location.hash = hashFor(next)
   }, [])
-  return [view, show]
+  return [viewFromHash(hash, pages), show]
 }
 
 /**
@@ -120,8 +116,10 @@ function useView(): [View, (view: View) => void] {
  * that show fast-moving data (prices, chains, bullion, flow, the clock) read it themselves
  * (`components/Live/`), so a frame re-renders the piece that shows it, not the whole page.
  *
- * It imports no market (E77.9): the app's modules (its `AppDefinition`, from `src/apps/`) give the tabs, and the
- * open tab's market gives its panels; only the markets the backend runs are shown.
+ * It imports no market (E77.9): the app's modules (its `AppDefinition`, from `src/apps/`)
+ * give the tabs, and the open tab's market gives its panels; only the markets the backend
+ * runs are shown. The trades and the bank are a module's too (E80): its pages, its panel and
+ * its part of the signal card are here only when the app has it.
  */
 export default function App({ app }: { app: AppDefinition }) {
   const { modules: all, connectors } = app
@@ -131,9 +129,7 @@ export default function App({ app }: { app: AppDefinition }) {
     () => ['core', ...all.map((m) => m.name), ...connectors.map((c) => c.name)],
     [all, connectors],
   )
-  const [view, showView] = useView()
   const [layout, setLayout] = useLayout()
-  const panels = usePanels()
   const [theme, toggleTheme] = useTheme()
   /** the chart's bar size, one choice for every tab (E27) */
   const [chartInterval, setChartInterval] = usePref(CHART_INTERVAL_KEY, asInterval)
@@ -146,6 +142,12 @@ export default function App({ app }: { app: AppDefinition }) {
   /** the modules the backend runs, in the app's order (all of them before it says) */
   const running = useMarketStore(useShallow((s) => s.health?.modules ?? []))
   const modules = useMemo(() => loadedModules(all, running), [all, running])
+  /** the trades' module, in an app that has one (E80) */
+  const trading = tradingOf(modules)
+  const pages = trading?.pages ?? NO_PAGES
+  const [view, showView] = useView(pages)
+  const page = pages.find((p) => p.id === view)
+  const panels = usePanels(trading ? ALL_PANELS : NO_TRADES)
   const markets = useMemo(
     () => modules.flatMap((m) => (m.market ? [{ name: m.name, market: m.market }] : [])),
     [modules],
@@ -154,29 +156,19 @@ export default function App({ app }: { app: AppDefinition }) {
   const tabsBy = useMarketStore((s) => s.tabs)
   const selected = useMarketStore((s) => s.selectedIndex)
   const selectIndex = useMarketStore((s) => s.selectIndex)
-  /** the trade whose chart drawer is open (E74), from a row's chart icon */
-  const chartTradeId = useMarketStore((s) => s.chartTradeId)
-  const showTradeChart = useMarketStore((s) => s.showTradeChart)
-  const closeTradeChart = useCallback(() => {
-    showTradeChart(null)
-  }, [showTradeChart])
   const signalHistory = useMarketStore((s) => s.signalHistory)
   const parameters = useMarketStore((s) => s.parameters)
   const parametersEffectiveFrom = useMarketStore((s) => s.parametersEffectiveFrom)
   const applyParameters = useMarketStore((s) => s.applyParameters)
   const news = useMarketStore((s) => s.news)
-  /** changes whenever a trade opens or closes, so the bank and trades pages refetch */
-  const tradesRevision = useMarketStore((s) => tradeRevision(s.trades))
-  /** a deposit or withdrawal adds a ledger row, so the statement refetches */
-  const cashMoves = useMarketStore((s) => s.bank?.ledger.length ?? 0)
   /** the headlines list is on screen: dots stay, and the newest is recorded as seen */
-  const newsVisible = view === 'dashboard' && !panels.minimised.news
+  const newsVisible = view === DASHBOARD && !panels.minimised.news
   const newsSeenTs = useNewsSeen(news, newsVisible)
   /** the open tab's market: its panels, prices and hours (an MCX tab's are MCX's, spec §23.2) */
   const focusModule = moduleFor(modules, selected)
   const market = focusModule?.market
-  /** what the Trades page filters by: every tab, and a market's own even before it loads */
-  const tradeMarkets = useMemo(
+  /** what a page filters by: every tab, and a market's own even before it loads */
+  const pageMarkets = useMemo(
     () => [
       ...new Set(markets.flatMap(({ name, market: m }) => [...(tabsBy[name] ?? []), ...m.markets])),
     ],
@@ -206,12 +198,11 @@ export default function App({ app }: { app: AppDefinition }) {
     const next = fallbackTab(shown, selected)
     if (next !== null) selectIndex(next)
   }, [shown, selected, selectIndex])
-  const applyTrades = useMarketStore((s) => s.applyTrades)
   /** a click on the rates strip: that tab on the dashboard */
   const openRate = useCallback(
     (tab: string) => {
       selectIndex(tab)
-      if (view !== 'dashboard') showView('dashboard')
+      if (view !== DASHBOARD) showView(DASHBOARD)
     },
     [selectIndex, view, showView],
   )
@@ -222,21 +213,15 @@ export default function App({ app }: { app: AppDefinition }) {
   )
   /** last-known data is dimmed so it is never mistaken for live */
   const staleCls = banner?.stale ? 'opacity-60' : ''
-  const paperTrade = useCallback(
-    async (s: SignalOut, lots: number | undefined) => {
-      applyTrades([await openPaperTrade(s.id, lots)])
-    },
-    [applyTrades],
-  )
 
   /** a market trades on its own prices and hours: MCX's for bullion (spec §23.2) */
   const tradeLive = ws === 'open' && health !== null && market?.live(health) === true
   const notLive = market?.notLive.open ?? 'No market on this tab: no price to trade at'
 
-  /** on the Trades page each open trade is judged by its own market's prices */
+  /** on a page each open trade is judged by its own market's prices */
   const closeBlock = useCallback(
-    (t: PaperTradeOut) => {
-      const own = moduleFor(modules, t.index)?.market
+    (name: string) => {
+      const own = moduleFor(modules, name)?.market
       if (!own) return 'Not a market of this app: no price to close at'
       return ws === 'open' && health !== null && own.live(health) ? null : own.notLive.close
     },
@@ -262,26 +247,20 @@ export default function App({ app }: { app: AppDefinition }) {
       move: unitOf(id) ? { up: step(-1), down: step(1) } : undefined,
     }
   }
-  // a new signal or a newly opened trade brings its minimised panel back, once
+  // a new signal brings its minimised panel back, once; a new trade does too (`Overlay`)
   const openSignalPanel = useCallback(() => {
     openPanel('signal')
   }, [openPanel])
   const openTradesPanel = useCallback(() => {
     openPanel('trades')
   }, [openPanel])
-  /** ids only: the signal and the trades themselves change every second while live */
+  /** its id only: the signal itself changes every second while live */
   const activeSignalId = useMarketStore((s) => {
     const sig = s.signals[focus]
     return sig?.status === 'active' ? sig.id : null
   })
-  const openTradeIds = useMarketStore(
-    useShallow((s) =>
-      s.trades.filter((t) => t.status === 'open' && t.index === focus).map((t) => t.id),
-    ),
-  )
   const signalIds = useMemo(() => (activeSignalId ? [activeSignalId] : []), [activeSignalId])
   useOpenOnNew(signalIds, openSignalPanel)
-  useOpenOnNew(openTradeIds, openTradesPanel)
 
   useEffect(() => {
     const socket = new MarketSocket(all)
@@ -310,7 +289,6 @@ export default function App({ app }: { app: AppDefinition }) {
         frame={frame('signal')}
         focus={focus}
         blocked={tradeLive ? undefined : notLive}
-        onPaperTrade={paperTrade}
       />
     ),
     // the view and the evidence that produced it, in one full-width panel (E9)
@@ -346,7 +324,9 @@ export default function App({ app }: { app: AppDefinition }) {
         )}
       </>
     ) : null,
-    trades: <TradesPanel frame={frame('trades')} focus={focus} canClose={tradeLive} />,
+    trades: trading ? (
+      <trading.Panel frame={frame('trades')} focus={focus} canClose={tradeLive} />
+    ) : null,
     history: <HistoryPanel frame={frame('history')} focus={focus} />,
   }
 
@@ -361,6 +341,7 @@ export default function App({ app }: { app: AppDefinition }) {
           onToggleTheme={toggleTheme}
           view={view}
           onView={showView}
+          pages={pages}
           hiddenPanels={hiddenPanels}
           account={connectors.map((c) =>
             c.Account ? <c.Account key={c.name} health={health} /> : null,
@@ -382,27 +363,11 @@ export default function App({ app }: { app: AppDefinition }) {
         <LiveRatesStrip markets={markets} tabs={tabs} hidden={hiddenEx} onOpen={openRate} />
         <StatusBanner banner={banner} />
         <main id={DRAWER_HOST} className="relative flex min-h-0 flex-1">
-          {chartTradeId ? (
-            <TradeChart
-              key={chartTradeId}
-              tradeId={chartTradeId}
-              theme={theme}
-              onClose={closeTradeChart}
-            />
+          {trading ? (
+            <trading.Overlay theme={theme} focus={focus} onNewTrade={openTradesPanel} />
           ) : null}
-          {view === 'bank' ? (
-            <BankPage
-              markets={tradeMarkets}
-              revision={tradesRevision}
-              cashMoves={cashMoves}
-              bank={<LiveBank />}
-            />
-          ) : view === 'trades' ? (
-            <LiveTradeLog
-              markets={tradeMarkets}
-              revision={tradesRevision}
-              closeBlock={closeBlock}
-            />
+          {page ? (
+            <page.Page markets={pageMarkets} closeBlock={closeBlock} />
           ) : (
             <>
               <section

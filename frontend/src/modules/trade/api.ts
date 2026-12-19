@@ -1,0 +1,128 @@
+import { getJson, postJson, Refused } from '../../core/api/client'
+import type { TicketTarget } from '../../core/api/types'
+import type {
+  BankStatementOut,
+  PaperTradeDetailOut,
+  PaperTradeOut,
+  StatementKind,
+  TicketOut,
+  TradePathOut,
+} from './types'
+
+/** a paper trade on a signal, filled at the server's price now, at `lots` when given (E73),
+ * else the contract's default; a refusal (degraded mode, among others) throws `Refused` */
+export function openPaperTrade(signalId: string, lots?: number): Promise<PaperTradeOut> {
+  const body = lots === undefined ? { signal_id: signalId } : { signal_id: signalId, lots }
+  return postJson<PaperTradeOut>('/api/paper-trades', body)
+}
+
+/** close an open trade by hand at the server's price now; refused in degraded mode */
+export function closePaperTrade(tradeId: string): Promise<PaperTradeOut> {
+  return postJson<PaperTradeOut>(`/api/paper-trades/${encodeURIComponent(tradeId)}/close`)
+}
+
+/** the ticket's query string; strike, contract and lots only when given */
+function ticketQuery(t: TicketTarget): string {
+  const q = new URLSearchParams({ index: t.index, direction: t.direction })
+  if (t.strike !== null) q.set('strike', String(t.strike))
+  if (t.contract) q.set('contract', t.contract)
+  if (t.lots !== undefined) q.set('lots', String(t.lots))
+  return q.toString()
+}
+
+/** The ticket for a trade opened by hand (E23); a refusal comes back in `refusal`. */
+export async function fetchTicket(t: TicketTarget, signal?: AbortSignal): Promise<TicketOut> {
+  const res = await fetch(`/api/paper-trades/ticket?${ticketQuery(t)}`, signal ? { signal } : {})
+  if (!res.ok) {
+    let reason = `request failed (${String(res.status)})`
+    try {
+      const data = (await res.json()) as { detail?: unknown }
+      if (typeof data.detail === 'string') reason = data.detail
+    } catch {
+      // keep the generic reason
+    }
+    throw new Refused(reason)
+  }
+  return (await res.json()) as TicketOut
+}
+
+/** Open a trade by hand. A level left out is the signal rule's at the fill. */
+export function openManualTrade(
+  t: TicketTarget,
+  levels: { quoted: number | null; target: number | null; stop: number | null },
+): Promise<PaperTradeOut> {
+  return postJson<PaperTradeOut>('/api/paper-trades/manual', {
+    index: t.index,
+    direction: t.direction,
+    strike: t.strike,
+    quoted: levels.quoted,
+    target: levels.target,
+    stop: levels.stop,
+    contract: t.contract ?? null,
+    lots: t.lots ?? null,
+  })
+}
+
+/** Change an open trade's target and stop (E23). */
+export function setTradeLevels(
+  tradeId: string,
+  target: number,
+  stop: number,
+): Promise<PaperTradeOut> {
+  return postJson<PaperTradeOut>(
+    `/api/paper-trades/${encodeURIComponent(tradeId)}/levels`,
+    { target, stop },
+    'PATCH',
+  )
+}
+
+export interface JournalQuery {
+  index?: string
+  from?: string
+  to?: string
+  /** 'open' or 'closed'; both when left out */
+  status?: 'open' | 'closed'
+}
+
+/** `?k=v` of the filters set; an empty or missing one is left out */
+function query(q: JournalQuery | StatementQuery): string {
+  const params = new URLSearchParams()
+  for (const [k, v] of Object.entries(q)) {
+    if (typeof v === 'string' && v) params.set(k, v)
+  }
+  const text = params.toString()
+  return text ? `?${text}` : ''
+}
+
+/** the Trades page's rows, by index, ISO date range and status */
+export function fetchPaperTrades(q: JournalQuery, signal?: AbortSignal): Promise<PaperTradeOut[]> {
+  return getJson<PaperTradeOut[]>(`/api/paper-trades${query(q)}`, signal)
+}
+
+/** one trade with its signal (null when opened by hand) and every set of levels it has had */
+export function fetchPaperTradeDetail(
+  tradeId: string,
+  signal?: AbortSignal,
+): Promise<PaperTradeDetailOut> {
+  return getJson<PaperTradeDetailOut>(`/api/paper-trades/${encodeURIComponent(tradeId)}`, signal)
+}
+
+/** a trade's chart (E74): its instrument's recorded price over the trade, and its underlying */
+export function fetchTradePath(tradeId: string, signal?: AbortSignal): Promise<TradePathOut> {
+  return getJson<TradePathOut>(`/api/paper-trades/${encodeURIComponent(tradeId)}/path`, signal)
+}
+
+export interface StatementQuery {
+  index?: string
+  from?: string
+  to?: string
+  kind?: StatementKind | ''
+}
+
+/** the Bank page's statement, by index, ISO date range and kind */
+export function fetchBankStatement(
+  q: StatementQuery,
+  signal?: AbortSignal,
+): Promise<BankStatementOut> {
+  return getJson<BankStatementOut>(`/api/bank/statement${query(q)}`, signal)
+}

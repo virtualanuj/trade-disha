@@ -7,7 +7,7 @@ import FULL_DECL from '../../../backend/apps/full/src/tradedisha/apps/full.py?ra
 import NSE_DECL from '../../../backend/apps/nse/src/tradedisha/apps/nse.py?raw'
 
 /*
- * Each page lists the markets and connectors of its backend app (E77.9b): the same names,
+ * Each page lists the markets, features and connectors of its backend app (E77.9b): the same names,
  * in the same order, as `backend/apps/<app>`'s declaration, read as text.
  */
 
@@ -27,8 +27,11 @@ function names(source: string, field: string): string[] {
 describe.each([FULL, NSE, BULLION])('the $name app', (app: AppDefinition) => {
   const source = DECLARATION[app.name] ?? ''
 
-  it('has the backend app’s markets and connectors, in its order', () => {
-    expect(app.modules.map((m) => m.name)).toEqual(names(source, 'markets'))
+  it('has the backend app’s markets, features and connectors, in its order', () => {
+    expect(app.modules.map((m) => m.name)).toEqual([
+      ...names(source, 'markets'),
+      ...names(source, 'features'),
+    ])
     expect(app.connectors.map((c) => c.name)).toEqual(names(source, 'connectors'))
   })
 })

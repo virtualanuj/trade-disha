@@ -18,22 +18,29 @@ function areaOf(file) {
   return { kind: rel[0], name: '' }
 }
 
+/** the modules that are no market (`features` in the backend's app declarations) */
+const FEATURES = ['trade']
+
 const isTest = (file) =>
   /\.test\.[jt]sx?$/.test(file) || path.relative(SRC, file).startsWith('core/test/')
 
 /**
  * Why `from` may not import `to`, or null (E77.9b). Core imports no module, connector or
- * app (its tests the full app's list and its test support, `apps/test`); a module imports core, macro and itself; a
- * connector core and itself; an app and the entry anything. Only the entry names
- * `@app/modules`.
+ * app; a module imports core, macro and itself; a connector core and itself; an app and the
+ * entry anything. Only the entry names `@app/modules`. Core's tests, and those of a feature
+ * (`trade`, no market itself, so its figures need some), may use the full app's list and its
+ * test support (`apps/full`, `apps/test`).
  */
 function refusal(from, to, test) {
   const a = areaOf(from)
   const b = areaOf(to)
   if (a.kind === 'entry' || a.kind === 'apps') return null
   if (b.kind === 'core') return null
+  const feature = a.kind === 'modules' && FEATURES.includes(a.name)
+  if (test && (a.kind === 'core' || feature) && b.kind === 'apps') {
+    if (b.name === 'full' || b.name === 'test') return null
+  }
   if (a.kind === 'core') {
-    if (test && b.kind === 'apps' && (b.name === 'full' || b.name === 'test')) return null
     return test
       ? 'a core test reaches a module only through the full app (apps/full, apps/test)'
       : 'core imports no module, connector or app'

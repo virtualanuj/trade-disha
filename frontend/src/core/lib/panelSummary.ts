@@ -1,6 +1,6 @@
-import type { BiasOut, CandleOut, PaperTradeOut, SignalBriefOut, SignalOut } from '../api/types'
+import type { BiasOut, CandleOut, SignalBriefOut, SignalOut } from '../api/types'
 import { instrumentLabel } from './direction'
-import { countdown, fmtMoney, fmtPrice } from './format'
+import { countdown, fmtPrice } from './format'
 
 /** One line per panel, shown on its title bar while it is minimised. Unknowns read "—". */
 
@@ -13,22 +13,6 @@ export function biasSummary(bias: BiasOut | undefined): string {
 export function signalSummary(signal: SignalOut | undefined, now: number): string {
   if (!signal) return 'No signal'
   return `${instrumentLabel(signal)} · entry ${fmtPrice(signal.entry_price)} · ${countdown(signal.expires_at, now)} left`
-}
-
-/** Live net profit or loss across the trades; null until every one has a price. */
-export function openPnl(trades: PaperTradeOut[]): number | null {
-  let total = 0
-  for (const t of trades) {
-    if (t.live_net == null) return null
-    total += t.live_net
-  }
-  return trades.length ? total : null
-}
-
-/** the open trades: how many, and their live net (a dash until every one has a price) */
-export function tradesSummary(trades: PaperTradeOut[]): string {
-  if (trades.length === 0) return 'None open'
-  return `${String(trades.length)} open · ${fmtMoney(openPnl(trades))}`
 }
 
 /** the price chart: the last candle's close */

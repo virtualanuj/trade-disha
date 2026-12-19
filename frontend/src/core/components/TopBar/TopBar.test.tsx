@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { HealthResponse } from '../../api/types'
 import { fmtTickAge, tickAgeColour } from '../../lib/format'
+import type { PageEntry } from '../../lib/modules'
 import { OPEN_DELAY_MS } from '../HoverCard/HoverCard'
 import { TopBar } from './TopBar'
 
@@ -32,6 +33,18 @@ const health: HealthResponse = {
 }
 
 const noop = () => undefined
+/** the pages a module adds: one plain, one with a count and a hover card (E80) */
+const PAGES: PageEntry[] = [
+  { id: 'bank', label: 'Bank', Icon: () => null, Page: () => null },
+  {
+    id: 'trades',
+    label: 'Trades',
+    Icon: () => null,
+    Page: () => null,
+    Badge: () => <span>2</span>,
+    peek: { label: 'Open trades', Card: () => <div data-testid="trades-peek" /> },
+  },
+]
 
 /** the bar as the page draws it with the default market pill and no account control */
 const Bar = TopBar
@@ -253,14 +266,13 @@ describe('TopBar', () => {
       theme: 'dark' as const,
       onToggleTheme: noop,
       onView,
-      openTradeCount: 2,
+      pages: PAGES,
     }
     const { rerender } = render(<Bar {...base} view="dashboard" />)
     const pages = within(screen.getByRole('navigation', { name: 'Pages' }))
     expect(pages.getByRole('button', { name: 'Dashboard' })).toHaveAttribute('aria-pressed', 'true')
     const trades = pages.getByRole('button', { name: /Trades/ })
     expect(trades).toHaveTextContent('Trades2')
-    expect(within(trades).getByTitle('2 open paper trades')).toHaveTextContent('2')
     fireEvent.click(pages.getByRole('button', { name: /Trades/ }))
     expect(onView).toHaveBeenLastCalledWith('trades')
 
@@ -272,6 +284,26 @@ describe('TopBar', () => {
     )
     fireEvent.click(pages.getByRole('button', { name: /Bank/ }))
     expect(onView).toHaveBeenLastCalledWith('bank')
+  })
+})
+
+describe('TopBar in an app with no page but the dashboard (E80)', () => {
+  it('has the Dashboard button alone, which still counts the minimised panels', () => {
+    render(
+      <Bar
+        health={health}
+        ws="open"
+        now={1400}
+        lastTickTs={1000}
+        theme="dark"
+        onToggleTheme={noop}
+        view="dashboard"
+        onView={noop}
+        hiddenPanels={['Headlines']}
+      />,
+    )
+    const pages = within(screen.getByRole('navigation', { name: 'Pages' }))
+    expect(pages.getAllByRole('button').map((b) => b.textContent)).toEqual(['Dashboard1'])
   })
 })
 
@@ -287,7 +319,7 @@ describe('TopBar hover cards (E27)', () => {
         onToggleTheme={noop}
         view={view}
         onView={noop}
-        tradesPeek={<div data-testid="trades-peek" />}
+        pages={PAGES}
       />,
     )
   const hover = (el: Element) => {

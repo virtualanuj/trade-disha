@@ -1,20 +1,18 @@
 import { useCallback, useState } from 'react'
 
-import type { PaperTradeOut, TicketTarget } from '../api/types'
-import { useMarketStore } from '../state/store'
+import type { TicketTarget } from '../api/types'
+import { useTrading } from './modules'
 
-/** The ticket for a trade opened by hand (E23), and the trade it opens put in the store. */
+/**
+ * A market's ticket for a trade by hand (E23): which contract it is for, and the app's
+ * trading module, which shows it. `openTicket` is undefined in an app without trades, so
+ * a market draws no trade buttons; its identity is stable, for memoised rows.
+ */
 export function useTicket() {
+  const trading = useTrading()
   const [ticket, setTicket] = useState<TicketTarget | null>(null)
-  const applyTrades = useMarketStore((s) => s.applyTrades)
   const close = useCallback(() => {
     setTicket(null)
   }, [])
-  const opened = useCallback(
-    (t: PaperTradeOut) => {
-      applyTrades([t])
-    },
-    [applyTrades],
-  )
-  return { ticket, setTicket, close, opened }
+  return { trading, ticket, openTicket: trading ? setTicket : undefined, close }
 }

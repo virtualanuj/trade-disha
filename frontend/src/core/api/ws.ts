@@ -19,7 +19,7 @@ interface Route {
   line: FrameLine | undefined
 }
 
-/** each module frame type's route; a type two modules claim is a mistake in the registry */
+/** each module frame type's route; a type two modules claim is a mistake */
 export function frameRoutes(modules: readonly FrameModule[]): Map<string, Route> {
   const routes = new Map<string, Route>()
   for (const m of modules) {
@@ -78,7 +78,7 @@ export class MarketSocket {
   private pingSentAt: number | null = null
   private readonly routes: Map<string, Route>
 
-  /** `modules`: the app's (`lib/registry.ts`); each frame type a module declares is its own */
+  /** `modules`: the app's (`src/apps/<app>.ts`); each frame type a module declares is its own */
   constructor(private readonly modules: readonly FrameModule[] = []) {
     this.routes = frameRoutes(modules)
   }
@@ -207,9 +207,6 @@ export class MarketSocket {
         if (frame.lat) clientLatency.recordFrame(frame.t_out, recvAt, frame.lat) // US (enh. 43)
         s.applyQuotes(frame.payload)
         break
-      case 'bank':
-        s.applyBank(frame.payload)
-        break
       case 'news':
         s.applyNews(frame.payload)
         break
@@ -227,9 +224,6 @@ export class MarketSocket {
         break
       case 'signal':
         s.applySignal(frame.payload.signal, frame.payload.gates)
-        break
-      case 'paper_trade':
-        s.applyTrades(frame.payload.trades)
         break
       case 'signal_live':
         s.applySignalLive(frame.payload.signals)
