@@ -219,6 +219,7 @@ class BullionMarket(MarketPart):
             enforce_hours=s.enforce_hours,
             price=s.price,
             last_recorded=self._last_recorded,
+            hold=s.hold(self.name),
             on_bias=s.on_bias,
             on_signal=self._on_signal,
             config_version=s.config_version,
@@ -240,7 +241,7 @@ class BullionMarket(MarketPart):
 
     def _last_recorded(self, key: str, before_ms: int) -> Price | None:
         t = self.session.bullion_tick_store.last_tick_before(key, before_ms)
-        return None if t is None else Price(t.ltp, t.ts)
+        return None if t is None else Price.of(t)
 
     # -- MCX options as evidence (E53) ------------------------------------------------
 

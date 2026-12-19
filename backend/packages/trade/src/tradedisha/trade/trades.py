@@ -1,8 +1,9 @@
 """Paper trades: opened only by the trader, tracked tick by tick to an exit. Spec §8.
 
 A trade opens at the price prevailing when the trader clicks (not the signal's entry
-price) and closes at target, stop, the square-off time, or by hand. Nothing here places a
-real order, and nothing here opens a trade on its own.
+price) and closes at target, stop, the square-off time, or by hand. It buys at the ask
+and sells at the bid. Nothing here places a real order, and nothing here opens a trade on its
+own.
 
 The trader can also open a trade by hand, with no signal (E23): any option in the chain
 window, or a metal's near-month future either way. Its `signal_id` is `MANUAL_SIGNAL_ID`.
@@ -23,7 +24,7 @@ import sqlite3
 import uuid
 from collections.abc import Callable, Iterable
 from dataclasses import asdict, astuple, dataclass, fields, replace
-from datetime import datetime, time
+from datetime import date, datetime, time, timedelta
 from typing import TYPE_CHECKING, Literal
 
 from tradedisha.core.clock import IST, MarketClock, ist_to_ms, ms_to_ist
@@ -37,8 +38,9 @@ from tradedisha.core.engine.signal_common import (
 )
 from tradedisha.core.engine.trading import Price, SignalSource, TradeRules
 from tradedisha.core.feed.bus import StampedTick
+from tradedisha.core.feed.provider import SubscriptionChange
 from tradedisha.trade.hints import HintInputs, HintKind, trade_hint
-from tradedisha.trade.parameters import Hints
+from tradedisha.trade.parameters import TradeParams
 
 if TYPE_CHECKING:
     from tradedisha.trade.bank import PaperBank
@@ -136,7 +138,7 @@ class PaperTrade:
     @property
     def side(self) -> int:
         """+1 for a bought option or future, -1 for a sold (short) future."""
-        return -1 if self.direction == "SELL_FUT" else 1
+        return side_of(self.direction)
 
     def pnl_at(self, price: float) -> tuple[float, float]:
         """(gross, net) if the trade were closed at `price`."""
@@ -177,13 +179,18 @@ class LevelChange:
     source: LevelSource
 
 
+def side_of(direction: Direction) -> int:
+    """+1 for a bought option or future, -1 for a sold (short) future."""
+    return -1 if direction == "SELL_FUT" else 1
+
+
 def check_levels(direction: Direction, price: float, target: float, stop: float) -> str | None:
     """Why `target` and `stop` cannot stand at `price`, if they cannot: the target must be
     on the trade's side of the price and the stop on the other (mirrored for a short)."""
     if target <= 0 or stop <= 0:
         return "target and stop must be above zero"
-    short = direction == "SELL_FUT"
-    side = -1 if short else 1
+    side = side_of(direction)
+    short = side < 0
     if side * (target - price) <= 0:
         where = "below" if short else "above"
         return f"the target {target:g} must be {where} the price {price:g}"
@@ -191,6 +198,16 @@ def check_levels(direction: Direction, price: float, target: float, stop: float)
         where = "above" if short else "below"
         return f"the stop {stop:g} must be {where} the price {price:g}"
     return None
+
+
+def _levels_refusal(
+    direction: Direction, price: Price, at: float, target: float, stop: float
+) -> str | None:
+    """`check_levels` at the price the trade opens or would close at, and at the last price,
+    which triggers the stop."""
+    return check_levels(direction, at, target, stop) or check_levels(
+        direction, price.ltp, target, stop
+    )
 
 
 class PaperTradeStore:
@@ -301,6 +318,7 @@ class ManualQuote:
     available: float | None  # free money in the paper bank
     ltp: float | None = None
     ltp_ts: int | None = None
+    fill: float | None = None  # the price it would open at: the ask, or a seller's bid
     target: float | None = None
     stop: float | None = None
     cost: float | None = None
@@ -317,7 +335,7 @@ class PaperTradeManager[P]:
         *,
         clock: MarketClock,
         params: Callable[[], P],
-        hints: Callable[[], Hints],
+        trade_params: Callable[[], TradeParams],
         rules: TradeRules[P],
         conn: sqlite3.Connection,
         signals: SignalSource,
@@ -327,15 +345,17 @@ class PaperTradeManager[P]:
         last_recorded: Callable[[str, int], Price | None] | None = None,
         on_trade: Callable[[PaperTrade], None] | None = None,
         bank: PaperBank | None = None,
+        hold: Callable[[SubscriptionChange], None] | None = None,
     ) -> None:
         """`price` is an instrument's latest tick; `last_recorded(key, ms)` its last stored
         tick at or before `ms`, for squaring off a trade left open on an earlier day.
         `enforce_hours` False (the synthetic feed, by default) drops the market-hours entry
         checks and the square-off on time. No `bank`: trades are not funded and nothing is
-        blocked. Open trades are restored here, and an earlier day's squared off."""
+        blocked. `hold` keeps an open trade's contract on the feed. Open trades are restored
+        here, and an earlier day's squared off."""
         self._clock = clock
         self._params = params
-        self._hints = hints
+        self._trade_params = trade_params
         self.store = PaperTradeStore(conn)
         self._signals = signals
         self._price = price
@@ -343,6 +363,7 @@ class PaperTradeManager[P]:
         self._enforce_hours = enforce_hours
         self._last_recorded = last_recorded
         self._on_trade = on_trade
+        self._hold = hold
         self.rules = rules
         self.bank = bank
         self.open_trades: dict[str, PaperTrade] = {}
@@ -371,22 +392,23 @@ class PaperTradeManager[P]:
                 raise PaperError("this is a shadow signal, recorded for comparison only")
             raise PaperError(f"signal is no longer active ({known.status})")
         p = self._params()
-        refusal = self._entry_gate(now, p, cutoff=None)
-        if refusal:
-            raise PaperError(refusal)
         c = self._signals.trade_contract(signal)  # a metal's may be its mini (E28)
         if c is None:
             raise PaperError("the contract this signal trades is not loaded")
+        refusal = self._entry_gate(now, p, c, cutoff=None)
+        if refusal:
+            raise PaperError(refusal)
         price = self._price(c.instrument_key)
         if price is None:
             raise PaperError("no price for this instrument yet")
 
         lots = self.rules.lots(p, c) if lots is None else lots
         qty = c.lot_size * lots
-        # The live levels at the fill: what the signal panel showed when the trader clicked.
-        target, stop = self._signals.levels_at(signal, price.ltp)
-        cost = round(self.rules.cost(p, price.ltp, qty, lots), 2)
-        blocked = round(self.rules.block(p, signal.index, price.ltp, qty, cost), 2)
+        fill = price.to_open(side_of(signal.direction))
+        # the signal's own rule, at the fill
+        target, stop = self._signals.levels_at(signal, fill)
+        cost = round(self.rules.cost(p, fill, qty, lots), 2)
+        blocked = round(self.rules.block(p, signal.index, fill, qty, cost), 2)
         if self.bank:
             self.bank.reserve(blocked)
         trade = PaperTrade(
@@ -401,9 +423,9 @@ class PaperTradeManager[P]:
             lots=lots,
             qty=qty,
             signal_entry=signal.entry_price,
-            entry_price=price.ltp,
+            entry_price=fill,
             entry_ts=now,
-            slippage=round(price.ltp - signal.entry_price, 2),
+            slippage=round(fill - signal.entry_price, 2),
             target_price=target,
             stop_price=stop,
             cost=cost,
@@ -444,14 +466,17 @@ class PaperTradeManager[P]:
             qty=qty,
             available=available,
         )
-        refusal = bad_lots or self._entry_gate(self._clock.now_ms(), p, cutoff=self._cutoff(c, p))
+        refusal = bad_lots or self._entry_gate(
+            self._clock.now_ms(), p, c, cutoff=self._cutoff(c, p)
+        )
         price = self._price(c.instrument_key)
         if price is None:
             return replace(head, refusal=refusal or "no price for this instrument yet")
-        target, stop = self._signals.default_levels(c, price.ltp)
-        cost = round(self.rules.cost(p, price.ltp, qty, lots), 2)
-        blocked = round(self.rules.block(p, c.index, price.ltp, qty, cost), 2)
-        refusal = refusal or check_levels(c.direction, price.ltp, target, stop)
+        fill = price.to_open(side_of(c.direction))
+        target, stop = self._signals.default_levels(c, fill)
+        cost = round(self.rules.cost(p, fill, qty, lots), 2)
+        blocked = round(self.rules.block(p, c.index, fill, qty, cost), 2)
+        refusal = refusal or _levels_refusal(c.direction, price, fill, target, stop)
         if refusal is None and self.bank:
             try:
                 self.bank.reserve(blocked)  # only checks: nothing is held until the open
@@ -461,6 +486,7 @@ class PaperTradeManager[P]:
             head,
             ltp=price.ltp,
             ltp_ts=price.ts,
+            fill=fill,
             target=target,
             stop=stop,
             cost=cost,
@@ -494,20 +520,20 @@ class PaperTradeManager[P]:
             raise PaperError(bad_lots)
         now = self._clock.now_ms()
         p = self._params()
-        refusal = self._entry_gate(now, p, cutoff=self._cutoff(c, p))
+        refusal = self._entry_gate(now, p, c, cutoff=self._cutoff(c, p))
         if refusal:
             raise PaperError(refusal)
         price = self._price(c.instrument_key)
         if price is None:
             raise PaperError("no price for this instrument yet")
-        fill = price.ltp
+        fill = price.to_open(side_of(c.direction))
         if target is None or stop is None:
             default_target, default_stop = self._signals.default_levels(c, fill)
             target = default_target if target is None else round_rupee(target)
             stop = default_stop if stop is None else round_rupee(stop)
         else:
             target, stop = round_rupee(target), round_rupee(stop)
-        bad = check_levels(c.direction, fill, target, stop)
+        bad = _levels_refusal(c.direction, price, fill, target, stop)
         if bad:
             raise PaperError(bad)
         lots = self.rules.lots(p, c) if lots is None else lots
@@ -556,7 +582,7 @@ class PaperTradeManager[P]:
         if price is None:
             raise PaperError("no price for this instrument yet")
         target, stop = round_rupee(target), round_rupee(stop)
-        bad = check_levels(trade.direction, price.ltp, target, stop)
+        bad = _levels_refusal(trade.direction, price, price.to_close(trade.side), target, stop)
         if bad:
             raise PaperError(bad)
         now = self._clock.now_ms()
@@ -580,27 +606,32 @@ class PaperTradeManager[P]:
         price = self._price(trade.instrument_key)
         if price is None:
             raise PaperError("no price for this instrument yet")
-        return self._close(trade, price.ltp, self._clock.now_ms(), "MANUAL", "live", None)
+        exit_price = price.to_close(trade.side)
+        return self._close(trade, exit_price, self._clock.now_ms(), "MANUAL", "live", None)
 
     # -- market inputs ---------------------------------------------------------
 
     def on_tick(self, st: StampedTick) -> None:
-        """Target and stop are checked on every tick of an open trade's option."""
+        """Target and stop, on every tick of an open trade's contract. A target is a resting
+        limit order: met once the price the trade can close at reaches it. A stop is
+        triggered by the last price, then closes at that price."""
         if not self.open_trades:
             return
         t = st.tick
+        price = Price.of(t)
         for trade in [x for x in self.open_trades.values() if x.instrument_key == t.key]:
+            exit_price = price.to_close(trade.side)
             best = trade.best_price
-            if best is None or trade.side * (t.ltp - best) > 0:
-                trade = replace(trade, best_price=t.ltp)  # noqa: PLW2901 -- the newer state
+            if best is None or trade.side * (exit_price - best) > 0:
+                trade = replace(trade, best_price=exit_price)  # noqa: PLW2901 -- the newer state
                 self.open_trades[trade.id] = trade
                 self._best_unsaved.add(trade.id)
             quality: FillQuality = "after_gap" if trade.id in self._gap else "live"
             self._gap.discard(trade.id)  # only the first tick after an outage is "after gap"
-            if trade.hit_target(t.ltp):
-                self._close(trade, t.ltp, t.ts, "TARGET", quality, None)
+            if trade.hit_target(exit_price):
+                self._close(trade, exit_price, t.ts, "TARGET", quality, None)
             elif trade.hit_stop(t.ltp):
-                self._close(trade, t.ltp, t.ts, "STOP", quality, None)
+                self._close(trade, exit_price, t.ts, "STOP", quality, None)
 
     def on_bias(self, b: BiasComputed) -> None:
         """Flag open trades the current view opposes; clear the flag when it no longer does.
@@ -625,6 +656,10 @@ class PaperTradeManager[P]:
         """The feed was silent for a while: the next tick of each open trade is `after_gap`."""
         self._gap.update(self.open_trades)
 
+    def held_keys(self) -> list[str]:
+        """The contracts of the open trades, whose prices the feed must keep sending."""
+        return list(dict.fromkeys(t.instrument_key for t in self.open_trades.values()))
+
     def tick(self, now_ms: int) -> None:
         """Housekeeping twice a second: note feed outages, hint each trade, store new best
         prices, and square off on time."""
@@ -641,19 +676,37 @@ class PaperTradeManager[P]:
         self._best_unsaved.clear()
         if not self._enforce_hours:
             return
-        if ms_to_ist(now_ms).time() < self.rules.square_off(self._params()):
-            return
         for trade in list(self.open_trades.values()):
+            if now_ms < self._square_off_ms(trade.expiry, ms_to_ist(now_ms).date()):
+                continue
             price = self._price(trade.instrument_key)
-            if price is None:  # restarted and never saw a tick: nothing better than entry
-                self._close(trade, trade.entry_price, now_ms, "SQUARE_OFF", "stale", None)
-            elif live and trade.id not in self._gap:
-                self._close(trade, price.ltp, now_ms, "SQUARE_OFF", "live", None)
+            if price is not None and live and trade.id not in self._gap:
+                exit_price = price.to_close(trade.side)
+                self._close(trade, exit_price, now_ms, "SQUARE_OFF", "live", None)
             else:
-                age = max(0, now_ms - price.ts)
-                self._close(trade, price.ltp, now_ms, "SQUARE_OFF", "stale", age)
+                self._square_off_stale(trade, now_ms, price)
 
     # -- internals -------------------------------------------------------------
+
+    def _square_off_ms(self, expiry: str, day: date) -> int:
+        """When a trade in a contract of that expiry is squared off on `day`: the market's
+        square-off time, but at the latest `square_off_before_close` minutes before the
+        contract stops trading, while there is still a price to close at."""
+        margin = timedelta(minutes=self._trade_params().settlement.square_off_before_close)
+        closes = datetime.combine(day, self.rules.closes(expiry, day), tzinfo=IST)
+        wanted = datetime.combine(day, self.rules.square_off(self._params()), tzinfo=IST)
+        return ist_to_ms(min(wanted, closes - margin))
+
+    def _square_off_stale(self, trade: PaperTrade, at_ms: int, last: Price | None) -> None:
+        """Square off at `at_ms` with no live price: at `last`, else at the last price
+        recorded since the entry, else at the entry."""
+        if last is None and self._last_recorded:
+            last = self._last_recorded(trade.instrument_key, at_ms)
+        if last is None or last.ts < trade.entry_ts:
+            self._close(trade, trade.entry_price, at_ms, "SQUARE_OFF", "stale", None)
+            return
+        age = max(0, at_ms - last.ts)
+        self._close(trade, last.to_close(trade.side), at_ms, "SQUARE_OFF", "stale", age)
 
     def _hint(self, trade: PaperTrade, now: int) -> None:
         """Work out the trade's hint at its latest price; a change is recorded and published
@@ -661,27 +714,24 @@ class PaperTradeManager[P]:
         price = self._price(trade.instrument_key)
         if price is None:
             return
-        p = self._params()
-        sq = self.rules.square_off(p)
-        minutes_left = None
-        if self._enforce_hours:
-            sq_ms = ist_to_ms(datetime.combine(ms_to_ist(now).date(), sq, tzinfo=IST))
-            minutes_left = (sq_ms - now) / 60_000
+        exit_price = price.to_close(trade.side)
+        sq_ms = self._square_off_ms(trade.expiry, ms_to_ist(now).date())
+        minutes_left = (sq_ms - now) / 60_000 if self._enforce_hours else None
         h = trade_hint(
             HintInputs(
                 side=trade.side,
                 bullish=trade.bullish,
                 entry=trade.entry_price,
-                price=price.ltp,
+                price=exit_price,
                 target=trade.target_price,
                 stop=trade.stop_price,
                 best=trade.best_price if trade.best_price is not None else trade.entry_price,
                 cost_per_unit=trade.cost / trade.qty if trade.qty else 0.0,
                 bias_label=self._labels.get(trade.index),
                 minutes_left=minutes_left,
-                square_off_at=sq,
+                square_off_at=ms_to_ist(sq_ms).time(),
             ),
-            self._hints(),
+            self._trade_params().hints,
         )
         if (h.kind, h.reason) == (trade.hint, trade.hint_reason):
             return
@@ -691,21 +741,25 @@ class PaperTradeManager[P]:
                 updated,
                 first_exit_hint=h.kind,
                 first_exit_hint_ts=now,
-                first_exit_hint_price=price.ltp,
+                first_exit_hint_price=exit_price,
             )
         self.open_trades[trade.id] = updated
-        self.store.add_hint(HintChange(trade.id, now, h.kind, h.reason, price.ltp))
+        self.store.add_hint(HintChange(trade.id, now, h.kind, h.reason, exit_price))
         self._best_unsaved.discard(trade.id)
         self._save(updated)
 
-    def _entry_gate(self, now: int, p: P, *, cutoff: time | None) -> str | None:
-        """Why no trade may be opened now, if anything. `cutoff` is the signal cut-off a
-        trade opened by hand is held to."""
+    def _entry_gate(self, now: int, p: P, c: ManualContract, *, cutoff: time | None) -> str | None:
+        """Why no trade may be opened in `c` now, if anything. `cutoff` is the signal cut-off
+        a trade opened by hand is held to. The hours are the contract's own: an index option
+        trades on after the index closes."""
         if self._enforce_hours:
-            if self._clock.status() != "live":
+            day, t = ms_to_ist(now).date(), ms_to_ist(now).time()
+            opens = self._clock.open_time(day)
+            if not self._clock.is_trading_day(day) or not (
+                opens <= t < self.rules.closes(c.expiry, day)
+            ):
                 return "market is not open"
-            t = ms_to_ist(now).time()
-            if t >= self.rules.square_off(p):
+            if now >= self._square_off_ms(c.expiry, day):
                 return "past the square-off time"
             if cutoff is not None and t >= cutoff:
                 return f"no new trades after {cutoff:%H:%M}"
@@ -729,7 +783,10 @@ class PaperTradeManager[P]:
         return c
 
     def _opened(self, trade: PaperTrade) -> None:
-        """Track a new trade, record its entry levels and publish it."""
+        """Track a new trade, hold its contract on the feed, record its entry levels and
+        publish it."""
+        if self._hold and trade.instrument_key not in self.held_keys():
+            self._hold(SubscriptionChange(trade.index, add=[trade.instrument_key], remove=[]))
         self.open_trades[trade.id] = trade
         t = trade
         self.store.add_levels(
@@ -756,14 +813,7 @@ class PaperTradeManager[P]:
                 self._gap.add(trade.id)
                 continue
             # Left open on an earlier day: it should have been squared off then.
-            sq = self.rules.square_off(self._params())
-            sq_ms = ist_to_ms(datetime.combine(entry_day, sq, tzinfo=IST))
-            last = self._last_recorded(trade.instrument_key, sq_ms) if self._last_recorded else None
-            if last is None:
-                self._close(trade, trade.entry_price, sq_ms, "SQUARE_OFF", "stale", None)
-            else:
-                age = max(0, sq_ms - last.ts)
-                self._close(trade, last.ltp, sq_ms, "SQUARE_OFF", "stale", age)
+            self._square_off_stale(trade, self._square_off_ms(trade.expiry, entry_day), None)
 
     def _close(
         self,
@@ -792,6 +842,8 @@ class PaperTradeManager[P]:
         )
         self.open_trades.pop(trade.id, None)
         self._gap.discard(trade.id)
+        if self._hold and trade.instrument_key not in self.held_keys():
+            self._hold(SubscriptionChange(trade.index, add=[], remove=[trade.instrument_key]))
         self._save(closed)
         log.info(
             "paper trade %s closed %s @ %.2f net %.2f (%s)", trade.id, reason, price, net, quality

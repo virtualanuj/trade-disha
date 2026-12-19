@@ -315,6 +315,7 @@ so the bullion app has no NSE key. A package's code takes its settings as its ow
 | `indices` | nse | `NIFTY` | NSE covers NIFTY only |
 | `sector_indices` | nse | NIFTY: Auto, FMCG, IT, Pharma, Metal, Energy, Realty, Media, Fin Service, PSU Bank | Upstox `NSE_INDEX` names (`"Nifty Auto"`) per index; JSON in the environment; subscribed at start, so a change needs a restart (§19.3) |
 | `market_open`, `market_close`, `pre_open_start` | nse | 09:15, 15:30, 09:00 | NSE, IST |
+| `derivatives_close` | nse | 15:45 | when index options stop trading, IST; on their own expiry day they stop at `market_close` (§8.1). The index's candles, bias and signals end at `market_close` |
 | `holidays_file` | nse | `config/nse/nse-holidays.txt` | |
 | `feed_live_max_tick_age_ms` | nse | 5000 | index liveness (§4) |
 | `strike_window`, `recenter_strikes` | nse | 10, 2 | the option chain's width and re-centring; the `chain` parameters of §3.2 are not read (§31) |
@@ -915,7 +916,10 @@ each market gives its rules (`TradeRules`: `nse:engine/trade_rules.py`,
 A market does not know who trades its signals. It hands the session's `Trading`
 (`core:engine/trading.py`) a `BookSpec` (its rules, clock, parameters, signal engine and
 prices) and gets a `TradeBook`, which it calls at fixed points: every tick, every bias after
-the signal engines have had it, the half-second timer, and an outage. `TradeDesk`
+the signal engines have had it, the half-second timer, and an outage. The contract of an open
+trade stays on the feed whatever else drops it: the book asks for it through
+`BookSpec.hold`, and the hub keeps it under an owner of its own (`nse_held`,
+`bullion_held`), so a chain that re-centres away from the strike does not end its prices. `TradeDesk`
 (`trade:desk.py`, one per session) opens the books as `PaperTradeManager`s and holds the
 one bank; in an app without the feature, `NoTrades` gives books that do nothing. A market tells the trade pages which names
 it trades and where their prices are with one `MarketTrading` (`MarketPart.trading`). Neither
@@ -930,7 +934,8 @@ POST /paper-trades {signal_id, lots?}
   → validate signal is ACTIVE (and not shadow), its market open (NSE, or MCX for
     bullion), before its square-off time, not in a US-release pause when
     `bullion.event_block_trades` is on (§26), its feed live (else 409 with reason)
-  → open at current LTP of signal.instrument_key (not signal.entry_price)
+  → open at the ask of signal.instrument_key now (a short future: at the bid), not at
+    signal.entry_price; with no usable quote, at the LTP
   → slippage = fill − signal.entry_price
   → quantity = lot_size × lots: the lots sent, else the default (`paper.lots`; bullion: the
     contract's point value × its lots, by default `bullion.<contract>_lots`, §26)
@@ -961,12 +966,13 @@ POST /paper-trades/manual {index, direction, strike?, quoted?, target?, stop?, c
   → the same gates as a signal trade, plus the signal cut-off: no index trade at or
     after signal.last_signal_time (last_signal_time_expiry on expiry day), no bullion
     trade at or after bullion.last_signal_time (else 409 with reason)
-  → open at the current LTP of the contract
+  → open at the contract's ask now (a sale: its bid), or its LTP with no usable quote; the
+    ticket's `fill` is that price
   → a level left out is the signal rule's at the fill (§21.2: a percentage of the fill,
     or on expiry day the index points through the option's delta; a future's
     percentage either side); a typed level is kept, rounded to the nearest rupee (§21.2)
-  → both must stand at the fill: stop < fill < target, mirrored for a short (else 409,
-    nothing opened)
+  → both must stand at the fill and at the LTP: stop < price < target, mirrored for a
+    short (else 409, nothing opened)
   → signal_entry = `quoted`, the price the ticket showed (the fill if none), so
     slippage = fill − quoted
   → the paper bank blocks the money as for a signal trade; no signal is marked traded
@@ -983,15 +989,28 @@ nearest rupee first (§21.2). Every set of levels a trade has
 had is a row in `paper_trade_levels`: the ones it opened with (`entry`), then each change
 (`edit`), with the time and the price then.
 
+**Prices.** A trade buys at the ask and sells at the bid (`core:engine/trading.py:Price`), so
+the spread is paid as it would be. A quote that is missing, one-sided or crossed is not used;
+the LTP is. The **close price** below is what closing now gives: the bid, or the ask for a
+short. It is also the price behind an open trade's live P&L and its hints.
+
 On every tick for an open trade's instrument (for a short future, `SELL_FUT`, the
 comparisons are mirrored: the target is below the entry):
-- `ltp ≥ target` → close `TARGET`
-- `ltp ≤ stop`   → close `STOP`
-- Timer: at `square_off_time` → close `SQUARE_OFF` (bullion: `bullion.square_off_time`,
-  23:00, on the MCX clock)
-- `POST /paper-trades/{id}/close` → close `MANUAL` at current LTP (409 if feed not live)
+- `close price ≥ target` → close `TARGET` (a target is a resting limit order: it needs a
+  buyer there, not just a trade)
+- `ltp ≤ stop` → close `STOP` (the LTP sets a stop off; it then sells at the bid, which can be
+  lower)
+- Timer: at the square-off → close `SQUARE_OFF`
+- `POST /paper-trades/{id}/close` → close `MANUAL` (409 if feed not live)
 
-Exit fill uses the LTP that triggered the exit (no simulated slippage on exit).
+Every exit fills at the close price of that moment.
+
+**Hours.** A contract trades until `TradeRules.closes(expiry, day)`: an index option until
+`derivatives_close` (15:45), or `market_close` (15:30) on the day it expires; an MCX future until
+`mcx_close`. The square-off is the market's own time (`nse.paper.square_off_time`,
+`bullion.square_off_time` on the MCX clock), but at the latest
+`trade.settlement.square_off_before_close` (10) minutes before the contract stops trading, so
+there is still a price to close at. No trade opens from then on.
 
 **Fill quality.** Every exit records `exit_fill_quality`:
 
@@ -999,7 +1018,7 @@ Exit fill uses the LTP that triggered the exit (no simulated slippage on exit).
 |---|---|
 | `live` | exit triggered by a tick while the feed was healthy |
 | `after_gap` | the feed was down while the trade was open and the exit was triggered by the first tick after it resumed (price may have gapped past target/stop) |
-| `stale` | square-off fired while the feed was down; fill is the last LTP the app saw, with its age recorded in `exit_price_age_ms` |
+| `stale` | square-off fired while the feed was down; fill is the last price the app saw, else the last one recorded since the entry, with its age in `exit_price_age_ms`; with neither, the entry price |
 
 While the feed is down, target/stop are not evaluated (no prices). On the first tick after
 resume, all open trades on that instrument are evaluated against it. The square-off timer

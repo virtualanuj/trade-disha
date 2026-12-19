@@ -201,7 +201,10 @@ class NseMarket(MarketPart):
         s.tick_bus.subscribe(self.outcomes.on_tick)
         self.book = s.trading.open_book(
             BookSpec(
-                rules=index_rules(),
+                rules=index_rules(
+                    closes=self.settings.derivatives_close,
+                    expiry_closes=self.settings.market_close,
+                ),
                 clock=self.clock,
                 params=self.params,
                 signals=self.signals,
@@ -209,6 +212,7 @@ class NseMarket(MarketPart):
                 feed_live=self.live,
                 enforce_hours=s.enforce_hours,
                 last_recorded=self._last_recorded,
+                hold=s.hold(self.name),
             )
         )
         s.tick_bus.subscribe(self.book.on_tick)
@@ -454,7 +458,7 @@ class NseMarket(MarketPart):
 
     def _last_recorded(self, key: str, before_ms: int) -> Price | None:
         t = self.session.tick_store.last_tick_before(key, before_ms)
-        return None if t is None else Price(t.ltp, t.ts)
+        return None if t is None else Price.of(t)
 
     # -- the macro group (spec §16.1, §16.2) --------------------------------------------
 

@@ -77,11 +77,27 @@ class Bank(BaseModel):
     )
 
 
+class Settlement(BaseModel):
+    """How a paper trade is closed and paid (enhancement 82, spec §8.1)."""
+
+    model_config = ConfigDict(extra="forbid")
+    square_off_before_close: int = Field(
+        10,
+        ge=1,
+        le=120,
+        description=(
+            "A paper trade is squared off at its market's square-off time, but at the latest "
+            "this many minutes before its contract stops trading."
+        ),
+    )
+
+
 class TradeParams(BaseModel):
-    """The trade section: the hints on open trades and the paper bank."""
+    """The trade section: the hints on open trades, how trades settle, and the paper bank."""
 
     model_config = ConfigDict(extra="forbid")
     hints: Hints = Field(default_factory=Hints)
+    settlement: Settlement = Field(default_factory=Settlement)
     bank: Bank = Field(default_factory=Bank)
 
 
@@ -110,6 +126,12 @@ TRADE_GUIDE: dict[str, Guide] = {
     ),
     "hints.square_off_minutes": g(
         "the square-off hints start earlier", "the square-off hints start later", f"{SPEC}8.6"
+    ),
+    # -- settlement (spec.md §8.1) ----------------------------------------------------------
+    "settlement.square_off_before_close": g(
+        "the latest square-off is earlier, with more market left to close in",
+        "trades may stay open nearer the close",
+        f"{SPEC}8.1",
     ),
     "bank.opening_balance": g(
         "deposits the difference into the paper bank: room for more or bigger trades",

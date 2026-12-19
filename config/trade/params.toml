@@ -15,5 +15,8 @@ giveback_share = 0.5           # of the best move given back: book profit
 giveback_min_share = 0.4       # ...once the best move reached this share of the way to target
 square_off_minutes = 10        # before the square-off: book a profit, cut an unbacked loss
 
+[settlement]                   # how a paper trade is closed (spec §8.1)
+square_off_before_close = 10   # minutes: the latest square-off, before the contract stops trading
+
 [bank]                         # the paper bank that funds paper trades (E17, spec §8.5)
 opening_balance = 2500000.0    # rupees; more later is a deposit, less a withdrawal

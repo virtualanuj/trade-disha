@@ -17,7 +17,7 @@ from tradedisha.nse.engine.trade_rules import index_rules
 from tradedisha.nse.parameters import NseParams
 from tradedisha.testsupport.bullion import CPI, GOLD_KEY, SILVER_KEY, at, bullion_bias
 from tradedisha.testsupport.bullion_paper import PaperHarness
-from tradedisha.trade.parameters import Hints
+from tradedisha.trade.parameters import TradeParams
 from tradedisha.trade.trades import PaperError, PaperTradeManager, check_levels
 
 
@@ -91,7 +91,7 @@ def test_each_manager_restores_only_its_own_trades(tmp_path: Path) -> None:
     nse = PaperTradeManager(
         clock=h.mcx,
         params=NseParams,
-        hints=Hints,
+        trade_params=TradeParams,
         rules=index_rules(),
         conn=h.conn,
         signals=h.engine,

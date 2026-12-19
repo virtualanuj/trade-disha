@@ -32,7 +32,10 @@ class NseSettings(CoreSettings):
     market_open: time = time(9, 15)
     """NSE's open (IST)."""
     market_close: time = time(15, 30)
-    """NSE's close (IST)."""
+    """NSE's close for the index (IST): its candles, the bias and the signals."""
+    derivatives_close: time = time(15, 45)
+    """When index options stop trading (IST); on their own expiry day they stop at
+    MARKET_CLOSE. A paper trade is squared off before it."""
     pre_open_start: time = time(9, 0)
     """NSE's pre-open (IST)."""
     holidays_file: Path = Path("config/nse/nse-holidays.txt")

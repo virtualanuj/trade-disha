@@ -3130,6 +3130,21 @@ between the figures, which ran together on gold's prices.
   became `BankStatement`.
 - `core/components/AdminMenu`, which was `ToolsMenu`; its entries are unchanged.
 
+## Milestone E82.1 — Real prices and hours (20/12/2026, enhancement 82)
+
+**Goal:** a paper trade fills as a real one would, while its market is still open.
+
+**Built:**
+- `core:engine/trading.py:Price` carries the quote: `to_open` and `to_close` by side. Fills, the
+  target, live P&L and hints use it; a stop is still set off by the last price.
+- `TradeRules.closes` gives a contract's closing time (`nse:config.py:derivatives_close`, MCX's
+  close), and `trade.settlement.square_off_before_close` caps the square-off before it.
+- `Session.hold`: an open trade's contract is wanted under `nse_held` / `bullion_held`. Before,
+  a re-centre that moved the window past a strike unsubscribed it with a trade still open.
+- A square-off with no price since a restart looks for the last recorded one before falling back
+  to the entry price.
+- The ticket shows the price it opens at under the price now.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

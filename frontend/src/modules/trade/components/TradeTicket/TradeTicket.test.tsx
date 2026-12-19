@@ -20,6 +20,7 @@ const ticket: TicketOut = {
   qty: 65,
   ltp: 80,
   ltp_ts: 1,
+  fill: 80,
   target: 104,
   stop: 68,
   cost: 60,
@@ -72,6 +73,20 @@ describe('TradeTicket', () => {
     expect(pnl).toHaveTextContent('At target +₹1,825')
     fireEvent.change(box('Stop'), { target: { value: '' } })
     expect(pnl).toHaveTextContent('At stop —')
+  })
+
+  it('opens at the ask, as far above the price now as it was on the ticket (E82)', async () => {
+    const { open } = await show({ ltp: 80, fill: 80.5 }) // 81 now, so 81.5
+    expect(screen.getByTestId('ticket-ltp')).toHaveTextContent('81.00')
+    expect(screen.getByText('You buy at')).toBeInTheDocument()
+    expect(screen.getByTestId('ticket-fill')).toHaveTextContent('81.50')
+    // 104 - 81.5 over 65 units, less ₹60
+    expect(screen.getByTestId('level-pnl')).toHaveTextContent('At target +₹1,403')
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Open paper trade' }))
+      await Promise.resolve()
+    })
+    expect(open).toHaveBeenCalledWith(target, { quoted: 81.5, target: null, stop: null })
   })
 
   it('works a short future’s P&L the other way round (E58)', async () => {

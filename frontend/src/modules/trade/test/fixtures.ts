@@ -44,6 +44,7 @@ export const trade: PaperTradeOut = {
   first_exit_hint_net: null,
   ltp: 111,
   ltp_ts: T0 + 5 * MIN,
+  close_price: 111,
   live_gross: 650,
   live_net: 590,
 }
@@ -70,6 +71,7 @@ export function closedTrade(
     exit_reason: net > 0 ? 'TARGET' : 'STOP',
     exit_fill_quality: 'live',
     ltp: null,
+    close_price: null,
     live_gross: null,
     live_net: null,
     ...over,

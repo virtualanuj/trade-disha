@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import time
+from datetime import date, time
 from typing import TYPE_CHECKING, Protocol
 
 from tradedisha.core.clock import MarketClock
@@ -20,13 +20,39 @@ from tradedisha.core.engine.signal_common import Direction, ManualContract, Sign
 if TYPE_CHECKING:
     from tradedisha.core.engine.bias_common import BiasComputed
     from tradedisha.core.feed.bus import StampedTick
+    from tradedisha.core.feed.provider import SubscriptionChange, Tick
     from tradedisha.core.store.ticks import TickTable
 
 
 @dataclass(frozen=True)
 class Price:
+    """An instrument's latest tick as a trade sees it: the last price, and the best bid and
+    ask quoted with it."""
+
     ltp: float
     ts: int
+    bid: float | None = None
+    ask: float | None = None
+
+    @classmethod
+    def of(cls, t: Tick) -> Price:
+        return cls(t.ltp, t.ts, t.bid, t.ask)
+
+    def to_open(self, side: int) -> float:
+        """What a trade opens at: a buyer (`side` +1) pays the ask, a seller (-1) gets the
+        bid. Without a usable quote, the last price."""
+        if self.bid is None or self.ask is None or not 0 < self.bid <= self.ask:
+            return self.ltp
+        return self.ask if side > 0 else self.bid
+
+    def to_close(self, side: int) -> float:
+        """What closing a trade of that side gives: the other side of the quote."""
+        return self.to_open(-side)
+
+
+def held_owner(market: str) -> str:
+    """The connection hub's owner name for the contracts of a market's open trades."""
+    return f"{market}_held"
 
 
 class SignalSource(Protocol):
@@ -50,6 +76,8 @@ class TradeRules[P]:
 
     owns: Callable[[str], bool]  # which `index` values this market trades
     square_off: Callable[[P], time]
+    # when a contract stops trading: (its expiry, ISO, and the day) -> the time on that day
+    closes: Callable[[str, date], time]
     lots: Callable[[P, ManualContract], int]  # the default for a contract
     # round-trip cost for the whole trade, fixed at entry: (params, entry price, qty, lots)
     cost: Callable[[P, float, int, int], float]
@@ -77,6 +105,9 @@ class BookSpec[P]:
     feed_live: Callable[[], bool]
     enforce_hours: bool
     last_recorded: Callable[[str, int], Price | None] | None = None
+    # keeps the prices of an open trade's contract coming, whatever else drops its key
+    # (`Session.hold`)
+    hold: Callable[[SubscriptionChange], None] | None = None
 
 
 class TradeBook(Protocol):
@@ -93,6 +124,9 @@ class TradeBook(Protocol):
 
     def mark_gap(self) -> None:
         """The feed was silent for a while."""
+
+    def held_keys(self) -> list[str]:
+        """The contracts of the open trades, whose prices the feed must keep sending."""
 
 
 class Trading(Protocol):
@@ -115,6 +149,9 @@ class NoBook:
 
     def mark_gap(self) -> None:
         return
+
+    def held_keys(self) -> list[str]:
+        return []
 
 
 class NoTrades:

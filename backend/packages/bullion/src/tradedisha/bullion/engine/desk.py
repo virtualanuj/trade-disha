@@ -21,6 +21,7 @@ from tradedisha.core.engine.bias_common import BiasComputed
 from tradedisha.core.engine.signal_common import Signal
 from tradedisha.core.engine.trading import BookSpec, Price, Trading
 from tradedisha.core.feed.bus import StampedTick
+from tradedisha.core.feed.provider import SubscriptionChange
 from tradedisha.core.indicators import IndicatorResult
 from tradedisha.core.market.candles import MINUTE_MS
 
@@ -41,6 +42,7 @@ class BullionDesk:
         enforce_hours: bool,
         price: Callable[[str], Price | None],
         last_recorded: Callable[[str, int], Price | None] | None = None,
+        hold: Callable[[SubscriptionChange], None] | None = None,
         on_bias: Callable[[BiasComputed], None] | None = None,
         on_signal: Callable[[Signal], None] | None = None,
         config_version: Callable[[], int | None] | None = None,
@@ -76,7 +78,7 @@ class BullionDesk:
         )
         self.book = trading.open_book(
             BookSpec(
-                rules=bullion_rules(entry_block=self.signals.trade_block),
+                rules=bullion_rules(clock.close_time, entry_block=self.signals.trade_block),
                 clock=clock,
                 params=params,
                 signals=self.signals,
@@ -84,6 +86,7 @@ class BullionDesk:
                 feed_live=feed_live,
                 enforce_hours=enforce_hours,
                 last_recorded=last_recorded,
+                hold=hold,
             )
         )
         self.bias.attach()

@@ -79,6 +79,7 @@ class PaperTradeOut(BaseModel):
     # live view of an open trade
     ltp: float | None = None
     ltp_ts: int | None = None
+    close_price: float | None = None  # what closing it now gives: the bid, a short's ask
     live_gross: float | None = None
     live_net: float | None = None
 
@@ -209,7 +210,8 @@ class TicketOut(BaseModel):
     qty: int
     ltp: float | None
     ltp_ts: int | None
-    target: float | None  # the signal rule's, at the current price
+    fill: float | None  # what it would open at: the ask, or a seller's bid
+    target: float | None  # the signal rule's, at that price
     stop: float | None
     cost: float | None
     blocked: float | None  # what the paper bank would hold
@@ -237,17 +239,16 @@ class LevelsRequest(BaseModel):
 
 
 def trade_out(state: AppState, t: PaperTrade) -> PaperTradeOut:
-    """A trade, with an open one's live P&L at the instrument's last price, if it has one."""
+    """A trade, with an open one's live P&L if it closed now, once its contract has a price."""
     out = PaperTradeOut(**asdict(t), manual=t.is_manual)
     if t.first_exit_hint_price is not None:
         out.first_exit_hint_net = t.pnl_at(t.first_exit_hint_price)[1]
     if t.is_open:
-        prices = state.session.prices
-        ltp = prices.ltp.get(t.instrument_key)
-        if ltp is not None:
-            out.ltp = ltp
-            out.ltp_ts = prices.ts.get(t.instrument_key)
-            out.live_gross, out.live_net = t.pnl_at(ltp)
+        price = state.session.price(t.instrument_key)
+        if price is not None:
+            out.ltp, out.ltp_ts = price.ltp, price.ts
+            out.close_price = price.to_close(t.side)
+            out.live_gross, out.live_net = t.pnl_at(out.close_price)
     return out
 
 

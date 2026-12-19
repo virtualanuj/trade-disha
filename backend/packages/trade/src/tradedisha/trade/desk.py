@@ -53,8 +53,9 @@ class TradeDesk:
             feed_live=spec.feed_live,
             enforce_hours=spec.enforce_hours,
             last_recorded=spec.last_recorded,
+            hold=spec.hold,
             conn=s.conn,
-            hints=lambda: s.params().section(TradeParams).hints,
+            trade_params=lambda: s.params().section(TradeParams),
             on_trade=self.on_trade,
             bank=self.bank,
         )

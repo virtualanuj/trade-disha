@@ -16,7 +16,7 @@ from tradedisha.testsupport.app import next_frame, publish
 from tradedisha.testsupport.bullion import GOLD_KEY, at, attach_desk, bullion_bias, gold_minute
 from tradedisha.testsupport.bullion_paper import PaperHarness
 from tradedisha.testsupport.signals import IndexSignalHarness
-from tradedisha.trade.parameters import Hints
+from tradedisha.trade.parameters import TradeParams
 from tradedisha.trade.trades import PaperTradeManager
 
 
@@ -28,7 +28,7 @@ def test_a_paper_trade_takes_the_live_levels_at_its_fill() -> None:
     paper = PaperTradeManager(
         clock=h.clock,
         params=lambda: h.params,
-        hints=Hints,
+        trade_params=TradeParams,
         rules=index_rules(),
         conn=h.conn,
         signals=h.engine,

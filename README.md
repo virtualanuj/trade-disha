@@ -280,7 +280,8 @@ replay and Upstox feeds; the synthetic feed ignores them so signals can be seen 
 hour. For the indices that is 09:15 to `signal.last_signal_time` (15:00), with paper
 trades squared off at `paper.square_off_time` (15:15). For bullion it is
 `bullion.first_signal_time` to `last_signal_time` (09:15–22:45) while MCX is open, squared
-off at `bullion.square_off_time` (23:00). With hours enforced, a trade opens only while its
+off at `bullion.square_off_time` (23:00), and at the latest 10 minutes before the contract
+stops trading (`trade.settlement.square_off_before_close`). With hours enforced, a trade opens only while its
 market is live and before its square-off; one opened by hand, also before the signal
 cut-off. Set `TRADEDISHA_ENFORCE_SIGNAL_HOURS` to override
 either way.

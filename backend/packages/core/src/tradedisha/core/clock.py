@@ -139,6 +139,11 @@ class MarketClock:
             return "live"
         return "closed"
 
+    @property
+    def close_time(self) -> time:
+        """When the session ends, the same on every day."""
+        return self._close
+
     def hours_text(self, day: date | None = None) -> str:
         """The day's session as shown with the evidence (E48), e.g. "09:15 to 15:30 IST"."""
         return f"{self.open_time(day):%H:%M} to {self._close:%H:%M} IST"

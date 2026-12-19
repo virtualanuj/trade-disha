@@ -11,7 +11,7 @@ from tradedisha.core.engine.bias_common import BiasComputed, OverlayPoint
 from tradedisha.core.engine.signal_common import Signal
 from tradedisha.core.engine.trading import Price
 from tradedisha.core.feed.bus import StampedTick
-from tradedisha.core.feed.provider import Tick
+from tradedisha.core.feed.provider import SubscriptionChange, Tick
 from tradedisha.core.store.db import connect
 from tradedisha.nse.engine.signals import SignalEngine
 from tradedisha.nse.engine.trade_rules import index_rules
@@ -47,6 +47,7 @@ class IndexPaperHarness:
         self.feed_live = True
         self.now = at(10, 0, day=day)
         self.prices: dict[str, Price] = {}
+        self.holds: list[SubscriptionChange] = []  # the contracts held on and let off the feed
         self.conn = connect(":memory:")
         self.enforce_hours = enforce_hours
         self.updates: list[PaperTrade] = []
@@ -79,7 +80,7 @@ class IndexPaperHarness:
         return PaperTradeManager(
             clock=self.clock,
             params=lambda: self.params,
-            hints=lambda: self.trade.hints,
+            trade_params=lambda: self.trade,
             rules=index_rules(),
             conn=self.conn,
             signals=self.signals,
@@ -88,14 +89,24 @@ class IndexPaperHarness:
             enforce_hours=self.enforce_hours,
             last_recorded=lambda key, before: self.prices.get(key),
             on_trade=self.updates.append,
+            hold=self.holds.append,
         )
 
-    def tick(self, key: str, ltp: float, ts: int | None = None) -> None:
-        """A tick reaches the chain, the price cache and the paper manager, as in the app."""
+    def tick(
+        self,
+        key: str,
+        ltp: float,
+        ts: int | None = None,
+        *,
+        quote: tuple[float, float] | None = None,
+    ) -> None:
+        """A tick reaches the chain, the price cache and the paper manager, as in the app;
+        `quote` is its (bid, ask)."""
         ts = self.now if ts is None else ts
-        t = Tick(key=key, ts=ts, ltp=ltp)
+        bid, ask = quote or (None, None)
+        t = Tick(key=key, ts=ts, ltp=ltp, bid=bid, ask=ask)
         self.chain.apply(t)
-        self.prices[key] = Price(ltp, ts)
+        self.prices[key] = Price.of(t)
         self.paper.on_tick(StampedTick(t, ts))
 
     def fire(self, value: float = 0.7, entry: float = 100.0) -> Signal:

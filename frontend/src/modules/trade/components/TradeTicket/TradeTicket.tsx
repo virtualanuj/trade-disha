@@ -98,6 +98,9 @@ export function TradeTicket({
 
   const ticket = loaded.kind === 'ok' ? loaded.ticket : null
   const price = ltp ?? ticket?.ltp ?? null
+  /** the fill at the price now: as far from it as the ticket's fill was from the ticket's */
+  const spread = ticket?.fill != null && ticket.ltp !== null ? ticket.fill - ticket.ltp : 0
+  const fill = price === null ? null : Math.round((price + spread) * 100) / 100
   const short = directionLabel(target.direction) === 'SELL'
   const label = instrumentLabel({ direction: target.direction, strike: target.strike ?? 0 })
 
@@ -118,7 +121,7 @@ export function TradeTicket({
     }
     setBusy(true)
     setError(null)
-    open(asked, { quoted: ltpGone ? null : price, target: typedTarget, stop: typedStop })
+    open(asked, { quoted: ltpGone ? null : fill, target: typedTarget, stop: typedStop })
       .then((trade) => {
         if (typeof typedLots === 'number') rememberLots(name, typedLots)
         onOpened(trade)
@@ -190,6 +193,17 @@ export function TradeTicket({
                   </span>
                 ) : null}
               </dd>
+              <dt
+                className="text-fg-muted"
+                title={
+                  short ? 'The best bid: what a buyer offers' : 'The best ask: what a seller wants'
+                }
+              >
+                {short ? 'You sell at' : 'You buy at'}
+              </dt>
+              <dd className="text-right font-mono" data-testid="ticket-fill">
+                {fmtPrice(fill)}
+              </dd>
               <dt className="text-fg-muted">Quantity</dt>
               <dd className="text-right font-mono">
                 {ticket.lots} lot{ticket.lots === 1 ? '' : 's'} · {ticket.qty}
@@ -242,11 +256,11 @@ export function TradeTicket({
                 cls="text-bear"
               />
             </div>
-            {price !== null && ticket.cost !== null ? (
+            {fill !== null && ticket.cost !== null ? (
               <LevelPnl
                 basis={{
                   direction: target.direction,
-                  entry: price,
+                  entry: fill,
                   qty: ticket.qty,
                   cost: ticket.cost,
                 }}

@@ -133,7 +133,7 @@ export function OpenTrades({
                   </td>
                   <td
                     className={`whitespace-nowrap text-right ${pnlColour(t.live_net)}`}
-                    title={`gross ${fmtMoney(t.live_gross)}, cost ₹${String(t.cost)}`}
+                    title={`If closed now at ${fmtPrice(t.close_price)}: gross ${fmtMoney(t.live_gross)}, cost ₹${String(t.cost)}`}
                   >
                     {fmtMoney(t.live_net)}
                   </td>

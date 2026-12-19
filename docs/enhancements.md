@@ -137,6 +137,28 @@ inside Trade. Rename Tools to Admin"; then "rename Trades to Trade in menu".
 
 **Built:** Milestone E81 (plan.md); spec §11.2, §11.4.
 
+### 82. Paper trades settle and pay like real ones (20/12/2026)
+
+**Asked:** "Create an enhancement to modify the trade settlement and payment close to reality."
+
+**Decided with the owner:**
+- Each trade is Intraday or Carry. A carried trade can be held overnight and up to expiry.
+- Money moves as at a broker. Profit arrives the next working day; option sale money can buy
+  other options the same day; losses and charges are taken at once; margin is freed at once.
+
+**Builder's calls:**
+- A trade buys at the ask and sells at the bid. A target needs the bid to reach it; a stop is set
+  off by the last price and sells at the bid.
+- Index options trade until 15:45, and until 15:30 on their expiry day (NSE, from 07/12/2026).
+  The square-off keeps its set time but is never later than 10 minutes before the contract
+  stops trading (a parameter). The index's candles, bias and signals still end at 15:30.
+- An open trade's contract stays on the feed when the option chain moves away from its strike.
+- Trades closed before this keep their figures.
+- Left out: physical delivery, option selling, market depth, intraday margin calls, income tax.
+
+**Built so far:** Milestone E82.1, prices and hours (plan.md); spec §8.1. To come: E82.2 charges,
+E82.3 payments, E82.4 carry.
+
 ## Open
 
 ### 8b. Chain parameters that are not read

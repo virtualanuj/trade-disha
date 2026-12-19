@@ -123,6 +123,8 @@ export interface PaperTradeOut {
   /** live view while open */
   ltp: number | null
   ltp_ts: number | null
+  /** what closing it now gives: the bid, or the ask for a short */
+  close_price: number | null
   live_gross: number | null
   live_net: number | null
 }
@@ -206,7 +208,9 @@ export interface TicketOut {
   qty: number
   ltp: number | null
   ltp_ts: number | null
-  /** the signal rule's target and stop at the current price */
+  /** what it would open at: the ask, or the bid for a sale */
+  fill: number | null
+  /** the signal rule's target and stop at that price */
   target: number | null
   stop: number | null
   cost: number | null

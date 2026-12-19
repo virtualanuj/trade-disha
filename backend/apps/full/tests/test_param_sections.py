@@ -127,6 +127,10 @@ MOVED = {
 BOTH_MACROS = ("window_minutes", "max_age_seconds", "usdinr_full_pct")
 
 
+# groups added since the sections, which no flat version has: they start at their defaults
+NEW = ("trade.settlement.",)
+
+
 def _targets(old: str) -> list[str]:
     for prefix, to in MOVED.items():
         if old == prefix or old.startswith(prefix + "."):
@@ -148,7 +152,8 @@ def test_nothing_is_made_up_in_the_conversion() -> None:
     """Every value of the converted sections came from the flat version."""
     landed = {t for old in _leaves(FLAT) for t in _targets(old)}
     for name, s in _converted().items():
-        assert {f"{name}.{k}" for k in _leaves(s)} <= landed, name
+        made = {f"{name}.{k}" for k in _leaves(s)} - landed
+        assert [k for k in made if not k.startswith(NEW)] == [], name
 
 
 def test_the_changed_values_survive_the_conversion() -> None:

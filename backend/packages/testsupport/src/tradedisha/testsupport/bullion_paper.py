@@ -36,8 +36,8 @@ class PaperHarness(SignalHarness):
         return PaperTradeManager(
             clock=self.mcx,
             params=lambda: self.params,
-            hints=lambda: self.trade.hints,
-            rules=bullion_rules(entry_block=self.engine.trade_block),
+            trade_params=lambda: self.trade,
+            rules=bullion_rules(self.mcx.close_time, self.engine.trade_block),
             conn=self.conn,
             signals=self.engine,
             price=self.prices.get,
@@ -46,13 +46,17 @@ class PaperHarness(SignalHarness):
             on_trade=self.trades.append,
         )
 
-    def quote(self, key: str, ltp: float) -> None:
-        self.prices[key] = Price(ltp, self.now)
+    def quote(self, key: str, ltp: float, quote: tuple[float, float] | None = None) -> None:
+        """The contract's price before a trade: `quote` is its (bid, ask)."""
+        bid, ask = quote or (None, None)
+        self.prices[key] = Price(ltp, self.now, bid, ask)
         self.price(key, ltp)
 
-    def tick(self, key: str, ltp: float) -> None:
-        self.prices[key] = Price(ltp, self.now)
-        self.paper.on_tick(StampedTick(Tick(key=key, ts=self.now, ltp=ltp), self.now))
+    def tick(self, key: str, ltp: float, quote: tuple[float, float] | None = None) -> None:
+        bid, ask = quote or (None, None)
+        t = Tick(key=key, ts=self.now, ltp=ltp, bid=bid, ask=ask)
+        self.prices[key] = Price.of(t)
+        self.paper.on_tick(StampedTick(t, self.now))
 
     def short_silver(self) -> PaperTrade:
         self.quote(SILVER_KEY, 170_000.0)

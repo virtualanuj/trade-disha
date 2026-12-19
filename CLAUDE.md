@@ -144,7 +144,8 @@ Markets never call a broker: they take capability objects (`InstrumentSource`,
 only) from the session. The session's `ConnectionHub` binds roles to connections
 (`exchange_feed`, `spot_metals`, from the settings of those names; replay and synthetic
 are one `StandIn` on `exchange_feed`), counts each market's keys per connection (owners
-`nse`, `nse_next`, `bullion`, `bullion_options`, `macro`, `world`), pumps every
+`nse`, `nse_next`, `bullion`, `bullion_options`, `macro`, `world`, and `nse_held` /
+`bullion_held` for open trades' contracts), pumps every
 stream onto the tick bus and reports health per connection (`limited`: Upstox's
 two-socket limit). Tests fake Upstox's REST with `testsupport:upstox.py:upstox_rest`.
 

@@ -39,7 +39,7 @@ from tradedisha.core.connections import (
 )
 from tradedisha.core.engine.bias_common import BiasComputed
 from tradedisha.core.engine.signal_common import Signal
-from tradedisha.core.engine.trading import NoTrades, Price, Trading
+from tradedisha.core.engine.trading import NoTrades, Price, Trading, held_owner
 from tradedisha.core.events import CandlesRepaired, CtraderChanged, EventBus, FeedHealthChanged
 from tradedisha.core.feed.bus import StampedTick, TickBus
 from tradedisha.core.feed.provider import FeedHealth, MarketDataProvider, SubscriptionChange, Tick
@@ -79,13 +79,16 @@ SIDE_MARKET_SEGMENTS = ("MCX_FO|", "NCD_FO|", "US|", SPOT_PREFIX)
 
 @dataclass
 class LatestPrices:
-    """Last LTP and timestamp per instrument key; what the WS hub reads."""
+    """Last LTP and timestamp per instrument key; what the WS hub reads. `last` is the whole
+    last price with its quote, for the trades."""
 
     ltp: dict[str, float] = field(default_factory=dict)
     ts: dict[str, int] = field(default_factory=dict)
     close_prev: dict[str, float] = field(default_factory=dict)
+    last: dict[str, Price] = field(default_factory=dict)
 
     def update(self, t: Tick) -> None:
+        self.last[t.key] = Price.of(t)
         self.ltp[t.key] = t.ltp
         self.ts[t.key] = t.ts
         if t.close_prev is not None:
@@ -281,9 +284,23 @@ class Session:
         """A market's subscription changes onto the queue, under its name."""
         return lambda change: self._sub_changes.put_nowait((owner, change))
 
+    def hold(self, market: str) -> Callable[[SubscriptionChange], None]:
+        """The contracts of a market's open trades, wanted under an owner of their own
+        (`held_owner`): a chain that re-centres away from one does not drop its prices."""
+        return self.queue(held_owner(market))
+
+    def _held(self) -> list[tuple[str, Role, list[str]]]:
+        """The contracts of trades open since before this start. The synthetic feed has no
+        walk for a contract its chain does not know."""
+        if self.settings.feed_provider == "synthetic":
+            return []
+        books = [(p.name, t.book) for p in self.parts if (t := p.trading()) is not None]
+        return [(held_owner(m), EXCHANGE_FEED, b.held_keys()) for m, b in books if b is not None]
+
     def _starting_keys(self) -> list[tuple[str, Role, list[str]]]:
-        """(owner, role, keys) for every market, in the order the feed subscribes them."""
-        return [k for part in self.parts for k in part.starting_keys()]
+        """(owner, role, keys) for every market, in the order the feed subscribes them, then
+        the open trades' contracts."""
+        return [k for part in self.parts for k in part.starting_keys()] + self._held()
 
     def subscription_keys(self) -> list[str]:
         """Every key the exchange feed starts with, each once: a key two markets want (the
@@ -403,8 +420,7 @@ class Session:
         return c if c is not None and c.auth_state() != "not_configured" else None
 
     def price(self, key: str) -> Price | None:
-        ltp = self.prices.ltp.get(key)
-        return None if ltp is None else Price(ltp, self.prices.ts[key])
+        return self.prices.last.get(key)
 
     def is_side_market(self, key: str) -> bool:
         """MCX, currency and spot keys: never the index candles, index liveness or `ticks`.
@@ -620,7 +636,7 @@ class Session:
         if self.hub is None:
             return []
         wanted = self.hub.owners(key)
-        return [p.name for p in self.parts if wanted.intersection(p.owners)]
+        return [p.name for p in self.parts if wanted.intersection((*p.owners, held_owner(p.name)))]
 
     # -- gaps --------------------------------------------------------------------------
 
@@ -692,6 +708,8 @@ class Session:
             if self.hub is None:
                 continue
             await self.hub.change(owner, EXCHANGE_FEED, change.add, change.remove)
+            if owner in {held_owner(p.name) for p in self.parts}:
+                continue  # a trade opened or closed: nothing to follow up or log
             kind, source = "recentre", "core"
             for part in self.parts:
                 got = await part.on_subscription_change(owner, change)
