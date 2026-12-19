@@ -9,6 +9,7 @@ from tradedisha.core.parameters import ParameterSet, ParameterValidationError
 from tradedisha.core.parameters.schema import FieldSpec, describe
 from tradedisha.core.parameters.service import load_section, parse_section
 from tradedisha.nse.parameters import NSE_SECTION, NiftyMacro, NseParams
+from tradedisha.testsupport.params import saved_without
 
 SEED = REPO_ROOT / "config" / "nse" / "params.toml"
 
@@ -97,20 +98,7 @@ def test_macro_defaults_limits_and_help_text() -> None:
     assert "nse.macro.world_window_minutes" not in specs  # bullion's alone
 
 
-def test_a_section_from_before_macro_still_loads_with_it_on() -> None:
-    stored = NseParams().model_dump(mode="json")
-    del stored["macro"]
-    del stored["weights"]["macro"]
-    p = NseParams.model_validate(stored)
-    assert (p.weights.macro, p.macro) == (0.10, NiftyMacro())
-
-
 # -- ATR-sized target and stop (E55) -------------------------------------------------------
-
-E55_FIELDS = (
-    "levels", "atr_period", "atr_stop_mult", "reward_risk", "atr_min_stop_pct",
-    "atr_max_stop_pct",
-)  # fmt: skip
 
 
 def test_atr_levels_are_on_by_default_for_options() -> None:
@@ -124,10 +112,23 @@ def test_the_atr_stop_floor_cannot_pass_its_cap() -> None:
         NseParams.model_validate({"signal": {"atr_min_stop_pct": 2.0, "atr_max_stop_pct": 1.0}})
 
 
-def test_a_section_from_before_e55_loads_with_atr_levels() -> None:
-    stored = NseParams().model_dump(mode="json")
-    for name in E55_FIELDS:
-        del stored["signal"][name]
-    assert NseParams.model_validate(stored).signal.levels == "atr"
-    specs = _specs()
-    assert all(specs[f"nse.signal.{n}"].help for n in E55_FIELDS)
+@pytest.mark.parametrize(
+    "lacks",
+    [
+        pytest.param(["macro", "weights.macro"], id="macro"),
+        pytest.param(["factors"], id="factor switches (E16)"),
+        pytest.param(
+            [
+                "signal.levels",
+                "signal.atr_period",
+                "signal.atr_stop_mult",
+                "signal.reward_risk",
+                "signal.atr_min_stop_pct",
+                "signal.atr_max_stop_pct",
+            ],
+            id="ATR levels (E55)",
+        ),
+    ],
+)
+def test_a_version_saved_before_a_field_loads_with_its_default(lacks: list[str]) -> None:
+    assert NseParams.model_validate(saved_without(NseParams(), *lacks)) == NseParams()

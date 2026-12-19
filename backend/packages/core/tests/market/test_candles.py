@@ -5,8 +5,8 @@ import pytest
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.market.candles import Candle, CandleBuilder, CandleStore, trade_side
 from tradedisha.core.store.db import connect
+from tradedisha.testsupport.clock import M
 
-M = 60_000
 T0 = 1_700_000_000_000 // M * M  # aligned minute start
 
 
@@ -449,3 +449,19 @@ def test_fill_skips_minutes_outside_the_session() -> None:
 
 def test_fill_of_an_unknown_key_does_nothing() -> None:
     assert CandleBuilder().fill("F", [real(T0, 1.0)]) == []
+
+
+def test_volume_across_a_feed_gap_is_counted_but_not_signed() -> None:
+    """After a silence the first tick's volume is every trade missed, not one trade: it
+    cannot be given a side (seen in the recorded MCX gaps of 18/11/2026)."""
+    b = CandleBuilder()
+    for t in (
+        Tick(key="K", ts=T0, ltp=100.0, volume=1_000, bid=99.5, ask=100.0),
+        Tick(key="K", ts=T0 + 1_000, ltp=100.0, volume=1_010, bid=99.5, ask=100.0),  # buy 10
+        Tick(key="K", ts=T0 + 45_000, ltp=99.0, volume=2_910, bid=98.5, ask=99.5),  # 44 s gap
+        Tick(key="K", ts=T0 + 46_000, ltp=98.5, volume=2_915, bid=98.5, ask=99.0),  # sell 5
+        Tick(key="K", ts=T0 + M, ltp=98.5, volume=2_915),
+    ):
+        b.apply(t)
+    [c] = b.closed("K")
+    assert (c.volume, c.buy_volume, c.sell_volume) == (1_915, 10, 5)

@@ -10,8 +10,7 @@ import pytest
 from tradedisha.core.engine.signal_common import Signal, rescale_levels
 from tradedisha.core.market.candles import Candle
 from tradedisha.testsupport.bullion import GOLD_KEY, SILVER_KEY, SignalHarness, at
-
-M = 60_000
+from tradedisha.testsupport.clock import M
 
 
 def _bars(key: str, n: int, price: float, rng: float) -> list[Candle]:

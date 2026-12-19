@@ -13,13 +13,16 @@ from tradedisha.nse.market.stats import (
     VIX_KEY,
     FutDay,
     IndexStats,
+    MarketQuote,
     SectorQuote,
     compute_stats,
+    market_quotes,
     market_wide_keys,
     sector_key,
     sector_label,
     sector_quotes,
 )
+from tradedisha.testsupport.clock import M
 from tradedisha.upstox.market.backfill import fetch_52w_range, parse_range
 
 
@@ -112,27 +115,24 @@ def test_the_futures_day_range_change_and_five_minute_prices() -> None:
     assert (empty.spot_ago_5m, empty.fut_ago_5m) == (None, None)
 
 
-MIN = 60_000
-
-
 def _m(minute: int, close: float) -> Candle:
-    return Candle("K", minute * MIN, close, close, close, close)
+    return Candle("K", minute * M, close, close, close, close)
 
 
 @pytest.mark.parametrize(
     ("candles", "now", "want"),
     [
         # 10:00:30 now: the minute that ended by 09:55:30 is 09:54 (closed 09:55)
-        ([_m(53, 1.0), _m(54, 2.0), _m(55, 3.0), _m(59, 9.0)], 60 * MIN + 30_000, 2.0),
+        ([_m(53, 1.0), _m(54, 2.0), _m(55, 3.0), _m(59, 9.0)], 60 * M + 30_000, 2.0),
         # exactly on the minute: 09:54, which ended at the window start, counts; 09:55 not
-        ([_m(53, 1.0), _m(54, 2.0), _m(55, 3.0)], 60 * MIN, 2.0),
-        ([], 60 * MIN, None),
+        ([_m(53, 1.0), _m(54, 2.0), _m(55, 3.0)], 60 * M, 2.0),
+        ([], 60 * M, None),
         # every candle is newer than the window start: none is old enough
-        ([_m(58, 1.0), _m(59, 2.0)], 60 * MIN, None),
+        ([_m(58, 1.0), _m(59, 2.0)], 60 * M, None),
         # a gap: the newest old-enough minute ended over two minutes before the window start
-        ([_m(50, 1.0), _m(59, 2.0)], 60 * MIN, None),
+        ([_m(50, 1.0), _m(59, 2.0)], 60 * M, None),
         # two minutes before is still near enough
-        ([_m(52, 1.0), _m(59, 2.0)], 60 * MIN, 1.0),
+        ([_m(52, 1.0), _m(59, 2.0)], 60 * M, 1.0),
     ],
 )
 def test_price_ago_is_the_close_of_the_minute_ended_five_minutes_back(
@@ -230,3 +230,17 @@ def test_default_sectors_as_decided() -> None:
         "Energy", "Realty", "Media", "Fin Service", "PSU Bank",
     ]  # fmt: skip
     assert set(sectors) == {"NIFTY"}
+
+
+def test_market_quotes_change_on_the_previous_close() -> None:
+    got = market_quotes({SENSEX_KEY: 80_911.05}, {SENSEX_KEY: 80_605.95}, {SENSEX_KEY: 7})
+    assert got == (MarketQuote("SENSEX", 80_911.05, 80_605.95, 305.1, 0.38, 7),)
+
+
+def test_market_quotes_before_any_tick() -> None:
+    assert market_quotes({}, {}, {}) == (MarketQuote("SENSEX", None, None, None, None, None),)
+
+
+def test_market_quotes_without_a_previous_close() -> None:
+    [q] = market_quotes({SENSEX_KEY: 80_911.05}, {}, {SENSEX_KEY: 7})
+    assert (q.ltp, q.change, q.change_pct) == (80_911.05, None, None)

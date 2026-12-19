@@ -18,7 +18,7 @@ from tradedisha.bullion.market.tracker import BullionContract, BullionTracker
 from tradedisha.bullion.market.us_events import UsEvent
 from tradedisha.bullion.parameters import BullionParams
 from tradedisha.core.app_state import AppState
-from tradedisha.core.clock import MarketClock, ms_to_ist
+from tradedisha.core.clock import MarketClock, epoch_ms_now, ms_to_ist
 from tradedisha.core.engine.aggregator import Bias, Label
 from tradedisha.core.engine.bias_common import BiasComputed, OverlayPoint
 from tradedisha.core.engine.signal_common import Signal
@@ -28,12 +28,11 @@ from tradedisha.core.instruments.models import Instrument
 from tradedisha.core.market.candles import Candle
 from tradedisha.core.market.session import Session
 from tradedisha.core.store.db import connect
-from tradedisha.testsupport.app import app_state, feed_session
-from tradedisha.testsupport.clock import ist_ms
+from tradedisha.testsupport.app import app_state, feed_session, publish
+from tradedisha.testsupport.clock import M, ist_ms
 from tradedisha.testsupport.params import app_parameters
 
 DAY = date(2026, 11, 16)  # a Monday
-M = 60_000
 GOLD_KEY = "MCX_FO|495213"
 SILVER_KEY = "MCX_FO|495214"
 
@@ -176,6 +175,17 @@ def attach_desk(client: TestClient) -> tuple[AppState, BullionDesk]:
     desk = b.desk
     assert desk is not None
     return td, desk
+
+
+def gold_minute(client: TestClient, value: float = 0.8, *, ltp: float = 135_000.0) -> int:
+    """GOLD trades at `ltp` and its last minute closes with this bias, through the attached
+    desk's signal engine (hours are not enforced on the synthetic feed). Returns the moment."""
+    desk = bullion(client).desk
+    assert desk is not None
+    now = epoch_ms_now()
+    publish(client, Tick(key=GOLD_KEY, ts=now, ltp=ltp), now)
+    desk.signals.on_bias(bullion_bias("GOLD", now - M, value), now)
+    return now
 
 
 GOLDM_KEY = "MCX_FO|575011"

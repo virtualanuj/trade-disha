@@ -6,18 +6,18 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Iterator
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-from tradedisha.core.clock import IST, ist_to_ms
 from tradedisha.core.main import create_app
 from tradedisha.core.modules import tick_stores
 from tradedisha.core.store.db import connect, installed_schemas
 from tradedisha.testsupport.app import app_state, feed_session, wait_until
 from tradedisha.testsupport.bullion import bullion_of
+from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.macro import macro_of
 from tradedisha.testsupport.settings import FullSettings
 
@@ -26,17 +26,13 @@ GOLD, OPT, CRUDE = "MCX_FO|9001", "MCX_FO|9002", "MCX_FO|9003"  # old days' keys
 NIFTY = "NSE_INDEX|Nifty 50"
 
 
-def _ms(day: date, h: int = 12) -> int:
-    return ist_to_ms(datetime(day.year, day.month, day.day, h, tzinfo=IST))
-
-
 def _record_old_day(conn: sqlite3.Connection, day: date = OLD) -> None:
     """One recorded day: NSE's, a shared gold future, bullion's option, macro's crude."""
-    conn.execute("INSERT INTO ticks (key, ts, ltp) VALUES (?, ?, 1)", (NIFTY, _ms(day)))
+    conn.execute("INSERT INTO ticks (key, ts, ltp) VALUES (?, ?, 1)", (NIFTY, ist_ms(day, 12)))
     for key, n in ((GOLD, 3), (OPT, 2), (CRUDE, 4)):
         conn.executemany(
             "INSERT INTO bullion_ticks (key, ts, ltp) VALUES (?, ?, 1)",
-            [(key, _ms(day) + i) for i in range(n)],
+            [(key, ist_ms(day, 12) + i) for i in range(n)],
         )
     conn.executemany(
         "INSERT INTO tick_owners (day, key, market) VALUES (?, ?, ?)",
@@ -50,7 +46,7 @@ def _record_old_day(conn: sqlite3.Connection, day: date = OLD) -> None:
 
 
 def _keys(conn: sqlite3.Connection, table: str, day: date = OLD) -> dict[str, int]:
-    start, end = _ms(day, 0), _ms(day, 0) + 86_400_000
+    start, end = ist_ms(day, 0), ist_ms(day, 0) + 86_400_000
     rows = conn.execute(
         f"SELECT key, COUNT(*) FROM {table} WHERE ts >= ? AND ts < ? GROUP BY key", (start, end)
     )
@@ -62,12 +58,6 @@ def bullion_client(settings: FullSettings) -> Iterator[TestClient]:
     # a file the full app has opened before: NSE's tables are there, its ticks not its own
     connect(settings.db_path, installed_schemas()).close()
     with TestClient(create_app(settings.model_copy(update={"app": "bullion"}))) as c:
-        yield c
-
-
-@pytest.fixture
-def mcx_client(settings: FullSettings) -> Iterator[TestClient]:
-    with TestClient(create_app(settings.model_copy(update={"synthetic_mcx": True}))) as c:
         yield c
 
 
@@ -186,8 +176,10 @@ def test_a_days_instrument_file_goes_with_its_exchanges_last_ticks(
         _kept_files(files, OLD, day2, today)
         conn = app_state(c).conn
         _record_old_day(conn)
-        conn.execute("INSERT INTO ticks (key, ts, ltp) VALUES (?, ?, 1)", (NIFTY, _ms(day2)))
-        conn.execute("INSERT INTO bullion_ticks (key, ts, ltp) VALUES (?, ?, 1)", (OPT, _ms(day2)))
+        conn.execute("INSERT INTO ticks (key, ts, ltp) VALUES (?, ?, 1)", (NIFTY, ist_ms(day2, 12)))
+        conn.execute(
+            "INSERT INTO bullion_ticks (key, ts, ltp) VALUES (?, ?, 1)", (OPT, ist_ms(day2, 12))
+        )
         # a feed with files of its own (the synthetic one never deletes any, below)
         monkeypatch.setattr(session.settings, "feed_provider", "upstox")
 

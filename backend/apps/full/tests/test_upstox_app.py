@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tradedisha.core.main import create_app
+from tradedisha.testsupport.app import read_hello
 from tradedisha.testsupport.settings import FullSettings
 
 
@@ -36,7 +37,7 @@ def test_app_serves_and_asks_for_login(live_client: TestClient) -> None:
     assert live_client.get("/api/signals").json() == []
     assert live_client.get("/api/chain/NIFTY").status_code == 404
     with live_client.websocket_connect("/ws") as ws:
-        hello = ws.receive_json()
+        hello = read_hello(ws)
     assert hello["type"] == "hello"
     assert hello["payload"]["instruments"] == []
 

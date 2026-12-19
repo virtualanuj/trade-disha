@@ -1,93 +1,22 @@
-"""Macro data (spec §16.1): currency and crude contracts, the tracker, the evidence view."""
+"""Macro data in the running app (spec §16.1): its ticks stay a side market, and NIFTY reads
+GIFT Nifty's overnight move (spec §19.5)."""
 
 from __future__ import annotations
 
 from datetime import date
-from pathlib import Path
 
-import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.market.candles import MINUTE_MS
-from tradedisha.macro.market.tracker import (
-    build_view,
-    load_macro_contracts,
-    macro_contracts_from,
-)
-from tradedisha.testsupport.app import app_state
-from tradedisha.testsupport.macro import (
-    NSE_RECORDS,
-    T0,
-    TODAY,
-    fed_macro_tracker,
-    macro_contracts,
-    macro_tick,
-)
+from tradedisha.nse.indicators.gift import GiftSnapshot
+from tradedisha.nse.market.gift import GiftNifty
+from tradedisha.nse.store.gift import GiftStore
+from tradedisha.testsupport.app import app_state, publish
 from tradedisha.testsupport.nse import nse_of
-from tradedisha.testsupport.upstox import upstox_rest
-from tradedisha.upstox.instruments.master import parse_currency_futures
 
-# -- contracts ----------------------------------------------------------------------
-
-
-def test_currency_futures_are_parsed_from_the_nse_file() -> None:
-    got = parse_currency_futures(NSE_RECORDS, ["USDINR"])
-    assert sorted(i.instrument_key for i in got) == ["NCD_FO|1", "NCD_FO|2"]
-    usd = next(i for i in got if i.instrument_key == "NCD_FO|1")
-    assert (usd.name, usd.segment, usd.instrument_type) == ("USDINR", "NCD_FO", "FUT")
-    assert usd.expiry == date(2026, 11, 26)
-    assert usd.tick_size == pytest.approx(0.0025)  # paise in the file
-
-
-def test_each_macro_name_gets_its_near_month() -> None:
-    keys = {name: c.instrument_key for name, c in macro_contracts().items()}
-    assert keys == {
-        "usdinr": "NCD_FO|1",  # the other currencies only made the dollar index (E50)
-        "crude": "MCX_FO|11",  # the expiring one is in delivery
-    }
-
-
-def test_a_missing_contract_is_left_out() -> None:
-    got = macro_contracts_from(parse_currency_futures(NSE_RECORDS, ["USDINR"]), [], TODAY)
-    assert set(got) == {"usdinr"}
-
-
-async def test_no_instrument_files_means_no_macro_and_no_error(tmp_path: Path) -> None:
-    rest = upstox_rest(lambda _: httpx.Response(503), tmp_path)
-    assert await load_macro_contracts(rest, TODAY) == {}
-
-
-# -- the tracker and the view ---------------------------------------------------------
-
-
-def test_the_tracker_builds_minute_candles_for_its_keys_only() -> None:
-    tracker = fed_macro_tracker({"crude": [70.0, 71.0, 72.0]})
-    tracker.on_tick(macro_tick("NSE_INDEX|Nifty 50", 3, 25_000.0))
-    assert tracker.keys == {"NCD_FO|1", "MCX_FO|11"}
-    assert [c.close for c in tracker.candles.closed("MCX_FO|11")] == [70.0, 71.0]
-    assert tracker.last_tick_ts("crude") == T0 + 2 * MINUTE_MS + 30_000
-    assert tracker.last_tick_ts("usdinr") is None
-
-
-def test_the_view_has_closes_up_to_the_minute_with_the_forming_one_and_freshness() -> None:
-    tracker = fed_macro_tracker({"crude": [70.0, 71.0, 72.0]})
-    now = T0 + 3 * MINUTE_MS
-    view = build_view(tracker, upto_minute_ts=T0 + 2 * MINUTE_MS, now_ms=now, max_age_ms=180_000)
-    assert view["crude"].closes == (70.0, 71.0, 72.0)  # 72 is the minute still forming
-    assert view["crude"].fresh
-    earlier = build_view(tracker, upto_minute_ts=T0 + MINUTE_MS, now_ms=now, max_age_ms=180_000)
-    assert earlier["crude"].closes == (70.0, 71.0)
-    stale = build_view(
-        tracker, upto_minute_ts=T0 + 2 * MINUTE_MS, now_ms=now + 600_000, max_age_ms=180_000
-    )
-    assert not stale["crude"].fresh
-    assert "usdinr" not in view  # never ticked
-
-
-# -- routing in the session -----------------------------------------------------------
+MONDAY = date(2026, 11, 16)
 
 
 @pytest.mark.parametrize("key", ["NCD_FO|7074", "MCX_FO|472789", "US|GLD"])
@@ -96,13 +25,31 @@ def test_side_market_ticks_never_reach_index_candles_or_liveness(
 ) -> None:
     td = app_state(client)
     s = td.session
-    assert client.portal is not None
     before = nse_of(s).last_index_tick_ts
     future = (before or 0) + 10 * MINUTE_MS  # far ahead: would move liveness if it counted
-    client.portal.call(s.tick_bus.publish, StampedTick(Tick(key=key, ts=future, ltp=88.0), future))
+    publish(client, Tick(key=key, ts=future, ltp=88.0), future)
     last = nse_of(s).last_index_tick_ts
     assert last is None or last < future
     assert nse_of(s).candles.current(key) is None
     s.bullion_tick_store.flush()
     rows = td.conn.execute("SELECT ltp FROM bullion_ticks WHERE key = ?", (key,)).fetchall()
     assert [r["ltp"] for r in rows] == [88.0]  # recorded with MCX, out of the NSE replay
+
+
+def test_nifty_gets_the_gift_vote_and_another_index_does_not(client: TestClient) -> None:
+    td = app_state(client)
+    s = td.session
+    open_ms, _ = s.clock.session_bounds(MONDAY)
+    minute = open_ms + 4 * MINUTE_MS  # the 09:19 candle: 5 minutes since the open
+    assert nse_of(s).macro_votes("NIFTY", minute) == []  # synthetic: no GIFT service, no macro
+
+    store = GiftStore(td.conn)
+    nse_of(s).gift = GiftNifty(store, s.clock)
+    nifty = nse_of(s).macro_votes("NIFTY", minute)
+    assert [(r.name, r.quality) for r in nifty] == [("gift_nifty", "warming")]  # no row yet
+
+    store.put(GiftSnapshot(MONDAY, 1, 25000.0, 2, 25125.0), 0)
+    (r,) = nse_of(s).macro_votes("NIFTY", minute)
+    assert (r.name, r.quality) == ("gift_nifty", "ok")
+    assert r.score == pytest.approx(1.0 * (1 - 5 / 30))  # +0.50 % at full 0.50
+    assert nse_of(s).macro_votes("FINNIFTY", minute) == []

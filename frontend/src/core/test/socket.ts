@@ -47,6 +47,22 @@ export const latest = (): FakeSocket => {
   return s
 }
 
+/**
+ * `core/api/ws` with a `MarketSocket` that does nothing: a test of the page feeds the stores
+ * by hand, a hello through the socket's own code. Put in place with
+ *
+ *   vi.mock('../core/api/ws', async (actual) =>
+ *     (await import('../core/test/socket')).withoutSocket(await actual()),
+ *   )
+ */
+export const withoutSocket = (ws: typeof import('../api/ws')) => ({
+  ...ws,
+  MarketSocket: class {
+    start = vi.fn()
+    stop = vi.fn()
+  },
+})
+
 /** For code that takes a socket factory: the factory, and the sockets it made, in order. */
 export function socketFactory() {
   const made: FakeSocket[] = []

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -10,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tradedisha.core.main import create_app
-from tradedisha.testsupport.app import feed_session
+from tradedisha.testsupport.app import feed_session, read_hello
 from tradedisha.testsupport.apps import app_settings
 from tradedisha.testsupport.nse import wait_for_chain
 
@@ -38,7 +37,7 @@ def test_the_nse_app_runs_nifty_and_macro_only(nse_client: TestClient) -> None:
 
 def test_its_hello_has_no_bullion_keys(nse_client: TestClient) -> None:
     with nse_client.websocket_connect("/ws") as ws:
-        hello = json.loads(ws.receive_text())
+        hello = read_hello(ws)
     payload = hello["payload"]
     assert {"instruments", "chains", "candles", "stats", "flow"} <= payload.keys()
     assert not {"bullion", "bullion_chains", "bullion_candles"} & payload.keys()

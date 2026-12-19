@@ -1,3 +1,4 @@
+import { makeCandle } from '../../core/test/fixtures'
 import { useNseStore } from './store'
 import { makeFlow } from './test/fixtures'
 
@@ -18,7 +19,7 @@ describe('futures candles for net volume', () => {
   it('keeps the futures candles from frames, apart from the spot ones', () => {
     useNseStore.setState({ candles: {}, futCandles: {} })
     const { applyCandle } = useNseStore.getState()
-    const k = (t: number) => ({ t, o: 1, h: 1, l: 1, c: 1, v: 5, synthetic: false, bv: 3, sv: 2 })
+    const k = (t: number) => makeCandle({ t, v: 5, bv: 3, sv: 2 })
     applyCandle('NIFTY', 'spot', k(1))
     applyCandle('NIFTY', 'fut', k(1))
     applyCandle('NIFTY', 'fut', k(2))

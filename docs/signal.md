@@ -1318,5 +1318,5 @@ parameters.
 | Side-aware P&L, bullion cost and square-off rules | `trade:trades.py`, with bullion's rules in `bullion:engine/trade_rules.py` (`bullion_rules`) |
 | MCX liveness, the restore after a restart, the spot tracker | `bullion:market/part.py` (`BullionMarket`: `status`, `restore`, `load_options`) |
 | Recording side-market ticks, replay | `core:market/session.py` (`is_side_market`), `core:feed/replay.py` |
-| Tests | `backend/apps/full/tests/test_bullion_trading.py`, `test_live_levels.py`, `backend/apps/full/tests/market/test_bullion_replay.py`, `backend/packages/bullion/tests/market/test_us_events.py`, `backend/packages/bullion/tests/indicators/test_futures.py` |
+| Tests | `backend/packages/bullion/tests/test_bias.py`, `test_signals.py`, `backend/apps/full/tests/test_bullion_trades.py`, `test_live_levels.py`, `backend/apps/full/tests/market/test_bullion_replay.py`, `backend/packages/bullion/tests/market/test_us_events.py`, `backend/packages/bullion/tests/indicators/test_futures.py` |
 

@@ -1,7 +1,14 @@
-import type { CandleOut, NewsOut, SignalBriefOut, SignalOut } from '../api/types'
+import type { SignalBriefOut, SignalOut } from '../api/types'
 import { applyHello } from '../api/ws'
 import { APP } from '../../apps/full'
-import { makeHello } from '../test/fixtures'
+import {
+  makeCandle,
+  makeHeadline,
+  makeHello,
+  makeNews,
+  makeOverlay,
+  makeSignal,
+} from '../test/fixtures'
 import { resetStores } from '../../apps/test/modules'
 import { chartKey, useMarketStore } from './store'
 
@@ -10,15 +17,7 @@ const hello = (over: Parameters<typeof makeHello>[0] = {}) => {
   applyHello(makeHello(over), APP.modules)
 }
 
-const sig = (over: Partial<SignalOut>): SignalOut =>
-  ({
-    id: 's1',
-    index: 'NIFTY',
-    ts_fired: 1000,
-    status: 'active',
-    shadow: false,
-    ...over,
-  }) as SignalOut
+const sig = (over: Partial<SignalOut>) => makeSignal({ ts_fired: 1000, ...over })
 
 describe('market store', () => {
   beforeEach(() => {
@@ -83,38 +82,15 @@ describe('market store', () => {
 
 describe('headlines in the store', () => {
   it('keeps the latest headlines as sent', () => {
-    const news: NewsOut = {
-      status: 'ok',
-      error: null,
-      fetched_at: 5,
-      stock_indices: {},
-      items: [{ heading: 'H', summary: null, link: null, published_ts: 1, symbols: ['SBIN'] }],
-    }
+    const news = makeNews([makeHeadline()])
     useMarketStore.getState().applyNews(news)
     expect(useMarketStore.getState().news).toBe(news)
   })
 })
 
 describe('the chart at other intervals (E27)', () => {
-  const bar = (t: number, c = 1) => ({
-    t,
-    o: c,
-    h: c,
-    l: c,
-    c,
-    v: 0,
-    synthetic: false,
-    bv: null,
-    sv: null,
-  })
-  const line = (t: number) => ({
-    t,
-    ema_fast: 1,
-    ema_slow: null,
-    vwap: null,
-    supertrend: null,
-    supertrend_dir: 0,
-  })
+  const bar = (t: number, c = 1) => makeCandle({ t, o: c, h: c, l: c, c })
+  const line = (t: number) => makeOverlay({ t, ema_fast: 1 })
   const loaded = () => {
     useMarketStore.getState().loadChart({
       name: 'NIFTY',
@@ -243,17 +219,7 @@ describe('the chart at other intervals (E27)', () => {
 })
 
 describe('forming bars (E59)', () => {
-  const candle = (t: number, c: number): CandleOut => ({
-    t,
-    o: c,
-    h: c,
-    l: c,
-    c,
-    v: 0,
-    synthetic: false,
-    bv: null,
-    sv: null,
-  })
+  const candle = (t: number, c: number) => makeCandle({ t, o: c, h: c, l: c, c })
   const forming = () => useMarketStore.getState().forming
 
   it('keeps each chart’s open bars by chart and role, the newest frame replacing the last', () => {

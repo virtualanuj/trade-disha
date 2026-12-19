@@ -2,18 +2,15 @@
 
 from __future__ import annotations
 
-import json
-
 from fastapi.testclient import TestClient
 
 from tradedisha.core.app_state import AppState
 from tradedisha.core.engine.aggregator import Bias, Label
 from tradedisha.core.engine.bias_common import BiasStore
 from tradedisha.core.store.ticks import day_bounds_ms
-from tradedisha.testsupport.app import app_state
+from tradedisha.testsupport.app import app_state, read_hello
 from tradedisha.testsupport.bullion import attach_desk
-
-M = 60_000
+from tradedisha.testsupport.clock import M
 
 
 def _bias(value: float) -> Bias:
@@ -49,7 +46,7 @@ def test_hello_carries_the_bias_points(client: TestClient) -> None:
     start = _today_start(td)
     BiasStore(td.conn).write("NIFTY", start + 5 * M, _bias(0.1))
     with client.websocket_connect("/ws") as ws:
-        hello = json.loads(ws.receive_text())
+        hello = read_hello(ws)
     (nifty,) = [c for c in hello["payload"]["candles"] if c["index"] == "NIFTY"]
     assert nifty["bias"] == [{"t": start + 5 * M, "bias": 0.1, "label": "Neutral", "strength": 10}]
 

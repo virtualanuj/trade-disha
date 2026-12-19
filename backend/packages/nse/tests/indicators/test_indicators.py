@@ -19,6 +19,7 @@ from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
 from tradedisha.nse.market.chain import ChainSnapshotMinute, ChainState
 from tradedisha.nse.parameters import NseParams, effective_group_weights
+from tradedisha.testsupport.clock import M
 
 P = NseParams()
 
@@ -38,9 +39,6 @@ def index_bias(
         is_expiry_day=is_expiry_day,
         off=off,
     )
-
-
-M = 60_000
 
 
 def candles(closes: list[float], spread: float = 1.0) -> list[Candle]:

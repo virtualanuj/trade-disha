@@ -7,17 +7,14 @@ from typing import Any
 
 import pytest
 
-from tradedisha.bullion.market.chain import (
-    BullionChains,
-    MetalChain,
-    pick_series,
-    strike_window,
-)
+from tradedisha.bullion.api.chain import bullion_chain_out
+from tradedisha.bullion.market.chain import BullionChains, MetalChain, pick_series, strike_window
 from tradedisha.bullion.parameters import BullionParams
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.indicators.greeks import black76_iv
 from tradedisha.core.market.candles import MINUTE_MS
+from tradedisha.testsupport.bullion_options import silver_chain
 from tradedisha.testsupport.mcx_options import (
     DEC,
     FUT,
@@ -25,12 +22,16 @@ from tradedisha.testsupport.mcx_options import (
     OPTIONS,
     STRIKES,
     T0,
+    T0_DAY,
     fut_tick,
     ist_ms_on,
     opt_tick,
     option_instruments,
     option_key,
 )
+
+P = BullionParams()
+
 
 LATER = "MCX_FO|SILVERMAY"
 
@@ -265,3 +266,38 @@ def test_a_restore_before_the_window_is_placed_reads_the_options_after_the_futur
     assert c.restore(ticks, before_ms=T0 + 2 * MINUTE_MS, max_gap_ms=5 * MINUTE_MS) == 2
     first = c.history(T0)[0]
     assert next(s for s in first.strikes if s.strike == 240_000.0).call_oi == 100
+
+
+def test_the_frame_marks_atm_walls_and_window_change() -> None:
+    out = bullion_chain_out(silver_chain(), P, "SILVER FUT 05 MAR 27")
+    assert (out.metal, out.underlying_symbol, out.price, out.atm, out.step) == (
+        "SILVER", "SILVER FUT 05 MAR 27", 240_200.0, 240_000.0, 1_000.0
+    )  # fmt: skip
+    assert out.expiry == date(2026, 12, 28)
+    assert (out.put_wall, out.call_wall) == (238_000.0, 243_000.0)
+    assert out.minute_ts == T0 + 30 * MINUTE_MS
+    assert out.window_minutes == 30
+    assert out.rows[0].strike == 230_000.0
+    assert len(out.rows) == 21
+    atm = next(r for r in out.rows if r.strike == 240_000.0)
+    assert (atm.call.ltp, atm.call.oi, atm.call.oi_chg) == (5_000.0, 130, 30)
+    assert (atm.put.oi, atm.put.oi_chg) == (150, 30)
+    assert [atm.call.iv, atm.put.iv] == pytest.approx([22.0, 21.5])  # percent
+    wall = next(r for r in out.rows if r.strike == 238_000.0)
+    assert wall.put.iv is not None  # none sent: worked out from the premium
+    quiet = next(r for r in out.rows if r.strike == 249_000.0)
+    assert (quiet.call.ltp, quiet.call.oi, quiet.call.oi_chg) == (None, None, None)
+    assert out.pcr == pytest.approx((150 + 900) / (130 + 800))
+    assert out.pcr_change == pytest.approx((150 + 900) / (130 + 800) - (120 + 900) / (100 + 800))
+    assert out.skew == pytest.approx(0.5)  # 240,000 only: the others have no pair of IVs
+    assert out.updated_ts == T0 + 30 * MINUTE_MS + 4_000
+
+
+def test_a_chain_with_no_window_yet_sends_its_series_and_no_rows() -> None:
+    c = MetalChain("SILVER", OPTIONS, params=lambda: P)
+    c.start(T0_DAY, None)
+    out = bullion_chain_out(c, P, None)
+    assert out.rows == []
+    assert out.price is None
+    assert out.pcr is None
+    assert out.underlying_symbol == FUT  # its key when no tab trades that future

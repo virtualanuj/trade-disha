@@ -14,9 +14,9 @@ from tradedisha.nse.research.candle_ticks import (
     key_ticks,
     merge_keys,
 )
+from tradedisha.testsupport.clock import M
 
 M0 = 1_796_701_500_000  # 08/12/2026 09:15 IST
-MIN = 60_000
 FUT = "NSE_FO|58875"
 SPOT = "NSE_INDEX|Nifty 50"
 CALL = "NSE_FO|40001"
@@ -26,7 +26,7 @@ EXPIRY_MS = M0 + 6 * 24 * 3600_000  # six days out
 def candle(
     key: str, i: int, o: float, h: float, lo: float, c: float, v: int = 0, oi: int | None = None
 ) -> HistCandle:
-    return HistCandle(key, M0 + i * MIN, o, h, lo, c, v, oi)
+    return HistCandle(key, M0 + i * M, o, h, lo, c, v, oi)
 
 
 def test_a_rising_candle_dips_first_and_a_falling_one_rises_first() -> None:
@@ -50,13 +50,13 @@ def test_a_candle_builder_gets_the_candles_back() -> None:
     builder = CandleBuilder()
     for t in key_ticks(candles, traded=True):
         builder.apply(t)
-    builder.flush_stale(M0 + 10 * MIN)
+    builder.flush_stale(M0 + 10 * M)
     got = [(c.minute_ts, c.open, c.high, c.low, c.close, c.volume) for c in builder.closed(FUT)]
     assert got == [
         (M0, 100, 105, 98, 104, 90),
-        (M0 + MIN, 104, 104, 101, 102, 31),
-        (M0 + 2 * MIN, 102, 102, 102, 102, 0),  # carried forward, as live
-        (M0 + 3 * MIN, 102, 110, 102, 109, 1),
+        (M0 + M, 104, 104, 101, 102, 31),
+        (M0 + 2 * M, 102, 102, 102, 102, 0),  # carried forward, as live
+        (M0 + 3 * M, 102, 110, 102, 109, 1),
     ]
 
 
@@ -115,7 +115,7 @@ def test_an_option_uses_the_latest_future_close_at_or_before_its_minute() -> Non
         [candle(CALL, 0, 165, 165, 165, 165, v=1, oi=1)],
         traded=True,
         leg=leg,
-        future={M0 + MIN: 25_050.0},
+        future={M0 + M: 25_050.0},
     )
     assert early[-1].iv is None  # no future price yet
 

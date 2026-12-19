@@ -1,13 +1,11 @@
-"""The rates strip's market-wide quotes (SENSEX): maths, the API and the `quotes` frame."""
-
-import json
+"""The rates strip's market-wide quotes (SENSEX): the keys, the API and the `quotes` frame."""
 
 from fastapi.testclient import TestClient
 
 from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.feed.provider import Tick
-from tradedisha.nse.market.stats import SENSEX_KEY, MarketQuote, market_quotes, market_wide_keys
-from tradedisha.testsupport.app import publish
+from tradedisha.nse.market.stats import SENSEX_KEY, market_wide_keys
+from tradedisha.testsupport.app import next_frame, publish, read_hello
 from tradedisha.testsupport.settings import FullSettings
 
 
@@ -15,23 +13,6 @@ def test_sensex_is_a_market_wide_key_on_the_live_feed() -> None:
     assert SENSEX_KEY == "BSE_INDEX|SENSEX"
     assert SENSEX_KEY in market_wide_keys(FullSettings(_env_file=None, feed_provider="upstox"))
     assert SENSEX_KEY in market_wide_keys(FullSettings(_env_file=None, feed_provider="replay"))
-
-
-def test_market_quotes_change_on_the_previous_close() -> None:
-    got = market_quotes({SENSEX_KEY: 80_911.05}, {SENSEX_KEY: 80_605.95}, {SENSEX_KEY: 7})
-    assert got == (MarketQuote("SENSEX", 80_911.05, 80_605.95, 305.1, 0.38, 7),)
-
-
-def test_market_quotes_before_any_tick() -> None:
-    assert market_quotes({}, {}, {}) == (MarketQuote("SENSEX", None, None, None, None, None),)
-
-
-def test_market_quotes_without_a_previous_close() -> None:
-    [q] = market_quotes({SENSEX_KEY: 80_911.05}, {}, {SENSEX_KEY: 7})
-    assert (q.ltp, q.change, q.change_pct) == (80_911.05, None, None)
-
-
-# -- API and frames ----------------------------------------------------------------------
 
 
 def test_quotes_api_follows_the_ticks(client: TestClient) -> None:
@@ -56,15 +37,10 @@ def test_quotes_api_follows_the_ticks(client: TestClient) -> None:
 
 def test_a_sensex_tick_sends_a_quotes_frame(client: TestClient) -> None:
     with client.websocket_connect("/ws") as ws:
-        hello = json.loads(ws.receive_text())
+        hello = read_hello(ws)
         assert [q["name"] for q in hello["payload"]["quotes"]] == ["SENSEX"]
         publish(client, Tick(key=SENSEX_KEY, ts=epoch_ms_now(), ltp=80_911.05))
-        for _ in range(600):
-            frame = json.loads(ws.receive_text())
-            if frame["type"] == "quotes":
-                break
-        else:
-            raise AssertionError("no quotes frame")
+        frame = next_frame(ws, "quotes")
 
     assert frame["payload"][0]["ltp"] == 80_911.05
     assert isinstance(frame["t_src"], int)

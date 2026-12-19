@@ -1,23 +1,19 @@
 """The Upstox login: state, the 03:30 expiry rule, and the code-for-token exchange."""
 
 import logging
-from datetime import datetime
+from datetime import date
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import httpx
 import pytest
 
-from tradedisha.core.clock import IST, ist_to_ms
 from tradedisha.core.events import AuthChanged, EventBus
 from tradedisha.core.store.db import connect
+from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.logs import log_output
 from tradedisha.upstox.auth import AuthError, AuthService, token_expiry_ms
 from tradedisha.upstox.config import UpstoxSettings
-
-
-def _ms(year: int, month: int, day: int, hour: int, minute: int) -> int:
-    return ist_to_ms(datetime(year, month, day, hour, minute, tzinfo=IST))
 
 
 class Clock:
@@ -47,7 +43,7 @@ def _service(
         settings=settings,
         conn=connect(":memory:"),
         events=events or EventBus(),
-        now_ms=clock or Clock(_ms(2026, 11, 13, 11, 0)),
+        now_ms=clock or Clock(ist_ms(date(2026, 11, 13), 11)),
         transport=handler,
     )
 
@@ -63,9 +59,9 @@ def _token_endpoint(seen: list[httpx.Request], status: int = 200) -> httpx.MockT
 
 
 def test_token_expires_at_the_next_0330_ist() -> None:
-    assert token_expiry_ms(_ms(2026, 11, 13, 11, 0)) == _ms(2026, 11, 14, 3, 30)
-    assert token_expiry_ms(_ms(2026, 11, 13, 2, 0)) == _ms(2026, 11, 13, 3, 30)
-    assert token_expiry_ms(_ms(2026, 11, 13, 3, 30)) == _ms(2026, 11, 14, 3, 30)
+    assert token_expiry_ms(ist_ms(date(2026, 11, 13), 11)) == ist_ms(date(2026, 11, 14), 3, 30)
+    assert token_expiry_ms(ist_ms(date(2026, 11, 13), 2)) == ist_ms(date(2026, 11, 13), 3, 30)
+    assert token_expiry_ms(ist_ms(date(2026, 11, 13), 3, 30)) == ist_ms(date(2026, 11, 14), 3, 30)
 
 
 def test_login_url_carries_key_redirect_and_a_fresh_state() -> None:
@@ -86,7 +82,7 @@ def test_login_refuses_to_start_without_credentials() -> None:
 
 async def test_login_stores_the_token_until_0330_then_expires() -> None:
     seen: list[httpx.Request] = []
-    clock = Clock(_ms(2026, 11, 13, 11, 0))
+    clock = Clock(ist_ms(date(2026, 11, 13), 11))
     events = EventBus()
     changes: list[str] = []
     events.subscribe(AuthChanged, lambda e: changes.append(e.state))
@@ -104,7 +100,7 @@ async def test_login_stores_the_token_until_0330_then_expires() -> None:
     assert auth.token == "tok-123"
     assert changes == ["valid"]
 
-    clock.ms = _ms(2026, 11, 14, 3, 31)
+    clock.ms = ist_ms(date(2026, 11, 14), 3, 31)
     assert auth.state() == "expired"
     assert auth.token is None
 

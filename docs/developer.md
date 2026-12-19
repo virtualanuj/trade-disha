@@ -575,7 +575,7 @@ Tests: `backend/packages/nse/tests/test_signals.py` (table-driven lifecycle).
    - `OutcomeTracker.on_signal` starts scoring it (step 12);
    - `signal_listeners` passes it on to the WebSocket hub.
 
-Tests: `backend/packages/nse/tests/test_signals.py`, `backend/apps/full/tests/test_level_rounding.py`, `backend/apps/full/tests/test_live_levels.py`.
+Tests: `backend/packages/nse/tests/test_signals.py`, `backend/packages/nse/tests/test_live_levels.py`, `backend/apps/full/tests/test_level_rounding.py`.
 
 #### Step 10: to the screen
 
@@ -642,8 +642,8 @@ reaches the index candles (spec §23.2, §26).
 | Extra gates | trigger rule, spread | `disabled`, `event_pause` around US data releases (`config/bullion/us-events.txt`) |
 | Scored | yes | no (outcomes follow options only) |
 
-Tests: `backend/apps/full/tests/test_bullion_trading.py`, `backend/packages/bullion/tests/test_bullion_atr_levels.py`,
-`backend/apps/full/tests/test_bullion_options_bias.py`.
+Tests: `backend/packages/bullion/tests/test_bias.py`, `backend/packages/bullion/tests/test_signals.py`,
+`backend/packages/bullion/tests/test_bullion_atr_levels.py`, `backend/packages/bullion/tests/test_options_bias.py`.
 
 #### Step 14: tracing a signal yourself
 

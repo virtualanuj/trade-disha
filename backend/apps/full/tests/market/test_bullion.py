@@ -1,261 +1,25 @@
-"""BULLION: MCX contracts, the full quote, snapshot maths, the tracker and the live wiring."""
+"""MCX gold and silver in the running app (spec §23): their own ticks, candles, frames, hours
+and liveness, apart from NSE's."""
 
-import gzip
 import json
-from dataclasses import replace
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 from typing import Any
 
-import httpx
-import pytest
 from fastapi.testclient import TestClient
 
-from tradedisha.bullion.indicators.futures import MinuteBook
-from tradedisha.bullion.market.tracker import (
-    CONTRACTS,
-    BullionContract,
-    BullionTracker,
-    contracts_from,
-    enrich,
-    gold_silver_ratio,
-    load_contracts,
-    metal_snapshot,
-)
-from tradedisha.core.clock import IST, DrivenClock, MarketClock, epoch_ms_now, ist_to_ms
-from tradedisha.core.connections import Quote
-from tradedisha.core.events import EventBus
+from tradedisha.bullion.market.tracker import BullionTracker
+from tradedisha.core.clock import DrivenClock, epoch_ms_now
 from tradedisha.core.feed.provider import FeedHealth, Tick
-from tradedisha.core.indicators.series import vwap_series
-from tradedisha.core.instruments.months import resolve_commodity_months
 from tradedisha.core.market.candles import MINUTE_MS, Candle
-from tradedisha.core.market.quotes import merge_tick
 from tradedisha.core.market.session import Session
-from tradedisha.core.metrics.latency import LatencyTracker
-from tradedisha.core.store.db import connect
-from tradedisha.testsupport.app import publish
+from tradedisha.testsupport.app import app_state, publish, read_hello
 from tradedisha.testsupport.bullion import bullion_of
-from tradedisha.testsupport.mcx import (
-    REAL_QUOTE,
-    TODAY,
-    bullion_contract,
-    mcx_master,
-    mcx_records,
-    quoted_tracker,
-    stamped,
-    with_bullion,
-)
+from tradedisha.testsupport.clock import ist_ms
+from tradedisha.testsupport.mcx import bullion_contract, stamped, with_bullion
+from tradedisha.testsupport.mcx_files import TODAY
 from tradedisha.testsupport.nse import nse_of
-from tradedisha.testsupport.params import app_parameters
-from tradedisha.testsupport.settings import FullSettings
-from tradedisha.testsupport.upstox import upstox_rest
-from tradedisha.upstox.feed.client import fetch_quotes, parse_full_quote
-from tradedisha.upstox.instruments.master import mcx_master_path, parse_commodities
-
-# -- contracts ----------------------------------------------------------------------
-
-
-def test_parse_keeps_only_gold_and_silver_futures_by_underlying() -> None:
-    master = mcx_master()
-
-    assert sorted(i.instrument_key for i in master) == [
-        "MCX_FO|495213",
-        "MCX_FO|495214",
-        "MCX_FO|559933",
-        "MCX_FO|564619",
-        "MCX_FO|569424",
-    ]
-    gold = next(i for i in master if i.instrument_key == "MCX_FO|495213")
-    assert (gold.name, gold.exchange, gold.expiry) == ("GOLD", "MCX", date(2026, 12, 4))
-    assert gold.tick_size == 1.0  # paise in the file
-    assert gold.trading_symbol == "GOLD FUT 04 DEC 26"
-
-
-@pytest.mark.parametrize(
-    ("today", "name", "near", "nxt"),
-    [
-        (TODAY, "GOLD", "MCX_FO|495213", "MCX_FO|559933"),
-        (date(2026, 12, 4), "GOLD", "MCX_FO|559933", "MCX_FO|569424"),  # rolls on expiry day
-        (date(2026, 12, 3), "SILVER", "MCX_FO|495214", "MCX_FO|564619"),
-        (date(2026, 12, 4), "SILVER", "MCX_FO|564619", None),  # the last one has no next
-        (date(2027, 3, 5), "SILVER", None, None),  # nothing left
-        (TODAY, "COPPER", None, None),
-    ],
-)
-def test_near_and_next_month(today: date, name: str, near: str | None, nxt: str | None) -> None:
-    got = resolve_commodity_months(mcx_master(), name, today)
-    if near is None:
-        assert got is None
-        return
-    assert got is not None
-    assert got[0].instrument_key == near
-    assert (got[1].instrument_key if got[1] else None) == nxt
-
-
-async def test_load_contracts_downloads_once(tmp_path: Path) -> None:
-    calls = 0
-
-    def handle(_: httpx.Request) -> httpx.Response:
-        nonlocal calls
-        calls += 1
-        return httpx.Response(200, content=gzip.compress(json.dumps(mcx_records()).encode()))
-
-    rest = upstox_rest(handle, tmp_path)
-    first = await load_contracts(rest, TODAY)
-    second = await load_contracts(rest, TODAY)
-
-    assert calls == 1
-    assert first == second
-    assert first["GOLD"].near.instrument_key == "MCX_FO|495213"
-    assert first["GOLD"].next is not None
-    assert first["GOLD"].next.instrument_key == "MCX_FO|559933"
-    assert mcx_master_path(tmp_path, TODAY).exists()
-
-
-async def test_load_contracts_never_raises(tmp_path: Path) -> None:
-    rest = upstox_rest(lambda _: httpx.Response(503), tmp_path)
-    assert await load_contracts(rest, TODAY) == {}
-
-
-# -- the full quote -------------------------------------------------------------------
-
-
-def test_full_quote_previous_close_is_price_less_net_change() -> None:
-    q = parse_full_quote(REAL_QUOTE)
-    assert q == Quote(
-        ltp=134914.0,
-        prev_close=136705.0,
-        day_open=135853.0,
-        day_high=136055.0,
-        day_low=134385.0,
-        lower_circuit=132604.0,
-        upper_circuit=140806.0,
-    )
-
-
-async def test_fetch_quotes_maps_back_to_instrument_keys() -> None:
-    seen: list[str] = []
-
-    def handle(req: httpx.Request) -> httpx.Response:
-        seen.append(req.url.params["instrument_key"])
-        return httpx.Response(200, json={"data": {"MCX_FO:GOLD26DECFUT": REAL_QUOTE}})
-
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
-        got = await fetch_quotes(client, "tok", ["MCX_FO|495213"])
-
-    assert seen == ["MCX_FO|495213"]
-    assert got["MCX_FO|495213"].upper_circuit == 140806.0
-
-
-async def test_enrich_fails_soft() -> None:
-    contracts = {"GOLD": bullion_contract("GOLD")}
-    got = await enrich(upstox_rest(lambda _: httpx.Response(500)), contracts, TODAY)
-
-    assert got["GOLD"].quote is None
-    assert got["GOLD"].range_high is None
-    assert got["GOLD"].near == contracts["GOLD"].near
-
-
-# -- maths ------------------------------------------------------------------------------
-
-
-def test_gold_silver_ratio_compares_per_kilogram() -> None:
-    assert gold_silver_ratio(134914.0, 170115.0) == 79.31
-    assert gold_silver_ratio(None, 170115.0) is None
-
-
-def test_merge_tick_keeps_unchanged_fields() -> None:
-    old = Tick(key="k", ts=1, ltp=10.0, oi=500, tbq=7)
-    new = Tick(key="k", ts=2, ltp=11.0, tbq=9)
-    assert merge_tick(old, new) == Tick(key="k", ts=2, ltp=11.0, oi=500, tbq=9)
-
-
-def test_metal_snapshot_figures() -> None:
-    c = BullionContract(
-        **{
-            **bullion_contract("GOLD").__dict__,
-            "quote": parse_full_quote(REAL_QUOTE),
-            "range_high": 140000.0,
-            "range_low": 90000.0,
-        }
-    )
-    near = Tick(
-        key=c.near.instrument_key,
-        ts=5,
-        ltp=135000.0,
-        close_prev=136705.0,
-        bid=134990.0,
-        ask=135010.0,
-        tbq=300,
-        tsq=150,
-        atp=135100.0,
-    )
-    nxt = Tick(key="MCX_FO|559933", ts=5, ltp=137025.0)
-    s = metal_snapshot(c, near, nxt, (135853.0, 136000.0, 134000.0))
-
-    assert (s.change, s.change_pct) == (-1705.0, -1.25)
-    assert s.range_pos == 0.5
-    assert s.spread == 20.0
-    assert s.buy_sell_ratio == 2.0
-    assert (s.lower_circuit, s.upper_circuit) == (132604.0, 140806.0)
-    assert (s.next_symbol, s.next_ltp) == ("GOLD FUT 05 FEB 27", 137025.0)
-    assert (s.calendar_spread, s.calendar_spread_pct) == (2025.0, 1.5)
-    assert (s.range_high, s.range_low) == (140000.0, 90000.0)
-
-
-def test_metal_snapshot_before_any_tick_uses_the_start_quote() -> None:
-    c = bullion_contract("GOLD", parse_full_quote(REAL_QUOTE))
-    s = metal_snapshot(c, None, None, (0.0, 0.0, 0.0))
-    assert (s.ltp, s.prev_close, s.change) == (134914.0, 136705.0, -1791.0)
-    assert (s.day_high, s.range_pos, s.spread, s.calendar_spread) == (None, None, None, None)
-
-
-def test_vwap_series_is_running_close_times_volume() -> None:
-    cs = [
-        Candle("k", 0, 1, 1, 1, 100.0, volume=0),
-        Candle("k", MINUTE_MS, 1, 1, 1, 100.0, volume=10),
-        Candle("k", 2 * MINUTE_MS, 1, 1, 1, 130.0, volume=20),
-    ]
-    assert vwap_series(cs) == [None, 100.0, 120.0]
-
-
-# -- tracker -----------------------------------------------------------------------------
-
-
-def test_tracker_follows_day_range_candles_and_next_month() -> None:
-    closed: list[tuple[str, Candle]] = []
-    t = quoted_tracker(closed)
-    t0 = 1_794_800_000_000 - 1_794_800_000_000 % MINUTE_MS
-
-    assert t.keys == {"MCX_FO|495213", "MCX_FO|559933", "MCX_FO|495214", "MCX_FO|564619"}
-    t.on_tick(stamped("MCX_FO|495213", t0, 136100.0, volume=10))  # above the quote's high
-    t.on_tick(stamped("MCX_FO|559933", t0, 138000.0))
-    t.on_tick(stamped("NSE_FO|1", t0, 1.0))  # not bullion: ignored
-    t.on_tick(stamped("MCX_FO|495213", t0 + MINUTE_MS, 136050.0, volume=15))  # closes a minute
-
-    gold = t.snapshot().metals[0]
-    assert (gold.day_open, gold.day_high, gold.day_low) == (135853.0, 136100.0, 134385.0)
-    assert gold.volume == 15
-    assert gold.calendar_spread == 1950.0
-    assert [(m, c.close) for m, c in closed] == [("GOLD", 136100.0)]
-    assert [c.close for c in t.closed_candles("GOLD")] == [136100.0]
-
-
-def test_tracker_prefers_the_feeds_day_candle() -> None:
-    t = quoted_tracker()
-    t.on_tick(stamped("MCX_FO|495213", 1, 136100.0, day_open=1.0, day_high=200000.0, day_low=0.5))
-    gold = t.snapshot().metals[0]
-    assert (gold.day_open, gold.day_high, gold.day_low) == (1.0, 200000.0, 0.5)
-
-
-def test_tracker_without_ticks_or_quote_has_no_ratio() -> None:
-    snap = quoted_tracker().snapshot()
-    assert [m.metal for m in snap.metals] == ["GOLD", "SILVER"]
-    assert snap.metals[1].ltp is None
-    assert snap.ratio is None
-
-
-# -- live wiring -------------------------------------------------------------------------
+from tradedisha.testsupport.session import make_session
 
 
 def test_bullion_ticks_are_tracked_and_stay_out_of_the_index_ticks(client: TestClient) -> None:
@@ -302,7 +66,7 @@ def test_ws_hello_bullion_and_candle_frames(client: TestClient) -> None:
     with_bullion(client)
     t0 = epoch_ms_now() // MINUTE_MS * MINUTE_MS - MINUTE_MS
     with client.websocket_connect("/ws") as ws:
-        hello = json.loads(ws.receive_text())
+        hello = read_hello(ws)
         assert [m["metal"] for m in hello["payload"]["bullion"]["metals"]] == ["GOLD", "SILVER"]
         assert [c["metal"] for c in hello["payload"]["bullion_candles"]] == ["GOLD", "SILVER"]
 
@@ -343,33 +107,11 @@ class _Connected:
         return FeedHealth("connected", None, 0, 0, self.name)
 
 
-def _hours_session(tmp_path: Path, start: datetime) -> tuple[Session, DrivenClock]:
+def _hours_session(tmp_path: Path, start_ms: int) -> tuple[Session, DrivenClock]:
     mcx_file = tmp_path / "mcx.txt"
     mcx_file.write_text("2026-12-25 17:00\n")
-    settings = FullSettings(
-        _env_file=None,
-        db_path=tmp_path / "t.sqlite",
-        enforce_signal_hours=True,
-        mcx_holidays_file=mcx_file,
-    )
-    driven = DrivenClock(start)
-    clock = MarketClock(
-        market_open=settings.market_open,
-        market_close=settings.market_close,
-        pre_open_start=settings.pre_open_start,
-        holidays=frozenset({date(2026, 12, 25)}),
-        source=driven,
-    )
-    conn = connect(settings.db_path)
-    params = app_parameters(conn, settings)
-    params.load()
-    session = Session(
-        settings,
-        conn,
-        clock,
-        bus=EventBus(),
-        latency=LatencyTracker(),
-        params=lambda: params.params,
+    session, driven = make_session(
+        tmp_path, start_ms, enforce_signal_hours=True, mcx_holidays_file=mcx_file
     )
     session.health = _Connected().health  # type: ignore[method-assign]
     tracker = BullionTracker(
@@ -381,17 +123,13 @@ def _hours_session(tmp_path: Path, start: datetime) -> tuple[Session, DrivenCloc
     return session, driven
 
 
-def _ist(h: int, m: int, s: int = 0, day: date = TODAY) -> datetime:
-    return datetime(day.year, day.month, day.day, h, m, s, tzinfo=IST)
-
-
 def _feed_events(session: Session) -> list[str]:
     return [r["kind"] for r in session._conn.execute("SELECT kind FROM feed_events ORDER BY rowid")]
 
 
 def test_bullion_ticks_do_not_keep_a_silent_index_feed_live(tmp_path: Path) -> None:
-    session, driven = _hours_session(tmp_path, _ist(11, 0))
-    nse_ts = ist_to_ms(_ist(11, 0))
+    session, driven = _hours_session(tmp_path, ist_ms(TODAY, 11, 0))
+    nse_ts = ist_ms(TODAY, 11, 0)
     session.tick_bus.publish(stamped("NSE_INDEX|Nifty 50", nse_ts, 25_000.0))
     assert session.feed_live()
     session.track_gaps()
@@ -407,8 +145,8 @@ def test_bullion_ticks_do_not_keep_a_silent_index_feed_live(tmp_path: Path) -> N
 
 
 def test_an_mcx_outage_after_the_nse_close_is_noticed_and_logged(tmp_path: Path) -> None:
-    session, driven = _hours_session(tmp_path, _ist(20, 0))
-    t0 = ist_to_ms(_ist(20, 0))
+    session, driven = _hours_session(tmp_path, ist_ms(TODAY, 20, 0))
+    t0 = ist_ms(TODAY, 20, 0)
     session.tick_bus.publish(stamped("MCX_FO|495213", t0, 134_900.0))
     session.track_gaps()
     assert bullion_of(session).status() == ("live", None)
@@ -429,22 +167,22 @@ def test_an_mcx_outage_after_the_nse_close_is_noticed_and_logged(tmp_path: Path)
 
 
 def test_bullion_status_follows_mcx_hours(tmp_path: Path) -> None:
-    session, driven = _hours_session(tmp_path, _ist(23, 45))
+    session, driven = _hours_session(tmp_path, ist_ms(TODAY, 23, 45))
     assert bullion_of(session).status() == ("closed", None)
 
-    driven.set_ms(ist_to_ms(_ist(11, 0, day=date(2026, 12, 25))))  # NSE holiday, MCX at 17:00
+    driven.set_ms(ist_ms(date(2026, 12, 25), 11, 0))  # NSE holiday, MCX at 17:00
     assert session.clock.status() == "holiday"
     assert bullion_of(session).status() == ("closed", None)
-    driven.set_ms(ist_to_ms(_ist(17, 30, day=date(2026, 12, 25))))
+    driven.set_ms(ist_ms(date(2026, 12, 25), 17, 30))
     assert bullion_of(session).mcx_clock.status() == "live"
     assert bullion_of(session).status() == ("stale", None)  # MCX open, no tick seen yet
 
-    driven.set_ms(ist_to_ms(_ist(12, 0, day=date(2026, 11, 14))))  # a Saturday
+    driven.set_ms(ist_ms(date(2026, 11, 14), 12, 0))  # a Saturday
     assert bullion_of(session).status() == ("holiday", None)
 
 
 def test_no_bullion_status_without_bullion(tmp_path: Path) -> None:
-    session, _ = _hours_session(tmp_path, _ist(11, 0))
+    session, _ = _hours_session(tmp_path, ist_ms(TODAY, 11, 0))
     bullion_of(session).tracker = None
     assert bullion_of(session).status() is None
 
@@ -457,118 +195,25 @@ def test_health_carries_the_bullion_status(client: TestClient) -> None:
     assert set(body) == {"status", "since_ms"}
 
 
-def test_tracker_keeps_the_last_reading_of_each_minute_for_the_bias() -> None:
-    t = quoted_tracker()
-    t0 = 1_794_800_000_000 - 1_794_800_000_000 % MINUTE_MS
-    gold, nxt = "MCX_FO|495213", "MCX_FO|559933"
-    t.on_tick(stamped(gold, t0, 136000.0, oi=1000, tbq=50, tsq=70, bid_qty5=5, ask_qty5=6))
-    t.on_tick(stamped(gold, t0 + 30_000, 136010.0, tbq=55))  # OI and the rest carried over
-    t.on_tick(stamped(nxt, t0 + 40_000, 138000.0, oi=9))  # next month: not read
-    t.on_tick(stamped(gold, t0 + MINUTE_MS, 136020.0, oi=1010))
-    t.on_tick(stamped(gold, t0 + 50_000, 1.0, oi=1))  # late for a minute already moved past
-
-    assert t.minute_book("GOLD", t0 + MINUTE_MS) == [
-        MinuteBook(t0, 136010.0, 1000, 55, 70, 5, 6),
-        MinuteBook(t0 + MINUTE_MS, 136020.0, 1010, 55, 70, 5, 6),
-    ]
-    assert [b.minute_ts for b in t.minute_book("GOLD", t0)] == [t0]
-    assert t.minute_book("SILVER", t0 + MINUTE_MS) == []
+# -- a restart (E49) ----------------------------------------------------------------------
 
 
-# -- the minis (E28) ----------------------------------------------------------------------
-
-
-def _with_minis() -> dict[str, BullionContract]:
-    master = parse_commodities(mcx_records(), CONTRACTS)
-    return contracts_from(master, TODAY)
-
-
-def test_each_mini_is_a_market_of_its_own_in_tab_order() -> None:
-    c = _with_minis()
-    assert CONTRACTS == ("GOLD", "SILVER", "GOLDM", "SILVERM")
-    assert list(c) == ["GOLD", "GOLDM", "SILVER", "SILVERM"]
-    assert (c["GOLDM"].metal, c["GOLDM"].near.instrument_key) == ("GOLDM", "MCX_FO|575011")
-    assert c["GOLDM"].next is not None
-    assert c["GOLDM"].next.instrument_key == "MCX_FO|575012"
-    assert (c["SILVERM"].metal, c["SILVERM"].near.instrument_key) == ("SILVERM", "MCX_FO|483080")
-    assert c["SILVERM"].next is None
-    assert c["GOLD"].near.instrument_key == "MCX_FO|495213"  # the full contracts unchanged
-
-
-def test_a_metal_without_a_mini_still_loads() -> None:
-    master = parse_commodities(mcx_records(), ["GOLD", "SILVER"])
-    c = contracts_from(master, TODAY)
-    assert list(c) == ["GOLD", "SILVER"]
-    assert c["GOLD"].near.instrument_key == "MCX_FO|495213"
-
-
-def test_the_mini_has_its_own_figures_and_candles() -> None:
-    t = BullionTracker(_with_minis())
-    assert {"MCX_FO|575011", "MCX_FO|575012", "MCX_FO|483080"} <= t.keys
-    t.on_tick(
-        stamped(
-            "MCX_FO|575011",
-            5,
-            134_950.0,
-            close_prev=136_700.0,
-            bid=134_940.0,
-            ask=134_960.0,
-            volume=40,
-            oi=900,
-            tbq=60,
-            tsq=30,
-            atp=135_000.0,
-        )
+def test_the_session_restores_from_the_bullion_ticks_table(client: TestClient) -> None:
+    td = app_state(client)
+    store = td.session.bullion_tick_store
+    t0 = ist_ms(TODAY, 9, 5)
+    for tick in [
+        Tick(key="MCX_FO|495213", ts=t0, ltp=136000.0, oi=1000),
+        Tick(key="NSE_FO|1", ts=t0, ltp=1.0),
+    ]:
+        store.add(tick)
+    store.flush()
+    tracker = BullionTracker(
+        {"GOLD": bullion_contract("GOLD"), "SILVER": bullion_contract("SILVER")}
     )
-    t.on_tick(stamped("MCX_FO|575011", 6, 134_900.0))  # widens the day
-    t.on_tick(stamped("MCX_FO|575012", 6, 135_400.0))  # the mini's next month
-    snap = {s.metal: s for s in t.snapshot().metals}
-    m = snap["GOLDM"]
-    assert (m.metal, m.trading_symbol, m.expiry, m.point_value) == (
-        "GOLDM",
-        "GOLDM FUT 04 DEC 26",
-        date(2026, 12, 4),
-        1,  # the fixture's multiplier
-    )
-    assert (m.ltp, m.change, m.spread, m.updated_ts) == (134_900.0, -1800.0, 20.0, 6)
-    assert (m.day_open, m.day_high, m.day_low) == (134_950.0, 134_950.0, 134_900.0)
-    assert (m.volume, m.oi, m.buy_sell_ratio, m.atp) == (40, 900, 2.0, 135_000.0)
-    assert (m.next_symbol, m.next_ltp, m.calendar_spread) == (
-        "GOLDM FUT 05 JAN 27",
-        135_400.0,
-        500.0,
-    )
-    assert snap["GOLD"].ltp is None  # a mini tick is not the full contract's price
-    assert [b.oi for b in t.minute_book("GOLDM", 10**15)] == [900]
-    assert t.closed_candles("GOLD") == []
-    assert t.instrument("GOLDM") == _with_minis()["GOLDM"].near
-    assert t.instrument("GOLDM", "GOLDM") == _with_minis()["GOLDM"].near
-    assert t.instrument("GOLD", "GOLDM") is None  # a mini is not its metal's contract
-
-
-def test_the_mini_before_any_tick_uses_its_start_quote() -> None:
-    c = _with_minis()
-    c = {**c, "GOLDM": replace(c["GOLDM"], quote=parse_full_quote(REAL_QUOTE))}
-    m = {s.metal: s for s in BullionTracker(c).snapshot().metals}["GOLDM"]
-    assert (m.ltp, m.prev_close, m.change) == (134914.0, 136705.0, -1791.0)
-    assert (m.day_high, m.upper_circuit) == (136055.0, 140806.0)
-
-
-async def test_enrich_gives_the_mini_its_quote_and_year_range() -> None:
-    def handle(req: httpx.Request) -> httpx.Response:
-        if "market-quote" in req.url.path:
-            rows = {
-                k: {**REAL_QUOTE, "instrument_token": k}
-                for k in req.url.params["instrument_key"].split(",")
-            }
-            return httpx.Response(200, json={"data": rows})
-        return httpx.Response(
-            200,
-            json={"data": {"candles": [["2026-11-13T00:00:00+05:30", 1, 140000, 90000, 1, 5, 0]]}},
-        )
-
-    got = await enrich(upstox_rest(handle), _with_minis(), TODAY)
-    mini = got["GOLDM"]
-    assert mini.quote is not None
-    assert (mini.range_high, mini.range_low) == (140000.0, 90000.0)
-    assert got["GOLD"].quote is not None
+    assert bullion_of(td.session).restore(tracker, TODAY, before_ms=t0 + MINUTE_MS) == 1
+    # the parameter sets how old the recording may be
+    later = t0 + (bullion_of(td.session).params().bullion.restore_max_gap_minutes + 2) * MINUTE_MS
+    fresh = BullionTracker({"GOLD": bullion_contract("GOLD"), "SILVER": bullion_contract("SILVER")})
+    assert bullion_of(td.session).restore(fresh, TODAY, before_ms=later) == 0
+    assert [b.oi for b in tracker.minute_book("GOLD", t0)] == [1000]

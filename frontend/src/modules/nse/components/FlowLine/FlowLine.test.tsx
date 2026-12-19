@@ -1,17 +1,9 @@
 import { render, screen } from '@testing-library/react'
 
-import type { FlowOut } from '../../types'
+import { makeFlow } from '../../test/fixtures'
 import { FlowLine } from './FlowLine'
 
-const flow: FlowOut = {
-  index: 'NIFTY',
-  ts: 1_700_000_000_000,
-  score: 0.31,
-  fut_book: 0.42,
-  fut_trades: null,
-  options: -0.1,
-  live: false,
-}
+const flow = makeFlow({ score: 0.31, fut_book: 0.42, fut_trades: null, options: -0.1 })
 
 describe('FlowLine', () => {
   it('shows the score and its parts, and that it is not used yet while in shadow', () => {

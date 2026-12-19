@@ -3,21 +3,20 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { ChartInterval, ChartOut } from '../../api/types'
 import { chartKey, useMarketStore } from '../../state/store'
+import { makeCandle } from '../../test/fixtures'
+import { PriceChart } from '../../test/PriceChart'
 
-const chartProps = vi.hoisted(() => ({ last: null as Record<string, unknown> | null }))
-vi.mock('../PriceChart/PriceChart', () => ({
-  PriceChart: (p: Record<string, unknown>) => {
-    chartProps.last = p
-    return <div data-testid="price-chart" />
-  },
-}))
+vi.mock('../PriceChart/PriceChart', () => import('../../test/PriceChart'))
 
 const { LiveIntervalChart, LiveMinuteChart } = await import('./Live')
+
+/** what the chart was last drawn with */
+const lastDrawn = () => PriceChart.mock.lastCall?.[0]
 
 const out = (interval: ChartInterval): ChartOut => ({
   name: 'GOLD',
   interval,
-  candles: [{ t: 0, o: 1, h: 1, l: 1, c: 1, v: 1, synthetic: false, bv: 1, sv: 0 }],
+  candles: [makeCandle({ t: 0, v: 1, bv: 1, sv: 0 })],
   overlays: [],
   vol_candles: [],
 })
@@ -25,7 +24,7 @@ const out = (interval: ChartInterval): ChartOut => ({
 describe('LiveIntervalChart', () => {
   beforeEach(() => {
     useMarketStore.setState({ chartBars: {} })
-    chartProps.last = null
+    PriceChart.mockClear()
   })
 
   it('loads the chart once, then draws it with its bar size', async () => {
@@ -44,7 +43,7 @@ describe('LiveIntervalChart', () => {
     await screen.findByTestId('price-chart')
     expect(load).toHaveBeenCalledTimes(1)
     expect(load.mock.calls[0]?.slice(0, 2)).toEqual(['GOLD', '30s'])
-    expect(chartProps.last).toMatchObject({
+    expect(lastDrawn()).toMatchObject({
       barMs: 30_000,
       barText: '30-second',
       dataKey: 'GOLD|30s',
@@ -119,7 +118,7 @@ describe('a spot chart (E67)', () => {
   const spot = (interval: ChartInterval): ChartOut => ({ ...out(interval), name: 'XAUUSD' })
   beforeEach(() => {
     useMarketStore.setState({ chartBars: {}, biasPoints: {} })
-    chartProps.last = null
+    PriceChart.mockClear()
   })
 
   it('loads at 1 m too, with no volume pane and the metal’s bias on hover', async () => {
@@ -141,13 +140,13 @@ describe('a spot chart (E67)', () => {
     )
     await screen.findByTestId('price-chart')
     expect(load.mock.calls[0]?.slice(0, 2)).toEqual(['XAUUSD', '1m'])
-    expect(chartProps.last).toMatchObject({
+    expect(lastDrawn()).toMatchObject({
       barMs: 60_000,
       dataKey: 'XAUUSD|1m',
       bias,
       sessions: true,
     })
-    expect(chartProps.last).not.toHaveProperty('netVolume')
+    expect(lastDrawn()).not.toHaveProperty('netVolume')
   })
 
   it('gives the bias bar the bias away from 1 m too (E75)', async () => {
@@ -167,25 +166,16 @@ describe('a spot chart (E67)', () => {
       />,
     )
     await screen.findByTestId('price-chart')
-    expect(chartProps.last).toMatchObject({ bias, biasBar: true, barMs: 300_000 })
+    expect(lastDrawn()).toMatchObject({ bias, biasBar: true, barMs: 300_000 })
   })
 })
 
 describe('the bar still forming (E59)', () => {
-  const c = (t: number, close: number) => ({
-    t,
-    o: close,
-    h: close,
-    l: close,
-    c: close,
-    v: 1,
-    synthetic: false,
-    bv: 1,
-    sv: 0,
-  })
+  const c = (t: number, close: number) =>
+    makeCandle({ t, o: close, h: close, l: close, c: close, v: 1, bv: 1, sv: 0 })
   beforeEach(() => {
     useMarketStore.setState({ chartBars: {}, forming: {} })
-    chartProps.last = null
+    PriceChart.mockClear()
   })
 
   it('draws the 1-minute chart with the minute in progress after the closed ones', () => {
@@ -200,7 +190,7 @@ describe('the bar still forming (E59)', () => {
         theme="dark"
       />,
     )
-    expect(chartProps.last?.candles).toEqual([c(0, 1)])
+    expect(lastDrawn()?.candles).toEqual([c(0, 1)])
     act(() => {
       useMarketStore.getState().applyForming([
         { name: 'NIFTY', interval: '1m', role: 'price', candle: c(60_000, 2) },
@@ -208,8 +198,8 @@ describe('the bar still forming (E59)', () => {
         { name: 'GOLD', interval: '1m', role: 'price', candle: c(60_000, 9) },
       ])
     })
-    expect(chartProps.last?.candles).toEqual([c(0, 1), c(60_000, 2)])
-    expect(chartProps.last?.netVolume).toEqual([c(0, 5), c(60_000, 6)])
+    expect(lastDrawn()?.candles).toEqual([c(0, 1), c(60_000, 2)])
+    expect(lastDrawn()?.netVolume).toEqual([c(0, 5), c(60_000, 6)])
   })
 
   it('adds the forming bar to a chart at another interval', async () => {
@@ -219,6 +209,6 @@ describe('the bar still forming (E59)', () => {
       .applyForming([{ name: 'GOLD', interval: '30s', role: 'price', candle: c(30_000, 3) }])
     render(<LiveIntervalChart name="GOLD" interval="30s" signals={[]} theme="dark" height={200} />)
     await screen.findByTestId('price-chart')
-    expect(chartProps.last?.candles).toEqual([...out('30s').candles, c(30_000, 3)])
+    expect(lastDrawn()?.candles).toEqual([...out('30s').candles, c(30_000, 3)])
   })
 })

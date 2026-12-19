@@ -1,4 +1,5 @@
-"""The running app behind the `client` fixture: its state, its tick bus, and waits on it.
+"""The running app behind the `client` fixture: its state, its tick bus, its sockets, and
+waits on it.
 
 The synthetic feed runs on the app's own event loop in another thread, so a test waits for
 a condition (`wait_until`) rather than sleeping for a guess, and calls into the loop through
@@ -9,11 +10,15 @@ a condition (`wait_until`) rather than sleeping for a guess, and calls into the 
 from __future__ import annotations
 
 import asyncio
+import json
 import time
 from collections.abc import Callable
+from typing import Any
 
 from fastapi.testclient import TestClient
+from starlette.testclient import WebSocketTestSession
 
+from tradedisha.core.api.ws import WsHub
 from tradedisha.core.app_state import AppState
 from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.feed.bus import StampedTick
@@ -32,11 +37,38 @@ def feed_session(client: TestClient) -> Session:
     return app_state(client).session
 
 
+def ws_hub(client: TestClient) -> WsHub:
+    """The hub behind `/ws`."""
+    hub: WsHub = client.app.state.ws_hub  # type: ignore[attr-defined]
+    return hub
+
+
 def publish(client: TestClient, tick: Tick, t_in: int | None = None) -> None:
     """Put one tick on the bus, on the app's loop, as the feed would."""
     assert client.portal is not None
     stamped = StampedTick(tick, epoch_ms_now() if t_in is None else t_in)
     client.portal.call(feed_session(client).tick_bus.publish, stamped)
+
+
+def read_hello(ws: WebSocketTestSession) -> dict[str, Any]:
+    """The `hello` a page is sent first on `/ws`, whole (its `payload` is the live state)."""
+    frame: dict[str, Any] = json.loads(ws.receive_text())
+    assert frame["type"] == "hello"
+    return frame
+
+
+def next_frame(
+    ws: WebSocketTestSession,
+    kind: str,
+    where: Callable[[Any], bool] = lambda payload: True,
+) -> dict[str, Any]:
+    """The next `kind` frame whose payload passes `where`, skipping what the feed sends in
+    between; fails after 2,000 frames."""
+    for _ in range(2000):
+        frame: dict[str, Any] = json.loads(ws.receive_text())
+        if frame["type"] == kind and where(frame.get("payload")):
+            return frame
+    raise AssertionError(f"no such {kind} frame")
 
 
 def wait_until(check: Callable[[], bool], timeout: float = 3.0, what: str = "condition") -> None:

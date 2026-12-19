@@ -2,6 +2,7 @@
 each app replays the tables of its own markets, the recorded spot prices included."""
 
 from datetime import date
+from functools import partial
 from pathlib import Path
 
 from tradedisha.core.feed.provider import Tick
@@ -12,11 +13,8 @@ from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.replay import replay_recorded
 
 DAY = date(2026, 11, 12)  # a Thursday
+at = partial(ist_ms, DAY)
 GOLD = "MCX_FO|495213"  # the near GOLD future on that day
-
-
-def at(h: int, m: int, s: int = 0) -> int:
-    return ist_ms(DAY, h, m, s)
 
 
 XAU = "CT|XAUUSD"  # cTrader's spot gold, recorded beside the MCX ticks

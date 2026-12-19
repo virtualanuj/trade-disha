@@ -1,64 +1,29 @@
 """A recorded live day replays against the real instruments of that day."""
 
-import gzip
-import json
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 
-from tradedisha.core.clock import IST, DrivenClock, MarketClock, ist_to_ms
-from tradedisha.core.events import EventBus
 from tradedisha.core.feed.provider import Tick
-from tradedisha.core.market.session import Session
-from tradedisha.core.metrics.latency import LatencyTracker
-from tradedisha.core.store.db import connect
-from tradedisha.core.store.ticks import TickStore
-from tradedisha.testsupport.master import nse_records
+from tradedisha.testsupport.clock import ist_ms
+from tradedisha.testsupport.master import write_nse_master
 from tradedisha.testsupport.nse import nse_of
-from tradedisha.testsupport.params import app_parameters
-from tradedisha.testsupport.settings import FullSettings
-from tradedisha.upstox.instruments.master import master_path
+from tradedisha.testsupport.session import make_session, record
 
 DAY = date(2026, 11, 13)
 
 
 async def test_replay_uses_the_recorded_days_master_and_first_spot(tmp_path: Path) -> None:
-    with gzip.open(master_path(tmp_path, DAY), "wt", encoding="utf-8") as fh:
-        json.dump(nse_records(), fh)
-    settings = FullSettings(
-        _env_file=None,
-        db_path=tmp_path / "live.sqlite",
-        data_dir=tmp_path,
-        feed_provider="replay",
-        replay_speed=0,
-        indices=["NIFTY"],
-        strike_window=2,
+    write_nse_master(tmp_path, DAY)
+    session, _ = make_session(tmp_path, ist_ms(date(2026, 12, 1), 20), feed_provider="replay")
+    t0 = ist_ms(DAY, 11, 30)
+    record(
+        session,
+        [
+            Tick(key="NSE_INDEX|Nifty 50", ts=t0, ltp=25_110.0),
+            Tick(key="NSE_INDEX|Nifty 50", ts=t0 + 1000, ltp=25_400.0),
+        ],
     )
-    conn = connect(settings.db_path)
-    store = TickStore(conn)
-    t0 = ist_to_ms(datetime(2026, 11, 13, 11, 30, tzinfo=IST))
-    store.add(Tick(key="NSE_INDEX|Nifty 50", ts=t0, ltp=25_110.0))
-    store.add(Tick(key="NSE_INDEX|Nifty 50", ts=t0 + 1000, ltp=25_400.0))
-    store.flush()
 
-    driven = DrivenClock(datetime(2026, 12, 1, 20, 0, tzinfo=IST))
-    clock = MarketClock(
-        market_open=settings.market_open,
-        market_close=settings.market_close,
-        pre_open_start=settings.pre_open_start,
-        holidays=frozenset(),
-        source=driven,
-    )
-    params = app_parameters(conn, settings)
-    params.load()
-    session = Session(
-        settings,
-        conn,
-        clock,
-        bus=EventBus(),
-        latency=LatencyTracker(),
-        params=lambda: params.params,
-        driven_clock=driven,
-    )
     await session.start()
     try:
         r = nse_of(session).resolved["NIFTY"]
@@ -68,4 +33,4 @@ async def test_replay_uses_the_recorded_days_master_and_first_spot(tmp_path: Pat
         assert r.future.instrument_key.startswith("NSE_FO|4")
     finally:
         await session.stop()
-        conn.close()
+        session.conn.close()

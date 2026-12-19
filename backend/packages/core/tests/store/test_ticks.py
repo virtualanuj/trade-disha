@@ -2,18 +2,15 @@
 
 import sqlite3
 from datetime import date, datetime
+from pathlib import Path
 
 import pytest
 
-from tradedisha.core.clock import IST, ist_to_ms
+from tradedisha.core.clock import IST
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.store.db import connect, schema_versions
 from tradedisha.core.store.ticks import TickStore, TickTable
 from tradedisha.testsupport.clock import ist_ms
-
-
-def ms(day: date, h: int, m: int, s: int = 0) -> int:
-    return ist_ms(day, h, m, s)
 
 
 def test_every_installed_package_creates_its_tables() -> None:
@@ -38,11 +35,11 @@ def test_batches_and_reads_back_in_order() -> None:
     store = TickStore(conn, batch_size=3)
     d = date(2026, 11, 12)
 
-    store.add(Tick(key="A", ts=ms(d, 9, 15, 1), ltp=1.0))
-    store.add(Tick(key="B", ts=ms(d, 9, 15, 0), ltp=2.0, oi=10))
+    store.add(Tick(key="A", ts=ist_ms(d, 9, 15, 1), ltp=1.0))
+    store.add(Tick(key="B", ts=ist_ms(d, 9, 15, 0), ltp=2.0, oi=10))
     assert store.pending == 2
     assert store.count() == 0
-    store.add(Tick(key="A", ts=ms(d, 9, 15, 2), ltp=3.0))
+    store.add(Tick(key="A", ts=ist_ms(d, 9, 15, 2), ltp=3.0))
     assert store.pending == 0
     assert store.count() == 3
 
@@ -56,8 +53,8 @@ def test_batches_and_reads_back_in_order() -> None:
 def test_recorded_days_newest_first() -> None:
     conn = connect(":memory:")
     store = TickStore(conn)
-    store.add(Tick(key="A", ts=ms(date(2026, 11, 10), 10, 0), ltp=1.0))
-    store.add(Tick(key="A", ts=ms(date(2026, 11, 12), 10, 0), ltp=1.0))
+    store.add(Tick(key="A", ts=ist_ms(date(2026, 11, 10), 10, 0), ltp=1.0))
+    store.add(Tick(key="A", ts=ist_ms(date(2026, 11, 12), 10, 0), ltp=1.0))
     store.flush()
     assert store.recorded_days() == [date(2026, 11, 12), date(2026, 11, 10)]
 
@@ -65,7 +62,7 @@ def test_recorded_days_newest_first() -> None:
 def test_previous_close_is_stored_once_per_key_and_replayed() -> None:
     conn = connect(":memory:")
     store = TickStore(conn)
-    t0 = ist_to_ms(datetime(2026, 11, 13, 9, 15, tzinfo=IST))
+    t0 = ist_ms(date(2026, 11, 13), 9, 15)
     store.add(Tick(key="A", ts=t0, ltp=101.0, close_prev=100.0))
     store.add(Tick(key="A", ts=t0 + 1, ltp=102.0, close_prev=100.0))
     store.add(Tick(key="B", ts=t0 + 2, ltp=51.0, close_prev=50.0))
@@ -80,7 +77,7 @@ def test_previous_close_is_stored_once_per_key_and_replayed() -> None:
 def test_order_flow_fields_round_trip_and_old_rows_read_as_none() -> None:
     conn = connect(":memory:")
     store = TickStore(conn)
-    t0 = ist_to_ms(datetime(2026, 11, 13, 9, 15, tzinfo=IST))
+    t0 = ist_ms(date(2026, 11, 13), 9, 15)
     full = Tick(
         key="A",
         ts=t0,
@@ -109,11 +106,11 @@ def test_bullion_ticks_keep_their_own_table_and_day_candle() -> None:
     nse = TickStore(conn)
     mcx = TickStore(conn, table="bullion_ticks")
     day = date(2026, 11, 16)
-    nse.add(Tick(key="NSE_INDEX|Nifty 50", ts=ms(day, 10, 0), ltp=25_000.0))
+    nse.add(Tick(key="NSE_INDEX|Nifty 50", ts=ist_ms(day, 10, 0), ltp=25_000.0))
     mcx.add(
         Tick(
             key="MCX_FO|495213",
-            ts=ms(day, 20, 0),
+            ts=ist_ms(day, 20, 0),
             ltp=135_000.0,
             day_open=135_853.0,
             day_high=136_055.0,
@@ -131,7 +128,7 @@ def test_bullion_ticks_keep_their_own_table_and_day_candle() -> None:
         136_055.0,
         134_385.0,
     )
-    assert mcx.last_tick_before("MCX_FO|495213", ms(day, 21, 0)) == gold
+    assert mcx.last_tick_before("MCX_FO|495213", ist_ms(day, 21, 0)) == gold
     assert (nse.count(), mcx.count()) == (1, 1)
 
 
@@ -147,9 +144,17 @@ def test_iter_day_gives_the_ticks_of_read_day_in_its_order() -> None:
     """Read a minute at a time: the minutes' edges, equal timestamps, an empty stretch and
     the day's own edges lose and reorder nothing."""
     d = date(2026, 11, 12)
-    edge = ms(d, 9, 16)
-    times = [edge + 1, edge, edge - 1, edge, ms(d, 0, 0), ms(d, 23, 59, 59) + 999, ms(d, 14, 0)]
-    outside = [ms(d, 0, 0) - 1, ms(date(2026, 11, 13), 0, 0)]
+    edge = ist_ms(d, 9, 16)
+    times = [
+        edge + 1,
+        edge,
+        edge - 1,
+        edge,
+        ist_ms(d, 0, 0),
+        ist_ms(d, 23, 59, 59) + 999,
+        ist_ms(d, 14, 0),
+    ]
+    outside = [ist_ms(d, 0, 0) - 1, ist_ms(date(2026, 11, 13), 0, 0)]
     store = _store_with(
         "ticks", [Tick(key=f"K{i}", ts=t, ltp=float(i)) for i, t in enumerate(times + outside)]
     )
@@ -164,11 +169,11 @@ def test_iter_day_holds_no_statement_open_between_minutes() -> None:
     """A replay writes to the database it reads: no read may pin the WAL under it."""
     d = date(2026, 11, 12)
     store = _store_with(
-        "ticks", [Tick(key="A", ts=ms(d, 9, 15 + i), ltp=float(i)) for i in range(3)]
+        "ticks", [Tick(key="A", ts=ist_ms(d, 9, 15 + i), ltp=float(i)) for i in range(3)]
     )
     ticks = store.iter_day(d)
     assert next(ticks).ltp == 0.0
-    store.add(Tick(key="A", ts=ms(d, 9, 17, 2), ltp=9.0))
+    store.add(Tick(key="A", ts=ist_ms(d, 9, 17, 2), ltp=9.0))
     store.flush()
     assert [t.ltp for t in ticks] == [1.0, 2.0, 9.0]
 
@@ -179,7 +184,7 @@ def test_a_flush_is_one_commit() -> None:
     conn = connect(":memory:")
     store = TickStore(conn)
     for i in range(5):
-        store.add(Tick(key="A", ts=ms(date(2026, 11, 12), 10, 0, i), ltp=float(i)))
+        store.add(Tick(key="A", ts=ist_ms(date(2026, 11, 12), 10, 0, i), ltp=float(i)))
     said: list[str] = []
     conn.set_trace_callback(said.append)
     assert store.flush() == 5
@@ -193,7 +198,7 @@ def test_a_flush_is_one_commit() -> None:
 def test_a_failed_flush_stores_none_of_its_batch_and_the_next_one_works() -> None:
     conn = connect(":memory:")
     store = TickStore(conn)
-    t0 = ms(date(2026, 11, 12), 10, 0)
+    t0 = ist_ms(date(2026, 11, 12), 10, 0)
     store.add(Tick(key="A", ts=t0, ltp=1.0))
     store.add(Tick(key="A", ts=t0 + 1, ltp=None))  # type: ignore[arg-type]
     with pytest.raises(sqlite3.IntegrityError):
@@ -207,7 +212,7 @@ def test_a_failed_flush_stores_none_of_its_batch_and_the_next_one_works() -> Non
 
 def test_minute_ends_are_each_key_s_last_tick_of_each_minute() -> None:
     d = date(2026, 11, 12)
-    m = ms(d, 19, 0)
+    m = ist_ms(d, 19, 0)
     rows = [
         ("A", m - 1, 1.0),  # before the span
         ("A", m, 2.0),
@@ -227,7 +232,7 @@ def test_minute_ends_are_each_key_s_last_tick_of_each_minute() -> None:
 
 def test_a_minute_end_without_an_iv_follows_the_minutes_last_tick_with_one() -> None:
     d = date(2026, 11, 12)
-    m = ms(d, 19, 0)
+    m = ist_ms(d, 19, 0)
     rows = [(m + 1, 1.0, 0.2), (m + 2, 2.0, 0.3), (m + 3, 3.0, None), (m + 3, 4.0, None)]
     rows += [(m + 60_000, 5.0, None), (m + 120_000, 6.0, 0.4)]  # a minute with none at all
     store = _store_with("bullion_ticks", [Tick(key="A", ts=t, ltp=p, iv=iv) for t, p, iv in rows])
@@ -253,9 +258,29 @@ def test_unbroken_since_the_last_long_silence(
 ) -> None:
     """Judged over the keys together, with a limit of 300 s."""
     d = date(2026, 11, 12)
-    m = ms(d, 19, 0)
+    m = ist_ms(d, 19, 0)
     ticks = [Tick(key="AB"[i % 2], ts=m + s * 1000, ltp=1.0) for i, s in enumerate(seconds)]
     other = Tick(key="X", ts=m + 250_000, ltp=1.0)  # another key's tick fills no silence
     store = _store_with("bullion_ticks", [*ticks, other])
-    got = store.unbroken_since(["A", "B"], ms(d, 0, 0), m + restart * 1000, 300_000)
+    got = store.unbroken_since(["A", "B"], ist_ms(d, 0, 0), m + restart * 1000, 300_000)
     assert got == (None if since is None else m + since * 1000)
+
+
+def test_the_path_is_the_last_price_of_each_step_of_one_key(tmp_path: Path) -> None:
+    store = TickStore(connect(tmp_path / "p.sqlite"))
+    for ts, ltp in [(999, 1.0), (1_000, 10.0), (1_400, 11.0), (1_900, 12.0), (3_100, 13.0)]:
+        store.add(Tick(key="K", ts=ts, ltp=ltp))
+    store.add(Tick(key="OTHER", ts=1_500, ltp=99.0))
+    store.add(Tick(key="K", ts=5_001, ltp=14.0))  # after the window
+    store.flush()
+    assert store.price_path("K", 1_000, 5_000, 1_000) == [(1_900, 12.0), (3_100, 13.0)]
+    assert store.price_path("NONE", 0, 9_000, 1_000) == []
+
+
+def test_bullion_paths_come_from_their_own_table(tmp_path: Path) -> None:
+    conn = connect(tmp_path / "b.sqlite")
+    nse, mcx = TickStore(conn), TickStore(conn, table="bullion_ticks")
+    mcx.add(Tick(key="MCX_FO|1", ts=1_000, ltp=135_000.0))
+    mcx.flush()
+    assert mcx.price_path("MCX_FO|1", 0, 2_000, 1_000) == [(1_000, 135_000.0)]
+    assert nse.price_path("MCX_FO|1", 0, 2_000, 1_000) == []

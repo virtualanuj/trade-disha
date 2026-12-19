@@ -1,11 +1,8 @@
 """The headless scorer: replays recorded days in a scratch database and sums them up."""
 
-import gzip
-import json
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 
-from tradedisha.core.clock import IST, ist_to_ms
 from tradedisha.core.config import REPO_ROOT
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.store.db import connect
@@ -15,20 +12,19 @@ from tradedisha.nse.engine.outcomes import ScoreRow
 from tradedisha.nse.indicators.gift import GiftSnapshot
 from tradedisha.nse.store.gift import GiftStore
 from tradedisha.nse.tools.score import copy_day, format_rows, score_days
-from tradedisha.testsupport.master import nse_records
-from tradedisha.upstox.instruments.master import master_path
+from tradedisha.testsupport.clock import ist_ms
+from tradedisha.testsupport.master import write_nse_master
 
 DAY = date(2026, 11, 13)
 REPO_PARAMS = REPO_ROOT / "config" / "nse" / "params.toml"
 
 
 def _recorded(tmp_path: Path) -> Path:
-    with gzip.open(master_path(tmp_path, DAY), "wt", encoding="utf-8") as fh:
-        json.dump(nse_records(), fh)
+    write_nse_master(tmp_path, DAY)
     db = tmp_path / "live.sqlite"
     conn = connect(db)
     store = TickStore(conn)
-    t0 = ist_to_ms(datetime(2026, 11, 13, 11, 30, tzinfo=IST))
+    t0 = ist_ms(DAY, 11, 30)
     store.add(Tick(key="NSE_INDEX|Nifty 50", ts=t0, ltp=25_110.0, bid_qty5=10))
     store.add(Tick(key="NSE_INDEX|Nifty 50", ts=t0 + 1000, ltp=25_120.0))
     store.add(Tick(key="NSE_INDEX|Nifty 50", ts=t0 + 86_400_000, ltp=25_300.0))  # next day

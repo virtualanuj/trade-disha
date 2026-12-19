@@ -1,7 +1,8 @@
 """E69: after a live gap ends, the session repairs the carried-forward minutes, stores
 them, logs `gap_backfill` and tells the pages (`CandlesRepaired`)."""
 
-from datetime import date, datetime
+from datetime import date
+from functools import partial
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -9,29 +10,25 @@ import httpx
 import pytest
 
 from tradedisha.bullion.market.tracker import BullionContract, BullionTracker
-from tradedisha.core.clock import IST, DrivenClock, MarketClock, ist_to_ms
-from tradedisha.core.events import CandlesRepaired, EventBus
+from tradedisha.core.clock import DrivenClock
+from tradedisha.core.events import CandlesRepaired
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import FeedHealth, Tick
 from tradedisha.core.instruments.models import Instrument
 from tradedisha.core.market.candles import CandleStore
 from tradedisha.core.market.session import Session
-from tradedisha.core.metrics.latency import LatencyTracker
-from tradedisha.core.store.db import connect
 from tradedisha.macro.market.tracker import MacroTracker
 from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
 from tradedisha.testsupport.bullion import bullion_of
+from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.macro import macro_of
 from tradedisha.testsupport.nse import nse_of
-from tradedisha.testsupport.settings import FullSettings, full_params
+from tradedisha.testsupport.session import make_session
 from tradedisha.testsupport.upstox import upstox_rest
 
 DAY = date(2026, 11, 13)
-
-
-def at(h: int, m: int, s: int = 0) -> int:
-    return ist_to_ms(datetime(2026, 11, 13, h, m, s, tzinfo=IST))
+at = partial(ist_ms, DAY)
 
 
 class _Connected:
@@ -47,30 +44,7 @@ def _rows(key: str, minutes: range) -> list[list[object]]:
 
 
 def _session(tmp_path: Path) -> tuple[Session, DrivenClock, list[str]]:
-    settings = FullSettings(
-        _env_file=None,
-        db_path=tmp_path / "t.sqlite",
-        data_dir=tmp_path,
-        feed_provider="upstox",
-        indices=["NIFTY"],
-    )
-    conn = connect(settings.db_path)
-    driven = DrivenClock(datetime(2026, 11, 13, 10, 0, tzinfo=IST))
-    clock = MarketClock(
-        market_open=settings.market_open,
-        market_close=settings.market_close,
-        pre_open_start=settings.pre_open_start,
-        source=driven,
-    )
-    session = Session(
-        settings,
-        conn,
-        clock,
-        bus=EventBus(),
-        latency=LatencyTracker(),
-        params=full_params,
-        driven_clock=driven,
-    )
+    session, driven = make_session(tmp_path, at(10, 0), feed_provider="upstox")
     asked: list[str] = []
 
     def handle(request: httpx.Request) -> httpx.Response:

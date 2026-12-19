@@ -1,36 +1,13 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 
-import type { HealthResponse } from '../../../../core/api/types'
 import { TopBar } from '../../../../core/components/TopBar/TopBar'
+import { makeHealth } from '../../../../core/test/fixtures'
 import { UpstoxAccount } from './UpstoxAccount'
 
 /* Upstox's account control in the top bar (E70; the connector's since E77.9b) */
 
-const health: HealthResponse = {
-  status: 'ok',
-  app: 'full',
-  version: '0.1.0',
-  market_status: 'live',
-  now_ms: 0,
-  auth: 'not_required',
-  ctrader: 'not_configured',
-  feed: {
-    state: 'connected',
-    last_tick_ts: 1000,
-    tick_age_ms: 100,
-    reconnects: 0,
-    subscribed: 44,
-    provider: 'synthetic',
-    limited: false,
-  },
-  connections: [],
-  replay_day: null,
-  feed_live: true,
-  banner: null,
-  serves_frontend: false,
-  modules: ['nse', 'bullion', 'macro'],
-}
+const health = makeHealth()
 
 const noop = () => undefined
 

@@ -1,10 +1,9 @@
 """Tick pruning: preview, delete up to and including a date, leave everything else."""
 
 import sqlite3
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 
-from tradedisha.core.clock import IST, ist_to_ms
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.market.candles import Candle, CandleStore
 from tradedisha.core.store.db import connect
@@ -17,13 +16,14 @@ from tradedisha.core.store.owners import (
     write_marks,
 )
 from tradedisha.core.store.ticks import TickStore, db_bytes, give_back_space
+from tradedisha.testsupport.clock import ist_ms
 
 NSE = TickStoreKind("nse", "NSE ticks", "nse", "ticks")
 MCX = TickStoreKind("bullion", "MCX bullion ticks", "bullion", "bullion_ticks", ("MCX_FO|",))
 
 
 def _ms(day: int, h: int = 10) -> int:
-    return ist_to_ms(datetime(2026, 11, day, h, 0, tzinfo=IST))
+    return ist_ms(date(2026, 11, day), h)
 
 
 def _store() -> TickStore:

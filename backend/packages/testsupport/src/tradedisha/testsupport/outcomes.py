@@ -5,10 +5,9 @@ from __future__ import annotations
 from datetime import date
 
 from tradedisha.core.engine.signal_common import Direction, Signal
-from tradedisha.testsupport.clock import ist_ms
+from tradedisha.testsupport.clock import M, ist_ms
 
 DAY = date(2026, 11, 12)
-M = 60_000
 OPT = "NSE_FO|1"
 
 

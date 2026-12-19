@@ -1,10 +1,11 @@
 """The app's log in tests: `setup_logging` changes the process's loggers, so these put them
-back afterwards."""
+back afterwards; and log files written by hand, for what reads them."""
 
 from __future__ import annotations
 
 import contextlib
 import io
+import json
 import logging
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -53,3 +54,14 @@ def log_output(log_dir: Path) -> Iterator[Callable[[], str]]:
             return text + terminal.getvalue()
 
         yield written
+
+
+def write_log(path: Path, *entries: dict[str, object], junk: str | None = None) -> None:
+    """A log file holding `entries` oldest first, with an unreadable line if `junk`."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = "".join(json.dumps(e) + "\n" for e in entries)
+    path.write_text(text + (junk or ""), encoding="utf-8")
+
+
+def log_entry(t: int, level: str, msg: str, logger: str = "tradedisha.x") -> dict[str, object]:
+    return {"t": t, "level": level, "logger": logger, "msg": msg}

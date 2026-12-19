@@ -11,8 +11,8 @@ from tradedisha.core.feed.provider import Tick
 from tradedisha.core.market.candles import CandleBuilder
 from tradedisha.core.market.chart_bars import INTERVALS, ChartBar, ChartBars
 from tradedisha.core.parameters.model import Trend
+from tradedisha.testsupport.clock import M
 
-M = 60_000
 T0 = 1_700_000_100_000 // (5 * M) * (5 * M)
 SPOT, FUT, GOLD = "NSE_INDEX|Nifty 50", "NSE_FO|FUT", "MCX_FO|GOLD"
 

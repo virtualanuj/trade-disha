@@ -1,35 +1,11 @@
 import { render, screen } from '@testing-library/react'
 
-import type { BannerOut, HealthResponse } from '../../api/types'
+import type { BannerOut } from '../../api/types'
+import { makeHealth } from '../../test/fixtures'
 import { currentBanner } from './banner'
 import { StatusBanner } from './StatusBanner'
 
-function health(banner: BannerOut | null): HealthResponse {
-  return {
-    status: 'ok',
-    app: 'full',
-    version: '0.1.0',
-    market_status: 'live',
-    now_ms: 0,
-    auth: 'valid',
-    ctrader: 'not_configured',
-    feed: {
-      state: 'connected',
-      last_tick_ts: null,
-      tick_age_ms: null,
-      reconnects: 0,
-      subscribed: 0,
-      provider: 'upstox',
-      limited: false,
-    },
-    connections: [],
-    replay_day: null,
-    feed_live: banner === null,
-    banner,
-    serves_frontend: false,
-    modules: ['nse', 'bullion', 'macro'],
-  }
-}
+const health = (banner: BannerOut | null) => makeHealth({ feed_live: banner === null, banner })
 
 describe('StatusBanner', () => {
   it('shows nothing when all is well', () => {

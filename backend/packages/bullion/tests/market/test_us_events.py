@@ -2,19 +2,17 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date
 from pathlib import Path
 
 import pytest
 
 from tradedisha.bullion.market.us_events import UsEvent, event_in_window, load_us_events
-from tradedisha.core.clock import IST, ist_to_ms
-
-M = 60_000
+from tradedisha.testsupport.clock import ist_ms
 
 
 def at(day: int, h: int, m: int) -> int:
-    return ist_to_ms(datetime(2026, 12, day, h, m, tzinfo=IST))
+    return ist_ms(date(2026, 12, day), h, m)
 
 
 def test_a_missing_file_means_no_events(tmp_path: Path) -> None:

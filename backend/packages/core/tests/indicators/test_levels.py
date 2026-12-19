@@ -8,8 +8,7 @@ from hypothesis import strategies as st
 
 from tradedisha.core.indicators.levels import atr_levels, atr_now, clamp_distance
 from tradedisha.core.market.candles import Candle
-
-M = 60_000
+from tradedisha.testsupport.clock import M
 
 
 def bars(ranges: list[float], close: float = 100.0) -> list[Candle]:

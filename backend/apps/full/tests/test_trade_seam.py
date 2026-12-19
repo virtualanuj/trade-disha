@@ -12,14 +12,8 @@ from tradedisha.core.engine.trading import NoBook, NoTrades
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.testsupport.app import app_state, publish
-from tradedisha.testsupport.bullion import (
-    GOLD_KEY,
-    M,
-    at,
-    attach_desk,
-    bullion_bias,
-    bullion_of,
-)
+from tradedisha.testsupport.bullion import GOLD_KEY, at, attach_desk, bullion_bias, bullion_of
+from tradedisha.testsupport.clock import M
 from tradedisha.testsupport.nse import fire_index_signal, hold_option_prices, nse
 
 if TYPE_CHECKING:

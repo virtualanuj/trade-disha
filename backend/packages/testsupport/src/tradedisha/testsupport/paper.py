@@ -19,16 +19,12 @@ from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
 from tradedisha.nse.market.chain import ChainState
 from tradedisha.nse.parameters import NseParams
-from tradedisha.testsupport.clock import ist_ms
+from tradedisha.testsupport.clock import M, ist_ms
 from tradedisha.trade.bank import PaperBank
 from tradedisha.trade.parameters import TradeParams
-from tradedisha.trade.trades import (
-    PaperTrade,
-    PaperTradeManager,
-)
+from tradedisha.trade.trades import PaperTrade, PaperTradeManager
 
 TODAY = date(2026, 11, 12)  # a Thursday, not an expiry day
-M = 60_000
 
 
 def at(h: int, m: int, s: int = 0, day: date = TODAY) -> int:

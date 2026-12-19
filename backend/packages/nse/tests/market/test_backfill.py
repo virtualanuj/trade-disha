@@ -1,16 +1,17 @@
 """Late-start backfill: today's candles and the opening-OI baseline from Upstox REST."""
 
-from datetime import date, datetime
+from datetime import date
+from functools import partial
 
 import httpx
 import pytest
 
-from tradedisha.core.clock import IST, ist_to_ms
 from tradedisha.core.connections import LoginNeededError, OptionSnapshot
 from tradedisha.core.feed.provider import Tick
 from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
 from tradedisha.nse.market.chain import ChainState, apply_baseline
+from tradedisha.testsupport.clock import ist_ms
 from tradedisha.upstox.market.backfill import (
     fetch_intraday_candles,
     fetch_option_chain,
@@ -21,8 +22,7 @@ from tradedisha.upstox.market.backfill import (
 TODAY = date(2026, 11, 13)
 
 
-def _ms(h: int, m: int) -> int:
-    return ist_to_ms(datetime(2026, 11, 13, h, m, tzinfo=IST))
+at = partial(ist_ms, date(2026, 11, 13))
 
 
 ROWS = [  # Upstox sends newest first
@@ -33,9 +33,9 @@ ROWS = [  # Upstox sends newest first
 
 
 def test_candles_come_back_oldest_first_without_the_minute_in_progress() -> None:
-    candles = parse_candles("K", ROWS, before_ms=_ms(9, 17))
+    candles = parse_candles("K", ROWS, before_ms=at(9, 17))
 
-    assert [c.minute_ts for c in candles] == [_ms(9, 15), _ms(9, 16)]
+    assert [c.minute_ts for c in candles] == [at(9, 15), at(9, 16)]
     first = candles[0]
     assert (first.open, first.high, first.low, first.close, first.volume) == (
         24990,
@@ -55,7 +55,7 @@ async def test_fetch_candles_encodes_the_key_and_sends_the_token() -> None:
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
         candles = await fetch_intraday_candles(
-            client, "tok", "NSE_INDEX|Nifty 50", before_ms=_ms(9, 30)
+            client, "tok", "NSE_INDEX|Nifty 50", before_ms=at(9, 30)
         )
     assert len(candles) == 3
 
@@ -100,7 +100,7 @@ def test_parse_chain_reads_both_sides_of_every_strike() -> None:
 def test_baseline_replaces_first_seen_oi_so_change_is_since_the_open() -> None:
     chain = _chain()
     key = chain.keys()[0]
-    chain.apply(Tick(key=key, ts=_ms(11, 0), ltp=100.0, oi=5_200))  # late start
+    chain.apply(Tick(key=key, ts=at(11, 0), ltp=100.0, oi=5_200))  # late start
     leg = chain.rows[chain.key_set[key][0]].ce
     assert leg.oi_chg_open == 0  # measured from the first tick: wrong after a late start
 
@@ -109,7 +109,7 @@ def test_baseline_replaces_first_seen_oi_so_change_is_since_the_open() -> None:
     assert done == len(chain.keys())
     assert leg.oi_chg_open == 1_200
     assert chain.oi_baseline == "session_open"
-    chain.apply(Tick(key=key, ts=_ms(11, 1), ltp=101.0, oi=5_300))
+    chain.apply(Tick(key=key, ts=at(11, 1), ltp=101.0, oi=5_300))
     assert leg.oi_chg_open == 1_300  # later ticks do not disturb the baseline
 
 

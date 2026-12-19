@@ -1,4 +1,4 @@
-import type { HeadlineOut, NewsOut } from '../api/types'
+import { makeHeadline, makeNews } from '../test/fixtures'
 import {
   chipKind,
   dayLabel,
@@ -14,22 +14,7 @@ import {
 // 17/11/2026 10:00 IST
 const NOW = Date.UTC(2026, 10, 17, 4, 30)
 
-const item = (published_ts: number, heading = 'H'): HeadlineOut => ({
-  heading,
-  summary: null,
-  link: null,
-  published_ts,
-  symbols: ['SBIN'],
-})
-
-const news = (items: HeadlineOut[], over: Partial<NewsOut> = {}): NewsOut => ({
-  status: 'ok',
-  error: null,
-  fetched_at: NOW,
-  items,
-  stock_indices: {},
-  ...over,
-})
+const item = (published_ts: number, heading = 'H') => makeHeadline({ published_ts, heading })
 
 describe('fmtNewsTime', () => {
   it('shows only the time for today, in IST', () => {
@@ -60,17 +45,17 @@ describe('safeLink', () => {
 
 describe('newCount and newestTs', () => {
   it('counts headlines newer than the newest one seen', () => {
-    const n = news([item(30), item(20), item(10)])
+    const n = makeNews([item(30), item(20), item(10)])
     expect(newCount(n, 15)).toBe(2)
     expect(newCount(n, 30)).toBe(0)
     expect(newestTs(n)).toBe(30)
   })
 
   it('counts nothing on a first visit or without news', () => {
-    expect(newCount(news([item(30)]), null)).toBe(0)
+    expect(newCount(makeNews([item(30)]), null)).toBe(0)
     expect(newCount(null, 5)).toBe(0)
     expect(newestTs(null)).toBeNull()
-    expect(newestTs(news([]))).toBeNull()
+    expect(newestTs(makeNews([]))).toBeNull()
   })
 })
 
@@ -78,19 +63,19 @@ describe('newsSummary', () => {
   const at = Date.UTC(2026, 10, 17, 4, 0) // 09:30 IST
 
   it('is the new count and the newest headline', () => {
-    const n = news([item(at, 'Market wrap'), item(at - 1)])
+    const n = makeNews([item(at, 'Market wrap'), item(at - 1)])
     expect(newsSummary(n, at - 5, NOW)).toBe('2 new · 09:30 Market wrap')
     expect(newsSummary(n, at, NOW)).toBe('09:30 Market wrap')
   })
 
   it('says why there is nothing to show', () => {
     expect(newsSummary(null, null, NOW)).toBe('Loading headlines')
-    expect(newsSummary(news([], { status: 'needs_login' }), null, NOW)).toBe(
+    expect(newsSummary(makeNews([], { status: 'needs_login' }), null, NOW)).toBe(
       'News needs the Upstox login',
     )
-    expect(newsSummary(news([], { status: 'loading' }), null, NOW)).toBe('Loading headlines')
-    expect(newsSummary(news([]), null, NOW)).toBe('No headlines in the last 7 days')
-    expect(newsSummary(news([], { status: 'error', error: 'HTTP 500' }), null, NOW)).toBe(
+    expect(newsSummary(makeNews([], { status: 'loading' }), null, NOW)).toBe('Loading headlines')
+    expect(newsSummary(makeNews([]), null, NOW)).toBe('No headlines in the last 7 days')
+    expect(newsSummary(makeNews([], { status: 'error', error: 'HTTP 500' }), null, NOW)).toBe(
       'Headlines unavailable: HTTP 500',
     )
   })

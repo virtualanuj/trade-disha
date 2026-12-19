@@ -8,6 +8,9 @@ export interface Asked {
   body?: unknown
 }
 
+/** the answer of a server that never answers: only what was asked counts */
+export const NEVER = Symbol('never answers')
+
 /**
  * Answers every call of this test with `answer` (a string as it is, anything else as JSON)
  * at `status`, and returns the calls, in order. An aborted call rejects, as the browser's does.
@@ -23,6 +26,7 @@ export function stubFetch(answer: unknown = {}, status = 200): Asked[] {
       ...(sent === undefined ? {} : { body: typed ? (JSON.parse(sent) as unknown) : sent }),
     })
     if (init.signal?.aborted) return Promise.reject(new DOMException('aborted', 'AbortError'))
+    if (answer === NEVER) return new Promise(() => undefined)
     const text = typeof answer === 'string' ? answer : JSON.stringify(answer)
     return Promise.resolve(new Response(status === 204 ? null : text, { status }))
   })

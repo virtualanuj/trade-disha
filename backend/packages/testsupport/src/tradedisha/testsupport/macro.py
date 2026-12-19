@@ -3,20 +3,16 @@ futures and MCX crude, a tracker fed with them, and the macro part of a running 
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date
 from typing import Any
 
-from tradedisha.core.clock import IST, ist_to_ms
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.instruments.models import Instrument
 from tradedisha.core.market.candles import MINUTE_MS
 from tradedisha.core.market.session import Session
 from tradedisha.macro.market.part import MacroMarket
-from tradedisha.macro.market.tracker import (
-    MacroTracker,
-    macro_contracts_from,
-)
+from tradedisha.macro.market.tracker import MacroTracker, macro_contracts_from
 from tradedisha.testsupport.clock import ist_ms
 from tradedisha.upstox.instruments.master import parse_commodities, parse_currency_futures
 
@@ -83,7 +79,7 @@ def macro_contracts() -> dict[str, Instrument]:
     )
 
 
-T0 = ist_to_ms(datetime(2026, 11, 18, 10, 0, tzinfo=IST))
+T0 = ist_ms(date(2026, 11, 18), 10)
 
 
 def macro_tick(key: str, minute: int, ltp: float, sec: int = 30) -> StampedTick:

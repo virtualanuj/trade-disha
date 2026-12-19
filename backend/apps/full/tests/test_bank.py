@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
@@ -11,17 +10,10 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from tradedisha.bullion.parameters import BULLION_SECTION, BullionParams
-from tradedisha.core.clock import epoch_ms_now
-from tradedisha.core.feed.bus import StampedTick
-from tradedisha.core.feed.provider import Tick
 from tradedisha.core.main import create_app
 from tradedisha.core.parameters.schema import describe
-from tradedisha.testsupport.bullion import (
-    GOLD_KEY,
-    SILVER_KEY,
-    attach_desk,
-    bullion_bias,
-)
+from tradedisha.testsupport.app import next_frame, read_hello
+from tradedisha.testsupport.bullion import GOLD_KEY, SILVER_KEY, attach_desk, gold_minute
 from tradedisha.testsupport.bullion import at as mcx_at
 from tradedisha.testsupport.bullion_paper import PaperHarness
 from tradedisha.testsupport.paper import BankHarness, IndexPaperHarness, at, with_opening
@@ -46,15 +38,6 @@ def test_opening_balance_and_margins_are_editable_parameters() -> None:
     ):
         assert specs[path].kind == "number"
         assert specs[path].help
-
-
-def test_a_stored_version_without_a_bank_still_loads() -> None:
-    trade = TradeParams().model_dump(mode="json")
-    del trade["bank"]
-    assert TradeParams.model_validate(trade).bank.opening_balance == 2_500_000
-    bullion = BullionParams().model_dump(mode="json")
-    del bullion["bullion"]["gold_margin_pct"]
-    assert BullionParams.model_validate(bullion).bullion.gold_margin_pct == 10.0
 
 
 # -- index options ------------------------------------------------------------------------------
@@ -308,12 +291,8 @@ def _save_opening(client: TestClient, amount: float) -> None:
 
 
 def _gold_signal(client: TestClient) -> str:
-    td, desk = attach_desk(client)
-    now = epoch_ms_now()
-    assert client.portal is not None
-    tick = Tick(key=GOLD_KEY, ts=now, ltp=135_000.0)
-    client.portal.call(td.session.tick_bus.publish, StampedTick(tick, now))
-    desk.signals.on_bias(bullion_bias("GOLD", now - 60_000, 0.8), now)
+    attach_desk(client)
+    gold_minute(client)
     return str(client.get("/api/signals/active").json()[0]["id"])
 
 
@@ -348,17 +327,12 @@ def test_bank_endpoint_refuses_an_open_it_cannot_fund_and_edits_move_cash(
 def test_hello_carries_the_bank_and_a_trade_pushes_it(client: TestClient) -> None:
     signal_id = _gold_signal(client)
     with client.websocket_connect("/ws") as ws:
-        hello = json.loads(ws.receive_text())
+        hello = read_hello(ws)
         assert hello["payload"]["bank"]["opening_balance"] == 2_500_000
         assert hello["payload"]["bank"]["blocked"] == 0.0
         r = client.post("/api/paper-trades", json={"signal_id": signal_id})
         assert r.status_code == 201, r.text
-        for _ in range(400):
-            frame = json.loads(ws.receive_text())
-            if frame["type"] == "bank":
-                break
-        else:
-            raise AssertionError("no bank frame")
+        frame = next_frame(ws, "bank")
     assert frame["payload"]["blocked"] == 1_353_300.0
     assert frame["payload"]["open_trades"] == 1
 

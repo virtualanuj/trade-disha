@@ -11,6 +11,7 @@ from tradedisha.core.config import REPO_ROOT
 from tradedisha.core.market.news import MAX_NEWS_KEYS, NewsStock, load_news_stocks
 from tradedisha.core.parameters.model import CORE_SECTION, CoreParams, News, ParameterSet
 from tradedisha.core.parameters.schema import describe
+from tradedisha.testsupport.params import saved_without
 
 # -- the stock list -----------------------------------------------------------------
 
@@ -90,9 +91,8 @@ def test_poll_seconds_out_of_range_is_rejected(bad: int) -> None:
 
 
 def test_a_stored_version_without_news_still_loads() -> None:
-    stored = CoreParams().model_dump(mode="json")
-    del stored["news"]
-    assert CoreParams.model_validate(stored).news == News()
+    stored = saved_without(CoreParams(), "news")
+    assert CoreParams.model_validate(stored) == CoreParams()
 
 
 def test_the_seed_file_sets_the_interval() -> None:

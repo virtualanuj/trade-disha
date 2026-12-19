@@ -1,76 +1,37 @@
 """Fault injection on replay: a feed outage and a re-centre in one recorded session."""
 
-from datetime import date, datetime
+from datetime import date
+from functools import partial
 from pathlib import Path
 
-from tradedisha.core.clock import IST, DrivenClock, MarketClock
-from tradedisha.core.events import EventBus
 from tradedisha.core.feed.provider import Tick
-from tradedisha.core.market.session import Session, parse_drop_ranges
-from tradedisha.core.metrics.latency import LatencyTracker
-from tradedisha.core.store.db import connect
-from tradedisha.core.store.ticks import TickStore
 from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
 from tradedisha.testsupport.app import eventually
 from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.nse import nse_of
-from tradedisha.testsupport.params import app_parameters
-from tradedisha.testsupport.settings import FullSettings
+from tradedisha.testsupport.session import make_session, record
 
 DAY = date(2026, 11, 12)
-
-
-def at(h: int, m: int, s: int = 0) -> int:
-    return ist_ms(DAY, h, m, s)
-
-
-def test_drop_ranges_are_read_as_ist_times_on_the_replay_day() -> None:
-    assert parse_drop_ranges(["10:01:00-10:01:30", "11:00-11:05"], DAY) == [
-        (at(10, 1), at(10, 1, 30)),
-        (at(11, 0), at(11, 5)),
-    ]
+at = partial(ist_ms, DAY)
 
 
 async def test_replayed_outage_is_logged_and_recentre_resubscribes(tmp_path: Path) -> None:
-    settings = FullSettings(
-        _env_file=None,
-        db_path=tmp_path / "t.sqlite",
-        data_dir=tmp_path,
-        feed_provider="replay",
-        replay_speed=0,
-        replay_drop=["10:01:00-10:01:30"],
-        indices=["NIFTY"],
-        strike_window=2,
+    session, _ = make_session(
+        tmp_path, at(10, 0), feed_provider="replay", replay_drop=["10:01:00-10:01:30"]
     )
-    conn = connect(settings.db_path)
+    conn = session.conn
     master = build_synthetic_master(DAY)
     before = resolve_index(master, "NIFTY", DAY, 25_000.0, strike_window=2)
     spot = before.spot.instrument_key
-    store = TickStore(conn)
-    for sec in range(181):  # 10:00:00 .. 10:03:00, one spot tick a second
-        price = 25_000.0 if sec < 120 else 25_160.0  # jumps three strikes at 10:02
-        store.add(Tick(key=spot, ts=at(10, 0) + sec * 1000, ltp=price))
-    store.flush()
+    record(  # 10:00:00 .. 10:03:00, one spot tick a second; it jumps three strikes at 10:02
+        session,
+        [
+            Tick(key=spot, ts=at(10, 0) + sec * 1000, ltp=25_000.0 if sec < 120 else 25_160.0)
+            for sec in range(181)
+        ],
+    )
 
-    driven = DrivenClock(datetime(DAY.year, DAY.month, DAY.day, 10, 0, tzinfo=IST))
-    clock = MarketClock(
-        market_open=settings.market_open,
-        market_close=settings.market_close,
-        pre_open_start=settings.pre_open_start,
-        source=driven,
-    )
-    params = app_parameters(conn, settings)
-    params.load()
-    session = Session(
-        settings,
-        conn,
-        clock,
-        bus=EventBus(),
-        latency=LatencyTracker(),
-        params=lambda: params.params,
-        driven_clock=driven,
-    )
     await session.start()
     try:
         await session.feed_ended.wait()  # set when the recording ends

@@ -4,10 +4,8 @@ tabs and NIFTY's macro group work without the market, at any hour."""
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterator
 from datetime import time
 
-import pytest
 from fastapi.testclient import TestClient
 
 from tradedisha.bullion.market.chain import feed_iv_pct
@@ -19,12 +17,6 @@ from tradedisha.testsupport.nse import nse_of
 from tradedisha.testsupport.settings import FullSettings
 
 MARKETS = ("GOLD", "GOLDM", "SILVER", "SILVERM")
-
-
-@pytest.fixture
-def mcx_client(settings: FullSettings) -> Iterator[TestClient]:
-    with TestClient(create_app(settings.model_copy(update={"synthetic_mcx": True}))) as c:
-        yield c
 
 
 def test_bullion_and_macro_load_from_generated_contracts(mcx_client: TestClient) -> None:

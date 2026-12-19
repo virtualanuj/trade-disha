@@ -14,12 +14,11 @@ from tradedisha.core.api.raw import (
     RawFilter,
     RawTap,
     _Client,
-    raw_row,
 )
 from tradedisha.core.api.schemas import RawTickOut
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
-from tradedisha.testsupport.app import app_state, wait_until
+from tradedisha.testsupport.app import app_state, next_frame, wait_until
 from tradedisha.testsupport.nse import nse_of
 
 GROUPS = ["NIFTY", "MCX", "Macro", "cTrader", "Other"]
@@ -40,19 +39,6 @@ def _ticks(ws: WebSocketTestSession, want: int = 20) -> list[dict[str, Any]]:
         if len(rows) >= want:
             return rows
     raise AssertionError(f"only {len(rows)} ticks")
-
-
-def _row(**kw: object) -> RawTickOut:
-    base: dict[str, object] = {
-        "key": "NSE_FO|1",
-        "name": "NIFTY 24500 CE",
-        "group": "NIFTY",
-        "ts": 1,
-        "t_in": 2,
-        "ltp": 1.0,
-    }
-    fields: dict[str, object] = {f: None for f in RawTickOut.model_fields if f not in base}
-    return RawTickOut.model_validate(fields | base | kw)
 
 
 def test_hello_names_the_groups_then_ticks_stream_with_every_field(client: TestClient) -> None:
@@ -91,12 +77,7 @@ def test_a_filter_narrows_what_is_sent(client: TestClient) -> None:
         ws.receive_text()  # hello
         # the synthetic feed ticks NIFTY only: its calls are a narrower set than all of it
         ws.send_text(json.dumps({"type": "filter", "groups": ["NIFTY"], "text": "ce"}))
-        for _ in range(200):  # batches already queued may come before the new hello
-            frame = json.loads(ws.receive_text())
-            if frame["type"] == "raw_hello":
-                break
-        else:
-            raise AssertionError("no hello after the filter")
+        frame = next_frame(ws, "raw_hello")  # batches already queued may come first
         assert all(t["name"].endswith("CE") for t in frame["payload"]["ticks"])
         rows = _ticks(ws, 30)
     assert {r["group"] for r in rows} == {"NIFTY"}
@@ -107,34 +88,7 @@ def test_ping_is_answered(client: TestClient) -> None:
     with client.websocket_connect("/ws/raw") as ws:
         ws.receive_text()
         ws.send_text('{"type":"ping"}')
-        for _ in range(200):
-            if json.loads(ws.receive_text())["type"] == "pong":
-                return
-    raise AssertionError("no pong")
-
-
-def test_filter_parse_and_admits() -> None:
-    f = RawFilter.parse({"type": "filter", "groups": ["NIFTY", 3], "text": "  24500 "})
-    assert f == RawFilter(groups=frozenset({"NIFTY"}), text="24500")
-    assert f.admits(_row())
-    assert not f.admits(_row(group="MCX"))
-    assert not f.admits(_row(name="NIFTY 24600 CE"))
-    assert RawFilter.parse({"groups": "x", "text": 5}) == RawFilter()
-    assert RawFilter().admits(_row(group="US"))
-    assert RawFilter(text="nse_fo|1").admits(_row())  # the key is searched too
-
-
-def test_an_unknown_key_is_other_and_named_by_its_key() -> None:
-    st = StampedTick(Tick(key="X|1", ts=5, ltp=2.5, oi=10), t_in=7)
-    row = raw_row(st, {}, {})
-    assert (row.name, row.group, row.ltp, row.oi, row.t_in, row.bid) == (
-        "X|1",
-        GROUP_OTHER,
-        2.5,
-        10,
-        7,
-        None,
-    )
+        next_frame(ws, "pong")
 
 
 def test_a_batch_keeps_the_newest_and_counts_the_rest_skipped(client: TestClient) -> None:

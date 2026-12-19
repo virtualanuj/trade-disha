@@ -6,26 +6,21 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator, Iterator
-from datetime import datetime
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
 from tradedisha.bullion.api import snapshot as snapshot_api
-from tradedisha.bullion.market import world as world_mod
-from tradedisha.bullion.market.world import WorldTracker, spot_day
-from tradedisha.core.clock import IST, ist_to_ms
+from tradedisha.bullion.market.world import WorldTracker
 from tradedisha.core.connections import Connection
 from tradedisha.core.events import CandlesRepaired
-from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.main import create_app
 from tradedisha.core.market.candles import MINUTE_MS
 from tradedisha.ctrader.connection import CtraderConnection, spot_candles
-from tradedisha.ctrader.feed import stream as ctrader_mod
 from tradedisha.ctrader.feed.stream import Bar
-from tradedisha.testsupport.app import app_state, wait_until
+from tradedisha.testsupport.app import app_state, publish, wait_until
 from tradedisha.testsupport.bullion import bullion_of
 from tradedisha.testsupport.ctrader import GOLD_ID, FakeServer, spot_event
 from tradedisha.testsupport.nse import nse_of
@@ -150,7 +145,7 @@ def test_spot_ticks_are_a_side_market_recorded_with_bullion(client: TestClient) 
     client.portal.call(bullion_of(s).attach_world, WorldTracker({"gold": "XAUUSD"}, SOURCE))
     assert s.is_side_market("CT|XAUUSD")
     now = s.clock.now_ms()
-    client.portal.call(s.tick_bus.publish, StampedTick(Tick("CT|XAUUSD", now, 2600.0), now))
+    publish(client, Tick("CT|XAUUSD", now, 2600.0), now)
     client.portal.call(s.bullion_tick_store.flush)
     n = s._conn.execute("SELECT COUNT(*) FROM bullion_ticks WHERE key = 'CT|XAUUSD'").fetchone()
     assert n[0] == 1
@@ -169,8 +164,8 @@ def test_each_metal_and_its_mini_read_their_own_spot_price(client: TestClient) -
         bars = [Bar(minute - (20 - i) * MINUTE_MS, 1, 1, 1, base, 0) for i in range(20)]
         world.seed(name, spot_candles(world.symbols[name], bars))
     # gold up 0.125 % (half of full), silver down 1 %
-    client.portal.call(s.tick_bus.publish, StampedTick(Tick("CT|XAUUSD", now, 2603.25), now))
-    client.portal.call(s.tick_bus.publish, StampedTick(Tick("CT|XAGUSD", now, 29.7), now))
+    publish(client, Tick("CT|XAUUSD", now, 2603.25), now)
+    publish(client, Tick("CT|XAGUSD", now, 29.7), now)
     gold = {r.name: r for r in bullion_of(s).world_votes("GOLDM", minute)}
     silver = {r.name: r for r in bullion_of(s).world_votes("SILVER", minute)}
     assert gold["world_metal"].note.startswith("Spot XAUUSD +0.12%")
@@ -204,7 +199,7 @@ def test_the_spot_prices_have_a_chart_of_their_own(client: TestClient) -> None:
     later = (now // 10_000 + 6) * 10_000
     for dt, ltp in [(0, 2610.0), (4_000, 2612.0), (10_000, 2611.0)]:
         tick = Tick("CT|XAUUSD", later + dt, ltp)
-        client.portal.call(s.tick_bus.publish, StampedTick(tick, later + dt))
+        publish(client, tick, later + dt)
     tens = client.get("/api/chart/XAUUSD", params={"interval": "10s"}).json()["candles"]
     assert [(c["t"], c["o"], c["h"]) for c in tens if c["t"] == later] == [(later, 2610.0, 2612.0)]
     assert "XAUUSD" in s.chart.names
@@ -223,7 +218,7 @@ def test_a_reconnect_gap_fills_the_spot_minutes_and_tells_the_pages(client: Test
     now = s.clock.now_ms()
     minute = now - now % MINUTE_MS
     first = minute - 4 * MINUTE_MS
-    client.portal.call(s.tick_bus.publish, StampedTick(Tick("CT|XAUUSD", first, 2600.0), first))
+    publish(client, Tick("CT|XAUUSD", first, 2600.0), first)
     world.candles.flush_stale(first + MINUTE_MS + 3_000)
     bars = [Bar(first + i * MINUTE_MS, 1, 2, 0.5, 2600.0 + i, 3) for i in range(1, 4)]
 
@@ -250,77 +245,11 @@ def test_a_reconnect_gap_fills_the_spot_minutes_and_tells_the_pages(client: Test
 
 # -- the day's range and the price five minutes ago (E70) --------------------------------
 
-D0 = 20_000 * 86_400_000  # a UTC midnight
-OPEN, CLOSE = D0 + 3_600_000, D0 + 20 * 3_600_000  # a spot day, as epoch ms
-
-
-def _tick(tracker: WorldTracker, ts: int, ltp: float, key: str = "CT|XAUUSD") -> None:
-    tracker.on_tick(StampedTick(Tick(key, ts, ltp), ts))
-
-
-def _ist(y: int, mo: int, d: int, h: int, mi: int) -> int:
-    return ist_to_ms(datetime(y, mo, d, h, mi, tzinfo=IST))
-
-
-@pytest.mark.parametrize(
-    ("now", "start", "end"),
-    [
-        # US standard time (November to March): 18:00 to 17:00 New York is 04:30 to 03:30 IST
-        (_ist(2026, 12, 15, 12, 0), _ist(2026, 12, 15, 4, 30), _ist(2026, 12, 16, 3, 30)),
-        (_ist(2026, 12, 16, 3, 0), _ist(2026, 12, 15, 4, 30), _ist(2026, 12, 16, 3, 30)),
-        # US daylight time (March to November): 03:30 to 02:30 IST
-        (_ist(2026, 7, 15, 10, 0), _ist(2026, 7, 15, 3, 30), _ist(2026, 7, 16, 2, 30)),
-        # the hour's break between days: still the day just ended
-        (_ist(2026, 12, 16, 4, 0), _ist(2026, 12, 15, 4, 30), _ist(2026, 12, 16, 3, 30)),
-        (_ist(2026, 12, 16, 4, 30), _ist(2026, 12, 16, 4, 30), _ist(2026, 12, 17, 3, 30)),
-        # the weekend: Thursday evening's day, to Friday's close, until Sunday 18:00
-        (_ist(2026, 12, 19, 12, 0), _ist(2026, 12, 18, 4, 30), _ist(2026, 12, 19, 3, 30)),
-        (_ist(2026, 12, 21, 4, 0), _ist(2026, 12, 18, 4, 30), _ist(2026, 12, 19, 3, 30)),
-        (_ist(2026, 12, 21, 4, 30), _ist(2026, 12, 21, 4, 30), _ist(2026, 12, 22, 3, 30)),
-    ],
-)
-def test_the_spot_day_runs_from_18_00_to_17_00_new_york(now: int, start: int, end: int) -> None:
-    assert spot_day(now) == (start, end)
-
-
-def test_the_day_range_is_over_the_spot_day_only() -> None:
-    world = WorldTracker({"gold": "XAUUSD", "silver": "XAGUSD"}, SOURCE)
-    assert world.day_range("gold", OPEN, CLOSE) == (None, None)
-    bars = [
-        Bar(OPEN - MINUTE_MS, 1, 2700.0, 2500.0, 2600.0, 0),  # the day before: not counted
-        Bar(OPEN, 1, 2610.0, 2590.0, 2600.0, 0),
-        Bar(OPEN + MINUTE_MS, 1, 2605.0, 2595.0, 2600.0, 0),
-    ]
-    world.seed("gold", spot_candles("XAUUSD", bars))
-    assert world.day_range("gold", OPEN, CLOSE) == (2610.0, 2590.0)
-    _tick(world, OPEN + 5 * MINUTE_MS, 2620.0)  # the minute in progress counts too
-    assert world.day_range("gold", OPEN, CLOSE) == (2620.0, 2590.0)
-    assert world.day_range("silver", OPEN, CLOSE) == (None, None)  # each symbol its own
-    _tick(world, CLOSE + MINUTE_MS, 2700.0)  # the next day: not counted
-    assert world.day_range("gold", OPEN, CLOSE) == (2620.0, 2590.0)
-    assert world.day_range("platinum", OPEN, CLOSE) == (None, None)
-
-
-def test_a_whole_spot_day_of_minutes_is_kept_and_fetched() -> None:
-    """The spot day is 23 hours: its first minute must still be there at its close."""
-    assert world_mod.CANDLE_HISTORY >= 23 * 60
-    assert ctrader_mod.HISTORY_MINUTES >= 23 * 60
-
 
 def _ten_minutes(minute: int) -> list[Bar]:
     """Closes 2600 to 2609, the last ending at `minute`."""
     closes = [(minute - (10 - i) * MINUTE_MS, 2600.0 + i) for i in range(10)]
     return [Bar(t, c, c, c, c, 0) for t, c in closes]
-
-
-def test_the_price_five_minutes_ago_comes_from_the_spot_minutes() -> None:
-    world = WorldTracker({"gold": "XAUUSD"}, SOURCE)
-    minute = D0 + 600 * MINUTE_MS
-    bars = [Bar(minute - (10 - i) * MINUTE_MS, 1, 1, 1, 2600.0 + i, 0) for i in range(10)]
-    world.seed("gold", spot_candles("XAUUSD", bars))
-    # 10 bars ending at `minute`; five minutes back the minute that had ended is the 5th
-    assert world.price_ago("gold", minute) == 2604.0
-    assert world.price_ago("silver", minute) is None
 
 
 def test_the_quotes_carry_the_spot_days_range_and_the_price_five_minutes_ago(
@@ -333,7 +262,7 @@ def test_the_quotes_carry_the_spot_days_range_and_the_price_five_minutes_ago(
     now = s.clock.now_ms()
     minute = now - now % MINUTE_MS
     world.seed("gold", spot_candles("XAUUSD", _ten_minutes(minute)))  # closes 2600 to 2609
-    client.portal.call(s.tick_bus.publish, StampedTick(Tick("CT|XAUUSD", now, 2611.0), now))
+    publish(client, Tick("CT|XAUUSD", now, 2611.0), now)
     # the spot day began three minutes before `minute`: the last three bars and the tick
     day = (minute - 3 * MINUTE_MS, minute + 3_600_000)
     monkeypatch.setattr(snapshot_api, "spot_day", lambda _now: day)

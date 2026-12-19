@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 
 import type { HeadlineOut, NewsOut } from '../../api/types'
+import { makeHeadline, makeNews } from '../../test/fixtures'
 import { Headlines } from './Headlines'
 
 // 17/11/2026 10:00 IST
@@ -8,23 +9,14 @@ const NOW = Date.UTC(2026, 10, 17, 4, 30)
 const TODAY_0930 = Date.UTC(2026, 10, 17, 4, 0)
 const YESTERDAY_1558 = Date.UTC(2026, 10, 16, 10, 28)
 
-const item = (over: Partial<HeadlineOut>): HeadlineOut => ({
-  heading: 'H',
-  summary: null,
-  link: 'https://upstox.com/news/1',
-  published_ts: TODAY_0930,
-  symbols: ['SBIN'],
-  ...over,
-})
+const item = (over: Partial<HeadlineOut>) => makeHeadline({ published_ts: TODAY_0930, ...over })
 
-const news = (items: HeadlineOut[], over: Partial<NewsOut> = {}): NewsOut => ({
-  status: 'ok',
-  error: null,
-  fetched_at: NOW,
-  items,
-  stock_indices: { SBIN: ['NIFTY'], ITC: ['NIFTY'] },
-  ...over,
-})
+const news = (items: HeadlineOut[], over: Partial<NewsOut> = {}) =>
+  makeNews(items, {
+    fetched_at: NOW,
+    stock_indices: { SBIN: ['NIFTY'], ITC: ['NIFTY'] },
+    ...over,
+  })
 
 describe('Headlines', () => {
   it('lists headlines in the order given, with times and symbol chips', () => {

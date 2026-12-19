@@ -1,4 +1,5 @@
-"""GIFT Nifty's overnight snapshot (spec §19.5): fetch, store, and NIFTY's macro group."""
+"""GIFT Nifty's overnight snapshot (spec §19.5): when it is fetched, from which day, and how it
+is stored."""
 
 from __future__ import annotations
 
@@ -7,19 +8,17 @@ from typing import Any
 
 import httpx
 import pytest
-from fastapi.testclient import TestClient
 
 from tradedisha.core.clock import IST, MarketClock, ist_to_ms
-from tradedisha.core.market.candles import MINUTE_MS
 from tradedisha.core.store.db import connect
 from tradedisha.nse.indicators.gift import GiftSnapshot
 from tradedisha.nse.market.gift import GiftNifty
 from tradedisha.nse.store.gift import GiftStore
-from tradedisha.testsupport.app import app_state
-from tradedisha.testsupport.nse import nse_of
 from tradedisha.testsupport.upstox import upstox_rest
 
 MONDAY = date(2026, 11, 16)
+
+
 FRIDAY = date(2026, 11, 13)
 
 
@@ -115,22 +114,3 @@ async def test_not_due_again_until_the_retry_interval_or_once_stored() -> None:
     assert gift.due(t + 120_000)
     GiftStore(conn).put(GiftSnapshot(MONDAY, 1, 1.0, 2, 1.0), 0)
     assert not gift.due(t + 120_000)
-
-
-def test_nifty_gets_the_gift_vote_and_another_index_does_not(client: TestClient) -> None:
-    td = app_state(client)
-    s = td.session
-    open_ms, _ = s.clock.session_bounds(MONDAY)
-    minute = open_ms + 4 * MINUTE_MS  # the 09:19 candle: 5 minutes since the open
-    assert nse_of(s).macro_votes("NIFTY", minute) == []  # synthetic: no GIFT service, no macro
-
-    store = GiftStore(td.conn)
-    nse_of(s).gift = GiftNifty(store, s.clock)
-    nifty = nse_of(s).macro_votes("NIFTY", minute)
-    assert [(r.name, r.quality) for r in nifty] == [("gift_nifty", "warming")]  # no row yet
-
-    store.put(GiftSnapshot(MONDAY, 1, 25000.0, 2, 25125.0), 0)
-    (r,) = nse_of(s).macro_votes("NIFTY", minute)
-    assert (r.name, r.quality) == ("gift_nifty", "ok")
-    assert r.score == pytest.approx(1.0 * (1 - 5 / 30))  # +0.50 % at full 0.50
-    assert nse_of(s).macro_votes("FINNIFTY", minute) == []

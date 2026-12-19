@@ -5,7 +5,8 @@ from __future__ import annotations
 import gzip
 import json
 import random
-from datetime import date, datetime
+from datetime import date
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -15,33 +16,26 @@ from tradedisha.bullion.market import tracker as bullion_mod
 from tradedisha.bullion.market.chain import MetalChain
 from tradedisha.bullion.market.tracker import BullionTracker
 from tradedisha.bullion.parameters import BullionParams
-from tradedisha.core.clock import IST, DrivenClock, MarketClock
-from tradedisha.core.events import EventBus
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.market.candles import MINUTE_MS
 from tradedisha.core.market.session import Session
-from tradedisha.core.metrics.latency import LatencyTracker
-from tradedisha.core.store.db import connect
 from tradedisha.core.store.ticks import TickStore
 from tradedisha.macro.market.tracker import MacroTracker
 from tradedisha.testsupport.bullion import bullion_of
 from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.macro import macro_of
-from tradedisha.testsupport.mcx import expiry_ms, fut_record, mcx_records
+from tradedisha.testsupport.mcx_files import expiry_ms, fut_record, mcx_records
 from tradedisha.testsupport.nse import nse_of
-from tradedisha.testsupport.params import app_parameters
-from tradedisha.testsupport.settings import FullSettings, full_params
+from tradedisha.testsupport.session import make_session, play_out, record
+from tradedisha.testsupport.settings import full_params
 from tradedisha.upstox.instruments.master import mcx_master_path, read_commodities
 
 DAY = date(2026, 11, 12)
 GOLD = "MCX_FO|495213"  # the near GOLD future that day; the options are written on it
 EXPIRY = date(2026, 11, 26)
 STRIKES = [134_000.0 + 500 * i for i in range(9)]  # 134,000 to 138,000
-
-
-def at(h: int, m: int, s: int = 0) -> int:
-    return ist_ms(DAY, h, m, s)
+at = partial(ist_ms, DAY)
 
 
 def okey(side: str, strike: float) -> str:
@@ -69,34 +63,8 @@ def _file(tmp_path: Path, *, options: bool = True) -> None:
 
 
 def _session(tmp_path: Path, provider: str = "synthetic", **kw: Any) -> Session:  # noqa: ANN401
-    settings = FullSettings(
-        _env_file=None,
-        db_path=tmp_path / "live.sqlite",
-        data_dir=tmp_path,
-        feed_provider=provider,
-        indices=["NIFTY"],
-        strike_window=2,
-        **kw,
-    )
-    conn = connect(settings.db_path)
-    driven = DrivenClock(datetime(2026, 11, 12, 19, 0, tzinfo=IST))
-    clock = MarketClock(
-        market_open=settings.market_open,
-        market_close=settings.market_close,
-        pre_open_start=settings.pre_open_start,
-        source=driven,
-    )
-    params = app_parameters(conn, settings)
-    params.load()
-    return Session(
-        settings,
-        conn,
-        clock,
-        bus=EventBus(),
-        latency=LatencyTracker(),
-        params=lambda: params.params,
-        driven_clock=driven,
-    )
+    session, _ = make_session(tmp_path, at(19, 0), feed_provider=provider, **kw)
+    return session
 
 
 def _tracker(tmp_path: Path) -> BullionTracker:
@@ -221,10 +189,7 @@ async def test_a_restart_rebuilds_what_every_tick_would_have(
         iv = rng.choice((None, rng.uniform(0.1, 0.3)))  # None: unchanged
         ltp, oi = rng.uniform(500, 900), rng.randrange(1, 99)
         ticks.append(Tick(key=key, ts=ts, ltp=ltp, oi=oi, iv=iv))
-    store = s.bullion_tick_store
-    for t in ticks:
-        store.add(t)
-    store.flush()
+    record(s, ticks, table="bullion_ticks")
     before = at(19, 40)
 
     async def chain() -> MetalChain:
@@ -253,7 +218,6 @@ async def test_replay_rebuilds_the_chain_from_recorded_option_ticks(tmp_path: Pa
     s = _session(
         tmp_path,
         "replay",
-        replay_speed=0,
         replay_date=DAY.isoformat(),
         replay_bullion=True,
     )
@@ -264,12 +228,8 @@ async def test_replay_rebuilds_the_chain_from_recorded_option_ticks(tmp_path: Pa
         store.add(Tick(key=okey("CE", 136_000.0), ts=t + 5_000, ltp=900.0, oi=50 + i))
         store.add(Tick(key=okey("PE", 136_000.0), ts=t + 6_000, ltp=880.0, oi=70 + i))
     store.flush()
-    nse = TickStore(s._conn)
-    nse.add(Tick(key="NSE_INDEX|Nifty 50", ts=at(15, 29), ltp=25_000.0))
-    nse.flush()
-    await s.start()
-    await s.feed_ended.wait()  # set when the recording ends
-    await s.stop()
+    record(s, [Tick(key="NSE_INDEX|Nifty 50", ts=at(15, 29), ltp=25_000.0)])
+    await play_out(s)
     chains = bullion_of(s).chains
     assert chains is not None
     gold = chains.for_market("GOLD")

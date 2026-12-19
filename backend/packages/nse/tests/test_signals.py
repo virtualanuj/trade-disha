@@ -10,15 +10,8 @@ from tradedisha.core.engine.signal_common import Signal, round_rupee
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.indicators.greeks import bs_delta
 from tradedisha.nse.parameters import NseParams
-from tradedisha.testsupport.signals import (
-    ATR,
-    EXPIRY,
-    TODAY,
-    IndexSignalHarness,
-    M,
-    at,
-    spot_bars,
-)
+from tradedisha.testsupport.clock import M
+from tradedisha.testsupport.signals import ATR, EXPIRY, TODAY, IndexSignalHarness, at, spot_bars
 
 
 def test_fires_buy_ce_with_pct_target_and_stop() -> None:

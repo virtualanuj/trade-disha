@@ -1,4 +1,4 @@
-"""Paper trades: entry, every exit path, costs, fill quality, and the journal numbers."""
+"""Paper trades on NIFTY signals: entry, every exit path, costs and fill quality."""
 
 from __future__ import annotations
 
@@ -7,15 +7,9 @@ from datetime import date, time
 
 import pytest
 
-from tradedisha.testsupport.paper import IndexPaperHarness, M, at, nifty_bias
-from tradedisha.trade.trades import (
-    ExitReason,
-    FillQuality,
-    PaperError,
-    PaperTrade,
-    PaperTradeStore,
-    journal_stats,
-)
+from tradedisha.testsupport.clock import M
+from tradedisha.testsupport.paper import IndexPaperHarness, at, nifty_bias
+from tradedisha.trade.trades import PaperError, PaperTradeStore
 
 # -- entry --------------------------------------------------------------------------
 
@@ -349,80 +343,6 @@ def test_bias_reversed_warning_sets_and_clears_without_closing() -> None:
     h.paper.on_bias(nifty_bias(at(10, 3), 0.0))  # neutral no longer opposes
     assert h.paper.open_trades[trade.id].warning is None
     assert h.paper.open_trades[trade.id].status == "open"
-
-
-# -- journal ------------------------------------------------------------------------
-
-
-def _closed(
-    net: float,
-    *,
-    index: str = "NIFTY",
-    reason: ExitReason = "TARGET",
-    quality: FillQuality = "live",
-    minutes: int = 10,
-    n: int = 0,
-) -> PaperTrade:
-    return PaperTrade(
-        id=f"t{n}",
-        signal_id="s",
-        index=index,
-        instrument_key="K",
-        trading_symbol="SYM",
-        direction="BUY_CE",
-        strike=25_000,
-        expiry="2026-11-17",
-        lots=1,
-        qty=65,
-        signal_entry=100,
-        entry_price=100,
-        entry_ts=at(10, 0),
-        slippage=0,
-        target_price=130,
-        stop_price=85,
-        cost=60,
-        status="closed",
-        exit_price=110,
-        exit_ts=at(10, minutes),
-        exit_reason=reason,
-        exit_fill_quality=quality,
-        gross=net + 60,
-        net=net,
-    )
-
-
-def test_journal_stats_overall_and_per_index() -> None:
-    trades = [
-        _closed(1000, n=1),
-        _closed(-400, reason="STOP", minutes=20, n=2),
-        _closed(0, reason="MANUAL", n=3),  # break-even after costs is not a hit
-        _closed(600, index="FINNIFTY", reason="SQUARE_OFF", quality="stale", n=4),
-        replace(_closed(0, n=5), status="open", net=None, gross=None),
-    ]
-
-    overall, fin, nifty = journal_stats(trades)
-
-    assert overall.scope == "overall"
-    assert (overall.trades, overall.hits, overall.hit_rate) == (4, 2, 0.5)
-    assert overall.avg_win == 800.0
-    assert overall.avg_loss == -200.0
-    assert overall.net_total == 1200.0
-    assert overall.gross_total == 1440.0
-    assert overall.avg_duration_s == 750.0
-    assert overall.by_reason == {"TARGET": 1, "STOP": 1, "MANUAL": 1, "SQUARE_OFF": 1}
-    assert overall.non_live_fills == 1
-    assert (fin.scope, fin.trades, fin.hit_rate) == ("FINNIFTY", 1, 1.0)
-    assert (nifty.scope, nifty.trades, nifty.hits, nifty.net_total) == ("NIFTY", 3, 1, 600.0)
-
-
-def test_journal_stats_with_no_trades() -> None:
-    (overall,) = journal_stats([])
-    assert (overall.trades, overall.hit_rate, overall.avg_win, overall.net_total) == (
-        0,
-        None,
-        None,
-        0.0,
-    )
 
 
 def test_store_filters_by_day_index_and_status() -> None:

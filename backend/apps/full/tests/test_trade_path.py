@@ -3,8 +3,6 @@ underlying's, from the recorded ticks."""
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 from fastapi.testclient import TestClient
 
@@ -12,59 +10,12 @@ from tradedisha.bullion.config import BullionSettings
 from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.config import settings_as
 from tradedisha.core.feed.provider import Tick
-from tradedisha.core.store.db import connect
-from tradedisha.core.store.ticks import TickStore
 from tradedisha.testsupport.app import app_state, feed_session, publish
-from tradedisha.testsupport.bullion import GOLD_KEY, M, attach_desk, bullion_bias
+from tradedisha.testsupport.bullion import GOLD_KEY, attach_desk, bullion_bias
+from tradedisha.testsupport.clock import M
 from tradedisha.testsupport.nse import nse_of, open_index_trade
-from tradedisha.trade.api.trade_path import PATH_PAD_MS, path_step
+from tradedisha.trade.api.trade_path import PATH_PAD_MS
 from tradedisha.trade.trades import HintChange, PaperTradeStore
-
-# -- the step --------------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    ("span_ms", "step_ms"),
-    [
-        (0, 1_000),
-        (60_000, 1_000),
-        (1_200_000, 1_000),  # 20 minutes at 1 s is 1,200 points
-        (1_200_001, 2_000),
-        (3_600_000, 5_000),
-        (6 * 3_600_000, 30_000),
-        (14 * 3_600_000, 60_000),
-        (30 * 3_600_000, 120_000),
-        (400 * 3_600_000, 300_000),  # never coarser than 5 minutes
-    ],
-)
-def test_the_step_keeps_a_window_under_twelve_hundred_points(span_ms: int, step_ms: int) -> None:
-    assert path_step(span_ms) == step_ms
-
-
-# -- the store -------------------------------------------------------------------------------
-
-
-def test_the_path_is_the_last_price_of_each_step_of_one_key(tmp_path: Path) -> None:
-    store = TickStore(connect(tmp_path / "p.sqlite"))
-    for ts, ltp in [(999, 1.0), (1_000, 10.0), (1_400, 11.0), (1_900, 12.0), (3_100, 13.0)]:
-        store.add(Tick(key="K", ts=ts, ltp=ltp))
-    store.add(Tick(key="OTHER", ts=1_500, ltp=99.0))
-    store.add(Tick(key="K", ts=5_001, ltp=14.0))  # after the window
-    store.flush()
-    assert store.price_path("K", 1_000, 5_000, 1_000) == [(1_900, 12.0), (3_100, 13.0)]
-    assert store.price_path("NONE", 0, 9_000, 1_000) == []
-
-
-def test_bullion_paths_come_from_their_own_table(tmp_path: Path) -> None:
-    conn = connect(tmp_path / "b.sqlite")
-    nse, mcx = TickStore(conn), TickStore(conn, table="bullion_ticks")
-    mcx.add(Tick(key=GOLD_KEY, ts=1_000, ltp=135_000.0))
-    mcx.flush()
-    assert mcx.price_path(GOLD_KEY, 0, 2_000, 1_000) == [(1_000, 135_000.0)]
-    assert nse.price_path(GOLD_KEY, 0, 2_000, 1_000) == []
-
-
-# -- through the API -------------------------------------------------------------------------
 
 
 def test_an_open_trades_path_runs_to_now_with_the_index_spot(client: TestClient) -> None:

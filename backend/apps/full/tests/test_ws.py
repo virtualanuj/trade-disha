@@ -1,74 +1,52 @@
 """WebSocket contract: hello snapshot, then tick frames with latency stamps."""
 
 import asyncio
-import json
-from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
-from tradedisha.core.api.ws import WsHub
 from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.engine.aggregator import Bias
 from tradedisha.core.engine.bias_common import BiasComputed, OverlayPoint
 from tradedisha.core.events import CandlesRepaired
 from tradedisha.core.market.news import Headline
 from tradedisha.nse.market.flow import FlowReading
-from tradedisha.testsupport.app import app_state, feed_session
+from tradedisha.testsupport.app import app_state, feed_session, next_frame, read_hello, ws_hub
 from tradedisha.testsupport.nse import nse_frames, wait_for_chain
 
 
 def test_hello_then_ticks(client: TestClient) -> None:
     with client.websocket_connect("/ws") as ws:
-        hello = json.loads(ws.receive_text())
-        assert hello["type"] == "hello"
+        hello = read_hello(ws)
         assert hello["payload"]["health"]["feed"]["provider"] == "synthetic"
         assert [i["index"] for i in hello["payload"]["instruments"]] == ["NIFTY"]
         assert len(hello["payload"]["prices"]) == 1
         assert isinstance(hello["payload"]["flow"], list)
 
-        seen: dict[str, dict[str, Any]] = {}
-        for _ in range(40):
-            frame = json.loads(ws.receive_text())
-            if frame["type"] == "tick":
-                seen[str(frame["payload"]["index"])] = frame
-            if seen:
-                break
-
-        assert set(seen) == {"NIFTY"}
-        nifty = seen["NIFTY"]
+        nifty = next_frame(ws, "tick")
+        assert nifty["payload"]["index"] == "NIFTY"
         assert nifty["t_in"] is not None
         assert nifty["t_out"] >= nifty["t_in"]
         prices = (nifty["payload"]["spot_ltp"], nifty["payload"]["fut_ltp"])
         assert any(p is not None for p in prices)  # whichever leg ticked first
 
         ws.send_text('{"type":"ping"}')
-        for _ in range(40):
-            frame = json.loads(ws.receive_text())
-            if frame["type"] == "pong":
-                break
-        else:
-            raise AssertionError("no pong")
+        next_frame(ws, "pong")
 
 
 def test_a_ping_is_answered_however_it_is_spaced_and_junk_is_ignored(client: TestClient) -> None:
     """The pong goes through the page's queue, the one writer of its socket."""
     with client.websocket_connect("/ws") as ws:
-        json.loads(ws.receive_text())  # hello
+        read_hello(ws)
         ws.send_text("not json")
         ws.send_text('["a list"]')
         ws.send_text('{ "type": "ping" }')
-        for _ in range(400):
-            frame = json.loads(ws.receive_text())
-            if frame["type"] == "pong":
-                break
-        else:
-            raise AssertionError("no pong")
+        next_frame(ws, "pong")
 
 
 def test_hello_carries_news_needing_login_on_synthetic(client: TestClient) -> None:
     with client.websocket_connect("/ws") as ws:
-        hello = json.loads(ws.receive_text())
+        hello = read_hello(ws)
     news = hello["payload"]["news"]
     assert (news["status"], news["error"], news["fetched_at"], news["items"]) == (
         "needs_login",
@@ -86,14 +64,9 @@ def test_news_change_is_pushed(client: TestClient) -> None:
     item = Headline("Market wrap", "Nifty up", "https://x/1", 1_700_000_000_000, ("SBIN", "ITC"))
     assert client.portal is not None
     with client.websocket_connect("/ws") as ws:
-        ws.receive_text()  # hello
+        read_hello(ws)
         client.portal.call(td.news._update, "ok", [item], None)
-        for _ in range(400):
-            frame = json.loads(ws.receive_text())
-            if frame["type"] == "news":
-                break
-        else:
-            raise AssertionError("no news frame")
+        frame = next_frame(ws, "news")
     assert frame["payload"]["status"] == "ok"
     assert frame["payload"]["items"] == [
         {
@@ -117,17 +90,11 @@ def test_a_bias_frame_carries_the_gate_of_its_own_minute(client: TestClient) -> 
         "NIFTY", minute_ts, bias, OverlayPoint(minute_ts, None, None, None, None, 0)
     )
     with client.websocket_connect("/ws") as ws:
-        ws.receive_text()  # hello
+        read_hello(ws)
         assert client.portal is not None
         client.portal.call(s.on_bias, computed)  # every bias listener, on the loop
-        for _ in range(400):
-            frame = json.loads(ws.receive_text())
-            p = frame["payload"]
-            if frame["type"] == "bias" and p["bias"]["strength"] == 80:
-                break
-        else:
-            raise AssertionError("no bias frame")
-    gate = next(g for g in p["gates"] if g["index"] == "NIFTY")
+        frame = next_frame(ws, "bias", lambda p: p["bias"]["strength"] == 80)
+    gate = next(g for g in frame["payload"]["gates"] if g["index"] == "NIFTY")
     assert (gate["minute_ts"], gate["fired"]) == (minute_ts, True)
 
 
@@ -139,10 +106,8 @@ def test_every_frame_carries_the_market_clock(
     td = app_state(client)
     monkeypatch.setattr(td.clock, "now_ms", lambda: replayed)
     with client.websocket_connect("/ws") as ws:
-        hello = json.loads(ws.receive_text())
-        tick = next(
-            f for f in (json.loads(ws.receive_text()) for _ in range(40)) if f["type"] == "tick"
-        )
+        hello = read_hello(ws)
+        tick = next_frame(ws, "tick")
     assert hello["t_mkt"] == replayed
     assert tick["t_mkt"] == replayed
     assert tick["ts"] != replayed  # `ts` stays the wall-clock send time
@@ -151,15 +116,10 @@ def test_every_frame_carries_the_market_clock(
 # -- review fixes (10/12/2026) -----------------------------------------------------------
 
 
-def _hub(client: TestClient) -> WsHub:
-    hub: WsHub = client.app.state.ws_hub  # type: ignore[attr-defined]
-    return hub
-
-
 def test_the_pusher_survives_an_index_the_session_no_longer_has(client: TestClient) -> None:
     """A price or chain queued by a session since replaced (enhancement 45) must not end
     the pusher: it had no guard, so no page got another frame until a restart."""
-    hub = _hub(client)
+    hub = ws_hub(client)
     assert client.portal is not None
 
     def queue_ghosts() -> None:
@@ -167,22 +127,18 @@ def test_the_pusher_survives_an_index_the_session_no_longer_has(client: TestClie
         nse_frames(hub)._chain_dirty["GONE"] = epoch_ms_now()
 
     with client.websocket_connect("/ws") as ws:
-        assert json.loads(ws.receive_text())["type"] == "hello"
+        read_hello(ws)
         client.portal.call(queue_ghosts)
         client.portal.call(asyncio.sleep, 0.1)  # several pusher passes
         assert hub._task is not None
         assert not hub._task.done()
-        for _ in range(600):
-            if json.loads(ws.receive_text())["type"] == "tick":
-                break
-        else:
-            raise AssertionError("no tick frame after the stale entries")
+        next_frame(ws, "tick")
 
 
 def test_flow_queued_while_no_page_is_open_is_not_sent_later(client: TestClient) -> None:
     """With nobody connected, the next hello carries the flow: a reading queued meanwhile
     (yesterday's, across a new-day login) must not follow that hello."""
-    hub = _hub(client)
+    hub = ws_hub(client)
     assert client.portal is not None
     # an index no tracker of this session writes, so only the drop can clear it
     stale = FlowReading(
@@ -198,12 +154,7 @@ def test_repaired_candles_send_every_page_a_fresh_hello(client: TestClient) -> N
     td = app_state(client)
     assert client.portal is not None
     with client.websocket_connect("/ws") as ws:
-        ws.receive_text()  # hello
+        read_hello(ws)
         client.portal.call(td.events.publish, CandlesRepaired("nse"))
-        for _ in range(400):
-            frame = json.loads(ws.receive_text())
-            if frame["type"] == "hello":
-                break
-        else:
-            raise AssertionError("no second hello")
+        frame = next_frame(ws, "hello")
     assert "candles" in frame["payload"]

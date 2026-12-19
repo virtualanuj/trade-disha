@@ -5,29 +5,21 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from tradedisha.bullion.engine.bias import BullionBiasEngine
-from tradedisha.bullion.market.tracker import CONTRACTS, BullionTracker, family
+from tradedisha.bullion.market.tracker import BullionTracker
 from tradedisha.bullion.parameters import BullionParams
 from tradedisha.core.clock import epoch_ms_now
-from tradedisha.core.engine.bias_common import BiasComputed
-from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
-from tradedisha.core.store.db import connect
 from tradedisha.testsupport.app import app_state, publish
 from tradedisha.testsupport.bullion import (
     GOLD_KEY,
     GOLDM_KEY,
-    SILVER_KEY,
     at,
     bullion_bias,
     bullion_contracts,
     bullion_of,
-    rising_candles,
 )
 from tradedisha.testsupport.bullion_paper import PaperHarness
 from tradedisha.trade.trades import PaperError
-
-M = 60_000
 
 
 def _tracker(*, minis: bool = True) -> BullionTracker:
@@ -36,51 +28,6 @@ def _tracker(*, minis: bool = True) -> BullionTracker:
 
 def _harness(tmp_path: Path, *, minis: bool = True) -> PaperHarness:
     return PaperHarness(tmp_path, now=at(20, 1, 20), tracker=_tracker(minis=minis))
-
-
-# -- the four markets ------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    ("name", "metal"),
-    [("GOLD", "GOLD"), ("GOLDM", "GOLD"), ("SILVER", "SILVER"), ("SILVERM", "SILVER")],
-)
-def test_each_contract_belongs_to_its_metal(name: str, metal: str) -> None:
-    assert family(name) == metal
-    assert name in CONTRACTS
-
-
-def test_a_mini_ticks_into_its_own_candles_book_and_card() -> None:
-    t = _tracker()
-    t0 = at(20, 1)
-    for i, px in enumerate([135_000.0, 135_020.0, 135_010.0]):
-        t.on_tick(StampedTick(Tick(key=GOLDM_KEY, ts=t0 + i * M, ltp=px, oi=900 + i), t0))
-    assert [c.close for c in t.closed_candles("GOLDM")] == [135_000.0, 135_020.0]
-    assert [b.oi for b in t.minute_book("GOLDM", t0 + M)] == [900, 901]
-    assert t.closed_candles("GOLD") == []  # the full contract is its own market
-    snap = {s.metal: s for s in t.snapshot().metals}
-    assert list(snap) == ["GOLD", "GOLDM", "SILVER", "SILVERM"]
-    assert (snap["GOLDM"].ltp, snap["GOLDM"].point_value) == (135_010.0, 10)
-    assert snap["GOLD"].ltp is None
-
-
-def test_a_mini_has_its_own_view_and_reads_the_other_metals_full_future(tmp_path: Path) -> None:
-    t = _tracker()
-    t0 = at(20, 1)
-    t.seed("GOLDM", rising_candles(GOLDM_KEY, t0, 30))
-    t.seed("SILVER", rising_candles(SILVER_KEY, t0, 30))
-    seen: list[BiasComputed] = []
-    engine = BullionBiasEngine(
-        tracker=t, params=BullionParams, conn=connect(tmp_path / "b.sqlite"), on_bias=seen.append
-    )
-    b = engine.evaluate("GOLDM", t0 + 29 * M)
-    assert b.index == "GOLDM"
-    assert b.bias.bias > 0  # GOLDM's own climb
-    names = [c.result.name for c in b.bias.contributions]
-    assert "peer_metal" in names
-    peer = next(c.result for c in b.bias.contributions if c.result.name == "peer_metal")
-    assert peer.note.startswith("SILVER trend")  # the full future, not SILVERM
-    assert peer.score > 0
 
 
 # -- signals and trades ----------------------------------------------------------------------
@@ -173,29 +120,6 @@ def test_lots_outside_one_to_a_hundred_are_refused(tmp_path: Path, lots: int) ->
     h.quote(GOLDM_KEY, 135_000.0)
     q = h.paper.quote_manual("GOLDM", "BUY_FUT", None, lots=lots)
     assert q.refusal == "lots must be 1 to 100"
-
-
-# -- parameters ------------------------------------------------------------------------------
-
-
-def test_a_version_that_chose_a_contract_still_loads() -> None:
-    stored = BullionParams().model_dump(mode="json")
-    stored["bullion"]["gold_contract"] = "GOLDM"
-    stored["bullion"]["silver_contract"] = "SILVER"
-    p = BullionParams.model_validate(stored)
-    assert "gold_contract" not in p.bullion.model_dump()
-
-
-def test_the_minis_have_their_own_factor_switches() -> None:
-    p = BullionParams()
-    off = p.factors.model_copy(
-        update={"goldm": p.factors.goldm.model_copy(update={"net_volume": "off"})}
-    )
-    assert off.off_for("GOLDM") == frozenset({"net_volume"})
-    assert off.off_for("GOLD") == frozenset()
-    stored = BullionParams().model_dump(mode="json")
-    del stored["factors"]["goldm"], stored["factors"]["silverm"]
-    assert BullionParams.model_validate(stored).factors.off_for("SILVERM") == frozenset()
 
 
 # -- through the API ---------------------------------------------------------------------

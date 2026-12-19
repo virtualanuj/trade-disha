@@ -1,21 +1,10 @@
 import { renderHook } from '@testing-library/react'
 
-import type { NewsOut } from '../api/types'
+import { makeHeadline, makeNews } from '../test/fixtures'
 import { NEWS_SEEN_KEY, useNewsSeen } from './useNewsSeen'
 
-const news = (...ts: number[]): NewsOut => ({
-  status: 'ok',
-  error: null,
-  fetched_at: 1,
-  stock_indices: {},
-  items: ts.map((t) => ({
-    heading: `h${String(t)}`,
-    summary: null,
-    link: null,
-    published_ts: t,
-    symbols: [],
-  })),
-})
+const news = (...ts: number[]) =>
+  makeNews(ts.map((t) => makeHeadline({ heading: `h${String(t)}`, published_ts: t })))
 
 const stored = () => JSON.parse(localStorage.getItem(NEWS_SEEN_KEY) ?? 'null') as unknown
 

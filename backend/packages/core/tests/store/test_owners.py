@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date
 
 import pytest
 
-from tradedisha.core.clock import IST, ist_to_ms
 from tradedisha.core.store.db import connect
 from tradedisha.core.store.owners import (
     TickGroup,
@@ -18,6 +17,7 @@ from tradedisha.core.store.owners import (
     read_marks,
 )
 from tradedisha.core.store.ticks import TickTable
+from tradedisha.testsupport.clock import ist_ms
 
 NSE = TickStoreKind("nse", "NSE ticks", "nse", "ticks")
 MCX = TickStoreKind("bullion", "MCX bullion ticks", "bullion", "bullion_ticks", ("MCX_FO|",))
@@ -117,13 +117,9 @@ def test_pruning_every_store_takes_every_row_up_to_the_day() -> None:
     assert {(g.key, g.day) for g in plan.delete} == {(g.key, g.day) for g in groups if g.day <= D11}
 
 
-def _ms(day: date, h: int = 10) -> int:
-    return ist_to_ms(datetime(day.year, day.month, day.day, h, 0, tzinfo=IST))
-
-
 def test_day_number_is_the_ist_calendar_day() -> None:
-    assert day_number(_ms(D10, 0)) == day_number(_ms(D10, 23))
-    assert day_number(_ms(D11, 0)) == day_number(_ms(D10, 23)) + 1
+    assert day_number(ist_ms(D10, 0)) == day_number(ist_ms(D10, 23))
+    assert day_number(ist_ms(D11, 0)) == day_number(ist_ms(D10, 23)) + 1
 
 
 def test_owners_are_written_once_per_key_and_day_and_read_back_with_the_groups() -> None:
@@ -136,9 +132,9 @@ def test_owners_are_written_once_per_key_and_day_and_read_back_with_the_groups()
 
     owners = TickOwners(conn, owners_of)
     for h in (10, 11, 12):
-        owners.note(GOLD, _ms(D10, h))
-        owners.note("MCX_FO|NOBODY", _ms(D10, h))
-    owners.note(GOLD, _ms(D11))
+        owners.note(GOLD, ist_ms(D10, h))
+        owners.note("MCX_FO|NOBODY", ist_ms(D10, h))
+    owners.note(GOLD, ist_ms(D11, 10))
     rows = conn.execute("SELECT day, key, market FROM tick_owners ORDER BY day, market")
     assert [tuple(r) for r in rows] == [
         ("2026-11-10", GOLD, "bullion"),
@@ -150,8 +146,10 @@ def test_owners_are_written_once_per_key_and_day_and_read_back_with_the_groups()
     assert asked.count("MCX_FO|NOBODY") == 3  # nobody yet: asked again
 
     for day in (D10, D10, D11):
-        conn.execute("INSERT INTO bullion_ticks (key, ts, ltp) VALUES (?, ?, 1)", (GOLD, _ms(day)))
-    conn.execute("INSERT INTO ticks (key, ts, ltp) VALUES (?, ?, 1)", (NIFTY, _ms(D10)))
+        conn.execute(
+            "INSERT INTO bullion_ticks (key, ts, ltp) VALUES (?, ?, 1)", (GOLD, ist_ms(day, 10))
+        )
+    conn.execute("INSERT INTO ticks (key, ts, ltp) VALUES (?, ?, 1)", (NIFTY, ist_ms(D10, 10)))
     got = sorted(read_groups(conn), key=lambda g: (g.table, g.day))
     assert got == [
         TickGroup("bullion_ticks", GOLD, D10, 2, frozenset({"bullion", "macro"})),

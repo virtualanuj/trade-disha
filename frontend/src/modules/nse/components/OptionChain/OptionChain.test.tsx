@@ -1,39 +1,34 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 
-import type { ChainOut, LegOut } from '../../types'
+import { makeChain, makeLeg } from '../../test/fixtures'
+import type { LegOut } from '../../types'
 import { oiHeat } from '../../chain'
 import { OptionChain } from './OptionChain'
 
-const leg = (over: Partial<LegOut> = {}): LegOut => ({
-  ltp: 100,
-  chg_pct: 1.5,
-  oi: 1_250_000,
-  oi_chg_open: 50_000,
-  oi_chg_min: 1_000,
-  iv: 13.2,
-  buildup: 'long_buildup',
-  ...over,
-})
+const leg = (over: Partial<LegOut> = {}) =>
+  makeLeg({
+    chg_pct: 1.5,
+    oi: 1_250_000,
+    oi_chg_open: 50_000,
+    oi_chg_min: 1_000,
+    iv: 13.2,
+    buildup: 'long_buildup',
+    ...over,
+  })
 
-const chain: ChainOut = {
-  index: 'NIFTY',
+const chain = makeChain({
   expiry: '2026-11-17',
-  step: 50,
-  atm: 25000,
-  spot: 25010,
   pcr: 1.18,
   max_pain: 25050,
   total_ce_oi: 3_000_000,
   total_pe_oi: 3_540_000,
-  oi_baseline: 'session_open',
   max_abs_oi_chg: 50_000,
-  updated_ts: 1_700_000_000_000,
   rows: [
     { strike: 24950, ce: leg(), pe: leg({ oi_chg_open: -20_000, buildup: 'long_unwinding' }) },
     { strike: 25000, ce: leg(), pe: leg() },
     { strike: 25050, ce: leg({ oi: null, oi_chg_open: null }), pe: leg() },
   ],
-}
+})
 
 describe('OptionChain', () => {
   it('shows PCR, max pain and highlights the ATM row', () => {

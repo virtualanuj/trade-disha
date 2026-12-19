@@ -1,8 +1,7 @@
-import type { BiasOut, CandleOut, OverlayOut } from '../core/api/types'
 import { applyHello, MarketSocket } from '../core/api/ws'
 import { frameLog } from '../core/lib/frameLog'
 import { useMarketStore } from '../core/state/store'
-import { makeHello } from '../core/test/fixtures'
+import { makeBias, makeCandle, makeHello, makeOverlay } from '../core/test/fixtures'
 import { resetStores } from './test/modules'
 import { FakeSocket, latest } from '../core/test/socket'
 import { BULLION } from '../modules/bullion/module'
@@ -10,7 +9,8 @@ import { useBullionStore } from '../modules/bullion/store'
 import { makeMetal } from '../modules/bullion/test/fixtures'
 import type { BullionFrame, BullionMetalOut } from '../modules/bullion/types'
 import { useNseStore } from '../modules/nse/store'
-import { makeIndex } from '../modules/nse/test/fixtures'
+import { makeFlow, makeIndex } from '../modules/nse/test/fixtures'
+import { makeBank } from '../modules/trade/test/fixtures'
 import { APP } from './full'
 
 /*
@@ -41,18 +41,8 @@ describe('the socket in the full app', () => {
   })
 
   // what every app's hello carries; each market adds its own keys (E77.5a)
-  const coreHello = {
-    health: {},
-    bias: [],
-    parameters: {},
-    signals_active: [],
-    signals_today: [],
-    gates: [],
-    paper_trades: [],
-    bank: {},
-    quotes: [],
-    news: { headlines: [] },
-  }
+  const coreHello = makeHello({ paper_trades: [], bank: makeBank() })
+
   it('reads the bullion keys of an app without bullion as empty', () => {
     socket.start()
     latest().open()
@@ -79,16 +69,20 @@ describe('the socket in the full app', () => {
   it('hands a module’s frame to that module and tags it in the frame log', () => {
     socket.start()
     latest().open()
-    latest().frame('flow', { index: 'NIFTY', score: 0.3 })
+    latest().frame('flow', makeFlow({ score: 0.3 }))
     expect(useNseStore.getState().flow.NIFTY?.score).toBe(0.3)
     expect(frameLog.list()[0]?.owner).toBe('nse')
   })
 })
 
 describe('bias per minute, for the chart hover (E63)', () => {
+  beforeEach(() => {
+    resetStores()
+  })
+
   const bias = (index: string, t: number, value: number) =>
-    ({ index, minute_ts: t, bias: value, label: 'Neutral', strength: 5 }) as BiasOut
-  const overlay = (t: number) => ({ t }) as OverlayOut
+    makeBias({ index, minute_ts: t, bias: value, label: 'Neutral', strength: 5 })
+  const overlay = (t: number) => makeOverlay({ t })
 
   it('takes today’s points from hello and the bullion candles, then adds each bias frame', () => {
     hello({
@@ -125,6 +119,9 @@ describe('bias per minute, for the chart hover (E63)', () => {
   })
 
   it('keeps the metals’ points when a bullion snapshot comes without candles', () => {
+    const { applyBias } = useMarketStore.getState()
+    applyBias(bias('GOLD', 7, -0.3), overlay(7))
+    applyBias(bias('GOLD', 8, 0.2), overlay(8))
     useBullionStore.getState().applyBullion({ metals: [], ratio: null })
     expect(useMarketStore.getState().biasPoints.GOLD?.map((p) => p.t)).toEqual([7, 8])
   })
@@ -160,9 +157,7 @@ describe('the open tab (E77.9: each module gives its tabs)', () => {
     hello({
       instruments: [makeIndex()],
       bullion: { metals: [metal], ratio: null },
-      bullion_candles: [
-        { metal: 'GOLD', candles: [{ t: 1 } as CandleOut], overlays: [], bias: [] },
-      ],
+      bullion_candles: [{ metal: 'GOLD', candles: [makeCandle({ t: 1 })], overlays: [], bias: [] }],
     })
     expect(useMarketStore.getState().selectedIndex).toBe('GOLD')
     expect(useBullionStore.getState().bullionCandles.GOLD).toHaveLength(1)

@@ -1,19 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import type { CandleOut } from '../api/types'
+import { makeCandle } from '../test/fixtures'
 import { netVolumeAt, netVolumeBars } from './netVolume'
 
-const c = (t: number, v: number, bv: number | null, sv: number | null): CandleOut => ({
-  t,
-  o: 1,
-  h: 1,
-  l: 1,
-  c: 1,
-  v,
-  synthetic: false,
-  bv,
-  sv,
-})
+const c = (t: number, v: number, bv: number | null, sv: number | null) =>
+  makeCandle({ t, v, bv, sv })
 
 describe('net volume', () => {
   it('gives one bar per minute with side data: buys minus sells', () => {

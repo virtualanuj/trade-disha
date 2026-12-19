@@ -16,11 +16,10 @@ from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
 from tradedisha.nse.market.chain import ChainState
 from tradedisha.nse.parameters import NseParams
-from tradedisha.testsupport.clock import ist_ms
+from tradedisha.testsupport.clock import M, ist_ms
 
 TODAY = date(2026, 11, 12)
 EXPIRY = date(2026, 11, 17)
-M = 60_000
 
 
 def at(day: date, h: int, m: int) -> int:

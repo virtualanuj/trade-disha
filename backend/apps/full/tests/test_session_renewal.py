@@ -6,28 +6,21 @@ ends at 03:30) is where it is replaced, as a process restart would.
 """
 
 import asyncio
-import json
 from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 
-from tradedisha.core.api.ws import WsHub
 from tradedisha.core.app_state import AppState
 from tradedisha.core.feed.provider import MarketDataProvider
 from tradedisha.core.market.session import Session
-from tradedisha.testsupport.app import app_state
+from tradedisha.testsupport.app import app_state, next_frame, read_hello, ws_hub
 from tradedisha.testsupport.nse import nse_frames, nse_of
 
 
 def _login(client: TestClient) -> None:
     assert client.portal is not None
     client.portal.call(app_state(client).start_session)
-
-
-def _hub(client: TestClient) -> WsHub:
-    hub: WsHub = client.app.state.ws_hub  # type: ignore[attr-defined]
-    return hub
 
 
 def _left_running_overnight(td: AppState) -> None:
@@ -51,25 +44,17 @@ def test_a_login_on_a_later_day_replaces_the_session(client: TestClient) -> None
 
     # the hub follows the new session: its ticks reach a page
     with client.websocket_connect("/ws") as ws:
-        assert json.loads(ws.receive_text())["type"] == "hello"
-        for _ in range(600):
-            if json.loads(ws.receive_text())["type"] == "tick":
-                break
-        else:
-            raise AssertionError("no tick frame from the new session")
+        read_hello(ws)
+        next_frame(ws, "tick")
 
 
 def test_an_open_page_is_sent_a_fresh_hello(client: TestClient) -> None:
     td = app_state(client)
     with client.websocket_connect("/ws") as ws:
-        assert json.loads(ws.receive_text())["type"] == "hello"
+        read_hello(ws)
         td.session.started_day = td.clock.today() - timedelta(days=1)
         _login(client)
-        for _ in range(2000):
-            if json.loads(ws.receive_text())["type"] == "hello":
-                break
-        else:
-            raise AssertionError("the page was not sent a new hello")
+        next_frame(ws, "hello")
 
 
 def test_a_second_login_the_same_day_keeps_the_session(client: TestClient) -> None:
@@ -88,7 +73,7 @@ def test_a_failed_fresh_start_still_moves_the_hub_so_a_retry_works(
 ) -> None:
     """The fresh session fails to start (a network blip at the morning login): the hub must
     follow it anyway, or the retry's feed never reaches a page."""
-    td, hub = app_state(client), _hub(client)
+    td, hub = app_state(client), ws_hub(client)
     _left_running_overnight(td)
     real_start = Session._start
     calls = 0
@@ -113,19 +98,15 @@ def test_a_failed_fresh_start_still_moves_the_hub_so_a_retry_works(
     assert retried.started
     assert nse_of(retried).candle_listeners.count(nse_frames(hub)._on_candle) == 1
     with client.websocket_connect("/ws") as ws:
-        assert json.loads(ws.receive_text())["type"] == "hello"
-        for _ in range(600):
-            if json.loads(ws.receive_text())["type"] == "tick":
-                break
-        else:
-            raise AssertionError("no tick frame after the retry")
+        read_hello(ws)
+        next_frame(ws, "tick")
 
 
 def test_two_logins_at_once_on_a_new_day_replace_the_session_once(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Two tabs, or a double click, finish the login together: one fresh session, one hub."""
-    td, hub = app_state(client), _hub(client)
+    td, hub = app_state(client), ws_hub(client)
     _left_running_overnight(td)
     made: list[Session] = []
     real_fresh = Session.fresh

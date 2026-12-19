@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -30,7 +29,7 @@ from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import SPEC, build_synthetic_master
 from tradedisha.nse.market.chain import ChainState
 from tradedisha.nse.parameters import NSE_SECTION, NiftyFactors, NseParams
-from tradedisha.testsupport.app import app_state
+from tradedisha.testsupport.app import app_state, next_frame, read_hello
 from tradedisha.testsupport.nse import nse_of
 from tradedisha.testsupport.params import app_parameters
 from tradedisha.testsupport.settings import FullSettings, full_params
@@ -43,15 +42,11 @@ CONTRACTS = ("GOLD", "GOLDM", "SILVER", "SILVERM")
 # -- the model -----------------------------------------------------------------------
 
 
-def test_every_factor_is_on_by_default_and_a_section_without_switches_loads_all_on() -> None:
+def test_every_factor_is_on_by_default() -> None:
     nse, bullion = NseParams(), BullionParams()
     assert switched_off(nse.factors) == frozenset()
     for contract in CONTRACTS:
         assert bullion.factors.off_for(contract) == frozenset()
-    for model, p in ((NseParams, nse), (BullionParams, bullion)):
-        stored = p.model_dump(mode="json")
-        del stored["factors"]
-        assert model.model_validate(stored) == p
 
 
 def test_each_contract_reads_its_own_switches() -> None:
@@ -186,17 +181,12 @@ def test_a_typed_save_keeps_the_switches_in_force(svc: ParameterService) -> None
 
 def test_the_api_flips_a_factor_and_announces_the_version(client: TestClient) -> None:
     with client.websocket_connect("/ws") as ws:
-        ws.receive_text()  # hello
+        read_hello(ws)
         r = client.put("/api/parameters/factors/NIFTY/ema_cross", json={"enabled": False})
         assert r.status_code == 200
         assert (r.json()["version"], r.json()["tag"]) == (2, "Factor NIFTY.ema_cross: off")
         assert r.json()["params"]["nse"]["factors"]["ema_cross"] == "off"
-        for _ in range(2000):  # frames queued before it (ticks, chains) come first
-            frame = json.loads(ws.receive_text())
-            if frame["type"] == "parameters":
-                break
-        else:
-            raise AssertionError("no parameters frame")
+        frame = next_frame(ws, "parameters")
     assert frame["payload"]["version"] == 2
     td = app_state(client)
     assert switched_off(td.session.params().section(NseParams).factors) == {"ema_cross"}

@@ -10,44 +10,44 @@ from hypothesis import strategies as st
 
 from tradedisha.nse.indicators.gift import GiftSnapshot, gift_gap, snapshot_from
 from tradedisha.nse.parameters import NiftyMacro
+from tradedisha.testsupport.clock import M
 
-MIN = 60_000
 DAY = date(2026, 11, 19)
-PREV_CLOSE = 1_000_000 * MIN  # 15:30 on the previous NSE day, as epoch ms
-OPEN = PREV_CLOSE + 1065 * MIN  # 09:15 the next day
+PREV_CLOSE = 1_000_000 * M  # 15:30 on the previous NSE day, as epoch ms
+OPEN = PREV_CLOSE + 1065 * M  # 09:15 the next day
 
 
 def _snap(ref: float = 25000.0, preopen: float = 25125.0) -> GiftSnapshot:
-    return GiftSnapshot(DAY, PREV_CLOSE - MIN, ref, OPEN - MIN, preopen)
+    return GiftSnapshot(DAY, PREV_CLOSE - M, ref, OPEN - M, preopen)
 
 
 # -- the snapshot -------------------------------------------------------------------
 
 
 def test_snapshot_reads_the_last_close_before_each_cut_off() -> None:
-    prev = [(PREV_CLOSE - 3 * MIN, 1.0), (PREV_CLOSE - MIN, 2.0), (PREV_CLOSE, 3.0)]
-    today = [(OPEN - 2 * MIN, 4.0), (OPEN - MIN, 5.0), (OPEN, 6.0)]
+    prev = [(PREV_CLOSE - 3 * M, 1.0), (PREV_CLOSE - M, 2.0), (PREV_CLOSE, 3.0)]
+    today = [(OPEN - 2 * M, 4.0), (OPEN - M, 5.0), (OPEN, 6.0)]
     s = snapshot_from(prev, today, day=DAY, prev_close_ms=PREV_CLOSE, open_ms=OPEN)
-    assert s == GiftSnapshot(DAY, PREV_CLOSE - MIN, 2.0, OPEN - MIN, 5.0)
+    assert s == GiftSnapshot(DAY, PREV_CLOSE - M, 2.0, OPEN - M, 5.0)
     assert s.move_pct == pytest.approx(150.0)
 
 
 def test_snapshot_skips_a_missing_minute_at_the_close() -> None:
-    prev = [(PREV_CLOSE - 4 * MIN, 1.0)]  # 15:29 itself did not trade
-    s = snapshot_from(prev, [(OPEN - MIN, 2.0)], day=DAY, prev_close_ms=PREV_CLOSE, open_ms=OPEN)
+    prev = [(PREV_CLOSE - 4 * M, 1.0)]  # 15:29 itself did not trade
+    s = snapshot_from(prev, [(OPEN - M, 2.0)], day=DAY, prev_close_ms=PREV_CLOSE, open_ms=OPEN)
     assert s is not None
-    assert (s.ref_ts, s.ref_close) == (PREV_CLOSE - 4 * MIN, 1.0)
+    assert (s.ref_ts, s.ref_close) == (PREV_CLOSE - 4 * M, 1.0)
 
 
 @pytest.mark.parametrize(
     ("prev", "today"),
     [
-        ([], [(OPEN - MIN, 2.0)]),  # no close on the previous day
-        ([(PREV_CLOSE - 31 * MIN, 1.0)], [(OPEN - MIN, 2.0)]),  # nothing near the close
-        ([(PREV_CLOSE - MIN, 1.0)], []),  # nothing overnight
-        ([(PREV_CLOSE - MIN, 1.0)], [(OPEN, 2.0)]),  # only after the open
-        ([(PREV_CLOSE - MIN, 1.0)], [(PREV_CLOSE - 2 * MIN, 2.0)]),  # not after the close
-        ([(PREV_CLOSE - MIN, 0.0)], [(OPEN - MIN, 2.0)]),  # a zero reference
+        ([], [(OPEN - M, 2.0)]),  # no close on the previous day
+        ([(PREV_CLOSE - 31 * M, 1.0)], [(OPEN - M, 2.0)]),  # nothing near the close
+        ([(PREV_CLOSE - M, 1.0)], []),  # nothing overnight
+        ([(PREV_CLOSE - M, 1.0)], [(OPEN, 2.0)]),  # only after the open
+        ([(PREV_CLOSE - M, 1.0)], [(PREV_CLOSE - 2 * M, 2.0)]),  # not after the close
+        ([(PREV_CLOSE - M, 0.0)], [(OPEN - M, 2.0)]),  # a zero reference
     ],
 )
 def test_no_snapshot_without_both_prices(

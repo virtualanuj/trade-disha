@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tradedisha.nse.parameters import NseParams
-from tradedisha.testsupport.app import app_state
+from tradedisha.testsupport.app import app_state, next_frame, read_hello
 
 
 def _values(client: TestClient) -> dict[str, Any]:
@@ -119,17 +119,12 @@ def test_history_and_revert(client: TestClient) -> None:
 
 def test_a_save_is_announced_on_the_websocket(client: TestClient) -> None:
     with client.websocket_connect("/ws") as ws:
-        hello = ws.receive_json()
-        assert hello["type"] == "hello"
+        hello = read_hello(ws)
         assert hello["payload"]["parameters"]["version"] == 1
         values = _values(client)
         values["nse"]["bias"].update({"entry_threshold": 0.6})
         client.put("/api/parameters", json={"tag": "higher bar", "params": values})
-        for _ in range(500):
-            frame = ws.receive_json()
-            if frame["type"] == "parameters":
-                break
-        assert frame["type"] == "parameters"
+        frame = next_frame(ws, "parameters")
         assert (frame["payload"]["version"], frame["payload"]["tag"]) == (2, "higher bar")
         assert frame["payload"]["effective_from_minute_ts"] % 60_000 == 0
 
@@ -143,14 +138,11 @@ def test_a_save_applies_from_the_market_clocks_next_minute(
     td = app_state(client)
     monkeypatch.setattr(td.clock, "now_ms", lambda: replayed)
     with client.websocket_connect("/ws") as ws:
-        ws.receive_json()  # hello
+        read_hello(ws)
         values = _values(client)
         values["nse"]["bias"].update({"entry_threshold": 0.6})
         client.put("/api/parameters", json={"tag": "higher bar", "params": values})
-        for _ in range(500):
-            frame = ws.receive_json()
-            if frame["type"] == "parameters":
-                break
+        frame = next_frame(ws, "parameters")
     assert frame["payload"]["effective_from_minute_ts"] == (replayed // 60_000 + 1) * 60_000
 
 

@@ -2,22 +2,21 @@
 
 from __future__ import annotations
 
-from datetime import date
 from typing import Any
-
-from fastapi.testclient import TestClient
 
 from tradedisha.bullion.indicators.futures import MinuteBook, futures_oi_buildup, net_volume
 from tradedisha.bullion.market.tracker import BullionTracker
 from tradedisha.bullion.parameters import Bullion
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.market.candles import MINUTE_MS, Candle
-from tradedisha.testsupport.app import app_state
-from tradedisha.testsupport.bullion import bullion_of
-from tradedisha.testsupport.mcx import bullion_contract, quoted_tracker, stamped
+from tradedisha.testsupport.clock import ist_ms
+from tradedisha.testsupport.mcx import quoted_tracker, stamped
+from tradedisha.testsupport.mcx_files import TODAY
 
 GOLD, GOLD_NEXT = "MCX_FO|495213", "MCX_FO|559933"
-T0 = 1_794_800_000_000 - 1_794_800_000_000 % MINUTE_MS  # 2026-11-16, MCX hours
+
+
+T0 = ist_ms(TODAY, 9, 5)
 
 
 def _t(ts: int, ltp: float, **kw: Any) -> Tick:  # noqa: ANN401
@@ -117,21 +116,3 @@ def test_live_ticks_carry_on_after_the_restored_minutes() -> None:
     t.restore([_t(T0, 100.0, oi=1000)], before_ms=T0 + MINUTE_MS)
     t.on_tick(stamped(GOLD, T0 + MINUTE_MS + 1_000, 101.0, oi=1001))
     assert [b.oi for b in t.minute_book("GOLD", T0 + MINUTE_MS)] == [1000, 1001]
-
-
-def test_the_session_restores_from_the_bullion_ticks_table(client: TestClient) -> None:
-    td = app_state(client)
-    store = td.session.bullion_tick_store
-    for tick in [_t(T0, 136000.0, oi=1000), Tick(key="NSE_FO|1", ts=T0, ltp=1.0)]:
-        store.add(tick)
-    store.flush()
-    tracker = BullionTracker(
-        {"GOLD": bullion_contract("GOLD"), "SILVER": bullion_contract("SILVER")}
-    )
-    day = date(2026, 11, 16)
-    assert bullion_of(td.session).restore(tracker, day, before_ms=T0 + MINUTE_MS) == 1
-    # the parameter sets how old the recording may be
-    later = T0 + (bullion_of(td.session).params().bullion.restore_max_gap_minutes + 2) * MINUTE_MS
-    fresh = BullionTracker({"GOLD": bullion_contract("GOLD"), "SILVER": bullion_contract("SILVER")})
-    assert bullion_of(td.session).restore(fresh, day, before_ms=later) == 0
-    assert [b.oi for b in tracker.minute_book("GOLD", T0)] == [1000]

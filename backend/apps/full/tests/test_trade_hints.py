@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from tradedisha.testsupport.paper import IndexPaperHarness, M, at, nifty_bias
+from tradedisha.testsupport.clock import M
+from tradedisha.testsupport.paper import IndexPaperHarness, at, nifty_bias
 
 
 def test_a_trade_is_hinted_and_each_change_is_recorded_and_published() -> None:

@@ -4,9 +4,12 @@
  * `undefined` from a partial cast. A test overrides only what it is about.
  */
 import type {
+  BiasOut,
   CandleOut,
+  HeadlineOut,
   HealthResponse,
   HelloPayload,
+  NewsOut,
   OutcomeOut,
   OverlayOut,
   QuoteOut,
@@ -117,6 +120,46 @@ export function makeOverlay(over: Partial<OverlayOut> = {}): OverlayOut {
   }
 }
 
+/** NIFTY's bias at `T0`: bullish at 62, its three groups scored, no indicator listed. */
+export function makeBias(over: Partial<BiasOut> = {}): BiasOut {
+  return {
+    index: 'NIFTY',
+    minute_ts: T0,
+    bias: 0.62,
+    label: 'Bullish',
+    strength: 62,
+    is_expiry_day: false,
+    group_scores: { trend: 1, oi: 0.2, premium: 0.5 },
+    group_weights: { trend: 0.4, oi: 0.35, premium: 0.25 },
+    indicators: [],
+    ...over,
+  }
+}
+
+/** A headline about SBIN, published at `T0`. */
+export function makeHeadline(over: Partial<HeadlineOut> = {}): HeadlineOut {
+  return {
+    heading: 'H',
+    summary: null,
+    link: 'https://upstox.com/news/1',
+    published_ts: T0,
+    symbols: ['SBIN'],
+    ...over,
+  }
+}
+
+/** The headlines as fetched at `T0`, all well; SBIN is a NIFTY stock. */
+export function makeNews(items: HeadlineOut[] = [], over: Partial<NewsOut> = {}): NewsOut {
+  return {
+    status: 'ok',
+    error: null,
+    fetched_at: T0,
+    items,
+    stock_indices: { SBIN: ['NIFTY'] },
+    ...over,
+  }
+}
+
 /** The backend's health on the synthetic feed, all well, running the full app's markets. */
 export function makeHealth(over: Partial<HealthResponse> = {}): HealthResponse {
   return {
@@ -160,7 +203,7 @@ export function makeHello(
     signals_active: [],
     signals_today: [],
     gates: [],
-    news: { status: 'ok', error: null, fetched_at: null, items: [], stock_indices: {} },
+    news: makeNews([], { fetched_at: null, stock_indices: {} }),
     quotes: [],
     ...over,
   }

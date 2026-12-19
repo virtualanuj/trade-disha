@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
-import type { HeadlineOut, NewsOut } from '../../api/types'
+import { makeHeadline, makeNews } from '../../test/fixtures'
 import { Headlines } from './Headlines'
 
 /** a row works out each chip's kind when it renders: counting those counts row renders */
@@ -22,19 +22,16 @@ const NOW = Date.UTC(2026, 10, 17, 4, 30)
 const AT_0930 = Date.UTC(2026, 10, 17, 4, 0)
 const MINUTE = 60_000
 
-const news: NewsOut = {
-  status: 'ok',
-  error: null,
-  fetched_at: NOW,
-  items: [1, 2, 3].map((i) => ({
-    heading: `H${String(i)}`,
-    summary: null,
-    link: `https://upstox.com/news/${String(i)}`,
-    published_ts: AT_0930,
-    symbols: ['SBIN'],
-  })) satisfies HeadlineOut[],
-  stock_indices: { SBIN: ['NIFTY'] },
-}
+const news = makeNews(
+  [1, 2, 3].map((i) =>
+    makeHeadline({
+      heading: `H${String(i)}`,
+      link: `https://upstox.com/news/${String(i)}`,
+      published_ts: AT_0930,
+    }),
+  ),
+  { fetched_at: NOW },
+)
 
 describe('Headlines and the clock', () => {
   it('re-renders no row while the clock moves within its band', () => {

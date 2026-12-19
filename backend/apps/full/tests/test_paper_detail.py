@@ -8,10 +8,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tradedisha.core.clock import epoch_ms_now
-from tradedisha.core.feed.bus import StampedTick
-from tradedisha.core.feed.provider import Tick
 from tradedisha.testsupport.app import app_state, feed_session
-from tradedisha.testsupport.bullion import GOLD_KEY, M, attach_desk, bullion_bias
+from tradedisha.testsupport.bullion import attach_desk, gold_minute
 from tradedisha.testsupport.nse import nse_of, open_index_trade
 from tradedisha.testsupport.trade import manager_of
 from tradedisha.trade.api.trades import trade_out
@@ -64,12 +62,8 @@ def test_the_outcome_is_read_from_the_store_without_the_tracker(
 
 
 def test_a_bullion_trade_resolves_through_the_same_endpoint(client: TestClient) -> None:
-    td, desk = attach_desk(client)
-    now = epoch_ms_now()
-    assert client.portal is not None
-    tick = Tick(key=GOLD_KEY, ts=now, ltp=135_000.0)
-    client.portal.call(td.session.tick_bus.publish, StampedTick(tick, now))
-    desk.signals.on_bias(bullion_bias("GOLD", now - M, 0.8), now)
+    attach_desk(client)
+    gold_minute(client)
     sid = str(client.get("/api/signals/active").json()[0]["id"])
     r = client.post("/api/paper-trades", json={"signal_id": sid})
     assert r.status_code == 201, r.text

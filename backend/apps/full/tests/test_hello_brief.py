@@ -5,26 +5,18 @@ The page reads a signal's evidence only for the one on offer (the signal card, f
 a fifth of a 1.5 MB `hello`, built on the event loop at every connect.
 """
 
-import json
-
 from fastapi.testclient import TestClient
 
 from tradedisha.core.api.signals import SignalBriefOut, SignalOut
-from tradedisha.core.clock import epoch_ms_now
-from tradedisha.core.feed.bus import StampedTick
-from tradedisha.core.feed.provider import Tick
-from tradedisha.testsupport.bullion import GOLD_KEY, M, attach_desk, bullion_bias
+from tradedisha.testsupport.app import read_hello
+from tradedisha.testsupport.bullion import attach_desk, gold_minute
 
 
 def _hello_with_a_signal(client: TestClient) -> dict[str, list[dict[str, object]]]:
-    td, desk = attach_desk(client)
-    now = epoch_ms_now()
-    assert client.portal is not None
-    tick = Tick(key=GOLD_KEY, ts=now, ltp=135_000.0)
-    client.portal.call(td.session.tick_bus.publish, StampedTick(tick, now))
-    desk.signals.on_bias(bullion_bias("GOLD", now - M, 0.8), now)
+    attach_desk(client)
+    gold_minute(client)
     with client.websocket_connect("/ws") as ws:
-        payload: dict[str, list[dict[str, object]]] = json.loads(ws.receive_text())["payload"]
+        payload: dict[str, list[dict[str, object]]] = read_hello(ws)["payload"]
     return payload
 
 

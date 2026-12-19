@@ -3,19 +3,18 @@ fields."""
 
 from __future__ import annotations
 
-import pytest
+from datetime import time
 
-from tradedisha.bullion.parameters import (
-    BULLION_SECTION,
-    Bullion,
-    BullionParams,
-    bullion_weights,
-)
+import pytest
+from pydantic import ValidationError
+
+from tradedisha.bullion.parameters import BULLION_SECTION, Bullion, BullionParams, bullion_weights
 from tradedisha.core.config import REPO_ROOT
 from tradedisha.core.parameters import ParameterSet
 from tradedisha.core.parameters.schema import FieldSpec, describe
 from tradedisha.core.parameters.service import load_section
 from tradedisha.macro.parameters import MacroParams
+from tradedisha.testsupport.params import saved_without
 
 SEED = REPO_ROOT / "config" / "bullion" / "params.toml"
 
@@ -39,41 +38,12 @@ def test_the_metals_have_their_own_trend_and_macro_fields() -> None:
     assert BullionParams().macro == MacroParams()
 
 
-def test_a_section_from_before_macro_still_loads_with_it_on() -> None:
-    stored = BullionParams().model_dump(mode="json")
-    del stored["bullion"]["macro_weight"]
-    assert BullionParams.model_validate(stored).bullion.macro_weight == 0.10
-
-
-# -- positioning and flow (Milestone E13) ---------------------------------------------------
-
-E13_FIELDS = (
-    "oi_weight", "flow_weight", "oi_window_minutes", "oi_full_pct", "oi_price_flat_pct",
-    "oi_unwind_factor", "flow_window_minutes", "flow_trades_full", "flow_book_minutes",
-    "flow_book_full",
-)  # fmt: skip
-
-
-def test_a_section_from_before_e13_loads_with_the_new_shares() -> None:
-    stored = BullionParams().model_dump(mode="json")
-    for name in E13_FIELDS:
-        del stored["bullion"][name]
-    b = BullionParams.model_validate(stored).bullion
-    assert (b.oi_weight, b.flow_weight, b.macro_weight) == (0.15, 0.15, 0.10)
-    specs = _specs()
-    assert all(specs[f"bullion.bullion.{name}"].help for name in E13_FIELDS)
-
-
 # -- MCX options as evidence (E53) ---------------------------------------------------------
-
-E53_FIELDS = (
-    "options_weight", "option_roll_days", "option_strike_window", "option_recenter_strikes",
-    "option_pcr_strikes", "option_window_minutes", "option_pcr_full_change",
-    "option_wall_full_strikes", "option_skew_full_pts",
-)  # fmt: skip
 
 
 def test_bullion_weights_leave_trend_what_the_four_shares_leave() -> None:
+    b = Bullion()
+    assert (b.oi_weight, b.flow_weight, b.macro_weight, b.options_weight) == (0.15, 0.15, 0.1, 0.15)
     w = bullion_weights(BullionParams())
     assert w["options"] == 0.15
     assert w["trend"] == pytest.approx(0.45)
@@ -92,22 +62,7 @@ def test_pcr_strikes_must_fit_the_window_after_a_recentre() -> None:
         BullionParams.model_validate({"bullion": bullion})
 
 
-def test_a_section_from_before_e53_loads_with_the_options_defaults() -> None:
-    stored = BullionParams().model_dump(mode="json")
-    for name in E53_FIELDS:
-        del stored["bullion"][name]
-    b = BullionParams.model_validate(stored).bullion
-    assert (b.options_weight, b.option_window_minutes) == (0.15, 30)
-    specs = _specs()
-    assert all(specs[f"bullion.bullion.{name}"].help for name in E53_FIELDS)
-
-
 # -- ATR-sized target and stop (E55) -------------------------------------------------------
-
-E55_FIELDS = (
-    "levels", "atr_period", "atr_stop_mult", "reward_risk", "atr_min_stop_pct",
-    "atr_max_stop_pct",
-)  # fmt: skip
 
 
 def test_atr_levels_are_on_by_default_for_futures() -> None:
@@ -121,10 +76,132 @@ def test_the_atr_stop_floor_cannot_pass_its_cap() -> None:
         Bullion.model_validate({"atr_min_stop_pct": 2.0, "atr_max_stop_pct": 1.0})
 
 
-def test_a_section_from_before_e55_loads_with_atr_levels() -> None:
-    stored = BullionParams().model_dump(mode="json")
-    for name in E55_FIELDS:
-        del stored["bullion"][name]
-    assert BullionParams.model_validate(stored).bullion.levels == "atr"
+# -- versions saved before a field (each reads the field's default) ------------------------
+
+
+@pytest.mark.parametrize(
+    "lacks",
+    [
+        pytest.param(["bullion"], id="bullion"),
+        pytest.param(["bullion.macro_weight"], id="macro"),
+        pytest.param(
+            [
+                "bullion.oi_weight",
+                "bullion.flow_weight",
+                "bullion.oi_window_minutes",
+                "bullion.oi_full_pct",
+                "bullion.oi_price_flat_pct",
+                "bullion.oi_unwind_factor",
+                "bullion.flow_window_minutes",
+                "bullion.flow_trades_full",
+                "bullion.flow_book_minutes",
+                "bullion.flow_book_full",
+            ],
+            id="positioning and flow (E13)",
+        ),
+        pytest.param(["factors"], id="factor switches (E16)"),
+        pytest.param(["factors.goldm", "factors.silverm"], id="the minis' switches"),
+        pytest.param(["bullion.gold_margin_pct"], id="margins"),
+        pytest.param(
+            [
+                "bullion.event_pause_before_minutes",
+                "bullion.event_pause_after_minutes",
+                "bullion.event_end_waiting",
+                "bullion.event_block_trades",
+            ],
+            id="US data releases",
+        ),
+        pytest.param(
+            [
+                "bullion.options_weight",
+                "bullion.option_roll_days",
+                "bullion.option_strike_window",
+                "bullion.option_recenter_strikes",
+                "bullion.option_pcr_strikes",
+                "bullion.option_window_minutes",
+                "bullion.option_pcr_full_change",
+                "bullion.option_wall_full_strikes",
+                "bullion.option_skew_full_pts",
+            ],
+            id="MCX options (E53)",
+        ),
+        pytest.param(
+            [
+                "bullion.levels",
+                "bullion.atr_period",
+                "bullion.atr_stop_mult",
+                "bullion.reward_risk",
+                "bullion.atr_min_stop_pct",
+                "bullion.atr_max_stop_pct",
+            ],
+            id="ATR levels (E55)",
+        ),
+    ],
+)
+def test_a_version_saved_before_a_field_loads_with_its_default(lacks: list[str]) -> None:
+    stored = saved_without(BullionParams(), *lacks)
+    assert BullionParams.model_validate(stored) == BullionParams()
+
+
+def test_bullion_parameters_have_mcx_session_defaults() -> None:
+    b = BullionParams().bullion
+    assert b.signals == "on"
+    assert (b.first_signal_time, b.last_signal_time, b.square_off_time) == (
+        time(9, 15),
+        time(22, 45),
+        time(23, 0),
+    )
+    assert b.eval_offset_seconds == 20
+    assert b.target_pct > b.stop_pct > 0
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"neutral_band": 0.7, "entry_threshold": 0.6},
+        {"last_signal_time": "23:10"},  # after the square-off
+        {"first_signal_time": "23:00", "last_signal_time": "22:45"},
+        {"eval_offset_seconds": 55},
+    ],
+)
+def test_bullion_parameters_reject_inconsistent_values(change: dict[str, object]) -> None:
+    with pytest.raises(ValidationError):
+        Bullion.model_validate({**Bullion().model_dump(mode="json"), **change})
+
+
+def test_bullion_fields_reach_the_editor() -> None:
     specs = _specs()
-    assert all(specs[f"bullion.bullion.{n}"].help for n in E55_FIELDS)
+    assert specs["bullion.bullion.signals"].kind == "choice"
+    assert specs["bullion.bullion.square_off_time"].kind == "time"
+    assert specs["bullion.bullion.eval_offset_seconds"].kind == "integer"
+    assert all(s.help for s in specs.values() if s.group == "bullion.bullion")
+
+
+def test_bullion_weights_share_the_bias_out() -> None:
+    p = BullionParams()
+    assert bullion_weights(p) == pytest.approx(
+        {"trend": 0.45, "oi": 0.15, "premium": 0.0, "flow": 0.15, "macro": 0.10, "options": 0.15}
+    )
+
+
+def test_bullion_weights_must_leave_trend_a_share() -> None:
+    with pytest.raises(ValidationError, match="leave trend a share"):
+        Bullion(oi_weight=0.5, flow_weight=0.4, macro_weight=0.1)
+
+
+def test_event_pause_parameters_default_to_signals_only() -> None:
+    b = BullionParams().bullion
+    assert (b.event_pause_before_minutes, b.event_pause_after_minutes) == (15, 15)
+    assert (b.event_end_waiting, b.event_block_trades) == ("off", "off")
+    specs = _specs()
+    assert specs["bullion.bullion.event_end_waiting"].kind == "choice"
+    assert specs["bullion.bullion.event_pause_before_minutes"].kind == "integer"
+
+
+def test_the_minis_have_their_own_factor_switches() -> None:
+    p = BullionParams()
+    off = p.factors.model_copy(
+        update={"goldm": p.factors.goldm.model_copy(update={"net_volume": "off"})}
+    )
+    assert off.off_for("GOLDM") == frozenset({"net_volume"})
+    assert off.off_for("GOLD") == frozenset()

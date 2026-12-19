@@ -1,5 +1,6 @@
 import { act, render, screen, within } from '@testing-library/react'
 
+import { NEVER, stubFetch } from '../../../../core/test/fetch'
 import { useTradeStore } from '../../store'
 import { makeBank, trade } from '../../test/fixtures'
 import { TradePage } from './TradePage'
@@ -14,16 +15,12 @@ const go = (hash: string) => {
 }
 
 beforeEach(() => {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(() => new Promise(() => undefined)),
-  )
+  stubFetch(NEVER)
   useTradeStore.setState({ trades: [trade], bank: makeBank(), chartTradeId: null })
 })
 
 afterEach(() => {
   location.hash = ''
-  vi.unstubAllGlobals()
 })
 
 describe('the Trade page: the trades and the bank together (E81)', () => {

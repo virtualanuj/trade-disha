@@ -1,7 +1,9 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 
-import type { CtraderState, HealthResponse, ParametersOut } from '../../api/types'
+import type { CtraderState, ParametersOut } from '../../api/types'
 import { APP } from '../../../apps/full'
+import { makeHealth } from '../../test/fixtures'
+import { FakeSocket } from '../../test/socket'
 import { AdminMenu } from './AdminMenu'
 
 vi.mock('../../api/client', async (importOriginal) => {
@@ -55,19 +57,6 @@ vi.mock('../../../connectors/ctrader/api', () => ({
   }),
 }))
 
-class NoSocket {
-  onopen = null
-  onmessage = null
-  onclose = null
-  onerror = null
-  send() {
-    /* never opens */
-  }
-  close() {
-    /* nothing to close */
-  }
-}
-
 const params: ParametersOut = {
   version: 7,
   tag: 'wider stop',
@@ -78,7 +67,7 @@ const params: ParametersOut = {
 
 describe('AdminMenu', () => {
   beforeEach(() => {
-    vi.stubGlobal('WebSocket', NoSocket)
+    vi.stubGlobal('WebSocket', FakeSocket)
   })
   afterEach(() => {
     vi.unstubAllGlobals()
@@ -98,7 +87,7 @@ describe('AdminMenu', () => {
         latency={latency}
         onToggleLatency={onToggleLatency}
         tools={APP.connectors.flatMap((c) => c.tools)}
-        health={{ ctrader } as HealthResponse}
+        health={makeHealth({ ctrader })}
       />,
     )
     return screen.getByRole('button', { name: 'Admin' })

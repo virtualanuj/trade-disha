@@ -3,7 +3,6 @@ status follows MCX."""
 
 from __future__ import annotations
 
-import json
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -11,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tradedisha.core.main import create_app
-from tradedisha.testsupport.app import feed_session, wait_until
+from tradedisha.testsupport.app import feed_session, read_hello, wait_until
 from tradedisha.testsupport.apps import app_settings
 from tradedisha.testsupport.bullion import bullion_of
 
@@ -48,7 +47,7 @@ def test_its_status_follows_mcx(bullion_client: TestClient) -> None:
 
 def test_its_hello_has_no_index_keys(bullion_client: TestClient) -> None:
     with bullion_client.websocket_connect("/ws") as ws:
-        hello = json.loads(ws.receive_text())
+        hello = read_hello(ws)
     payload = hello["payload"]
     assert {"bullion", "bullion_chains", "bullion_candles", "quotes"} <= payload.keys()
     assert not {"instruments", "chains", "candles", "stats", "flow"} & payload.keys()

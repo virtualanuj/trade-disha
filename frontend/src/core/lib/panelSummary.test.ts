@@ -1,13 +1,13 @@
-import type { BiasOut, CandleOut, SignalOut } from '../api/types'
+import type { SignalOut } from '../api/types'
 import { biasSummary, chartSummary, historySummary, signalSummary } from './panelSummary'
-import { makeSignal } from '../test/fixtures'
+import { makeBias, makeCandle, makeSignal } from '../test/fixtures'
 
 const signal = (over: Partial<SignalOut> = {}): SignalOut =>
   makeSignal({ strike: 24800, entry_price: 112, expires_at: 130_000, ...over })
 
 describe('panel summaries', () => {
   it('market view: strength and label', () => {
-    expect(biasSummary({ strength: 42, label: 'Bullish' } as BiasOut)).toBe('42 Bullish')
+    expect(biasSummary(makeBias({ strength: 42, label: 'Bullish' }))).toBe('42 Bullish')
     expect(biasSummary(undefined)).toBe('—')
   })
 
@@ -18,7 +18,7 @@ describe('panel summaries', () => {
   })
 
   it('chart: the last close', () => {
-    expect(chartSummary([{ c: 1 }, { c: 24801.5 }] as CandleOut[])).toBe('last 24,801.50')
+    expect(chartSummary([makeCandle(), makeCandle({ c: 24801.5 })])).toBe('last 24,801.50')
     expect(chartSummary([])).toBe('—')
   })
 

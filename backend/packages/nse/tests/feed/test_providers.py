@@ -2,7 +2,7 @@
 
 from datetime import date, datetime
 
-from tradedisha.core.clock import IST, DrivenClock, ist_to_ms
+from tradedisha.core.clock import IST, DrivenClock
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.feed.replay import ReplayProvider
 from tradedisha.core.feed.synthetic import SyntheticProvider, SyntheticUniverse
@@ -10,6 +10,7 @@ from tradedisha.core.store.db import connect
 from tradedisha.core.store.ticks import TickStore
 from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
+from tradedisha.testsupport.clock import ist_ms
 
 TODAY = date(2026, 11, 12)
 
@@ -72,7 +73,7 @@ async def test_synthetic_option_ticks_carry_oi_and_iv() -> None:
 async def test_replay_emits_recorded_ticks_in_order_and_drives_clock() -> None:
     conn = connect(":memory:")
     store = TickStore(conn)
-    t0 = ist_to_ms(datetime(2026, 11, 12, 9, 15, 0, tzinfo=IST))
+    t0 = ist_ms(TODAY, 9, 15)
     for i in range(5):
         store.add(Tick(key="A" if i % 2 == 0 else "B", ts=t0 + i * 1000, ltp=float(i)))
     store.flush()
@@ -94,7 +95,7 @@ async def test_replay_emits_recorded_ticks_in_order_and_drives_clock() -> None:
 async def test_replay_filters_to_subscribed_keys() -> None:
     conn = connect(":memory:")
     store = TickStore(conn)
-    t0 = ist_to_ms(datetime(2026, 11, 12, 10, 0, tzinfo=IST))
+    t0 = ist_ms(TODAY, 10)
     store.add(Tick(key="A", ts=t0, ltp=1.0))
     store.add(Tick(key="B", ts=t0 + 1, ltp=2.0))
     store.flush()

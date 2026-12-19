@@ -4,7 +4,6 @@ lean apps' smoke test (decision 14)."""
 
 from __future__ import annotations
 
-import json
 from importlib.metadata import entry_points, requires
 from importlib.util import find_spec
 from pathlib import Path
@@ -16,6 +15,7 @@ from packaging.requirements import Requirement
 from tradedisha.core.apps import APP_GROUP, AppDeclaration
 from tradedisha.core.appsettings import settings_class
 from tradedisha.core.config import REPO_ROOT, CoreSettings
+from tradedisha.testsupport.app import next_frame, read_hello
 
 if TYPE_CHECKING:
     from fastapi.testclient import TestClient
@@ -92,13 +92,8 @@ def route_packages(client: TestClient) -> set[str]:
     return out
 
 
-def first_frame(client: TestClient, kind: str, within: int = 2000) -> dict[str, Any]:
-    """The first `kind` frame on `/ws` after the `hello` (failing after `within` frames)."""
+def first_frame(client: TestClient, kind: str) -> dict[str, Any]:
+    """The first `kind` frame on `/ws` after the `hello`."""
     with client.websocket_connect("/ws") as ws:
-        hello = json.loads(ws.receive_text())
-        assert hello["type"] == "hello"
-        for _ in range(within):
-            frame: dict[str, Any] = json.loads(ws.receive_text())
-            if frame["type"] == kind:
-                return frame
-    raise AssertionError(f"no {kind} frame in {within}")
+        read_hello(ws)
+        return next_frame(ws, kind)

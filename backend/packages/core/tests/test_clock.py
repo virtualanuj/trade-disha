@@ -121,3 +121,10 @@ def test_in_session_is_the_trading_session_alone() -> None:
     assert not c.in_session(at(thu, time(21, 39)))
     assert not c.in_session(at(date(2026, 11, 13), time(11, 0)))  # a holiday
     assert not c.in_session(at(date(2026, 11, 14), time(11, 0)))  # a Saturday
+
+
+def test_the_clock_states_its_hours() -> None:
+    clock = MarketClock(
+        market_open=time(9, 15), market_close=time(15, 30), pre_open_start=time(9, 0)
+    )
+    assert clock.hours_text(date(2026, 11, 12)) == "09:15 to 15:30 IST"

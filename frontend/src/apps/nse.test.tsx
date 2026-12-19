@@ -1,11 +1,11 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
-import type { ReactNode } from 'react'
+import { act, render, screen } from '@testing-library/react'
 
 import { useMarketStore } from '../core/state/store'
 import { makeHealth, makeHello, makeQuote } from '../core/test/fixtures'
 import { makeIndex } from '../modules/nse/test/fixtures'
 import { APP } from './nse'
 import { resetStores } from './test/modules'
+import { adminEntries, logPackages } from './test/page'
 
 /*
  * The NSE-only app's page (E77.9b): its own list of markets and connectors, against the
@@ -13,26 +13,14 @@ import { resetStores } from './test/modules'
  */
 
 // the chart draws on a canvas: a stub
-vi.mock('../core/components/PriceChart/PriceChart', () => ({
-  PriceChart: ({ side }: { side?: ReactNode }) => <div data-testid="price-chart">{side}</div>,
-}))
+vi.mock('../core/components/PriceChart/PriceChart', () => import('../core/test/PriceChart'))
 // no socket in a test; the hello goes through the socket's own code
-vi.mock('../core/api/ws', async (actual) => ({
-  ...(await actual<typeof import('../core/api/ws')>()),
-  MarketSocket: class {
-    start = vi.fn()
-    stop = vi.fn()
-  },
-}))
+vi.mock('../core/api/ws', async (actual) =>
+  (await import('../core/test/socket')).withoutSocket(await actual()),
+)
 
 const { default: App } = await import('../core/App')
 const { applyHello } = await import('../core/api/ws')
-
-/** the Admin menu's entries, opened */
-function toolNames(): string[] {
-  fireEvent.click(screen.getByRole('button', { name: 'Admin' }))
-  return screen.getAllByRole('menuitem').map((i) => i.textContent)
-}
 
 describe('the NSE app’s page', () => {
   beforeEach(() => {
@@ -80,24 +68,11 @@ describe('the NSE app’s page', () => {
 
   it('offers no cTrader in Admin', () => {
     render(<App app={APP} />)
-    expect(toolNames()).toEqual(['Config', 'Data', 'Logs'])
+    expect(adminEntries()).toEqual(['Config', 'Data', 'Logs'])
   })
+
   it('filters the Logs drawer by its own packages (E77.9c)', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(() =>
-        Promise.resolve(new Response(JSON.stringify({ path: '', entries: [], more: false }))),
-      ),
-    )
     render(<App app={APP} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Admin' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Logs' }))
-    const select = await screen.findByRole('combobox', { name: 'Package' })
-    expect(
-      within(select)
-        .getAllByRole('option')
-        .map((o) => o.textContent),
-    ).toEqual(['All packages', 'core', 'nse', 'macro', 'trade', 'upstox'])
-    vi.unstubAllGlobals()
+    expect(await logPackages()).toEqual(['All packages', 'core', 'nse', 'macro', 'trade', 'upstox'])
   })
 })

@@ -5,20 +5,14 @@ from __future__ import annotations
 import gzip
 import json
 from collections.abc import Sequence
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 
-from tradedisha.core.clock import IST, DrivenClock
-from tradedisha.core.events import EventBus
 from tradedisha.core.feed.provider import Tick
-from tradedisha.core.main import app_clock
 from tradedisha.core.market.session import Session
-from tradedisha.core.metrics.latency import LatencyTracker
-from tradedisha.core.modules import app_modules, parameter_service, select_app
-from tradedisha.core.store.db import connect
-from tradedisha.core.store.ticks import TickStore
-from tradedisha.testsupport.mcx import mcx_records
-from tradedisha.testsupport.settings import FullSettings
+from tradedisha.testsupport.clock import ist_ms
+from tradedisha.testsupport.mcx_files import mcx_records
+from tradedisha.testsupport.session import make_session, play_out, record
 from tradedisha.upstox.instruments.master import mcx_master_path
 
 
@@ -37,41 +31,15 @@ async def replay_recorded(
     `replay_date` None leaves the day to the session."""
     with gzip.open(mcx_master_path(tmp_path, day), "wt", encoding="utf-8") as fh:
         json.dump(mcx_records(), fh)
-    settings = FullSettings(
-        _env_file=None,
+    session, _ = make_session(
+        tmp_path,
+        ist_ms(date(2026, 12, 1), 9),  # some later morning
         app=app,
-        db_path=tmp_path / "live.sqlite",
-        data_dir=tmp_path,
         feed_provider="replay",
-        replay_speed=0,
         replay_date=replay_date.isoformat() if replay_date is not None else None,
         replay_bullion=replay_bullion,
-        indices=["NIFTY"],
-        strike_window=2,
     )
-    conn = connect(settings.db_path)
-    for store, ticks in (
-        (TickStore(conn), nse),
-        (TickStore(conn, table="bullion_ticks"), side),
-    ):
-        for t in ticks:
-            store.add(t)
-        store.flush()
-    driven = DrivenClock(datetime(2026, 12, 1, 9, 0, tzinfo=IST))
-    modules = app_modules(select_app(app))
-    params = parameter_service(conn, settings, modules)
-    params.load()
-    session = Session(
-        settings,
-        conn,
-        app_clock(settings, modules, driven),
-        bus=EventBus(),
-        latency=LatencyTracker(),
-        params=lambda: params.params,
-        driven_clock=driven,
-        modules=modules,
-    )
-    await session.start()
-    await session.feed_ended.wait()  # set when the recording ends
-    await session.stop()
+    record(session, nse)
+    record(session, side, table="bullion_ticks")
+    await play_out(session)
     return session

@@ -31,3 +31,10 @@ def settings(tmp_path: Path) -> FullSettings:
 def client(settings: FullSettings) -> Iterator[TestClient]:
     with TestClient(create_app(settings)) as c:
         yield c
+
+
+@pytest.fixture
+def mcx_client(settings: FullSettings) -> Iterator[TestClient]:
+    """The same app with the MCX markets on the synthetic feed too."""
+    with TestClient(create_app(settings.model_copy(update={"synthetic_mcx": True}))) as c:
+        yield c

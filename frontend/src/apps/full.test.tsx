@@ -1,5 +1,4 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
-import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { IndexPrices } from '../modules/nse/types'
@@ -8,25 +7,18 @@ import { useBullionStore } from '../modules/bullion/store'
 import { useNseStore } from '../modules/nse/store'
 import { useTradeStore } from '../modules/trade/store'
 import { useMarketStore } from '../core/state/store'
+import { NEVER, stubFetch } from '../core/test/fetch'
 import { makeCandle, makeHealth, makeHello, makeOverlay, makeSignal } from '../core/test/fixtures'
+import { PriceChart } from '../core/test/PriceChart'
 import { makeBank, trade } from '../modules/trade/test/fixtures'
 import { makeBullionChain, makeMetal } from '../modules/bullion/test/fixtures'
 import { makeChain, makeFlow, makeIndex } from '../modules/nse/test/fixtures'
 import { resetStores } from './test/modules'
 
-/** App renders the chart itself and the chart reads nothing from the store: so the chart
+/* App renders the chart itself and the chart reads nothing from the store: so the chart
  * re-renders exactly when App does, which is what these tests count. */
-const chartRenders = vi.hoisted(() => ({ n: 0 }))
-vi.mock('../core/components/PriceChart/PriceChart', () => ({
-  PriceChart: ({ side, biasBar }: { side?: ReactNode; biasBar?: boolean }) => {
-    chartRenders.n++
-    return (
-      <div data-testid="price-chart" data-bias-bar={String(biasBar)}>
-        {side /* the interval buttons sit in the chart's side column (E52) */}
-      </div>
-    )
-  },
-}))
+const chartRenders = () => PriceChart.mock.calls.length
+vi.mock('../core/components/PriceChart/PriceChart', () => import('../core/test/PriceChart'))
 // the trade chart drawer loads over the network: a stub that shows which trade it is for
 vi.mock('../modules/trade/components/TradeChart/TradeChart', () => ({
   TradeChart: ({ tradeId, onClose }: { tradeId: string; onClose: () => void }) => (
@@ -39,13 +31,9 @@ vi.mock('../modules/trade/components/TradeChart/TradeChart', () => ({
   ),
 }))
 // no socket in a test; the stores are fed by hand, a hello through the socket's own code
-vi.mock('../core/api/ws', async (actual) => ({
-  ...(await actual<typeof import('../core/api/ws')>()),
-  MarketSocket: class {
-    start = vi.fn()
-    stop = vi.fn()
-  },
-}))
+vi.mock('../core/api/ws', async (actual) =>
+  (await import('../core/test/socket')).withoutSocket(await actual()),
+)
 
 const { default: App } = await import('../core/App')
 const { applyHello } = await import('../core/api/ws')
@@ -65,7 +53,7 @@ const tick = (ts: number): IndexPrices => ({
 
 describe('App', () => {
   beforeEach(() => {
-    chartRenders.n = 0
+    PriceChart.mockClear()
     resetStores()
     load()
     useMarketStore.setState({ ws: 'open' })
@@ -73,13 +61,13 @@ describe('App', () => {
 
   it('does not re-render the page for a tick, a chain or a flow reading', () => {
     render(<App app={APP} />)
-    const before = chartRenders.n
+    const before = chartRenders()
     act(() => {
       for (let i = 1; i <= 20; i++) useNseStore.getState().applyTick(tick(i))
       useNseStore.getState().applyChain(makeChain())
       useNseStore.getState().applyFlow(makeFlow())
     })
-    expect(chartRenders.n).toBe(before)
+    expect(chartRenders()).toBe(before)
     expect(screen.getByTestId('atm-row')).toHaveTextContent('25000') // the panel has it
   })
 
@@ -101,21 +89,18 @@ describe('App', () => {
     })
     render(<App app={APP} />)
     expect(screen.getByTestId('open-trades')).toHaveTextContent('25000 CE')
-    const before = chartRenders.n
+    const before = chartRenders()
     act(() => {
       const s = useTradeStore.getState()
       for (let i = 1; i <= 5; i++) s.applyTrades([{ ...trade, ltp: 111 + i }])
       s.applyBank(makeBank({ blocked: 6_625 }))
     })
-    expect(chartRenders.n).toBe(before)
+    expect(chartRenders()).toBe(before)
     expect(screen.getByTestId('open-trades')).toHaveTextContent('116.00')
   })
 
   it('keeps the bank inside Trade: one button, its old hashes still open it (E81)', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(() => new Promise(() => undefined)),
-    )
+    stubFetch(NEVER)
     location.hash = 'journal'
     try {
       render(<App app={APP} />)
@@ -128,7 +113,6 @@ describe('App', () => {
       expect(await screen.findByTestId('trade-log')).toBeInTheDocument()
     } finally {
       location.hash = ''
-      vi.unstubAllGlobals()
     }
   })
 
@@ -160,22 +144,22 @@ describe('App', () => {
 
   it('does re-render it for a new candle, which the chart shows', () => {
     render(<App app={APP} />)
-    const before = chartRenders.n
+    const before = chartRenders()
     const candle = makeCandle({ t: 60_000, h: 2, c: 2 })
     act(() => {
       useNseStore.getState().applyCandle('NIFTY', 'spot', candle)
     })
-    expect(chartRenders.n).toBe(before + 1)
+    expect(chartRenders()).toBe(before + 1)
   })
 
   it('does not re-render an NSE tab for a metal’s candle, which it does not show', () => {
     render(<App app={APP} />)
-    const before = chartRenders.n
+    const before = chartRenders()
     const candle = makeCandle({ t: 60_000, h: 2, c: 2 })
     act(() => {
       useBullionStore.getState().applyBullionCandle('GOLD', candle, makeOverlay({ t: 60_000 }))
     })
-    expect(chartRenders.n).toBe(before)
+    expect(chartRenders()).toBe(before)
   })
 
   it('still shows the tick: the tiles read it themselves', () => {
@@ -215,11 +199,11 @@ describe('App', () => {
       })
     })
     render(<App app={APP} />)
-    const before = chartRenders.n
+    const before = chartRenders()
     act(() => {
       useNseStore.getState().applyTick(tick(5))
     })
-    expect(chartRenders.n).toBe(before) // the tickers re-render, not the page
+    expect(chartRenders()).toBe(before) // the tickers re-render, not the page
     const tickers = screen.getByRole('group', { name: 'Tickers' })
     expect(within(tickers).getByTestId('ticker-NIFTY')).toHaveTextContent('25,005')
     expect(within(tickers).getByTestId('ticker-NIFTY FUT')).toHaveTextContent('25,055')
@@ -232,7 +216,7 @@ describe('App', () => {
 
   it('shows the rates strip, which reads its prices itself (E26)', () => {
     render(<App app={APP} />)
-    const before = chartRenders.n
+    const before = chartRenders()
     act(() => {
       useNseStore.getState().applyTick(tick(5))
       useMarketStore.getState().applyQuotes([
@@ -249,7 +233,7 @@ describe('App', () => {
         },
       ])
     })
-    expect(chartRenders.n).toBe(before)
+    expect(chartRenders()).toBe(before)
     expect(screen.getByTestId('rate-NIFTY')).toHaveTextContent('25,005.00')
     expect(screen.getByTestId('rate-SENSEX')).toHaveTextContent('80,911.05+0.38%')
   })
@@ -360,11 +344,11 @@ describe('App', () => {
     expect(localStorage.getItem('tradedisha.chartSource')).toBe('"spot"')
     expect(screen.queryByTestId('interval-chart-loading')).not.toBeInTheDocument()
 
-    const before = chartRenders.n
+    const before = chartRenders()
     act(() => {
       useMarketStore.getState().applyQuotes([quote(2_601)]) // a new price: the page stays
     })
-    expect(chartRenders.n).toBe(before)
+    expect(chartRenders()).toBe(before)
     unmount()
 
     render(<App app={APP} />)
@@ -420,7 +404,7 @@ describe('App', () => {
     expect(localStorage.getItem('tradedisha.chartInterval')).toBe('"10s"')
     expect(screen.getByTestId('price-chart')).toBeInTheDocument()
 
-    const before = chartRenders.n
+    const before = chartRenders()
     act(() => {
       useNseStore.getState().applyTick(tick(7))
       useMarketStore.getState().applyChartBar({
@@ -431,30 +415,22 @@ describe('App', () => {
         overlay: null,
       })
     })
-    expect(chartRenders.n).toBe(before + 1) // the chart, not the page
+    expect(chartRenders()).toBe(before + 1) // the chart, not the page
   })
 
   it('asks for no chart before the hello names a tab, then for that tab’s', () => {
     localStorage.setItem('tradedisha.chartInterval', '"10s"') // a chart that is fetched
-    const fetchMock = vi.fn<(path: string, init?: RequestInit) => Promise<Response>>(
-      () => new Promise(() => undefined), // never answers: only the asking counts
-    )
-    vi.stubGlobal('fetch', fetchMock)
-    const charts = () =>
-      fetchMock.mock.calls.map(([path]) => path).filter((p) => p.startsWith('/api/chart/'))
-    try {
-      act(() => {
-        resetStores() // the page before its first hello: no tab, so no focus
-      })
-      render(<App app={APP} />)
-      expect(charts()).toEqual([])
-      act(() => {
-        load()
-      })
-      expect(charts()).toEqual(['/api/chart/NIFTY?interval=10s'])
-    } finally {
-      vi.unstubAllGlobals()
-    }
+    const asked = stubFetch(NEVER)
+    const charts = () => asked.map((a) => a.path).filter((p) => p.startsWith('/api/chart/'))
+    act(() => {
+      resetStores() // the page before its first hello: no tab, so no focus
+    })
+    render(<App app={APP} />)
+    expect(charts()).toEqual([])
+    act(() => {
+      load()
+    })
+    expect(charts()).toEqual(['/api/chart/NIFTY?interval=10s'])
   })
 
   it('an MCX tab shows its metal’s options in the right column, a mini its metal’s (E53)', () => {

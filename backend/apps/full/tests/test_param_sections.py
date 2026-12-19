@@ -32,10 +32,6 @@ FLAT_FILE = Path(__file__).parent / "fixtures" / "flat_params.json"
 FLAT: dict[str, Any] = json.loads(FLAT_FILE.read_text())
 
 
-def _by_name(name: str) -> ParamSection:
-    return next(s for s in SECTIONS if s.name == name)
-
-
 def _fields(s: ParamSection) -> list[str]:
     """The section's editable paths, relative to the section."""
     p = ParameterSet({s.name: s.model()})

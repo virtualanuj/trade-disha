@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
-import type { BiasPoint, CandleOut } from '../../api/types'
+import type { BiasPoint } from '../../api/types'
+import { makeCandle } from '../../test/fixtures'
 
 /** the chart's crosshair listener, caught from the stub below, to move the mouse by hand */
 const crosshair = vi.hoisted(() => ({ move: null as ((p: unknown) => void) | null }))
@@ -44,17 +45,7 @@ const { PriceChart } = await import('./PriceChart')
 
 const IST_S = 5.5 * 3600
 const M = 60_000
-const candle = (t: number): CandleOut => ({
-  t,
-  o: 1,
-  h: 1,
-  l: 1,
-  c: 1,
-  v: 0,
-  synthetic: false,
-  bv: null,
-  sv: null,
-})
+const candle = (t: number) => makeCandle({ t })
 const point: BiasPoint = { t: 10 * M, bias: 0.42, label: 'Bullish', strength: 42 }
 
 /** the crosshair over the bar starting at `ms` (the chart's axis is shifted to IST) */

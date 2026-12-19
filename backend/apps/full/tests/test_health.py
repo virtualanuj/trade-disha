@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.engine.signal_common import SignalStore
 from tradedisha.core.feed.provider import Tick
-from tradedisha.testsupport.app import app_state, feed_session, wait_until
+from tradedisha.testsupport.app import app_state, feed_session, read_hello, wait_until
 from tradedisha.testsupport.nse import nse_of, wait_for_chain
 from tradedisha.testsupport.outcomes import make_signal
 
@@ -180,7 +180,7 @@ def test_stats_endpoint_shape_on_the_synthetic_feed(client: TestClient) -> None:
     }
     assert client.get("/api/stats/FOO").status_code == 404
     with client.websocket_connect("/ws") as ws:
-        hello = ws.receive_json()
+        hello = read_hello(ws)
     assert [s["index"] for s in hello["payload"]["stats"]] == ["NIFTY"]
 
 

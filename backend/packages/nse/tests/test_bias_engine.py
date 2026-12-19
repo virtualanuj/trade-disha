@@ -15,8 +15,8 @@ from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
 from tradedisha.nse.market.chain import ChainState
 from tradedisha.nse.parameters import NseParams
+from tradedisha.testsupport.clock import M
 
-M = 60_000
 TODAY = date(2026, 11, 12)
 
 
