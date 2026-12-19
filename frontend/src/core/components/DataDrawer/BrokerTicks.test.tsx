@@ -1,29 +1,8 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 
 import type { RawTickOut } from '../../api/types'
+import { socketFactory } from '../../test/socket'
 import { BrokerTicks, MAX_ROWS, TEXT_DEBOUNCE_MS } from './BrokerTicks'
-
-/** The raw socket, opened and fed by hand. */
-class FakeRaw {
-  onopen: (() => void) | null = null
-  onmessage: ((ev: { data: string }) => void) | null = null
-  onclose: (() => void) | null = null
-  onerror: (() => void) | null = null
-  sent: string[] = []
-  closed = false
-  constructor(readonly url: string) {}
-  send(data: string) {
-    this.sent.push(data)
-  }
-  close() {
-    this.closed = true
-  }
-  frame(type: string, payload: object) {
-    act(() => {
-      this.onmessage?.({ data: JSON.stringify({ type, t_out: 0, t_mkt: 0, payload }) })
-    })
-  }
-}
 
 function tick(over: Partial<RawTickOut> = {}): RawTickOut {
   return {
@@ -64,19 +43,20 @@ function nth(rows: HTMLElement[], i: number): HTMLElement {
 const GROUPS = ['NIFTY', 'MCX', 'Macro', 'US', 'Other']
 
 function setup() {
-  const made: FakeRaw[] = []
-  const factory = (url: string) => {
-    const s = new FakeRaw(url)
-    made.push(s)
-    return s as unknown as WebSocket
-  }
+  const { made, factory } = socketFactory()
   const view = render(<BrokerTicks socketFactory={factory} />)
   const sock = made[0]
   if (!sock) throw new Error('no socket')
   act(() => {
-    sock.onopen?.()
+    sock.open()
   })
-  return { sock, made, ...view }
+  /** a frame on the raw socket */
+  const frame = (type: string, payload: object) => {
+    act(() => {
+      sock.frame(type, payload)
+    })
+  }
+  return { sock, frame, ...view }
 }
 
 const hello = (ticks: RawTickOut[], provider = 'upstox') => ({
@@ -89,10 +69,10 @@ const hello = (ticks: RawTickOut[], provider = 'upstox') => ({
 
 describe('BrokerTicks', () => {
   it('opens /ws/raw and shows each tick, newest first, with every field on click', () => {
-    const { sock } = setup()
+    const { sock, frame } = setup()
     expect(sock.url).toMatch(/\/ws\/raw$/)
-    sock.frame('raw_hello', hello([tick({ ltp: 1 }), tick({ ltp: 2 })]))
-    sock.frame('raw_ticks', {
+    frame('raw_hello', hello([tick({ ltp: 1 }), tick({ ltp: 2 })]))
+    frame('raw_ticks', {
       provider: 'upstox',
       rate: 190,
       skipped: 0,
@@ -122,8 +102,8 @@ describe('BrokerTicks', () => {
   it('offers the groups the server names, and asks it to filter', () => {
     vi.useFakeTimers()
     try {
-      const { sock } = setup()
-      sock.frame('raw_hello', hello([]))
+      const { sock, frame } = setup()
+      frame('raw_hello', hello([]))
       fireEvent.click(screen.getByRole('button', { name: 'MCX' }))
       act(() => {
         vi.advanceTimersByTime(0)
@@ -151,10 +131,10 @@ describe('BrokerTicks', () => {
   })
 
   it('pauses the list and counts what arrives, then catches up', () => {
-    const { sock } = setup()
-    sock.frame('raw_hello', hello([tick()]))
+    const { frame } = setup()
+    frame('raw_hello', hello([tick()]))
     fireEvent.click(screen.getByRole('button', { name: 'Pause' }))
-    sock.frame('raw_ticks', { provider: 'upstox', rate: 1, skipped: 0, ticks: [tick(), tick()] })
+    frame('raw_ticks', { provider: 'upstox', rate: 1, skipped: 0, ticks: [tick(), tick()] })
     const status = screen.getByTestId('broker-ticks-status')
     expect(status).toHaveTextContent('showing 1')
     expect(status).toHaveTextContent('paused · 2 new')
@@ -165,19 +145,19 @@ describe('BrokerTicks', () => {
   })
 
   it('keeps at most MAX_ROWS and reports what the server skipped', () => {
-    const { sock } = setup()
-    sock.frame('raw_hello', hello([]))
+    const { frame } = setup()
+    frame('raw_hello', hello([]))
     const many = Array.from({ length: 600 }, (_, i) => tick({ ltp: i }))
-    sock.frame('raw_ticks', { provider: 'upstox', rate: 1, skipped: 40, ticks: many })
-    sock.frame('raw_ticks', { provider: 'upstox', rate: 1, skipped: 0, ticks: many })
+    frame('raw_ticks', { provider: 'upstox', rate: 1, skipped: 40, ticks: many })
+    frame('raw_ticks', { provider: 'upstox', rate: 1, skipped: 0, ticks: many })
     const status = screen.getByTestId('broker-ticks-status')
     expect(status).toHaveTextContent(`showing ${MAX_ROWS.toLocaleString('en-IN')}`)
     expect(status).toHaveTextContent('40 skipped')
   })
 
   it('hides the lag in a replay, whose exchange times are the recorded day', () => {
-    const { sock } = setup()
-    sock.frame('raw_hello', hello([tick()], 'replay'))
+    const { frame } = setup()
+    frame('raw_hello', hello([tick()], 'replay'))
     expect(screen.queryByRole('columnheader', { name: 'lag ms' })).not.toBeInTheDocument()
   })
 

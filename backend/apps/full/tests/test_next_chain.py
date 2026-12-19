@@ -132,10 +132,7 @@ def test_the_socket_says_why_it_cannot_and_closes(client: TestClient) -> None:
         assert frame == {"type": "unavailable", "reason": "Unknown index", "retry": False}
         with pytest.raises(WebSocketDisconnect):
             ws.receive_text()
-    assert (
-        "next_expiry" not in app_state(client).session.__dict__
-        or not nse_of(app_state(client).session).next_expiry.chains
-    )
+    assert nse_of(app_state(client).session).next_expiry.chains == {}
 
 
 def _drain(ws: WebSocketTestSession) -> None:
@@ -176,7 +173,7 @@ def test_watching_before_the_start_has_finished_is_not_started(client: TestClien
         return "watched"
 
     assert client.portal.call(mid_start) == "Feed not started"
-    assert "next_expiry" not in s.__dict__ or not nse_of(s).next_expiry.chains
+    assert nse_of(s).next_expiry.chains == {}
 
 
 def test_a_session_still_starting_says_so_and_the_page_tries_again(client: TestClient) -> None:

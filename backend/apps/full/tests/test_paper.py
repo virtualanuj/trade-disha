@@ -259,6 +259,46 @@ def test_square_off_with_the_feed_down_uses_the_last_price_marked_stale() -> Non
     assert closed.exit_price_age_ms == 5 * M
 
 
+def test_square_off_before_the_first_tick_after_an_outage_is_stale() -> None:
+    """The feed is back, but this option has not traded since: its price is the old one."""
+    h = IndexPaperHarness()
+    trade = h.open(fill=101.0)
+    h.tick(h.ce, 96.0, at(15, 10))
+    h.feed_live = False
+    h.paper.tick(at(15, 12))
+    h.feed_live = True
+
+    h.paper.tick(at(15, 15))
+
+    closed = h.paper.store.get(trade.id)
+    assert closed is not None
+    assert (closed.exit_reason, closed.exit_price, closed.exit_fill_quality) == (
+        "SQUARE_OFF",
+        96.0,
+        "stale",
+    )
+    assert closed.exit_price_age_ms == 5 * M
+
+
+def test_square_off_with_no_price_since_a_restart_closes_at_the_entry() -> None:
+    h = IndexPaperHarness()
+    trade = h.open(fill=101.0)
+    h.prices.clear()  # the app restarts, and the option does not trade again
+    h.paper = h.new_manager()
+
+    h.paper.tick(at(15, 15))
+
+    closed = h.paper.store.get(trade.id)
+    assert closed is not None
+    assert h.paper.open_trades == {}
+    assert (closed.exit_reason, closed.exit_price, closed.exit_fill_quality) == (
+        "SQUARE_OFF",
+        101.0,
+        "stale",
+    )
+    assert closed.exit_price_age_ms is None  # there is no price to give the age of
+
+
 def test_trades_left_open_survive_a_restart_as_a_gap() -> None:
     h = IndexPaperHarness()
     trade = h.open(fill=101.0)

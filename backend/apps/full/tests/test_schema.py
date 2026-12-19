@@ -18,6 +18,7 @@ from tradedisha.core.store.db import (
     installed_schemas,
     schema_versions,
 )
+from tradedisha.testsupport.apps import declaration
 
 LEGACY = Path(__file__).parent / "fixtures" / "legacy_018.sql"
 DROPPED = {"app_state", "instruments"}
@@ -25,10 +26,14 @@ DROPPED = {"app_state", "instruments"}
 # two unused tables; every later file changes the schema on purpose
 BASELINE = {"core": 2}
 NSE_TABLES = {"ticks", "chain_minutes", "signal_outcomes", "gift_nifty"}
-BULLION_APP = ["core", "upstox", "ctrader", "macro", "bullion"]
-FULL_APP = ["core", "upstox", "ctrader", "macro", "nse", "bullion"]
 
 type Shape = dict[str, tuple[object, ...]]
+
+
+def _schemas_of(app: str) -> list[Schema]:
+    """The schemas an app makes its database with: core's and its own packages'."""
+    declared = declaration(app)
+    return installed_schemas([*declared.connectors, *declared.modules])
 
 
 def _shape(conn: sqlite3.Connection, *, leave_out: set[str]) -> Shape:
@@ -136,7 +141,7 @@ def test_a_database_the_chain_built_is_adopted_with_nothing_lost(tmp_path: Path)
     }
     raw.close()
 
-    conn = connect(db, installed_schemas(FULL_APP))
+    conn = connect(db, _schemas_of("full"))
     assert {t: _rows(conn, t) for t in before} == before
     assert schema_versions(conn) == {"core": 4, "ctrader": 1, "nse": 1, "upstox": 1}
     conn.row_factory = sqlite3.Row
@@ -149,7 +154,7 @@ def test_the_bullion_app_makes_no_nse_tables_and_the_full_app_adds_them(
     tmp_path: Path,
 ) -> None:
     db = tmp_path / "shared.sqlite"
-    bullion = connect(db, installed_schemas(BULLION_APP))
+    bullion = connect(db, _schemas_of("bullion"))
     tables = {str(r[0]) for r in bullion.execute("SELECT name FROM sqlite_master")}
     assert not NSE_TABLES & tables
     assert {"bullion_ticks", "sessions", "ctrader_credentials"} <= tables
@@ -159,7 +164,7 @@ def test_the_bullion_app_makes_no_nse_tables_and_the_full_app_adds_them(
     )
     bullion.close()
 
-    full = connect(db, installed_schemas(FULL_APP))
+    full = connect(db, _schemas_of("full"))
     tables = {str(r[0]) for r in full.execute("SELECT name FROM sqlite_master")}
     assert tables >= NSE_TABLES
     assert schema_versions(full)["nse"] == 1
@@ -199,7 +204,7 @@ def test_old_feed_events_get_the_package_that_wrote_them(tmp_path: Path) -> None
     raw.commit()
     raw.close()
 
-    conn = connect(db, installed_schemas(FULL_APP))
+    conn = connect(db, _schemas_of("full"))
     got = conn.execute("SELECT kind, detail, source, app FROM feed_events ORDER BY ts")
     assert [tuple(r) for r in got] == [(k, d, s, None) for k, d, s in old]
     assert conn.execute("SELECT app FROM latency_samples").fetchone()[0] is None
@@ -228,7 +233,7 @@ def test_old_side_market_ticks_get_owners_by_segment(tmp_path: Path) -> None:
     raw.commit()
     raw.close()
 
-    conn = connect(db, installed_schemas(FULL_APP))
+    conn = connect(db, _schemas_of("full"))
     got = conn.execute("SELECT day, key, market FROM tick_owners ORDER BY day, key, market")
     assert [tuple(r) for r in got] == [
         ("2025-12-12", "CT|XAUUSD", "bullion"),

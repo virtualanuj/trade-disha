@@ -43,7 +43,7 @@ function Bar({
 }
 
 describe('the Upstox login in the top bar', () => {
-  it('puts Logout last, after the tools, and offers the theme by name', () => {
+  it('puts Logout last, after every other button, and offers the theme by name', () => {
     render(
       <Bar
         health={{ ...health, auth: 'valid' }}

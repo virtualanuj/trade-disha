@@ -1,9 +1,9 @@
 import { useNseStore } from './store'
-import type { FlowOut } from './types'
+import { makeFlow } from './test/fixtures'
 
 describe('NSE’s store', () => {
   it('keeps the latest order-flow reading per index (NSE’s store)', () => {
-    const flow = { index: 'NIFTY', score: 0.2 } as FlowOut
+    const flow = makeFlow({ score: 0.2 })
     useNseStore.getState().applyFlow(flow)
     useNseStore.getState().applyFlow({ ...flow, index: 'FINNIFTY' })
     useNseStore.getState().applyFlow({ ...flow, score: 0.5 })

@@ -131,9 +131,13 @@ describe('bias per minute, for the chart hover (E63)', () => {
 })
 
 describe('the open tab (E77.9: each module gives its tabs)', () => {
-  const metal = { metal: 'GOLD' } as BullionMetalOut
-  const bullionFrame = (metals: BullionMetalOut[]) =>
-    ({ type: 'bullion', payload: { metals, ratio: null } }) as unknown as BullionFrame
+  const metal = makeMetal()
+  const base = { ts: 0, t_src: null, t_in: null, t_out: 0, t_mkt: 0 }
+  const bullionFrame = (metals: BullionMetalOut[]): BullionFrame => ({
+    ...base,
+    type: 'bullion',
+    payload: { metals, ratio: null },
+  })
 
   beforeEach(() => {
     resetStores()

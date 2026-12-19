@@ -1,5 +1,6 @@
 """Indicator scores on synthetic series with known answers; bounds via Hypothesis."""
 
+from dataclasses import replace
 from datetime import date
 
 import pytest
@@ -202,6 +203,34 @@ def test_premium_momentum_and_confirmation() -> None:
         _hist(div, i, ce=100 - i, pe=100, iv=12, spot=25_000 + i * 10)
     d = premium_confirmation(div, P.premium)
     assert d.score == P.premium.divergence_score
+
+
+def test_the_premium_votes_measure_their_own_window_in_percent() -> None:
+    """Ten minutes of history read over three: calls 124 to 136, puts 88 to 82."""
+    c = _chain()
+    for i in range(10):
+        _hist(c, i, ce=100 + i * 4, pe=100 - i * 2, iv=12, spot=25_000 + i * 10)
+    p = P.premium.model_copy(update={"premium_roc_minutes": 3, "confirmation_minutes": 3})
+    roc_ce, roc_pe = 12 / 124 * 100, -6 / 88 * 100  # +9.7 % and -6.8 %
+
+    momentum = premium_momentum(c, p)
+    assert (momentum.value["roc_ce"], momentum.value["roc_pe"]) == pytest.approx((roc_ce, roc_pe))
+    assert momentum.score == pytest.approx((roc_ce - roc_pe) / p.premium_roc_full_spread)
+
+    confirmation = premium_confirmation(c, p)
+    assert confirmation.value["d_spot"] == 30
+    assert confirmation.score == pytest.approx(roc_ce / 10)  # a 10 % rise is a full vote
+
+
+def test_premium_confirmation_waits_for_its_window_and_a_spot_at_both_ends() -> None:
+    c = _chain()
+    for i in range(P.premium.confirmation_minutes):
+        _hist(c, i, ce=100 + i, pe=100, iv=12, spot=25_000 + i * 10)
+    assert premium_confirmation(c, P.premium).quality == "warming"  # one minute short
+    _hist(c, 9, ce=110, pe=100, iv=12, spot=25_100)
+    assert premium_confirmation(c, P.premium).quality == "ok"
+    c.history[0] = replace(c.history[0], spot=None)
+    assert premium_confirmation(c, P.premium).quality == "warming"
 
 
 def test_iv_change_sign_follows_spot() -> None:

@@ -16,7 +16,7 @@ def expiry_ms(d: date) -> int:
     return ist_ms(d, 23, 59, 59)
 
 
-def fo_record(
+def _fo_record(
     sym: str, kind: str, expiry: date, strike: float, token: int, lot: int
 ) -> dict[str, Any]:
     return {
@@ -57,13 +57,13 @@ def nse_records() -> list[dict[str, Any]]:
     token = 40_000
     for expiry in (date(2026, 11, 23), date(2026, 12, 29)):
         token += 1
-        out.append(fo_record("NIFTY", "FUT", expiry, 0.0, token, 65))
+        out.append(_fo_record("NIFTY", "FUT", expiry, 0.0, token, 65))
     for expiry in (date(2026, 11, 10), date(2026, 11, 17), date(2026, 11, 23)):
         for i in range(-6, 7):
             for kind in ("CE", "PE"):
                 token += 1
-                out.append(fo_record("NIFTY", kind, expiry, 25_000.0 + 50 * i, token, 65))
-    out.append(fo_record("FINNIFTY", "CE", date(2026, 11, 24), 25_000.0, 99_999, 60))
+                out.append(_fo_record("NIFTY", kind, expiry, 25_000.0 + 50 * i, token, 65))
+    out.append(_fo_record("FINNIFTY", "CE", date(2026, 11, 24), 25_000.0, 99_999, 60))
     return out
 
 

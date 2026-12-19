@@ -9,6 +9,25 @@ from tradedisha.core.indicators.greeks import black76_iv, black76_price
 T = 20 / 365
 
 
+@pytest.mark.parametrize(
+    ("future", "strike", "t", "vol", "call", "premium"),
+    [
+        # Hull's put on a crude oil future: 1.12 once discounted four months at 9 %
+        (20.0, 20.0, 4 / 12, 25.0, False, 1.1506),
+        # the option's payoff averaged over the lognormal prices by numerical integration
+        (110.0, 100.0, 0.25, 30.0, True, 12.5002),
+        (110.0, 100.0, 0.25, 30.0, False, 2.5002),
+        (100.0, 110.0, 0.50, 40.0, True, 7.4677),
+    ],
+)
+def test_black76_prices_match_figures_worked_out_another_way(
+    future: float, strike: float, t: float, vol: float, call: bool, premium: float
+) -> None:
+    """The volatility tests below price and read back through the same formula, so they
+    hold for a wrong one too."""
+    assert black76_price(future, strike, t, vol, call=call) == pytest.approx(premium, abs=1e-4)
+
+
 @pytest.mark.parametrize("vol", [10.0, 25.0, 60.0])
 @pytest.mark.parametrize("strike", [97.0, 100.0, 103.0])
 @pytest.mark.parametrize("call", [True, False])

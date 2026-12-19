@@ -117,7 +117,7 @@ async def test_not_due_again_until_the_retry_interval_or_once_stored() -> None:
     assert not gift.due(t + 120_000)
 
 
-def test_nifty_gets_the_gift_vote_and_bank_nifty_does_not(client: TestClient) -> None:
+def test_nifty_gets_the_gift_vote_and_another_index_does_not(client: TestClient) -> None:
     td = app_state(client)
     s = td.session
     open_ms, _ = s.clock.session_bounds(MONDAY)

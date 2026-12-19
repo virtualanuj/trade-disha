@@ -1,78 +1,43 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import type { ChainOut, LegOut } from '../../types'
-import type { HealthResponse } from '../../../../core/api/types'
 import { fmtPrice } from '../../../../core/lib/format'
 import { useNseStore } from '../../store'
 import { useMarketStore } from '../../../../core/state/store'
+import { makeHealth } from '../../../../core/test/fixtures'
+import { socketFactory } from '../../../../core/test/socket'
 import { WithTrading } from '../../../../core/test/trading'
+import { makeChain, makeLeg } from '../../test/fixtures'
 import { ChainPanel } from './NseLive'
 
-/** A next-chain socket, opened and fed by hand. */
-class FakeWs {
-  onopen: (() => void) | null = null
-  onmessage: ((ev: { data: string }) => void) | null = null
-  onclose: (() => void) | null = null
-  onerror: (() => void) | null = null
-  closed = false
-  constructor(readonly url: string) {}
-  close() {
-    this.closed = true
-  }
-  send(body: object) {
-    act(() => {
-      this.onmessage?.({ data: JSON.stringify(body) })
-    })
-  }
-}
-
-const leg = (ltp: number): LegOut => ({
-  ltp,
-  chg_pct: null,
-  oi: 1_000,
-  oi_chg_open: null,
-  oi_chg_min: null,
-  iv: null,
-  buildup: 'none',
-})
-
-function chain(expiry: string, next: string | null, ltp: number): ChainOut {
-  return {
-    index: 'NIFTY',
+/** NIFTY's chain for an expiry, its ATM call at `ltp` and its put a point above. */
+const chain = (expiry: string, next: string | null, ltp: number) =>
+  makeChain({
     expiry,
     next_expiry: next,
-    step: 50,
-    atm: 25_000,
-    spot: 25_010,
-    pcr: 1.1,
-    max_pain: 25_000,
-    total_ce_oi: 1_000,
-    total_pe_oi: 1_100,
-    oi_baseline: 'session_open',
-    max_abs_oi_chg: 0,
-    updated_ts: 1,
-    rows: [{ strike: 25_000, ce: leg(ltp), pe: leg(ltp + 1) }],
-  }
-}
+    rows: [{ strike: 25_000, ce: makeLeg({ ltp }), pe: makeLeg({ ltp: ltp + 1 }) }],
+  })
 
 const frame = { id: 'chain' as const, minimised: false, onToggle: () => undefined }
 
 function setup(provider = 'upstox', trades = true) {
   useNseStore.setState({ chains: { NIFTY: chain('2026-12-15', '2026-12-22', 100) } })
-  useMarketStore.setState({ health: { feed: { provider } } as unknown as HealthResponse })
-  const made: FakeWs[] = []
-  const factory = (url: string) => {
-    const ws = new FakeWs(url)
-    made.push(ws)
-    return ws as unknown as WebSocket
-  }
+  useMarketStore.setState({
+    health: makeHealth({ feed: { ...makeHealth().feed, provider } }),
+  })
+  const { made, factory } = socketFactory()
   render(
     <ChainPanel frame={frame} focus="NIFTY" socketFactory={factory} />,
     trades ? { wrapper: WithTrading } : {},
   )
   const select = screen.getByRole('combobox', { name: 'Expiry' })
-  return { made, select }
+  /** a message on the next chain's socket */
+  const send = (body: object) => {
+    act(() => {
+      made[0]?.message(body)
+    })
+  }
+  return { made, select, send }
 }
 
 describe('ChainPanel: the next expiry (E68)', () => {
@@ -89,12 +54,12 @@ describe('ChainPanel: the next expiry (E68)', () => {
   })
 
   it('shows the next chain from its own socket, with no trade buttons, until switched back', () => {
-    const { made, select } = setup()
+    const { made, select, send } = setup()
     fireEvent.change(select, { target: { value: 'next' } })
     expect(made).toHaveLength(1)
     expect(made[0]?.url).toMatch(/\/ws\/next-chain\/NIFTY$/)
     expect(screen.getByText('Loading the next expiry…')).toBeInTheDocument()
-    made[0]?.send({ type: 'chain', payload: chain('2026-12-22', null, 200), t_out: 1 })
+    send({ type: 'chain', payload: chain('2026-12-22', null, 200), t_out: 1 })
     expect(screen.getAllByText(fmtPrice(200))).not.toHaveLength(0)
     expect(screen.queryByRole('button', { name: /Paper trade/ })).not.toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: 'Expiry' })).toHaveValue('next')
@@ -129,9 +94,9 @@ describe('ChainPanel: the next expiry (E68)', () => {
   })
 
   it('says why the next expiry cannot be shown', () => {
-    const { made, select } = setup()
+    const { select, send } = setup()
     fireEvent.change(select, { target: { value: 'next' } })
-    made[0]?.send({ type: 'unavailable', reason: 'Feed not started' })
+    send({ type: 'unavailable', reason: 'Feed not started' })
     expect(screen.getByText('Feed not started')).toBeInTheDocument()
   })
 

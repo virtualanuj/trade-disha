@@ -8,6 +8,7 @@ import type {
   HealthResponse,
   HelloPayload,
   OutcomeOut,
+  OverlayOut,
   QuoteOut,
   SignalOut,
 } from '../api/types'
@@ -101,6 +102,19 @@ export function makeQuote(over: Partial<QuoteOut> = {}): QuoteOut {
 /** A traded 1-minute candle at `t`, flat at 1 unless overridden, with no side volume. */
 export function makeCandle(over: Partial<CandleOut> = {}): CandleOut {
   return { t: T0, o: 1, h: 1, l: 1, c: 1, v: 0, synthetic: false, bv: null, sv: null, ...over }
+}
+
+/** The chart's lines at the candle `t`, all still warming up. */
+export function makeOverlay(over: Partial<OverlayOut> = {}): OverlayOut {
+  return {
+    t: T0,
+    ema_fast: null,
+    ema_slow: null,
+    vwap: null,
+    supertrend: null,
+    supertrend_dir: 0,
+    ...over,
+  }
 }
 
 /** The backend's health on the synthetic feed, all well, running the full app's markets. */

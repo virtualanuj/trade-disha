@@ -54,7 +54,7 @@ def at(h: int, m: int, s: int = 0, day: date = DAY) -> int:
     return ist_ms(day, h, m, s)
 
 
-def fut_instrument(metal: str, key: str, multiplier: float) -> Instrument:
+def _fut_instrument(metal: str, key: str, multiplier: float) -> Instrument:
     return Instrument(
         instrument_key=key,
         trading_symbol=f"{metal} FUT 04 DEC 26",
@@ -73,8 +73,8 @@ def fut_instrument(metal: str, key: str, multiplier: float) -> Instrument:
 def gold_silver_tracker() -> BullionTracker:
     return BullionTracker(
         {
-            "GOLD": BullionContract("GOLD", fut_instrument("GOLD", GOLD_KEY, 100.0), None),
-            "SILVER": BullionContract("SILVER", fut_instrument("SILVER", SILVER_KEY, 30.0), None),
+            "GOLD": BullionContract("GOLD", _fut_instrument("GOLD", GOLD_KEY, 100.0), None),
+            "SILVER": BullionContract("SILVER", _fut_instrument("SILVER", SILVER_KEY, 30.0), None),
         }
     )
 
@@ -183,13 +183,13 @@ SILVERM_KEY = "MCX_FO|483080"
 
 
 def bullion_contracts(*, minis: bool = True) -> dict[str, BullionContract]:
-    out = {"GOLD": BullionContract("GOLD", fut_instrument("GOLD", GOLD_KEY, 100.0), None)}
+    out = {"GOLD": BullionContract("GOLD", _fut_instrument("GOLD", GOLD_KEY, 100.0), None)}
     if minis:
-        out["GOLDM"] = BullionContract("GOLDM", fut_instrument("GOLDM", GOLDM_KEY, 10.0), None)
-    out["SILVER"] = BullionContract("SILVER", fut_instrument("SILVER", SILVER_KEY, 30.0), None)
+        out["GOLDM"] = BullionContract("GOLDM", _fut_instrument("GOLDM", GOLDM_KEY, 10.0), None)
+    out["SILVER"] = BullionContract("SILVER", _fut_instrument("SILVER", SILVER_KEY, 30.0), None)
     if minis:
         out["SILVERM"] = BullionContract(
-            "SILVERM", fut_instrument("SILVERM", SILVERM_KEY, 5.0), None
+            "SILVERM", _fut_instrument("SILVERM", SILVERM_KEY, 5.0), None
         )
     return out
 

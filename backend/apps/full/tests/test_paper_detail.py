@@ -1,4 +1,4 @@
-"""One paper trade with the signal it came from (Milestone E19): the Trades page's detail."""
+"""One paper trade with the signal it came from (E19): the Trade page's detail."""
 
 from __future__ import annotations
 

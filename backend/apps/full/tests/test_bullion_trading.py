@@ -26,6 +26,7 @@ from tradedisha.core.parameters.model import ParameterSet
 from tradedisha.core.parameters.schema import FieldSpec, describe
 from tradedisha.nse.engine.trade_rules import index_rules
 from tradedisha.nse.parameters import NseParams, effective_group_weights
+from tradedisha.testsupport.app import publish
 from tradedisha.testsupport.bullion import (
     CPI,
     GOLD_KEY,
@@ -178,9 +179,6 @@ def test_trend_only_bias_stays_in_bounds(scores: list[float]) -> None:
     assert 0 <= b.strength <= 100
 
 
-# -- fixtures ----------------------------------------------------------------------------------
-
-
 # -- bias engine and its offset -------------------------------------------------------------
 
 
@@ -308,6 +306,14 @@ def test_offset_zero_runs_on_the_next_pass_and_a_change_applies_next_minute(
     assert len(h.engine.run_due(last + 2 * M + 30_000)) == 1
 
 
+def test_each_evaluated_minute_adds_its_chart_lines(tmp_path: Path) -> None:
+    h = BiasHarness(tmp_path, offset=0)
+    last = h.seed("GOLD", GOLD_KEY)
+    for minute in (last - M, last):
+        h.engine.evaluate("GOLD", minute)
+    assert [line.minute_ts for line in h.engine.overlays["GOLD"]] == [last - M, last]
+
+
 def test_bullion_candle_closes_reach_the_queue(tmp_path: Path) -> None:
     h = BiasHarness(tmp_path, offset=0)
     h.engine.attach()  # listens to the tracker's own candle builder
@@ -350,6 +356,24 @@ def test_a_bearish_silver_bias_fires_a_short_with_target_below(tmp_path: Path) -
     assert s.direction == "SELL_FUT"
     assert (s.target_price, s.stop_price) == (169_320.0, 170_340.0)
     assert s.lot_size == 30
+
+
+def test_a_signal_records_the_spread_and_the_side_of_the_quote_it_would_cross(
+    tmp_path: Path,
+) -> None:
+    h = SignalHarness(tmp_path, now=at(20, 1, 20))
+    quoted = Tick(key=GOLD_KEY, ts=h.now, ltp=135_000.0, bid=134_973.0, ask=135_027.0)
+    h.tracker.on_tick(StampedTick(quoted, h.now))
+    h.evaluate("GOLD", 0.7)
+    long = h.engine.active["GOLD"]
+    assert (long.entry_ask, long.spread_pct) == (135_027.0, 0.04)  # 54 on 1,35,000
+
+    h.price(SILVER_KEY, 170_000.0)  # no quote: nothing to record
+    h.evaluate("SILVER", 0.7)
+    assert (h.engine.active["SILVER"].entry_ask, h.engine.active["SILVER"].spread_pct) == (
+        None,
+        None,
+    )
 
 
 @pytest.mark.parametrize(
@@ -724,19 +748,20 @@ def test_a_bullion_signal_is_traded_and_closed_through_the_api(client: TestClien
 def test_bullion_ticks_and_candles_are_recorded_apart_from_nse(client: TestClient) -> None:
     td, _ = attach_desk(client)
     assert client.portal is not None
-    t0 = epoch_ms_now() - epoch_ms_now() % M - 2 * M
+    day = td.clock.today()
+    t0 = at(12, 0, day=day)  # noon: both minutes are in this day whenever the test runs
     for ts, ltp in ((t0, 135_000.0), (t0 + M, 135_010.0)):  # the second closes a minute
         tick = Tick(key=GOLD_KEY, ts=ts, ltp=ltp, volume=1, day_open=134_000.0)
         client.portal.call(td.session.tick_bus.publish, StampedTick(tick, ts))
     client.portal.call(td.session.bullion_tick_store.flush)
     client.portal.call(td.session.tick_store.flush)
 
-    recorded = td.session.bullion_tick_store.read_day(td.clock.today(), [GOLD_KEY])
+    recorded = td.session.bullion_tick_store.read_day(day, [GOLD_KEY])
     assert [(t.ltp, t.day_open) for t in recorded] == [
         (135_000.0, 134_000.0),
         (135_010.0, 134_000.0),
     ]
-    assert td.session.tick_store.read_day(td.clock.today(), [GOLD_KEY]) == []
+    assert td.session.tick_store.read_day(day, [GOLD_KEY]) == []
     stored = td.session.candle_store.read(GOLD_KEY, t0, t0 + M)
     assert [c.close for c in stored] == [135_000.0]
 
@@ -758,6 +783,34 @@ def test_hello_carries_bullion_bias_and_signals(client: TestClient) -> None:
     assert "GOLD" in {b["index"] for b in hello["bias"]}
     assert "GOLD" in {s["index"] for s in hello["signals_active"]}
     assert "GOLD" in {g["index"] for g in hello["gates"]}
+
+
+def test_a_closed_minute_reaches_the_sessions_bias_listeners(client: TestClient) -> None:
+    """Candle close, the desk's evaluation, then out to the page, which listens there."""
+    td, desk = attach_desk(client)
+    assert client.portal is not None
+    heard: list[tuple[str, int]] = []
+    td.session.bias_listeners.append(lambda b: heard.append((b.index, b.minute_ts)))
+    t0 = at(12, 0, day=td.clock.today())
+    for ts, ltp in ((t0, 135_000.0), (t0 + M, 135_010.0)):  # the second closes a minute
+        publish(client, Tick(key=GOLD_KEY, ts=ts, ltp=ltp, volume=1))
+    client.portal.call(desk.housekeeping, t0 + 3 * M)  # past any evaluation offset
+    assert heard == [("GOLD", t0)]
+
+
+def test_the_desks_timer_lapses_a_signal_whose_time_is_up(client: TestClient) -> None:
+    _, desk = attach_desk(client)
+    assert client.portal is not None
+    now = epoch_ms_now()
+    publish(client, Tick(key=GOLD_KEY, ts=now, ltp=135_000.0))
+    desk.signals.on_bias(bullion_bias("GOLD", now - M, 0.8), now)
+    signal = desk.signals.active["GOLD"]
+
+    client.portal.call(desk.housekeeping, signal.expires_at - 1)
+    assert "GOLD" in desk.signals.active
+    client.portal.call(desk.housekeeping, signal.expires_at)
+    assert "GOLD" not in desk.signals.active
+    assert client.get(f"/api/signals/{signal.id}").json()["status"] == "lapsed"
 
 
 def test_index_engines_ignore_bullion_bias(client: TestClient) -> None:

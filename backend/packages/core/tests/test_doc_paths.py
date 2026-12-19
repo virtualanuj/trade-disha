@@ -25,7 +25,7 @@ BACKEND = REPO / "backend"
 LIVING = ("docs/spec.md", "docs/signal.md", "docs/developer.md", "docs/dd.md", "README.md")
 EXT = re.compile(r"\.(py|pyi|ts|tsx|sql|txt|toml|md|sh|json|css|proto|ya?ml|html|lock)$")
 PATTERN = re.compile(r"[<>*=]|\.\.\.|YYYY|NNN")
-RUNTIME = ("data/", "frontend/dist", "node_modules/")
+RUNTIME = ("data/", "dist/", "frontend/dist", "node_modules/")
 SKIP_DIRS = {".git", "node_modules", ".venv", "dist", "__pycache__", "data"}
 
 

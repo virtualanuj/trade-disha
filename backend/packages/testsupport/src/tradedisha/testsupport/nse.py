@@ -31,7 +31,7 @@ def nse(client: TestClient) -> NseMarket:
     return nse_of(feed_session(client))
 
 
-def chain_priced(client: TestClient, index: str = "NIFTY") -> bool:
+def _chain_priced(client: TestClient, index: str = "NIFTY") -> bool:
     """Every call and put in the index's window has a price."""
     chains = nse(client).chains
     if chains is None or index not in chains.chains:
@@ -42,7 +42,7 @@ def chain_priced(client: TestClient, index: str = "NIFTY") -> bool:
 
 def wait_for_chain(client: TestClient, index: str = "NIFTY") -> None:
     """Wait until the synthetic feed has priced the index's whole window."""
-    wait_until(lambda: chain_priced(client, index), what=f"the {index} chain to be priced")
+    wait_until(lambda: _chain_priced(client, index), what=f"the {index} chain to be priced")
 
 
 def hold_option_prices(client: TestClient) -> None:

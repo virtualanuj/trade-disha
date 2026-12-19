@@ -1,4 +1,11 @@
-import type { IndexStatsOut, InstrumentOut, ResolvedIndexOut } from '../types'
+import type {
+  ChainOut,
+  FlowOut,
+  IndexStatsOut,
+  InstrumentOut,
+  LegOut,
+  ResolvedIndexOut,
+} from '../types'
 import { T0 } from '../../../core/test/fixtures'
 
 /* NSE's test objects, whole and typed (E77.9b: with their module) */
@@ -54,6 +61,55 @@ export function makeStats(over: Partial<IndexStatsOut> = {}): IndexStatsOut {
     fut_change_pct: null,
     spot_ago_5m: null,
     fut_ago_5m: null,
+    ...over,
+  }
+}
+
+/** One option of a strike: traded at 100 with 1,000 open, nothing changed. */
+export function makeLeg(over: Partial<LegOut> = {}): LegOut {
+  return {
+    ltp: 100,
+    chg_pct: null,
+    oi: 1_000,
+    oi_chg_open: null,
+    oi_chg_min: null,
+    iv: null,
+    buildup: 'none',
+    ...over,
+  }
+}
+
+/** NIFTY's current chain with its ATM row alone, the next expiry a week on. */
+export function makeChain(over: Partial<ChainOut> = {}): ChainOut {
+  return {
+    index: 'NIFTY',
+    expiry: '2026-12-15',
+    next_expiry: '2026-12-22',
+    step: 50,
+    atm: 25_000,
+    spot: 25_010,
+    pcr: 1.1,
+    max_pain: 25_000,
+    total_ce_oi: 1_000,
+    total_pe_oi: 1_100,
+    oi_baseline: 'session_open',
+    max_abs_oi_chg: 0,
+    updated_ts: T0,
+    rows: [{ strike: 25_000, ce: makeLeg(), pe: makeLeg({ ltp: 101 }) }],
+    ...over,
+  }
+}
+
+/** NIFTY's order flow leaning to buying, recorded but not firing signals. */
+export function makeFlow(over: Partial<FlowOut> = {}): FlowOut {
+  return {
+    index: 'NIFTY',
+    ts: T0,
+    score: 0.4,
+    fut_book: 0.4,
+    fut_trades: 0.4,
+    options: 0.4,
+    live: false,
     ...over,
   }
 }

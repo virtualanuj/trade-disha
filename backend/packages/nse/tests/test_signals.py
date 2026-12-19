@@ -300,6 +300,41 @@ def test_trigger_hold_starts_again_if_the_flow_lets_go() -> None:
     assert "NIFTY" in h.engine.active
 
 
+def test_trigger_hold_carries_over_a_minute_that_keeps_the_side() -> None:
+    h = trig()
+    h.minute(10, 0, 0.40)
+    h.flow(10, 0, 57, 0.3)
+    h.minute(10, 1, 0.45)  # the same side again
+    h.flow(10, 1, 2, 0.3)  # five seconds in all
+    assert h.engine.active["NIFTY"].direction == "BUY_CE"
+
+
+def test_trigger_hold_starts_again_when_the_setup_changes_side() -> None:
+    h = trig()
+    h.minute(10, 0, 0.40)
+    h.flow(10, 0, 57, 0.3)  # buying, for the call
+    h.minute(10, 1, -0.45)
+    h.flow(10, 1, 2, -0.5)  # selling, for the put: its first second, not its fifth
+    assert "NIFTY" not in h.engine.active
+    assert h.reason() == "flow_not_confirmed"
+
+    h.flow(10, 1, 7, -0.5)
+    assert h.engine.active["NIFTY"].direction == "BUY_PE"
+
+
+def test_trigger_hold_starts_again_after_the_setup_was_lost() -> None:
+    h = trig()
+    h.minute(10, 0, 0.40)
+    h.flow(10, 0, 58, 0.3)
+    h.minute(10, 1, 0.25)  # the bias fades: no setup
+    h.minute(10, 2, 0.40)  # and is back, with no flow reading in between
+    h.flow(10, 2, 1, 0.3)
+    assert "NIFTY" not in h.engine.active
+
+    h.flow(10, 2, 6, 0.3)
+    assert "NIFTY" in h.engine.active
+
+
 def test_trigger_bearish_setup_needs_selling_and_buys_the_put() -> None:
     h = trig()
     h.minute(10, 0, -0.45)

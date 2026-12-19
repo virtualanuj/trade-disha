@@ -11,14 +11,14 @@ from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.engine.trading import NoBook, NoTrades
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
-from tradedisha.testsupport.app import app_state
+from tradedisha.testsupport.app import app_state, publish
 from tradedisha.testsupport.bullion import (
     GOLD_KEY,
+    M,
     at,
     attach_desk,
     bullion_bias,
     bullion_of,
-    gold_silver_tracker,
 )
 from tradedisha.testsupport.nse import fire_index_signal, hold_option_prices, nse
 
@@ -56,27 +56,38 @@ def test_the_bullion_book_hears_a_bias_after_the_signals(
 
 
 def test_the_nse_book_hears_a_tick_and_a_bias_last(client: TestClient) -> None:
-    """Subscribed after the chain, the flow and the outcomes, and after the signal engines:
-    a trade is judged on what they have already seen."""
+    """Subscribed after the chain, the candles (a minute's close reads the chain), the flow
+    and the outcomes, and after the signal engines: a trade is judged on what they have
+    already seen."""
     s = app_state(client).session
     part = nse(client)
+    assert part.chains is not None
+    assert part.flow is not None
+    assert part.outcomes is not None
     assert part.book is not None
-    assert part.signals is not None
-    listeners = [getattr(fn, "__self__", None) for fn in s.bias_listeners]
-    assert part.book in listeners
-    assert listeners.index(part.book) == len(listeners) - 1
+    in_order = (
+        part.chains.on_tick,
+        part._apply_candles,
+        part.flow.on_tick,
+        part.outcomes.on_tick,
+        part.book.on_tick,
+    )
+    on_tick = [s.tick_bus._consumers.index(fn) for fn in in_order]
+    assert on_tick == sorted(on_tick)
+    biases = [getattr(fn, "__self__", None) for fn in s.bias_listeners]
+    on_bias = [biases.index(x) for x in (part.signals, part.shadow_signals, part.book)]
+    assert on_bias == sorted(on_bias)
 
 
 def test_a_bullion_market_runs_without_trades(client: TestClient) -> None:
     """Signals fire and the part says who owns a contract, with no book behind it."""
-    td = app_state(client)
-    td.session.trading = NoTrades()
-    b = bullion_of(td.session)
-    b.live = lambda: True  # type: ignore[method-assign]
-    b.attach(gold_silver_tracker())
-    assert b.desk is not None
-    b.desk.on_tick(StampedTick(Tick(key=GOLD_KEY, ts=epoch_ms_now(), ltp=135_000.0), 1))
-    trading = b.trading()
+    app_state(client).session.trading = NoTrades()
+    _, desk = attach_desk(client)
+    now = epoch_ms_now()
+    publish(client, Tick(key=GOLD_KEY, ts=now, ltp=135_000.0))
+    desk._on_bias(bullion_bias("GOLD", now - M, 0.8))
+    assert desk.signals.active["GOLD"].direction == "BUY_FUT"
+    trading = bullion_of(app_state(client).session).trading()
     assert isinstance(trading.book, NoBook)
     assert [trading.owns(x) for x in ("GOLD", "SILVERM", "NIFTY")] == [True, True, False]
 
@@ -93,5 +104,4 @@ def test_an_index_signal_fires_and_is_taken_through_the_seam(client: TestClient)
     sid = fire_index_signal(client)
     r = client.post("/api/paper-trades", json={"signal_id": sid})
     assert r.status_code == 201, r.text
-    assert nse(client).signals is not None
-    assert client.get(f"/api/signals/{sid}").json()["status"] != "active"
+    assert client.get(f"/api/signals/{sid}").json()["status"] == "traded"

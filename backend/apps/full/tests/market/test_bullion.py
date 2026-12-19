@@ -258,7 +258,7 @@ def test_tracker_without_ticks_or_quote_has_no_ratio() -> None:
 # -- live wiring -------------------------------------------------------------------------
 
 
-def test_bullion_ticks_are_tracked_but_not_recorded(client: TestClient) -> None:
+def test_bullion_ticks_are_tracked_and_stay_out_of_the_index_ticks(client: TestClient) -> None:
     td, _ = with_bullion(client)
     now = epoch_ms_now()
     publish(client, Tick(key="MCX_FO|495213", ts=now, ltp=134914.0, close_prev=136705.0))
@@ -293,7 +293,7 @@ def test_a_contracts_card_carries_its_price_five_minutes_ago(client: TestClient)
     assert metals["SILVER"]["ago_5m"] is None
 
 
-def test_synthetic_feed_has_no_bullion(client: TestClient) -> None:
+def test_without_mcx_there_is_no_bullion(client: TestClient) -> None:
     assert client.get("/api/bullion").json() == {"metals": [], "ratio": None}
     assert client.get("/api/bullion/GOLD/candles").status_code == 404
 
@@ -450,7 +450,7 @@ def test_no_bullion_status_without_bullion(tmp_path: Path) -> None:
 
 
 def test_health_carries_the_bullion_status(client: TestClient) -> None:
-    assert client.get("/api/health").json()["bullion"] is None  # synthetic: no bullion
+    assert client.get("/api/health").json()["bullion"] is None  # the fixture turns MCX off
     with_bullion(client)
     body = client.get("/api/health").json()["bullion"]
     assert body["status"] in {"live", "stale", "closed", "holiday"}  # depends on the wall clock

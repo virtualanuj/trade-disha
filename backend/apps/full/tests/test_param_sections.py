@@ -42,7 +42,7 @@ def _fields(s: ParamSection) -> list[str]:
     return [f.path.removeprefix(f"{s.name}.") for f in describe(p, [s])]
 
 
-def test_core_and_every_market_have_a_section() -> None:
+def test_core_each_market_and_trade_have_a_section() -> None:
     assert sorted(s.name for s in SECTIONS) == ["bullion", "core", "nse", "trade"]
 
 

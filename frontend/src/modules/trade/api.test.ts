@@ -1,0 +1,159 @@
+import { Refused } from '../../core/api/client'
+import type { TicketTarget } from '../../core/api/types'
+import { stubFetch } from '../../core/test/fetch'
+import {
+  closePaperTrade,
+  fetchBankStatement,
+  fetchPaperTradeDetail,
+  fetchPaperTrades,
+  fetchTicket,
+  fetchTradePath,
+  openManualTrade,
+  openPaperTrade,
+  setTradeLevels,
+} from './api'
+import { trade } from './test/fixtures'
+
+const CALL: TicketTarget = { index: 'NIFTY', direction: 'BUY_CE', strike: 25_000 }
+const GOLD: TicketTarget = {
+  index: 'GOLDM',
+  direction: 'SELL_FUT',
+  strike: null,
+  contract: 'GOLDM',
+  lots: 2,
+}
+
+describe("a signal's trade", () => {
+  it("opens at the lots given, else leaves them to the contract's default", async () => {
+    const asked = stubFetch(trade, 201)
+    expect(await openPaperTrade('s1')).toEqual(trade)
+    await openPaperTrade('s1', 3)
+    expect(asked).toEqual([
+      { method: 'POST', path: '/api/paper-trades', body: { signal_id: 's1' } },
+      { method: 'POST', path: '/api/paper-trades', body: { signal_id: 's1', lots: 3 } },
+    ])
+  })
+
+  it('closes, and takes new levels, by its id', async () => {
+    const asked = stubFetch(trade)
+    await closePaperTrade('t1')
+    await setTradeLevels('t1', 130, 85)
+    expect(asked).toEqual([
+      { method: 'POST', path: '/api/paper-trades/t1/close' },
+      { method: 'PATCH', path: '/api/paper-trades/t1/levels', body: { target: 130, stop: 85 } },
+    ])
+  })
+
+  it.each([
+    ['open', () => openPaperTrade('s1')],
+    ['close', () => closePaperTrade('t1')],
+    ['levels', () => setTradeLevels('t1', 130, 85)],
+  ])("says the server's reason when it refuses: %s", async (_, send) => {
+    stubFetch({ detail: 'the feed is not live' }, 409)
+    const refused = send()
+    await expect(refused).rejects.toBeInstanceOf(Refused)
+    await expect(refused).rejects.toThrow('the feed is not live')
+  })
+})
+
+describe('the ticket', () => {
+  it('asks by strike for an option, by contract and lots for a future', async () => {
+    const asked = stubFetch({ ltp: 101 })
+    expect(await fetchTicket(CALL)).toEqual({ ltp: 101 })
+    await fetchTicket(GOLD)
+    expect(asked).toEqual([
+      {
+        method: 'GET',
+        path: '/api/paper-trades/ticket?index=NIFTY&direction=BUY_CE&strike=25000',
+      },
+      {
+        method: 'GET',
+        path: '/api/paper-trades/ticket?index=GOLDM&direction=SELL_FUT&contract=GOLDM&lots=2',
+      },
+    ])
+  })
+
+  it("says the server's reason for a contract it does not have, else the status", async () => {
+    stubFetch({ detail: 'no such contract to trade here' }, 404)
+    const unknown = fetchTicket(CALL)
+    await expect(unknown).rejects.toBeInstanceOf(Refused)
+    await expect(unknown).rejects.toThrow('no such contract to trade here')
+    stubFetch('<html>', 502)
+    await expect(fetchTicket(CALL)).rejects.toThrow('request failed (502)')
+  })
+
+  it('stops when the ticket has moved on', async () => {
+    stubFetch()
+    await expect(fetchTicket(CALL, AbortSignal.abort())).rejects.toThrow('aborted')
+  })
+
+  it('opens the trade with the price shown and the levels typed, a blank one as null', async () => {
+    const asked = stubFetch(trade, 201)
+    await openManualTrade(CALL, { quoted: 101, target: 130, stop: null })
+    await openManualTrade(GOLD, { quoted: null, target: null, stop: null })
+    expect(asked).toEqual([
+      {
+        method: 'POST',
+        path: '/api/paper-trades/manual',
+        body: {
+          index: 'NIFTY',
+          direction: 'BUY_CE',
+          strike: 25_000,
+          quoted: 101,
+          target: 130,
+          stop: null,
+          contract: null,
+          lots: null,
+        },
+      },
+      {
+        method: 'POST',
+        path: '/api/paper-trades/manual',
+        body: {
+          index: 'GOLDM',
+          direction: 'SELL_FUT',
+          strike: null,
+          quoted: null,
+          target: null,
+          stop: null,
+          contract: 'GOLDM',
+          lots: 2,
+        },
+      },
+    ])
+  })
+})
+
+describe('the Trade page', () => {
+  it('lists trades by the filters set, and all of them with none', async () => {
+    const asked = stubFetch([])
+    await fetchPaperTrades({ index: '' })
+    await fetchPaperTrades({
+      index: 'GOLD',
+      from: '2026-11-01',
+      to: '2026-11-13',
+      status: 'closed',
+    })
+    expect(asked.map((a) => a.path)).toEqual([
+      '/api/paper-trades',
+      '/api/paper-trades?index=GOLD&from=2026-11-01&to=2026-11-13&status=closed',
+    ])
+  })
+
+  it('lists the bank statement by the filters set', async () => {
+    const asked = stubFetch({ rows: [] })
+    await fetchBankStatement({ kind: '' })
+    await fetchBankStatement({ index: 'NIFTY', kind: 'SETTLE' })
+    expect(asked.map((a) => a.path)).toEqual([
+      '/api/bank/statement',
+      '/api/bank/statement?index=NIFTY&kind=SETTLE',
+    ])
+  })
+
+  it("reads a trade's detail and its price path", async () => {
+    const asked = stubFetch()
+    await fetchPaperTradeDetail('t1')
+    await fetchTradePath('t1')
+    expect(asked.map((a) => a.path)).toEqual(['/api/paper-trades/t1', '/api/paper-trades/t1/path'])
+  })
+})

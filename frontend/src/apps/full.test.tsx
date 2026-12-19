@@ -2,17 +2,16 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { BullionChainOut } from '../modules/bullion/types'
-import type { FlowOut, IndexPrices } from '../modules/nse/types'
+import type { IndexPrices } from '../modules/nse/types'
 import { APP } from './full'
 import { useBullionStore } from '../modules/bullion/store'
 import { useNseStore } from '../modules/nse/store'
 import { useTradeStore } from '../modules/trade/store'
 import { useMarketStore } from '../core/state/store'
-import { makeCandle, makeHealth, makeHello, makeSignal } from '../core/test/fixtures'
+import { makeCandle, makeHealth, makeHello, makeOverlay, makeSignal } from '../core/test/fixtures'
 import { makeBank, trade } from '../modules/trade/test/fixtures'
-import { makeMetal } from '../modules/bullion/test/fixtures'
-import { makeIndex } from '../modules/nse/test/fixtures'
+import { makeBullionChain, makeMetal } from '../modules/bullion/test/fixtures'
+import { makeChain, makeFlow, makeIndex } from '../modules/nse/test/fixtures'
 import { resetStores } from './test/modules'
 
 /** App renders the chart itself and the chart reads nothing from the store: so the chart
@@ -77,9 +76,11 @@ describe('App', () => {
     const before = chartRenders.n
     act(() => {
       for (let i = 1; i <= 20; i++) useNseStore.getState().applyTick(tick(i))
-      useNseStore.getState().applyFlow({ index: 'NIFTY', ts: 1, score: 0.4 } as FlowOut)
+      useNseStore.getState().applyChain(makeChain())
+      useNseStore.getState().applyFlow(makeFlow())
     })
     expect(chartRenders.n).toBe(before)
+    expect(screen.getByTestId('atm-row')).toHaveTextContent('25000') // the panel has it
   })
 
   it('opens the trade chart drawer for the trade a row asks for, and closes it (E74)', () => {
@@ -110,7 +111,7 @@ describe('App', () => {
     expect(screen.getByTestId('open-trades')).toHaveTextContent('116.00')
   })
 
-  it('keeps the bank inside Trades: one button, its old hashes still open it (E81)', async () => {
+  it('keeps the bank inside Trade: one button, its old hashes still open it (E81)', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(() => new Promise(() => undefined)),
@@ -172,7 +173,7 @@ describe('App', () => {
     const before = chartRenders.n
     const candle = makeCandle({ t: 60_000, h: 2, c: 2 })
     act(() => {
-      useBullionStore.getState().applyBullionCandle('GOLD', candle, { t: 60_000 } as never)
+      useBullionStore.getState().applyBullionCandle('GOLD', candle, makeOverlay({ t: 60_000 }))
     })
     expect(chartRenders.n).toBe(before)
   })
@@ -182,8 +183,7 @@ describe('App', () => {
     act(() => {
       useNseStore.getState().applyTick(tick(5))
     })
-    expect(screen.getByTestId('price-chart')).toBeInTheDocument()
-    expect(useNseStore.getState().prices.NIFTY?.spot_ts).toBe(5)
+    expect(screen.getByTestId('panel-tiles')).toHaveTextContent('25,005.00')
   })
 
   it('minimised headlines wait in the right-hand strip and count on the Dashboard tab (E72)', () => {
@@ -459,16 +459,10 @@ describe('App', () => {
 
   it('an MCX tab shows its metal’s options in the right column, a mini its metal’s (E53)', () => {
     const metal = (name: string) => makeMetal({ metal: name, ltp: 1 })
-    const gold = {
-      metal: 'GOLD',
-      expiry: '2026-12-31',
-      underlying_symbol: 'GOLD FUT 05 FEB 27',
-      rows: [],
-    } as unknown as BullionChainOut
     act(() => {
       load({
         bullion: { metals: ['GOLD', 'GOLDM', 'SILVER'].map(metal), ratio: null },
-        bullion_chains: [gold],
+        bullion_chains: [makeBullionChain()],
       })
     })
     render(<App app={APP} />)

@@ -13,34 +13,30 @@ from tradedisha.core.connections import AuthState
 from tradedisha.upstox.auth import AuthService
 from tradedisha.upstox.connection import UpstoxConnection
 
-Handler = Callable[[httpx.Request], httpx.Response]
+_Handler = Callable[[httpx.Request], httpx.Response]
 
 
-class FakeLogin:
-    """The part of `AuthService` the connection reads: a token, or none."""
+class _FakeLogin:
+    """The part of `AuthService` the connection reads: a token, until it is refused."""
 
     required = True
 
-    def __init__(self, token: str | None = "tok") -> None:
-        self.token = token
-        self.expired = 0
+    def __init__(self) -> None:
+        self.token: str | None = "tok"
 
     def state(self) -> AuthState:
         return "valid" if self.token is not None else "missing"
 
     async def mark_expired(self) -> None:
-        self.expired += 1
         self.token = None
 
 
 def upstox_rest(
-    handle: Handler | httpx.MockTransport,
+    handle: _Handler | httpx.MockTransport,
     data_dir: Path = Path("unused"),
-    *,
-    login: FakeLogin | None = None,
 ) -> UpstoxConnection:
     """A logged-in connection whose REST calls and instrument downloads `handle` answers;
     the instrument files are kept under `data_dir`."""
     transport = handle if isinstance(handle, httpx.MockTransport) else httpx.MockTransport(handle)
-    auth = cast("AuthService", login or FakeLogin())
+    auth = cast("AuthService", _FakeLogin())
     return UpstoxConnection(auth, data_dir, transport=transport)

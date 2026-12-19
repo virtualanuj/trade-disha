@@ -4,38 +4,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HealthResponse } from '../../api/types'
 import { fmtTickAge, tickAgeColour } from '../../lib/format'
 import type { PageEntry } from '../../lib/modules'
+import { makeHealth } from '../../test/fixtures'
 import { OPEN_DELAY_MS } from '../HoverCard/HoverCard'
 import { TopBar } from './TopBar'
 
-const health: HealthResponse = {
-  status: 'ok',
-  app: 'full',
-  version: '0.1.0',
-  market_status: 'live',
-  now_ms: 0,
-  auth: 'not_required',
-  ctrader: 'not_configured',
-  feed: {
-    state: 'connected',
-    last_tick_ts: 1000,
-    tick_age_ms: 100,
-    reconnects: 0,
-    subscribed: 44,
-    provider: 'synthetic',
-    limited: false,
-  },
-  connections: [],
-  replay_day: null,
-  feed_live: true,
-  banner: null,
-  serves_frontend: false,
-  modules: ['nse', 'bullion', 'macro'],
-}
+const health = makeHealth()
 
 const noop = () => undefined
-/** the pages a module adds: one plain, one with a count and a hover card (E80) */
+/** the page a module adds, with a count and a hover card (E80) */
 const PAGES: PageEntry[] = [
-  { id: 'bank', label: 'Bank', Icon: () => null, Page: () => null },
   {
     id: 'trades',
     label: 'Trade',
@@ -133,7 +110,7 @@ describe('TopBar', () => {
         lastTickTs={1000}
         theme="dark"
         onToggleTheme={noop}
-        view="bank"
+        view="trades"
         onView={onView}
       />,
     )
@@ -142,7 +119,7 @@ describe('TopBar', () => {
     fireEvent.click(home)
     expect(onView).toHaveBeenCalledWith('dashboard')
 
-    // the tabs come after the status strip, with the tools
+    // the tabs come after the status strip, before the theme button
     const status = screen.getByRole('group', { name: 'Status' })
     const pages = screen.getByRole('navigation', { name: 'Pages' })
     const theme = screen.getByRole('button', { name: 'Switch to light theme' })
@@ -209,7 +186,7 @@ describe('TopBar', () => {
   })
 
   it('notes the panels minimised on the Dashboard tab, with no Restore (E71)', () => {
-    const bar = (hidden: string[], view: 'dashboard' | 'bank' = 'dashboard') => (
+    const bar = (hidden: string[], view: 'dashboard' | 'trades' = 'dashboard') => (
       <Bar
         health={health}
         ws="open"
@@ -231,7 +208,7 @@ describe('TopBar', () => {
     expect(badge).toHaveTextContent('2')
     expect(badge).toHaveAttribute('title', '2 panels minimised: Price chart, Headlines')
     expect(screen.getByRole('button', { name: /Dashboard/ })).toContainElement(badge)
-    rerender(bar(['Signal'], 'bank')) // seen from another page too
+    rerender(bar(['Signal'], 'trades')) // seen from another page too
     expect(screen.getByTestId('hidden-panels')).toHaveAttribute(
       'title',
       '1 panel minimised: Signal',
@@ -256,7 +233,7 @@ describe('TopBar', () => {
     expect(screen.queryByRole('button', { name: 'Headlines' })).not.toBeInTheDocument()
   })
 
-  it('switches between the dashboard, the bank and the trades page', () => {
+  it('switches between the dashboard and a module’s page', () => {
     const onView = vi.fn()
     const base = {
       health,
@@ -282,8 +259,8 @@ describe('TopBar', () => {
       'aria-pressed',
       'false',
     )
-    fireEvent.click(pages.getByRole('button', { name: /Bank/ }))
-    expect(onView).toHaveBeenLastCalledWith('bank')
+    fireEvent.click(pages.getByRole('button', { name: 'Dashboard' }))
+    expect(onView).toHaveBeenLastCalledWith('dashboard')
   })
 })
 

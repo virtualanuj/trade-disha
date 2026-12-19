@@ -1,4 +1,4 @@
-import type { BullionMetalOut } from '../types'
+import type { BullionChainOut, BullionMetalOut } from '../types'
 
 /* Bullion's test objects, whole and typed (E77.9b: with their module) */
 
@@ -40,6 +40,28 @@ export function makeMetal(over: Partial<BullionMetalOut> = {}): BullionMetalOut 
     updated_ts: 1_794_820_957_000,
     point_value: 100,
     ago_5m: null,
+    ...over,
+  }
+}
+
+/** GOLD's MCX options before any has traded: the series named, no strikes yet. */
+export function makeBullionChain(over: Partial<BullionChainOut> = {}): BullionChainOut {
+  return {
+    metal: 'GOLD',
+    expiry: '2026-12-31',
+    underlying_symbol: 'GOLD FUT 05 FEB 27',
+    price: null,
+    atm: null,
+    step: null,
+    minute_ts: null,
+    pcr: null,
+    pcr_change: null,
+    skew: null,
+    call_wall: null,
+    put_wall: null,
+    window_minutes: 30,
+    rows: [],
+    updated_ts: null,
     ...over,
   }
 }

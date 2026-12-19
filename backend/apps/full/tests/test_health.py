@@ -1,4 +1,4 @@
-"""REST contracts for Milestone 1."""
+"""The app's plain REST reads: health, instruments, the chain, ticks, metrics."""
 
 import time
 from dataclasses import replace
@@ -19,7 +19,6 @@ def test_health_reports_feed_and_market(client: TestClient) -> None:
 
     assert body["status"] == "ok"
     assert body["app"] == "full"  # the app it runs: the page compares it with its own
-    assert "milestone" not in body  # a leftover of the first milestone, read by nothing
     assert body["market_status"] in {"pre_open", "live", "closed", "holiday"}
     assert body["auth"] == "not_required"
     assert body["feed"]["provider"] == "synthetic"

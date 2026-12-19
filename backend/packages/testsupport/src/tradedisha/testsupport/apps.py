@@ -20,7 +20,7 @@ from tradedisha.core.config import REPO_ROOT, CoreSettings
 if TYPE_CHECKING:
     from fastapi.testclient import TestClient
 
-PREFIX = "tradedisha-"
+_PREFIX = "tradedisha-"
 PACKAGES = REPO_ROOT / "backend" / "packages"
 
 
@@ -34,7 +34,7 @@ def declaration(name: str) -> AppDeclaration:
 def depends_on(name: str) -> set[str]:
     """The suite packages the app package depends on, by short name (`nse`, `upstox`)."""
     names = {Requirement(r).name for r in requires(f"tradedisha-app-{name}") or []}
-    return {n.removeprefix(PREFIX) for n in names if n.startswith(PREFIX)}
+    return {n.removeprefix(_PREFIX) for n in names if n.startswith(_PREFIX)}
 
 
 def check_declaration(name: str) -> None:

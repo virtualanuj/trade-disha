@@ -27,7 +27,7 @@ def expiry_ms(d: date) -> int:
     return ist_ms(d, 12, 30)
 
 
-def ccy_record(underlying: str, expiry: date, token: int, kind: str = "FUT") -> dict[str, Any]:
+def _ccy_record(underlying: str, expiry: date, token: int, kind: str = "FUT") -> dict[str, Any]:
     """Shaped like the real NSE.json.gz NCD_FO records (checked on 2026-11-18)."""
     return {
         "segment": "NCD_FO",
@@ -59,16 +59,16 @@ def crude_record(expiry: date, token: int, underlying: str = "CRUDEOIL") -> dict
 
 
 NSE_RECORDS = [
-    ccy_record("USDINR", date(2026, 11, 26), 1),
-    ccy_record("USDINR", date(2026, 12, 29), 2),
-    ccy_record("EURINR", date(2026, 11, 26), 3),
-    ccy_record("GBPINR", date(2026, 11, 26), 4),
-    ccy_record("JPYINR", date(2026, 11, 26), 5),
-    ccy_record("USDINR", date(2026, 11, 26), 6, kind="CE"),  # an option: not wanted
-    {**ccy_record("USDINR", date(2026, 11, 26), 7), "segment": "BCD_FO"},  # another exchange
-    {**ccy_record("USDINR", date(2026, 11, 20), 8), "weekly": True},  # weekly: does not trade
+    _ccy_record("USDINR", date(2026, 11, 26), 1),
+    _ccy_record("USDINR", date(2026, 12, 29), 2),
+    _ccy_record("EURINR", date(2026, 11, 26), 3),
+    _ccy_record("GBPINR", date(2026, 11, 26), 4),
+    _ccy_record("JPYINR", date(2026, 11, 26), 5),
+    _ccy_record("USDINR", date(2026, 11, 26), 6, kind="CE"),  # an option: not wanted
+    {**_ccy_record("USDINR", date(2026, 11, 26), 7), "segment": "BCD_FO"},  # another exchange
+    {**_ccy_record("USDINR", date(2026, 11, 20), 8), "weekly": True},  # weekly: does not trade
 ]
-MCX_RECORDS = [
+_MCX_RECORDS = [
     crude_record(date(2026, 11, 18), 10),  # expires today: rolls to the next
     crude_record(date(2026, 12, 17), 11),
     crude_record(date(2026, 11, 18), 12, "CRUDEOILM"),
@@ -78,7 +78,7 @@ MCX_RECORDS = [
 def macro_contracts() -> dict[str, Instrument]:
     return macro_contracts_from(
         parse_currency_futures(NSE_RECORDS, ["USDINR", "EURINR", "GBPINR", "JPYINR"]),
-        parse_commodities(MCX_RECORDS, ["CRUDEOIL"]),
+        parse_commodities(_MCX_RECORDS, ["CRUDEOIL"]),
         TODAY,
     )
 

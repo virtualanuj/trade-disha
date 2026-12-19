@@ -1,34 +1,13 @@
+import { socketFactory } from '../../core/test/socket'
 import { NextChainSocket } from './nextChainFeed'
-import type { ChainOut } from './types'
+import { makeChain } from './test/fixtures'
 
-/** A socket opened and fed by hand. */
-class FakeWs {
-  onopen: (() => void) | null = null
-  onmessage: ((ev: { data: string }) => void) | null = null
-  onclose: (() => void) | null = null
-  onerror: (() => void) | null = null
-  closed = false
-  constructor(readonly url: string) {}
-  close() {
-    this.closed = true
-    this.onclose?.()
-  }
-  frame(body: object) {
-    this.onmessage?.({ data: JSON.stringify(body) })
-  }
-}
-
-const chain = { index: 'NIFTY', expiry: '2026-12-22', rows: [] } as unknown as ChainOut
+const chain = makeChain({ expiry: '2026-12-22', next_expiry: null })
 
 function setup() {
-  const made: FakeWs[] = []
+  const { made, factory } = socketFactory()
   const handlers = { onChain: vi.fn(), onUnavailable: vi.fn(), onState: vi.fn() }
-  const s = new NextChainSocket('NIFTY', handlers, (url) => {
-    const ws = new FakeWs(url)
-    made.push(ws)
-    return ws as unknown as WebSocket
-  })
-  return { s, made, handlers }
+  return { s: new NextChainSocket('NIFTY', handlers, factory), made, handlers }
 }
 
 describe('NextChainSocket (E68)', () => {
@@ -43,8 +22,8 @@ describe('NextChainSocket (E68)', () => {
     const { s, made, handlers } = setup()
     s.start()
     expect(made.map((w) => w.url.replace(/^wss?:\/\/[^/]+/, ''))).toEqual(['/ws/next-chain/NIFTY'])
-    made[0]?.onopen?.()
-    made[0]?.frame({ type: 'chain', payload: chain, t_out: 1 })
+    made[0]?.open()
+    made[0]?.frame('chain', chain)
     expect(handlers.onChain).toHaveBeenCalledWith(chain)
     expect(handlers.onState.mock.calls.map((c) => c[0] as string)).toEqual(['connecting', 'open'])
   })
@@ -52,11 +31,11 @@ describe('NextChainSocket (E68)', () => {
   it('reconnects after a drop, but not after it was told why it cannot', () => {
     const { s, made, handlers } = setup()
     s.start()
-    made[0]?.close() // a drop, or a new day's session (1012)
+    made[0]?.closeEvent() // a drop, or a new day's session (1012)
     vi.advanceTimersByTime(1_000)
     expect(made).toHaveLength(2)
-    made[1]?.frame({ type: 'unavailable', reason: 'Live feed only', retry: false })
-    made[1]?.close()
+    made[1]?.message({ type: 'unavailable', reason: 'Live feed only', retry: false })
+    made[1]?.closeEvent()
     vi.advanceTimersByTime(60_000)
     expect(made).toHaveLength(2)
     expect(handlers.onUnavailable).toHaveBeenCalledWith('Live feed only')
@@ -65,12 +44,12 @@ describe('NextChainSocket (E68)', () => {
   it('keeps trying while the session is still starting (a new day, before the login)', () => {
     const { s, made, handlers } = setup()
     s.start()
-    made[0]?.frame({ type: 'unavailable', reason: 'Feed not started', retry: true })
-    made[0]?.close() // 1013
+    made[0]?.message({ type: 'unavailable', reason: 'Feed not started', retry: true })
+    made[0]?.closeEvent() // 1013
     vi.advanceTimersByTime(1_000)
     expect(made).toHaveLength(2)
     expect(handlers.onUnavailable).toHaveBeenCalledWith('Feed not started')
-    made[1]?.frame({ type: 'chain', payload: chain, t_out: 1 })
+    made[1]?.frame('chain', chain)
     expect(handlers.onChain).toHaveBeenCalledWith(chain)
   })
 

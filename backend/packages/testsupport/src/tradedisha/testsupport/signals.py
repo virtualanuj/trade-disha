@@ -27,7 +27,7 @@ def at(day: date, h: int, m: int) -> int:
     return ist_ms(day, h, m)
 
 
-def index_bias(index: str, minute_ts: int, value: float) -> BiasComputed:
+def _index_bias(index: str, minute_ts: int, value: float) -> BiasComputed:
     label: Label = "Bullish" if value >= 0.2 else "Bearish" if value <= -0.2 else "Neutral"
     b = Bias(value, label, round(abs(value) * 100), {}, {}, [], False)
     return BiasComputed(index, minute_ts, b, OverlayPoint(minute_ts, None, None, None, None, 0))
@@ -84,7 +84,7 @@ class IndexSignalHarness:
         self.chain.apply(Tick(key=row.pe.key, ts=1, ltp=pe, oi=1000, iv=iv))
 
     def minute(self, h: int, m: int, bias: float, day: date = TODAY) -> None:
-        self.engine.on_bias(index_bias("NIFTY", at(day, h, m) - M, bias))
+        self.engine.on_bias(_index_bias("NIFTY", at(day, h, m) - M, bias))
 
     def quote(self, *, ce: tuple[float, float], pe: tuple[float, float]) -> None:
         row = self.chain.rows[self.chain.atm]

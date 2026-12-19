@@ -187,7 +187,7 @@ def test_withdrawing_more_than_is_free_leaves_nothing_to_trade_with() -> None:
 
 
 def test_trades_from_before_the_bank_never_count() -> None:
-    h = IndexPaperHarness()  # no bank: a trade from before this milestone
+    h = IndexPaperHarness()  # no bank: a trade from before there was one
     old = h.open(fill=101.0)
     h.now = at(10, 5)
     h.tick(old.instrument_key, 120.0)

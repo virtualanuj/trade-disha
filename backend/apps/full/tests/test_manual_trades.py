@@ -107,11 +107,17 @@ def test_typed_levels_are_kept_as_given() -> None:
     assert t.levels_edited is False  # typed on the ticket is not an edit
 
 
-def test_one_typed_level_leaves_the_other_to_the_formula() -> None:
+@pytest.mark.parametrize(
+    ("target", "stop", "levels"),
+    [(150.0, None, (150.0, 85.0)), (None, 90.0, (130.0, 90.0))],
+)
+def test_one_typed_level_leaves_the_other_to_the_formula(
+    target: float | None, stop: float | None, levels: tuple[float, float]
+) -> None:
     h = IndexPaperHarness()
     h.tick(h.ce, 100.0)
-    t = h.paper.open_manual("NIFTY", "BUY_CE", h.r.atm, target=150.0)
-    assert (t.target_price, t.stop_price) == (150.0, 85.0)
+    t = h.paper.open_manual("NIFTY", "BUY_CE", h.r.atm, target=target, stop=stop)
+    assert (t.target_price, t.stop_price) == levels
 
 
 @pytest.mark.parametrize(
@@ -563,16 +569,19 @@ def test_the_manual_id_is_not_a_signal_to_trade(client: TestClient) -> None:
 
 
 @pytest.mark.parametrize(
-    "query",
+    ("query", "code", "reason"),
     [
-        "index=NIFTY&direction=BUY_CE&strike=1",
-        "index=NIFTY&direction=BUY_FUT",
-        "index=GOLD&direction=BUY_FUT",  # bullion is not loaded on the synthetic feed
+        ("index=NIFTY&direction=BUY_CE&strike=1", 404, "no such contract to trade here"),
+        ("index=NIFTY&direction=BUY_FUT", 404, "no such contract to trade here"),
+        # the fixture turns MCX off
+        ("index=GOLD&direction=BUY_FUT", 409, "bullion is not loaded"),
     ],
 )
-def test_an_unknown_ticket_is_404_or_409(client: TestClient, query: str) -> None:
+def test_a_ticket_for_nothing_tradable_says_why(
+    client: TestClient, query: str, code: int, reason: str
+) -> None:
     r = client.get(f"/api/paper-trades/ticket?{query}")
-    assert r.status_code in {404, 409}, r.text
+    assert (r.status_code, r.json()["detail"]) == (code, reason)
 
 
 def test_an_unknown_trade_cannot_be_edited(client: TestClient) -> None:

@@ -1,12 +1,12 @@
-import type { CandleOut, OverlayOut } from '../../core/api/types'
 import { useBullionStore } from './store'
-import type { BullionChainOut } from './types'
+import { makeCandle, makeOverlay } from '../../core/test/fixtures'
+import { makeBullionChain } from './test/fixtures'
 
 describe('bullion’s store', () => {
   it('adds closed candles, replacing one for the same minute', () => {
     const s = useBullionStore.getState()
-    const c = (t: number, close: number) => ({ t, c: close }) as CandleOut
-    const o = (t: number) => ({ t, vwap: 1 }) as OverlayOut
+    const c = (t: number, close: number) => makeCandle({ t, c: close })
+    const o = (t: number) => makeOverlay({ t, vwap: 1 })
     s.applyBullionCandle('GOLD', c(1, 10), o(1))
     s.applyBullionCandle('GOLD', c(1, 11), o(1))
     s.applyBullionCandle('GOLD', c(2, 12), o(2))
@@ -16,7 +16,7 @@ describe('bullion’s store', () => {
 
 describe('MCX options in the store (E53)', () => {
   it('keeps each metal’s chain from the hello and from a frame', () => {
-    const silver = { metal: 'SILVER', rows: [] } as unknown as BullionChainOut
+    const silver = makeBullionChain({ metal: 'SILVER' })
     const s = useBullionStore.getState()
     s.applyBullionChains([silver])
     expect(useBullionStore.getState().bullionChains).toEqual({ SILVER: silver })
