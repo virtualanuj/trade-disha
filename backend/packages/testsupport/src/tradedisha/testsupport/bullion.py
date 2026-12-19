@@ -12,8 +12,8 @@ from fastapi.testclient import TestClient
 from tradedisha.bullion.config import BullionSettings
 from tradedisha.bullion.engine.bias import BullionBiasEngine
 from tradedisha.bullion.engine.desk import BullionDesk
-from tradedisha.bullion.engine.paper import bullion_rules
 from tradedisha.bullion.engine.signals import BullionSignalEngine
+from tradedisha.bullion.engine.trade_rules import bullion_rules
 from tradedisha.bullion.market.part import BullionMarket
 from tradedisha.bullion.market.tracker import BullionContract, BullionTracker
 from tradedisha.bullion.market.us_events import UsEvent
@@ -22,12 +22,8 @@ from tradedisha.core.app_state import AppState
 from tradedisha.core.clock import MarketClock, ms_to_ist
 from tradedisha.core.engine.aggregator import Bias, Label
 from tradedisha.core.engine.bias_common import BiasComputed, OverlayPoint
-from tradedisha.core.engine.paper import (
-    PaperTrade,
-    PaperTradeManager,
-    Price,
-)
 from tradedisha.core.engine.signal_common import Signal
+from tradedisha.core.engine.trading import Price
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.instruments.models import Instrument
@@ -35,6 +31,10 @@ from tradedisha.core.market.candles import Candle
 from tradedisha.core.market.session import Session
 from tradedisha.core.parameters.model import CoreParams
 from tradedisha.core.store.db import connect
+from tradedisha.core.trade.trades import (
+    PaperTrade,
+    PaperTradeManager,
+)
 from tradedisha.testsupport.app import app_state, feed_session
 from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.params import app_parameters

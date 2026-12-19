@@ -202,7 +202,7 @@ def test_a_start_that_fails_after_wiring_is_undone_so_a_retry_wires_once(
     assert not failed.started
     assert failed.provider is None  # the half-started feed is closed, not left open
     assert nse_of(failed).signals is None  # reads as not started
-    assert nse_of(failed).paper is None
+    assert nse_of(failed).book is None
 
     del failed._stand_in_stream  # the trader tries again, and the feed takes the keys
     _login(client)

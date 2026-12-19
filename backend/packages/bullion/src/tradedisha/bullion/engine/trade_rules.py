@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from tradedisha.bullion.market.tracker import CONTRACTS
 from tradedisha.bullion.parameters import BullionParams
-from tradedisha.core.engine.paper import METALS, PaperRules
+from tradedisha.core.engine.trading import TradeRules
 
 
 def bullion_rules(
     entry_block: Callable[[int, BullionParams], str | None] | None = None,
-) -> PaperRules[BullionParams]:
+) -> TradeRules[BullionParams]:
     """MCX GOLD / SILVER futures: the `bullion` section; cost has a part that scales with
     value, because a GOLD lot is worth over a crore. `entry_block` refuses an entry during
     a US data-release pause (E18)."""
@@ -19,8 +20,8 @@ def bullion_rules(
         b = p.bullion
         return b.cost_fixed_per_lot * lots + b.cost_pct_of_value / 100 * entry * qty * 2
 
-    return PaperRules(
-        owns=lambda index: index in METALS,
+    return TradeRules(
+        owns=CONTRACTS.__contains__,
         square_off=lambda p: p.bullion.square_off_time,
         lots=lambda p, c: p.bullion.lots_for(c.product or c.index),
         cost=cost,

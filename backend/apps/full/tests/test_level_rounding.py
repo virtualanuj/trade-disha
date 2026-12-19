@@ -17,13 +17,13 @@ from hypothesis import strategies as st
 
 from tradedisha.bullion.engine.signals import future_levels
 from tradedisha.bullion.parameters import BullionParams
-from tradedisha.core.engine.paper import PaperError, check_levels
 from tradedisha.core.engine.signal_common import (
     Direction,
     rescale_levels,
     round_levels,
     round_rupee,
 )
+from tradedisha.core.trade.trades import PaperError, check_levels
 from tradedisha.testsupport.bullion import GOLD_KEY, PaperHarness
 from tradedisha.testsupport.bullion import at as mcx_at
 from tradedisha.testsupport.paper import IndexPaperHarness

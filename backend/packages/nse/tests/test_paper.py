@@ -7,7 +7,7 @@ from datetime import date, time
 
 import pytest
 
-from tradedisha.core.engine.paper import (
+from tradedisha.core.trade.trades import (
     ExitReason,
     FillQuality,
     PaperError,

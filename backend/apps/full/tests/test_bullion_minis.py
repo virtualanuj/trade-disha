@@ -6,14 +6,14 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tradedisha.bullion.engine.bias import BullionBiasEngine
-from tradedisha.bullion.market.tracker import BullionTracker, family
+from tradedisha.bullion.market.tracker import CONTRACTS, BullionTracker, family
 from tradedisha.bullion.parameters import BullionParams
 from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.engine.bias_common import BiasComputed
-from tradedisha.core.engine.paper import METALS, PaperError
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.store.db import connect
+from tradedisha.core.trade.trades import PaperError
 from tradedisha.testsupport.app import app_state, publish
 from tradedisha.testsupport.bullion import (
     GOLD_KEY,
@@ -47,7 +47,7 @@ def _harness(tmp_path: Path, *, minis: bool = True) -> PaperHarness:
 )
 def test_each_contract_belongs_to_its_metal(name: str, metal: str) -> None:
     assert family(name) == metal
-    assert name in METALS
+    assert name in CONTRACTS
 
 
 def test_a_mini_ticks_into_its_own_candles_book_and_card() -> None:

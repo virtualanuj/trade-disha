@@ -15,8 +15,11 @@ from pydantic import BaseModel, Field
 from tradedisha.core.api.deps import State
 from tradedisha.core.api.signals import SignalOut, signal_out
 from tradedisha.core.app_state import AppState
-from tradedisha.core.engine.bank import StatementKind
-from tradedisha.core.engine.paper import (
+from tradedisha.core.engine.signal_common import SignalStore
+from tradedisha.core.store.ticks import day_bounds_ms
+from tradedisha.core.trade.bank import StatementKind
+from tradedisha.core.trade.desk import TradeDesk
+from tradedisha.core.trade.trades import (
     JournalStats,
     LevelChange,
     PaperError,
@@ -25,8 +28,6 @@ from tradedisha.core.engine.paper import (
     PaperTradeStore,
     journal_stats,
 )
-from tradedisha.core.engine.signal_common import SignalStore
-from tradedisha.core.store.ticks import day_bounds_ms
 
 router = APIRouter()
 
@@ -159,7 +160,7 @@ class BankStatementOut(BaseModel):
 
 
 def bank_out(state: AppState) -> BankOut:
-    return BankOut.model_validate(asdict(state.session.bank.summary()))
+    return BankOut.model_validate(asdict(TradeDesk.of(state.session).bank.summary()))
 
 
 class LevelChangeOut(BaseModel):
@@ -252,8 +253,7 @@ def trade_out(state: AppState, t: PaperTrade) -> PaperTradeOut:
 
 def _managers(state: AppState) -> list[PaperTradeManager[Any]]:
     """Each loaded market's manager, in the app's order."""
-    mgrs = [p.paper_manager() for p in state.session.parts]
-    return [m for m in mgrs if m is not None]
+    return TradeDesk.of(state.session).managers()
 
 
 def open_trades(state: AppState) -> list[PaperTradeOut]:
@@ -276,15 +276,15 @@ def today_trades(state: AppState) -> list[PaperTradeOut]:
 def _manager(state: AppState, index: str | None) -> PaperTradeManager[Any]:
     """The manager of the market that trades `index`. An unknown signal or trade (no
     index) goes to the app's first market, whose manager refuses it."""
-    session = state.session
-    part = next((p for p in session.parts if index is not None and p.owns_trade(index)), None)
-    part = part or session.primary()
-    if part is None:
+    traders = [t for p in state.session.parts if (t := p.trading()) is not None]
+    primary = state.session.primary()
+    trading = next((t for t in traders if index is not None and t.owns(index)), None)
+    trading = trading or (primary.trading() if primary is not None else None)
+    if trading is None:
         raise HTTPException(status_code=409, detail="no market is loaded")
-    mgr = part.paper_manager()
-    if mgr is None:
-        raise HTTPException(status_code=409, detail=part.not_loaded())
-    return mgr
+    if not isinstance(trading.book, PaperTradeManager):
+        raise HTTPException(status_code=409, detail=trading.not_loaded)
+    return trading.book
 
 
 def _fail(exc: PaperError) -> HTTPException:
@@ -450,16 +450,16 @@ async def bank_statement(
     """The bank statement, oldest first. The running figures are worked out over all
     history before the filters apply; a market filter keeps trade rows only."""
     lo, hi = _range(start, end)
-    rows = state.session.bank.statement(
+    rows = TradeDesk.of(state.session).bank.statement(
         start_ms=lo, end_ms=hi, kinds=kind, index=index.upper() if index else None
     )
-    parts = state.session.parts
+    traders = [t for p in state.session.parts if (t := p.trading()) is not None]
     return BankStatementOut(
         rows=[
             StatementRowOut.model_validate(
                 {
                     **asdict(r),
-                    "own": r.index is None or any(p.owns_trade(r.index) for p in parts),
+                    "own": r.index is None or any(t.owns(r.index) for t in traders),
                 }
             )
             for r in rows

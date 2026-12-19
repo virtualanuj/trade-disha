@@ -485,7 +485,7 @@ export interface SignalFrame extends FrameBase {
 export type ExitReason = 'TARGET' | 'STOP' | 'SQUARE_OFF' | 'MANUAL'
 export type FillQuality = 'live' | 'after_gap' | 'stale'
 
-/** The paper bank that funds paper trades (spec §8.5). Mirrors api/paper.py BankOut. */
+/** The paper bank that funds paper trades (spec §8.5). Mirrors core:trade/api/trades.py BankOut. */
 /** One cash move in the paper bank: the opening deposit, then one per change of it. */
 export interface BankLedgerEntryOut {
   id: number
@@ -635,7 +635,7 @@ export interface PathPointOut {
 }
 
 /** The underlying on a trade's chart: the index spot (an option) or the metal's world spot
- * (a future). Mirrors api/trade_path.py UnderlyingOut. */
+ * (a future). Mirrors core:trade/api/trade_path.py UnderlyingOut. */
 export interface UnderlyingOut {
   /** "NIFTY spot", "XAUUSD" */
   name: string

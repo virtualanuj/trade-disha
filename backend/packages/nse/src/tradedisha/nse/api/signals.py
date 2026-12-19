@@ -12,11 +12,11 @@ from pydantic import BaseModel
 
 from tradedisha.core.api.deps import State
 from tradedisha.core.app_state import AppState
-from tradedisha.core.engine.paper import METALS
 from tradedisha.core.engine.signal_common import Gate, LiveLevels, Signal, SignalStore
 from tradedisha.core.store.ticks import day_bounds_ms
 from tradedisha.nse.engine.outcomes import Outcome, OutcomeStore, OutcomeTracker, scorecard
 from tradedisha.nse.engine.signals import SignalEngine
+from tradedisha.nse.instruments.resolve import INDEX_NAMES
 from tradedisha.nse.market.flow import FlowReading
 from tradedisha.nse.market.part import NseMarket
 from tradedisha.nse.parameters import NseParams
@@ -114,7 +114,7 @@ class NseSignals:
     """The index signals (`SignalPart`): the live engine's, and their outcomes."""
 
     def owns(self, index: str) -> bool:
-        return index not in METALS
+        return index in INDEX_NAMES
 
     def active(self, state: AppState) -> list[Signal]:
         eng = _engine(state)
@@ -168,7 +168,7 @@ async def get_scorecard(
         for s in SignalStore(state.conn).read(
             day_bounds_ms(first)[0], day_bounds_ms(last)[1], index.upper() if index else None
         )
-        if s.index not in METALS
+        if s.index in INDEX_NAMES
     ]
     return [
         ScoreRowOut(**asdict(r))

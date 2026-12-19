@@ -21,12 +21,10 @@ from tradedisha.core.api.health import router as health_router
 from tradedisha.core.api.health import serves_frontend
 from tradedisha.core.api.logs import router as logs_router
 from tradedisha.core.api.metrics import router as metrics_router
-from tradedisha.core.api.paper import router as paper_router
 from tradedisha.core.api.quotes import router as quotes_router
 from tradedisha.core.api.raw import RawTap
 from tradedisha.core.api.raw import router as raw_router
 from tradedisha.core.api.signals import router as signals_router
-from tradedisha.core.api.trade_path import router as trade_path_router
 from tradedisha.core.api.ws import WsHub
 from tradedisha.core.api.ws import router as ws_router
 from tradedisha.core.app_state import AppState
@@ -50,6 +48,8 @@ from tradedisha.core.metrics.latency import CORE_HOPS, LatencyTracker, sample_lo
 from tradedisha.core.modules import AppModule, app_modules, parameter_service, select_app
 from tradedisha.core.parameters import ParameterService
 from tradedisha.core.store.db import connect, installed_schemas, schema_versions
+from tradedisha.core.trade.api.trade_path import router as trade_path_router
+from tradedisha.core.trade.api.trades import router as trades_router
 
 log = logging.getLogger(__name__)
 
@@ -278,7 +278,7 @@ def create_app(settings: CoreSettings | None = None) -> FastAPI:
         *(r for m in modules for r in m.routers()),
         analysis_router,
         signals_router,
-        paper_router,
+        trades_router,
         trade_path_router,
         metrics_router,
         data_router,

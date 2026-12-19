@@ -37,10 +37,9 @@ from tradedisha.core.connections import (
     bindings,
     installed_connectors,
 )
-from tradedisha.core.engine.bank import PaperBank
 from tradedisha.core.engine.bias_common import BiasComputed
-from tradedisha.core.engine.paper import PaperTrade, Price
 from tradedisha.core.engine.signal_common import Signal
+from tradedisha.core.engine.trading import Price, Trading
 from tradedisha.core.events import CandlesRepaired, CtraderChanged, EventBus, FeedHealthChanged
 from tradedisha.core.feed.bus import StampedTick, TickBus
 from tradedisha.core.feed.provider import FeedHealth, MarketDataProvider, SubscriptionChange, Tick
@@ -55,6 +54,7 @@ from tradedisha.core.parameters.model import ParameterSet
 from tradedisha.core.store.feed_events import FeedEventLog
 from tradedisha.core.store.owners import TickOwners
 from tradedisha.core.store.ticks import TickStore, TickTable
+from tradedisha.core.trade.desk import TradeDesk
 
 if TYPE_CHECKING:
     from tradedisha.core.modules import AppModule, MarketPart
@@ -159,7 +159,6 @@ class Session:
         self.replay_day: date | None = None
         self.bias_listeners: list[Callable[[BiasComputed], None]] = []
         self.signal_listeners: list[Callable[[Signal], None]] = []
-        self.trade_listeners: list[Callable[[PaperTrade], None]] = []
         self.chart_bar_listeners: list[Callable[[ChartBar], None]] = []
         self._driven_clock = driven_clock
         self._conn = conn
@@ -170,6 +169,7 @@ class Session:
         self.modules: list[AppModule] = list(
             modules if modules is not None else _default_modules(settings)
         )
+        self.trading: Trading = TradeDesk(self)  # opens each market's book of trades (§8)
         # each market's part, in the app's order (the order every hook runs in)
         self.markets: dict[str, MarketPart] = {}
         for module in self.modules:
@@ -334,16 +334,6 @@ class Session:
 
     # -- what the markets use ----------------------------------------------------
 
-    @functools.cached_property
-    def bank(self) -> PaperBank:
-        """One paper bank funds every market's trades; it needs no feed (E17, §8.5)."""
-        # late-bound: main.py replaces `config_version` after the session is built
-        return PaperBank(
-            self._conn,
-            lambda: self.params().core.bank,
-            lambda: self.config_version(),  # noqa: PLW0108
-        )
-
     @property
     def conn(self) -> sqlite3.Connection:
         return self._conn
@@ -429,10 +419,6 @@ class Session:
     def on_signal(self, s: Signal) -> None:
         for fn in self.signal_listeners:
             fn(s)
-
-    def on_trade(self, t: PaperTrade) -> None:
-        for fn in self.trade_listeners:
-            fn(t)
 
     # -- connections ---------------------------------------------------------------
 

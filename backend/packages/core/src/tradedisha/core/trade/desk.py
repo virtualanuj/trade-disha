@@ -1,0 +1,69 @@
+"""The paper-trade desk: one per session, behind `core:engine/trading.py:Trading`.
+
+It opens each market's book (a `PaperTradeManager` on the market's own rules), funds them
+all from one paper bank, and publishes every trade's changes to its listeners.
+"""
+
+from __future__ import annotations
+
+import functools
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any
+
+from tradedisha.core.engine.trading import BookSpec, TradeBook
+from tradedisha.core.trade.bank import PaperBank
+from tradedisha.core.trade.trades import PaperTrade, PaperTradeManager
+
+if TYPE_CHECKING:
+    from tradedisha.core.market.session import Session
+
+
+class TradeDesk:
+    def __init__(self, session: Session) -> None:
+        self.session = session
+        self.listeners: list[Callable[[PaperTrade], None]] = []
+
+    @classmethod
+    def of(cls, session: Session) -> TradeDesk:
+        """The session's desk; the trade routes and frames exist only where there is one."""
+        if not isinstance(session.trading, TradeDesk):
+            raise RuntimeError("this app has no paper trades")
+        return session.trading
+
+    @functools.cached_property
+    def bank(self) -> PaperBank:
+        """One paper bank funds every market's trades; it needs no feed (E17, §8.5)."""
+        s = self.session
+        # late-bound: main.py replaces `config_version` after the session is built
+        return PaperBank(
+            s.conn,
+            lambda: s.params().core.bank,
+            lambda: s.config_version(),  # noqa: PLW0108
+        )
+
+    def open_book[P](self, spec: BookSpec[P]) -> TradeBook:
+        s = self.session
+        return PaperTradeManager(
+            rules=spec.rules,
+            clock=spec.clock,
+            params=spec.params,
+            signals=spec.signals,
+            price=spec.price,
+            feed_live=spec.feed_live,
+            enforce_hours=spec.enforce_hours,
+            last_recorded=spec.last_recorded,
+            conn=s.conn,
+            hints=lambda: s.params().core.hints,
+            on_trade=self.on_trade,
+            bank=self.bank,
+        )
+
+    def on_trade(self, t: PaperTrade) -> None:
+        for fn in self.listeners:
+            fn(t)
+
+    def managers(self) -> list[PaperTradeManager[Any]]:
+        """Each loaded market's book, in the app's order. Read from the markets, so a failed
+        start or a new day leaves none behind."""
+        books = [t.book for p in self.session.parts if (t := p.trading()) is not None]
+        return [b for b in books if isinstance(b, PaperTradeManager)]

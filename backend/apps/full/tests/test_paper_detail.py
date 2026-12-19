@@ -7,13 +7,14 @@ from dataclasses import replace
 import pytest
 from fastapi.testclient import TestClient
 
-from tradedisha.core.api.paper import trade_out
 from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
+from tradedisha.core.trade.api.trades import trade_out
 from tradedisha.testsupport.app import app_state, feed_session
 from tradedisha.testsupport.bullion import GOLD_KEY, M, attach_desk, bullion_bias
 from tradedisha.testsupport.nse import nse_of, open_index_trade
+from tradedisha.testsupport.trade import manager_of
 
 
 def test_an_open_trade_comes_with_its_signal_and_live_pnl(client: TestClient) -> None:
@@ -82,8 +83,7 @@ def test_a_trade_carries_its_hint_and_the_detail_its_hint_history(client: TestCl
     """Enhancement 64: the hint in force, every change, and what the first Book profit or Cut
     loss would have netted."""
     tid, _ = open_index_trade(client)
-    paper = nse_of(feed_session(client)).paper
-    assert paper is not None
+    paper = manager_of(nse_of(feed_session(client)).book)
     assert client.portal is not None
     client.portal.call(paper.tick, epoch_ms_now())
 

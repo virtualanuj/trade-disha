@@ -119,7 +119,7 @@ switched back on).
 | The stored bias and the chart's lines | `core:engine/bias_common.py` |
 | The signal, its table, whole rupees and live levels | `core:engine/signal_common.py` |
 | ATR-sized target and stop | `core:indicators/levels.py` |
-| Paper trades and their exits, hints, the paper bank | `core:engine/paper.py`, `core:engine/hints.py`, `core:engine/bank.py` |
+| Paper trades and their exits, hints, the paper bank | `core:trade/trades.py`, `core:trade/hints.py`, `core:trade/bank.py` |
 | Parameter versions and factor switches | `core:parameters/service.py` (`set_factor`), `core:parameters/model.py` |
 
 ---
@@ -1315,7 +1315,7 @@ parameters.
 | Gates, building the signal, its life cycle, live levels | `bullion:engine/signals.py` (`future_level_set`); the ATR maths in `core:indicators/levels.py` |
 | US data releases and the pause window | `bullion:market/us_events.py`; the file is `config/bullion/us-events.txt` |
 | Bias, signals and paper trades wired together | `bullion:engine/desk.py` |
-| Side-aware P&L, bullion cost and square-off rules | `core:engine/paper.py`, with bullion's rules in `bullion:engine/paper.py` (`bullion_rules`) |
+| Side-aware P&L, bullion cost and square-off rules | `core:trade/trades.py`, with bullion's rules in `bullion:engine/trade_rules.py` (`bullion_rules`) |
 | MCX liveness, the restore after a restart, the spot tracker | `bullion:market/part.py` (`BullionMarket`: `status`, `restore`, `load_options`) |
 | Recording side-market ticks, replay | `core:market/session.py` (`is_side_market`), `core:feed/replay.py` |
 | Tests | `backend/apps/full/tests/test_bullion_trading.py`, `test_live_levels.py`, `backend/apps/full/tests/market/test_bullion_replay.py`, `backend/packages/bullion/tests/market/test_us_events.py`, `backend/packages/bullion/tests/indicators/test_futures.py` |

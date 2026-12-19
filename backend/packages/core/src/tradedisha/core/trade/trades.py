@@ -24,24 +24,24 @@ import uuid
 from collections.abc import Callable, Iterable
 from dataclasses import asdict, astuple, dataclass, fields, replace
 from datetime import datetime, time
-from typing import TYPE_CHECKING, Literal, Protocol
+from typing import TYPE_CHECKING, Literal
 
 from tradedisha.core.clock import IST, MarketClock, ist_to_ms, ms_to_ist
 from tradedisha.core.engine.aggregator import Label
 from tradedisha.core.engine.bias_common import BiasComputed
-from tradedisha.core.engine.hints import HintInputs, HintKind, trade_hint
 from tradedisha.core.engine.signal_common import (
+    OPTION_DIRECTIONS,
     Direction,
     ManualContract,
-    Signal,
-    SignalStore,
     round_rupee,
 )
+from tradedisha.core.engine.trading import Price, SignalSource, TradeRules
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.parameters.model import Hints
+from tradedisha.core.trade.hints import HintInputs, HintKind, trade_hint
 
 if TYPE_CHECKING:
-    from tradedisha.core.engine.bank import PaperBank
+    from tradedisha.core.trade.bank import PaperBank
 
 log = logging.getLogger(__name__)
 
@@ -52,45 +52,9 @@ Warning = Literal["bias_reversed"]
 
 LevelSource = Literal["entry", "edit"]
 
-# bullion trades, by `index`: each metal and its mini (E29)
-METALS: frozenset[str] = frozenset({"GOLD", "GOLDM", "SILVER", "SILVERM"})
-
 # The `signal_id` of every trade opened by hand. Signal ids are twelve hex digits, so no
 # signal can ever have this one.
 MANUAL_SIGNAL_ID = "manual"
-
-
-class SignalSource(Protocol):
-    """What a manager needs from a signal engine (index or bullion)."""
-
-    active: dict[str, Signal]
-    store: SignalStore
-
-    def mark_traded(self, signal_id: str, now_ms: int) -> Signal | None: ...
-    def levels_at(self, s: Signal, price: float) -> tuple[float, float]: ...
-    def manual_contract(
-        self, index: str, direction: Direction, strike: float | None, contract: str | None = None
-    ) -> ManualContract | None: ...
-    def trade_contract(self, s: Signal) -> ManualContract | None: ...
-    def default_levels(self, c: ManualContract, price: float) -> tuple[float, float]: ...
-
-
-@dataclass(frozen=True)
-class PaperRules[P]:
-    """One market's paper-trading rules, over its own parameters `P`."""
-
-    owns: Callable[[str], bool]  # which `index` values this manager trades
-    square_off: Callable[[P], time]
-    lots: Callable[[P, ManualContract], int]  # the default for a contract
-    # round-trip cost for the whole trade, fixed at entry: (params, entry price, qty, lots)
-    cost: Callable[[P, float, int, int], float]
-    # money the paper bank blocks while the trade is open: (params, index, entry, qty, cost)
-    block: Callable[[P, str, float, int, float], float]
-    # why no trade may be opened now, if anything: (now, params) -> reason (E18)
-    entry_block: Callable[[int, P], str | None] | None = None
-    # the last time a trade may be opened by hand: (params, is expiry day) -> the signal
-    # cut-off (E23). Signal trades are not held to it.
-    last_entry: Callable[[P, bool], time] | None = None
 
 
 MAX_LOTS = 100
@@ -321,12 +285,6 @@ class PaperTradeStore:
 
 
 @dataclass(frozen=True)
-class Price:
-    ltp: float
-    ts: int
-
-
-@dataclass(frozen=True)
 class ManualQuote:
     """What the ticket shows before a trade is opened by hand. Nothing is opened. The
     price-dependent fields are None until the instrument has a price, and `refusal` says
@@ -360,7 +318,7 @@ class PaperTradeManager[P]:
         clock: MarketClock,
         params: Callable[[], P],
         hints: Callable[[], Hints],
-        rules: PaperRules[P],
+        rules: TradeRules[P],
         conn: sqlite3.Connection,
         signals: SignalSource,
         price: Callable[[str], Price | None],
@@ -897,12 +855,13 @@ def journal_stats(trades: Iterable[PaperTrade]) -> list[JournalStats]:
     """Overall (index options only) first, then one entry per index; then, when there are
     bullion trades, a `bullion` total and one entry per metal; last, when there are any,
     `manual`: every trade opened by hand, kept out of the others so they measure the
-    signals alone (E23). Only closed trades count."""
+    signals alone (E23). Only closed trades count. An option or a future is told by its
+    direction, so the trades of a market this app does not load count where they belong."""
     closed = [t for t in trades if not t.is_open]
     manual = [t for t in closed if t.is_manual]
     signalled = [t for t in closed if not t.is_manual]
-    options = [t for t in signalled if t.index not in METALS]
-    bullion = [t for t in signalled if t.index in METALS]
+    options = [t for t in signalled if t.direction in OPTION_DIRECTIONS]
+    bullion = [t for t in signalled if t.direction not in OPTION_DIRECTIONS]
     out = [_stats("overall", options)]
     for index in sorted({t.index for t in options}):
         out.append(_stats(index, [t for t in options if t.index == index]))

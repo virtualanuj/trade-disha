@@ -101,7 +101,8 @@ TradeDisha/
 │   │   │                        # synthetic: the generated contracts' calendar and keys);
 │   │   │                        # market/ (Session, candles, chart bars, gap backfill,
 │   │   │                        # news, quotes); engine/ (bias_common, signal_common,
-│   │   │                        # aggregator, evidence, hints, paper trades, bank);
+│   │   │                        # aggregator, evidence, trading: the seam to the
+│   │   │                        # paper trades); trade/ (paper trades, bank, hints, api);
 │   │   │                        # indicators/ (series maths, trend, levels, chart, delta);
 │   │   │                        # parameters/; metrics/; store/ (SQLite, schemas, ticks);
 │   │   │                        # api/ (REST routers, WS hub, frames, quotes, schemas);
@@ -880,9 +881,18 @@ stop} (§21.2).
 
 ## 8. Paper trading
 
-*Package:* `core` (`core:engine/paper.py`, `core:engine/bank.py`, `core:engine/hints.py`);
-each market gives its rules (`PaperRules`: `nse:engine/paper.py`,
-`bullion:engine/paper.py`).
+*Package:* `core` (`core:trade/trades.py`, `core:trade/bank.py`, `core:trade/hints.py`);
+each market gives its rules (`TradeRules`: `nse:engine/trade_rules.py`,
+`bullion:engine/trade_rules.py`).
+
+A market does not know who trades its signals. It hands the session's `Trading`
+(`core:engine/trading.py`) a `BookSpec` (its rules, clock, parameters, signal engine and
+prices) and gets a `TradeBook`, which it calls at fixed points: every tick, every bias after
+the signal engines have had it, the half-second timer, and an outage. `TradeDesk`
+(`core:trade/desk.py`, one per session) opens the books as `PaperTradeManager`s and holds the
+one bank; `NoTrades` gives books that do nothing. A market tells the trade pages which names
+it trades and where their prices are with one `MarketTrading` (`MarketPart.trading`). Nothing
+else in core, and no market, imports `core:trade/` (`core:tests/test_boundaries.py`).
 
 ### 8.1 Lifecycle
 
@@ -908,7 +918,7 @@ refused with a 409, and the signal stays active.
 **Opened by hand.** The trader can also open a paper trade with no signal behind it: any
 option in the chain window (the chain's expiry), or a bullion contract's near-month future
 (GOLD, GOLDM, SILVER or SILVERM), bought or sold. It is stored like any other trade, with
-`signal_id = 'manual'` (`core:engine/paper.py:MANUAL_SIGNAL_ID`; a signal id is twelve hex
+`signal_id = 'manual'` (`core:trade/trades.py:MANUAL_SIGNAL_ID`; a signal id is twelve hex
 digits, so none can clash).
 
 ```
@@ -979,7 +989,7 @@ cost  = cost_fixed_per_lot × lots
 pct   = side × (exit − entry) / entry × 100
 ```
 Hit = `net > 0`. Bullion's cost has a part that scales with value because a GOLD lot is
-worth over a crore. Each market has its own `PaperTradeManager` (`PaperRules`: clock,
+worth over a crore. Each market has its own `PaperTradeManager` (`TradeRules`: clock,
 square-off, lots, cost) and restores only its own open trades after a restart; the API
 sends an open or a close to the manager that owns the signal or trade.
 
@@ -1058,7 +1068,7 @@ available = balance − held
   available after it, and the trade (id, market, direction, strike, symbol) for trade rows.
   There is one account per database, so every app lists every row and the balance adds up
   from the rows shown; `own` is false on a trade of a market the app does not load (no
-  loaded part `owns_trade` it), which the page shows as a plain ledger row: its date,
+  loaded part's `MarketTrading` owns it), which the page shows as a plain ledger row: its date,
   contract and side and its money as any other row, but no link to the Trades page, which
   holds only this app's markets (and so no detail view or chart).
   The running figures are worked out over the whole history and then filtered, so a
@@ -1073,7 +1083,7 @@ Each open paper trade, index or bullion, carries a hint: **Book profit**, **Cut 
 **Hold**, with a one-line reason. It is advice only: no trade is closed, and no target or
 stop is moved, because of a hint.
 
-`core:engine/hints.py:trade_hint` is a pure function of the trade (side, the view it backs,
+`core:trade/hints.py:trade_hint` is a pure function of the trade (side, the view it backs,
 entry, target, stop), its instrument's latest price, its best price since entry, the cost
 per unit, its market's latest bias label and the minutes left to its square-off (none when
 the square-off is not enforced). "In profit" is after cost. The first reason that applies
@@ -1118,7 +1128,7 @@ bias or the signals.
 GET /paper-trades/{id}/path
   → window: entry − 2 min to exit + 2 min (never past now); an open trade's runs to now
   → step: the finest of 1 s, 2 s, 5 s, 10 s, 15 s, 30 s, 1 m, 2 m, 5 m that keeps the
-    window under 1,200 points (`core:api/trade_path.py:path_step`)
+    window under 1,200 points (`core:trade/api/trade_path.py:path_step`)
   → points: the instrument's last recorded price in each step (`TickStore.price_path`),
     from `ticks` for an option, `bullion_ticks` for a future; the tick stores' buffers are
     written first, so the last seconds are there
@@ -1335,7 +1345,7 @@ levels on a closed trade or levels the price has passed; the `detail` says which
 
 Server → client JSON frames `{type, ts, payload}`. Core's hub sends the generic ones; each
 market's frame source (`core:api/frames.py:FrameSource`; `nse:api/frames.py`,
-`bullion:api/frames.py`) sends its own and adds its part to the `hello`, so an app without
+`bullion:api/frames.py`), and the paper trades' (`core:trade/api/frames.py`), sends its own and adds its part to the `hello`, so an app without
 a market leaves that market's `hello` keys and frames out:
 
 | type | cadence | payload |
@@ -3424,7 +3434,7 @@ and bullion liveness (§23.2).
   settings boundaries, pure functions for all trading maths, docstrings on public
   functions stating units and conventions (IST vs UTC, % vs fraction). Modules are aimed at
   ~300 lines; `core:market/session.py` (~1,750), `core:parameters/model.py` (~1,150),
-  `core:engine/paper.py` (~950) and `nse:engine/signals.py` (~510) are over it and are candidates
+  `core:trade/trades.py` (~950) and `nse:engine/signals.py` (~510) are over it and are candidates
   to split.
 - **TypeScript**: `strict: true`, ESLint (typescript-eslint strict + react-hooks +
   jsx-a11y) with zero warnings, Prettier, no `any`. API types are a hand-written mirror of

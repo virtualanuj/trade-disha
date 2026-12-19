@@ -10,12 +10,12 @@ from pydantic import BaseModel
 
 from tradedisha.core.api.analysis import BiasPoint, bias_points
 from tradedisha.core.api.deps import State
-from tradedisha.core.api.paper import HintChangeOut, PaperTradeOut, find_trade, trade_out
 from tradedisha.core.app_state import AppState
 from tradedisha.core.engine.bias_common import BiasStore
-from tradedisha.core.engine.paper import PaperTrade, PaperTradeStore
-from tradedisha.core.modules import TradeSource
+from tradedisha.core.engine.trading import TradeSource
 from tradedisha.core.store.ticks import TickStore
+from tradedisha.core.trade.api.trades import HintChangeOut, PaperTradeOut, find_trade, trade_out
+from tradedisha.core.trade.trades import PaperTrade, PaperTradeStore
 
 router = APIRouter()
 
@@ -63,9 +63,9 @@ def _source(state: AppState, t: PaperTrade) -> TradeSource:
     """The market that owns the trade says where its prices are; a trade no loaded market
     owns reads `ticks`, with no underlying."""
     for part in state.session.parts:
-        source = part.trade_source(t)
-        if source is not None:
-            return source
+        trading = part.trading()
+        if trading is not None and trading.owns(t.index):
+            return trading.source(t.index)
     return TradeSource("ticks", None)
 
 

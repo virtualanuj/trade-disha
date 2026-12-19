@@ -19,8 +19,14 @@ from typing import TYPE_CHECKING, Any
 from tradedisha.core.clock import IST, MarketClock, epoch_ms_now, ist_to_ms, ms_to_ist
 from tradedisha.core.config import settings_as
 from tradedisha.core.connections import EXCHANGE_FEED, Role
-from tradedisha.core.engine.paper import METALS, PaperTrade, PaperTradeManager, Price
 from tradedisha.core.engine.signal_common import Signal
+from tradedisha.core.engine.trading import (
+    BookSpec,
+    MarketTrading,
+    Price,
+    TradeBook,
+    TradeSource,
+)
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import SubscriptionChange
 from tradedisha.core.feed.synthetic import SyntheticUniverse
@@ -28,7 +34,7 @@ from tradedisha.core.indicators import EvidenceInfo, IndicatorResult
 from tradedisha.core.instruments.models import Instrument, ResolvedIndex
 from tradedisha.core.market.candles import MINUTE_MS, Candle, CandleBuilder
 from tradedisha.core.market.quotes import price_ago
-from tradedisha.core.modules import Banner, GapBuilder, MarketPart, TradeSource
+from tradedisha.core.modules import Banner, GapBuilder, MarketPart
 from tradedisha.core.parameters.model import Trend
 from tradedisha.core.store.ticks import TickTable
 from tradedisha.macro.indicators.votes import index_macro_indicators
@@ -36,10 +42,11 @@ from tradedisha.macro.market.part import MacroMarket
 from tradedisha.nse.config import NseSettings
 from tradedisha.nse.engine.bias import BiasEngine
 from tradedisha.nse.engine.outcomes import Outcome, OutcomeTracker
-from tradedisha.nse.engine.paper import index_rules
 from tradedisha.nse.engine.signals import SignalEngine
+from tradedisha.nse.engine.trade_rules import index_rules
 from tradedisha.nse.indicators.gift import gift_gap
 from tradedisha.nse.instruments.resolve import (
+    INDEX_NAMES,
     INDEX_SPOT_NAMES,
     ResolutionError,
     index_requests,
@@ -120,7 +127,7 @@ class NseMarket(MarketPart):
         self.signals: SignalEngine | None = None
         self.shadow_signals: SignalEngine | None = None  # the entry rule that is not live
         self.flow: FlowTracker | None = None
-        self.paper: PaperTradeManager[NseParams] | None = None
+        self.book: TradeBook | None = None  # the paper trades on the indices
         self.outcomes: OutcomeTracker | None = None
         self.gift: GiftNifty | None = None  # GIFT Nifty's overnight move: live, or stored
 
@@ -192,22 +199,20 @@ class NseMarket(MarketPart):
             on_outcome=self._on_outcome,
         )
         s.tick_bus.subscribe(self.outcomes.on_tick)
-        self.paper = PaperTradeManager(
-            clock=self.clock,
-            params=self.params,
-            hints=lambda: s.params().core.hints,
-            rules=index_rules(),
-            conn=s.conn,
-            signals=self.signals,
-            price=s.price,
-            feed_live=self.live,
-            enforce_hours=s.enforce_hours,
-            last_recorded=self._last_recorded,
-            on_trade=s.on_trade,
-            bank=s.bank,
+        self.book = s.trading.open_book(
+            BookSpec(
+                rules=index_rules(),
+                clock=self.clock,
+                params=self.params,
+                signals=self.signals,
+                price=s.price,
+                feed_live=self.live,
+                enforce_hours=s.enforce_hours,
+                last_recorded=self._last_recorded,
+            )
         )
-        s.tick_bus.subscribe(self.paper.on_tick)
-        s.bias_listeners.append(self.paper.on_bias)
+        s.tick_bus.subscribe(self.book.on_tick)
+        s.bias_listeners.append(self.book.on_bias)
         await self._backfill()
         if self.settings.feed_provider in ("upstox", "replay"):
             self.gift = GiftNifty(GiftStore(s.conn), self.clock)
@@ -332,8 +337,8 @@ class NseMarket(MarketPart):
                 epoch_ms_now(), "feed_gap", f"gap_ms={t.ts - prev}", source="nse"
             )
             self.session.gap_over("nse", prev, t.ts)
-            if self.paper is not None:
-                self.paper.mark_gap()
+            if self.book is not None:
+                self.book.mark_gap()
 
     def _apply_candles(self, st: StampedTick) -> None:
         """Spot and futures candles; a spot close runs the bias and the signal engines.
@@ -499,8 +504,8 @@ class NseMarket(MarketPart):
         for engine in (self.signals, self.shadow_signals):
             if engine is not None:
                 engine.tick(now_ms)
-        if self.paper is not None:
-            self.paper.tick(now_ms)
+        if self.book is not None:
+            self.book.tick(now_ms)
         if self.outcomes is not None:
             self.outcomes.tick(now_ms)
 
@@ -606,23 +611,20 @@ class NseMarket(MarketPart):
 
     # -- paper trades -----------------------------------------------------------------
 
-    def owns_trade(self, index: str) -> bool:
-        return index not in METALS
+    def trading(self) -> MarketTrading:
+        return MarketTrading(
+            owns=INDEX_NAMES.__contains__,
+            source=self._trade_source,
+            not_loaded="the feed has not started yet",
+            book=self.book,
+        )
 
-    def paper_manager(self) -> PaperTradeManager[NseParams] | None:
-        return self.paper
-
-    def not_loaded(self) -> str:
-        return "the feed has not started yet"
-
-    def trade_source(self, t: PaperTrade) -> TradeSource | None:
+    def _trade_source(self, index: str) -> TradeSource:
         """An option's chart: `ticks`, under its index spot (E74)."""
-        if t.index in METALS:
-            return None
-        r = self.resolved.get(t.index)
+        r = self.resolved.get(index)
         if r is None:
             return TradeSource("ticks", None)
-        return TradeSource("ticks", (f"{t.index} spot", r.spot.instrument_key, "ticks"))
+        return TradeSource("ticks", (f"{index} spot", r.spot.instrument_key, "ticks"))
 
     # -- the next expiry's chain (E68) --------------------------------------------------
 

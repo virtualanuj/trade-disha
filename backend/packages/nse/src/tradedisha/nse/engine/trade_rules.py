@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
-from tradedisha.core.engine.paper import METALS, PaperRules
+from tradedisha.core.engine.trading import TradeRules
+from tradedisha.nse.instruments.resolve import INDEX_NAMES
 from tradedisha.nse.parameters import NseParams
 
 
-def index_rules() -> PaperRules[NseParams]:
+def index_rules() -> TradeRules[NseParams]:
     """NIFTY options: the `paper` section, a flat fee per lot."""
-    return PaperRules(
-        owns=lambda index: index not in METALS,
+    return TradeRules(
+        owns=INDEX_NAMES.__contains__,
         square_off=lambda p: p.paper.square_off_time,
         lots=lambda p, _c: p.paper.lots,
         cost=lambda p, _entry, _qty, lots: p.paper.cost_per_trade * lots,

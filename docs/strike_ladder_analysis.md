@@ -32,7 +32,7 @@ ticks → candles + option chain (±10 strikes) → bias per index per minute (o
   - The `signals` row has a single `instrument_key`, `strike`, entry, target and stop.
   - `nse:engine/outcomes.py:OutcomeTracker` follows that one key.
   - `SignalEngine.live()` and `levels_at()` read that one leg.
-  - `core:engine/paper.py:PaperTradeManager.open(signal_id)` buys the signal's contract
+  - `core:trade/trades.py:PaperTradeManager.open(signal_id)` buys the signal's contract
     (`trade_contract`: for an index, the signal's own option).
   - The signal card shows one option.
 
@@ -110,7 +110,7 @@ the same for calls and puts.
 | `nse:engine/signals.py` | Pull leg pricing (entry, delta, target and stop) out of `_fire()` and run it for 7 strikes; `live()` and `levels_at()` work per leg; the spread check per leg | M |
 | A migration in `nse:store/migrations/` (its next number) | A new `signal_legs` table (signal_id, offset, strike, key, entry, target, stop, delta, spread). The `signals` row keeps the ATM leg so the journal, old data and the scorecard keep working | S |
 | `nse:engine/outcomes.py` | Track (signal, offset) pairs; outcomes keyed by leg (a new table or a `leg` column); look trackers up by instrument key instead of looping over all of them | M |
-| `core:engine/paper.py`, `core:api/paper.py` | `open(signal_id, offset=0)`: buy the chosen leg at its live levels | S |
+| `core:trade/trades.py`, `core:trade/api/trades.py` | `open(signal_id, offset=0)`: buy the chosen leg at its live levels | S |
 | `nse:tools/score.py` and the scorecard | Results per offset (hit rate, best and worst, late share), which is the point of the exercise | M |
 | API and WS | `SignalOut.legs`; `signal_live` carries 7 legs | S |
 | Frontend | Signal card gets a strike-ladder table (strike, moneyness, live LTP, target, stop, delta, spread, a Paper trade button per row); scorecard by offset | M-L |

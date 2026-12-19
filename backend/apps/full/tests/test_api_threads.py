@@ -17,8 +17,10 @@ from fastapi import APIRouter
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
+from tradedisha.core.trade.desk import TradeDesk
 from tradedisha.testsupport.app import feed_session, wait_until
 from tradedisha.testsupport.nse import fire_index_signal, hold_option_prices, nse_of
+from tradedisha.testsupport.trade import manager_of
 
 # Routes that touch nothing the loop changes and may block, so they stay in the threadpool.
 # (`/data/usage` counts millions of ticks on a read-only connection of its own, in a worker
@@ -72,10 +74,9 @@ def test_two_clicks_on_one_signal_open_one_trade(client: TestClient) -> None:
         t.join()
 
     assert sorted(codes) == [201, 409]
-    paper = nse_of(s).paper
-    assert paper is not None
+    paper = manager_of(nse_of(s).book)
     assert len(paper.open_trades) == 1
-    assert s.bank.summary().open_trades == 1
+    assert TradeDesk.of(s).bank.summary().open_trades == 1
 
 
 def test_a_failing_housekeeping_step_does_not_stop_the_others(
@@ -84,13 +85,13 @@ def test_a_failing_housekeeping_step_does_not_stop_the_others(
     """Before, one exception (a deque changed mid-read) ended the loop for good: no more
     lapses, square-off or gap tracking."""
     s = feed_session(client)
-    assert nse_of(s).paper is not None
+    assert nse_of(s).book is not None
     ticks: list[int] = []
 
     def broken() -> None:
         raise RuntimeError("deque mutated during iteration")
 
     monkeypatch.setattr(s.tick_store, "flush", broken)
-    monkeypatch.setattr(nse_of(s).paper, "tick", ticks.append)
+    monkeypatch.setattr(nse_of(s).book, "tick", ticks.append)
     # the loop runs every 0.5 s: a second pass came after the failing flush
     wait_until(lambda: len(ticks) >= 2, what="two housekeeping passes")

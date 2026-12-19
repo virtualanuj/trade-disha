@@ -7,9 +7,9 @@ from pydantic import BaseModel
 
 from tradedisha.bullion.engine.desk import BullionDesk
 from tradedisha.bullion.market.part import BullionMarket
+from tradedisha.bullion.market.tracker import CONTRACTS
 from tradedisha.bullion.parameters import BullionParams
 from tradedisha.core.app_state import AppState
-from tradedisha.core.engine.paper import METALS
 from tradedisha.core.engine.signal_common import Gate, LiveLevels, Signal
 
 
@@ -47,7 +47,7 @@ class BullionSignals:
     """The metals' signals (`SignalPart`), run by the bullion desk."""
 
     def owns(self, index: str) -> bool:
-        return index in METALS
+        return index in CONTRACTS
 
     def active(self, state: AppState) -> list[Signal]:
         desk = _desk(state)

@@ -35,13 +35,12 @@ if TYPE_CHECKING:
     from tradedisha.core.api.ws import WsHub
     from tradedisha.core.app_state import AppState
     from tradedisha.core.clock import MarketClock
-    from tradedisha.core.engine.paper import PaperTrade, PaperTradeManager
+    from tradedisha.core.engine.trading import MarketTrading
     from tradedisha.core.feed.bus import StampedTick
     from tradedisha.core.feed.provider import SubscriptionChange
     from tradedisha.core.feed.synthetic import SyntheticUniverse
     from tradedisha.core.market.candles import CandleBuilder
     from tradedisha.core.market.session import Session
-    from tradedisha.core.store.ticks import TickTable
 
 MODULE_GROUP = "tradedisha.modules"
 
@@ -56,15 +55,6 @@ class Banner:
     code: str
     level: Literal["error", "info"]
     since_ms: int | None = None
-
-
-@dataclass(frozen=True)
-class TradeSource:
-    """Where a paper trade's chart reads its prices (E74): the traded instrument's tick
-    table, and its underlying (name, key, table), if known."""
-
-    table: TickTable
-    underlying: tuple[str, str, TickTable] | None
 
 
 class MarketPart:
@@ -187,20 +177,8 @@ class MarketPart:
 
     # -- paper trades -----------------------------------------------------------------
 
-    def owns_trade(self, index: str) -> bool:
-        """This market trades `index` (an index or a contract)."""
-        return False
-
-    def paper_manager(self) -> PaperTradeManager[Any] | None:
-        """The market's paper-trade manager, once loaded."""
-        return None
-
-    def not_loaded(self) -> str:
-        """Why a trade cannot be placed before the market loads."""
-        return f"{self.name} is not loaded"
-
-    def trade_source(self, t: PaperTrade) -> TradeSource | None:
-        """Where a trade's chart reads its prices; None: not this market's trade."""
+    def trading(self) -> MarketTrading | None:
+        """What the market trades on paper, and its book once loaded; None: no trades."""
         return None
 
     # -- the Data drawer (E56) --------------------------------------------------------

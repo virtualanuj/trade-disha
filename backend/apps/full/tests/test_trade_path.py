@@ -9,13 +9,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tradedisha.bullion.config import BullionSettings
-from tradedisha.core.api.trade_path import PATH_PAD_MS, path_step
 from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.config import settings_as
-from tradedisha.core.engine.paper import HintChange, PaperTradeStore
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.store.db import connect
 from tradedisha.core.store.ticks import TickStore
+from tradedisha.core.trade.api.trade_path import PATH_PAD_MS, path_step
+from tradedisha.core.trade.trades import HintChange, PaperTradeStore
 from tradedisha.testsupport.app import app_state, feed_session, publish
 from tradedisha.testsupport.bullion import GOLD_KEY, M, attach_desk, bullion_bias
 from tradedisha.testsupport.nse import nse_of, open_index_trade

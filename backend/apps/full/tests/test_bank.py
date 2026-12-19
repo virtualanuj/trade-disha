@@ -12,13 +12,13 @@ from hypothesis import strategies as st
 
 from tradedisha.bullion.parameters import BULLION_SECTION, BullionParams
 from tradedisha.core.clock import epoch_ms_now
-from tradedisha.core.engine.bank import PaperBank
-from tradedisha.core.engine.paper import PaperError
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.main import create_app
 from tradedisha.core.parameters.model import CORE_SECTION, CoreParams
 from tradedisha.core.parameters.schema import describe
+from tradedisha.core.trade.bank import PaperBank
+from tradedisha.core.trade.trades import PaperError
 from tradedisha.testsupport.bullion import (
     GOLD_KEY,
     SILVER_KEY,

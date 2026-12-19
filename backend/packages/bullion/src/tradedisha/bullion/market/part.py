@@ -24,7 +24,7 @@ from tradedisha.bullion.indicators.options import bullion_option_indicators
 from tradedisha.bullion.instruments import synthetic_master as bullion_synthetic
 from tradedisha.bullion.market import tracker as bullion_mod
 from tradedisha.bullion.market.chain import CHAIN_METALS, BullionChains, MetalChain
-from tradedisha.bullion.market.tracker import BullionTracker, family
+from tradedisha.bullion.market.tracker import CONTRACTS, BullionTracker, family
 from tradedisha.bullion.market.us_events import UsEvent, load_us_events
 from tradedisha.bullion.market.world import WorldTracker
 from tradedisha.bullion.parameters import BullionParams
@@ -40,14 +40,14 @@ from tradedisha.core.connections import (
     options,
     spot_key,
 )
-from tradedisha.core.engine.paper import METALS, PaperTrade, PaperTradeManager, Price
 from tradedisha.core.engine.signal_common import Signal
+from tradedisha.core.engine.trading import MarketTrading, Price, TradeSource
 from tradedisha.core.feed.provider import SubscriptionChange
 from tradedisha.core.feed.synthetic import SyntheticUniverse
 from tradedisha.core.indicators import IndicatorResult
 from tradedisha.core.instruments.models import Instrument
 from tradedisha.core.market.candles import MINUTE_MS, Candle, CandleBuilder
-from tradedisha.core.modules import Banner, GapBuilder, MarketPart, TradeSource
+from tradedisha.core.modules import Banner, GapBuilder, MarketPart
 from tradedisha.core.parameters.model import Trend
 from tradedisha.core.store.ticks import TickTable, day_bounds_ms
 from tradedisha.macro.indicators.votes import bullion_macro_indicators
@@ -213,7 +213,7 @@ class BullionMarket(MarketPart):
             tracker=tracker,
             clock=self.mcx_clock,
             params=self.params,
-            hints=lambda: s.params().core.hints,
+            trading=s.trading,
             conn=s.conn,
             feed_live=self.live,
             enforce_hours=s.enforce_hours,
@@ -221,12 +221,10 @@ class BullionMarket(MarketPart):
             last_recorded=self._last_recorded,
             on_bias=s.on_bias,
             on_signal=self._on_signal,
-            on_trade=s.on_trade,
             config_version=s.config_version,
             macro=self.macro_votes,
             world=self.world_votes,
             options=self.option_votes,
-            bank=s.bank,
             events=self.us_events,
         )
         self.desk = desk
@@ -601,7 +599,7 @@ class BullionMarket(MarketPart):
                 last = b.last_tick_ts
                 b.gap_since = last if last is not None else self.session.clock.now_ms()
                 if self.desk is not None:
-                    self.desk.paper.mark_gap()
+                    self.desk.book.mark_gap()
                 log_.write(
                     epoch_ms_now(), "bullion_gap_start", f"last_tick_ts={last}", source="bullion"
                 )
@@ -634,20 +632,17 @@ class BullionMarket(MarketPart):
 
     # -- paper trades -----------------------------------------------------------------
 
-    def owns_trade(self, index: str) -> bool:
-        return index in METALS
+    def trading(self) -> MarketTrading:
+        return MarketTrading(
+            owns=CONTRACTS.__contains__,
+            source=self._trade_source,
+            not_loaded="bullion is not loaded",
+            book=self.desk.book if self.desk is not None else None,
+        )
 
-    def paper_manager(self) -> PaperTradeManager[BullionParams] | None:
-        return self.desk.paper if self.desk is not None else None
-
-    def not_loaded(self) -> str:
-        return "bullion is not loaded"
-
-    def trade_source(self, t: PaperTrade) -> TradeSource | None:
+    def _trade_source(self, contract: str) -> TradeSource:
         """A future's chart: `bullion_ticks`, under the metal's world spot (E74)."""
-        if t.index not in METALS:
-            return None
-        symbol = self.settings.ctrader_symbols.get(family(t.index).lower())
+        symbol = self.settings.ctrader_symbols.get(family(contract).lower())
         if not symbol:
             return TradeSource("bullion_ticks", None)
         return TradeSource(

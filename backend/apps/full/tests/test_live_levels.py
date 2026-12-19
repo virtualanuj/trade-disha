@@ -16,12 +16,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tradedisha.core.clock import epoch_ms_now
-from tradedisha.core.engine.paper import PaperTradeManager, Price
 from tradedisha.core.engine.signal_common import rescale_levels, round_rupee
+from tradedisha.core.engine.trading import Price
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.parameters.model import Hints
-from tradedisha.nse.engine.paper import index_rules
+from tradedisha.core.trade.trades import PaperTradeManager
+from tradedisha.nse.engine.trade_rules import index_rules
 from tradedisha.nse.parameters import NseParams
 from tradedisha.testsupport.bullion import (
     GOLD_KEY,

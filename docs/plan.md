@@ -3064,6 +3064,24 @@ one core, wrote 38 MB a minute to disk, and sent an MCX tick's frame in 13 ms p9
 **Left:** `make bench-attach` on the full and the NSE app in market hours, then the README's
 requirements are final.
 
+## Milestone E80.1 — Paper trades behind a seam, inside core (19/12/2026, enhancement 80)
+
+**Goal:** one folder of core holds the paper trades, the bank and the hints, and the markets
+reach it only through an interface. No behaviour changes.
+
+**Built:**
+- `core:engine/trading.py`: `BookSpec`, `TradeBook`, `Trading`, `NoTrades`, `TradeRules` (was
+  `PaperRules`) and `MarketTrading`, which replaces four hooks of `MarketPart`.
+- `core:trade/`: `trades`, `bank` and `hints` (from `engine/`), `desk.py` (`TradeDesk`, which
+  took the bank and the trade listeners from `Session`) and `api/` (the routes, and
+  `TradeFrames`, which took the `paper_trade` and `bank` frames from the hub).
+- `METALS` is gone from core: `nse:instruments/resolve.py:INDEX_NAMES` and bullion's
+  `CONTRACTS` say whose a name is.
+- Tests: `apps/full/tests/test_trade_seam.py`, and the import rule in `test_boundaries.py`.
+
+**Left:** E80.2 (the backend package and its parameter section), E80.3 (the page's module),
+E80.4 (the `light` app and the documents).
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

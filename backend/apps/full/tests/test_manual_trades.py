@@ -21,22 +21,23 @@ from hypothesis import strategies as st
 from tradedisha.bullion.engine.signals import future_levels
 from tradedisha.bullion.parameters import BullionParams
 from tradedisha.core.clock import epoch_ms_now
-from tradedisha.core.engine.paper import (
+from tradedisha.core.engine.signal_common import Direction
+from tradedisha.core.feed.bus import StampedTick
+from tradedisha.core.feed.provider import Tick
+from tradedisha.core.trade.trades import (
     MANUAL_SIGNAL_ID,
     PaperError,
     PaperTrade,
     check_levels,
     journal_stats,
 )
-from tradedisha.core.engine.signal_common import Direction
-from tradedisha.core.feed.bus import StampedTick
-from tradedisha.core.feed.provider import Tick
 from tradedisha.nse.parameters import NseParams
 from tradedisha.testsupport.app import feed_session
 from tradedisha.testsupport.bullion import CPI, GOLD_KEY, PaperHarness, attach_desk
 from tradedisha.testsupport.bullion import at as mcx_at
 from tradedisha.testsupport.nse import fire_index_signal, hold_option_prices, nse_of
 from tradedisha.testsupport.paper import BankHarness, IndexPaperHarness, at
+from tradedisha.testsupport.trade import manager_of
 
 EXPIRY = date(2026, 11, 17)  # a NIFTY weekly expiry in the synthetic master
 
@@ -594,5 +595,5 @@ def test_a_gold_future_by_hand_through_the_api(client: TestClient) -> None:
     )
     r = client.post("/api/paper-trades/manual", json={"index": "GOLD", "direction": "SELL_FUT"})
     assert r.status_code == 201, r.text
-    assert r.json()["id"] in desk.paper.open_trades
+    assert r.json()["id"] in manager_of(desk.book).open_trades
     assert r.json()["manual"] is True

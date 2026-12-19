@@ -27,8 +27,8 @@ from dataclasses import dataclass
 from typing import Literal
 
 from tradedisha.core.clock import epoch_ms_now
-from tradedisha.core.engine.paper import PaperError, PaperTrade, PaperTradeStore
 from tradedisha.core.parameters.model import Bank
+from tradedisha.core.trade.trades import PaperError, PaperTrade, PaperTradeStore
 
 LedgerKind = Literal["OPEN", "DEPOSIT", "WITHDRAW"]
 StatementKind = Literal["OPEN", "DEPOSIT", "WITHDRAW", "BLOCK", "SETTLE"]

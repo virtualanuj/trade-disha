@@ -18,19 +18,19 @@ from tradedisha.bullion.market.us_events import UsEvent
 from tradedisha.bullion.parameters import BULLION_SECTION, Bullion, BullionParams, bullion_weights
 from tradedisha.core.clock import epoch_ms_now, ms_to_ist
 from tradedisha.core.engine.aggregator import BULLION_IDLE, aggregate
-from tradedisha.core.engine.paper import (
-    PaperError,
-    PaperTrade,
-    PaperTradeManager,
-    journal_stats,
-)
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.indicators import IndicatorResult
 from tradedisha.core.main import create_app
 from tradedisha.core.parameters.model import Hints, ParameterSet
 from tradedisha.core.parameters.schema import FieldSpec, describe
-from tradedisha.nse.engine.paper import index_rules
+from tradedisha.core.trade.trades import (
+    PaperError,
+    PaperTrade,
+    PaperTradeManager,
+    journal_stats,
+)
+from tradedisha.nse.engine.trade_rules import index_rules
 from tradedisha.nse.parameters import NseParams, effective_group_weights
 from tradedisha.testsupport.bullion import (
     CPI,
@@ -47,6 +47,7 @@ from tradedisha.testsupport.bullion import (
 )
 from tradedisha.testsupport.nse import nse_of
 from tradedisha.testsupport.settings import FullSettings
+from tradedisha.testsupport.trade import manager_of
 
 # -- parameters ----------------------------------------------------------------------------
 
@@ -705,9 +706,8 @@ def test_a_bullion_signal_is_traded_and_closed_through_the_api(client: TestClien
     assert r.status_code == 201, r.text
     trade = r.json()
     assert (trade["direction"], trade["qty"], trade["index"]) == ("BUY_FUT", 100, "GOLD")
-    assert trade["id"] in desk.paper.open_trades
-    index_paper = nse_of(td.session).paper
-    assert index_paper is not None
+    assert trade["id"] in manager_of(desk.book).open_trades
+    index_paper = manager_of(nse_of(td.session).book)
     assert trade["id"] not in index_paper.open_trades
 
     closed = client.post(f"/api/paper-trades/{trade['id']}/close")

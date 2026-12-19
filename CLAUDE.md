@@ -255,6 +255,10 @@ Things that are easy to get wrong, by package.
   chain series (no api, feed or store module, no connector; the boundary test checks). The
   engines in its `engine/` folder orchestrate them and do the persistence. Each bias and signal is
   stored with its full evidence breakdown.
+- **Paper trades are behind a seam** (`core:engine/trading.py`, spec §8). A market opens its
+  book with `session.trading.open_book(BookSpec(...))` and calls it after its signals; only
+  the composition (`main`, `session`, `api/ws`) imports `core:trade/`, where the trades, the
+  bank, the hints, their routes and frames are.
 - **Schema.** Each package owns its tables (spec §9.1): `<package>:store/migrations/NNN_*.sql`,
   registered in the `tradedisha.schemas` entry points (core's always run first) and tracked
   per package in `schema_versions`. `core:store/db.py:connect` applies them; the app passes
@@ -310,7 +314,7 @@ Things that are easy to get wrong, by package.
   `bullion:engine/desk.py` runs bullion bias -> signals -> paper trades on `mcx_clock`,
   `eval_offset_seconds` after each minute close. Bullion signals are futures, long or short
   (`BUY_FUT` / `SELL_FUT`); paper P&L is side-aware and each `PaperTradeManager` owns only
-  its market's trades (`PaperRules`). "overall" in the trades summary is index options
+  its market's trades (`TradeRules`). "overall" in the trades summary is index options
   only. Every bullion load step fails soft so the index feed always starts. The four contracts
   GOLD, GOLDM, SILVER and SILVERM (`bullion:market/tracker.py:MARKETS`) are each a market of their
   own: own candles, book, bias, signals and MCX tab. A mini shares its metal's margin rate

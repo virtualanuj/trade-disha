@@ -80,6 +80,26 @@ def test_the_known_list_only_shrinks() -> None:
     assert sorted(KNOWN.keys() - _crossings()) == []
 
 
+# the composition points that build core's trade folder (E80); everything else in core, and
+# every market, reaches paper trades only through `core:engine/trading.py`
+BUILDS_TRADES = {
+    "tradedisha.core.main",
+    "tradedisha.core.market.session",
+    "tradedisha.core.api.ws",
+}
+
+
+def test_only_the_composition_imports_the_trades() -> None:
+    found = {
+        mod
+        for pkg in MAY_IMPORT
+        for mod, path in _modules(pkg)
+        if not mod.startswith("tradedisha.core.trade")
+        and any(n.startswith("tradedisha.core.trade") for n in _imports(path))
+    }
+    assert found == BUILDS_TRADES
+
+
 def test_indicators_are_pure() -> None:
     bad = []
     for pkg in MAY_IMPORT:

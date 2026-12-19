@@ -7,20 +7,20 @@ from datetime import date, datetime, time
 
 from tradedisha.core.clock import IST, MarketClock
 from tradedisha.core.engine.aggregator import Bias, Label
-from tradedisha.core.engine.bank import PaperBank
 from tradedisha.core.engine.bias_common import BiasComputed, OverlayPoint
-from tradedisha.core.engine.paper import (
-    PaperTrade,
-    PaperTradeManager,
-    Price,
-)
 from tradedisha.core.engine.signal_common import Signal
+from tradedisha.core.engine.trading import Price
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.parameters.model import CoreParams
 from tradedisha.core.store.db import connect
-from tradedisha.nse.engine.paper import index_rules
+from tradedisha.core.trade.bank import PaperBank
+from tradedisha.core.trade.trades import (
+    PaperTrade,
+    PaperTradeManager,
+)
 from tradedisha.nse.engine.signals import SignalEngine
+from tradedisha.nse.engine.trade_rules import index_rules
 from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
 from tradedisha.nse.market.chain import ChainState

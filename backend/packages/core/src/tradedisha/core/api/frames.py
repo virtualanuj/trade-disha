@@ -2,8 +2,8 @@
 due, and its part of `hello`.
 
 Each market module gives the hub one `FrameSource` (`AppModule.frames`). The hub keeps the
-clients, the throttle, the stamps and the frames every app has (health, parameters, bank,
-trades, signals, bias, charts, quotes, headlines); a source marks its own frames due on a
+clients, the throttle, the stamps and the frames every app has (health, parameters,
+signals, bias, charts, quotes, headlines); a source marks its own frames due on a
 tick and sends them, throttled, when the hub's pusher calls `push`.
 """
 
@@ -46,6 +46,9 @@ class FrameSource:
 
     def push(self, th: Throttle, now: int) -> None:
         """Send each throttled frame that is due at wall-clock `now`."""
+
+    def on_params(self) -> None:
+        """New parameters are in force; their own frame is already queued."""
 
     def every_second(self) -> None:
         """The once-a-second frames (an index's details when they moved)."""

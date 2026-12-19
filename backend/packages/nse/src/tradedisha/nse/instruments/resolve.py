@@ -21,6 +21,11 @@ from tradedisha.core.connections import InstrumentRequest
 from tradedisha.core.instruments.models import Instrument, ResolvedIndex, StrikePair
 
 INDEX_SPOT_NAMES: dict[str, str] = {"NIFTY": "Nifty 50"}
+# every index whose options are, or once were, this market's: their signals and trades stay
+# listed under NSE
+INDEX_NAMES: frozenset[str] = frozenset(
+    {"NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "NIFTYNXT50"}
+)
 
 
 def index_requests(indices: Iterable[str]) -> list[InstrumentRequest]:

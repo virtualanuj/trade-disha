@@ -86,7 +86,7 @@ builds one per market and drives them in the app's order:
 - `note_tick()` for liveness, then the half-second housekeeping in three phases:
   `close_minutes()`, `timers()`, `track_gaps()`;
 - `gap_builders()` and `after_repair()` for a feed gap, `live()`, `banner()` and
-  `health_part()` for the page, `owns_trade()` and `paper_manager()` for its trades.
+  `health_part()` for the page, `trading()` for its paper trades.
 
 ### Connections and roles: what a connector adds
 
@@ -584,7 +584,7 @@ Tests: `backend/packages/nse/tests/test_signals.py`, `backend/apps/full/tests/te
    - `frontend/src/core/components/SignalCard/SignalCard.tsx` shows the signal;
    - `frontend/src/core/components/EvidenceTable/EvidenceTable.tsx` shows the votes, from the
      breakdown (`frontend/src/core/lib/signalBias.ts:biasFromSignal`).
-4. Taking it: `POST /api/paper-trades` → `core:engine/paper.py:PaperTradeManager.open`, which
+4. Taking it: `POST /api/paper-trades` → `core:trade/trades.py:PaperTradeManager.open`, which
    fills at the price now with the live levels and calls `SignalEngine.mark_traded`.
 
 #### Step 11: how a signal ends
@@ -673,7 +673,8 @@ Tests: `backend/apps/full/tests/test_bullion_trading.py`, `backend/packages/bull
    `factor_scopes`, and the seed file `config/<name>/params.toml`.
 5. **The runtime.** `<name>:market/part.py`, a `MarketPart`: `load` (failing soft, unless the
    market is an app's first), `starting_keys` on a role under its owner names, the
-   housekeeping phases, its gap builders and liveness, and a `PaperRules` manager if it
+   housekeeping phases, its gap builders and liveness, and a book of paper trades on its
+   `TradeRules` (`session.trading.open_book`, called after its signals) if it
    trades. Pure maths in `indicators/`, the engines in `engine/`.
 6. **Its data.** Tables in `store/migrations/001_*.sql`, in
    `[project.entry-points."tradedisha.schemas"]`; its tick stores (`tick_stores`, with each

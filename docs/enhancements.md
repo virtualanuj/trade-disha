@@ -92,6 +92,30 @@ reading of a minute, for 121 minutes, so a restart now reads only those ticks
 still reads every tick of its contracts, as their buy and sell volume is worked out tick by
 tick.
 
+### 80. Paper trades and the bank as a module of their own (19/12/2026)
+
+**Asked:** "what it takes to make bank and paper trade a separate module for a clean
+architecture and running the app on light mode with minimum functionality"; then, after an
+evaluation, a plan for both steps, with the module called `trade`, not `paper`.
+
+**Decided (with the owner):**
+- Step 1 tidies the code inside core. Step 2 makes it a package (`trade`) and a module of
+  the page, which an app can leave out.
+- The full, NSE and bullion apps behave exactly as before.
+
+**Builder's calls:**
+- Only the module is called `trade`. "Paper trade" stays on the screen, in the API and in the
+  tables: it tells the trader that no real money is involved.
+- The markets do not import the module: core holds a small interface between them, so an app
+  without trades does not ship it.
+- The tables stay in core's first migration, which has shipped.
+- Core no longer names the metals. Each market says which names it trades, and the trade
+  summary tells options from futures by the trade's direction.
+- `light` is an app with every market and no trades. It is simpler, not much cheaper to run:
+  start-up and tick recording are the main costs (item 79).
+
+**Built:** Milestones E80.1 to E80.4 (plan.md); spec §8.
+
 ## Open
 
 ### 8b. Chain parameters that are not read

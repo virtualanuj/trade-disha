@@ -11,20 +11,18 @@ import sqlite3
 from collections.abc import Callable, Sequence
 
 from tradedisha.bullion.engine.bias import BullionBiasEngine
-from tradedisha.bullion.engine.paper import bullion_rules
 from tradedisha.bullion.engine.signals import BullionSignalEngine
+from tradedisha.bullion.engine.trade_rules import bullion_rules
 from tradedisha.bullion.market.tracker import BullionTracker
 from tradedisha.bullion.market.us_events import UsEvent
 from tradedisha.bullion.parameters import BullionParams
 from tradedisha.core.clock import MarketClock
-from tradedisha.core.engine.bank import PaperBank
 from tradedisha.core.engine.bias_common import BiasComputed
-from tradedisha.core.engine.paper import PaperTrade, PaperTradeManager, Price
 from tradedisha.core.engine.signal_common import Signal
+from tradedisha.core.engine.trading import BookSpec, Price, Trading
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.indicators import IndicatorResult
 from tradedisha.core.market.candles import MINUTE_MS
-from tradedisha.core.parameters.model import Hints
 
 
 class BullionDesk:
@@ -37,7 +35,7 @@ class BullionDesk:
         tracker: BullionTracker,
         clock: MarketClock,
         params: Callable[[], BullionParams],
-        hints: Callable[[], Hints],
+        trading: Trading,
         conn: sqlite3.Connection,
         feed_live: Callable[[], bool],
         enforce_hours: bool,
@@ -45,12 +43,10 @@ class BullionDesk:
         last_recorded: Callable[[str, int], Price | None] | None = None,
         on_bias: Callable[[BiasComputed], None] | None = None,
         on_signal: Callable[[Signal], None] | None = None,
-        on_trade: Callable[[PaperTrade], None] | None = None,
         config_version: Callable[[], int | None] | None = None,
         macro: Callable[[int], list[IndicatorResult]] | None = None,
         world: Callable[[str, int], list[IndicatorResult]] | None = None,
         options: Callable[[str, int], list[IndicatorResult]] | None = None,
-        bank: PaperBank | None = None,
         events: Sequence[UsEvent] = (),
     ) -> None:
         """`events` are the US data releases that pause bullion signals and entries (E18).
@@ -78,19 +74,17 @@ class BullionDesk:
             config_version=config_version,
             events=events,
         )
-        self.paper = PaperTradeManager(
-            clock=clock,
-            params=params,
-            hints=hints,
-            rules=bullion_rules(entry_block=self.signals.trade_block),
-            conn=conn,
-            signals=self.signals,
-            price=price,
-            feed_live=feed_live,
-            enforce_hours=enforce_hours,
-            last_recorded=last_recorded,
-            on_trade=on_trade,
-            bank=bank,
+        self.book = trading.open_book(
+            BookSpec(
+                rules=bullion_rules(entry_block=self.signals.trade_block),
+                clock=clock,
+                params=params,
+                signals=self.signals,
+                price=price,
+                feed_live=feed_live,
+                enforce_hours=enforce_hours,
+                last_recorded=last_recorded,
+            )
         )
         self.bias.attach()
         self.eval_lags_ms: list[int] = []  # since the last `housekeeping` call
@@ -101,7 +95,7 @@ class BullionDesk:
         now = self._clock.now_ms()
         self.eval_lags_ms.append(now - (b.minute_ts + MINUTE_MS))
         self.signals.on_bias(b, now)
-        self.paper.on_bias(b)
+        self.book.on_bias(b)
         if self._on_bias_out:
             self._on_bias_out(b)
 
@@ -109,7 +103,7 @@ class BullionDesk:
         """Bullion ticks also run due evaluations, on the market clock, so a fast replay
         times them exactly as live did; housekeeping covers a quiet market."""
         self.bias.run_due(self._clock.now_ms())
-        self.paper.on_tick(st)
+        self.book.on_tick(st)
 
     def housekeeping(self, now_ms: int) -> list[int]:
         """Twice a second: evaluate the minutes now due, lapse signals, square off.
@@ -118,6 +112,6 @@ class BullionDesk:
         """
         self.bias.run_due(now_ms)
         self.signals.tick(now_ms)
-        self.paper.tick(now_ms)
+        self.book.tick(now_ms)
         lags, self.eval_lags_ms = self.eval_lags_ms, []
         return lags

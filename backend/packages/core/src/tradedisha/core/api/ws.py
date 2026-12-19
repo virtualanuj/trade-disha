@@ -19,13 +19,11 @@ from tradedisha.core.api.analysis import bias_out, candle_out, overlay_out, para
 from tradedisha.core.api.frames import FrameSource, Throttle
 from tradedisha.core.api.health import build_health
 from tradedisha.core.api.news import news_out
-from tradedisha.core.api.paper import bank_out, open_trades, today_trades, trade_out
 from tradedisha.core.api.quotes import all_quotes
 from tradedisha.core.api.signals import active_signals, gates, signal_out, today_signals
 from tradedisha.core.app_state import AppState
 from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.engine.bias_common import BiasComputed
-from tradedisha.core.engine.paper import PaperTrade
 from tradedisha.core.engine.signal_common import Signal
 from tradedisha.core.events import (
     AuthChanged,
@@ -40,6 +38,7 @@ from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.market.chart_bars import ChartBar
 from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import hop
+from tradedisha.core.trade.api.frames import TradeFrames
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -71,10 +70,11 @@ class WsHub:
         # or every market shut) nothing is sent, rather than the same bars every 5 s
         self._last_forming: list[dict[str, object]] = []
         self._task: asyncio.Task[None] | None = None
-        # each market's frames, in the app's order
+        # each market's frames, in the app's order, then the paper trades'
         self.sources: list[FrameSource] = [
             src for m in state.session.modules if (src := m.frames(self)) is not None
         ]
+        self.sources.append(TradeFrames(self))
         self._attach(state.session)
         state.events.subscribe(SessionReplaced, self._on_session_replaced)
         state.events.subscribe(CandlesRepaired, self._on_candles_repaired)
@@ -85,12 +85,11 @@ class WsHub:
         state.events.subscribe(NewsChanged, self._on_news)
 
     def _attach(self, session: Session) -> None:
-        """Listen to a session's ticks and its bias, signal, trade and chart news, and
+        """Listen to a session's ticks and its bias, signal and chart news, and
         let each market's source join its part."""
         session.tick_bus.subscribe(self._on_tick)
         session.bias_listeners.append(self._on_bias)
         session.signal_listeners.append(self._on_signal)
-        session.trade_listeners.append(self._on_trade)
         session.chart_bar_listeners.append(self._on_chart_bar)
         for src in self.sources:
             src.attach(session)
@@ -176,16 +175,6 @@ class WsHub:
             lambda: self.frame("signal", payload | {"gates": self._gates()}, t_src=t_src, t_in=None)
         )
 
-    def _on_trade(self, t: PaperTrade) -> None:
-        payload = {"trades": [trade_out(self.state, t).model_dump()]}
-        self._immediate.append(self.frame("paper_trade", payload, t_src=None, t_in=None))
-        self._push_bank()
-
-    def _push_bank(self) -> None:
-        """The paper bank moves when a trade opens or closes, or the opening balance changes."""
-        payload = bank_out(self.state).model_dump()
-        self._immediate.append(self.frame("bank", payload, t_src=None, t_in=None))
-
     def _on_health(self, _: FeedHealthChanged | AuthChanged | CtraderChanged) -> None:
         self._health_dirty = True
 
@@ -196,7 +185,8 @@ class WsHub:
             "effective_from_minute_ts": ev.effective_from_minute_ts,
         }
         self._immediate.append(self.frame("parameters", payload, t_src=None, t_in=None))
-        self._push_bank()  # a new opening balance is a deposit or withdrawal: record it now
+        for src in self.sources:
+            src.on_params()
 
     def _on_news(self, _: NewsChanged) -> None:
         news = self.state.news
@@ -243,8 +233,6 @@ class WsHub:
             "signals_active": [x.model_dump() for x in active_signals(s)],
             "signals_today": [x.model_dump() for x in today_signals(s)],
             "gates": [g.model_dump() for g in gates(s)],
-            "paper_trades": [t.model_dump() for t in today_trades(s)],
-            "bank": bank_out(s).model_dump(),
             "quotes": [x.model_dump() for x in all_quotes(s)],
             "news": news_out(s).model_dump(),
         }
@@ -275,11 +263,7 @@ class WsHub:
             q.put_nowait(frame)
 
     def _push_every_second(self) -> None:
-        """Live P&L of open trades, live levels of waiting signals, the markets' own."""
-        live = open_trades(self.state)
-        if live:
-            payload = {"trades": [t.model_dump() for t in live]}
-            self.broadcast(self.frame("paper_trade", payload, t_src=None, t_in=None))
+        """Live levels of waiting signals, then each source's own (open trades' P&L)."""
         waiting = active_signals(self.state)
         if waiting:
             payload = {"signals": [s.model_dump() for s in waiting]}
