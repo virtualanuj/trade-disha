@@ -13,6 +13,7 @@ members = [
     "tradedisha-macro",
     "tradedisha-nse",
     "tradedisha-testsupport",
+    "tradedisha-trade",
     "tradedisha-upstox",
 ]
 
@@ -710,6 +711,7 @@ dependencies = [
     { name = "tradedisha-core" },
     { name = "tradedisha-ctrader" },
     { name = "tradedisha-macro" },
+    { name = "tradedisha-trade" },
     { name = "tradedisha-upstox" },
 ]
 
@@ -728,6 +730,7 @@ requires-dist = [
     { name = "tradedisha-core", editable = "packages/core" },
     { name = "tradedisha-ctrader", editable = "packages/ctrader" },
     { name = "tradedisha-macro", editable = "packages/macro" },
+    { name = "tradedisha-trade", editable = "packages/trade" },
     { name = "tradedisha-upstox", editable = "packages/upstox" },
 ]
 
@@ -750,6 +753,7 @@ dependencies = [
     { name = "tradedisha-ctrader" },
     { name = "tradedisha-macro" },
     { name = "tradedisha-nse" },
+    { name = "tradedisha-trade" },
     { name = "tradedisha-upstox" },
 ]
 
@@ -760,6 +764,7 @@ requires-dist = [
     { name = "tradedisha-ctrader", editable = "packages/ctrader" },
     { name = "tradedisha-macro", editable = "packages/macro" },
     { name = "tradedisha-nse", editable = "packages/nse" },
+    { name = "tradedisha-trade", editable = "packages/trade" },
     { name = "tradedisha-upstox", editable = "packages/upstox" },
 ]
 
@@ -771,6 +776,7 @@ dependencies = [
     { name = "tradedisha-core" },
     { name = "tradedisha-macro" },
     { name = "tradedisha-nse" },
+    { name = "tradedisha-trade" },
     { name = "tradedisha-upstox" },
 ]
 
@@ -788,6 +794,7 @@ requires-dist = [
     { name = "tradedisha-core", editable = "packages/core" },
     { name = "tradedisha-macro", editable = "packages/macro" },
     { name = "tradedisha-nse", editable = "packages/nse" },
+    { name = "tradedisha-trade", editable = "packages/trade" },
     { name = "tradedisha-upstox", editable = "packages/upstox" },
 ]
 
@@ -918,6 +925,23 @@ requires-dist = [
     { name = "pytest", specifier = ">=8.3" },
     { name = "tradedisha-core", editable = "packages/core" },
     { name = "websockets", specifier = ">=17.4" },
+]
+
+[[package]]
+name = "tradedisha-trade"
+version = "0.1.0"
+source = { editable = "packages/trade" }
+dependencies = [
+    { name = "fastapi" },
+    { name = "pydantic" },
+    { name = "tradedisha-core" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastapi", specifier = ">=0.115" },
+    { name = "pydantic", specifier = ">=2.9" },
+    { name = "tradedisha-core", editable = "packages/core" },
 ]
 
 [[package]]

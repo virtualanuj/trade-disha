@@ -40,7 +40,7 @@ describe('the bullion app’s page', () => {
     act(() => {
       applyHello(
         makeHello({
-          health: makeHealth({ app: 'bullion', modules: ['bullion', 'macro'] }),
+          health: makeHealth({ app: 'bullion', modules: ['bullion', 'macro', 'trade'] }),
           bullion: { metals: [makeMetal(), makeMetal({ metal: 'SILVER' })], ratio: null },
           quotes: [makeQuote()], // SENSEX: the backend has none here, but a stray one must not show
         }),

@@ -9,8 +9,8 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from tradedisha.core.engine.aggregator import Label
-from tradedisha.core.parameters.model import Hints
-from tradedisha.core.trade.hints import HintInputs, HintKind, trade_hint
+from tradedisha.trade.hints import HintInputs, HintKind, trade_hint
+from tradedisha.trade.parameters import Hints
 
 P = Hints()  # target_share 0.8, stop_share 0.6, giveback_share 0.5, giveback_min_share 0.4,
 # square_off_minutes 10

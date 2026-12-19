@@ -7,6 +7,7 @@ dependencies = [
     "tradedisha-core",
     "tradedisha-macro",
     "tradedisha-bullion",
+    "tradedisha-trade",
     "tradedisha-upstox",
     "tradedisha-ctrader",
 ]
@@ -35,6 +36,7 @@ packages = ["src/tradedisha"]
 tradedisha-core = { workspace = true }
 tradedisha-macro = { workspace = true }
 tradedisha-bullion = { workspace = true }
+tradedisha-trade = { workspace = true }
 tradedisha-upstox = { workspace = true }
 tradedisha-ctrader = { workspace = true }
 tradedisha-testsupport = { workspace = true }

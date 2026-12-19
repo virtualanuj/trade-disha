@@ -48,8 +48,6 @@ from tradedisha.core.metrics.latency import CORE_HOPS, LatencyTracker, sample_lo
 from tradedisha.core.modules import AppModule, app_modules, parameter_service, select_app
 from tradedisha.core.parameters import ParameterService
 from tradedisha.core.store.db import connect, installed_schemas, schema_versions
-from tradedisha.core.trade.api.trade_path import router as trade_path_router
-from tradedisha.core.trade.api.trades import router as trades_router
 
 log = logging.getLogger(__name__)
 
@@ -84,7 +82,7 @@ def build_state(settings: CoreSettings) -> AppState:
         driven = DrivenClock(datetime.now(tz=IST))
     clock = app_clock(settings, modules, driven)
     # the app's own packages' tables alone: a file the bullion app made has no NSE tables
-    conn = connect(settings.db_path, installed_schemas(["core", *app.connectors, *app.markets]))
+    conn = connect(settings.db_path, installed_schemas(["core", *app.connectors, *app.modules]))
     events = EventBus()
     connectors = app_connectors(app)
     # the hops of the app's markets and connectors alone (spec §13)
@@ -170,7 +168,7 @@ async def start_feed(state: AppState) -> None:
         # Keep the app up so the trader can see the problem and log in again to retry.
         log.exception("the live feed did not start")
         return
-    names = ",".join(m.name for m in state.session.modules)
+    names = ",".join(state.session.markets)
     log.info("app=%s feed=%s markets=%s", cfg.app, cfg.feed_provider, names)
 
 
@@ -274,12 +272,10 @@ def create_app(settings: CoreSettings | None = None) -> FastAPI:
     rest = (
         health_router,
         *connector_routers,
-        # each market's, before `signals_router`: a fixed /signals/... path is no id
+        # each module's, before `signals_router`: a fixed /signals/... path is no id
         *(r for m in modules for r in m.routers()),
         analysis_router,
         signals_router,
-        trades_router,
-        trade_path_router,
         metrics_router,
         data_router,
         logs_router,

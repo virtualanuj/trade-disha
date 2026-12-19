@@ -48,7 +48,7 @@ def test_a_gate_checks_the_helpers_its_tests_reach_and_no_others() -> None:
 
     assert {"app.py", "bullion.py", "macro.py"} <= support("bullion")
     assert not {"nse.py", "paper.py", "signals.py", "settings.py"} & support("bullion")
-    assert {"app.py", "nse.py", "paper.py"} <= support("nse")
+    assert {"app.py", "nse.py"} <= support("nse")
     assert not {"bullion.py", "ctrader.py", "settings.py"} & support("nse")
 
 

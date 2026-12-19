@@ -32,7 +32,7 @@ def smoke_client(tmp_path: Path) -> Iterator[TestClient]:
 
 
 def test_it_loads_its_modules_and_routes(smoke_client: TestClient) -> None:
-    assert [m.name for m in feed_session(smoke_client).modules] == ["bullion", "macro"]
+    assert [m.name for m in feed_session(smoke_client).modules] == ["bullion", "macro", "trade"]
     assert route_packages(smoke_client) <= depends_on(APP)
 
 

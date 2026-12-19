@@ -40,7 +40,7 @@ def depends_on(name: str) -> set[str]:
 def check_declaration(name: str) -> None:
     app = declaration(name)
     assert app.name == name
-    assert {*app.markets, *app.connectors} == depends_on(name) - {"core"}
+    assert {*app.modules, *app.connectors} == depends_on(name) - {"core"}
     assert "core" in depends_on(name)
     assert set(app.bindings.values()) <= set(app.connectors)  # a role is bound to one of its own
     assert "exchange_feed" in app.bindings  # every market needs the exchange feed
@@ -70,7 +70,7 @@ def app_settings(app: str, tmp_path: Path, **overrides: Any) -> CoreSettings:  #
 
 
 def left_out(name: str) -> set[str]:
-    """The workspace's markets and connectors the app leaves out (`testsupport` is for
+    """The workspace's markets, features and connectors the app leaves out (`testsupport` is for
     development only, so it is not one of them)."""
     every = {p.name for p in PACKAGES.iterdir() if (p / "pyproject.toml").is_file()}
     return every - depends_on(name) - {"testsupport"}

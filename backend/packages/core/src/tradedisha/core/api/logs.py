@@ -116,7 +116,7 @@ async def feed_events(
     app = state.app
     rows = shown(
         rows,
-        packages={"core", *app.markets, *app.connectors} if app is not None else {"core"},
+        packages={"core", *app.modules, *app.connectors} if app is not None else {"core"},
         app=state.settings.app,
         all_apps=all_apps,
     )

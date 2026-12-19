@@ -2,7 +2,7 @@ import { factorSwitches, offNames, type FactorScope } from './factors'
 import { paramGroup } from './params'
 
 const params = {
-  core: { bank: { opening_balance: 2_500_000 } },
+  core: { news: { poll_seconds: 180 } },
   nse: { factors: { pcr: 'off', crude: 'on' }, bias: { neutral_band: 0.2 } },
   bullion: { factors: { gold: { peer_metal: 'off' }, goldm: { peer_metal: 'on' } } },
 }

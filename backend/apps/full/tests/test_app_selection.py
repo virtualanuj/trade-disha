@@ -12,8 +12,8 @@ from tradedisha.testsupport.settings import FullSettings
 
 
 def test_the_full_app_is_the_default(client: TestClient) -> None:
-    assert [m.name for m in feed_session(client).modules] == ["nse", "bullion", "macro"]
-    assert client.get("/api/health").json()["modules"] == ["nse", "bullion", "macro"]
+    assert [m.name for m in feed_session(client).modules] == ["nse", "bullion", "macro", "trade"]
+    assert client.get("/api/health").json()["modules"] == ["nse", "bullion", "macro", "trade"]
 
 
 def test_an_unknown_app_refuses_to_start(settings: FullSettings) -> None:

@@ -5,9 +5,9 @@ from __future__ import annotations
 
 from tradedisha.core.api.frames import FrameSource
 from tradedisha.core.market.session import Session
-from tradedisha.core.trade.api.trades import bank_out, open_trades, today_trades, trade_out
-from tradedisha.core.trade.desk import TradeDesk
-from tradedisha.core.trade.trades import PaperTrade
+from tradedisha.trade.api.trades import bank_out, open_trades, today_trades, trade_out
+from tradedisha.trade.desk import TradeDesk
+from tradedisha.trade.trades import PaperTrade
 
 
 class TradeFrames(FrameSource):

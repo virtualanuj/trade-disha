@@ -24,14 +24,14 @@ def nse_client(tmp_path: Path) -> Iterator[TestClient]:
 
 def test_the_nse_app_runs_nifty_and_macro_only(nse_client: TestClient) -> None:
     s = feed_session(nse_client)
-    assert [m.name for m in s.modules] == ["nse", "macro"]
+    assert [m.name for m in s.modules] == ["nse", "macro", "trade"]
     wait_for_chain(nse_client)
     assert nse_client.get("/api/chain/NIFTY").status_code == 200
     assert nse_client.get("/api/candles/NIFTY").status_code == 200
     assert nse_client.get("/api/bullion").status_code == 404
     health = nse_client.get("/api/health").json()
     assert health["app"] == "nse"
-    assert health["modules"] == ["nse", "macro"]
+    assert health["modules"] == ["nse", "macro", "trade"]
     assert health["bullion"] is None
     assert "ctrader" not in s.connections
 

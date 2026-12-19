@@ -40,7 +40,7 @@ describe('the NSE app’s page', () => {
     act(() => {
       applyHello(
         makeHello({
-          health: makeHealth({ app: 'nse', modules: ['nse', 'macro'] }),
+          health: makeHealth({ app: 'nse', modules: ['nse', 'macro', 'trade'] }),
           instruments: [makeIndex()],
           // the backend's quotes carry no metal here, but a stray one must not show
           quotes: [makeQuote({ name: 'XAUUSD', ltp: 2_600 })],

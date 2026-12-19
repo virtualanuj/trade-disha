@@ -20,20 +20,20 @@ from tradedisha.core.engine.signal_common import rescale_levels, round_rupee
 from tradedisha.core.engine.trading import Price
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
-from tradedisha.core.parameters.model import Hints
-from tradedisha.core.trade.trades import PaperTradeManager
 from tradedisha.nse.engine.trade_rules import index_rules
 from tradedisha.nse.parameters import NseParams
 from tradedisha.testsupport.bullion import (
     GOLD_KEY,
     SILVER_KEY,
-    PaperHarness,
     SignalHarness,
     at,
     attach_desk,
     bullion_bias,
 )
+from tradedisha.testsupport.bullion_paper import PaperHarness
 from tradedisha.testsupport.signals import ATR, EXPIRY, IndexSignalHarness, spot_bars
+from tradedisha.trade.parameters import Hints
+from tradedisha.trade.trades import PaperTradeManager
 
 
 def test_a_pct_signal_keeps_its_ratios_at_a_new_price() -> None:

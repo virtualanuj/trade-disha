@@ -39,31 +39,6 @@ WIN_UP = "a longer look-back: steadier, slower to notice a turn"
 WIN_DOWN = "a shorter look-back: quicker to react, more swayed by noise"
 
 CORE_GUIDE: dict[str, Guide] = {
-    # -- trade hints (spec.md §8.6) ---------------------------------------------------------
-    "hints.target_share": g(
-        "Book profit comes later, nearer the target", "Book profit comes sooner", f"{SPEC}8.6"
-    ),
-    "hints.stop_share": g(
-        "Cut loss comes later, nearer the stop", "Cut loss comes sooner", f"{SPEC}8.6"
-    ),
-    "hints.giveback_share": g(
-        "more of the best move may be given back before Book profit",
-        "Book profit at a smaller give-back: quicker, and more often on noise",
-        f"{SPEC}8.6",
-    ),
-    "hints.giveback_min_share": g(
-        "a give-back counts only after a bigger best move",
-        "a give-back counts after a smaller best move: more hints near entry",
-        f"{SPEC}8.6",
-    ),
-    "hints.square_off_minutes": g(
-        "the square-off hints start earlier", "the square-off hints start later", f"{SPEC}8.6"
-    ),
-    "bank.opening_balance": g(
-        "deposits the difference into the paper bank: room for more or bigger trades",
-        "withdraws the difference: trades the bank cannot cover are refused",
-        f"{SPEC}8.5",
-    ),
     # -- headlines (spec.md §12) ----------------------------------------------------------
     "news.poll_seconds": g(
         "headlines are fetched less often: fewer calls to Upstox, later news",

@@ -11,6 +11,7 @@ from tradedisha.core.parameters.model import CoreParams
 from tradedisha.ctrader.config import CtraderSettings
 from tradedisha.nse.config import NseSettings
 from tradedisha.nse.parameters import NseParams
+from tradedisha.trade.parameters import TradeParams
 from tradedisha.upstox.config import UpstoxSettings
 
 
@@ -23,6 +24,7 @@ def full_params(
     core: CoreParams | None = None,
     nse: NseParams | None = None,
     bullion: BullionParams | None = None,
+    trade: TradeParams | None = None,
 ) -> ParameterSet:
     """The full app's set: each section given, or its model's defaults."""
     return ParameterSet(
@@ -30,6 +32,7 @@ def full_params(
             "core": core or CoreParams(),
             "nse": nse or NseParams(),
             "bullion": bullion or BullionParams(),
+            "trade": trade or TradeParams(),
         },
         {},
     )

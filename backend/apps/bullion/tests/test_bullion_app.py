@@ -25,7 +25,7 @@ def bullion_client(tmp_path: Path) -> Iterator[TestClient]:
 
 def test_the_bullion_app_runs_the_metals_only(bullion_client: TestClient) -> None:
     s = feed_session(bullion_client)
-    assert [m.name for m in s.modules] == ["bullion", "macro"]
+    assert [m.name for m in s.modules] == ["bullion", "macro", "trade"]
     tracker = bullion_of(s).tracker
     assert tracker is not None
     assert set(tracker.contracts) == {"GOLD", "GOLDM", "SILVER", "SILVERM"}
@@ -40,7 +40,7 @@ def test_its_status_follows_mcx(bullion_client: TestClient) -> None:
     wait_until(lambda: bullion_of(s).live(), what="MCX ticks")
     health = bullion_client.get("/api/health").json()
     assert health["app"] == "bullion"
-    assert health["modules"] == ["bullion", "macro"]
+    assert health["modules"] == ["bullion", "macro", "trade"]
     assert health["feed_live"] is True  # MCX ticks: no index feed to wait for
     assert health["bullion"]["status"] == "live"
     assert health["banner"] is None

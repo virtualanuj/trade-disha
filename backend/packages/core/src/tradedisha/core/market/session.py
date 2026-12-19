@@ -39,7 +39,7 @@ from tradedisha.core.connections import (
 )
 from tradedisha.core.engine.bias_common import BiasComputed
 from tradedisha.core.engine.signal_common import Signal
-from tradedisha.core.engine.trading import Price, Trading
+from tradedisha.core.engine.trading import NoTrades, Price, Trading
 from tradedisha.core.events import CandlesRepaired, CtraderChanged, EventBus, FeedHealthChanged
 from tradedisha.core.feed.bus import StampedTick, TickBus
 from tradedisha.core.feed.provider import FeedHealth, MarketDataProvider, SubscriptionChange, Tick
@@ -54,7 +54,6 @@ from tradedisha.core.parameters.model import ParameterSet
 from tradedisha.core.store.feed_events import FeedEventLog
 from tradedisha.core.store.owners import TickOwners
 from tradedisha.core.store.ticks import TickStore, TickTable
-from tradedisha.core.trade.desk import TradeDesk
 
 if TYPE_CHECKING:
     from tradedisha.core.modules import AppModule, MarketPart
@@ -169,7 +168,10 @@ class Session:
         self.modules: list[AppModule] = list(
             modules if modules is not None else _default_modules(settings)
         )
-        self.trading: Trading = TradeDesk(self)  # opens each market's book of trades (§8)
+        # opens each market's book of trades (§8); an app without the `trade` feature has none
+        self.trading: Trading = next(
+            (t for m in self.modules if (t := m.trading(self)) is not None), NoTrades()
+        )
         # each market's part, in the app's order (the order every hook runs in)
         self.markets: dict[str, MarketPart] = {}
         for module in self.modules:

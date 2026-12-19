@@ -37,11 +37,11 @@ from tradedisha.core.engine.signal_common import (
 )
 from tradedisha.core.engine.trading import Price, SignalSource, TradeRules
 from tradedisha.core.feed.bus import StampedTick
-from tradedisha.core.parameters.model import Hints
-from tradedisha.core.trade.hints import HintInputs, HintKind, trade_hint
+from tradedisha.trade.hints import HintInputs, HintKind, trade_hint
+from tradedisha.trade.parameters import Hints
 
 if TYPE_CHECKING:
-    from tradedisha.core.trade.bank import PaperBank
+    from tradedisha.trade.bank import PaperBank
 
 log = logging.getLogger(__name__)
 

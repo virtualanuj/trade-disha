@@ -54,7 +54,8 @@ Single process, single user, runs on the trader's Mac. All state is in memory du
 session and persisted to one SQLite file. The frontend never talks to Upstox directly.
 
 The process runs one **app** (`TRADEDISHA_APP`): `full` (NSE and MCX), `nse` or `bullion`.
-An app names its markets and connectors (§2.2); the drawing above is the full app. The NSE
+An app names its markets, its features and its connectors (§2.2); the drawing above is the
+full app. The NSE
 part (chain, candle builder, bias and signal engines, flow, outcomes) and the bullion part
 (tracker, desk) are each one market's part of the session; macro, read by both biases, is
 a market of its own in every app.
@@ -102,7 +103,7 @@ TradeDisha/
 │   │   │                        # market/ (Session, candles, chart bars, gap backfill,
 │   │   │                        # news, quotes); engine/ (bias_common, signal_common,
 │   │   │                        # aggregator, evidence, trading: the seam to the
-│   │   │                        # paper trades); trade/ (paper trades, bank, hints, api);
+│   │   │                        # paper trades);
 │   │   │                        # indicators/ (series maths, trend, levels, chart, delta);
 │   │   │                        # parameters/; metrics/; store/ (SQLite, schemas, ticks);
 │   │   │                        # api/ (REST routers, WS hub, frames, quotes, schemas);
@@ -130,10 +131,13 @@ TradeDisha/
 │   │   │                        # tracker, chain, world, us_events); engine/ (bias,
 │   │   │                        # signals, desk, evidence); indicators/ (futures, options,
 │   │   │                        # metals); api/ (snapshot, chain, signals, frames)
+│   │   ├── trade/               # module (TradeModule, a feature: no market); desk (opens each
+│   │   │                        # market's book), trades, bank, hints, parameters; api/
+│   │   │                        # (trades, trade path, frames)
 │   │   └── testsupport/         # test helpers and fixtures (a pytest plugin); development only
 │   └── apps/                    # full, nse, bullion: each a declaration (markets in the
-│                                # order the session drives them, connectors, role
-│                                # bindings) as a `tradedisha.apps` entry point; full's
+│                                # order the session drives them, features, connectors,
+│                                # role bindings) as a `tradedisha.apps` entry point; full's
 │                                # tests/ hold the tests that need the whole app
 ├── frontend/
 │   ├── package.json
@@ -172,8 +176,9 @@ TradeDisha/
 │                                # connectors); tests across markets; test support
 ├── config/
 │   ├── core/params.toml         # each section's starting parameters for a new database
-│   ├── nse/params.toml          #   (§3.2): core's, NIFTY's and the metals'
-│   ├── bullion/params.toml
+│   ├── nse/params.toml          #   (§3.2): core's, NIFTY's, the metals' and
+│   ├── bullion/params.toml      #   the trades'
+│   ├── trade/params.toml
 │   ├── nse/nse-holidays.txt     # NSE trading holidays
 │   ├── macro/mcx-holidays.txt   # MCX holidays and evening-only days
 │   ├── bullion/us-events.txt    # US data releases that pause bullion signals (§26)
@@ -202,6 +207,12 @@ Core knows the markets only through this seam, `core:modules.py`.
   `nse` is nse, macro; `bullion` is bullion, macro. `TRADEDISHA_APP` picks it, `full` by
   default; an unknown app, or one whose markets are not installed or miss one they
   require, refuses to start and names the installed apps.
+- A **feature** is a module that is no market: it has no clock, part or hours. An app lists
+  its features apart from its markets (`AppDeclaration.features`), and they come after the
+  markets in the app's modules, so their frames follow the markets'. `trade`, the paper
+  trades (§8), is the one feature, and every app above has it. It gives the session its
+  `Trading` (`AppModule.trading`); an app without it has `NoTrades`, so its signals fire and
+  nothing is traded.
 - The **first market** is the app's: its clock is the app's clock (NSE's hours, or MCX's
   in the bullion app), its liveness is `feed_live` and its state the status banner (§4).
 - `core:market/session.py:Session` builds each market's part with the session and drives
@@ -318,11 +329,12 @@ UTC epoch milliseconds.
 ### 3.2 Tunable parameters (`ParameterSet`)
 
 The parameters come in **sections**: core's (`core:parameters/model.py:CoreParams`: what
-every market shares) and one per market module that has tunables, which the module declares
+every app has, the headlines) and one per module that has tunables, which the module declares
 (`AppModule.params`, a `ParamSection`): NIFTY's (`nse:parameters.py:NseParams`) and the
-metals' (`bullion:parameters.py:BullionParams`). Macro has no section of its own: its votes'
+metals' (`bullion:parameters.py:BullionParams`), and the trades'
+(`trade:parameters.py:TradeParams`: the hints and the bank, which every market shares). Macro has no section of its own: its votes'
 settings are a `macro` group in each market's section (`macro:parameters.py`), so NIFTY and
-the metals tune them apart. An app reads core's section and its markets' (`ParameterSet`,
+the metals tune them apart. An app reads core's section and its modules' (`ParameterSet`,
 which a component reads only through its own section, `params.section(NseParams)`).
 
 Each section is a pydantic model with validation (weights sum to 1, thresholds in range,
@@ -375,10 +387,10 @@ and its group's heading ("NIFTY · bias").
 | nse · paper | `square_off_time` | 15:15 |
 | nse · paper | `cost_per_trade` | ₹60 |
 | nse · paper | `lots` | 1 (the default; the signal card and a ticket can change it) |
-| core · hints | `target_share`, `stop_share` | 0.8, 0.6 (Book profit past this share of the way to the target; Cut loss past this share of the way to the stop; §8.6) |
-| core · hints | `giveback_share`, `giveback_min_share` | 0.5, 0.4 (Book profit after giving back this share of a best move that reached the second share of the way to the target) |
-| core · hints | `square_off_minutes` | 10 (in the last minutes before the square-off: book a profit, cut a loss the bias no longer backs) |
-| core · bank | `opening_balance` | ₹25,00,000 (raising it deposits the difference, lowering it withdraws, §8.5) |
+| trade · hints | `target_share`, `stop_share` | 0.8, 0.6 (Book profit past this share of the way to the target; Cut loss past this share of the way to the stop; §8.6) |
+| trade · hints | `giveback_share`, `giveback_min_share` | 0.5, 0.4 (Book profit after giving back this share of a best move that reached the second share of the way to the target) |
+| trade · hints | `square_off_minutes` | 10 (in the last minutes before the square-off: book a profit, cut a loss the bias no longer backs) |
+| trade · bank | `opening_balance` | ₹25,00,000 (raising it deposits the difference, lowering it withdraws, §8.5) |
 | bullion · bullion | `signals` | `on` (`off` = no bullion signals) |
 | bullion · bullion | `entry_threshold`, `neutral_band`, `rearm_hysteresis` | 0.60, 0.20, 0 |
 | bullion · bullion | `signal_ttl_seconds`, `eval_offset_seconds` | 300, 20 |
@@ -419,12 +431,20 @@ unchanged on each save, so a save in the bullion app never touches NIFTY's value
   longer accepts (a later build changed the model: a new version from the file, tagged
   `file defaults: vN <section> no longer valid`). Editing a file otherwise changes nothing.
 - **Before the sections.** A version saved as one flat set (no `core` section) is read
-  through every installed module's `from_flat`: core takes `hints`, `bank` and `news`;
+  through every installed module's `from_flat`: core takes `news`; the trades `hints` and `bank`;
   NIFTY its groups, the `macro` fields it reads and `factors.nifty`; the metals `bullion`
   with the spot vote's two `macro` fields, a copy of `trend` and of the `macro` fields they
   read, and their contracts' switches. The first load saves the result as a new version
   tagged `split per market`, with every installed module's section, so no value changes.
   The version list and a revert show such a version converted.
+- **Groups that left core.** `hints` and `bank` were core's before they were the trades'
+  (`core:parameters/model.py:MOVED_FROM_CORE`). A version that holds them in `core` is read
+  with them in `trade`, and the first app to load it saves it so, as a new version tagged
+  `trade split out`. That holds for an app without trades too, which keeps them for the
+  others. No value changes, and the version list shows none. A version that holds both (an
+  older build ran on the database after the move) keeps `trade`'s. A home's own
+  `config/core/params.toml` may still hold the two groups: they seed the trades' section when
+  `config/trade/params.toml` is missing, and are left out otherwise.
 - **Edit.** `PUT /api/parameters` takes the values by section, validates each of the app's
   sections and saves them as the next version; a section left out keeps its values, and a
   section without `factors` keeps the switches in force. On failure it returns 422 with
@@ -432,8 +452,8 @@ unchanged on each save, so a save in the bullion app never touches NIFTY's value
   no change or without a tag is refused the same way.
 - **Revert.** `POST /api/parameters/versions/{n}/revert` saves version n's values as a new
   version (tag "Revert to vN" unless one is given), so history is only ever added to. It
-  restores the sections of the app's own markets; core's shared sections (`hints`, `bank`,
-  `news`) only when the body's `shared` is set ("also restore shared settings", off by
+  restores the sections of the app's own markets; the shared ones (`ParamSection.shared`:
+  core's `news`, the trades' `hints` and `bank`) only when the body's `shared` is set ("also restore shared settings", off by
   default). The sections of a market the app does not load, and a section version n
   lacks, keep their current values. A revert that would change nothing is refused like a
   save.
@@ -451,7 +471,7 @@ unchanged on each save, so a save in the bullion app never touches NIFTY's value
   for a signal recorded without one (a database older than the version table).
 
 **Application.** Each component takes its section as a callable (the market part's
-`params()`; core's hints and bank through `params().core`), and the Signal Engine and
+`params()`; the hints and the bank through `params().section(TradeParams)`), and the Signal Engine and
 Paper Trade Manager read it at the start of each minute-close evaluation, so a save takes effect at the next minute, never
 mid-computation. Open paper trades keep the target/stop they were opened with until the
 trader changes them (§8.1). The chain-window parameters (`strike_window`,
@@ -461,7 +481,7 @@ the next fetch falls due that long after the last one (at once, if that is past)
 never fetches early.
 
 **Seed files.** The repository ships one file per section, `config/core/params.toml`,
-`config/nse/params.toml` and `config/bullion/params.toml`, with the defaults above,
+`config/nse/params.toml`, `config/bullion/params.toml` and `config/trade/params.toml`, with the defaults above,
 commented (a test checks each matches its model). They supply a new database's first
 version and are what the tests and the scoring tool start from.
 
@@ -881,7 +901,8 @@ stop} (§21.2).
 
 ## 8. Paper trading
 
-*Package:* `core` (`core:trade/trades.py`, `core:trade/bank.py`, `core:trade/hints.py`);
+*Package:* `trade` (`trade:trades.py`, `trade:bank.py`, `trade:hints.py`), a feature an app
+lists (§2.2), its tables in core's schema (§9);
 each market gives its rules (`TradeRules`: `nse:engine/trade_rules.py`,
 `bullion:engine/trade_rules.py`).
 
@@ -889,10 +910,11 @@ A market does not know who trades its signals. It hands the session's `Trading`
 (`core:engine/trading.py`) a `BookSpec` (its rules, clock, parameters, signal engine and
 prices) and gets a `TradeBook`, which it calls at fixed points: every tick, every bias after
 the signal engines have had it, the half-second timer, and an outage. `TradeDesk`
-(`core:trade/desk.py`, one per session) opens the books as `PaperTradeManager`s and holds the
-one bank; `NoTrades` gives books that do nothing. A market tells the trade pages which names
-it trades and where their prices are with one `MarketTrading` (`MarketPart.trading`). Nothing
-else in core, and no market, imports `core:trade/` (`core:tests/test_boundaries.py`).
+(`trade:desk.py`, one per session) opens the books as `PaperTradeManager`s and holds the
+one bank; in an app without the feature, `NoTrades` gives books that do nothing. A market tells the trade pages which names
+it trades and where their prices are with one `MarketTrading` (`MarketPart.trading`). Neither
+core nor a market imports `trade` (`core:tests/test_boundaries.py`), and `trade` imports no
+connector and nothing that can reach a network (`core:tests/test_no_orders.py`).
 
 ### 8.1 Lifecycle
 
@@ -918,7 +940,7 @@ refused with a 409, and the signal stays active.
 **Opened by hand.** The trader can also open a paper trade with no signal behind it: any
 option in the chain window (the chain's expiry), or a bullion contract's near-month future
 (GOLD, GOLDM, SILVER or SILVERM), bought or sold. It is stored like any other trade, with
-`signal_id = 'manual'` (`core:trade/trades.py:MANUAL_SIGNAL_ID`; a signal id is twelve hex
+`signal_id = 'manual'` (`trade:trades.py:MANUAL_SIGNAL_ID`; a signal id is twelve hex
 digits, so none can clash).
 
 ```
@@ -1083,7 +1105,7 @@ Each open paper trade, index or bullion, carries a hint: **Book profit**, **Cut 
 **Hold**, with a one-line reason. It is advice only: no trade is closed, and no target or
 stop is moved, because of a hint.
 
-`core:trade/hints.py:trade_hint` is a pure function of the trade (side, the view it backs,
+`trade:hints.py:trade_hint` is a pure function of the trade (side, the view it backs,
 entry, target, stop), its instrument's latest price, its best price since entry, the cost
 per unit, its market's latest bias label and the minutes left to its square-off (none when
 the square-off is not enforced). "In profit" is after cost. The first reason that applies
@@ -1128,7 +1150,7 @@ bias or the signals.
 GET /paper-trades/{id}/path
   → window: entry − 2 min to exit + 2 min (never past now); an open trade's runs to now
   → step: the finest of 1 s, 2 s, 5 s, 10 s, 15 s, 30 s, 1 m, 2 m, 5 m that keeps the
-    window under 1,200 points (`core:trade/api/trade_path.py:path_step`)
+    window under 1,200 points (`trade:api/trade_path.py:path_step`)
   → points: the instrument's last recorded price in each step (`TickStore.price_path`),
     from `ticks` for an option, `bullion_ticks` for a future; the tick stores' buffers are
     written first, so the last seconds are there
@@ -1345,8 +1367,9 @@ levels on a closed trade or levels the price has passed; the `detail` says which
 
 Server → client JSON frames `{type, ts, payload}`. Core's hub sends the generic ones; each
 market's frame source (`core:api/frames.py:FrameSource`; `nse:api/frames.py`,
-`bullion:api/frames.py`), and the paper trades' (`core:trade/api/frames.py`), sends its own and adds its part to the `hello`, so an app without
-a market leaves that market's `hello` keys and frames out:
+`bullion:api/frames.py`), and the paper trades' (`trade:api/frames.py`), sends its own and adds
+its part to the `hello`, so an app without a market or the trades leaves their `hello` keys
+and frames out:
 
 | type | cadence | payload |
 |---|---|---|
@@ -1964,8 +1987,8 @@ NIFTY tab                           Headlines minimised
   force: v7 higher bar, saved DD/MM/YYYY HH:MM", with "applies from HH:MM" after a save
   until that minute comes. Three tabs:
   - **Parameters**: a form built from `/parameters/schema`, one group per section and
-    group as in §3.2, headed by the schema's label ("Shared · bank", "NIFTY · bias",
-    "Bullion", the metals' own group, "Bullion · trend"), in the app's sections only. Each row
+    group as in §3.2, headed by the schema's label ("Shared · news", "Trades · bank",
+    "NIFTY · bias", "Bullion", the metals' own group, "Bullion · trend"), in the app's sections only. Each row
     has two columns. On the left: the field's name, its one-line help, then "Higher: …"
     and "Lower: …" ("Later" / "Earlier" for a time; none for a choice), and a muted line
     with the default and the doc section ("default 0.50 · signal.md §7.2", plus "in force
@@ -1989,7 +2012,7 @@ NIFTY tab                           Headlines minimised
     vN) and the sections it changed ("changed NIFTY · Bullion", or "no value changed").
     The one in force carries an "in force" badge and the others a Revert button, which
     asks for a tag (pre-filled "Revert to vN") and a confirmation, says which markets it
-    restores, and has an "also restore shared settings (hints, bank, news)" box, off by
+    restores, and has an "also restore shared settings (news, hints, bank)" box, off by
     default.
   There is no "Reload config" button.
 - **ConfigVersionChip**: "v7" beside a signal in the signal card and in the Config column
@@ -3434,7 +3457,7 @@ and bullion liveness (§23.2).
   settings boundaries, pure functions for all trading maths, docstrings on public
   functions stating units and conventions (IST vs UTC, % vs fraction). Modules are aimed at
   ~300 lines; `core:market/session.py` (~1,750), `core:parameters/model.py` (~1,150),
-  `core:trade/trades.py` (~950) and `nse:engine/signals.py` (~510) are over it and are candidates
+  `trade:trades.py` (~950) and `nse:engine/signals.py` (~510) are over it and are candidates
   to split.
 - **TypeScript**: `strict: true`, ESLint (typescript-eslint strict + react-hooks +
   jsx-a11y) with zero warnings, Prettier, no `any`. API types are a hand-written mirror of

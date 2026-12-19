@@ -118,17 +118,19 @@ class BiasOut(BaseModel):
 
 
 class SectionOut(BaseModel):
-    """A parameter section: its stored name ("nse") and its name on the screens ("NIFTY")."""
+    """A parameter section: its stored name ("nse") and its name on the screens ("NIFTY").
+    `shared`: no market's (core's, the trades'), so a revert restores it only when asked."""
 
     name: str
     label: str
+    shared: bool
 
 
 class ParametersOut(BaseModel):
     version: int
     tag: str
     created_ts: int
-    params: dict[str, Any]  # by section: "core", then each loaded market's
+    params: dict[str, Any]  # by section: "core", each market's, the trades'
     sections: list[SectionOut]  # the sections this app loads, in `params`' order
 
 
@@ -160,7 +162,7 @@ class ParametersIn(BaseModel):
 
 class RevertIn(BaseModel):
     tag: str | None = None
-    shared: bool = False  # also restore core's shared sections (hints, bank, news)
+    shared: bool = False  # also restore the shared sections (headlines, hints, bank)
 
 
 class ConfigVersionOut(BaseModel):
@@ -258,7 +260,8 @@ def parameters_out(state: AppState) -> ParametersOut:
 
 
 def _section_out(state: AppState, name: str) -> SectionOut:
-    return SectionOut(name=name, label=state.params.label(name))
+    p = state.params
+    return SectionOut(name=name, label=p.label(name), shared=p.is_shared(name))
 
 
 def _version_out(
@@ -360,7 +363,7 @@ async def parameter_version(version: int, state: State) -> ConfigVersionDetail:
 )
 async def revert_parameters(version: int, body: RevertIn, state: State) -> ParametersOut:
     """Put an old version's values back in force, as a new version: this app's markets'
-    sections, and core's shared ones when `shared` is set."""
+    sections, and the shared ones when `shared` is set."""
     try:
         state.params.revert(version, body.tag, shared=body.shared)
     except ParameterValidationError as e:

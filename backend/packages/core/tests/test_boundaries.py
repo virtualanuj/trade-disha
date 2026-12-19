@@ -1,9 +1,10 @@
 """The package boundaries (enhancement 77; docs/tdv2.md "Layering").
 
-core <- connectors (upstox, ctrader), and core <- macro <- {nse, bullion}. Markets never
-import a connector, connectors never import a market, nse and bullion never import each
-other, and core imports none of them. Indicators stay pure: no api, feed or store module
-and no connector.
+core <- connectors (upstox, ctrader), core <- trade, and core <- macro <- {nse, bullion}.
+Markets never import a connector, connectors never import a market, nse and bullion never
+import each other, nothing imports trade (markets reach it through
+`core:engine/trading.py`), and core imports none of them. Indicators stay pure: no api,
+feed or store module and no connector.
 
 Core knows the markets only through the module seam (`core:modules.py`). `KNOWN` would
 list a crossing with the milestone that removes it; it is empty, and a crossing not on it
@@ -21,6 +22,7 @@ MAY_IMPORT: dict[str, frozenset[str]] = {
     "core": frozenset(),
     "upstox": frozenset({"core"}),
     "ctrader": frozenset({"core"}),
+    "trade": frozenset({"core"}),
     "macro": frozenset({"core"}),
     "nse": frozenset({"core", "macro"}),
     "bullion": frozenset({"core", "macro"}),
@@ -78,26 +80,6 @@ def test_no_crossing_outside_the_known_list() -> None:
 def test_the_known_list_only_shrinks() -> None:
     """An entry whose crossing is gone must leave the list."""
     assert sorted(KNOWN.keys() - _crossings()) == []
-
-
-# the composition points that build core's trade folder (E80); everything else in core, and
-# every market, reaches paper trades only through `core:engine/trading.py`
-BUILDS_TRADES = {
-    "tradedisha.core.main",
-    "tradedisha.core.market.session",
-    "tradedisha.core.api.ws",
-}
-
-
-def test_only_the_composition_imports_the_trades() -> None:
-    found = {
-        mod
-        for pkg in MAY_IMPORT
-        for mod, path in _modules(pkg)
-        if not mod.startswith("tradedisha.core.trade")
-        and any(n.startswith("tradedisha.core.trade") for n in _imports(path))
-    }
-    assert found == BUILDS_TRADES
 
 
 def test_indicators_are_pure() -> None:

@@ -86,7 +86,7 @@ async def test_the_bullion_app_replays_bullion_ticks_alone(tmp_path: Path) -> No
         tmp_path, DAY, nse=[later], side=_gold_climb() + _spot(), app="bullion"
     )
     assert session.replay_day == DAY
-    assert [m.name for m in session.modules] == ["bullion", "macro"]
+    assert [m.name for m in session.modules] == ["bullion", "macro", "trade"]
     assert session.price(later.key) is None
     rows = session._conn.execute("SELECT idx, direction FROM signals").fetchall()
     assert ("GOLD", "BUY_FUT") in [(r["idx"], r["direction"]) for r in rows]

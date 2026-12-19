@@ -2,8 +2,8 @@
 and the set in force.
 
 Each module owns a section of the parameters (`ParamSection`, declared by its `AppModule`):
-core `hints`, `bank` and `news`; nse NIFTY's; bullion the metals'. A version is stored as
-one JSON object keyed by section name, then by group (`{"core": {"hints": ...}, "nse":
+core `news`; trade `hints` and `bank`; nse NIFTY's; bullion the metals'. A version is stored as
+one JSON object keyed by section name, then by group (`{"core": {"news": ...}, "nse":
 ...}`). `ParameterSet` is the version in force: the app's sections, typed, and the stored
 sections of modules the app does not load, kept as they were. Components take their own
 section (`params.section(NseParams)`), never the whole set.
@@ -94,70 +94,6 @@ def drop_retired(data: object, names: tuple[str, ...]) -> object:
     return data
 
 
-class Hints(BaseModel):
-    """When an open paper trade is hinted Book profit, Cut loss or Hold (enhancement 64,
-    spec §8.6). Advice only: no trade is closed or changed. Index and bullion alike."""
-
-    model_config = ConfigDict(extra="forbid")
-    target_share: float = Field(
-        0.8,
-        gt=0,
-        le=1,
-        description=(
-            "Book profit once the price has gone this share of the way from entry to target."
-        ),
-    )
-    stop_share: float = Field(
-        0.6,
-        gt=0,
-        le=1,
-        description="Cut loss once the price has gone this share of the way from entry to stop.",
-    )
-    giveback_share: float = Field(
-        0.5,
-        gt=0,
-        le=1,
-        description=(
-            "Book profit once the trade has given back this share of its best move since "
-            "entry (still in profit)."
-        ),
-    )
-    giveback_min_share: float = Field(
-        0.4,
-        gt=0,
-        le=1,
-        description=(
-            "A give-back counts only after the best move reached this share of the way to "
-            "target, so a small wobble near entry is not a reason to book."
-        ),
-    )
-    square_off_minutes: int = Field(
-        10,
-        ge=0,
-        le=120,
-        description=(
-            "Within this many minutes of the square-off: book a trade in profit, and cut one "
-            "in loss that the bias no longer backs."
-        ),
-    )
-
-
-class Bank(BaseModel):
-    """The paper bank that funds paper trades (Milestone E17). Spec §8.5."""
-
-    model_config = ConfigDict(extra="forbid")
-    opening_balance: float = Field(
-        2_500_000.0,
-        gt=0,
-        le=10_000_000_000,
-        description=(
-            "Rupees put into the paper bank. A paper trade opens only if the bank can block "
-            "its money (an option's premium, a future's margin, plus cost). Raising this "
-            "deposits the difference, lowering it withdraws it; P&L made so far is kept."
-        ),
-    )
-
-
 class News(BaseModel):
     """The Headlines panel (spec §12). Display only: nothing here shapes a signal."""
 
@@ -188,18 +124,15 @@ def switched_off(switches: BaseModel) -> frozenset[str]:
 
 
 class CoreParams(BaseModel):
-    """Core's section: what every market shares (the hints on open trades, the paper bank,
-    the headlines)."""
+    """Core's section: what every app has (the headlines)."""
 
     model_config = ConfigDict(extra="forbid")
-    hints: Hints = Field(default_factory=Hints)
-    bank: Bank = Field(default_factory=Bank)
     news: News = Field(default_factory=News)
 
 
 def core_from_flat(flat: Mapping[str, Any]) -> dict[str, Any]:
     """Core's groups of a version saved before the sections (one flat set)."""
-    return {k: flat[k] for k in ("hints", "bank", "news") if k in flat}
+    return {k: flat[k] for k in ("news",) if k in flat}
 
 
 # -- sections and the set in force ---------------------------------------------------------
@@ -209,7 +142,7 @@ def core_from_flat(flat: Mapping[str, Any]) -> dict[str, Any]:
 class ParamSection:
     """A module's section of the parameters, as the module declares it."""
 
-    name: str  # its key in a stored version: core, nse, bullion
+    name: str  # its key in a stored version: core, nse, bullion, trade
     label: str  # its heading in the Config drawer
     model: type[BaseModel]
     # its values in a version saved before the sections, from that version's flat set
@@ -218,9 +151,15 @@ class ParamSection:
     guide: Mapping[str, Guide] = field(default_factory=dict)
     # the factor switches' scopes as the engines name them -> their path in the section
     factor_scopes: Mapping[str, str] = field(default_factory=dict)
+    # no market's: a revert leaves it alone unless asked for the shared settings too
+    shared: bool = False
 
 
-CORE_SECTION = ParamSection("core", "Shared", CoreParams, core_from_flat, CORE_GUIDE)
+CORE_SECTION = ParamSection("core", "Shared", CoreParams, core_from_flat, CORE_GUIDE, shared=True)
+
+# Groups that left core's section for another package's, by that section's name (E80.2). A
+# version, or a home's seed file, from before the move still holds them in core's.
+MOVED_FROM_CORE: Mapping[str, tuple[str, ...]] = {"trade": ("hints", "bank")}
 
 
 @dataclass(frozen=True)

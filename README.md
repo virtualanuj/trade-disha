@@ -299,7 +299,7 @@ bar shows the version in force and opens a drawer on the right with three tabs:
   flip is saved at once as its own version.
 - **Versions**: the versions that changed this app's settings (Show all lists every one),
   the one in force marked; any other can be reverted to, as a new version. A revert
-  restores this app's markets, and the shared settings (hints, bank, news) only when you
+  restores this app's markets, and the shared settings (news, hints, bank) only when you
   tick that box.
 
 Each signal shows the config version it fired under; hover it for that version's values.
@@ -308,8 +308,9 @@ chain uses `TRADEDISHA_STRIKE_WINDOW` / `TRADEDISHA_RECENTER_STRIKES` (open item
 
 Versions are kept in the database, so the live and synthetic databases each have their own
 history. Each section's file (`config/core/params.toml`, the shared values;
-`config/nse/params.toml`, NIFTY's; `config/bullion/params.toml`, the metals') only supplies
-it for a new database, and an app edits only its own markets' sections.
+`config/nse/params.toml`, NIFTY's; `config/bullion/params.toml`, the metals';
+`config/trade/params.toml`, the hints and the paper bank) only supplies it for a new
+database, and an app edits only its own sections.
 
 Every signal is scored by what its option did next (target first, stop first or neither
 within `outcome_horizon_minutes`), whether or not it was paper-traded; "Signals today"
@@ -354,13 +355,14 @@ not the tests, so run `make check` before calling something done.
 
 ```
 backend/packages/   core; the connectors upstox and ctrader; the markets macro, nse and
-                    bullion; testsupport. Each is src/tradedisha/<name>/ with tests/ beside it
+                    bullion; trade (paper trades and the bank); testsupport. Each is src/tradedisha/<name>/ with tests/ beside it
 backend/apps/       full, nse, bullion: one app declaration each (the full app's tests too)
 frontend/src/       core/ (the page's frame), modules/<market>/, connectors/<name>/,
                     apps/<app>.ts (each app's markets and connectors)
 config/             each package's files: core/ (params.toml, news-stocks.txt), nse/
                     (params.toml, nse-holidays.txt), macro/ (mcx-holidays.txt), bullion/
-                    (params.toml, us-events.txt, the US releases that pause bullion)
+                    (params.toml, us-events.txt, the US releases that pause bullion), trade/
+                    (params.toml)
 docs/               intent, enhancements, spec, signal, plan, developer, data dictionary,
                     tdv2, bias research, strike ladder analysis
 scripts/            check.sh (make check), app-gate.sh (make gate), build.sh (make build)

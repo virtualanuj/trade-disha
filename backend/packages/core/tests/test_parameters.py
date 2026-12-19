@@ -194,7 +194,7 @@ def test_each_field_is_described_by_its_path_in_its_section() -> None:
     assert fields["demo.knobs.until"].kind == "time"
     assert fields["demo.book.points.DEMO.target"].key == "points.DEMO.target"
     assert fields["demo.trend.ema_fast"].kind == "integer"
-    assert fields["core.bank.opening_balance"].label == "Shared · bank"
+    assert fields["core.news.poll_seconds"].label == "Shared · news"
     assert next(iter(fields)).startswith("core.")  # the sections in the app's order
 
 
@@ -312,7 +312,7 @@ def test_a_flat_version_is_saved_split_with_no_value_changed(
         "trend": {"ema_fast": 8},
         "factors": {"demo": {"pcr": "off"}},
         "other": {"level": 0.9},
-        "bank": {"opening_balance": 1_000_000},
+        "news": {"poll_seconds": 900},
     }
     conn.execute(
         "INSERT INTO config_versions (version, tag, created_ts, source, params_json)"
@@ -324,7 +324,7 @@ def test_a_flat_version_is_saved_split_with_no_value_changed(
     demo = loaded.params.section(DemoParams)
     assert (demo.knobs.level, demo.trend.ema_fast) == (0.6, 8)
     assert switched_off(demo.factors) == {"pcr"}
-    assert loaded.params.core.bank.opening_balance == 1_000_000
+    assert loaded.params.core.news.poll_seconds == 900
     assert loaded.params.others["other"]["knobs"]["level"] == 0.9  # an installed module's
     assert set(_stored(conn)) == {"core", "demo", "other"}
 
@@ -453,9 +453,9 @@ def test_a_flat_version_can_be_reverted_to(
     assert back.params.others["other"]["knobs"]["level"] == 0.9  # as it was in force
 
 
-def _with_balance(p: ParameterSet, balance: float) -> ParameterSet:
-    bank = p.core.bank.model_copy(update={"opening_balance": balance})
-    return p.with_section("core", p.core.model_copy(update={"bank": bank}))
+def _with_poll(p: ParameterSet, seconds: int) -> ParameterSet:
+    news = p.core.news.model_copy(update={"poll_seconds": seconds})
+    return p.with_section("core", p.core.model_copy(update={"news": news}))
 
 
 def test_a_revert_restores_this_apps_markets_and_shared_settings_only_when_asked(
@@ -467,18 +467,18 @@ def test_a_revert_restores_this_apps_markets_and_shared_settings_only_when_asked
     other.load()  # v2: other seeded
     other.save(other.params.with_section("other", OtherParams(knobs=Knobs(level=0.8))), "o")
     demo.load()
-    demo.save(_with_balance(_with_level(demo.params, 0.6), 1_000_000), "higher, richer")
+    demo.save(_with_poll(_with_level(demo.params, 0.6), 900), "higher, slower")
 
     back = demo.revert(1)
     assert back.params.section(DemoParams).knobs.level == 0.5  # this app's market
-    assert back.params.core.bank.opening_balance == 1_000_000  # shared: not asked
+    assert back.params.core.news.poll_seconds == 900  # shared: not asked
     assert back.params.others["other"]["knobs"]["level"] == 0.8  # another app's: kept
     with pytest.raises(ParameterValidationError) as e:
         demo.revert(1)  # only the shared settings differ, and they were not asked for
     assert e.value.errors[0]["field"] == "<params>"
 
     both = demo.revert(1, shared=True)
-    assert both.params.core.bank.opening_balance == CoreParams().bank.opening_balance
+    assert both.params.core.news.poll_seconds == CoreParams().news.poll_seconds
     assert both.params.others["other"]["knobs"]["level"] == 0.8
     assert _stored(conn)["other"]["knobs"]["level"] == 0.8
 
@@ -489,9 +489,9 @@ def test_a_section_the_old_version_lacks_keeps_its_values(
     _service(conn, seeds, (OTHER,)).load()  # v1 holds core and other only
     demo = _service(conn, seeds)
     demo.load()  # v2: demo seeded
-    demo.save(_with_balance(_with_level(demo.params, 0.6), 1_000_000), "higher, richer")
+    demo.save(_with_poll(_with_level(demo.params, 0.6), 900), "higher, slower")
     back = demo.revert(1, shared=True)
-    assert back.params.core.bank.opening_balance == CoreParams().bank.opening_balance
+    assert back.params.core.news.poll_seconds == CoreParams().news.poll_seconds
     assert back.params.section(DemoParams).knobs.level == 0.6
 
 
@@ -502,7 +502,7 @@ def test_each_version_says_which_sections_it_changed(
     demo.load()
     demo.save(_with_level(demo.params, 0.6), "higher")
     demo.set_factor("DEMO", "pcr", enabled=False)
-    demo.save(_with_balance(demo.params, 1_000_000), "richer")
+    demo.save(_with_poll(demo.params, 900), "slower")
     demo.revert(1, shared=True)
     _service(conn, seeds, (OTHER,)).load()  # seeds other
     assert demo.changes() == {

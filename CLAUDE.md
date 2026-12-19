@@ -106,19 +106,21 @@ because synthetic and live data use the same instrument keys. `data/` is gitigno
 The backend is a uv workspace of packages, each `packages/<name>/src/tradedisha/<name>/`
 (`tradedisha` is a PEP 420 namespace, with no `__init__.py` of its own) with its tests beside it in
 `packages/<name>/tests/`: `core`, the connectors `upstox` and `ctrader`, the markets
-`macro`, `nse` and `bullion`, and `testsupport` (development only). `apps/full`, `apps/nse`
+`macro`, `nse` and `bullion`, the feature `trade` (paper trades, the bank, the hints), and
+`testsupport` (development only). `apps/full`, `apps/nse`
 and `apps/bullion` each hold one declaration (`core:apps.py:AppDeclaration`); tests that need
 the whole app are in `backend/apps/full/tests/`. Paths below are written
 `<package>:<path in the package>`. The layering is checked by
-`backend/packages/core/tests/test_boundaries.py`: core ← connectors, core ← macro ← {nse,
-bullion}; markets never import a connector nor each other, and core imports no market (its
-list of known crossings is empty and stays so). `backend/packages/core/tests/test_no_orders.py` scans every installed
-connector for an order, position or trade call.
+`backend/packages/core/tests/test_boundaries.py`: core ← connectors, core ← trade, core ← macro ←
+{nse, bullion}; markets never import a connector nor each other, nothing imports `trade`, and
+core imports no market (its list of known crossings is empty and stays so).
+`backend/packages/core/tests/test_no_orders.py` scans every installed connector, and `trade`,
+for an order, position or trade call; `trade` may import nothing that reaches a network.
 
 Where a new thing goes (docs/developer.md section 2 has the checklists):
 
-- **Core**: what every market uses (the clock, the bus, candles, chart bars, paper trades,
-  the bank, the database, the API and WS frame, logs), never naming a market. A market
+- **Core**: what every market uses (the clock, the bus, candles, chart bars,
+  the database, the API and WS frame, logs), never naming a market. A market
   reaches core only through the seams (`AppModule`, `MarketPart`, `FrameSource`,
   `ParamSection`, `EventKind`, `TickStoreKind`).
 - **A market package** (`nse`, `bullion`): its instruments, indicators, engines, tables,
@@ -129,6 +131,8 @@ Where a new thing goes (docs/developer.md section 2 has the checklists):
 - **A connector** (`upstox`, `ctrader`): everything that talks to a broker, served to the
   markets only as capabilities on a role. A new broker is a new connector package with a
   `ConnectorDeclaration`; it never gains an order, position or trade call.
+- **A feature** (`trade`): a module that is no market, listed in an app's `features` and
+  after its markets in the module order. An app without `trade` has signals and no trades.
 - **An app**: `backend/apps/<app>` (its `AppDeclaration`) and `frontend/src/apps/<app>.ts`,
   listing the same markets and connectors in the same order (a test checks).
 
@@ -232,17 +236,18 @@ Things that are easy to get wrong, by package.
   milliseconds; market times are IST.
 - **Parameters vs settings.** The settings (`core:config.py`, per package) are process
   configuration and need a restart. Everything that shapes the bias and signals is a
-  parameter, in **sections**: core's (`core:parameters/model.py:CoreParams`: hints, bank,
-  news) and each market module's (`AppModule.params`, a `ParamSection`:
-  `nse:parameters.py:NseParams`, `bullion:parameters.py:BullionParams`; each has its own
-  `trend` and `macro` groups). The set in force is a `ParameterSet`, edited in the UI and
+  parameter, in **sections**: core's (`core:parameters/model.py:CoreParams`: news)
+  and each module's (`AppModule.params`, a `ParamSection`: `nse:parameters.py:NseParams`,
+  `bullion:parameters.py:BullionParams`, each with its own `trend` and `macro` groups;
+  `trade:parameters.py:TradeParams`, the hints and the bank). The set in force is a `ParameterSet`, edited in the UI and
   stored as numbered, tagged versions in the `config_versions` table, every section by name;
   an app validates its own sections and keeps the others as stored. The highest version is
   in force and `core:parameters/service.py` never rewrites one (a revert is a new version, and
-  restores only the app's own markets, core's shared sections when asked).
+  restores only the app's own markets, the shared sections, core's and `trade`'s, when asked).
   `config/<section>/params.toml` only seeds a section a database lacks; a version saved
   before the sections (one flat set) is converted through each section's `from_flat` and
-  saved split. Components take their section as a callable (the part's `params()`, which is
+  saved split, and one with the hints and the bank still in core's section is saved with them
+  in `trade`'s (`MOVED_FROM_CORE`). Components take their section as a callable (the part's `params()`, which is
   `session.params().section(NseParams)`) so a save applies at the next minute close, and
   each signal stores the `config_version` it fired under. A new tunable goes in its
   section's model (with a `description`, which is the editor's help text), the section's
@@ -256,9 +261,9 @@ Things that are easy to get wrong, by package.
   engines in its `engine/` folder orchestrate them and do the persistence. Each bias and signal is
   stored with its full evidence breakdown.
 - **Paper trades are behind a seam** (`core:engine/trading.py`, spec §8). A market opens its
-  book with `session.trading.open_book(BookSpec(...))` and calls it after its signals; only
-  the composition (`main`, `session`, `api/ws`) imports `core:trade/`, where the trades, the
-  bank, the hints, their routes and frames are.
+  book with `session.trading.open_book(BookSpec(...))` and calls it after its signals;
+  `trade:module.py` gives the session its `Trading` (`NoTrades` without it). Core and the
+  markets never import `trade`; its tables stay in core's shipped baseline.
 - **Schema.** Each package owns its tables (spec §9.1): `<package>:store/migrations/NNN_*.sql`,
   registered in the `tradedisha.schemas` entry points (core's always run first) and tracked
   per package in `schema_versions`. `core:store/db.py:connect` applies them; the app passes

@@ -22,14 +22,8 @@ from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.indicators import IndicatorResult
 from tradedisha.core.main import create_app
-from tradedisha.core.parameters.model import Hints, ParameterSet
+from tradedisha.core.parameters.model import ParameterSet
 from tradedisha.core.parameters.schema import FieldSpec, describe
-from tradedisha.core.trade.trades import (
-    PaperError,
-    PaperTrade,
-    PaperTradeManager,
-    journal_stats,
-)
 from tradedisha.nse.engine.trade_rules import index_rules
 from tradedisha.nse.parameters import NseParams, effective_group_weights
 from tradedisha.testsupport.bullion import (
@@ -38,16 +32,23 @@ from tradedisha.testsupport.bullion import (
     SILVER_KEY,
     BiasHarness,
     M,
-    PaperHarness,
     SignalHarness,
     at,
     attach_desk,
     bullion_bias,
     bullion_of,
 )
+from tradedisha.testsupport.bullion_paper import PaperHarness
 from tradedisha.testsupport.nse import nse_of
 from tradedisha.testsupport.settings import FullSettings
 from tradedisha.testsupport.trade import manager_of
+from tradedisha.trade.parameters import Hints
+from tradedisha.trade.trades import (
+    PaperError,
+    PaperTrade,
+    PaperTradeManager,
+    journal_stats,
+)
 
 # -- parameters ----------------------------------------------------------------------------
 

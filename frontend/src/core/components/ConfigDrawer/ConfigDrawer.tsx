@@ -140,12 +140,7 @@ export function ConfigDrawer({ parameters, effectiveFrom, onSaved, onClose, api 
           <FactorsTab parameters={parameters} setFactor={api.setFactor} onSaved={saved} />
         </div>
       ) : (
-        <History
-          key={parameters.version}
-          api={api}
-          sections={parameters.sections}
-          onSaved={saved}
-        />
+        <History key={parameters.version} api={api} parameters={parameters} onSaved={saved} />
       )}
     </Drawer>
   )
@@ -484,9 +479,6 @@ const SOURCE: Record<ConfigVersionOut['source'], string> = {
   revert: 'revert',
 }
 
-/** the core section: the shared settings (hints, bank, news) */
-const SHARED = 'core'
-
 /** "NIFTY · Bullion" */
 function labels(sections: ParamSectionRef[]): string {
   return sections.map((s) => s.label).join(' · ')
@@ -494,8 +486,8 @@ function labels(sections: ParamSectionRef[]): string {
 
 interface HistoryProps {
   api: ConfigApi
-  /** the sections this app loads */
-  sections: ParamSectionRef[]
+  /** the version in force, with the sections this app loads */
+  parameters: ParametersOut
   onSaved: (p: ParametersOut) => void
 }
 
@@ -505,7 +497,8 @@ interface HistoryProps {
  * restores this app's markets, and the shared settings only when that box is ticked. Keyed
  * by the version in force, so a save or revert reloads it.
  */
-function History({ api, sections, onSaved }: HistoryProps) {
+function History({ api, parameters, onSaved }: HistoryProps) {
+  const { sections, params } = parameters
   const [rows, setRows] = useState<ConfigVersionOut[] | null>(null)
   const [errors, setErrors] = useState<ConfigError[]>([])
   const [target, setTarget] = useState<{ version: number; tag: string; shared: boolean } | null>(
@@ -514,7 +507,12 @@ function History({ api, sections, onSaved }: HistoryProps) {
   const [busy, setBusy] = useState(false)
   const [showAll, setShowAll] = useState(false)
   const loaded = new Set(sections.map((s) => s.name))
-  const markets = sections.filter((s) => s.name !== SHARED)
+  const markets = sections.filter((s) => !s.shared)
+  // "news, hints, bank": the groups of the sections that are no market's
+  const shared = sections
+    .filter((s) => s.shared)
+    .flatMap((s) => Object.keys(params[s.name] ?? {}))
+    .join(', ')
   const mine = (v: ConfigVersionOut) => v.active || v.changed.some((c) => loaded.has(c.name))
   const shown = (rows ?? []).filter((v) => showAll || mine(v))
   const hidden = (rows?.length ?? 0) - shown.length
@@ -665,7 +663,7 @@ function History({ api, sections, onSaved }: HistoryProps) {
                     setTarget({ ...target, shared: e.target.checked })
                   }}
                 />
-                also restore shared settings (hints, bank, news)
+                also restore shared settings ({shared})
               </label>
             </div>
           ) : null}

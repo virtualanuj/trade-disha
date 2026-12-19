@@ -1,5 +1,5 @@
-"""The full app: NSE index options and MCX bullion. The declaration only: which markets and
-connectors the app is made of, and which connector serves each role."""
+"""The full app: NSE index options and MCX bullion. The declaration only: which markets,
+features and connectors the app is made of, and which connector serves each role."""
 
 from tradedisha.core.apps import AppDeclaration
 
@@ -11,6 +11,7 @@ APP = AppDeclaration(
         "bullion",
         "macro",
     ),
+    features=("trade",),
     connectors=(
         "upstox",
         "ctrader",

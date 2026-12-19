@@ -149,7 +149,7 @@ def test_a_trial_change_must_name_a_parameter() -> None:
     flat = json.dumps({"bias": {"entry_threshold": 0.5}, "bank": {"opening_balance": 1.0}})
     split = json.loads(with_overrides(flat, {"bias.entry_threshold": 0.6}))
     assert split["nse"]["bias"] == {"entry_threshold": 0.6}
-    assert split["core"] == {"bank": {"opening_balance": 1.0}}
+    assert split["trade"] == {"bank": {"opening_balance": 1.0}}
 
 
 async def test_a_challenger_fires_its_own_shadow_signals_beside_the_apps(tmp_path: Path) -> None:

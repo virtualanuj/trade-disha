@@ -60,6 +60,7 @@ mypy_path = [
     "packages/macro/src",
     "packages/nse/src",
     "packages/bullion/src",
+    "packages/trade/src",
     "packages/testsupport/src",
     "apps/full/src",
     "apps/nse/src",

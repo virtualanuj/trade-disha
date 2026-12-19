@@ -8,6 +8,7 @@ dependencies = [
     "tradedisha-macro",
     "tradedisha-nse",
     "tradedisha-bullion",
+    "tradedisha-trade",
     "tradedisha-upstox",
     "tradedisha-ctrader",
 ]
@@ -27,5 +28,6 @@ tradedisha-core = { workspace = true }
 tradedisha-macro = { workspace = true }
 tradedisha-nse = { workspace = true }
 tradedisha-bullion = { workspace = true }
+tradedisha-trade = { workspace = true }
 tradedisha-upstox = { workspace = true }
 tradedisha-ctrader = { workspace = true }

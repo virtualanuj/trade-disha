@@ -1,4 +1,5 @@
-"""What an app is made of: its markets, its connectors and the connector bound to each role.
+"""What an app is made of: its markets, its features (parts that are no market: `trade`, the
+paper trades), its connectors and the connector bound to each role.
 
 Each app package (`apps/full`, `apps/nse`, `apps/bullion`) holds one `AppDeclaration` and
 publishes it as an entry point in the `tradedisha.apps` group. A market package asks for
@@ -19,6 +20,12 @@ class AppDeclaration:
     markets: tuple[str, ...]
     connectors: tuple[str, ...]
     bindings: dict[str, str] = field(default_factory=dict)
+    features: tuple[str, ...] = ()
+
+    @property
+    def modules(self) -> tuple[str, ...]:
+        """Every module of the app: its markets in their order, then its features."""
+        return (*self.markets, *self.features)
 
 
 def installed_apps() -> dict[str, AppDeclaration]:

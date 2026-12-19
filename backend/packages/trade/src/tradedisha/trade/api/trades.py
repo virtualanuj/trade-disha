@@ -17,9 +17,9 @@ from tradedisha.core.api.signals import SignalOut, signal_out
 from tradedisha.core.app_state import AppState
 from tradedisha.core.engine.signal_common import SignalStore
 from tradedisha.core.store.ticks import day_bounds_ms
-from tradedisha.core.trade.bank import StatementKind
-from tradedisha.core.trade.desk import TradeDesk
-from tradedisha.core.trade.trades import (
+from tradedisha.trade.bank import StatementKind
+from tradedisha.trade.desk import TradeDesk
+from tradedisha.trade.trades import (
     JournalStats,
     LevelChange,
     PaperError,

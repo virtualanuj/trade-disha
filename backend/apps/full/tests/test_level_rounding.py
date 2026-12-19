@@ -23,10 +23,11 @@ from tradedisha.core.engine.signal_common import (
     round_levels,
     round_rupee,
 )
-from tradedisha.core.trade.trades import PaperError, check_levels
-from tradedisha.testsupport.bullion import GOLD_KEY, PaperHarness
+from tradedisha.testsupport.bullion import GOLD_KEY
 from tradedisha.testsupport.bullion import at as mcx_at
+from tradedisha.testsupport.bullion_paper import PaperHarness
 from tradedisha.testsupport.paper import IndexPaperHarness
+from tradedisha.trade.trades import PaperError, check_levels
 
 EXPIRY = date(2026, 11, 17)
 

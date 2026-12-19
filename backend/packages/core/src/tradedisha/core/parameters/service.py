@@ -7,7 +7,9 @@ another's. Each section's seed file (`config/<section>/params.toml`) supplies it
 database that has none: version 1, or a version tagged `seed <section>` when an app first
 runs on a database another app made. A version saved before the sections (one flat set) is
 read through each installed section's `from_flat`; the first load saves it split, tagged
-`split per market`, so no value changes. A save that fails validation changes nothing.
+`split per market`, so no value changes. One saved while the hints and the bank were core's
+(`MOVED_FROM_CORE`) is read with them in the trades' section, and saved so, tagged `trade
+split out`, by whichever app loads it first. A save that fails validation changes nothing.
 Spec §3.2.
 """
 
@@ -26,7 +28,12 @@ from typing import Any
 from pydantic import BaseModel, ValidationError
 
 from tradedisha.core.clock import epoch_ms_now
-from tradedisha.core.parameters.model import CORE_SECTION, ParameterSet, ParamSection
+from tradedisha.core.parameters.model import (
+    CORE_SECTION,
+    MOVED_FROM_CORE,
+    ParameterSet,
+    ParamSection,
+)
 from tradedisha.core.store.config_versions import ConfigVersion, ConfigVersionStore, Source
 
 log = logging.getLogger(__name__)
@@ -34,6 +41,8 @@ log = logging.getLogger(__name__)
 MAX_TAG = 60
 SEED_TAG = "initial"
 SPLIT_TAG = "split per market"
+MOVED_TAG = "trade split out"
+_MOVED_GROUPS = frozenset(g for groups in MOVED_FROM_CORE.values() for g in groups)
 
 
 class ParameterValidationError(Exception):
@@ -70,12 +79,19 @@ def validate_section(section: ParamSection, data: object) -> BaseModel:
         raise ParameterValidationError(_format_errors(e, section.name)) from e
 
 
-def parse_section(section: ParamSection, text: str) -> BaseModel:
-    """A section from its TOML (`config/<section>/params.toml`)."""
+def _toml(text: str) -> dict[str, Any]:
     try:
-        data = tomllib.loads(text)
+        return tomllib.loads(text)
     except tomllib.TOMLDecodeError as e:
         raise ParameterValidationError([{"field": "<toml>", "message": str(e)}]) from e
+
+
+def parse_section(section: ParamSection, text: str) -> BaseModel:
+    """A section from its TOML (`config/<section>/params.toml`). Core's may be from a home
+    made before its groups moved: those are left out (`ParameterService.seed` reads them)."""
+    data = _toml(text)
+    if section.name == CORE_SECTION.name:
+        data = {k: v for k, v in data.items() if k not in _MOVED_GROUPS}
     return validate_section(section, data)
 
 
@@ -89,6 +105,18 @@ def load_section(section: ParamSection, path: Path) -> BaseModel:
 def is_flat(raw: object) -> bool:
     """A version saved before the sections: one flat set, with no `core` section."""
     return isinstance(raw, dict) and "core" not in raw
+
+
+def moved_groups(source: object) -> dict[str, dict[str, Any]]:
+    """The groups in `source` (core's stored section or seed file, or a flat version) that
+    are another section's now, by that section's name."""
+    if not isinstance(source, dict):
+        return {}
+    found = {
+        section: {g: source[g] for g in groups if g in source}
+        for section, groups in MOVED_FROM_CORE.items()
+    }
+    return {section: values for section, values in found.items() if values}
 
 
 def _dump(params: ParameterSet) -> str:
@@ -134,8 +162,14 @@ class ParameterService:
 
     def seed(self, section: ParamSection) -> BaseModel:
         """The section from its seed file; ParameterValidationError when that is missing or
-        invalid."""
-        return load_section(section, self.seeds[section.name])
+        invalid. A home made before the section's groups left core's has them in core's file."""
+        path = self.seeds[section.name]
+        core = self.seeds.get(CORE_SECTION.name)
+        if section.name in MOVED_FROM_CORE and not path.exists() and core and core.exists():
+            old = moved_groups(_toml(core.read_text())).get(section.name)
+            if old:
+                return validate_section(section, old)
+        return load_section(section, path)
 
     def seed_values(self) -> dict[str, BaseModel]:
         """Each section's seed that loads (the editor's defaults; a bad file has none)."""
@@ -151,19 +185,33 @@ class ParameterService:
 
     def nested(self, raw: object) -> dict[str, Any]:
         """A stored version's values by section. A flat one is converted by every installed
-        section (normalised by its model where it validates)."""
+        section, and core's old groups are given to the sections they moved to, installed or
+        not; what is converted is normalised by its section's model where it validates."""
         if not isinstance(raw, dict):
             return {}
-        if not is_flat(raw):
-            return dict(raw)
-        out: dict[str, Any] = {}
-        for s in self._installed.values():
-            data: Any = s.from_flat(raw)
-            # kept as converted where it does not validate; the app that loads it says why
-            with contextlib.suppress(ParameterValidationError):
-                data = validate_section(s, data).model_dump(mode="json")
-            out[s.name] = data
+        if is_flat(raw):
+            out = {s.name: self._normal(s.name, s.from_flat(raw)) for s in self._installed.values()}
+            moved = moved_groups(raw)
+        else:
+            out = dict(raw)
+            moved = moved_groups(raw["core"])
+            if moved:
+                out["core"] = {k: v for k, v in raw["core"].items() if k not in _MOVED_GROUPS}
+        for name, values in moved.items():
+            # a section already there was saved since the move: core's old groups are then an
+            # older build's defaults
+            if name not in out:
+                out[name] = self._normal(name, values)
         return out
+
+    def _normal(self, name: str, data: dict[str, Any]) -> dict[str, Any]:
+        """Converted values as their section's model stores them; kept as they are where it
+        is not installed or refuses them (the app that loads it says why)."""
+        section = self._installed.get(name)
+        if section is not None:
+            with contextlib.suppress(ParameterValidationError):
+                return validate_section(section, data).model_dump(mode="json")
+        return data
 
     def values_of(self, version: ConfigVersion) -> dict[str, Any]:
         """A stored version's values by section, as the API shows it."""
@@ -192,7 +240,8 @@ class ParameterService:
 
     def load(self) -> LoadedParameters:
         """The version in force. A database with none takes version 1 from the seed files;
-        a flat version is saved split; a section the version lacks or no longer accepts
+        a flat version is saved split, as is one with the trades' groups in core's section; a
+        section the version lacks or no longer accepts
         takes its seed, as a new version.
 
         Raises ParameterValidationError when a section is needed from its file and the file
@@ -204,7 +253,11 @@ class ParameterService:
             return self._insert(first, SEED_TAG, "seed", None)
         raw = json.loads(latest.params_json)
         params, missing, invalid = self._read(self.nested(raw))
-        reasons = [SPLIT_TAG] if is_flat(raw) else []
+        reasons: list[str] = []
+        if is_flat(raw):
+            reasons.append(SPLIT_TAG)
+        elif moved_groups(raw["core"]):
+            reasons.append(MOVED_TAG)
         reasons += [f"seed {name}" for name in missing]
         if invalid:
             reasons.append(f"file defaults: v{latest.version} {', '.join(invalid)} no longer valid")
@@ -295,7 +348,8 @@ class ParameterService:
         self, version: int, tag: str | None = None, *, shared: bool = False
     ) -> LoadedParameters:
         """Put an old version's values back in force, as a new version (spec §3.2): the
-        sections of this app's markets, and core's shared ones only when `shared`. A section
+        sections of this app's markets, and the shared ones (core's, the trades') only when
+        `shared`. A section
         the old version lacks, and every section of a market this app does not load, keeps
         its current values."""
         old = self._store.get(version)
@@ -307,7 +361,7 @@ class ParameterService:
         cur = self.current.params
         sections = dict(cur.sections)
         for s in self.sections:
-            if s.name in nested and (shared or s.name != CORE_SECTION.name):
+            if s.name in nested and (shared or not s.shared):
                 sections[s.name] = validate_section(s, nested[s.name])
         return self.save(
             ParameterSet(sections, cur.others),
@@ -327,6 +381,11 @@ class ParameterService:
             out[v.version] = [k for k, values in nested.items() if values != before.get(k)]
             before = nested
         return out
+
+    def is_shared(self, name: str) -> bool:
+        """Whether a section is no market's, so a revert restores it only when asked."""
+        section = self._installed.get(name)
+        return section is not None and section.shared
 
     def label(self, name: str) -> str:
         """A section's name as the screens show it ("NIFTY"); a section no installed module

@@ -6,10 +6,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tradedisha.bullion.market.tracker import BullionTracker
-from tradedisha.core.trade.trades import PaperError
-from tradedisha.testsupport.bullion import GOLDM_KEY, PaperHarness, at, bullion_contracts
+from tradedisha.testsupport.bullion import GOLDM_KEY, at, bullion_contracts
+from tradedisha.testsupport.bullion_paper import PaperHarness
 from tradedisha.testsupport.nse import fire_index_signal, hold_option_prices
 from tradedisha.testsupport.paper import BankHarness, IndexPaperHarness
+from tradedisha.trade.trades import PaperError
 
 # -- index options ---------------------------------------------------------------------------
 

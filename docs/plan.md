@@ -3079,8 +3079,27 @@ reach it only through an interface. No behaviour changes.
   `CONTRACTS` say whose a name is.
 - Tests: `apps/full/tests/test_trade_seam.py`, and the import rule in `test_boundaries.py`.
 
-**Left:** E80.2 (the backend package and its parameter section), E80.3 (the page's module),
-E80.4 (the `light` app and the documents).
+## Milestone E80.2 — The trade package (19/12/2026, enhancement 80)
+
+**Goal:** paper trades are a package an app lists, or leaves out. The three apps behave as
+before, and no saved parameter changes.
+
+**Built:**
+- `backend/packages/trade`: `core:trade/` moved, with `module.py` (`TradeModule`) and
+  `parameters.py`. `AppDeclaration.features` lists it (`("trade",)` in all three apps);
+  `AppModule.trading` gives the session its `Trading`. Core's last imports of it are gone.
+- The `trade` parameter section: `hints` and `bank`, out of core's. Older versions, flat ones
+  and an old home's seed file are read through `MOVED_FROM_CORE`; the first load saves the
+  result as a version tagged `trade split out`. `ParamSection.shared` says what a revert
+  leaves alone, and the Config drawer reads it from the API.
+- Tests: the conversion (`core:tests/test_parameters_trade_split.py`), the layering, and
+  `test_no_orders.py` over `trade` (no order call, no connector, no network library).
+  `test_paper.py` and `test_trade_hints.py` moved to `apps/full/tests`.
+
+**Upgrading a home that several apps share:** back up the database and replace every bundle
+together. An older build run after the move reads the default hints and opening balance.
+
+**Left:** E80.3 (the page's module), E80.4 (the `light` app and the documents).
 
 ## Milestone S3 — Switch on, on evidence (planned)
 

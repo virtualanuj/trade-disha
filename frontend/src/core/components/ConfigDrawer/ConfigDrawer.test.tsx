@@ -12,6 +12,7 @@ const v1: ParametersOut = {
   tag: 'initial',
   created_ts: 1_794_800_000_000,
   params: {
+    core: { news: { poll_seconds: 180 } },
     nse: {
       bias: { entry_threshold: 0.5, neutral_band: 0.2 },
       signal: { entry_mode: 'minute_close', last_signal_time: '15:00:00' },
@@ -23,17 +24,20 @@ const v1: ParametersOut = {
         silver: { ema_cross: 'on', peer_metal: 'on' },
       },
     },
+    trade: { hints: { stop_share: 0.6 }, bank: { opening_balance: 2_500_000 } },
   },
   sections: [
-    { name: 'core', label: 'Shared' },
-    { name: 'nse', label: 'NIFTY' },
-    { name: 'bullion', label: 'Bullion' },
+    { name: 'core', label: 'Shared', shared: true },
+    { name: 'nse', label: 'NIFTY', shared: false },
+    { name: 'bullion', label: 'Bullion', shared: false },
+    { name: 'trade', label: 'Trades', shared: true },
   ],
 }
 
-const NIFTY = { name: 'nse', label: 'NIFTY' }
-const BULLION = { name: 'bullion', label: 'Bullion' }
-const SHARED = { name: 'core', label: 'Shared' }
+const NIFTY = { name: 'nse', label: 'NIFTY', shared: false }
+const BULLION = { name: 'bullion', label: 'Bullion', shared: false }
+const TRADES = { name: 'trade', label: 'Trades', shared: true }
+const SHARED = { name: 'core', label: 'Shared', shared: true }
 
 function field(
   path: string,
@@ -96,7 +100,7 @@ const history: ConfigVersionOut[] = [
     source: 'seed',
     reverted_from: null,
     active: false,
-    changed: [SHARED, NIFTY, BULLION],
+    changed: [SHARED, NIFTY, BULLION, TRADES],
   },
 ]
 
@@ -219,7 +223,9 @@ describe('ConfigDrawer', () => {
         signal: { entry_mode: 'minute_close', last_signal_time: '15:00' },
         factors: v1.params.nse?.factors, // the switches in force go along untouched
       },
-      bullion: v1.params.bullion, // the other sections too
+      core: v1.params.core, // the other sections too
+      bullion: v1.params.bullion,
+      trade: v1.params.trade,
     })
     const [saved, from] = onSaved.mock.calls[0] as [ParametersOut, number]
     expect(saved.version).toBe(2)
@@ -360,19 +366,19 @@ describe('ConfigDrawer', () => {
       changed: [BULLION],
     }
     const split: ConfigVersionOut = { ...bullionOnly, version: 4, tag: 'split', changed: [] }
-    const nseApp: ParametersOut = { ...v1, version: 2, sections: [SHARED, NIFTY] }
+    const nseApp: ParametersOut = { ...v1, version: 2, sections: [SHARED, NIFTY, TRADES] }
     setup({ versions: vi.fn().mockResolvedValue([split, bullionOnly, ...history]) }, nseApp)
     fireEvent.click(screen.getByRole('tab', { name: 'Versions' }))
 
     const two = await screen.findByTestId('config-version-2')
     expect(two).toHaveTextContent('changed NIFTY')
     expect(screen.getByTestId('config-version-1')).toHaveTextContent(
-      'changed Shared · NIFTY · Bullion',
+      'changed Shared · NIFTY · Bullion · Trades',
     )
     expect(screen.queryByTestId('config-version-3')).not.toBeInTheDocument()
     expect(screen.queryByTestId('config-version-4')).not.toBeInTheDocument()
     expect(screen.getByTestId('config-history')).toHaveTextContent(
-      'The versions that changed Shared · NIFTY; 2 others hidden.',
+      'The versions that changed Shared · NIFTY · Trades; 2 others hidden.',
     )
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'Show all' }))
@@ -388,7 +394,7 @@ describe('ConfigDrawer', () => {
 
     expect(oldest).toHaveTextContent('Restores NIFTY · Bullion as in v1')
     const shared = within(oldest).getByRole('checkbox', {
-      name: 'also restore shared settings (hints, bank, news)',
+      name: 'also restore shared settings (news, hints, bank)',
     })
     expect(shared).not.toBeChecked()
     fireEvent.click(shared)

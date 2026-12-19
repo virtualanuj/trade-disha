@@ -1,10 +1,14 @@
-"""No real-order code path, in any connector (CLAUDE.md's hard rule; enhancement 77).
+"""No real-order code path, in any connector or in the paper trades (CLAUDE.md's hard rule;
+enhancements 77 and 80).
 
 Every connector installed (`core:connections.py:installed_connectors`) is scanned: no
 identifier or string in its code names an order, position or trade call, and every Upstox
 URL it holds is a market-data or login one. Prose (docstrings, comments) may say there is
 no order path; code may not have one. cTrader's own check of the messages it may send is
 `ctrader/tests/feed/test_ctrader.py` (`SENDABLE`).
+
+The `trade` package holds paper trades only: it is scanned for the same names, and imports
+no connector and nothing that can open a connection.
 """
 
 from __future__ import annotations
@@ -38,6 +42,14 @@ UPSTOX_ALLOWED = (
     "https://api.upstox.com/v3/feed/market-data-feed/authorize",
     "https://assets.upstox.com/market-quote/instruments/",
 )
+
+
+TRADE = Path(__file__).resolve().parents[2] / "trade" / "src" / "tradedisha" / "trade"
+# what reaches a network or starts a program that could, in the standard library and ours
+NETWORK = {
+    *("httpx", "requests", "aiohttp", "urllib", "urllib3", "http", "websockets", "websocket"),
+    *("socket", "ssl", "asyncio", "socketserver", "ftplib", "smtplib", "xmlrpc", "subprocess"),
+}
 
 
 def _package_dirs() -> dict[str, Path]:
@@ -89,6 +101,37 @@ def test_no_connector_names_an_order_position_or_trade_call() -> None:
         if FORBIDDEN.search(text)
     ]
     assert found == []
+
+
+def test_paper_trades_name_no_order_position_or_trade_call() -> None:
+    sources = _sources(TRADE)
+    assert len(sources) > 5  # the scan sees them
+    found = [
+        f"{f.name}:{line}: {text!r}"
+        for f in sources
+        for line, text in _code_text(f)
+        if FORBIDDEN.search(text) or text.startswith(("http://", "https://", "wss://"))
+    ]
+    assert found == []
+
+
+def test_paper_trades_reach_no_connector_and_no_network() -> None:
+    bad = []
+    for f in _sources(TRADE):
+        for node in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
+            names: list[str] = []
+            if isinstance(node, ast.Import):
+                names = [a.name for a in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                names = [node.module, *(f"{node.module}.{a.name}" for a in node.names)]
+            bad += [
+                (f.name, n)
+                for n in names
+                if n.split(".")[0] in NETWORK
+                or n.startswith(tuple(f"tradedisha.{c}" for c in _package_dirs()))
+                or n == "tradedisha.core.connections"
+            ]
+    assert bad == []
 
 
 def test_every_upstox_url_is_market_data_or_login() -> None:

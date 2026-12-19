@@ -7,7 +7,8 @@ from datetime import date, time
 
 import pytest
 
-from tradedisha.core.trade.trades import (
+from tradedisha.testsupport.paper import IndexPaperHarness, M, at, nifty_bias
+from tradedisha.trade.trades import (
     ExitReason,
     FillQuality,
     PaperError,
@@ -15,7 +16,6 @@ from tradedisha.core.trade.trades import (
     PaperTradeStore,
     journal_stats,
 )
-from tradedisha.testsupport.paper import IndexPaperHarness, M, at, nifty_bias
 
 # -- entry --------------------------------------------------------------------------
 

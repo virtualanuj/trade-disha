@@ -109,6 +109,9 @@ evaluation, a plan for both steps, with the module called `trade`, not `paper`.
 - The markets do not import the module: core holds a small interface between them, so an app
   without trades does not ship it.
 - The tables stay in core's first migration, which has shipped.
+- The hints and the bank are a parameter section of their own, `trade`. The values saved so
+  far move to it by themselves, as one new version that changes none of them. A revert still
+  leaves them alone unless the shared settings are asked for.
 - Core no longer names the metals. Each market says which names it trades, and the trade
   summary tells options from futures by the trade's direction.
 - `light` is an app with every market and no trades. It is simpler, not much cheaper to run:

@@ -38,7 +38,6 @@ from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.market.chart_bars import ChartBar
 from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import hop
-from tradedisha.core.trade.api.frames import TradeFrames
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -70,11 +69,10 @@ class WsHub:
         # or every market shut) nothing is sent, rather than the same bars every 5 s
         self._last_forming: list[dict[str, object]] = []
         self._task: asyncio.Task[None] | None = None
-        # each market's frames, in the app's order, then the paper trades'
+        # each module's frames: the markets' in the app's order, then the features'
         self.sources: list[FrameSource] = [
             src for m in state.session.modules if (src := m.frames(self)) is not None
         ]
-        self.sources.append(TradeFrames(self))
         self._attach(state.session)
         state.events.subscribe(SessionReplaced, self._on_session_replaced)
         state.events.subscribe(CandlesRepaired, self._on_candles_repaired)

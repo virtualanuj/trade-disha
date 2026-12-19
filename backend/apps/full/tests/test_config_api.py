@@ -20,9 +20,10 @@ def test_parameters_start_at_version_one(client: TestClient) -> None:
     assert body["params"]["nse"]["weights"]["trend"] == 0.4
     assert body["created_ts"] > 0
     assert body["sections"] == [
-        {"name": "core", "label": "Shared"},
-        {"name": "nse", "label": "NIFTY"},
-        {"name": "bullion", "label": "Bullion"},
+        {"name": "core", "label": "Shared", "shared": True},
+        {"name": "nse", "label": "NIFTY", "shared": False},
+        {"name": "bullion", "label": "Bullion", "shared": False},
+        {"name": "trade", "label": "Trades", "shared": True},
     ]
 
 
@@ -158,22 +159,25 @@ def test_each_version_lists_what_it_changed_and_a_revert_asks_for_the_shared_set
 ) -> None:
     values = _values(client)
     values["nse"]["bias"].update({"entry_threshold": 0.6})
-    values["core"]["bank"].update({"opening_balance": 1_000_000})
+    values["trade"]["bank"].update({"opening_balance": 1_000_000})
     client.put("/api/parameters", json={"tag": "higher, richer", "params": values})
     names = {v["version"]: [c["name"] for c in v["changed"]] for v in _history(client)}
-    assert names == {2: ["core", "nse"], 1: ["core", "nse", "bullion"]}
-    assert _history(client)[0]["changed"][1] == {"name": "nse", "label": "NIFTY"}
+    assert names == {2: ["nse", "trade"], 1: ["core", "nse", "bullion", "trade"]}
+    assert _history(client)[0]["changed"] == [
+        {"name": "nse", "label": "NIFTY", "shared": False},
+        {"name": "trade", "label": "Trades", "shared": True},
+    ]
 
     r = client.post("/api/parameters/versions/1/revert", json={})
     assert r.json()["params"]["nse"]["bias"]["entry_threshold"] == 0.5
-    assert r.json()["params"]["core"]["bank"]["opening_balance"] == 1_000_000  # not asked
+    assert r.json()["params"]["trade"]["bank"]["opening_balance"] == 1_000_000  # not asked
     assert [c["name"] for c in _history(client)[0]["changed"]] == ["nse"]
     assert client.post("/api/parameters/versions/1/revert", json={}).status_code == 422
 
     r = client.post("/api/parameters/versions/1/revert", json={"shared": True})
-    assert r.json()["params"]["core"]["bank"]["opening_balance"] != 1_000_000
+    assert r.json()["params"]["trade"]["bank"]["opening_balance"] != 1_000_000
     one = client.get("/api/parameters/versions/4").json()
-    assert [c["name"] for c in one["changed"]] == ["core"]
+    assert [c["name"] for c in one["changed"]] == ["trade"]
 
 
 def _history(client: TestClient) -> list[dict[str, Any]]:

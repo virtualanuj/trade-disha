@@ -17,7 +17,8 @@ Companion documents:
 
 Paths are relative to `backend/packages/` unless they start with `frontend/`, `config/`
 or `docs/`. Numbers quoted are the defaults in the seed files (`config/nse/params.toml`
-for NIFTY, `config/bullion/params.toml` for the metals, `config/core/params.toml` for what
+for NIFTY, `config/bullion/params.toml` for the metals, `config/trade/params.toml` for the
+hints and the paper bank, `config/core/params.toml` for what
 they share). Those only seed a new database, so the values in force are whatever the
 Config drawer last saved.
 
@@ -38,24 +39,27 @@ a namespace with no `__init__.py`) and its tests in `tests/`. Paths below are wr
 
 | Package | Kind | What it holds | Imports |
 |---|---|---|---|
-| `core` | the frame | the clock, settings, the session and the tick bus, candles and chart bars, the bias and signal foundations, paper trades and the bank, the database, the API and the WebSocket hub, logs and latency | no other package of ours |
+| `core` | the frame | the clock, settings, the session and the tick bus, candles and chart bars, the bias and signal foundations, the database, the API and the WebSocket hub, logs and latency | no other package of ours |
 | `upstox` | connector | the daily login, the market-data socket, the REST calls as capabilities, the instrument files | core |
 | `ctrader` | connector | spot gold and silver on a socket of its own, its credentials | core |
 | `macro` | market | USD/INR, crude and the MCX gold and silver near futures, for both biases' macro votes; MCX's clock | core |
 | `nse` | market | NIFTY: the option chain, bias, signals, order flow, outcomes, GIFT Nifty | core, macro |
 | `bullion` | market | GOLD, GOLDM, SILVER, SILVERM: tracker, MCX options, spot prices, bias, the desk | core, macro |
+| `trade` | feature | paper trades, the paper bank that funds them, the hints on open trades, their routes and frames | core |
 | `testsupport` | tests only | the shared fixtures and helpers (a pytest plugin) | core |
 
 `core:tests/test_boundaries.py` keeps the layering: core imports no market or connector,
 no market imports a connector, and nse and bullion never import each other (each reaches
-macro's view through `MacroMarket.of(session)`). `core:tests/test_no_orders.py` scans
-every installed connector for an order, position or trade call.
+macro's view through `MacroMarket.of(session)`). Nothing imports `trade`: a market reaches it
+through `core:engine/trading.py`. `core:tests/test_no_orders.py` scans every installed
+connector, and `trade`, for an order, position or trade call.
 
 ### Apps
 
 An app is a package in `backend/apps/<app>/` holding one `AppDeclaration`
 (`core:apps.py`), registered in the `tradedisha.apps` entry points: its markets in the
-order the session drives them, its connectors, and which connector serves each **role**.
+order the session drives them, its features (`trade`, the paper trades, in all three), its
+connectors, and which connector serves each **role**.
 `full` is nse, bullion, macro; `nse` is nse, macro; `bullion` is bullion, macro.
 `TRADEDISHA_APP` picks one (`core:modules.py:select_app`), and an app whose markets are
 not installed, or miss one they require, refuses to start. The first market is the app's:
@@ -584,7 +588,7 @@ Tests: `backend/packages/nse/tests/test_signals.py`, `backend/apps/full/tests/te
    - `frontend/src/core/components/SignalCard/SignalCard.tsx` shows the signal;
    - `frontend/src/core/components/EvidenceTable/EvidenceTable.tsx` shows the votes, from the
      breakdown (`frontend/src/core/lib/signalBias.ts:biasFromSignal`).
-4. Taking it: `POST /api/paper-trades` → `core:trade/trades.py:PaperTradeManager.open`, which
+4. Taking it: `POST /api/paper-trades` → `trade:trades.py:PaperTradeManager.open`, which
    fills at the price now with the live levels and calls `SignalEngine.mark_traded`.
 
 #### Step 11: how a signal ends

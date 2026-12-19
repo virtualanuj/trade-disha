@@ -95,8 +95,8 @@ same parts, which are core's:
   market's square-off time or a close by hand. While one is open it shows a hint (Book
   profit, Cut loss or Hold) with its reason. Every trade draws on one paper bank. Nothing
   is ever sent to a broker.
-- **Parameters** come in sections: the shared values (the hints, the bank, the headlines)
-  and each market's own, NIFTY's and the metals'. Each save is a new version, applied from
+- **Parameters** come in sections: the shared values (the headlines; the trades' hints and
+  bank) and each market's own, NIFTY's and the metals'. Each save is a new version, applied from
   the next minute close (sections 12 and 23).
 
 **Switching a factor off.** Every factor is on by default. In **Config → Factors** each
@@ -119,7 +119,7 @@ switched back on).
 | The stored bias and the chart's lines | `core:engine/bias_common.py` |
 | The signal, its table, whole rupees and live levels | `core:engine/signal_common.py` |
 | ATR-sized target and stop | `core:indicators/levels.py` |
-| Paper trades and their exits, hints, the paper bank | `core:trade/trades.py`, `core:trade/hints.py`, `core:trade/bank.py` |
+| Paper trades and their exits, hints, the paper bank | `trade:trades.py`, `trade:hints.py`, `trade:bank.py` |
 | Parameter versions and factor switches | `core:parameters/service.py` (`set_factor`), `core:parameters/model.py` |
 
 ---
@@ -775,15 +775,15 @@ Everything below is edited in the app: the **Config** button in the top bar open
 on the right, whose **Parameters** tab lists every value with its explanation, what
 raising and lowering it does, its default and the section that explains it below its name,
 and its allowed range under its input box. The values come in sections: the shared one
-(the hints, the bank, the headlines; `core:parameters/model.py`), NIFTY's
-(`nse:parameters.py`) and the metals' (`bullion:parameters.py`), each validated by its own
-model, and an app shows only its own markets' sections. The paths below are within a
+(the headlines; `core:parameters/model.py`), NIFTY's (`nse:parameters.py`), the metals'
+(`bullion:parameters.py`) and the trades' (the hints, the bank; `trade:parameters.py`), each validated by its own
+model, and an app shows only its own sections. The paths below are within a
 section; the editor shows them with the section first (`nse.weights.trend`). Each save
 is a new numbered version that applies from the next minute close (`news.poll_seconds`
 applies at once); an invalid save is rejected and the previous values stay in force. Any
 earlier version can be reverted to from the **Versions** tab. Versions are stored in the
 `config_versions` table; each section's file (`config/core/params.toml`,
-`config/nse/params.toml`, `config/bullion/params.toml`) only supplies it for a new
+`config/nse/params.toml`, `config/bullion/params.toml`, `config/trade/params.toml`) only supplies it for a new
 database.
 
 The factor switches (section 1) are parameters too, but are not in the Parameters tab:
@@ -1315,7 +1315,7 @@ parameters.
 | Gates, building the signal, its life cycle, live levels | `bullion:engine/signals.py` (`future_level_set`); the ATR maths in `core:indicators/levels.py` |
 | US data releases and the pause window | `bullion:market/us_events.py`; the file is `config/bullion/us-events.txt` |
 | Bias, signals and paper trades wired together | `bullion:engine/desk.py` |
-| Side-aware P&L, bullion cost and square-off rules | `core:trade/trades.py`, with bullion's rules in `bullion:engine/trade_rules.py` (`bullion_rules`) |
+| Side-aware P&L, bullion cost and square-off rules | `trade:trades.py`, with bullion's rules in `bullion:engine/trade_rules.py` (`bullion_rules`) |
 | MCX liveness, the restore after a restart, the spot tracker | `bullion:market/part.py` (`BullionMarket`: `status`, `restore`, `load_options`) |
 | Recording side-market ticks, replay | `core:market/session.py` (`is_side_market`), `core:feed/replay.py` |
 | Tests | `backend/apps/full/tests/test_bullion_trading.py`, `test_live_levels.py`, `backend/apps/full/tests/market/test_bullion_replay.py`, `backend/packages/bullion/tests/market/test_us_events.py`, `backend/packages/bullion/tests/indicators/test_futures.py` |

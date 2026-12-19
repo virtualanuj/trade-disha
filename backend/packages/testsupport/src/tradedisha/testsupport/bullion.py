@@ -1,6 +1,6 @@
 """MCX gold and silver futures in tests (needs `tradedisha.bullion`): the bullion part of a
-running app, contracts, candles, and harnesses around the bullion desk's bias, signal and
-paper engines."""
+running app, contracts, candles, and harnesses around the bullion desk's bias and signal
+engines (with its paper trades: `bullion_paper.py`)."""
 
 from __future__ import annotations
 
@@ -13,7 +13,6 @@ from tradedisha.bullion.config import BullionSettings
 from tradedisha.bullion.engine.bias import BullionBiasEngine
 from tradedisha.bullion.engine.desk import BullionDesk
 from tradedisha.bullion.engine.signals import BullionSignalEngine
-from tradedisha.bullion.engine.trade_rules import bullion_rules
 from tradedisha.bullion.market.part import BullionMarket
 from tradedisha.bullion.market.tracker import BullionContract, BullionTracker
 from tradedisha.bullion.market.us_events import UsEvent
@@ -23,18 +22,12 @@ from tradedisha.core.clock import MarketClock, ms_to_ist
 from tradedisha.core.engine.aggregator import Bias, Label
 from tradedisha.core.engine.bias_common import BiasComputed, OverlayPoint
 from tradedisha.core.engine.signal_common import Signal
-from tradedisha.core.engine.trading import Price
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.instruments.models import Instrument
 from tradedisha.core.market.candles import Candle
 from tradedisha.core.market.session import Session
-from tradedisha.core.parameters.model import CoreParams
 from tradedisha.core.store.db import connect
-from tradedisha.core.trade.trades import (
-    PaperTrade,
-    PaperTradeManager,
-)
 from tradedisha.testsupport.app import app_state, feed_session
 from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.params import app_parameters
@@ -138,7 +131,6 @@ class SignalHarness:
         self.conn = connect(tmp_path / "s.sqlite")
         app_parameters(self.conn, BullionSettings(_env_file=None), "bullion").load()  # version 1
         self.params = BullionParams()
-        self.core = CoreParams()  # the hints
         self.mcx = MarketClock(
             market_open=time(9, 0),
             market_close=time(23, 30),
@@ -174,48 +166,6 @@ class SignalHarness:
 
 
 CPI = UsEvent(at(20, 0), "CPI")  # the window is 19:45 to 20:15 at the default 15 / 15
-
-
-class PaperHarness(SignalHarness):
-    def __init__(
-        self,
-        tmp_path: Path,
-        *,
-        now: int,
-        events: tuple[UsEvent, ...] = (),
-        tracker: BullionTracker | None = None,
-    ) -> None:
-        super().__init__(tmp_path, now=now, events=events, tracker=tracker)
-        self.trades: list[PaperTrade] = []
-        self.prices: dict[str, Price] = {}
-        self.paper = self._manager()
-
-    def _manager(self) -> PaperTradeManager[BullionParams]:
-        return PaperTradeManager(
-            clock=self.mcx,
-            params=lambda: self.params,
-            hints=lambda: self.core.hints,
-            rules=bullion_rules(entry_block=self.engine.trade_block),
-            conn=self.conn,
-            signals=self.engine,
-            price=self.prices.get,
-            feed_live=lambda: self.live,
-            enforce_hours=True,
-            on_trade=self.trades.append,
-        )
-
-    def quote(self, key: str, ltp: float) -> None:
-        self.prices[key] = Price(ltp, self.now)
-        self.price(key, ltp)
-
-    def tick(self, key: str, ltp: float) -> None:
-        self.prices[key] = Price(ltp, self.now)
-        self.paper.on_tick(StampedTick(Tick(key=key, ts=self.now, ltp=ltp), self.now))
-
-    def short_silver(self) -> PaperTrade:
-        self.quote(SILVER_KEY, 170_000.0)
-        self.evaluate("SILVER", -0.7)
-        return self.paper.open(self.engine.active["SILVER"].id)
 
 
 def attach_desk(client: TestClient) -> tuple[AppState, BullionDesk]:

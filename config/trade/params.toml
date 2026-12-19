@@ -1,0 +1,19 @@
+# TradeDisha starting parameters: the trades' section, shared by every
+# market (hints, the paper bank). A database with no saved config takes these
+# values as part of version 1 (or as a version of their own when this module first runs on
+# a database another app made); after that the config is edited and versioned in the app
+# (the Config button) and this file is not read again. Unknown keys are errors, so typos
+# surface immediately.
+#
+# Units: percentages are percent (30 = 30 %), times are IST "HH:MM", durations are
+# minutes unless the key says seconds, prices are rupees, index moves are index points.
+
+[hints]                        # Book profit / Cut loss / Hold on open paper trades; advice only (spec §8.6)
+target_share = 0.8             # of the way from entry to target: book profit
+stop_share = 0.6               # of the way from entry to stop: cut loss
+giveback_share = 0.5           # of the best move given back: book profit
+giveback_min_share = 0.4       # ...once the best move reached this share of the way to target
+square_off_minutes = 10        # before the square-off: book a profit, cut an unbacked loss
+
+[bank]                         # the paper bank that funds paper trades (E17, spec §8.5)
+opening_balance = 2500000.0    # rupees; more later is a deposit, less a withdrawal

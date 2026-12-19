@@ -11,8 +11,9 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from tradedisha.core.engine.trading import BookSpec, TradeBook
-from tradedisha.core.trade.bank import PaperBank
-from tradedisha.core.trade.trades import PaperTrade, PaperTradeManager
+from tradedisha.trade.bank import PaperBank
+from tradedisha.trade.parameters import TradeParams
+from tradedisha.trade.trades import PaperTrade, PaperTradeManager
 
 if TYPE_CHECKING:
     from tradedisha.core.market.session import Session
@@ -37,7 +38,7 @@ class TradeDesk:
         # late-bound: main.py replaces `config_version` after the session is built
         return PaperBank(
             s.conn,
-            lambda: s.params().core.bank,
+            lambda: s.params().section(TradeParams).bank,
             lambda: s.config_version(),  # noqa: PLW0108
         )
 
@@ -53,7 +54,7 @@ class TradeDesk:
             enforce_hours=spec.enforce_hours,
             last_recorded=spec.last_recorded,
             conn=s.conn,
-            hints=lambda: s.params().core.hints,
+            hints=lambda: s.params().section(TradeParams).hints,
             on_trade=self.on_trade,
             bank=self.bank,
         )

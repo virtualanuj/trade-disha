@@ -43,7 +43,7 @@ def _fields(s: ParamSection) -> list[str]:
 
 
 def test_core_and_every_market_have_a_section() -> None:
-    assert sorted(s.name for s in SECTIONS) == ["bullion", "core", "nse"]
+    assert sorted(s.name for s in SECTIONS) == ["bullion", "core", "nse", "trade"]
 
 
 @pytest.mark.parametrize("section", SECTIONS, ids=lambda s: s.name)
@@ -118,8 +118,8 @@ def _leaves(data: object, prefix: str = "") -> dict[str, Any]:
 # Where each old group went; a group not named here kept its name in NIFTY's section. The
 # old `trend` and `macro` were read by both markets, so each takes its copy.
 MOVED = {
-    "hints": ["core.hints"],
-    "bank": ["core.bank"],
+    "hints": ["trade.hints"],
+    "bank": ["trade.bank"],
     "news": ["core.news"],
     "bullion": ["bullion.bullion"],
     "trend": ["nse.trend", "bullion.trend"],

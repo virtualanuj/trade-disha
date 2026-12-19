@@ -12,13 +12,7 @@ from tradedisha.core.engine.signal_common import Signal
 from tradedisha.core.engine.trading import Price
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
-from tradedisha.core.parameters.model import CoreParams
 from tradedisha.core.store.db import connect
-from tradedisha.core.trade.bank import PaperBank
-from tradedisha.core.trade.trades import (
-    PaperTrade,
-    PaperTradeManager,
-)
 from tradedisha.nse.engine.signals import SignalEngine
 from tradedisha.nse.engine.trade_rules import index_rules
 from tradedisha.nse.instruments.resolve import resolve_index
@@ -26,6 +20,12 @@ from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
 from tradedisha.nse.market.chain import ChainState
 from tradedisha.nse.parameters import NseParams
 from tradedisha.testsupport.clock import ist_ms
+from tradedisha.trade.bank import PaperBank
+from tradedisha.trade.parameters import TradeParams
+from tradedisha.trade.trades import (
+    PaperTrade,
+    PaperTradeManager,
+)
 
 TODAY = date(2026, 11, 12)  # a Thursday, not an expiry day
 M = 60_000
@@ -47,7 +47,7 @@ class IndexPaperHarness:
         self.r = resolve_index(master, "NIFTY", day, 25_000.0, strike_window=3)
         self.chain = ChainState.from_resolved(self.r)
         self.params = NseParams()
-        self.core = CoreParams()  # the hints and the bank
+        self.trade = TradeParams()  # the hints and the bank
         self.feed_live = True
         self.now = at(10, 0, day=day)
         self.prices: dict[str, Price] = {}
@@ -83,7 +83,7 @@ class IndexPaperHarness:
         return PaperTradeManager(
             clock=self.clock,
             params=lambda: self.params,
-            hints=lambda: self.core.hints,
+            hints=lambda: self.trade.hints,
             rules=index_rules(),
             conn=self.conn,
             signals=self.signals,
@@ -119,7 +119,7 @@ class IndexPaperHarness:
         return self.paper.open(signal.id)
 
 
-def with_opening(p: CoreParams, amount: float) -> CoreParams:
+def with_opening(p: TradeParams, amount: float) -> TradeParams:
     return p.model_copy(update={"bank": p.bank.model_copy(update={"opening_balance": amount})})
 
 
@@ -131,14 +131,14 @@ class BankHarness(IndexPaperHarness):
         super().__init__()
 
     def new_manager(self) -> PaperTradeManager[NseParams]:
-        self.core = with_opening(self.core, self.opening)
-        self.bank = PaperBank(self.conn, lambda: self.core.bank)
+        self.trade = with_opening(self.trade, self.opening)
+        self.bank = PaperBank(self.conn, lambda: self.trade.bank)
         mgr = super().new_manager()
         mgr.bank = self.bank
         return mgr
 
     def set_opening(self, amount: float) -> None:
-        self.core = with_opening(self.core, amount)
+        self.trade = with_opening(self.trade, amount)
 
     def close(self, trade: PaperTrade, price: float) -> PaperTrade:
         """Close by hand at `price`, unless the tick itself reached the target or stop."""

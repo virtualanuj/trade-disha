@@ -12,7 +12,7 @@ from datetime import time
 from typing import Literal, NamedTuple
 
 from tradedisha.core.engine.aggregator import Label
-from tradedisha.core.parameters.model import Hints
+from tradedisha.trade.parameters import Hints
 
 HintKind = Literal["BOOK_PROFIT", "CUT_LOSS", "HOLD"]
 

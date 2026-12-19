@@ -1,0 +1,23 @@
+[project]
+name = "tradedisha-trade"
+version = "0.1.0"
+description = "Paper trades, the paper bank that funds them and the hints on open trades"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "tradedisha-core",
+    "fastapi>=0.115",
+    "pydantic>=2.9",
+]
+
+[project.entry-points."tradedisha.modules"]
+trade = "tradedisha.trade.module:MODULE"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tradedisha"]
+
+[tool.uv.sources]
+tradedisha-core = { workspace = true }

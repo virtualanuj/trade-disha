@@ -1,10 +1,11 @@
-"""The module seam (spec §2.2): what a market package adds to an app.
+"""The module seam (spec §2.2): what a market or a feature package adds to an app.
 
-Each market package (`macro`, `nse`, `bullion`) publishes one `AppModule` as `MODULE` in
-the `tradedisha.modules` entry-point group. An app (`core:apps.py`) names its markets; the
-session builds each one's `MarketPart` and drives it, and the API and the WebSocket hub
-take the module's routers, signal part and frames. Core never imports a market: it knows
-them only through these classes, whose every hook does nothing by default.
+Each market package (`macro`, `nse`, `bullion`), and each feature (`trade`, the paper
+trades), publishes one `AppModule` as `MODULE` in the `tradedisha.modules` entry-point
+group. An app (`core:apps.py`) names its markets and features; the session builds each
+market's `MarketPart` and drives it, and the API and the WebSocket hub take the module's
+routers, signal part and frames. Core never imports one: it knows them only through these
+classes, whose every hook does nothing by default.
 """
 
 from __future__ import annotations
@@ -35,7 +36,7 @@ if TYPE_CHECKING:
     from tradedisha.core.api.ws import WsHub
     from tradedisha.core.app_state import AppState
     from tradedisha.core.clock import MarketClock
-    from tradedisha.core.engine.trading import MarketTrading
+    from tradedisha.core.engine.trading import MarketTrading, Trading
     from tradedisha.core.feed.bus import StampedTick
     from tradedisha.core.feed.provider import SubscriptionChange
     from tradedisha.core.feed.synthetic import SyntheticUniverse
@@ -197,7 +198,7 @@ class MarketPart:
 
 
 class AppModule:
-    """A market package as an app sees it. Every hook is optional."""
+    """A market or feature package as an app sees it. Every hook is optional."""
 
     name: str = ""
     requires: tuple[str, ...] = ()
@@ -230,6 +231,11 @@ class AppModule:
 
     def market(self, session: Session) -> MarketPart | None:
         """The market's runtime part, built with the session."""
+        return None
+
+    def trading(self, session: Session) -> Trading | None:
+        """Who opens the markets' books of paper trades (`core:engine/trading.py`), built with
+        the session before its markets; None: not this module."""
         return None
 
     def signal_part(self) -> SignalPart | None:
@@ -305,15 +311,16 @@ class UnknownAppError(RuntimeError):
 
 def select_app(name: str) -> AppDeclaration:
     """The installed app called `name` (`TRADEDISHA_APP`); refuses an unknown one, and one
-    whose markets are not installed or miss a market they require."""
+    whose markets or features are not installed or miss a market they require."""
     apps = installed_apps()
     app = apps.get(name)
     if app is None:
         raise UnknownAppError(f"no app {name!r}; installed: {', '.join(sorted(apps)) or 'none'}")
     modules = installed_modules()
-    missing = [m for m in app.markets if m not in modules]
-    if missing:
-        raise UnknownAppError(f"app {name!r} needs markets not installed: {', '.join(missing)}")
+    for kind, names in (("markets", app.markets), ("features", app.features)):
+        missing = [m for m in names if m not in modules]
+        if missing:
+            raise UnknownAppError(f"app {name!r} needs {kind} not installed: {', '.join(missing)}")
     for m in app.markets:
         absent = [r for r in modules[m].requires if r not in app.markets]
         if absent:
@@ -322,9 +329,10 @@ def select_app(name: str) -> AppDeclaration:
 
 
 def app_modules(app: AppDeclaration) -> list[AppModule]:
-    """The app's market modules, in the app's order: the order the session drives them."""
+    """The app's modules: its markets in the app's order, the order the session drives them,
+    then its features."""
     modules = installed_modules()
-    return [modules[m] for m in app.markets]
+    return [modules[m] for m in app.modules]
 
 
 # -- parameters ------------------------------------------------------------------------------

@@ -12,6 +12,7 @@ import pytest
 from tradedisha.core.apps import AppDeclaration
 from tradedisha.core.clock import IST, MarketClock
 from tradedisha.core.config import CoreSettings
+from tradedisha.core.engine.trading import NoTrades
 from tradedisha.core.events import EventBus
 from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import LatencyTracker
@@ -19,6 +20,7 @@ from tradedisha.core.modules import (
     AppModule,
     MarketPart,
     UnknownAppError,
+    app_modules,
     parameter_service,
     select_app,
 )
@@ -162,3 +164,24 @@ def test_a_market_without_what_it_requires_is_refused(monkeypatch: pytest.Monkey
     monkeypatch.setattr("tradedisha.core.modules.installed_modules", lambda: {})
     with pytest.raises(UnknownAppError, match="not installed: needy"):
         select_app("app")
+
+
+def test_features_come_after_the_markets_and_must_be_installed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class Plain(AppModule):
+        def __init__(self, name: str) -> None:
+            self.name = name
+
+    app = AppDeclaration("app", ("a", "b"), (), features=("extra",))
+    installed: dict[str, AppModule] = {n: Plain(n) for n in ("extra", "b", "a")}
+    monkeypatch.setattr("tradedisha.core.modules.installed_apps", lambda: {"app": app})
+    monkeypatch.setattr("tradedisha.core.modules.installed_modules", lambda: installed)
+    assert [m.name for m in app_modules(select_app("app"))] == ["a", "b", "extra"]
+    del installed["extra"]
+    with pytest.raises(UnknownAppError, match="features not installed: extra"):
+        select_app("app")
+
+
+def test_a_session_without_a_trade_module_has_no_trades(tmp_path: Path) -> None:
+    assert isinstance(_session(tmp_path, [Recorder("a", [])]).trading, NoTrades)

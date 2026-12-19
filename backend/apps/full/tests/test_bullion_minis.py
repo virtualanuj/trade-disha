@@ -13,19 +13,19 @@ from tradedisha.core.engine.bias_common import BiasComputed
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.store.db import connect
-from tradedisha.core.trade.trades import PaperError
 from tradedisha.testsupport.app import app_state, publish
 from tradedisha.testsupport.bullion import (
     GOLD_KEY,
     GOLDM_KEY,
     SILVER_KEY,
-    PaperHarness,
     at,
     bullion_bias,
     bullion_contracts,
     bullion_of,
     rising_candles,
 )
+from tradedisha.testsupport.bullion_paper import PaperHarness
+from tradedisha.trade.trades import PaperError
 
 M = 60_000
 

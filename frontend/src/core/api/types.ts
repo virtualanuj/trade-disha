@@ -297,13 +297,15 @@ export interface BiasOut {
  * section by group: `params.nse.bias.entry_threshold`. */
 export type ParamValues = Record<string, Record<string, unknown>>
 
-/** The config in force: a numbered, tagged version of the tunable parameters. */
-/** A parameter section: its stored name ("nse") and its name on the screens ("NIFTY"). */
+/** A parameter section: its stored name ("nse") and its name on the screens ("NIFTY").
+ * `shared`: no market's (core's, the trades'), so a revert restores it only when asked. */
 export interface ParamSectionRef {
   name: string
   label: string
+  shared: boolean
 }
 
+/** The config in force: a numbered, tagged version of the tunable parameters. */
 export interface ParametersOut {
   version: number
   tag: string
