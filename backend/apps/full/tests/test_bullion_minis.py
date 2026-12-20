@@ -86,7 +86,8 @@ def test_a_mini_by_hand_defaults_to_its_lots_and_blocks_its_metals_margin(
     q = h.paper.quote_manual("GOLDM", "SELL_FUT", None)
     assert (q.instrument_key, q.lots, q.qty, q.refusal) == (GOLDM_KEY, 3, 30, None)
     assert q.cost is not None
-    assert q.blocked == pytest.approx(0.10 * 135_000.0 * 30 + q.cost)  # GOLD's 10 %
+    # GOLD's 10 %, and the charges going in
+    assert q.needed == pytest.approx(0.10 * 135_000.0 * 30 + (q.entry_charges or 0.0))
     t = h.paper.open_manual("GOLDM", "SELL_FUT", None, lots=5)
     assert (t.index, t.instrument_key, t.lots, t.qty) == ("GOLDM", GOLDM_KEY, 5, 50)
     assert t.is_manual

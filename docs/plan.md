@@ -3160,6 +3160,26 @@ between the figures, which ran together on gold's prices.
   charges the closing order on the price it closes at.
 - `nse:research/scoring.py` keeps ₹60 as a constant, so past research stays comparable.
 
+## Milestone E82.3 — Real payments (20/12/2026, enhancement 82)
+
+**Goal:** money leaves and reaches the paper bank when it would at a broker.
+
+**Built:**
+- `trade:payments.py`, pure: what opening and closing a trade moves at once, holds, and brings in
+  later. `TradeRules.margin` took the place of `block`; None is a contract paid for in full.
+- Core's `006_trade_payments.sql`: `opening_cash`, `closing_cash`, `arriving` and `arrives_on` on
+  `paper_trades`. All NULL on a trade from before, which settles as it did. The trade's product
+  (intraday or carry) is left to E82.4, which first needs it.
+- `MarketClock.next_trading_day`; `PaperBank` takes the market clock's day, so money arrives in a
+  replay as it did live. `reserve` is told whether the money is for an option.
+- The bank's summary has the money arriving by day and what is free for options; the statement has
+  Premium paid, Option sold, Margin held, Margin freed and Money arrived. The `bank` frame is also
+  sent when the day changes.
+- The page: the bank strip, the statement's two groups of columns, "Money in" on an open trade,
+  "Needed to open" on the ticket, and when a closed trade's money reaches the bank.
+- On a copy of the live database the bank, its statement and all 191 trades read the same before
+  and after.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

@@ -20,7 +20,6 @@ def index_rules(
         closes=lambda expiry, day: expiry_closes if expiry == day.isoformat() else closes,
         lots=lambda p, _c: p.paper.lots,
         charges="option",
-        block=lambda _p, _index, entry, qty, cost: entry * qty + cost,  # the premium paid
         last_entry=lambda p, expiry_day: (
             p.signal.last_signal_time_expiry if expiry_day else p.signal.last_signal_time
         ),

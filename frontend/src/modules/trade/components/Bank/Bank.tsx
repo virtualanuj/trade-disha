@@ -23,35 +23,67 @@ export function Bank({ bank, openTrades }: Props) {
     ? openTrades.reduce((n, t) => n + (t.live_net ?? 0), 0)
     : null
   const empty = bank.available <= 0
+  const emptyForOptions = bank.available_options <= 0
   return (
     <div
       className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs"
       data-testid="bank"
-      title={`Cash in: ${fmtRupees(bank.opening_balance)} (change it in Config: more is a deposit, less a withdrawal). A trade blocks its premium (options) or margin (futures) plus charges, and settles its net P&L when it closes.`}
+      title={`Cash in: ${fmtRupees(bank.opening_balance)} (change it in Config: more is a deposit, less a withdrawal). An option is paid for when it is bought; a future holds its margin. Losses and charges leave at once, and what a trade brings in arrives the next working day.`}
     >
       <span className="text-[10px] uppercase tracking-wide text-fg-muted">Paper bank</span>
       <span>
-        <span className="text-fg-muted">Balance </span>
-        <span className="font-mono" data-testid="bank-balance">
+        <span className="text-fg-muted">Cash </span>
+        <span
+          className="font-mono"
+          data-testid="bank-balance"
+          title={
+            bank.balance < 0 && bank.arriving > 0
+              ? 'Below zero: options were bought with money that is still on its way.'
+              : undefined
+          }
+        >
           {fmtRupees(bank.balance)}
         </span>
       </span>
       <span>
-        <span className="text-fg-muted">Blocked </span>
+        <span className="text-fg-muted">Margin used </span>
         <span className="font-mono" data-testid="bank-blocked">
           {fmtRupees(bank.blocked)}
         </span>
       </span>
+      {bank.arrivals.map((a) => (
+        <span key={a.day}>
+          <span className="text-fg-muted">Arriving {fmtDate(a.day)} </span>
+          <span className="font-mono">{fmtRupees(a.amount)}</span>
+        </span>
+      ))}
       <span>
-        <span className="text-fg-muted">Available </span>
+        <span className="text-fg-muted">Free </span>
         <span
           className={`font-mono ${empty ? 'text-bear' : ''}`}
           data-testid="bank-available"
-          title={empty ? 'Nothing left to trade with: no paper trade can open.' : undefined}
+          title={
+            !empty
+              ? undefined
+              : emptyForOptions
+                ? 'Nothing left to trade with: no paper trade can open.'
+                : 'Only options can be bought, with what options were sold for.'
+          }
         >
           {fmtRupees(bank.available)}
         </span>
       </span>
+      {bank.available_options !== bank.available ? (
+        <span title="With what options were sold for: it buys other options before it arrives">
+          <span className="text-fg-muted">Free for options </span>
+          <span
+            className={`font-mono ${emptyForOptions ? 'text-bear' : ''}`}
+            data-testid="bank-available-options"
+          >
+            {fmtRupees(bank.available_options)}
+          </span>
+        </span>
+      ) : null}
       {unrealised !== null ? (
         <span>
           <span className="text-fg-muted">Unrealised </span>

@@ -157,11 +157,14 @@ inside Trade. Rename Tools to Admin"; then "rename Trades to Trade in menu".
   sale, exchange and SEBI fees, stamp duty on the purchase, GST, and ₹50 when the app squares a
   trade off. The rates are parameters, from a discount broker's published list (20/12/2026). A
   trade keeps the rates it opened with. They replace the flat cost, whose parameters are gone.
-- Trades closed before this keep their figures.
+- Money arrives at the start of the next working day of the trade's own market (its holiday
+  file). A future's closing charges are paid at once even when its profit comes later. Cash can
+  read below zero when options are bought with sale money still on its way.
+- Trades from before keep their figures; one open across the update settles the old way.
 - Left out: physical delivery, option selling, market depth, intraday margin calls, income tax.
 
-**Built so far:** Milestones E82.1, prices and hours, and E82.2, charges (plan.md); spec §8.1,
-§8.8. To come: E82.3 payments, E82.4 carry.
+**Built so far:** Milestones E82.1, prices and hours, E82.2, charges, and E82.3, payments
+(plan.md); spec §8.1, §8.8, §8.9. To come: E82.4 carry.
 
 ## Open
 

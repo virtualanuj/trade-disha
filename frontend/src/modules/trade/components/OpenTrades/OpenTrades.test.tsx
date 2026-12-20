@@ -44,6 +44,14 @@ describe('OpenTrades', () => {
     expect(screen.getByTestId('at-stop-t1')).toHaveTextContent('−₹1,100')
   })
 
+  it('shows the money in each trade: an option’s premium, a future’s margin', () => {
+    const future = { ...trade, id: 'g', direction: 'SELL_FUT', blocked: 612_000 } as const
+    render(<OpenTrades trades={[trade, future]} now={trade.entry_ts} canClose />)
+    expect(screen.getByRole('columnheader', { name: 'Money in' })).toBeInTheDocument()
+    expect(screen.getByTestId('money-in-t1')).toHaveTextContent('₹6,565')
+    expect(screen.getByTestId('money-in-g')).toHaveTextContent('₹6,12,000')
+  })
+
   it('closes on click and reports a refusal', async () => {
     const onClose = vi.fn().mockRejectedValue(new Error('feed is not live'))
     render(<OpenTrades trades={[trade]} now={trade.entry_ts} canClose onClose={onClose} />)

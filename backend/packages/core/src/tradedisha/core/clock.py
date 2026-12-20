@@ -121,6 +121,13 @@ class MarketClock:
         d = day or self.today()
         return d.weekday() < 5 and d not in self._holidays
 
+    def next_trading_day(self, after: date) -> date:
+        """The first day after `after` that the market opens on."""
+        day = after + timedelta(days=1)
+        while not self.is_trading_day(day):
+            day += timedelta(days=1)
+        return day
+
     def open_time(self, day: date | None = None) -> time:
         """When the session opens on a day: the usual time, or a late open."""
         return self._late_opens.get(day or self.today(), self._open)

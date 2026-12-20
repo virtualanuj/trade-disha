@@ -128,3 +128,22 @@ def test_the_clock_states_its_hours() -> None:
         market_open=time(9, 15), market_close=time(15, 30), pre_open_start=time(9, 0)
     )
     assert clock.hours_text(date(2026, 11, 12)) == "09:15 to 15:30 IST"
+
+
+def test_the_next_trading_day_skips_weekends_and_holidays() -> None:
+    thu = date(2026, 11, 12)
+    c = _clock(datetime.combine(thu, time(10, 0), tzinfo=IST))
+    assert c.next_trading_day(thu) == date(2026, 11, 13)
+    assert c.next_trading_day(date(2026, 11, 13)) == date(2026, 11, 16)
+    assert c.next_trading_day(date(2026, 11, 14)) == date(2026, 11, 16)
+    closed = _clock(
+        datetime.combine(thu, time(10, 0), tzinfo=IST),
+        frozenset({date(2026, 11, 13), date(2026, 11, 16)}),
+    )
+    assert closed.next_trading_day(thu) == date(2026, 11, 17)
+
+
+def test_a_late_open_is_a_trading_day() -> None:
+    late = MarketCalendar(frozenset(), {date(2026, 11, 13): time(17, 0)})
+    c = _mcx(datetime(2026, 11, 12, 23, 0, tzinfo=IST), late)
+    assert c.next_trading_day(date(2026, 11, 12)) == date(2026, 11, 13)

@@ -20,6 +20,13 @@ export interface BankLedgerEntryOut {
   config_version: number | null
 }
 
+/** Money closed trades bring in on a later day (spec §8.9). */
+export interface ArrivalOut {
+  /** ISO */
+  day: string
+  amount: number
+}
+
 /** The paper bank that funds paper trades (spec §8.5). Mirrors trade:api/trades.py BankOut. */
 export interface BankOut {
   /** the parameter in force: cash put in, net of withdrawals */
@@ -31,32 +38,53 @@ export interface BankOut {
   withdrawn: number
   /** net of every closed trade the bank funded */
   realised: number
-  /** opening balance plus realised */
+  /** the cash in the account now */
   balance: number
-  /** held by open trades */
+  /** margin held by open trades */
   blocked: number
   /** balance minus blocked: what a new trade can draw on */
   available: number
+  /** the same with what options were sold for, which buys options at once */
+  available_options: number
+  /** what closed trades bring in later, and by day, soonest first */
+  arriving: number
+  arrivals: ArrivalOut[]
   open_trades: number
   /** oldest first */
   ledger: BankLedgerEntryOut[]
 }
 
-export type StatementKind = 'OPEN' | 'DEPOSIT' | 'WITHDRAW' | 'BLOCK' | 'SETTLE'
+export type StatementKind =
+  | 'OPEN'
+  | 'DEPOSIT'
+  | 'WITHDRAW'
+  | 'PREMIUM'
+  | 'SALE'
+  | 'MARGIN'
+  | 'RELEASE'
+  | 'ARRIVE'
+  // trades opened before the payments (spec §8.9)
+  | 'BLOCK'
+  | 'SETTLE'
 
 /** one cash move in the paper bank and its figures after it (spec §8.5) */
 export interface StatementRowOut {
   /** epoch ms: wall clock for a cash move, market time for a trade */
   ts: number
   kind: StatementKind
-  /** change in what is blocked: + when a trade opens, − when it settles */
+  /** change in the margin held */
   held: number
-  /** change in the balance: deposit +, withdrawal −, a settled trade's net ± */
+  /** change in the cash */
   cash: number
+  /** change in what is arriving */
+  due: number
+  /** what the trade's order was charged, already in `cash` or `due` */
+  charges: number
   balance: number
   blocked: number
+  arriving: number
   available: number
-  /** the trade, for BLOCK and SETTLE rows */
+  /** the trade; null for a deposit or withdrawal */
   trade_id: string | null
   index: string | null
   direction: SignalDirection | null
@@ -110,10 +138,14 @@ export interface PaperTradeOut {
   gross: number | null
   net: number | null
   warning: 'bias_reversed' | null
-  /** money held in the paper bank while open (E17) */
+  /** margin held in the paper bank while open; 0 for an option, which is paid for */
   blocked: number
   /** funded by the paper bank; false for trades from before it */
   banked: boolean
+  /** what its close brings into the bank later, and the ISO day it arrives; null until it
+   * closes, and for a trade from before the payments (spec §8.9) */
+  arriving: number | null
+  arrives_on: string | null
   /** target or stop changed after it opened (E23) */
   levels_edited: boolean
   /** opened by hand, with no signal (E23) */
@@ -234,9 +266,9 @@ export interface TicketOut {
   entry_charges: number | null
   exit_fixed: number | null
   exit_pct: number | null
-  /** what the paper bank would hold */
-  blocked: number | null
-  /** free money in the paper bank */
+  /** what must be free in the paper bank to open it */
+  needed: number | null
+  /** the bank's money free for this kind of contract */
   available: number | null
   /** why an open would be refused now */
   refusal: string | null
@@ -267,7 +299,8 @@ export interface JournalOut {
   open_trades: number
 }
 
-/** Sent when a paper trade opens, closes or changes, and when the parameters change. */
+/** Sent when a paper trade opens, closes or changes, when the parameters change, and when a
+ * new day brings money in. */
 export interface BankFrame extends FrameBase {
   type: 'bank'
   payload: BankOut

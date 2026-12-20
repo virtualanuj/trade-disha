@@ -514,6 +514,16 @@ describe('TradeLog', () => {
     expect(facts.getByText('EMA9 above EMA21 by 0.10%')).toBeInTheDocument()
   })
 
+  it('says what the trade had in it, and when its money reaches the bank', async () => {
+    const paid = { ...win, arriving: 8_390, arrives_on: '2026-11-13' }
+    setup([paid])
+    await screen.findByTestId('trade-w1')
+    fireEvent.click(toggle('w1'))
+    const facts = within(await screen.findByTestId('trade-detail-w1'))
+    expect(facts.getByTestId('fact-money')).toHaveTextContent('Premium paid₹6,565')
+    expect(facts.getByTestId('fact-arrives')).toHaveTextContent('₹8,390 on 13/11/2026')
+  })
+
   it('works the risk out from the other side for a short future', async () => {
     setup()
     await screen.findByTestId('trade-g1')

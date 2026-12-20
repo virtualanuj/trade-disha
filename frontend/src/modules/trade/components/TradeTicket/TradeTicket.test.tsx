@@ -31,7 +31,7 @@ const ticket: TicketOut = {
   entry_charges: 60,
   exit_fixed: 0,
   exit_pct: 0,
-  blocked: 5260,
+  needed: 5260,
   available: 2_500_000,
   refusal: null,
 }
@@ -63,7 +63,8 @@ describe('TradeTicket', () => {
     expect(load).toHaveBeenCalledWith(target, expect.any(AbortSignal))
     expect(screen.getByRole('dialog', { name: 'Paper trade NIFTY 25050 CE' })).toBeInTheDocument()
     expect(screen.getByTestId('ticket-ltp')).toHaveTextContent('81.00') // the socket's, not 80
-    expect(screen.getByTestId('trade-ticket')).toHaveTextContent('₹5,260')
+    expect(screen.getByTestId('trade-ticket')).toHaveTextContent('Needed to open₹5,260')
+    expect(screen.getByTestId('trade-ticket')).toHaveTextContent('Free for options₹25,00,000')
     expect(box('Target')).toHaveValue(104)
     expect(box('Stop')).toHaveValue(68)
     expect(screen.getByTestId('ticket-levels-note')).toHaveTextContent(

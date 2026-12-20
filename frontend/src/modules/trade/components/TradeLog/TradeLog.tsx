@@ -15,6 +15,7 @@ import type {
 import {
   directionLabel,
   instrumentLabel,
+  isFuture,
   instrumentName,
   isLong,
   sideTag,
@@ -29,6 +30,7 @@ import {
   fmtSigned,
   pnlColour,
 } from '../../../../core/lib/format'
+import { moneyIn } from '../../lib/money'
 import { basisOf, levelPnl } from '../../lib/pnl'
 import { biasFromSignal } from '../../../../core/lib/signalBias'
 import { useInFlight } from '../../lib/useInFlight'
@@ -916,9 +918,22 @@ function TradeFacts({ t, now }: { t: PaperTradeOut; now: number }) {
         >
           {riskMoney > 0 && net != null ? `${fmtSigned(net / riskMoney, 1)} R` : '—'}
         </Fact>
-        <Fact id="blocked" label="Held in the bank" title="Premium or margin, plus charges">
-          {fmtRupees(t.blocked)}
+        <Fact id="money" label={isFuture(t.direction) ? 'Margin held' : 'Premium paid'}>
+          {fmtRupees(moneyIn(t))}
         </Fact>
+        {t.arrives_on ? (
+          <Fact
+            id="arrives"
+            label="Into the bank"
+            title={
+              isFuture(t.direction)
+                ? 'The profit, the next working day'
+                : 'The sale money less charges, the next working day; it can buy options before then'
+            }
+          >
+            {fmtRupees(t.arriving)} on {fmtDate(t.arrives_on)}
+          </Fact>
+        ) : null}
       </dl>
     </div>
   )

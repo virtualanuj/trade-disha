@@ -410,7 +410,7 @@ and its group's heading ("NIFTY · bias").
 | bullion · bullion | `gold_lots`, `goldm_lots`, `silver_lots`, `silverm_lots` | 1 each (default lots per contract; the signal card and a ticket can change them) |
 | bullion · bullion | `event_pause_before_minutes`, `event_pause_after_minutes` | 15, 15 (the pause around each US data release, §26; both 0 = no pause) |
 | bullion · bullion | `event_end_waiting`, `event_block_trades` | `off`, `off` (`on` ends a signal still waiting when a pause starts; `on` refuses a bullion trade opened by hand during one) |
-| bullion · bullion | `gold_margin_pct`, `silver_margin_pct` | 10, 12 (% of value a future blocks in the paper bank, §8.5) |
+| bullion · bullion | `gold_margin_pct`, `silver_margin_pct` | 10, 12 (% of value the paper bank holds as a future's margin, §8.9) |
 | bullion · bullion | `macro_weight` | 0.10 (other markets' share: USD/INR, the other metal and the metal's spot price) |
 | bullion · bullion | `oi_weight`, `flow_weight`, `options_weight` | 0.15, 0.15, 0.15 (trend has what OI, flow, macro and the MCX options leave) |
 | bullion · bullion | `option_roll_days`, `option_strike_window`, `option_recenter_strikes`, `option_pcr_strikes`, `option_window_minutes` | 2, 10, 3, 5, 30 (the MCX options read, §24.1, §25) |
@@ -940,7 +940,7 @@ POST /paper-trades {signal_id, lots?}
   → slippage = fill − signal.entry_price
   → quantity = lot_size × lots: the lots sent, else the default (`paper.lots`; bullion: the
     contract's point value × its lots, by default `bullion.<contract>_lots`, §26)
-  → the paper bank blocks the trade's money, or refuses (409) if it cannot (§8.5)
+  → the paper bank pays for it, or refuses (409) if it cannot (§8.5, §8.9)
   → status OPEN; target/stop = the signal's live levels at the fill price (§21.2), so the
     trade gets what the card's Live row showed; signal_entry keeps the fired entry
 ```
@@ -959,8 +959,8 @@ digits, so none can clash).
 GET /paper-trades/ticket?index=&direction=&strike=&contract=&lots=
   (strike for an option only; `index` names the bullion contract, and `contract`, if
   sent, must be the same; lots 1 to 100, the contract's default by default)
-  → the contract, its price now, lots and quantity, charges, the money the bank would
-    block and the money free, the signal rule's target and stop at that price, and
+  → the contract, its price now, lots and quantity, charges, the money it needs
+    (`needed`) and the money free for it, the signal rule's target and stop at that price, and
     `refusal`: why an open would be refused now, if it would be. Nothing is opened.
 POST /paper-trades/manual {index, direction, strike?, quoted?, target?, stop?, contract?, lots?}
   → lots outside 1 to 100 are refused (409); on the ticket they are its refusal
@@ -976,7 +976,7 @@ POST /paper-trades/manual {index, direction, strike?, quoted?, target?, stop?, c
     short (else 409, nothing opened)
   → signal_entry = `quoted`, the price the ticket showed (the fill if none), so
     slippage = fill − quoted
-  → the paper bank blocks the money as for a signal trade; no signal is marked traded
+  → the paper bank pays as for a signal trade; no signal is marked traded
 ```
 
 The level rule lives in one place for signals and these trades
@@ -1071,20 +1071,23 @@ GOLD, GOLDM, SILVER and SILVERM draw on the same money. Nothing is ever
 deleted.
 
 ```
-blocked   = entry × quantity + charges                             index option (premium paid)
-blocked   = margin_pct(metal) / 100 × entry × quantity + charges   bullion future (a mini: its metal's)
-balance   = opening balance + Σ net of every closed trade the bank funded
-held      = Σ blocked of open trades
-available = balance − held
+balance           = opening balance + what every trade has paid in or out so far (the cash)
+blocked           = Σ margin of the open futures
+available         = balance − blocked
+arriving          = what closed trades bring in on a later day
+available_options = available + what options were sold for, still arriving
 ```
 
-- **Entry.** After the usual checks (§8.1), a trade opens only if `blocked ≤ available`;
-  otherwise 409 `not enough money in the paper bank: needs ₹X, ₹Y available`. The signal is
-  not marked traded, so it can still be taken once money frees up. The trade stores
-  `blocked` and `banked = 1`.
-- **Exit.** Closing releases the block and settles net P&L into the balance: profit is
-  deposited, loss deducted, charges always deducted. A futures loss can exceed the margin it
-  blocked, so the balance can go negative; every new trade is then refused.
+What each order moves, and when, is §8.9.
+
+- **Entry.** After the usual checks (§8.1), a trade opens only if the money it needs is free
+  (`available_options` for an option, `available` for a future); otherwise 409 `not enough
+  money in the paper bank: needs ₹X, ₹Y available`, with the money that is still on its way.
+  The signal is not marked traded, so it can still be taken once money frees up. The trade
+  stores `banked = 1`.
+- **Below zero.** A futures loss can exceed its margin, so the balance can go negative; every
+  new trade is then refused. It also goes below zero when options are bought with sale money
+  that has not arrived.
 - **Parameters.** `bank.opening_balance` (default ₹25 lakh), `bullion.gold_margin_pct` (10)
   and `bullion.silver_margin_pct` (12), edited in Config → Parameters.
 - **Deposits and withdrawals.** The opening balance is the cash put in. Its first read
@@ -1100,17 +1103,17 @@ available = balance − held
   in `paper_trades` (`banked = 1`). A trade with `banked = 0` (recorded without the bank)
   was not funded and never counts.
 - **API.** `GET /api/bank` → opening balance, when the bank opened, deposited, withdrawn,
-  realised, balance, blocked, available, open trades and the ledger (oldest first). The
-  same object is in `hello` (`bank`) and in a `bank` frame after any paper-trade change
-  and after a parameters change. The page shows it as a strip above the open trades and
+  realised, balance, blocked, available, `available_options`, `arriving` and `arrivals` (by
+  day), open trades and the ledger (oldest first). The same object is in `hello` (`bank`) and
+  in a `bank` frame after any paper-trade change, after a parameters change, and when the
+  market clock's day changes, since money then arrives. The page shows it as a strip above the open trades and
   at the top of the Trade page, with unrealised P&L (the open trades' live net) beside it.
-  Each open trade shows what it blocks.
+  Each open trade shows the money in it: its premium or its margin.
 - **Statement.** `GET /api/bank/statement?from=&to=&kind=&index=` lists every cash move,
-  oldest first. The ledger's rows come first: `OPEN`, `DEPOSIT`, `WITHDRAW`. Then, for each
-  funded trade, a `BLOCK` at its entry and a `SETTLE` at its exit. Each row has `held` (the
-  change in what is blocked: + at `BLOCK`, − at `SETTLE`), `cash` (the change in the
-  balance: a deposit +, a withdrawal −, the settled net ±), the balance, blocked and
-  available after it, and the trade (id, market, direction, strike, symbol) for trade rows.
+  oldest first: the ledger's rows (`OPEN`, `DEPOSIT`, `WITHDRAW`), and each funded trade's
+  (§8.9). Each row has the change in the margin (`held`), in the cash (`cash`) and in what is
+  arriving (`due`), the order's `charges` (already in those), the balance, blocked, arriving
+  and available after it, and the trade (id, market, direction, strike, symbol) for trade rows.
   There is one account per database, so every app lists every row and the balance adds up
   from the rows shown; `own` is false on a trade of a market the app does not load (no
   loaded part's `MarketTrading` owns it), which the page shows as a plain ledger row: its date,
@@ -1228,6 +1231,36 @@ contract note.
   part and a percentage (`exit_fixed`, `exit_pct`), so `modules/trade/lib/pnl.ts:netAt` gives
   the net at any price. It can differ from the server by a few paise, from each line's rounding.
 
+### 8.9 Payments
+
+`trade:payments.py` says what each order does to the bank's money, as at a broker. A purchase
+and a loss are paid at once; what a trade brings in arrives the next working day.
+
+| Event | Cash | Margin | Arriving |
+|---|---|---|---|
+| An option is bought | − premium − charges | | |
+| An option is sold | | | + sale money − charges |
+| A future is opened | − charges | + `margin_pct(metal)` % of its value (a mini: its metal's) | |
+| A future is closed at a profit | − charges | − its margin | + the profit |
+| A future is closed at a loss | − charges − the loss | − its margin | |
+| The day comes | + what was arriving | | − the same |
+
+- **The working day** is the trade's own market's: the first day after the close that is not a
+  weekend or in its holiday file (`core:clock.py:MarketClock.next_trading_day`). The money is in
+  from the first moment of that day on the market clock. A trade squared off for an earlier day
+  (§8.1) is paid from that day.
+- **Sale money.** What options were sold for buys other options before it arrives, and nothing
+  else. `TradeRules.margin` tells the two kinds apart: None for a contract paid for in full.
+- **An option sold for less than its charges** brings nothing in; the difference is paid at once.
+- **Stored with the trade.** `paper_trades` keeps what opening and closing it moved at once
+  (`opening_cash`, `closing_cash`), what its close brings in (`arriving`) and the day
+  (`arrives_on`). The bank adds them up. For a closed trade the three amounts are its net.
+- **On the statement** an option has a `PREMIUM` and a `SALE` row and a future a `MARGIN` and a
+  `RELEASE`, and either has an `ARRIVE` once its money is in.
+- **Trades from before.** A trade with no `opening_cash` held its premium or margin plus its
+  charges (`blocked`) while open, and settled its whole net when it closed: a `BLOCK` and a
+  `SETTLE` row. One that was open across the change still does.
+
 ---
 
 ## 9. Persistence and cleanup
@@ -1268,7 +1301,7 @@ so a build from before the split sees a newer file as current.
 | `signals` | core | the `Signal` fields (§7.3), with `index` stored as `idx` | every signal, live and shadow, index and bullion |
 | `signal_outcomes` | nse | signal_id, end_ts, result, result_ts, best/worst price and ts, px_1m/5m/15m, spot_at_fire, spot_pre_move, spot_best_move, final | what each index signal's option did next (§21.3) |
 | `config_versions` | core | version, tag, created_ts, source, reverted_from, params_json | every saved parameter set (§3.2) |
-| `paper_trades` | core | id, signal_id, idx, instrument_key, trading_symbol, direction, strike, expiry, lots, qty, signal_entry, entry_price, entry_ts, slippage, target_price, stop_price, cost, status, exit_price, exit_ts, exit_reason, exit_fill_quality, exit_price_age_ms, gross, net, warning, blocked, banked, levels_edited, hint, hint_reason, hint_ts, best_price, first_exit_hint, first_exit_hint_ts, first_exit_hint_price, rates | index and bullion paper trades; `blocked` and `banked` are the paper bank's (§8.5); `signal_id` is `manual` for a trade opened by hand, and `levels_edited` marks a target or stop changed after the fill (§8.1); the hint fields and `best_price` are §8.6's; `rates` is what its orders are charged (§8.8), NULL on a trade from before the charges |
+| `paper_trades` | core | id, signal_id, idx, instrument_key, trading_symbol, direction, strike, expiry, lots, qty, signal_entry, entry_price, entry_ts, slippage, target_price, stop_price, cost, status, exit_price, exit_ts, exit_reason, exit_fill_quality, exit_price_age_ms, gross, net, warning, blocked, banked, levels_edited, hint, hint_reason, hint_ts, best_price, first_exit_hint, first_exit_hint_ts, first_exit_hint_price, rates, opening_cash, closing_cash, arriving, arrives_on | index and bullion paper trades; `blocked` and `banked` are the paper bank's (§8.5); `signal_id` is `manual` for a trade opened by hand, and `levels_edited` marks a target or stop changed after the fill (§8.1); the hint fields and `best_price` are §8.6's; `rates` is what its orders are charged (§8.8), NULL on a trade from before the charges; the last four are what it moved in the bank and when (§8.9), NULL on a trade from before the payments |
 | `paper_trade_levels` | core | id, trade_id, ts, target, stop, ltp, source | every set of levels a paper trade has had: `entry`, then each `edit`, with the time and the price then (§8.1) |
 | `paper_trade_hints` | core | id, trade_id, ts, hint, reason, price | every change of a paper trade's hint, with the time and the price then (§8.6) |
 | `bank_ledger` | core | id, ts, kind, amount, opening_balance, config_version | one cash move in the paper bank: the opening deposit, then a deposit or withdrawal per change of the opening balance (§8.5) |
@@ -1396,8 +1429,8 @@ packages' routes.
 | GET | `/paper-trades/{id}/path` | the trade's chart (§8.7): its instrument's last price per step from just before the entry to just after the exit (to now while open), the underlying over the same steps, the trade's hint changes and the market's bias at each minute close |
 | GET | `/paper-trades/{id}` | one trade (live P&L while open), the signal it was taken on with breakdown and outcome (none when opened by hand), every set of levels it has had, and every hint (`hints`, §8.6) |
 | GET | `/journal/stats?from=&to=&index=` | summary stats: overall (index options), per index, `bullion` and per contract, from signal trades; `manual` for trades opened by hand |
-| GET | `/bank` | the paper bank: balance, held, available and the ledger (§8.5) |
-| GET | `/bank/statement?from=&to=&kind=&index=` | every cash move with the bank's figures after it: deposits, withdrawals, each trade's block and settlement (§8.5) |
+| GET | `/bank` | the paper bank: cash, margin held, money arriving, money free and the ledger (§8.5) |
+| GET | `/bank/statement?from=&to=&kind=&index=` | every cash move with the bank's figures after it: deposits, withdrawals, and what each trade paid, held and brought in (§8.5, §8.9) |
 | GET | `/parameters` | the config in force: version, tag, created_ts, the `ParameterSet` and `sections` (the app's, each with its name and label) |
 | GET | `/parameters/schema` | one entry per editable value: path, group, kind (number, integer, choice, time), limits, choices, help |
 | PUT | `/parameters` | `{tag, params}`: saves a new version; 200 with it, or 422 with field errors (nothing saved) |
@@ -1438,7 +1471,7 @@ and frames out:
 | `signal_live` | 1/s while any signal is active | the active signals with their `live` levels (§21.2) |
 | `flow` | about 1/s per index | order-flow score and its three parts (§19.4) |
 | `paper_trade` | on change, and 1/s while open | trade with live P&L |
-| `bank` | after any paper-trade change and after a parameters change | the paper bank, as `GET /bank` (§8.5) |
+| `bank` | after any paper-trade change, after a parameters change, and when the day changes | the paper bank, as `GET /bank` (§8.5) |
 | `health` | on change | feed/auth/market status, cTrader's credential state, banner, bullion status |
 | `bullion` | leading-edge throttle like `tick` | the GOLD, GOLDM, SILVER and SILVERM snapshot |
 | `quotes` | leading-edge throttle like `tick`, on a SENSEX or cTrader spot tick | the market-wide quotes (§19.3) |
@@ -1869,12 +1902,12 @@ NIFTY tab                           Headlines minimised
 - **TradeTicket**: a dialog for a paper trade opened by hand (§8.1), from the option
   chain or a bullion card's Buy / Sell. It loads `GET /paper-trades/ticket` and shows the
   contract and expiry, the price now (the socket's, once it has one), quantity, charges (each line once opened), the
-  money the bank would hold and the money free, and Target and Stop boxes filled with the
+  money needed to open it and the money free for it, and Target and Stop boxes filled with the
   signal rule's levels, with the net P&L at each (`LevelPnl`: as typed, if filled at the
   price now, after charges, a level rounded to the rupee as the server will keep it), and a
   **Lots** box filled with the lots the market last opened a trade with (as on the signal
   card), else the contract's default (`paper.lots`, `bullion.<contract>_lots`); a whole
-  number from 1 to 100 asks the server again, so quantity, charges and money held follow, and
+  number from 1 to 100 asks the server again, so quantity, charges and money needed follow, and
   Open sends it; anything else is refused without asking. The heading names a mini
   (GOLDM). Left as they are, the levels are worked out again at the fill; typed ones are
   kept (the note under the boxes says which). A refusal is shown and Open is disabled.
@@ -1888,12 +1921,15 @@ NIFTY tab                           Headlines minimised
   newest first by default: a "Newest first" / "Oldest first" button beside the filters, or
   the Date header (↓ / ↑), flips the order, which is remembered in the browser; only the
   display flips, the rows keep their figures and nothing is refetched. Each row: date and
-  time, kind (Opening deposit, Deposit, Withdrawal, Blocked, Settled), the trade (linking
+  time (a day alone for money arriving), kind (Opening deposit, Deposit, Withdrawal, Premium
+  paid, Option sold, Margin held, Margin freed, Money arrived; Blocked and Settled for a trade
+  from before the payments), the trade (linking
   to the Trades view; another app's market's trade, `own` false, as plain muted text whose
-  title says its detail is on that app's Trade page), held, cash, then balance, blocked
-  and available after the row (available at or below zero in red). It is filtered by market, kind and
+  title says its detail is on that app's Trade page), the change in cash, margin and
+  money arriving and the charges in it ("This move"), then cash, margin used, arriving and
+  free after it ("The bank after it"; free at or below zero in red). It is filtered by market, kind and
   date range on the server, and refetched when a trade changes or the socket's bank shows a
-  new cash move.
+  new cash move or money arrived.
 - **Trades view** (`#trades`, `TradeLog`): paper trades, index options and bullion,
   filtered by market and dates on the server. Open trades come first under "Open now" with
   their unrealised total: the price now, net so far and time held, ticking from the
@@ -1914,7 +1950,8 @@ NIFTY tab                           Headlines minimised
   as on the dashboard. A trade's row opens its detail from `GET /paper-trades/{id}`:
   signal price, fill and slippage; target and stop; risk : reward from the fill; the net
   P&L at the target and at the stop; exit with reason and fill quality; gross, charges (each line once opened), net
-  and the result in R (net over the money from fill to stop); the money held in the bank;
+  and the result in R (net over the money from fill to stop); its premium or margin, and what reaches the bank on
+  which day;
   the signal (time, call, bias and strength, entry rule, order flow, spread, expiry,
   config version chip); what its instrument did after (§21.3 outcome); and the evidence
   table rebuilt from the signal's stored breakdown. An open trade's detail shows the price

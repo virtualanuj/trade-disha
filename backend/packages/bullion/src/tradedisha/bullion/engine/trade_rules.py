@@ -22,9 +22,7 @@ def bullion_rules(
         closes=lambda _expiry, _day: closes,
         lots=lambda p, c: p.bullion.lots_for(c.product or c.index),
         charges="future",
-        block=lambda p, metal, entry, qty, cost: (
-            p.bullion.margin_pct(metal) / 100 * entry * qty + cost
-        ),
+        margin=lambda p, metal, value: p.bullion.margin_pct(metal) / 100 * value,
         entry_block=entry_block,
         last_entry=lambda p, _expiry_day: p.bullion.last_signal_time,
     )

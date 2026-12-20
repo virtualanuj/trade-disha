@@ -1,7 +1,10 @@
-"""The paper bank (Milestone E17): money blocked at entry, P&L settled at exit. Spec §8.5."""
+"""The paper bank (Milestone E17): the account every market's paper trades draw on, its
+deposits and withdrawals, and its statement (spec §8.5). When a trade's money moves is in
+`test_bank_payments.py`."""
 
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -22,8 +25,11 @@ from tradedisha.trade.bank import PaperBank
 from tradedisha.trade.parameters import TRADE_SECTION, TradeParams
 from tradedisha.trade.trades import PaperError
 
-# a GOLD lot at ₹1,35,000: its 10 % margin, and its charges in (₹644.06) and out (₹1,724.06)
-GOLD_BLOCKED = 1_352_368.12
+# a GOLD lot at ₹1,35,000: its 10 % margin, and its charges going in
+GOLD_MARGIN = 1_350_000.0
+GOLD_CHARGES = 644.06
+
+NEXT_DAY = date(2026, 11, 13)  # after the harness's Thursday
 
 # -- parameters -------------------------------------------------------------------------------
 
@@ -46,19 +52,7 @@ def test_opening_balance_and_margins_are_editable_parameters() -> None:
 # -- index options ------------------------------------------------------------------------------
 
 
-def test_an_option_buy_blocks_premium_times_qty_plus_cost() -> None:
-    h = BankHarness()
-    trade = h.open(fill=101.0)
-    want = 101.0 * h.r.lot_size + trade.cost
-    assert trade.blocked == want
-    assert trade.banked
-    s = h.bank.summary()
-    assert (s.opening_balance, s.realised, s.balance) == (100_000.0, 0.0, 100_000.0)
-    assert s.blocked == want
-    assert s.available == 100_000.0 - want
-
-
-def test_refused_when_the_bank_cannot_cover_the_block_and_the_signal_stays_active() -> None:
+def test_refused_when_the_bank_cannot_pay_for_it_and_the_signal_stays_active() -> None:
     h = BankHarness(opening=5_000.0)
     signal = h.fire()
     h.tick(signal.instrument_key, 101.0)
@@ -78,13 +72,16 @@ def test_refused_when_the_bank_cannot_cover_the_block_and_the_signal_stays_activ
         (101.0, 0.0),  # flat: only the charges go
     ],
 )
-def test_closing_releases_the_block_and_settles_net(exit_price: float, net_per_unit: float) -> None:
+def test_once_its_money_is_in_a_trade_has_moved_the_balance_by_its_net(
+    exit_price: float, net_per_unit: float
+) -> None:
     h = BankHarness()
     trade = h.open(fill=101.0)
     h.now = at(10, 5)
     closed = h.close(trade, exit_price)
     net = net_per_unit * h.r.lot_size - closed.cost
     assert closed.net == pytest.approx(net)
+    h.now = at(9, 0, day=NEXT_DAY)
     s = h.bank.summary()
     assert s.blocked == 0.0
     assert s.realised == pytest.approx(net)
@@ -135,7 +132,8 @@ def test_changing_the_opening_balance_deposits_or_withdraws_the_difference(
     assert (entry.kind, entry.amount, entry.opening_balance) == (kind, amount, new_opening)
     assert s.balance == pytest.approx(before.balance + new_opening - 100_000.0)
     assert s.realised == pytest.approx(closed.net or 0.0)  # P&L history is kept
-    assert s.blocked == still_open.blocked  # open trades are untouched
+    assert s.open_trades == 1  # open trades are untouched
+    assert s.arriving == before.arriving == closed.arriving
     assert (s.deposited, s.withdrawn) == ((amount, 0.0) if kind == "DEPOSIT" else (0.0, amount))
 
     h.now = at(10, 15)
@@ -160,11 +158,11 @@ def test_saving_the_same_amount_moves_no_cash_and_a_revert_is_another_entry() ->
 
 def test_withdrawing_more_than_is_free_leaves_nothing_to_trade_with() -> None:
     h = BankHarness()
-    trade = h.open(fill=101.0)  # blocks about ₹7,600
-    h.set_opening(5_000.0)  # withdraws ₹95,000 while the trade holds its block
+    trade = h.open(fill=101.0)  # pays about ₹7,600
+    h.set_opening(5_000.0)  # withdraws ₹95,000 while the trade is open
     s = h.bank.summary()
-    assert s.balance == 5_000.0
-    assert s.available == pytest.approx(5_000.0 - trade.blocked)
+    assert trade.opening_cash is not None
+    assert s.balance == s.available == pytest.approx(5_000.0 + trade.opening_cash)
     assert s.available < 0
     h.now = at(10, 5)
     signal = h.fire()
@@ -181,7 +179,7 @@ def test_trades_from_before_the_bank_never_count() -> None:
     h.paper.close_manual(old.id)
     assert h.paper.store.get(old.id) is not None
     assert not h.paper.store.get(old.id).banked  # type: ignore[union-attr]
-    bank = PaperBank(h.conn, lambda: h.trade.bank)
+    bank = PaperBank(h.conn, lambda: h.trade.bank, h.clock.today)
     s = bank.summary()
     assert (s.realised, s.blocked, s.balance) == (0.0, 0.0, 2_500_000.0)
 
@@ -192,26 +190,24 @@ def test_trades_from_before_the_bank_never_count() -> None:
 def _bullion(tmp_path: Path, opening: float = 2_500_000.0) -> tuple[PaperHarness, PaperBank]:
     h = PaperHarness(tmp_path, now=mcx_at(20, 1, 20))
     h.trade = with_opening(h.trade, opening)
-    bank = PaperBank(h.conn, lambda: h.trade.bank)
+    bank = PaperBank(h.conn, lambda: h.trade.bank, h.mcx.today)
     h.paper.bank = bank
     return h, bank
 
 
-def test_a_gold_future_blocks_its_margin_plus_cost(tmp_path: Path) -> None:
+def test_a_gold_future_blocks_its_margin(tmp_path: Path) -> None:
     h, bank = _bullion(tmp_path)
     h.quote(GOLD_KEY, 135_000.0)
     h.evaluate("GOLD", 0.7)
     t = h.paper.open(h.engine.active["GOLD"].id)
-    # 10 % of 135,000 x 100 = ₹13.5 lakh, plus ₹2,368.12 of charges
-    assert t.blocked == GOLD_BLOCKED
-    assert bank.summary().available == round(2_500_000.0 - GOLD_BLOCKED, 2)
+    assert t.blocked == GOLD_MARGIN  # 10 % of 135,000 x 100
+    assert bank.summary().available == round(2_500_000.0 - GOLD_MARGIN - GOLD_CHARGES, 2)
 
 
 def test_a_silver_short_blocks_the_silver_margin(tmp_path: Path) -> None:
     h, bank = _bullion(tmp_path)
     t = h.short_silver()
-    # 12 % of 170,000 x 30 = ₹6.12 lakh, plus cost
-    assert t.blocked == pytest.approx(612_000.0 + t.cost)
+    assert t.blocked == 612_000.0  # 12 % of 170,000 x 30
     assert bank.summary().blocked == t.blocked
 
 
@@ -244,7 +240,7 @@ def test_index_and_bullion_draw_on_one_account(tmp_path: Path) -> None:
         h.paper.open(h.engine.active["GOLD"].id)  # ₹13.5 lakh more is not left
     h.tick(SILVER_KEY, 169_990.0)
     h.paper.close_manual(t.id)
-    h.paper.open(h.engine.active["GOLD"].id)  # the silver money is back
+    h.paper.open(h.engine.active["GOLD"].id)  # the silver margin is back
 
 
 # -- the books always balance ------------------------------------------------------------------
@@ -258,7 +254,7 @@ def test_index_and_bullion_draw_on_one_account(tmp_path: Path) -> None:
         max_size=12,
     )
 )
-def test_available_is_opening_plus_realised_minus_blocked(steps: list[tuple[bool, float]]) -> None:
+def test_a_trade_never_spends_more_than_the_bank_has(steps: list[tuple[bool, float]]) -> None:
     h = BankHarness(opening=50_000.0)
     minute = 0
     for opening, price in steps:
@@ -275,13 +271,12 @@ def test_available_is_opening_plus_realised_minus_blocked(steps: list[tuple[bool
             trade = next(iter(h.paper.open_trades.values()))
             h.close(trade, price)
         trades = h.paper.store.read()
-        realised = sum(t.net or 0.0 for t in trades if not t.is_open and t.banked)
-        blocked = sum(t.blocked for t in trades if t.is_open)
+        realised = sum(t.net or 0.0 for t in trades if not t.is_open)
+        paid = sum(-(t.opening_cash or 0.0) for t in trades if t.is_open)
         s = h.bank.summary()
         assert s.realised == pytest.approx(realised)
-        assert s.blocked == pytest.approx(blocked)
-        assert s.available == pytest.approx(50_000.0 + realised - blocked)
-        assert s.blocked <= 50_000.0 + max(realised, 0.0) + 1e-6  # never blocked more than held
+        assert s.available_options == pytest.approx(50_000.0 + realised - paid)
+        assert s.available_options >= 0
 
 
 # -- API and socket ----------------------------------------------------------------------------
@@ -321,9 +316,9 @@ def test_bank_endpoint_refuses_an_open_it_cannot_fund_and_edits_move_cash(
     r = client.post("/api/paper-trades", json={"signal_id": signal_id})
     assert r.status_code == 201, r.text
     trade = r.json()
-    assert trade["blocked"] == GOLD_BLOCKED
+    assert trade["blocked"] == GOLD_MARGIN
     final = client.get("/api/bank").json()
-    assert final["blocked"] == GOLD_BLOCKED
+    assert final["blocked"] == GOLD_MARGIN
     assert [e["kind"] for e in final["ledger"]] == ["OPEN", "WITHDRAW", "DEPOSIT"]
     assert trade["banked"] is True
 
@@ -337,62 +332,27 @@ def test_hello_carries_the_bank_and_a_trade_pushes_it(client: TestClient) -> Non
         r = client.post("/api/paper-trades", json={"signal_id": signal_id})
         assert r.status_code == 201, r.text
         frame = next_frame(ws, "bank")
-    assert frame["payload"]["blocked"] == GOLD_BLOCKED
+    assert frame["payload"]["blocked"] == GOLD_MARGIN
     assert frame["payload"]["open_trades"] == 1
 
 
 # -- the statement (E26) -----------------------------------------------------------------------
 
 
-def _rows(bank: PaperBank) -> list[tuple[str, float, float, float, float, float]]:
-    return [(r.kind, r.held, r.cash, r.balance, r.blocked, r.available) for r in bank.statement()]
-
-
-@pytest.mark.parametrize(
-    ("exit_price", "net_per_unit"),
-    [
-        (125.0, 24.0),  # a win settles its profit
-        (90.0, -11.0),  # a loss is deducted
-    ],
-)
-def test_a_trade_is_a_block_then_a_settlement(exit_price: float, net_per_unit: float) -> None:
+def test_an_open_trade_has_only_its_premium_and_cash_moves_are_rows() -> None:
     h = BankHarness()
     trade = h.open(fill=101.0)
-    h.now = at(10, 5)
-    closed = h.close(trade, exit_price)
-    net = net_per_unit * h.r.lot_size - closed.cost
-    b = trade.blocked
-    assert _rows(h.bank) == [
-        ("OPEN", 0.0, 100_000.0, 100_000.0, 0.0, 100_000.0),
-        ("BLOCK", b, 0.0, 100_000.0, b, 100_000.0 - b),
-        (
-            "SETTLE",
-            -b,
-            pytest.approx(net),
-            pytest.approx(100_000.0 + net),
-            0.0,
-            pytest.approx(100_000.0 + net),
-        ),
-    ]
-    block, settle = h.bank.statement()[1:]
-    assert (block.trade_id, settle.trade_id) == (trade.id, trade.id)
-    assert (block.ts, settle.ts) == (trade.entry_ts, closed.exit_ts)
-    assert (settle.index, settle.direction, settle.strike) == ("NIFTY", "BUY_CE", trade.strike)
-    assert settle.trading_symbol == trade.trading_symbol
-
-
-def test_an_open_trade_has_only_its_block_and_cash_moves_are_rows() -> None:
-    h = BankHarness()
-    trade = h.open(fill=101.0)
+    paid = trade.opening_cash
+    assert paid is not None
     h.set_opening(150_000.0)
     h.bank.ledger()  # the save is recorded when the bank is read
     h.set_opening(5_000.0)
     rows = h.bank.statement()
-    assert [r.kind for r in rows] == ["OPEN", "BLOCK", "DEPOSIT", "WITHDRAW"]
-    assert [r.cash for r in rows] == [100_000.0, 0.0, 50_000.0, -145_000.0]
+    assert [r.kind for r in rows] == ["OPEN", "PREMIUM", "DEPOSIT", "WITHDRAW"]
+    assert [r.cash for r in rows] == [100_000.0, paid, 50_000.0, -145_000.0]
     last = rows[-1]
-    assert (last.balance, last.blocked) == (5_000.0, trade.blocked)
-    assert last.available == pytest.approx(5_000.0 - trade.blocked)  # below zero
+    assert (last.balance, last.blocked) == (round(5_000.0 + paid, 2), 0.0)
+    assert last.available == last.balance < 0
     assert (last.trade_id, last.index) == (None, None)
 
 
@@ -400,7 +360,7 @@ def test_the_opening_deposit_comes_first_whatever_the_clocks() -> None:
     """Ledger rows carry the wall clock and trades the market clock (a replay's day)."""
     h = BankHarness()
     h.open(fill=101.0)  # market time at(10, 0): in the past next to the ledger's wall clock
-    assert [r.kind for r in h.bank.statement()] == ["OPEN", "BLOCK"]
+    assert [r.kind for r in h.bank.statement()] == ["OPEN", "PREMIUM"]
 
 
 def test_a_trade_the_bank_did_not_fund_is_not_on_the_statement() -> None:
@@ -409,7 +369,8 @@ def test_a_trade_the_bank_did_not_fund_is_not_on_the_statement() -> None:
     h.now = at(10, 5)
     h.tick(old.instrument_key, 120.0)
     h.paper.close_manual(old.id)
-    assert [r.kind for r in PaperBank(h.conn, lambda: h.trade.bank).statement()] == ["OPEN"]
+    bank = PaperBank(h.conn, lambda: h.trade.bank, h.clock.today)
+    assert [r.kind for r in bank.statement()] == ["OPEN"]
 
 
 def test_filters_keep_the_running_figures_of_the_whole_history() -> None:
@@ -421,49 +382,23 @@ def test_filters_keep_the_running_figures_of_the_whole_history() -> None:
     second = h.open(fill=101.0)
     full = h.bank.statement()
 
-    settles = h.bank.statement(kinds={"SETTLE"})
-    assert [r.trade_id for r in settles] == [first.id]
-    assert settles[0] == full[2]
+    sales = h.bank.statement(kinds={"SALE"})
+    assert [r.trade_id for r in sales] == [first.id]
+    assert sales[0] == full[2]
 
     later = h.bank.statement(start_ms=at(10, 6), index="NIFTY")  # the ledger is wall clock
-    assert [(r.kind, r.trade_id) for r in later] == [("BLOCK", second.id)]
+    assert [(r.kind, r.trade_id) for r in later] == [("PREMIUM", second.id)]
     assert later[0] == full[-1]
 
     before = h.bank.statement(end_ms=at(10, 6) - 1)
-    assert [r.kind for r in before][-1] == "SETTLE"
+    assert [r.kind for r in before][-1] == "SALE"
 
     assert h.bank.statement(index="FINNIFTY") == []
-    assert [r.kind for r in h.bank.statement(index="NIFTY")] == ["BLOCK", "SETTLE", "BLOCK"]
-
-
-@settings(max_examples=30, deadline=None)
-@given(
-    st.lists(
-        st.tuples(st.booleans(), st.floats(min_value=50.0, max_value=200.0)),
-        min_size=1,
-        max_size=12,
-    )
-)
-def test_the_statement_ends_where_the_summary_is(steps: list[tuple[bool, float]]) -> None:
-    h = BankHarness(opening=50_000.0)
-    minute = 0
-    for opening, price in steps:
-        minute += 2
-        h.now = at(10, minute)
-        if opening or not h.paper.open_trades:
-            try:
-                signal = h.fire(entry=price)
-                h.tick(signal.instrument_key, price)
-                h.paper.open(signal.id)
-            except PaperError:
-                pass
-        else:
-            h.close(next(iter(h.paper.open_trades.values())), price)
-        last = h.bank.statement()[-1]
-        s = h.bank.summary()
-        assert last.balance == pytest.approx(s.balance)
-        assert last.blocked == pytest.approx(s.blocked)
-        assert last.available == pytest.approx(s.available)
+    assert [r.kind for r in h.bank.statement(index="NIFTY")] == [
+        "PREMIUM",
+        "SALE",
+        "PREMIUM",
+    ]
 
 
 def test_statement_endpoint_lists_and_filters(client: TestClient) -> None:
@@ -472,14 +407,15 @@ def test_statement_endpoint_lists_and_filters(client: TestClient) -> None:
     assert r.status_code == 201, r.text
     trade = r.json()
     body = client.get("/api/bank/statement").json()
-    assert [row["kind"] for row in body["rows"]] == ["OPEN", "BLOCK"]
-    block = body["rows"][1]
-    assert (block["trade_id"], block["index"], block["held"]) == (
+    assert [row["kind"] for row in body["rows"]] == ["OPEN", "MARGIN"]
+    margin = body["rows"][1]
+    assert (margin["trade_id"], margin["index"], margin["held"], margin["cash"]) == (
         trade["id"],
         "GOLD",
-        GOLD_BLOCKED,
+        GOLD_MARGIN,
+        -GOLD_CHARGES,
     )
-    assert block["available"] == round(2_500_000.0 - GOLD_BLOCKED, 2)
+    assert margin["available"] == round(2_500_000.0 - GOLD_MARGIN - GOLD_CHARGES, 2)
     only = client.get("/api/bank/statement", params={"kind": "OPEN"}).json()["rows"]
     assert [row["kind"] for row in only] == ["OPEN"]
     assert client.get("/api/bank/statement", params={"index": "silver"}).json()["rows"] == []
@@ -495,12 +431,12 @@ def test_another_markets_trades_are_plain_rows_and_the_balance_still_adds_up(
         r = full.post("/api/paper-trades", json={"signal_id": _gold_signal(full)})
         assert r.status_code == 201, r.text
         seen = full.get("/api/bank/statement").json()["rows"]
-    assert [(row["kind"], row["own"]) for row in seen] == [("OPEN", True), ("BLOCK", True)]
+    assert [(row["kind"], row["own"]) for row in seen] == [("OPEN", True), ("MARGIN", True)]
 
     with TestClient(create_app(settings.model_copy(update={"app": "nse"}))) as nse:
         rows = nse.get("/api/bank/statement").json()["rows"]
     assert [(row["kind"], row["index"], row["own"]) for row in rows] == [
         ("OPEN", None, True),
-        ("BLOCK", "GOLD", False),
+        ("MARGIN", "GOLD", False),
     ]
     assert rows[-1]["available"] == seen[-1]["available"]

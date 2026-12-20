@@ -38,7 +38,13 @@ def nifty_bias(minute_ts: int, value: float) -> BiasComputed:
 
 
 class IndexPaperHarness:
-    def __init__(self, *, enforce_hours: bool = True, day: date = TODAY) -> None:
+    def __init__(
+        self,
+        *,
+        enforce_hours: bool = True,
+        day: date = TODAY,
+        holidays: frozenset[date] = frozenset(),
+    ) -> None:
         master = build_synthetic_master(TODAY)
         self.r = resolve_index(master, "NIFTY", day, 25_000.0, strike_window=3)
         self.chain = ChainState.from_resolved(self.r)
@@ -56,6 +62,7 @@ class IndexPaperHarness:
             market_open=time(9, 15),
             market_close=time(15, 30),
             pre_open_start=time(9, 0),
+            holidays=holidays,
             source=lambda: datetime.fromtimestamp(self.now / 1000, tz=IST),
         )
         self.signals = SignalEngine(
@@ -133,13 +140,15 @@ def with_opening(p: TradeParams, amount: float) -> TradeParams:
 class BankHarness(IndexPaperHarness):
     """The index harness with a bank behind its manager."""
 
-    def __init__(self, opening: float = 100_000.0) -> None:
+    def __init__(
+        self, opening: float = 100_000.0, *, holidays: frozenset[date] = frozenset()
+    ) -> None:
         self.opening = opening
-        super().__init__()
+        super().__init__(holidays=holidays)
 
     def new_manager(self) -> PaperTradeManager[NseParams]:
         self.trade = with_opening(self.trade, self.opening)
-        self.bank = PaperBank(self.conn, lambda: self.trade.bank)
+        self.bank = PaperBank(self.conn, lambda: self.trade.bank, self.clock.today)
         mgr = super().new_manager()
         mgr.bank = self.bank
         return mgr

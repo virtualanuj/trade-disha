@@ -81,8 +81,12 @@ class PaperTradeOut(BaseModel):
     gross: float | None
     net: float | None
     warning: str | None
-    blocked: float  # held in the paper bank while open (E17)
+    blocked: float  # margin held in the paper bank while open; 0 for an option (§8.9)
     banked: bool
+    # what its close brings into the bank later and the ISO day it arrives; None until it
+    # closes, and for a trade from before the payments
+    arriving: float | None = None
+    arrives_on: str | None = None
     levels_edited: bool  # target or stop changed after it opened (E23)
     manual: bool = False  # opened by hand, with no signal (E23)
     # the hint (E64): Book profit, Cut loss or Hold and why; a closed trade's is the one it
@@ -137,8 +141,16 @@ class LedgerEntryOut(BaseModel):
     config_version: int | None
 
 
+class ArrivalOut(BaseModel):
+    """Money closed trades bring in on a later day."""
+
+    day: str  # ISO
+    amount: float
+
+
 class BankOut(BaseModel):
-    """The paper bank (spec §8.5): money held, blocked by open trades, and free."""
+    """The paper bank (spec §8.5, §8.9): the cash in it, the margin open trades hold, what is
+    on its way, and what is free."""
 
     opening_balance: float
     opened_ts: int
@@ -148,6 +160,9 @@ class BankOut(BaseModel):
     balance: float
     blocked: float
     available: float
+    available_options: float  # with what options were sold for, which buys options at once
+    arriving: float
+    arrivals: list[ArrivalOut]  # `arriving` by day, soonest first
     open_trades: int
     ledger: list[LedgerEntryOut]
 
@@ -160,8 +175,11 @@ class StatementRowOut(BaseModel):
     kind: StatementKind
     held: float  # change in what is blocked
     cash: float  # change in the balance
+    due: float  # change in what is arriving
+    charges: float  # what the trade's order was charged, already in `cash` or `due`
     balance: float
     blocked: float
+    arriving: float
     available: float
     trade_id: str | None
     index: str | None
@@ -237,8 +255,8 @@ class TicketOut(BaseModel):
     entry_charges: float | None  # these three: as on `PaperTradeOut`
     exit_fixed: float | None
     exit_pct: float | None
-    blocked: float | None  # what the paper bank would hold
-    available: float | None  # free money in the paper bank
+    needed: float | None  # what must be free in the paper bank to open it
+    available: float | None  # the bank's money free for this kind of contract
     refusal: str | None  # why an open would be refused now
 
 

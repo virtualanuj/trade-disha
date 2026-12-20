@@ -18,6 +18,11 @@ const KIND_TEXT: Record<StatementKind, string> = {
   OPEN: 'Opening deposit',
   DEPOSIT: 'Deposit',
   WITHDRAW: 'Withdrawal',
+  PREMIUM: 'Premium paid',
+  SALE: 'Option sold',
+  MARGIN: 'Margin held',
+  RELEASE: 'Margin freed',
+  ARRIVE: 'Money arrived',
   BLOCK: 'Blocked',
   SETTLE: 'Settled',
 }
@@ -26,8 +31,14 @@ const KIND_HELP: Record<StatementKind, string> = {
   OPEN: 'The cash first put in: the opening balance when the bank was opened.',
   DEPOSIT: 'The opening balance was raised in Config: the difference is cash in.',
   WITHDRAW: 'The opening balance was lowered in Config: the difference is cash out.',
-  BLOCK: 'A trade opened: its premium (options) or margin (futures) plus charges is held.',
-  SETTLE: 'A trade closed: its block is released and its net P&L settles into the balance.',
+  PREMIUM: 'An option was bought: its premium and charges are paid at once.',
+  SALE: 'An option was sold: the money, less charges, arrives the next working day.',
+  MARGIN: 'A future was opened: its margin is held, and its charges are paid.',
+  RELEASE:
+    'A future was closed: its margin is free again. A loss and the charges are paid at once; a profit arrives the next working day.',
+  ARRIVE: 'What a closed trade brought in reached the account.',
+  BLOCK: 'A trade opened, when the bank still held premiums: its premium or margin, plus charges.',
+  SETTLE: 'That trade closed: the held money was freed and its net P&L settled at once.',
 }
 
 interface Props {
@@ -35,15 +46,15 @@ interface Props {
   markets: string[]
   /** bumps when a trade changes, so the statement refetches */
   revision: number
-  /** the number of cash moves the socket's bank shows: a deposit or withdrawal refetches */
-  cashMoves: number
+  /** changes when money moves with no trade (a deposit, or a new day's arrivals): refetches */
+  cashMoves: string
   load?: (q: StatementQuery, signal: AbortSignal) => Promise<BankStatementOut>
 }
 
 /**
  * The paper bank's statement (E26), a view of the Trade page (E81): every cash move with the
- * balance, the money blocked and the money available after it; newest first unless the trader
- * flips the order.
+ * cash, the margin used, the money arriving and what is free after it (spec §8.9); newest first
+ * unless the trader flips the order.
  */
 export function BankStatement({ markets, revision, cashMoves, load = fetchBankStatement }: Props) {
   const [index, setIndex] = useState('')
@@ -164,6 +175,15 @@ export function BankStatement({ markets, revision, cashMoves, load = fetchBankSt
             <table className="w-full font-mono whitespace-nowrap" data-testid="bank-statement">
               <thead className="text-fg-muted">
                 <tr className="h-6 font-sans">
+                  <td colSpan={3} />
+                  <th className={GROUP} colSpan={4} scope="colgroup">
+                    This move
+                  </th>
+                  <th className={`${GROUP} pl-6`} colSpan={4} scope="colgroup">
+                    The bank after it
+                  </th>
+                </tr>
+                <tr className="h-6 font-sans">
                   <th
                     className="text-left font-normal"
                     aria-sort={order === 'desc' ? 'descending' : 'ascending'}
@@ -179,18 +199,22 @@ export function BankStatement({ markets, revision, cashMoves, load = fetchBankSt
                   </th>
                   <th className="pl-3 text-left font-normal">Kind</th>
                   <th className="pl-3 text-left font-normal">Trade</th>
-                  <th
-                    className="text-right font-normal"
-                    title="Change in the money blocked by open trades"
-                  >
-                    Held
+                  <th className={FIGURE}>Cash</th>
+                  <th className={FIGURE} title="Held for an open future, or freed">
+                    Margin
                   </th>
-                  <th className="text-right font-normal" title="Change in the balance">
-                    Cash
+                  <th className={FIGURE} title="On its way to the bank, or arrived">
+                    Arriving
                   </th>
-                  <th className="text-right font-normal">Balance</th>
-                  <th className="text-right font-normal">Blocked</th>
-                  <th className="text-right font-normal">Available</th>
+                  <th className={FIGURE} title="The order's charges, already in the other figures">
+                    Charges
+                  </th>
+                  <th className={`${FIGURE} pl-6`}>Cash</th>
+                  <th className={FIGURE}>Margin used</th>
+                  <th className={FIGURE}>Arriving</th>
+                  <th className={FIGURE} title="Cash less the margin used">
+                    Free
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -205,6 +229,12 @@ export function BankStatement({ markets, revision, cashMoves, load = fetchBankSt
     </section>
   )
 }
+
+const FIGURE = 'pl-3 text-right font-normal'
+const GROUP = 'text-right text-[10px] font-normal uppercase tracking-wide'
+
+/** a signed figure; blank when the move leaves it alone */
+const moved = (v: number) => (v === 0 ? '' : fmtMoney(v))
 
 /** the trade a row belongs to, e.g. `NIFTY 24500 CE`; empty for a cash move with no trade */
 function tradeText(r: StatementRowOut): string {
@@ -224,15 +254,17 @@ const OTHER_APP = "Another app's market: its detail is on that app's Trade page"
 /**
  * One statement line. Another app's market's trade (`own` false; one account per database,
  * E77.9c) is a plain ledger line: its money as any other, so the balance adds up, but no
- * link, since this app's Trade page does not hold it. A block moves no cash (it only raises Blocked), so its Cash cell is
- * blank; the opening deposit is shown unsigned, every other move signed.
+ * link, since this app's Trade page does not hold it. A figure the move leaves alone is blank;
+ * the opening deposit is shown unsigned, every other move signed. Money arrives on a day, so
+ * that row shows no time.
  */
 function Row({ r }: { r: StatementRowOut }) {
   const trade = tradeText(r)
   return (
     <tr className="h-6 border-t border-border" data-testid="statement-row">
       <td className="text-fg-muted">
-        {fmtDate(r.ts)} {fmtIstTime(r.ts)}
+        {fmtDate(r.ts)}
+        {r.kind === 'ARRIVE' ? '' : ` ${fmtIstTime(r.ts)}`}
       </td>
       <td className="pl-3 font-sans" title={KIND_HELP[r.kind]}>
         {KIND_TEXT[r.kind]}
@@ -248,13 +280,18 @@ function Row({ r }: { r: StatementRowOut }) {
           </span>
         )}
       </td>
-      <td className="text-right text-fg-muted">{r.held === 0 ? '' : fmtMoney(r.held)}</td>
-      <td className={`text-right ${pnlColour(r.cash)}`}>
-        {r.kind === 'BLOCK' ? '' : r.kind === 'OPEN' ? fmtRupees(r.cash) : fmtMoney(r.cash)}
+      <td className={`pl-3 text-right ${pnlColour(r.cash)}`}>
+        {r.kind === 'OPEN' ? fmtRupees(r.cash) : moved(r.cash)}
       </td>
-      <td className="text-right">{fmtRupees(r.balance)}</td>
-      <td className="text-right text-fg-muted">{fmtRupees(r.blocked)}</td>
-      <td className={`text-right ${r.available <= 0 ? 'text-bear' : ''}`}>
+      <td className="pl-3 text-right text-fg-muted">{moved(r.held)}</td>
+      <td className="pl-3 text-right text-fg-muted">{moved(r.due)}</td>
+      <td className="pl-3 text-right text-fg-muted">
+        {r.charges === 0 ? '' : fmtRupees(r.charges)}
+      </td>
+      <td className="pl-6 text-right">{fmtRupees(r.balance)}</td>
+      <td className="pl-3 text-right text-fg-muted">{fmtRupees(r.blocked)}</td>
+      <td className="pl-3 text-right text-fg-muted">{fmtRupees(r.arriving)}</td>
+      <td className={`pl-3 text-right ${r.available <= 0 ? 'text-bear' : ''}`}>
         {fmtRupees(r.available)}
       </td>
     </tr>

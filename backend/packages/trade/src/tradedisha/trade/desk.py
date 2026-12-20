@@ -39,6 +39,7 @@ class TradeDesk:
         return PaperBank(
             s.conn,
             lambda: s.params().section(TradeParams).bank,
+            s.clock.today,
             lambda: s.config_version(),  # noqa: PLW0108
         )
 

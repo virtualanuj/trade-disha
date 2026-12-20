@@ -39,7 +39,7 @@ def test_a_call_at_any_strike_quotes_then_opens_at_the_click_price() -> None:
     assert (q.target, q.stop) == (104.0, 68.0)  # the signal's +30 % / -15 %
     assert (q.lots, q.qty) == (1, h.r.lot_size)
     assert q.cost == 61.44  # ₹26.31 to buy 75 x 80, ₹35.13 to sell them
-    assert q.blocked == 80.0 * h.r.lot_size + q.cost
+    assert q.needed == 80.0 * h.r.lot_size + (q.entry_charges or 0.0)
     assert h.paper.open_trades == {}  # a quote never opens anything
 
     h.tick(key, 81.0)
@@ -200,7 +200,7 @@ def test_no_price_yet_is_a_refusal_on_the_ticket() -> None:
     h = IndexPaperHarness()
     q = h.paper.quote_manual("NIFTY", "BUY_CE", h.r.atm)
     assert q.refusal == "no price for this instrument yet"
-    assert (q.ltp, q.target, q.stop, q.blocked) == (None, None, None, None)
+    assert (q.ltp, q.target, q.stop, q.needed) == (None, None, None, None)
     with pytest.raises(PaperError, match="no price"):
         h.paper.open_manual("NIFTY", "BUY_CE", h.r.atm)
 
@@ -217,7 +217,8 @@ def test_a_bank_shortfall_is_refused_and_shown_on_the_ticket() -> None:
 
     h.set_opening(100_000.0)
     t = h.paper.open_manual("NIFTY", "BUY_CE", h.r.atm)
-    assert (t.banked, t.blocked) == (True, 100.0 * h.r.lot_size + t.cost)
+    paid = 100.0 * h.r.lot_size + t.charge_terms()[0]
+    assert (t.banked, t.blocked, t.opening_cash) == (True, 0.0, -paid)
 
 
 def test_a_price_too_low_for_a_stop_is_refused() -> None:

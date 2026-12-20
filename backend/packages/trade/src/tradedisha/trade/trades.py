@@ -49,6 +49,7 @@ from tradedisha.trade.charges import (
 )
 from tradedisha.trade.hints import HintInputs, HintKind, trade_hint
 from tradedisha.trade.parameters import TradeParams
+from tradedisha.trade.payments import Opening, closing, opening
 
 if TYPE_CHECKING:
     from tradedisha.trade.bank import PaperBank
@@ -117,8 +118,10 @@ class PaperTrade:
     gross: float | None = None
     net: float | None = None
     warning: Warning | None = None
-    blocked: float = 0.0  # held in the paper bank while open (E17)
-    banked: bool = False  # funded by the paper bank, so its P&L settles there
+    # the margin held in the paper bank while open, 0 for an option (§8.9). A trade from before
+    # the payments held its premium or margin plus its charges.
+    blocked: float = 0.0
+    banked: bool = False  # funded by the paper bank, so its money moves there
     levels_edited: bool = False  # target or stop changed after it opened (E23)
     # the hint in force (E64): Book profit, Cut loss or Hold, why, and since when; a closed
     # trade keeps the one it closed under
@@ -131,6 +134,12 @@ class PaperTrade:
     first_exit_hint_ts: int | None = None
     first_exit_hint_price: float | None = None
     rates: Rates | None = None  # what its orders are charged; None before the charges
+    # what opening and closing it moved in the bank at once, what its close brings in later and
+    # the ISO day that arrives (§8.9); all None before the payments, or with no bank
+    opening_cash: float | None = None
+    closing_cash: float | None = None
+    arriving: float | None = None
+    arrives_on: str | None = None
 
     @property
     def is_open(self) -> bool:
@@ -140,6 +149,10 @@ class PaperTrade:
     def is_manual(self) -> bool:
         """Opened by hand, with no signal (E23)."""
         return self.signal_id == MANUAL_SIGNAL_ID
+
+    @property
+    def is_option(self) -> bool:
+        return self.direction in OPTION_DIRECTIONS
 
     @property
     def bullish(self) -> bool:
@@ -261,12 +274,6 @@ def _levels_refusal(
     )
 
 
-def _round_trip(rates: Rates, value: float) -> float:
-    """Both orders' charges when a trade closes at the value it opened at."""
-    both = [order_charges(rates, value, sale=sale).total for sale in (False, True)]
-    return round(sum(both), 2)
-
-
 class PaperTradeStore:
     """`paper_trades`, `paper_trade_levels` and `paper_trade_hints`, shared by every
     market's manager."""
@@ -373,7 +380,7 @@ class ManualQuote:
     expiry: str
     lots: int
     qty: int
-    available: float | None  # free money in the paper bank
+    available: float | None  # the bank's money free for this kind of contract
     ltp: float | None = None
     ltp_ts: int | None = None
     fill: float | None = None  # the price it would open at: the ask, or a seller's bid
@@ -384,8 +391,21 @@ class ManualQuote:
     entry_charges: float | None = None  # with the two below, `PaperTrade.charge_terms`
     exit_fixed: float | None = None
     exit_pct: float | None = None
-    blocked: float | None = None
+    needed: float | None = None  # what must be free in the bank to open it
     refusal: str | None = None
+
+
+@dataclass(frozen=True)
+class _Money:
+    """What a trade opened now is charged, and what it takes from the bank."""
+
+    rates: Rates
+    orders: tuple[OrderCharges, OrderCharges]  # in, and out at the same price
+    opening: Opening
+
+    @property
+    def cost(self) -> float:
+        return round(sum(o.total for o in self.orders), 2)
 
 
 class PaperTradeManager[P]:
@@ -469,11 +489,9 @@ class PaperTradeManager[P]:
         fill = price.to_open(side_of(signal.direction))
         # the signal's own rule, at the fill
         target, stop = self._signals.levels_at(signal, fill)
-        rates = rates_for(self._trade_params().charges, self.rules.charges)
-        cost = _round_trip(rates, fill * qty)
-        blocked = round(self.rules.block(p, signal.index, fill, qty, cost), 2)
+        money = self._money(p, signal.index, signal.direction, fill * qty)
         if self.bank:
-            self.bank.reserve(blocked)
+            self.bank.reserve(money.opening.needed, option=self._in_full)
         trade = PaperTrade(
             id=uuid.uuid4().hex[:12],
             signal_id=signal.id,
@@ -491,10 +509,11 @@ class PaperTradeManager[P]:
             slippage=round(fill - signal.entry_price, 2),
             target_price=target,
             stop_price=stop,
-            cost=cost,
-            rates=rates,
-            blocked=blocked if self.bank else 0.0,
+            cost=money.cost,
+            rates=money.rates,
+            blocked=money.opening.held if self.bank else 0.0,
             banked=self.bank is not None,
+            opening_cash=money.opening.cash if self.bank else None,
         )
         self._signals.mark_traded(signal.id, now)
         self._opened(trade)
@@ -518,7 +537,7 @@ class PaperTradeManager[P]:
         # bad lots still get a priced ticket, at the default lots, with the refusal shown
         lots = self.rules.lots(p, c) if lots is None or bad_lots else lots
         qty = c.lot_size * lots
-        available = self.bank.summary().available if self.bank else None
+        available = self.bank.summary().free_for(option=self._in_full) if self.bank else None
         head = ManualQuote(
             index=c.index,
             direction=c.direction,
@@ -538,17 +557,13 @@ class PaperTradeManager[P]:
             return replace(head, refusal=refusal or "no price for this instrument yet")
         fill = price.to_open(side_of(c.direction))
         target, stop = self._signals.default_levels(c, fill)
-        rates = rates_for(self._trade_params().charges, self.rules.charges)
-        bought = side_of(c.direction) > 0
-        opening = order_charges(rates, fill * qty, sale=not bought)
-        closing = order_charges(rates, fill * qty, sale=bought)
-        exit_fixed, exit_pct = exit_terms(rates, sale=bought)
-        cost = round(opening.total + closing.total, 2)
-        blocked = round(self.rules.block(p, c.index, fill, qty, cost), 2)
+        money = self._money(p, c.index, c.direction, fill * qty)
+        exit_fixed, exit_pct = exit_terms(money.rates, sale=side_of(c.direction) > 0)
         refusal = refusal or _levels_refusal(c.direction, price, fill, target, stop)
         if refusal is None and self.bank:
             try:
-                self.bank.reserve(blocked)  # only checks: nothing is held until the open
+                # only checks: no money moves until the open
+                self.bank.reserve(money.opening.needed, option=self._in_full)
             except PaperError as exc:
                 refusal = exc.reason
         return replace(
@@ -558,12 +573,12 @@ class PaperTradeManager[P]:
             fill=fill,
             target=target,
             stop=stop,
-            cost=cost,
-            charges=tuple(charge_lines(opening, closing)),
-            entry_charges=opening.total,
+            cost=money.cost,
+            charges=tuple(charge_lines(*money.orders)),
+            entry_charges=money.orders[0].total,
             exit_fixed=exit_fixed,
             exit_pct=exit_pct,
-            blocked=blocked,
+            needed=money.opening.needed,
             refusal=refusal,
         )
 
@@ -611,11 +626,9 @@ class PaperTradeManager[P]:
             raise PaperError(bad)
         lots = self.rules.lots(p, c) if lots is None else lots
         qty = c.lot_size * lots
-        rates = rates_for(self._trade_params().charges, self.rules.charges)
-        cost = _round_trip(rates, fill * qty)
-        blocked = round(self.rules.block(p, c.index, fill, qty, cost), 2)
+        money = self._money(p, c.index, c.direction, fill * qty)
         if self.bank:
-            self.bank.reserve(blocked)
+            self.bank.reserve(money.opening.needed, option=self._in_full)
         shown = fill if quoted is None else quoted
         trade = PaperTrade(
             id=uuid.uuid4().hex[:12],
@@ -634,10 +647,11 @@ class PaperTradeManager[P]:
             slippage=round(fill - shown, 2),
             target_price=target,
             stop_price=stop,
-            cost=cost,
-            rates=rates,
-            blocked=blocked if self.bank else 0.0,
+            cost=money.cost,
+            rates=money.rates,
+            blocked=money.opening.held if self.bank else 0.0,
             banked=self.bank is not None,
+            opening_cash=money.opening.cash if self.bank else None,
         )
         self._opened(trade)
         return trade
@@ -762,6 +776,43 @@ class PaperTradeManager[P]:
                 self._square_off_stale(trade, now_ms, price)
 
     # -- internals -------------------------------------------------------------
+
+    @property
+    def _in_full(self) -> bool:
+        """This market's contracts are paid for in full, as options are."""
+        return self.rules.margin is None
+
+    def _money(self, p: P, index: str, direction: Direction, value: float) -> _Money:
+        """The charges and the bank's moves of a trade opened now at `value`, the opening
+        order's worth."""
+        rates = rates_for(self._trade_params().charges, self.rules.charges)
+        bought = side_of(direction) > 0
+        orders = (
+            order_charges(rates, value, sale=not bought),
+            order_charges(rates, value, sale=bought),
+        )
+        margin = round(self.rules.margin(p, index, value), 2) if self.rules.margin else None
+        return _Money(
+            rates, orders, opening(value=round(value, 2), charges=orders[0].total, margin=margin)
+        )
+
+    def _paid(self, t: PaperTrade, gross: float, cost: float, exit_ts: int) -> PaperTrade:
+        """The trade with the money its close moves, for one whose opening moved any: a gain
+        arrives on its market's next working day."""
+        if t.opening_cash is None:
+            return t
+        c = closing(
+            gross=gross,
+            charges=round(cost - t.charge_terms()[0], 2),
+            paid=round(t.entry_price * t.qty, 2) if t.is_option else None,
+        )
+        arrives = self._clock.next_trading_day(ms_to_ist(exit_ts).date()).isoformat()
+        return replace(
+            t,
+            closing_cash=c.cash,
+            arriving=c.arriving,
+            arrives_on=arrives if c.arriving > 0 else None,
+        )
 
     def _square_off_ms(self, expiry: str, day: date) -> int:
         """When a trade in a contract of that expiry is squared off on `day`: the market's
@@ -904,13 +955,14 @@ class PaperTradeManager[P]:
         gross, _ = trade.pnl_at(price)
         cost = trade.cost_at(price, squared_off=reason == "SQUARE_OFF")
         net = round(gross - cost, 2)
+        # never before entry: a square-off time or tick stamp can be earlier
+        exit_ts = max(ts, trade.entry_ts)
         closed = replace(
-            trade,
+            self._paid(trade, gross, cost, exit_ts),
             status="closed",
             cost=cost,
             exit_price=price,
-            # never before entry: a square-off time or tick stamp can be earlier
-            exit_ts=max(ts, trade.entry_ts),
+            exit_ts=exit_ts,
             exit_reason=reason,
             exit_fill_quality=quality,
             exit_price_age_ms=age_ms,

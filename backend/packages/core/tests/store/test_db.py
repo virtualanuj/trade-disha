@@ -52,7 +52,7 @@ def test_a_fresh_file_gets_cores_tables_and_versions(tmp_path: Path) -> None:
     conn = connect(tmp_path / "db.sqlite", [])
     assert {"signals", "paper_trades", "bullion_ticks", "schema_versions"} <= _tables(conn)
     assert "ticks" not in _tables(conn)  # nse's
-    assert schema_versions(conn) == {"core": 5}
+    assert schema_versions(conn) == {"core": 6}
     # kept at the legacy chain's last number, so an older build sees the file as current
     assert conn.execute("PRAGMA user_version").fetchone()[0] == LEGACY_VERSION
 
@@ -63,7 +63,7 @@ def test_a_package_is_applied_only_when_named(tmp_path: Path) -> None:
     connect(db, []).close()
     conn = connect(db, [extra])
     assert "extra_t" in _tables(conn)
-    assert schema_versions(conn) == {"core": 5, "extra": 1}
+    assert schema_versions(conn) == {"core": 6, "extra": 1}
 
 
 def test_reopening_applies_nothing_and_a_later_file_once(tmp_path: Path) -> None:
@@ -93,7 +93,7 @@ def test_a_failing_file_leaves_nothing_behind(tmp_path: Path) -> None:
     conn = sqlite3.connect(db)
     assert "half_t" not in _tables(conn)
     assert dict(conn.execute("SELECT module, version FROM schema_versions").fetchall()) == {
-        "core": 5,
+        "core": 6,
         "bad": 1,
     }
 
@@ -136,7 +136,7 @@ def test_a_file_at_the_last_legacy_version_is_adopted(tmp_path: Path) -> None:
     )
     raw.close()
     conn = connect(db, [])
-    assert schema_versions(conn) == {"core": 5}
+    assert schema_versions(conn) == {"core": 6}
     assert "app_state" not in _tables(conn)
     assert conn.execute("SELECT detail FROM feed_events").fetchall()[0][0] == "kept"
 

@@ -53,14 +53,15 @@ that read it. What follows is the full app.
   rule's target and stop (or your own) and its lots (typed on the signal card too); the ticket, the open
   trades and a trade's detail show the net profit or loss at the target and at the stop. GOLD, GOLDM, SILVER and
   SILVERM each have their own market view and signals, which trade that contract, with
-  default lots per contract set in Config. Funded by a paper bank (an option blocks its
-  premium, a future its margin, plus charges; ₹25 lakh to start, set in Config). Trades close at target, stop, the
+  default lots per contract set in Config. Funded by a paper bank (an option is paid for
+  when bought, a future holds its margin; losses and charges leave at once, and what a trade brings in arrives the next
+  working day, though option sale money can buy options the same day; ₹25 lakh to start, set in Config). Trades close at target, stop, the
   square-off or by hand, and the target and stop of an open trade can be changed; P&L is
   net of what a broker and the exchange would charge, line by line. Each open trade carries a hint, Book profit, Cut loss or Hold, with its
   reason, wherever it is shown (advice only; every change is kept, with what the first
   Book profit or Cut loss would have netted). Trades opened by hand are kept out of the signal stats. The Trade page has the
-  bank's balance on top and two views. Bank statement lists, newest or oldest first, every deposit, withdrawal, trade block and
-  settlement with the balance and money free after it (another app's market's trades as
+  bank's balance on top and two views. Bank statement lists, newest or oldest first, every deposit, withdrawal, premium, sale, margin and
+  arrival with the cash and money free after it (another app's market's trades as
   plain rows). Trades lists open trades
   live and closed ones by day, each opening to its fills, signal, outcome and evidence,
   headed by a summary (net, hit rate, profit factor, expectancy and R, best and worst,

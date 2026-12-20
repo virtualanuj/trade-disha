@@ -85,8 +85,9 @@ class TradeRules[P]:
     closes: Callable[[str, date], time]
     lots: Callable[[P, ManualContract], int]  # the default for a contract
     charges: ChargeSchedule
-    # money the paper bank blocks while the trade is open: (params, index, entry, qty, cost)
-    block: Callable[[P, str, float, int, float], float]
+    # the margin the bank holds while a trade is open: (params, index, the order's value).
+    # None: the contract is paid for in full (an option)
+    margin: Callable[[P, str, float], float] | None = None
     # why no trade may be opened now, if anything: (now, params) -> reason (E18)
     entry_block: Callable[[int, P], str | None] | None = None
     # the last time a trade may be opened by hand: (params, is expiry day) -> the signal

@@ -25,7 +25,8 @@ def test_a_signal_trade_takes_the_lots_typed(lots: int | None, expected: int) ->
     assert trade.lots == expected
     assert trade.qty == expected * h.r.lot_size
     assert dict(trade.charge_lines())["Brokerage"] == 40.0  # per order, not per lot
-    assert trade.blocked == pytest.approx(101.0 * trade.qty + trade.cost)
+    paid = 101.0 * trade.qty + trade.charge_terms()[0]
+    assert trade.opening_cash == pytest.approx(-paid)
 
 
 def test_no_lots_typed_takes_the_default_in_config() -> None:

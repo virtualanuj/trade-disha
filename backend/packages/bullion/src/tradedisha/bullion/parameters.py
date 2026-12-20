@@ -375,7 +375,7 @@ class Bullion(BaseModel):
         le=100,
         description=(
             "Margin a GOLD paper trade blocks in the paper bank, as % of the contract's "
-            "value (price x quantity). The round trip's charges are blocked on top."
+            "value (price x quantity). It is free again when the trade closes."
         ),
     )
     silver_margin_pct: float = Field(
@@ -384,7 +384,7 @@ class Bullion(BaseModel):
         le=100,
         description=(
             "Margin a SILVER paper trade blocks in the paper bank, as % of the contract's "
-            "value (price x quantity). The round trip's charges are blocked on top."
+            "value (price x quantity). It is free again when the trade closes."
         ),
     )
 

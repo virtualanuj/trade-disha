@@ -1226,8 +1226,8 @@ a second), so it is not traded into the release.
   at your click, with the live target and stop at that price.
 - **Contract.** Each of GOLD, GOLDM (₹10 a point), SILVER and SILVERM (₹5 a point) is a
   market of its own, with its own view and signals from its own candles, OI and book; a
-  signal trades its own contract. A metal and its mini can disagree. A mini blocks its
-  metal's margin rate. A trade by hand is in the contract of the card it comes from.
+  signal trades its own contract. A metal and its mini can disagree. A mini's margin is at
+  its metal's rate. A trade by hand is in the contract of the card it comes from.
 - **Quantity** = the traded contract's point value × its lots (`bullion.gold_lots`,
   `goldm_lots`, `silver_lots`, `silverm_lots`, default 1 each; the signal card and a ticket can
   change them).
@@ -1238,10 +1238,10 @@ a second), so it is not traded into the release.
 - **Charges**: what each order would pay at a broker (spec §8.8). A GOLD lot at ₹1,35,000 is
   worth ₹1.35 crore: ₹644 to buy it and ₹1,724 to sell it at the same price, of which the CTT
   is ₹1,350. Together **₹2,368**.
-- **Paper bank** (spec §8.5): the trade blocks its margin, `gold_margin_pct` (10) or
-  `silver_margin_pct` (12) of entry × quantity, plus the charges, from the account shared
-  with index options. That GOLD lot blocks ₹13.5 lakh + ₹2,368; if the bank cannot cover
-  it, the trade is refused.
+- **Paper bank** (spec §8.5, §8.9): the account shared with index options holds the trade's
+  margin, `gold_margin_pct` (10) or `silver_margin_pct` (12) of entry × quantity, and pays its
+  charges going in. That GOLD lot needs ₹13.5 lakh + ₹644 free, or the trade is refused. A loss
+  is paid when it closes; a profit arrives the next MCX working day.
 - A separate paper-trade manager owns bullion trades, so they square off on MCX time and
   survive a restart without touching the index trades. In the Trade page's summary they appear as
   GOLD, SILVER and a Bullion total; "Index options" (the overall line) leaves them out.
@@ -1270,7 +1270,7 @@ All in the `bullion` section of the Config drawer's Parameters tab:
 | `bullion.event_pause_before_minutes` / `event_pause_after_minutes` | 15 / 15 | the pause around each US data release in `config/bullion/us-events.txt`; both 0 = no pause |
 | `bullion.event_end_waiting` | `off` | `on` ends a signal still waiting when a pause starts |
 | `bullion.event_block_trades` | `off` | `on` refuses opening a bullion paper trade during a pause |
-| `bullion.gold_margin_pct` / `silver_margin_pct` | 10 / 12 | % of the future's value a paper trade blocks in the paper bank (spec §8.5) |
+| `bullion.gold_margin_pct` / `silver_margin_pct` | 10 / 12 | % of the future's value the paper bank holds as margin (spec §8.9) |
 | `bullion.macro_weight` | 0.10 | other markets' share: USD/INR, the other metal and the world spot price |
 | `bullion.world_window_minutes` / `world_metal_full_pct` | 15 / 0.25 | the spot vote: window, and the XAUUSD or XAGUSD move (%) at full strength |
 | `bullion.oi_weight` / `flow_weight` | 0.15 / 0.15 | the futures OI and order-flow shares; trend has what the four (with macro and options) leave, and they must leave it some |

@@ -11,6 +11,7 @@ import {
   fmtRupees,
   pnlColour,
 } from '../../../../core/lib/format'
+import { moneyIn } from '../../lib/money'
 import { basisOf, levelPnl } from '../../lib/pnl'
 import { useInFlight } from '../../lib/useInFlight'
 import { LevelsEditor } from '../LevelsEditor/LevelsEditor'
@@ -90,9 +91,9 @@ export function OpenTrades({
             </th>
             <th
               className="text-right font-normal"
-              title="Held in the paper bank while open: premium or margin, plus charges"
+              title="The bank's money in it: an option's premium, or the margin a future holds"
             >
-              Blocked
+              Money in
             </th>
             <th className="text-right font-normal">Open for</th>
             <th />
@@ -145,7 +146,9 @@ export function OpenTrades({
                   >
                     {fmtMoney(atLevels.stop)}
                   </td>
-                  <td className="text-right text-fg-muted">{fmtRupees(t.blocked)}</td>
+                  <td className="text-right text-fg-muted" data-testid={`money-in-${t.id}`}>
+                    {fmtRupees(moneyIn(t))}
+                  </td>
                   <td className="text-right text-fg-muted">{fmtDuration(now - t.entry_ts)}</td>
                   <td className="whitespace-nowrap text-right font-sans">
                     <TradeChartButton trade={t} />

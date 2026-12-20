@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { fetchTicket, openManualTrade } from '../../api'
 import type { TicketTarget } from '../../../../core/api/types'
 import type { PaperTradeOut, TicketOut } from '../../types'
-import { directionLabel, instrumentLabel, isLong } from '../../../../core/lib/direction'
+import { directionLabel, instrumentLabel, isFuture, isLong } from '../../../../core/lib/direction'
 import { fmtDate, fmtPrice, fmtRupees } from '../../../../core/lib/format'
 import { parseLevel, parseLots, rememberLots, rememberedLots } from '../../lib/ticket'
 import { Charges } from '../Charges/Charges'
@@ -216,13 +216,29 @@ export function TradeTicket({
                 total={ticket.cost}
                 className="col-span-2"
               />
-              <dt className="text-fg-muted" title="Premium or margin, plus charges">
-                Held in the bank
+              <dt
+                className="text-fg-muted"
+                title={
+                  isFuture(target.direction)
+                    ? 'The margin held while it is open, plus the charges going in'
+                    : 'The premium, plus the charges going in'
+                }
+              >
+                Needed to open
               </dt>
-              <dd className="text-right font-mono">{fmtRupees(ticket.blocked)}</dd>
+              <dd className="text-right font-mono">{fmtRupees(ticket.needed)}</dd>
               {ticket.available !== null ? (
                 <>
-                  <dt className="text-fg-muted">Free in the bank</dt>
+                  <dt
+                    className="text-fg-muted"
+                    title={
+                      isFuture(target.direction)
+                        ? 'In the paper bank now; money still on its way does not count'
+                        : 'In the paper bank now, with what options were sold for'
+                    }
+                  >
+                    {isFuture(target.direction) ? 'Free in the bank' : 'Free for options'}
+                  </dt>
                   <dd className="text-right font-mono">{fmtRupees(ticket.available)}</dd>
                 </>
               ) : null}
