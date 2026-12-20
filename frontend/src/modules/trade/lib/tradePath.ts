@@ -15,10 +15,16 @@ export const GAP_MS = 60_000
  * neighbours can be nearly two steps apart. */
 export const gapOver = (stepMs: number): number => Math.max(GAP_MS, 2 * stepMs)
 
-/** A point on a trade's chart, or (no `p`) where its line breaks. */
+/** Empty slots across a gap: the chart spaces its points by order, not time, so this is the
+ * room a gap shows as. */
+export const BREAK_SLOTS = 12
+
+/** A point on a trade's chart, or (no `p`) empty room in a gap. */
 export interface PathSlot {
   t: number
   p?: number
+  /** the last point before a gap: no line is drawn from it to the next one */
+  ends?: true
 }
 
 const second = (ms: number) => Math.floor(ms / 1000)
@@ -49,14 +55,24 @@ export function gapsIn(points: PathPointOut[], gapMs = GAP_MS): { from: number; 
   return out
 }
 
-/** The path with a break (a slot with no price) a second after the last tick before each
- * gap, so the chart leaves the gap empty. */
+/** The path with each gap shown: the point before it ends its line, and empty slots spread
+ * over it. The chart joins the points either side of an empty slot, so the slots alone would
+ * not break the line. A tick with a gap on both sides (or the first one, before a gap) has no
+ * line of its own to show it: it is drawn as a dash one slot wide. */
 export function withGapBreaks(points: PathPointOut[], gapMs = GAP_MS): PathSlot[] {
   const out: PathSlot[] = []
   points.forEach((pt, i) => {
-    const prev = points[i - 1]
-    if (prev && pt.t - prev.t > gapMs) out.push({ t: (second(prev.t) + 1) * 1000 })
-    out.push(pt)
+    const next = points[i + 1]
+    if (next === undefined || next.t - pt.t <= gapMs) {
+      out.push(pt)
+      return
+    }
+    const before = points[i - 1]
+    if (before === undefined || pt.t - before.t > gapMs) {
+      out.push(pt, { t: pt.t + 1_000, p: pt.p, ends: true })
+    } else out.push({ ...pt, ends: true })
+    const step = (next.t - pt.t) / (BREAK_SLOTS + 1)
+    for (let k = 1; k <= BREAK_SLOTS; k++) out.push({ t: Math.round(pt.t + k * step) })
   })
   return out
 }

@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 import pytest
 
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
-from tradedisha.core.market.candles import CandleBuilder
+from tradedisha.core.indicators.chart import ChartPoint, overlay_series
+from tradedisha.core.market.candles import Candle, CandleBuilder
 from tradedisha.core.market.chart_bars import INTERVALS, ChartBar, ChartBars
 from tradedisha.core.parameters.model import Trend
 from tradedisha.testsupport.clock import M
@@ -144,6 +145,38 @@ def test_flush_closes_a_quiet_bar() -> None:
     r.tick(SPOT, T0 + 1_000, 100.0)
     r.chart.flush_stale(T0 + 13_000)
     assert [b.candle.minute_ts for b in r.seen if b.interval == "10s"] == [T0]
+
+
+def test_the_bars_after_a_long_silence_are_worked_out_together(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The lines run over the whole day's bars, so doing them again for each bar carried over
+    hours of silence (a Mac asleep) would stop the app for as long as it took."""
+    r = Rig()
+    for i in range(20):
+        r.tick(GOLD, T0 + i * 10_000, 100.0 + i % 3, vol=100 * i)
+    r.seen.clear()
+    runs: list[int] = []
+
+    def counted(
+        price: Sequence[Candle], volume: Sequence[Candle], trend: Trend
+    ) -> list[ChartPoint]:
+        runs.append(len(price))
+        return overlay_series(price, volume, trend)
+
+    monkeypatch.setattr("tradedisha.core.market.chart_bars.overlay_series", counted)
+    t = Tick(key=GOLD, ts=T0 + 60 * M, ltp=105.0, volume=5_000)
+    r.chart.on_tick(StampedTick(t, t.ts))
+    assert len(runs) == 2  # once at 10 s, once at 30 s
+    # the bar open when it went quiet (at 190 s), then one for each step of the hour
+    for interval, bars in (("10s", 341), ("30s", 114)):
+        sent = [b for b in r.seen if b.interval == interval]
+        assert [b.role for b in sent] == ["price", "vol"] * bars
+        closed, _, lines = r.chart.bars("GOLD", interval)
+        # oldest first, each with the line a reload of the chart would give it
+        assert [(b.candle, b.overlay) for b in sent if b.role == "price"] == list(
+            zip(closed, lines, strict=True)
+        )[-bars:]
 
 
 def test_no_index_bars_after_the_close_and_the_metals_carry_on() -> None:

@@ -3205,6 +3205,19 @@ between the figures, which ran together on gold's prices.
 - On a copy of the live database the bank, its statement and all 191 trades read the same before
   and after.
 
+## Milestone E83 — No freeze after a long silence (20/12/2026, enhancement 83)
+
+**Goal:** the app acts on prices within a couple of seconds of the Mac waking.
+
+**Built:**
+- `ChartBars._send` takes every bar that closed together, from what `CandleBuilder.apply` and
+  `flush_stale` return, and works the chart's lines out once. Eight silent hours on one chart took
+  5.2 s and now take 0.03 s; the whole app's longest pause after 13 hours is under 2 s, most of it
+  the bullion bias going through the minutes carried over.
+- `WsHub` sends one `hello` when more frames than `SLOW_CLIENT_LIMIT` fall due at once.
+- `withGapBreaks` ends the line at the last point before a gap. The chart library joins the points
+  either side of an empty slot, so the slots alone never broke it.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

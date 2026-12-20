@@ -414,13 +414,17 @@ function cssVar(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
 }
 
+/** the chart colours a stretch of line by the point it leaves: clear from the last one before a
+ * gap, so nothing is drawn across it */
+const CLEAR = 'rgba(0, 0, 0, 0)'
+
 function lineData(
   slots: PathSlot[],
   colourAt?: ReadonlyMap<number, string>,
 ): (LineData | WhitespaceData)[] {
   return slots.map((s) => {
     if (s.p === undefined) return { time: toTime(s.t) }
-    const color = colourAt?.get(s.t)
+    const color = s.ends ? CLEAR : colourAt?.get(s.t)
     return color ? { time: toTime(s.t), value: s.p, color } : { time: toTime(s.t), value: s.p }
   })
 }

@@ -77,7 +77,7 @@ class ChartBars:
     ) -> None:
         """`minutes` and `current` read a key's 1-minute candles from the builder that owns
         it (the session sends a metal's to the bullion builder); `emit` gets each closed bar
-        at 10 s, 30 s and 5 m (and 1 m for `minute_frames` charts), never while seeding."""
+        at 10 s, 30 s and 5 m (and 1 m for `minute_frames` charts), never one from `seed`."""
         self._session = session  # each key's trading session (enhancement 45)
         self._current = current  # a key's 1-minute candle in progress (E59)
         self._minutes = minutes  # a key's closed 1-minute candles
@@ -85,18 +85,15 @@ class ChartBars:
         self._charts: dict[str, _Chart] = {}
         self._roles: dict[str, list[tuple[str, Role]]] = {}
         self._minute_keys: set[str] = set()  # keys whose 1 m closes are sent as bars (E67)
-        self._seeding = False
         self._builders: dict[Interval, CandleBuilder] = {
             "10s": self._builder("10s"),
             "30s": self._builder("30s"),
         }
 
     def _builder(self, interval: Interval) -> CandleBuilder:
-        b = CandleBuilder(
+        return CandleBuilder(
             bar_ms=INTERVALS[interval], max_history=_CAPS[interval], session=self._session
         )
-        b.on_close(lambda c: self._closed(interval, c))
-        return b
 
     def add(
         self,
@@ -129,23 +126,19 @@ class ChartBars:
 
     def on_tick(self, st: StampedTick) -> None:
         if st.tick.key in self._roles:
-            for b in self._builders.values():
-                b.apply(st.tick)
+            for interval, b in self._builders.items():
+                self._send(interval, b.apply(st.tick))
 
     def seed(self, ticks: Iterable[Tick]) -> None:
         """Replay stored ticks (oldest first) so a restart keeps the day; nothing is sent."""
-        self._seeding = True
-        try:
-            for t in ticks:
-                if t.key in self._roles:
-                    for b in self._builders.values():
-                        b.apply(t)
-        finally:
-            self._seeding = False
+        for t in ticks:
+            if t.key in self._roles:
+                for b in self._builders.values():
+                    b.apply(t)
 
     def flush_stale(self, now_ms: int) -> None:
-        for b in self._builders.values():
-            b.flush_stale(now_ms)
+        for interval, b in self._builders.items():
+            self._send(interval, b.flush_stale(now_ms))
 
     def on_minute_close(self, c: Candle) -> None:
         """A 1-minute candle closed: send it if its chart wants that (E67), then the
@@ -153,14 +146,14 @@ class ChartBars:
         if c.key not in self._roles:
             return
         if c.key in self._minute_keys:
-            self._closed("1m", c)
+            self._send("1m", [c])
         if (c.minute_ts + MINUTE_MS) % FIVE_MIN:
             return
         block = [
             m for m in self._minutes(c.key) if m.minute_ts // FIVE_MIN == c.minute_ts // FIVE_MIN
         ]
         if block:
-            self._closed("5m", aggregate(block, FIVE_MIN)[-1])
+            self._send("5m", aggregate(block, FIVE_MIN)[-1:])
 
     # -- queries -----------------------------------------------------------------------
 
@@ -215,14 +208,17 @@ class ChartBars:
 
     # -- output ------------------------------------------------------------------------
 
-    def _closed(self, interval: Interval, c: Candle) -> None:
-        """Send a closed bar once per (chart, role) reading its key: a metal's key is its
-        price and volume both, so twice. A price bar carries the lines at that bar, if any."""
-        if self._seeding:
-            return
-        for name, role in self._roles.get(c.key, []):
-            overlay = None
-            if role == "price":
-                _, _, lines = self.bars(name, interval)
-                overlay = lines[-1] if lines and lines[-1].minute_ts == c.minute_ts else None
-            self._emit(ChartBar(name, interval, role, c, overlay))
+    def _send(self, interval: Interval, bars: list[Candle]) -> None:
+        """Send bars that closed together, each once per (chart, role) reading its key: a
+        metal's key is its price and volume both, so twice. A price bar carries the lines at
+        that bar, if any. They run over all the chart's bars, so they are worked out once for
+        the batch: after a long silence it is every bar carried over it."""
+        lines: dict[str, dict[int, ChartPoint]] = {}
+        for c in bars:
+            for name, role in self._roles.get(c.key, []):
+                overlay = None
+                if role == "price":
+                    if name not in lines:
+                        lines[name] = {p.minute_ts: p for p in self.bars(name, interval)[2]}
+                    overlay = lines[name].get(c.minute_ts)
+                self._emit(ChartBar(name, interval, role, c, overlay))

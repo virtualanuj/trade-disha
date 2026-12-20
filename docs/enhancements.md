@@ -179,6 +179,25 @@ inside Trade. Rename Tools to Admin"; then "rename Trades to Trade in menu".
 **Built:** Milestones E82.1, prices and hours, E82.2, charges, E82.3, payments, and E82.4, carry
 (plan.md); spec §8.1, §8.8, §8.9, §8.10.
 
+### 83. No freeze after the Mac wakes, and real gaps on the trade chart (20/12/2026)
+
+**Asked:** yes to fixing the two faults the end-to-end test of enhancement 82 found.
+
+**Found:**
+- When prices came back after hours of silence, the app stood still for up to a minute or more. The
+  chart's lines were worked out over the whole day again for each bar filled in. A square-off due
+  meanwhile was late and filled at an old price.
+- The trade chart said its line breaks at a gap, but drew straight across it.
+
+**Builder's calls:**
+- The lines are worked out once for all the bars filled in together.
+- A page is sent one fresh snapshot in place of more updates than it may have waiting, which used
+  to disconnect it.
+- A gap on the trade chart is shown as empty room of one width, however long it was. A single price
+  between two gaps is a short dash, so it is not lost.
+
+**Built:** Milestone E83 (plan.md); spec §8.7, §13.
+
 ## Open
 
 ### 8b. Chain parameters that are not read

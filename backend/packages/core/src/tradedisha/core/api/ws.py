@@ -318,8 +318,13 @@ class WsHub:
 
     def _push_pass(self, th: Throttle, now: int) -> None:
         """One pusher pass at wall-clock `now`: the queued event frames first, in the order
-        they happened, then each throttled channel that is due."""
-        if self._immediate:
+        they happened, then each throttled channel that is due. More at once than a page may
+        have waiting (the bars carried over hours of silence) go as one `hello`, which says the
+        same: one by one they would close every page as too slow, to come back for it."""
+        if len(self._immediate) > SLOW_CLIENT_LIMIT:
+            self._drop_pending()
+            self.broadcast(self.hello())
+        elif self._immediate:
             frames, self._immediate = self._immediate, []
             for f in frames:
                 self._broadcast_built(f)

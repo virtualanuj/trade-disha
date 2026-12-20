@@ -1216,7 +1216,8 @@ The page draws it in a drawer (§11.2, TradeChart). An open trade's chart grows 
 prices, or the rates strip's spot quote) and the bias frames (each minute's bias), without
 polling. More than a minute with no tick, or
 than two steps when that is longer, breaks the line rather than drawing across it (a night the
-trade was carried, a feed gap). A trade whose ticks were pruned (§9.2) has no points, and the drawer says so.
+trade was carried, a feed gap), with twelve empty slots of room across it
+(`modules/trade/lib/tradePath.ts:withGapBreaks`); a tick alone between two gaps is a short dash. A trade whose ticks were pruned (§9.2) has no points, and the drawer says so.
 
 ### 8.8 Charges
 
@@ -2454,7 +2455,11 @@ detection delay is not measured.
   than carrying incremental state; measured cost is microseconds and the functions stay
   pure. Revisit only if the instrument count grows by orders of magnitude. A client with
   64 frames queued (`SLOW_CLIENT_LIMIT`) is closed with code 1008 ("client too slow") and
-  reconnects to a fresh `hello`.
+  reconnects to a fresh `hello`. When more than that fall due in one pass, every page is sent
+  one `hello` in their place.
+- After hours with no ticks (a sleeping Mac) the next tick closes every bar carried over them at
+  once. The chart's lines run over the whole day's bars, so they are worked out once for all the
+  bars that close together (`core:market/chart_bars.py:ChartBars._send`), never once per bar.
 - Event-loop lag is sampled every 100 ms and reported as the `loop_lag` hop in `/metrics`
   and the dev overlay.
 - Replay at `speed=0` is used as the load test: a full day must process in under 60 s on

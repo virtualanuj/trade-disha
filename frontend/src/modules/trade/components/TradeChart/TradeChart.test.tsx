@@ -9,6 +9,7 @@ import { moduleFor } from '../../../../core/lib/modules'
 import { useMarketStore } from '../../../../core/state/store'
 import { useTradeStore } from '../../store'
 import { WithModules } from '../../../../apps/test/WithModules'
+import { BREAK_SLOTS } from '../../lib/tradePath'
 import { closedTrade, trade } from '../../test/fixtures'
 
 /** what the stub chart was given, by series title, plus its crosshair listener */
@@ -94,6 +95,7 @@ vi.mock('lightweight-charts', () => ({
 }))
 
 const { TradeChart } = await import('./TradeChart')
+const CLEAR = 'rgba(0, 0, 0, 0)'
 
 const S = 1_000
 const chartTime = (ms: number) => Math.floor(ms / 1000) + IST_S
@@ -101,6 +103,10 @@ const values = (title: string) =>
   (drawn.series.get(title)?.data ?? []).map((d) => (d as { value?: number }).value)
 const colours = (title: string) =>
   (drawn.series.get(title)?.data ?? []).map((d) => (d as { color?: string }).color)
+
+/** a series' values or colours at its points, the empty room across a gap left out */
+const shown = (title: string, of: (title: string) => unknown[]) =>
+  of(title).filter((_, i) => values(title)[i] !== undefined)
 
 // the theme's colours, which jsdom has no stylesheet for
 const THEME = {
@@ -233,8 +239,9 @@ describe('TradeChart (E74)', () => {
     }
     await show(pathOf(closed, { underlying: under }))
     // a call: rising is towards the target; gold before it has moved
-    expect(colours('NIFTY spot')).toEqual(['gold', 'lightgreen', undefined, 'pink'])
-    expect(values('NIFTY spot')).toEqual([25_000, 25_040, undefined, 25_020]) // a gap break
+    // the point before a gap is clear: the chart colours each stretch by the point it leaves
+    expect(shown('NIFTY spot', colours)).toEqual(['gold', CLEAR, 'pink'])
+    expect(shown('NIFTY spot', values)).toEqual([25_000, 25_040, 25_020])
   })
 
   it('colours a put’s underlying the other way round', async () => {
@@ -266,7 +273,9 @@ describe('TradeChart (E74)', () => {
         },
       }),
     )
-    expect(values('price')).toEqual([100, 110, 120, undefined, 130])
+    expect(shown('price', values)).toEqual([100, 110, 120, 130])
+    expect(values('price')).toHaveLength(4 + BREAK_SLOTS)
+    expect(shown('price', colours)).toEqual([undefined, undefined, CLEAR, undefined])
     expect(values('NIFTY spot')).toEqual([25_000, 25_010])
     expect(screen.getByTestId('trade-chart-notes')).toHaveTextContent('1 gap of over 4m')
     // its times say which day
@@ -455,7 +464,9 @@ describe('TradeChart (E74)', () => {
         ],
       }),
     )
-    expect(values('price')).toEqual([100, undefined, 110])
+    // the first tick stands alone before the gap: a dash, then nothing across it
+    expect(shown('price', values)).toEqual([100, 100, 110])
+    expect(shown('price', colours)).toEqual([undefined, CLEAR, undefined])
     expect(screen.getByTestId('trade-chart-notes')).toHaveTextContent('1 gap of over 1m')
   })
 

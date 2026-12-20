@@ -1,10 +1,13 @@
 """WebSocket contract: hello snapshot, then tick frames with latency stamps."""
 
 import asyncio
+import json
 
 import pytest
 from fastapi.testclient import TestClient
 
+from tradedisha.core.api.frames import Throttle
+from tradedisha.core.api.ws import SLOW_CLIENT_LIMIT
 from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.engine.aggregator import Bias
 from tradedisha.core.engine.bias_common import BiasComputed, OverlayPoint
@@ -158,3 +161,32 @@ def test_repaired_candles_send_every_page_a_fresh_hello(client: TestClient) -> N
         client.portal.call(td.events.publish, CandlesRepaired("nse"))
         frame = next_frame(ws, "hello")
     assert "candles" in frame["payload"]
+
+
+@pytest.mark.parametrize(
+    ("queued", "sent"),
+    [(SLOW_CLIENT_LIMIT, "news"), (SLOW_CLIENT_LIMIT + 1, "hello")],
+)
+def test_more_frames_at_once_than_a_page_may_have_waiting_go_as_one_hello(
+    client: TestClient, queued: int, sent: str
+) -> None:
+    """The bars carried over hours of silence (a Mac asleep) come all at once. Sent one by one
+    they would close every page's socket as too slow, to come back for the same `hello`."""
+    hub = ws_hub(client)
+    out: list[str] = []
+
+    def burst() -> None:
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setattr(hub, "broadcast", lambda frame: out.append(json.loads(frame)["type"]))
+            frame = hub.frame("news", {}, t_src=None, t_in=None)
+            hub._immediate[:] = [frame] * queued
+            th = Throttle(tick_ms=250.0, chain_ms=1000.0)
+            hub._push_pass(th, epoch_ms_now())
+
+    with client.websocket_connect("/ws") as ws:
+        read_hello(ws)
+        assert client.portal is not None
+        client.portal.call(burst)
+    assert out.count("hello") == (sent == "hello")
+    assert out.count("news") == (queued if sent == "news" else 0)
+    assert not hub._immediate

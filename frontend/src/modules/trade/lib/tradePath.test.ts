@@ -2,6 +2,7 @@ import type { BiasPoint } from '../../../core/api/types'
 import type { HintChangeOut } from '../types'
 import { trade } from '../test/fixtures'
 import {
+  BREAK_SLOTS,
   GAP_MS,
   atOrBefore,
   biasSegments,
@@ -51,14 +52,33 @@ describe('gaps (E74)', () => {
     expect(gapsIn(points.slice(0, 2))).toEqual([])
   })
 
-  it('breaks the line a second after the last tick before a gap', () => {
-    expect(withGapBreaks(points)).toEqual([
-      { t: 0, p: 1 },
-      { t: 30 * S, p: 2 },
-      { t: 31 * S },
-      { t: 30 * S + GAP_MS + 1, p: 3 },
-      { t: 30 * S + GAP_MS + 2 * S, p: 4 },
-    ])
+  it('breaks the line at the last tick before a gap, with empty room across it', () => {
+    const [first, last, ...rest] = withGapBreaks(points)
+    expect(first).toEqual({ t: 0, p: 1 })
+    expect(last).toEqual({ t: 30 * S, p: 2, ends: true })
+    expect(rest.slice(-2)).toEqual(points.slice(2))
+    const room = rest.slice(0, -2)
+    expect(room).toHaveLength(BREAK_SLOTS)
+    expect(room.every((x) => x.p === undefined)).toBe(true)
+    // each in a second of its own, between the two ticks, as the chart needs
+    const seconds = [last, ...room, rest.at(-2)].map((x) => Math.floor((x?.t ?? 0) / S))
+    expect(new Set(seconds).size).toBe(seconds.length)
+    expect(seconds).toEqual([...seconds].sort((a, b) => a - b))
+  })
+
+  it('draws a lone tick between two gaps as a short dash, which a point alone would not be', () => {
+    const lone = { t: 10 * 60 * S, p: 5 }
+    const slots = withGapBreaks([{ t: 0, p: 1 }, lone, { t: 20 * 60 * S, p: 2 }])
+    const i = slots.findIndex((x) => x.t === lone.t)
+    expect(slots[i]).toEqual(lone) // its line is drawn, as far as the next slot
+    expect(slots[i + 1]).toEqual({ t: lone.t + S, p: 5, ends: true })
+    expect(slots.slice(i + 2, -1).every((x) => x.p === undefined)).toBe(true)
+    const seconds = slots.map((x) => Math.floor(x.t / S))
+    expect(seconds).toEqual([...new Set(seconds)].sort((a, b) => a - b))
+  })
+
+  it('leaves a path with no gap as it is', () => {
+    expect(withGapBreaks(points.slice(0, 2))).toEqual(points.slice(0, 2))
   })
 })
 
