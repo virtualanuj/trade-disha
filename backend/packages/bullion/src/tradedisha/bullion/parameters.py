@@ -369,26 +369,13 @@ class Bullion(BaseModel):
         le=2,
         description="Book lean above its average (on a -1..+1 scale) that counts as full strength.",
     )
-    cost_fixed_per_lot: float = Field(
-        60.0, ge=0, description="Rupees per round trip per lot: brokerage and fixed fees."
-    )
-    cost_pct_of_value: float = Field(
-        0.012,
-        ge=0,
-        le=1,
-        description=(
-            "Charges that scale with value (CTT, exchange, stamp duty, GST), as % of the "
-            "round-trip turnover. A GOLD lot is worth over a crore, so a flat fee alone "
-            "understates them."
-        ),
-    )
     gold_margin_pct: float = Field(
         10.0,
         gt=0,
         le=100,
         description=(
             "Margin a GOLD paper trade blocks in the paper bank, as % of the contract's "
-            "value (price x quantity). The round-trip cost is blocked on top."
+            "value (price x quantity). The round trip's charges are blocked on top."
         ),
     )
     silver_margin_pct: float = Field(
@@ -397,7 +384,7 @@ class Bullion(BaseModel):
         le=100,
         description=(
             "Margin a SILVER paper trade blocks in the paper bank, as % of the contract's "
-            "value (price x quantity). The round-trip cost is blocked on top."
+            "value (price x quantity). The round trip's charges are blocked on top."
         ),
     )
 
@@ -444,10 +431,12 @@ class Bullion(BaseModel):
             lots = data.pop("lots")
             for name in ("gold_lots", "goldm_lots", "silver_lots", "silverm_lots"):
                 data.setdefault(name, lots)
-        if isinstance(data, dict) and ("gold_contract" in data or "silver_contract" in data):
-            # E28 picked the contract a metal's signal traded; since E29 each contract has
-            # its own signals, so the choice is gone and a version that made it still loads
-            data = {k: v for k, v in data.items() if k not in ("gold_contract", "silver_contract")}
+        if isinstance(data, dict):
+            # gone since, and a version that has them still loads: E28's pick of the contract
+            # a metal's signal traded (each has its own signals since E29), and the flat cost
+            # (the trades' section has the charges, spec §8.8)
+            gone = ("gold_contract", "silver_contract", "cost_fixed_per_lot", "cost_pct_of_value")
+            data = {k: v for k, v in data.items() if k not in gone}
         return data
 
     @field_validator("first_signal_time", "last_signal_time", "square_off_time", mode="before")
@@ -736,12 +725,6 @@ BULLION_GUIDE: dict[str, Guide] = {
     "bullion.option_pcr_full_change": g(FULL_UP, FULL_DOWN, f"{SIG}16"),
     "bullion.option_wall_full_strikes": g(FULL_UP, FULL_DOWN, f"{SIG}16"),
     "bullion.option_skew_full_pts": g(FULL_UP, FULL_DOWN, f"{SIG}16"),
-    "bullion.cost_fixed_per_lot": g(
-        "bullion paper P&L is charged more per lot", "charged less", f"{SIG}22"
-    ),
-    "bullion.cost_pct_of_value": g(
-        "bullion paper P&L is charged more on the value traded", "charged less", f"{SIG}22"
-    ),
     "bullion.gold_margin_pct": g(
         "a GOLD or GOLDM trade blocks more of the paper bank: fewer fit at once",
         "blocks less: more trades fit",

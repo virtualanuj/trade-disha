@@ -3145,6 +3145,21 @@ between the figures, which ran together on gold's prices.
   to the entry price.
 - The ticket shows the price it opens at under the price now.
 
+## Milestone E82.2 — Real charges (20/12/2026, enhancement 82)
+
+**Goal:** a paper trade pays what a broker and the exchange would charge for it.
+
+**Built:**
+- `trade:charges.py`, pure: an order's charges line by line from `Rates`, and the closing order's
+  as a flat part and a percentage for the page. `trade.charges` holds the rates.
+- `TradeRules.charges` (`option` or `future`) took the place of the `cost` function.
+  `nse.paper.cost_per_trade`, `bullion.cost_fixed_per_lot` and `cost_pct_of_value` are gone; a
+  stored version that has them still loads.
+- Core's `005_trade_rates.sql`: `paper_trades.rates`. A trade without rates keeps its flat cost.
+- `modules/trade/components/Charges` on the ticket and in a trade's details; `lib/pnl.ts:netAt`
+  charges the closing order on the price it closes at.
+- `nse:research/scoring.py` keeps ₹60 as a constant, so past research stays comparable.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

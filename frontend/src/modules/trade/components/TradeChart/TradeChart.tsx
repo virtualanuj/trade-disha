@@ -24,7 +24,7 @@ import { biasStamps } from '../../../../core/lib/biasBar'
 import { fromTime, toTime } from '../../../../core/lib/chartTime'
 import { isLong, instrumentLabel } from '../../../../core/lib/direction'
 import { fmtDuration, fmtIstTime, fmtMoney, fmtPrice, pnlColour } from '../../../../core/lib/format'
-import { netAt } from '../../lib/pnl'
+import { basisOf, netAt } from '../../lib/pnl'
 import { HINT_TEXT, REASON_TEXT } from '../../lib/tradeText'
 import {
   GAP_MS,
@@ -197,12 +197,7 @@ function PathView({ path, theme }: { path: TradePathOut; theme: Theme }) {
   }, [liveBias, path.bias, path.start_ms, path.end_ms, open, lastT])
   const showUnder = showUnderPref && path.underlying !== null
   const gaps = gapsIn(points)
-  const basis = {
-    direction: trade.direction,
-    entry: trade.entry_price,
-    qty: trade.qty,
-    cost: trade.cost,
-  }
+  const basis = basisOf(trade)
   const net = open ? trade.live_net : trade.net
   return (
     <>

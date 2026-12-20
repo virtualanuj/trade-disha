@@ -29,13 +29,14 @@ import {
   fmtSigned,
   pnlColour,
 } from '../../../../core/lib/format'
-import { levelPnl } from '../../lib/pnl'
+import { basisOf, levelPnl } from '../../lib/pnl'
 import { biasFromSignal } from '../../../../core/lib/signalBias'
 import { useInFlight } from '../../lib/useInFlight'
 import { usePref } from '../../../../core/lib/usePref'
 import { HINT_BADGE, HINT_STYLE, HINT_TEXT, QUALITY_TEXT, REASON_TEXT } from '../../lib/tradeText'
 import { ConfigVersionChip } from '../../../../core/components/ConfigVersionChip/ConfigVersionChip'
 import { EvidenceTable } from '../../../../core/components/EvidenceTable/EvidenceTable'
+import { Charges } from '../Charges/Charges'
 import { LevelsEditor } from '../LevelsEditor/LevelsEditor'
 import { ManualBadge } from '../OpenTrades/OpenTrades'
 import { TradeChartButton } from '../TradeChartButton/TradeChartButton'
@@ -806,11 +807,7 @@ function riskReward(t: PaperTradeOut): { risk: number; reward: number } {
 function TradeFacts({ t, now }: { t: PaperTradeOut; now: number }) {
   const { risk, reward } = riskReward(t)
   const riskMoney = risk * t.qty
-  const atLevels = levelPnl(
-    { direction: t.direction, entry: t.entry_price, qty: t.qty, cost: t.cost },
-    t.target_price,
-    t.stop_price,
-  )
+  const atLevels = levelPnl(basisOf(t), t.target_price, t.stop_price)
   const live = t.status === 'open'
   const net = netOf(t)
   const gross = live ? t.live_gross : t.gross
@@ -844,7 +841,7 @@ function TradeFacts({ t, now }: { t: PaperTradeOut; now: number }) {
         <Fact
           id="level-pnl"
           label="Net at target / stop"
-          title="Net P&L, after cost, had it closed at its target or at its stop"
+          title="Net P&L, after charges, had it closed at its target or at its stop"
         >
           <span className={pnlColour(atLevels.target)}>{fmtMoney(atLevels.target)}</span>
           {' / '}
@@ -899,11 +896,16 @@ function TradeFacts({ t, now }: { t: PaperTradeOut; now: number }) {
         <Fact id="held" label={live ? 'Held so far' : 'Held'}>
           {fmtDuration(heldMs(t, now))}
         </Fact>
-        <Fact id="gross" label="Gross / cost">
+        <Fact id="gross" label="Gross">
           <span className={pnlColour(gross)}>{fmtMoney(gross)}</span>
-          {' / '}
-          {fmtRupees(t.cost)}
         </Fact>
+        <Charges
+          label={live ? 'Charges if closed now' : 'Charges paid'}
+          title="Both orders: the broker's fee, the tax and the exchange's fees"
+          charges={t.charges}
+          total={t.cost}
+          className="py-1"
+        />
         <Fact id="net" label={live ? 'Net so far' : 'Net'}>
           <span className={`font-semibold ${pnlColour(net)}`}>{fmtMoney(net)}</span>
         </Fact>
@@ -914,7 +916,7 @@ function TradeFacts({ t, now }: { t: PaperTradeOut; now: number }) {
         >
           {riskMoney > 0 && net != null ? `${fmtSigned(net / riskMoney, 1)} R` : '—'}
         </Fact>
-        <Fact id="blocked" label="Held in the bank" title="Premium or margin, plus cost">
+        <Fact id="blocked" label="Held in the bank" title="Premium or margin, plus charges">
           {fmtRupees(t.blocked)}
         </Fact>
       </dl>

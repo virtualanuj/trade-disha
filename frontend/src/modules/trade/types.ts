@@ -92,8 +92,15 @@ export interface PaperTradeOut {
   slippage: number
   target_price: number
   stop_price: number
-  /** round-trip cost for the whole trade */
+  /** the round trip's charges (spec §8.8): what it paid, or would if it closed now */
   cost: number
+  /** line by line */
+  charges: ChargeOut[]
+  /** what opening it cost */
+  entry_charges: number
+  /** the closing order's charges: a flat part, and a % of its value */
+  exit_fixed: number
+  exit_pct: number
   status: 'open' | 'closed'
   exit_price: number | null
   exit_ts: number | null
@@ -185,6 +192,13 @@ export interface TradePathOut {
   bias: BiasPoint[]
 }
 
+/** One line of a trade's charges, both orders together (spec §8.8). */
+export interface ChargeOut {
+  /** "Brokerage", "Transaction tax", ... */
+  name: string
+  amount: number
+}
+
 /** One trade and the signal it was taken from (`GET /api/paper-trades/{id}`, E19). */
 export interface PaperTradeDetailOut {
   trade: PaperTradeOut
@@ -213,7 +227,13 @@ export interface TicketOut {
   /** the signal rule's target and stop at that price */
   target: number | null
   stop: number | null
+  /** the round trip's charges, closing at the same price, and line by line */
   cost: number | null
+  charges: ChargeOut[]
+  /** these three: as on PaperTradeOut */
+  entry_charges: number | null
+  exit_fixed: number | null
+  exit_pct: number | null
   /** what the paper bank would hold */
   blocked: number | null
   /** free money in the paper bank */

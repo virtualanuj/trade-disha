@@ -44,20 +44,20 @@ def test_a_short_future_stops_out_above_entry(tmp_path: Path) -> None:
     assert (h.trades[-1].exit_reason, h.trades[-1].gross) == ("STOP", -10_200.0)
 
 
-def test_gold_point_value_and_a_cost_that_scales_with_value(tmp_path: Path) -> None:
+def test_gold_point_value_and_charges_that_scale_with_value(tmp_path: Path) -> None:
     h = PaperHarness(tmp_path, now=at(20, 1, 20))
     h.quote(GOLD_KEY, 135_000.0)
     h.evaluate("GOLD", 0.7)
     t = h.paper.open(h.engine.active["GOLD"].id)
     assert t.qty == 100
-    # ₹60 fixed + 0.012 % of the round trip (135,000 x 100 x 2 = ₹2.7 Cr) = 60 + 3,240
-    assert t.cost == 3_300.0
+    # on ₹1.35 Cr: ₹644.06 to buy it, ₹1,724.06 to sell it at the same price (the CTT is ₹1,350)
+    assert t.cost == 2_368.12
     h.now += 5_000
     h.tick(GOLD_KEY, 135_540.0)
     assert (h.trades[-1].exit_reason, h.trades[-1].gross, h.trades[-1].net) == (
         "TARGET",
         54_000.0,
-        50_700.0,
+        51_625.09,  # selling at 135,540 costs ₹1,730.85
     )
 
 

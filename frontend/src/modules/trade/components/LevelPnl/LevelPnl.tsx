@@ -11,14 +11,14 @@ interface Props {
   from: string
 }
 
-/** The net P&L, after cost, if the trade closed at its target and at its stop (E58). */
+/** The net P&L, after charges, if the trade closed at its target and at its stop (E58). */
 export function LevelPnl({ basis, target, stop, from }: Props) {
   const pnl = levelPnl(basis, parseLevel(target), parseLevel(stop))
   return (
     <div
       className="flex flex-wrap gap-x-3 font-mono text-xs"
       data-testid="level-pnl"
-      title={`Net of the ₹${String(basis.cost)} cost, ${from}, levels to the nearest rupee`}
+      title={`Net of both orders' charges, ${from}, levels to the nearest rupee`}
     >
       <span>
         <span className="font-sans text-fg-muted">At target</span>{' '}

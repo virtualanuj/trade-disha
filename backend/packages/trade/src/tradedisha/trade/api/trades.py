@@ -5,6 +5,7 @@ stop of any open trade can be changed."""
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import asdict
 from datetime import date
 from typing import Annotated, Any, Literal
@@ -32,9 +33,20 @@ from tradedisha.trade.trades import (
 router = APIRouter()
 
 
+class ChargeOut(BaseModel):
+    """One line of a trade's charges, both orders together (spec §8.8)."""
+
+    name: str  # "Brokerage", "Transaction tax", ...
+    amount: float
+
+
+def _charges_out(lines: Iterable[tuple[str, float]]) -> list[ChargeOut]:
+    return [ChargeOut(name=name, amount=amount) for name, amount in lines]
+
+
 class PaperTradeOut(BaseModel):
     """A paper trade, open or closed: prices are the traded option's premium or future's, in
-    rupees. An open one also carries its live P&L at the last price."""
+    rupees. An open one also carries its live P&L at the price it would close at."""
 
     id: str
     signal_id: str
@@ -52,7 +64,14 @@ class PaperTradeOut(BaseModel):
     slippage: float
     target_price: float
     stop_price: float
+    # the round trip's charges (spec §8.8): what it paid, or would if it closed now
     cost: float
+    charges: list[ChargeOut]  # line by line
+    # what opening it cost, and its closing order's charges as a flat part and a % of the
+    # value, for the net at any price
+    entry_charges: float
+    exit_fixed: float
+    exit_pct: float
     status: str
     exit_price: float | None
     exit_ts: int | None
@@ -213,7 +232,11 @@ class TicketOut(BaseModel):
     fill: float | None  # what it would open at: the ask, or a seller's bid
     target: float | None  # the signal rule's, at that price
     stop: float | None
-    cost: float | None
+    cost: float | None  # the round trip's charges, closing at the same price
+    charges: list[ChargeOut]  # line by line
+    entry_charges: float | None  # these three: as on `PaperTradeOut`
+    exit_fixed: float | None
+    exit_pct: float | None
     blocked: float | None  # what the paper bank would hold
     available: float | None  # free money in the paper bank
     refusal: str | None  # why an open would be refused now
@@ -240,7 +263,15 @@ class LevelsRequest(BaseModel):
 
 def trade_out(state: AppState, t: PaperTrade) -> PaperTradeOut:
     """A trade, with an open one's live P&L if it closed now, once its contract has a price."""
-    out = PaperTradeOut(**asdict(t), manual=t.is_manual)
+    entry_charges, exit_fixed, exit_pct = t.charge_terms()
+    out = PaperTradeOut(
+        **asdict(t),
+        manual=t.is_manual,
+        charges=_charges_out(t.charge_lines()),
+        entry_charges=entry_charges,
+        exit_fixed=exit_fixed,
+        exit_pct=exit_pct,
+    )
     if t.first_exit_hint_price is not None:
         out.first_exit_hint_net = t.pnl_at(t.first_exit_hint_price)[1]
     if t.is_open:
@@ -249,6 +280,8 @@ def trade_out(state: AppState, t: PaperTrade) -> PaperTradeOut:
             out.ltp, out.ltp_ts = price.ltp, price.ts
             out.close_price = price.to_close(t.side)
             out.live_gross, out.live_net = t.pnl_at(out.close_price)
+            out.cost = t.cost_at(out.close_price)
+            out.charges = _charges_out(t.charge_lines(out.close_price))
     return out
 
 
@@ -341,7 +374,7 @@ async def ticket(
         )
     except PaperError as exc:
         raise _fail(exc) from exc
-    return TicketOut(**asdict(quote))
+    return TicketOut(**{**asdict(quote), "charges": _charges_out(quote.charges)})
 
 
 @router.post("/paper-trades/manual", response_model=PaperTradeOut, status_code=201)

@@ -24,7 +24,7 @@ def test_a_signal_trade_takes_the_lots_typed(lots: int | None, expected: int) ->
 
     assert trade.lots == expected
     assert trade.qty == expected * h.r.lot_size
-    assert trade.cost == 60.0 * expected  # cost_per_trade per lot
+    assert dict(trade.charge_lines())["Brokerage"] == 40.0  # per order, not per lot
     assert trade.blocked == pytest.approx(101.0 * trade.qty + trade.cost)
 
 
@@ -69,10 +69,7 @@ def test_a_mini_signal_takes_the_lots_typed_over_its_default(tmp_path: Path) -> 
     s = h.engine.active["GOLDM"]
     t = h.paper.open(s.id, lots=7)
     assert (t.instrument_key, t.lots, t.qty) == (GOLDM_KEY, 7, 70)
-    b = h.params.bullion
-    assert t.cost == pytest.approx(
-        round(b.cost_fixed_per_lot * 7 + b.cost_pct_of_value / 100 * 135_010.0 * 70 * 2, 2)
-    )
+    assert dict(t.charge_lines())["Transaction tax"] == 945.07  # 0.01 % of 135,010 x 70
 
 
 # -- through the API -------------------------------------------------------------------------

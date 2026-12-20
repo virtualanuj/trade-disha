@@ -27,7 +27,7 @@ def test_opens_at_the_current_price_and_records_slippage() -> None:
     assert (trade.target_price, trade.stop_price) == (132.0, 86.0)
     assert trade.lots == 1
     assert trade.qty == h.r.lot_size
-    assert trade.cost == 60.0
+    assert trade.cost == 65.25  # ₹27.03 to buy 75 x 101.50, ₹38.22 to sell them
     assert h.paper.store.get(trade.id) == trade
     assert h.updates == [trade]
 
@@ -53,14 +53,11 @@ def test_nothing_opens_without_a_click() -> None:
     assert h.paper.store.read() == []
 
 
-def test_lots_and_cost_come_from_the_parameters() -> None:
+def test_the_default_lots_come_from_the_parameters() -> None:
     h = IndexPaperHarness()
-    h.params = h.params.model_copy(
-        update={"paper": h.params.paper.model_copy(update={"lots": 3, "cost_per_trade": 40.0})}
-    )
+    h.params = h.params.model_copy(update={"paper": h.params.paper.model_copy(update={"lots": 3})})
     trade = h.open()
     assert trade.qty == 3 * h.r.lot_size
-    assert trade.cost == 120.0
 
 
 def test_refuses_when_the_signal_is_not_active() -> None:
@@ -117,7 +114,8 @@ def test_target_exit_fills_at_the_triggering_tick_net_of_cost() -> None:
     assert closed.exit_price == 131.5
     assert closed.exit_ts == at(10, 2)
     assert closed.gross == 30.5 * h.r.lot_size
-    assert closed.net == 30.5 * h.r.lot_size - 60.0
+    assert closed.cost == 69.55  # ₹27.02 to buy 75 x 101, ₹42.53 to sell them at 131.50
+    assert closed.net == 30.5 * h.r.lot_size - 69.55
     assert h.updates[-1] == closed
 
 
@@ -129,7 +127,8 @@ def test_stop_exit() -> None:
     closed = h.paper.store.get(trade.id)
     assert closed is not None
     assert (closed.exit_reason, closed.exit_price) == ("STOP", 84.5)
-    assert closed.net == pytest.approx(-16.5 * h.r.lot_size - 60.0)
+    assert closed.cost == 62.80  # the tax is less on a smaller sale
+    assert closed.net == pytest.approx(-16.5 * h.r.lot_size - 62.80)
 
 
 def test_ticks_of_other_instruments_do_not_touch_the_trade() -> None:

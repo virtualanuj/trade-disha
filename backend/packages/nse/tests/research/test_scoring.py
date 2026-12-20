@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from datetime import date
 from pathlib import Path
 
@@ -20,11 +19,6 @@ def _db(tmp_path: Path) -> Path:
     """Four signals: a target, a stop, one that ran out of time, and a trigger shadow."""
     path = tmp_path / "day.sqlite"
     conn = connect(path)
-    conn.execute(
-        "INSERT INTO config_versions (version, tag, created_ts, source, params_json)"
-        " VALUES (1, 'seed', 0, 'seed', ?)",
-        (json.dumps({"paper": {"cost_per_trade": 60.0}}),),
-    )
     fired = ist_ms(DAY, 10, 0)
     rows = [
         ("a", 0, "minute_close", 100.0, 120.0, 90.0, "target"),

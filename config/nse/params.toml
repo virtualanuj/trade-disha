@@ -79,7 +79,6 @@ recenter_strikes = 2
 
 [paper]
 square_off_time = "15:15"
-cost_per_trade = 60.0          # rupees per round trip per lot
 lots = 1                       # default lots; the signal card and a ticket can change them
 
 [macro]                        # USD/INR, crude, gold: each one's move over a window (spec §8.6)

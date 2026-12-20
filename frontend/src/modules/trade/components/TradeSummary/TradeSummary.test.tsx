@@ -24,7 +24,7 @@ describe('TradeSummary', () => {
       { wrapper: WithModules },
     )
     expect(screen.getByTestId('summary-net')).toHaveTextContent('+₹150')
-    expect(screen.getByTestId('summary-net')).toHaveTextContent('cost −₹60')
+    expect(screen.getByTestId('summary-net')).toHaveTextContent('charges −₹60')
     expect(screen.getByTestId('summary-hit')).toHaveTextContent('33%')
     expect(screen.getByTestId('summary-hit')).toHaveTextContent('1 won · 2 lost')
     expect(screen.getByTestId('summary-pf')).toHaveTextContent('2.00')

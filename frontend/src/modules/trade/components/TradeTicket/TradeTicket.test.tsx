@@ -24,6 +24,13 @@ const ticket: TicketOut = {
   target: 104,
   stop: 68,
   cost: 60,
+  charges: [
+    { name: 'Brokerage', amount: 40 },
+    { name: 'Transaction tax', amount: 20 },
+  ],
+  entry_charges: 60,
+  exit_fixed: 0,
+  exit_pct: 0,
   blocked: 5260,
   available: 2_500_000,
   refusal: null,
@@ -73,6 +80,13 @@ describe('TradeTicket', () => {
     expect(pnl).toHaveTextContent('At target +₹1,825')
     fireEvent.change(box('Stop'), { target: { value: '' } })
     expect(pnl).toHaveTextContent('At stop —')
+  })
+
+  it('lists what both orders are charged (E82)', async () => {
+    await show()
+    expect(screen.getByTestId('charges')).toHaveTextContent('₹60')
+    fireEvent.click(screen.getByRole('button', { name: /Charges/ }))
+    expect(screen.getByTestId('charge-lines')).toHaveTextContent('Transaction tax₹20.00')
   })
 
   it('opens at the ask, as far above the price now as it was on the ticket (E82)', async () => {

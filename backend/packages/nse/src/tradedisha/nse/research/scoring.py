@@ -3,13 +3,12 @@
 A rebuilt day's signals are bought at their entry price, one lot each, and closed at the
 target or the stop if the outcome tracker saw one touched first, else at the option's last
 price before the outcome horizon ended. Net is (exit - entry) x lot size, less the
-paper-trade cost per round trip (`paper.cost_per_trade` of the day's parameters). The
+flat `COST` per round trip, so results stay comparable with the research already done. The
 app's rule is `shadow = 0`; the challenger's is its own minute-close shadow.
 """
 
 from __future__ import annotations
 
-import json
 import sqlite3
 import statistics
 from collections.abc import Sequence
@@ -19,7 +18,7 @@ from datetime import date
 from tradedisha.core.clock import ms_to_ist
 from tradedisha.nse.research.challenger import CHALLENGER_SQL
 
-DEFAULT_COST = 60.0
+COST = 60.0  # rupees
 
 
 @dataclass(frozen=True)
@@ -46,15 +45,6 @@ class ModelScore:
     profit_factor: float | None  # winnings over losses; None with no loss
 
 
-def _cost(conn: sqlite3.Connection) -> float:
-    row = conn.execute(
-        "SELECT params_json FROM config_versions ORDER BY version DESC LIMIT 1"
-    ).fetchone()
-    if row is None:
-        return DEFAULT_COST
-    return float(json.loads(row[0]).get("paper", {}).get("cost_per_trade", DEFAULT_COST))
-
-
 def _last_price(conn: sqlite3.Connection, key: str, upto: int) -> float | None:
     row = conn.execute(
         "SELECT ltp FROM ticks WHERE key = ? AND ts <= ? ORDER BY ts DESC LIMIT 1", (key, upto)
@@ -64,7 +54,6 @@ def _last_price(conn: sqlite3.Connection, key: str, upto: int) -> float | None:
 
 def read_trades(conn: sqlite3.Connection) -> list[Trade]:
     """A rebuilt day's scored signals as one-lot trades, both models."""
-    cost = _cost(conn)
     rows = conn.execute(
         "SELECT s.id, s.ts_fired, s.direction, s.instrument_key, s.entry_price,"
         " s.target_price, s.stop_price, s.lot_size, o.result, o.end_ts,"
@@ -81,7 +70,7 @@ def read_trades(conn: sqlite3.Connection) -> list[Trade]:
             exit_px = float(stop)
         else:
             exit_px = _last_price(conn, key, end_ts) or float(entry)
-        net = (exit_px - entry) * lot - cost
+        net = (exit_px - entry) * lot - COST
         out.append(
             Trade(ms_to_ist(fired).date(), model, sid, direction, entry, exit_px, result, lot, net)
         )

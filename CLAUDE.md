@@ -240,7 +240,7 @@ Things that are easy to get wrong, by package.
   parameter, in **sections**: core's (`core:parameters/model.py:CoreParams`: news)
   and each module's (`AppModule.params`, a `ParamSection`: `nse:parameters.py:NseParams`,
   `bullion:parameters.py:BullionParams`, each with its own `trend` and `macro` groups;
-  `trade:parameters.py:TradeParams`, the hints and the bank). The set in force is a `ParameterSet`, edited in the UI and
+  `trade:parameters.py:TradeParams`, the hints, settlement, charges and the bank). The set in force is a `ParameterSet`, edited in the UI and
   stored as numbered, tagged versions in the `config_versions` table, every section by name;
   an app validates its own sections and keeps the others as stored. The highest version is
   in force and `core:parameters/service.py` never rewrites one (a revert is a new version, and

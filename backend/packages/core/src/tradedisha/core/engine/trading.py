@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, time
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Literal, Protocol
 
 from tradedisha.core.clock import MarketClock
 from tradedisha.core.engine.signal_common import Direction, ManualContract, Signal, SignalStore
@@ -22,6 +22,11 @@ if TYPE_CHECKING:
     from tradedisha.core.feed.bus import StampedTick
     from tradedisha.core.feed.provider import SubscriptionChange, Tick
     from tradedisha.core.store.ticks import TickTable
+
+
+# which charges a market's orders pay: an index option's on its premium, or a commodity
+# future's on its full value
+ChargeSchedule = Literal["option", "future"]
 
 
 @dataclass(frozen=True)
@@ -79,8 +84,7 @@ class TradeRules[P]:
     # when a contract stops trading: (its expiry, ISO, and the day) -> the time on that day
     closes: Callable[[str, date], time]
     lots: Callable[[P, ManualContract], int]  # the default for a contract
-    # round-trip cost for the whole trade, fixed at entry: (params, entry price, qty, lots)
-    cost: Callable[[P, float, int, int], float]
+    charges: ChargeSchedule
     # money the paper bank blocks while the trade is open: (params, index, entry, qty, cost)
     block: Callable[[P, str, float, int, float], float]
     # why no trade may be opened now, if anything: (now, params) -> reason (E18)

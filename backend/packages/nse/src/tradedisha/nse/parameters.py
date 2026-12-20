@@ -374,19 +374,26 @@ class Chain(BaseModel):
 
 
 class Paper(BaseModel):
-    """Index paper trades: lots, costs and the square-off time (spec §8)."""
+    """Index paper trades: lots and the square-off time (spec §8)."""
 
     model_config = ConfigDict(extra="forbid")
     square_off_time: time = Field(
         time(15, 15), description="Open paper trades are closed at this time (IST, HH:MM)."
     )
-    cost_per_trade: float = Field(60.0, ge=0, description="Rupees charged per round trip, per lot.")
     lots: int = Field(
         1,
         ge=1,
         le=100,
         description="Default lots of a paper trade; the signal card and a ticket can change them.",
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _without_flat_cost(cls, data: object) -> object:
+        """A version saved before the charges (spec §8.8) has a flat cost; it still loads."""
+        if isinstance(data, dict):
+            return {k: v for k, v in data.items() if k != "cost_per_trade"}
+        return data
 
     @field_validator("square_off_time", mode="before")
     @classmethod
@@ -681,9 +688,6 @@ NSE_GUIDE: dict[str, Guide] = {
         "index paper trades stay open later, nearer the 15:30 close",
         "index paper trades are closed earlier",
         f"{SPEC}8.1",
-    ),
-    "paper.cost_per_trade": g(
-        "paper P&L is charged more per trade", "paper P&L is charged less", f"{SPEC}8.2"
     ),
     "paper.lots": g(
         "bigger index paper trades: P&L and money blocked scale up",

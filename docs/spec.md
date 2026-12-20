@@ -391,11 +391,13 @@ and its group's heading ("NIFTY · bias").
 | nse · signal | `last_signal_time`, `last_signal_time_expiry` | 15:00, 13:00 |
 | nse · chain | `strike_window`, `recenter_strikes` | 10, 2 (**not read**: the chain uses the process settings `TRADEDISHA_STRIKE_WINDOW` / `TRADEDISHA_RECENTER_STRIKES`, §3.1; open item, §31) |
 | nse · paper | `square_off_time` | 15:15 |
-| nse · paper | `cost_per_trade` | ₹60 |
 | nse · paper | `lots` | 1 (the default; the signal card and a ticket can change it) |
 | trade · hints | `target_share`, `stop_share` | 0.8, 0.6 (Book profit past this share of the way to the target; Cut loss past this share of the way to the stop; §8.6) |
 | trade · hints | `giveback_share`, `giveback_min_share` | 0.5, 0.4 (Book profit after giving back this share of a best move that reached the second share of the way to the target) |
 | trade · hints | `square_off_minutes` | 10 (in the last minutes before the square-off: book a profit, cut a loss the bias no longer backs) |
+| trade · charges | `brokerage_per_order`, `sebi_per_crore`, `gst_pct`, `square_off_fee` | ₹20, ₹10, 18 %, ₹50 (every paper trade; §8.8) |
+| trade · charges | `option_sale_tax_pct`, `option_exchange_pct`, `option_stamp_pct` | 0.15, 0.03553, 0.003 (% of the premium) |
+| trade · charges | `future_sale_tax_pct`, `future_exchange_pct`, `future_stamp_pct` | 0.01, 0.0021, 0.002 (% of the future's value) |
 | trade · bank | `opening_balance` | ₹25,00,000 (raising it deposits the difference, lowering it withdraws, §8.5) |
 | bullion · bullion | `signals` | `on` (`off` = no bullion signals) |
 | bullion · bullion | `entry_threshold`, `neutral_band`, `rearm_hysteresis` | 0.60, 0.20, 0 |
@@ -408,7 +410,6 @@ and its group's heading ("NIFTY · bias").
 | bullion · bullion | `gold_lots`, `goldm_lots`, `silver_lots`, `silverm_lots` | 1 each (default lots per contract; the signal card and a ticket can change them) |
 | bullion · bullion | `event_pause_before_minutes`, `event_pause_after_minutes` | 15, 15 (the pause around each US data release, §26; both 0 = no pause) |
 | bullion · bullion | `event_end_waiting`, `event_block_trades` | `off`, `off` (`on` ends a signal still waiting when a pause starts; `on` refuses a bullion trade opened by hand during one) |
-| bullion · bullion | `cost_fixed_per_lot`, `cost_pct_of_value` | ₹60, 0.012 % |
 | bullion · bullion | `gold_margin_pct`, `silver_margin_pct` | 10, 12 (% of value a future blocks in the paper bank, §8.5) |
 | bullion · bullion | `macro_weight` | 0.10 (other markets' share: USD/INR, the other metal and the metal's spot price) |
 | bullion · bullion | `oi_weight`, `flow_weight`, `options_weight` | 0.15, 0.15, 0.15 (trend has what OI, flow, macro and the MCX options leave) |
@@ -958,7 +959,7 @@ digits, so none can clash).
 GET /paper-trades/ticket?index=&direction=&strike=&contract=&lots=
   (strike for an option only; `index` names the bullion contract, and `contract`, if
   sent, must be the same; lots 1 to 100, the contract's default by default)
-  → the contract, its price now, lots and quantity, cost, the money the bank would
+  → the contract, its price now, lots and quantity, charges, the money the bank would
     block and the money free, the signal rule's target and stop at that price, and
     `refusal`: why an open would be refused now, if it would be. Nothing is opened.
 POST /paper-trades/manual {index, direction, strike?, quoted?, target?, stop?, contract?, lots?}
@@ -1029,15 +1030,12 @@ fill quality. The Trade page shows a badge for anything other than `live`.
 
 ```
 gross = side × (exit − entry) × quantity        side = −1 for SELL_FUT, else +1
-net   = gross − cost
-cost  = cost_per_trade × lots                                   index options
-cost  = cost_fixed_per_lot × lots
-        + cost_pct_of_value / 100 × entry × quantity × 2        bullion futures
+net   = gross − cost                            cost = both orders' charges (§8.8)
 pct   = side × (exit − entry) / entry × 100
 ```
-Hit = `net > 0`. Bullion's cost has a part that scales with value because a GOLD lot is
-worth over a crore. Each market has its own `PaperTradeManager` (`TradeRules`: clock,
-square-off, lots, cost) and restores only its own open trades after a restart; the API
+Hit = `net > 0`. While a trade is open its stored `cost` is the charges if it closed at its
+entry price; its live net uses the charges at the close price. Each market has its own `PaperTradeManager` (`TradeRules`: clock,
+square-off, lots, charge schedule) and restores only its own open trades after a restart; the API
 sends an open or a close to the manager that owns the signal or trade.
 
 ### 8.3 Journal stats
@@ -1073,8 +1071,8 @@ GOLD, GOLDM, SILVER and SILVERM draw on the same money. Nothing is ever
 deleted.
 
 ```
-blocked   = entry × quantity + cost                                index option (premium paid)
-blocked   = margin_pct(metal) / 100 × entry × quantity + cost      bullion future (a mini: its metal's)
+blocked   = entry × quantity + charges                             index option (premium paid)
+blocked   = margin_pct(metal) / 100 × entry × quantity + charges   bullion future (a mini: its metal's)
 balance   = opening balance + Σ net of every closed trade the bank funded
 held      = Σ blocked of open trades
 available = balance − held
@@ -1085,7 +1083,7 @@ available = balance − held
   not marked traded, so it can still be taken once money frees up. The trade stores
   `blocked` and `banked = 1`.
 - **Exit.** Closing releases the block and settles net P&L into the balance: profit is
-  deposited, loss deducted, cost always deducted. A futures loss can exceed the margin it
+  deposited, loss deducted, charges always deducted. A futures loss can exceed the margin it
   blocked, so the balance can go negative; every new trade is then refused.
 - **Parameters.** `bank.opening_balance` (default ₹25 lakh), `bullion.gold_margin_pct` (10)
   and `bullion.silver_margin_pct` (12), edited in Config → Parameters.
@@ -1133,7 +1131,7 @@ stop is moved, because of a hint.
 `trade:hints.py:trade_hint` is a pure function of the trade (side, the view it backs,
 entry, target, stop), its instrument's latest price, its best price since entry, the cost
 per unit, its market's latest bias label and the minutes left to its square-off (none when
-the square-off is not enforced). "In profit" is after cost. The first reason that applies
+the square-off is not enforced). "In profit" is after charges. The first reason that applies
 wins:
 
 | | in profit | otherwise |
@@ -1198,6 +1196,38 @@ polling. More than a minute with no tick
 breaks the line rather than drawing across it (a strike out of the chain's window, a feed
 gap). A trade whose ticks were pruned (§9.2) has no points, and the drawer says so.
 
+### 8.8 Charges
+
+`trade:charges.py` works out what a real order would pay, from the `trade.charges` parameters.
+A trade has two orders. Each is charged on its own value (`price × quantity`: an option's
+premium, a future's full value), and each line is rounded to the paisa:
+
+| Line | Index option | MCX future |
+|---|---|---|
+| Brokerage, an order whatever its lots | ₹20 | ₹20 |
+| Transaction tax (STT, CTT), on the sale | 0.15 % | 0.01 % |
+| Exchange fee | 0.03553 % | 0.0021 % |
+| SEBI fee | ₹10 a crore | ₹10 a crore |
+| Stamp duty, on the purchase | 0.003 % | 0.002 % |
+| Square-off fee, when the app closes it at the square-off | ₹50 | ₹50 |
+| GST, on the brokerage and the three fees | 18 % | 18 % |
+
+A short future is sold first, so it pays the tax going in and the stamp duty coming out. The
+defaults are one discount broker's published rates on 20/12/2026; check them against a real
+contract note.
+
+- **Schedule.** `TradeRules.charges` says which set a market's contracts pay: `option` or
+  `future`.
+- **The trade keeps its rates.** They are stored with it when it opens
+  (`paper_trades.rates`, JSON), so a later change of the parameters never alters it. Its
+  lines are worked out from them, never stored.
+- **Trades from before.** A trade with no rates keeps the one flat figure it was charged
+  (`cost`), shown as the single line "Flat cost".
+- **On the page.** The ticket and a trade's details show the total, and the lines once opened.
+  Every trade the API sends carries `entry_charges`, and its closing order's charges as a flat
+  part and a percentage (`exit_fixed`, `exit_pct`), so `modules/trade/lib/pnl.ts:netAt` gives
+  the net at any price. It can differ from the server by a few paise, from each line's rounding.
+
 ---
 
 ## 9. Persistence and cleanup
@@ -1238,7 +1268,7 @@ so a build from before the split sees a newer file as current.
 | `signals` | core | the `Signal` fields (§7.3), with `index` stored as `idx` | every signal, live and shadow, index and bullion |
 | `signal_outcomes` | nse | signal_id, end_ts, result, result_ts, best/worst price and ts, px_1m/5m/15m, spot_at_fire, spot_pre_move, spot_best_move, final | what each index signal's option did next (§21.3) |
 | `config_versions` | core | version, tag, created_ts, source, reverted_from, params_json | every saved parameter set (§3.2) |
-| `paper_trades` | core | id, signal_id, idx, instrument_key, trading_symbol, direction, strike, expiry, lots, qty, signal_entry, entry_price, entry_ts, slippage, target_price, stop_price, cost, status, exit_price, exit_ts, exit_reason, exit_fill_quality, exit_price_age_ms, gross, net, warning, blocked, banked, levels_edited, hint, hint_reason, hint_ts, best_price, first_exit_hint, first_exit_hint_ts, first_exit_hint_price | index and bullion paper trades; `blocked` and `banked` are the paper bank's (§8.5); `signal_id` is `manual` for a trade opened by hand, and `levels_edited` marks a target or stop changed after the fill (§8.1); the hint fields and `best_price` are §8.6's |
+| `paper_trades` | core | id, signal_id, idx, instrument_key, trading_symbol, direction, strike, expiry, lots, qty, signal_entry, entry_price, entry_ts, slippage, target_price, stop_price, cost, status, exit_price, exit_ts, exit_reason, exit_fill_quality, exit_price_age_ms, gross, net, warning, blocked, banked, levels_edited, hint, hint_reason, hint_ts, best_price, first_exit_hint, first_exit_hint_ts, first_exit_hint_price, rates | index and bullion paper trades; `blocked` and `banked` are the paper bank's (§8.5); `signal_id` is `manual` for a trade opened by hand, and `levels_edited` marks a target or stop changed after the fill (§8.1); the hint fields and `best_price` are §8.6's; `rates` is what its orders are charged (§8.8), NULL on a trade from before the charges |
 | `paper_trade_levels` | core | id, trade_id, ts, target, stop, ltp, source | every set of levels a paper trade has had: `entry`, then each `edit`, with the time and the price then (§8.1) |
 | `paper_trade_hints` | core | id, trade_id, ts, hint, reason, price | every change of a paper trade's hint, with the time and the price then (§8.6) |
 | `bank_ledger` | core | id, ts, kind, amount, opening_balance, config_version | one cash move in the paper bank: the opening deposit, then a deposit or withdrawal per change of the opening balance (§8.5) |
@@ -1810,7 +1840,7 @@ NIFTY tab                           Headlines minimised
 - **OpenTrades** (the "Open paper trades" panel): one row per open paper trade on the
   selected index: option and quantity (a mini named, "GOLDM FUT long"), entry, current
   price, target, stop, live net P&L, the net P&L at the target and at the stop (from the
-  fill, after cost, side-aware), time open, a "manual" badge on a trade opened by hand, the
+  fill, after charges, side-aware), time open, a "manual" badge on a trade opened by hand, the
   trade's hint with its reason on a line of its own under the row (§8.6), the chart icon (TradeChartButton), a Levels button and a Close
   button (Levels and Close disabled while that market's prices are not live). Levels opens
   the **LevelsEditor** under the row: target and stop boxes filled with the trade's, the
@@ -1838,13 +1868,13 @@ NIFTY tab                           Headlines minimised
   "recorded only, not used for signals yet" while the trigger is the shadow rule.
 - **TradeTicket**: a dialog for a paper trade opened by hand (§8.1), from the option
   chain or a bullion card's Buy / Sell. It loads `GET /paper-trades/ticket` and shows the
-  contract and expiry, the price now (the socket's, once it has one), quantity, cost, the
+  contract and expiry, the price now (the socket's, once it has one), quantity, charges (each line once opened), the
   money the bank would hold and the money free, and Target and Stop boxes filled with the
   signal rule's levels, with the net P&L at each (`LevelPnl`: as typed, if filled at the
-  price now, after cost, a level rounded to the rupee as the server will keep it), and a
+  price now, after charges, a level rounded to the rupee as the server will keep it), and a
   **Lots** box filled with the lots the market last opened a trade with (as on the signal
   card), else the contract's default (`paper.lots`, `bullion.<contract>_lots`); a whole
-  number from 1 to 100 asks the server again, so quantity, cost and money held follow, and
+  number from 1 to 100 asks the server again, so quantity, charges and money held follow, and
   Open sends it; anything else is refused without asking. The heading names a mini
   (GOLDM). Left as they are, the levels are worked out again at the fill; typed ones are
   kept (the note under the boxes says which). A refusal is shown and Open is disabled.
@@ -1883,7 +1913,7 @@ NIFTY tab                           Headlines minimised
   icon (TradeChartButton); an open row has Levels beside Close, opening the LevelsEditor
   as on the dashboard. A trade's row opens its detail from `GET /paper-trades/{id}`:
   signal price, fill and slippage; target and stop; risk : reward from the fill; the net
-  P&L at the target and at the stop; exit with reason and fill quality; gross, cost, net
+  P&L at the target and at the stop; exit with reason and fill quality; gross, charges (each line once opened), net
   and the result in R (net over the money from fill to stop); the money held in the bank;
   the signal (time, call, bias and strength, entry rule, order flow, spread, expiry,
   config version chip); what its instrument did after (§21.3 outcome); and the evidence
@@ -1894,7 +1924,7 @@ NIFTY tab                           Headlines minimised
   levels, when and at what price. The summary (`TradeSummary`, `modules/trade/lib/tradeStats.ts`) heads
   the same box and is worked out on the page from the rows the table shows, so every
   filter moves it, exit reason and fill included. It stays when the table is folded.
-  Headline figures for closed trades: net (with gross and cost), hit rate (won and lost; a
+  Headline figures for closed trades: net (with gross and charges), hit rate (won and lost; a
   win is a positive net), profit factor (money won ÷ money lost), per trade (expectancy)
   and the average R (net over the money from fill to stop), average win and loss, best and
   worst trade, max drawdown (the deepest fall of the running net from a peak, in exit

@@ -1,5 +1,5 @@
 """The trades' section of the tunable parameters (spec §3.2): the hints on open trades and
-the paper bank, shared by every market. Each market keeps its own trading rules (lots, cost,
+the paper bank, shared by every market. Each market keeps its own trading rules (lots,
 square-off) in its own section."""
 
 from __future__ import annotations
@@ -71,7 +71,7 @@ class Bank(BaseModel):
         le=10_000_000_000,
         description=(
             "Rupees put into the paper bank. A paper trade opens only if the bank can block "
-            "its money (an option's premium, a future's margin, plus cost). Raising this "
+            "its money (an option's premium, a future's margin, plus charges). Raising this "
             "deposits the difference, lowering it withdraws it; P&L made so far is kept."
         ),
     )
@@ -92,12 +92,74 @@ class Settlement(BaseModel):
     )
 
 
+class Charges(BaseModel):
+    """What each order of a paper trade is charged (enhancement 82, spec §8.8). The defaults are
+    a discount broker's published rates on 20/12/2026; a trade keeps the rates it opened with."""
+
+    model_config = ConfigDict(extra="forbid")
+    brokerage_per_order: float = Field(
+        20.0,
+        ge=0,
+        le=1000,
+        description="Rupees the broker charges for each order. A trade has two: one in, one out.",
+    )
+    option_sale_tax_pct: float = Field(
+        0.15,
+        ge=0,
+        le=5,
+        description="Securities transaction tax on an option sale, as % of its premium.",
+    )
+    option_exchange_pct: float = Field(
+        0.03553,
+        ge=0,
+        le=5,
+        description="The exchange's fee on an option order, as % of its premium.",
+    )
+    option_stamp_pct: float = Field(
+        0.003, ge=0, le=5, description="Stamp duty on an option purchase, as % of its premium."
+    )
+    future_sale_tax_pct: float = Field(
+        0.01,
+        ge=0,
+        le=5,
+        description="Commodity transaction tax on a future's sale, as % of its value.",
+    )
+    future_exchange_pct: float = Field(
+        0.0021, ge=0, le=5, description="The exchange's fee on a future's order, as % of its value."
+    )
+    future_stamp_pct: float = Field(
+        0.002, ge=0, le=5, description="Stamp duty on a future's purchase, as % of its value."
+    )
+    sebi_per_crore: float = Field(
+        10.0,
+        ge=0,
+        le=1000,
+        description="The regulator's fee: rupees per crore of an order's value.",
+    )
+    gst_pct: float = Field(
+        18.0,
+        ge=0,
+        le=100,
+        description="GST, as % of the brokerage and the fees (the square-off fee included).",
+    )
+    square_off_fee: float = Field(
+        50.0,
+        ge=0,
+        le=1000,
+        description=(
+            "Rupees the broker charges to close a trade you left open: one the app squares off."
+        ),
+    )
+
+
 class TradeParams(BaseModel):
-    """The trade section: the hints on open trades, how trades settle, and the paper bank."""
+    """The trade section: the hints on open trades, how trades settle and what they are charged,
+    and the paper bank."""
 
     model_config = ConfigDict(extra="forbid")
     hints: Hints = Field(default_factory=Hints)
     settlement: Settlement = Field(default_factory=Settlement)
+    charges: Charges = Field(default_factory=Charges)
     bank: Bank = Field(default_factory=Bank)
 
 
@@ -105,6 +167,9 @@ def trade_from_flat(flat: Mapping[str, Any]) -> dict[str, Any]:
     """The trades' groups of a version saved before the sections (one flat set)."""
     return {k: flat[k] for k in ("hints", "bank") if k in flat}
 
+
+CHARGED_MORE = "trades opened from now on are charged more"
+CHARGED_LESS = "trades opened from now on are charged less"
 
 TRADE_GUIDE: dict[str, Guide] = {
     # -- trade hints (spec.md §8.6) ---------------------------------------------------------
@@ -133,6 +198,17 @@ TRADE_GUIDE: dict[str, Guide] = {
         "trades may stay open nearer the close",
         f"{SPEC}8.1",
     ),
+    # -- charges (spec.md §8.8) --------------------------------------------------------------
+    "charges.brokerage_per_order": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}8.8"),
+    "charges.option_sale_tax_pct": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}8.8"),
+    "charges.option_exchange_pct": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}8.8"),
+    "charges.option_stamp_pct": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}8.8"),
+    "charges.future_sale_tax_pct": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}8.8"),
+    "charges.future_exchange_pct": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}8.8"),
+    "charges.future_stamp_pct": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}8.8"),
+    "charges.sebi_per_crore": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}8.8"),
+    "charges.gst_pct": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}8.8"),
+    "charges.square_off_fee": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}8.8"),
     "bank.opening_balance": g(
         "deposits the difference into the paper bank: room for more or bigger trades",
         "withdraws the difference: trades the bank cannot cover are refused",

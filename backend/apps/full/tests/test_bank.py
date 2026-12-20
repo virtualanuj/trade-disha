@@ -22,6 +22,9 @@ from tradedisha.trade.bank import PaperBank
 from tradedisha.trade.parameters import TRADE_SECTION, TradeParams
 from tradedisha.trade.trades import PaperError
 
+# a GOLD lot at ₹1,35,000: its 10 % margin, and its charges in (₹644.06) and out (₹1,724.06)
+GOLD_BLOCKED = 1_352_368.12
+
 # -- parameters -------------------------------------------------------------------------------
 
 
@@ -46,7 +49,7 @@ def test_opening_balance_and_margins_are_editable_parameters() -> None:
 def test_an_option_buy_blocks_premium_times_qty_plus_cost() -> None:
     h = BankHarness()
     trade = h.open(fill=101.0)
-    want = 101.0 * h.r.lot_size + 60.0
+    want = 101.0 * h.r.lot_size + trade.cost
     assert trade.blocked == want
     assert trade.banked
     s = h.bank.summary()
@@ -72,7 +75,7 @@ def test_refused_when_the_bank_cannot_cover_the_block_and_the_signal_stays_activ
     [
         (125.0, 24.0),  # profit is deposited (the target is 131.30)
         (90.0, -11.0),  # loss is deducted (the stop is 85.85)
-        (101.0, 0.0),  # flat: only the cost goes
+        (101.0, 0.0),  # flat: only the charges go
     ],
 )
 def test_closing_releases_the_block_and_settles_net(exit_price: float, net_per_unit: float) -> None:
@@ -80,7 +83,7 @@ def test_closing_releases_the_block_and_settles_net(exit_price: float, net_per_u
     trade = h.open(fill=101.0)
     h.now = at(10, 5)
     closed = h.close(trade, exit_price)
-    net = net_per_unit * h.r.lot_size - 60.0
+    net = net_per_unit * h.r.lot_size - closed.cost
     assert closed.net == pytest.approx(net)
     s = h.bank.summary()
     assert s.blocked == 0.0
@@ -94,7 +97,8 @@ def test_target_and_stop_exits_settle_too() -> None:
     trade = h.open(fill=101.0)
     h.tick(h.ce, 140.0, at(10, 2))  # target
     assert trade.id not in h.paper.open_trades
-    assert h.bank.summary().realised == pytest.approx(39.0 * h.r.lot_size - 60.0)
+    cost = h.updates[-1].cost
+    assert h.bank.summary().realised == pytest.approx(39.0 * h.r.lot_size - cost)
 
 
 # -- deposits and withdrawals ---------------------------------------------------------------
@@ -198,9 +202,9 @@ def test_a_gold_future_blocks_its_margin_plus_cost(tmp_path: Path) -> None:
     h.quote(GOLD_KEY, 135_000.0)
     h.evaluate("GOLD", 0.7)
     t = h.paper.open(h.engine.active["GOLD"].id)
-    # 10 % of 135,000 x 100 = ₹13.5 lakh, plus the ₹3,300 round-trip cost
-    assert t.blocked == 1_350_000.0 + 3_300.0
-    assert bank.summary().available == 2_500_000.0 - 1_353_300.0
+    # 10 % of 135,000 x 100 = ₹13.5 lakh, plus ₹2,368.12 of charges
+    assert t.blocked == GOLD_BLOCKED
+    assert bank.summary().available == round(2_500_000.0 - GOLD_BLOCKED, 2)
 
 
 def test_a_silver_short_blocks_the_silver_margin(tmp_path: Path) -> None:
@@ -317,9 +321,9 @@ def test_bank_endpoint_refuses_an_open_it_cannot_fund_and_edits_move_cash(
     r = client.post("/api/paper-trades", json={"signal_id": signal_id})
     assert r.status_code == 201, r.text
     trade = r.json()
-    assert trade["blocked"] == 1_353_300.0
+    assert trade["blocked"] == GOLD_BLOCKED
     final = client.get("/api/bank").json()
-    assert final["blocked"] == 1_353_300.0
+    assert final["blocked"] == GOLD_BLOCKED
     assert [e["kind"] for e in final["ledger"]] == ["OPEN", "WITHDRAW", "DEPOSIT"]
     assert trade["banked"] is True
 
@@ -333,7 +337,7 @@ def test_hello_carries_the_bank_and_a_trade_pushes_it(client: TestClient) -> Non
         r = client.post("/api/paper-trades", json={"signal_id": signal_id})
         assert r.status_code == 201, r.text
         frame = next_frame(ws, "bank")
-    assert frame["payload"]["blocked"] == 1_353_300.0
+    assert frame["payload"]["blocked"] == GOLD_BLOCKED
     assert frame["payload"]["open_trades"] == 1
 
 
@@ -356,7 +360,7 @@ def test_a_trade_is_a_block_then_a_settlement(exit_price: float, net_per_unit: f
     trade = h.open(fill=101.0)
     h.now = at(10, 5)
     closed = h.close(trade, exit_price)
-    net = net_per_unit * h.r.lot_size - 60.0
+    net = net_per_unit * h.r.lot_size - closed.cost
     b = trade.blocked
     assert _rows(h.bank) == [
         ("OPEN", 0.0, 100_000.0, 100_000.0, 0.0, 100_000.0),
@@ -473,9 +477,9 @@ def test_statement_endpoint_lists_and_filters(client: TestClient) -> None:
     assert (block["trade_id"], block["index"], block["held"]) == (
         trade["id"],
         "GOLD",
-        1_353_300.0,
+        GOLD_BLOCKED,
     )
-    assert block["available"] == 2_500_000.0 - 1_353_300.0
+    assert block["available"] == round(2_500_000.0 - GOLD_BLOCKED, 2)
     only = client.get("/api/bank/statement", params={"kind": "OPEN"}).json()["rows"]
     assert [row["kind"] for row in only] == ["OPEN"]
     assert client.get("/api/bank/statement", params={"index": "silver"}).json()["rows"] == []

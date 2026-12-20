@@ -8,12 +8,27 @@ describe('netAt', () => {
     ['a short future gains as the price falls', 'SELL_FUT', 1000, 990, 100, 200, 800],
     ['a short future loses as the price rises', 'SELL_FUT', 1000, 1010, 100, 200, -1200],
   ] as const)('%s', (_, direction, entry, price, qty, cost, want) => {
-    expect(netAt({ direction, entry, qty, cost }, price)).toBe(want)
+    const charges = { entry_charges: cost, exit_fixed: 0, exit_pct: 0 }
+    expect(netAt({ direction, entry, qty, ...charges }, price)).toBe(want)
+  })
+
+  it('charges the closing order on the price it closes at', () => {
+    // sold at 130: 65 x 30 gained, less 26.56 in, 23.60 flat and 0.2 % of 8,450
+    const t = { direction: 'BUY_CE', entry: 100, qty: 65 } as const
+    const charges = { entry_charges: 26.56, exit_fixed: 23.6, exit_pct: 0.2 }
+    expect(netAt({ ...t, ...charges }, 130)).toBe(1882.94)
   })
 })
 
 describe('levelPnl', () => {
-  const t = { direction: 'BUY_CE', entry: 101, qty: 65, cost: 60 } as const
+  const t = {
+    direction: 'BUY_CE',
+    entry: 101,
+    qty: 65,
+    entry_charges: 60,
+    exit_fixed: 0,
+    exit_pct: 0,
+  } as const
 
   it('gives the net at the target and at the stop', () => {
     expect(levelPnl(t, 130, 85)).toEqual({ target: 1825, stop: -1100 })

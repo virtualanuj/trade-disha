@@ -11,7 +11,7 @@ import {
   fmtRupees,
   pnlColour,
 } from '../../../../core/lib/format'
-import { levelPnl } from '../../lib/pnl'
+import { basisOf, levelPnl } from '../../lib/pnl'
 import { useInFlight } from '../../lib/useInFlight'
 import { LevelsEditor } from '../LevelsEditor/LevelsEditor'
 import { TradeChartButton } from '../TradeChartButton/TradeChartButton'
@@ -78,19 +78,19 @@ export function OpenTrades({
             <th className="text-right font-normal">Net P&amp;L</th>
             <th
               className="text-right font-normal"
-              title="Net P&L, after cost, if it closes at its target"
+              title="Net P&L, after charges, if it closes at its target"
             >
               At target
             </th>
             <th
               className="text-right font-normal"
-              title="Net P&L, after cost, if it closes at its stop"
+              title="Net P&L, after charges, if it closes at its stop"
             >
               At stop
             </th>
             <th
               className="text-right font-normal"
-              title="Held in the paper bank while open: premium or margin, plus cost"
+              title="Held in the paper bank while open: premium or margin, plus charges"
             >
               Blocked
             </th>
@@ -100,11 +100,7 @@ export function OpenTrades({
         </thead>
         <tbody>
           {trades.map((t) => {
-            const atLevels = levelPnl(
-              { direction: t.direction, entry: t.entry_price, qty: t.qty, cost: t.cost },
-              t.target_price,
-              t.stop_price,
-            )
+            const atLevels = levelPnl(basisOf(t), t.target_price, t.stop_price)
             return (
               <Fragment key={t.id}>
                 <tr className="h-7 border-t border-border/60">
@@ -133,7 +129,7 @@ export function OpenTrades({
                   </td>
                   <td
                     className={`whitespace-nowrap text-right ${pnlColour(t.live_net)}`}
-                    title={`If closed now at ${fmtPrice(t.close_price)}: gross ${fmtMoney(t.live_gross)}, cost ₹${String(t.cost)}`}
+                    title={`If closed now at ${fmtPrice(t.close_price)}: gross ${fmtMoney(t.live_gross)}, charges ${fmtRupees(t.cost)}`}
                   >
                     {fmtMoney(t.live_net)}
                   </td>

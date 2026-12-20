@@ -55,3 +55,9 @@ def test_the_editor_has_lots_per_contract_and_no_contract_choice() -> None:
     assert "bullion.bullion.gold_contract" not in specs
     assert "bullion.bullion.silver_contract" not in specs
     assert "bullion.bullion.lots" not in specs
+
+
+def test_a_version_with_the_flat_cost_still_loads_without_it() -> None:
+    """Charges replaced it, in the trades' section (spec §8.8)."""
+    b = Bullion.model_validate({"cost_fixed_per_lot": 60.0, "cost_pct_of_value": 0.012})
+    assert b == Bullion()

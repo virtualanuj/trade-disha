@@ -1,5 +1,5 @@
 # TradeDisha starting parameters: the trades' section, shared by every
-# market (hints, the paper bank). A database with no saved config takes these
+# market (hints, settlement, charges, the paper bank). A database with no saved config takes these
 # values as part of version 1 (or as a version of their own when this module first runs on
 # a database another app made); after that the config is edited and versioned in the app
 # (the Config button) and this file is not read again. Unknown keys are errors, so typos
@@ -17,6 +17,18 @@ square_off_minutes = 10        # before the square-off: book a profit, cut an un
 
 [settlement]                   # how a paper trade is closed (spec §8.1)
 square_off_before_close = 10   # minutes: the latest square-off, before the contract stops trading
+
+[charges]                      # what each order pays (spec §8.8); check them against a contract note
+brokerage_per_order = 20.0     # rupees
+option_sale_tax_pct = 0.15     # STT, % of the premium sold
+option_exchange_pct = 0.03553  # % of the premium
+option_stamp_pct = 0.003       # % of the premium bought
+future_sale_tax_pct = 0.01     # CTT, % of the value sold
+future_exchange_pct = 0.0021   # % of the value
+future_stamp_pct = 0.002       # % of the value bought
+sebi_per_crore = 10.0          # rupees per crore of value
+gst_pct = 18.0                 # % of the brokerage and the fees
+square_off_fee = 50.0          # rupees, when the app squares a trade off (GST on top)
 
 [bank]                         # the paper bank that funds paper trades (E17, spec §8.5)
 opening_balance = 2500000.0    # rupees; more later is a deposit, less a withdrawal

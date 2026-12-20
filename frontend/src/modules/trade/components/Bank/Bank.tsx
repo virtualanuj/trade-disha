@@ -27,7 +27,7 @@ export function Bank({ bank, openTrades }: Props) {
     <div
       className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs"
       data-testid="bank"
-      title={`Cash in: ${fmtRupees(bank.opening_balance)} (change it in Config: more is a deposit, less a withdrawal). A trade blocks its premium (options) or margin (futures) plus cost, and settles its net P&L when it closes.`}
+      title={`Cash in: ${fmtRupees(bank.opening_balance)} (change it in Config: more is a deposit, less a withdrawal). A trade blocks its premium (options) or margin (futures) plus charges, and settles its net P&L when it closes.`}
     >
       <span className="text-[10px] uppercase tracking-wide text-fg-muted">Paper bank</span>
       <span>

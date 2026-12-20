@@ -128,7 +128,7 @@ BOTH_MACROS = ("window_minutes", "max_age_seconds", "usdinr_full_pct")
 
 
 # groups added since the sections, which no flat version has: they start at their defaults
-NEW = ("trade.settlement.",)
+NEW = ("trade.settlement.", "trade.charges.")
 
 
 def _targets(old: str) -> list[str]:
@@ -141,9 +141,15 @@ def _targets(old: str) -> list[str]:
     return [f"nse.{old}"]
 
 
+# a flat cost per trade, which the trades' charges replaced (spec §8.8)
+GONE = ("paper.cost_per_trade", "bullion.cost_fixed_per_lot", "bullion.cost_pct_of_value")
+
+
 def test_every_value_of_a_flat_version_lands_where_it_is_read() -> None:
     new = {f"{name}.{k}": v for name, s in _converted().items() for k, v in _leaves(s).items()}
     for old, value in _leaves(FLAT).items():
+        if old in GONE:
+            continue
         for target in _targets(old):
             assert new.get(target, "<missing>") == value, (old, target)
 

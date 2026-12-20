@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { setTradeLevels } from '../../api'
 import type { PaperTradeOut } from '../../types'
 import { directionLabel } from '../../../../core/lib/direction'
+import { basisOf } from '../../lib/pnl'
 import { parseLevel } from '../../lib/ticket'
 import { LevelPnl } from '../LevelPnl/LevelPnl'
 
@@ -69,17 +70,7 @@ export function LevelsEditor({ trade, onDone, save = setTradeLevels }: Props) {
         onChange={setStop}
         cls="text-bear"
       />
-      <LevelPnl
-        basis={{
-          direction: trade.direction,
-          entry: trade.entry_price,
-          qty: trade.qty,
-          cost: trade.cost,
-        }}
-        target={target}
-        stop={stop}
-        from="from the fill"
-      />
+      <LevelPnl basis={basisOf(trade)} target={target} stop={stop} from="from the fill" />
       <button
         type="submit"
         className="rounded border border-accent px-2 py-0.5 text-accent hover:bg-accent/10 disabled:opacity-50"

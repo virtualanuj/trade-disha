@@ -6,6 +6,7 @@ import type { PaperTradeOut, TicketOut } from '../../types'
 import { directionLabel, instrumentLabel, isLong } from '../../../../core/lib/direction'
 import { fmtDate, fmtPrice, fmtRupees } from '../../../../core/lib/format'
 import { parseLevel, parseLots, rememberLots, rememberedLots } from '../../lib/ticket'
+import { Charges } from '../Charges/Charges'
 import { LevelPnl } from '../LevelPnl/LevelPnl'
 import { LevelInput } from '../LevelsEditor/LevelsEditor'
 
@@ -208,9 +209,14 @@ export function TradeTicket({
               <dd className="text-right font-mono">
                 {ticket.lots} lot{ticket.lots === 1 ? '' : 's'} · {ticket.qty}
               </dd>
-              <dt className="text-fg-muted">Cost, round trip</dt>
-              <dd className="text-right font-mono">{fmtRupees(ticket.cost)}</dd>
-              <dt className="text-fg-muted" title="Premium or margin, plus cost">
+              <Charges
+                label="Charges, in and out"
+                title="Both orders, if it closed at the price it opens at"
+                charges={ticket.charges}
+                total={ticket.cost}
+                className="col-span-2"
+              />
+              <dt className="text-fg-muted" title="Premium or margin, plus charges">
                 Held in the bank
               </dt>
               <dd className="text-right font-mono">{fmtRupees(ticket.blocked)}</dd>
@@ -256,13 +262,18 @@ export function TradeTicket({
                 cls="text-bear"
               />
             </div>
-            {fill !== null && ticket.cost !== null ? (
+            {fill !== null &&
+            ticket.entry_charges !== null &&
+            ticket.exit_fixed !== null &&
+            ticket.exit_pct !== null ? (
               <LevelPnl
                 basis={{
                   direction: target.direction,
                   entry: fill,
                   qty: ticket.qty,
-                  cost: ticket.cost,
+                  entry_charges: ticket.entry_charges,
+                  exit_fixed: ticket.exit_fixed,
+                  exit_pct: ticket.exit_pct,
                 }}
                 target={targetText ?? (ticket.target === null ? '' : String(ticket.target))}
                 stop={stopText ?? (ticket.stop === null ? '' : String(ticket.stop))}

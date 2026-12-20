@@ -54,7 +54,7 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | **Calendar spread** | Next-month price minus near-month price, also shown as a % of the near price. Normally positive (contango), reflecting the cost of carry. |
 | **Circuit limits** | The upper and lower prices the exchange allows the contract to trade at today. From the full quote at start. |
 | **Contract one-year range** | The contract's highest high and lowest low over a year of daily candles up to yesterday, widened by today's range. Days with no volume are skipped (see Placeholder price). |
-| **CTT (Commodity Transaction Tax)** | The tax on commodity futures sales on MCX (0.01 % of the sell value). Part of the bullion paper-trade cost's `cost_pct_of_value`. |
+| **CTT (Commodity Transaction Tax)** | The tax on commodity futures sales on MCX (0.01 % of the sell value). Charged on a bullion paper trade's sale (`future_sale_tax_pct`). |
 | **Day range position** | Where the price sits in today's range: 0 at the day's low, 1 at the high. Drawn as a marker on the range bar. |
 | **Delivery period** | The last days of an MCX contract, when open positions settle by physical delivery. TradeDisha rolls to the next contract on expiry day so it never shows a contract in delivery. |
 | **Evening session / late open** | A day when MCX shuts its morning session but trades in the evening, often on an NSE holiday. Written as `YYYY-MM-DD HH:MM` in the MCX calendar; MCX status is `closed` until that time. |
@@ -173,7 +173,7 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | Term | Meaning |
 |---|---|
 | **Blocked** | The money a paper trade holds in the paper bank while open: an option's premium × quantity, or a future's margin (`gold_margin_pct` / `silver_margin_pct` of price × quantity), plus the round-trip cost. Released when the trade closes. |
-| **Cost per trade** | The round-trip cost deducted from a paper trade, fixed at entry. Index options: a flat ₹60 per lot (brokerage, STT, exchange charges, GST). Bullion: ₹60 per lot plus 0.012 % of the round-trip value (CTT and charges scale with value). Configurable. |
+| **Charges** | What a paper trade's two orders would cost at a broker: brokerage, the transaction tax on the sale, the exchange's and SEBI's fees, stamp duty on the purchase, GST, and a fee when the app squares it off (spec §8.8). The rates are parameters (`trade.charges`), and a trade keeps the ones it opened with. Trades from before have one flat figure. |
 | **Exit reason** | Why a paper trade closed: `TARGET`, `STOP`, `SQUARE_OFF`, `MANUAL`. |
 | **Fill** | The price at which a paper trade is recorded as opened or closed. A buy fills at the ask and a sale at the bid, at the moment of the click (a live feed is required) or of the tick that triggered the exit; with no usable quote, at the LTP. |
 | **Fill quality** | How trustworthy an exit price is: `live` (feed healthy), `after_gap` (first tick after a feed outage triggered the exit, so the price may have jumped past target or stop), `stale` (square-off fired while the feed was down; the last price seen was used, with its age recorded). Anything other than `live` is badged on the Trade page. |
@@ -181,7 +181,7 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | **Hit / hit rate** | A trade is a hit if net P&L > 0. Hit rate is hits ÷ trades. |
 | **Bank statement** | The Trade page's second view (`#bank`) with the paper bank's statement, newest or oldest first: every cash move (deposits, withdrawals, each trade's block and settlement) with the balance, blocked and available after it. The trades and the summary statistics are in its first view, Trades. |
 | **Bank statement** | Every cash move in the paper bank, oldest first: the ledger's OPEN, DEPOSIT and WITHDRAW rows, and for each funded trade a BLOCK at entry and a SETTLE at exit (block released, net settled). Worked out each time from `bank_ledger` and `paper_trades`, never stored. |
-| **Net P&L** | Gross P&L minus cost per trade. The figure hit rate and summaries are based on. |
+| **Net P&L** | Gross P&L minus charges. The figure hit rate and summaries are based on. |
 | **Open trade** | A paper trade not yet closed. Tracked tick by tick for target/stop. |
 | **Paper bank** | The fake bank account that funds paper trades, one for every market. Balance = opening balance + net of every closed trade it funded; available = balance − blocked. A trade opens only if available covers its block. The opening balance (`core.bank.opening_balance`, default ₹25 lakh) is the cash put in: raising it is a deposit of the difference, lowering it a withdrawal, each a row in `bank_ledger`. Nothing is deleted. |
 | **Paper trade** | A simulated trade opened by the trader: by clicking "Paper trade" on an active signal, or by hand from the option chain or a bullion card (see **Opened by hand**). Never placed with the broker. |
@@ -363,7 +363,7 @@ has no NSE tables until the full or NSE app opens it).
 | `signals` | core | one signal (index or bullion) with its evidence, final status and the config version it fired under |
 | `signal_outcomes` | nse | what one index signal's option did next: result, best/worst price, spot moves |
 | `config_versions` | core | one saved set of tunable parameters, numbered and tagged |
-| `paper_trades` | core | one paper trade from open to close, including exit fill quality, the money it blocked, whether the paper bank funded it, whether its levels were changed, and its hint, best price and first exit hint. A trade opened by hand has `signal_id = 'manual'`, and its `signal_entry` is the price the ticket showed |
+| `paper_trades` | core | one paper trade from open to close, including exit fill quality, the money it blocked, whether the paper bank funded it, whether its levels were changed, its hint, best price and first exit hint, and the charge rates it opened with (none on a trade from before them). A trade opened by hand has `signal_id = 'manual'`, and its `signal_entry` is the price the ticket showed |
 | `paper_trade_hints` | core | one change of a paper trade's hint: the time, Book profit / Cut loss / Hold, the reason and the price then |
 | `paper_trade_levels` | core | one set of target and stop a paper trade has had: the ones it opened with (`entry`), then each change (`edit`), with the time and the price then |
 | `bank_ledger` | core | one paper bank cash move: the opening deposit, a deposit or a withdrawal |

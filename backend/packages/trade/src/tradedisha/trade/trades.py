@@ -13,7 +13,7 @@ be changed; every set of levels a trade has had is kept in `paper_trade_levels`.
 
 Index options are always bought. A bullion future (spec §26) is bought or sold, so P&L and
 the target/stop checks take the trade's side. Each manager runs one market's rules (its
-clock, square-off, lots, cost) and owns only that market's trades, so the index manager and
+clock, square-off, lots, charges) and owns only that market's trades, so the index manager and
 the bullion manager share the `paper_trades` table without touching each other's rows.
 """
 
@@ -39,6 +39,14 @@ from tradedisha.core.engine.signal_common import (
 from tradedisha.core.engine.trading import Price, SignalSource, TradeRules
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import SubscriptionChange
+from tradedisha.trade.charges import (
+    OrderCharges,
+    Rates,
+    charge_lines,
+    exit_terms,
+    order_charges,
+    rates_for,
+)
 from tradedisha.trade.hints import HintInputs, HintKind, trade_hint
 from tradedisha.trade.parameters import TradeParams
 
@@ -97,7 +105,9 @@ class PaperTrade:
     slippage: float  # fill minus `signal_entry`
     target_price: float
     stop_price: float
-    cost: float  # round-trip cost for the whole trade, fixed at entry
+    # the round trip's charges (spec §8.8): while open, as if it closed at its entry price;
+    # closed, what it paid. A trade from before the charges has one flat figure.
+    cost: float
     status: TradeStatus = "open"
     exit_price: float | None = None
     exit_ts: int | None = None
@@ -120,6 +130,7 @@ class PaperTrade:
     first_exit_hint: HintKind | None = None
     first_exit_hint_ts: int | None = None
     first_exit_hint_price: float | None = None
+    rates: Rates | None = None  # what its orders are charged; None before the charges
 
     @property
     def is_open(self) -> bool:
@@ -140,10 +151,50 @@ class PaperTrade:
         """+1 for a bought option or future, -1 for a sold (short) future."""
         return side_of(self.direction)
 
+    def _orders(
+        self, rates: Rates, price: float, *, squared_off: bool
+    ) -> tuple[OrderCharges, OrderCharges]:
+        """The charges of the order that opened it, and of one that closes it at `price`."""
+        bought = self.side > 0
+        return (
+            order_charges(rates, self.entry_price * self.qty, sale=not bought),
+            order_charges(rates, price * self.qty, sale=bought, squared_off=squared_off),
+        )
+
+    def cost_at(self, price: float, *, squared_off: bool = False) -> float:
+        """The round trip's charges if the trade closed at `price`, by the app at the
+        square-off or otherwise."""
+        if self.rates is None:
+            return self.cost
+        return round(
+            sum(o.total for o in self._orders(self.rates, price, squared_off=squared_off)), 2
+        )
+
+    def charge_lines(self, price: float | None = None) -> list[tuple[str, float]]:
+        """The charges by name: what a closed trade paid; an open one's if it closed at
+        `price`, or at its entry price when there is none."""
+        if self.rates is None:
+            return [("Flat cost", self.cost)]
+        at = self.exit_price if self.exit_price is not None else price
+        squared_off = self.exit_reason == "SQUARE_OFF"
+        return charge_lines(
+            *self._orders(
+                self.rates, self.entry_price if at is None else at, squared_off=squared_off
+            )
+        )
+
+    def charge_terms(self) -> tuple[float, float, float]:
+        """(what opening it cost, the closing order's flat part, its % of the value): the page
+        works out the net at any price from these."""
+        if self.rates is None:
+            return self.cost, 0.0, 0.0
+        opening, _ = self._orders(self.rates, self.entry_price, squared_off=False)
+        return opening.total, *exit_terms(self.rates, sale=self.side > 0)
+
     def pnl_at(self, price: float) -> tuple[float, float]:
         """(gross, net) if the trade were closed at `price`."""
         gross = round(self.side * (price - self.entry_price) * self.qty, 2)
-        return gross, round(gross - self.cost, 2)
+        return gross, round(gross - self.cost_at(price), 2)
 
     def hit_target(self, price: float) -> bool:
         return self.side * (price - self.target_price) >= 0
@@ -210,6 +261,12 @@ def _levels_refusal(
     )
 
 
+def _round_trip(rates: Rates, value: float) -> float:
+    """Both orders' charges when a trade closes at the value it opened at."""
+    both = [order_charges(rates, value, sale=sale).total for sale in (False, True)]
+    return round(sum(both), 2)
+
+
 class PaperTradeStore:
     """`paper_trades`, `paper_trade_levels` and `paper_trade_hints`, shared by every
     market's manager."""
@@ -219,7 +276,7 @@ class PaperTradeStore:
 
     def upsert(self, t: PaperTrade) -> None:
         """Write the trade's whole row, replacing any earlier state of it."""
-        row = asdict(t)
+        row = {**asdict(t), "rates": t.rates.to_json() if t.rates else None}
         with self._conn:
             self._conn.execute(
                 f"INSERT OR REPLACE INTO paper_trades ({', '.join(_DB_COLS)})"
@@ -298,6 +355,7 @@ class PaperTradeStore:
         row = {c: r[d] for c, d in zip(_COLS, _DB_COLS, strict=True)}
         row["banked"] = bool(row["banked"])
         row["levels_edited"] = bool(row["levels_edited"])
+        row["rates"] = Rates.from_json(row["rates"]) if row["rates"] else None
         return PaperTrade(**row)
 
 
@@ -321,7 +379,11 @@ class ManualQuote:
     fill: float | None = None  # the price it would open at: the ask, or a seller's bid
     target: float | None = None
     stop: float | None = None
-    cost: float | None = None
+    cost: float | None = None  # the round trip's charges, closing at the same price
+    charges: tuple[tuple[str, float], ...] = ()  # line by line
+    entry_charges: float | None = None  # with the two below, `PaperTrade.charge_terms`
+    exit_fixed: float | None = None
+    exit_pct: float | None = None
     blocked: float | None = None
     refusal: str | None = None
 
@@ -407,7 +469,8 @@ class PaperTradeManager[P]:
         fill = price.to_open(side_of(signal.direction))
         # the signal's own rule, at the fill
         target, stop = self._signals.levels_at(signal, fill)
-        cost = round(self.rules.cost(p, fill, qty, lots), 2)
+        rates = rates_for(self._trade_params().charges, self.rules.charges)
+        cost = _round_trip(rates, fill * qty)
         blocked = round(self.rules.block(p, signal.index, fill, qty, cost), 2)
         if self.bank:
             self.bank.reserve(blocked)
@@ -429,6 +492,7 @@ class PaperTradeManager[P]:
             target_price=target,
             stop_price=stop,
             cost=cost,
+            rates=rates,
             blocked=blocked if self.bank else 0.0,
             banked=self.bank is not None,
         )
@@ -474,7 +538,12 @@ class PaperTradeManager[P]:
             return replace(head, refusal=refusal or "no price for this instrument yet")
         fill = price.to_open(side_of(c.direction))
         target, stop = self._signals.default_levels(c, fill)
-        cost = round(self.rules.cost(p, fill, qty, lots), 2)
+        rates = rates_for(self._trade_params().charges, self.rules.charges)
+        bought = side_of(c.direction) > 0
+        opening = order_charges(rates, fill * qty, sale=not bought)
+        closing = order_charges(rates, fill * qty, sale=bought)
+        exit_fixed, exit_pct = exit_terms(rates, sale=bought)
+        cost = round(opening.total + closing.total, 2)
         blocked = round(self.rules.block(p, c.index, fill, qty, cost), 2)
         refusal = refusal or _levels_refusal(c.direction, price, fill, target, stop)
         if refusal is None and self.bank:
@@ -490,6 +559,10 @@ class PaperTradeManager[P]:
             target=target,
             stop=stop,
             cost=cost,
+            charges=tuple(charge_lines(opening, closing)),
+            entry_charges=opening.total,
+            exit_fixed=exit_fixed,
+            exit_pct=exit_pct,
             blocked=blocked,
             refusal=refusal,
         )
@@ -538,7 +611,8 @@ class PaperTradeManager[P]:
             raise PaperError(bad)
         lots = self.rules.lots(p, c) if lots is None else lots
         qty = c.lot_size * lots
-        cost = round(self.rules.cost(p, fill, qty, lots), 2)
+        rates = rates_for(self._trade_params().charges, self.rules.charges)
+        cost = _round_trip(rates, fill * qty)
         blocked = round(self.rules.block(p, c.index, fill, qty, cost), 2)
         if self.bank:
             self.bank.reserve(blocked)
@@ -561,6 +635,7 @@ class PaperTradeManager[P]:
             target_price=target,
             stop_price=stop,
             cost=cost,
+            rates=rates,
             blocked=blocked if self.bank else 0.0,
             banked=self.bank is not None,
         )
@@ -726,7 +801,7 @@ class PaperTradeManager[P]:
                 target=trade.target_price,
                 stop=trade.stop_price,
                 best=trade.best_price if trade.best_price is not None else trade.entry_price,
-                cost_per_unit=trade.cost / trade.qty if trade.qty else 0.0,
+                cost_per_unit=trade.cost_at(exit_price) / trade.qty if trade.qty else 0.0,
                 bias_label=self._labels.get(trade.index),
                 minutes_left=minutes_left,
                 square_off_at=ms_to_ist(sq_ms).time(),
@@ -826,10 +901,13 @@ class PaperTradeManager[P]:
     ) -> PaperTrade:
         """Close at `price`, stamped `ts`; `age_ms` is how old a stale exit price was. The
         bank settles from the stored row, so saving it is the settlement."""
-        gross, net = trade.pnl_at(price)
+        gross, _ = trade.pnl_at(price)
+        cost = trade.cost_at(price, squared_off=reason == "SQUARE_OFF")
+        net = round(gross - cost, 2)
         closed = replace(
             trade,
             status="closed",
+            cost=cost,
             exit_price=price,
             # never before entry: a square-off time or tick stamp can be earlier
             exit_ts=max(ts, trade.entry_ts),

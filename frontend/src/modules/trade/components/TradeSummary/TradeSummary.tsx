@@ -40,8 +40,8 @@ export const TradeSummary = memo(function TradeSummary({ trades }: Props) {
           label="Net result"
           value={fmtMoney(all.net)}
           cls={pnlColour(all.net)}
-          sub={`gross ${fmtMoney(all.gross)} · cost ${fmtMoney(-all.cost)}`}
-          help="Closed trades' net P&L, after costs"
+          sub={`gross ${fmtMoney(all.gross)} · charges ${fmtMoney(-all.cost)}`}
+          help="Closed trades' net P&L, after charges"
           id="net"
         />
         <Figure

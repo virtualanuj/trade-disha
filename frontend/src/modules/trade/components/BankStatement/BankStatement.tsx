@@ -26,7 +26,7 @@ const KIND_HELP: Record<StatementKind, string> = {
   OPEN: 'The cash first put in: the opening balance when the bank was opened.',
   DEPOSIT: 'The opening balance was raised in Config: the difference is cash in.',
   WITHDRAW: 'The opening balance was lowered in Config: the difference is cash out.',
-  BLOCK: 'A trade opened: its premium (options) or margin (futures) plus cost is held.',
+  BLOCK: 'A trade opened: its premium (options) or margin (futures) plus charges is held.',
   SETTLE: 'A trade closed: its block is released and its net P&L settles into the balance.',
 }
 

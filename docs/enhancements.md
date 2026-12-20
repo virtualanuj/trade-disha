@@ -153,11 +153,15 @@ inside Trade. Rename Tools to Admin"; then "rename Trades to Trade in menu".
   The square-off keeps its set time but is never later than 10 minutes before the contract
   stops trading (a parameter). The index's candles, bias and signals still end at 15:30.
 - An open trade's contract stays on the feed when the option chain moves away from its strike.
+- Charges are worked out per order as a broker's contract note does: ₹20 brokerage, the tax on the
+  sale, exchange and SEBI fees, stamp duty on the purchase, GST, and ₹50 when the app squares a
+  trade off. The rates are parameters, from a discount broker's published list (20/12/2026). A
+  trade keeps the rates it opened with. They replace the flat cost, whose parameters are gone.
 - Trades closed before this keep their figures.
 - Left out: physical delivery, option selling, market depth, intraday margin calls, income tax.
 
-**Built so far:** Milestone E82.1, prices and hours (plan.md); spec §8.1. To come: E82.2 charges,
-E82.3 payments, E82.4 carry.
+**Built so far:** Milestones E82.1, prices and hours, and E82.2, charges (plan.md); spec §8.1,
+§8.8. To come: E82.3 payments, E82.4 carry.
 
 ## Open
 

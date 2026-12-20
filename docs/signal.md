@@ -824,7 +824,6 @@ values and highlights the ones that differ from the current config.
 | `signal.last_signal_time` / `_expiry` | 15:00 / 13:00 | last time a signal may fire |
 | `chain.strike_window` / `recenter_strikes` | 10 / 2 | **not read by the code** (open item, spec §31). The chain's width and re-centring, which decide the "ATM" strike (section 3), come from the process settings `TRADEDISHA_STRIKE_WINDOW` / `TRADEDISHA_RECENTER_STRIKES` and need a restart |
 | `paper.square_off_time` | 15:15 | open index paper trades close |
-| `paper.cost_per_trade` | ₹60 | round-trip cost per lot |
 | `paper.lots` | 1 | default lots per paper trade (the signal card and a ticket can change them) |
 | `bank.opening_balance` | ₹25,00,000 | cash in the paper bank; raising it deposits the difference, lowering it withdraws (spec §8.5) |
 | `trend.ema_fast` / `ema_slow` / `ema_k` | 9 / 21 / 8 | EMA periods and the `tanh` scale of the crossover vote |
@@ -1236,12 +1235,12 @@ a second), so it is not traded into the release.
   short.
 - **Exits**: target, stop (mirrored for a short: its target is below the entry), the
   23:00 square-off on the MCX clock (`bullion.square_off_time`), or by hand.
-- **Cost**, fixed at entry: `cost_fixed_per_lot × lots + cost_pct_of_value / 100 × entry
-  × quantity × 2` = ₹60 per lot + 0.012 % of the round-trip value. A GOLD lot at
-  ₹1,35,000 is worth ₹1.35 crore, so 60 + 0.012 % × 2.7 crore = **₹3,300**.
+- **Charges**: what each order would pay at a broker (spec §8.8). A GOLD lot at ₹1,35,000 is
+  worth ₹1.35 crore: ₹644 to buy it and ₹1,724 to sell it at the same price, of which the CTT
+  is ₹1,350. Together **₹2,368**.
 - **Paper bank** (spec §8.5): the trade blocks its margin, `gold_margin_pct` (10) or
-  `silver_margin_pct` (12) of entry × quantity, plus the cost, from the account shared
-  with index options. That GOLD lot blocks ₹13.5 lakh + ₹3,300; if the bank cannot cover
+  `silver_margin_pct` (12) of entry × quantity, plus the charges, from the account shared
+  with index options. That GOLD lot blocks ₹13.5 lakh + ₹2,368; if the bank cannot cover
   it, the trade is refused.
 - A separate paper-trade manager owns bullion trades, so they square off on MCX time and
   survive a restart without touching the index trades. In the Trade page's summary they appear as
@@ -1271,7 +1270,6 @@ All in the `bullion` section of the Config drawer's Parameters tab:
 | `bullion.event_pause_before_minutes` / `event_pause_after_minutes` | 15 / 15 | the pause around each US data release in `config/bullion/us-events.txt`; both 0 = no pause |
 | `bullion.event_end_waiting` | `off` | `on` ends a signal still waiting when a pause starts |
 | `bullion.event_block_trades` | `off` | `on` refuses opening a bullion paper trade during a pause |
-| `bullion.cost_fixed_per_lot` / `cost_pct_of_value` | ₹60 / 0.012 % | paper-trade cost |
 | `bullion.gold_margin_pct` / `silver_margin_pct` | 10 / 12 | % of the future's value a paper trade blocks in the paper bank (spec §8.5) |
 | `bullion.macro_weight` | 0.10 | other markets' share: USD/INR, the other metal and the world spot price |
 | `bullion.world_window_minutes` / `world_metal_full_pct` | 15 / 0.25 | the spot vote: window, and the XAUUSD or XAGUSD move (%) at full strength |
@@ -1315,7 +1313,7 @@ parameters.
 | Gates, building the signal, its life cycle, live levels | `bullion:engine/signals.py` (`future_level_set`); the ATR maths in `core:indicators/levels.py` |
 | US data releases and the pause window | `bullion:market/us_events.py`; the file is `config/bullion/us-events.txt` |
 | Bias, signals and paper trades wired together | `bullion:engine/desk.py` |
-| Side-aware P&L, bullion cost and square-off rules | `trade:trades.py`, with bullion's rules in `bullion:engine/trade_rules.py` (`bullion_rules`) |
+| Side-aware P&L and bullion's square-off rules | `trade:trades.py`, with bullion's rules in `bullion:engine/trade_rules.py` (`bullion_rules`) |
 | MCX liveness, the restore after a restart, the spot tracker | `bullion:market/part.py` (`BullionMarket`: `status`, `restore`, `load_options`) |
 | Recording side-market ticks, replay | `core:market/session.py` (`is_side_market`), `core:feed/replay.py` |
 | Tests | `backend/packages/bullion/tests/test_bias.py`, `test_signals.py`, `backend/apps/full/tests/test_bullion_trades.py`, `test_live_levels.py`, `backend/apps/full/tests/market/test_bullion_replay.py`, `backend/packages/bullion/tests/market/test_us_events.py`, `backend/packages/bullion/tests/indicators/test_futures.py` |

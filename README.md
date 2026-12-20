@@ -54,9 +54,9 @@ that read it. What follows is the full app.
   trades and a trade's detail show the net profit or loss at the target and at the stop. GOLD, GOLDM, SILVER and
   SILVERM each have their own market view and signals, which trade that contract, with
   default lots per contract set in Config. Funded by a paper bank (an option blocks its
-  premium, a future its margin, plus cost; ₹25 lakh to start, set in Config). Trades close at target, stop, the
+  premium, a future its margin, plus charges; ₹25 lakh to start, set in Config). Trades close at target, stop, the
   square-off or by hand, and the target and stop of an open trade can be changed; P&L is
-  net of costs. Each open trade carries a hint, Book profit, Cut loss or Hold, with its
+  net of what a broker and the exchange would charge, line by line. Each open trade carries a hint, Book profit, Cut loss or Hold, with its
   reason, wherever it is shown (advice only; every change is kept, with what the first
   Book profit or Cut loss would have netted). Trades opened by hand are kept out of the signal stats. The Trade page has the
   bank's balance on top and two views. Bank statement lists, newest or oldest first, every deposit, withdrawal, trade block and

@@ -10,3 +10,8 @@ def test_a_stored_version_without_a_bank_still_loads() -> None:
     p = TradeParams.model_validate(saved_without(TradeParams(), "bank"))
     assert p == TradeParams()
     assert p.bank.opening_balance == 2_500_000
+
+
+def test_a_stored_version_without_the_charges_still_loads() -> None:
+    p = TradeParams.model_validate(saved_without(TradeParams(), "charges"))
+    assert p.charges.brokerage_per_order == 20.0
