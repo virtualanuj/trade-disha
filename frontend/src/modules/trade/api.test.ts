@@ -11,6 +11,7 @@ import {
   openManualTrade,
   openPaperTrade,
   setTradeLevels,
+  setTradeProduct,
 } from './api'
 import { trade } from './test/fixtures'
 
@@ -27,10 +28,14 @@ describe("a signal's trade", () => {
   it("opens at the lots given, else leaves them to the contract's default", async () => {
     const asked = stubFetch(trade, 201)
     expect(await openPaperTrade('s1')).toEqual(trade)
-    await openPaperTrade('s1', 3)
+    await openPaperTrade('s1', 3, 'CARRY')
     expect(asked).toEqual([
-      { method: 'POST', path: '/api/paper-trades', body: { signal_id: 's1' } },
-      { method: 'POST', path: '/api/paper-trades', body: { signal_id: 's1', lots: 3 } },
+      { method: 'POST', path: '/api/paper-trades', body: { signal_id: 's1', product: 'INTRADAY' } },
+      {
+        method: 'POST',
+        path: '/api/paper-trades',
+        body: { signal_id: 's1', lots: 3, product: 'CARRY' },
+      },
     ])
   })
 
@@ -38,9 +43,11 @@ describe("a signal's trade", () => {
     const asked = stubFetch(trade)
     await closePaperTrade('t1')
     await setTradeLevels('t1', 130, 85)
+    await setTradeProduct('t1', 'CARRY')
     expect(asked).toEqual([
       { method: 'POST', path: '/api/paper-trades/t1/close' },
       { method: 'PATCH', path: '/api/paper-trades/t1/levels', body: { target: 130, stop: 85 } },
+      { method: 'PATCH', path: '/api/paper-trades/t1/product', body: { product: 'CARRY' } },
     ])
   })
 
@@ -104,6 +111,7 @@ describe('the ticket', () => {
           stop: null,
           contract: null,
           lots: null,
+          product: 'INTRADAY',
         },
       },
       {
@@ -118,6 +126,7 @@ describe('the ticket', () => {
           stop: null,
           contract: 'GOLDM',
           lots: 2,
+          product: 'INTRADAY',
         },
       },
     ])

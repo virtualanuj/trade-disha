@@ -116,6 +116,7 @@ const signal = makeSignal({
 const detailOf = (t: PaperTradeOut): PaperTradeDetailOut => ({
   trade: t,
   signal,
+  marks: [],
   levels: [],
   hints: [],
 })
@@ -441,6 +442,7 @@ describe('TradeLog', () => {
       Promise.resolve({
         trade: hinted,
         signal,
+        marks: [],
         levels: [],
         hints: [
           { ts: opened.entry_ts + 60_000, hint: 'HOLD' as const, reason: 'In profit', price: 104 },
@@ -551,6 +553,7 @@ describe('TradeLog', () => {
     loadDetail.mockResolvedValueOnce({
       trade: win,
       signal: { ...signal, outcome: following },
+      marks: [],
       levels: [],
       hints: [],
     })
@@ -580,10 +583,52 @@ describe('TradeLog', () => {
     expect(loadDetail).toHaveBeenCalledTimes(2)
   })
 
+  it('shows a carried trade’s evenings, and the date it closed on another day (E82)', async () => {
+    const carried: PaperTradeOut = {
+      ...gold,
+      id: 'c1',
+      product: 'CARRY',
+      exit_ts: gold.entry_ts + 2 * DAY,
+      exit_reason: 'MARGIN_CALL',
+    }
+    const marks = [
+      {
+        day: '2026-11-11',
+        ts: 1,
+        price: 134_500,
+        cash: 0,
+        arriving: 50_000,
+        arrives_on: '2026-11-12',
+      },
+      { day: '2026-11-12', ts: 2, price: 134_700, cash: -20_000, arriving: 0, arrives_on: null },
+    ]
+    render(
+      <TradeLog
+        markets={['GOLD']}
+        now={NOW}
+        revision={0}
+        load={() => Promise.resolve([carried])}
+        loadDetail={() => Promise.resolve({ ...detailOf(carried), marks })}
+      />,
+      { wrapper: WithModules },
+    )
+    const row = await screen.findByTestId('trade-c1')
+    expect(row).toHaveTextContent('Margin call')
+    expect(row).toHaveTextContent('carry')
+    const out = new Date(carried.exit_ts ?? 0)
+    const ist = new Date(out.getTime() + 5.5 * 3_600_000).toISOString()
+    expect(row).toHaveTextContent(`${ist.slice(8, 10)}/${ist.slice(5, 7)} ${ist.slice(11, 19)}`)
+    fireEvent.click(toggle('c1'))
+    const evenings = within(await screen.findByTestId('evenings')).getAllByRole('row')
+    expect(evenings).toHaveLength(3) // the heading and two evenings
+    expect(evenings[1]).toHaveTextContent('+₹50,000into the bank on 12/11/2026')
+    expect(evenings[2]).toHaveTextContent('−₹20,000that evening')
+  })
+
   it('still shows the trade when its signal is missing', async () => {
     const load = vi.fn(() => Promise.resolve([win]))
     const loadDetail = vi.fn(() =>
-      Promise.resolve({ trade: win, signal: null, levels: [], hints: [] }),
+      Promise.resolve({ trade: win, signal: null, marks: [], levels: [], hints: [] }),
     )
     render(
       <TradeLog markets={['NIFTY']} now={NOW} revision={0} load={load} loadDetail={loadDetail} />,
@@ -625,6 +670,7 @@ describe('TradeLog trades opened by hand and changed levels', () => {
       Promise.resolve<PaperTradeDetailOut>({
         trade: manual,
         signal: null,
+        marks: [],
         levels: [
           { ts: manual.entry_ts, target: 130, stop: 85, ltp: 101, source: 'entry' },
           { ts: manual.entry_ts + 60_000, target: 140, stop: 95, ltp: 110, source: 'edit' },

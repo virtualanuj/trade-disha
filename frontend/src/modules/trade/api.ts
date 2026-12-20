@@ -4,6 +4,7 @@ import type {
   BankStatementOut,
   PaperTradeDetailOut,
   PaperTradeOut,
+  Product,
   StatementKind,
   TicketOut,
   TradePathOut,
@@ -11,9 +12,16 @@ import type {
 
 /** a paper trade on a signal, filled at the server's price now, at `lots` when given (E73),
  * else the contract's default; a refusal (degraded mode, among others) throws `Refused` */
-export function openPaperTrade(signalId: string, lots?: number): Promise<PaperTradeOut> {
-  const body = lots === undefined ? { signal_id: signalId } : { signal_id: signalId, lots }
-  return postJson<PaperTradeOut>('/api/paper-trades', body)
+export function openPaperTrade(
+  signalId: string,
+  lots?: number,
+  product: Product = 'INTRADAY',
+): Promise<PaperTradeOut> {
+  return postJson<PaperTradeOut>('/api/paper-trades', {
+    signal_id: signalId,
+    product,
+    ...(lots === undefined ? {} : { lots }),
+  })
 }
 
 /** close an open trade by hand at the server's price now; refused in degraded mode */
@@ -50,6 +58,7 @@ export async function fetchTicket(t: TicketTarget, signal?: AbortSignal): Promis
 export function openManualTrade(
   t: TicketTarget,
   levels: { quoted: number | null; target: number | null; stop: number | null },
+  product: Product = 'INTRADAY',
 ): Promise<PaperTradeOut> {
   return postJson<PaperTradeOut>('/api/paper-trades/manual', {
     index: t.index,
@@ -60,6 +69,7 @@ export function openManualTrade(
     stop: levels.stop,
     contract: t.contract ?? null,
     lots: t.lots ?? null,
+    product,
   })
 }
 
@@ -72,6 +82,15 @@ export function setTradeLevels(
   return postJson<PaperTradeOut>(
     `/api/paper-trades/${encodeURIComponent(tradeId)}/levels`,
     { target, stop },
+    'PATCH',
+  )
+}
+
+/** Switch an open trade between intraday and held overnight (E82). */
+export function setTradeProduct(tradeId: string, product: Product): Promise<PaperTradeOut> {
+  return postJson<PaperTradeOut>(
+    `/api/paper-trades/${encodeURIComponent(tradeId)}/product`,
+    { product },
     'PATCH',
   )
 }

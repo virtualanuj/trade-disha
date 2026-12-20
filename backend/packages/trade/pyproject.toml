@@ -12,6 +12,9 @@ dependencies = [
 [project.entry-points."tradedisha.modules"]
 trade = "tradedisha.trade.module:MODULE"
 
+[project.entry-points."tradedisha.schemas"]
+trade = "tradedisha.trade.store:SCHEMA"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

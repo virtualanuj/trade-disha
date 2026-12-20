@@ -32,6 +32,7 @@ NOT_ON_THE_PAGE = {
     "ManualOpenRequest",
     "OpenRequest",
     "ParametersIn",
+    "ProductRequest",
     "PruneRequest",
     "ReloadError",
     "RevertIn",

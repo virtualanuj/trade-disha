@@ -90,9 +90,10 @@ export function LiveBank() {
 /** The bank's statement; it refetches when a trade opens or closes, or cash moves. */
 export function LiveBankStatement({ markets }: PageProps) {
   const revision = useTradeStore((s) => tradeRevision(s.trades))
-  /** a deposit or withdrawal adds a ledger row; a new day brings in what was arriving */
+  /** a deposit or withdrawal adds a ledger row, a new day brings in what was arriving, and an
+   * evening's settlement moves cash, margin or both */
   const cashMoves = useTradeStore((s) =>
-    s.bank ? `${String(s.bank.ledger.length)}:${String(s.bank.arriving)}` : '',
+    s.bank ? [s.bank.ledger.length, s.bank.arriving, s.bank.balance, s.bank.blocked].join(':') : '',
   )
   return <BankStatement markets={markets} revision={revision} cashMoves={cashMoves} />
 }

@@ -42,6 +42,9 @@ export const trade: PaperTradeOut = {
   banked: true,
   arriving: null,
   arrives_on: null,
+  product: 'INTRADAY',
+  last_day: '2026-11-12',
+  call_due: null,
   levels_edited: false,
   manual: false,
   hint: null,
@@ -80,6 +83,7 @@ export function closedTrade(
     exit_ts: entry_ts + 10 * MIN,
     exit_reason: net > 0 ? 'TARGET' : 'STOP',
     exit_fill_quality: 'live',
+    last_day: null,
     ltp: null,
     close_price: null,
     live_gross: null,
@@ -104,6 +108,7 @@ export function makeBank(over: Partial<BankOut> = {}): BankOut {
     arrivals: [],
     open_trades: 0,
     ledger: [],
+    call: null,
     ...over,
   }
 }

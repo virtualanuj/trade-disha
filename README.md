@@ -56,7 +56,9 @@ that read it. What follows is the full app.
   default lots per contract set in Config. Funded by a paper bank (an option is paid for
   when bought, a future holds its margin; losses and charges leave at once, and what a trade brings in arrives the next
   working day, though option sale money can buy options the same day; ₹25 lakh to start, set in Config). Trades close at target, stop, the
-  square-off or by hand, and the target and stop of an open trade can be changed; P&L is
+  square-off or by hand. One you choose to carry is held overnight instead: a future's profit or loss is settled
+  every evening, with a margin call if the bank falls short, and an option can be held to its expiry. Whatever fell
+  due while the app was off is done when it next starts. The target and stop of an open trade can be changed; P&L is
   net of what a broker and the exchange would charge, line by line. Each open trade carries a hint, Book profit, Cut loss or Hold, with its
   reason, wherever it is shown (advice only; every change is kept, with what the first
   Book profit or Cut loss would have netted). Trades opened by hand are kept out of the signal stats. The Trade page has the
@@ -282,7 +284,8 @@ hour. For the indices that is 09:15 to `signal.last_signal_time` (15:00), with p
 trades squared off at `paper.square_off_time` (15:15). For bullion it is
 `bullion.first_signal_time` to `last_signal_time` (09:15–22:45) while MCX is open, squared
 off at `bullion.square_off_time` (23:00), and at the latest 10 minutes before the contract
-stops trading (`trade.settlement.square_off_before_close`). With hours enforced, a trade opens only while its
+stops trading (`trade.settlement.square_off_before_close`). A carried trade is not squared off
+(spec §8.10). With hours enforced, a trade opens only while its
 market is live and before its square-off; one opened by hand, also before the signal
 cut-off. Set `TRADEDISHA_ENFORCE_SIGNAL_HOURS` to override
 either way.

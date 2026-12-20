@@ -132,7 +132,8 @@ TradeDisha/
 │   │   │                        # signals, desk, evidence); indicators/ (futures, options,
 │   │   │                        # metals); api/ (snapshot, chain, signals, frames)
 │   │   ├── trade/               # module (TradeModule, a feature: no market); desk (opens each
-│   │   │                        # market's book), trades, bank, hints, parameters; api/
+│   │   │                        # market's book), trades, charges, payments, settlement, bank,
+│   │   │                        # hints, parameters; store/ (evening settlements); api/
 │   │   │                        # (trades, trade path, frames)
 │   │   └── testsupport/         # test helpers and fixtures (a pytest plugin); development only
 │   └── apps/                    # full, nse, bullion: each a declaration (markets in the
@@ -395,8 +396,11 @@ and its group's heading ("NIFTY · bias").
 | trade · hints | `target_share`, `stop_share` | 0.8, 0.6 (Book profit past this share of the way to the target; Cut loss past this share of the way to the stop; §8.6) |
 | trade · hints | `giveback_share`, `giveback_min_share` | 0.5, 0.4 (Book profit after giving back this share of a best move that reached the second share of the way to the target) |
 | trade · hints | `square_off_minutes` | 10 (in the last minutes before the square-off: book a profit, cut a loss the bias no longer backs) |
+| trade · settlement | `square_off_before_close` | 10 (a trade is squared off at least this many minutes before its contract stops trading; §8.1) |
+| trade · settlement | `margin_call_minutes` | 60 (after the next open, how long a margin call waits before carried futures are closed; §8.10) |
 | trade · charges | `brokerage_per_order`, `sebi_per_crore`, `gst_pct`, `square_off_fee` | ₹20, ₹10, 18 %, ₹50 (every paper trade; §8.8) |
 | trade · charges | `option_sale_tax_pct`, `option_exchange_pct`, `option_stamp_pct` | 0.15, 0.03553, 0.003 (% of the premium) |
+| trade · charges | `exercise_tax_pct` | 0.15 (% of what an option held to its expiry pays; §8.10) |
 | trade · charges | `future_sale_tax_pct`, `future_exchange_pct`, `future_stamp_pct` | 0.01, 0.0021, 0.002 (% of the future's value) |
 | trade · bank | `opening_balance` | ₹25,00,000 (raising it deposits the difference, lowering it withdraws, §8.5) |
 | bullion · bullion | `signals` | `on` (`off` = no bullion signals) |
@@ -411,6 +415,7 @@ and its group's heading ("NIFTY · bias").
 | bullion · bullion | `event_pause_before_minutes`, `event_pause_after_minutes` | 15, 15 (the pause around each US data release, §26; both 0 = no pause) |
 | bullion · bullion | `event_end_waiting`, `event_block_trades` | `off`, `off` (`on` ends a signal still waiting when a pause starts; `on` refuses a bullion trade opened by hand during one) |
 | bullion · bullion | `gold_margin_pct`, `silver_margin_pct` | 10, 12 (% of value the paper bank holds as a future's margin, §8.9) |
+| bullion · bullion | `delivery_days` | 3 (a contract's last trading days; a carried trade is closed on the trading day before them, §8.10) |
 | bullion · bullion | `macro_weight` | 0.10 (other markets' share: USD/INR, the other metal and the metal's spot price) |
 | bullion · bullion | `oi_weight`, `flow_weight`, `options_weight` | 0.15, 0.15, 0.15 (trend has what OI, flow, macro and the MCX options leave) |
 | bullion · bullion | `option_roll_days`, `option_strike_window`, `option_recenter_strikes`, `option_pcr_strikes`, `option_window_minutes` | 2, 10, 3, 5, 30 (the MCX options read, §24.1, §25) |
@@ -909,7 +914,8 @@ stop} (§21.2).
 ## 8. Paper trading
 
 *Package:* `trade` (`trade:trades.py`, `trade:bank.py`, `trade:hints.py`), a feature an app
-lists (§2.2), its tables in core's schema (§9); on the page,
+lists (§2.2); its evening settlements are a table of its own and the rest are in core's schema
+(§9); on the page,
 `frontend/src/modules/trade/` (§11.4);
 each market gives its rules (`TradeRules`: `nse:engine/trade_rules.py`,
 `bullion:engine/trade_rules.py`).
@@ -930,7 +936,7 @@ connector and nothing that can reach a network (`core:tests/test_no_orders.py`).
 ### 8.1 Lifecycle
 
 ```
-POST /paper-trades {signal_id, lots?}
+POST /paper-trades {signal_id, lots?, product?}
   → lots, if sent, must be a whole number from 1 to 100 (else 409, the signal untouched)
   → validate signal is ACTIVE (and not shadow), its market open (NSE, or MCX for
     bullion), before its square-off time, not in a US-release pause when
@@ -941,6 +947,8 @@ POST /paper-trades {signal_id, lots?}
   → quantity = lot_size × lots: the lots sent, else the default (`paper.lots`; bullion: the
     contract's point value × its lots, by default `bullion.<contract>_lots`, §26)
   → the paper bank pays for it, or refuses (409) if it cannot (§8.5, §8.9)
+  → product: INTRADAY (the default), or CARRY, refused (409) if the contract cannot be
+    carried (§8.10)
   → status OPEN; target/stop = the signal's live levels at the fill price (§21.2), so the
     trade gets what the card's Live row showed; signal_entry keeps the fired entry
 ```
@@ -961,8 +969,10 @@ GET /paper-trades/ticket?index=&direction=&strike=&contract=&lots=
   sent, must be the same; lots 1 to 100, the contract's default by default)
   → the contract, its price now, lots and quantity, charges, the money it needs
     (`needed`) and the money free for it, the signal rule's target and stop at that price, and
-    `refusal`: why an open would be refused now, if it would be. Nothing is opened.
-POST /paper-trades/manual {index, direction, strike?, quoted?, target?, stop?, contract?, lots?}
+    `refusal`: why an open would be refused now, if it would be. `carry_until` is the last
+    day it could be carried to, `carry_refusal` why it cannot be. Nothing is opened.
+POST /paper-trades/manual {index, direction, strike?, quoted?, target?, stop?, contract?, lots?,
+                           product?}
   → lots outside 1 to 100 are refused (409); on the ticket they are its refusal
   → the same gates as a signal trade, plus the signal cut-off: no index trade at or
     after signal.last_signal_time (last_signal_time_expiry on expiry day), no bullion
@@ -1001,10 +1011,15 @@ comparisons are mirrored: the target is below the entry):
   buyer there, not just a trade)
 - `ltp ≤ stop` → close `STOP` (the LTP sets a stop off; it then sells at the bid, which can be
   lower)
-- Timer: at the square-off → close `SQUARE_OFF`
-- `POST /paper-trades/{id}/close` → close `MANUAL` (409 if feed not live)
+- Timer: at the square-off → close `SQUARE_OFF` (an intraday trade)
+- `POST /paper-trades/{id}/close` → close `MANUAL` (409 if the contract's market is shut, the
+  feed is not live, or the contract has no price yet that day)
+- A carried trade has no daily square-off; it can also close `EXPIRY`, `DELIVERY` or
+  `MARGIN_CALL` (§8.10)
 
-Every exit fills at the close price of that moment.
+Every exit fills at the close price of that moment, but for an option held to its expiry, which
+is paid what it is worth then. With hours enforced, a tick stamped outside the contract's own
+hours sets nothing off.
 
 **Hours.** A contract trades until `TradeRules.closes(expiry, day)`: an index option until
 `derivatives_close` (15:45), or `market_close` (15:30) on the day it expires; an MCX future until
@@ -1019,11 +1034,12 @@ there is still a price to close at. No trade opens from then on.
 |---|---|
 | `live` | exit triggered by a tick while the feed was healthy |
 | `after_gap` | the feed was down while the trade was open and the exit was triggered by the first tick after it resumed (price may have gapped past target/stop) |
-| `stale` | square-off fired while the feed was down; fill is the last price the app saw, else the last one recorded since the entry, with its age in `exit_price_age_ms`; with neither, the entry price |
+| `stale` | a close that fell due (square-off, delivery, expiry) while the feed was down or the app off; fill is the last price the app saw, else the last one recorded since the entry, with its age in `exit_price_age_ms`; with neither, the entry price |
 
 While the feed is down, target/stop are not evaluated (no prices). On the first tick after
 resume, all open trades on that instrument are evaluated against it. The square-off timer
-fires regardless of feed state. Entry always requires a live feed, so there is no entry
+fires regardless of feed state; one missed while the app was off or asleep is done as of its own
+day (§8.10). Entry always requires a live feed, so there is no entry
 fill quality. The Trade page shows a badge for anything other than `live`.
 
 ### 8.2 P&L
@@ -1074,11 +1090,12 @@ deleted.
 balance           = opening balance + what every trade has paid in or out so far (the cash)
 blocked           = Σ margin of the open futures
 available         = balance − blocked
-arriving          = what closed trades bring in on a later day
+arriving          = what closed trades and evening settlements bring in on a later day
 available_options = available + what options were sold for, still arriving
 ```
 
-What each order moves, and when, is §8.9.
+What each order moves, and when, is §8.9; what each evening moves for a future held overnight,
+§8.10.
 
 - **Entry.** After the usual checks (§8.1), a trade opens only if the money it needs is free
   (`available_options` for an option, `available` for a future); otherwise 409 `not enough
@@ -1104,14 +1121,15 @@ What each order moves, and when, is §8.9.
   was not funded and never counts.
 - **API.** `GET /api/bank` → opening balance, when the bank opened, deposited, withdrawn,
   realised, balance, blocked, available, `available_options`, `arriving` and `arrivals` (by
-  day), open trades and the ledger (oldest first). The same object is in `hello` (`bank`) and
+  day), `call` while there is a margin call (how much the bank is short, and when futures are
+  closed for it; §8.10), open trades and the ledger (oldest first). The same object is in `hello` (`bank`) and
   in a `bank` frame after any paper-trade change, after a parameters change, and when the
   market clock's day changes, since money then arrives. The page shows it as a strip above the open trades and
   at the top of the Trade page, with unrealised P&L (the open trades' live net) beside it.
   Each open trade shows the money in it: its premium or its margin.
 - **Statement.** `GET /api/bank/statement?from=&to=&kind=&index=` lists every cash move,
   oldest first: the ledger's rows (`OPEN`, `DEPOSIT`, `WITHDRAW`), and each funded trade's
-  (§8.9). Each row has the change in the margin (`held`), in the cash (`cash`) and in what is
+  (§8.9, §8.10). Each row has the change in the margin (`held`), in the cash (`cash`) and in what is
   arriving (`due`), the order's `charges` (already in those), the balance, blocked, arriving
   and available after it, and the trade (id, market, direction, strike, symbol) for trade rows.
   There is one account per database, so every app lists every row and the balance adds up
@@ -1133,8 +1151,9 @@ stop is moved, because of a hint.
 
 `trade:hints.py:trade_hint` is a pure function of the trade (side, the view it backs,
 entry, target, stop), its instrument's latest price, its best price since entry, the cost
-per unit, its market's latest bias label and the minutes left to its square-off (none when
-the square-off is not enforced). "In profit" is after charges. The first reason that applies
+per unit, its market's latest bias label and the minutes left until the app ends it: its
+square-off or, for an option carried to its expiry day, its expiry (none on any other day of a
+carried trade, or when the square-off is not enforced). "In profit" is after charges. The first reason that applies
 wins:
 
 | | in profit | otherwise |
@@ -1147,7 +1166,7 @@ wins:
 
 A call or a long future backs a Bullish view, a put or a short future a Bearish one. A
 reason names the threshold crossed ("Past 80% of the way to target", "Square-off at
-15:15"), not the live figure, so it changes only when the situation does.
+15:15", "Expires at 15:30"), not the live figure, so it changes only when the situation does.
 
 `PaperTradeManager` keeps each market's latest bias label and each trade's best price (set
 on every tick, stored at the next housekeeping pass). It works the hints out on its
@@ -1176,7 +1195,7 @@ bias or the signals.
 GET /paper-trades/{id}/path
   → window: entry − 2 min to exit + 2 min (never past now); an open trade's runs to now
   → step: the finest of 1 s, 2 s, 5 s, 10 s, 15 s, 30 s, 1 m, 2 m, 5 m that keeps the
-    window under 1,200 points (`trade:api/trade_path.py:path_step`)
+    window under 1,200 points, else 5 m (`trade:api/trade_path.py:path_step`)
   → points: the instrument's last recorded price in each step (`TickStore.price_path`),
     from `ticks` for an option, `bullion_ticks` for a future; the tick stores' buffers are
     written first, so the last seconds are there
@@ -1195,9 +1214,9 @@ GET /paper-trades/{id}/path
 The page draws it in a drawer (§11.2, TradeChart). An open trade's chart grows from the
 `paper_trade` frames (its price once a second), the underlying's live price (the index
 prices, or the rates strip's spot quote) and the bias frames (each minute's bias), without
-polling. More than a minute with no tick
-breaks the line rather than drawing across it (a strike out of the chain's window, a feed
-gap). A trade whose ticks were pruned (§9.2) has no points, and the drawer says so.
+polling. More than a minute with no tick, or
+than two steps when that is longer, breaks the line rather than drawing across it (a night the
+trade was carried, a feed gap). A trade whose ticks were pruned (§9.2) has no points, and the drawer says so.
 
 ### 8.8 Charges
 
@@ -1212,8 +1231,11 @@ premium, a future's full value), and each line is rounded to the paisa:
 | Exchange fee | 0.03553 % | 0.0021 % |
 | SEBI fee | ₹10 a crore | ₹10 a crore |
 | Stamp duty, on the purchase | 0.003 % | 0.002 % |
-| Square-off fee, when the app closes it at the square-off | ₹50 | ₹50 |
+| Square-off fee, when the app closes it for the trader (square-off, delivery, margin call) | ₹50 | ₹50 |
 | GST, on the brokerage and the three fees | 18 % | 18 % |
+
+An option held to its expiry is not sold. It pays only the exercise tax (`exercise_tax_pct`,
+0.15 %) on what it is worth, and nothing when that is zero.
 
 A short future is sold first, so it pays the tax going in and the stamp duty coming out. The
 defaults are one discount broker's published rates on 20/12/2026; check them against a real
@@ -1254,12 +1276,81 @@ and a loss are paid at once; what a trade brings in arrives the next working day
 - **An option sold for less than its charges** brings nothing in; the difference is paid at once.
 - **Stored with the trade.** `paper_trades` keeps what opening and closing it moved at once
   (`opening_cash`, `closing_cash`), what its close brings in (`arriving`) and the day
-  (`arrives_on`). The bank adds them up. For a closed trade the three amounts are its net.
+  (`arrives_on`). The bank adds them up. For a closed trade the three amounts are its net, less
+  what its evenings had already settled (§8.10).
 - **On the statement** an option has a `PREMIUM` and a `SALE` row and a future a `MARGIN` and a
   `RELEASE`, and either has an `ARRIVE` once its money is in.
 - **Trades from before.** A trade with no `opening_cash` held its premium or margin plus its
   charges (`blocked`) while open, and settled its whole net when it closed: a `BLOCK` and a
   `SETTLE` row. One that was open across the change still does.
+
+### 8.10 Carried overnight
+
+Each paper trade is **Intraday** (the default), squared off the day it was opened, or **Carry**,
+held until it is closed, hits a level or its contract ends. `paper_trades.product` says which.
+The ticket and the signal card ask for it when a trade opens.
+
+**Switching.** `PATCH /paper-trades/{id}/product {product}` changes an open trade either way.
+
+- An intraday trade can be carried until its square-off.
+- A carried one made intraday is squared off that day or, once that day's square-off is past, on
+  the next working day (`square_off_day`). After its last day's square-off it cannot be.
+- A trade from before the payments (§8.9) cannot be carried.
+
+**The last day** (`PaperTradeManager.last_day`). An option may be carried to its expiry day. A
+future is closed at the square-off on the trading day before its delivery period (exit
+`DELIVERY`). That period is the contract's last `bullion.delivery_days` (3) trading days, when it
+may be settled in metal, which the app never models (`TradeRules.last_carry`,
+`bullion:engine/trade_rules.py:last_carry_day`). From that day on it cannot be carried. A later
+change of the parameter never moves a trade's last day to one already settled.
+
+**Target and stop** stay on overnight and are checked on the contract's own ticks in its own
+hours. A market that opens past a level closes the trade at that opening price.
+
+**The evening settlement** (`trade:settlement.py:evening`). Once its contract stops trading, each
+future held past the day is settled in cash:
+
+| | Cash | Margin | Arriving the next working day |
+|---|---|---|---|
+| The price moved for the trade since the last evening | | worked out again at the closing price | + the gain |
+| It moved against it | − the loss | the same | |
+
+- The closing price is the contract's last traded price of the day, not MCX's official settlement
+  price.
+- Each settlement is a `paper_trade_marks` row, one per trade and day, written in one transaction
+  with the trade's new margin, so a restart cannot settle an evening twice.
+- A close later pays only the change since the last evening. Carrying a trade changes when its
+  money moves, never how much.
+- With no price recorded on a day, its change goes into the next evening.
+- On the bank statement it is a `DAILY` row ("Evening settlement"), with its own `ARRIVE` after a
+  gain. An option was paid for in full, so nothing moves in the evening.
+
+**Margin call.** After the settlement the bank is checked as it will stand at the next open, with
+the money arriving by then. If its cash does not cover the margins, every future held overnight is
+called (`call_due`): `trade.settlement.margin_call_minutes` (60) after that open, futures are
+closed at the price then, the largest margin first, until the rest are covered (exit
+`MARGIN_CALL`). Adding money or closing a trade before that clears the call. One whose time passed
+while the app was off or the feed silent closes at the first live price.
+
+**Expiry** (exit `EXPIRY`). An option still held when its contract stops trading is settled in cash
+at what it is worth: for a call, the index's price less the strike; for a put, the strike less the
+index's price; never below zero.
+
+- The index's price is the mean of its 1-minute closes over its last half hour, 15:00 to 15:30
+  (`nse:market/part.py:NseMarket.expiry_price`, through `TradeRules.expiry_price`). That is close
+  to the exchange's own average, which weighs every trade in the index's stocks.
+- On the live feed, missing minutes (those carried forward over an outage too) are fetched from
+  the broker's history, every 20 seconds for up
+  to ten minutes (`TradeBook.expired` says what is waited for).
+- With no index price after 15 minutes the option closes at its own last price, marked `stale`.
+
+**Days missed.** The manager goes through every day not yet over for each open trade, oldest first
+(`_settle_up`): the trades that end on it, then its evening settlement, then the margin check. It
+runs twice a second and at start-up, so evenings, square-offs and expiries missed while the app was
+off are done from recorded prices and dated as of their own day. Targets and stops crossed while it
+was off are not looked for: the first live tick is, and its fill is marked `after_gap`.
+
+**Replay.** A replay cannot carry a trade, and leaves the database's carried trades alone.
 
 ---
 
@@ -1301,7 +1392,8 @@ so a build from before the split sees a newer file as current.
 | `signals` | core | the `Signal` fields (§7.3), with `index` stored as `idx` | every signal, live and shadow, index and bullion |
 | `signal_outcomes` | nse | signal_id, end_ts, result, result_ts, best/worst price and ts, px_1m/5m/15m, spot_at_fire, spot_pre_move, spot_best_move, final | what each index signal's option did next (§21.3) |
 | `config_versions` | core | version, tag, created_ts, source, reverted_from, params_json | every saved parameter set (§3.2) |
-| `paper_trades` | core | id, signal_id, idx, instrument_key, trading_symbol, direction, strike, expiry, lots, qty, signal_entry, entry_price, entry_ts, slippage, target_price, stop_price, cost, status, exit_price, exit_ts, exit_reason, exit_fill_quality, exit_price_age_ms, gross, net, warning, blocked, banked, levels_edited, hint, hint_reason, hint_ts, best_price, first_exit_hint, first_exit_hint_ts, first_exit_hint_price, rates, opening_cash, closing_cash, arriving, arrives_on | index and bullion paper trades; `blocked` and `banked` are the paper bank's (§8.5); `signal_id` is `manual` for a trade opened by hand, and `levels_edited` marks a target or stop changed after the fill (§8.1); the hint fields and `best_price` are §8.6's; `rates` is what its orders are charged (§8.8), NULL on a trade from before the charges; the last four are what it moved in the bank and when (§8.9), NULL on a trade from before the payments |
+| `paper_trades` | core | id, signal_id, idx, instrument_key, trading_symbol, direction, strike, expiry, lots, qty, signal_entry, entry_price, entry_ts, slippage, target_price, stop_price, cost, status, exit_price, exit_ts, exit_reason, exit_fill_quality, exit_price_age_ms, gross, net, warning, blocked, banked, levels_edited, hint, hint_reason, hint_ts, best_price, first_exit_hint, first_exit_hint_ts, first_exit_hint_price, rates, opening_cash, closing_cash, arriving, arrives_on, product, square_off_day, call_due | index and bullion paper trades; `blocked` and `banked` are the paper bank's (§8.5); `signal_id` is `manual` for a trade opened by hand, and `levels_edited` marks a target or stop changed after the fill (§8.1); the hint fields and `best_price` are §8.6's; `rates` is what its orders are charged (§8.8), NULL on a trade from before the charges; the next four are what it moved in the bank and when (§8.9), NULL on a trade from before the payments; `product` is `INTRADAY` or `CARRY`, `square_off_day` the day one made intraday again is squared off, and `call_due` when a margin call closes it (§8.10) |
+| `paper_trade_marks` | trade | trade_id, day, ts, price, gross, cash, arriving, arrives_on, held | one evening's settlement of a future held overnight, one row per trade and day: the closing price, the whole P&L there, what was paid, what arrives and when, and the change in its margin (§8.10) |
 | `paper_trade_levels` | core | id, trade_id, ts, target, stop, ltp, source | every set of levels a paper trade has had: `entry`, then each `edit`, with the time and the price then (§8.1) |
 | `paper_trade_hints` | core | id, trade_id, ts, hint, reason, price | every change of a paper trade's hint, with the time and the price then (§8.6) |
 | `bank_ledger` | core | id, ts, kind, amount, opening_balance, config_version | one cash move in the paper bank: the opening deposit, then a deposit or withdrawal per change of the opening balance (§8.5) |
@@ -1420,16 +1512,17 @@ packages' routes.
 | GET | `/signals/active` | signals that can still be paper-traded, with their `live` levels |
 | GET | `/signals/gates` | the last gate result per index and metal |
 | GET | `/signals/{id}` | one signal with breakdown and outcome |
-| POST | `/paper-trades` | body `{signal_id, lots?}` → trade (lots 1 to 100, the default if left out; §8.1) |
+| POST | `/paper-trades` | body `{signal_id, lots?, product?}` → trade (lots 1 to 100, the default if left out; `INTRADAY` unless `CARRY`; §8.1, §8.10) |
 | GET | `/paper-trades/ticket?index=&direction=&strike=&contract=&lots=` | the ticket for a trade opened by hand (§8.1); a refusal is in its `refusal`; 404 for no such contract |
-| POST | `/paper-trades/manual` | body `{index, direction, strike?, quoted?, target?, stop?, contract?, lots?}` → trade opened by hand (§8.1) |
+| POST | `/paper-trades/manual` | body `{index, direction, strike?, quoted?, target?, stop?, contract?, lots?, product?}` → trade opened by hand (§8.1) |
 | PATCH | `/paper-trades/{id}/levels` | body `{target, stop}` → the open trade with its new levels (§8.1) |
+| PATCH | `/paper-trades/{id}/product` | body `{product}` → the open trade, now `INTRADAY` or `CARRY` (§8.10) |
 | POST | `/paper-trades/{id}/close` | manual close |
 | GET | `/paper-trades?index=&status=&from=&to=` | trades |
 | GET | `/paper-trades/{id}/path` | the trade's chart (§8.7): its instrument's last price per step from just before the entry to just after the exit (to now while open), the underlying over the same steps, the trade's hint changes and the market's bias at each minute close |
-| GET | `/paper-trades/{id}` | one trade (live P&L while open), the signal it was taken on with breakdown and outcome (none when opened by hand), every set of levels it has had, and every hint (`hints`, §8.6) |
+| GET | `/paper-trades/{id}` | one trade (live P&L while open), the signal it was taken on with breakdown and outcome (none when opened by hand), every set of levels it has had, every hint (`hints`, §8.6), and every evening settlement (`marks`, §8.10) |
 | GET | `/journal/stats?from=&to=&index=` | summary stats: overall (index options), per index, `bullion` and per contract, from signal trades; `manual` for trades opened by hand |
-| GET | `/bank` | the paper bank: cash, margin held, money arriving, money free and the ledger (§8.5) |
+| GET | `/bank` | the paper bank: cash, margin held, money arriving, money free, a margin call and the ledger (§8.5) |
 | GET | `/bank/statement?from=&to=&kind=&index=` | every cash move with the bank's figures after it: deposits, withdrawals, and what each trade paid, held and brought in (§8.5, §8.9) |
 | GET | `/parameters` | the config in force: version, tag, created_ts, the `ParameterSet` and `sections` (the app's, each with its name and label) |
 | GET | `/parameters/schema` | one entry per editable value: path, group, kind (number, integer, choice, time), limits, choices, help |
@@ -1867,15 +1960,19 @@ NIFTY tab                           Headlines minimised
   else the default (`paper.lots`, or the bullion contract's in `trade`); it sends lots
   only once typed or remembered, so a box left at the default leaves the server's default
   to apply. Anything but a whole number from 1 to 100 disables Paper trade, with the
-  reason beside the box. With no active signal it says so, with the reason
-  the last minute did not fire. The open trades, the button and the Lots box are the `trade`
+  reason beside the box. Beside it is the **Intraday / Carry** choice (§8.10), Intraday each
+  time. With no active signal it says so, with the reason
+  the last minute did not fire. The open trades, the button, the Lots box and the
+  choice are the `trade`
   module's `SignalActions` (§11.4), not the card's: without it the card ends at the levels.
 - **OpenTrades** (the "Open paper trades" panel): one row per open paper trade on the
   selected index: option and quantity (a mini named, "GOLDM FUT long"), entry, current
   price, target, stop, live net P&L, the net P&L at the target and at the stop (from the
-  fill, after charges, side-aware), time open, a "manual" badge on a trade opened by hand, the
-  trade's hint with its reason on a line of its own under the row (§8.6), the chart icon (TradeChartButton), a Levels button and a Close
-  button (Levels and Close disabled while that market's prices are not live). Levels opens
+  fill, after charges, side-aware), time open, a "manual" badge on a trade opened by hand, a "carry"
+  badge (its last day on hover) and a "margin call" one (§8.10), the
+  trade's hint with its reason on a line of its own under the row (§8.6), the chart icon (TradeChartButton), a Levels button, one that
+  switches the trade to Carry or back to Intraday, and a Close button (Levels and Close disabled
+  while that market's prices are not live). Levels opens
   the **LevelsEditor** under the row: target and stop boxes filled with the trade's, the
   net P&L at each as typed, Save (`PATCH /paper-trades/{id}/levels`, waits for the server,
   shows its refusal) and Cancel. Levels changed since the trade opened carry a `*`. Always
@@ -1908,12 +2005,14 @@ NIFTY tab                           Headlines minimised
   **Lots** box filled with the lots the market last opened a trade with (as on the signal
   card), else the contract's default (`paper.lots`, `bullion.<contract>_lots`); a whole
   number from 1 to 100 asks the server again, so quantity, charges and money needed follow, and
-  Open sends it; anything else is refused without asking. The heading names a mini
+  Open sends it; anything else is refused without asking. **Intraday / Carry** (§8.10), Intraday
+  by default, shows the last day it may be carried to, or why it cannot be. The heading names a mini
   (GOLDM). Left as they are, the levels are worked out again at the fill; typed ones are
   kept (the note under the boxes says which). A refusal is shown and Open is disabled.
   Open waits for the server (`POST /paper-trades/manual`), puts the trade in the store and
   closes; a refusal is shown under the boxes. Escape, Cancel or the backdrop close it.
-- **Trade page** (`TradePage`): the paper bank's strip (§8.5) on top, which stays in view as
+- **Trade page** (`TradePage`): the paper bank's strip (§8.5; with a notice during a margin call,
+  §8.10) on top, which stays in view as
   the page scrolls, then two views as tabs: **Trades** (`#trades`) and **Bank statement**
   (`#bank`; the old `#journal` opens it too). Each has its own hash, so a reload, the back
   button and a link keep the view. Trade in the top bar opens the first.
@@ -1922,7 +2021,7 @@ NIFTY tab                           Headlines minimised
   the Date header (↓ / ↑), flips the order, which is remembered in the browser; only the
   display flips, the rows keep their figures and nothing is refetched. Each row: date and
   time (a day alone for money arriving), kind (Opening deposit, Deposit, Withdrawal, Premium
-  paid, Option sold, Margin held, Margin freed, Money arrived; Blocked and Settled for a trade
+  paid, Option sold, Margin held, Margin freed, Evening settlement, Money arrived; Blocked and Settled for a trade
   from before the payments), the trade (linking
   to the Trades view; another app's market's trade, `own` false, as plain muted text whose
   title says its detail is on that app's Trade page), the change in cash, margin and
@@ -1946,12 +2045,14 @@ NIFTY tab                           Headlines minimised
   trades follow by IST entry day (count, won/lost by net, net); the exit-reason and
   fill-quality filters narrow them on the page and hide the open ones; non-`live` fills
   badged, trades opened by hand badged "manual". Every row, open or closed, has the chart
-  icon (TradeChartButton); an open row has Levels beside Close, opening the LevelsEditor
-  as on the dashboard. A trade's row opens its detail from `GET /paper-trades/{id}`:
+  icon (TradeChartButton); an open row has Levels beside Close, opening the LevelsEditor,
+  and the switch to Carry or Intraday, as on the dashboard. A time on another day than expected
+  (an open trade not opened today, a close on a later day) has its date. A trade's row opens its detail from `GET /paper-trades/{id}`:
   signal price, fill and slippage; target and stop; risk : reward from the fill; the net
   P&L at the target and at the stop; exit with reason and fill quality; gross, charges (each line once opened), net
   and the result in R (net over the money from fill to stop); its premium or margin, and what reaches the bank on
-  which day;
+  which day; its type (Intraday or Carry) and, open, its last day; its evening settlements (day,
+  closing price, amount, when paid);
   the signal (time, call, bias and strength, entry rule, order flow, spread, expiry,
   config version chip); what its instrument did after (§21.3 outcome); and the evidence
   table rebuilt from the signal's stored breakdown. An open trade's detail shows the price

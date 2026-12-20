@@ -8,13 +8,13 @@ import { makeHello, makeSignal } from '../../../../core/test/fixtures'
 import { forgetLots, rememberLots, rememberedLots } from '../../lib/ticket'
 import { useTradeStore } from '../../store'
 import { trade } from '../../test/fixtures'
-import type { PaperTradeOut } from '../../types'
+import type { PaperTradeOut, Product } from '../../types'
 import { SignalActions } from './SignalActions'
 
 const signal = makeSignal({ id: 'abc' })
 const NOW = signal.ts_fired
 
-type Open = (signalId: string, lots?: number) => Promise<PaperTradeOut>
+type Open = (signalId: string, lots?: number, product?: Product) => Promise<PaperTradeOut>
 
 /** the index's default lots in Config, as NSE's module reads them */
 function setDefaultLots(lots: number) {
@@ -49,9 +49,17 @@ describe('the signal card’s trades (E80)', () => {
     const open = vi.fn<Open>().mockResolvedValue(trade)
     show({ open })
     await clickTrade()
-    expect(open).toHaveBeenCalledWith('abc', undefined) // the default lots
+    expect(open).toHaveBeenCalledWith('abc', undefined, 'INTRADAY') // the default lots
     expect(useTradeStore.getState().trades).toEqual([trade])
     expect(screen.getByTestId('signal-open-trades')).toHaveTextContent('1 paper trade already open')
+  })
+
+  it('carries the trade overnight when asked (E82)', async () => {
+    const open = vi.fn<Open>().mockResolvedValue(trade)
+    show({ open })
+    fireEvent.click(screen.getByRole('radio', { name: 'Carry' }))
+    await clickTrade()
+    expect(open).toHaveBeenCalledWith('abc', undefined, 'CARRY')
   })
 
   it('shows the server’s reason when refused', async () => {
@@ -112,7 +120,7 @@ describe('the signal card’s lots (E73)', () => {
       `qty ${String(2 * signal.lot_size)}`,
     )
     await clickTrade()
-    expect(open).toHaveBeenCalledWith('abc', undefined)
+    expect(open).toHaveBeenCalledWith('abc', undefined, 'INTRADAY')
     expect(rememberedLots('NIFTY')).toBeUndefined()
   })
 
@@ -125,7 +133,7 @@ describe('the signal card’s lots (E73)', () => {
       `qty ${String(3 * signal.lot_size)}`,
     )
     await clickTrade()
-    expect(open).toHaveBeenCalledWith('abc', 3)
+    expect(open).toHaveBeenCalledWith('abc', 3, 'INTRADAY')
     expect(rememberedLots('NIFTY')).toBe(3)
   })
 
@@ -144,7 +152,7 @@ describe('the signal card’s lots (E73)', () => {
     show({ open })
     expect(lotsBox()).toHaveValue(4)
     await clickTrade()
-    expect(open).toHaveBeenCalledWith('abc', 4)
+    expect(open).toHaveBeenCalledWith('abc', 4, 'INTRADAY')
   })
 
   it.each(['0', '101', '', '1.5'])('will not open with %j lots', (value) => {
@@ -182,7 +190,7 @@ describe('the signal card’s lots (E73)', () => {
     fireEvent.change(lotsBox(), { target: { value: '5' } })
     expect(screen.getByTestId('signal-trade')).toHaveTextContent('trades GOLDM ×5')
     await clickTrade()
-    expect(open).toHaveBeenCalledWith('abc', 5)
+    expect(open).toHaveBeenCalledWith('abc', 5, 'INTRADAY')
     expect(rememberedLots('GOLDM')).toBe(5)
   })
 

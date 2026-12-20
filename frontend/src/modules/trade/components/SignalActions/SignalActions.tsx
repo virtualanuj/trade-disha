@@ -9,7 +9,8 @@ import { openPaperTrade } from '../../api'
 import { parseLots, rememberLots, rememberedLots } from '../../lib/ticket'
 import { useInFlight } from '../../lib/useInFlight'
 import { useTradeStore } from '../../store'
-import type { PaperTradeOut } from '../../types'
+import type { PaperTradeOut, Product } from '../../types'
+import { CarryBadge, ProductChoice } from '../Product/Product'
 import { TradeHint } from '../TradeHint/TradeHint'
 
 /**
@@ -46,11 +47,11 @@ export function SignalActions({
         blocked={blocked}
         busy={busy.has(signal.id)}
         error={errors[signal.id]}
-        onOpen={(lots, done) => {
+        onOpen={(lots, product, done) => {
           run(
             signal.id,
             async () => {
-              applyTrades([await open(signal.id, lots)])
+              applyTrades([await open(signal.id, lots, product)])
               done()
             },
             'could not open',
@@ -88,6 +89,7 @@ function AlreadyOpen({
             {t.direction !== signal.direction ? (
               <span className="ml-2 font-sans text-warn">opposite side</span>
             ) : null}
+            <CarryBadge trade={t} />
             <TradeHint trade={t} withReason />
           </li>
         ))}
@@ -115,13 +117,14 @@ function PaperTradeRow({
   busy: boolean
   error: string | undefined
   /** `done` runs once the trade has opened */
-  onOpen: (lots: number | undefined, done: () => void) => void
+  onOpen: (lots: number | undefined, product: Product, done: () => void) => void
 }) {
   const market = signal.trade?.contract ?? signal.index
   const [lotsText, setLotsText] = useState<string | null>(() => {
     const last = rememberedLots(market)
     return last === undefined ? null : String(last)
   })
+  const [product, setProduct] = useState<Product>('INTRADAY')
   const typed = lotsText === null ? undefined : parseLots(lotsText)
   const lots = typed ?? (lotsText === null ? defaultLots : undefined)
   const badLots = typed === null
@@ -134,7 +137,7 @@ function PaperTradeRow({
         title={blocked ?? 'Open a paper trade at the current price. No real order is placed.'}
         onClick={() => {
           if (badLots) return
-          onOpen(typed, () => {
+          onOpen(typed, product, () => {
             if (typed !== undefined) rememberLots(market, typed)
           })
         }}
@@ -167,6 +170,7 @@ function PaperTradeRow({
           <span className="font-mono text-fg-muted">qty {signal.lot_size * lots}</span>
         ) : null}
       </label>
+      <ProductChoice value={product} onChange={setProduct} />
       {signal.trade ? (
         <span
           className="font-mono text-fg-muted"

@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import functools
 import logging
+from collections import Counter
 from collections.abc import Callable, Coroutine
 from dataclasses import replace
 from datetime import date, datetime, time
@@ -80,6 +81,9 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
+EXPIRY_MINUTES = 30  # options settle against the index's average over this long before its close
+EXPIRY_FETCH_TRIES = 30  # at one every 20 s: ten minutes, inside the book's own wait
+
 
 def _spot_key(master: list[Instrument], index: str) -> str:
     wanted = INDEX_SPOT_NAMES.get(index, index)
@@ -129,6 +133,7 @@ class NseMarket(MarketPart):
         self.flow: FlowTracker | None = None
         self.book: TradeBook | None = None  # the paper trades on the indices
         self.outcomes: OutcomeTracker | None = None
+        self._expiry_tries: Counter[tuple[str, date]] = Counter()  # fetches of an expiry's minutes
         self.gift: GiftNifty | None = None  # GIFT Nifty's overnight move: live, or stored
 
     @classmethod
@@ -204,6 +209,7 @@ class NseMarket(MarketPart):
                 rules=index_rules(
                     closes=self.settings.derivatives_close,
                     expiry_closes=self.settings.market_close,
+                    expiry_price=self.expiry_price,
                 ),
                 clock=self.clock,
                 params=self.params,
@@ -231,7 +237,7 @@ class NseMarket(MarketPart):
 
     def tasks(self) -> list[Coroutine[Any, Any, None]]:
         if self.settings.feed_provider == "upstox" and self.gift is not None:
-            return [self._gift_poll()]
+            return [self._gift_poll(), self._expiry_poll()]
         return []
 
     async def _load_instruments(
@@ -459,6 +465,60 @@ class NseMarket(MarketPart):
     def _last_recorded(self, key: str, before_ms: int) -> Price | None:
         t = self.session.tick_store.last_tick_before(key, before_ms)
         return None if t is None else Price.of(t)
+
+    # -- what expiring options settle at (spec §8.10) ---------------------------------
+
+    def _expiry_minutes(self, index: str, day: date) -> list[Candle]:
+        """The index's recorded minutes in the half hour before its close on `day`."""
+        r = self.resolved.get(index)
+        if r is None:
+            return []
+        _, close = self.clock.session_bounds(day)
+        return self.session.candle_store.read(
+            r.spot.instrument_key, close - EXPIRY_MINUTES * MINUTE_MS, close
+        )
+
+    def expiry_price(self, index: str, day: date) -> float | None:
+        """What options expiring on `day` settle against: the mean of the index's 1-minute closes
+        in its last half hour. None while minutes are missing that may still be fetched, or when
+        there are none."""
+        minutes = self._expiry_minutes(index, day)
+        more_may_come = (
+            self.session.rest() is not None
+            and self._expiry_tries[(index, day)] < EXPIRY_FETCH_TRIES
+        )
+        seen = sum(not c.synthetic for c in minutes)  # not carried forward over an outage
+        if not minutes or (seen < EXPIRY_MINUTES and more_may_come):
+            return None
+        return round(sum(c.close for c in minutes) / len(minutes), 2)
+
+    async def fetch_expiry(self, index: str, day: date) -> None:
+        """Fill in the index's minutes of a past or finished expiry day from the broker's
+        history; what it has then is all there will be."""
+        rest = self.session.rest()
+        r = self.resolved.get(index)
+        if rest is None or r is None or self._expiry_tries[(index, day)] >= EXPIRY_FETCH_TRIES:
+            return
+        self._expiry_tries[(index, day)] += 1
+        key = r.spot.instrument_key
+        open_ms, close = self.clock.session_bounds(day)
+        if day == self.clock.today():
+            got = await rest.intraday(key, before_ms=close)
+        else:
+            got = await rest.day(key, day)
+        self.session.candle_store.write_many([c for c in got if open_ms <= c.minute_ts < close])
+        if got:
+            self._expiry_tries[(index, day)] = EXPIRY_FETCH_TRIES
+
+    async def _expiry_poll(self) -> None:
+        """Live: fetch the missing minutes a held option waits for to be settled."""
+        while True:
+            await asyncio.sleep(20)
+            for index, day in self.book.expired() if self.book is not None else []:
+                try:
+                    await self.fetch_expiry(index, day)
+                except Exception as exc:
+                    log.warning("expiry minutes failed for %s: %s", index, type(exc).__name__)
 
     # -- the macro group (spec §16.1, §16.2) --------------------------------------------
 

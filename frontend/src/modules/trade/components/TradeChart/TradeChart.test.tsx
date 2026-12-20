@@ -243,6 +243,42 @@ describe('TradeChart (E74)', () => {
     expect(colours('NIFTY spot')).toEqual(['gold', 'pink'])
   })
 
+  it('draws a line through a trade carried for days, broken only where prices are missing', async () => {
+    const HOUR = 3_600 * S
+    const step = 120 * S // two minutes a point, as the server sends for a day or more
+    const carried = { ...closed, product: 'CARRY' as const, exit_ts: T0 + 48 * HOUR }
+    await show(
+      pathOf(carried, {
+        step_ms: step,
+        points: [
+          { t: T0, p: 100 },
+          { t: T0 + step + 30 * S, p: 110 }, // neighbours: each step's last tick
+          { t: T0 + 2 * step, p: 120 },
+          { t: T0 + 26 * HOUR, p: 130 }, // the night
+        ],
+        underlying: {
+          name: 'NIFTY spot',
+          key: 'NSE_INDEX|Nifty 50',
+          points: [
+            { t: T0, p: 25_000 },
+            { t: T0 + step + 30 * S, p: 25_010 },
+          ],
+        },
+      }),
+    )
+    expect(values('price')).toEqual([100, 110, 120, undefined, 130])
+    expect(values('NIFTY spot')).toEqual([25_000, 25_010])
+    expect(screen.getByTestId('trade-chart-notes')).toHaveTextContent('1 gap of over 4m')
+    // its times say which day
+    const drawer = screen.getByRole('dialog', { name: 'Chart' })
+    expect(drawer).toHaveTextContent('100.00 at 15/11 03:43:20')
+    expect(drawer).toHaveTextContent('140.00 at 17/11 03:43:20')
+    act(() => {
+      drawn.move?.({ time: chartTime(T0 + 26 * HOUR) })
+    })
+    expect(screen.getByTestId('trade-chart-readout')).toHaveTextContent('16/11 05:43:20 · 130.00')
+  })
+
   it('marks each change of hint, never the same hint twice in a row', async () => {
     const hint = (sec: number, kind: 'HOLD' | 'BOOK_PROFIT' | 'CUT_LOSS', reason = 'r') => ({
       ts: T0 + sec * S,

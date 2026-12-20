@@ -9,6 +9,7 @@ import type {
   FillQuality,
   HintChangeOut,
   LevelChangeOut,
+  MarkOut,
   PaperTradeDetailOut,
   PaperTradeOut,
 } from '../../types'
@@ -35,12 +36,20 @@ import { basisOf, levelPnl } from '../../lib/pnl'
 import { biasFromSignal } from '../../../../core/lib/signalBias'
 import { useInFlight } from '../../lib/useInFlight'
 import { usePref } from '../../../../core/lib/usePref'
-import { HINT_BADGE, HINT_STYLE, HINT_TEXT, QUALITY_TEXT, REASON_TEXT } from '../../lib/tradeText'
+import {
+  HINT_BADGE,
+  HINT_STYLE,
+  HINT_TEXT,
+  QUALITY_TEXT,
+  REASON_TEXT,
+  timeOn,
+} from '../../lib/tradeText'
 import { ConfigVersionChip } from '../../../../core/components/ConfigVersionChip/ConfigVersionChip'
 import { EvidenceTable } from '../../../../core/components/EvidenceTable/EvidenceTable'
 import { Charges } from '../Charges/Charges'
 import { LevelsEditor } from '../LevelsEditor/LevelsEditor'
 import { ManualBadge } from '../OpenTrades/OpenTrades'
+import { CarryBadge, ProductSwitch } from '../Product/Product'
 import { TradeChartButton } from '../TradeChartButton/TradeChartButton'
 import { TradeHint } from '../TradeHint/TradeHint'
 import { TradeSummary } from '../TradeSummary/TradeSummary'
@@ -193,7 +202,11 @@ export function TradeLog({
       if (!opening) return
       if (known === undefined || known.kind === 'error') fetchDetail(id)
       // what the option did next is scored after the signal: fetch it again until final
-      else if (known.kind === 'ok' && known.detail.signal?.outcome?.final === false)
+      // and so is an open trade's list of evening settlements
+      else if (
+        known.kind === 'ok' &&
+        (known.detail.signal?.outcome?.final === false || known.detail.trade.status === 'open')
+      )
         fetchDetail(id, true)
     },
     [expanded, details, fetchDetail],
@@ -530,8 +543,10 @@ const TradeRows = memo(function TradeRows({
           </button>
         </td>
         <td className="text-right">{t.qty}</td>
-        <td className="pl-1.5 text-right">{fmtIstTime(t.entry_ts)}</td>
-        <td className="pl-1.5 text-right">{t.exit_ts == null ? '—' : fmtIstTime(t.exit_ts)}</td>
+        <td className="pl-1.5 text-right">{timeOn(t.entry_ts, live ? now : t.entry_ts)}</td>
+        <td className="pl-1.5 text-right">
+          {t.exit_ts == null ? '—' : timeOn(t.exit_ts, t.entry_ts)}
+        </td>
         <td className="pl-1.5 text-right">{fmtPrice(t.entry_price)}</td>
         <td className={`pl-1.5 text-right ${live ? 'text-fg-muted' : ''}`}>
           {live ? <span title="The price now">{fmtPrice(t.ltp)}</span> : fmtPrice(t.exit_price)}
@@ -543,6 +558,7 @@ const TradeRows = memo(function TradeRows({
             ((t.exit_reason && REASON_TEXT[t.exit_reason]) ?? '—')
           )}
           {t.manual ? <ManualBadge /> : null}
+          <CarryBadge trade={t} />
           <TradeHint trade={t} />
           {badge ? (
             <span className="ml-2 rounded bg-warn/20 px-1 text-warn" title={badge.title}>
@@ -560,6 +576,7 @@ const TradeRows = memo(function TradeRows({
         </td>
         <td className="whitespace-nowrap pl-3 text-right font-sans">
           <TradeChartButton trade={t} />
+          {live ? <ProductSwitch trade={t} /> : null}
           {live ? (
             <button
               type="button"
@@ -663,6 +680,7 @@ function DetailBody({
   const signal = detail.detail.signal
   const levels = detail.detail.levels
   const hints = detail.detail.hints
+  const marks = detail.detail.marks
   return (
     <div
       id={panelId}
@@ -684,6 +702,7 @@ function DetailBody({
           <p className="text-fg-muted md:col-span-2">The signal for this trade was not found.</p>
         )}
       </div>
+      {marks.length > 0 ? <Evenings marks={marks} /> : null}
       {levels.length > 1 ? <LevelHistory levels={levels} /> : null}
       {hints.length > 0 ? <HintHistory hints={hints} /> : null}
       {signal ? (
@@ -692,6 +711,40 @@ function DetailBody({
           <EvidenceTable bias={biasFromSignal(signal)} />
         </div>
       ) : null}
+    </div>
+  )
+}
+
+/** A future held overnight: what each evening paid in or took out (spec §8.10). */
+function Evenings({ marks }: { marks: MarkOut[] }) {
+  return (
+    <div data-testid="evenings">
+      <Heading>Evening settlements</Heading>
+      <table className="font-mono">
+        <thead className="font-sans text-fg-muted">
+          <tr>
+            <th className="pr-4 text-left font-normal">Day</th>
+            <th className="pr-4 text-right font-normal">Closing price</th>
+            <th className="pr-4 text-right font-normal">Settled</th>
+            <th className="text-left font-normal">Paid</th>
+          </tr>
+        </thead>
+        <tbody>
+          {marks.map((m) => {
+            const amount = m.cash + m.arriving
+            return (
+              <tr key={m.day}>
+                <td className="pr-4">{fmtDate(m.day)}</td>
+                <td className="pr-4 text-right">{fmtPrice(m.price)}</td>
+                <td className={`pr-4 text-right ${pnlColour(amount)}`}>{fmtMoney(amount)}</td>
+                <td className="font-sans text-fg-muted">
+                  {m.arrives_on ? `into the bank on ${fmtDate(m.arrives_on)}` : 'that evening'}
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
     </div>
   )
 }
@@ -895,6 +948,16 @@ function TradeFacts({ t, now }: { t: PaperTradeOut; now: number }) {
             </span>
           </Fact>
         ) : null}
+        <Fact
+          id="product"
+          label="Type"
+          title="Intraday: squared off the same day. Carry: held overnight, until its contract ends at the latest"
+        >
+          <span className="font-sans">{t.product === 'CARRY' ? 'Carry' : 'Intraday'}</span>
+          {live && t.last_day ? (
+            <span className="ml-2 text-fg-muted">until {fmtDate(t.last_day)}</span>
+          ) : null}
+        </Fact>
         <Fact id="held" label={live ? 'Held so far' : 'Held'}>
           {fmtDuration(heldMs(t, now))}
         </Fact>
@@ -927,7 +990,7 @@ function TradeFacts({ t, now }: { t: PaperTradeOut; now: number }) {
             label="Into the bank"
             title={
               isFuture(t.direction)
-                ? 'The profit, the next working day'
+                ? 'The profit, the next working day; held overnight, what its evenings had not settled'
                 : 'The sale money less charges, the next working day; it can buy options before then'
             }
           >

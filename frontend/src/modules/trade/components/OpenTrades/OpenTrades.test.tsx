@@ -52,6 +52,14 @@ describe('OpenTrades', () => {
     expect(screen.getByTestId('money-in-g')).toHaveTextContent('₹6,12,000')
   })
 
+  it('marks a carried trade and offers to switch either way, even with the feed down (E82)', () => {
+    const carried: PaperTradeOut = { ...trade, id: 't2', product: 'CARRY' }
+    render(<OpenTrades trades={[trade, carried]} now={trade.entry_ts} canClose={false} />)
+    expect(screen.getAllByText('carry')).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'Carry' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Intraday' })).toBeEnabled()
+  })
+
   it('closes on click and reports a refusal', async () => {
     const onClose = vi.fn().mockRejectedValue(new Error('feed is not live'))
     render(<OpenTrades trades={[trade]} now={trade.entry_ts} canClose onClose={onClose} />)

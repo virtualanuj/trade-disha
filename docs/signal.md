@@ -92,7 +92,8 @@ same parts, which are core's:
   fired are stored and never change; while a signal waits, its live levels are the same
   rule applied to the price now, and a paper trade opened from it takes those.
 - **Paper trades** are followed tick by tick to an exit: the target, the stop, the
-  market's square-off time or a close by hand. While one is open it shows a hint (Book
+  market's square-off time or a close by hand. One the trader chose to carry is held overnight
+  instead, at the latest until its contract ends (spec §8.10). While one is open it shows a hint (Book
   profit, Cut loss or Hold) with its reason. Every trade draws on one paper bank. Nothing
   is ever sent to a broker.
 - **Parameters** come in sections: the shared values (the headlines; the trades' hints and
@@ -685,7 +686,7 @@ until it lapses.
 
 Once a signal ends, the index is free and the next qualifying evaluation can fire a new
 one. Ending a signal has no effect on a paper trade already opened from it: the trade
-runs on its own target, stop and the 15:15 square-off.
+runs on its own target, stop and the 15:15 square-off, or overnight if it is carried.
 
 **Degraded feed.** If **index (NSE)** ticks stop for more than 5 seconds during NSE market
 hours, the feed is not live (gold and silver ticks on the same connection do not count,
@@ -823,7 +824,7 @@ values and highlights the ones that differ from the current config.
 | `signal.outcome_horizon_minutes` | 30 | how long each signal is scored for |
 | `signal.last_signal_time` / `_expiry` | 15:00 / 13:00 | last time a signal may fire |
 | `chain.strike_window` / `recenter_strikes` | 10 / 2 | **not read by the code** (open item, spec §31). The chain's width and re-centring, which decide the "ATM" strike (section 3), come from the process settings `TRADEDISHA_STRIKE_WINDOW` / `TRADEDISHA_RECENTER_STRIKES` and need a restart |
-| `paper.square_off_time` | 15:15 | open index paper trades close |
+| `paper.square_off_time` | 15:15 | open intraday index paper trades close |
 | `paper.lots` | 1 | default lots per paper trade (the signal card and a ticket can change them) |
 | `bank.opening_balance` | ₹25,00,000 | cash in the paper bank; raising it deposits the difference, lowering it withdraws (spec §8.5) |
 | `trend.ema_fast` / `ema_slow` / `ema_k` | 9 / 21 / 8 | EMA periods and the `tanh` scale of the crossover vote |
@@ -1235,6 +1236,10 @@ a second), so it is not traded into the release.
   short.
 - **Exits**: target, stop (mirrored for a short: its target is below the entry), the
   23:00 square-off on the MCX clock (`bullion.square_off_time`), or by hand.
+- **Carry** (spec §8.10): a trade can be held overnight instead of squared off. Each evening its
+  change in P&L is settled and its margin worked out again at the closing price. It is closed at
+  the square-off on the trading day before the contract's last `bullion.delivery_days` (3) days,
+  when it could be settled in metal.
 - **Charges**: what each order would pay at a broker (spec §8.8). A GOLD lot at ₹1,35,000 is
   worth ₹1.35 crore: ₹644 to buy it and ₹1,724 to sell it at the same price, of which the CTT
   is ₹1,350. Together **₹2,368**.
@@ -1261,7 +1266,8 @@ All in the `bullion` section of the Config drawer's Parameters tab:
 | `bullion.signal_ttl_seconds` | 300 | time before an untraded signal lapses |
 | `bullion.eval_offset_seconds` | 20 | seconds after the minute close the bias and signal run |
 | `bullion.first_signal_time` / `last_signal_time` | 09:15 / 22:45 | signal hours |
-| `bullion.square_off_time` | 23:00 | open bullion paper trades close |
+| `bullion.square_off_time` | 23:00 | open intraday bullion paper trades close |
+| `bullion.delivery_days` | 3 | a contract's last trading days; a carried trade is closed on the trading day before them |
 | `bullion.levels` | `atr` | `atr`: stop from the future's 1-minute ATR, target a multiple of it; `pct`: the two below |
 | `bullion.atr_period` / `atr_stop_mult` / `reward_risk` | 14 / 10 / 2 | the ATR's candles, the stop in ATRs, the target in stops |
 | `bullion.atr_min_stop_pct` / `atr_max_stop_pct` | 0.4 / 1.2 | the ATR stop's floor and cap, % of the future's price |

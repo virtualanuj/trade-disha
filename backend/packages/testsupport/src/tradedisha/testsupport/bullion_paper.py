@@ -3,6 +3,7 @@ signal harness with a paper-trade manager on bullion's rules."""
 
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 
 from tradedisha.bullion.engine.trade_rules import bullion_rules
@@ -13,6 +14,7 @@ from tradedisha.core.engine.trading import Price
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.testsupport.bullion import SILVER_KEY, SignalHarness
+from tradedisha.trade.bank import PaperBank
 from tradedisha.trade.parameters import TradeParams
 from tradedisha.trade.trades import PaperTrade, PaperTradeManager
 
@@ -25,11 +27,21 @@ class PaperHarness(SignalHarness):
         now: int,
         events: tuple[UsEvent, ...] = (),
         tracker: BullionTracker | None = None,
+        holidays: frozenset[date] = frozenset(),
+        opening: float | None = None,
+        enforce_hours: bool = True,
     ) -> None:
-        super().__init__(tmp_path, now=now, events=events, tracker=tracker)
-        self.trade = TradeParams()  # the hints
+        """`opening` puts a paper bank with that balance behind the trades."""
+        super().__init__(tmp_path, now=now, events=events, tracker=tracker, holidays=holidays)
+        self.trade = TradeParams()  # the hints, the settlement and the bank
         self.trades: list[PaperTrade] = []
         self.prices: dict[str, Price] = {}
+        self.recorded: dict[str, list[Price]] = {}  # every tick, as the tick store keeps them
+        self.bank: PaperBank | None = None
+        self.enforce_hours = enforce_hours
+        if opening is not None:
+            self.set_opening(opening)
+            self.bank = PaperBank(self.conn, lambda: self.trade.bank, self.mcx.today)
         self.paper = self._manager()
 
     def _manager(self) -> PaperTradeManager[BullionParams]:
@@ -42,9 +54,27 @@ class PaperHarness(SignalHarness):
             signals=self.engine,
             price=self.prices.get,
             feed_live=lambda: self.live,
-            enforce_hours=True,
+            enforce_hours=self.enforce_hours,
+            last_recorded=self._last_recorded,
             on_trade=self.trades.append,
+            bank=self.bank,
         )
+
+    def _last_recorded(self, key: str, before_ms: int) -> Price | None:
+        return next(
+            (p for p in reversed(self.recorded.get(key, [])) if p.ts <= before_ms),
+            None,
+        )
+
+    def set_opening(self, amount: float) -> None:
+        bank = self.trade.bank.model_copy(update={"opening_balance": amount})
+        self.trade = self.trade.model_copy(update={"bank": bank})
+
+    def restart(self, now: int) -> None:
+        """The app was off until `now`: only what was recorded before is known."""
+        self.now = now
+        self.prices.clear()
+        self.paper = self._manager()
 
     def quote(self, key: str, ltp: float, quote: tuple[float, float] | None = None) -> None:
         """The contract's price before a trade: `quote` is its (bid, ask)."""
@@ -56,6 +86,7 @@ class PaperHarness(SignalHarness):
         bid, ask = quote or (None, None)
         t = Tick(key=key, ts=self.now, ltp=ltp, bid=bid, ask=ask)
         self.prices[key] = Price.of(t)
+        self.recorded.setdefault(key, []).append(Price.of(t))
         self.paper.on_tick(StampedTick(t, self.now))
 
     def short_silver(self) -> PaperTrade:

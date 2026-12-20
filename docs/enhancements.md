@@ -161,10 +161,23 @@ inside Trade. Rename Tools to Admin"; then "rename Trades to Trade in menu".
   file). A future's closing charges are paid at once even when its profit comes later. Cash can
   read below zero when options are bought with sale money still on its way.
 - Trades from before keep their figures; one open across the update settles the old way.
+- A new trade is Intraday unless Carry is chosen. An open one can be switched either way; switched
+  back after the square-off, it is squared off the next working day.
+- A carried future is settled every evening at its last traded price, since MCX's official
+  settlement price is not on the feed. A day with no recorded price goes into the next evening.
+- A margin call counts money arriving by the next open. An hour after that open, carried futures
+  are closed, largest margin first, until the rest are covered. One missed while the app was off
+  closes at the next live price.
+- An option held to its expiry is settled against the mean of NIFTY's 1-minute closes from 15:00
+  to 15:30. Without them it waits 15 minutes, then closes at its own last price.
+- A carried bullion trade is closed on the trading day before its contract's last 3 (a parameter).
+- What fell due while the app was off is done at the next start from recorded prices. Targets and
+  stops crossed meanwhile are not looked for: the first live price decides.
+- A replay cannot carry a trade and leaves the database's carried ones alone.
 - Left out: physical delivery, option selling, market depth, intraday margin calls, income tax.
 
-**Built so far:** Milestones E82.1, prices and hours, E82.2, charges, and E82.3, payments
-(plan.md); spec §8.1, §8.8, §8.9. To come: E82.4 carry.
+**Built:** Milestones E82.1, prices and hours, E82.2, charges, E82.3, payments, and E82.4, carry
+(plan.md); spec §8.1, §8.8, §8.9, §8.10.
 
 ## Open
 

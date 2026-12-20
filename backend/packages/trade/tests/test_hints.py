@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import time
-
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
@@ -71,7 +69,7 @@ def test_the_hint_for_a_long_trade(inputs: HintInputs, kind: HintKind, reason: s
 
 
 def test_the_square_off_reason_names_its_time() -> None:
-    x = _long(110, minutes_left=8)._replace(square_off_at=time(15, 15))
+    x = _long(110, minutes_left=8)._replace(ends="Square-off at 15:15")
     assert trade_hint(x, P).reason == "Square-off at 15:15"
 
 

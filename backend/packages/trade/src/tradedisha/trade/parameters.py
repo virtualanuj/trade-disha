@@ -90,6 +90,15 @@ class Settlement(BaseModel):
             "this many minutes before its contract stops trading."
         ),
     )
+    margin_call_minutes: int = Field(
+        60,
+        ge=0,
+        le=360,
+        description=(
+            "When the bank is short of money after an evening's settlement, carried futures are "
+            "closed this many minutes after the next open, unless money is added first."
+        ),
+    )
 
 
 class Charges(BaseModel):
@@ -136,6 +145,14 @@ class Charges(BaseModel):
         le=1000,
         description="The regulator's fee: rupees per crore of an order's value.",
     )
+    exercise_tax_pct: float = Field(
+        0.15,
+        ge=0,
+        le=5,
+        description=(
+            "Securities transaction tax on an option held to its expiry, as % of what it pays."
+        ),
+    )
     gst_pct: float = Field(
         18.0,
         ge=0,
@@ -147,7 +164,8 @@ class Charges(BaseModel):
         ge=0,
         le=1000,
         description=(
-            "Rupees the broker charges to close a trade you left open: one the app squares off."
+            "Rupees the broker charges to close a trade for you: one the app squares off, closes "
+            "before its delivery period or closes on a margin call."
         ),
     )
 
@@ -198,6 +216,11 @@ TRADE_GUIDE: dict[str, Guide] = {
         "trades may stay open nearer the close",
         f"{SPEC}8.1",
     ),
+    "settlement.margin_call_minutes": g(
+        "more of the next session to add money in before a carried future is closed",
+        "carried futures are closed sooner after the open when the bank is short",
+        f"{SPEC}8.10",
+    ),
     # -- charges (spec.md §8.8) --------------------------------------------------------------
     "charges.brokerage_per_order": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}8.8"),
     "charges.option_sale_tax_pct": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}8.8"),
@@ -207,6 +230,7 @@ TRADE_GUIDE: dict[str, Guide] = {
     "charges.future_exchange_pct": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}8.8"),
     "charges.future_stamp_pct": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}8.8"),
     "charges.sebi_per_crore": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}8.8"),
+    "charges.exercise_tax_pct": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}8.10"),
     "charges.gst_pct": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}8.8"),
     "charges.square_off_fee": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}8.8"),
     "bank.opening_balance": g(

@@ -2,13 +2,14 @@ import { useEffect, useMemo, useState } from 'react'
 
 import { fetchTicket, openManualTrade } from '../../api'
 import type { TicketTarget } from '../../../../core/api/types'
-import type { PaperTradeOut, TicketOut } from '../../types'
+import type { PaperTradeOut, Product, TicketOut } from '../../types'
 import { directionLabel, instrumentLabel, isFuture, isLong } from '../../../../core/lib/direction'
 import { fmtDate, fmtPrice, fmtRupees } from '../../../../core/lib/format'
 import { parseLevel, parseLots, rememberLots, rememberedLots } from '../../lib/ticket'
 import { Charges } from '../Charges/Charges'
 import { LevelPnl } from '../LevelPnl/LevelPnl'
 import { LevelInput } from '../LevelsEditor/LevelsEditor'
+import { ProductChoice } from '../Product/Product'
 
 interface Props {
   target: TicketTarget
@@ -56,6 +57,7 @@ export function TradeTicket({
     const last = rememberedLots(name)
     return last === undefined ? null : String(last)
   })
+  const [product, setProduct] = useState<Product>('INTRADAY')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -122,7 +124,7 @@ export function TradeTicket({
     }
     setBusy(true)
     setError(null)
-    open(asked, { quoted: ltpGone ? null : fill, target: typedTarget, stop: typedStop })
+    open(asked, { quoted: ltpGone ? null : fill, target: typedTarget, stop: typedStop }, product)
       .then((trade) => {
         if (typeof typedLots === 'number') rememberLots(name, typedLots)
         onOpened(trade)
@@ -262,6 +264,12 @@ export function TradeTicket({
                 {lotsText === null ? 'default for the contract' : ''}
               </span>
             </label>
+            <ProductChoice
+              value={product}
+              onChange={setProduct}
+              until={ticket.carry_until}
+              refusal={ticket.carry_refusal}
+            />
             <div className="flex flex-wrap gap-3">
               <LevelInput
                 label="Target"

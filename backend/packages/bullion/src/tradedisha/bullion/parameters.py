@@ -387,6 +387,15 @@ class Bullion(BaseModel):
             "value (price x quantity). It is free again when the trade closes."
         ),
     )
+    delivery_days: int = Field(
+        3,
+        ge=1,
+        le=15,
+        description=(
+            "A contract's last trading days, when it may be settled in metal. A carried paper "
+            "trade is closed at the square-off on the trading day before them."
+        ),
+    )
 
     world_window_minutes: int = Field(
         15,
@@ -734,6 +743,11 @@ BULLION_GUIDE: dict[str, Guide] = {
         "a SILVER or SILVERM trade blocks more of the paper bank: fewer fit at once",
         "blocks less: more trades fit",
         f"{SPEC}8.5",
+    ),
+    "bullion.delivery_days": g(
+        "carried bullion trades are closed earlier before their contract ends",
+        "they may be carried nearer the contract's end",
+        f"{SPEC}8.10",
     ),
     "bullion.world_window_minutes": g(WIN_UP, WIN_DOWN, f"{SIG}16"),
     "bullion.world_metal_full_pct": g(FULL_UP, FULL_DOWN, f"{SIG}16"),

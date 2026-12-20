@@ -3180,6 +3180,31 @@ between the figures, which ran together on gold's prices.
 - On a copy of the live database the bank, its statement and all 191 trades read the same before
   and after.
 
+## Milestone E82.4 — Carry (20/12/2026, enhancement 82)
+
+**Goal:** a trade can be held overnight, and is settled and ended as a broker would.
+
+**Built:**
+- `paper_trades.product` (core's `007_trade_product.sql`), chosen on the ticket and the signal
+  card, and switched on an open trade by `PATCH /paper-trades/{id}/product`.
+- `trade:settlement.py`, pure: an evening's settlement and what an option is worth at expiry. The
+  trade package's first table of its own, `paper_trade_marks`, has one row per trade and day.
+- `PaperTradeManager` goes through each day not yet over, in order: the trades that end, the
+  evening settlement, the margin check. Start-up does the same for the days the app was off.
+- `TradeRules.last_carry` (bullion: before the delivery period) and `TradeRules.expiry_price`
+  (NSE: the index's last half hour; `NseMarket` fetches minutes it lacks while
+  `TradeBook.expired` names an option waiting for them).
+- Exits `EXPIRY`, `DELIVERY` and `MARGIN_CALL`; `trade.settlement.margin_call_minutes`,
+  `trade.charges.exercise_tax_pct` and `bullion.delivery_days`.
+- A tick outside the contract's hours sets off no target or stop, and a close by hand needs the
+  market open and a price from that day: both matter once a trade lasts the night.
+- The page: the choice, a carry badge and a switch, the margin-call notice, and the evening
+  settlements in the statement and in a trade's details.
+- The trade chart draws a trade carried for days: its points are then two minutes or more apart,
+  which it used to read as a gap at every point.
+- On a copy of the live database the bank, its statement and all 191 trades read the same before
+  and after.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

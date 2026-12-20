@@ -8,7 +8,6 @@ square-off; `PaperTradeManager` feeds it and records each change.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import time
 from typing import Literal, NamedTuple
 
 from tradedisha.core.engine.aggregator import Label
@@ -29,8 +28,10 @@ class HintInputs(NamedTuple):
     best: float  # the most favourable price since entry
     cost_per_unit: float  # the round-trip cost over the quantity: "in profit" is after it
     bias_label: Label | None  # the trade's market's latest; None before the first one
-    minutes_left: float | None  # to the square-off; None when it is not enforced
-    square_off_at: time | None = None  # its time, for the reason
+    # to the moment the app ends the trade, the square-off or an option's expiry; None when that
+    # is not today or is not enforced
+    minutes_left: float | None
+    ends: str = ""  # that moment as the reason names it: "Square-off at 15:35"
 
 
 @dataclass(frozen=True)
@@ -65,8 +66,7 @@ def trade_hint(x: HintInputs, p: Hints) -> TradeHint:
     backs = label == ("Bullish" if x.bullish else "Bearish")
     opposes = label == _OPPOSITE[x.bullish]
     near_close = x.minutes_left is not None and x.minutes_left <= p.square_off_minutes
-    at = x.square_off_at
-    square_off = f"Square-off at {at:%H:%M}" if at else "Square-off near"
+    square_off = x.ends or "Square-off near"
     rules: list[tuple[bool, HintKind, str]]
     if move - x.cost_per_unit > 0:
         gave_back = (

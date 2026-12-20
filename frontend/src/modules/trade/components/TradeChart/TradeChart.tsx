@@ -23,17 +23,17 @@ import type { HintKind, PaperTradeOut, PathPointOut, TradePathOut } from '../../
 import { biasStamps } from '../../../../core/lib/biasBar'
 import { fromTime, toTime } from '../../../../core/lib/chartTime'
 import { isLong, instrumentLabel } from '../../../../core/lib/direction'
-import { fmtDuration, fmtIstTime, fmtMoney, fmtPrice, pnlColour } from '../../../../core/lib/format'
+import { fmtDuration, fmtMoney, fmtPrice, pnlColour } from '../../../../core/lib/format'
 import { basisOf, netAt } from '../../lib/pnl'
-import { HINT_TEXT, REASON_TEXT } from '../../lib/tradeText'
+import { HINT_TEXT, REASON_TEXT, timeOn } from '../../lib/tradeText'
 import {
-  GAP_MS,
   SHOW_BIAS_KEY,
   SHOW_HINTS_KEY,
   SHOW_UNDERLYING_KEY,
   asShown,
   atOrBefore,
   biasSegments,
+  gapOver,
   gapsIn,
   hintChanges,
   mergeBias,
@@ -196,19 +196,20 @@ function PathView({ path, theme }: { path: TradePathOut; theme: Theme }) {
     return biasSegments(all, path.start_ms, end)
   }, [liveBias, path.bias, path.start_ms, path.end_ms, open, lastT])
   const showUnder = showUnderPref && path.underlying !== null
-  const gaps = gapsIn(points)
+  const gapMs = gapOver(path.step_ms)
+  const gaps = gapsIn(points, gapMs)
   const basis = basisOf(trade)
   const net = open ? trade.live_net : trade.net
   return (
     <>
       <dl className="grid grid-cols-2 gap-x-6 gap-y-1 font-mono text-xs sm:grid-cols-4">
         <Fact label="Entry">
-          {fmtPrice(trade.entry_price)} at {fmtIstTime(trade.entry_ts)}
+          {fmtPrice(trade.entry_price)} at {timeOn(trade.entry_ts, trade.exit_ts ?? path.end_ms)}
         </Fact>
         <Fact label={open ? 'Now' : 'Exit'}>
           {open
             ? fmtPrice(trade.ltp)
-            : `${fmtPrice(trade.exit_price)} at ${trade.exit_ts == null ? '—' : fmtIstTime(trade.exit_ts)}`}
+            : `${fmtPrice(trade.exit_price)} at ${trade.exit_ts == null ? '—' : timeOn(trade.exit_ts, trade.entry_ts)}`}
           {!open && trade.exit_reason ? ` · ${REASON_TEXT[trade.exit_reason]}` : ''}
         </Fact>
         <Fact label={open ? 'Net so far' : 'Net'}>
@@ -250,12 +251,14 @@ function PathView({ path, theme }: { path: TradePathOut; theme: Theme }) {
         under={under}
         underName={showUnder ? path.underlying?.name : undefined}
         basis={basis}
+        entryTs={trade.entry_ts}
       />
       {points.length > 0 ? (
         <Canvas
           theme={theme}
           trade={trade}
           points={points}
+          gapMs={gapMs}
           under={path.underlying ? under : null}
           underName={path.underlying?.name ?? ''}
           hints={hints}
@@ -309,8 +312,9 @@ function PathView({ path, theme }: { path: TradePathOut; theme: Theme }) {
         )}
         {gaps.length > 0 ? (
           <li className="text-warn">
-            {gaps.length} gap{gaps.length === 1 ? '' : 's'} of over {fmtDuration(GAP_MS)} with no
-            tick (a strike out of the chain&apos;s window, or a feed gap): the line breaks there.
+            {gaps.length} gap{gaps.length === 1 ? '' : 's'} of over {fmtDuration(gapMs)} with no
+            tick (the market shut, a strike out of the chain&apos;s window, or a feed gap): the line
+            breaks there.
           </li>
         ) : null}
       </ul>
@@ -367,12 +371,14 @@ function Readout({
   under,
   underName,
   basis,
+  entryTs,
 }: {
   hoverMs: number | null
   points: PathPointOut[]
   under: PathPointOut[]
   underName: string | undefined
   basis: Parameters<typeof netAt>[0]
+  entryTs: number
 }) {
   const at = hoverMs === null ? undefined : atOrBefore(points, hoverMs)
   const u = hoverMs === null ? undefined : atOrBefore(under, hoverMs)
@@ -386,7 +392,7 @@ function Readout({
   const net = netAt(basis, at.p)
   return (
     <p className="font-mono text-xs" data-testid="trade-chart-readout">
-      {fmtIstTime(hoverMs)} · {fmtPrice(at.p)}
+      {timeOn(hoverMs, entryTs)} · {fmtPrice(at.p)}
       {underName && u ? ` · ${underName} ${fmtPrice(u.p)}` : ''} ·{' '}
       <span className={pnlColour(net)}>net {fmtMoney(net)} if closed here</span>
     </p>
@@ -544,6 +550,7 @@ function Canvas({
   theme,
   trade,
   points,
+  gapMs,
   under,
   underName,
   hints,
@@ -556,6 +563,7 @@ function Canvas({
   theme: Theme
   trade: PaperTradeOut
   points: PathPointOut[]
+  gapMs: number // a longer stretch with no tick breaks the line
   under: PathPointOut[] | null
   underName: string
   hints: TradePathOut['hints']
@@ -736,9 +744,11 @@ function Canvas({
   useEffect(() => {
     const s = series.current
     if (!s) return
-    s.price.setData(lineData(withGapBreaks(points)))
+    s.price.setData(lineData(withGapBreaks(points, gapMs)))
     if (s.under && under)
-      s.under.setData(lineData(withGapBreaks(under), trendColours(under, trade, colours.current)))
+      s.under.setData(
+        lineData(withGapBreaks(under, gapMs), trendColours(under, trade, colours.current)),
+      )
     s.markers.setMarkers(markersOf(trade, points, colours.current))
     // an open trade's levels can change while the chart is open
     s.target.applyOptions({ price: trade.target_price })
@@ -758,7 +768,7 @@ function Canvas({
     })
     stretches.current = { bias, points }
     place.current()
-  }, [theme, hasUnder, points, under, hints, bias, trade])
+  }, [theme, hasUnder, points, under, gapMs, hints, bias, trade])
 
   // the underlying and its left scale shown or hidden without rebuilding the chart; the
   // canvas narrows or widens with the scale, so the pins are placed again

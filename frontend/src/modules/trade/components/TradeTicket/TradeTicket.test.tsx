@@ -34,6 +34,8 @@ const ticket: TicketOut = {
   needed: 5260,
   available: 2_500_000,
   refusal: null,
+  carry_until: '2026-11-17',
+  carry_refusal: null,
 }
 
 async function show(over: Partial<TicketOut> = {}, ltp: number | null = 81) {
@@ -83,6 +85,24 @@ describe('TradeTicket', () => {
     expect(pnl).toHaveTextContent('At stop —')
   })
 
+  it('opens intraday unless Carry is picked (E82)', async () => {
+    const { open } = await show()
+    expect(screen.getByRole('radio', { name: 'Intraday' })).toBeChecked()
+    fireEvent.click(screen.getByRole('radio', { name: 'Carry' }))
+    expect(screen.getByTestId('carry-note')).toHaveTextContent('until 17/11/2026 at the latest')
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Open paper trade' }))
+      await Promise.resolve()
+    })
+    expect(open).toHaveBeenCalledWith(target, { quoted: 81, target: null, stop: null }, 'CARRY')
+  })
+
+  it('says why a contract cannot be carried', async () => {
+    await show({ carry_until: null, carry_refusal: 'too near the contract’s delivery period' })
+    expect(screen.getByRole('radio', { name: 'Carry' })).toBeDisabled()
+    expect(screen.getByTestId('carry-note')).toHaveTextContent('delivery period')
+  })
+
   it('lists what both orders are charged (E82)', async () => {
     await show()
     expect(screen.getByTestId('charges')).toHaveTextContent('₹60')
@@ -101,7 +121,11 @@ describe('TradeTicket', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Open paper trade' }))
       await Promise.resolve()
     })
-    expect(open).toHaveBeenCalledWith(target, { quoted: 81.5, target: null, stop: null })
+    expect(open).toHaveBeenCalledWith(
+      target,
+      { quoted: 81.5, target: null, stop: null },
+      'INTRADAY',
+    )
   })
 
   it('works a short future’s P&L the other way round (E58)', async () => {
@@ -133,7 +157,7 @@ describe('TradeTicket', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Open paper trade' }))
       await Promise.resolve()
     })
-    expect(open).toHaveBeenCalledWith(target, { quoted: 81, target: null, stop: null })
+    expect(open).toHaveBeenCalledWith(target, { quoted: 81, target: null, stop: null }, 'INTRADAY')
     expect(onOpened).toHaveBeenCalledWith(expect.objectContaining({ manual: true }))
     expect(onClose).toHaveBeenCalled()
   })
@@ -158,7 +182,11 @@ describe('TradeTicket', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Open paper trade' }))
       await Promise.resolve()
     })
-    expect(open).toHaveBeenCalledWith(target, { quoted: null, target: null, stop: null })
+    expect(open).toHaveBeenCalledWith(
+      target,
+      { quoted: null, target: null, stop: null },
+      'INTRADAY',
+    )
   })
 
   it('sends typed levels as typed', async () => {
@@ -169,7 +197,7 @@ describe('TradeTicket', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Open paper trade' }))
       await Promise.resolve()
     })
-    expect(open).toHaveBeenCalledWith(target, { quoted: 81, target: 120, stop: null })
+    expect(open).toHaveBeenCalledWith(target, { quoted: 81, target: 120, stop: null }, 'INTRADAY')
   })
 
   it('shows a refusal and will not open', async () => {
@@ -293,7 +321,7 @@ describe('TradeTicket lots for a future (E28, E73)', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Open paper trade' }))
       await Promise.resolve()
     })
-    expect(open).toHaveBeenCalledWith({ ...mini, lots: 5 }, expect.anything())
+    expect(open).toHaveBeenCalledWith({ ...mini, lots: 5 }, expect.anything(), 'INTRADAY')
   })
 
   it('keeps the form when a re-quote for typed lots fails, so the lots can be fixed', async () => {
@@ -362,7 +390,7 @@ describe('TradeTicket lots for an option (E73)', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Open paper trade' }))
       await Promise.resolve()
     })
-    expect(open).toHaveBeenCalledWith({ ...target, lots: 2 }, expect.anything())
+    expect(open).toHaveBeenCalledWith({ ...target, lots: 2 }, expect.anything(), 'INTRADAY')
     expect(rememberedLots('NIFTY')).toBe(2)
   })
 

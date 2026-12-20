@@ -11,6 +11,10 @@ export const asShown = (v: unknown): boolean => v !== false
  * trade chart's line rather than drawing across it (E74). */
 export const GAP_MS = 60_000
 
+/** The gap that breaks the line of points `stepMs` apart: each is its step's last tick, so two
+ * neighbours can be nearly two steps apart. */
+export const gapOver = (stepMs: number): number => Math.max(GAP_MS, 2 * stepMs)
+
 /** A point on a trade's chart, or (no `p`) where its line breaks. */
 export interface PathSlot {
   t: number

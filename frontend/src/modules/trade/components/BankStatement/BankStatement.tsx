@@ -21,6 +21,7 @@ const KIND_TEXT: Record<StatementKind, string> = {
   PREMIUM: 'Premium paid',
   SALE: 'Option sold',
   MARGIN: 'Margin held',
+  DAILY: 'Evening settlement',
   RELEASE: 'Margin freed',
   ARRIVE: 'Money arrived',
   BLOCK: 'Blocked',
@@ -34,9 +35,11 @@ const KIND_HELP: Record<StatementKind, string> = {
   PREMIUM: 'An option was bought: its premium and charges are paid at once.',
   SALE: 'An option was sold: the money, less charges, arrives the next working day.',
   MARGIN: 'A future was opened: its margin is held, and its charges are paid.',
+  DAILY:
+    'A future held overnight: the day’s loss is paid at once, its gain arrives the next working day, and the margin follows the price.',
   RELEASE:
     'A future was closed: its margin is free again. A loss and the charges are paid at once; a profit arrives the next working day.',
-  ARRIVE: 'What a closed trade brought in reached the account.',
+  ARRIVE: 'What a trade brought in reached the account.',
   BLOCK: 'A trade opened, when the bank still held premiums: its premium or margin, plus charges.',
   SETTLE: 'That trade closed: the held money was freed and its net P&L settled at once.',
 }

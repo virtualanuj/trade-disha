@@ -1,5 +1,5 @@
 import type { BankOut, PaperTradeOut } from '../../types'
-import { fmtDate, fmtMoney, fmtRupees, pnlColour } from '../../../../core/lib/format'
+import { fmtDate, fmtIstTime, fmtMoney, fmtRupees, pnlColour } from '../../../../core/lib/format'
 
 interface Props {
   bank: BankOut | null
@@ -98,6 +98,13 @@ export function Bank({ bank, openTrades }: Props) {
           {fmtMoney(bank.realised)}
         </span>
       </span>
+      {bank.call ? (
+        <div className="w-full rounded bg-warn/15 px-2 py-1 text-warn" role="status">
+          Margin call: {fmtRupees(bank.call.short)} short. From {fmtDate(bank.call.due)}{' '}
+          {fmtIstTime(bank.call.due).slice(0, 5)} futures held overnight are closed, the largest
+          margin first, until it is covered. Add money (Config, opening balance) or close a trade.
+        </div>
+      ) : null}
     </div>
   )
 }

@@ -127,8 +127,8 @@ MOVED = {
 BOTH_MACROS = ("window_minutes", "max_age_seconds", "usdinr_full_pct")
 
 
-# groups added since the sections, which no flat version has: they start at their defaults
-NEW = ("trade.settlement.", "trade.charges.")
+# added since the sections, so no flat version has them: they start at their defaults
+NEW = ("trade.settlement.", "trade.charges.", "bullion.bullion.delivery_days")
 
 
 def _targets(old: str) -> list[str]:

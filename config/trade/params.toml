@@ -17,6 +17,7 @@ square_off_minutes = 10        # before the square-off: book a profit, cut an un
 
 [settlement]                   # how a paper trade is closed (spec §8.1)
 square_off_before_close = 10   # minutes: the latest square-off, before the contract stops trading
+margin_call_minutes = 60       # after the next open: carried futures are closed if still short (§8.10)
 
 [charges]                      # what each order pays (spec §8.8); check them against a contract note
 brokerage_per_order = 20.0     # rupees
@@ -27,6 +28,7 @@ future_sale_tax_pct = 0.01     # CTT, % of the value sold
 future_exchange_pct = 0.0021   # % of the value
 future_stamp_pct = 0.002       # % of the value bought
 sebi_per_crore = 10.0          # rupees per crore of value
+exercise_tax_pct = 0.15        # STT on an option held to expiry, % of what it pays
 gst_pct = 18.0                 # % of the brokerage and the fees
 square_off_fee = 50.0          # rupees, when the app squares a trade off (GST on top)
 

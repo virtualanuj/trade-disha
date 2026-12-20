@@ -35,6 +35,7 @@ event_end_waiting = "off"      # on: a signal waiting when the pause starts is e
 event_block_trades = "off"     # on: opening a bullion paper trade by hand is refused in the pause
 gold_margin_pct = 10.0         # a GOLD paper trade blocks this % of its value in the bank (E17)
 silver_margin_pct = 12.0
+delivery_days = 3              # a carried future is closed on the trading day before its last 3 (§8.10)
 macro_weight = 0.10            # share of the bias for other markets: the rupee, the other metal, US prices (E12, E13)
 oi_weight = 0.15               # share for the future's open-interest build-up (E13); trend has the rest
 flow_weight = 0.15             # share for order flow: net traded volume and the book's lean (E13)

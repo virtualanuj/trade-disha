@@ -27,6 +27,7 @@ from tradedisha.trade.trades import (
     PaperTrade,
     PaperTradeManager,
     PaperTradeStore,
+    Product,
     journal_stats,
 )
 
@@ -87,6 +88,11 @@ class PaperTradeOut(BaseModel):
     # closes, and for a trade from before the payments
     arriving: float | None = None
     arrives_on: str | None = None
+    # INTRADAY, or CARRY: held overnight (spec §8.10); the ISO day an open one ends at the
+    # latest; and when a margin call closes it unless money is added (epoch ms)
+    product: Product = "INTRADAY"
+    last_day: str | None = None
+    call_due: int | None = None
     levels_edited: bool  # target or stop changed after it opened (E23)
     manual: bool = False  # opened by hand, with no signal (E23)
     # the hint (E64): Book profit, Cut loss or Hold and why; a closed trade's is the one it
@@ -142,10 +148,17 @@ class LedgerEntryOut(BaseModel):
 
 
 class ArrivalOut(BaseModel):
-    """Money closed trades bring in on a later day."""
+    """Money trades bring in on a later day."""
 
     day: str  # ISO
     amount: float
+
+
+class MarginCallOut(BaseModel):
+    """The bank does not cover the futures held overnight (spec §8.10)."""
+
+    short: float  # what to add, or free, to clear it
+    due: int  # epoch ms: from then on futures are closed until it is covered
 
 
 class BankOut(BaseModel):
@@ -165,6 +178,7 @@ class BankOut(BaseModel):
     arrivals: list[ArrivalOut]  # `arriving` by day, soonest first
     open_trades: int
     ledger: list[LedgerEntryOut]
+    call: MarginCallOut | None = None
 
 
 class StatementRowOut(BaseModel):
@@ -216,18 +230,32 @@ class HintChangeOut(BaseModel):
     price: float  # the traded instrument's price then
 
 
+class MarkOut(BaseModel):
+    """One evening's settlement of a future held overnight (spec §8.10)."""
+
+    day: str  # the trading day, ISO
+    ts: int
+    price: float  # the day's closing price
+    cash: float  # a loss, paid that evening
+    arriving: float  # a gain, and the ISO day it came in
+    arrives_on: str | None
+
+
 class PaperTradeDetailOut(BaseModel):
     """One trade, the signal it was taken from (none when opened by hand), every set of
-    levels it has had and every hint, for the Trades page (E19, E23, E64)."""
+    levels it has had, every hint and every evening settlement, for the Trades page (E19, E23,
+    E64, E82)."""
 
     trade: PaperTradeOut
     signal: SignalOut | None
     levels: list[LevelChangeOut]
     hints: list[HintChangeOut] = []
+    marks: list[MarkOut] = []
 
 
 class OpenRequest(BaseModel):
     signal_id: str
+    product: Product = "INTRADAY"
     lots: int | None = None  # None: the contract's default; else 1 to 100 (E73)
 
 
@@ -258,6 +286,8 @@ class TicketOut(BaseModel):
     needed: float | None  # what must be free in the paper bank to open it
     available: float | None  # the bank's money free for this kind of contract
     refusal: str | None  # why an open would be refused now
+    carry_until: str | None  # the last day it may be carried to, ISO
+    carry_refusal: str | None  # why it cannot be held overnight
 
 
 class ManualOpenRequest(BaseModel):
@@ -272,11 +302,16 @@ class ManualOpenRequest(BaseModel):
     stop: float | None = None
     contract: str | None = None  # a metal's mini, GOLDM or SILVERM (E28); None: the full one
     lots: int | None = None  # None: the contract's default; else 1 to 100
+    product: Product = "INTRADAY"
 
 
 class LevelsRequest(BaseModel):
     target: float
     stop: float
+
+
+class ProductRequest(BaseModel):
+    product: Product
 
 
 def trade_out(state: AppState, t: PaperTrade) -> PaperTradeOut:
@@ -293,6 +328,8 @@ def trade_out(state: AppState, t: PaperTrade) -> PaperTradeOut:
     if t.first_exit_hint_price is not None:
         out.first_exit_hint_net = t.pnl_at(t.first_exit_hint_price)[1]
     if t.is_open:
+        mgr = next((m for m in _managers(state) if t.id in m.open_trades), None)
+        out.last_day = mgr.last_day(t).isoformat() if mgr is not None else None
         price = state.session.price(t.instrument_key)
         if price is not None:
             out.ltp, out.ltp_ts = price.ltp, price.ts
@@ -365,7 +402,9 @@ async def open_trade(body: OpenRequest, state: State) -> PaperTradeOut:
     try:
         known = SignalStore(state.conn).get(body.signal_id)
         index = known.index if known else None
-        return trade_out(state, _manager(state, index).open(body.signal_id, lots=body.lots))
+        return trade_out(
+            state, _manager(state, index).open(body.signal_id, lots=body.lots, product=body.product)
+        )
     except PaperError as exc:
         raise _fail(exc) from exc
 
@@ -409,6 +448,7 @@ async def open_manual(body: ManualOpenRequest, state: State) -> PaperTradeOut:
             stop=body.stop,
             contract=body.contract.upper() if body.contract else None,
             lots=body.lots,
+            product=body.product,
         )
     except PaperError as exc:
         raise _fail(exc) from exc
@@ -425,6 +465,18 @@ async def set_levels(trade_id: str, body: LevelsRequest, state: State) -> PaperT
             raise PaperError("unknown paper trade", not_found=True)
         mgr = _manager(state, known.index)
         return trade_out(state, mgr.set_levels(trade_id, target=body.target, stop=body.stop))
+    except PaperError as exc:
+        raise _fail(exc) from exc
+
+
+@router.patch("/paper-trades/{trade_id}/product", response_model=PaperTradeOut)
+async def set_product(trade_id: str, body: ProductRequest, state: State) -> PaperTradeOut:
+    """Switch an open trade between intraday and carried overnight (spec §8.10)."""
+    try:
+        known = PaperTradeStore(state.conn).get(trade_id)
+        if known is None:
+            raise PaperError("unknown paper trade", not_found=True)
+        return trade_out(state, _manager(state, known.index).set_product(trade_id, body.product))
     except PaperError as exc:
         raise _fail(exc) from exc
 
@@ -471,6 +523,7 @@ async def get_trade(trade_id: str, state: State) -> PaperTradeDetailOut:
             HintChangeOut(ts=c.ts, hint=c.hint, reason=c.reason, price=c.price)
             for c in store.hints(t.id)
         ],
+        marks=[MarkOut.model_validate(asdict(m)) for m in store.marks(t.id)],
     )
 
 

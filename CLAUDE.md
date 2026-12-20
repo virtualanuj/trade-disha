@@ -264,7 +264,11 @@ Things that are easy to get wrong, by package.
 - **Paper trades are behind a seam** (`core:engine/trading.py`, spec §8). A market opens its
   book with `session.trading.open_book(BookSpec(...))` and calls it after its signals;
   `trade:module.py` gives the session its `Trading` (`NoTrades` without it). Core and the
-  markets never import `trade`; its tables stay in core's shipped baseline.
+  markets never import `trade`; its older tables stay in
+  core's shipped migrations, and a new one goes in its own (`trade:store/migrations/`).
+  A trade is `INTRADAY` or `CARRY` (spec §8.10). `PaperTradeManager._settle_up` does what falls
+  due day by day, and start-up runs it for the days missed, so a new end-of-day step goes there
+  and must do nothing the second time.
 - **Schema.** Each package owns its tables (spec §9.1): `<package>:store/migrations/NNN_*.sql`,
   registered in the `tradedisha.schemas` entry points (core's always run first) and tracked
   per package in `schema_versions`. `core:store/db.py:connect` applies them; the app passes

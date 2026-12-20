@@ -128,6 +128,13 @@ class MarketClock:
             day += timedelta(days=1)
         return day
 
+    def trading_day_before(self, day: date) -> date:
+        """The last day before `day` that the market opened on."""
+        day -= timedelta(days=1)
+        while not self.is_trading_day(day):
+            day -= timedelta(days=1)
+        return day
+
     def open_time(self, day: date | None = None) -> time:
         """When the session opens on a day: the usual time, or a late open."""
         return self._late_opens.get(day or self.today(), self._open)

@@ -54,6 +54,8 @@ class IndexPaperHarness:
         self.now = at(10, 0, day=day)
         self.prices: dict[str, Price] = {}
         self.holds: list[SubscriptionChange] = []  # the contracts held on and let off the feed
+        self.expiry_prices: dict[tuple[str, date], float] = {}  # (index, expiry day) -> settled at
+        self.carry = True  # a trade may be held overnight: False in a replay
         self.conn = connect(":memory:")
         self.enforce_hours = enforce_hours
         self.updates: list[PaperTrade] = []
@@ -88,7 +90,7 @@ class IndexPaperHarness:
             clock=self.clock,
             params=lambda: self.params,
             trade_params=lambda: self.trade,
-            rules=index_rules(),
+            rules=index_rules(expiry_price=lambda index, day: self.expiry_prices.get((index, day))),
             conn=self.conn,
             signals=self.signals,
             price=self.prices.get,
@@ -97,7 +99,12 @@ class IndexPaperHarness:
             last_recorded=lambda key, before: self.prices.get(key),
             on_trade=self.updates.append,
             hold=self.holds.append,
+            carry=self.carry,
         )
+
+    def restart(self) -> None:
+        """The app stops and starts again at the present time."""
+        self.paper = self.new_manager()
 
     def tick(
         self,

@@ -15,6 +15,11 @@ Index options are always bought. A bullion future (spec §26) is bought or sold,
 the target/stop checks take the trade's side. Each manager runs one market's rules (its
 clock, square-off, lots, charges) and owns only that market's trades, so the index manager and
 the bullion manager share the `paper_trades` table without touching each other's rows.
+
+A trade is intraday, squared off on its day, or carried (E82.4, §8.10): held overnight to its
+contract's last day. A carried future is settled in cash every evening and closed on a margin
+call not met; an option held to its expiry is settled against the index. What falls due while
+the app is off or asleep is done in order when it is back (`_settle_up`).
 """
 
 from __future__ import annotations
@@ -39,10 +44,12 @@ from tradedisha.core.engine.signal_common import (
 from tradedisha.core.engine.trading import Price, SignalSource, TradeRules
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import SubscriptionChange
+from tradedisha.core.store.db import transaction
 from tradedisha.trade.charges import (
     OrderCharges,
     Rates,
     charge_lines,
+    exercise_charges,
     exit_terms,
     order_charges,
     rates_for,
@@ -50,6 +57,7 @@ from tradedisha.trade.charges import (
 from tradedisha.trade.hints import HintInputs, HintKind, trade_hint
 from tradedisha.trade.parameters import TradeParams
 from tradedisha.trade.payments import Opening, closing, opening
+from tradedisha.trade.settlement import Mark, evening, payoff
 
 if TYPE_CHECKING:
     from tradedisha.trade.bank import PaperBank
@@ -57,7 +65,12 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 TradeStatus = Literal["open", "closed"]
-ExitReason = Literal["TARGET", "STOP", "SQUARE_OFF", "MANUAL"]
+ExitReason = Literal["TARGET", "STOP", "SQUARE_OFF", "MANUAL", "EXPIRY", "DELIVERY", "MARGIN_CALL"]
+# closed by the app because the trader had not: the broker charges for it
+CLOSED_FOR_TRADER: frozenset[ExitReason | None] = frozenset(
+    {"SQUARE_OFF", "DELIVERY", "MARGIN_CALL"}
+)
+Product = Literal["INTRADAY", "CARRY"]
 FillQuality = Literal["live", "after_gap", "stale"]
 Warning = Literal["bias_reversed"]
 
@@ -69,6 +82,11 @@ MANUAL_SIGNAL_ID = "manual"
 
 
 MAX_LOTS = 100
+
+# An expired option is settled a minute after its close, once the index's last minute is in, and
+# without the index's price waits this long for it, then closes at its own last price.
+EXPIRY_GRACE_MS = 60_000
+EXPIRY_WAIT_MS = 15 * 60_000
 
 
 def _lots_refusal(lots: int | None) -> str | None:
@@ -140,6 +158,11 @@ class PaperTrade:
     closing_cash: float | None = None
     arriving: float | None = None
     arrives_on: str | None = None
+    # held overnight or not (§8.10); the ISO day a trade switched back from CARRY is squared off
+    # (None: its entry day); and when a margin call closes it unless the bank is funded
+    product: Product = "INTRADAY"
+    square_off_day: str | None = None
+    call_due: int | None = None
 
     @property
     def is_open(self) -> bool:
@@ -165,23 +188,25 @@ class PaperTrade:
         return side_of(self.direction)
 
     def _orders(
-        self, rates: Rates, price: float, *, squared_off: bool
+        self, rates: Rates, price: float, reason: ExitReason | None
     ) -> tuple[OrderCharges, OrderCharges]:
-        """The charges of the order that opened it, and of one that closes it at `price`."""
+        """The charges of the order that opened it, and of closing it at `price` for `reason`:
+        by an order, or at an option's expiry without one."""
         bought = self.side > 0
+        value = price * self.qty
         return (
             order_charges(rates, self.entry_price * self.qty, sale=not bought),
-            order_charges(rates, price * self.qty, sale=bought, squared_off=squared_off),
+            exercise_charges(rates, value)
+            if reason == "EXPIRY"
+            else order_charges(rates, value, sale=bought, squared_off=reason in CLOSED_FOR_TRADER),
         )
 
-    def cost_at(self, price: float, *, squared_off: bool = False) -> float:
-        """The round trip's charges if the trade closed at `price`, by the app at the
-        square-off or otherwise."""
+    def cost_at(self, price: float, reason: ExitReason | None = None) -> float:
+        """The round trip's charges if the trade closed at `price`; `reason` when the app closes
+        it, None for an order of the trader's."""
         if self.rates is None:
             return self.cost
-        return round(
-            sum(o.total for o in self._orders(self.rates, price, squared_off=squared_off)), 2
-        )
+        return round(sum(o.total for o in self._orders(self.rates, price, reason)), 2)
 
     def charge_lines(self, price: float | None = None) -> list[tuple[str, float]]:
         """The charges by name: what a closed trade paid; an open one's if it closed at
@@ -189,11 +214,8 @@ class PaperTrade:
         if self.rates is None:
             return [("Flat cost", self.cost)]
         at = self.exit_price if self.exit_price is not None else price
-        squared_off = self.exit_reason == "SQUARE_OFF"
         return charge_lines(
-            *self._orders(
-                self.rates, self.entry_price if at is None else at, squared_off=squared_off
-            )
+            *self._orders(self.rates, self.entry_price if at is None else at, self.exit_reason)
         )
 
     def charge_terms(self) -> tuple[float, float, float]:
@@ -201,7 +223,7 @@ class PaperTrade:
         works out the net at any price from these."""
         if self.rates is None:
             return self.cost, 0.0, 0.0
-        opening, _ = self._orders(self.rates, self.entry_price, squared_off=False)
+        opening, _ = self._orders(self.rates, self.entry_price, None)
         return opening.total, *exit_terms(self.rates, sale=self.side > 0)
 
     def pnl_at(self, price: float) -> tuple[float, float]:
@@ -275,21 +297,45 @@ def _levels_refusal(
 
 
 class PaperTradeStore:
-    """`paper_trades`, `paper_trade_levels` and `paper_trade_hints`, shared by every
-    market's manager."""
+    """`paper_trades`, `paper_trade_levels`, `paper_trade_hints` and `paper_trade_marks`, shared
+    by every market's manager."""
 
     def __init__(self, conn: sqlite3.Connection) -> None:
         self._conn = conn
 
     def upsert(self, t: PaperTrade) -> None:
         """Write the trade's whole row, replacing any earlier state of it."""
-        row = {**asdict(t), "rates": t.rates.to_json() if t.rates else None}
         with self._conn:
+            self._put(t)
+
+    def settle_evening(self, mark: Mark, t: PaperTrade) -> None:
+        """Record an evening's settlement with the trade as it left it, both or neither."""
+        with transaction(self._conn):
             self._conn.execute(
-                f"INSERT OR REPLACE INTO paper_trades ({', '.join(_DB_COLS)})"
-                f" VALUES ({','.join('?' * len(_COLS))})",
-                [row[c] for c in _COLS],
+                "INSERT INTO paper_trade_marks"
+                " (trade_id, day, ts, price, gross, cash, arriving, arrives_on, held)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                astuple(mark),
             )
+            self._put(t)
+
+    def marks(self, trade_id: str | None = None) -> list[Mark]:
+        """The evening settlements of a trade, or of every trade, oldest first."""
+        where, args = ("", ()) if trade_id is None else (" WHERE trade_id = ?", (trade_id,))
+        rows = self._conn.execute(
+            "SELECT trade_id, day, ts, price, gross, cash, arriving, arrives_on, held"
+            f" FROM paper_trade_marks{where} ORDER BY day, trade_id",
+            args,
+        )
+        return [Mark(*r) for r in rows]
+
+    def _put(self, t: PaperTrade) -> None:
+        row = {**asdict(t), "rates": t.rates.to_json() if t.rates else None}
+        self._conn.execute(
+            f"INSERT OR REPLACE INTO paper_trades ({', '.join(_DB_COLS)})"
+            f" VALUES ({','.join('?' * len(_COLS))})",
+            [row[c] for c in _COLS],
+        )
 
     def get(self, trade_id: str) -> PaperTrade | None:
         r = self._conn.execute("SELECT * FROM paper_trades WHERE id = ?", (trade_id,)).fetchone()
@@ -393,6 +439,8 @@ class ManualQuote:
     exit_pct: float | None = None
     needed: float | None = None  # what must be free in the bank to open it
     refusal: str | None = None
+    carry_until: str | None = None  # the last day it may be carried to, ISO
+    carry_refusal: str | None = None  # why it cannot be held overnight
 
 
 @dataclass(frozen=True)
@@ -428,13 +476,15 @@ class PaperTradeManager[P]:
         on_trade: Callable[[PaperTrade], None] | None = None,
         bank: PaperBank | None = None,
         hold: Callable[[SubscriptionChange], None] | None = None,
+        carry: bool = True,
     ) -> None:
         """`price` is an instrument's latest tick; `last_recorded(key, ms)` its last stored
         tick at or before `ms`, for squaring off a trade left open on an earlier day.
         `enforce_hours` False (the synthetic feed, by default) drops the market-hours entry
         checks and the square-off on time. No `bank`: trades are not funded and nothing is
-        blocked. `hold` keeps an open trade's contract on the feed. Open trades are restored
-        here, and an earlier day's squared off."""
+        blocked. `hold` keeps an open trade's contract on the feed. `carry` False (a replay):
+        no trade is held overnight, and the stored carried trades are left alone. Open trades
+        are restored here, and what fell due while the app was off is done."""
         self._clock = clock
         self._params = params
         self._trade_params = trade_params
@@ -446,17 +496,23 @@ class PaperTradeManager[P]:
         self._last_recorded = last_recorded
         self._on_trade = on_trade
         self._hold = hold
+        self._carry = carry
         self.rules = rules
         self.bank = bank
         self.open_trades: dict[str, PaperTrade] = {}
         self._gap: set[str] = set()  # open trades that lived through a feed outage
         self._labels: dict[str, Label] = {}  # each market's latest bias label, for hints
         self._best_unsaved: set[str] = set()  # open trades whose best price is not stored
+        self._marks: dict[str, Mark] = {}  # each open trade's last evening settlement
+        self._next_day: dict[str, date] = {}  # ...and the first day not yet over for it
+        self._waiting: dict[str, int] = {}  # expired options, since when they wait for a price
         self._restore()
 
     # -- trader actions --------------------------------------------------------
 
-    def open(self, signal_id: str, *, lots: int | None = None) -> PaperTrade:
+    def open(
+        self, signal_id: str, *, lots: int | None = None, product: Product = "INTRADAY"
+    ) -> PaperTrade:
         """Open a trade from an active signal at the current price. `lots` overrides the
         contract's default (E73); outside 1 to 100 it is refused and the signal stays."""
         bad_lots = _lots_refusal(lots)
@@ -477,7 +533,7 @@ class PaperTradeManager[P]:
         c = self._signals.trade_contract(signal)  # a metal's may be its mini (E28)
         if c is None:
             raise PaperError("the contract this signal trades is not loaded")
-        refusal = self._entry_gate(now, p, c, cutoff=None)
+        refusal = self._entry_gate(now, p, c, cutoff=None) or self._product_refusal(product, c, now)
         if refusal:
             raise PaperError(refusal)
         price = self._price(c.instrument_key)
@@ -514,6 +570,7 @@ class PaperTradeManager[P]:
             blocked=money.opening.held if self.bank else 0.0,
             banked=self.bank is not None,
             opening_cash=money.opening.cash if self.bank else None,
+            product=product,
         )
         self._signals.mark_traded(signal.id, now)
         self._opened(trade)
@@ -538,6 +595,8 @@ class PaperTradeManager[P]:
         lots = self.rules.lots(p, c) if lots is None or bad_lots else lots
         qty = c.lot_size * lots
         available = self.bank.summary().free_for(option=self._in_full) if self.bank else None
+        now = self._clock.now_ms()
+        carry_refusal = self.carry_refusal(c.expiry, now)
         head = ManualQuote(
             index=c.index,
             direction=c.direction,
@@ -548,10 +607,10 @@ class PaperTradeManager[P]:
             lots=lots,
             qty=qty,
             available=available,
+            carry_until=None if carry_refusal else self._carry_limit(c.expiry).isoformat(),
+            carry_refusal=carry_refusal,
         )
-        refusal = bad_lots or self._entry_gate(
-            self._clock.now_ms(), p, c, cutoff=self._cutoff(c, p)
-        )
+        refusal = bad_lots or self._entry_gate(now, p, c, cutoff=self._cutoff(c, p))
         price = self._price(c.instrument_key)
         if price is None:
             return replace(head, refusal=refusal or "no price for this instrument yet")
@@ -582,7 +641,7 @@ class PaperTradeManager[P]:
             refusal=refusal,
         )
 
-    def open_manual(
+    def open_manual(  # noqa: PLR0913 -- what a ticket can say
         self,
         index: str,
         direction: Direction,
@@ -593,6 +652,7 @@ class PaperTradeManager[P]:
         stop: float | None = None,
         contract: str | None = None,
         lots: int | None = None,
+        product: Product = "INTRADAY",
     ) -> PaperTrade:
         """Open a trade by hand, with no signal, at the current price (E23).
 
@@ -608,7 +668,9 @@ class PaperTradeManager[P]:
             raise PaperError(bad_lots)
         now = self._clock.now_ms()
         p = self._params()
-        refusal = self._entry_gate(now, p, c, cutoff=self._cutoff(c, p))
+        refusal = self._entry_gate(now, p, c, cutoff=self._cutoff(c, p)) or self._product_refusal(
+            product, c, now
+        )
         if refusal:
             raise PaperError(refusal)
         price = self._price(c.instrument_key)
@@ -652,6 +714,7 @@ class PaperTradeManager[P]:
             blocked=money.opening.held if self.bank else 0.0,
             banked=self.bank is not None,
             opening_cash=money.opening.cash if self.bank else None,
+            product=product,
         )
         self._opened(trade)
         return trade
@@ -660,11 +723,7 @@ class PaperTradeManager[P]:
         """Change an open trade's target and stop (E23), rounded to the nearest rupee (E24).
         They must stand at the current price, so a live feed is needed. The next tick is
         checked against them."""
-        trade = self.open_trades.get(trade_id)
-        if trade is None:
-            if self.store.get(trade_id) is None:
-                raise PaperError("unknown paper trade", not_found=True)
-            raise PaperError("paper trade is already closed")
+        trade = self._find_open(trade_id)
         if not self._feed_live():
             raise PaperError("feed is not live, so there is no price to check the levels at")
         price = self._price(trade.instrument_key)
@@ -684,31 +743,90 @@ class PaperTradeManager[P]:
 
     def close_manual(self, trade_id: str) -> PaperTrade:
         """Close an open trade by hand at the current price. Refused while the feed is not
-        live (spec §4): there would be no fair price to close at."""
-        trade = self.open_trades.get(trade_id)
-        if trade is None:
-            if self.store.get(trade_id) is None:
-                raise PaperError("unknown paper trade", not_found=True)
-            raise PaperError("paper trade is already closed")
+        live (spec §4): there would be no fair price to close at. A carried trade waits for its
+        market to open."""
+        trade = self._find_open(trade_id)
+        now = self._clock.now_ms()
+        if self._enforce_hours and not self._trading_at(trade.expiry, now):
+            raise PaperError("market is not open")
         if not self._feed_live():
             raise PaperError("feed is not live, so there is no price to close at")
         price = self._price(trade.instrument_key)
-        if price is None:
+        # a carried trade's contract may not have traded yet today
+        if price is None or ms_to_ist(price.ts).date() < ms_to_ist(now).date():
             raise PaperError("no price for this instrument yet")
         exit_price = price.to_close(trade.side)
-        return self._close(trade, exit_price, self._clock.now_ms(), "MANUAL", "live", None)
+        return self._close(trade, exit_price, now, "MANUAL", "live", None)
+
+    def set_product(self, trade_id: str, product: Product) -> PaperTrade:
+        """Carry an intraday trade, until its square-off; or have a carried one squared off, the
+        same day or, once that day's square-off is past, on the next working day (§8.10)."""
+        trade = self._find_open(trade_id)
+        if trade.product == product:
+            return trade
+        now = self._clock.now_ms()
+        today = ms_to_ist(now).date()
+        day: date | None = None
+        if product == "CARRY":
+            if trade.banked and trade.opening_cash is None:
+                raise PaperError("this trade was opened before trades could be carried")
+            refusal = self.carry_refusal(trade.expiry, now)
+            if refusal:
+                raise PaperError(refusal)
+        else:
+            day = today
+            if self._enforce_hours and (
+                not self._clock.is_trading_day(today)
+                or now >= self._square_off_ms(trade.expiry, today)
+            ):
+                day = self._clock.next_trading_day(today)
+            if day > self._carry_limit(trade.expiry):
+                raise PaperError("past the square-off time of its last day")
+        switched = replace(trade, product=product, square_off_day=day.isoformat() if day else None)
+        self.open_trades[trade.id] = switched
+        self._save(switched)
+        log.info("paper trade %s is now %s", trade.id, product)
+        return switched
+
+    def carry_refusal(self, expiry: str, now: int) -> str | None:
+        """Why a trade in a contract of that expiry cannot be held overnight, if it cannot."""
+        if not self._carry:
+            return "a replay's trades cannot be carried"
+        if self.rules.last_carry:
+            if ms_to_ist(now).date() >= self._carry_limit(expiry):
+                return "too near the contract's delivery period to be carried"
+        elif now >= self._closes_ms(expiry, date.fromisoformat(expiry)):
+            return "the contract has stopped trading"
+        return None
+
+    def last_day(self, trade: PaperTrade) -> date:
+        """The day the trade ends at the latest: an intraday one's square-off, a carried
+        option's expiry, or a carried future's last day before its delivery period. Never a day
+        already settled, which a change of the parameters could otherwise make it."""
+        entry_day = ms_to_ist(trade.entry_ts).date()
+        if trade.product == "INTRADAY":
+            chosen = trade.square_off_day
+            return date.fromisoformat(chosen) if chosen else entry_day
+        last = max(self._carry_limit(trade.expiry), entry_day)
+        mark = self._marks.get(trade.id)
+        if mark is not None:
+            last = max(last, self._clock.next_trading_day(date.fromisoformat(mark.day)))
+        return last
 
     # -- market inputs ---------------------------------------------------------
 
     def on_tick(self, st: StampedTick) -> None:
         """Target and stop, on every tick of an open trade's contract. A target is a resting
         limit order: met once the price the trade can close at reaches it. A stop is
-        triggered by the last price, then closes at that price."""
+        triggered by the last price, then closes at that price. A price sent outside the
+        contract's hours is not one to trade at."""
         if not self.open_trades:
             return
         t = st.tick
         price = Price.of(t)
         for trade in [x for x in self.open_trades.values() if x.instrument_key == t.key]:
+            if self._enforce_hours and not self._trading_at(trade.expiry, t.ts):
+                continue
             exit_price = price.to_close(trade.side)
             best = trade.best_price
             if best is None or trade.side * (exit_price - best) > 0:
@@ -749,9 +867,20 @@ class PaperTradeManager[P]:
         """The contracts of the open trades, whose prices the feed must keep sending."""
         return list(dict.fromkeys(t.instrument_key for t in self.open_trades.values()))
 
+    def expired(self) -> list[tuple[str, date]]:
+        """(index, expiry day) of the carried options waiting for what they settle at."""
+        return list(
+            dict.fromkeys(
+                (t.index, self.last_day(t))
+                for t in self.open_trades.values()
+                if t.id in self._waiting
+            )
+        )
+
     def tick(self, now_ms: int) -> None:
         """Housekeeping twice a second: note feed outages, hint each trade, store new best
-        prices, and square off on time."""
+        prices, then whatever has fallen due: the square-off, the evening settlement, an expiry
+        or a margin call."""
         if not self.open_trades:
             return
         live = self._feed_live()
@@ -763,17 +892,172 @@ class PaperTradeManager[P]:
         for trade_id in self._best_unsaved & self.open_trades.keys():
             self.store.upsert(self.open_trades[trade_id])  # nothing to tell the page
         self._best_unsaved.clear()
-        if not self._enforce_hours:
+        self._settle_up(now_ms, live=live)
+        self._answer_calls(now_ms, live=live)
+
+    # -- what falls due ----------------------------------------------------------
+
+    def _settle_up(self, now: int, *, live: bool, starting: bool = False) -> None:
+        """Every day not yet over for an open trade, in order up to today: first the trades that
+        end on it, then the evening's settlement of those held on, then whether the bank still
+        covers them. A day missed while the app was off or asleep is done from what was
+        recorded; done twice, nothing happens the second time."""
+        today = ms_to_ist(now).date()
+        day = min(self._next_day.values(), default=today)
+        while day <= today and self.open_trades:
+            here = [t for t in self.open_trades.values() if self._next_day[t.id] <= day]
+            for trade in here:
+                if self.last_day(trade) <= day:
+                    self._end(trade, now, live=live, starting=starting)
+            settled = [self._settle_evening(t, day, now) for t in here if t.id in self.open_trades]
+            if any(settled):
+                self._call_margin(day)
+            if day < today:
+                for trade_id in self._next_day.keys() & {t.id for t in here}:
+                    self._next_day[trade_id] = day + timedelta(days=1)
+            day += timedelta(days=1)
+
+    def _end(self, trade: PaperTrade, now: int, *, live: bool, starting: bool) -> None:
+        """Close a trade whose last day has come, once its time has: at the price now, or, for a
+        day missed, at the last one recorded on it."""
+        last = self.last_day(trade)
+        carried = trade.product == "CARRY"
+        if carried and trade.is_option:
+            self._expire(trade, last, now)
             return
+        today = ms_to_ist(now).date()
+        if not carried and not self._enforce_hours and not (starting and last < today):
+            return  # no square-off on time
+        at = self._square_off_ms(trade.expiry, last)
+        if now < at:
+            return
+        reason: ExitReason = "DELIVERY" if carried else "SQUARE_OFF"
+        if last < today:
+            self._close_stale(trade, at, None, reason)
+            return
+        price = self._price(trade.instrument_key)
+        if price is not None and live and trade.id not in self._gap:
+            self._close(trade, price.to_close(trade.side), now, reason, "live", None)
+        else:
+            self._close_stale(trade, now, price, reason)
+
+    def _expire(self, trade: PaperTrade, day: date, now: int) -> None:
+        """Settle an option held to its expiry: it pays how far the index's price is past its
+        strike. Without that price it waits a while, then closes at its own last one."""
+        closes = self._closes_ms(trade.expiry, day)
+        if now < closes + EXPIRY_GRACE_MS:
+            return
+        index_price = self.rules.expiry_price(trade.index, day) if self.rules.expiry_price else None
+        if index_price is not None:
+            worth = payoff(
+                call=trade.direction == "BUY_CE", strike=trade.strike, index_price=index_price
+            )
+            self._close(trade, worth, closes, "EXPIRY", "live", None)
+        elif now - self._waiting.setdefault(trade.id, now) >= EXPIRY_WAIT_MS:
+            self._close_stale(trade, closes, None, "EXPIRY")
+
+    def _settle_evening(self, trade: PaperTrade, day: date, now: int) -> bool:
+        """A future held past `day`: its change in P&L paid at the day's closing price, and its
+        margin worked out again there. With no price recorded that day, the change is left to the
+        next evening."""
+        closes = self._closes_ms(trade.expiry, day)
+        if (
+            self.rules.margin is None
+            or trade.opening_cash is None
+            or self.last_day(trade) <= day
+            or not self._clock.is_trading_day(day)
+            or not trade.entry_ts < closes <= now
+        ):
+            return False
+        mark = self._marks.get(trade.id)
+        if mark is not None and mark.day >= day.isoformat():
+            return False
+        price = self._closing_price(trade.instrument_key, day, closes)
+        if price is None:
+            return False
+        margin = round(self.rules.margin(self._params(), trade.index, price * trade.qty), 2)
+        mark = evening(
+            trade_id=trade.id,
+            day=day.isoformat(),
+            ts=closes,
+            price=price,
+            gross=trade.pnl_at(price)[0],
+            so_far=mark.gross if mark else 0.0,
+            margin_before=trade.blocked,
+            margin=margin,
+            arrives_on=self._clock.next_trading_day(day).isoformat(),
+        )
+        updated = replace(trade, blocked=margin)
+        self.store.settle_evening(mark, updated)
+        self._marks[trade.id] = mark
+        self.open_trades[trade.id] = updated
+        self._best_unsaved.discard(trade.id)
+        self._publish(updated)
+        log.info(
+            "paper trade %s settled for %s @ %.2f: %.2f",
+            trade.id,
+            mark.day,
+            price,
+            mark.cash + mark.arriving,
+        )
+        return True
+
+    def _closing_price(self, key: str, day: date, closes: int) -> float | None:
+        """The contract's last price on `day`; None when there is none."""
+        live = self._price(key)
+        if live is not None and ms_to_ist(live.ts).date() == day:
+            return live.ltp
+        last = self._last_recorded(key, closes) if self._last_recorded else None
+        return last.ltp if last and ms_to_ist(last.ts).date() == day else None
+
+    def _call_margin(self, day: date) -> None:
+        """After an evening's settlement: if the bank will not cover the margins at the next
+        open, with the money due in by then, the futures held are called."""
+        if self.bank is None:
+            return
+        opens_on = self._clock.next_trading_day(day)
+        if self.bank.shortfall(opens_on) <= 0:
+            self._set_calls(None)
+            return
+        opens = datetime.combine(opens_on, self._clock.open_time(opens_on), tzinfo=IST)
+        wait = timedelta(minutes=self._trade_params().settlement.margin_call_minutes)
+        self._set_calls(ist_to_ms(opens + wait))
+
+    def _set_calls(self, due: int | None) -> None:
+        """Call every future held overnight, or clear the calls. One already called keeps its
+        time."""
         for trade in list(self.open_trades.values()):
-            if now_ms < self._square_off_ms(trade.expiry, ms_to_ist(now_ms).date()):
+            new = due if due is None or trade.call_due is None else trade.call_due
+            if new == trade.call_due or (new is not None and trade.id not in self._marks):
                 continue
+            updated = replace(trade, call_due=new)
+            self.open_trades[trade.id] = updated
+            self._save(updated)
+            log.info("paper trade %s margin call: %s", trade.id, "met" if new is None else "made")
+
+    def _answer_calls(self, now: int, *, live: bool) -> None:
+        """Clear the margin calls once the bank covers them. Past their time, close futures at
+        the price now, the largest margin first, until it does."""
+        called = [t for t in self.open_trades.values() if t.call_due is not None]
+        if not called or self.bank is None:
+            return
+        due = min(t.call_due for t in called if t.call_due is not None)
+        day = max(ms_to_ist(now).date(), ms_to_ist(due).date())
+        for trade in sorted(called, key=lambda t: t.blocked, reverse=True):
+            if self.bank.shortfall(day) <= 0:
+                break
             price = self._price(trade.instrument_key)
-            if price is not None and live and trade.id not in self._gap:
-                exit_price = price.to_close(trade.side)
-                self._close(trade, exit_price, now_ms, "SQUARE_OFF", "live", None)
-            else:
-                self._square_off_stale(trade, now_ms, price)
+            if (
+                now < due
+                or not live
+                or price is None
+                or trade.id in self._gap
+                or (self._enforce_hours and not self._trading_at(trade.expiry, now))
+            ):
+                return
+            self._close(trade, price.to_close(trade.side), now, "MARGIN_CALL", "live", None)
+        if self.bank.shortfall(day) <= 0:
+            self._set_calls(None)
 
     # -- internals -------------------------------------------------------------
 
@@ -797,12 +1081,13 @@ class PaperTradeManager[P]:
         )
 
     def _paid(self, t: PaperTrade, gross: float, cost: float, exit_ts: int) -> PaperTrade:
-        """The trade with the money its close moves, for one whose opening moved any: a gain
-        arrives on its market's next working day."""
+        """The trade with the money its close moves, for one whose opening moved any: what its
+        evenings have not settled yet; a gain arrives on its market's next working day."""
         if t.opening_cash is None:
             return t
+        mark = self._marks.get(t.id)
         c = closing(
-            gross=gross,
+            gross=round(gross - (mark.gross if mark else 0.0), 2),
             charges=round(cost - t.charge_terms()[0], 2),
             paid=round(t.entry_price * t.qty, 2) if t.is_option else None,
         )
@@ -814,6 +1099,36 @@ class PaperTradeManager[P]:
             arrives_on=arrives if c.arriving > 0 else None,
         )
 
+    def _find_open(self, trade_id: str) -> PaperTrade:
+        trade = self.open_trades.get(trade_id)
+        if trade is None:
+            if self.store.get(trade_id) is None:
+                raise PaperError("unknown paper trade", not_found=True)
+            raise PaperError("paper trade is already closed")
+        return trade
+
+    def _product_refusal(self, product: Product, c: ManualContract, now: int) -> str | None:
+        return self.carry_refusal(c.expiry, now) if product == "CARRY" else None
+
+    def _carry_limit(self, expiry: str) -> date:
+        """The last day a trade in a contract of that expiry may be carried to."""
+        if self.rules.last_carry:
+            return self.rules.last_carry(self._params(), expiry, self._clock)
+        return date.fromisoformat(expiry)
+
+    def _closes_ms(self, expiry: str, day: date) -> int:
+        """When a contract of that expiry stops trading on `day`."""
+        return ist_to_ms(datetime.combine(day, self.rules.closes(expiry, day), tzinfo=IST))
+
+    def _trading_at(self, expiry: str, ts: int) -> bool:
+        """Whether a contract of that expiry trades at `ts`. The hours are its own: an index
+        option trades on after the index closes."""
+        at = ms_to_ist(ts)
+        day = at.date()
+        return self._clock.is_trading_day(day) and self._clock.open_time(
+            day
+        ) <= at.time() < self.rules.closes(expiry, day)
+
     def _square_off_ms(self, expiry: str, day: date) -> int:
         """When a trade in a contract of that expiry is squared off on `day`: the market's
         square-off time, but at the latest `square_off_before_close` minutes before the
@@ -823,16 +1138,18 @@ class PaperTradeManager[P]:
         wanted = datetime.combine(day, self.rules.square_off(self._params()), tzinfo=IST)
         return ist_to_ms(min(wanted, closes - margin))
 
-    def _square_off_stale(self, trade: PaperTrade, at_ms: int, last: Price | None) -> None:
-        """Square off at `at_ms` with no live price: at `last`, else at the last price
-        recorded since the entry, else at the entry."""
+    def _close_stale(
+        self, trade: PaperTrade, at_ms: int, last: Price | None, reason: ExitReason
+    ) -> None:
+        """Close as of `at_ms` with no live price: at `last`, else at the last price recorded
+        since the entry, else at the entry."""
         if last is None and self._last_recorded:
             last = self._last_recorded(trade.instrument_key, at_ms)
         if last is None or last.ts < trade.entry_ts:
-            self._close(trade, trade.entry_price, at_ms, "SQUARE_OFF", "stale", None)
+            self._close(trade, trade.entry_price, at_ms, reason, "stale", None)
             return
         age = max(0, at_ms - last.ts)
-        self._close(trade, last.to_close(trade.side), at_ms, "SQUARE_OFF", "stale", age)
+        self._close(trade, last.to_close(trade.side), at_ms, reason, "stale", age)
 
     def _hint(self, trade: PaperTrade, now: int) -> None:
         """Work out the trade's hint at its latest price; a change is recorded and published
@@ -841,8 +1158,7 @@ class PaperTradeManager[P]:
         if price is None:
             return
         exit_price = price.to_close(trade.side)
-        sq_ms = self._square_off_ms(trade.expiry, ms_to_ist(now).date())
-        minutes_left = (sq_ms - now) / 60_000 if self._enforce_hours else None
+        ends_ms, ends = self._ends(trade, ms_to_ist(now).date())
         h = trade_hint(
             HintInputs(
                 side=trade.side,
@@ -854,8 +1170,8 @@ class PaperTradeManager[P]:
                 best=trade.best_price if trade.best_price is not None else trade.entry_price,
                 cost_per_unit=trade.cost_at(exit_price) / trade.qty if trade.qty else 0.0,
                 bias_label=self._labels.get(trade.index),
-                minutes_left=minutes_left,
-                square_off_at=ms_to_ist(sq_ms).time(),
+                minutes_left=None if ends_ms is None else (ends_ms - now) / 60_000,
+                ends=ends,
             ),
             self._trade_params().hints,
         )
@@ -874,16 +1190,24 @@ class PaperTradeManager[P]:
         self._best_unsaved.discard(trade.id)
         self._save(updated)
 
+    def _ends(self, trade: PaperTrade, today: date) -> tuple[int | None, str]:
+        """When the app ends the trade today and how the hint words it; None on any other day,
+        or when the square-off is not enforced."""
+        expires = trade.product == "CARRY" and trade.is_option
+        if not self._enforce_hours or self.last_day(trade) != today:
+            return None, ""
+        if expires:
+            ms = self._closes_ms(trade.expiry, today)
+            return ms, f"Expires at {ms_to_ist(ms):%H:%M}"
+        ms = self._square_off_ms(trade.expiry, today)
+        return ms, f"Square-off at {ms_to_ist(ms):%H:%M}"
+
     def _entry_gate(self, now: int, p: P, c: ManualContract, *, cutoff: time | None) -> str | None:
         """Why no trade may be opened in `c` now, if anything. `cutoff` is the signal cut-off
-        a trade opened by hand is held to. The hours are the contract's own: an index option
-        trades on after the index closes."""
+        a trade opened by hand is held to."""
         if self._enforce_hours:
             day, t = ms_to_ist(now).date(), ms_to_ist(now).time()
-            opens = self._clock.open_time(day)
-            if not self._clock.is_trading_day(day) or not (
-                opens <= t < self.rules.closes(c.expiry, day)
-            ):
+            if not self._trading_at(c.expiry, now):
                 return "market is not open"
             if now >= self._square_off_ms(c.expiry, day):
                 return "past the square-off time"
@@ -913,7 +1237,7 @@ class PaperTradeManager[P]:
         publish it."""
         if self._hold and trade.instrument_key not in self.held_keys():
             self._hold(SubscriptionChange(trade.index, add=[trade.instrument_key], remove=[]))
-        self.open_trades[trade.id] = trade
+        self._track(trade)
         t = trade
         self.store.add_levels(
             LevelChange(t.id, t.entry_ts, t.target_price, t.stop_price, t.entry_price, "entry")
@@ -927,19 +1251,25 @@ class PaperTradeManager[P]:
             trade.entry_price,
         )
 
+    def _track(self, trade: PaperTrade, mark: Mark | None = None) -> None:
+        self.open_trades[trade.id] = trade
+        self._next_day[trade.id] = ms_to_ist(trade.entry_ts).date()
+        if mark is not None:
+            self._marks[trade.id] = mark
+            self._next_day[trade.id] = date.fromisoformat(mark.day) + timedelta(days=1)
+
     def _restore(self) -> None:
-        """Pick up trades left open by a restart. The app was away, so that is a gap."""
-        today = self._clock.today()
+        """Pick up trades left open by a restart. The app was away, so that is a gap; what it
+        missed is done now (`_settle_up`)."""
         for trade in self.store.read(status="open"):
             if not self.rules.owns(trade.index):
                 continue  # another market's manager restores it
-            entry_day = ms_to_ist(trade.entry_ts).date()
-            if entry_day >= today:
-                self.open_trades[trade.id] = trade
-                self._gap.add(trade.id)
+            if trade.product == "CARRY" and not self._carry:
                 continue
-            # Left open on an earlier day: it should have been squared off then.
-            self._square_off_stale(trade, self._square_off_ms(trade.expiry, entry_day), None)
+            marks = self.store.marks(trade.id)
+            self._track(trade, marks[-1] if marks else None)
+            self._gap.add(trade.id)
+        self._settle_up(self._clock.now_ms(), live=False, starting=True)
 
     def _close(
         self,
@@ -953,7 +1283,7 @@ class PaperTradeManager[P]:
         """Close at `price`, stamped `ts`; `age_ms` is how old a stale exit price was. The
         bank settles from the stored row, so saving it is the settlement."""
         gross, _ = trade.pnl_at(price)
-        cost = trade.cost_at(price, squared_off=reason == "SQUARE_OFF")
+        cost = trade.cost_at(price, reason)
         net = round(gross - cost, 2)
         # never before entry: a square-off time or tick stamp can be earlier
         exit_ts = max(ts, trade.entry_ts)
@@ -969,9 +1299,12 @@ class PaperTradeManager[P]:
             gross=gross,
             net=net,
             warning=None,
+            call_due=None,
         )
         self.open_trades.pop(trade.id, None)
         self._gap.discard(trade.id)
+        for of_open in (self._marks, self._next_day, self._waiting):
+            of_open.pop(trade.id, None)
         if self._hold and trade.instrument_key not in self.held_keys():
             self._hold(SubscriptionChange(trade.index, add=[], remove=[trade.instrument_key]))
         self._save(closed)
@@ -982,6 +1315,9 @@ class PaperTradeManager[P]:
 
     def _save(self, trade: PaperTrade) -> None:
         self.store.upsert(trade)
+        self._publish(trade)
+
+    def _publish(self, trade: PaperTrade) -> None:
         if self._on_trade:
             self._on_trade(trade)
 

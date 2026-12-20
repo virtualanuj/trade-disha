@@ -30,7 +30,8 @@ class Rates:
     stamp_pct: float
     sebi_per_crore: float
     gst_pct: float  # on the brokerage and the fees, not on the tax or the stamp duty
-    square_off_fee: float  # rupees, when the app closes the trade at the square-off
+    square_off_fee: float  # rupees, when the app closes the trade for the trader
+    exercise_tax_pct: float = 0.15  # of what an option pays at its expiry (spec §8.10)
 
     def to_json(self) -> str:
         return json.dumps(asdict(self))
@@ -80,6 +81,7 @@ def rates_for(p: Charges, schedule: ChargeSchedule) -> Rates:
         sebi_per_crore=p.sebi_per_crore,
         gst_pct=p.gst_pct,
         square_off_fee=p.square_off_fee,
+        exercise_tax_pct=p.exercise_tax_pct,
     )
 
 
@@ -98,6 +100,13 @@ def order_charges(r: Rates, value: float, *, sale: bool, squared_off: bool = Fal
         gst=round(r.gst_pct / 100 * (r.brokerage + exchange + sebi + square_off), 2),
         square_off=square_off,
     )
+
+
+def exercise_charges(r: Rates, payout: float) -> OrderCharges:
+    """What an option held to its expiry is charged: no order is placed, so only the tax on
+    what it pays."""
+    tax = round(r.exercise_tax_pct / 100 * payout, 2)
+    return OrderCharges(brokerage=0.0, tax=tax, exchange=0.0, sebi=0.0, stamp=0.0, gst=0.0)
 
 
 def exit_terms(r: Rates, *, sale: bool) -> tuple[float, float]:

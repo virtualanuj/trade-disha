@@ -59,6 +59,8 @@ class TradeDesk:
             trade_params=lambda: s.params().section(TradeParams),
             on_trade=self.on_trade,
             bank=self.bank,
+            # a replay's days are in the past: the database's carried trades are not its own
+            carry=s.settings.feed_provider != "replay",
         )
 
     def on_trade(self, t: PaperTrade) -> None:

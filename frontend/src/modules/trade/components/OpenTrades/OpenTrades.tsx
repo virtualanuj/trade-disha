@@ -4,6 +4,7 @@ import { closePaperTrade } from '../../api'
 import type { PaperTradeOut } from '../../types'
 import { instrumentLabel, isLong } from '../../../../core/lib/direction'
 import {
+  fmtDate,
   fmtDuration,
   fmtIstTime,
   fmtMoney,
@@ -15,6 +16,7 @@ import { moneyIn } from '../../lib/money'
 import { basisOf, levelPnl } from '../../lib/pnl'
 import { useInFlight } from '../../lib/useInFlight'
 import { LevelsEditor } from '../LevelsEditor/LevelsEditor'
+import { CarryBadge, ProductSwitch } from '../Product/Product'
 import { TradeChartButton } from '../TradeChartButton/TradeChartButton'
 import { TradeHint } from '../TradeHint/TradeHint'
 
@@ -109,8 +111,12 @@ export function OpenTrades({
                     {instrumentLabel(t)}
                     <span className="ml-1 text-fg-muted">×{t.qty}</span>{' '}
                     {t.manual ? <ManualBadge /> : null}
+                    <CarryBadge trade={t} />
                   </td>
-                  <td className="text-right" title={`opened ${fmtIstTime(t.entry_ts)}`}>
+                  <td
+                    className="text-right"
+                    title={`opened ${fmtDate(t.entry_ts)} ${fmtIstTime(t.entry_ts)}`}
+                  >
                     {fmtPrice(t.entry_price)}
                   </td>
                   <td className="text-right">{fmtPrice(t.ltp)}</td>
@@ -152,6 +158,7 @@ export function OpenTrades({
                   <td className="text-right text-fg-muted">{fmtDuration(now - t.entry_ts)}</td>
                   <td className="whitespace-nowrap text-right font-sans">
                     <TradeChartButton trade={t} />
+                    <ProductSwitch trade={t} />
                     <button
                       type="button"
                       className="mr-1 rounded border border-border px-2 py-0.5 text-fg-muted hover:text-fg disabled:opacity-50"

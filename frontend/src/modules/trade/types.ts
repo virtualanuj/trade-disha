@@ -4,7 +4,17 @@
  */
 import type { BiasPoint, FrameBase, SignalDirection, SignalOut } from '../../core/api/types'
 
-export type ExitReason = 'TARGET' | 'STOP' | 'SQUARE_OFF' | 'MANUAL'
+export type ExitReason =
+  | 'TARGET'
+  | 'STOP'
+  | 'SQUARE_OFF'
+  | 'MANUAL'
+  // a trade held overnight (spec §8.10)
+  | 'EXPIRY'
+  | 'DELIVERY'
+  | 'MARGIN_CALL'
+/** squared off the same day, or held overnight (spec §8.10) */
+export type Product = 'INTRADAY' | 'CARRY'
 export type FillQuality = 'live' | 'after_gap' | 'stale'
 
 /** One cash move in the paper bank: the opening deposit, then one per change of it. */
@@ -20,11 +30,19 @@ export interface BankLedgerEntryOut {
   config_version: number | null
 }
 
-/** Money closed trades bring in on a later day (spec §8.9). */
+/** Money trades bring in on a later day (spec §8.9). */
 export interface ArrivalOut {
   /** ISO */
   day: string
   amount: number
+}
+
+/** The bank does not cover the futures held overnight (spec §8.10). */
+export interface MarginCallOut {
+  /** what to add, or free, to clear it */
+  short: number
+  /** epoch ms: from then on futures are closed until it is covered */
+  due: number
 }
 
 /** The paper bank that funds paper trades (spec §8.5). Mirrors trade:api/trades.py BankOut. */
@@ -52,6 +70,7 @@ export interface BankOut {
   open_trades: number
   /** oldest first */
   ledger: BankLedgerEntryOut[]
+  call: MarginCallOut | null
 }
 
 export type StatementKind =
@@ -61,6 +80,7 @@ export type StatementKind =
   | 'PREMIUM'
   | 'SALE'
   | 'MARGIN'
+  | 'DAILY'
   | 'RELEASE'
   | 'ARRIVE'
   // trades opened before the payments (spec §8.9)
@@ -146,6 +166,11 @@ export interface PaperTradeOut {
    * closes, and for a trade from before the payments (spec §8.9) */
   arriving: number | null
   arrives_on: string | null
+  product: Product
+  /** the ISO day an open trade ends at the latest; null once closed */
+  last_day: string | null
+  /** epoch ms when a margin call closes it unless money is added; null: no call */
+  call_due: number | null
   /** target or stop changed after it opened (E23) */
   levels_edited: boolean
   /** opened by hand, with no signal (E23) */
@@ -231,6 +256,20 @@ export interface ChargeOut {
   amount: number
 }
 
+/** One evening's settlement of a future held overnight (spec §8.10). */
+export interface MarkOut {
+  /** the trading day, ISO */
+  day: string
+  ts: number
+  /** the day's closing price */
+  price: number
+  /** a loss, paid that evening; never above zero */
+  cash: number
+  /** a gain, and the ISO day it came in */
+  arriving: number
+  arrives_on: string | null
+}
+
 /** One trade and the signal it was taken from (`GET /api/paper-trades/{id}`, E19). */
 export interface PaperTradeDetailOut {
   trade: PaperTradeOut
@@ -240,6 +279,8 @@ export interface PaperTradeDetailOut {
   levels: LevelChangeOut[]
   /** every hint, oldest first (E64) */
   hints: HintChangeOut[]
+  /** every evening settlement, oldest first (E82) */
+  marks: MarkOut[]
 }
 
 /** What a trade opened by hand would be now (`GET /api/paper-trades/ticket`, E23). */
@@ -272,6 +313,9 @@ export interface TicketOut {
   available: number | null
   /** why an open would be refused now */
   refusal: string | null
+  /** the last day it may be carried to, ISO, or why it cannot be held overnight */
+  carry_until: string | null
+  carry_refusal: string | null
 }
 
 export interface PaperTradeFrame extends FrameBase {

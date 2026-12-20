@@ -93,6 +93,13 @@ class TradeRules[P]:
     # the last time a trade may be opened by hand: (params, is expiry day) -> the signal
     # cut-off (E23). Signal trades are not held to it.
     last_entry: Callable[[P, bool], time] | None = None
+    # the last day a trade may be carried to: (params, the contract's expiry, the market's
+    # clock) -> that day, at whose square-off it is closed, before any delivery. None: carried
+    # to the expiry, and settled there at `expiry_price`
+    last_carry: Callable[[P, str, MarketClock], date] | None = None
+    # what an index option is settled against: (index, its expiry day) -> the index's price, or
+    # None while it is not known
+    expiry_price: Callable[[str, date], float | None] | None = None
 
 
 @dataclass(frozen=True)
@@ -133,6 +140,9 @@ class TradeBook(Protocol):
     def held_keys(self) -> list[str]:
         """The contracts of the open trades, whose prices the feed must keep sending."""
 
+    def expired(self) -> list[tuple[str, date]]:
+        """(index, expiry day) of the open trades waiting for what they settle at."""
+
 
 class Trading(Protocol):
     """Opens a market's book; one per session."""
@@ -156,6 +166,9 @@ class NoBook:
         return
 
     def held_keys(self) -> list[str]:
+        return []
+
+    def expired(self) -> list[tuple[str, date]]:
         return []
 
 

@@ -37,6 +37,15 @@ const bank: BankOut = makeBank({
 })
 
 describe('Bank', () => {
+  it('says what a margin call is short of, and when futures are closed for it', () => {
+    const due = Date.UTC(2026, 10, 23, 4, 30) // 10:00 IST
+    const { rerender } = render(<Bank bank={{ ...bank, call: { short: 18_658, due } }} />)
+    const notice = screen.getByRole('status')
+    expect(notice).toHaveTextContent('Margin call: ₹18,658 short. From 23/11/2026 10:00')
+    rerender(<Bank bank={bank} />)
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
   it('shows the cash, the margin used, what is free and the P&L since the bank opened', () => {
     render(<Bank bank={bank} openTrades={[trade, { ...trade, id: 't9', live_net: -90 }]} />)
     expect(screen.getByTestId('bank-balance')).toHaveTextContent('₹25,12,500')

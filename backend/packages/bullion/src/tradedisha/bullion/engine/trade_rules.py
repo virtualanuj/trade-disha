@@ -3,11 +3,21 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import time
+from datetime import date, time, timedelta
 
 from tradedisha.bullion.market.tracker import CONTRACTS
 from tradedisha.bullion.parameters import BullionParams
+from tradedisha.core.clock import MarketClock
 from tradedisha.core.engine.trading import TradeRules
+
+
+def last_carry_day(p: BullionParams, expiry: str, clock: MarketClock) -> date:
+    """The trading day before the contract's delivery period, its last `delivery_days` trading
+    days: a future still open into it could end in metal, not money."""
+    day = date.fromisoformat(expiry) + timedelta(days=1)
+    for _ in range(p.bullion.delivery_days + 1):
+        day = clock.trading_day_before(day)
+    return day
 
 
 def bullion_rules(
@@ -25,4 +35,5 @@ def bullion_rules(
         margin=lambda p, metal, value: p.bullion.margin_pct(metal) / 100 * value,
         entry_block=entry_block,
         last_entry=lambda p, _expiry_day: p.bullion.last_signal_time,
+        last_carry=last_carry_day,
     )
