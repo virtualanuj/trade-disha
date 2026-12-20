@@ -454,13 +454,17 @@ class UpstoxProvider:
         except LoginNeededError:
             log.warning("Upstox rejected the access token; login needed")
             self._state = "disconnected"
-            if self._on_unauthorized is not None:
+            # a login changed meanwhile was not the one refused
+            if self._on_unauthorized is not None and self._token() == token:
                 await self._on_unauthorized()
             return False
         except Exception as exc:
             self._limited = _refused(exc)
             if self._limited:
-                log.warning("Upstox refused the socket (HTTP 403): its connection limit")
+                log.warning(
+                    "Upstox refused the socket (HTTP 403): its connection limit, or an"
+                    " Analytics Token it does not take for live prices"
+                )
             else:
                 log.warning("Upstox feed connect failed: %s", type(exc).__name__)
             self._state = "disconnected"

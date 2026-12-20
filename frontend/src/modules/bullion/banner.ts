@@ -1,5 +1,5 @@
 import type { BullionHealth, BullionStatusOut } from './types'
-import type { HealthResponse } from '../../core/api/types'
+import type { BannerCode, HealthResponse } from '../../core/api/types'
 import type { Banner } from '../../core/components/StatusBanner/banner'
 import { fmtIstTime } from '../../core/lib/format'
 
@@ -42,6 +42,15 @@ function fromBullion(b: BullionStatusOut): Banner | null {
   }
 }
 
+/** no feed at all, on any market: these come before MCX's own state */
+const NO_FEED: ReadonlySet<BannerCode> = new Set([
+  'login_missing',
+  'login_expired',
+  'token_missing',
+  'token_expired',
+  'feed_not_started',
+])
+
 /**
  * An MCX tab's banner. The tab follows MCX hours, so the NSE session banners give way to
  * the bullion one. Login and connection problems still come first, and an index outage is
@@ -50,7 +59,7 @@ function fromBullion(b: BullionStatusOut): Banner | null {
 export function bullionBanner(health: HealthResponse, server: Banner | null): Banner | null {
   const status = bullionStatus(health)
   if (!status) return server
-  if (server?.login || health.banner?.code === 'feed_not_started') return server
+  if (health.banner && NO_FEED.has(health.banner.code)) return server
   const bullion = fromBullion(status)
   if (bullion?.level === 'error') return bullion
   if (server && health.banner?.code === 'feed_gap') return { ...server, stale: false }

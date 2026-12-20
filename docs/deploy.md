@@ -1,0 +1,299 @@
+# Deploy TradeDisha to OCI Mumbai
+
+**Status (20/12/2026):** Part 2 is built (E85) and works with a real Analytics Token. Parts 1
+and 3 are planned, not built: none of their files or `make` commands exist yet. Reviewed on 20/12/2026 against the code and Oracle's, Upstox's
+and WebKit's own pages; what the review changed is listed at the end.
+
+## Context
+
+The app runs only on the Mac today. The bundles (`scripts/build.sh`) were made portable for a
+cloud server, but the server part was parked on 18/12/2026 (`docs/tdv2.md`, "Deploying an
+app"). It is now wanted on OCI, in `ap-mumbai-1`.
+
+**The owner's decisions (20/12/2026)**
+- The server runs the **full app by default**, and can run `nse` or `bullion` instead, one app
+  at a time. It has its own Upstox account. The Mac uses another Upstox account, on synthetic or
+  replay, and can also run any of the three.
+- The OCI account is a free one with Mumbai as its home region. The owner has a domain.
+- Everything is automated: Terraform for the cloud side, scripts for the server.
+- The page is behind **one username and password, asked by Caddy**. This replaces the "no
+  sign-in" decision of 16/12. No social login for now.
+- **Admin gets a choice of Upstox login**: the daily login as today, or Upstox's Analytics
+  Token.
+- **The Mac's current parameters become the defaults** for every new install.
+
+**Outcome:** `https://<domain>` opens the live app from anywhere after the password, and
+`make deploy` ships a new version from the Mac.
+
+**Order of work:** Part 1 (defaults, small), Part 2 (Upstox login choice), Part 3 (the
+server). Each is its own enhancement and milestone: E84, E85, E86.
+
+---
+
+## Part 1: the current parameters become the defaults (E84)
+
+`config/<section>/params.toml` seeds every new database, so the values go there. The server and
+any new install then start with them. Existing databases don't change. These are the values in
+force in the Mac's `data/live.sqlite` (version 22) that differ from the files:
+
+| Section | Changes (file → new default) |
+|---|---|
+| core | `news.poll_seconds` 180 → 900 |
+| nse bias, weights | `entry_threshold` 0.50 → 0.65; `trend` 0.40 → 0.50; `oi` 0.35 → 0.30; `premium` 0.25 → 0.20 |
+| nse signal | `atr_period` 14 → 25; `target_pct` 30 → 20; `last_signal_time` 15:00 → 15:30; `last_signal_time_expiry` 13:00 → 15:30 |
+| nse other | `supertrend_period` 10 → 20; `iv_change` factor on → off; `square_off_time` 15:15 → 15:45; `chain.strike_window` 10 → 8 (not read by the app) |
+| bullion | `atr_period` 14 → 25; `supertrend_period` 10 → 20; `target_pct` 0.4 → 1.0; `stop_pct` 0.2 → 1.0; `signal_ttl_seconds` 300 → 120; `eval_offset_seconds` 20 → 10 |
+| bullion times | `first_signal_time` 09:15 → 09:00; `last_signal_time` 22:45 → 23:55; `square_off_time` 23:00 → 23:58 |
+
+- **Not carried:** the BANKNIFTY values and the old flat costs, which the app no longer has. The
+  charges and settlement settings (E82) are not in version 22 and keep their file values.
+- **Late signals, to check when building:** these times run up to the close, and past it for
+  bullion's square-off. Since E82 a trade is squared off 10 minutes before its contract stops
+  trading, so a signal after 15:35 (NIFTY options) or 23:45 (MCX) may have no time to be held.
+  The values are carried as they are; a test shows what such a signal does, and the owner
+  decides if it matters.
+- Also updated: the table in spec §3.2, the defaults in `signal.md`, and the tests that assert
+  the old values.
+
+---
+
+## Part 2: Admin → Upstox, a choice of login (E85)
+
+**Built on 20/12/2026.** The design as built is spec §14.4; what follows is the plan,
+with one change since: the Analytics Token is the default, not the daily login.
+
+A new Upstox drawer in Admin, built like the cTrader one (`ctrader:api/routes.py`,
+`frontend/src/connectors/ctrader/`):
+
+```
+Upstox login   (•) Daily login      ( ) Analytics Token
+Token          ••••ab12   saved 21/12/2026, lasts to about 21/12/2027
+               [ paste a new token ]  [Save]  [Test]  [Forget]
+```
+
+- **Daily login** works as it does today.
+- **Analytics Token** is created on Upstox's Developer Apps page, in its Analytics tab. It is
+  read-only, lasts a year, is limited to one per account, and cannot place orders. Prices and
+  candles work with it from any server.
+- With the token chosen, the top bar shows no Login or Logout. A missing or refused token shows
+  a banner that points to this drawer.
+- Switching takes effect without a restart, keeps both credentials and never revokes either.
+  The token is stored in the database as cTrader's is, and is masked on the page and in the log.
+
+**A new trading day.** Today the morning login is what loads the day's contracts. With a yearly
+token nothing would, so core gains a check from 08:45 IST: when the session is from an earlier
+day and the login is valid, it calls the existing `AppState.start_session()`, and tries again if
+that fails. With the daily login it does nothing, because the old token ended at 03:30.
+
+**Test** tries a price request and the live price stream. One user
+[reports a 403](https://community.upstox.com/t/market-data-feed-v3-http-403-forbidden-during-websocket-handshake-despite-successful-authorisation/18828)
+on the stream with this token. The app reads a 403 as "too many connections", so that message
+must also name the token as a possible cause.
+
+**Code:** in the `upstox` package, a new migration, `upstox:auth.py` (`valid_token` included, which
+the history tool uses), `upstox:connection.py` and new routes; in core, the day check, the kind of
+login in the connection's health, and the banner; on the page, the drawer in
+`frontend/src/connectors/upstox/`.
+
+---
+
+## Part 3: the server (E86)
+
+### Design
+
+```
+browser --HTTPS--> Caddy :443 (password) --> TradeDisha 127.0.0.1:8000 (page, /api, /ws*)
+                                             home: /srv/tradedisha (separate data disk)
+```
+
+| Item | Choice | Why |
+|---|---|---|
+| Server | `VM.Standard.A1.Flex`, Ubuntu 24.04 Arm, **2 OCPU, 2 GB**, 1 GB swap | The app needs 1 CPU and 1 GB (README). The second CPU keeps password checks off the app's. The free allowance is 2 OCPU and 12 GB |
+| Disks | 50 GB boot, **100 GB data** (200 GB free in total) | The full app's ticks grow about 16 GB a month. History survives replacing the server |
+| Backup | Weekly volume backup, kept 4 weeks | Stays within the 5 free backups |
+| Address | Reserved public IP and a DNS A record | The address survives a server rebuild |
+| Ports | 80 and 443 open; 22 only from the owner's IP (`admin_cidr`) | The app itself stays on 127.0.0.1 |
+| Runs as | systemd, not Docker | The bundle's `run.sh` already does the install and start |
+
+### Which app runs
+
+`make deploy` ships the full app. `make deploy APP=nse` or `APP=bullion` ships that one instead.
+
+| App | Markets | Logins | Tick growth, a month (README's estimate) |
+|---|---|---|---|
+| `full` (default) | NIFTY, gold and silver | Upstox, cTrader | about 16 GB |
+| `nse` | NIFTY | Upstox | about 7 GB |
+| `bullion` | gold and silver | Upstox, cTrader | about 9 GB |
+
+- **One app at a time.** The apps share the server's one database, so for both markets run `full`.
+  Each deploy replaces the app that was running.
+- **Switching keeps everything:** trades, bank, parameters and history carry over. The market left
+  out records nothing while it is off, and its open paper trades are not followed until it runs
+  again, so close them first.
+- The server's size, disk, password and address are the same for all three. One Upstox API app
+  serves them all, since the redirect address doesn't change.
+- The Mac's choice is separate (`make start APP=...`). Its replays use only days recorded on the Mac.
+
+### The password
+
+- Caddy's `basic_auth` covers the page, `/api` and the WebSockets. The app's code doesn't change.
+- **Safari needs a cookie as well.** It does not send the password on WebSockets
+  ([WebKit bug 80362](https://bugs.webkit.org/show_bug.cgi?id=80362), still open, reported again
+  on macOS 26 and iOS 26), so prices would freeze. Once the password is accepted, Caddy sets a
+  random `HttpOnly`, `Secure`, `SameSite=Strict` cookie, and `/ws*` accepts either the cookie or
+  the password.
+- `make server-setup` asks for the password on the server and stores only its bcrypt hash there.
+  `make server-password` changes it and replaces the cookie's value.
+- Use a long generated password. Caddy does not limit repeated guesses, and each guess costs
+  CPU by design, so Caddy's service also gets a CPU limit.
+- Caddy refuses requests whose `Origin` is another site, because a browser sends a saved
+  password with those too.
+- HTTP/3 is off: port 443 is open for TCP only, and an iOS 26 WebSocket fault may involve it.
+
+### Free-account risks
+
+- **Idle reclaim.** Oracle may reclaim a server whose CPU, network *and* memory all stay under
+  20% for 7 days. 20% of 2 GB is about 400 MB. The app (134 MB settled, in a replay) plus Ubuntu
+  is near that, not safely above it, so the real figure is checked after a day.
+- **Pay As You Go is still recommended**, mainly because Arm servers are easier to get. Users say
+  it also stops idle reclaim, but Oracle's pages don't say so: ask Oracle. Use within the free
+  allowance costs nothing, and Terraform adds a small budget with an email alert (an alert, not
+  a cap).
+- **"Out of host capacity"** when creating an Arm server: retry later, or upgrade. The free AMD
+  micro (1/8 OCPU, 1 GB) is too small to fall back on.
+
+### Files
+
+New:
+- `deploy/oci/*.tf`, `terraform.tfvars.example`: network, security list, server, data disk,
+  backup policy, reserved IP, budget. State stays local and gitignored; no app secrets go in
+  Terraform.
+  - `prevent_destroy` on the server, data disk and IP.
+  - The server ignores changes of image (`ignore_changes`). Otherwise a newer Ubuntu image would
+    make a later `terraform apply`, even one that only updates `admin_cidr`, try to replace it.
+- `deploy/server/setup.sh`: safe to run again. Formats the data disk **only if it has no
+  filesystem**, mounts it, adds swap, opens 80/443 in Ubuntu's own iptables (OCI's images block
+  them), installs uv and Caddy, creates the `tradedisha` user, checks that the domain points at
+  this server, asks for the password, and installs the files below.
+- `deploy/server/{tradedisha.service,Caddyfile}`: the app's unit has `Restart=always` and
+  `RequiresMountsFor=/srv/tradedisha`, so it never writes a fresh database to the boot disk.
+- `deploy/server.env.example` (domain, username) and `deploy/home.env.example` (the server's
+  `.env`). Real copies are gitignored and installed with mode 600.
+- `scripts/deploy.sh [full|nse|bullion]`: build, upload, switch, check, roll back (below).
+
+Changed:
+- `Makefile`: `server-setup`, `server-password`, `server-status` (disk, database size, memory,
+  running app and release), `server-logs`, `server-rollback`, `deploy`.
+- `.gitignore`: Terraform state, tfvars and the real env files.
+- Docs, with each part as it is built: `enhancements.md`, `plan.md`, `spec.md` (for the server, a
+  new last subsection in §2, and §30), `README.md` and `tdv2.md` where they say "not planned" or
+  "no sign-in", and `CLAUDE.md`. `intent.md` waits for the owner's compaction.
+
+### `make deploy`
+
+1. **Builds** the app with `scripts/build.sh <app>`: `APP`, else `full`, whatever `TRADEDISHA_APP`
+   says in the Mac's `.env`. `TRADEDISHA_DIST` is the absolute path of the repo's `data/deploy`,
+   never `dist/`, which the Mac's app may be running from. If the server runs a different app, it
+   names both and asks before switching.
+2. **Refuses while a market is open**, as a restart leaves a gap in the ticks. It asks the
+   running app (`/api/health`, over SSH), which knows the holidays and special sessions. If the
+   app can't answer, it refuses on weekdays from 08:30 to midnight IST. It always refuses 08:30
+   to 09:00 IST. `FORCE=1` overrides.
+3. **Copies the database first** when the release has a new migration, with the app stopped. If
+   the copy would not fit on the disk, the deploy stops and says so. The old code would open the
+   newer database without complaint (`core:store/db.py`), so it can't be relied on to object.
+4. **Uploads** to `/opt/tradedisha/releases/<app>-<commit>-<time>` and runs `uv sync` there while the
+   old version still runs, then switches the `current` link and restarts.
+5. **Checks** `/api/health` (the app's name included), the running release's commit, and the startup log. Health alone is
+   not enough: it says `ok` even when the feed did not start. On failure it switches back,
+   restores the database copy if there is one, and prints the log.
+6. **Reports** `config/` files that differ from the server's, since an upgrade never overwrites
+   them (`CONFIG=push` sends the repo's holiday and US-event lists), and warns when the data
+   disk is over 70% full. The last 3 releases are kept.
+
+With the daily login, a night deploy can't prove the live feed works, because there is no valid
+login until morning. `make server-rollback` is for that morning. It returns to the release before,
+which may be another app, and says which. Going back across a migration
+also restores the database copy, so it asks first: anything recorded since is lost.
+
+### Steps to go live
+
+1. **Owner:** `brew install hashicorp/tap/terraform oci-cli`, then `oci setup config`, and add the
+   API key in the OCI console. Ideally upgrade to Pay As You Go.
+2. **Create the server:** fill in `terraform.tfvars`, run `terraform plan`, and after the owner
+   has read it, `terraform apply`. Add the DNS A record for the IP it prints.
+3. **Check Upstox from the server early**, before the rest is built: fetch an instrument file
+   from `assets.upstox.com` and reach `api.upstox.com`. Access from an OCI address is untested.
+4. **Owner:** in the server's Upstox account, create an API app with redirect
+   `https://<domain>/api/auth/callback`.
+5. **Fill in the env files.** `home.env` sets `TRADEDISHA_FEED_PROVIDER=upstox`,
+   `TRADEDISHA_DB_PATH=data/live.sqlite`, the Upstox key and secret,
+   `TRADEDISHA_UPSTOX_REDIRECT_URI` (as in step 4) and `TRADEDISHA_MCX_CLOSE=23:55`
+   (back to 23:30 when US daylight time starts).
+6. `make server-setup`, then `make deploy` (or with `APP=nse` or `APP=bullion`).
+7. Open the page, enter the password, paste the server account's Analytics Token in Admin →
+   Upstox, press Test, then Save. Enter the cTrader credentials in Admin → cTrader (not for
+   `nse`, which has no cTrader).
+8. If the Test fails, choose the daily login in Admin → Upstox and log in. Going live does not
+   depend on the token.
+
+### Running it
+
+- **Each day:** nothing to do with the Analytics Token. With the daily login, log in to Upstox
+  before 09:00.
+- **Each month or so:** delete old ticks in Admin → Data, and look at `make server-status`. OCI
+  has no alert for a full disk.
+- **When the home IP changes:** update `admin_cidr` and run `terraform apply`, or SSH and
+  `make deploy` stop working. The page is not affected.
+- **History:** the server starts with a new database, since machines share nothing (16/12). It
+  has the parameters from Part 1, but none of the Mac's trades, signals or ticks.
+
+---
+
+## Verification
+
+- **Part 1:** a new database starts with exactly the values in the table, compared with version
+  22. `make check` is green.
+- **Part 2:** tests first, for switching, masking, a refused token, the 08:45 day change (once
+  only, with a retry), and that switching revokes nothing. Then a live day on each method.
+- **Part 3, before any cloud step:** `shellcheck`, `terraform validate`, `caddy validate` and
+  `make check`. Run the bundle in an Arm Ubuntu container on the Mac with the synthetic feed,
+  behind Caddy.
+- **Password:** without it, the page, `/api/health` and `/ws` all give 401. With it, prices move
+  in Chrome, Safari on the Mac and Safari on the iPhone. A request from another origin is refused.
+- **Switching apps:** full → bullion → full on the server keeps trades, bank and parameters. Each
+  page shows only its own markets, and a plain `make deploy` over `bullion` asks first.
+- **Network:** from outside, port 8000 is closed; 22 is closed from another IP. After changing
+  `admin_cidr`, `terraform plan` shows no replacement.
+- **Upstox:** the login returns to the server's page and the feed goes live. A restart during the
+  day reconnects without a new login.
+- **Time:** on the UTC server, market hours, cut-offs and square-offs happen in IST.
+- **Recovery:** a reboot brings everything back. A deliberately broken release rolls back, also
+  across a migration. A second deploy keeps the database and config edits. A backup restores to a
+  new volume.
+- **After one full session:** CPU, peak memory at the live start (README has no figure for the
+  full app), tick-to-screen latency (`?debug=1`), disk growth, and OCI's memory metric against 20%.
+
+The owner is asked before `terraform apply`, before the end-to-end test, and before any commit.
+
+## What the review changed (20/12/2026)
+
+1. Safari would have shown frozen prices: the cookie for `/ws*`.
+2. A later `terraform apply` could have replaced the server: image changes are ignored.
+3. The build path was relative, and `build.sh` needs an absolute one.
+4. A deploy trusted `/api/health` alone, and there was no rollback for the next morning.
+5. Rollback ignored the database copy, which might also not have fitted.
+6. The deploy window ignored holidays and special sessions.
+7. Password guessing could have slowed the app: 2 OCPU and a CPU limit on Caddy.
+8. Nothing warned of a full disk.
+9. The idle-reclaim and Pay As You Go claims were too confident.
+10. Added at the owner's request: Part 1, Part 2, and any of the three apps on the server.
+
+## Sources
+
+[Oracle: Always Free limits and idle policy](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm) ·
+[InfoQ: the 2026 Arm cut](https://www.infoq.com/news/2026/07/oracle-cloud-free-tier-limits/) ·
+[Oracle: compute metrics](https://docs.oracle.com/en-us/iaas/Content/Compute/References/computemetrics.htm) ·
+[Upstox: Analytics Token](https://upstox.com/developer/api-documentation/analytics-token/) ·
+[WebKit bug 80362](https://bugs.webkit.org/show_bug.cgi?id=80362) ·
+[WebKit bug 298616 (iOS 26)](https://bugs.webkit.org/show_bug.cgi?id=298616)

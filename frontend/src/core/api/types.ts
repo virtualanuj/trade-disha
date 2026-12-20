@@ -22,11 +22,16 @@ export interface ConnectionHealth {
 }
 
 export type MarketStatus = 'pre_open' | 'live' | 'closed' | 'holiday'
+/** how the feed's login is kept: each day in the browser, or a token that lasts (E85) */
+export type LoginKind = 'daily' | 'token'
+
 export type AuthState = 'missing' | 'valid' | 'expired' | 'not_required'
 
 export type BannerCode =
   | 'login_missing'
   | 'login_expired'
+  | 'token_missing'
+  | 'token_expired'
   | 'feed_not_started'
   | 'feed_gap'
   | 'market_closed'
@@ -49,6 +54,8 @@ export interface HealthResponse {
   market_status: MarketStatus
   now_ms: number
   auth: AuthState
+  /** on `token` there is no Login or Logout: the token is kept in Admin */
+  login: LoginKind
   /** cTrader's credentials for spot gold and silver (E65) */
   ctrader: CtraderState
   feed: FeedHealth

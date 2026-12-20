@@ -143,6 +143,25 @@ describe('the Upstox login in the top bar', () => {
     expect(await screen.findByText('Upstox is down')).toBeInTheDocument()
   })
 
+  it.each(['valid', 'missing', 'expired'] as const)(
+    'offers neither on the Analytics Token, %s (E85)',
+    (auth) => {
+      render(
+        <Bar
+          health={{ ...health, auth, login: 'token' }}
+          ws="open"
+          now={0}
+          lastTickTs={null}
+          theme="dark"
+          onToggleTheme={noop}
+          onLogout={() => Promise.resolve()}
+        />,
+      )
+      expect(screen.queryByRole('link', { name: 'Login' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Logout' })).not.toBeInTheDocument()
+    },
+  )
+
   it('offers no logout without a valid login or a handler', () => {
     const { rerender } = render(
       <Bar

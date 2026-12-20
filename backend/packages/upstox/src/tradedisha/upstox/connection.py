@@ -8,7 +8,9 @@ price in a full quote's `ohlc.close`, placeholder prices on untraded days, a 401
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Collection, Mapping, Sequence
+import asyncio
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
@@ -19,6 +21,7 @@ from tradedisha.core.connections import (
     AuthState,
     ConnectorContext,
     InstrumentRequest,
+    LoginKind,
     LoginNeededError,
     OptionSnapshot,
     Quote,
@@ -46,6 +49,17 @@ from tradedisha.upstox.market.backfill import (
 )
 
 REQUEST_TIMEOUT_S = 20.0
+TEST_KEY = "NSE_INDEX|Nifty 50"  # whose price a token's test asks for
+
+TOKEN_REFUSED = "Upstox refused the token: it is wrong, or was ended there"
+
+
+@dataclass(frozen=True)
+class Check:
+    """One part of a token's test, and Upstox's answer in words."""
+
+    ok: bool
+    detail: str
 
 
 class UpstoxConnection:
@@ -66,6 +80,7 @@ class UpstoxConnection:
         self.files = UpstoxInstruments(data_dir, transport=transport)
         self.transport = transport  # tests fake Upstox's REST
         self.socket_factory: SocketFactory | None = None  # tests fake the socket
+        self.switching = asyncio.Lock()  # one change of login at a time (`api/admin.py`)
         self._client: httpx.AsyncClient | None = None
 
     @classmethod
@@ -86,24 +101,30 @@ class UpstoxConnection:
     def auth_state(self) -> AuthState:
         return self.auth.state()
 
+    def login_kind(self) -> LoginKind:
+        return "token" if self.auth.method == "analytics" else "daily"
+
     def open_stream(self) -> UpstoxProvider:
         """The socket reads the token afresh on every (re)connect, so a new login is
         picked up by itself; a rejected one marks the login expired."""
+        return self._stream(lambda: self.auth.token, self.auth.mark_expired)
+
+    def _stream(
+        self, token: Callable[[], str | None], on_unauthorized: Callable[[], Awaitable[None]]
+    ) -> UpstoxProvider:
         if self.socket_factory is None:
             return UpstoxProvider(
-                token=lambda: self.auth.token,
-                on_unauthorized=self.auth.mark_expired,
-                transport=self.transport,
+                token=token, on_unauthorized=on_unauthorized, transport=self.transport
             )
         return UpstoxProvider(
-            token=lambda: self.auth.token,
-            on_unauthorized=self.auth.mark_expired,
+            token=token,
+            on_unauthorized=on_unauthorized,
             transport=self.transport,
             socket_factory=self.socket_factory,
         )
 
     def housekeeping(self, now_ms: int) -> Awaitable[bool] | None:
-        return None  # the token lasts the day; a new one comes from the login
+        return None  # neither login can be refreshed: the trader brings a new one
 
     async def close(self) -> None:
         client, self._client = self._client, None
@@ -117,6 +138,44 @@ class UpstoxConnection:
 
     async def mark_expired(self) -> None:
         await self.auth.mark_expired()
+
+    async def try_token(self, token: str) -> tuple[Check, Check]:
+        """Whether Upstox takes `token` for prices and for the live stream, which it can
+        refuse apart. The stream is opened on a socket of its own and closed at once."""
+        try:
+            async with httpx.AsyncClient(
+                transport=self.transport, timeout=REQUEST_TIMEOUT_S
+            ) as client:
+                price = (await fetch_ltp(client, token, [TEST_KEY]))[TEST_KEY]
+            prices = Check(True, f"NIFTY 50 at {price:,.2f}")
+        except LoginNeededError:
+            prices = Check(False, TOKEN_REFUSED)
+        except httpx.HTTPError as exc:
+            prices = Check(False, f"Could not reach Upstox: {type(exc).__name__}")
+        except RuntimeError as exc:
+            prices = Check(False, str(exc))
+
+        refused = False
+
+        async def on_unauthorized() -> None:
+            nonlocal refused
+            refused = True
+
+        stream = self._stream(lambda: token, on_unauthorized)
+        await stream.connect()
+        h = stream.health()
+        await stream.close()
+        if h.state == "connected":
+            return prices, Check(True, "Opened")
+        if refused:
+            return prices, Check(False, TOKEN_REFUSED)
+        if h.limited:
+            return prices, Check(
+                False,
+                "Upstox refused the stream (HTTP 403): it does not take this token for live"
+                " prices, or too many of this account's streams are open",
+            )
+        return prices, Check(False, "The stream did not open; the reason is in Admin → Logs")
 
     def _rest(self) -> tuple[httpx.AsyncClient, str]:
         token = self.auth.token

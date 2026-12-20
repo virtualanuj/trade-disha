@@ -31,6 +31,20 @@ function fromServer(b: BannerOut): Banner {
         stale: true,
         login: true,
       }
+    case 'token_missing':
+      return {
+        level: 'error',
+        text: 'No Analytics Token is saved, so there is no live feed. Add one in Admin → Upstox, or switch to the daily login there.',
+        stale: true,
+        login: false,
+      }
+    case 'token_expired':
+      return {
+        level: 'error',
+        text: 'Upstox no longer takes the Analytics Token. Paste a new one in Admin → Upstox, or switch to the daily login there. What you see is the last known data.',
+        stale: true,
+        login: false,
+      }
     case 'feed_not_started':
       return {
         level: 'error',

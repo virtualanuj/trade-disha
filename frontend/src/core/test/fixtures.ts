@@ -169,6 +169,7 @@ export function makeHealth(over: Partial<HealthResponse> = {}): HealthResponse {
     market_status: 'live',
     now_ms: T0,
     auth: 'not_required',
+    login: 'daily',
     ctrader: 'not_configured',
     feed: {
       state: 'connected',

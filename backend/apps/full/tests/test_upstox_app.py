@@ -25,7 +25,18 @@ def live_client(tmp_path: Path) -> Iterator[TestClient]:
         yield c
 
 
+def _choose_the_daily_login(client: TestClient) -> None:
+    assert client.put("/api/upstox/login", json={"method": "daily"}).status_code == 200
+
+
+def test_a_new_app_serves_and_asks_for_the_analytics_token(live_client: TestClient) -> None:
+    body = live_client.get("/api/health").json()
+    assert (body["auth"], body["login"]) == ("missing", "token")
+    assert body["banner"] == {"code": "token_missing", "level": "error", "since_ms": None}
+
+
 def test_app_serves_and_asks_for_login(live_client: TestClient) -> None:
+    _choose_the_daily_login(live_client)
     body = live_client.get("/api/health").json()
     assert body["auth"] == "missing"
     assert body["feed"]["state"] == "disconnected"
@@ -43,6 +54,7 @@ def test_app_serves_and_asks_for_login(live_client: TestClient) -> None:
 
 
 def test_login_redirects_to_upstox(live_client: TestClient) -> None:
+    _choose_the_daily_login(live_client)
     r = live_client.get("/api/auth/login", follow_redirects=False)
     assert r.status_code == 302
     assert r.headers["location"].startswith("https://api.upstox.com/v2/login/authorization/dialog?")
@@ -93,6 +105,7 @@ def test_without_a_build_nothing_is_served_at_the_root(tmp_path: Path) -> None:
 
 
 def test_logout_without_a_login_leaves_it_missing(live_client: TestClient) -> None:
+    _choose_the_daily_login(live_client)
     r = live_client.post("/api/auth/logout")
     assert r.status_code == 200
     assert r.json() == {"auth": "missing"}

@@ -66,9 +66,9 @@ describe('the NSE app’s page', () => {
     )
   })
 
-  it('offers no cTrader in Admin', () => {
+  it('offers Upstox in Admin, and no cTrader', () => {
     render(<App app={APP} />)
-    expect(adminEntries()).toEqual(['Config', 'Data', 'Logs'])
+    expect(adminEntries()).toEqual(['Config', 'Data', 'Logs', 'Upstox'])
   })
 
   it('filters the Logs drawer by its own packages (E77.9c)', async () => {

@@ -111,7 +111,8 @@ TradeDisha/
 │   │   ├── upstox/              # the Upstox connector: connection and connector (the
 │   │   │                        # registry entry), auth (OAuth, token store), api/auth,
 │   │   │                        # feed/ (socket and REST client, protobuf, history),
-│   │   │                        # instruments/master, market/backfill, store/ (sessions)
+│   │   │                        # instruments/master, market/backfill, store/ (sessions,
+│   │   │                        # the login choice)
 │   │   ├── ctrader/             # the cTrader connector: connection, connector, auth,
 │   │   │                        # feed/stream, api/routes, store/ (credentials)
 │   │   ├── macro/               # module (MacroModule); market/ (part: MacroMarket, the MCX
@@ -719,7 +720,8 @@ many open, its connection limit). Each provider also has a `name`.
 **Connections** (`core:connections.py`). A connection is infrastructure that markets
 share; a market owns the keys it asks for, never the connection.
 
-- A connector package implements `Connection`: a `name`, `auth_state()`, `open_stream()`
+- A connector package implements `Connection`: a `name`, `auth_state()`, `login_kind()`
+  (`daily`, or `token` for one that lasts, §14.4), `open_stream()`
   (a `MarketDataProvider`, or None while it cannot open, such as without credentials),
   `housekeeping(now_ms)` (periodic upkeep such as a token refresh; its result says
   whether the stream must open again) and `close()`. It also serves capabilities, each a
@@ -1384,6 +1386,7 @@ so a build from before the split sees a newer file as current.
 |---|---|---|---|
 | `schema_versions` | core | module, version | each package's applied migration number |
 | `sessions` | upstox | id, token, obtained_at, expires_at | daily auth |
+| `upstox_login` | upstox | id (always 1), method, token, saved_at, expires_at, refused | the login chosen in Admin → Upstox and the Analytics Token saved there (§14.4); one row changed in place, so a forgotten token is gone; no row means the Analytics Token, with none saved yet |
 | `ctrader_credentials` | ctrader | id, client_id, client_secret, access_token, refresh_token, expires_at, saved_at, source | cTrader's credentials as entered in the app (§15.1); each save, refresh or forget a new row, the latest in force; a blank client id or secret means `.env`'s |
 | `ticks` | nse | key, ts, ltp, volume, oi, bid, ask, iv, delta, close_prev, bid_qty, ask_qty, bid_qty5, ask_qty5, tbq, tsq, atp, ltq | raw NSE feed, replay source |
 | `bullion_ticks` | core | the `ticks` columns plus day_open, day_high, day_low | raw MCX bullion feed, kept apart so evening ticks never stretch an NSE replay |
@@ -1500,13 +1503,13 @@ scorecard and flow routes (`nse:api/signals.py`), a bullion signal's `trade`
 (`bullion:api/signals.py`). Every signal carries both `outcome` and `trade`, None where its
 market has none. The markets' fixed paths are registered before `/signals/{id}`.
 
-Core's routes are below. Upstox adds its login (§14.3), cTrader its credentials (§15.3),
+Core's routes are below. Upstox adds its logins (§14.3), cTrader its credentials (§15.3),
 NSE its index routes (§22.1) and bullion its snapshot (§27.1); an app serves only its own
 packages' routes.
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | `/health` | `app` (the app it runs: `full`, `nse` or `bullion`), auth state (the exchange feed's login), cTrader's credential state (`ctrader`, §15.1), feed health (with `limited`), `connections` (each bound connection: its roles, stream state, login, keys, reconnects and `limited`; empty before the session starts, §6.1), `modules` (the app's markets, in its order), the first market's status (NSE's, or MCX's in the bullion app), feed live, the banner, and the `bullion` status (§27.1) |
+| GET | `/health` | `app` (the app it runs: `full`, `nse` or `bullion`), auth state (the exchange feed's login) and `login`, the kind it is (`daily`, or `token` for one that lasts, §14.4), cTrader's credential state (`ctrader`, §15.1), feed health (with `limited`), `connections` (each bound connection: its roles, stream state, login, keys, reconnects and `limited`; empty before the session starts, §6.1), `modules` (the app's markets, in its order), the first market's status (NSE's, or MCX's in the bullion app), feed live, the banner, and the `bullion` status (§27.1) |
 | GET | `/quotes` | the rates strip's market-wide quotes: SENSEX (§19.3), then XAUUSD and XAGUSD with cTrader's spot prices (§24.2) |
 | GET | `/chart/{name}?interval=10s\|30s\|1m\|5m` | a chart (an index, a metal or a spot symbol, `XAUUSD`) at one interval: closed bars, the lines at each, `vol_candles` for VWAP and net volume (§5.2); 404 for no such chart |
 | GET | `/signals?index=&status=&day=` | signals of a day (index and bullion) |
@@ -1732,8 +1735,9 @@ NIFTY tab                           Headlines minimised
   pages as tabs, Dashboard · Trade (`#trades`; the `trade` module's page, §11.4, which holds
   the bank too) with icons, the open-trade count on Trade and, on Dashboard, an amber count
   of the panels minimised, naming them on hover; then the tools (Admin, a menu holding
-  Config, Data, Logs, cTrader and Latency, with the cTrader chip beside it while its token
-  is missing or expired; theme) and Login or a green Logout last. There is no Restore
+  Config, Data, Logs, Upstox, cTrader and Latency, with a chip beside it while cTrader's
+  token, or the Analytics Token when it is the login chosen, is missing or expired; theme)
+  and Login or a green Logout last (neither on the Analytics Token, §14.4). There is no Restore
   panels or Headlines button: each panel expands from its own frame, or the chain and
   headlines from the right-hand strip, so the bar stays on one line. The tick age is
   fixed-width so nothing moves as it changes; the bar wraps instead of scrolling. Both
@@ -1783,7 +1787,9 @@ NIFTY tab                           Headlines minimised
 - **StatusBanner**: one band under the rates strip. Errors (login, feed gap, lost backend)
   are red with ⚠. A market's session state (closed, holiday, pre-open; NSE, or MCX on an
   MCX tab) is an amber band with ⏸ and a bold title such as "NSE MARKET CLOSED", so it is
-  never mistaken for a quiet feed. On an MCX tab the bullion status decides the banner;
+  never mistaken for a quiet feed. With the Analytics Token chosen (§14.4), a missing or
+  refused one has its own words, which point to Admin → Upstox, and no Login link. On an
+  MCX tab the bullion status decides the banner;
   login and connection problems still come first. A page reconnecting after it was
   connected shows the lost-backend band at once, not only once the retry fails; the first
   connect of a page load shows none. A page built for another app than the server runs
@@ -2119,7 +2125,8 @@ NIFTY tab                           Headlines minimised
   gaps over a minute where the line breaks (`modules/trade/lib/tradePath.ts`). With no ticks recorded it
   says so in place of the canvas; a failed load says why, with Try again.
 - **Admin menu** (`AdminMenu`, in the TopBar): a plain "Admin" button; its menu holds
-  **Config**, **Data**, **Logs** and **cTrader**, each opening a drawer, and **Latency**,
+  **Config**, **Data**, **Logs**, **Upstox** and **cTrader**, each opening a drawer (the
+  last two their connectors'), and **Latency**,
   which turns the latency overlay (§13) on or off and is ticked while it is on. It opens
   over an open drawer, and a choice there swaps the drawers. It closes on a choice, a
   click outside it or Escape (which then leaves the drawer open). Config waits for the
@@ -2262,8 +2269,8 @@ NIFTY tab                           Headlines minimised
   band, its liveness, pill and banner, its newest tick (a `Reader` over its own store,
   `core/lib/reader.ts`), and the components core renders for the focus: tiles, chart, chain,
   any bias extra (NSE's flow line), tickers and its part of the rates strip. A connector
-  gives its top-bar control (Upstox's login) and its Admin entries (cTrader's drawer and
-  chip). Core never calls a module's hook in a loop, so the hooks stay in one order when
+  gives its top-bar control (Upstox's login) and its Admin entries (Upstox's and cTrader's
+  drawers and chips). Core never calls a module's hook in a loop, so the hooks stay in one order when
   the focus moves between markets. The list is filtered at run time by the health's
   `modules`, so a page against a lean app shows only that app's markets; before the first
   health every module counts.
@@ -2395,7 +2402,7 @@ bias, signals or paper trades, and nothing about it is stored.
 - **No secrets.** Both outputs mask the values of credential-named parameters
   (`client_secret=`, `refresh_token=`, `code=`, a JSON `"access_token": "..."`,
   `Bearer ...`) and every value a connector hands over (`core:logs.py:hide_in_log`):
-  Upstox its API secret and each access token, cTrader its client secret and both
+  Upstox its API secret, each access token and the Analytics Token, cTrader its client secret and both
   tokens as it reads or refreshes them. cTrader's token refresh sends its secret and
   refresh token in the URL, which httpx logs.
 - **Feed events** (`core:store/feed_events.py`). Each `feed_events` row names the package
@@ -2404,7 +2411,7 @@ bias, signals or paper trades, and nothing about it is stored.
   whether it is a problem, and for a gap's start and end (`edge`) the market whose feed
   went silent, so `core:api/logs.py` pairs and names them without knowing the markets.
   nse declares `feed_gap*`, `backfill` and `next_chain`; bullion `bullion_gap*`; upstox
-  `logout`; core `session_start`, `session_stop`, `recentre`, `gap_backfill` and
+  `logout` and `login_change`; core `session_start`, `session_stop`, `recentre`, `gap_backfill` and
   `ticks_pruned`. A re-centre or a gap's backfill names the market it was for. The kinds
   are read from every installed package, so another app's events still pair and read as
   words; a kind declared twice is an error. Feed events are never pruned. A gap in
@@ -2570,7 +2577,8 @@ the three apps' CPU, memory, disk and latency on the same market.
 ### 14.1 Login (OAuth)
 
 Upstox issues an access token valid until ~03:30 IST the next day, so login is a daily
-manual step.
+manual step. It is used when chosen in Admin → Upstox; until then the login is the
+Analytics Token (§14.4).
 
 - `GET /auth/login` → 302 to Upstox authorisation URL with `client_id`, `redirect_uri`,
   `state`.
@@ -2625,7 +2633,9 @@ manual step.
   markets of §23 and §16.1), subscribed at start and changed only when a chain re-centres.
 - Upstox allows two market-data sockets per account. A handshake refused with HTTP 403
   is that limit: it is logged as such, the stream's health reads `limited` until a
-  connect succeeds, and the Feed pill's tooltip says so (§11.2).
+  connect succeeds, and the Feed pill's tooltip says so (§11.2). Upstox may also answer 403
+  to an Analytics Token it does not take for the stream (§14.4), so on that login both
+  name it as a possible cause.
 - It is the Upstox connection's stream (`UpstoxConnection.open_stream`), bound to
   `exchange_feed`; Upstox's REST calls, instrument files and login sit behind the same
   connection, so its quirks (paise tick sizes, the weekly rows, the live price in a full
@@ -2646,7 +2656,62 @@ same fields, with the books leaning the way its market is drifting.
 |---|---|---|
 | GET | `/auth/login` | 302 to Upstox |
 | GET | `/auth/callback` | handles code, starts the feed, 302 to `/` or `frontend_url` (§14.1) |
-| POST | `/auth/logout` | revokes and forgets the token, closes the feed socket (§14.1) |
+| POST | `/auth/logout` | revokes and forgets the token, closes the feed socket (§14.1); 400 on the Analytics Token |
+| GET | `/upstox` | the Upstox drawer's status (§14.4): `method`, `state`, `live`, the saved token masked (`••••ab12`), when it was saved and ends, and whether Upstox refused it |
+| PUT | `/upstox/login` | save `{method?, token?}` (a field left out keeps what is there) and move the feed to that login; 400 to choose the token with none saved; 502 when it is saved but the feed did not start; the status |
+| POST | `/upstox/test` | try `{token?}`, or the saved one, with Upstox and save nothing: `prices` and `stream`, each `ok` with its detail; 400 with no token |
+| DELETE | `/upstox/token` | forget the Analytics Token here; the status |
+
+### 14.4 The Analytics Token and the choice of login
+
+Upstox's Analytics Token is read-only, lasts a year, and is made by the trader on Upstox's
+Developer Apps page (one per account). It fetches prices and candles and opens the stream,
+and cannot place an order. Admin → Upstox chooses between it and the daily login (§14.1).
+Until a choice is made there, the Analytics Token is the login
+(`upstox:auth.py:DEFAULT_METHOD`): a new install asks for a token, and the first one saved
+is used at once. A choice once made is kept across restarts.
+
+- **What is kept.** `upstox:auth.py` keeps the choice and the token in `upstox_login`
+  (§9.1). Choosing one login leaves the other as it was, and nothing here is ever revoked at
+  Upstox: `logout()` and `begin_login()` raise `AuthError` on the token, since Upstox's
+  logout would end it for good. **Forget** drops it from the app alone.
+- **One way to read it.** `valid_token` gives the token of the login in force, so the
+  stream, the REST calls and the history tool (§21.3) follow the choice without knowing of
+  it.
+- **Its state.** `missing` with none saved; `expired` a year after the save (Upstox does not
+  say when it was made) or once Upstox refuses it; else `valid`. A refusal counts only
+  against the token still in force. A refused token stays refused across restarts until
+  another is saved, or a test of it passes.
+- **Switching.** A save that changes the token in force starts the day's session when none
+  runs (`AppState.start_session`), else reopens the exchange feed's stream
+  (`Session.restart_role`), with no restart of the app. With no valid token in the login
+  chosen, the stream waits for one as it does after a logout. Changes are taken one at a
+  time, and each writes a `login_change` event. On the synthetic and replay feeds a save
+  is kept and nothing else happens.
+- **A new day.** The daily login is also what starts each trading day (§14.1). On the token
+  nobody logs in, so core does it: `core:main.py:watch_new_day` asks
+  `AppState.renew_session` every 30 s, and from 08:45 IST a session from an earlier day,
+  or one that has not started, is started for today, every day of the week. One started
+  today before 08:45 (a restart just after midnight) is renewed too, but only until 09:00,
+  when the markets open. A start that fails is tried again at the next check. Core knows only the kind of login
+  (`Connection.login_kind()`: `daily` or `token`), never Upstox's names for them; on the
+  daily login the check does nothing.
+- **Test** (`UpstoxConnection.try_token`) asks for NIFTY 50's price, then opens the stream
+  on a socket of its own and closes it. The two are reported apart, because Upstox can
+  take a token for one and refuse it for the other.
+- **Upstox drawer** (`UpstoxDrawer`), read from `/upstox` as it opens and every 2 s while
+  open:
+  - a badge with the login in use (Daily login in use, Login needed, Login expired;
+    Analytics Token in use, No token, Token refused, Token expired; Not in use on the
+    synthetic and replay feeds);
+  - the choice, **Daily login** or **Analytics Token**; the second can be saved only with a
+    token typed or already kept;
+  - the token (a password field; a stored one shows only as "set ••••ab12 · blank keeps
+    it"), when it was saved and to about when it lasts;
+  - **Save**, **Test** (the token typed, else the saved one) and **Forget token**, each
+    waiting for the server and saying what happened; and how to get a token.
+  - With the token chosen and missing or expired, a warn chip beside Admin, "Upstox token"
+    or "Upstox token expired", opens this drawer.
 
 ---
 
@@ -3751,7 +3816,8 @@ Live verification per milestone is described in plan.md.
 *Package:* every one.
 
 - Upstox credentials and tokens are read from `.env` and SQLite in `data/`, both
-  gitignored. Nothing is sent anywhere except Upstox and, for spot prices, cTrader.
+  gitignored. The Analytics Token (§14.4) is read-only, is never logged, and reaches the
+  page only masked. Nothing is sent anywhere except Upstox and, for spot prices, cTrader.
 - The backend binds to `127.0.0.1` only.
 - There is no order-placement code. The Upstox client wrapper exposes only auth, market
   data, instrument, and candle endpoints; order endpoints are not implemented.

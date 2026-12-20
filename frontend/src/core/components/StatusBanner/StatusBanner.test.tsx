@@ -39,6 +39,18 @@ describe('StatusBanner', () => {
     expect(screen.getByRole('link', { name: 'Login' })).toHaveAttribute('href', '/api/auth/login')
   })
 
+  it.each([
+    ['token_missing', 'No Analytics Token is saved'],
+    ['token_expired', 'Upstox no longer takes the Analytics Token'],
+  ] as const)('points %s to Admin, with no Login (E85)', (code, words) => {
+    const b = currentBanner(health({ code, level: 'error', since_ms: null }), 'open')
+    render(<StatusBanner banner={b} />)
+    expect(screen.getByRole('alert')).toHaveTextContent(words)
+    expect(screen.getByRole('alert')).toHaveTextContent('Admin → Upstox')
+    expect(screen.queryByRole('link', { name: 'Login' })).not.toBeInTheDocument()
+    expect(b?.stale).toBe(true)
+  })
+
   it('treats a closed market as information, not an error', () => {
     const b = currentBanner(
       health({ code: 'market_closed', level: 'info', since_ms: null }),

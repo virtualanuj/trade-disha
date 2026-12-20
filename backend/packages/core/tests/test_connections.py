@@ -13,6 +13,7 @@ from tradedisha.core.connections import (
     SPOT_METALS,
     AuthState,
     ConnectionHub,
+    LoginKind,
     StandIn,
     bindings,
 )
@@ -61,6 +62,9 @@ class FakeConnection:
 
     def auth_state(self) -> AuthState:
         return "valid" if self.ready else "missing"
+
+    def login_kind(self) -> LoginKind:
+        return "daily"
 
     def open_stream(self) -> FakeStream | None:
         if not self.ready:

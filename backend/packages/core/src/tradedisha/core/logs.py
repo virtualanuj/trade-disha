@@ -78,6 +78,13 @@ def hide_in_log(*values: str | None) -> None:
     _hidden.update(v for v in values if v and len(v) >= MIN_SECRET_LEN)
 
 
+def masked(value: str) -> str | None:
+    """What the page may see of a secret: its last four characters, or None when unset."""
+    if not value:
+        return None
+    return "••••" + value[-4:] if len(value) > 8 else "••••"
+
+
 def redact(text: str) -> str:
     """`text` with every secret masked."""
     for value in sorted(_hidden, key=len, reverse=True):  # a longer one may hold a shorter

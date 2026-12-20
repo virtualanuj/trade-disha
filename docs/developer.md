@@ -99,7 +99,7 @@ A connector package declares a `ConnectorDeclaration` (`core:connections.py`) in
 `name`, `open(ConnectorContext)` returning its `Connection`, `settings_model`, `routers`,
 `event_kinds`, `latency_hops`, and offline `history` and `instruments` for the tools.
 
-A `Connection` has `auth_state()`, `open_stream()` (a `MarketDataProvider`, or None while it
+A `Connection` has `auth_state()`, `login_kind()`, `open_stream()` (a `MarketDataProvider`, or None while it
 cannot open), `housekeeping(now_ms)` and `close()`, and serves **capabilities**:
 `InstrumentSource`, `CandleSource`, `QuoteSource`, `OptionChainSource`, `NewsSource`,
 `LoginState`, and for a spot stream `SpotHistory`. They are protocols in core's types, so no
@@ -259,7 +259,8 @@ The session decides **what to listen to** before any data flows.
 3. `core:market/session.py:Session` builds each module's part (`nse:market/part.py:NseMarket`,
    `bullion:market/part.py:BullionMarket`, `macro:market/part.py:MacroMarket`) and drives
    them in the app's order. `Session.start` runs `_start` once per day. The Upstox login
-   callback calls it (`upstox:api/auth.py`, through `AppState.start_session`). The
+   callback calls it (`upstox:api/auth.py`, through `AppState.start_session`); on the
+   Analytics Token `core:main.py:watch_new_day` does, each morning (spec §14.4). The
    synthetic and replay feeds start at once.
 4. `Session._start` calls each part's `load(today)`, in order. `NseMarket.load`:
    - `_load_instruments`: the day's instrument master and each index's spot price, from
@@ -699,7 +700,7 @@ Tests: `backend/packages/bullion/tests/test_bias.py`, `backend/packages/bullion/
 
 ### Adding a connector
 
-1. **The package.** `connection.py` with its `Connection` (`auth_state`, `open_stream`
+1. **The package.** `connection.py` with its `Connection` (`auth_state`, `login_kind`, `open_stream`
    returning a `MarketDataProvider`, `housekeeping`, `close`, and the capabilities it
    serves, in core's types only), and `connector.py` with its `ConnectorDeclaration`, in
    `[project.entry-points."tradedisha.connectors"]`.

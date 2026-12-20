@@ -198,6 +198,35 @@ inside Trade. Rename Tools to Admin"; then "rename Trades to Trade in menu".
 
 **Built:** Milestone E83 (plan.md); spec §8.7, §13.
 
+### 85. A choice of Upstox login: daily, or the Analytics Token (20/12/2026)
+
+(84, the Mac's parameters as the defaults, and 86, the server, are planned in
+[deploy.md](deploy.md) and not built.)
+
+**Asked:** "Admin gets a choice of Upstox login: the daily login as today, or Upstox's Analytics
+Token." It came from the plan for a server, where a login every morning is a chore.
+
+**Decided:** both are kept and the choice is made in Admin → Upstox. The **Analytics Token is the
+default** (the owner's call, after it passed with a real token): an app where nothing was chosen asks
+for a token. A choice once saved is kept across restarts.
+
+**Builder's calls:**
+- Switching keeps both logins and takes effect without a restart. The app never ends the token at
+  Upstox: Upstox's logout would finish it for good, so on the token there is no Login or Logout.
+- The morning login is also what loads the day's contracts. On the token the app does that itself
+  from 08:45, and tries again if it fails.
+- Test tries prices and the live stream apart, and saves nothing. One Upstox user reports the
+  stream refusing this token, so the app's message for that refusal names the token too.
+- A token is taken to last a year from when it was saved, as Upstox does not say when it was made.
+  A refused one stays refused until another is saved or a test of it passes.
+
+**Checked on 20/12/2026** with a real Analytics Token on the live feed, on a Sunday: Upstox takes it
+for prices and for the stream. Switching both ways, a restart, a refused token and forgetting it
+work. The test found one fault, now fixed: a wrong token saved before the feed had started could go
+on reading as valid. Still to be seen live: a trading day on the token, and the 08:45 start.
+
+**Built:** Milestone E85 (plan.md); spec §14.4.
+
 ## Open
 
 ### 8b. Chain parameters that are not read

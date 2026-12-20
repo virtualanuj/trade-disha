@@ -99,7 +99,8 @@ function FeedPill({
       title={
         `${feed?.provider ?? 'no'} feed, ${state}, ${String(feed?.subscribed ?? 0)} instruments` +
         (feed?.limited
-          ? `; ${feed.provider} refused the socket: its connection limit (too many open)`
+          ? `; ${feed.provider} refused the socket: its connection limit (too many open)` +
+            (health?.login === 'token' ? ', or it does not take this token for live prices' : '')
           : '') +
         '; the number is the age of the newest tick'
       }

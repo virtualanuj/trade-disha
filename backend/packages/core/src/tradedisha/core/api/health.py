@@ -65,10 +65,9 @@ def status_banner(state: AppState) -> BannerOut | None:
     """Why the screen is not live, most important reason first: the login, then the app's
     first market (its hours, a start not yet made, a gap). None when all is well."""
     auth = state.exchange_auth()
-    if auth == "missing":
-        return BannerOut(code="login_missing", level="error")
-    if auth == "expired":
-        return BannerOut(code="login_expired", level="error")
+    if auth in ("missing", "expired"):
+        what = "token" if state.exchange_login() == "token" else "login"
+        return BannerOut(code=f"{what}_{auth}", level="error")
     session = state.session
     primary = session.primary()
     if primary is None:
@@ -95,6 +94,7 @@ def build_health(state: AppState) -> HealthResponse:
         "market_status": state.clock.status(),
         "now_ms": state.clock.now_ms(),
         "auth": state.exchange_auth(),
+        "login": state.exchange_login(),
         "ctrader": state.spot_auth(),
         "feed": feed_health_out(state),
         "connections": connections_out(state),

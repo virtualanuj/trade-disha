@@ -54,6 +54,9 @@ ROLES: tuple[Role, ...] = (EXCHANGE_FEED, SPOT_METALS)
 
 # a connection's login: "not_required" on a feed that needs none (synthetic, replay)
 AuthState = Literal["missing", "valid", "expired", "not_required", "not_configured"]
+# "daily": made by the trader in the browser, each trading day; "token": a lasting one saved
+# in Admin, so nothing but the app itself starts a new day (`AppState.renew_session`)
+LoginKind = Literal["daily", "token"]
 Segment = Literal["NSE_INDEX", "NSE_FO", "NCD_FO", "MCX_FO"]
 
 # A world spot symbol's key (XAUUSD -> CT|XAUUSD): the stored ticks use it, so every spot
@@ -213,6 +216,7 @@ class Connection(Protocol):
         ...
 
     def auth_state(self) -> AuthState: ...
+    def login_kind(self) -> LoginKind: ...
     def open_stream(self) -> MarketDataProvider | None:
         """A new stream, not yet connected; None when it cannot open now (no credentials)."""
 
@@ -300,6 +304,9 @@ class StandIn:
 
     def auth_state(self) -> AuthState:
         return "not_required"
+
+    def login_kind(self) -> LoginKind:
+        return "daily"
 
     def open_stream(self) -> MarketDataProvider | None:
         p, self._provider = self._provider, None  # played once

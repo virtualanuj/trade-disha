@@ -53,6 +53,15 @@ describe('on an MCX tab (bullion’s banner: MCX keeps its own hours)', () => {
     expect(b?.stale).toBe(false)
   })
 
+  it.each(['token_missing', 'token_expired'] as const)('keeps the %s banner first', (code) => {
+    const b = currentBanner(
+      health({ code, level: 'error', since_ms: null }, { status: 'closed', since_ms: null }),
+      'open',
+      bullionBanner,
+    )
+    expect(b?.text).toContain('Admin → Upstox')
+  })
+
   it('keeps the login banner first', () => {
     const login: BannerOut = { code: 'login_expired', level: 'error', since_ms: null }
     const b = currentBanner(

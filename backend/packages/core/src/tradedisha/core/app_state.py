@@ -6,12 +6,13 @@ import asyncio
 import logging
 import sqlite3
 from dataclasses import dataclass, field
+from datetime import datetime, time
 from typing import TYPE_CHECKING
 
 from tradedisha.core.apps import AppDeclaration
-from tradedisha.core.clock import MarketClock
+from tradedisha.core.clock import IST, MarketClock
 from tradedisha.core.config import CoreSettings
-from tradedisha.core.connections import AuthState, Connection
+from tradedisha.core.connections import AuthState, Connection, LoginKind
 from tradedisha.core.events import EventBus, SessionReplaced
 from tradedisha.core.market.news import NewsService
 from tradedisha.core.market.session import Session
@@ -22,6 +23,11 @@ if TYPE_CHECKING:
     from tradedisha.core.api.signals import SignalPart
 
 log = logging.getLogger(__name__)
+
+# On a lasting token the app starts each day itself: once the day's contracts are out, and
+# before the first market opens (MCX and NSE's pre-open, 09:00)
+NEW_DAY_AT = time(8, 45)
+MARKETS_OPEN = time(9, 0)
 
 
 @dataclass
@@ -48,7 +54,7 @@ class AppState:
     # one start or swap at a time: two logins together must not both replace the session
     _start_lock: asyncio.Lock = field(default_factory=asyncio.Lock, init=False, repr=False)
 
-    async def start_session(self) -> None:
+    async def start_session(self, since: datetime | None = None) -> None:
         """Start the feed, as the Upstox login callback does (spec §14.1).
 
         A session started on an earlier IST day is replaced first (enhancement 45): left
@@ -59,11 +65,13 @@ class AppState:
         fails: the old session is already stopped, and a retried login then starts the new
         one in place. Within a day `start` stays idempotent: a second login keeps the
         running session. Logins are taken one at a time, so two at once replace it once.
+        With `since`, a session started before it is replaced too (`renew_session`).
         """
         async with self._start_lock:
             old = self.session
             day = old.started_day
-            if not old.started or day is None or day >= self.clock.today():
+            early = since is not None and old.started_at is not None and old.started_at < since
+            if not old.started or day is None or (day >= self.clock.today() and not early):
                 await old.start()
                 return
             log.info("new trading day: replacing the session started %s", day)
@@ -73,6 +81,31 @@ class AppState:
                 await self.session.start()
             finally:
                 await self.events.publish(SessionReplaced())
+
+    async def renew_session(self) -> bool:
+        """On a lasting token nobody logs in each morning, so the app starts the new day
+        itself (enhancement 85, spec §14.4): from 08:45, a session that is an earlier day's,
+        or that has not started, is started for today. One started today before 08:45 (a
+        restart just after midnight) is renewed only until the markets open. True when it
+        started one; a start that fails raises, and the next call tries again."""
+        if self.exchange_login() != "token" or self.exchange_auth() != "valid":
+            return False
+        now = self.clock.now()
+        due = datetime.combine(now.date(), NEW_DAY_AT, tzinfo=IST)
+        if now < due:
+            return False
+        s = self.session
+        if s.started and s.started_day == now.date():
+            early = s.started_at is not None and s.started_at < due
+            if not early or now.time() >= MARKETS_OPEN:
+                return False
+        await self.start_session(since=due)
+        return True
+
+    def exchange_login(self) -> LoginKind:
+        """How the exchange feed's connection is logged in to."""
+        c = self.connections.get(self.settings.exchange_feed)
+        return c.login_kind() if c is not None else "daily"
 
     def exchange_auth(self) -> AuthState:
         """The login of the connection the exchange feed is bound to: `not_required` on

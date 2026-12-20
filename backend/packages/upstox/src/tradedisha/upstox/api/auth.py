@@ -29,7 +29,7 @@ def _auth(app: AppState) -> AuthService:
 @router.get("/auth/login")
 def login(app: State) -> RedirectResponse:
     """Redirect to Upstox's login page with a one-time `state`; 400 for a feed that needs
-    no login, or when the API key or secret is not set in `.env`."""
+    no login, on the Analytics Token, or when the API key or secret is not set in `.env`."""
     auth = _auth(app)
     try:
         return RedirectResponse(auth.begin_login(), status_code=302)
@@ -65,8 +65,12 @@ async def callback(
 
 @router.post("/auth/logout")
 async def logout(app: State) -> dict[str, str]:
-    """End the Upstox login now rather than at 03:30; the feed waits for the next login."""
+    """End the Upstox login now rather than at 03:30; the feed waits for the next login. 400
+    on the Analytics Token, which is forgotten in Admin instead."""
     auth = _auth(app)
-    await auth.logout()
+    try:
+        await auth.logout()
+    except AuthError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     await app.session.drop_feed()
     return {"auth": auth.state()}

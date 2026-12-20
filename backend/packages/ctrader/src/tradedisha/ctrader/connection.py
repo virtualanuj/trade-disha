@@ -17,6 +17,7 @@ from tradedisha.core.connections import (
     SPOT_PREFIX,
     AuthState,
     ConnectorContext,
+    LoginKind,
     spot_key,
 )
 from tradedisha.core.events import CtraderChanged, EventBus
@@ -85,6 +86,9 @@ class CtraderConnection:
 
     def auth_state(self) -> AuthState:
         return self.creds.state()
+
+    def login_kind(self) -> LoginKind:
+        return "token"
 
     def open_stream(self) -> CtraderFeed | None:
         """None without a usable token: the hub opens nothing."""

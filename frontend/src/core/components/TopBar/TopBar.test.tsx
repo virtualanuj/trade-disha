@@ -160,6 +160,11 @@ describe('TopBar', () => {
       'title',
       expect.stringContaining('upstox refused the socket: its connection limit'),
     )
+    rerender(<Bar health={{ ...refused, login: 'token' }} {...props} />)
+    expect(screen.getByTestId('feed-pill')).toHaveAttribute(
+      'title',
+      expect.stringContaining('or it does not take this token for live prices'),
+    )
     rerender(<Bar health={{ ...health, feed }} {...props} />)
     expect(screen.getByTestId('feed-pill').getAttribute('title')).not.toContain('limit')
   })

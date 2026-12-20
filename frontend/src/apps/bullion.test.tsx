@@ -55,9 +55,9 @@ describe('the bullion app’s page', () => {
     expect(screen.queryByTestId('rate-SENSEX')).not.toBeInTheDocument()
   })
 
-  it('offers cTrader in Admin', () => {
+  it('offers Upstox and cTrader in Admin', () => {
     render(<App app={APP} />)
-    expect(adminEntries()).toEqual(['Config', 'Data', 'Logs', 'cTrader'])
+    expect(adminEntries()).toEqual(['Config', 'Data', 'Logs', 'Upstox', 'cTrader'])
   })
 
   it('filters the Logs drawer by its own packages (E77.9c)', async () => {

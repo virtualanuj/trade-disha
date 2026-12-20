@@ -1,11 +1,13 @@
 """Upstox's entry in `tradedisha.connectors` (core:connections.py): how to open it, its
-routes (the login) and the research tool's offline sources (minute history, kept files)."""
+routes (the login, Admin -> Upstox) and the research tool's offline sources (minute
+history, kept files)."""
 
 from pathlib import Path
 
 from tradedisha.core.connections import ConnectorDeclaration
 from tradedisha.core.feed.history import HistorySource
 from tradedisha.core.store.feed_events import EventKind
+from tradedisha.upstox.api.admin import router as admin_router
 from tradedisha.upstox.api.auth import router
 from tradedisha.upstox.config import UpstoxSettings
 from tradedisha.upstox.connection import UpstoxConnection
@@ -20,10 +22,13 @@ def _history(db: Path, per_second: float) -> HistorySource:
 CONNECTOR = ConnectorDeclaration(
     name="upstox",
     open=UpstoxConnection.open,
-    routers=(router,),
+    routers=(router, admin_router),
     history=_history,
     instruments=UpstoxInstruments,
     settings_model=UpstoxSettings,
     # the session drops the socket after a logout until the next login
-    event_kinds=(EventKind("logout", "Logged out", problem=True),),
+    event_kinds=(
+        EventKind("logout", "Logged out", problem=True),
+        EventKind("login_change", "Login changed"),
+    ),
 )

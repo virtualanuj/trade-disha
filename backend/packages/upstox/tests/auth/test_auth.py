@@ -38,10 +38,12 @@ def _service(
         upstox_api_key=key,
         upstox_api_secret="the-secret" if key else "",
     )
+    conn = connect(":memory:")
+    conn.execute("INSERT INTO upstox_login (id, method) VALUES (1, 'daily')")  # as chosen in Admin
     return AuthService(
         required=True,
         settings=settings,
-        conn=connect(":memory:"),
+        conn=conn,
         events=events or EventBus(),
         now_ms=clock or Clock(ist_ms(date(2026, 11, 13), 11)),
         transport=handler,

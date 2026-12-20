@@ -38,7 +38,9 @@ class ConnectionOut(BaseModel):
 class BannerOut(BaseModel):
     """The one thing the trader must know before trusting the screen."""
 
-    code: str  # login_missing | login_expired | feed_not_started | feed_gap | holiday | ...
+    # login_missing | login_expired | token_missing | token_expired | feed_not_started |
+    # feed_gap | holiday | ...
+    code: str
     level: str  # info | error
     since_ms: int | None = None
 
@@ -53,9 +55,10 @@ class BullionStatusOut(BaseModel):
 class HealthResponse(BaseModel):
     """`/health`, the `health` frame and `hello`'s health. `market_status` and `now_ms` are
     the market clock's (in replay, the recorded day's); `feed_live` is NSE ticks arriving
-    (spec §4); `auth` is not_required, missing, valid or expired; `ctrader` is cTrader's
-    credentials (E65): not_configured, missing, valid or expired; `connections` the
-    session's bound connections, empty before it starts."""
+    (spec §4); `auth` is not_required, missing, valid or expired, and `login` how that
+    login is made: daily (in the browser) or token (a lasting one, saved in Admin);
+    `ctrader` is cTrader's credentials (E65): not_configured, missing, valid or expired;
+    `connections` the session's bound connections, empty before it starts."""
 
     status: str
     app: str  # the app it runs (`full`, `nse`, `bullion`): the page checks it is its own
@@ -63,6 +66,7 @@ class HealthResponse(BaseModel):
     market_status: str
     now_ms: int
     auth: str
+    login: str = "daily"
     ctrader: str = "not_configured"
     feed: FeedHealthOut
     connections: list[ConnectionOut] = []

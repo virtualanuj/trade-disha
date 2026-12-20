@@ -3218,6 +3218,30 @@ between the figures, which ran together on gold's prices.
 - `withGapBreaks` ends the line at the last point before a gap. The chart library joins the points
   either side of an empty slot, so the slots alone never broke it.
 
+## Milestone E85 — A choice of Upstox login (20/12/2026, enhancement 85)
+
+**Goal:** the live feed can run for a year on Upstox's read-only Analytics Token, with no morning
+login, and can be switched back at any time. Part 2 of deploy.md; parts 1 and 3 (E84, E86) are
+planned there.
+
+**Built:**
+- upstox: migration 002 (`upstox_login`), the method and token in `AuthService`, `valid_token`
+  following the choice (the token until one is made), `UpstoxConnection.try_token`, and the routes in `upstox:api/admin.py`. A
+  refusal that comes back after a switch no longer marks the new login expired.
+- core: `Connection.login_kind()`, the health's `login` and the `token_*` banner codes;
+  `AppState.renew_session` and `watch_new_day`, which start each day on a token. `masked()` moved
+  from ctrader to `core:logs.py`, as both connectors use it.
+- Page: the Upstox drawer and chip, no Login or Logout on the token, the two banners (first on the
+  MCX tabs too), and the Feed pill's tooltip.
+
+- A start that Upstox refuses marks the Analytics Token refused itself (found end to end: until
+  then only another request's refusal did).
+- A change of login is announced even with neither made, so the page's banner and Login button follow
+  it at once (also found end to end, on an empty database).
+
+**Checked:** end to end with a real Analytics Token, prices and stream, on a Sunday. A trading day
+and the 08:45 start are still to be seen live.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

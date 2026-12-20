@@ -213,6 +213,7 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | Term | Meaning |
 |---|---|
 | **Access token** | The credential Upstox issues after login, valid until about 03:30 IST the next day. Stored in `sessions`. |
+| **Analytics Token** | Upstox's read-only token, good for a year, made on its Developer Apps page (one per account). Fetches prices and candles and cannot place an order. The login a new install starts on; Admin → Upstox switches to the daily login instead. Stored in `upstox_login`. |
 | **Angel One SmartAPI** | A free broker API; the fallback market-data provider if Upstox proves unsuitable. |
 | **API key / secret / redirect URI** | Credentials obtained by registering an application in the Upstox developer console. Held in `.env`. |
 | **Auth state** | `missing`, `valid`, or `expired`. Drives whether the feed connects and what the top bar shows. |
@@ -360,6 +361,7 @@ has no NSE tables until the full or NSE app opens it).
 |---|---|---|
 | `schema_versions` | core | one package's applied migration number (`core`, `nse`, `upstox`, `ctrader`, `trade`); `PRAGMA user_version` stays at 18, the legacy chain's last |
 | `sessions` | upstox | one Upstox login (token, obtained, expires); a logout deletes every row |
+| `upstox_login` | upstox | the only row: the login chosen in Admin → Upstox (`daily` or `analytics`) and the Analytics Token saved there (when, to when, and whether Upstox refused it); no row means the Analytics Token, with none saved yet |
 | `ctrader_credentials` | ctrader | one save, refresh or forget of cTrader's credentials (client id and secret, blank when `.env`'s; access and refresh tokens; expiry; when; which); the latest is in force |
 | `ticks` | nse | one tick for one instrument |
 | `candles_1m` | core | one 1-minute candle for one instrument, with its buyer- and seller-initiated volume where known |

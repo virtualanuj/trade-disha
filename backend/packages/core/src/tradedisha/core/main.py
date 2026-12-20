@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Coroutine, Mapping
 from datetime import datetime
 from importlib.metadata import PackageNotFoundError, version
 from typing import cast
@@ -50,6 +50,8 @@ from tradedisha.core.parameters import ParameterService
 from tradedisha.core.store.db import connect, installed_schemas, schema_versions
 
 log = logging.getLogger(__name__)
+
+NEW_DAY_CHECK_S = 30.0  # how often the app looks for a new day to start (`watch_new_day`)
 
 
 def open_connections(
@@ -158,7 +160,10 @@ async def start_feed(state: AppState) -> None:
     """Start the feed now if we can; a live feed without a login waits for the callback."""
     cfg = state.settings
     if state.exchange_auth() in ("missing", "expired"):
-        log.warning("feed=upstox waiting for login: open the app and press Login")
+        how = "save an Analytics Token in Admin -> Upstox"
+        if state.exchange_login() == "daily":
+            how = "open the app and press Login"
+        log.warning("feed=upstox waiting for login: %s", how)
         return
     try:
         await state.session.start()
@@ -170,6 +175,41 @@ async def start_feed(state: AppState) -> None:
         return
     names = ",".join(state.session.markets)
     log.info("app=%s feed=%s markets=%s", cfg.app, cfg.feed_provider, names)
+
+
+async def stop_all(state: AppState, hub: WsHub, tap: RawTap) -> None:
+    """Shutdown: what reads the session, the session, then the connections it used."""
+    await state.news.stop()
+    await hub.stop()
+    await tap.stop()
+    await state.session.stop()
+    for c in state.connections.values():
+        with contextlib.suppress(Exception):
+            await c.close()
+
+
+@contextlib.asynccontextmanager
+async def beside(work: Coroutine[None, None, None], name: str) -> AsyncIterator[None]:
+    """Run `work` as a task for as long as the block lasts."""
+    task = asyncio.create_task(work, name=name)
+    try:
+        yield
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+
+async def watch_new_day(state: AppState) -> None:
+    """On a lasting token, start each new day (`AppState.renew_session`), trying again after
+    a failure. The daily login starts its own day, so then this finds nothing to do."""
+    while True:
+        await asyncio.sleep(NEW_DAY_CHECK_S)
+        try:
+            if await state.renew_session():
+                log.info("new day: the feed was started for %s", state.clock.today())
+        except Exception:
+            log.exception("the new day's feed did not start; trying again")
 
 
 def _version(dist: str) -> str:
@@ -244,15 +284,10 @@ def create_app(settings: CoreSettings | None = None) -> FastAPI:
         tap.start()
         state.news.start()
         try:
-            yield
+            async with beside(watch_new_day(state), "new-day"):  # ends before the rest stops
+                yield
         finally:
-            await state.news.stop()
-            await hub.stop()
-            await tap.stop()
-            await state.session.stop()
-            for c in state.connections.values():
-                with contextlib.suppress(Exception):
-                    await c.close()
+            await stop_all(state, hub, tap)
             lag_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await lag_task

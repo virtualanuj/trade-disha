@@ -93,14 +93,14 @@ describe('AdminMenu', () => {
     return screen.getByRole('button', { name: 'Admin' })
   }
 
-  it('is a plain Admin button whose menu holds Config, Data, Logs, cTrader and Latency', () => {
+  it('is a plain Admin button whose menu holds Config, Data, Logs, Upstox, cTrader and Latency', () => {
     const button = setup()
     expect(button).toHaveTextContent(/^Admin$/)
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
     fireEvent.click(button)
     expect(button).toHaveAttribute('aria-expanded', 'true')
     const items = screen.getAllByRole('menuitem')
-    expect(items.map((i) => i.textContent)).toEqual(['Config', 'Data', 'Logs', 'cTrader'])
+    expect(items.map((i) => i.textContent)).toEqual(['Config', 'Data', 'Logs', 'Upstox', 'cTrader'])
     expect(screen.getByRole('menuitemcheckbox', { name: 'Latency' })).toHaveAttribute(
       'aria-checked',
       'false',

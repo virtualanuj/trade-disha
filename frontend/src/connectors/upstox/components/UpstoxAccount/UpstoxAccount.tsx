@@ -9,7 +9,7 @@ const CONFIRM_MS = 4000
 
 /**
  * The Upstox connector's account control (E77.9), the top bar's rightmost: Login or Logout,
- * set apart from the tools by a rule; nothing when neither applies.
+ * set apart from the tools by a rule; nothing when neither applies, as on the Analytics Token.
  */
 export function UpstoxAccount({
   health,
@@ -20,6 +20,7 @@ export function UpstoxAccount({
   onLogout?: (() => Promise<void>) | undefined
 }) {
   const auth = health?.auth
+  if (health?.login === 'token') return null // kept in Admin → Upstox (E85), never ended here
   const shown = auth === 'valid' ? onLogout !== undefined : auth === 'missing' || auth === 'expired'
   if (!shown) return null
   return (

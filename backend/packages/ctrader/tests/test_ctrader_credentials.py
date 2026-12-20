@@ -9,13 +9,13 @@ import httpx
 import pytest
 
 from tradedisha.core.events import CtraderChanged, EventBus
+from tradedisha.core.logs import masked
 from tradedisha.core.store.db import connect
 from tradedisha.ctrader.auth import (
     REFRESH_WITHIN_MS,
     TOKEN_LIFETIME_MS,
     CtraderCredentials,
     CtraderError,
-    masked,
 )
 from tradedisha.ctrader.config import CtraderSettings
 from tradedisha.testsupport.logs import log_output

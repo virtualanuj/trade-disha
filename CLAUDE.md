@@ -93,7 +93,8 @@ tests its own model. The feeds:
   MCX file, no network). Each app replays its own markets' tables (`MarketPart.table`):
   the bullion app plays `bullion_ticks` alone, without the flag, and takes the latest day
   from them. Replay does not re-record ticks.
-- `upstox`: live feed; needs API key/secret and a daily login through the app. MCX hours
+- `upstox`: live feed; on Upstox's year-long Analytics Token (the default, saved in Admin →
+  Upstox, spec §14.4), or a daily login through the app, which needs the API key/secret. MCX hours
   are `TRADEDISHA_MCX_OPEN` / `TRADEDISHA_MCX_CLOSE` (23:30, or 23:55 while the US is on
   standard time; changed by hand) and `config/macro/mcx-holidays.txt`. US data releases that
   pause bullion signals are hand-kept in `config/bullion/us-events.txt` (IST; spec §26).
@@ -292,7 +293,8 @@ Things that are easy to get wrong, by package.
   a feed and `Session.start()` is called from the login callback (`upstox:api/auth.py`,
   through `AppState.start_session`); it is idempotent within a day, and `_start()` does
   all network work before wiring anything. A login on a later day replaces the session
-  with `Session.fresh()` and the WS hub follows it (`SessionReplaced`); hold no
+  with `Session.fresh()` and the WS hub follows it (`SessionReplaced`); on the Analytics
+  Token nobody logs in, so `core:main.py:watch_new_day` does this from 08:45 IST. Hold no
   reference to `state.session` across requests. A market's part is reached with
   `NseMarket.of(session)` / `BullionMarket.of(session)` / `MacroMarket.of(session)` (None
   when the app has no such market; tests use `testsupport:nse.py:nse_of` and friends), and
@@ -333,6 +335,9 @@ Things that are easy to get wrong, by package.
 
 **Connectors:**
 
+- **Two Upstox logins** (`upstox:auth.py`, spec §14.4): the daily one and the Analytics
+  Token. Read the token through `valid_token` / `AuthService.token`, which follow the choice,
+  and never send Upstox's logout with the Analytics Token: it would end it for good.
 - **Upstox's quirks.** Its full quote returns the live price in `ohlc.close`, and an
   untraded future's daily candles carry placeholder prices
   (`upstox:market/backfill.py:parse_range(..., traded_only=True)`). It stamps ticks with its

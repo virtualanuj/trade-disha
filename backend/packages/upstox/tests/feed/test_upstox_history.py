@@ -186,6 +186,7 @@ def _db_with_login(tmp_path: Path, expires_at: int) -> Path:
         "INSERT INTO sessions (token, obtained_at, expires_at) VALUES (?, ?, ?)",
         (TOKEN, expires_at - 3_600_000, expires_at),
     )
+    conn.execute("INSERT INTO upstox_login (id, method) VALUES (1, 'daily')")
     conn.close()
     return db
 

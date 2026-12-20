@@ -121,6 +121,7 @@ class Session:
 
     hub: ConnectionHub | None = None  # the feeds, once `_start` opens them
     started_day: date | None = None  # the IST day `start` ran on (enhancement 45)
+    started_at: datetime | None = None  # when, on the market clock
 
     def __init__(  # noqa: PLR0913 -- injected collaborators
         self,
@@ -198,7 +199,7 @@ class Session:
         async with self._start_lock:
             if not self.started:
                 # the day the instruments are resolved for: `_start` can run past midnight
-                day = self.clock.today()
+                at = self.clock.now()
                 wired = (len(self.tick_bus), len(self.bias_listeners))
                 try:
                     await self._start()
@@ -206,7 +207,8 @@ class Session:
                     await self._undo_start(*wired)
                     raise
                 self.started = True
-                self.started_day = day
+                self.started_day = at.date()
+                self.started_at = at
 
     async def _undo_start(self, consumers: int, bias_listeners: int) -> None:
         """A failed `_start`, taken back so a retry starts clean: its tasks cancelled, its

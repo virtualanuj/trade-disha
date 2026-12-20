@@ -12,6 +12,7 @@ import pytest
 from pydantic import BaseModel
 
 from tradedisha.core.config import REPO_ROOT
+from tradedisha.core.connections import installed_connectors
 from tradedisha.core.modules import select_app
 from tradedisha.testsupport.apps import declaration
 
@@ -75,7 +76,8 @@ def _nullable(text: str) -> bool:
 
 def api_models() -> dict[str, type[BaseModel]]:
     """Every model of the full app's API: those its packages' `api` modules define."""
-    select_app(declaration("full").name)  # imports every package's routers
+    select_app(declaration("full").name)  # imports every module's routers
+    installed_connectors()  # and every connector's
 
     def below(cls: type[BaseModel]) -> Iterator[type[BaseModel]]:
         for sub in cls.__subclasses__():

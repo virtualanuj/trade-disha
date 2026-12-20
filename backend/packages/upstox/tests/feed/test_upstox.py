@@ -234,6 +234,30 @@ async def test_rejected_token_reports_unauthorized_and_stays_disconnected() -> N
     assert p.health().state == "disconnected"
 
 
+async def test_a_refusal_of_a_token_no_longer_in_force_is_not_reported() -> None:
+    """The trader switched logins while the old token's answer was on its way: the login now
+    in force was not the one refused."""
+    token = ["old"]
+    told: list[bool] = []
+
+    async def on_unauthorized() -> None:
+        told.append(True)
+
+    def refuse(_: httpx.Request) -> httpx.Response:
+        token[0] = "new"
+        return httpx.Response(401, json={})
+
+    p = UpstoxProvider(
+        token=lambda: token[0],
+        on_unauthorized=on_unauthorized,
+        transport=httpx.MockTransport(refuse),
+    )
+    await p.connect()
+
+    assert told == []
+    assert p.health().state == "disconnected"
+
+
 async def test_no_token_means_no_connection_attempt() -> None:
     async def factory(_: str) -> FakeSocket:
         raise AssertionError("must not connect without a token")

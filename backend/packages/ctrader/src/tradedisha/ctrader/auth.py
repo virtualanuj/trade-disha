@@ -5,7 +5,7 @@ them into Admin -> cTrader, with the application's client id and secret (which d
 `.env`). Each save, refresh or forget is a new row of `ctrader_credentials` holding the
 whole set; the latest is in force. An access token lasts about 30 days and the refresh
 token does not expire, so `ensure_fresh` swaps the pair for a new one when under three days
-remain. Secrets are never logged and never sent to the page (`masked`).
+remain. Secrets are never logged and never sent to the page (`core:logs.py:masked`).
 """
 
 from __future__ import annotations
@@ -50,13 +50,6 @@ class CtraderSet:
 
     def __repr__(self) -> str:
         return f"CtraderSet(expires_at={self.expires_at}, source={self.source})"
-
-
-def masked(value: str) -> str | None:
-    """What the page may see of a secret: its last four characters, or None when unset."""
-    if not value:
-        return None
-    return "••••" + value[-4:] if len(value) > 8 else "••••"
 
 
 class CtraderCredentials:
