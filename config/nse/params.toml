@@ -8,14 +8,14 @@
 # minutes unless the key says seconds, prices are rupees, index moves are index points.
 
 [weights]                      # share of the bias each evidence group carries; must sum to 1
-trend = 0.40
-oi = 0.35
-premium = 0.25
+trend = 0.50
+oi = 0.30
+premium = 0.20
 expiry_oi_weight_factor = 0.5  # on expiry day the OI weight is multiplied by this
 macro = 0.10                   # share of the bias for the macro group; the three above keep their proportions in the rest
 
 [bias]
-entry_threshold = 0.50         # |bias| at which a signal fires (entry_mode = "minute_close")
+entry_threshold = 0.65         # |bias| at which a signal fires (entry_mode = "minute_close")
 setup_threshold = 0.35         # |bias| that sets up a signal, waiting for order flow (entry_mode = "trigger")
 neutral_band = 0.20            # |bias| below this is labelled Neutral
 rearm_hysteresis = 0.0         # 0 = off; >0 requires |bias| to dip below threshold-h before same-direction re-fire
@@ -25,7 +25,7 @@ ema_fast = 9
 ema_slow = 21
 ema_k = 8.0                    # tanh steepness on EMA separation (% of slow EMA)
 vwap_full_pct = 0.3            # distance from VWAP (%) that counts as full strength
-supertrend_period = 10
+supertrend_period = 20
 supertrend_mult = 3.0
 supertrend_ramp_bars = 3       # bars after a flip until the supertrend vote is full strength
 
@@ -57,28 +57,28 @@ w_options = 0.3                # ATM call flow minus ATM put flow
 entry_mode = "minute_close"    # "minute_close" = fire at minute close on entry_threshold; "trigger" = setup then order flow. The other rule runs in shadow.
 max_spread_pct = 1.0           # trigger mode: widest bid-ask spread (% of mid) at which a signal may fire
 signal_ttl_seconds = 300
-target_pct = 30.0
+target_pct = 20.0
 stop_pct = -15.0
 levels = "atr"                 # "atr" = stop from the index's 1-min ATR through the option's delta, target = reward_risk x stop; "pct" = target_pct / stop_pct (E55)
-atr_period = 14
+atr_period = 25
 atr_stop_mult = 3.0            # stop distance in index ATRs
 reward_risk = 1.5              # target distance as a multiple of the stop's
 atr_min_stop_pct = 8.0         # the stop is held between these, as % of the premium
 atr_max_stop_pct = 25.0
 outcome_horizon_minutes = 30   # how long each signal's option is followed to score it
-last_signal_time = "15:00"
-last_signal_time_expiry = "13:00"
+last_signal_time = "15:30"
+last_signal_time_expiry = "15:30"
 
 [signal.expiry_points.NIFTY]
 target = 40
 stop = 20
 
 [chain]
-strike_window = 10
+strike_window = 8
 recenter_strikes = 2
 
 [paper]
-square_off_time = "15:15"
+square_off_time = "15:45"
 lots = 1                       # default lots; the signal card and a ticket can change them
 
 [macro]                        # USD/INR, crude, gold: each one's move over a window (spec §8.6)
@@ -102,7 +102,7 @@ pcr = "on"
 oi_change_atm = "on"
 max_pain_drift = "on"
 premium_momentum = "on"
-iv_change = "on"
+iv_change = "off"
 premium_confirmation = "on"
 usd_inr = "on"
 crude = "on"

@@ -62,7 +62,7 @@ def test_times_parse_from_strings() -> None:
 def test_setup_threshold_must_sit_between_the_neutral_band_and_the_entry_threshold() -> None:
     ok = _parse("[bias]\nneutral_band = 0.2\nsetup_threshold = 0.3\nentry_threshold = 0.5\n")
     assert ok.bias.setup_threshold == 0.3
-    for bad in (0.2, 0.55):
+    for bad in (0.2, 0.7):
         with pytest.raises(ParameterValidationError) as e:
             _parse(f"[bias]\nsetup_threshold = {bad}\n")
         assert e.value.errors[0]["field"] == "nse.bias"
@@ -103,7 +103,7 @@ def test_macro_defaults_limits_and_help_text() -> None:
 
 def test_atr_levels_are_on_by_default_for_options() -> None:
     s = NseParams().signal
-    assert (s.levels, s.atr_period, s.atr_stop_mult, s.reward_risk) == ("atr", 14, 3.0, 1.5)
+    assert (s.levels, s.atr_period, s.atr_stop_mult, s.reward_risk) == ("atr", 25, 3.0, 1.5)
     assert (s.atr_min_stop_pct, s.atr_max_stop_pct) == (8.0, 25.0)  # % of the premium
 
 
@@ -138,4 +138,11 @@ def test_a_version_with_the_flat_cost_still_loads_without_it() -> None:
     """Charges replaced it, in the trades' section (spec §8.8)."""
     stored = NseParams().model_dump(mode="json")
     stored["paper"]["cost_per_trade"] = 60.0
+    assert NseParams.model_validate(stored) == NseParams()
+
+
+def test_a_version_with_bank_niftys_expiry_points_loads_without_them() -> None:
+    """BANKNIFTY is no longer an index of the app (E61): its points go at the next save."""
+    stored = NseParams().model_dump(mode="json")
+    stored["signal"]["expiry_points"]["BANKNIFTY"] = {"target": 100.0, "stop": 50.0}
     assert NseParams.model_validate(stored) == NseParams()

@@ -43,7 +43,7 @@ class Weights(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     trend: float = Field(
-        0.40,
+        0.50,
         ge=0,
         le=1,
         description=(
@@ -51,10 +51,10 @@ class Weights(BaseModel):
         ),
     )
     oi: float = Field(
-        0.35, ge=0, le=1, description="Share of the bias carried by the open-interest group."
+        0.30, ge=0, le=1, description="Share of the bias carried by the open-interest group."
     )
     premium: float = Field(
-        0.25, ge=0, le=1, description="Share of the bias carried by the premium-behaviour group."
+        0.20, ge=0, le=1, description="Share of the bias carried by the premium-behaviour group."
     )
     expiry_oi_weight_factor: float = Field(
         0.5,
@@ -89,7 +89,7 @@ class Bias(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     entry_threshold: float = Field(
-        0.50,
+        0.65,
         gt=0,
         le=1,
         description="|bias| at which a signal fires at a minute close (entry mode minute_close).",
@@ -270,7 +270,7 @@ class Signal(BaseModel):
         300, ge=30, le=3600, description="Seconds an untraded signal stays active before it lapses."
     )
     target_pct: float = Field(
-        30.0, gt=0, description="Target, as % above the entry price (not used on expiry day)."
+        20.0, gt=0, description="Target, as % above the entry price (not used on expiry day)."
     )
     stop_pct: float = Field(
         -15.0,
@@ -287,7 +287,7 @@ class Signal(BaseModel):
         ),
     )
     atr_period: int = Field(
-        14, ge=5, le=60, description="1-minute candles the ATR is averaged over (Wilder)."
+        25, ge=5, le=60, description="1-minute candles the ATR is averaged over (Wilder)."
     )
     atr_stop_mult: float = Field(
         3.0,
@@ -340,11 +340,18 @@ class Signal(BaseModel):
         ),
     )
     last_signal_time: time = Field(
-        time(15, 0), description="No signal fires at or after this time (IST, HH:MM)."
+        time(15, 30), description="No signal fires at or after this time (IST, HH:MM)."
     )
     last_signal_time_expiry: time = Field(
-        time(13, 0), description="The same cut-off on expiry day (IST, HH:MM)."
+        time(15, 30), description="The same cut-off on expiry day (IST, HH:MM)."
     )
+
+    @field_validator("expiry_points", mode="before")
+    @classmethod
+    def _without_bank_nifty(cls, v: object) -> object:
+        """A version saved while BANKNIFTY was an index of the app has its points; it still
+        loads."""
+        return drop_retired(v, ("BANKNIFTY",))
 
     @field_validator("last_signal_time", "last_signal_time_expiry", mode="before")
     @classmethod
@@ -363,7 +370,7 @@ class Chain(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     strike_window: int = Field(
-        10, ge=1, le=40, description="Strikes each side of ATM kept in the option chain."
+        8, ge=1, le=40, description="Strikes each side of ATM kept in the option chain."
     )
     recenter_strikes: int = Field(
         2,
@@ -378,7 +385,7 @@ class Paper(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     square_off_time: time = Field(
-        time(15, 15), description="Open paper trades are closed at this time (IST, HH:MM)."
+        time(15, 45), description="Open paper trades are closed at this time (IST, HH:MM)."
     )
     lots: int = Field(
         1,
@@ -418,7 +425,7 @@ class IndexFactors(BaseModel):
     oi_change_atm: OnOff = switch("ATM OI build-up (open interest)")
     max_pain_drift: OnOff = switch("Max-pain drift (open interest)")
     premium_momentum: OnOff = switch("CE vs PE momentum (premium)")
-    iv_change: OnOff = switch("IV change (premium)")
+    iv_change: OnOff = switch("IV change (premium)", default="off")
     premium_confirmation: OnOff = switch("Premium confirmation (premium)")
     usd_inr: OnOff = switch("USD/INR (macro)")
     crude: OnOff = switch("Crude oil (macro)")

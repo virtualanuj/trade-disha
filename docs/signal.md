@@ -264,7 +264,7 @@ each package's `indicators/` folder (`core:indicators/`, `macro:indicators/`,
 |---|---|---|
 | `ema_cross` | Gap between EMA 9 and EMA 21 of spot closes, as % of the slow EMA | `tanh(8 × gap%)`. A gap of +0.10 % scores about +0.66. Needs 21 bars. |
 | `vwap_position` | Futures close against futures VWAP, in % | `clamp(distance% / 0.3)`. 0.3 % above VWAP is full strength. |
-| `supertrend` | Side of the supertrend line (period 10, multiplier 3) the spot is on | +1 above, −1 below, scaled by `bars since flip / 3` so a fresh flip counts 1/3, then 2/3, then fully. Needs 11 bars. |
+| `supertrend` | Side of the supertrend line (period 20, multiplier 3) the spot is on | +1 above, −1 below, scaled by `bars since flip / 3` so a fresh flip counts 1/3, then 2/3, then fully. Needs 21 bars. |
 
 ### 4.2 OI group: what positions are being built
 
@@ -319,7 +319,7 @@ All three compare the ATM call and put now with N minutes ago, using the chain h
 | Indicator | What it measures | Score |
 |---|---|---|
 | `premium_momentum` | 5-minute ROC of the ATM call minus that of the ATM put | `clamp(spread / 20)`. Calls outpacing puts by 20 percentage points is fully bullish. |
-| `iv_change` | Change in ATM IV over 15 minutes, with the direction of the spot move | Only **rising** IV counts: `sign(spot move) × clamp(IV change / 2, 0, 1)`. IV up 2 points while spot rises is +1; while spot falls, −1. Falling IV scores 0. |
+| `iv_change` | Change in ATM IV over 15 minutes, with the direction of the spot move | Only **rising** IV counts: `sign(spot move) × clamp(IV change / 2, 0, 1)`. IV up 2 points while spot rises is +1; while spot falls, −1. Falling IV scores 0. Switched **off** by default (`factors.iv_change`): shown, with no weight. |
 | `premium_confirmation` | Whether premiums back the 5-minute spot move | Spot up and calls up (by at least as much as puts fell): `+clamp(call ROC / 10)`. Spot down and puts up: `−clamp(put ROC / 10)`. If they disagree: −0.5 on an up-move, +0.5 on a down-move, so a divergence pulls **against** the move. Spot flat: 0. |
 
 ### 4.4 Macro group: the rupee, crude and gold
@@ -384,23 +384,24 @@ average of those two. If none are ready the group scores 0.
 
 | Group | Normal weight | Expiry-day weight | No live macro price |
 |---|---|---|---|
-| Trend | 0.36 | 0.443 | 0.40 |
-| OI | 0.315 | 0.158 | 0.35 |
-| Premium | 0.225 | 0.277 | 0.25 |
-| Macro | 0.10 | 0.123 | 0 |
+| Trend | 0.45 | 0.533 | 0.50 |
+| OI | 0.27 | 0.135 | 0.30 |
+| Premium | 0.18 | 0.213 | 0.20 |
+| Macro | 0.10 | 0.118 | 0 |
 
 Macro takes its share first (`weights.macro`, 0.10) and trend, OI and premium keep their
-proportions 0.40 / 0.35 / 0.25 in the rest. On expiry day OI is distorted by positions
+proportions 0.50 / 0.30 / 0.20 in the rest. On expiry day OI is distorted by positions
 being closed, so its weight is halved (`expiry_oi_weight_factor = 0.5`) and the share it
 gives up is handed to the other groups in proportion to their own weights. When **no
 macro reading is `ok`**, the macro share is handed back the same way, so on a normal day the
 bias is exactly the three-group bias (last column). On expiry day the two hand-backs
-happen one after the other, so with no live macro price the weights (0.505 / 0.180 / 0.316)
-differ from the three-group expiry weights (0.508 / 0.175 / 0.317) by under 0.01.
+happen one after the other, so with no live macro price the weights (0.605 / 0.153 / 0.242)
+differ from the three-group expiry weights (0.607 / 0.150 / 0.243) by under 0.01.
 
 **Switching a factor off** works as for every market (section 1): a NIFTY factor
 switched off is left out of its group's average, and a group whose every factor is off
-hands its share to the others in proportion, as with no live macro price.
+hands its share to the others in proportion, as with no live macro price. `iv_change` starts
+switched off, so the premium group is the average of its other two.
 
 **3. Sum and clamp.** `bias = Σ (group weight × group score)`, clamped to −1..+1.
 
@@ -412,12 +413,12 @@ weights are the last column above):
 
 | Group | Indicator scores | Group score | × weight | Contribution |
 |---|---|---|---|---|
-| Trend | 0.66, 0.80, 1.00 | 0.82 | 0.40 | 0.328 |
-| OI | 0.40, 0.20, 0.00 | 0.20 | 0.35 | 0.070 |
-| Premium | 0.60, 0.00, 0.50 | 0.37 | 0.25 | 0.092 |
-| | | | **Bias** | **0.49** |
+| Trend | 0.66, 0.80, 1.00 | 0.82 | 0.50 | 0.410 |
+| OI | 0.40, 0.20, 0.00 | 0.20 | 0.30 | 0.060 |
+| Premium | 0.60, off, 0.50 | 0.55 | 0.20 | 0.110 |
+| | | | **Bias** | **0.58** |
 
-That is Bullish with strength 49: just short of the 0.50 needed to fire under the default
+That is Bullish with strength 58: short of the 0.65 needed to fire under the default
 rule.
 
 Every minute's bias is stored in `bias_minutes` together with its **full breakdown**:
@@ -498,7 +499,7 @@ gate passes. Gates are checked in this order and the first failure is the reason
 
 | # | Gate | Reason code if it fails |
 |---|---|---|
-| 1 | \|bias\| ≥ `entry_threshold` (0.50) | `below_threshold` |
+| 1 | \|bias\| ≥ `entry_threshold` (0.65) | `below_threshold` |
 | 2 | No signal is active on this index | `active_exists` |
 | 3 | Not blocked by re-arm (off by default) | `rearm` |
 | 4 | Within signal hours | `outside_hours` |
@@ -514,7 +515,7 @@ sellers are visibly acting.
 
 **At the minute close: set up or drop.**
 
-- If \|bias\| ≥ `setup_threshold` (0.35, deliberately lower than 0.50), the engine
+- If \|bias\| ≥ `setup_threshold` (0.35, deliberately lower than 0.65), the engine
   remembers that bias as the **setup** for the index. The gate reads `flow_not_confirmed`
   (or `active_exists` if a signal is already active).
 - If \|bias\| is below it, any setup is dropped and the gate reads `no_setup`.
@@ -537,10 +538,12 @@ actually pay), and records the flow score that triggered it.
 
 ### 7.4 Signal hours
 
-Signals may fire from market open (09:15 IST) until `signal.last_signal_time` (15:00), or
-until `signal.last_signal_time_expiry` (13:00) on expiry day, and only on trading days.
-The cut-off is earlier on expiry day because option prices decay and swing fastest in the
-final hours.
+Signals may fire from market open (09:15 IST) until `signal.last_signal_time` (15:30), or
+until `signal.last_signal_time_expiry` (15:30) on expiry day, and only on trading days. The
+expiry-day cut-off can be set earlier, as option prices decay and swing fastest in the final
+hours. With both at the close, an expiry-day signal from 15:20 is shown but cannot be traded:
+those options stop trading at 15:30, and a trade is squared off ten minutes before
+(spec §8.1).
 
 Hours are enforced for the live and replay feeds. The synthetic feed runs around the
 clock and ignores them unless `TRADEDISHA_ENFORCE_SIGNAL_HOURS=true`.
@@ -604,13 +607,13 @@ Example: NIFTY's ATR is 10 points and the call at ₹150 has delta 0.5. The stop
 target 150 + 1.5 × 15 = ₹172.50, ₹173 in whole rupees. With an ATR of 4 the ₹6 distance
 is under 8 % and becomes ₹12.
 
-Until the index has `atr_period` (14) closed 1-minute candles today, without a delta, or
+Until the index has `atr_period` (25) closed 1-minute candles today, without a delta, or
 with `levels = pct`, the levels are percentages of the entry price instead:
 
-- target = entry × 1.30 (`target_pct = 30`)
+- target = entry × 1.20 (`target_pct = 20`)
 - stop = entry × 0.85 (`stop_pct = −15`), never below ₹0.05
 
-So an entry at ₹100 gives target ₹130 and stop ₹85: risking 15 to make 30.
+So an entry at ₹100 gives target ₹120 and stop ₹85: risking 15 to make 20.
 
 **Target and stop on expiry day** are set in **index points** instead, because on expiry
 day premiums are small and a fixed percentage would be hit by noise:
@@ -681,12 +684,13 @@ A signal starts `active` and ends in exactly one of three ways:
 | `reversed` | At a minute close the bias has the opposite sign, **or** has fallen inside the neutral band (\|bias\| < 0.20). | Every minute close. |
 
 Notes on `reversed`: the bias only needs to drop below 0.20, not all the way through zero.
-A bias that weakens from 0.55 to 0.30 does **not** reverse the signal; it stays active
+A bias that weakens from 0.70 to 0.30 does **not** reverse the signal; it stays active
 until it lapses.
 
 Once a signal ends, the index is free and the next qualifying evaluation can fire a new
 one. Ending a signal has no effect on a paper trade already opened from it: the trade
-runs on its own target, stop and the 15:15 square-off, or overnight if it is carried.
+runs on its own target, stop and the square-off (15:35 on the shipped times: `paper.square_off_time` is 15:45, but
+a trade closes at least ten minutes before its option stops trading), or overnight if it is carried.
 
 **Degraded feed.** If **index (NSE)** ticks stop for more than 5 seconds during NSE market
 hours, the feed is not live (gold and silver ticks on the same connection do not count,
@@ -722,7 +726,7 @@ change and takes effect at the next minute close.
 >
 > - **Outcome**: the record of what a signal's option did after it fired.
 > - **Horizon**: how long the option is followed (30 minutes by default).
-> - **Square-off**: the time all intraday positions are closed (15:15).
+> - **Square-off**: the time all intraday positions are closed (`paper.square_off_time`, 15:45).
 > - **Late share**: how much of the favourable index move had already happened before the
 >   signal fired. 0 means it fired at the very start of the move, 1 at the very end.
 
@@ -797,15 +801,15 @@ values and highlights the ones that differ from the current config.
 
 | Parameter | Default | Effect |
 |---|---|---|
-| `weights.trend` / `oi` / `premium` | 0.40 / 0.35 / 0.25 | group shares of the bias; must sum to 1 |
+| `weights.trend` / `oi` / `premium` | 0.50 / 0.30 / 0.20 | group shares of the bias; must sum to 1 |
 | `weights.expiry_oi_weight_factor` | 0.5 | OI weight multiplier on expiry day |
 | `weights.macro` | 0.10 | the macro group's share; the three above keep their proportions in the rest; handed back while no macro price is live |
 | `macro.window_minutes` | 30 | minutes over which each macro move is measured |
 | `macro.max_age_seconds` | 180 | a macro price older than this is not live |
 | `macro.usdinr_full_pct` / `crude_full_pct` / `gold_full_pct` | 0.10 / 0.80 / 0.40 | % move that counts as full strength |
-| `factors.<nifty, gold, goldm, silver, silverm>.<factor>` | `on` | `off` leaves that factor out of that index's or metal's bias; flipped in Config → Factors, one version per flip |
+| `factors.<nifty, gold, goldm, silver, silverm>.<factor>` | `on` (NIFTY's `iv_change`: `off`) | `off` leaves that factor out of that index's or metal's bias; flipped in Config → Factors, one version per flip |
 | `macro.gift_full_pct` / `gift_fade_minutes` / `gift_direction` | 0.50 / 30 / `follow` | NIFTY's GIFT Nifty gap: overnight % at full strength, minutes it fades over, follow or fade the gap |
-| `bias.entry_threshold` | 0.50 | \|bias\| to fire under `minute_close` |
+| `bias.entry_threshold` | 0.65 | \|bias\| to fire under `minute_close` |
 | `bias.setup_threshold` | 0.35 | \|bias\| to set up under `trigger`; must be above the neutral band and no higher than the entry threshold |
 | `bias.neutral_band` | 0.20 | below this the bias is Neutral, and an active signal is reversed |
 | `bias.rearm_hysteresis` | 0.0 | 0 = off |
@@ -817,26 +821,26 @@ values and highlights the ones that differ from the current config.
 | `signal.max_spread_pct` | 1.0 | widest spread a trigger signal accepts |
 | `signal.signal_ttl_seconds` | 300 | time before an untraded signal lapses |
 | `signal.levels` | `atr` | `atr`: stop from the index's 1-minute ATR through delta, target a multiple of it; `pct`: the two below |
-| `signal.atr_period` / `atr_stop_mult` / `reward_risk` | 14 / 3 / 1.5 | the ATR's candles, the stop in index ATRs, the target in stops |
+| `signal.atr_period` / `atr_stop_mult` / `reward_risk` | 25 / 3 / 1.5 | the ATR's candles, the stop in index ATRs, the target in stops |
 | `signal.atr_min_stop_pct` / `atr_max_stop_pct` | 8 / 25 | the ATR stop's floor and cap, % of the premium |
-| `signal.target_pct` / `stop_pct` | 30 / −15 | normal-day target and stop with `levels = pct` or while the ATR warms up |
-| `signal.expiry_points.<INDEX>` | 40/20, 100/50 | expiry-day target and stop in index points |
+| `signal.target_pct` / `stop_pct` | 20 / −15 | normal-day target and stop with `levels = pct` or while the ATR warms up |
+| `signal.expiry_points.<INDEX>` | NIFTY 40/20 | expiry-day target and stop in index points |
 | `signal.outcome_horizon_minutes` | 30 | how long each signal is scored for |
-| `signal.last_signal_time` / `_expiry` | 15:00 / 13:00 | last time a signal may fire |
-| `chain.strike_window` / `recenter_strikes` | 10 / 2 | **not read by the code** (open item, spec §31). The chain's width and re-centring, which decide the "ATM" strike (section 3), come from the process settings `TRADEDISHA_STRIKE_WINDOW` / `TRADEDISHA_RECENTER_STRIKES` and need a restart |
-| `paper.square_off_time` | 15:15 | open intraday index paper trades close |
+| `signal.last_signal_time` / `_expiry` | 15:30 / 15:30 | last time a signal may fire |
+| `chain.strike_window` / `recenter_strikes` | 8 / 2 | **not read by the code** (open item, spec §31). The chain's width and re-centring, which decide the "ATM" strike (section 3), come from the process settings `TRADEDISHA_STRIKE_WINDOW` / `TRADEDISHA_RECENTER_STRIKES` and need a restart |
+| `paper.square_off_time` | 15:45 | open intraday index paper trades close, at the latest ten minutes before the option stops trading (so 15:35, or 15:20 on its expiry day) |
 | `paper.lots` | 1 | default lots per paper trade (the signal card and a ticket can change them) |
 | `bank.opening_balance` | ₹25,00,000 | cash in the paper bank; raising it deposits the difference, lowering it withdraws (spec §8.5) |
 | `trend.ema_fast` / `ema_slow` / `ema_k` | 9 / 21 / 8 | EMA periods and the `tanh` scale of the crossover vote |
 | `trend.vwap_full_pct` | 0.3 | % above or below VWAP that counts as full strength |
-| `trend.supertrend_period` / `supertrend_mult` / `supertrend_ramp_bars` | 10 / 3.0 / 3 | supertrend ATR period and multiplier, and bars a fresh flip takes to count fully |
+| `trend.supertrend_period` / `supertrend_mult` / `supertrend_ramp_bars` | 20 / 3.0 / 3 | supertrend ATR period and multiplier, and bars a fresh flip takes to count fully |
 | `oi.pcr_strike_range` / `pcr_centre` / `pcr_full_dev` | 5 / 1.0 / 0.5 | strikes either side of ATM in the PCR, its neutral value, and the distance from it at full strength |
 | `oi.oi_change_strike_range` | 2 | strikes either side of ATM in the build-up vote |
 | `oi.maxpain_drift_minutes` / `maxpain_full_steps` | 15 / 2 | window and strike steps at full strength for max-pain drift |
 | `premium.premium_roc_minutes` / `premium_roc_full_spread` | 5 / 20 | CE vs PE momentum window and the spread (percentage points) at full strength |
 | `premium.iv_change_minutes` / `iv_full_change` | 15 / 2.0 | IV-change window and the IV points at full strength |
 | `premium.confirmation_minutes` / `divergence_score` | 5 / −0.5 | premium-confirmation window and the vote when premiums disagree with spot |
-| `news.poll_seconds` | 180 | seconds between headline fetches (30–3600); display only, applies at once |
+| `news.poll_seconds` | 900 | seconds between headline fetches (30–3600); display only, applies at once |
 
 The bullion parameters are in section 23.
 
@@ -901,7 +905,7 @@ the NSE option chain, the index order-flow score or NSE hours.
 MCX GOLD, GOLDM, SILVER, SILVERM ticks ─> BullionTracker (its own 1-minute candles)
         │                          │ candle closes
         │                          v
-        │          queued; worked out 20 s after the minute closes
+        │          queued; worked out 10 s after the minute closes
         │                          │
         │                          v
         │   trend, futures OI, order flow, other markets, MCX options ─> bias (−1..+1) ─> gates ─> BUY_FUT / SELL_FUT
@@ -917,12 +921,12 @@ MCX GOLD, GOLDM, SILVER, SILVERM ticks ─> BullionTracker (its own 1-minute can
 | Evidence | 9 indicators: trend, OI, premium; plus macro (USD/INR, crude, gold; silver shown as info; NIFTY also the GIFT Nifty gap) | 3 trend votes; the future's OI build-up; order flow (net volume, the book's lean); USD/INR, the other metal's trend and the metal's spot price; the metal's MCX options (PCR change, OI walls, IV skew) |
 | Candles the trend reads | spot (EMAs, supertrend), future (VWAP) | the near-month future for all three |
 | Order flow | read at the trigger (section 6), not in the bias | two votes in the bias, the `flow` group |
-| When it is worked out | at the minute close | 20 s after the minute close |
-| Entry threshold | \|bias\| ≥ 0.50 | \|bias\| ≥ 0.60 |
+| When it is worked out | at the minute close | 10 s after the minute close |
+| Entry threshold | \|bias\| ≥ 0.65 | \|bias\| ≥ 0.60 |
 | Entry rules | `minute_close` and `trigger`, with a shadow engine | `minute_close` only, no shadow |
-| Signal hours | 09:15 to 15:00 (13:00 on expiry day), NSE days | 09:15 to 22:45, MCX open |
+| Signal hours | 09:15 to 15:30, NSE days | 09:00 to 23:55, MCX open |
 | Target / stop | 3 index ATRs through delta, target 1.5 × the stop (8–25 % of the premium); index points on expiry day | 10 ATRs of the future, target 2 × the stop (0.4–1.2 % of its price) |
-| Square-off | 15:15 | 23:00 |
+| Square-off | 15:45 | 23:58; each at the latest ten minutes before the contract stops trading |
 | Scored by the outcome yardstick | yes | no (it measures NSE spot moves) |
 
 ---
@@ -975,7 +979,7 @@ trend input is the contract's own near-month future.
 |---|---|---|
 | `ema_cross` | Gap between EMA 9 and EMA 21 of the future's closes, as % of the slow EMA | `tanh(8 × gap%)`. A gap of +0.10 % scores about +0.66. Needs 21 bars. |
 | `vwap_position` | The future's last close against its VWAP, in % | `clamp(distance% / 0.3)`. 0.3 % above VWAP is full strength. |
-| `supertrend` | Side of the supertrend line (period 10, multiplier 3) the price is on | +1 above, −1 below, ramped over 3 bars after a flip. Needs 11 bars. |
+| `supertrend` | Side of the supertrend line (period 20, multiplier 3) the price is on | +1 above, −1 below, ramped over 3 bars after a flip. Needs 21 bars. |
 
 **Positioning** (`oi`):
 
@@ -1020,7 +1024,7 @@ A vote with no readings (no call OI, no wall either side, no pair of IVs) warms,
 that never ticks leaves the bias as it would be without it.
 
 Only candles and readings up to and including the minute being worked out are used, even
-though the evaluation runs 20 seconds into the next minute.
+though the evaluation runs 10 seconds into the next minute.
 
 ---
 
@@ -1050,8 +1054,8 @@ neutral band and the bullion idle groups:
    Strength is `round(|bias| × 100)`.
 
 Trend still carries the largest share, and the MCX options are thinner than NSE's index
-chain, so a bullion bias swings further than an index bias. That is why its entry threshold is
-higher, 0.60 against 0.50.
+chain, so a bullion bias swings further than an index bias. Its entry threshold is its own,
+0.60 (NIFTY's is 0.65).
 
 **Worked example** (GOLD, replayed from the recording of 18/11/2026 at 21:46; the replay
 had no currency prices, so macro is the other metal alone; it was recorded before the MCX
@@ -1094,7 +1098,7 @@ applies from the next minute queued. The actual delay is recorded as the latency
 `bullion_eval_lag`.
 
 The signal then carries two times: `minute_ts`, the minute evaluated, and `ts_fired`, the
-evaluation instant (about 20 s after that minute closed). The entry price and the TTL
+evaluation instant (about 10 s after that minute closed). The entry price and the TTL
 come from `ts_fired`.
 
 ---
@@ -1111,7 +1115,7 @@ in order, and the first failure is the reason shown on the card:
 | 2 | \|bias\| ≥ `bullion.entry_threshold` (0.60) | `below_threshold` |
 | 3 | No signal is active on this metal | `active_exists` |
 | 4 | Not blocked by re-arm (`bullion.rearm_hysteresis`, off by default) | `rearm` |
-| 5 | MCX is open, and the time is from `first_signal_time` (09:15) to before `last_signal_time` (22:45) | `outside_hours` |
+| 5 | MCX is open, and the time is from `first_signal_time` (09:00) to before `last_signal_time` (23:55) | `outside_hours` |
 | 6 | No US data release is near: not from `event_pause_before_minutes` (15) before a release in `config/bullion/us-events.txt` to `event_pause_after_minutes` (15) after it | `event_pause` |
 | 7 | Bullion is live (connected, MCX open, a bullion tick in the last 15 s) | `feed_down` |
 | 8 | The near future has a price | `no_price` |
@@ -1154,7 +1158,7 @@ section 8; `bullion.levels = atr`), on the signal's side:
 
 Both are rounded to the whole rupee, half a rupee up, as in section 8. A quiet market's
 stop sits near 0.4 %, a fast one's at most 1.2 %. Until the contract has
-`atr_period` (14) closed 1-minute candles today, or with `levels = pct`, they are
+`atr_period` (25) closed 1-minute candles today, or with `levels = pct`, they are
 percentages of the entry instead: target `bullion.target_pct`, stop `bullion.stop_pct`.
 
 Why so wide: replayed over the 107 bullion paper trades recorded from 17/11 to
@@ -1190,7 +1194,7 @@ single loss halved (−₹67k against −₹1.30 lakh). Enhancement 55.
 | `entry_ask`, `spread_pct` | the ask for a long or the bid for a short, and the spread as % of mid, when the feed sends a quote |
 | `entry_mode`, `shadow` | always `minute_close`, `false` |
 | `bias`, `strength`, `breakdown_json`, `config_version` | as for the indices |
-| `expires_at` | `ts_fired` + `bullion.signal_ttl_seconds` (300 s) |
+| `expires_at` | `ts_fired` + `bullion.signal_ttl_seconds` (120 s) |
 
 **Live levels.** While the signal waits, the card shows the fired levels and the live
 ones: an ATR signal keeps its rupee distances from the future's price now (for the short
@@ -1206,7 +1210,7 @@ The same three endings as section 9:
 | Ending | When |
 |---|---|
 | `traded` | you open a paper trade from it |
-| `lapsed` | 300 s pass since it fired (checked at each evaluation and twice a second) |
+| `lapsed` | 120 s pass since it fired (checked at each evaluation and twice a second) |
 | `reversed` | at an evaluation the bias has the opposite sign, or \|bias\| < 0.20 |
 
 With `bullion.event_end_waiting = on`, a signal still waiting when a US-release pause
@@ -1220,7 +1224,7 @@ a second), so it is not traded into the release.
 > **Note:** **CTT** (Commodity Transaction Tax) is charged on the sale value of commodity
 > futures; with exchange charges, stamp duty and GST it scales with the value traded.
 
-- **Opening** is refused unless MCX is open, the time is before the 23:00 square-off and
+- **Opening** is refused unless MCX is open, the time is before the square-off and
   bullion is live. With `bullion.event_block_trades = on` it is also refused during a
   US-release pause ("paused around US data: CPI 19:00"). Open trades are never touched by
   the pause: target, stop and square-off carry on. The trade fills at the future's price
@@ -1235,7 +1239,9 @@ a second), so it is not traded into the release.
 - **P&L** = side × (exit − entry) × quantity, where side is +1 for a long and −1 for a
   short.
 - **Exits**: target, stop (mirrored for a short: its target is below the entry), the
-  23:00 square-off on the MCX clock (`bullion.square_off_time`), or by hand.
+  square-off on the MCX clock (`bullion.square_off_time`, 23:58, but at the latest ten minutes
+  before MCX closes: 23:20, or 23:45 while it closes at 23:55), or by hand. A signal in those
+  last ten minutes is shown but cannot be traded.
 - **Carry** (spec §8.10): a trade can be held overnight instead of squared off. Each evening its
   change in P&L is settled and its margin worked out again at the closing price. It is closed at
   the square-off on the trading day before the contract's last `bullion.delivery_days` (3) days,
@@ -1263,15 +1269,15 @@ All in the `bullion` section of the Config drawer's Parameters tab:
 | `bullion.entry_threshold` | 0.60 | \|bias\| to fire |
 | `bullion.neutral_band` | 0.20 | below this the bias is Neutral, and an active signal is reversed |
 | `bullion.rearm_hysteresis` | 0.0 | 0 = off |
-| `bullion.signal_ttl_seconds` | 300 | time before an untraded signal lapses |
-| `bullion.eval_offset_seconds` | 20 | seconds after the minute close the bias and signal run |
-| `bullion.first_signal_time` / `last_signal_time` | 09:15 / 22:45 | signal hours |
-| `bullion.square_off_time` | 23:00 | open intraday bullion paper trades close |
+| `bullion.signal_ttl_seconds` | 120 | time before an untraded signal lapses |
+| `bullion.eval_offset_seconds` | 10 | seconds after the minute close the bias and signal run |
+| `bullion.first_signal_time` / `last_signal_time` | 09:00 / 23:55 | signal hours |
+| `bullion.square_off_time` | 23:58 | open intraday bullion paper trades close, at the latest ten minutes before MCX does |
 | `bullion.delivery_days` | 3 | a contract's last trading days; a carried trade is closed on the trading day before them |
 | `bullion.levels` | `atr` | `atr`: stop from the future's 1-minute ATR, target a multiple of it; `pct`: the two below |
-| `bullion.atr_period` / `atr_stop_mult` / `reward_risk` | 14 / 10 / 2 | the ATR's candles, the stop in ATRs, the target in stops |
+| `bullion.atr_period` / `atr_stop_mult` / `reward_risk` | 25 / 10 / 2 | the ATR's candles, the stop in ATRs, the target in stops |
 | `bullion.atr_min_stop_pct` / `atr_max_stop_pct` | 0.4 / 1.2 | the ATR stop's floor and cap, % of the future's price |
-| `bullion.target_pct` / `stop_pct` | 0.40 / 0.20 | % of the future's price, with `levels = pct` or while the ATR warms up |
+| `bullion.target_pct` / `stop_pct` | 1.00 / 1.00 | % of the future's price, with `levels = pct` or while the ATR warms up |
 | `bullion.gold_lots` / `goldm_lots` / `silver_lots` / `silverm_lots` | 1 each | default lots per contract |
 | `bullion.event_pause_before_minutes` / `event_pause_after_minutes` | 15 / 15 | the pause around each US data release in `config/bullion/us-events.txt`; both 0 = no pause |
 | `bullion.event_end_waiting` | `off` | `on` ends a signal still waiting when a pause starts |

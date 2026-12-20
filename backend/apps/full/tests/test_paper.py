@@ -7,9 +7,12 @@ from datetime import date, time
 
 import pytest
 
+from tradedisha.nse.parameters import NseParams
 from tradedisha.testsupport.clock import M
-from tradedisha.testsupport.paper import IndexPaperHarness, at, nifty_bias
+from tradedisha.testsupport.paper import TODAY, IndexPaperHarness, at, nifty_bias
 from tradedisha.trade.trades import PaperError, PaperTradeStore
+
+EXPIRY_DAY = date(2026, 11, 17)  # NIFTY's weekly expiry in the synthetic master
 
 # -- entry --------------------------------------------------------------------------
 
@@ -89,6 +92,31 @@ def test_refuses_outside_market_hours_and_after_square_off() -> None:
     h.now = at(16, 0)
     with pytest.raises(PaperError, match="market is not open"):
         h.paper.open(signal.id)
+
+
+@pytest.mark.parametrize(
+    ("day", "last_open", "refused"),
+    [
+        (TODAY, (15, 29), None),  # squared off at 15:35, as options trade until 15:45
+        (EXPIRY_DAY, (15, 19), (15, 20)),  # they stop at 15:30, so the square-off is 15:20
+    ],
+)
+def test_a_late_signal_on_the_shipped_times(
+    day: date, last_open: tuple[int, int], refused: tuple[int, int] | None
+) -> None:
+    """The shipped times let signals fire until 15:30. On expiry day the last ten minutes'
+    are shown but cannot be traded."""
+    h = IndexPaperHarness(day=day)
+    h.params = NseParams()
+    h.now = at(*last_open, day=day)
+    trade = h.paper.open(h.fire().id)
+    assert trade.status == "open"
+    if refused is not None:
+        h = IndexPaperHarness(day=day)
+        h.params = NseParams()
+        h.now = at(*refused, day=day)
+        with pytest.raises(PaperError, match="square-off"):
+            h.paper.open(h.fire().id)
 
 
 # -- exits --------------------------------------------------------------------------

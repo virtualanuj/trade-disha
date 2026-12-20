@@ -3218,11 +3218,26 @@ between the figures, which ran together on gold's prices.
 - `withGapBreaks` ends the line at the last point before a gap. The chart library joins the points
   either side of an empty slot, so the slots alone never broke it.
 
+## Milestone E84 — The Mac's parameters are the defaults (20/12/2026, enhancement 84)
+
+**Goal:** a new database starts with the parameters the owner runs. Part 1 of deploy.md.
+
+**Built:**
+- `config/{core,nse,bullion}/params.toml` and the sections' models carry the values of version 22
+  of the Mac's database. The trade section already matched.
+- BANKNIFTY's `expiry_points` are dropped from a saved version as it is read.
+- The engines' worked-example tests keep the numbers they were written for, through
+  `testsupport:nse_params.py` and `bullion_params.py`, so a change of default no longer touches them.
+- Tests of a late signal on the shipped times: shown but not tradable on NIFTY's expiry day from
+  15:20 and in MCX's last ten minutes.
+
+**Checked:** end to end on a new database and the synthetic feed: version 1 equals the Mac's
+version 22, bar BANKNIFTY, also after a restart; signals fire, lapse and trade on the new values.
+
 ## Milestone E85 — A choice of Upstox login (20/12/2026, enhancement 85)
 
 **Goal:** the live feed can run for a year on Upstox's read-only Analytics Token, with no morning
-login, and can be switched back at any time. Part 2 of deploy.md; parts 1 and 3 (E84, E86) are
-planned there.
+login, and can be switched back at any time. Part 2 of deploy.md.
 
 **Built:**
 - upstox: migration 002 (`upstox_login`), the method and token in `AuthService`, `valid_token`

@@ -467,11 +467,11 @@ def test_a_revert_restores_this_apps_markets_and_shared_settings_only_when_asked
     other.load()  # v2: other seeded
     other.save(other.params.with_section("other", OtherParams(knobs=Knobs(level=0.8))), "o")
     demo.load()
-    demo.save(_with_poll(_with_level(demo.params, 0.6), 900), "higher, slower")
+    demo.save(_with_poll(_with_level(demo.params, 0.6), 1200), "higher, slower")
 
     back = demo.revert(1)
     assert back.params.section(DemoParams).knobs.level == 0.5  # this app's market
-    assert back.params.core.news.poll_seconds == 900  # shared: not asked
+    assert back.params.core.news.poll_seconds == 1200  # shared: not asked
     assert back.params.others["other"]["knobs"]["level"] == 0.8  # another app's: kept
     with pytest.raises(ParameterValidationError) as e:
         demo.revert(1)  # only the shared settings differ, and they were not asked for
@@ -489,7 +489,7 @@ def test_a_section_the_old_version_lacks_keeps_its_values(
     _service(conn, seeds, (OTHER,)).load()  # v1 holds core and other only
     demo = _service(conn, seeds)
     demo.load()  # v2: demo seeded
-    demo.save(_with_poll(_with_level(demo.params, 0.6), 900), "higher, slower")
+    demo.save(_with_poll(_with_level(demo.params, 0.6), 1200), "higher, slower")
     back = demo.revert(1, shared=True)
     assert back.params.core.news.poll_seconds == CoreParams().news.poll_seconds
     assert back.params.section(DemoParams).knobs.level == 0.6
@@ -502,7 +502,7 @@ def test_each_version_says_which_sections_it_changed(
     demo.load()
     demo.save(_with_level(demo.params, 0.6), "higher")
     demo.set_factor("DEMO", "pcr", enabled=False)
-    demo.save(_with_poll(demo.params, 900), "slower")
+    demo.save(_with_poll(demo.params, 1200), "slower")
     demo.revert(1, shared=True)
     _service(conn, seeds, (OTHER,)).load()  # seeds other
     assert demo.changes() == {

@@ -42,16 +42,16 @@ CONTRACTS = ("GOLD", "GOLDM", "SILVER", "SILVERM")
 # -- the model -----------------------------------------------------------------------
 
 
-def test_every_factor_is_on_by_default() -> None:
+def test_every_factor_but_the_iv_change_is_on_by_default() -> None:
     nse, bullion = NseParams(), BullionParams()
-    assert switched_off(nse.factors) == frozenset()
+    assert switched_off(nse.factors) == {"iv_change"}
     for contract in CONTRACTS:
         assert bullion.factors.off_for(contract) == frozenset()
 
 
 def test_each_contract_reads_its_own_switches() -> None:
     nse = NseParams.model_validate({"factors": {"crude": "off", "gift_nifty": "off"}})
-    assert switched_off(nse.factors) == {"crude", "gift_nifty"}
+    assert switched_off(nse.factors) == {"crude", "gift_nifty", "iv_change"}
     b = BullionParams.model_validate({"factors": {"gold": {"peer_metal": "off"}}})
     assert b.factors.off_for("GOLD") == {"peer_metal"}
     assert b.factors.off_for("SILVER") == frozenset()
@@ -79,7 +79,7 @@ def _converted(flat: dict[str, Any]) -> tuple[NseParams, BullionParams]:
 def test_a_version_saved_with_bank_nifty_switches_still_loads() -> None:
     flat = {"factors": {"nifty": {"pcr": "off"}, "banknifty": {"pcr": "off"}}}  # removed in E61
     nse, bullion = _converted(flat)
-    assert switched_off(nse.factors) == {"pcr"}
+    assert switched_off(nse.factors) == {"pcr", "iv_change"}
     assert bullion == BullionParams()
 
 
@@ -120,7 +120,7 @@ def test_every_factor_the_engines_emit_has_a_switch_and_no_switch_is_spare() -> 
     assert _bullion_names() == set(BullionFactors.model_fields)
 
 
-def test_the_shipped_files_seed_every_switch_on() -> None:
+def test_the_shipped_files_hold_every_switch() -> None:
     assert "[factors]" in SHIPPED_NSE.read_text()
     text = SHIPPED_BULLION.read_text()
     assert all(f"[factors.{c.lower()}]" in text for c in CONTRACTS)
@@ -144,7 +144,7 @@ def svc(tmp_path: Path) -> ParameterService:
 def test_a_flip_saves_one_version_with_a_fixed_tag(svc: ParameterService) -> None:
     off = svc.set_factor("NIFTY", "pcr", enabled=False)
     assert (off.version, off.tag) == (2, "Factor NIFTY.pcr: off")
-    assert switched_off(svc.params.section(NseParams).factors) == {"pcr"}
+    assert switched_off(svc.params.section(NseParams).factors) == {"pcr", "iv_change"}
     assert svc.params.section(BullionParams).factors.off_for("GOLD") == frozenset()
     same = svc.set_factor("NIFTY", "pcr", enabled=False)  # nothing to change: no version
     assert same.version == 2
@@ -173,7 +173,10 @@ def test_a_typed_save_keeps_the_switches_in_force(svc: ParameterService) -> None
     values["nse"]["bias"]["entry_threshold"] = 0.6
     saved = svc.save_values(values, "higher bar")
     assert saved.params.section(NseParams).bias.entry_threshold == 0.6
-    assert switched_off(svc.params.section(NseParams).factors) == {"crude"}  # not reset
+    assert switched_off(svc.params.section(NseParams).factors) == {
+        "crude",
+        "iv_change",
+    }  # not reset
 
 
 # -- over the API and into the bias ----------------------------------------------------
@@ -189,7 +192,10 @@ def test_the_api_flips_a_factor_and_announces_the_version(client: TestClient) ->
         frame = next_frame(ws, "parameters")
     assert frame["payload"]["version"] == 2
     td = app_state(client)
-    assert switched_off(td.session.params().section(NseParams).factors) == {"ema_cross"}
+    assert switched_off(td.session.params().section(NseParams).factors) == {
+        "ema_cross",
+        "iv_change",
+    }
 
 
 def test_the_api_refuses_an_unknown_scope_or_factor(client: TestClient) -> None:

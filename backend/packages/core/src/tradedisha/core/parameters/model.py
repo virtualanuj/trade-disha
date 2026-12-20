@@ -57,7 +57,7 @@ class Trend(BaseModel):
         0.3, gt=0, description="Distance of futures from VWAP, in %, that counts as full strength."
     )
     supertrend_period: int = Field(
-        10, ge=2, le=100, description="ATR period of the supertrend line, in minutes."
+        20, ge=2, le=100, description="ATR period of the supertrend line, in minutes."
     )
     supertrend_mult: float = Field(
         3.0, gt=0, description="ATR multiple the supertrend line trails the price by."
@@ -99,7 +99,7 @@ class News(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     poll_seconds: int = Field(
-        180,
+        900,
         ge=30,
         le=3600,
         description=(
@@ -114,8 +114,8 @@ class News(BaseModel):
 OnOff = Literal["on", "off"]
 
 
-def switch(label: str) -> OnOff:
-    return Field("on", description=f"{label}: off leaves it out of the bias.")
+def switch(label: str, default: OnOff = "on") -> OnOff:
+    return Field(default, description=f"{label}: off leaves it out of the bias.")
 
 
 def switched_off(switches: BaseModel) -> frozenset[str]:

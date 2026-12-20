@@ -81,6 +81,21 @@ def test_no_bullion_entry_after_the_bullion_square_off(tmp_path: Path) -> None:
         h.paper.open(h.engine.active["GOLD"].id)
 
 
+def test_a_late_signal_on_the_shipped_times(tmp_path: Path) -> None:
+    """The shipped times let signals fire until MCX closes (23:30 here), but a trade is
+    squared off ten minutes before, so the last ten minutes' cannot be traded."""
+    h = PaperHarness(tmp_path, now=at(23, 19))
+    h.params = BullionParams()
+    h.quote(GOLD_KEY, 135_000.0)
+    h.evaluate("GOLD", 0.7)
+    signal = h.engine.active["GOLD"].id
+    h.now = at(23, 20)
+    with pytest.raises(PaperError, match="square-off"):
+        h.paper.open(signal)
+    h.now = at(23, 19, 30)
+    assert h.paper.open(signal).status == "open"
+
+
 def test_each_manager_restores_only_its_own_trades(tmp_path: Path) -> None:
     h = PaperHarness(tmp_path, now=at(14, 0))
     gold = h.short_silver()  # a bullion trade, open, from 14:00

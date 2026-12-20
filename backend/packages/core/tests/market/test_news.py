@@ -77,7 +77,7 @@ def test_shipped_news_stocks_file_is_valid() -> None:
 
 
 def test_poll_seconds_is_in_the_config_with_limits_and_help() -> None:
-    assert CoreParams().news.poll_seconds == 180
+    assert CoreParams().news.poll_seconds == 900
     specs = describe(ParameterSet({"core": CoreParams()}), [CORE_SECTION])
     (spec,) = [s for s in specs if s.path == "core.news.poll_seconds"]
     assert (spec.kind, spec.ge, spec.le) == ("integer", 30, 3600)
@@ -100,4 +100,4 @@ def test_the_seed_file_sets_the_interval() -> None:
 
     seed = load_section(CORE_SECTION, REPO_ROOT / "config" / "core" / "params.toml")
     assert isinstance(seed, CoreParams)
-    assert seed.news.poll_seconds == 180
+    assert seed.news.poll_seconds == 900

@@ -16,7 +16,6 @@ from tradedisha.bullion.engine.signals import BullionSignalEngine
 from tradedisha.bullion.market.part import BullionMarket
 from tradedisha.bullion.market.tracker import BullionContract, BullionTracker
 from tradedisha.bullion.market.us_events import UsEvent
-from tradedisha.bullion.parameters import BullionParams
 from tradedisha.core.app_state import AppState
 from tradedisha.core.clock import MarketClock, epoch_ms_now, ms_to_ist
 from tradedisha.core.engine.aggregator import Bias, Label
@@ -29,6 +28,7 @@ from tradedisha.core.market.candles import Candle
 from tradedisha.core.market.session import Session
 from tradedisha.core.store.db import connect
 from tradedisha.testsupport.app import app_state, feed_session, publish
+from tradedisha.testsupport.bullion_params import bullion_params
 from tradedisha.testsupport.clock import M, ist_ms
 from tradedisha.testsupport.params import app_parameters
 
@@ -90,7 +90,7 @@ def rising_candles(key: str, start_ms: int, n: int, *, step: float = 20.0) -> li
 class BiasHarness:
     def __init__(self, tmp_path: Path, offset: int = 20) -> None:
         self.conn = connect(tmp_path / "b.sqlite")
-        p = BullionParams()
+        p = bullion_params()
         self.params = p.model_copy(
             update={"bullion": p.bullion.model_copy(update={"eval_offset_seconds": offset})}
         )
@@ -129,7 +129,7 @@ class SignalHarness:
         self.live = True
         self.conn = connect(tmp_path / "s.sqlite")
         app_parameters(self.conn, BullionSettings(_env_file=None), "bullion").load()  # version 1
-        self.params = BullionParams()
+        self.params = bullion_params()
         self.mcx = MarketClock(
             market_open=time(9, 0),
             market_close=time(23, 30),

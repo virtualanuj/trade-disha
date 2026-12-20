@@ -15,8 +15,8 @@ from tradedisha.nse.engine.signals import SignalEngine
 from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
 from tradedisha.nse.market.chain import ChainState
-from tradedisha.nse.parameters import NseParams
 from tradedisha.testsupport.clock import M, ist_ms
+from tradedisha.testsupport.nse_params import nse_params
 
 TODAY = date(2026, 11, 12)
 EXPIRY = date(2026, 11, 17)
@@ -48,7 +48,7 @@ class IndexSignalHarness:
         master = build_synthetic_master(TODAY)
         self.r = resolve_index(master, "NIFTY", day, 25_000.0, strike_window=3)
         self.chain = ChainState.from_resolved(self.r)
-        self.params = NseParams.model_validate({"signal": {"entry_mode": entry_mode}})
+        self.params = nse_params({"signal": {"entry_mode": entry_mode}})
         self.spot: list[Candle] = []  # the index's closed 1-minute candles (E55)
         self.feed_live = feed_live
         self.events: list[Signal] = []

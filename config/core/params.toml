@@ -9,4 +9,4 @@
 # minutes unless the key says seconds, prices are rupees, index moves are index points.
 
 [news]                         # the Headlines panel; display only, never an input to a signal
-poll_seconds = 180             # seconds between asks to Upstox while logged in; applies at once
+poll_seconds = 900             # seconds between asks to Upstox while logged in; applies at once

@@ -14,8 +14,8 @@ from tradedisha.nse.engine.bias import BiasEngine
 from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
 from tradedisha.nse.market.chain import ChainState
-from tradedisha.nse.parameters import NseParams
 from tradedisha.testsupport.clock import M
+from tradedisha.testsupport.nse_params import nse_params
 
 TODAY = date(2026, 11, 12)
 
@@ -26,7 +26,7 @@ def test_engine_runs_on_spot_close_and_uses_latest_params() -> None:
     candles = CandleBuilder()
     chains = {"NIFTY": ChainState.from_resolved(r)}
     conn = connect(":memory:")
-    params = NseParams()
+    params = nse_params()
     seen: list[BiasComputed] = []
     engine = BiasEngine(
         candles=candles,
@@ -56,7 +56,7 @@ def test_engine_runs_on_spot_close_and_uses_latest_params() -> None:
     assert len(engine.history("NIFTY", 0, 100 * M)) == 30
 
     # a parameter change is picked up at the next evaluation
-    params = NseParams.model_validate(
+    params = nse_params(
         {"bias": {"neutral_band": 0.99, "setup_threshold": 0.995, "entry_threshold": 0.995}}
     )
     candles.apply(Tick(key=spot, ts=31 * M, ltp=25_200.0))
@@ -78,7 +78,7 @@ def test_macro_evidence_joins_the_bias_with_its_share() -> None:
         candles=candles,
         chains={"NIFTY": ChainState.from_resolved(r)},
         resolved={"NIFTY": r},
-        params=NseParams,
+        params=nse_params,
         conn=connect(":memory:"),
         on_bias=seen.append,
         macro=macro,
@@ -100,7 +100,7 @@ def test_a_factor_switched_off_in_config_weighs_nothing_and_is_marked() -> None:
     r = resolve_index(master, "NIFTY", TODAY, 25_000.0, strike_window=3)
     candles = CandleBuilder()
     conn = connect(":memory:")
-    params = NseParams.model_validate({"factors": {"crude": "off"}})
+    params = nse_params({"factors": {"crude": "off"}})
 
     def macro(_index: str, _minute_ts: int) -> list[IndicatorResult]:
         return [
@@ -143,7 +143,7 @@ def test_redraw_recomputes_the_overlays_from_a_repaired_minute_on() -> None:
         candles=candles,
         chains={"NIFTY": ChainState.from_resolved(r)},
         resolved={"NIFTY": r},
-        params=NseParams,
+        params=nse_params,
         conn=connect(":memory:"),
         on_bias=lambda _b: None,
     )
@@ -161,6 +161,6 @@ def test_redraw_recomputes_the_overlays_from_a_repaired_minute_on() -> None:
     closed = candles.closed(spot)
     for i in range(20, 27):
         upto = [c for c in closed if c.minute_ts <= i * M]
-        want = compute_overlays(upto, before[i * M].vwap, NseParams().trend)
+        want = compute_overlays(upto, before[i * M].vwap, nse_params().trend)
         assert after[i * M] == want
     assert after[22 * M] != before[22 * M]

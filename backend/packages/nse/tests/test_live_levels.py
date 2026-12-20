@@ -7,7 +7,7 @@ from dataclasses import replace
 
 from tradedisha.core.engine.signal_common import rescale_levels, round_rupee
 from tradedisha.core.feed.provider import Tick
-from tradedisha.nse.parameters import NseParams
+from tradedisha.testsupport.nse_params import nse_params
 from tradedisha.testsupport.signals import ATR, EXPIRY, IndexSignalHarness, spot_bars
 
 
@@ -35,7 +35,7 @@ def test_an_expiry_day_signal_reapplies_its_points_through_live_delta() -> None:
 
 def test_an_atr_signal_reapplies_its_points_through_live_delta() -> None:
     h = IndexSignalHarness()
-    h.params = NseParams.model_validate({"signal": ATR})
+    h.params = nse_params({"signal": ATR})
     h.spot = spot_bars(20, 10.0)  # ATR 10: stop 30 points, target 60
     h.minute(10, 0, 0.62)
     s = h.engine.active["NIFTY"]

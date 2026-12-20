@@ -20,8 +20,9 @@ from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
 from tradedisha.nse.market.chain import ChainSnapshotMinute, ChainState
 from tradedisha.nse.parameters import NseParams, effective_group_weights
 from tradedisha.testsupport.clock import M
+from tradedisha.testsupport.nse_params import nse_params
 
-P = NseParams()
+P = nse_params()
 
 
 def index_bias(
@@ -388,7 +389,7 @@ def test_with_any_factors_off_the_bias_stays_bounded_and_off_ones_weigh_nothing(
     st.booleans(),
 )
 def test_bias_with_macro_stays_bounded(scores: list[float], macro: float, expiry: bool) -> None:
-    p = NseParams.model_validate({"weights": {"macro": macro}})
+    p = nse_params({"weights": {"macro": macro}})
     groups = ("trend", "oi", "premium", "macro")
     results = [IndicatorResult(g, g, s, "") for g, s in zip(groups, scores, strict=True)]  # type: ignore[arg-type]
     b = index_bias(results, p, is_expiry_day=expiry)

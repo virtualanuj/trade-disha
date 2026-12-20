@@ -281,10 +281,10 @@ include evening-only days) from `config/macro/mcx-holidays.txt`. US data release
 that pause bullion signals are kept by hand in `config/bullion/us-events.txt`, in IST; restart
 after editing it. Signal hours are enforced for
 replay and Upstox feeds; the synthetic feed ignores them so signals can be seen at any
-hour. For the indices that is 09:15 to `signal.last_signal_time` (15:00), with paper
-trades squared off at `paper.square_off_time` (15:15). For bullion it is
-`bullion.first_signal_time` to `last_signal_time` (09:15–22:45) while MCX is open, squared
-off at `bullion.square_off_time` (23:00), and at the latest 10 minutes before the contract
+hour. For the indices that is 09:15 to `signal.last_signal_time` (15:30), with paper
+trades squared off at `paper.square_off_time` (15:45). For bullion it is
+`bullion.first_signal_time` to `last_signal_time` (09:00–23:55) while MCX is open, squared
+off at `bullion.square_off_time` (23:58). Both are at the latest 10 minutes before the contract
 stops trading (`trade.settlement.square_off_before_close`). A carried trade is not squared off
 (spec §8.10). With hours enforced, a trade opens only while its
 market is live and before its square-off; one opened by hand, also before the signal

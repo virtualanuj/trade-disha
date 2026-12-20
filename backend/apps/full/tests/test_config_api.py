@@ -17,7 +17,7 @@ def _values(client: TestClient) -> dict[str, Any]:
 def test_parameters_start_at_version_one(client: TestClient) -> None:
     body = client.get("/api/parameters").json()
     assert (body["version"], body["tag"]) == (1, "initial")
-    assert body["params"]["nse"]["weights"]["trend"] == 0.4
+    assert body["params"]["nse"]["weights"]["trend"] == 0.5
     assert body["created_ts"] > 0
     assert body["sections"] == [
         {"name": "core", "label": "Shared", "shared": True},
@@ -40,16 +40,16 @@ def test_schema_lists_every_field_with_help_and_limits(client: TestClient) -> No
 
 def test_schema_carries_the_guide_and_the_seed_default(client: TestClient) -> None:
     values = _values(client)
-    values["nse"]["bias"].update({"entry_threshold": 0.6})
+    values["nse"]["bias"].update({"entry_threshold": 0.7})
     assert client.put("/api/parameters", json={"tag": "t", "params": values}).status_code == 200
     fields = {f["path"]: f for f in client.get("/api/parameters/schema").json()}
     f = fields["nse.bias.entry_threshold"]
-    assert f["default"] == 0.5  # the seed's value, not the 0.6 in force
+    assert f["default"] == 0.65  # the seed's value, not the 0.7 in force
     assert f["higher"]
     assert f["lower"]
     assert f["doc"] == "signal.md §7.2"
     assert fields["nse.signal.entry_mode"]["higher"] is None
-    assert fields["nse.signal.last_signal_time"]["default"] == "15:00"
+    assert fields["nse.signal.last_signal_time"]["default"] == "15:30"
 
 
 def test_schema_without_a_seed_file_has_no_defaults(client: TestClient) -> None:
@@ -62,13 +62,13 @@ def test_schema_without_a_seed_file_has_no_defaults(client: TestClient) -> None:
 
 def test_saving_creates_a_version_and_takes_effect(client: TestClient) -> None:
     values = _values(client)
-    values["nse"]["weights"].update({"trend": 0.5, "oi": 0.3, "premium": 0.2})
+    values["nse"]["weights"].update({"trend": 0.6, "oi": 0.2, "premium": 0.2})
     r = client.put("/api/parameters", json={"tag": "more trend", "params": values})
     assert r.status_code == 200
     assert (r.json()["version"], r.json()["tag"]) == (2, "more trend")
-    assert client.get("/api/parameters").json()["params"]["nse"]["weights"]["trend"] == 0.5
+    assert client.get("/api/parameters").json()["params"]["nse"]["weights"]["trend"] == 0.6
     state = app_state(client)
-    assert state.params.params.section(NseParams).weights.trend == 0.5
+    assert state.params.params.section(NseParams).weights.trend == 0.6
     assert state.session.config_version() == 2
 
 
@@ -80,7 +80,7 @@ def test_an_invalid_or_untagged_save_is_refused_and_nothing_changes(client: Test
     assert r.status_code == 422
     assert r.json()["detail"][0]["field"] == "nse.weights"
 
-    nse = {**values["nse"], "bias": {**values["nse"]["bias"], "entry_threshold": 0.6}}
+    nse = {**values["nse"], "bias": {**values["nse"]["bias"], "entry_threshold": 0.7}}
     changed = {**values, "nse": nse}
     r = client.put("/api/parameters", json={"tag": " ", "params": changed})
     assert r.status_code == 422
@@ -93,7 +93,7 @@ def test_an_invalid_or_untagged_save_is_refused_and_nothing_changes(client: Test
 
 def test_history_and_revert(client: TestClient) -> None:
     values = _values(client)
-    values["nse"]["bias"].update({"entry_threshold": 0.6})
+    values["nse"]["bias"].update({"entry_threshold": 0.7})
     client.put("/api/parameters", json={"tag": "higher bar", "params": values})
 
     history = client.get("/api/parameters/versions").json()
@@ -102,18 +102,18 @@ def test_history_and_revert(client: TestClient) -> None:
         (1, "initial", "seed", False),
     ]
     one = client.get("/api/parameters/versions/1").json()
-    assert one["params"]["nse"]["bias"]["entry_threshold"] == 0.5
+    assert one["params"]["nse"]["bias"]["entry_threshold"] == 0.65
     assert client.get("/api/parameters/versions/9").status_code == 404
 
     r = client.post("/api/parameters/versions/1/revert", json={})
     assert r.status_code == 200
     assert (r.json()["version"], r.json()["tag"]) == (3, "Revert to v1")
-    assert r.json()["params"]["nse"]["bias"]["entry_threshold"] == 0.5
+    assert r.json()["params"]["nse"]["bias"]["entry_threshold"] == 0.65
     newest = client.get("/api/parameters/versions").json()[0]
     assert (newest["source"], newest["reverted_from"], newest["active"]) == ("revert", 1, True)
 
-    r = client.post("/api/parameters/versions/2/revert", json={"tag": "back to 0.6"})
-    assert r.json()["tag"] == "back to 0.6"
+    r = client.post("/api/parameters/versions/2/revert", json={"tag": "back to 0.7"})
+    assert r.json()["tag"] == "back to 0.7"
     assert client.post("/api/parameters/versions/9/revert", json={}).status_code == 422
 
 
@@ -122,7 +122,7 @@ def test_a_save_is_announced_on_the_websocket(client: TestClient) -> None:
         hello = read_hello(ws)
         assert hello["payload"]["parameters"]["version"] == 1
         values = _values(client)
-        values["nse"]["bias"].update({"entry_threshold": 0.6})
+        values["nse"]["bias"].update({"entry_threshold": 0.7})
         client.put("/api/parameters", json={"tag": "higher bar", "params": values})
         frame = next_frame(ws, "parameters")
         assert (frame["payload"]["version"], frame["payload"]["tag"]) == (2, "higher bar")
@@ -140,7 +140,7 @@ def test_a_save_applies_from_the_market_clocks_next_minute(
     with client.websocket_connect("/ws") as ws:
         read_hello(ws)
         values = _values(client)
-        values["nse"]["bias"].update({"entry_threshold": 0.6})
+        values["nse"]["bias"].update({"entry_threshold": 0.7})
         client.put("/api/parameters", json={"tag": "higher bar", "params": values})
         frame = next_frame(ws, "parameters")
     assert frame["payload"]["effective_from_minute_ts"] == (replayed // 60_000 + 1) * 60_000
@@ -150,7 +150,7 @@ def test_each_version_lists_what_it_changed_and_a_revert_asks_for_the_shared_set
     client: TestClient,
 ) -> None:
     values = _values(client)
-    values["nse"]["bias"].update({"entry_threshold": 0.6})
+    values["nse"]["bias"].update({"entry_threshold": 0.7})
     values["trade"]["bank"].update({"opening_balance": 1_000_000})
     client.put("/api/parameters", json={"tag": "higher, richer", "params": values})
     names = {v["version"]: [c["name"] for c in v["changed"]] for v in _history(client)}
@@ -161,7 +161,7 @@ def test_each_version_lists_what_it_changed_and_a_revert_asks_for_the_shared_set
     ]
 
     r = client.post("/api/parameters/versions/1/revert", json={})
-    assert r.json()["params"]["nse"]["bias"]["entry_threshold"] == 0.5
+    assert r.json()["params"]["nse"]["bias"]["entry_threshold"] == 0.65
     assert r.json()["params"]["trade"]["bank"]["opening_balance"] == 1_000_000  # not asked
     assert [c["name"] for c in _history(client)[0]["changed"]] == ["nse"]
     assert client.post("/api/parameters/versions/1/revert", json={}).status_code == 422

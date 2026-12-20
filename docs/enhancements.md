@@ -198,10 +198,36 @@ inside Trade. Rename Tools to Admin"; then "rename Trades to Trade in menu".
 
 **Built:** Milestone E83 (plan.md); spec §8.7, §13.
 
+### 84. The Mac's parameters are the defaults (20/12/2026)
+
+**Asked:** "modify the current defaults with the present config values", so that a new install (the
+server planned in [deploy.md](deploy.md) first of all) starts as the owner runs the app.
+
+**Decided:** the values in force on the Mac (version 22) are now what a new database starts with.
+The full list is in deploy.md, Part 1; those that change the signals most:
+
+| | NIFTY | Gold and silver |
+|---|---|---|
+| \|bias\| needed to fire | 0.50 → 0.65 | 0.60, as before |
+| Signals until | 15:00 (13:00 on expiry day) → 15:30 | 22:45 → 23:55 |
+| Fallback target / stop | 30 % → 20 % / 15 % | 0.40 % / 0.20 % → 1 % / 1 % |
+| ATR and supertrend bars | 14 and 10 → 25 and 20 | the same |
+
+**Builder's calls:**
+- A database that exists keeps its own parameters: nothing changes on the Mac.
+- BANKNIFTY's expiry-day points, the last of its parameters, are dropped when a saved version is
+  read, as the app no longer has that index. They leave the Config drawer, and the next save has none.
+
+**Found:** some late signals can be seen but not traded. A trade closes ten minutes before its
+contract stops trading, and none opens after that, while signals now run on to the close: NIFTY on
+its expiry day from 15:20, gold and silver in MCX's last ten minutes. The Mac already behaves so.
+Whether signals should stop there too is the owner's call.
+
+**Built:** Milestone E84 (plan.md); spec §3.2.
+
 ### 85. A choice of Upstox login: daily, or the Analytics Token (20/12/2026)
 
-(84, the Mac's parameters as the defaults, and 86, the server, are planned in
-[deploy.md](deploy.md) and not built.)
+(86, the server, is planned in [deploy.md](deploy.md) and not built.)
 
 **Asked:** "Admin gets a choice of Upstox login: the daily login as today, or Upstox's Analytics
 Token." It came from the plan for a server, where a login every morning is a chore.

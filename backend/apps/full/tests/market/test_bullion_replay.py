@@ -49,7 +49,7 @@ async def test_a_recorded_bullion_evening_fires_signals_at_the_offset(tmp_path: 
     assert rows, "a steady climb should fire a long GOLD signal"
     first = rows[0]
     assert (first["idx"], first["direction"]) == ("GOLD", "BUY_FUT")
-    assert first["ts_fired"] - (first["minute_ts"] + 60_000) == 20_000  # the offset, as live
+    assert first["ts_fired"] - (first["minute_ts"] + 60_000) == 10_000  # the offset, as live
     assert TickStore(session._conn, table="bullion_ticks").count() == 45 * 6  # not re-recorded
 
 

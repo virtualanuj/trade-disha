@@ -111,8 +111,8 @@ def test_a_gold_future_by_hand_through_the_api(client: TestClient) -> None:
     q = client.get("/api/paper-trades/ticket?index=GOLD&direction=SELL_FUT").json()
     assert (q["ltp"], q["target"], q["stop"], q["refusal"]) == (
         135_000.0,
-        134_460.0,
-        135_270.0,
+        133_650.0,
+        136_350.0,
         None,
     )
     r = client.post("/api/paper-trades/manual", json={"index": "GOLD", "direction": "SELL_FUT"})

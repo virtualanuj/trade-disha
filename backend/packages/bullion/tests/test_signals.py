@@ -10,10 +10,10 @@ import pytest
 
 from tradedisha.bullion.engine.signals import future_levels
 from tradedisha.bullion.market.us_events import UsEvent
-from tradedisha.bullion.parameters import BullionParams
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.testsupport.bullion import CPI, GOLD_KEY, SILVER_KEY, SignalHarness, at
+from tradedisha.testsupport.bullion_params import bullion_params
 from tradedisha.testsupport.clock import M
 
 
@@ -221,7 +221,7 @@ def test_an_evaluation_in_the_window_also_ends_a_waiting_signal(tmp_path: Path) 
 
 
 def test_bullion_levels_are_whole_rupees() -> None:
-    p = BullionParams()
+    p = bullion_params()
     assert future_levels("SELL_FUT", 135_000.4, p) == (134_460.0, 135_270.0)  # .398, .401
 
 

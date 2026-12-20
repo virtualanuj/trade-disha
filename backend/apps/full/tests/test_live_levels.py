@@ -60,13 +60,13 @@ def test_active_signals_carry_live_levels_and_are_pushed_each_second(client: Tes
     publish(client, Tick(key=GOLD_KEY, ts=now, ltp=136_000.0), now)  # the price moves on
 
     (gold,) = [s for s in client.get("/api/signals/active").json() if s["index"] == "GOLD"]
-    assert (gold["entry_price"], gold["target_price"]) == (135_000.0, 135_540.0)  # as fired
-    assert gold["live"] == {"ltp": 136_000.0, "target": 136_544.0, "stop": 135_728.0}
+    assert (gold["entry_price"], gold["target_price"]) == (135_000.0, 136_350.0)  # as fired
+    assert gold["live"] == {"ltp": 136_000.0, "target": 137_360.0, "stop": 134_640.0}
 
     with client.websocket_connect("/ws") as ws:
         frame = next_frame(ws, "signal_live")
     (pushed,) = [s for s in frame["payload"]["signals"] if s["index"] == "GOLD"]
-    assert pushed["live"]["target"] == 136_544.0
+    assert pushed["live"]["target"] == 137_360.0
 
 
 def test_an_ended_signal_has_no_live_levels(client: TestClient) -> None:

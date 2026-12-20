@@ -27,6 +27,7 @@ from tradedisha.testsupport.bullion import (
     bullion_contracts,
     rising_candles,
 )
+from tradedisha.testsupport.bullion_params import bullion_params
 from tradedisha.testsupport.clock import M
 
 
@@ -35,7 +36,7 @@ def _trend(score: float, name: str = "ema_cross") -> IndicatorResult:
 
 
 def test_trend_only_weights_let_a_full_trend_reach_the_ends() -> None:
-    p = BullionParams()
+    p = bullion_params()
     results = [_trend(1.0), _trend(1.0, "vwap_position"), _trend(1.0, "supertrend")]
     b = aggregate(
         results,
@@ -51,7 +52,7 @@ def test_trend_only_weights_let_a_full_trend_reach_the_ends() -> None:
 
 
 def test_a_warming_group_gives_its_share_to_the_live_ones() -> None:
-    p = BullionParams()
+    p = bullion_params()
     results = [
         _trend(1.0),
         IndicatorResult("futures_oi", "oi", -1.0, ""),
@@ -75,7 +76,7 @@ def test_a_warming_group_gives_its_share_to_the_live_ones() -> None:
 def test_the_neutral_band_override_sets_the_label() -> None:
     b = aggregate(
         [_trend(0.3)],
-        weights=bullion_weights(BullionParams()),
+        weights=bullion_weights(bullion_params()),
         neutral_band=0.35,
     )
     assert b.label == "Neutral"
@@ -85,7 +86,7 @@ def test_the_neutral_band_override_sets_the_label() -> None:
 def test_trend_only_bias_stays_in_bounds(scores: list[float]) -> None:
     b = aggregate(
         [_trend(s) for s in scores],
-        weights=bullion_weights(BullionParams()),
+        weights=bullion_weights(bullion_params()),
         neutral_band=0.2,
     )
     assert -1.0 <= b.bias <= 1.0

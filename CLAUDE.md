@@ -233,7 +233,7 @@ Things that are easy to get wrong, by package.
   headlines changed).
 - **Time.** Nothing reads the wall clock directly. Use the injected `MarketClock`
   (`core:clock.py`) for market time, which in replay is a `DrivenClock` advanced by tick
-  timestamps, so cut-offs and the 15:15 square-off behave as they did live.
+  timestamps, so cut-offs and the square-off behave as they did live.
   `epoch_ms_now()` is for wall-clock stamps (latency, log rows). Timestamps are epoch
   milliseconds; market times are IST.
 - **Parameters vs settings.** The settings (`core:config.py`, per package) are process

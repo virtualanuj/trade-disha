@@ -67,7 +67,7 @@ def test_pcr_strikes_must_fit_the_window_after_a_recentre() -> None:
 
 def test_atr_levels_are_on_by_default_for_futures() -> None:
     b = Bullion()
-    assert (b.levels, b.atr_period, b.atr_stop_mult, b.reward_risk) == ("atr", 14, 10.0, 2.0)
+    assert (b.levels, b.atr_period, b.atr_stop_mult, b.reward_risk) == ("atr", 25, 10.0, 2.0)
     assert (b.atr_min_stop_pct, b.atr_max_stop_pct) == (0.4, 1.2)  # % of the future's price
 
 
@@ -147,19 +147,19 @@ def test_bullion_parameters_have_mcx_session_defaults() -> None:
     b = BullionParams().bullion
     assert b.signals == "on"
     assert (b.first_signal_time, b.last_signal_time, b.square_off_time) == (
-        time(9, 15),
-        time(22, 45),
-        time(23, 0),
+        time(9, 0),
+        time(23, 55),
+        time(23, 58),
     )
-    assert b.eval_offset_seconds == 20
-    assert b.target_pct > b.stop_pct > 0
+    assert b.eval_offset_seconds == 10
+    assert (b.target_pct, b.stop_pct) == (1.0, 1.0)  # only while the ATR warms up
 
 
 @pytest.mark.parametrize(
     "change",
     [
         {"neutral_band": 0.7, "entry_threshold": 0.6},
-        {"last_signal_time": "23:10"},  # after the square-off
+        {"last_signal_time": "23:59"},  # after the square-off
         {"first_signal_time": "23:00", "last_signal_time": "22:45"},
         {"eval_offset_seconds": 55},
     ],

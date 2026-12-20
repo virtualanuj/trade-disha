@@ -155,7 +155,7 @@ A **signal** is TradeDisha's suggestion to make one specific trade now. On NIFTY
 says *buy this call* (`BUY_CE`, expecting the index to rise) or *buy this put*
 (`BUY_PE`, expecting it to fall). It names the exact option (the strike nearest the
 market), the price to enter at, a **target** to take profit and a **stop** to cut a loss.
-It also says how long the offer stands (5 minutes) and shows all the evidence behind it.
+It also says how long the offer stands (5 minutes, 2 for gold and silver) and shows all the evidence behind it.
 On the MCX gold and silver tabs a signal buys or sells the near-month **future** instead
 of an option.
 
@@ -182,13 +182,13 @@ When a minute closes, the app looks at everything again and forms a view.
 **The view is a vote.** Nine indicators look at the market from three angles, and each
 casts a vote between −1 (bearish) and +1 (bullish):
 
-- **Trend** (40 % of the vote): is the price going up or down? Short against long moving
+- **Trend** (50 % of the vote): is the price going up or down? Short against long moving
   averages, price against the day's average traded price (VWAP), and the supertrend line.
-- **Open interest** (35 %): what positions are traders building in the options? The
+- **Open interest** (30 %): what positions are traders building in the options? The
   put-call ratio, which options are seeing new buyers or sellers right now, and where
   "max pain" is drifting.
-- **Premium** (25 %): are option prices confirming the move? Are calls outpacing puts? Is
-  implied volatility rising with the move? Did the right side's premium actually go up?
+- **Premium** (20 %): are option prices confirming the move? Are calls outpacing puts? Is
+  implied volatility rising with the move (switched off by default)? Did the right side's premium actually go up?
 
 A fourth, smaller **macro** group (10 %, taken proportionally from the other three) reads
 the other markets. An indicator without enough history yet (a 21-minute average in the
@@ -201,7 +201,7 @@ Bearish, and in between Neutral.
 **When the view becomes a signal.** Two entry rules exist. One is live and the other runs
 in **shadow**: its signals are recorded and scored for comparison but never offered.
 
-- **Minute close** (the default): fire when |bias| reaches 0.50 at a minute's close.
+- **Minute close** (the default): fire when |bias| reaches 0.65 at a minute's close.
 - **Trigger**: a bias of 0.35 sets the trade up. The engine then watches **order flow**
   (who is buying and selling right now, about once a second). It fires as soon as flow has
   agreed with the setup for 5 seconds and the option's bid-ask spread is tight.
@@ -209,7 +209,7 @@ in **shadow**: its signals are recorded and scored for comparison but never offe
 Either rule also needs these to hold:
 
 - no signal already active on that index;
-- inside signal hours (09:15 to 15:00, or to 13:00 on expiry day);
+- inside signal hours (09:15 to 15:30; expiry day has a cut-off of its own);
 - a feed that is actually delivering ticks;
 - a price for the option.
 
@@ -217,10 +217,10 @@ Either rule also needs these to hold:
 ATR): the stop is 3 ATRs of index movement, converted into option rupees through the
 option's delta. The stop is kept between 8 % and 25 % of the premium, and the target is
 1.5 times the stop. On expiry day, fixed index points are used instead (NIFTY 40 target /
-20 stop). When there isn't enough data for either, the fallback is +30 % / −15 % of the
+20 stop). When there isn't enough data for either, the fallback is +20 % / −15 % of the
 premium.
 
-**How a signal ends.** It is **traded** (the trader took it), **lapsed** (5 minutes passed),
+**How a signal ends.** It is **traded** (the trader took it), **lapsed** (its time passed),
 or **reversed** (the bias went neutral or flipped side before anyone acted).
 
 **Every signal is scored**, traded or not. For 30 minutes the app follows the option and
@@ -230,7 +230,7 @@ replays recorded days with trial parameters).
 
 **Gold and silver** run a smaller engine of their own on MCX hours. It uses the same trend
 votes, plus the future's open-interest build-up, order flow, the metal's MCX options and
-US markets. The threshold is 0.60, and the evaluation runs 20 seconds after each minute
+US markets. The threshold is 0.60, and the evaluation runs 10 seconds after each minute
 close. The signal buys or sells the future (step 13).
 
 ---
@@ -462,8 +462,8 @@ Tests: `backend/packages/nse/tests/indicators/test_indicators.py`, `backend/pack
 with NIFTY's weights and band from its section:
 
 1. **Group weights** (`nse:parameters.py:effective_group_weights`): macro takes `weights.macro` (0.10) and
-   the others keep their proportions in the rest, giving trend 0.36, OI 0.315, premium
-   0.225 and macro 0.10. On expiry day OI's weight is halved
+   the others keep their proportions in the rest, giving trend 0.45, OI 0.27, premium
+   0.18 and macro 0.10. On expiry day OI's weight is halved
    (`expiry_oi_weight_factor` 0.5) and the cut is spread over the other groups.
 2. **Idle groups give their share back** (`_return_idle`). Two cases:
    - the macro group with no live reading (its markets shut, no data);
@@ -482,13 +482,13 @@ A worked example (not expiry day):
 
 | Group | Votes | Group score | Weight | Part |
 |---|---|---|---|---|
-| trend | 0.8, 0.6, 1.0 | 0.80 | 0.36 | 0.288 |
-| oi | 0.2, 0.5, warming | 0.35 | 0.315 | 0.110 |
-| premium | 0.4, 0.0, 0.5 | 0.30 | 0.225 | 0.068 |
+| trend | 0.8, 0.6, 1.0 | 0.80 | 0.45 | 0.360 |
+| oi | 0.2, 0.5, warming | 0.35 | 0.27 | 0.095 |
+| premium | 0.4, off, 0.5 | 0.45 | 0.18 | 0.081 |
 | macro | −0.2, 0.1, warming | −0.05 | 0.10 | −0.005 |
-| | | | **bias** | **0.46**: Bullish, strength 46 |
+| | | | **bias** | **0.53**: Bullish, strength 53 |
 
-At 0.46 the minute-close rule does not fire (below 0.50), but the trigger rule sets up
+At 0.53 the minute-close rule does not fire (below 0.65), but the trigger rule sets up
 (above 0.35).
 
 Tests: `backend/packages/nse/tests/test_bias_engine.py`; factor switches in `backend/apps/full/tests/test_factors.py`.
@@ -524,10 +524,10 @@ it shares with bullion are in `core:engine/signal_common.py`). Each engine runs 
    waits until |bias| dips that far below the threshold.
 4. **Minute-close rule:** `_gate` returns the first reason not to fire, or None, and then
    `_fire`. The order is:
-   - `below_threshold` (|bias| < 0.50);
+   - `below_threshold` (|bias| < 0.65);
    - `active_exists`;
    - then `_common_gate`: `rearm`, `outside_hours` (`within_hours`: from the market open
-     to `last_signal_time`, 15:00, or 13:00 on expiry day; trading days only), and
+     to `last_signal_time`, or `last_signal_time_expiry` on expiry day, both 15:30; trading days only), and
      `feed_down` (`feed_live()`).
 5. **Trigger rule:** `_set_up` keeps the bias as the setup when |bias| ≥ 0.35, otherwise
    drops it (`no_setup`).
@@ -635,9 +635,9 @@ reaches the index candles (spec §23.2, §26).
 | | Index | Bullion |
 |---|---|---|
 | Data | `BullionMarket` keys | `bullion:market/tracker.py:BullionTracker` (own `CandleBuilder`, the book per minute) |
-| When | at the spot candle's close | `eval_offset_seconds` (20 s) after the close, on `mcx_clock` (`bullion:engine/bias.py:BullionBiasEngine.queue` / `run_due`, driven from `bullion:engine/desk.py:BullionDesk`) |
+| When | at the spot candle's close | `eval_offset_seconds` (10 s) after the close, on `mcx_clock` (`bullion:engine/bias.py:BullionBiasEngine.queue` / `run_due`, driven from `bullion:engine/desk.py:BullionDesk`) |
 | Votes | 9 + macro | trend on the future, futures OI build-up, order flow (net volume, book lean), macro (rupee, the other metal, cTrader's spot price), the metal's MCX options (PCR change, OI walls, IV skew); weights `bullion:parameters.py:bullion_weights` |
-| Threshold | 0.50 | `bullion.entry_threshold` 0.60 |
+| Threshold | 0.65 | `bullion.entry_threshold` 0.60 |
 | Signal | buy the ATM CE or PE | `BUY_FUT` or `SELL_FUT` on the near-month future (`bullion:engine/signals.py:BullionSignalEngine`) |
 | Levels | ATR via delta, % of premium | ATR of the future (10 ATRs, held to 0.4–1.2 % of the price), target 2 × stop |
 | Extra gates | trigger rule, spread | `disabled`, `event_pause` around US data releases (`config/bullion/us-events.txt`) |

@@ -20,6 +20,7 @@ from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
 from tradedisha.nse.market.chain import ChainState
 from tradedisha.nse.parameters import NseParams
 from tradedisha.testsupport.clock import M, ist_ms
+from tradedisha.testsupport.nse_params import nse_params
 from tradedisha.trade.bank import PaperBank
 from tradedisha.trade.parameters import TradeParams
 from tradedisha.trade.trades import PaperTrade, PaperTradeManager
@@ -48,7 +49,7 @@ class IndexPaperHarness:
         master = build_synthetic_master(TODAY)
         self.r = resolve_index(master, "NIFTY", day, 25_000.0, strike_window=3)
         self.chain = ChainState.from_resolved(self.r)
-        self.params = NseParams()
+        self.params = nse_params()
         self.trade = TradeParams()  # the hints and the bank
         self.feed_live = True
         self.now = at(10, 0, day=day)

@@ -357,16 +357,16 @@ and its group's heading ("NIFTY · bias").
 
 | Section · group | Parameter | Default |
 |---|---|---|
-| nse · weights | `trend`, `oi`, `premium` | 0.40, 0.35, 0.25 |
+| nse · weights | `trend`, `oi`, `premium` | 0.50, 0.30, 0.20 |
 | nse · weights | `expiry_oi_weight_factor` | 0.5 |
-| nse · weights | `macro` | 0.10 (share of the bias for the macro group; the three above keep their proportions in the rest, so 0.36 / 0.315 / 0.225 / 0.10; §16.2) |
+| nse · weights | `macro` | 0.10 (share of the bias for the macro group; the three above keep their proportions in the rest, so 0.45 / 0.27 / 0.18 / 0.10; §16.2) |
 | nse · macro, bullion · macro | `window_minutes`, `max_age_seconds` | 30, 180 |
 | nse · macro, bullion · macro | `usdinr_full_pct` | 0.10 (% move over the window that counts as full strength) |
 | nse · macro | `crude_full_pct`, `gold_full_pct` | 0.80, 0.40 (likewise; NIFTY only: the metals' macro group reads USD/INR alone, §25) |
 | nse · macro | `gift_full_pct`, `gift_fade_minutes`, `gift_direction` | 0.50, 30, `follow` (or `fade`; §20.4) |
 | bullion · bullion | `world_window_minutes` | 15 (the window of the spot vote, §25) |
 | bullion · bullion | `world_metal_full_pct` | 0.25 (% move of spot XAUUSD or XAGUSD, from cTrader, that counts as full strength) |
-| nse · bias | `entry_threshold` | 0.50 |
+| nse · bias | `entry_threshold` | 0.65 |
 | nse · bias | `neutral_band` | 0.20 |
 | nse · bias | `setup_threshold` | 0.35 (trigger rule; see §21.4) |
 | nse · bias | `rearm_hysteresis` | 0 (off; see §21.1) |
@@ -374,7 +374,7 @@ and its group's heading ("NIFTY · bias").
 | nse · flow | `w_fut_book`, `w_fut_trades`, `w_options` | 0.4, 0.3, 0.3 |
 | nse · trend, bullion · trend | `ema_fast`, `ema_slow`, `ema_k` | 9, 21, 8 |
 | nse · trend, bullion · trend | `vwap_full_pct` | 0.3 |
-| nse · trend, bullion · trend | `supertrend_period`, `supertrend_mult`, `supertrend_ramp_bars` | 10, 3.0, 3 |
+| nse · trend, bullion · trend | `supertrend_period`, `supertrend_mult`, `supertrend_ramp_bars` | 20, 3.0, 3 |
 | nse · oi | `pcr_strike_range`, `pcr_centre`, `pcr_full_dev` | 5, 1.0, 0.5 |
 | nse · oi | `oi_change_strike_range` | 2 |
 | nse · oi | `maxpain_drift_minutes`, `maxpain_full_steps` | 15, 2 |
@@ -383,16 +383,16 @@ and its group's heading ("NIFTY · bias").
 | nse · premium | `confirmation_minutes`, `divergence_score` | 5, −0.5 |
 | nse · signal | `signal_ttl_seconds` | 300 |
 | nse · signal | `levels` | `atr` (or `pct`; see §21.2) |
-| nse · signal | `atr_period`, `atr_stop_mult`, `reward_risk` | 14, 3, 1.5 |
+| nse · signal | `atr_period`, `atr_stop_mult`, `reward_risk` | 25, 3, 1.5 |
 | nse · signal | `atr_min_stop_pct`, `atr_max_stop_pct` | 8, 25 (% of the premium) |
-| nse · signal | `target_pct`, `stop_pct` | +30, −15 (with `levels = pct`, or while the ATR warms up) |
+| nse · signal | `target_pct`, `stop_pct` | +20, −15 (with `levels = pct`, or while the ATR warms up) |
 | nse · signal | `expiry_points` (per index: target/stop) | NIFTY 40/20 |
 | nse · signal | `outcome_horizon_minutes` | 30 (see §21.3) |
 | nse · signal | `entry_mode` | `minute_close` (or `trigger`; see §21.4) |
 | nse · signal | `max_spread_pct` | 1.0 (trigger rule) |
-| nse · signal | `last_signal_time`, `last_signal_time_expiry` | 15:00, 13:00 |
-| nse · chain | `strike_window`, `recenter_strikes` | 10, 2 (**not read**: the chain uses the process settings `TRADEDISHA_STRIKE_WINDOW` / `TRADEDISHA_RECENTER_STRIKES`, §3.1; open item, §31) |
-| nse · paper | `square_off_time` | 15:15 |
+| nse · signal | `last_signal_time`, `last_signal_time_expiry` | 15:30, 15:30 |
+| nse · chain | `strike_window`, `recenter_strikes` | 8, 2 (**not read**: the chain uses the process settings `TRADEDISHA_STRIKE_WINDOW` / `TRADEDISHA_RECENTER_STRIKES`, §3.1; open item, §31) |
+| nse · paper | `square_off_time` | 15:45 (a trade closes at the latest `square_off_before_close` minutes before its option stops trading, so 15:35, or 15:20 on its expiry day) |
 | nse · paper | `lots` | 1 (the default; the signal card and a ticket can change it) |
 | trade · hints | `target_share`, `stop_share` | 0.8, 0.6 (Book profit past this share of the way to the target; Cut loss past this share of the way to the stop; §8.6) |
 | trade · hints | `giveback_share`, `giveback_min_share` | 0.5, 0.4 (Book profit after giving back this share of a best move that reached the second share of the way to the target) |
@@ -406,12 +406,12 @@ and its group's heading ("NIFTY · bias").
 | trade · bank | `opening_balance` | ₹25,00,000 (raising it deposits the difference, lowering it withdraws, §8.5) |
 | bullion · bullion | `signals` | `on` (`off` = no bullion signals) |
 | bullion · bullion | `entry_threshold`, `neutral_band`, `rearm_hysteresis` | 0.60, 0.20, 0 |
-| bullion · bullion | `signal_ttl_seconds`, `eval_offset_seconds` | 300, 20 |
-| bullion · bullion | `first_signal_time`, `last_signal_time`, `square_off_time` | 09:15, 22:45, 23:00 |
+| bullion · bullion | `signal_ttl_seconds`, `eval_offset_seconds` | 120, 10 |
+| bullion · bullion | `first_signal_time`, `last_signal_time`, `square_off_time` | 09:00, 23:55, 23:58 (trades close at the latest ten minutes before MCX does, as for NIFTY) |
 | bullion · bullion | `levels` | `atr` (or `pct`; see §26) |
-| bullion · bullion | `atr_period`, `atr_stop_mult`, `reward_risk` | 14, 10, 2 |
+| bullion · bullion | `atr_period`, `atr_stop_mult`, `reward_risk` | 25, 10, 2 |
 | bullion · bullion | `atr_min_stop_pct`, `atr_max_stop_pct` | 0.4, 1.2 (% of the future's price) |
-| bullion · bullion | `target_pct`, `stop_pct` | 0.40, 0.20 (% of the future's price; with `levels = pct`, or while the ATR warms up) |
+| bullion · bullion | `target_pct`, `stop_pct` | 1.00, 1.00 (% of the future's price; with `levels = pct`, or while the ATR warms up) |
 | bullion · bullion | `gold_lots`, `goldm_lots`, `silver_lots`, `silverm_lots` | 1 each (default lots per contract; the signal card and a ticket can change them) |
 | bullion · bullion | `event_pause_before_minutes`, `event_pause_after_minutes` | 15, 15 (the pause around each US data release, §26; both 0 = no pause) |
 | bullion · bullion | `event_end_waiting`, `event_block_trades` | `off`, `off` (`on` ends a signal still waiting when a pause starts; `on` refuses a bullion trade opened by hand during one) |
@@ -423,8 +423,8 @@ and its group's heading ("NIFTY · bias").
 | bullion · bullion | `option_pcr_full_change`, `option_wall_full_strikes`, `option_skew_full_pts` | 0.15, 2, 1.5 (the options votes' full strength) |
 | bullion · bullion | `oi_window_minutes`, `oi_full_pct`, `oi_price_flat_pct`, `oi_unwind_factor` | 15, 0.50 %, 0.02 %, 0.5 |
 | bullion · bullion | `flow_window_minutes`, `flow_trades_full`, `flow_book_minutes`, `flow_book_full`, `restore_max_gap_minutes` | 15, 0.50, 30, 0.20, 5 |
-| core · news | `poll_seconds` | 180 (30–3600; display only, §12; applies at once, not at a minute close) |
-| nse · factors | one value per factor of NIFTY's bias | `on` (or `off`; §7.2; flipped in Config → Factors, not in the typed form) |
+| core · news | `poll_seconds` | 900 (30–3600; display only, §12; applies at once, not at a minute close) |
+| nse · factors | one value per factor of NIFTY's bias | `on`, but `iv_change` `off` (or `off`; §7.2; flipped in Config → Factors, not in the typed form) |
 | bullion · factors | `gold`, `goldm`, `silver`, `silverm`: one value per factor of each contract's bias | `on` (likewise) |
 
 **Versions.** The database is the source of truth. Table
@@ -850,7 +850,7 @@ Groups: trend, OI, premium and macro (§16.2), and `flow`, which only the bullio
 weighs (§25; the index reads order flow at the trigger, §19.4) and the index gives 0.
 `weights.macro` is carved out first and the other three keep their proportions in the
 rest
-(`nse:parameters.py:effective_group_weights`): 0.36 / 0.315 / 0.225 / 0.10 by default. On expiry day the
+(`nse:parameters.py:effective_group_weights`): 0.45 / 0.27 / 0.18 / 0.10 by default. On expiry day the
 OI cut is spread over trend, premium and macro in proportion. **If no macro indicator is
 `ok`** (no live feed, the currency market shut after 17:00, a window still filling), the
 macro share goes back to the other groups in proportion, so the bias is exactly the
@@ -1168,7 +1168,7 @@ wins:
 
 A call or a long future backs a Bullish view, a put or a short future a Bearish one. A
 reason names the threshold crossed ("Past 80% of the way to target", "Square-off at
-15:15", "Expires at 15:30"), not the live figure, so it changes only when the situation does.
+15:35", "Expires at 15:30"), not the live figure, so it changes only when the situation does.
 
 `PaperTradeManager` keeps each market's latest bias label and each trade's best price (set
 on every tick, stored at the next housekeeping pass). It works the hints out on its
@@ -3620,7 +3620,7 @@ and bullion liveness (§23.2).
   symbol, lots, quantity), so the card can say what it opens. A few recorded trades that a
   GOLD signal opened in GOLDM are stored under `index` GOLD.
 - **Evaluation offset.** A bullion minute is worked out `bullion.eval_offset_seconds`
-  (default 20) after it closes, not at the close, so it never competes with the index
+  (default 10) after it closes, not at the close, so it never competes with the index
   engines; the index "minute close -> signal" budget (§13) is untouched. A close queues the
   minute with its due time; due minutes run on each bullion tick and in housekeeping, on
   the market clock, so replay times them as live did. The lag is the latency hop
@@ -3637,7 +3637,7 @@ and bullion liveness (§23.2).
   as §21.1.
 - **Gates**, in order: `disabled` (`bullion.signals = off`), `below_threshold`,
   `active_exists`, `rearm`, `outside_hours` (MCX open and `first_signal_time` <= t <
-  `last_signal_time`, 09:15–22:45 by default), `event_pause` (a US data release is near,
+  `last_signal_time`, 09:00–23:55 by default), `event_pause` (a US data release is near,
   below), `feed_down` (bullion status not `live`), `no_price`.
 - **US data-release pause.** CPI, payrolls and similar releases move gold
   and silver sharply, so a 1-minute trend signal around one is mostly noise. The releases

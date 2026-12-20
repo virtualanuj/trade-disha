@@ -1,8 +1,9 @@
 # Deploy TradeDisha to OCI Mumbai
 
-**Status (20/12/2026):** Part 2 is built (E85) and works with a real Analytics Token. Parts 1
-and 3 are planned, not built: none of their files or `make` commands exist yet. Reviewed on 20/12/2026 against the code and Oracle's, Upstox's
-and WebKit's own pages; what the review changed is listed at the end.
+**Status (20/12/2026):** Parts 1 (E84) and 2 (E85) are built; Part 2 works with a real Analytics
+Token. Part 3 is planned, not built: none of its files or `make` commands exist yet. Reviewed on
+20/12/2026 against the code and Oracle's, Upstox's and WebKit's own pages; what the review
+changed is listed at the end.
 
 ## Context
 
@@ -32,6 +33,8 @@ server). Each is its own enhancement and milestone: E84, E85, E86.
 
 ## Part 1: the current parameters become the defaults (E84)
 
+**Built on 20/12/2026.**
+
 `config/<section>/params.toml` seeds every new database, so the values go there. The server and
 any new install then start with them. Existing databases don't change. These are the values in
 force in the Mac's `data/live.sqlite` (version 22) that differ from the files:
@@ -45,13 +48,13 @@ force in the Mac's `data/live.sqlite` (version 22) that differ from the files:
 | bullion | `atr_period` 14 → 25; `supertrend_period` 10 → 20; `target_pct` 0.4 → 1.0; `stop_pct` 0.2 → 1.0; `signal_ttl_seconds` 300 → 120; `eval_offset_seconds` 20 → 10 |
 | bullion times | `first_signal_time` 09:15 → 09:00; `last_signal_time` 22:45 → 23:55; `square_off_time` 23:00 → 23:58 |
 
-- **Not carried:** the BANKNIFTY values and the old flat costs, which the app no longer has. The
-  charges and settlement settings (E82) are not in version 22 and keep their file values.
-- **Late signals, to check when building:** these times run up to the close, and past it for
-  bullion's square-off. Since E82 a trade is squared off 10 minutes before its contract stops
-  trading, so a signal after 15:35 (NIFTY options) or 23:45 (MCX) may have no time to be held.
-  The values are carried as they are; a test shows what such a signal does, and the owner
-  decides if it matters.
+- **Not carried:** the old flat costs and BANKNIFTY's values, which the app no longer has (it drops
+  both when it reads a saved version). The
+  charges and settlement settings (E82) already matched.
+- **Late signals:** these times run up to the close, and past it for bullion's square-off. A trade
+  is squared off 10 minutes before its contract stops trading and none opens after that, so a
+  signal on NIFTY's expiry day from 15:20, or in MCX's last ten minutes, is shown but cannot be
+  traded. The values are carried as they are; the owner decides if it matters.
 - Also updated: the table in spec §3.2, the defaults in `signal.md`, and the tests that assert
   the old values.
 

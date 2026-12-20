@@ -72,10 +72,10 @@ class Bullion(BaseModel):
         ),
     )
     signal_ttl_seconds: int = Field(
-        300, ge=30, le=3600, description="Seconds an untraded bullion signal stays active."
+        120, ge=30, le=3600, description="Seconds an untraded bullion signal stays active."
     )
     eval_offset_seconds: int = Field(
-        20,
+        10,
         ge=0,
         le=50,
         description=(
@@ -84,22 +84,22 @@ class Bullion(BaseModel):
         ),
     )
     first_signal_time: time = Field(
-        time(9, 15), description="No bullion signal fires before this time (IST, HH:MM)."
+        time(9, 0), description="No bullion signal fires before this time (IST, HH:MM)."
     )
     last_signal_time: time = Field(
-        time(22, 45), description="No bullion signal fires at or after this time (IST, HH:MM)."
+        time(23, 55), description="No bullion signal fires at or after this time (IST, HH:MM)."
     )
     square_off_time: time = Field(
-        time(23, 0), description="Open bullion paper trades are closed at this time (IST, HH:MM)."
+        time(23, 58), description="Open bullion paper trades are closed at this time (IST, HH:MM)."
     )
     target_pct: float = Field(
-        0.40,
+        1.00,
         gt=0,
         le=10,
         description="Target, as % of the future's price in the signal's favour.",
     )
     stop_pct: float = Field(
-        0.20,
+        1.00,
         gt=0,
         le=10,
         description="Stop, as % of the future's price against the signal.",
@@ -113,7 +113,7 @@ class Bullion(BaseModel):
         ),
     )
     atr_period: int = Field(
-        14, ge=5, le=60, description="1-minute candles the ATR is averaged over (Wilder)."
+        25, ge=5, le=60, description="1-minute candles the ATR is averaged over (Wilder)."
     )
     atr_stop_mult: float = Field(
         10.0,

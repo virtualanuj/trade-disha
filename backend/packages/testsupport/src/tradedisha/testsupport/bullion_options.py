@@ -4,7 +4,7 @@ of `mcx_options.py`."""
 from __future__ import annotations
 
 from tradedisha.bullion.market.chain import MetalChain
-from tradedisha.bullion.parameters import BullionParams
+from tradedisha.testsupport.bullion_params import bullion_params
 from tradedisha.testsupport.clock import M
 from tradedisha.testsupport.mcx_options import OPTIONS, T0, T0_DAY, fut_tick, opt_tick
 
@@ -13,7 +13,7 @@ def silver_chain(minutes: int = 31) -> MetalChain:
     """SILVER's chain after `minutes` from `T0`, its ATM at 240,000: there the calls' open
     interest climbs from 100 and the puts' from 120, one a minute, with a put wall at 238,000
     and a call wall at 243,000 from the start."""
-    p = BullionParams()
+    p = bullion_params()
     c = MetalChain("SILVER", OPTIONS, params=lambda: p)
     c.start(T0_DAY, 240_000.0)
     for i in range(minutes):
