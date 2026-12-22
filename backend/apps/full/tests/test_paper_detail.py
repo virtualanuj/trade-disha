@@ -94,4 +94,7 @@ def test_a_trade_carries_its_hint_and_the_detail_its_hint_history(client: TestCl
     )
     out = trade_out(app_state(client), hinted)
     assert out.first_exit_hint_net == hinted.pnl_at(trade.entry_price + 10)[1]
-    assert trade_out(app_state(client), trade).first_exit_hint_net is None
+    # the feed has barely moved, so the stop can be a tick away and the trade already have a
+    # real Cut loss: the case without one is made here too
+    unhinted = replace(trade, first_exit_hint=None, first_exit_hint_price=None)
+    assert trade_out(app_state(client), unhinted).first_exit_hint_net is None
