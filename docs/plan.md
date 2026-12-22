@@ -3302,6 +3302,18 @@ demand.
 **Checked:** real contracts of two expiries fetched through the new code into a scratch database, and the
 page looked at on it, dark and light, 800 and 1440 px. Refresh pressed on the live feed is still to be seen.
 
+## Milestone E90 — The expiry week's chart by day (22/12/2026, enhancement 90)
+
+**Goal:** tell the ten strikes apart by colour, see where each day starts and what it did, and look at one
+day by itself.
+
+**Built (page only):** `strikeColours`, `daysOf`, `onDay` and `levelsOf` in `modules/nse/optionWeek.ts`; the
+days' bands, dates and prices (`dayBands.ts`, drawn on the chart); the marks, the day buttons and the
+boxes' open, high, low and close in `OptionWeek`.
+
+**Checked:** looked at with the real candles of the 22/12 expiry, calls and puts, dark and light, 800 and
+1440 px, the week and one day.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

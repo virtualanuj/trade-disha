@@ -364,6 +364,24 @@ strikes' newest prices and change over the chart stand above it, or those at the
 
 **Built:** Milestone E89 (plan.md); spec §18.4, §22.2.
 
+### 90. The expiry week's chart: a colour per strike, and its days (22/12/2026)
+
+**Asked:** "color each strike price differenly to have a clear identification in the chart. Show the
+transition to each day clearly on the chart (day open, day close, day high, day low), ability to zoom into
+one individual day (chart fills with that day only)".
+
+**Decided:**
+- Ten colours in place of the shades of one blue. A strike keeps its colour when a refresh moves the ten.
+- The days are shaded in turn, parted by a line and a gap, and dated. Every line has a mark at each day's
+  open, high, low and close.
+- A button per day shows that day alone, over the whole chart; Week goes back.
+
+**Builder's calls:** the prices of 10 strikes over 5 days (200 of them) are not all written on the chart.
+Pointing at a strike, or showing it alone, writes its prices under each date, and a day shown alone
+has every strike's in its box. A day still going has no close yet.
+
+**Built:** Milestone E90 (plan.md); spec §22.2.
+
 ## Open
 
 ### 8b. Chain parameters that are not read

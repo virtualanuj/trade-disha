@@ -95,7 +95,7 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | **OI (open interest)** | The number of outstanding contracts for one option. Rising OI means new positions being opened; falling means positions being closed. |
 | **Opening OI** | OI at session start for each option. Baseline for "OI change since open". Backfilled from the broker's option-chain snapshot when the app starts late; flagged `partial` if the baseline could not be recovered. |
 | **Option chain** | The table of all strikes for one expiry, with call data on the left and put data on the right of the strike column. TradeDisha shows ATM ± 10 strikes. |
-| **Expiry week chart** | The chart button on NIFTY's option chain: the ten strikes nearest the index over the week to an expiry, as lines or one strike's candles. Fetched from the broker once and stored; Refresh brings it up to date (spec §18.4). |
+| **Expiry week chart** | The chart button on NIFTY's option chain: the ten strikes nearest the index over the week to an expiry, as lines, a colour each, or one strike's candles; the whole week or one day of it, with each day's open, high, low and close. Fetched from the broker once and stored; Refresh brings it up to date (spec §18.4). |
 | **PCR (put-call ratio)** | Total put OI divided by total call OI over ATM ± 5 strikes. Above 1 is read as bullish (put writers are confident), below 1 as bearish. |
 | **Premium** | The traded price of an option. "Entry price", "target", and "stop" in a signal are premium values. |
 | **Put option (PE)** | The right to sell the index at the strike on expiry. Gains when the index falls. "PE" is NSE's suffix for puts. A bearish signal recommends buying a PE. |

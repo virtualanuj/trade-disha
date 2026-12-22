@@ -4,12 +4,22 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toTime } from '../../../../core/lib/chartTime'
 import { makeOptionChart, makeOptionLine } from '../../test/fixtures'
 import type { OptionChartOut, OptionSide } from '../../types'
+import type { DayBands } from './dayBands'
 import { OptionWeek } from './OptionWeek'
 
 /** the stub chart's series now drawn, by title, and its crosshair listener */
 const drawn = vi.hoisted(() => ({
-  series: new Map<string, { kind: string; data: unknown[]; options: Record<string, unknown> }>(),
+  series: new Map<
+    string,
+    {
+      kind: string
+      data: { value?: number; close?: number; color?: string }[]
+      options: Record<string, unknown>
+      marks: { price?: number }[]
+    }
+  >(),
   move: null as ((p: { time?: unknown }) => void) | null,
+  bands: null as DayBands | null,
   fits: 0,
 }))
 
@@ -20,15 +30,24 @@ vi.mock('lightweight-charts', () => ({
   HistogramSeries: 'volume',
   ColorType: { Solid: 'solid' },
   CrosshairMode: { Normal: 0 },
+  createSeriesMarkers: (s: { key: string }) => ({
+    setMarkers: (m: { price?: number }[]) => {
+      const drawnSeries = drawn.series.get(s.key)
+      if (drawnSeries) drawnSeries.marks = m
+    },
+  }),
   createChart: () => ({
     addSeries: (kind: string, options: Record<string, unknown>) => {
       const key = typeof options.title === 'string' ? options.title : kind
-      const entry = { kind, data: [] as unknown[], options }
+      const entry = { kind, data: [], options, marks: [] }
       drawn.series.set(key, entry)
       return {
         key,
-        setData: (d: unknown[]) => {
+        setData: (d: never[]) => {
           entry.data = d
+        },
+        attachPrimitive: (p: DayBands) => {
+          drawn.bands = p
         },
         applyOptions: (o: Record<string, unknown>) => {
           Object.assign(entry.options, o)
@@ -53,6 +72,31 @@ vi.mock('lightweight-charts', () => ({
     },
   }),
 }))
+
+/** what the days' bands write on a chart a pixel a minute, `width` wide */
+function written(width = 5_000): string[] {
+  const texts: string[] = []
+  const chart = { timeScale: () => ({ timeToCoordinate: (t: number) => (t - T0) / 60 }) }
+  drawn.bands?.attached({ chart, requestUpdate: vi.fn() } as never)
+  const context = {
+    save: vi.fn(),
+    restore: vi.fn(),
+    fillRect: vi.fn(),
+    beginPath: vi.fn(),
+    moveTo: vi.fn(),
+    lineTo: vi.fn(),
+    stroke: vi.fn(),
+    measureText: (text: string) => ({ width: text.length * 6 }),
+    fillText: (text: string) => texts.push(text),
+  }
+  drawn.bands?.renderer('words')?.draw({
+    useMediaCoordinateSpace: (draw: (scope: unknown) => void) => {
+      draw({ context, mediaSize: { width, height: 400 } })
+    },
+  } as never)
+  return texts
+}
+const T0 = Number(toTime(Date.parse('2026-12-17T09:15+05:30')))
 
 type Read = (index: string, expiry: string, side: OptionSide) => Promise<OptionChartOut>
 
@@ -196,6 +240,78 @@ describe('OptionWeek (E89)', () => {
     })
     expect(strikes()[0]).toHaveTextContent('25000110.00+10.0%')
     expect(screen.getByTestId('option-week-readout')).toHaveTextContent(/^At \d\d\/\d\d\/\d{4}/)
+  })
+
+  describe('its days (E90)', () => {
+    const at = (iso: string) => Date.parse(`${iso}+05:30`)
+    /** a strike over Thursday and Friday, two candles a day */
+    const twoDays = (strike: number) =>
+      makeOptionLine(strike, [110, 90, 150, 140], {
+        t: ['2026-12-17T09:15', '2026-12-17T15:44', '2026-12-18T09:15', '2026-12-18T15:44'].map(at),
+      })
+    const show = async () => {
+      setup(() => Promise.resolve(makeOptionChart({ lines: [twoDays(25_000), twoDays(25_050)] })))
+      await screen.findByTestId('option-week-strikes')
+    }
+    const values = (key: string) =>
+      drawn.series.get(key)?.data.flatMap((d) => (d.value === undefined ? [] : [d.value]))
+
+    it('breaks each line between days and marks each day’s open, high, low and close', async () => {
+      await show()
+      const line = drawn.series.get('25000')
+      expect(line?.data.length).toBeGreaterThan(4) // empty minutes between the days
+      const prices = line?.data.filter((d) => d.value !== undefined)
+      expect(prices?.map((d) => d.color !== undefined)).toEqual([false, true, false, false])
+      expect(line?.marks).toHaveLength(8)
+      expect(line?.marks.slice(0, 2).map((m) => m.price)).toEqual([100, 110])
+      expect(written()).toEqual(['Thu 17/12', 'Fri 18/12'])
+    })
+
+    it('writes the days of the strike pointed at under their dates', async () => {
+      await show()
+      fireEvent.mouseEnter(strikes()[0] as Element)
+      expect(drawn.series.get('25000')?.options.lineWidth).toBe(4)
+      expect(drawn.series.get('25050')?.options.lineWidth).toBe(2)
+      expect(written().slice(0, 3)).toEqual(['Thu 17/12', 'O 100.00  C 90.00', 'H 110.00  L 90.00'])
+      fireEvent.mouseLeave(strikes()[0] as Element)
+      expect(written()).toEqual(['Thu 17/12', 'Fri 18/12'])
+    })
+
+    it('writes nothing on a day too narrow for it', async () => {
+      await show()
+      clickStrike(0)
+      expect(written(80)).toEqual(['Thu 17/12'])
+    })
+
+    it('fills the chart with one day, its open, high, low and close in each box', async () => {
+      await show()
+      fireEvent.click(screen.getByRole('button', { name: 'Fri 18/12' }))
+      expect(values('25000')).toEqual([150, 140])
+      expect(drawn.fits).toBe(2) // the view moves to the day
+      expect(strikes()[0]).toHaveTextContent('25000140.00+55.6%O 90.00H 150.00L 90.00C 140.00')
+      clickStrike(1) // one strike of that day
+      const closes = drawn.series.get('25050')?.data.map((d) => d.close)
+      expect(closes?.filter((c) => c !== undefined)).toEqual([150, 140])
+      expect(written()).toEqual(['Fri 18/12', 'O 90.00  C 140.00', 'H 150.00  L 90.00'])
+
+      fireEvent.click(screen.getByRole('button', { name: 'Week' }))
+      clickStrike(1)
+      expect(values('25000')).toEqual([110, 90, 150, 140])
+      expect(strikes()[0]).not.toHaveTextContent('O 90.00')
+    })
+
+    it('stays on the day when the side changes', async () => {
+      setup((_, expiry, side) =>
+        Promise.resolve(makeOptionChart({ expiry, side, lines: [twoDays(25_000)] })),
+      )
+      fireEvent.click(await screen.findByRole('button', { name: 'Thu 17/12' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Puts' }))
+      expect(await screen.findByRole('button', { name: 'Thu 17/12' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      )
+      expect(values('25000')).toEqual([110, 90])
+    })
   })
 
   it('names the strikes the last fetch did not get', async () => {

@@ -3446,10 +3446,21 @@ the next evaluation; the other carries on in shadow, so the comparison never sto
 - **OptionWeek** (the "Strikes" drawer, §18.4, the wide drawer): opened by the chart button beside
   the expiry, on the expiry the panel shows. Expiry, Calls or Puts, "Data to 22/12/2026 10:42" and
   Refresh (disabled with the reason as its title). A box per strike has its newest price and its change
-  since the chart's start, or those at the hovered minute. Below, a line per strike in one blue from
-  light to dark by strike, each named at its end; pointing at a box thickens its line, and a click
-  shows that strike's candles over its volume, another click all of them. The view stays put through
-  both. An expiry with nothing stored is fetched at once, with a line saying so.
+  since the chart's start, or those at the hovered minute. Below, a line per strike in a
+  colour of its own, each named at its end; a click on a box shows that strike's candles over its
+  volume, another click all of them. The view stays put through both. An expiry with nothing stored
+  is fetched at once, with a line saying so.
+  - Colours (`modules/nse/optionWeek.ts:strikeColours`): ten per theme, ordered so that neighbours are
+    furthest apart, to colour-blind eyes too. A colour goes with the strike, so a refresh that moves
+    the ten does not repaint those that stay.
+  - Days (`dayBands.ts`): every other day is shaded, a line and an empty stretch part each from the
+    next, and its date is on top. No line joins one day's close to the next open. Each line carries
+    marks at the day's open (●), high (▼), low (▲) and close (■, once the day is over).
+  - Pointing at a box thickens its line and writes its open, close, high and low under each date, as
+    does a strike shown alone; a day too narrow for them has its date only.
+  - A button per day, beside Week, fills the chart with that day alone. The boxes then have the day's
+    open, high, low and close, and the change since its open. The day stays through a change of side
+    or strike; another expiry goes back to the week.
 
 ---
 

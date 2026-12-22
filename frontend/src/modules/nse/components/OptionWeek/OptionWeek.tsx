@@ -5,10 +5,16 @@ import {
   HistogramSeries,
   LineSeries,
   createChart,
+  createSeriesMarkers,
   type IChartApi,
   type ISeriesApi,
+  type ISeriesMarkersPluginApi,
+  type LineData,
   type MouseEventParams,
+  type SeriesMarker,
   type SeriesType,
+  type Time,
+  type WhitespaceData,
 } from 'lightweight-charts'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
@@ -17,8 +23,18 @@ import { fromTime, toTime } from '../../../../core/lib/chartTime'
 import { fmtDate, fmtIstTime, fmtPrice, fmtSigned } from '../../../../core/lib/format'
 import type { Theme } from '../../../../core/theme/useTheme'
 import { fetchOptionChart, refreshOptionChart } from '../../api'
-import { readingAt, strikeColours } from '../../optionWeek'
+import {
+  dayOf,
+  daysOf,
+  gapMinutes,
+  levelsOf,
+  onDay,
+  readingAt,
+  strikeColours,
+  type ChartDay,
+} from '../../optionWeek'
 import type { OptionChartOut, OptionLineOut, OptionSide } from '../../types'
+import { DayBands } from './dayBands'
 
 interface Props {
   index: string
@@ -37,8 +53,9 @@ const when = (ms: number) => `${fmtDate(ms)} ${fmtIstTime(ms).slice(0, 5)}`
 
 /**
  * The ten middle strikes of an expiry over its week (E89), calls or puts, in a drawer: a line
- * each, or one strike's candles. The server stores what it fetches, so opening the chart reads
- * that; it fetches only the first time an expiry is opened and on Refresh. Display only.
+ * each, or one strike's candles, over the week or one day of it (E90). The server stores what it
+ * fetches, so opening the chart reads that; it fetches only the first time an expiry is opened
+ * and on Refresh. Display only.
  */
 export function OptionWeek({
   index,
@@ -54,6 +71,8 @@ export function OptionWeek({
   const [fetching, setFetching] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [strike, setStrike] = useState<number | null>(null)
+  /** the day shown by itself (`dayOf`); null: the whole week */
+  const [day, setDay] = useState<number | null>(null)
   /** the choice being shown: an answer for an earlier one is dropped */
   const current = useRef<AbortSignal | null>(null)
 
@@ -124,6 +143,7 @@ export function OptionWeek({
                 choose(() => {
                   setExpiry(next)
                   setStrike(null)
+                  setDay(null)
                 })
               }}
             >
@@ -177,6 +197,8 @@ export function OptionWeek({
           failed={error !== null}
           strike={strike}
           onStrike={setStrike}
+          day={day}
+          onDay={setDay}
           theme={theme}
         />
       </div>
@@ -191,6 +213,8 @@ function Body({
   failed,
   strike,
   onStrike,
+  day,
+  onDay: onDayChange,
   theme,
 }: {
   chart: OptionChartOut | null
@@ -198,12 +222,33 @@ function Body({
   failed: boolean
   strike: number | null
   onStrike: (strike: number | null) => void
+  day: number | null
+  onDay: (day: number | null) => void
   theme: Theme
 }) {
   const [hoverMs, setHoverMs] = useState<number | null>(null)
   const [lit, setLit] = useState<number | null>(null)
-  const lines = chart?.lines
-  const colours = useMemo(() => strikeColours(lines?.length ?? 0, theme), [lines, theme])
+  const all = chart?.lines
+  const days = useMemo(() => daysOf(all ?? []), [all])
+  /** the day chosen, while the chart still has it */
+  const only = days.find((d) => d.day === day) ?? null
+  const oneDay = only?.day ?? null
+  const lines = useMemo(
+    () => (oneDay === null ? all : all?.map((x) => onDay(x, oneDay))),
+    [all, oneDay],
+  )
+  const shownDays = useMemo(
+    () => (oneDay === null ? days : days.filter((d) => d.day === oneDay)),
+    [days, oneDay],
+  )
+  const colours = useMemo(
+    () =>
+      strikeColours(
+        (all ?? []).map((x) => x.strike),
+        theme,
+      ),
+    [all, theme],
+  )
   if (!chart || !lines || !chart.fetched) {
     const text = fetching
       ? 'Fetching the week’s candles for the first time. This can take ten seconds or so…'
@@ -222,10 +267,32 @@ function Body({
   const empty = lines.every((x) => x.t.length === 0)
   return (
     <>
+      <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Days">
+        <DayButton
+          label="Week"
+          title="The whole week"
+          on={only === null}
+          onClick={() => {
+            onDayChange(null)
+          }}
+        />
+        {days.map((d) => (
+          <DayButton
+            key={d.day}
+            label={d.label}
+            title={`${d.label} alone, filling the chart`}
+            on={only?.day === d.day}
+            onClick={() => {
+              onDayChange(d.day)
+            }}
+          />
+        ))}
+      </div>
       <div className="grid grid-cols-5 gap-1 xl:grid-cols-10" data-testid="option-week-strikes">
         {lines.map((x, i) => {
           const { price, change } = readingAt(x, hoverMs)
           const on = alone?.strike === x.strike
+          const levels = only ? levelsOf(x)[0] : undefined
           return (
             <button
               key={x.strike}
@@ -257,13 +324,23 @@ function Body({
               >
                 {fmtSigned(change)}%
               </span>
+              {levels ? (
+                <span className="mt-0.5 block border-t border-border/60 pt-0.5 font-mono text-[11px] text-fg-muted">
+                  <span className="block">O {fmtPrice(levels.open.price)}</span>
+                  <span className="block">H {fmtPrice(levels.high.price)}</span>
+                  <span className="block">L {fmtPrice(levels.low.price)}</span>
+                  <span className="block">
+                    {levels.over ? `C ${fmtPrice(levels.close.price)}` : 'C —'}
+                  </span>
+                </span>
+              ) : null}
             </button>
           )
         })}
       </div>
       <p className="text-fg-muted" data-testid="option-week-readout">
         {hoverMs === null
-          ? 'Newest prices, and the change since the start of the chart. Hover the chart for another time; click a strike for its candles.'
+          ? `${only ? `${only.label}: the last prices, and the change since its open` : 'Newest prices, and the change since the start of the week'}. Hover the chart for another time; click a strike for its candles.`
           : `At ${when(hoverMs)}`}
       </p>
       {empty ? (
@@ -276,11 +353,16 @@ function Body({
           colours={colours}
           alone={alone}
           lit={lit}
-          fitKey={`${chart.expiry} ${chart.side}`}
+          days={shownDays}
+          fitKey={`${chart.expiry} ${chart.side} ${String(oneDay)}`}
           theme={theme}
           onHover={setHoverMs}
         />
       )}
+      <p className="text-fg-muted" data-testid="option-week-key">
+        On each day: ● open, ▼ high, ▲ low, ■ close.
+        {alone ? '' : ' Point at a strike above to pick out its line and read its days.'}
+      </p>
       {behind.length > 0 ? (
         <p className="text-warn" role="status">
           Not brought up to date the last time: {behind.join(', ')}. Press Refresh to try again.
@@ -290,11 +372,100 @@ function Body({
   )
 }
 
+function DayButton({
+  label,
+  title,
+  on,
+  onClick,
+}: {
+  label: string
+  title: string
+  on: boolean
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      title={title}
+      className={`rounded border px-2 py-0.5 ${on ? 'border-accent bg-bg-row text-fg' : 'border-border text-fg-muted hover:border-accent hover:text-fg'}`}
+      onClick={onClick}
+    >
+      {label}
+    </button>
+  )
+}
+
 function cssVar(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
 }
 
-const PRICE = { type: 'price', precision: 2, minMove: 0.05 } as const
+/** no price is below zero, though the scale runs on under the lines to leave them room */
+const PRICE = {
+  type: 'custom',
+  minMove: 0.05,
+  formatter: (price: number) => (price < 0 ? '' : price.toFixed(2)),
+} as const
+/** the chart colours a stretch of line by the point it leaves: clear from a day's last one, so
+ * nothing joins its close to the next day's open */
+const CLEAR = 'rgba(0, 0, 0, 0)'
+
+interface Slot {
+  t: number
+  i: number | null
+}
+
+/** a strike's candles by place, with the empty minutes between the days */
+function slotsOf(line: OptionLineOut, gaps: number[]): Slot[] {
+  const slots: Slot[] = line.t.map((t, i) => ({ t, i }))
+  return [...slots, ...gaps.map((t) => ({ t, i: null }))].sort((a, b) => a.t - b.t)
+}
+
+function lineData(line: OptionLineOut, gaps: number[]): (LineData | WhitespaceData)[] {
+  return slotsOf(line, gaps).map(({ t, i }) => {
+    if (i === null) return { time: toTime(t) }
+    const point = { time: toTime(t), value: line.c[i] ?? 0 }
+    const next = line.t[i + 1]
+    return next !== undefined && dayOf(next) !== dayOf(t) ? { ...point, color: CLEAR } : point
+  })
+}
+
+/** each day's open, high, low and close on a strike, larger when it stands out */
+function dayMarks(line: OptionLineOut, colour: string, large: boolean): SeriesMarker<Time>[] {
+  const size = large ? 1 : 0.7
+  const out = levelsOf(line).flatMap((d) => {
+    const mark = (
+      at: { t: number; price: number },
+      shape: SeriesMarker<Time>['shape'],
+      position: 'atPriceTop' | 'atPriceBottom' | 'atPriceMiddle',
+    ) => ({
+      ms: at.t,
+      m: {
+        time: toTime(at.t),
+        position,
+        shape,
+        color: colour,
+        price: at.price,
+        size,
+      },
+    })
+    return [
+      mark(d.open, 'circle', 'atPriceMiddle'),
+      mark(d.high, 'arrowDown', 'atPriceTop'),
+      mark(d.low, 'arrowUp', 'atPriceBottom'),
+      ...(d.over ? [mark(d.close, 'square', 'atPriceMiddle')] : []),
+    ]
+  })
+  return out.sort((a, b) => a.ms - b.ms).map((x) => x.m)
+}
+
+/** a strike as drawn: its series and the marks of its days */
+interface DrawnStrike {
+  line: OptionLineOut
+  colour: string
+  series: ISeriesApi<'Line'> | null
+  marks: ISeriesMarkersPluginApi<Time>
+}
 
 /** The lightweight-charts canvas: built once per theme; its series follow what is shown. */
 function Canvas({
@@ -302,6 +473,7 @@ function Canvas({
   colours,
   alone,
   lit,
+  days,
   fitKey,
   theme,
   onHover,
@@ -312,6 +484,8 @@ function Canvas({
   alone: OptionLineOut | null
   /** the strike whose line stands out */
   lit: number | null
+  /** the days charted */
+  days: ChartDay[]
   /** what is charted: only a change of it moves the view */
   fitKey: string
   theme: Theme
@@ -319,7 +493,8 @@ function Canvas({
 }) {
   const host = useRef<HTMLDivElement>(null)
   const chart = useRef<IChartApi | null>(null)
-  const byStrike = useRef(new Map<number, ISeriesApi<'Line'>>())
+  const strikes = useRef<DrawnStrike[]>([])
+  const bands = useRef<DayBands | null>(null)
   const fitted = useRef('')
 
   useEffect(() => {
@@ -333,7 +508,7 @@ function Canvas({
         textColor: cssVar('--fg-muted'),
       },
       grid: { vertLines: { color: border }, horzLines: { color: border } },
-      rightPriceScale: { borderColor: border },
+      rightPriceScale: { borderColor: border, entireTextOnly: true },
       timeScale: {
         borderColor: border,
         timeVisible: true,
@@ -360,7 +535,7 @@ function Canvas({
     const c = chart.current
     if (!c) return
     const drawn: ISeriesApi<SeriesType>[] = []
-    const strikes = byStrike.current
+    const gaps = gapMinutes(days)
     if (alone) {
       const up = cssVar('--bull')
       const down = cssVar('--bear')
@@ -372,7 +547,12 @@ function Canvas({
         lastValueVisible: false,
       })
       volume.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } })
-      volume.setData(alone.t.map((t, i) => ({ time: toTime(t), value: alone.v[i] ?? 0 })))
+      const slots = slotsOf(alone, gaps)
+      volume.setData(
+        slots.map(({ t, i }) =>
+          i === null ? { time: toTime(t) } : { time: toTime(t), value: alone.v[i] ?? 0 },
+        ),
+      )
       const candles = c.addSeries(CandlestickSeries, {
         upColor: up,
         borderUpColor: up,
@@ -384,50 +564,72 @@ function Canvas({
         priceFormat: PRICE,
       })
       candles.setData(
-        alone.t.map((t, i) => ({
-          time: toTime(t),
-          open: alone.o[i] ?? 0,
-          high: alone.h[i] ?? 0,
-          low: alone.l[i] ?? 0,
-          close: alone.c[i] ?? 0,
-        })),
+        slots.map(({ t, i }) =>
+          i === null
+            ? { time: toTime(t) }
+            : {
+                time: toTime(t),
+                open: alone.o[i] ?? 0,
+                high: alone.h[i] ?? 0,
+                low: alone.l[i] ?? 0,
+                close: alone.c[i] ?? 0,
+              },
+        ),
       )
       drawn.push(volume, candles)
+      strikes.current = [
+        {
+          line: alone,
+          colour: cssVar('--fg'),
+          series: null,
+          marks: createSeriesMarkers(candles, [], { zOrder: 'top' }),
+        },
+      ]
     } else {
-      lines.forEach((x, n) => {
+      strikes.current = lines.map((x, n) => {
+        const colour = colours[n] ?? ''
         const s = c.addSeries(LineSeries, {
-          color: colours[n] ?? '',
+          color: colour,
           lineWidth: 2,
           title: String(x.strike),
           priceLineVisible: false,
           priceFormat: PRICE,
         })
-        s.setData(x.t.map((t, i) => ({ time: toTime(t), value: x.c[i] ?? 0 })))
-        strikes.set(x.strike, s)
+        s.setData(lineData(x, gaps))
         drawn.push(s)
+        return { line: x, colour, series: s, marks: createSeriesMarkers(s, []) }
       })
     }
-    // a strike alone stands clear of its volume
-    const bottom = alone ? 0.22 : 0.05
-    drawn
-      .at(-1)
-      ?.priceScale()
-      .applyOptions({ scaleMargins: { top: 0.05, bottom } })
+    const top = drawn.at(-1)
+    // room above for the days' names and prices, and below for the lines' own, or a strike's volume
+    top?.priceScale().applyOptions({ scaleMargins: { top: 0.14, bottom: alone ? 0.24 : 0.14 } })
+    bands.current = new DayBands(days, {
+      fill: cssVar('--day-band'),
+      edge: cssVar('--fg-muted'),
+      label: cssVar('--fg'),
+    })
+    top?.attachPrimitive(bands.current)
     if (fitted.current !== fitKey) {
       c.timeScale().fitContent()
       fitted.current = fitKey
     }
     return () => {
-      strikes.clear()
+      strikes.current = []
       // on a change of theme the chart, and its series with it, has gone already
       if (chart.current === c) for (const s of drawn) c.removeSeries(s)
     }
-  }, [lines, colours, alone, fitKey, theme])
+  }, [lines, colours, alone, days, fitKey, theme])
 
   useEffect(() => {
-    for (const [strike, s] of byStrike.current)
-      s.applyOptions({ lineWidth: strike === lit ? 4 : 2 })
-  }, [lit])
+    // after the series are drawn afresh, or another strike is pointed at
+    for (const { line, colour, series, marks } of strikes.current) {
+      const on = line.strike === lit
+      series?.applyOptions({ lineWidth: on ? 4 : 2 })
+      marks.setMarkers(dayMarks(line, colour, series === null || on))
+    }
+    const named = alone ?? lines.find((x) => x.strike === lit)
+    bands.current?.showPrices(named ? levelsOf(named) : [])
+  }, [lit, lines, colours, alone, days, theme])
 
   return <div ref={host} className="min-h-[300px] flex-1" data-testid="option-week-canvas" />
 }
