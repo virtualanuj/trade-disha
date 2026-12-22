@@ -16,7 +16,7 @@ work.
 
 The markets are kept apart, so that each can be run as an app of its own: the full suite,
 the NSE index options alone, or gold and silver alone, on the trader's own computer (see
-"The apps"; a server of their own is for later).
+"The apps"; a cloud server of their own is planned).
 
 ## Who it is for
 
@@ -36,9 +36,9 @@ anyone else.
   choose, and later open it again to see why it was taken, how it played out on a chart,
   and how it stands beside every other paper trade, with hit rate and profit or loss, and
   every movement of the bank balance.
-- Over weeks of use, the paper trades' summary and the scores kept for every
-  recommendation give an honest answer to the question "are these signals worth real
-  money?"
+- Over weeks of use, the paper trades (filled, charged and paid as a broker would) and the
+  scores kept for every recommendation give an honest answer to the question "are these
+  signals worth real money?", and show on which days and at which hours they do well.
 - The trader can run the index app or the gold and silver app on its own, each using only
   what its markets need, and switch between them on the same computer with the whole
   history kept.
@@ -67,8 +67,10 @@ These apply to the whole product, not to one feature.
    a tenth of a second of the app seeing the minute close. The delay between each data
    provider and the application is outside the app's control, but it is measured and
    shown for each market the app runs (NSE, MCX, the spot prices), so the trader always
-   knows how fresh the data is. The app must stay this responsive for a full trading day without slowing
-   down, including after hours in a browser tab left in the background.
+   knows how fresh the data is. The app must stay this responsive for a full trading day
+   without slowing down, including after hours in a browser tab left in the background, and
+   must be acting on live prices within a couple of seconds of the computer waking from
+   hours of sleep.
 3. **Clean, maintainable code.** The code is written so that a competent developer who has
    never seen it can read it, change it, and trust it: small well-named parts, automated
    tests for all the trading logic, consistent style enforced by tools, and no hidden
@@ -76,14 +78,18 @@ These apply to the whole product, not to one feature.
    by the markets is in common parts that belong to none of them.
 4. **Tunable signal algorithm.** Everything that shapes a recommendation — the weight of
    each kind of evidence, the thresholds, the indicator settings, how targets and stops
-   are sized, time cut-offs and the size of a paper trade — can be changed by the trader
-   in the app, without restarting; the new values take effect from the next minute. Each
-   individual piece of evidence can also be switched off for one index or metal contract.
-   Every saved set is kept as a numbered version that can be brought back (see
+   are sized, time cut-offs, and the size and the charges of a paper trade — can be changed
+   by the trader in the app, without restarting; the new values take effect from the next
+   minute. Each individual piece of evidence can also be switched off for one index or metal
+   contract. Every saved set is kept as a numbered version that can be brought back (see
    "Configuration").
 5. **Honest about its own health.** When something goes wrong (a feed falls silent, a
    login lapses, a provider refuses), the app says so on screen in plain words, keeps a
    lasting record the trader can read in the app, and carries on with what still works.
+6. **Known cost to run.** What each app needs (processor, memory, disk, network) is
+   measured, not guessed, by a benchmark kept with the code and run again after changes. It
+   plays the same recorded market through each app, on the trader's computer and in a small
+   Linux server's limits, so the apps can be compared and a server sized.
 
 ## Scope
 
@@ -96,14 +102,16 @@ These apply to the whole product, not to one feature.
   The gold and silver app carries no index-options code and never runs any; the index
   app carries no gold and silver code. Each app uses only the data connections, files and
   resources its markets need.
+- Paper trading (the trades, their bank and the advice on them) is a part of its own, which
+  an app can leave out: it then has recommendations and no trades. All three apps have it.
 - Any app (the full suite, or any combination of markets, as built) runs on the trader's
   own computer and is opened there in the browser.
 - Running an app on a cloud server of the trader's own, opened from anywhere over the
-  public internet, is wanted later and not planned for now. When it comes, anyone who has
-  the server's address can open the app (that is the trader's choice), and the broker's
-  daily login is made from the browser at that address.
-- The app has no sign-in of its own for now. The broker's daily login and the spot-price
-  provider's credentials are still required.
+  public internet after one username and password, is planned and not built yet
+  (enhancement 86 in [enhancements.md](enhancements.md); the plan is
+  [deploy.md](deploy.md)).
+- The app has no sign-in of its own. The broker's login and the spot-price provider's
+  credentials are still required.
 - Each app has its own page, showing only its own markets: their tabs, rates, panels and
   tools. It opens on its first market.
 - An app comes as a folder that is copied onto the machine and started there. The
@@ -119,11 +127,13 @@ These apply to the whole product, not to one feature.
   shared or copied between machines.
 - Each market is tuned by its own settings, so a change for one never moves another, and
   each app's settings tune only its own markets. Settings every market uses (the paper
-  bank, the trade advice, the headlines) are shared by the apps on one machine.
+  bank, the trades' charges and settlement, the trade advice, the headlines) are shared by
+  the apps on one machine.
 - The paper bank of a machine shows every one of its movements in every app. A trade of a
   market the app does not run is shown as a plain line (its date, contract and side, and
   its money like any other line), without its detail or a way to open it.
-- Each app needs the daily broker login, made by the trader from the browser.
+- Each app needs the broker's login: a read-only token that lasts a year, or a login made
+  each day from the browser (see "Operating hours and the broker login").
 
 ### 2. Every app
 
@@ -187,9 +197,11 @@ These apply to the whole product, not to one feature.
   by minute (its average true range), so a stop sits outside the ordinary noise and the
   target is a set multiple of the stop. Each market can instead use fixed percentages,
   which also apply until the day has enough minutes to measure the range.
-- Targets and stops are whole rupees: as issued, as worked out from the price now, at a
-  paper trade's fill and when the trader types them. Rounding never puts a level on the
-  entry itself.
+- Every target and stop is a price the exchange would take, a multiple of the contract's
+  price step (its tick): ₹0.05 for an index option, ₹1 for a gold or silver future. This
+  holds as issued, as worked out from the price now, at a paper trade's fill and when the
+  trader types them: a typed price between two steps goes to the nearest one and is not
+  refused. Rounding never puts a level on the entry itself.
 - Only one recommendation per index or metal contract is active at a time.
 - While a recommendation waits, it shows both the entry, target and stop it was issued
   with and the same levels worked out from the price now, updated every second.
@@ -203,37 +215,53 @@ These apply to the whole product, not to one feature.
   shows the key facts of each open trade (which contract, entry price, current profit or
   loss, time held, and the advice on it) so the trader can decide whether to close one
   first.
-- No new recommendations are issued in the final part of each market's day, so that
-  trades are not opened with too little time left.
-- The day's recommendations, and every earlier day's, can be read before the day's login.
+- Each market has a time of day after which no new recommendation is issued, which the
+  trader sets; by default it is the market's close. One issued too late to be traded (see
+  the square-off, below) is still shown, but cannot be paper-traded.
+- The day's recommendations, and every earlier day's, can be read before the live feed has
+  started.
 
 #### Paper trading
 
-- Every active recommendation has a "Paper trade" action and a box for the number of
-  lots, filled with the default. One click opens the trade; nothing happens unless the
+Paper trades behave as real ones would at a broker: the prices they fill at, the hours
+they keep, what they are charged and when their money moves.
+
+*Opening*
+
+- Every active recommendation has a "Paper trade" action, a box for the number of lots,
+  filled with the default, and a choice of **Intraday** or **Carry** (below), Intraday
+  unless the trader changes it. One click opens the trade; nothing happens unless the
   trader uses it.
 - The trader can also open a paper trade by hand, with no recommendation behind it, from
-  a ticket. The ticket shows the contract, the price now, the lots and the quantity they
-  make, the cost, the money the bank would hold and the money free, and the
-  recommendation rule's target and stop at that price, which the trader can change before
-  opening, with the net profit or loss the trade would make at each. Levels left as they
-  are are worked out again at the fill. A trade by hand follows the same rules as a
-  recommendation's trade and, like a recommendation, cannot open in the final part of the
-  market's day.
+  a ticket. The ticket shows the contract, the price now and the price it would open at,
+  the lots and the quantity they make, the charges line by line, the money needed and the
+  money free, the choice of Intraday or Carry with the last day it could be carried to, and
+  the recommendation rule's target and stop at that price, which the trader can change
+  before opening, with the net profit or loss the trade would make at each. Levels left as
+  they are are worked out again at the fill. A trade by hand follows the same rules as a
+  recommendation's trade and cannot open after the time recommendations stop.
 - Lots are a whole number from 1 to 100. A box starts at the lots that market's last trade
   was opened with, while the page stays open, else at the market's default.
-- A paper trade opens at the price prevailing at the moment of the click, and records how
-  far that was from the recommended entry; it takes the target and stop worked out at its
-  own fill.
-- The target and stop of any open paper trade can be changed later, from the dashboard or
-  from the Trades page. A change must make sense at the price then, and every change is
-  recorded.
-- An open paper trade is tracked live and closes automatically when it reaches its
-  target, hits its stop, or the end-of-day square-off time arrives. The trader can also
-  close it by hand at any time, from the dashboard or from the Trades page.
+- A paper trade fills as a real order would at the moment of the click: a purchase at the
+  price sellers ask, a sale at the price buyers bid, or at the last traded price when there
+  is no usable quote. It records how far that was from the recommended entry, and takes the
+  target and stop worked out at its own fill.
+
+*While it is open*
+
+- The target and stop of any open paper trade can be changed, from the dashboard or from
+  the Trade page. A change must make sense at the price then, and every change is recorded.
+- An open paper trade is tracked live and closes automatically when it reaches its target
+  or hits its stop. A target needs a buyer at that price (a seller, for a future sold); a
+  stop is set off by the last traded price and fills at the price then offered, which can
+  be worse. The trader can also close a trade by hand while its market is open, from the
+  dashboard or from the Trade page.
+- An intraday trade is squared off at the end of its market's day: at a time the trader
+  sets, and at the latest ten minutes before its contract stops trading, while there is
+  still a price to close at. No trade opens from then on.
 - Each open paper trade carries advice: **Book profit**, **Cut loss** or **Hold**, with
   its reason. The advice weighs the trade's progress towards its target and its stop
-  after costs, whether the market view still backs it, how much of its best move it has
+  after charges, whether the market view still backs it, how much of its best move it has
   given back, and the time to the square-off. A view that has turned against the trade is
   one of the reasons. The advice never closes a trade or moves its levels. Every change
   of advice is kept, so a closed trade shows the advice it closed under and what the
@@ -247,46 +275,87 @@ These apply to the whole product, not to one feature.
   data gap.
 - If the feed is still unavailable at square-off time, the trade is closed at the last
   price the app saw and marked as closed on a stale price, so nothing is hidden.
-- Profit or loss is shown net of trading costs (brokerage, taxes, exchange charges), using
-  a per-trade cost the trader can adjust; for a future the cost also grows with the value
-  traded. The gross figure is shown alongside. Hit rate is based on the net figure.
-- Paper trades are funded by one paper bank account, shared by every market. Opening a
-  trade blocks its money: an option's premium, or a future's margin, plus the round-trip
-  cost. A trade the bank cannot fund is refused with the reason, and the recommendation
-  stays on offer. When the trade closes, the money is released and its net profit or loss
-  is paid in or taken out.
+- An open trade's prices keep coming even when the option chain on screen has moved away
+  from its strike.
+
+*Carried overnight*
+
+- A trade marked Carry is not squared off. It is held, with its target and stop, until it
+  reaches one of them, the trader closes it, or its contract ends. An open trade can be
+  switched either way; one switched back to Intraday after the square-off is squared off
+  the next working day.
+- A carried future is settled every evening at its last traded price: a loss leaves the
+  bank at once, a gain arrives the next working day, and its margin is worked out again.
+  Carrying a trade changes when its money moves, never how much it makes.
+- When the bank cannot cover the margins of the futures held overnight, counting the money
+  arriving by the next open, the app gives a **margin call**. An hour after that open it
+  closes carried futures, the largest margin first, until the rest are covered, unless the
+  trader has put money in or closed trades by then.
+- What fell due while the app was off (a square-off, an evening's settlement, an expiry) is
+  done at the next start, from recorded prices and dated as of its own day. Targets and
+  stops crossed meanwhile are not looked for: the first live price decides.
+- A replay of a recorded day cannot carry a trade, and leaves the carried ones alone.
+
+*Charges and money*
+
+- Each order pays what a broker and the exchange would charge for it: brokerage,
+  transaction tax on the sale, exchange and regulator's fees, stamp duty on the purchase,
+  GST, and a fee when the app closes the trade for the trader. The rates are settings the
+  trader can correct, and a trade keeps the rates it opened with. Profit or loss is shown
+  net of the charges, with the gross figure and each line of the charges alongside. Hit
+  rate is based on the net figure.
+- Paper trades are funded by one paper bank account, shared by every market. An option is
+  paid for in full when it is bought; a future holds its margin, which is freed when it
+  closes. A trade the bank cannot fund is refused with the reason, and the recommendation
+  stays on offer.
+- Money moves when it would at a broker. Losses and charges leave at once. What a trade
+  brings in arrives the next working day of its market; until then, money from selling
+  options can buy other options and nothing else.
 - The bank's opening balance is part of the configuration. Raising it pays in the
   difference and lowering it takes the difference out; profit and loss made so far keeps
-  counting. A futures loss can be larger than its margin, so the balance can go below
-  zero, and then no new trade opens until money is paid in or trades close.
-- The **Bank** page is the paper bank's statement: its balance, the money blocked by open
-  trades and the money free, then every movement of money (the opening deposit, each
-  payment in and out, and for each trade the money blocked when it opened and the
-  settlement when it closed), each with the balance, blocked and free money after it. It
-  can be narrowed by dates, kind of movement and market, which still shows each row's
-  figures as the bank stood then. It reads newest first, or oldest first at a click, and
-  the app remembers the choice.
-- The **Trades** page lists every paper trade. Open trades come first, at the current
-  price, each with its profit or loss so far, the time held, its advice and a Close
-  action; they stand out from the closed ones, in the accent colour with a live marker.
+  counting. The balance can go below zero, by a futures loss larger than its margin or by
+  options bought with sale money still on its way. While no money is free, no new trade
+  opens until money arrives, is paid in, or trades close.
+- A trade from before these rules keeps the figures it had.
+
+*The Trade page*
+
+- One page holds the trades and the bank. The paper bank's figures (its cash, the margin
+  held, the money arriving and the money free, and any margin call) stay in view on top.
+  Under them are three tabs: Trades, Analytics and Bank statement.
+- **Bank statement** lists every movement of money: the opening deposit, each payment in and
+  out, and for each trade what it paid, what was held and freed, each evening's settlement
+  and what arrived, each with the bank's figures after it. It can be narrowed by dates, kind
+  of movement and market, which still shows each row's figures as the bank stood then. It
+  reads newest first, or oldest first at a click, and the app remembers the choice.
+- **Trades** lists every paper trade. Open trades come first, at the current price, each
+  with its profit or loss so far, the time held, its advice and a Close action; they stand
+  out from the closed ones, in the accent colour with a live marker.
   Closed trades follow, grouped by day, each day with its count, wins and losses and net
   result. Each trade is tagged call, put, long or short rather than coloured, since green
   and red mean profit and loss there. The list can be narrowed by market, dates, how a
-  trade closed, and whether its exit was on a live price, and the table can be folded
-  away. Any trade opens to show its levels and fills, every target and stop it has had,
-  its risk against reward, its net result at the target and the stop, its advice and the
-  history of it, the recommendation it was taken on (or that it was opened by hand), what
-  the contract did afterwards, and the evidence as it stood at that minute.
-- A summary heads the Trades table and is worked out from the trades it shows, so every
-  filter moves it: net and gross result, costs, hit rate, average win and loss, profit
-  factor, the average result per trade and in multiples of the risk taken, the best and
-  worst trade, the largest drawdown, the longest run of losses, how trades closed, the
-  average time held and how many exits were not on a live price; open trades' live result
-  is counted apart. A table breaks it down by market, in three groups: index options,
-  gold and silver, and trades opened by hand. Trades opened by hand are kept out of the
-  other two, so those still measure the recommendations; the bank counts them like any
-  other trade.
-- **A chart of each trade**, open or closed, opens from the trade on the Trades page and
+  trade closed, and whether its exit was on a live price. Any trade opens to show its
+  levels and fills, every target and stop it has had, its risk against reward, its net
+  result at the target and the stop, its charges, what it moved in the bank and when, its
+  evening settlements, its advice and the history of it, the recommendation it was taken on
+  (or that it was opened by hand), what the contract did afterwards, and the evidence as it
+  stood at that minute.
+- **Analytics** is worked out from the trades the same filters leave, which hold across the two
+  tabs until the page is reloaded. It opens with a summary: net and gross result, charges, hit
+  rate, average win and loss, profit factor, the average result per trade and in multiples of
+  the risk taken, the best and worst trade, the largest drawdown, the longest run of losses, how
+  trades closed, the average time held and how many exits were not on a live price; open trades'
+  live result is counted apart. A table breaks it down by market, in three groups: index
+  options, gold and silver, and trades opened by hand. Trades opened by hand are kept out of the
+  other two, so those still measure the recommendations; the bank counts them like any other
+  trade.
+- Analytics then shows the patterns in the closed trades: the five best and the five worst,
+  each opening its chart, and how trades did by weekday, by nearness to their contract's
+  expiry (the day itself, the trading day before, other days), by the hour they were opened
+  and by how long they were held. Each row gives its number of days and trades, hit rate,
+  net and net per trade, and names its best and worst day, since one bad day can look like
+  a pattern.
+- **A chart of each trade**, open or closed, opens from the trade on the Trade page and
   on the dashboard. It draws the traded option's or future's price for the time the trade
   was active (from a little before the entry to a little after the exit; an open trade's
   grows live), with the entry and exit marked and its entry, target, stop and exit as
@@ -296,7 +365,8 @@ These apply to the whole product, not to one feature.
   happened, and a bar along the top shows the market view minute by minute, with its
   number where it moves. Hovering shows the time, the prices and the net result had the
   trade closed there. The underlying, the advice and the view bar can each be shown or
-  hidden. A gap in the data breaks the line rather than drawing across it.
+  hidden. A gap in the data breaks the line rather than drawing across it, with empty room
+  of one width however long the gap was; a single price between two gaps still shows.
 
 #### The screen
 
@@ -309,20 +379,21 @@ These apply to the whole product, not to one feature.
     change. A ticker is marked while it is at the day's high or low, held for a few
     seconds after a touch so it never flickers, and shows a fast move when the price has
     moved a set share in the last five minutes, stronger at twice that share;
-  - on the right, the three pages (Dashboard, Bank, Trades): Trades with the count of open
-    trades and, on hover, every open trade with its live profit or loss and their total;
-    Dashboard with a small count of the panels minimised, named on hover;
-  - the **Tools** menu: Configuration, Data, Logs and, in an app with gold and silver, the
-    spot-price provider's credentials, each a drawer on the right, and the latency overlay, ticked while on;
-    beside it, a chip when the spot-price provider's token is missing or has expired;
+  - on the right, the two pages (Dashboard, Trade): Trade with the count of open trades
+    and, on hover, every open trade with its live profit or loss and their total; Dashboard
+    with a small count of the panels minimised, named on hover;
+  - the **Admin** menu: Configuration, Data, Logs, the broker's login and, in an app with
+    gold and silver, the spot-price provider's credentials, each a drawer on the right, and
+    the latency overlay, ticked while on; beside it, a chip when the broker's yearly token
+    or the spot-price provider's token is missing or has expired;
   - light or dark;
-  - last, on its own, the only sign of the broker login: a green Logout while the login
-    is valid, Login while it is missing or expired, and nothing when the data needs no
-    login.
-- **Rates strip**, under the top bar on every page: NIFTY, SENSEX, Gold BeES and Silver
-  BeES (NSE), then gold and silver (MCX), each with its price and change on the day, then
-  spot gold and silver once they have a price, dimmed when they have had no recent quote.
-  Clicking NIFTY or a metal opens its tab; SENSEX, the ETFs and the spot prices have none.
+  - last, on its own, the only sign of the daily broker login: a green Logout while the
+    login is valid, Login while it is missing or expired, and nothing on the yearly token
+    or when the data needs no login.
+- **Rates strip**, under the top bar on every page: NIFTY and SENSEX, then gold and silver
+  (MCX), each with its price and change on the day, then spot gold and silver once they
+  have a price, dimmed when they have had no recent quote. Clicking NIFTY or a metal opens
+  its tab; SENSEX and the spot prices have none.
 - **Dashboard**, with its tabs grouped by exchange: NSE — NIFTY; MCX — GOLD, GOLDM, SILVER
   and SILVERM, where the same panels follow that contract. A tab shows only while its
   data is available. Each exchange's label shows or hides its tabs, and its rates on the
@@ -331,8 +402,8 @@ These apply to the whole product, not to one feature.
   The last exchange showing cannot be hidden, and hiding the one on screen moves to the
   first tab still shown. The dashboard shows, for the tab's market:
   - its summary (see each market's section);
-  - the active recommendation, if any, with its details, live levels, the lots box and
-    the Paper trade action;
+  - the active recommendation, if any, with its details, live levels, the lots box, the
+    choice of Intraday or Carry and the Paper trade action;
   - the market view: a bearish-to-bullish meter with its strength across the full width,
     with the evidence behind it underneath, each piece showing whether it is switched on
     and where its data comes from;
@@ -348,23 +419,26 @@ These apply to the whole product, not to one feature.
     recommendations always work on the minute;
   - the open paper trades with their live profit or loss and advice and the paper bank,
     always on the page, saying so when none are open; each trade's target and stop can be
-    changed from here, and its chart opened;
+    changed from here, the trade switched between Intraday and Carry, and its chart opened;
   - the day's recommendations, with how each one turned out.
 - **Right-hand column**: the market's live panel (the option chain on NIFTY, the MCX
   options on a metal), and below it the latest headlines. A panel minimised there goes to
   a narrow strip on the right edge, with its name written down it, and expands from
   there.
-- **Bank** and **Trades** pages, as described under "Paper trading".
+- **Trade** page, as described under "Paper trading".
 - **Data**: the stored figures, one set for each market the app runs, and an action to
   delete the chosen markets' raw tick data up to and including a chosen date, which first
   shows how many days and how much space will be freed, and what is kept for another
-  market, and asks for confirmation; then the broker's ticks as they arrive, filtered by group or name,
-  with pause and clear, and the messages the page received.
+  market, and asks for confirmation; then the broker's ticks as they arrive, filtered by
+  group or name, with pause and clear, and the messages the page received.
 - **Logs**: the app's log, warnings and errors first, searchable and narrowed to one part
   of the app, each entry opening to its full message; and the feed's events in plain
   words, problems first, with each silence shown as one line with its length and whether
   the app was running through it. Both show the app's own entries, or at a switch every
   app's on the machine, each with the app that wrote it.
+- **Broker login**: the choice between the yearly token and the daily login, the token
+  (masked once saved), when it was saved and until about when it lasts, and a test that
+  tries the token for prices and for the live feed apart, and saves nothing.
 - **Spot-price provider**: its credentials and token, which the trader pastes in and
   refreshes there without a restart, with the secrets masked.
 - Everything on screen updates live without the trader refreshing the page. If the page
@@ -422,21 +496,31 @@ These apply to the whole product, not to one feature.
   seldom to stay live, so the view uses the rupee instead.
 - These readings rest outside their own markets' hours, like any reading that is not live.
 
-#### Operating hours and the daily login
+#### Operating hours and the broker login
 
 - The app follows NSE trading hours and holidays for the index, and MCX's hours (to
   23:30, later in winter) and holidays for gold and silver. Each market is judged by its
   own hours: a market that has closed is not treated as a broken feed, and one market's
   ticks never make the other look live. The top bar and the banner follow the market on
   screen.
+- The app fetches both exchanges' holidays from the broker and keeps them, with the days
+  that have other hours: an evening or a morning alone, or a special session such as
+  Diwali's. On such a day everything that follows the market's close follows that day's. A
+  list the trader edits by hand stands in when none could be fetched, and wins for the days
+  it names; the app says when the two disagree.
 - Outside a market's hours the app shows its last known state and makes clear,
   prominently, that the market is closed. It does no work on a closed market.
-- The broker feed requires a fresh login each day. When that login is missing or
-  expired, the app says so clearly and keeps working with whatever it can, rather than
-  failing. The trader can also log out at any time, which stops the live feed until the
-  next login; logging in again restarts it without restarting the app. The first login of
-  a new trading day starts the day afresh, with that day's contracts and strikes, even
-  when the app was left running overnight.
+- The trader chooses how the app logs in to the broker: with a **read-only token** the
+  broker issues for a year, which cannot place an order, or with a **daily login** made in
+  the browser. The token is the default. Switching takes effect without a restart and keeps
+  both, the choice is remembered, and the app never ends the token at the broker.
+- When the login in use is missing, expired or refused, the app says so clearly and keeps
+  working with whatever it can, rather than failing. On the daily login the trader can also
+  log out at any time, which stops the live feed until the next login; logging in again
+  restarts it without restarting the app.
+- Each trading day starts afresh, with that day's contracts and strikes, even when the app
+  was left running overnight: at the day's first login, or by itself before the market
+  opens on the yearly token, trying again if it fails.
 - The spot-price provider's token lasts weeks and is refreshed by the app before it
   expires. While it is missing or refused, the spot votes rest and the app says so.
 
@@ -452,14 +536,15 @@ These apply to the whole product, not to one feature.
 - Expiry day has its own rules, because premiums decay fast and open-interest readings
   are distorted by positions being closed out:
   - targets and stops are set in index points;
-  - no new recommendations after 13:00;
+  - new recommendations stop at a time of their own;
+  - the expiring options stop trading at 15:30, on other days at 15:45;
   - open interest carries less weight, and the evidence breakdown makes clear that it is
     expiry day.
 - The next expiry's option chain can be viewed beside the current one. It is for reading
   only: the view, recommendations, scores and paper trades stay on the current expiry.
   It is followed only while shown, and not in a replay of a recorded day.
-- For reading only, never recommended or traded: SENSEX, and the NSE gold and silver
-  ETFs, Nippon India's Gold BeES and Silver BeES, which keep NSE's hours and holidays.
+- The index's own prices, view and recommendations end at 15:30.
+- For reading only, never recommended or traded: SENSEX.
 
 #### Data
 
@@ -505,6 +590,8 @@ These apply to the whole product, not to one feature.
 - A recommendation's trade buys its option. A trade by hand is a call or a put at any
   strike of the current expiry's chain, bought only, opened from its price in the chain.
 - The option's lots come from one default for the index.
+- An option can be carried to its expiry day. Held to the end, it is settled in cash at what
+  it is worth against the index's average over its last half hour, 15:00 to 15:30.
 
 #### On screen
 
@@ -520,6 +607,20 @@ These apply to the whole product, not to one feature.
   emphasised. The put-call ratio and max-pain level are shown at the top. In place of the
   expiry date, a choice of the current and the next expiry. Each call and put price of
   the current expiry opens a ticket for a paper trade by hand.
+- **The expiry week's chart**, opened from the option chain: the ten strikes nearest the
+  index, calls or puts, minute by minute from the first trading day after the expiry before.
+  - Its data comes from the broker's history, so the days the app was off are there. The
+    first view of an expiry fetches it and keeps it; every later view reads what is kept,
+    and only a Refresh button fetches again, never a finished day twice. It says up to when
+    the data runs, and names any strike that could not be fetched. A past week stays
+    viewable.
+  - Each strike has a colour of its own, which it keeps when a refresh moves the ten, and its
+    newest price and change stand above the chart. A click on a strike shows its candles and
+    volume alone.
+  - The days are told apart, dated, and each line is marked at the day's open, high, low and
+    close. A click on a day fills the chart with that day alone.
+  - The index's own line can be shown above the strikes, over the week or the day; the app
+    remembers the choice.
 - The chart's volume is the near-month future's.
 
 ### 4. MCX gold and silver
@@ -579,6 +680,9 @@ These apply to the whole product, not to one feature.
   future. The ticket's lots start from that contract's default.
 - Each contract has its own default lots. A mini takes its metal's margin rate and pause
   around US data, and has its own line in the summary.
+- A future can be carried until the trading day before its delivery period, its contract's
+  last few trading days, when it may be settled in metal. It is closed at that day's
+  square-off.
 
 #### On screen
 
@@ -606,18 +710,24 @@ These apply to the whole product, not to one feature.
 - Real order placement, including one-click or automatic ordering, in any app or through
   any provider.
 - Option selling, spreads, and multi-leg strategies.
+- In paper trading: physical delivery, the depth of the order book, margin calls within the
+  day, and income tax.
 - BANK NIFTY, stock options, and recommendations or trades on other indices (FINNIFTY,
   MIDCPNIFTY, SENSEX, BANKEX). The app is built so another index could be added. SENSEX
   is shown as a rate only.
-- Recommendations or trades on the gold and silver ETFs or the MCX options, which are
-  shown for reading and as evidence.
+- Recommendations or trades on the MCX options, which are shown for reading and as
+  evidence.
+- The NSE gold and silver ETFs (they could come back as a rate to read).
 - US exchange prices (the US gold and silver ETFs, the US dollar, real yields, the
   miners). The spot prices cover the world price of the metals.
 - News and FII/DII buying and selling as inputs to the market view (the model allows for
   them later; headlines are shown, but only for reading).
 - Multiple users, logins for others, a service hosted for anyone else, and mobile apps.
-- A sign-in for the app itself (for now).
+- A sign-in in the app itself. (On a server, the password is asked in front of it.)
 - Scripting the broker's daily login.
+- Analytics by the strength of the recommendation, and advice drawn from the patterns.
+- On the expiry week's chart: today's candles moving live, bars finer than a minute, and
+  the MCX options.
 - Sharing or copying data between machines.
 - Back-testing over historical data, beyond replaying recorded days and measuring the
   evidence on pulled history (data is stored so this becomes possible).
@@ -629,22 +739,29 @@ money instead of at the money (analysed in
 (multi-day levels from daily candles with open interest, a volatility gauge to size
 targets and stops, the US gold and silver futures, which are not free); a stop confirmed
 over a few seconds with a hard stop further out, a pause after a stop, and break-even or
-trailing stops; a re-weighted index view, which the measurement did not support; running
-an app on a cloud server of the trader's own (opened from anywhere, kept running by the
-server, served over HTTPS).
+trailing stops; a re-weighted index view, which the measurement did not support. Notes on
+some of them are under "Deferred" in [enhancements.md](enhancements.md).
 
 ## Assumptions and defaults chosen during planning
 
-These were set by the planner, not the trader, and can be changed.
+These can be changed. Most were set by the planner; the values that shape recommendations
+are those the trader ran with on 20/12/2026, and a new installation starts on them.
 
 **Every app**
-- A recommendation lapses after five minutes if not paper-traded.
+- A recommendation lapses if not paper-traded: after five minutes on the index, two on the
+  metals.
 - Paper trades are one lot each by default, on the index and on each of GOLD, GOLDM,
   SILVER and SILVERM.
-- Default round-trip trading cost per lot: ₹60; for a future, also 0.012 % of the value
-  traded.
-- The paper bank opens with ₹25 lakh. A gold future, full or mini, blocks 10 % of its
-  value; a silver one 12 %.
+- A paper trade is Intraday unless Carry is chosen.
+- Charges, from a discount broker's published list of 20/12/2026: ₹20 brokerage an order;
+  tax on the sale, 0.15 % of an option's premium or 0.01 % of a future's value; the exchange's
+  and the regulator's fees; stamp duty on the purchase; ₹50 when the app closes the trade for
+  the trader; and 18 % GST on the brokerage and the fees. An option held to its expiry pays
+  0.15 % of what it is worth.
+- The paper bank opens with ₹25 lakh. A gold future, full or mini, holds a margin of 10 %
+  of its value; a silver one 12 %.
+- A trade is squared off at least 10 minutes before its contract stops trading. A margin
+  call waits 60 minutes after the next open.
 - Trade advice: Book profit past 80 % of the way to the target, Cut loss past 60 % of the
   way to the stop, Book profit after giving back half of a best move that reached 40 % of
   the way to the target, and in the last 10 minutes before the square-off book a profit
@@ -654,7 +771,10 @@ These were set by the planner, not the trader, and can be changed.
 - Ticker fast moves: 0.20 % in five minutes on NIFTY, 0.25 % on gold, 0.40 % on silver;
   twice that is a strong one. A day's high or low stays marked 15 seconds after the last
   touch.
-- Headlines are asked for every three minutes while logged in.
+- Headlines are asked for every fifteen minutes while logged in.
+- The yearly token is taken to last a year from when it was saved, as the broker does not
+  say when it was made. On it, a new day starts from 08:45.
+- The holiday lists are asked for before the feed starts, then hourly.
 - A hover preview opens after about a quarter of a second, so passing the mouse across
   the top bar opens none.
 - After a feed gap, the missed minutes are asked for a few seconds after the feed returns,
@@ -664,43 +784,50 @@ These were set by the planner, not the trader, and can be changed.
 - Every panel starts expanded; the index details view and every card's details start
   closed, and the sectors block open. The chart starts at 1-minute bars with its
   view bar shown, from the MCX contract with the sessions shown on a metal; a trade's
-  chart starts with the underlying, the advice and the view bar shown; the Trades table
-  starts open and the Bank statement newest first. These choices, the panel sizes, the
-  order, what is minimised and which exchanges' tabs are hidden are remembered on the
-  trader's computer.
+  chart starts with the underlying, the advice and the view bar shown; the expiry week's
+  chart starts with the index's line shown, and the Bank statement newest first. These
+  choices, the panel sizes, the order, what is minimised and which exchanges' tabs are
+  hidden are remembered on the trader's computer.
 - The 52-week high and low are worked out from a year of daily prices from the broker and
   include today.
 
 **NSE index options**
 - Strikes covered: ten either side of the current level.
-- A recommendation needs a view of 0.50; below 0.20 the view is neutral.
-- Price trend carries 40 % of the view, open interest 35 % and premium behaviour 25 %,
-  sharing what other markets leave; on expiry day open interest counts half.
-- Target and stop: the stop 3 times the index's one-minute average true range (over 14
+- A recommendation needs a view of 0.65; below 0.20 the view is neutral.
+- Price trend carries 50 % of the view, open interest 30 % and premium behaviour 20 %,
+  sharing what other markets leave; on expiry day open interest counts half. The change in
+  implied volatility starts switched off.
+- Target and stop: the stop 3 times the index's one-minute average true range (over 25
   minutes), carried to the option through how much it moves with the index; the target 1.5
   times the stop; the stop held between 8 % and 25 % of the premium. With fixed
-  percentages, or before the range can be measured: +30 % and −15 % of the premium.
-  Rounding to the rupee: half a rupee rounds up, a level the rounding would put on the
-  entry moves a rupee further out, and an option's stop is never below ₹0.05.
+  percentages, or before the range can be measured: +20 % and −15 % of the premium.
+  Rounding to the price step: half a step rounds up, a level the rounding would put on the
+  entry moves a step further out, and an option's stop is never below ₹0.05.
 - Expiry-day target and stop: 40 and 20 index points.
-- No new recommendations, and no trades opened by hand, from 15:00 (13:00 on expiry
-  day); open paper trades square off at 15:15.
+- No new recommendations, and no trades opened by hand, from 15:30, on expiry day too. The
+  square-off is set to 15:45, so the 10-minute rule makes it 15:35, and 15:20 on expiry day,
+  when a later recommendation is shown but cannot be traded.
 - GIFT Nifty's gap fades over 30 minutes, and the view follows the gap rather than fading
   it.
 - Each recommendation's option is followed for 30 minutes to score it.
 - The next expiry is the second options expiry on or after today.
+- The expiry week's chart takes the strikes nearest the index when its data was fetched,
+  five either side.
 
 **MCX gold and silver**
-- A recommendation needs a stronger view than on the index (0.60 against 0.50).
+- A recommendation needs a view of 0.60; below 0.20 the view is neutral.
 - Price trend carries 45 % of the view, open interest 15 %, order flow 15 %, the options
   15 % and other markets 10 %.
 - Target and stop: the stop 10 times the contract's one-minute average true range (over
-  14 minutes), the target twice the stop, the stop held between 0.4 % and 1.2 % of the
-  price. With fixed percentages, or before the range can be measured: 0.40 % and 0.20 %
-  of the price.
-- Recommendations from 09:15 to 22:45, and trades by hand from the MCX open until 22:45;
-  square-off at 23:00.
-- The view is worked out 20 seconds after each minute.
+  25 minutes), the target twice the stop, the stop held between 0.4 % and 1.2 % of the
+  price. With fixed percentages, or before the range can be measured: 1 % of the price
+  each.
+- Recommendations from 09:00 to 23:55, and trades by hand from the MCX open until 23:55, in
+  each case while MCX is open. The square-off is set to 23:58, so the 10-minute rule makes
+  it 23:20, or 23:45 while MCX closes at 23:55: a recommendation after that is shown and
+  cannot be traded.
+- The delivery period is a contract's last 3 trading days.
+- The view is worked out 10 seconds after each minute.
 - The options: the series rolls two days before it expires; ten strikes either side of
   the price, re-centred when the price moves three strikes; their readings compare now
   with 30 minutes before.
@@ -717,10 +844,11 @@ These were set by the planner, not the trader, and can be changed.
 ## Before it can run live
 
 - The trader opens a broker account with a free, official data API (Upstox is the chosen
-  provider) and registers an API application to obtain credentials.
+  provider) and makes the read-only token on its developer page; or, for the daily login,
+  registers an API application to obtain credentials.
 - For spot gold and silver, an account with a cTrader broker (a demo account is enough)
   and an application registered for its market-data API, whose token the trader pastes
   into the app. Without it the app runs as before, and the spot votes carry no weight.
-- When an app runs on a server (for later): a domain name pointing at it, so the app is
-  served over HTTPS; and, to run it beside another app on the trader's computer, a second
-  broker API application for the server, so each machine has its own login.
+- When an app runs on a server (planned): a domain name pointing at it, so the app is
+  served over HTTPS, and a broker account of the server's own, so each machine has its own
+  login.

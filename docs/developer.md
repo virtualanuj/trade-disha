@@ -18,8 +18,8 @@ Companion documents:
 Paths are relative to `backend/packages/` unless they start with `frontend/`, `config/`
 or `docs/`. Numbers quoted are the defaults in the seed files (`config/nse/params.toml`
 for NIFTY, `config/bullion/params.toml` for the metals, `config/trade/params.toml` for the
-hints and the paper bank, `config/core/params.toml` for what
-they share). Those only seed a new database, so the values in force are whatever the
+hints, settlement, the charges and the paper bank, `config/core/params.toml` for the
+headlines). Those only seed a new database, so the values in force are whatever the
 Config drawer last saved.
 
 ---
@@ -40,12 +40,12 @@ a namespace with no `__init__.py`) and its tests in `tests/`. Paths below are wr
 | Package | Kind | What it holds | Imports |
 |---|---|---|---|
 | `core` | the frame | the clock, settings, the session and the tick bus, candles and chart bars, the bias and signal foundations, the database, the API and the WebSocket hub, logs and latency | no other package of ours |
-| `upstox` | connector | the daily login, the market-data socket, the REST calls as capabilities, the instrument files | core |
+| `upstox` | connector | the login (the Analytics Token or the daily one), the market-data socket, the REST calls as capabilities, the instrument files | core |
 | `ctrader` | connector | spot gold and silver on a socket of its own, its credentials | core |
 | `macro` | market | USD/INR, crude and the MCX gold and silver near futures, for both biases' macro votes; MCX's clock | core |
-| `nse` | market | NIFTY: the option chain, bias, signals, order flow, outcomes, GIFT Nifty | core, macro |
+| `nse` | market | NIFTY: the option chain, bias, signals, order flow, outcomes, GIFT Nifty, the expiry week's chart | core, macro |
 | `bullion` | market | GOLD, GOLDM, SILVER, SILVERM: tracker, MCX options, spot prices, bias, the desk | core, macro |
-| `trade` | feature | paper trades, the paper bank that funds them, the hints on open trades, their routes and frames | core |
+| `trade` | feature | paper trades, the paper bank that funds them, their charges, payments and settlement, the hints on open trades, their routes and frames | core |
 | `testsupport` | tests only | the shared fixtures and helpers (a pytest plugin) | core |
 
 `core:tests/test_boundaries.py` keeps the layering: core imports no market or connector,
@@ -99,15 +99,15 @@ A connector package declares a `ConnectorDeclaration` (`core:connections.py`) in
 `name`, `open(ConnectorContext)` returning its `Connection`, `settings_model`, `routers`,
 `event_kinds`, `latency_hops`, and offline `history` and `instruments` for the tools.
 
-A `Connection` has `auth_state()`, `login_kind()`, `open_stream()` (a `MarketDataProvider`, or None while it
-cannot open), `housekeeping(now_ms)` and `close()`, and serves **capabilities**:
+A `Connection` has `auth_state()`, `login_kind()`, `open_stream()` (a `MarketDataProvider`, or
+None while it cannot open), `housekeeping(now_ms)` and `close()`, and serves **capabilities**:
 `InstrumentSource`, `CandleSource`, `QuoteSource`, `OptionChainSource`, `NewsSource`,
-`LoginState`, `MarketDaySource` (holidays), and for a spot stream `SpotHistory`. They are protocols in core's types, so no
-broker JSON, URL or token reaches a market. Markets ask for a role, `exchange_feed` (NSE,
-MCX, NCD keys) or `spot_metals` (XAUUSD, XAGUSD), never a broker. The session's
-`ConnectionHub` binds each role to a connection, counts each market's keys per connection
-(a key two markets want is subscribed once and dropped when neither does), pumps every
-stream onto the one tick bus, and reports health per connection. Replay and synthetic are
+`LoginState`, `MarketDaySource` (holidays), and for a spot stream `SpotHistory`. They are
+protocols in core's types, so no broker JSON, URL or token reaches a market. Markets ask for a
+role, `exchange_feed` (NSE, MCX, NCD keys) or `spot_metals` (XAUUSD, XAGUSD), never a broker.
+The session's `ConnectionHub` binds each role to a connection, counts each market's keys per
+connection (a key two markets want is subscribed once and dropped when neither does), pumps
+every stream onto the one tick bus, and reports health per connection. Replay and synthetic are
 one `StandIn` stream on `exchange_feed`.
 
 ### Start-up, in order
@@ -117,9 +117,10 @@ one `StandIn` stream on `exchange_feed`.
    database with its packages' schemas, the parameters (each section, in force from the
    highest version), one connection per connector, the `Session`, the `WsHub` and the
    `NewsService`. Nothing touches the network yet.
-2. The session starts at once on replay and synthetic, and after the Upstox login on the
-   live feed. It loads each part in order, binds the roles, wants each part's keys, opens
-   the streams and starts the housekeeping (section 1, step 0).
+2. The session starts at once on replay and synthetic, and on the live feed once there is a
+   valid Upstox login (the Analytics Token already saved, or the day's login). It loads each
+   part in order, binds the roles, wants each part's keys, opens the streams and starts the
+   housekeeping (section 1, step 0).
 3. A page connects to `/ws` and gets a `hello` built from core's state and each market's
    frame source, then the frames as they happen.
 
@@ -151,13 +152,12 @@ app leaves out, and ESLint's `boundaries/folders` rule keeps core from importing
 
 ### What a signal is, and how one comes about
 
-A **signal** is TradeDisha's suggestion to make one specific trade now. On NIFTY it
-says *buy this call* (`BUY_CE`, expecting the index to rise) or *buy this put*
-(`BUY_PE`, expecting it to fall). It names the exact option (the strike nearest the
-market), the price to enter at, a **target** to take profit and a **stop** to cut a loss.
-It also says how long the offer stands (5 minutes, 2 for gold and silver) and shows all the evidence behind it.
-On the MCX gold and silver tabs a signal buys or sells the near-month **future** instead
-of an option.
+A **signal** is TradeDisha's suggestion to make one specific trade now. On NIFTY it says *buy
+this call* (`BUY_CE`, expecting the index to rise) or *buy this put* (`BUY_PE`, expecting it to
+fall). It names the exact option (the strike nearest the market), the price to enter at, a
+**target** to take profit and a **stop** to cut a loss. It also says how long the offer stands
+(5 minutes, 2 for gold and silver) and shows all the evidence behind it. On the MCX gold and
+silver tabs a signal buys or sells the near-month **future** instead of an option.
 
 **A signal never places an order.** It is advice on screen. The trader decides whether to
 take it as a **paper trade**, which the app then tracks as if it were real. There is no
@@ -188,7 +188,8 @@ casts a vote between −1 (bearish) and +1 (bullish):
   put-call ratio, which options are seeing new buyers or sellers right now, and where
   "max pain" is drifting.
 - **Premium** (20 %): are option prices confirming the move? Are calls outpacing puts? Is
-  implied volatility rising with the move (switched off by default)? Did the right side's premium actually go up?
+  implied volatility rising with the move (switched off by default)? Did the right side's
+  premium actually go up?
 
 A fourth, smaller **macro** group (10 %, taken proportionally from the other three) reads
 the other markets. An indicator without enough history yet (a 21-minute average in the
@@ -229,9 +230,10 @@ The scorecard is how the rules and parameters are judged and tuned (`nse:tools/s
 replays recorded days with trial parameters).
 
 **Gold and silver** run a smaller engine of their own on MCX hours. It uses the same trend
-votes, plus the future's open-interest build-up, order flow, the metal's MCX options and
-US markets. The threshold is 0.60, and the evaluation runs 10 seconds after each minute
-close. The signal buys or sells the future (step 13).
+votes, plus the future's open-interest build-up, order flow, the metal's MCX options, and other
+markets: the rupee, the other metal and the metal's world spot price. The threshold is 0.60, and
+the evaluation runs 10 seconds after each minute close. The signal buys or sells the future
+(step 13).
 
 ---
 
@@ -296,7 +298,8 @@ The session decides **what to listen to** before any data flows.
 5. A start that fails after the wiring is undone by `_undo_start`, so a retried login
    wires everything once.
 
-Tests: `backend/apps/full/tests/market/test_session_order.py`, `backend/apps/full/tests/test_session_renewal.py`.
+Tests: `backend/apps/full/tests/market/test_session_order.py`,
+`backend/apps/full/tests/test_session_renewal.py`.
 
 #### Step 1: data collection
 
@@ -345,7 +348,8 @@ What is collected, per index:
 | USD/INR, crude, gold | NSE currency future, MCX crude, MCX gold near future (all in `macro:market/tracker.py:MacroTracker`) | macro votes |
 | GIFT Nifty | REST, once after the open (`nse:market/gift.py`) | NIFTY's gap vote |
 
-Tests: `backend/packages/upstox/tests/feed/test_upstox.py` (decoding), `backend/packages/nse/tests/feed/test_providers.py`.
+Tests: `backend/packages/upstox/tests/feed/test_upstox.py` (decoding),
+`backend/packages/nse/tests/feed/test_providers.py`.
 
 #### Step 2: the option chain
 
@@ -375,7 +379,8 @@ Tests: `backend/packages/upstox/tests/feed/test_upstox.py` (decoding), `backend/
    The signal's option is always the window's centre strike (`chain.atm`), so it can be
    up to ~2 strikes from the true nearest strike.
 
-Tests: `backend/packages/nse/tests/market/test_chain.py`, `backend/packages/nse/tests/market/test_chain_manager.py`.
+Tests: `backend/packages/nse/tests/market/test_chain.py`,
+`backend/packages/nse/tests/market/test_chain_manager.py`.
 
 #### Step 3: 1-minute candles
 
@@ -439,7 +444,7 @@ They never touch I/O or the clock, which is what makes them easy to test and rep
 |---|---|---|---|---|
 | trend | `ema_cross` | `core:indicators/trend.py:ema_cross` | spot closes | `tanh(8 × (EMA9 − EMA21) / EMA21 × 100)`; warming under 21 bars |
 | trend | `vwap_position` | `trend.py:vwap_position` | future close, future VWAP | `clamp(distance% / 0.3)` |
-| trend | `supertrend` | `trend.py:supertrend_vote` | spot candles | ±1 by side of the line (10, ×3), ramped over 3 bars after a flip |
+| trend | `supertrend` | `trend.py:supertrend_vote` | spot candles | ±1 by side of the line (20, ×3), ramped over 3 bars after a flip |
 | oi | `pcr` | `nse:indicators/oi.py:pcr_vote` | chain OI, ATM ± 5 | `clamp((PCR − 1.0) / 0.5)`; more puts reads bullish |
 | oi | `oi_change_atm` | `oi.py:oi_change_atm` | each leg's build-up, ATM ± 2 | (bullish ΔOI − bearish ΔOI) / total |
 | oi | `max_pain_drift` | `oi.py:max_pain_drift` | `history`, 15 min | `clamp(steps moved / 2)` |
@@ -454,17 +459,18 @@ The helpers are in `core:indicators/series.py` (`ema`, `atr`, `supertrend`, `bar
 `roc_pct`). Each vote's reasoning and its known weaknesses are in
 [signal.md](signal.md) §4.
 
-Tests: `backend/packages/nse/tests/indicators/test_indicators.py`, `backend/packages/macro/tests/indicators/test_macro.py`.
+Tests: `backend/packages/nse/tests/indicators/test_indicators.py`,
+`backend/packages/macro/tests/indicators/test_macro.py`.
 
 #### Step 6: the votes become one bias
 
 `core:engine/aggregator.py:aggregate(results, weights=..., neutral_band=..., is_expiry_day=..., off=...)`,
 with NIFTY's weights and band from its section:
 
-1. **Group weights** (`nse:parameters.py:effective_group_weights`): macro takes `weights.macro` (0.10) and
-   the others keep their proportions in the rest, giving trend 0.45, OI 0.27, premium
-   0.18 and macro 0.10. On expiry day OI's weight is halved
-   (`expiry_oi_weight_factor` 0.5) and the cut is spread over the other groups.
+1. **Group weights** (`nse:parameters.py:effective_group_weights`): macro takes `weights.macro`
+   (0.10) and the others keep their proportions in the rest, giving trend 0.45, OI 0.27, premium
+   0.18 and macro 0.10. On expiry day OI's weight is halved (`expiry_oi_weight_factor` 0.5) and
+   the cut is spread over the other groups.
 2. **Idle groups give their share back** (`_return_idle`). Two cases:
    - the macro group with no live reading (its markets shut, no data);
    - any group whose every factor is switched off.
@@ -491,7 +497,8 @@ A worked example (not expiry day):
 At 0.53 the minute-close rule does not fire (below 0.65), but the trigger rule sets up
 (above 0.35).
 
-Tests: `backend/packages/nse/tests/test_bias_engine.py`; factor switches in `backend/apps/full/tests/test_factors.py`.
+Tests: `backend/packages/nse/tests/test_bias_engine.py`; factor switches in
+`backend/apps/full/tests/test_factors.py`.
 
 #### Step 7: order flow (the trigger rule's input)
 
@@ -512,8 +519,8 @@ Tests: `backend/packages/nse/tests/market/test_flow.py`.
 #### Step 8: the entry rules and their gates
 
 `nse:engine/signals.py:SignalEngine` (the `Signal`, `Gate`, level rounding and `signals` table
-it shares with bullion are in `core:engine/signal_common.py`). Each engine runs one rule (`mode`): the live engine runs
-`signal.entry_mode`, and the shadow engine the other one.
+it shares with bullion are in `core:engine/signal_common.py`). Each engine runs one rule
+(`mode`): the live engine runs `signal.entry_mode`, and the shadow engine the other one.
 
 **At every minute close, `on_bias(b)`:**
 
@@ -526,9 +533,9 @@ it shares with bullion are in `core:engine/signal_common.py`). Each engine runs 
    `_fire`. The order is:
    - `below_threshold` (|bias| < 0.65);
    - `active_exists`;
-   - then `_common_gate`: `rearm`, `outside_hours` (`within_hours`: from the market open
-     to `last_signal_time`, or `last_signal_time_expiry` on expiry day, both 15:30; trading days only), and
-     `feed_down` (`feed_live()`).
+   - then `_common_gate`: `rearm`, `outside_hours` (`within_hours`: from the market open to
+     `last_signal_time`, or `last_signal_time_expiry` on expiry day, both 15:30; trading days
+     only), and `feed_down` (`feed_live()`).
 5. **Trigger rule:** `_set_up` keeps the bias as the setup when |bias| ≥ 0.35, otherwise
    drops it (`no_setup`).
 
@@ -560,10 +567,10 @@ Tests: `backend/packages/nse/tests/test_signals.py` (table-driven lifecycle).
      Black-Scholes (`core:indicators/greeks.py:bs_delta`, using the leg's IV or 15 %).
    - **otherwise, `levels = "atr"`:** `_atr_levels`:
      - the stop distance = |delta| × `atr_stop_mult` (3) × the index's 1-minute ATR
-       (`core:indicators/levels.py:atr_now`, 14 bars);
+       (`core:indicators/levels.py:atr_now`, 25 bars);
      - that distance is held between 8 % and 25 % of the premium (`clamp_distance`);
      - the target is `reward_risk` (1.5) × the stop distance (`atr_levels`).
-   - **no ATR or delta yet:** `pct` (`_pct`): +30 % / −15 % of the premium.
+   - **no ATR or delta yet:** `pct` (`_pct`): +20 % / −15 % of the premium.
    - Levels are rounded to the exchange's tick (`round_levels`, `OPTION_TICK`).
 4. **The `Signal`** (a frozen dataclass) is built. It carries:
    - the entry, target and stop, and the basis behind them;
@@ -572,11 +579,14 @@ Tests: `backend/packages/nse/tests/test_signals.py` (table-driven lifecycle).
    - `entry_ask`, `spread_pct`, `entry_mode`, `shadow` and `flow_score`;
    - the `config_version` it fired under.
 5. The signal is stored with `SignalStore.upsert` (the `signals` table), held as
-   `self.active[index]` and published through `on_signal` → `NseMarket.on_signal` → `Session.on_signal`:
+   `self.active[index]` and published through `on_signal` → `NseMarket.on_signal` →
+   `Session.on_signal`:
    - `OutcomeTracker.on_signal` starts scoring it (step 12);
    - `signal_listeners` passes it on to the WebSocket hub.
 
-Tests: `backend/packages/nse/tests/test_signals.py`, `backend/packages/nse/tests/test_live_levels.py`, `backend/apps/full/tests/test_level_rounding.py`.
+Tests: `backend/packages/nse/tests/test_signals.py`,
+`backend/packages/nse/tests/test_live_levels.py`,
+`backend/apps/full/tests/test_level_rounding.py`.
 
 #### Step 10: to the screen
 
@@ -625,7 +635,8 @@ Only one signal can be active per index; the next one can fire once it has ended
   to test a change before saving it. `make bench` (spec §13.6) replays a recorded stretch
   for the cost instead: what a change does to each app's CPU, memory and disk.
 
-Tests: `backend/packages/nse/tests/test_outcomes.py`, `backend/apps/full/tests/test_scorecard_api.py`, `backend/packages/nse/tests/tools/`.
+Tests: `backend/packages/nse/tests/test_outcomes.py`,
+`backend/apps/full/tests/test_scorecard_api.py`, `backend/packages/nse/tests/tools/`.
 
 #### Step 13: gold and silver, what differs
 
@@ -634,7 +645,7 @@ reaches the index candles (spec §23.2, §26).
 
 | | Index | Bullion |
 |---|---|---|
-| Data | `BullionMarket` keys | `bullion:market/tracker.py:BullionTracker` (own `CandleBuilder`, the book per minute) |
+| Data | `NseMarket`'s keys, core's `CandleBuilder` | `bullion:market/tracker.py:BullionTracker` (own `CandleBuilder`, the book per minute) |
 | When | at the spot candle's close | `eval_offset_seconds` (10 s) after the close, on `mcx_clock` (`bullion:engine/bias.py:BullionBiasEngine.queue` / `run_due`, driven from `bullion:engine/desk.py:BullionDesk`) |
 | Votes | 9 + macro | trend on the future, futures OI build-up, order flow (net volume, book lean), macro (rupee, the other metal, cTrader's spot price), the metal's MCX options (PCR change, OI walls, IV skew); weights `bullion:parameters.py:bullion_weights` |
 | Threshold | 0.65 | `bullion.entry_threshold` 0.60 |
@@ -643,8 +654,10 @@ reaches the index candles (spec §23.2, §26).
 | Extra gates | trigger rule, spread | `disabled`, `event_pause` around US data releases (`config/bullion/us-events.txt`) |
 | Scored | yes | no (outcomes follow options only) |
 
-Tests: `backend/packages/bullion/tests/test_bias.py`, `backend/packages/bullion/tests/test_signals.py`,
-`backend/packages/bullion/tests/test_bullion_atr_levels.py`, `backend/packages/bullion/tests/test_options_bias.py`.
+Tests: `backend/packages/bullion/tests/test_bias.py`,
+`backend/packages/bullion/tests/test_signals.py`,
+`backend/packages/bullion/tests/test_bullion_atr_levels.py`,
+`backend/packages/bullion/tests/test_options_bias.py`.
 
 #### Step 14: tracing a signal yourself
 
@@ -657,10 +670,11 @@ Tests: `backend/packages/bullion/tests/test_bias.py`, `backend/packages/bullion/
 - **Set a breakpoint** in `BiasEngine.evaluate` and step through `run_indicators` →
   `aggregate` → `SignalEngine.on_bias` → `_gate` → `_fire`. That is the whole decision in
   one call stack, on one minute close.
-- **Change a rule:** these parts are written test-first. Start from the table-driven cases
-  in `backend/packages/nse/tests/test_signals.py` or `backend/packages/nse/tests/indicators/test_indicators.py`. A new tunable goes in
-  its market's section, `nse:parameters.py` (with its `description` and its entry in
-  `NSE_GUIDE`), and `config/nse/params.toml`. A new vote also needs a factor switch.
+- **Change a rule:** these parts are written test-first. Start from the table-driven cases in
+  `backend/packages/nse/tests/test_signals.py` or
+  `backend/packages/nse/tests/indicators/test_indicators.py`. A new tunable goes in its market's
+  section, `nse:parameters.py` (with its `description` and its entry in `NSE_GUIDE`), and
+  `config/nse/params.toml`. A new vote also needs a factor switch.
 
 ---
 

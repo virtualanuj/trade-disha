@@ -1,4 +1,4 @@
-# US data releases that pause bullion signals (Milestone E18, spec §9a). Read at start:
+# US data releases that pause bullion signals (spec §26). Read at start:
 # restart the app after editing. One release per line, in IST:
 #   YYYY-MM-DD HH:MM  label        # comment
 # The pause runs from bullion.event_pause_before_minutes before each release to

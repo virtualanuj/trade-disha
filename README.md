@@ -26,93 +26,85 @@ Paper trading, the bank, Config, Data and Logs are in all three, each showing it
 markets; the macro data (USD/INR, crude, gold and silver) runs in each, for the votes
 that read it. What follows is the full app.
 
-- **Market data:** the live Upstox feed (on Upstox's year-long read-only Analytics
-  Token, or a daily login with Logout at any time), with synthetic
-  and replay feeds for testing. Index spot and futures, the option chain around ATM, India
-  VIX and the sector indices; SENSEX; MCX GOLD and SILVER near-month futures and their minis
-  (GOLDM, SILVERM), and the MCX options on GOLD and SILVER; the currency futures and crude
-  behind the macro evidence; GIFT Nifty for the opening gap; headlines for the
-  heaviest index stocks. Ticks are recorded (bullion apart from the NSE day) and can be
-  replayed; starting after the open backfills the day, and the minutes an outage missed
-  (NSE, MCX, spot gold and silver) are fetched once the feed is back. NSE and MCX keep their own hours
-  and holidays, and each is judged live on its own ticks.
-- **Market view:** a per-minute bias for each index from price trend, open interest,
-  premium behaviour and a small share of other markets (USD/INR, crude, gold;
-  GIFT Nifty's gap at the open for NIFTY). For each metal contract: trend, its
-  open-interest build-up, order flow, its metal's MCX options (put/call ratio change, the
-  OI walls, IV skew), and USD/INR, the other metal and the world spot price. Every vote is visible, and any factor can be switched off for one
-  index or metal contract.
-- **Signals:** an index signal says which ATM call or put to buy, a bullion signal whether
-  to buy or sell the future, with entry, target and stop (on the exchange's tick; the stop sized
-  from the 1-minute ATR and the target a multiple of it, index points via delta on expiry
-  day) shown as fired and live while it waits. Every index signal is
-  scored by what its option did next; an order-flow trigger runs in shadow beside the
-  minute-close rule. Bullion signals pause around hand-listed US data releases and read the
-  world spot price (XAUUSD, XAGUSD, from a cTrader account, about 23 hours a day).
-- **Paper trading:** one click to open from a signal, or by hand with no signal: any
-  option from the chain or a bullion future, bought or sold, from a ticket with the signal
-  rule's target and stop (or your own) and its lots (typed on the signal card too); the ticket, the open
-  trades and a trade's detail show the net profit or loss at the target and at the stop. GOLD, GOLDM, SILVER and
-  SILVERM each have their own market view and signals, which trade that contract, with
-  default lots per contract set in Config. Funded by a paper bank (an option is paid for
-  when bought, a future holds its margin; losses and charges leave at once, and what a trade brings in arrives the next
-  working day, though option sale money can buy options the same day; ₹25 lakh to start, set in Config). Trades close at target, stop, the
-  square-off or by hand. One you choose to carry is held overnight instead: a future's profit or loss is settled
-  every evening, with a margin call if the bank falls short, and an option can be held to its expiry. Whatever fell
-  due while the app was off is done when it next starts. The target and stop of an open trade can be changed; P&L is
-  net of what a broker and the exchange would charge, line by line. Each open trade carries a hint, Book profit, Cut loss or Hold, with its
-  reason, wherever it is shown (advice only; every change is kept, with what the first
-  Book profit or Cut loss would have netted). Trades opened by hand are kept out of the signal stats. The Trade page has the
-  bank's balance on top and three views. Bank statement lists, newest or oldest first, every deposit, withdrawal, premium, sale, margin and
-  arrival with the cash and money free after it (another app's market's trades as
-  plain rows). Trades lists open trades
-  live and closed ones by day, each opening to its fills, signal, outcome and evidence.
-  Analytics sums up the trades the same filters leave (net, hit rate, profit factor, expectancy
-  and R, best and worst, drawdown), lists the top gainers and losers, and shows how the closed ones did by
-  weekday, expiry, entry time and time held. Every trade has a chart icon, there and in the open
-  trades panel: a drawer charts its price from entry to exit (live while open), with the
-  entry, exit, target and stop on its price scale, a pill where each hint changed, the
-  underlying alongside in green or red as it moves for or against the trade, and a bar of
-  the market's bias along the top (hover it for the value).
-- **Screen:** tabs by exchange: NSE (NIFTY) and MCX (GOLD, GOLDM,
-  SILVER, SILVERM), each exchange's tabs hidden or shown from
-  its label; panels that resize, minimise and re-order; a top bar with the market and feed
-  status, the open tab's tickers (NIFTY spot and future, or the MCX contract and its spot
-  price; marked at the day's high or low and on a fast 5-minute move), the pages, the tools
-  (Config, Data, Logs, Upstox, cTrader and Latency under an Admin menu) and Login, or Logout in green
-  while logged in (hover Trade for a quick look); under it a strip of rates (NIFTY, SENSEX, gold, silver, then
-  XAUUSD and XAGUSD, with the day's change; a click opens the tab); DD/MM/YYYY dates; dark and
-  light themes. A banner says why the screen isn't live. The option chain's expiry is a
-  dropdown: pick the next expiry to view its chain (not in a replay; no trades from it). Its chart button
-  draws the ten middle strikes over the expiry week or one day of it, with NIFTY's own line if wanted, fetched once and stored, with a Refresh button. An MCX tab shows its metal's
-  options beside the chart, with the support and resistance walls marked. The price chart can be drawn at
-  10 s, 30 s, 1 m or 5 m bars, with its lines and net volume on the same bars; on an MCX
-  tab it shades the London and US sessions, with the LBMA gold auctions marked. The bar in
-  progress is drawn too, refreshed every 5 seconds, and settles when it closes. Hovering a
-  bar on the 1-minute chart shows that minute's bias, and at every interval a bar along the
-  top shows the bias minute by minute (red, grey, green, deeper the stronger, its number
-  stamped at each 0.10 move; a Bias box hides it). On an MCX tab a dropdown switches the
-  chart between the MCX future (Upstox) and the metal's spot price (XAUUSD or XAGUSD, cTrader).
-- **Config:** every tunable value is edited in the app (Admin → Config: a wide drawer with Parameters,
-  each explained with its effect, default and range, Factors and Versions), saved as a
-  numbered, tagged version you can revert to; each signal records the version it fired
-  under.
-- **Data:** Admin → Data shows what the database holds and deletes old raw ticks, store by
-  store (each app only its own markets'; a row two markets share goes when the last of them
-  lets go; a day's instrument files go with their exchange's last ticks), giving the space
-  back to the disk, and streams the raw data: every broker tick with all its
-  fields, filtered by market or name, and every frame the page was sent.
-- **Logs:** the app logs to `data/logs/tradedisha-<app>.log` (rotating; one file per app,
+- **Market data:** the live Upstox feed, on its year-long read-only Analytics Token or a
+  daily login; synthetic and replay feeds for testing.
+  - NSE: NIFTY's spot, future and option chain around ATM, India VIX, the sector indices,
+    SENSEX as a rate, and GIFT Nifty for the opening gap.
+  - MCX: the near-month futures of GOLD, SILVER and their minis (GOLDM, SILVERM), and the
+    options on GOLD and SILVER. The world spot prices come from cTrader.
+  - The currency futures and crude behind the macro evidence, and headlines for the heaviest
+    index stocks.
+  - Ticks are recorded and can be replayed. Starting after the open backfills the day, and
+    the minutes an outage missed are fetched once the feed is back. NSE and MCX keep their
+    own hours and holidays (fetched from Upstox), and each is judged live on its own ticks.
+- **Market view:** a bias each minute, from −1 to +1.
+  - NIFTY: price trend, open interest, premium behaviour, and a small share of other markets
+    (USD/INR, crude, gold, GIFT Nifty's gap at the open).
+  - Each metal contract: trend, its open-interest build-up, order flow, its metal's MCX
+    options (put/call ratio change, the OI walls, IV skew), and USD/INR, the other metal and
+    the world spot price.
+  - Every vote is visible, and any factor can be switched off for one index or contract.
+- **Signals:** which ATM call or put to buy on NIFTY, or whether to buy or sell a metal's
+  future, with entry, target and stop, shown as fired and live while it waits.
+  - The levels are on the exchange's tick. The stop is sized from the 1-minute ATR and the
+    target is a multiple of it; on expiry day they are index points.
+  - Every index signal is scored by what its option did next, and an order-flow trigger runs
+    in shadow beside the minute-close rule. Bullion signals pause around hand-listed US data
+    releases.
+- **Paper trading:** opened with one click from a signal, or by hand from a ticket: any
+  option in the chain, or a metal's future bought or sold, with the signal rule's target and
+  stop or your own, and its lots.
+  - It fills at the bid or the ask and pays what a broker and the exchange would charge,
+    line by line. One paper bank funds every trade (₹25 lakh to start). An option is paid for
+    when bought and a future holds its margin; losses leave at once, and what a trade brings
+    in arrives the next working day.
+  - It closes at its target, its stop, the square-off or by hand. One you choose to carry is
+    held overnight: a future is settled every evening, with a margin call if the bank falls
+    short, and an option can be held to its expiry. What fell due while the app was off is
+    done when it next starts.
+  - While open, its target and stop can be changed, and it carries a hint with its reason:
+    Book profit, Cut loss or Hold. Hints are advice only, and every change is kept.
+- **The Trade page:** the bank's balance on top and three views.
+  - Trades: open ones live, closed ones by day, each opening to its fills, charges, signal,
+    outcome and evidence.
+  - Analytics: net, hit rate, profit factor, R and drawdown for the trades the filters leave,
+    the top gainers and losers, and results by weekday, expiry, entry time and time held.
+    Trades opened by hand are kept apart from the signals'.
+  - Bank statement: every movement of money, with the cash and the money free after it.
+  - Every trade has a chart: its price from entry to exit with its levels and hints, the
+    underlying alongside, and the market's bias along the top.
+- **Screen:** tabs by exchange, NSE (NIFTY) and MCX (GOLD, GOLDM, SILVER, SILVERM), each
+  hidden or shown from its label; panels that resize, minimise and re-order; dark and light
+  themes; DD/MM/YYYY dates.
+  - The top bar has the market and feed status, the open tab's prices (marked at the day's
+    high or low and on a fast 5-minute move), Dashboard and Trade, the Admin menu (Config,
+    Data, Logs, Upstox, cTrader, Latency) and, on the daily login, Login or Logout. A strip of
+    rates runs under it, and a banner says why the screen isn't live.
+  - The option chain shows the current or the next expiry. Its chart button draws the ten
+    middle strikes over the expiry week, or one day of it, with NIFTY's own line if wanted;
+    fetched once and stored, with a Refresh button. An MCX tab has its metal's options beside
+    the chart, with the support and resistance walls marked.
+  - The price chart has 10 s, 30 s, 1 m or 5 m bars with their net volume, the bar in progress
+    included, and the bias minute by minute along the top. On an MCX tab it shades the London
+    and US sessions and can switch to the metal's spot price.
+- **Config:** every tunable value is edited in Admin → Config (Parameters, each explained
+  with its effect, default and range; Factors; Versions) and saved as a numbered, tagged
+  version you can revert to. Each signal records the version it fired under.
+- **Data:** Admin → Data shows what the database holds, deletes old raw ticks store by store
+  (each app only its own markets'; a tick two markets share goes when the last lets go) and
+  gives the space back to the disk. It also streams the raw data: every broker tick, and
+  every frame the page was sent.
+- **Logs:** the app logs to `data/logs/tradedisha-<app>.log` (rotating, one file per app;
   `TRADEDISHA_LOG_LEVELS` turns one package up, e.g. `{"upstox":"DEBUG"}`) as well as the
-  terminal;
-  Admin → Logs shows its warnings and errors with their tracebacks, searchable and by
-  package, and the feed's gaps in words: how long, from when, and whether the computer was
-  asleep; "All apps" shows every app's log and events in the home.
+  terminal. Admin → Logs shows its warnings and errors with their tracebacks, searchable and
+  by package, and the feed's gaps in words; "All apps" shows every app's in the home.
 
 What is still open: the order-flow trigger goes live only once enough live sessions of
 shadow scores show it is better; the bullion weights are starting values to be tuned on
 recorded weeks; `chain.strike_window` and `chain.recenter_strikes` are shown in Config but
-not read (spec §31).
+not read; a signal in the last minutes before its contract stops trading is shown but cannot
+be traded (spec §31). Running an app on a cloud server is planned
+([docs/deploy.md](docs/deploy.md)) and not built.
 
 ## Documents
 
@@ -125,6 +117,7 @@ not read (spec §31).
 | [docs/enhancements.md](docs/enhancements.md) | Enhancements, the companion to intent.md: each request as it was asked, what was decided and where it was built. Merged into intent.md by hand from time to time and then taken out (git keeps them); open questions and deferred ideas stay. |
 | [docs/developer.md](docs/developer.md) | A guided reading of the code: how the suite is put together (packages, apps, the module seam, connections), a signal from tick to screen, and checklists for adding a market or a connector. |
 | [docs/dd.md](docs/dd.md) | Data dictionary: every domain and technical term used in these documents, and every table with the package that owns it. |
+| [docs/deploy.md](docs/deploy.md) | The plan for running an app on a cloud server (enhancement 86): decisions, design and steps. Not built. |
 | [docs/tdv2.md](docs/tdv2.md) | The plan for enhancement 77, the full, NSE-only and bullion-only apps, built in milestones E77.0 to E77.11 (its status table). Kept as a record; the design is in spec.md. |
 | [docs/bias_research.md](docs/bias_research.md) | Research report: how well each part of NIFTY's bias predicts, on pulled history. |
 | [docs/strike_ladder_analysis.md](docs/strike_ladder_analysis.md) | Analysis (not built): what signals for ATM ±3 strikes would take. |
@@ -135,7 +128,8 @@ not read (spec §31).
   types: ruff, mypy strict.
 - Frontend: Vite, React 19, TypeScript strict, Tailwind v4. Lint: ESLint strict, Prettier,
   Vitest.
-- Data: Upstox API (free with an Upstox account): OAuth login, V3 websocket market feed.
+- Data: Upstox API (free with an Upstox account): Analytics Token or OAuth login, V3
+  websocket market feed.
   Spot gold and silver from cTrader's Open API (market data only).
 
 ## Setup
@@ -145,7 +139,7 @@ and jsdom need).
 
 ```bash
 make setup                 # uv sync, npm install, git pre-commit hook
-cp .env.example .env       # Upstox key and secret are needed only for the live feed
+cp .env.example .env       # runs on synthetic prices as it is; see "Feed modes" for the live feed
 ```
 
 `.env.example` lists every setting with its default and what it does (it is generated:
@@ -256,7 +250,8 @@ Things to know:
   `TRADEDISHA_HOME`, else `~/tradedisha` (its `.env`, `config/` and `data/`), copies
   in each default config file the home lacks, and serves on http://127.0.0.1:8000. To
   upgrade, replace the folder; the home keeps the data and your config edits. Machines
-  never share a database. Running on a server (systemd, HTTPS) is not planned for now.
+  never share a database. Running one on a server is planned in
+  [docs/deploy.md](docs/deploy.md).
 
 Deleting old ticks (Admin → Data) gives the space back to the disk. A database file whose
 incremental vacuum is off (an older one) needs this once, with the app stopped:
@@ -278,39 +273,38 @@ Set `TRADEDISHA_FEED_PROVIDER` in `.env`:
 | `replay` | Replays a recorded day from SQLite, driving the app clock from tick timestamps. `TRADEDISHA_REPLAY_DATE=YYYY-MM-DD` picks the day (default: latest); `TRADEDISHA_REPLAY_SPEED=0` runs as fast as possible. `TRADEDISHA_REPLAY_DROP='["10:05:00-10:07:30"]'` withholds the ticks in those IST time ranges, to see how the app behaves through a feed outage. |
 | `upstox` | Live market data. Make an Analytics Token on Upstox's Developer Apps page (read-only, lasts a year), paste it in **Admin → Upstox**, press Test, then Save: there is no daily login. Or choose the daily login there: it needs `TRADEDISHA_UPSTOX_API_KEY` / `_SECRET` in `.env` and an Upstox app whose redirect URL is `http://127.0.0.1:8000/api/auth/callback`; press **Login** in the top bar once a day (it ends at 03:30 IST), and **Logout** ends it sooner. Set `TRADEDISHA_DB_PATH=data/live.sqlite` so live recordings stay apart from synthetic ones; replay with the same path replays a live day against that day's real instruments. The MCX tabs (GOLD, GOLDM, SILVER, SILVERM) come from this feed; a replay shows them only with `TRADEDISHA_REPLAY_BULLION=true`, which also replays that day's recorded bullion ticks (`APP=bullion` replays them without it). SENSEX is recorded with the NSE ticks, so a replay of a day recorded with it shows it. The macro ticks (currency futures, crude) and cTrader's spot gold and silver (XAUUSD, XAGUSD; the app's client id and secret in `.env` as `TRADEDISHA_CTRADER_CLIENT_ID` / `_SECRET`, or in the app, and the access and refresh tokens from its Playground pasted into **Admin → cTrader**; demo server unless `TRADEDISHA_CTRADER_HOST=live`; prices only) are recorded with the bullion ticks, so a replay has macro evidence only with that flag too; NIFTY's GIFT Nifty gap replays either way. MCX closes at 23:30, or 23:55 while the US is on standard time: set `TRADEDISHA_MCX_CLOSE=23:55` for those months. |
 
-Trading holidays, NSE's and MCX's (which differ, and include evening-only days), are fetched from
-Upstox on the live feed and kept in the database. `config/nse/nse-holidays.txt` and
-`config/macro/mcx-holidays.txt` stand in where nothing was fetched, and a line in them wins for its
-day. US data releases (CPI, payrolls)
-that pause bullion signals are kept by hand in `config/bullion/us-events.txt`, in IST; restart
-after editing it. Signal hours are enforced for
-replay and Upstox feeds; the synthetic feed ignores them so signals can be seen at any
-hour. For the indices that is 09:15 to `signal.last_signal_time` (15:30), with paper
-trades squared off at `paper.square_off_time` (15:45). For bullion it is
-`bullion.first_signal_time` to `last_signal_time` (09:00–23:55) while MCX is open, squared
-off at `bullion.square_off_time` (23:58). Both are at the latest 10 minutes before the contract
-stops trading (`trade.settlement.square_off_before_close`). A carried trade is not squared off
-(spec §8.10). With hours enforced, a trade opens only while its
-market is live and before its square-off; one opened by hand, also before the signal
-cut-off. Set `TRADEDISHA_ENFORCE_SIGNAL_HOURS` to override
-either way.
+Trading holidays, NSE's and MCX's (which differ, and include evening-only days), are
+fetched from Upstox on the live feed and kept in the database. `config/nse/nse-holidays.txt`
+and `config/macro/mcx-holidays.txt` stand in where nothing was fetched, and a line in them
+wins for its day. US data releases (CPI, payrolls) that pause bullion signals are kept by
+hand in `config/bullion/us-events.txt`, in IST; restart after editing it.
+
+Signal hours are enforced for replay and Upstox feeds; the synthetic feed ignores them so
+signals can be seen at any hour. For the indices that is 09:15 to `signal.last_signal_time`
+(15:30), with paper trades squared off at `paper.square_off_time` (15:45). For bullion it is
+`bullion.first_signal_time` to `last_signal_time` (09:00–23:55) while MCX is open, squared off
+at `bullion.square_off_time` (23:58). Both square-offs are at the latest 10 minutes before the
+contract stops trading (`trade.settlement.square_off_before_close`). A carried trade is not
+squared off (spec §8.10). With hours enforced, a trade opens only while its market is live and
+before its square-off; one opened by hand, also before the signal cut-off. Set
+`TRADEDISHA_ENFORCE_SIGNAL_HOURS` to override either way.
 
 ### Tuning the signal
 
-Every parameter that shapes the bias is edited in the app. The **Config** button in the top
-bar shows the version in force and opens a drawer on the right with three tabs:
+Every parameter that shapes the bias is edited in the app. **Admin → Config** opens a drawer
+on the right that shows the version in force, with three tabs:
 
 - **Parameters**: every value, with its explanation, what raising and lowering it does,
   its default and the section of `docs/signal.md` that covers it; the allowed range sits
-  under each input box. Change values, type a tag, and save. A valid save becomes the next numbered version
-  and applies from the next minute close; an invalid one is rejected with the failing
-  fields and nothing changes.
+  under each input box. Change values, type a tag, and save. A valid save becomes the next
+  numbered version and applies from the next minute close; an invalid one is rejected with
+  the failing fields and nothing changes.
 - **Factors**: a switch per factor of each index and metal, with a one-line explanation. A
   flip is saved at once as its own version.
 - **Versions**: the versions that changed this app's settings (Show all lists every one),
   the one in force marked; any other can be reverted to, as a new version. A revert
-  restores this app's markets, and the shared settings (news, hints, bank) only when you
-  tick that box.
+  restores this app's markets, and the shared settings (news, hints, settlement,
+  charges, bank) only when you tick that box.
 
 Each signal shows the config version it fired under; hover it for that version's values.
 Two parameters, `chain.strike_window` and `chain.recenter_strikes`, are not read yet: the
@@ -319,8 +313,8 @@ chain uses `TRADEDISHA_STRIKE_WINDOW` / `TRADEDISHA_RECENTER_STRIKES` (open item
 Versions are kept in the database, so the live and synthetic databases each have their own
 history. Each section's file (`config/core/params.toml`, the shared values;
 `config/nse/params.toml`, NIFTY's; `config/bullion/params.toml`, the metals';
-`config/trade/params.toml`, the hints and the paper bank) only supplies it for a new
-database, and an app edits only its own sections.
+`config/trade/params.toml`, the trades' hints, settlement, charges and bank) only supplies it
+for a new database, and an app edits only its own sections.
 
 Every signal is scored by what its option did next (target first, stop first or neither
 within `outcome_horizon_minutes`), whether or not it was paper-traded; "Signals today"
@@ -365,7 +359,8 @@ not the tests, so run `make check` before calling something done.
 
 ```
 backend/packages/   core; the connectors upstox and ctrader; the markets macro, nse and
-                    bullion; trade (paper trades and the bank); testsupport. Each is src/tradedisha/<name>/ with tests/ beside it
+                    bullion; trade (paper trades and the bank); testsupport. Each is
+                    src/tradedisha/<name>/ with tests/ beside it
 backend/apps/       full, nse, bullion: one app declaration each (the full app's tests too)
 frontend/src/       core/ (the page's frame), modules/<market>/, modules/trade/ (paper trades
                     and the bank), connectors/<name>/, apps/<app>.ts (what each app's page loads)
@@ -374,8 +369,9 @@ config/             each package's files: core/ (params.toml, news-stocks.txt), 
                     (params.toml, us-events.txt, the US releases that pause bullion), trade/
                     (params.toml)
 docs/               intent, enhancements, spec, signal, plan, developer, data dictionary,
-                    tdv2, bias research, strike ladder analysis
-scripts/            check.sh (make check), app-gate.sh (make gate), build.sh (make build)
+                    deploy, tdv2, bias research, strike ladder analysis
+scripts/            check.sh (make check), app-gate.sh (make gate), build.sh (make build),
+                    bench.Dockerfile (make bench-docker)
 data/, dist/        the database, logs and instrument cache; the built bundles (both ignored by git)
 ```
 

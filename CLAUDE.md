@@ -197,8 +197,8 @@ ConnectionHub (core:connections.py): one pump per MarketDataProvider stream
 
 Bullion is loaded with the `upstox` provider, on the synthetic feed with `synthetic_mcx`,
 or in a replay that plays `bullion_ticks` (`replay_bullion`, or the bullion app).
-`macro:market/tracker.py:MacroTracker` is loaded the same way: NSE currency
-futures (the dollar-index proxy, USD/INR), MCX crude and the MCX gold and silver near
+`macro:market/tracker.py:MacroTracker` is loaded the same way: NSE's USD/INR
+future, MCX crude and the MCX gold and silver near
 futures (its own copy, so NIFTY's gold vote never reads the bullion tracker; the shared
 key is subscribed once), read by the macro group of both biases (`macro:indicators/votes.py`;
 the metals' `peer_metal` and `world_metal` are in `bullion:indicators/metals.py`). Spot gold and silver (`bullion:market/world.py:WorldTracker`, E65)
@@ -453,8 +453,10 @@ Things that are easy to get wrong, by package.
   a market or a connector), `docs/dd.md` data dictionary (with each table's owning
   package), `docs/enhancements.md` enhancements (the companion to intent.md),
   `docs/bias_research.md` the research on NIFTY's factors, `docs/strike_ladder_analysis.md`
-  an analysis of ATM ±3 signals (not built), `docs/tdv2.md` the plan for enhancement 77
-  (the full, NSE-only and bullion-only apps; built, kept as a record).
+  an analysis of ATM ±3 signals (not built), `docs/deploy.md` the plan for running an app
+  on a cloud server (enhancement 86; its Part 3, the server, is not built), `docs/tdv2.md`
+  the plan for enhancement 77 (the full, NSE-only and bullion-only apps; built, kept as a
+  record).
 - **Enhancements are documented in enhancements.md, as a companion to intent.md.** A new
   request gets its own numbered item there: what was asked, what was decided (with the
   owner, and the builder's calls) and where it is built. Do not edit intent.md for it.

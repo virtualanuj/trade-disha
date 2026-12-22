@@ -44,7 +44,7 @@ Each section starts with a **Note** that explains the terms it is about to use.
 15. [Inputs](#15-inputs)
 16. [Step 1: the indicators vote](#16-step-1-the-indicators-vote)
 17. [Step 2: the votes become one bias](#17-step-2-the-votes-become-one-bias)
-18. [When it is worked out: the 20-second offset](#18-when-it-is-worked-out-the-20-second-offset)
+18. [When it is worked out: the offset](#18-when-it-is-worked-out-the-offset)
 19. [Step 3: the gates](#19-step-3-the-gates)
 20. [Step 4: building the signal](#20-step-4-building-the-signal)
 21. [Step 5: how a bullion signal ends](#21-step-5-how-a-bullion-signal-ends)
@@ -89,29 +89,28 @@ same parts, which are core's:
 - **Target and stop.** By default the stop is sized from the ATR (the average 1-minute
   range) of the market's own candles, held between a smallest and a largest distance, and
   the target is a multiple of that distance. Every level is a price the exchange
-  takes: on its tick, ₹0.05 for a NIFTY option and ₹1 for a gold or silver future. The levels as
-  fired are stored and never change; while a signal waits, its live levels are the same
+  takes: on its tick, ₹0.05 for a NIFTY option and ₹1 for a gold or silver future. The
+  levels as fired are stored and never change; while a signal waits, its live levels are the same
   rule applied to the price now, and a paper trade opened from it takes those.
-- **Paper trades** are followed tick by tick to an exit: the target, the stop, the
-  market's square-off time or a close by hand. One the trader chose to carry is held overnight
-  instead, at the latest until its contract ends (spec §8.10). While one is open it shows a hint (Book
-  profit, Cut loss or Hold) with its reason. Every trade draws on one paper bank. Nothing
-  is ever sent to a broker.
-- **Parameters** come in sections: the shared values (the headlines; the trades' hints and
-  bank) and each market's own, NIFTY's and the metals'. Each save is a new version, applied from
-  the next minute close (sections 12 and 23).
+- **Paper trades** are followed tick by tick to an exit: the target, the stop, the market's
+  square-off time or a close by hand. One the trader chose to carry is held overnight instead,
+  at the latest until its contract ends (spec §8.10). While one is open it shows a hint (Book
+  profit, Cut loss or Hold) with its reason. Every trade draws on one paper bank. Nothing is
+  ever sent to a broker.
+- **Parameters** come in sections: the shared values (the headlines; the trades' hints,
+  settlement, charges and bank) and each market's own, NIFTY's and the metals'. Each save is
+  a new version, applied from the next minute close (sections 12 and 23).
 
-**Switching a factor off.** Every factor is on by default. In **Config → Factors** each
-index and metal lists its factors with a switch; a flip is saved at once as a new config
-version tagged, for example, `Factor NIFTY.pcr: off`, and applies from the next minute
-close. A factor switched off is still worked out and shown in the Evidence panel (its
-switch there shows the state, read only; the row is dimmed and marked "(off)") but carries
-no weight: it is left out of its group's average, so the group's other ready factors share
-the group's weight. If every factor of a group is off, the group's share is handed to the
-other groups in proportion, as an idle group's is. Switches are per index or metal (crude
-off on NIFTY leaves GOLD alone). Until the next minute close the Evidence row
-says "off from the next minute close" (or "on from the next minute close" when a factor is
-switched back on).
+**Switching a factor off.** Every factor is on by default but one, NIFTY's `iv_change`. In
+**Config → Factors** each index and metal lists its factors with a switch; a flip is saved at
+once as a new config version tagged, for example, `Factor NIFTY.pcr: off`, and applies from the
+next minute close. A factor switched off is still worked out and shown in the Evidence panel
+(its switch there shows the state, read only; the row is dimmed and marked "(off)") but carries
+no weight: it is left out of its group's average, so the group's other ready factors share the
+group's weight. If every factor of a group is off, the group's share is handed to the other
+groups in proportion, as an idle group's is. Switches are per index or metal (crude off on NIFTY
+leaves GOLD alone). Until the next minute close the Evidence row says "off from the next minute
+close" (or "on from the next minute close" when a factor is switched back on).
 
 | Shared part | File |
 |---|---|
@@ -344,10 +343,10 @@ futures was taken out because JPY/INR trades too rarely for it to be live.
 | `silver` | MCX SILVER near-month future | shown as `info`, never scored: half industrial, its sign is unclear |
 | `gift_nifty` | GIFT Nifty's overnight move, NIFTY only | `+clamp(move / 0.50)` (follow) or `−` (fade), fading to nothing over the first 30 minutes |
 
-A reading is `warming` (no weight) when there is no price yet, fewer than 31 closes, or
-its last tick is more than 3 minutes old (`macro.max_age_seconds`), for example the
-currency market after 17:00. The synthetic feed has made-up macro prices (with
-`synthetic_mcx`, the default); replay without `replay_bullion` has no macro data, except NIFTY's GIFT Nifty gap in any replay, which
+A reading is `warming` (no weight) when there is no price yet, fewer than 31 closes, or its last
+tick is more than 3 minutes old (`macro.max_age_seconds`), for example the currency market after
+17:00. The synthetic feed has made-up macro prices (with `synthetic_mcx`, the default); replay
+without `replay_bullion` has no macro data, except NIFTY's GIFT Nifty gap in any replay, which
 comes from the stored `gift_nifty` row.
 
 **Worked example:** crude up 0.40 % in 30 minutes scores −0.40 / 0.80 = **−0.50**.
@@ -689,10 +688,11 @@ Notes on `reversed`: the bias only needs to drop below 0.20, not all the way thr
 A bias that weakens from 0.70 to 0.30 does **not** reverse the signal; it stays active
 until it lapses.
 
-Once a signal ends, the index is free and the next qualifying evaluation can fire a new
-one. Ending a signal has no effect on a paper trade already opened from it: the trade
-runs on its own target, stop and the square-off (15:35 on the shipped times: `paper.square_off_time` is 15:45, but
-a trade closes at least ten minutes before its option stops trading), or overnight if it is carried.
+Once a signal ends, the index is free and the next qualifying evaluation can fire a new one.
+Ending a signal has no effect on a paper trade already opened from it: the trade runs on its own
+target, stop and the square-off (15:35 on the shipped times: `paper.square_off_time` is 15:45,
+but a trade closes at least ten minutes before its option stops trading), or overnight if it is
+carried.
 
 **Degraded feed.** If **index (NSE)** ticks stop for more than 5 seconds during NSE market
 hours, the feed is not live (gold and silver ticks on the same connection do not count,
@@ -750,7 +750,7 @@ after the result is decided, so "stopped out just before a run to target" is vis
 the option price 1, 5 and 15 minutes after firing, and the index move.
 
 Bullion signals are not scored this way: the yardstick measures NSE spot moves (section
-13).
+14.1).
 
 **Late share** = `pre-move / (pre-move + best move after)`, where pre-move is how far spot
 had already gone in the signal's direction over the 10 minutes before firing, and best
@@ -768,8 +768,8 @@ Where to see it:
 - `GET /api/signals/scorecard`;
 - offline, over recorded days:
   `cd backend && uv run python -m tradedisha.nse.tools.score --db ../data/live.sqlite [--params trial.toml]`.
-  This replays the days in a scratch copy, so trying different parameters never touches
-  the recording.
+  This replays the days in a scratch copy, so trying different parameters never touches the
+  recording.
 
 ---
 
@@ -778,20 +778,20 @@ Where to see it:
 > **Note:** a **config version** is one saved set of all the parameters, with a number
 > and a tag you type. The highest version is the one in force.
 
-Everything below is edited in the app: the **Config** button in the top bar opens a drawer
-on the right, whose **Parameters** tab lists every value with its explanation, what
-raising and lowering it does, its default and the section that explains it below its name,
-and its allowed range under its input box. The values come in sections: the shared one
-(the headlines; `core:parameters/model.py`), NIFTY's (`nse:parameters.py`), the metals'
-(`bullion:parameters.py`) and the trades' (the hints, the bank; `trade:parameters.py`), each validated by its own
-model, and an app shows only its own sections. The paths below are within a
-section; the editor shows them with the section first (`nse.weights.trend`). Each save
-is a new numbered version that applies from the next minute close (`news.poll_seconds`
-applies at once); an invalid save is rejected and the previous values stay in force. Any
-earlier version can be reverted to from the **Versions** tab. Versions are stored in the
-`config_versions` table; each section's file (`config/core/params.toml`,
-`config/nse/params.toml`, `config/bullion/params.toml`, `config/trade/params.toml`) only supplies it for a new
-database.
+Everything below is edited in the app: **Admin → Config** in the top bar opens a drawer on the
+right, whose **Parameters** tab lists every value with its explanation, what raising and
+lowering it does, its default and the section that explains it below its name, and its allowed
+range under its input box. The values come in sections: the shared one (the headlines;
+`core:parameters/model.py`), NIFTY's (`nse:parameters.py`), the metals'
+(`bullion:parameters.py`) and the trades' (the hints, settlement, the charges and the bank;
+`trade:parameters.py`), each validated by its own model, and an app shows only its own sections.
+The paths below are within a section; the editor shows them with the section first
+(`nse.weights.trend`). Each save is a new numbered version that applies from the next minute
+close (`news.poll_seconds` applies at once); an invalid save is rejected and the previous values
+stay in force. Any earlier version can be reverted to from the **Versions** tab. Versions are
+stored in the `config_versions` table; each section's file (`config/core/params.toml`,
+`config/nse/params.toml`, `config/bullion/params.toml`, `config/trade/params.toml`) only
+supplies it for a new database.
 
 The factor switches (section 1) are parameters too, but are not in the Parameters tab:
 each flip in the **Factors** tab (toggle, factor name and a one-line explanation) is its
@@ -809,7 +809,7 @@ values and highlights the ones that differ from the current config.
 | `macro.window_minutes` | 30 | minutes over which each macro move is measured |
 | `macro.max_age_seconds` | 180 | a macro price older than this is not live |
 | `macro.usdinr_full_pct` / `crude_full_pct` / `gold_full_pct` | 0.10 / 0.80 / 0.40 | % move that counts as full strength |
-| `factors.<nifty, gold, goldm, silver, silverm>.<factor>` | `on` (NIFTY's `iv_change`: `off`) | `off` leaves that factor out of that index's or metal's bias; flipped in Config → Factors, one version per flip |
+| `factors.<factor>` (NIFTY), `factors.<gold, goldm, silver, silverm>.<factor>` (the metals' section) | `on` (NIFTY's `iv_change`: `off`) | `off` leaves that factor out of that index's or metal's bias; flipped in Config → Factors, one version per flip |
 | `macro.gift_full_pct` / `gift_fade_minutes` / `gift_direction` | 0.50 / 30 / `follow` | NIFTY's GIFT Nifty gap: overnight % at full strength, minutes it fades over, follow or fade the gap |
 | `bias.entry_threshold` | 0.65 | \|bias\| to fire under `minute_close` |
 | `bias.setup_threshold` | 0.35 | \|bias\| to set up under `trigger`; must be above the neutral band and no higher than the entry threshold |
@@ -833,6 +833,12 @@ values and highlights the ones that differ from the current config.
 | `paper.square_off_time` | 15:45 | open intraday index paper trades close, at the latest ten minutes before the option stops trading (so 15:35, or 15:20 on its expiry day) |
 | `paper.lots` | 1 | default lots per paper trade (the signal card and a ticket can change them) |
 | `bank.opening_balance` | ₹25,00,000 | cash in the paper bank; raising it deposits the difference, lowering it withdraws (spec §8.5) |
+| `hints.target_share` / `stop_share` | 0.8 / 0.6 | how far to the target the hint says Book profit, and to the stop Cut loss (spec §8.6) |
+| `hints.giveback_share` / `giveback_min_share` | 0.5 / 0.4 | Book profit after giving back this share of a best move that reached the second share of the way to the target |
+| `hints.square_off_minutes` | 10 | the last minutes before the square-off, when the hint books a profit or cuts a loss the bias no longer backs |
+| `settlement.square_off_before_close` | 10 | a trade closes at least this many minutes before its contract stops trading (spec §8.1) |
+| `settlement.margin_call_minutes` | 60 | how long after the next open a margin call waits before carried futures are closed (spec §8.10) |
+| `charges.…` | a discount broker's published rates | what each order pays: brokerage, taxes, fees, stamp duty, GST and the square-off fee (spec §3.2 lists them, spec §8.8 explains them) |
 | `trend.ema_fast` / `ema_slow` / `ema_k` | 9 / 21 / 8 | EMA periods and the `tanh` scale of the crossover vote |
 | `trend.vwap_full_pct` | 0.3 | % above or below VWAP that counts as full strength |
 | `trend.supertrend_period` / `supertrend_mult` / `supertrend_ramp_bars` | 20 / 3.0 / 3 | supertrend ATR period and multiplier, and bars a fresh flip takes to count fully |
@@ -971,9 +977,9 @@ and are stored under the MCX key; they never reach the index candle builder.
 > - **Book lean**: (buy − sell) / (buy + sell) of the quantity waiting in the order book,
 >   −1..+1.
 
-There are five groups. The trend indicators are the same functions, with the same
-settings, as the index trend group (section 4.1); only the candles differ: here every
-trend input is the contract's own near-month future.
+There are five groups. The trend indicators are the same functions as the index trend
+group's (section 4.1), with settings of their own that start at the same values. The candles
+differ: here every trend input is the contract's own near-month future.
 
 **Trend** (`trend`):
 
@@ -1044,13 +1050,13 @@ neutral band and the bullion idle groups:
 
 1. **Group score** = the average of the group's indicators whose quality is `ok`. Warming
    ones are left out, not counted as zero.
-2. **Idle groups.** An OI, flow, macro or options group with no `ok` reading gives its
-   share to the live groups in proportion to theirs. At the day's first start (backfilled
-   candles have no OI, book or sides) the bias is trend alone until the OI, flow, macro and
-   options votes warm up; a restart later in the day rebuilds the OI, book and sides from the ticks already
-   recorded, when they run up to the restart (`restore_max_gap_minutes`), so those votes
-   read at once; after 17:00,
-   when the currency market shuts, the other metal carries the macro share alone.
+2. **Idle groups.** An OI, flow, macro or options group with no `ok` reading gives its share to
+   the live groups in proportion to theirs. At the day's first start (backfilled candles have no
+   OI, book or sides) the bias is trend alone until the OI, flow, macro and options votes warm
+   up; a restart later in the day rebuilds the OI, book and sides from the ticks already
+   recorded, when they run up to the restart (`restore_max_gap_minutes`), so those votes read at
+   once; after 17:00, when the currency market shuts, the other metal carries the macro share
+   alone.
 3. **Bias** = the weighted sum of the group scores, clamped to −1..+1.
 4. **Label**: ≥ +0.20 Bullish, ≤ −0.20 Bearish, otherwise Neutral (`bullion.neutral_band`).
    Strength is `round(|bias| × 100)`.
@@ -1084,9 +1090,9 @@ breakdown, and shown in the Market view and Evidence panels of the metal's MCX t
 
 ---
 
-## 18. When it is worked out: the 20-second offset
+## 18. When it is worked out: the offset
 
-> **Note:** the **offset** (`bullion.eval_offset_seconds`, default 20, range 0–50) is how
+> **Note:** the **offset** (`bullion.eval_offset_seconds`, default 10, range 0–50) is how
 > long after a minute closes the bullion bias and signal are worked out.
 
 The index engines run at the minute close, where their latency budget is measured. So that
@@ -1180,17 +1186,17 @@ single loss halved (−₹67k against −₹1.30 lakh). Enhancement 55.
 | Point value | ₹100 | ₹30 |
 | Gross at target | +₹2,00,000 | +₹90,000 |
 | Gross at stop | −₹1,00,000 | −₹45,000 |
-| Cost (section 22) | ₹3,300 | ₹1,284 |
+| Charges, both orders (section 22) | ₹2,368 | ₹924 |
 
 **What the signal records** (the same `signals` table as the indices):
 
 | Field | Bullion value |
 |---|---|
-| `index` | `GOLD` or `SILVER` |
+| `index` | the contract: `GOLD`, `GOLDM`, `SILVER` or `SILVERM` |
 | `direction` | `BUY_FUT` or `SELL_FUT` |
 | `trading_symbol`, `expiry` | the near-month future, e.g. `GOLD FUT 04 DEC 26` |
 | `strike` | 0 (a future has none) |
-| `lot_size` | the point value: 100 for GOLD, 30 for SILVER |
+| `lot_size` | the point value: 100 for GOLD, 10 for GOLDM, 30 for SILVER, 5 for SILVERM |
 | `entry_price`, `target_price`, `stop_price` | as above |
 | `target_basis` | `atr` (with `target_points` and `stop_points`, in rupees) or `pct` |
 | `entry_ask`, `spread_pct` | the ask for a long or the bid for a short, and the spread as % of mid, when the feed sends a quote |
@@ -1308,9 +1314,9 @@ the 2.5 recorded MCX sessions (16–18/11/2026) with them gives 80 bullion signa
 (−0.02 % against +0.04 %). That is
 too little data to judge, so they are to be tuned once some weeks are recorded.
 
-The indicator periods come from the `[trend]` table, shared with the indices. MCX hours
-and holidays are process settings (`mcx_open`, `mcx_close`, `config/macro/mcx-holidays.txt`), not
-parameters.
+The indicator periods are in the metals' own `trend` group, which starts at the same values as
+NIFTY's (section 12). MCX hours and holidays are process settings (`mcx_open`, `mcx_close`,
+`config/macro/mcx-holidays.txt`), not parameters.
 
 ---
 

@@ -1,13 +1,13 @@
 # TradeDisha starting parameters: the metals' section (bullion). A database with no saved config takes these
 # values as part of version 1 (or as a version of their own when this module first runs on
 # a database another app made); after that the config is edited and versioned in the app
-# (the Config button) and this file is not read again. Unknown keys are errors, so typos
+# (Admin → Config) and this file is not read again. Unknown keys are errors, so typos
 # surface immediately.
 #
 # Units: percentages are percent (30 = 30 %), times are IST "HH:MM", durations are
 # minutes unless the key says seconds, prices are rupees, index moves are index points.
 
-[bullion]                      # MCX GOLD / SILVER near-month futures, long or short (spec §9a)
+[bullion]                      # MCX gold and silver near-month futures, long or short (spec §25, §26)
 signals = "on"
 entry_threshold = 0.60
 neutral_band = 0.20
@@ -36,7 +36,7 @@ event_block_trades = "off"     # on: opening a bullion paper trade by hand is re
 gold_margin_pct = 10.0         # a GOLD paper trade blocks this % of its value in the bank (E17)
 silver_margin_pct = 12.0
 delivery_days = 3              # a carried future is closed on the trading day before its last 3 (§8.10)
-macro_weight = 0.10            # share of the bias for other markets: the rupee, the other metal, US prices (E12, E13)
+macro_weight = 0.10            # share of the bias for other markets: the rupee, the other metal, its world spot price (spec §25)
 oi_weight = 0.15               # share for the future's open-interest build-up (E13); trend has the rest
 flow_weight = 0.15             # share for order flow: net traded volume and the book's lean (E13)
 oi_window_minutes = 15         # price and OI changes are read over this many minutes
@@ -69,7 +69,7 @@ supertrend_period = 20
 supertrend_mult = 3.0
 supertrend_ramp_bars = 3       # bars after a flip until the supertrend vote is full strength
 
-[macro]                        # USD/INR's move over a window (spec §8.6)
+[macro]                        # USD/INR's move over a window (spec §16.2)
 window_minutes = 30            # minutes over which each move is measured
 max_age_seconds = 180          # a price older than this is not live and carries no weight
 usdinr_full_pct = 0.10

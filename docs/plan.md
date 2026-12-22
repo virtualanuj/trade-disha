@@ -8,19 +8,20 @@ were not milestones, followed as the enhancements came in. Every milestone ends 
 something that runs and can be looked at, so the direction can be corrected early rather
 than at the end.
 
-Every milestone is kept short here: its goal, what was built and how it stands. The full
+Most milestones are kept short here: the goal, what was built and how it stands. The full
 notes as they were written, with each milestone's file-by-file list, tests and demo, are
 in git: `git show b5d2d13:docs/plan.md` for those before E20, and
 `git show f06ba34:docs/plan.md` for E20 to E31.
 
-**Reading older entries.** Milestones before E77.2 name files in the single package of the
-time (`backend/tradedisha/engine/signals.py`, now `nse:engine/signals.py`); where each went
-is in [tdv2.md](tdv2.md), "Target structure", and the E77.2 entry. Milestones before
-E77.11b cite spec.md's old section numbers, and those before E77.11c signal.md's; the
-E77.11b and E77.11c entries map them to today's.
-
-Milestones before E77.2 cite the single-package layout (`backend/tradedisha/...`, tests in
-`backend/tests/`). The E77.2 entry maps each of those paths to where it is now.
+**Reading older entries.** An entry says what was true when it was built; later ones may
+have changed it.
+- Before E77.2, files are named in the single package of the time
+  (`backend/tradedisha/engine/signals.py`, now `nse:engine/signals.py`; tests in
+  `backend/tests/`). The E77.2 entry maps each path to where it is now.
+- Before E77.11b, spec.md's section numbers are the old ones, and before E77.11c
+  signal.md's. Those two entries map them to today's.
+- "Enhancement N" was an item of enhancements.md. The table at the top of that file says
+  which commit holds the text of each.
 
 ## Approach
 
@@ -42,7 +43,7 @@ Milestones before E77.2 cite the single-package layout (`backend/tradedisha/...`
 | Latency | tick arrival at app to painted < 250 ms p95 (broker→app hop reported separately); detected minute close to bias/signal painted < 100 ms p95; UI frame time < 16 ms while the chain is updating | built-in latency metrics from Milestone 1; measured in every milestone demo |
 | UI | dark trading-terminal default, light toggle; no jank, no flicker, no manual refresh | visual check each demo; frame-time overlay in dev |
 | Clean code | ruff + mypy strict + pre-commit on backend; ESLint strict + Prettier + `tsc --noEmit` on frontend; tests for all trading logic | CI-style check script runs green before a milestone is called done |
-| Tunability | every signal-shaping parameter editable in the app, validated, applied at the next minute and kept as numbered versions (`config/params.toml` only seeds a new database) | Milestone 3 (file and reload), replaced by C1 (versions in the database) |
+| Tunability | every signal-shaping parameter editable in the app, validated, applied at the next minute and kept as numbered versions (`config/<section>/params.toml` only seeds a new database) | Milestone 3 (file and reload), replaced by C1 (versions in the database) |
 
 ## Stack
 
@@ -56,8 +57,8 @@ As built (the source of truth is `backend/pyproject.toml` and `frontend/package.
 - Frontend: Vite + React 19 + TypeScript (strict); Zustand for live stores; plain `fetch`
   for REST; TradingView `lightweight-charts`; Tailwind v4 with a design-token theme;
   ESLint, Prettier, Vitest with Testing Library and jsdom.
-- Layout: `backend/` and `frontend/` under the repository root; `docs/` for intent, plan,
-  spec, signal walkthrough, enhancements and the data dictionary.
+- Layout: `backend/` (a uv workspace of packages) and `frontend/` under the repository
+  root; `docs/` for the documents, which the README lists.
 
 Planned at the start and **not adopted**: orjson, SQLAlchemy Core, numpy, TanStack Query,
 TanStack Virtual, import-linter, Playwright and OpenAPI-generated types. Each turned out
@@ -68,7 +69,8 @@ bars).
 
 Open an Upstox account and register an API application to obtain an API key, secret, and
 redirect URI. Milestone 1 can be built without these, but cannot be verified live. (Done:
-the live feed has been in daily use since 2026-11-13.)
+the live feed has been in daily use since 13/11/2026. Since E85 an Analytics Token made on
+Upstox's site is enough.)
 
 ## Milestones at a glance
 
@@ -76,61 +78,83 @@ In the order they were built; the sections below follow the same order.
 
 | Milestone | What | Built | Status |
 |---|---|---|---|
-| 0 | Skeleton that runs | 2026-11-12 | built |
-| 1 | Live feed on screen, and recorded | 2026-11-12 | built on the synthetic feed; the Upstox parts came with 5 |
-| 2 | Option chain panel | 2026-11-12 | built |
-| 3 | Candles, chart, and market view | 2026-11-12 | built |
-| 4 | Signals | 2026-11-12 | built |
-| 5 | Paper trading and journal, and the live Upstox feed | 2026-11-13 | built; version 1.0.0 |
-| 6 | Hardening for daily use | 2026-11-13 | built; demo and full-day soak run by the owner |
-| E1 | Layout, dates and index details | 2026-11-13 | built; checked on the live feed |
-| E2 | Minimisable panels | 2026-11-13 | built; checked on the live feed |
-| S1 | Signal yardstick and order-flow recording | 2026-11-13 | built; order-flow fields recorded live |
-| S2 | Order-flow trigger, in shadow | 2026-11-14 | built; shadow data being collected |
-| E3 | Re-ordering the main column | 2026-11-16 | built; checked on the live feed |
-| C1 | Editable, versioned config | 2026-11-16 | built; checked in a browser |
-| E4 | BULLION tab | 2026-11-16 | built; checked on the live feed |
-| E5 | NSE and MCX hours apart | 2026-11-16 | built; checked on the live feed |
-| E6 | Bullion signals and paper trades | 2026-11-16 | built; checked live, signal trades live since 17/11/2026 |
-| E7 | Live signal levels | 2026-11-16 | built, with unit tests |
-| E8 | Net volume per candle | 2026-11-16 | built, with unit and replay tests |
-| E9 | One Market view panel | 2026-11-16 | built; checked in a browser |
-| E10 | Headlines | 2026-11-17 | built, with unit tests |
-| E11 | Sector indices, ATM in Details | 2026-11-17 | built, with unit tests |
-| E12 | Macro evidence: dollar, crude, gold | 2026-11-18 | built; weights to be tuned on recorded weeks |
-| E13 | Futures OI, order flow and the other metal in the bullion bias | 2026-11-18 | built; replayed on 16–18/11 |
-| E14 | GIFT Nifty opening gap in the NIFTY bias | 2026-11-19 | built; checked against Upstox |
-| E15 | Factor switches in the Evidence panel | 2026-11-19 | built; superseded the same day by E16 |
-| E16 | Factor switches in the versioned config | 2026-11-19 | built; checked by the owner in the app |
-| — | Config drawer (not a milestone) | 2026-11-19 | built; checked by the owner in the app |
-| E17 | Paper bank account | 2026-11-20 | built; checked end to end on the synthetic feed |
-| E18 | Pause bullion around US data releases | 2026-11-24 | built, with unit tests |
-| — | Logout (not a milestone) | 2026-11-24 | built, with unit tests |
-| E19 | Executed paper trades page | 2026-11-25 | built; checked by the owner in the app |
-| — | Top bar redesign (not a milestone) | 2026-11-25 | built; checked by screenshot |
-| — | Performance pass (not a milestone) | 2026-11-25 | built; `make compact` not yet run on the live database |
-| — | Review fixes (not a milestone) | 2026-11-26 | built, with tests |
-| — | Frontend review fixes (not a milestone) | 2026-11-26 | built, with tests |
-| E20 | Paper trades opened by hand, whole-rupee levels | 2026-11-26 | built, with unit tests |
-| E21 | Gold BeES and Silver BeES | 2026-11-26 | built; accepted without an end-to-end check |
-| E22 | Rates strip under the top bar | 2026-11-26 | built; accepted without an end-to-end check |
-| E23 | Hover previews on Trades, Data and Latency | 2026-11-27 | built; accepted without an end-to-end check |
-| E24 | GOLDM and SILVERM, and lots per contract | 2026-11-27 | built; accepted without an end-to-end check |
-| E25 | Tabs by exchange: NSE and MCX | 2026-11-27 | built; accepted without an end-to-end check |
-| E26 | The Journal as the bank statement; the summary on Trades | 2026-11-27 | built, with unit tests |
-| E27 | Chart intervals: 10 s, 30 s, 1 m, 5 m | 2026-11-27 | built, with unit tests |
-| E28 | Open trades stand out on the Trades page | 2026-11-27 | built, with a unit test |
-| E29 | GOLDM and SILVERM: markets with their own signals | 2026-11-27 | built, with unit tests |
-| — | Config drawer, wider (not a milestone) | 2026-12-09 | built, with unit tests |
-| — | Bank page (not a milestone) | 2026-12-09 | built, with unit tests |
-| E30 | US prices for bullion (GLD, SLV, UUP) | 2026-12-09 | built; run live since 09/12/2026 |
-| E31 | Real yields and miners in the bullion bias (TIP, GDX, SIL) | 2026-12-09 | built; run live since 09/12/2026 |
-| — | Hiding an exchange's tabs (not a milestone) | 2026-12-09 | built, with unit tests |
-| — | MCX and US latency (not a milestone) | 2026-12-09 | built, with unit tests |
-| — | US quote filter (not a milestone) | 2026-12-09 | built, with unit tests; to be re-measured in US hours |
-| — | NSE hours and a new day (not a milestone) | 2026-12-09 | built, with unit tests; review fixes 2026-12-10 |
-| — | A smaller hello (not a milestone) | 2026-12-09 | built, with unit tests |
-| — | Frontend review fixes (not a milestone) | 2026-12-10 | built, with unit tests; one question waits for the owner |
+| 0 | Skeleton that runs | 12/11/2026 | built |
+| 1 | Live feed on screen, and recorded | 12/11/2026 | built on the synthetic feed; the Upstox parts came with 5 |
+| 2 | Option chain panel | 12/11/2026 | built |
+| 3 | Candles, chart, and market view | 12/11/2026 | built |
+| 4 | Signals | 12/11/2026 | built |
+| 5 | Paper trading and journal, and the live Upstox feed | 13/11/2026 | built; version 1.0.0 |
+| 6 | Hardening for daily use | 13/11/2026 | built; demo and full-day soak run by the owner |
+| E1 | Layout, dates and index details | 13/11/2026 | built; checked on the live feed |
+| E2 | Minimisable panels | 13/11/2026 | built; checked on the live feed |
+| S1 | Signal yardstick and order-flow recording | 13/11/2026 | built; order-flow fields recorded live |
+| S2 | Order-flow trigger, in shadow | 14/11/2026 | built; shadow data being collected |
+| E3 | Re-ordering the main column | 16/11/2026 | built; checked on the live feed |
+| C1 | Editable, versioned config | 16/11/2026 | built; checked in a browser |
+| E4 | BULLION tab | 16/11/2026 | built; checked on the live feed |
+| E5 | NSE and MCX hours apart | 16/11/2026 | built; checked on the live feed |
+| E6 | Bullion signals and paper trades | 16/11/2026 | built; checked live, signal trades live since 17/11/2026 |
+| E7 | Live signal levels | 16/11/2026 | built, with unit tests |
+| E8 | Net volume per candle | 16/11/2026 | built, with unit and replay tests |
+| E9 | One Market view panel | 16/11/2026 | built; checked in a browser |
+| E10 | Headlines | 17/11/2026 | built, with unit tests |
+| E11 | Sector indices, ATM in Details | 17/11/2026 | built, with unit tests |
+| E12 | Macro evidence: dollar, crude, gold | 18/11/2026 | built; weights to be tuned on recorded weeks |
+| E13 | Futures OI, order flow and the other metal in the bullion bias | 18/11/2026 | built; replayed on 16–18/11 |
+| E14 | GIFT Nifty opening gap in the NIFTY bias | 19/11/2026 | built; checked against Upstox |
+| E15 | Factor switches in the Evidence panel | 19/11/2026 | built; superseded the same day by E16 |
+| E16 | Factor switches in the versioned config | 19/11/2026 | built; checked by the owner in the app |
+| — | Config drawer (not a milestone) | 19/11/2026 | built; checked by the owner in the app |
+| E17 | Paper bank account | 20/11/2026 | built; checked end to end on the synthetic feed |
+| E18 | Pause bullion around US data releases | 24/11/2026 | built, with unit tests |
+| — | Logout (not a milestone) | 24/11/2026 | built, with unit tests |
+| E19 | Executed paper trades page | 25/11/2026 | built; checked by the owner in the app |
+| — | Top bar redesign (not a milestone) | 25/11/2026 | built; checked by screenshot |
+| — | Performance pass (not a milestone) | 25/11/2026 | built; `make compact` not yet run on the live database |
+| — | Review fixes (not a milestone) | 26/11/2026 | built, with tests |
+| — | Frontend review fixes (not a milestone) | 26/11/2026 | built, with tests |
+| E20 | Paper trades opened by hand, whole-rupee levels | 26/11/2026 | built, with unit tests |
+| E21 | Gold BeES and Silver BeES | 26/11/2026 | built; accepted without an end-to-end check |
+| E22 | Rates strip under the top bar | 26/11/2026 | built; accepted without an end-to-end check |
+| E23 | Hover previews on Trades, Data and Latency | 27/11/2026 | built; accepted without an end-to-end check |
+| E24 | GOLDM and SILVERM, and lots per contract | 27/11/2026 | built; accepted without an end-to-end check |
+| E25 | Tabs by exchange: NSE and MCX | 27/11/2026 | built; accepted without an end-to-end check |
+| E26 | The Journal as the bank statement; the summary on Trades | 27/11/2026 | built, with unit tests |
+| E27 | Chart intervals: 10 s, 30 s, 1 m, 5 m | 27/11/2026 | built, with unit tests |
+| E28 | Open trades stand out on the Trades page | 27/11/2026 | built, with a unit test |
+| E29 | GOLDM and SILVERM: markets with their own signals | 27/11/2026 | built, with unit tests |
+| — | Config drawer, wider (not a milestone) | 09/12/2026 | built, with unit tests |
+| — | Bank page (not a milestone) | 09/12/2026 | built, with unit tests |
+| E30 | US prices for bullion (GLD, SLV, UUP) | 09/12/2026 | built; run live since 09/12/2026 |
+| E31 | Real yields and miners in the bullion bias (TIP, GDX, SIL) | 09/12/2026 | built; run live since 09/12/2026 |
+| — | Hiding an exchange's tabs (not a milestone) | 09/12/2026 | built, with unit tests |
+| — | MCX and US latency (not a milestone) | 09/12/2026 | built, with unit tests |
+| — | US quote filter (not a milestone) | 09/12/2026 | built, with unit tests; to be re-measured in US hours |
+| — | NSE hours and a new day (not a milestone) | 09/12/2026 | built, with unit tests; review fixes 10/12/2026 |
+| — | A smaller hello (not a milestone) | 09/12/2026 | built, with unit tests |
+| — | Frontend review fixes (not a milestone) | 10/12/2026 | built, with unit tests; one question waits for the owner |
+| — | Evidence and chart passes: monthly currency futures, info on hover, bullion readings after a restart, the dollar index out, a more compact chart (enhancements 48 to 52) | 10/12/2026 | built, with unit tests |
+| — | MCX options as evidence, the metals' card, ATR targets and stops (53 to 55) | 10/12/2026 | built, with unit tests |
+| — | Tools menu and Data drawer, London and US sessions, P&L at the levels, the forming bar, the log and Logs drawer (56 to 60) | 11/12/2026 | built |
+| — | BANK NIFTY and the BULLION tab removed, bias on hover, trade hints, spot metals from cTrader, Alpaca removed (61 to 66) | 14/12/2026 | built |
+| — | Chart source, next expiry, backfill after a gap, tab tickers, panel notes and strip (67 to 72) | 15/12/2026 | built |
+| — | Lots, a chart of each trade, the bias bar, the bias research (73 to 76) | 16/12/2026 | built; the research's second phase waits for the owner |
+| — | Docs baseline | 16/12/2026 | done |
+| E77.1–E77.11 | One codebase, three apps: full, NSE only, bullion only | 16/12/2026 to 18/12/2026 | built; version 2.0.0 |
+| E78 | The NSE gold and silver ETFs removed | 17/12/2026 | built |
+| E79 | What each app costs to run | 18/12/2026 | built; the full and NSE apps' live figures still to be taken |
+| E80.1–E80.3 | Paper trades and the bank as a module of their own | 19/12/2026 | built |
+| E81 | The bank inside Trade, and the Admin menu | 19/12/2026 | built |
+| E82.1–E82.4 | Paper trades fill, pay and settle like real ones; carry | 20/12/2026 | built |
+| E83 | No freeze after a long silence | 20/12/2026 | built |
+| E84 | The Mac's parameters are the defaults | 20/12/2026 | built |
+| E85 | A choice of Upstox login | 20/12/2026 | built; a trading day on the token still to be seen |
+| E87 | Trade analytics | 22/12/2026 | built |
+| E88 | The holiday lists, fetched and kept | 22/12/2026 | built; the hourly refresh still to be seen live |
+| E89–E91 | The expiry week's chart, by day, with the index | 22/12/2026 | built; Refresh still to be seen live |
+| E92 | Targets and stops on the exchange's tick | 22/12/2026 | built |
+| — | Docs compaction | 22/12/2026 | done |
+| E86 | A cloud server | — | planned: [deploy.md](deploy.md), Part 3 |
 | S3 | Switch the trigger on, on evidence | — | planned: after five live sessions of shadow data |
 
 ---
@@ -155,7 +179,7 @@ to disk for replay.
 replay provider reading it back; WebSocket push; latency stamps on every tick and the
 overlay; the top bar with market status, feed health and tick age.
 
-**Status (2026-11-12):** built and demoed on the synthetic provider. The Upstox parts (the
+**Status (12/11/2026):** built and demoed on the synthetic provider. The Upstox parts (the
 login, the real instrument master, the websocket adapter) came with Milestone 5, behind the
 same interfaces.
 
@@ -168,7 +192,7 @@ change since open and since the previous minute, max pain and build-up classes;
 `chain_minutes` once a minute; re-centring with live subscribe and unsubscribe; the chain
 table with ATM highlighted and OI heat; `/api/chain/{index}` and the `chain` frame.
 
-**Status (2026-11-12):** built on the synthetic provider. Both open questions were settled
+**Status (12/11/2026):** built on the synthetic provider. Both open questions were settled
 later on the live feed: IV comes from the feed and delta is computed when absent; opening
 OI is backfilled (Milestone 6).
 
@@ -182,7 +206,7 @@ nine indicators as pure functions with unit and property tests; the weighted agg
 with expiry-day reweighting; `config/params.toml` with validation (the reload button was
 replaced by C1); the chart with overlays, the bias meter and the evidence table.
 
-**Status (2026-11-12):** built on the synthetic provider. By design the bias is worked out
+**Status (12/11/2026):** built on the synthetic provider. By design the bias is worked out
 at every minute close whatever the market status (signals are what the hours gate), and
 indicators recompute over the stored window rather than incrementally.
 
@@ -195,7 +219,7 @@ re-arm knob, off by default; hours and feed-live gates); expiry-day point target
 the feed's delta or Black-Scholes; the `signals` table; REST and WS frames; a gate reason
 per index; the signal card with countdown, chart markers and the day's history.
 
-**Status (2026-11-12):** built on the synthetic provider.
+**Status (12/11/2026):** built on the synthetic provider.
 
 ## Milestone 5 — Paper trading and journal
 
@@ -209,7 +233,7 @@ picked up again; open trades on the dashboard with live P&L and the bias-reverse
 the Journal with summary cards. The live Upstox feed (login, instrument master, websocket)
 came in the same milestone.
 
-**Status (2026-11-13):** built; this completed version 1.0.0. The click-through from a
+**Status (13/11/2026):** built; this completed version 1.0.0. The click-through from a
 trade to its signal's evidence came later, with the Trades page (E19).
 
 ## Milestone 6 — Hardening for daily use
@@ -223,7 +247,7 @@ chain snapshot, each part failing on its own); feed gaps detected, logged to
 (`TRADEDISHA_REPLAY_DROP`); tick pruning with the Data panel; `make start`, the backend
 serving the built page.
 
-**Status (2026-11-13):** built. The demo and the full-day soak were run by the owner, and
+**Status (13/11/2026):** built. The demo and the full-day soak were run by the owner, and
 the backfill is in daily use.
 
 ---
@@ -233,8 +257,7 @@ the backfill is in daily use.
 Built after release 1.0.0. Each request, with what was decided and the items left for
 later, is documented in [enhancements.md](enhancements.md), the companion to
 [intent.md](intent.md), and merged into intent.md from time to time. Merged items are
-taken out of enhancements.md; the "enhancement N" cited below for items 1 to 47 is in
-`git show f06ba34:docs/enhancements.md`.
+taken out of enhancements.md, whose header says where their text is.
 
 ## Milestone E1 — Layout, dates and index details
 
@@ -247,7 +270,7 @@ and the 52-week range per index; the index details view. Previous close is store
 recorded ticks, so a replay shows change on the day. Design: spec §6.2, §6.5, §7.4, §12,
 §13.2–13.4.
 
-**Status (2026-11-13):** built, and checked by the owner on the live feed, including the
+**Status (13/11/2026):** built, and checked by the owner on the live feed, including the
 52-week figures against NSE's and India VIX ticking.
 
 ## Milestone E2 — Minimisable panels
@@ -260,7 +283,7 @@ one-line summary; a minimised signal or open-trades panel opens itself for a new
 trade; "Restore panels" in the top bar; the open paper trades panel always on the page.
 Design: spec §13.2 (PanelFrame, SidePanel).
 
-**Status (2026-11-13):** built, with unit tests; checked in a browser, and on a live day
+**Status (13/11/2026):** built, with unit tests; checked in a browser, and on a live day
 by the owner.
 
 ## Milestone S1 — Signal yardstick and order-flow recording
@@ -273,7 +296,7 @@ followed to target, stop or neither, with best and worst move and lateness (§9.
 scorecard (`GET /api/signals/scorecard`, the outcome column, a day line) and
 `tools/score.py` to replay recorded days. Design: spec §6.2, §9.5, §11, §12.1, §13.2.
 
-**Status (2026-11-13):** built. The order-flow fields are recorded live, and table growth
+**Status (13/11/2026):** built. The order-flow fields are recorded live, and table growth
 is watched from the Data panel (spec §17).
 
 ## Milestone S2 — Order-flow trigger, in shadow
@@ -287,7 +310,7 @@ inside the minute); a shadow engine running whichever rule is not live, its sign
 the same way, greyed on the page and never tradable; the scorecard split by rule and the
 flow line under the evidence. Design: spec §8.5, §9.6, §12, §13.2.
 
-**Status (2026-11-14):** built. The shadow rule has run on the live sessions since
+**Status (14/11/2026):** built. The shadow rule has run on the live sessions since
 16/11/2026; switching it on waits for S3.
 
 ## Milestone E3 — Re-ordering the main column
@@ -298,7 +321,7 @@ flow line under the evidence. Design: spec §8.5, §9.6, §12, §13.2.
 tolerantly, and reset by "Restore panels"; the index tabs and the option chain stay put.
 Design: spec §13.2 (Panel order).
 
-**Status (2026-11-16):** built, with unit tests; checked in a browser on the live feed.
+**Status (16/11/2026):** built, with unit tests; checked in a browser on the live feed.
 
 ## Milestone C1 — Editable, versioned config
 
@@ -310,7 +333,7 @@ never rewritten (a revert is a new one); the edit form, the history with revert,
 signal's `config_version` as a chip; the old reload button removed. Design: spec §3.2,
 §12, §13.2 (Config control, ConfigVersionChip).
 
-**Status (2026-11-16):** built, with unit tests; checked in a browser.
+**Status (16/11/2026):** built, with unit tests; checked in a browser.
 
 ## Milestone E4 — BULLION tab
 
@@ -322,7 +345,7 @@ MCX file; a card per metal with the day's figures, liquidity, the contract's ran
 limits, the next month and the gold/silver ratio. Display only at first (E6 added signals
 and trades). Design: spec §6.6, §13.2.
 
-**Status (2026-11-16):** built, with unit tests; checked by the owner on the live feed.
+**Status (16/11/2026):** built, with unit tests; checked by the owner on the live feed.
 
 ## Milestone E5 — NSE and MCX hours apart
 
@@ -333,7 +356,7 @@ and trades). Design: spec §6.6, §13.2.
 `holiday`) in the health frame; the banner and the top bar following the tab; session
 banners in amber. Design: spec §6.6 (Hours and liveness), §14.
 
-**Status (2026-11-16):** built, with unit tests; checked on the live feed, including a
+**Status (16/11/2026):** built, with unit tests; checked on the live feed, including a
 network drop while MCX was open.
 
 ## Milestone E6 — Bullion signals and paper trades
@@ -347,7 +370,7 @@ rows in the Journal, `bullion_ticks` (migration 011) with a bullion replay, and 
 bullion desk running `eval_offset_seconds` after each minute. Design: spec §6.6, §9a, §10,
 §13.2.
 
-**Status (2026-11-16):** built, with unit and replay tests. The bias, evidence and panels
+**Status (16/11/2026):** built, with unit and replay tests. The bias, evidence and panels
 were checked live; a live bullion paper trade is still to be seen.
 
 ## Milestone E7 — Live signal levels
@@ -359,7 +382,7 @@ price, and a paper trade gets the levels that were on screen.
 now, sent as `SignalOut.live` and a `signal_live` frame once a second; the card's Fired
 and Live rows; a paper trade taking the live levels at its fill. Design: spec §9.3, §10.1.
 
-**Status (2026-11-16):** built, with unit tests.
+**Status (16/11/2026):** built, with unit tests.
 
 ## Milestone E8 — Net volume per candle
 
@@ -369,7 +392,7 @@ and Live rows; a paper trade taking the live levels at its fill. Design: spec §
 `bv` and `sv` on the candles and the near future's candles in the index response; a
 net-volume pane under the price chart. Display only. Design: spec §7.1, §11, §12, §13.2.
 
-**Status (2026-11-16):** built, with unit and replay tests.
+**Status (16/11/2026):** built, with unit and replay tests.
 
 ## Milestone E9 — One Market view panel
 
@@ -380,7 +403,7 @@ the signal on its own row.
 the signal as its own panel; every panel moving on its own; an older stored layout carried
 over. Design: spec §13.1, §13.2 (Panel order, PanelFrame).
 
-**Status (2026-11-16):** built, with unit tests; checked in a browser.
+**Status (16/11/2026):** built, with unit tests; checked in a browser.
 
 ## Milestone E10 — Headlines
 
@@ -393,7 +416,7 @@ chain with its divider, day groups, unseen marks and index chips. Display only: 
 reaches the bias or signals, nothing is stored. Design: spec §3.1, §6.7, §12.2, §13.1,
 §13.2.
 
-**Status (2026-11-17):** built, with unit tests.
+**Status (17/11/2026):** built, with unit tests.
 
 ## Milestone E11 — Sector indices, ATM in Details
 
@@ -404,7 +427,7 @@ NIFTY), subscribed and recorded like VIX; `IndexStats.sectors`; the Sectors bloc
 Index panel; ATM and the strike count moved into Details. Display only. Design: spec §3.1,
 §7.4, §13.1, §13.2 (IndexTiles).
 
-**Status (2026-11-17):** built, with unit tests.
+**Status (17/11/2026):** built, with unit tests.
 
 ## Milestone E12 — Macro evidence: dollar, crude, gold
 
@@ -416,7 +439,7 @@ the currency futures and MCX crude; each market's move over `macro.window_minute
 with its sign; a fourth evidence group, `macro`, with its own weight. Design: spec §3.2,
 §6.8, §8.4, §8.6, §9a; signal.md §3.4, §4, §13.
 
-**Status (2026-11-18):** built, with unit tests. The weights and full-strength moves are
+**Status (18/11/2026):** built, with unit tests. The weights and full-strength moves are
 starting values, to be tuned with `tools/score.py` on recorded weeks.
 
 ## Milestone E13 — Futures OI, order flow and the other metal in the bullion bias
@@ -429,7 +452,7 @@ future, not just its price.
 and `bullion_weights()`; a volume jump after a silence counted but not signed. Design:
 spec §7.1, §8.4, §9a; signal.md §13.
 
-**Status (2026-11-18):** built, with unit tests. Replayed on the MCX sessions of
+**Status (18/11/2026):** built, with unit tests. Replayed on the MCX sessions of
 16–18/11/2026 against the previous build: 168 bullion signals before, 80 after; SILVER
 better (+0.04 % → +0.10 % per signal), GOLD worse (+0.04 % → −0.02 %). Too little data to
 judge; the weights are starting values.
@@ -444,7 +467,7 @@ in `gift_nifty`; the overnight move scored at the open and fading over
 `macro.gift_fade_minutes`; three `macro.gift_*` parameters. Design: spec §6.8, §8.6;
 signal.md §3.4.
 
-**Status (2026-11-19):** built, with unit tests; checked against Upstox on 19/11/2026.
+**Status (19/11/2026):** built, with unit tests; checked against Upstox on 19/11/2026.
 Replayed on 16–18/11/2026 it changed no signal: in the macro group it moves NIFTY's bias by
 at most about 0.02, so real influence needs a weight of its own, which is the owner's call.
 
@@ -456,7 +479,7 @@ on its Evidence row; every factor is on by default.
 **Built:** `aggregate(off=...)`, giving a switched-off factor weight 0 and its share to the
 live ones, and switches on the Evidence rows. Design: spec §8.4; signal.md §4, §11.
 
-**Status (2026-11-19):** built, and superseded the same day by E16, which moved the
+**Status (19/11/2026):** built, and superseded the same day by E16, which moved the
 switches into the versioned config.
 
 ## Milestone E16 — Factor switches in the versioned config
@@ -469,7 +492,7 @@ model; `ParameterService.set_factor` and `PUT /api/parameters/factors/{scope}/{n
 version per flip; the Factors tab; read-only switches in Evidence; a test keeping the
 names equal to the engines'. Design: spec §8.4; signal.md §4, §11.
 
-**Status (2026-11-19):** built, with unit tests; checked by the owner in the app.
+**Status (19/11/2026):** built, with unit tests; checked by the owner in the app.
 
 ## Config drawer (19/11/2026, not a milestone)
 
@@ -481,7 +504,7 @@ under each value), Factors (a one-line explanation each) and Versions (the one i
 marked), closing on its button, the backdrop or Escape. Design: spec §13.2 (Config
 control).
 
-**Status (2026-11-19):** built, with unit tests; checked by the owner in the app.
+**Status (19/11/2026):** built, with unit tests; checked by the owner in the app.
 
 ## Milestone E17 — Paper bank account
 
@@ -494,7 +517,7 @@ market; the money a trade blocks and settles; `bank_ledger` (migration 015) with
 and withdrawals when the opening balance changes; `GET /api/bank` and the `bank` frame;
 the bank strip on the dashboard and the ledger in the Journal. Design: spec §10.5.
 
-**Status (2026-11-20):** built, with unit tests; checked end to end on the synthetic feed,
+**Status (20/11/2026):** built, with unit tests; checked end to end on the synthetic feed,
 including a withdrawal, a refused trade and the deposit back.
 
 ## Milestone E18 — Pause bullion around US data releases
@@ -507,7 +530,7 @@ file; the window and what else it stops are parameters.
 parameters and the two switches (end a waiting signal, refuse a trade by hand); the reason
 on the signal card. Design: spec §9a; signal.md §13.6, §13.8–13.10.
 
-**Status (2026-11-24):** built, with unit tests.
+**Status (24/11/2026):** built, with unit tests.
 
 ## Logout (24/11/2026, not a milestone)
 
@@ -518,7 +541,7 @@ in again without restarting the app.
 and closing the feed socket until the next login; Logout in the top bar, asking once before
 it acts. Design: spec §4, §12.
 
-**Status (2026-11-24):** built, with unit tests.
+**Status (24/11/2026):** built, with unit tests.
 
 ## Milestone E19 — Executed paper trades page
 
@@ -531,7 +554,7 @@ evidence at the minute it fired. Display only; nothing new is stored.
 trades by day, and each trade's detail; the Journal keeping the bank and the summary cards.
 Design: spec §12, §13.2 (Trades page).
 
-**Status (2026-11-25):** built, with unit tests; checked by the owner in the app.
+**Status (25/11/2026):** built, with unit tests; checked by the owner in the app.
 
 ## Top bar redesign (25/11/2026, not a milestone)
 
@@ -544,7 +567,7 @@ dashboard's tools, the app's tools, Login or Logout on its own); a fixed-width t
 the Config button showing the version only; wrapping instead of scrolling. Design: spec
 §13.1, §13.2.
 
-**Status (2026-11-25):** built, with unit tests; checked by screenshot at 1440, 1280 and
+**Status (25/11/2026):** built, with unit tests; checked by screenshot at 1440, 1280 and
 1024 px, dark and light.
 
 ## Performance pass (25/11/2026, not a milestone)
@@ -557,7 +580,7 @@ was in the browser, plus two bugs.
 reading the slices that change with the frames; one shared clock per interval; SQLite
 incremental vacuum, with `make compact` for an older file. Design: spec §10.4, §11, §14a.
 
-**Status (2026-11-25):** built, with unit tests. `make compact` is not yet run on the live
+**Status (25/11/2026):** built, with unit tests. `make compact` is not yet run on the live
 database (it needs the app stopped).
 
 ## Review fixes (26/11/2026, not a milestone)
@@ -570,7 +593,7 @@ before the candles drive the bias; a late tick no longer reopening a flushed can
 Logout during a reconnect; the gate reasons sent with the bias of the same minute.
 Design: spec §7.1, §12.1.
 
-**Status (2026-11-26):** built, with tests.
+**Status (26/11/2026):** built, with tests.
 
 ## Frontend review fixes (26/11/2026, not a milestone)
 
@@ -582,7 +605,7 @@ fixed. Each fix started with a test that failed on the old code.
 row; the "applies from" minute after a save; a price flash no longer stuck. Design: spec
 §12.2.
 
-**Status (2026-11-26):** built, with tests.
+**Status (26/11/2026):** built, with tests.
 
 ## Milestone E20 — Paper trades opened by hand
 
@@ -601,7 +624,7 @@ trades, the signal cut-off included; a `manual` scope in the stats. A follow-up
 a level rounded onto the entry moves a rupee out, the 0.05 stop floor). Design: spec
 §9.3, §10.1, §11, §12, §13.2 (TradeTicket, LevelsEditor).
 
-**Status (2026-11-26):** built, with unit tests.
+**Status (26/11/2026):** built, with unit tests.
 
 ## Milestone E21 — Gold BeES and Silver BeES on the BULLION tab
 
@@ -615,7 +638,7 @@ with Details and a "NSE closed" note. On the way, two flaky tests were fixed
 (`test_level_rounding`'s property test, `test_net_volume`'s volume baseline). Design: spec
 §6.6 (Gold and silver ETFs), §13.2.
 
-**Status (2026-11-26):** built, with unit tests; accepted by the owner without an
+**Status (26/11/2026):** built, with unit tests; accepted by the owner without an
 end-to-end check in the running app.
 
 ## Milestone E22 — Rates strip under the top bar
@@ -627,7 +650,7 @@ in a strip under the top bar on every page; a click opens the tab (enhancement 2
 `quotes` frame; `RatesStrip`, read through `LiveRatesStrip` so its frames never re-render
 `App`. Design: spec §12, §13.2 (RatesStrip).
 
-**Status (2026-11-26):** built, with unit tests; accepted by the owner without an
+**Status (26/11/2026):** built, with unit tests; accepted by the owner without an
 end-to-end check in the running app.
 
 ## Milestone E23 — Hover previews on Trades, Data and Latency
@@ -640,7 +663,7 @@ closes it), mounted only while open; `OpenTradesPeek`, `DataPeek` and `LatencyPe
 reusing the panels' own data. Code comments' wrong enhancement tags on the ETF and rates
 code were corrected. Design: spec §13.2 (TopBar, hover cards).
 
-**Status (2026-11-26):** built, with unit tests; accepted by the owner without an
+**Status (26/11/2026):** built, with unit tests; accepted by the owner without an
 end-to-end check in the running app.
 
 ## Milestone E24 — GOLDM and SILVERM, and lots per contract
@@ -657,7 +680,7 @@ contract to trade was retired by E29. A test that failed before about 12:20 IST
 (`test_net_volume`'s ticks 700 minutes ahead) was fixed. Design: spec §6.6 (Minis), §10.1,
 §13.2 (BullionCards, TradeTicket).
 
-**Status (2026-11-27):** built, with unit tests; accepted by the owner without an
+**Status (27/11/2026):** built, with unit tests; accepted by the owner without an
 end-to-end check in the running app.
 
 ## Milestone E25 — Tabs by exchange: NSE and MCX
@@ -671,7 +694,7 @@ its data goes; `lib/tabs.ts` and the grouped `IndexTabs`; NSE's BULLION as the E
 alone with no chain; the metal switch removed; the rates strip opening the MCX tab or NSE's
 BULLION. Design: spec §13.1, §13.2 (IndexTabs, MCX tabs, NSE BULLION tab, RatesStrip).
 
-**Status (2026-11-27):** built, with unit tests; accepted by the owner without an
+**Status (27/11/2026):** built, with unit tests; accepted by the owner without an
 end-to-end check in the running app.
 
 ## Milestone E26 — The Journal as the bank statement; the summary on Trades
@@ -688,7 +711,7 @@ by-market table (it replaced the first build's summary cards); the table folding
 neutral call / put / long / short tags in place of green and red. Design: spec §10.5
 (Statement), §13.2 (Bank page, Trades page).
 
-**Status (2026-11-27):** built, with unit tests.
+**Status (27/11/2026):** built, with unit tests.
 
 ## Milestone E27 — Chart intervals: 10 s, 30 s, 1 m, 5 m
 
@@ -702,7 +725,7 @@ grouping the 1-minute candles; `indicators/chart.py` for the lines on any series
 chart, remembered in the browser. Design: spec §7.1 (Chart intervals), §12, §13.2
 (PriceChart).
 
-**Status (2026-11-27):** built, with unit tests. Seeding a recorded day (191,457 ticks over
+**Status (27/11/2026):** built, with unit tests. Seeding a recorded day (191,457 ticks over
 six keys) takes about 1.2 s at start.
 
 ## Milestone E28 — Open trades stand out on the Trades page
@@ -714,7 +737,7 @@ Frontend only.
 left edge, and a pulsing dot before its name and on "Open now" (still under reduced
 motion). Design: spec §13.2 (Trades page).
 
-**Status (2026-11-27):** built, with a unit test.
+**Status (27/11/2026):** built, with a unit test.
 
 ## Milestone E29 — GOLDM and SILVERM: markets with their own signals
 
@@ -729,7 +752,7 @@ version loads); margin by metal family; factor switches `factors.goldm` and
 before this stay under GOLD. Design: spec §6.6 (Minis), §8.4, §9a, §13.2 (MCX tabs,
 BullionCards).
 
-**Status (2026-11-27):** built, with unit tests.
+**Status (27/11/2026):** built, with unit tests.
 
 ## Config drawer, wider (09/12/2026, not a milestone)
 
@@ -742,7 +765,7 @@ complete), the params.toml default and the signal.md or spec.md section, sent by
 `/parameters/schema`; the range hint under each input (`rangeHint` in `lib/config.ts`).
 Enhancement 8c; design: spec §3.2, §13.2 (Config control).
 
-**Status (2026-12-09):** built, with unit tests.
+**Status (09/12/2026):** built, with unit tests.
 
 ## Bank page (09/12/2026, not a milestone)
 
@@ -753,7 +776,7 @@ opening it; component `BankPage`); the statement newest first by default, flippe
 button or the Date header and remembered in the browser. Enhancement 39; design: spec
 §13.1, §13.2 (Bank page).
 
-**Status (2026-12-09):** built, with unit tests.
+**Status (09/12/2026):** built, with unit tests.
 
 ## Milestones E30 and E31 — US prices in the bullion bias
 
@@ -769,7 +792,7 @@ with its ticks on the tick bus as `US|<symbol>`, a side market recorded in
 SLV and UUP on the rates strip and in `quotes`; the metal card's US line. Design: spec
 §6.8 (US prices), §9a, §13.2, §16; signal.md §13.3, §13.10.
 
-**Status (2026-12-09):** built, with unit tests; run live from the evening of 09/12/2026,
+**Status (09/12/2026):** built, with unit tests; run live from the evening of 09/12/2026,
 all six symbols recorded (the latency and quote-filter work below measured the feed).
 
 ## Hiding an exchange's tabs (09/12/2026, not a milestone)
@@ -778,10 +801,11 @@ all six symbols recorded (the latency and quote-filter work below measured the f
 
 **Built:** each exchange label in the tab bar shows or hides that exchange's tabs ("NSE ▸ 3"
 when hidden), remembered in the browser; the last open exchange cannot be hidden; a hidden
-selected tab moves to the first open one; a hidden exchange's rates leave the rates strip
-too (US prices stay), and the strip lists the NSE ETFs before MCX. Display only. Enhancement 42; design: spec §13.2 (IndexTabs).
+selected tab moves to the first open one; a hidden exchange's rates leave the rates strip too
+(US prices stay), and the strip lists the NSE ETFs before MCX. Display only. Enhancement 42;
+design: spec §13.2 (IndexTabs).
 
-**Status (2026-12-09):** built, with unit tests.
+**Status (09/12/2026):** built, with unit tests.
 
 ## MCX and US latency (09/12/2026, not a milestone)
 
@@ -795,7 +819,7 @@ too (US prices stay), and the strip lists the NSE ETFs before MCX. Display only.
 
 Enhancement 43; design: spec §14a (Measurement).
 
-**Status (2026-12-09):** built, with unit tests.
+**Status (09/12/2026):** built, with unit tests.
 
 ## US quote filter (09/12/2026, not a milestone)
 
@@ -807,7 +831,7 @@ or ask. A quote that moves only the sizes updates the symbol's state and is held
 except a 10 s heartbeat that keeps thin symbols fresh. About 73% fewer US ticks and rows.
 Enhancement 44; design: spec §6.8.
 
-**Status (2026-12-09):** built, with unit tests; to be re-measured in US hours.
+**Status (09/12/2026):** built, with unit tests; to be re-measured in US hours.
 
 ## NSE hours and a new day (09/12/2026, not a milestone)
 
@@ -822,9 +846,9 @@ Enhancement 44; design: spec §6.8.
 
 Enhancement 45; design: spec §7.1, §4, §14.
 
-**Status (2026-12-09):** built, with unit tests.
+**Status (09/12/2026):** built, with unit tests.
 
-**Review fixes (2026-12-10):**
+**Review fixes (10/12/2026):**
 - the new-day swap is serialised, and the hub follows a fresh session even if its start
   fails;
 - `started_day` is the day the start began;
@@ -841,7 +865,7 @@ the active signals keep theirs for the signal card. About 340 KB of the evening'
 and the stored evidence is no longer decoded for the list. Enhancement 46; design: spec
 §12.2.
 
-**Status (2026-12-09):** built, with unit tests.
+**Status (09/12/2026):** built, with unit tests.
 
 ## Frontend review fixes (10/12/2026, not a milestone)
 
@@ -858,7 +882,7 @@ and the stored evidence is no longer decoded for the list. Enhancement 46; desig
 - nits: the version chip, re-renders, the ticket's re-quote and stale price, the history's
   evidence, and the `bullion_eval_lag` row (enhancement 43).
 
-**Status (2026-12-10):** built, with unit tests. Item 13 (what R means) waits for the owner.
+**Status (10/12/2026):** built, with unit tests. Item 13 (what R means) waits for the owner.
 
 ## Monthly currency futures (10/12/2026, not a milestone)
 
@@ -869,7 +893,7 @@ month, never traded, and left Dollar and USD/INR on "no price" for the indices a
 **Built:** `parse_currency_futures` skips rows marked `weekly`, so the near month is the
 monthly contract (live and replay).
 
-**Status (2026-12-10):** built, with a unit test.
+**Status (10/12/2026):** built, with a unit test.
 
 ## Evidence info on hover (10/12/2026, not a milestone)
 
@@ -880,7 +904,7 @@ Enhancement 48.
 of data, last tick), filled in by the engines and the session's macro and US reads, stored
 with the bias; an info icon on each Evidence row with a hover card.
 
-**Status (2026-12-10):** built, with unit tests.
+**Status (10/12/2026):** built, with unit tests.
 
 ## Bullion OI and order flow after a restart (10/12/2026, not a milestone)
 
@@ -892,7 +916,7 @@ minutes' buy/sell split from the day's `bullion_ticks`, called from
 `FeedSession.restore_bullion` after the candle backfill; only recording that runs up to the
 restart (parameter `bullion.restore_max_gap_minutes`, 5).
 
-**Status (2026-12-10):** built, with unit tests and a dry run on the day's recording.
+**Status (10/12/2026):** built, with unit tests and a dry run on the day's recording.
 
 ## Dollar index taken out (10/12/2026, not a milestone)
 
@@ -901,7 +925,7 @@ restart (parameter `bullion.restore_max_gap_minutes`, 5).
 **Built:** the `dollar_index` vote, `macro.dollar_full_pct`, its factor switches and the
 EUR/INR, GBP/INR and JPY/INR subscriptions removed; stored versions with them still load.
 
-**Status (2026-12-10):** built, with unit tests.
+**Status (10/12/2026):** built, with unit tests.
 
 ## A more compact chart (10/12/2026, not a milestone)
 
@@ -911,7 +935,7 @@ EUR/INR, GBP/INR and JPY/INR subscriptions removed; stored versions with them st
 a column left of the chart (`ChartSide`); the net-volume pane down from a fifth of the
 chart to an eighth.
 
-**Status (2026-12-10):** built, with unit tests.
+**Status (10/12/2026):** built, with unit tests.
 
 ## MCX options as evidence (10/12/2026, enhancement 53)
 
@@ -919,441 +943,20 @@ chart to an eighth.
 change, OI walls, IV skew) in a new `options` group, and show in an "MCX options" panel on
 the MCX tabs. Signals and paper trades stay on the future.
 
-**Design:** [enhancements.md](enhancements.md) item 53 (the owner's decisions and every
-default). When built it moves into spec §6.6 and §9a and signal.md §13.
+**Built**, test-first, in nine tasks (their list is in `git show e915199:docs/plan.md`):
+- The options read from the MCX instrument file with the future each is written on
+  (`Instrument.underlying_key`), and implied volatility from Black-76 where the feed sends
+  none.
+- `BullionChains`: the series in use and its roll, the window of strikes placed on its
+  future's price and re-centred at a minute's turn, a reading a minute, and the day's
+  readings rebuilt after a restart.
+- The `options` group with its parameters and factor switches. A vote with nothing to read
+  is `warming`, so the bias is then what it would be without the options.
+- The `bullion_chain` frame, the panel (a mini shows its metal's options) and the group in
+  the Evidence table.
 
-**Demo:** replay a recorded MCX day with `TRADEDISHA_REPLAY_BULLION=true`, or run live in
-MCX hours. The SILVER tab shows the options panel with walls and ATM marked, and the
-Evidence table has an "Options (MCX)" group whose rows read once 30 minutes are recorded.
-The GOLDM tab shows GOLD's chain.
-
-> For agentic workers: use superpowers:executing-plans (or subagent-driven-development).
-> Steps use `- [ ]` checkboxes. Run every `uv` command from `backend/`.
-
-### Global constraints
-
-- No real-order code path, not even behind a flag. The options are read, never traded.
-- uv only; `make check` green before the work is called done; no commit without the
-  owner's yes; the owner is asked about an end-to-end check once `make check` is green.
-- Trading logic test-first: the votes, series choice, window and roll come with failing
-  tests first; the votes also get hypothesis tests that every score is within −1..+1.
-- Every new tunable: in `parameters/model.py` with a description, in `parameters/guide.py`
-  (raise/lower text and doc section `SIG13`), in `config/params.toml`.
-- Every new vote has a factor switch in `BullionFactors` (`tests/test_factors.py` checks).
-- Nothing in the options can stop the index feed or the bullion futures: every load step
-  fails soft and logs a warning.
-- Timestamps are epoch ms; market dates IST; nothing reads the wall clock (use the
-  injected clock, `ms_to_ist`).
-- Dates on the page DD/MM/YYYY.
-
-### Review focus
-
-1. **The series rolls mid-session** (the roll date arrives while MCX is open): history is
-   cleared, the old keys unsubscribed and the new ones subscribed, and the votes warm up
-   again instead of comparing two expiries. Test in Task 3.
-2. **The options never tick** (thin market, Upstox sends nothing for them): the `options`
-   group is idle and hands its share on, so the bias equals today's. Test in Task 6.
-3. **A series written on a later future** (GOLD's Feb options on the April future): the
-   ATM and walls are read on that future's price, which is subscribed even though no tab
-   trades it. Test in Task 3.
-4. **An option tick with no IV** (`iv` None or 0): IV comes from Black-76; a premium below
-   intrinsic or zero gives no IV (None), never an exception. Test in Task 2.
-5. **A window strike with no OI yet** (no tick this session): it counts as absent, not
-   zero, in PCR and the walls. A PCR with no call OI at all is None (warming). Test in Task 4.
-
-### Files
-
-| File | What it holds |
-|---|---|
-| `backend/tradedisha/instruments/models.py` | `Instrument.underlying_key` (new optional field) |
-| `backend/tradedisha/instruments/upstox_master.py` | `parse_commodity_options`, `read_commodity_options` |
-| `backend/tradedisha/indicators/greeks.py` | `black76_price`, `black76_iv` |
-| `backend/tradedisha/market/bullion_chain.py` (new) | series choice, strike window, `MetalChain`, `BullionChains` |
-| `backend/tradedisha/indicators/bullion_options.py` (new) | the three votes |
-| `backend/tradedisha/indicators/__init__.py`, `engine/aggregator.py` | the `options` group |
-| `backend/tradedisha/parameters/model.py`, `guide.py`, `config/params.toml` | parameters and switches |
-| `backend/tradedisha/engine/bullion_bias.py`, `engine/evidence.py`, `engine/bullion_desk.py` | the votes in the bias, their info |
-| `backend/tradedisha/market/session.py` | loading, subscribing, recentre/roll, restore, housekeeping |
-| `backend/tradedisha/api/bullion_chain.py` (new), `api/ws.py`, `api/analysis.py` | `bullion_chain` frame and hello |
-| `frontend/src/api/types.ts`, `state/store.ts` | the frame's types and slice |
-| `frontend/src/components/BullionOptions/` (new), `Live/Live.tsx`, `App.tsx` | the panel |
-| `frontend/src/components/EvidenceTable/EvidenceTable.tsx`, `lib/factors.ts` | the group and labels |
-
-### Task 1: MCX options from the instrument file
-
-**Interfaces.** Produces:
-- `Instrument.underlying_key: str | None = None` (last field, so existing calls are
-  unchanged).
-- `parse_commodity_options(records: Iterable[Mapping[str, Any]], names: Iterable[str]) -> list[Instrument]`:
-  - Takes `MCX_FO` rows with `instrument_type` CE or PE, `underlying_symbol` in `names`, an
-    expiry and a strike, and not `weekly`.
-  - `name` is the `underlying_symbol`, `strike` is `strike_price`, and `underlying_key`
-    comes from the file. `tick_size` and `qty_multiplier` are read as in
-    `parse_commodities`.
-- `read_commodity_options(path: Path, names: list[str]) -> list[Instrument]`.
-
-- [x] Write `tests/instruments/test_mcx_options.py`. It uses records shaped like the real
-      file (the keys listed in the design: `segment`, `instrument_type`,
-      `underlying_symbol`, `underlying_key`, `strike_price`, `expiry`, `lot_size`,
-      `tick_size`, `qty_multiplier`, `trading_symbol`, `weekly`), with these tests:
-  - `test_options_of_the_wanted_metals_are_read_with_strike_and_underlying`: a SILVER
-    238000 PE row gives `strike == 238000.0`, `instrument_type == "PE"`,
-    `underlying_key == "MCX_FO|579304"` and `name == "SILVER"`.
-  - `test_futures_other_metals_and_weekly_rows_are_left_out`: a FUT row, a CRUDEOIL CE row
-    and a `weekly: True` GOLD CE row all give `[]`.
-- [x] Run `uv run pytest tests/instruments/test_mcx_options.py` and confirm it fails with
-      an import error.
-- [x] Implement the field and both functions.
-- [x] Run the tests and confirm they pass. Also run `uv run pytest tests/instruments`
-      (nothing else breaks).
-
-### Task 2: Black-76 implied volatility
-
-**Interfaces.** Produces, in `indicators/greeks.py`:
-- `black76_price(future: float, strike: float, t_years: float, iv_pct: float, *, call: bool) -> float`.
-  Undiscounted: MCX options settle into futures, and a day's discounting is noise here.
-- `black76_iv(premium: float, future: float, strike: float, t_years: float, *, call: bool) -> float | None`.
-  Returns percent. Bisection on 0.1–300 % to a tolerance of 0.01 IV points, at most 100
-  iterations.
-- `black76_iv` returns None when:
-  - the premium is at or below intrinsic (beyond the 0.5 % allowance below),
-  - `t_years <= 0`,
-  - any input is `<= 0`,
-  - or the premium is above the price at 300 %.
-
-- [x] Write the tests in `tests/indicators/test_greeks.py`:
-  - `test_black76_iv_recovers_the_volatility_it_priced`: a parametrised round trip of
-    price then IV at 10, 25 and 60 % for a call and a put, ATM and 3 % either side,
-    `t_years = 20/365`. IV is recovered within 0.05.
-  - `test_black76_iv_is_none_where_no_volatility_fits`: zero premium; a premium below
-    intrinsic (call, F = 105, K = 100, premium 4); expired (`t_years = 0`).
-  - `test_call_and_put_at_the_same_strike_give_the_same_iv`: put-call parity on a future,
-    `C − P = F − K`.
-- [x] Run them and confirm they fail.
-- [x] Implement.
-- [x] Run them and confirm they pass.
-
-### Task 3: The bullion chain (series, window, minutes, roll, re-centre)
-
-**Interfaces.** Consumes Task 1's `Instrument` options and Task 2's `black76_iv`. Produces,
-in `market/bullion_chain.py`:
-
-```python
-@dataclass(frozen=True)
-class OptionSeries:
-    metal: str                     # GOLD or SILVER
-    expiry: date
-    underlying_key: str
-    step: float                    # the smallest gap between its strikes
-    pairs: tuple[StrikePair, ...]  # every strike of the series, ascending
-
-def pick_series(options: list[Instrument], metal: str, today: date, roll_days: int) -> OptionSeries | None
-    # nearest expiry with (expiry - today).days > roll_days; the strikes with both CE and PE
-
-def strike_window(series: OptionSeries, price: float, n: int) -> list[StrikePair]
-    # the strike nearest `price` and n either side (fewer at the series' ends)
-
-@dataclass(frozen=True)
-class StrikeMinute:
-    strike: float
-    call_oi: int | None
-    put_oi: int | None
-    call_iv: float | None
-    put_iv: float | None
-    call_ltp: float | None
-    put_ltp: float | None
-
-@dataclass(frozen=True)
-class ChainMinute:
-    minute_ts: int
-    price: float                   # the series' underlying future at the minute's end
-    step: float
-    strikes: tuple[StrikeMinute, ...]  # the window, ascending
-
-class MetalChain:
-    def __init__(self, metal: str, options: list[Instrument], *, params: Callable[[], ParameterSet]) -> None
-    series: OptionSeries | None
-    keys: frozenset[str]           # the window's CE and PE keys plus the underlying key
-    def start(self, today: date, price: float | None) -> None   # pick the series and window
-    def on_tick(self, t: Tick) -> None                           # merge_tick per key; ignores foreign keys
-    def close_through(self, now_ms: int) -> SubscriptionChange | None
-        # closes each minute that ended before now_ms (one ChainMinute per minute with
-        # ticks); then rolls (a new day reaches roll_days: clear history, new series) or
-        # re-centres (ATM `option_recenter_strikes` from the centre); returns the keys to
-        # add and remove (index = f"{metal} options")
-    def history(self, upto_minute_ts: int) -> list[ChainMinute]  # at most 120 minutes kept
-    def restore(self, ticks: Iterable[Tick], *, before_ms: int, max_gap_ms: int | None) -> int
-        # as BullionTracker.restore (E49): `_recent_run` per key, then close the minutes
-
-class BullionChains:
-    def __init__(self, chains: dict[str, MetalChain]) -> None    # GOLD and SILVER
-    keys: frozenset[str]           # all chains' keys
-    def for_market(self, market: str) -> MetalChain | None       # GOLDM -> GOLD's, via family()
-    def on_tick(self, st: StampedTick) -> None
-    def close_through(self, now_ms: int) -> list[SubscriptionChange]
-```
-
-- A minute's IV is the tick's `iv` when it is above 0. Otherwise it is `black76_iv` from
-  the option's last price, the underlying's last price and the years to the option's
-  expiry at 23:30 IST.
-- The days to expiry, for the roll, come from `ms_to_ist(minute_ts).date()`.
-- `_recent_run` moves from `market/bullion.py` to `market/candles.py` (shared, unchanged).
-
-- [x] Write the tests in `tests/market/test_bullion_chain.py`. They build options with a
-      helper `_opts(metal, expiry, underlying_key, strikes)` and a `ParameterSet` with the
-      defaults.
-  - `test_the_series_is_the_nearest_beyond_the_roll_days`: with 28/12 and 25/01 series:
-    on 20/12 it picks 28/12, and on 26/12 it picks 25/01.
-  - `test_the_window_is_atm_and_n_either_side_trimmed_at_the_ends`.
-  - `test_strikes_are_read_on_the_series_own_future`: ticks on the tab's near future
-    leave `price` unset; ticks on `underlying_key` set it, and `keys` includes that key.
-  - `test_each_closed_minute_holds_the_window_oi_iv_and_price`.
-  - `test_feed_iv_is_used_and_black76_fills_a_missing_one`.
-  - `test_a_move_of_three_strikes_recentres_and_names_the_keys_to_swap`.
-  - `test_the_roll_clears_history_and_swaps_every_option_key` (Review focus 1): the clock
-    crosses into the roll day at a minute close.
-  - `test_a_restart_restores_only_a_recent_unbroken_recording`.
-  - `test_the_minis_read_their_metal_s_chain`: `for_market("GOLDM")` is GOLD's chain, and
-    `for_market("CRUDEOIL")` is None.
-  - `test_ticks_of_other_keys_are_ignored`.
-- [x] Run them and confirm they fail.
-- [x] Implement.
-- [x] Run them and confirm they pass, along with `uv run pytest tests/market` (the moved
-      `_recent_run` breaks nothing).
-
-### Task 4: The parameters, the `options` group and the three votes
-
-**Interfaces.** Consumes Task 3's `ChainMinute` and `StrikeMinute`. Produces:
-
-New parameters on `Bullion` (model with descriptions, guide `SIG13.x`, params.toml):
-
-| Field | Default | Bounds |
-|---|---|---|
-| `options_weight` | 0.15 | 0–0.5 |
-| `option_roll_days` | 2 | 0–10 |
-| `option_strike_window` | 10 | 3–20 |
-| `option_recenter_strikes` | 3 | 1–10 |
-| `option_pcr_strikes` | 5 | 1–10 |
-| `option_window_minutes` | 30 | 5–120 |
-| `option_pcr_full_change` | 0.15 | 0.01–2 |
-| `option_wall_full_strikes` | 2 | 1–10 |
-| `option_skew_full_pts` | 1.5 | 0.1–10 |
-
-`Bullion`'s validator gains two checks:
-- `oi + flow + macro + options < 1`, with the message "bullion oi, flow, macro and options
-  weights must leave trend a share".
-- `option_recenter_strikes + option_pcr_strikes <= option_strike_window`, so the PCR
-  strikes stay inside the window between re-centres.
-
-The `options` group:
-- `Group` gains `"options"`, and `GROUPS` ends with it.
-- `BULLION_IDLE = ("oi", "flow", "macro", "options")`.
-- `bullion_weights` gives `"options": b.options_weight`, and trend gives up that share.
-- Every index weight dict gains `"options": 0.0`.
-
-`BullionFactors` gains three switches: `option_pcr` "Put/call ratio change (MCX options)",
-`option_walls` "OI walls (MCX options)" and `option_skew` "Call/put IV skew (MCX
-options)".
-
-In `indicators/bullion_options.py`, each vote has group `"options"`, a `value` dict for the
-panel and the stored breakdown, and `warming(name, "options", need, have)` until the
-history spans `option_window_minutes`:
-- `option_pcr(history: Sequence[ChainMinute], p: Bullion) -> IndicatorResult`, named
-  `option_pcr`.
-  - PCR at a minute is the sum of put OI over the sum of call OI, over the strikes within
-    `option_pcr_strikes` of that minute's ATM. It is None with no call OI.
-  - Score: `clamp((pcr_now - pcr_then) / option_pcr_full_change)`.
-  - Note: "PCR 0.84, up 0.06 in 30 min".
-- `option_walls(history, p) -> IndicatorResult`, named `option_walls`.
-  - The call wall is the strike above the price with the most call OI. The put wall is the
-    strike below with the most put OI.
-  - Score: `clamp((put_move + call_move) / (2 * option_wall_full_strikes))`, with each move
-    measured in strikes (`/ step`).
-  - A breakout overrides it: a close above the earlier call wall is +1, and a close below
-    the earlier put wall is −1.
-  - Note: "support 129,000 (put OI 1,240), resistance 132,000 (call OI 980)", plus
-    "· walls up 1 strike" or "· broke above 132,000".
-- `option_skew(history, p) -> IndicatorResult`, named `option_skew`.
-  - Skew at a minute is the mean of `call_iv - put_iv` over the ATM strike and one either
-    side, where both IVs are present.
-  - Score: `clamp((skew_now - skew_then) / option_skew_full_pts)`.
-  - Note: "call IV 0.8 pts over put, +0.6 in 30 min".
-- `bullion_option_indicators(history, p) -> list[IndicatorResult]` returns the three in
-  that order.
-
-- [x] Write the tests:
-  - In `tests/test_parameters.py` and `tests/test_factors.py`:
-    - `test_bullion_weights_leave_trend_what_the_four_shares_leave` (0.45 with the
-      defaults).
-    - `test_options_weight_cannot_starve_trend`.
-    - `test_pcr_strikes_must_fit_the_window_after_a_recentre`.
-    - Extend `_bullion_names()` with `bullion_option_indicators([], p.bullion)`; the
-      existing coverage test then fails until the switches exist.
-  - In `tests/indicators/test_bullion_options.py`, table-driven over hand-built
-    `ChainMinute` lists:
-    - `test_warming_until_the_window_is_recorded`.
-    - `test_rising_pcr_reads_bullish_and_falling_bearish`.
-    - `test_pcr_ignores_strikes_with_no_oi_and_is_none_without_call_oi` (Review focus 5).
-    - `test_walls_moving_up_read_bullish`.
-    - `test_a_close_beyond_the_call_wall_is_a_full_bullish_vote`.
-    - `test_calls_bid_over_puts_read_bullish`.
-    - `test_skew_needs_both_ivs_at_a_strike`.
-    - `test_scores_stay_within_one` (hypothesis over random OI, IV and price paths).
-- [x] Run them and confirm they fail.
-- [x] Implement the parameters, guide entries, TOML lines, group changes, switches and
-      votes.
-- [x] Run `uv run pytest tests/test_parameters.py tests/test_factors.py tests/indicators`
-      and confirm they pass, along with the guide test.
-
-### Task 5: The votes in the bullion bias, with their evidence info
-
-**Interfaces.** Consumes Task 3's `BullionChains.for_market` and Task 4's
-`bullion_option_indicators`. Produces:
-- `BullionBiasEngine(..., options: Callable[[str, int], list[IndicatorResult]] | None = None)`.
-  Its results are added after the flow rows. `BullionDesk` passes it through.
-- `evidence.option_info(chain: MetalChain, upto_minute_ts: int, hours: str) -> EvidenceInfo`:
-  - Source: "SILVER options expiring 28/12/2026, strikes 230,000 to 250,000 around ATM
-    240,000 · Upstox market feed".
-  - Span: the window's first and last minute.
-  - `last_tick_ts`: the last option tick.
-- `FeedSession.bullion_options(market: str, minute_ts: int) -> list[IndicatorResult]`:
-  - Returns `[]` without chains or for a market with no chain.
-  - Otherwise, the votes on `for_market(market).history(minute_ts)`, each with the info
-    from `option_info`.
-
-- [x] Write the tests:
-  - In `tests/test_bullion_trading.py` (or a new `tests/test_bullion_options_bias.py`):
-    - `test_the_options_group_carries_its_share_once_the_votes_read`.
-    - `test_with_no_option_data_the_bias_is_what_it_was` (Review focus 2): the same
-      candles with `options=None` and with a chain that never ticked give equal `bias`.
-    - `test_goldm_reads_gold_s_options`.
-    - `test_a_vote_switched_off_weighs_nothing`.
-  - In `tests/test_evidence_info.py`: `test_option_rows_name_the_series_and_strikes`.
-- [x] Run them and confirm they fail.
-- [x] Implement.
-- [x] Run them and confirm they pass.
-
-### Task 6: The session loads, subscribes, rolls and restores the chains
-
-**Interfaces.** Consumes Tasks 1, 3 and 5. Produces on `FeedSession`:
-- `bullion_chains: BullionChains | None`.
-- `_load_bullion_options(day: date, tracker: BullionTracker) -> BullionChains | None`.
-  - It reads the cached MCX file with `read_commodity_options(path, ["GOLD", "SILVER"])`.
-    Live and replay alike, no network.
-  - It starts each chain at the near future's last known price: `tracker.ltp(metal)`, else
-    the quote's `ltp`. A chain with no price starts its window at the first underlying
-    tick.
-  - It fails soft: a warning and None.
-- `attach_bullion_options(chains)` subscribes `chains.on_tick` on the bus.
-- At `_start`, `keys.extend(sorted(self.bullion_option_keys - self.bullion_keys))`. The
-  underlying is often the tab's near future, which is already subscribed.
-- Housekeeping calls `close_through(now)` and puts each change on `self._sub_changes`.
-  `_apply_subscription_changes` already ignores an unknown index for baselining.
-- Live only, after `_load_bullion`'s restore, today's recorded option ticks restore the
-  chains with `bullion.restore_max_gap_minutes`.
-- Option ticks are `MCX_FO|`, so `is_side_market` already keeps them out of the index
-  pipeline and `_on_tick` records them in `bullion_ticks`. Replay already feeds the whole
-  table.
-- `BullionTracker.on_tick` ignores them: they are not in its `keys`.
-
-- [x] Write the tests in `tests/market/test_bullion_options_session.py`, using the
-      `client` fixture and a cached MCX file written to `tmp_path`:
-  - `test_the_option_and_underlying_keys_are_subscribed_at_start`.
-  - `test_option_ticks_are_recorded_and_never_reach_the_index_pipeline`.
-  - `test_a_recentre_queues_a_subscription_change`.
-  - `test_without_an_mcx_file_bullion_starts_with_no_options`.
-  - `test_a_restart_restores_today_s_option_minutes`.
-  - `test_replay_rebuilds_the_chain_from_recorded_option_ticks`.
-- [x] Run them and confirm they fail.
-- [x] Implement.
-- [x] Run them and confirm they pass. Then run the whole backend suite with
-      `uv run pytest`.
-
-### Task 7: The `bullion_chain` frame
-
-**Interfaces.** Consumes Task 3's `MetalChain`. Produces, in `api/bullion_chain.py`:
-
-```python
-class OptionSideOut(BaseModel): ltp: float | None; oi: int | None; oi_chg: int | None; iv: float | None
-class OptionRowOut(BaseModel): strike: float; call: OptionSideOut; put: OptionSideOut
-class BullionChainOut(BaseModel):
-    metal: str; expiry: date; underlying_symbol: str; price: float | None; atm: float | None
-    step: float; minute_ts: int | None; pcr: float | None; pcr_change: float | None
-    skew: float | None; call_wall: float | None; put_wall: float | None
-    window_minutes: int; rows: list[OptionRowOut]; updated_ts: int | None
-def bullion_chain_out(chain: MetalChain, p: ParameterSet) -> BullionChainOut
-```
-
-- `oi_chg` is the change over `option_window_minutes`.
-- PCR, skew and the walls come from the same helpers the votes use: `indicators/bullion_options.py`
-  exposes `pcr_at`, `skew_at` and `walls_at`, so the panel and the vote cannot disagree.
-- `WsHub` marks the chain dirty on any key in `session.bullion_option_keys` and pushes
-  `bullion_chain` (a list, one per metal) at most once a second, like `_push_bullion`.
-- `hello` gains `bullion_chains`.
-
-- [x] Write the tests in `tests/api/test_bullion_chain.py`:
-  - `test_the_frame_marks_atm_walls_and_window_change`.
-  - `test_hello_carries_the_chains_and_an_option_tick_pushes_one_frame_a_second`.
-- [x] Run them and confirm they fail.
-- [x] Implement.
-- [x] Run them and confirm they pass.
-
-### Task 8: The MCX options panel and the Evidence group
-
-**Interfaces.** Consumes Task 7's frame. Produces:
-- **Types:** `api/types.ts` mirrors `BullionChainOut`, `OptionRowOut` and
-  `OptionSideOut`. `IndicatorOut['group']` gains `'options'`.
-- **Store:** `bullionChains: Record<string, BullionChainOut>`, set by `hello` and
-  `bullion_chain`.
-- **Panel:** `components/BullionOptions/BullionOptions.tsx` exports
-  `BullionOptions({ chain }: { chain: BullionChainOut | undefined })`.
-  - The title line: "SILVER options · expiring 28/12/2026 · on SILVER FUT 05 MAR 27
-    240,150".
-  - Then the rows: call OI, ΔOI, LTP, IV | strike | IV, LTP, ΔOI, put OI.
-  - The ATM row is highlighted, and the walls are tagged "resistance" and "support".
-  - The footer: "PCR 0.84 (+0.06) · skew +0.8 pts · ΔOI over 30 min".
-  - With no chain it says "No option data for GOLD".
-- **Wrapper:** `Live.tsx` gets `BullionOptionsPanel({ frame, market })`. It reads
-  `s.bullionChains[family(market)]` (the store slice is read here, never in `App`) and
-  sits in a `PanelFrame` titled "MCX options".
-- **App:** for the right column, `onBullion ? <BullionOptionsPanel frame={frame('chain')} market={selected} /> : …`.
-- **EvidenceTable:** `GROUP_LABEL.options = 'Options (MCX)'`, and the groups list gets
-  `'options'` after `'oi'`.
-- **lib/factors.ts:** `FACTOR_LABEL` and `FACTOR_HELP` entries for the three switches.
-
-- [x] Write the tests:
-  - `BullionOptions.test.tsx`:
-    - `marks the ATM row and both walls`.
-    - `shows OI change and IV per side`.
-    - `says there is no option data`.
-  - `EvidenceTable.test.tsx`: `shows the options group for bullion`.
-  - `App.test.tsx`: `an MCX tab shows the options panel in the right column and GOLDM
-    shows GOLD's`.
-- [x] Run `npx vitest run` and confirm they fail.
-- [x] Implement.
-- [x] Run `npx vitest run`, `npm run typecheck`, `npm run lint` and `npm run format:check`
-      and confirm all pass.
-
-### Task 9: Docs, the full gate, the owner's check
-
-- [x] spec:
-  - §6.6: the chain, the series, the roll, the window, recording and restore.
-  - §9a: the `options` group, the three votes, the weights and the parameters table.
-  - §12.2: the `bullion_chain` frame.
-  - §13.2: the panel.
-- [x] signal.md §13: the bullion evidence and weights (trend 0.45), and the parameter
-      table.
-- [x] dd.md: the frame, the new evidence rows and `Instrument.underlying_key`.
-- [x] Update this section's Status, the README's "What it does", and enhancements item
-      53's Status and "where built". Under Deferred, drop "MCX options on GOLD and SILVER"
-      from the "More evidence for gold and silver" note.
-- [x] Run `make check` and confirm it is green.
-- [x] Ask the owner whether to run an end-to-end check in the running app (MCX hours or a
-      replayed day). Wait for a yes before any commit.
-
-**Status (2026-12-10):** built, with unit tests: the nine tasks above, `make check` green.
-The calls made while building are in enhancements.md item 53 ("Built"). Not yet seen on a
-live MCX session: whether Upstox sends IV for MCX options, and how thin the strikes are.
+**Status (10/12/2026):** built, with unit tests; `make check` green. Not then seen on a live
+MCX session: whether Upstox sends IV for MCX options, and how thin the strikes are.
 
 ## The gold and silver card across the panel (10/12/2026, enhancement 54)
 
@@ -1361,7 +964,7 @@ live MCX session: whether Upstox sends IV for MCX options, and how thin the stri
 sits in its price row beside Buy and Sell, and its Details shows the four groups in one
 row on a wide screen (`components/BullionView`).
 
-**Status (2026-12-10):** built, with unit tests.
+**Status (10/12/2026):** built, with unit tests.
 
 ## Target and stop sized from the ATR (10/12/2026, enhancement 55)
 
@@ -1375,7 +978,7 @@ sizes from the spot's ATR through delta, the bullion engine from the contract's 
 new `target_basis = atr` re-applied for live levels and fills; the signal card's "ATR
 levels" tag. Defaults chosen by the owner after a replay of the recorded trades.
 
-**Status (2026-12-10):** built, with unit tests; replayed offline (enhancements.md item 55).
+**Status (10/12/2026):** built, with unit tests; replayed offline (enhancements.md item 55).
 
 ## Tools menu and the Data drawer (11/12/2026, enhancement 56)
 
@@ -1389,7 +992,7 @@ the `/ws/raw` socket, filtered per page, every 250 ms); the shared `Drawer`; `To
 (`lib/frameLog.ts`, recorded by `MarketSocket`) tabs. The Latency toggle moved into the menu; its
 hover preview (`LatencyPeek`) went with the top-bar button.
 
-**Status (2026-12-11):** built, with unit tests; `make check` green.
+**Status (11/12/2026):** built, with unit tests; `make check` green.
 
 ## London and US sessions on the bullion chart (11/12/2026, enhancement 57)
 
@@ -1401,7 +1004,7 @@ series primitive in `components/PriceChart/sessionBands.ts`, drawing them behind
 `PriceChart`'s `sessions` prop and legend lines; the `ChartSessions` checkbox under the
 interval switch on MCX tabs, remembered as `tradedisha.chartSessions`. Frontend only.
 
-**Status (2026-12-11):** built, with unit tests; `make check` green.
+**Status (11/12/2026):** built, with unit tests; `make check` green.
 
 ## P&L at the target and the stop (11/12/2026, enhancement 58)
 
@@ -1413,7 +1016,7 @@ rounded as the server keeps it); `LevelPnl`, a line under the levels of the
 `TradeTicket` and the `LevelsEditor`; At target and At stop columns in `OpenTrades`; a
 "Net at target / stop" fact in a trade's detail on the Trades page. Frontend only.
 
-**Status (2026-12-11):** built, with unit tests; `make check` green.
+**Status (11/12/2026):** built, with unit tests; `make check` green.
 
 ## The chart's last bar moves while it forms (11/12/2026, enhancement 59)
 
@@ -1427,7 +1030,7 @@ hub's `chart_forming` frame every 5 s when one moved; the store's `forming`,
 `LiveIntervalChart` drawing the open bar last; `PriceChart` gives the bar before a new
 one its close (`update(..., true)`).
 
-**Status (2026-12-11):** built, with unit tests; `make check` green.
+**Status (11/12/2026):** built, with unit tests; `make check` green.
 
 ## Fixes from the code-comment review (11/12/2026)
 
@@ -1462,7 +1065,7 @@ one its close (`update(..., true)`).
   - The frame log counts UTF-8 bytes.
   - The unused `fmtAge` is removed.
 
-**Status (2026-12-11):** built test-first; `make check` green.
+**Status (11/12/2026):** built test-first; `make check` green.
 
 ## A log file, and a Logs drawer (11/12/2026, enhancement 60)
 
@@ -1476,7 +1079,7 @@ file read backwards, newest first, by level and text); `api/logs.py` (`GET /logs
 marking the ones noted when the app ran again); `FeedEventLog.recent`. Frontend: the
 Logs drawer (`LogsDrawer`, `AppLog`, `FeedEvents`) under Tools → Logs.
 
-**Status (2026-12-11):** built test-first; `make check` green.
+**Status (11/12/2026):** built test-first; `make check` green.
 
 ## BANK NIFTY removed (14/12/2026, enhancement 61)
 
@@ -1491,7 +1094,7 @@ BANK NIFTY factor scope and chip colour are gone; the tabs follow the instrument
 BANK NIFTY rows were deleted from `data/live.sqlite` and `data/tradedisha.sqlite` once,
 by hand, with the app stopped (no tool kept for it).
 
-**Status (2026-12-14):** `make check` green.
+**Status (14/12/2026):** `make check` green.
 
 ## No BULLION tab on NSE (14/12/2026, enhancement 62)
 
@@ -1502,7 +1105,7 @@ strip only.
 `EtfTilesPanel`, `EtfCards` and `etfSummary` removed; the strip's ETF entries open no tab.
 Backend unchanged.
 
-**Status (2026-12-14):** `make check` green.
+**Status (14/12/2026):** `make check` green.
 
 ## Bias on hover (14/12/2026, enhancement 63)
 
@@ -1515,7 +1118,7 @@ and added to by each `bias` frame. `LiveMinuteChart` passes them to `PriceChart`
 shows a card by the cursor from the crosshair it already followed for net volume. The
 other intervals pass none. No new frame, table or migration.
 
-**Status (2026-12-14):** built test-first; `make check` green.
+**Status (14/12/2026):** built test-first; `make check` green.
 
 ## Trade hints (14/12/2026, enhancement 64)
 
@@ -1533,7 +1136,7 @@ Frontend: a `TradeHint` badge on the Open trades panel, the peek, the Trades pag
 the signal card's open trades, replacing the "bias reversed" flag; the Trades detail shows
 the hint, the first Book profit or Cut loss with its net, and the history.
 
-**Status (2026-12-14):** built test-first; `make check` green.
+**Status (14/12/2026):** built test-first; `make check` green.
 
 ## Spot gold and silver from cTrader (14/12/2026, enhancement 65)
 
@@ -1560,7 +1163,7 @@ pushes the health frame; XAUUSD and XAGUSD join `quotes` and the Data drawer's n
 group. Frontend: Tools → cTrader (`CtraderDrawer`), a warn chip beside Tools while the token
 is missing or expired, and the two spot prices on the rates strip.
 
-**Status (2026-12-14):** built test-first; `make check` green.
+**Status (14/12/2026):** built test-first; `make check` green.
 
 ## Alpaca removed (14/12/2026, enhancement 66)
 
@@ -1576,7 +1179,7 @@ Latency market "us" renamed "spot" on both sides. Frontend: `spotRead` replaces 
 (the metal card shows spot), the strip and its tooltip read cTrader, factor labels gain
 `world_metal` and mark the US ones retired, the overlay's Spot section.
 
-**Status (2026-12-14):** `make check` green.
+**Status (14/12/2026):** `make check` green.
 
 ## Chart source: MCX or spot (15/12/2026, enhancement 67)
 
@@ -1591,25 +1194,25 @@ minutes. Frontend: `ChartSource` (the dropdown, `lib/chartSource.ts`,
 `tradedisha.chartSource`), `spotSymbol` in `lib/rates.ts`, and `LiveIntervalChart` takes
 `1m`, `volume={false}` and `biasOf` for the spot chart.
 
-**Status (2026-12-15):** `make check` green.
+**Status (15/12/2026):** `make check` green.
 
 ## Next expiry in the option chain (15/12/2026, enhancement 68)
 
 **Goal:** NIFTY's Option chain panel can show the next options expiry's chain, chosen from
 a dropdown in place of the expiry date; its strikes are on the feed only while it is shown.
 
-**Built:** `resolve_index(..., expiry_rank)` and `option_expiries`; `ChainManager` with
-optional store and events, re-centring each chain at its own expiry, and the current
-chain's `next_expiry` (on `ChainOut`); `market/next_expiry.py:NextExpiryChains` (watchers
-counted, subscribe and unsubscribe through the session's subscription queue, labelled
-`"<index> next"`, baselined from the chain snapshot); `FeedSession.watch_next_chain` /
-`unwatch_next_chain`; `/ws/next-chain/{index}` (`api/next_chain.py`); the synthetic feed
-lists the next expiry's options. Frontend: `ExpirySelect`, `api/nextChainFeed.ts`,
-`lib/useNextChain.ts`, `OptionChain`'s `expiry` slot and `ChainPanel`. The next expiry's ticks are not recorded. Tests cover a
-re-centre then close leaving no key, two watchers, a new day's session, expiry day and
+**Built:** `resolve_index(..., expiry_rank)` and `option_expiries`; `ChainManager` with optional
+store and events, re-centring each chain at its own expiry, and the current chain's
+`next_expiry` (on `ChainOut`); `market/next_expiry.py:NextExpiryChains` (watchers counted,
+subscribe and unsubscribe through the session's subscription queue, labelled `"<index> next"`,
+baselined from the chain snapshot); `FeedSession.watch_next_chain` / `unwatch_next_chain`;
+`/ws/next-chain/{index}` (`api/next_chain.py`); the synthetic feed lists the next expiry's
+options. Frontend: `ExpirySelect`, `api/nextChainFeed.ts`, `lib/useNextChain.ts`,
+`OptionChain`'s `expiry` slot and `ChainPanel`. The next expiry's ticks are not recorded. Tests
+cover a re-centre then close leaving no key, two watchers, a new day's session, expiry day and
 quick switching.
 
-**Status (2026-12-15):** `make check` green.
+**Status (15/12/2026):** `make check` green.
 
 ## Backfill after a feed gap (15/12/2026, enhancement 69)
 
@@ -1626,7 +1229,7 @@ fresh `hello`. No frontend change. Tests cover the fill rules, a failed key, a m
 Upstox lacks, a gap ending during a repair, an NSE and an MCX gap through the session, and
 a cTrader reconnect.
 
-**Status (2026-12-15):** `make check` green.
+**Status (15/12/2026):** `make check` green.
 
 ## Tab tickers in the top bar (15/12/2026, enhancement 70)
 
@@ -1646,7 +1249,7 @@ day (US standard and daylight time, the break, the weekend) and its range,
 the new API fields, the tickers per
 tab, the thresholds, the hold, and that a tick re-renders the tickers and not the page.
 
-**Status (2026-12-15):** `make check` green.
+**Status (15/12/2026):** `make check` green.
 
 ## No Restore panels; a note on the Dashboard tab (15/12/2026, enhancement 71)
 
@@ -1659,7 +1262,7 @@ says when panels are minimised or closed.
 cover the list (once each, in panel order, the headlines closed or minimised, a moved
 panel not counted) and the badge's count and names on every page.
 
-**Status (2026-12-15):** `make check` green.
+**Status (15/12/2026):** `make check` green.
 
 ## Minimised headlines in the right-hand strip (15/12/2026, enhancement 72)
 
@@ -1674,7 +1277,7 @@ and `NewsIcon` removed; an old `tradedisha.newsHidden` is read once as minimised
 cover each layout of the column and strip, the MCX options' name, the carried-over flag,
 and the whole loop in `App`.
 
-**Status (2026-12-15):** `make check` green.
+**Status (15/12/2026):** `make check` green.
 
 ## Lots on every paper trade (16/12/2026, enhancement 73)
 
@@ -1691,7 +1294,7 @@ help text says they are defaults. Tests (`tests/test_trade_lots.py`, `SignalCard
 `TradeTicket`, `lib/ticket`) cover lots typed and left alone, the range, the bank refusing,
 a mini's contract and cost, the memory, and the API.
 
-**Status (2026-12-16):** `make check` green.
+**Status (16/12/2026):** `make check` green.
 
 ## A chart of each trade (16/12/2026, enhancement 74)
 
@@ -1700,23 +1303,23 @@ price over its life, its entry, exit, levels and hint changes, and its underlyin
 
 **Built:** `GET /api/paper-trades/{id}/path` (`api/trade_path.py`, `path_step`) over
 `TickStore.price_path` (the last price per step from `ticks` or `bullion_ticks`), with the
-underlying (the index spot or the cTrader spot); `find_trade` shared with the detail
-endpoint. At the owner's requests the target and stop became pills on the price scale with
-the entry and exit, the underlying is coloured by its last minute's move for the trade
-(`trendOf`), a hint is pinned above the lines only where it changes (`hintChanges`,
-`withLiveHint`, `HintPins`), Underlying, Hints and Bias boxes show or hide each layer, and
-a bias bar runs along the top (`bias` in the path from `bias_minutes`; `biasSegments`,
-`mergeBias`, `BiasBar`, its number stamped at each 0.10 move, `biasStamps`), the pins and bar placed after the left scale. The page: `TradeChartButton`
-on the Trades page rows and the Open paper trades panel sets the store's `chartTradeId`;
-`App` opens `TradeChart` in a `Drawer`, which grows an open trade's path from the live
-frames through a store subscription. `lib/tradePath.ts` (live points, gaps, the point at a
-moment); `lib/chartTime.ts` holds the IST axis shift `PriceChart`
-used alone before. Tests (`tests/test_trade_path.py`, `TradeChart`, `TradeChartButton`,
-`lib/tradePath`, the rows, `App`) cover the step, the store query, the window open and
-closed, both markets' underlyings, the bias minutes, gaps, no ticks, the hover readout, the
-bias bar's colours, hover and toggle, and live growth.
+underlying (the index spot or the cTrader spot); `find_trade` shared with the detail endpoint.
+At the owner's requests the target and stop became pills on the price scale with the entry and
+exit, the underlying is coloured by its last minute's move for the trade (`trendOf`), a hint is
+pinned above the lines only where it changes (`hintChanges`, `withLiveHint`, `HintPins`),
+Underlying, Hints and Bias boxes show or hide each layer, and a bias bar runs along the top
+(`bias` in the path from `bias_minutes`; `biasSegments`, `mergeBias`, `BiasBar`, its number
+stamped at each 0.10 move, `biasStamps`), the pins and bar placed after the left scale. The
+page: `TradeChartButton` on the Trades page rows and the Open paper trades panel sets the
+store's `chartTradeId`; `App` opens `TradeChart` in a `Drawer`, which grows an open trade's path
+from the live frames through a store subscription. `lib/tradePath.ts` (live points, gaps, the
+point at a moment); `lib/chartTime.ts` holds the IST axis shift `PriceChart` used alone before.
+Tests (`tests/test_trade_path.py`, `TradeChart`, `TradeChartButton`, `lib/tradePath`, the rows,
+`App`) cover the step, the store query, the window open and closed, both markets' underlyings,
+the bias minutes, gaps, no ticks, the hover readout, the bias bar's colours, hover and toggle,
+and live growth.
 
-**Status (2026-12-16):** `make check` green.
+**Status (16/12/2026):** `make check` green.
 
 ## A bias bar on the price chart (16/12/2026, enhancement 75)
 
@@ -1733,7 +1336,7 @@ the index and metal charts too), and `App` has the **Bias** box (`ChartBias`,
 `LiveIntervalChart`, `App`) cover the runs at 1 m, 10 s and 5 m, colours, stamps, clipping,
 hover, the box and the bias at every interval.
 
-**Status (2026-12-16):** `make check` green.
+**Status (16/12/2026):** `make check` green.
 
 ## Bias research, phase 1 (16/12/2026, enhancement 76)
 
@@ -1759,7 +1362,7 @@ round-tripping; a rebuilt day; the challenger's shadow signals; the statistics a
 hand-worked tables, with hypothesis properties; and the scoring. The findings are in
 [bias_research.md](bias_research.md).
 
-**Status (2026-12-16):** `make check` green. Phase 2 (a challenger in shadow in the app)
+**Status (16/12/2026):** `make check` green. Phase 2 (a challenger in shadow in the app)
 waits for the owner, and the report recommends against it for these weights.
 
 ## Docs baseline (16/12/2026)
@@ -1822,7 +1425,7 @@ same near month; the near future is subscribed once; every signal carries both m
 keys and the fixed signal paths are not read as an id; the login is read only while valid
 and never shown.
 
-**Status (2026-12-16):** `make check` green. Two recorded days (15/12, and 16/12 to 23:09)
+**Status (16/12/2026):** `make check` green. Two recorded days (15/12, and 16/12 to 23:09)
 were replayed through the whole pipeline (NSE, bullion and macro, `replay_bullion`) before
 and after, and compared row for row: every bias, every factor's score and every signal is
 the same (4,162 and 3,951 minutes; 35 and 54 signals). Two HEAD runs of one day already
@@ -1998,7 +1601,7 @@ Where each module went:
 | `tools/research.py` | `nse:tools/research.py` |
 | `tools/score.py` | `nse:tools/score.py` |
 
-**Status (2026-12-17):** `make check` green (1,226 backend tests, 704 frontend). A copy
+**Status (17/12/2026):** `make check` green (1,226 backend tests, 704 frontend). A copy
 of the tree with nothing installed passed `make check` after a plain `uv sync`, and
 `uv run tradedisha` served the synthetic feed. The recorded day 15/12 was replayed
 through the whole pipeline (`replay_bullion`) in the running app and compared with E77.1's
@@ -2049,7 +1652,7 @@ tested at any hour without a login.
 - Synthetic bullion has no start quote and no one-year range, so the cards show "—" for
   the day change and the range bar.
 
-**Status (2026-12-17):** `make check` green (1,260 backend tests, 704 frontend). In the
+**Status (17/12/2026):** `make check` green (1,260 backend tests, 704 frontend). In the
 running app on the synthetic feed (hours not enforced, after midnight) 138 keys were
 subscribed, bullion was `live`, all four metals priced, and within three minutes the bias
 table had rows for NIFTY, GOLD, GOLDM, SILVER and SILVERM; macro resolved USD/INR, crude,
@@ -2115,7 +1718,7 @@ neither; the session reaches the brokers through a connection hub.
 replay stream plays only subscribed keys and the spot keys were never subscribed, so the
 world vote is empty in every replay. Kept as it was so replays match.
 
-**Status (2026-12-17):** `make check` green (1,272 backend tests, 705 frontend). Replays of
+**Status (17/12/2026):** `make check` green (1,272 backend tests, 705 frontend). Replays of
 15/12 and 16/12 (NIFTY, bullion and macro, flat out) give the same `bias_minutes` rows and
 the same signals as before, field for field; the only differences are 182 MCX minutes of
 16/12 recorded after the earlier dump was taken and `status_ts`, which varies run to run
@@ -2137,10 +1740,11 @@ split (E77.5a) would have had to carry them across the NSE/bullion line.
   go.
 - The tests that covered the ETFs are removed (`test_etfs.py`, `testsupport/etfs.py`, the
   ETF-only latency test), and the rest are updated.
-- Docs: spec (§2, §3.1, §6.1, §6.4, §6.6, §12, §13.2, §14, §14a), README, CLAUDE.md, developer, dd and
-  tdv2.
+- Docs: spec (§2, §3.1, §6.1, §6.4, §6.6, §12, §13.2, §14, §14a), README, CLAUDE.md, developer,
+  dd and tdv2.
 
-**Status (2026-12-17):** `make check` green (1,257 backend tests, 705 frontend). Committed (`3bf4a53`).
+**Status (17/12/2026):** `make check` green (1,257 backend tests, 705 frontend). Committed
+(`3bf4a53`).
 
 ## Milestone E77.5a — Module seam and session split (17/12/2026, enhancement 77)
 
@@ -2182,7 +1786,7 @@ app.
 **Builder's calls:** the ETFs were removed first (E78) rather than carried across the
 split; the bullion app's status pill and banner follow MCX.
 
-**Status (2026-12-17):** `make check` green (1,269 backend tests, 707 frontend). Replays
+**Status (17/12/2026):** `make check` green (1,269 backend tests, 707 frontend). Replays
 of 15/12 and 16/12 match the E77.4 dumps: 15/12's 4,162 bias rows are identical; on 16/12
 two end-of-day bullion rows (23:55 SILVER, 23:57 GOLD) differ, as they already did
 between two runs of the old code; signals differ only in `status_ts`. On synthetic, the
@@ -2217,7 +1821,7 @@ bias and signals change from earlier replays (NIFTY's do not).
 **Found (recorded, not changed):** a flat-out replay is not always repeatable for the
 bullion options votes (tdv2.md, "Found while building E77.5b").
 
-**Status (2026-12-17):** `make check` green (1,272 backend tests, 707 frontend). With the spot
+**Status (17/12/2026):** `make check` green (1,272 backend tests, 707 frontend). With the spot
 ticks still off, replays of 15/12 and 16/12 matched the committed code's (15/12 row for
 row; 16/12 too on a second run, the first having hit the options-vote timing above). With
 them on, NIFTY is unchanged and the world vote reads in every bullion minute: about 950
@@ -2264,12 +1868,13 @@ plus a dict (reads stay `settings.strike_window`); macro reads its own
 `currency_holidays_file` (NSE's file by default). Mine: `replay_bullion` is core's (the
 replay reads it); `ctrader_symbols` is bullion's (env name kept).
 
-**Status (2026-12-17):** `make check` green (1,280 backend tests, 707 frontend). The real
-`.env` loads with no unread key in the full app. On the live feed with that `.env` (a copy of the database): the full
-app started with no unread-key line, Upstox and cTrader connected, the cTrader drawer listed
-XAUUSD and XAGUSD, and GOLD's world vote named its source "cTrader (demo)"; the bullion app
-started with 94 Upstox keys (no NSE one), cTrader connected and MCX live. With an NSE key and
-a typo in the environment, the bullion app warns of the typo and notes the NSE key.
+**Status (17/12/2026):** `make check` green (1,280 backend tests, 707 frontend). The real `.env`
+loads with no unread key in the full app. On the live feed with that `.env` (a copy of the
+database): the full app started with no unread-key line, Upstox and cTrader connected, the
+cTrader drawer listed XAUUSD and XAGUSD, and GOLD's world vote named its source "cTrader
+(demo)"; the bullion app started with 94 Upstox keys (no NSE one), cTrader connected and MCX
+live. With an NSE key and a typo in the environment, the bullion app warns of the typo and notes
+the NSE key.
 
 ## Milestone E77.5d — Logging and latency per app (17/12/2026, enhancement 77)
 
@@ -2308,7 +1913,7 @@ markets' latency.
   (`core/tests/test_latency.py`, `test_latency_markets.py`, the nse and bullion app
   tests); the overlay's sections.
 
-**Status (2026-12-17):** `make check` green (1,307 backend tests, 708 frontend). The
+**Status (17/12/2026):** `make check` green (1,307 backend tests, 708 frontend). The
 bullion app on the live feed (a copy of the database, logs to a scratch folder): only
 `tradedisha-bullion.log` written, every line `"app":"bullion"` and no `nse` package; the
 startup line named the packages, `exchange_feed:upstox,spot_metals:ctrader`, the home
@@ -2371,7 +1976,7 @@ markets' values and no market reads another's.
   (`apps/full/tests/test_param_sections.py`, `apps/full/tests/fixtures/flat_params.json`); each
   app saves it split with every section; a chart's lines from its own market's trend.
 
-**Status (2026-12-17):** `make check` green (1,340 backend tests, 711 frontend). Replays of
+**Status (17/12/2026):** `make check` green (1,340 backend tests, 711 frontend). Replays of
 15/12 and 16/12 (with the recorded spot prices) against a fresh replay of the build before
 (`72a8913`): signals identical apart from `status_ts` (39 and 58); every NIFTY bias row
 identical; 12 of 4,162 and 4 of 4,144 bullion rows differ only by replay timing (a
@@ -2419,7 +2024,7 @@ changed something it uses.
   the API's `changed`, `sections` and `shared` (`apps/full/tests/test_config_api.py`); the
   tab's filter, Show all, what changed and the box (`ConfigDrawer.test.tsx`).
 
-**Status (2026-12-17):** `make check` green (1,346 backend tests, 713 frontend). On the live
+**Status (17/12/2026):** `make check` green (1,346 backend tests, 713 frontend). On the live
 feed (a copy of `live.sqlite`, MCX open), after a save in the full app that changed the
 opening balance, NIFTY's setup threshold and bullion's macro share: the bullion app's
 Versions tab listed the versions that changed Shared or Bullion (12 others hidden), each
@@ -2467,18 +2072,18 @@ app's database holds its own packages' tables alone.
   app's real start logs no nse schema (`test_startup.py`). The test of migration 014's
   cleanup went with the chain.
 
-**Status (2026-12-18):** `make check` green (1,359 backend tests, 713 frontend). A copy of `live.sqlite` (4.9 M NSE ticks,
-7.4 M bullion ticks) was adopted in 0.01 s, with every table's row count unchanged and the
-two unused tables gone. A second copy started in replay as the bullion app
-(`schema=core:2,ctrader:1,upstox:1`, its NSE rows untouched), then as the full app (`nse:1`
-added). The old `data/tradedisha.sqlite` (schema 4) is refused, byte for byte unchanged. End to end in the
-running app (replay, the built page): the full app took over a fresh copy at start; Bank showed
-the balance with realised P&L matching the original's banked trades (₹2,52,724.92 over 150),
-Trades all 186 with a NIFTY trade's chart drawn from its ticks, and the Config drawer
-v1–v21 (v21 being E77.6a's split, which this copy had not had yet). The bullion app took over
-another fresh copy (no nse in `schema=`), replayed 17/12 with the four MCX tabs, GOLD's bias,
-evidence, options and spot; the full app then opened that file, added `nse:1`, and served
-NIFTY's chain from it. No error in any run.
+**Status (18/12/2026):** `make check` green (1,359 backend tests, 713 frontend). A copy of
+`live.sqlite` (4.9 M NSE ticks, 7.4 M bullion ticks) was adopted in 0.01 s, with every table's
+row count unchanged and the two unused tables gone. A second copy started in replay as the
+bullion app (`schema=core:2,ctrader:1,upstox:1`, its NSE rows untouched), then as the full app
+(`nse:1` added). The old `data/tradedisha.sqlite` (schema 4) is refused, byte for byte
+unchanged. End to end in the running app (replay, the built page): the full app took over a
+fresh copy at start; Bank showed the balance with realised P&L matching the original's banked
+trades (₹2,52,724.92 over 150), Trades all 186 with a NIFTY trade's chart drawn from its ticks,
+and the Config drawer v1–v21 (v21 being E77.6a's split, which this copy had not had yet). The
+bullion app took over another fresh copy (no nse in `schema=`), replayed 17/12 with the four MCX
+tabs, GOLD's bias, evidence, options and spot; the full app then opened that file, added
+`nse:1`, and served NIFTY's chain from it. No error in any run.
 
 **Builder's calls:** `user_version` frozen at 18 for older builds; a refused file is checked
 before the WAL switch, which would otherwise rewrite its header; `schema=` in the startup
@@ -2515,7 +2120,7 @@ its own events.
   (`test_schema.py`); each writer's source (gap, re-centre, backfill, MCX gap and backfill,
   prune, logout); the app on latency rows; the equivalence test now cut at the baselines.
 
-**Status (2026-12-18):** `make check` green (1,370 backend tests, 714 frontend). On a copy
+**Status (18/12/2026):** `make check` green (1,370 backend tests, 714 frontend). On a copy
 of `live.sqlite` every row was kept and the 3,439 old events got their packages: nse 1,348
 (171 backfills, 899 gap edges, 237 re-centres, 26 NSE backfills, 10 next chains, 1 late
 gap), bullion 1,722 (1,585 gap edges, 17 metal re-centres, 120 MCX and spot backfills),
@@ -2552,12 +2157,12 @@ their exchange's last ticks, and the bank says which of its rows are the app's o
 - Core's `004_tick_owners.sql`: `tick_owners`, `prune_marks`, and the ticks recorded before
   owners were given owners by segment (the owner's call: every MCX key both macro's and
   bullion's, erring toward keeping).
-- `core:api/data.py`: `/data/usage` answers per store as well as in total (the groups
-  counted on a read-only connection in a worker thread: about 3 s on live.sqlite, which
-  on the shared connection would have held the feed's writes up); `/data/prune-ticks`
-  deletes day by day in time order through the `ts` index (key by key was about nine
-  times slower: 57 s against 6.5 s for one day's 2.79M rows), takes `stores`, refuses another app's with 422, moves the marks, and removes the
-  instrument files of each past day it emptied of an exchange's ticks
+- `core:api/data.py`: `/data/usage` answers per store as well as in total (the groups counted on
+  a read-only connection in a worker thread: about 3 s on live.sqlite, which on the shared
+  connection would have held the feed's writes up); `/data/prune-ticks` deletes day by day in
+  time order through the `ts` index (key by key was about nine times slower: 57 s against 6.5 s
+  for one day's 2.79M rows), takes `stores`, refuses another app's with 422, moves the marks,
+  and removes the instrument files of each past day it emptied of an exchange's ticks
   (`InstrumentSource.forget`, upstox's over its daily files), never on the synthetic feed.
 - The bank statement's rows carry `own`: false on a trade of a market the app does not
   load. The plain-row look on the Bank page is E77.9's.
@@ -2576,7 +2181,7 @@ their exchange's last ticks, and the bank says which of its rows are the app's o
   gold, a full prune, 422, and the instrument files (`apps/full/tests/test_data_cleanup.py`);
   upstox's `forget`; `own` in the NSE-only app; the Storage tab.
 
-**Status (2026-12-18):** `make check` green (1,403 backend tests, 718 frontend). On a copy
+**Status (18/12/2026):** `make check` green (1,403 backend tests, 718 frontend). On a copy
 of `live.sqlite` (14/12 to 18/12, 12M ticks) the migration took about 4 s and gave 412
 bullion and 400 macro owner rows; the per-store figures matched SQL counts (every store up
 to 15/12: 5,133,097 rows, both tables; bullion's stores alone: 3,326,500 MCX rows kept for
@@ -2633,18 +2238,18 @@ never checked: an `import tradedisha.nse` in `testsupport/app.py` passed mypy an
 collection caught it. The gate now lists as files the testsupport modules the app's tests
 reach (an AST walk of their imports), and mypy catches it.
 
-**Status (2026-12-18):** `make check` green (1,414 backend tests, 718 frontend), the two
-gates adding about 4 s (NSE: 216 files typed, 655 tests collected, 8 run; bullion: 195,
-533, 9). `.venv-bullion` cannot import `tradedisha.nse`, nor `.venv-nse` `tradedisha.bullion`
-or `tradedisha.ctrader`. Leak probes, each put back straight after: `import tradedisha.nse`
-in bullion's tracker, in a bullion test, and in `testsupport/app.py` each failed the
-bullion gate at mypy, and the one in the test failed collection as well. End to end: the bullion app started from
-`.venv-bullion` itself (synthetic feed, a temp home, the built page) came up live with
+**Status (18/12/2026):** `make check` green (1,414 backend tests, 718 frontend), the two gates
+adding about 4 s (NSE: 216 files typed, 655 tests collected, 8 run; bullion: 195, 533, 9).
+`.venv-bullion` cannot import `tradedisha.nse`, nor `.venv-nse` `tradedisha.bullion` or
+`tradedisha.ctrader`. Leak probes, each put back straight after: `import tradedisha.nse` in
+bullion's tracker, in a bullion test, and in `testsupport/app.py` each failed the bullion gate
+at mypy, and the one in the test failed collection as well. End to end: the bullion app started
+from `.venv-bullion` itself (synthetic feed, a temp home, the built page) came up live with
 modules bullion and macro, a startup line naming core, bullion, macro, upstox and ctrader
-(schema core:4, ctrader:1, upstox:1), `/api/instruments` 404, the four MCX tabs and no NSE
-tab, GOLD's price, options chain and chart live; no warning in its log, no console error.
-The page still shows the NIFTY tickers and the empty index and chain panels: one page for
-every app until E77.9's per-app bundles.
+(schema core:4, ctrader:1, upstox:1), `/api/instruments` 404, the four MCX tabs and no NSE tab,
+GOLD's price, options chain and chart live; no warning in its log, no console error. The page
+still shows the NIFTY tickers and the empty index and chain panels: one page for every app until
+E77.9's per-app bundles.
 
 **Builder's calls:** the gate's `mypy_path` lists the app's own sources (the installed set;
 `explicit_package_bases` needs them to name the modules), never every `packages/*/src`;
@@ -2686,7 +2291,7 @@ full page against a bullion backend opens on GOLD with no NSE tab, rate or chain
   filter (`lib/modules.test.ts`), frame-route ownership and uniqueness (`ws.test.ts`), the
   tab rule (`store.test.ts`), and a bullion-only `App` test.
 
-**Status (2026-12-18):** `make check` green (backend unchanged; frontend 89 files, 730
+**Status (18/12/2026):** `make check` green (backend unchanged; frontend 89 files, 730
 tests). The `App` re-render checks hold. End to end on the synthetic feed (a temp home,
 the built page served by the backend): the full app as before on NIFTY (pill, tickers,
 rates strip, tiles, chain, market view) and on GOLD (MCX pill, card, MCX options, the
@@ -2725,7 +2330,7 @@ through the guard.
   tabs, strip, panels and Tools), `apps/apps.test.ts` (each list against `backend/apps`).
 - `scripts/app-gate.sh` builds the app's page through the guard and runs its page tests.
 
-**Status (2026-12-18):** `npm run check` green (104 files, 740 tests). Bundles: full
+**Status (18/12/2026):** `npm run check` green (104 files, 740 tests). Bundles: full
 259.4 kB, nse 234.9 kB, bullion 240.5 kB (JS, before gzip). The bullion bundle holds no
 `max pain`, no next-chain socket; the nse bundle no `/api/ctrader`. Leak probes, each put
 back at once: a bullion file importing an NSE file, NSE's importing bullion's types, macro
@@ -2762,7 +2367,7 @@ lines and events with All apps, and its Bank shows a GOLD trade as a plain row.
   plain row, and each lean app's package list (`apps/nse.test.tsx`,
   `apps/bullion.test.tsx`).
 
-**Status (2026-12-18):** `npm run check` green (105 files, 749 tests); `make check` green.
+**Status (18/12/2026):** `npm run check` green (105 files, 749 tests); `make check` green.
 End to end on the synthetic feed, the bullion app (:8001) and the nse app (:8002) running at
 once on one temp home, each serving its own page: a GOLD short opened and closed by hand
 in the bullion page (net −₹2,921.64); the nse page's Bank showed its Blocked and Settled
@@ -2798,7 +2403,7 @@ and config edits.
   red band when the server runs another app.
 - One app per host at a time is documented (spec §3.1, README, CLAUDE.md), not enforced.
 
-**Status (2026-12-18):** `make check` green (backend 1419 passed; frontend 105 files, 751
+**Status (18/12/2026):** `make check` green (backend 1419 passed; frontend 105 files, 751
 tests). Bundles: full 7 wheels (412 kB) + page 704 kB, 51 settings keys; nse 5 wheels
 (328 kB) + 680 kB, 45 keys, no ctrader wheel; bullion 6 wheels (312 kB) + 688 kB, 42 keys,
 no `tradedisha/nse` in any wheel and no NSE `params.toml` (only macro's
@@ -2857,7 +2462,7 @@ do as built, and the owner gets every requirement changed.
 **Not changed:** the ETF lines (the rates strip, NSE's read-only instruments). Their
 removal is enhancement 78, which stays in enhancements.md until the owner merges it.
 
-**Status (2026-12-18):** `make check` green.
+**Status (18/12/2026):** `make check` green.
 
 ## Milestone E77.11b — spec.md in parts, renumbered (18/12/2026, enhancement 77)
 
@@ -2913,7 +2518,7 @@ seven parts, renumbered once, with every citation rewritten in the same change.
 | §14 | §4 (logging, startup line, secrets, feed events: §13.1) | §14a | §13 (§13.2–13.5) |
 | §14b, §15 | §28, §29 | §16, §17 | §30, §31 |
 
-**Status (2026-12-18):** `make check` green.
+**Status (18/12/2026):** `make check` green.
 
 ## Milestone E77.11c — signal, developer and dd docs for the suite (18/12/2026, enhancement 77)
 
@@ -2962,7 +2567,7 @@ read as the suite is built.
 | §6, §6.1–6.6 | §7, §7.1–7.6 | §13.9–13.11 | §22–24 |
 | §7 | §8 | | |
 
-**Status (2026-12-18):** `make check` green. End to end (the full app, synthetic, a home of
+**Status (18/12/2026):** `make check` green. End to end (the full app, synthetic, a home of
 its own): the Config editor shows 132 help lines, each naming the new section that explains
 it (the bullion lots §22, the evaluation offset §18, the index weights §5).
 
@@ -3003,7 +2608,7 @@ a record.
   §2 (now §2.3, bundles). `test_spec_citations` now also reads `scripts/*.sh`, the
   Makefile and the page's build config.
 
-**Status (2026-12-18):** `make check` green. Enhancement 77 is complete.
+**Status (18/12/2026):** `make check` green. Enhancement 77 is complete.
 
 ## Milestone E79 — What each app costs to run (18/12/2026, enhancement 79)
 
@@ -3227,7 +2832,8 @@ between the figures, which ran together on gold's prices.
   of the Mac's database. The trade section already matched.
 - BANKNIFTY's `expiry_points` are dropped from a saved version as it is read.
 - The engines' worked-example tests keep the numbers they were written for, through
-  `testsupport:nse_params.py` and `bullion_params.py`, so a change of default no longer touches them.
+  `testsupport:nse_params.py` and `bullion_params.py`, so a change of default no longer touches
+  them.
 - Tests of a late signal on the shipped times: shown but not tradable on NIFTY's expiry day from
   15:20 and in MCX's last ten minutes.
 
@@ -3241,18 +2847,18 @@ login, and can be switched back at any time. Part 2 of deploy.md.
 
 **Built:**
 - upstox: migration 002 (`upstox_login`), the method and token in `AuthService`, `valid_token`
-  following the choice (the token until one is made), `UpstoxConnection.try_token`, and the routes in `upstox:api/admin.py`. A
-  refusal that comes back after a switch no longer marks the new login expired.
+  following the choice (the token until one is made), `UpstoxConnection.try_token`, and the
+  routes in `upstox:api/admin.py`. A refusal that comes back after a switch no longer marks the
+  new login expired.
 - core: `Connection.login_kind()`, the health's `login` and the `token_*` banner codes;
   `AppState.renew_session` and `watch_new_day`, which start each day on a token. `masked()` moved
   from ctrader to `core:logs.py`, as both connectors use it.
 - Page: the Upstox drawer and chip, no Login or Logout on the token, the two banners (first on the
   MCX tabs too), and the Feed pill's tooltip.
-
 - A start that Upstox refuses marks the Analytics Token refused itself (found end to end: until
   then only another request's refusal did).
-- A change of login is announced even with neither made, so the page's banner and Login button follow
-  it at once (also found end to end, on an empty database).
+- A change of login is announced even with neither made, so the page's banner and Login button
+  follow it at once (also found end to end, on an empty database).
 
 **Checked:** end to end with a real Analytics Token, prices and stream, on a Sunday. A trading day
 and the 08:45 start are still to be seen live.
@@ -3269,8 +2875,8 @@ day and time.
 - Server: `expiry_when` on each paper trade (the contract's expiry day, the trading day before, or
   neither), from its own market's clock.
 
-**Checked:** on a separate copy of the app with 199 closed trades from the live database: the weekday
-figures match SQL, the filters carry between the tabs, light and dark, 800 and 1440 px.
+**Checked:** on a separate copy of the app with 199 closed trades from the live database: the
+weekday figures match SQL, the filters carry between the tabs, light and dark, 800 and 1440 px.
 
 ## Milestone E88 — The holiday lists, fetched and kept (22/12/2026, enhancement 88)
 
@@ -3284,8 +2890,8 @@ figures match SQL, the filters carry between the tabs, light and dark, 800 and 1
 - The scoring and research tools read the stored list too.
 - Every closure of 2026 in both holiday files; MCX's Christmas corrected to shut all day.
 
-**Checked:** the live list through the new code, 36 days: every closure agrees with the files. A start on
-the live feed and the hourly refresh are still to be seen running.
+**Checked:** the live list through the new code, 36 days: every closure agrees with the files. A
+start on the live feed and the hourly refresh are still to be seen running.
 
 ## Milestone E89 — The expiry week's chart (22/12/2026, enhancement 89)
 
@@ -3294,25 +2900,26 @@ demand.
 
 **Built:**
 - core: `CandleSource.days`, a range of past days, an expired contract's included. upstox serves it.
-- nse: migration 002 (`option_contracts`, `option_candles`, `option_charts`), `OptionCharts`, and the
-  routes `/option-chart/{index}` and its `/refresh`.
-- Page: the chart button on the option chain and its drawer (`OptionWeek`). The chain panel is given the
-  theme.
+- nse: migration 002 (`option_contracts`, `option_candles`, `option_charts`), `OptionCharts`,
+  and the routes `/option-chart/{index}` and its `/refresh`.
+- Page: the chart button on the option chain and its drawer (`OptionWeek`). The chain panel is
+  given the theme.
 
-**Checked:** real contracts of two expiries fetched through the new code into a scratch database, and the
-page looked at on it, dark and light, 800 and 1440 px. Refresh pressed on the live feed is still to be seen.
+**Checked:** real contracts of two expiries fetched through the new code into a scratch
+database, and the page looked at on it, dark and light, 800 and 1440 px. Refresh pressed on the
+live feed is still to be seen.
 
 ## Milestone E90 — The expiry week's chart by day (22/12/2026, enhancement 90)
 
-**Goal:** tell the ten strikes apart by colour, see where each day starts and what it did, and look at one
-day by itself.
+**Goal:** tell the ten strikes apart by colour, see where each day starts and what it did, and
+look at one day by itself.
 
-**Built (page only):** `strikeColours`, `daysOf`, `onDay` and `levelsOf` in `modules/nse/optionWeek.ts`; the
-days' bands, dates and prices (`dayBands.ts`, drawn on the chart); the marks, the day buttons and the
-boxes' open, high, low and close in `OptionWeek`.
+**Built (page only):** `strikeColours`, `daysOf`, `onDay` and `levelsOf` in
+`modules/nse/optionWeek.ts`; the days' bands, dates and prices (`dayBands.ts`, drawn on the
+chart); the marks, the day buttons and the boxes' open, high, low and close in `OptionWeek`.
 
-**Checked:** looked at with the real candles of the 22/12 expiry, calls and puts, dark and light, 800 and
-1440 px, the week and one day.
+**Checked:** looked at with the real candles of the 22/12 expiry, calls and puts, dark and
+light, 800 and 1440 px, the week and one day.
 
 ## Milestone E91 — The index on the expiry week's chart (22/12/2026, enhancement 91)
 
@@ -3321,10 +2928,12 @@ boxes' open, high, low and close in `OptionWeek`.
 **Built:**
 - nse: the index as a row of `option_contracts` (side `IDX`), fetched and stored like a strike;
   `index_line` in the `/option-chart/{index}` answer. No new table.
-- Page: the "NIFTY line" switch, its reading, and the line in a strip over the strikes (`OptionWeek`).
+- Page: the "NIFTY line" switch, its reading, and the line in a strip over the strikes
+  (`OptionWeek`).
 
-**Checked:** the index's candles fetched from Upstox into a scratch database that held the chart without
-them, and the page looked at on it, dark and light, 800 and 1440 px, the week and one day.
+**Checked:** the index's candles fetched from Upstox into a scratch database that held the chart
+without them, and the page looked at on it, dark and light, 800 and 1440 px, the week and one
+day.
 
 ## Milestone E92 — Targets and stops on the exchange's tick (22/12/2026, enhancement 92)
 
@@ -3337,9 +2946,57 @@ them, and the page looked at on it, dark and light, 800 and 1440 px, the week an
 - trade: typed and changed levels on the market's tick; `tick` on the ticket and the trade.
 - Page: the boxes step by the tick, and the notes and the P&L under them use it.
 
-**Checked:** in the browser on the synthetic feed, with a scratch database: a NIFTY option typed, stepped,
-changed and refused, a gold future kept in whole rupees, a signal's fired and live levels and the trade
-from it, and a target on the trade's chart.
+**Checked:** in the browser on the synthetic feed, with a scratch database: a NIFTY option
+typed, stepped, changed and refused, a gold future kept in whole rupees, a signal's fired and
+live levels and the trade from it, and a target on the trade's chart.
+
+## Docs compaction (22/12/2026)
+
+**Goal:** the enhancements built since the last merge become requirements, and every document
+says what the app is today, starting from the requirements.
+
+**Changed in intent.md** (before → after), with the enhancement each comes from:
+- **Paper trades fill, pay and are paid as at a broker** (82): the last price, one flat cost
+  and money back at once → the bid or the ask, a broker's charges, sale money and gains the
+  next working day, the exit at the latest ten minutes before the contract stops trading. New:
+  carrying a trade overnight, the evening settlement, the margin call, an option held to its
+  expiry, and a future closed before its delivery period.
+- **One Trade page** (81, 87): the Bank and Trades pages → one page with three tabs, Trades,
+  Analytics (the summary, the best and worst trades, the patterns by day and time) and Bank
+  statement. The Tools menu → Admin.
+- **The broker's login** (85): a login every day → the trader's choice of a read-only token
+  that lasts a year, the default, or the daily login; on the token each day starts by itself.
+- **Holidays** (88): lists kept by hand → fetched from the broker and kept, with days of other
+  hours; a list kept by hand still wins for its day.
+- **New: the expiry week's chart** (89, 90, 91), the ten strikes nearest NIFTY over the week.
+- **Levels on the exchange's tick** (92): whole rupees → ₹0.05 for an option, ₹1 for a future.
+- **The NSE gold and silver ETFs** (78): on the rates strip → out of scope for now.
+- **An app without paper trades** (80) is possible: they are a part of their own.
+- **New quality: the cost to run is known** (79), measured by a benchmark kept with the code.
+- **Acting on live prices within a couple of seconds of waking** (83), and gaps on a trade's
+  chart drawn as gaps.
+- **Defaults** (84): the first build's values → those the trader runs, among them a view of
+  0.65 to recommend on NIFTY, weights 50/30/20, a range over 25 minutes, fixed percentages of
+  +20/−15 on an option and 1/1 on a future, recommendations up to the market's close,
+  headlines every 15 minutes.
+- **The server** (86): wanted later → planned, opened after one username and password.
+
+**Also done**, documents and comments only, no code changed:
+- `enhancements.md`: items 78 to 85 and 87 to 92 taken out as merged (their text is in
+  `e915199`). It keeps the server (86), the questions waiting for the owner, what is still to
+  be seen live, and the deferred ideas. Numbering carries on from 93.
+- `spec.md`, `signal.md`, `developer.md`, `dd.md`: values and wording that the enhancements had
+  left behind (the headings' weights, the offset, a future's charges in the worked example, the
+  trades' parameters, the glossary's defaults); the glossary put in order and its double entries
+  merged.
+- `plan.md`: the table at its top brought up to date, enhancement 53's task list cut to an entry
+  like the others, dates written one way.
+- `README.md`, `CLAUDE.md`, `tdv2.md`: point at [deploy.md](deploy.md), the server's plan.
+
+## Milestone E86 — A cloud server (planned)
+
+An app on a server of the owner's own, opened from anywhere after one username and password.
+The plan, the owner's decisions and the steps are in [deploy.md](deploy.md), Part 3.
 
 ## Milestone S3 — Switch on, on evidence (planned)
 
@@ -3355,24 +3012,22 @@ from it, and a target on the trade's chart.
 
 ## After the first version
 
-Not planned in detail yet; listed so the design keeps room for them.
+Not planned in detail; listed so the design keeps room for them. Ideas looked at and left
+for later are under "Deferred" in [enhancements.md](enhancements.md).
 
 1. **News and FII/DII inputs** as additional evidence groups with their own slower pollers.
 2. **Replay and tuning tools**: step through a past day, change weights, see how signals
-   would have changed. (Partly there: `tools/score.py` replays recorded days with trial
+   would have changed. (Partly there: `nse:tools/score.py` replays recorded days with trial
    parameters and prints the scorecard.)
 3. **Back-testing** over the stored history.
 4. **Further instruments**: FINNIFTY, MIDCPNIFTY, SENSEX, BANKEX, then stock options. (MCX
-   gold and silver were added in E4 and E6, and their minis in E24, markets of their own
-   since E29; SENSEX is shown as a rate since E22, not traded. The US prices of E30 and
-   E31 were inputs to the bullion bias until E66; cTrader's spot prices (E65) took their
-   place.)
+   gold, silver and their minis are markets of their own, E4 to E29. SENSEX is a rate only.)
 
 ## Working agreements
 
 - Each milestone starts with a short written note of what will be built and ends with a
   demo against the goal above; anything that fails the demo is fixed before moving on.
-- Defaults chosen by the builder (weights, thresholds, strike width, costs) live in the
+- Defaults (weights, thresholds, strike width, charges) live in the
   parameter model with a description each, so they are visible and easy to change in the
   app's config editor; each section's `config/<section>/params.toml` seeds a new database
   with them.

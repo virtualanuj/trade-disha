@@ -1,9 +1,9 @@
 # Deploy TradeDisha to OCI Mumbai
 
 **Status (20/12/2026):** Parts 1 (E84) and 2 (E85) are built; Part 2 works with a real Analytics
-Token. Part 3 is planned, not built: none of its files or `make` commands exist yet. Reviewed on
-20/12/2026 against the code and Oracle's, Upstox's and WebKit's own pages; what the review
-changed is listed at the end.
+Token. Part 3 (E86, the open request in [enhancements.md](enhancements.md)) is planned, not
+built: none of its files or `make` commands exist yet. Reviewed on 20/12/2026 against the code
+and Oracle's, Upstox's and WebKit's own pages; what the review changed is listed at the end.
 
 ## Context
 
@@ -189,8 +189,8 @@ Changed:
   running app and release), `server-logs`, `server-rollback`, `deploy`.
 - `.gitignore`: Terraform state, tfvars and the real env files.
 - Docs, with each part as it is built: `enhancements.md`, `plan.md`, `spec.md` (for the server, a
-  new last subsection in §2, and §30), `README.md` and `tdv2.md` where they say "not planned" or
-  "no sign-in", and `CLAUDE.md`. `intent.md` waits for the owner's compaction.
+  new last subsection in §2, and §30), and `README.md`, `intent.md` and `CLAUDE.md` where they
+  say the server is planned.
 
 ### `make deploy`
 
@@ -207,9 +207,9 @@ Changed:
    newer database without complaint (`core:store/db.py`), so it can't be relied on to object.
 4. **Uploads** to `/opt/tradedisha/releases/<app>-<commit>-<time>` and runs `uv sync` there while the
    old version still runs, then switches the `current` link and restarts.
-5. **Checks** `/api/health` (the app's name included), the running release's commit, and the startup log. Health alone is
-   not enough: it says `ok` even when the feed did not start. On failure it switches back,
-   restores the database copy if there is one, and prints the log.
+5. **Checks** `/api/health` (the app's name included), the running release's commit, and the
+   startup log. Health alone is not enough: it says `ok` even when the feed did not start. On
+   failure it switches back, restores the database copy if there is one, and prints the log.
 6. **Reports** `config/` files that differ from the server's, since an upgrade never overwrites
    them (`CONFIG=push` sends the repo's holiday and US-event lists), and warns when the data
    disk is over 70% full. The last 3 releases are kept.

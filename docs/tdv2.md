@@ -780,8 +780,10 @@ checks the layering inside the full workspace as well.
 ### Deploying an app
 
 *As built (E77.10): the bundles and the home folder, on the Mac. Everything for a server
-below (systemd, Caddy, the server's Upstox API app, two machines at once) is not planned
-for now (owner, 18/12/2026: everything stays local); the text is kept for when it is.*
+below (systemd, Caddy, the server's Upstox API app, two machines at once) was left out
+(owner, 18/12/2026: everything stays local). It was asked for again on 20/12/2026 as
+enhancement 86, and [deploy.md](deploy.md) is its plan: where the text below differs, that
+one holds.*
 
 **Home folder vs bundle.**
 - A bundle is code only: wheels, web, default config. A **home folder** holds the

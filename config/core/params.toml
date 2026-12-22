@@ -2,7 +2,7 @@
 # (headlines). A database with no saved config takes these
 # values as part of version 1 (or as a version of their own when this module first runs on
 # a database another app made); after that the config is edited and versioned in the app
-# (the Config button) and this file is not read again. Unknown keys are errors, so typos
+# (Admin → Config) and this file is not read again. Unknown keys are errors, so typos
 # surface immediately.
 #
 # Units: percentages are percent (30 = 30 %), times are IST "HH:MM", durations are

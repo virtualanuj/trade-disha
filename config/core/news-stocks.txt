@@ -1,4 +1,4 @@
-# Stocks whose Upstox news fills the Headlines panel (spec §6.7). Display only.
+# Stocks whose Upstox news fills the Headlines panel (spec §12). Display only.
 #
 # Upstox has news for stocks only: index, F&O and MCX keys return nothing. These are the
 # heaviest NIFTY stocks, edited by hand (Upstox publishes no index weights).
