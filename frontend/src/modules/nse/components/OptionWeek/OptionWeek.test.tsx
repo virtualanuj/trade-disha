@@ -2,7 +2,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { toTime } from '../../../../core/lib/chartTime'
-import { makeOptionChart, makeOptionLine } from '../../test/fixtures'
+import { SHOW_INDEX_KEY } from '../../optionWeek'
+import { makeIndexLine, makeOptionChart, makeOptionLine } from '../../test/fixtures'
 import type { OptionChartOut, OptionSide } from '../../types'
 import type { DayBands } from './dayBands'
 import { OptionWeek } from './OptionWeek'
@@ -20,7 +21,9 @@ const drawn = vi.hoisted(() => ({
   >(),
   move: null as ((p: { time?: unknown }) => void) | null,
   bands: null as DayBands | null,
+  click: null as ((p: { point?: { x: number } }) => void) | null,
   fits: 0,
+  leftScale: false,
 }))
 
 // jsdom has no canvas: a stub with the calls OptionWeek makes
@@ -55,6 +58,9 @@ vi.mock('lightweight-charts', () => ({
         priceScale: () => ({ applyOptions: vi.fn() }),
       }
     },
+    applyOptions: (o: { leftPriceScale?: { visible: boolean } }) => {
+      drawn.leftScale = o.leftPriceScale?.visible ?? drawn.leftScale
+    },
     removeSeries: (s: { key: string }) => {
       drawn.series.delete(s.key)
     },
@@ -67,17 +73,28 @@ vi.mock('lightweight-charts', () => ({
       drawn.move = f
     },
     unsubscribeCrosshairMove: vi.fn(),
+    subscribeClick: (f: (p: { point?: { x: number } }) => void) => {
+      drawn.click = f
+    },
+    unsubscribeClick: () => {
+      drawn.click = null
+    },
     remove: () => {
       drawn.series.clear()
     },
   }),
 }))
 
-/** what the days' bands write on a chart a pixel a minute, `width` wide */
-function written(width = 5_000): string[] {
-  const texts: string[] = []
+/** put the days' bands on a chart a pixel a minute, from Thursday 09:15 */
+function attachBands() {
   const chart = { timeScale: () => ({ timeToCoordinate: (t: number) => (t - T0) / 60 }) }
   drawn.bands?.attached({ chart, requestUpdate: vi.fn() } as never)
+}
+
+/** what the bands write on it, `width` wide */
+function written(width = 5_000): string[] {
+  const texts: string[] = []
+  attachBands()
   const context = {
     save: vi.fn(),
     restore: vi.fn(),
@@ -128,6 +145,7 @@ describe('OptionWeek (E89)', () => {
   beforeEach(() => {
     drawn.series.clear()
     drawn.fits = 0
+    localStorage.setItem(SHOW_INDEX_KEY, 'false') // the strikes alone; E91's tests turn it on
   })
 
   it('shows what is stored, a line a strike, and fetches nothing', async () => {
@@ -300,6 +318,21 @@ describe('OptionWeek (E89)', () => {
       expect(strikes()[0]).not.toHaveTextContent('O 90.00')
     })
 
+    it.each([
+      ['in its lines', 100, 'Thu 17/12'],
+      ['left of the first', -5, 'Thu 17/12'],
+      ['in the last', 1_500, 'Fri 18/12'],
+      ['right of its lines', 4_000, 'Fri 18/12'],
+    ])('opens the day clicked on the week’s chart: %s', async (_, x, label) => {
+      await show()
+      attachBands()
+      act(() => drawn.click?.({ point: { x } }))
+      expect(screen.getByRole('button', { name: label })).toHaveAttribute('aria-pressed', 'true')
+      expect(values('25000')).toHaveLength(2)
+      expect(drawn.fits).toBe(2)
+      expect(drawn.click).toBeNull() // a day alone has none to choose
+    })
+
     it('stays on the day when the side changes', async () => {
       setup((_, expiry, side) =>
         Promise.resolve(makeOptionChart({ expiry, side, lines: [twoDays(25_000)] })),
@@ -311,6 +344,87 @@ describe('OptionWeek (E89)', () => {
         'true',
       )
       expect(values('25000')).toEqual([110, 90])
+    })
+  })
+
+  describe('the index’s line (E91)', () => {
+    const at = (iso: string) => Date.parse(`${iso}+05:30`)
+    const t = ['2026-12-17T09:15', '2026-12-17T15:29', '2026-12-18T09:15', '2026-12-18T15:29'].map(
+      at,
+    )
+    const chart = () =>
+      makeOptionChart({
+        lines: [makeOptionLine(25_000, [110, 90, 150, 140], { t })],
+        index_line: makeIndexLine([25_100, 25_050, 25_200, 25_250], { t }),
+      })
+    const values = () =>
+      drawn.series.get('NIFTY')?.data.flatMap((d) => (d.value === undefined ? [] : [d.value]))
+    const box = () => screen.getByRole('checkbox', { name: 'NIFTY line' })
+
+    beforeEach(() => {
+      localStorage.clear()
+    })
+
+    it('is drawn on a scale of its own, over the week and over one day', async () => {
+      setup(() => Promise.resolve(chart()))
+      await screen.findByTestId('option-week-strikes')
+      expect(box()).toBeChecked()
+      expect(drawn.series.get('NIFTY')?.options.priceScaleId).toBe('left')
+      expect(drawn.leftScale).toBe(true)
+      const { formatter } = drawn.series.get('NIFTY')?.options.priceFormat as {
+        formatter: (price: number) => string
+      }
+      expect([25_100, 24_000, 26_000].map(formatter)).toEqual(['25100.00', '', '']) // its strip
+      expect(values()).toEqual([25_100, 25_050, 25_200, 25_250])
+      expect(screen.getByTestId('option-week-index')).toHaveTextContent('25,250.00 +1.0%')
+
+      fireEvent.click(screen.getByRole('button', { name: 'Fri 18/12' }))
+      expect(values()).toEqual([25_200, 25_250])
+      expect(screen.getByTestId('option-week-index')).toHaveTextContent(
+        '25,250.00 +0.8%O 25,050.00 H 25,250.00 L 25,050.00 C 25,250.00',
+      )
+      clickStrike(0) // with a strike's candles too
+      expect(values()).toEqual([25_200, 25_250])
+    })
+
+    it('goes and comes with its switch, which is remembered, without moving the chart', async () => {
+      setup(() => Promise.resolve(chart()))
+      await screen.findByTestId('option-week-strikes')
+      fireEvent.click(box())
+      expect(drawn.series.has('NIFTY')).toBe(false)
+      expect(drawn.leftScale).toBe(false)
+      expect(localStorage.getItem(SHOW_INDEX_KEY)).toBe('false')
+      fireEvent.click(box())
+      expect(values()).toHaveLength(4)
+      expect(drawn.fits).toBe(1)
+    })
+
+    it('is fetched once for a chart stored before it was', async () => {
+      const { refresh } = setup(
+        () => Promise.resolve({ ...chart(), index_line: null }),
+        () => Promise.resolve(chart()),
+      )
+      await waitFor(() => {
+        expect(values()).toHaveLength(4)
+      })
+      expect(refresh).toHaveBeenCalledTimes(1)
+    })
+
+    it('says why there is none when it cannot be fetched', async () => {
+      const { refresh } = setup(() =>
+        Promise.resolve({ ...chart(), index_line: null, refresh_block: 'Log in' }),
+      )
+      await screen.findByTestId('option-week-strikes')
+      expect(box()).toBeDisabled()
+      expect(box()).not.toBeChecked()
+      expect(refresh).not.toHaveBeenCalled()
+    })
+
+    it('is named when the last fetch did not get it', async () => {
+      setup(() =>
+        Promise.resolve({ ...chart(), index_line: makeIndexLine([25_100], { behind: true }) }),
+      )
+      expect(await screen.findByText(/Not brought up to date the last time: NIFTY\./)).toBeVisible()
     })
   })
 

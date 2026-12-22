@@ -374,13 +374,30 @@ one individual day (chart fills with that day only)".
 - Ten colours in place of the shades of one blue. A strike keeps its colour when a refresh moves the ten.
 - The days are shaded in turn, parted by a line and a gap, and dated. Every line has a mark at each day's
   open, high, low and close.
-- A button per day shows that day alone, over the whole chart; Week goes back.
+- A click on a day in the chart, or its button, shows that day alone, over the whole chart; Week goes
+  back.
 
 **Builder's calls:** the prices of 10 strikes over 5 days (200 of them) are not all written on the chart.
 Pointing at a strike, or showing it alone, writes its prices under each date, and a day shown alone
 has every strike's in its box. A day still going has no close yet.
 
 **Built:** Milestone E90 (plan.md); spec §22.2.
+
+### 91. The index on the expiry week's chart (22/12/2026)
+
+**Asked:** "show the nifty index line (provide switch to show/hide) for nifty options weekly chart and day
+chart".
+
+**Decided:** a "NIFTY line" switch on the chart, for the week and for one day. The browser remembers it.
+
+**Builder's calls:**
+- On until it is turned off.
+- The line has a strip of its own above the strikes, with its scale on the left. Drawn through the
+  strikes it was lost among them.
+- The index's minutes come from the broker with the strikes' and are stored with them, so days the
+  app was off are there. A chart stored before this gets them the next time it is opened, once.
+
+**Built:** Milestone E91 (plan.md); spec §18.4, §22.2.
 
 ## Open
 

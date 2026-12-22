@@ -13,14 +13,16 @@ from tradedisha.core.instruments.models import StrikePair
 from tradedisha.core.market.candles import Candle
 from tradedisha.core.store.db import transaction
 
+INDEX_SIDE = "IDX"  # the row of the index itself, which is charted with its strikes
+
 
 @dataclass(frozen=True)
 class Contract:
-    """One option contract whose candles are kept."""
+    """One option contract whose candles are kept, or the index (strike 0, `INDEX_SIDE`)."""
 
     id: int
     strike: float
-    side: str  # CE, PE
+    side: str  # CE, PE, IDX
     key: str
     done_to: date | None  # its days up to this one are stored whole
     fetched_at: int | None
@@ -63,6 +65,14 @@ class OptionChartStore:
 
     def contracts(self, index: str, expiry: date, strikes: Sequence[float]) -> list[Contract]:
         """The calls and puts of these strikes that are known, by strike, calls first."""
+        known = self._known(index, expiry)
+        return [c for c in known if c.side != INDEX_SIDE and c.strike in strikes]
+
+    def index(self, index: str, expiry: date) -> Contract | None:
+        """The index's own row on this chart; None: it has not been fetched for it."""
+        return next((c for c in self._known(index, expiry) if c.side == INDEX_SIDE), None)
+
+    def _known(self, index: str, expiry: date) -> list[Contract]:
         rows = self._conn.execute(
             "SELECT id, strike, side, key, done_to, fetched_at FROM option_contracts"
             " WHERE idx = ? AND expiry = ? ORDER BY strike, side",
@@ -71,21 +81,26 @@ class OptionChartStore:
         return [
             Contract(r["id"], r["strike"], r["side"], r["key"], _day(r["done_to"]), r["fetched_at"])
             for r in rows
-            if r["strike"] in strikes
         ]
 
     def add(self, index: str, expiry: date, pairs: Sequence[StrikePair]) -> None:
         """Make sure both contracts of each strike are known; those that are keep their days."""
-        day = expiry.isoformat()
+        legs = [
+            (p.strike, s, i.instrument_key) for p in pairs for s, i in (("CE", p.ce), ("PE", p.pe))
+        ]
+        self._add(index, expiry, legs)
+
+    def add_index(self, index: str, expiry: date, key: str) -> None:
+        """The same for the index itself."""
+        self._add(index, expiry, [(0.0, INDEX_SIDE, key)])
+
+    def _add(self, index: str, expiry: date, rows: Sequence[tuple[float, str, str]]) -> None:
+        """`rows`: (strike, side, key)."""
         with transaction(self._conn):
             self._conn.executemany(
                 "INSERT OR IGNORE INTO option_contracts (idx, expiry, strike, side, key)"
                 " VALUES (?, ?, ?, ?, ?)",
-                [
-                    (index, day, p.strike, side, leg.instrument_key)
-                    for p in pairs
-                    for side, leg in (("CE", p.ce), ("PE", p.pe))
-                ],
+                [(index, expiry.isoformat(), *row) for row in rows],
             )
 
     def save_candles(

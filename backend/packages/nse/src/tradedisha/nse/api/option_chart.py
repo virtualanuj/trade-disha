@@ -25,10 +25,9 @@ router = APIRouter()
 Side = Literal["CE", "PE"]
 
 
-class OptionLineOut(BaseModel):
-    """One strike's 1-minute candles as columns: ten strikes over a week are 19,500 rows."""
+class LineOut(BaseModel):
+    """A line's 1-minute candles as columns: ten strikes over a week are 19,500 rows."""
 
-    strike: float
     behind: bool  # the last fetch did not get this one: its candles are older
     t: list[int]
     o: list[float]
@@ -36,6 +35,10 @@ class OptionLineOut(BaseModel):
     l: list[float]  # noqa: E741 - the candle's own letter, as in `CandleOut`
     c: list[float]
     v: list[int]
+
+
+class OptionLineOut(LineOut):
+    strike: float
 
 
 class OptionChartOut(BaseModel):
@@ -47,11 +50,11 @@ class OptionChartOut(BaseModel):
     data_to: int | None  # epoch ms: the end of the newest minute shown
     refresh_block: str | None  # why Refresh can do nothing now
     lines: list[OptionLineOut]
+    index_line: LineOut | None  # the index over the same days; None: not fetched for this one
 
 
-def _line(x: Line) -> OptionLineOut:
-    return OptionLineOut(
-        strike=x.strike,
+def _line(x: Line) -> LineOut:
+    return LineOut(
         behind=x.behind,
         t=[c.minute_ts for c in x.candles],
         o=[c.open for c in x.candles],
@@ -87,7 +90,8 @@ def _out(charts: OptionCharts, index: str, expiry: date, side: Side) -> OptionCh
         fetched=chart.stored is not None,
         data_to=None if last is None else last + MINUTE_MS,
         refresh_block=charts.blocked(index, expiry),
-        lines=[_line(x) for x in chart.lines],
+        lines=[OptionLineOut(strike=x.strike, **dict(_line(x))) for x in chart.lines],
+        index_line=None if chart.index_line is None else _line(chart.index_line),
     )
 
 

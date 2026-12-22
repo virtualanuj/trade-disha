@@ -3314,6 +3314,18 @@ boxes' open, high, low and close in `OptionWeek`.
 **Checked:** looked at with the real candles of the 22/12 expiry, calls and puts, dark and light, 800 and
 1440 px, the week and one day.
 
+## Milestone E91 — The index on the expiry week's chart (22/12/2026, enhancement 91)
+
+**Goal:** NIFTY's own line with its strikes, over the week and over a day, with a switch.
+
+**Built:**
+- nse: the index as a row of `option_contracts` (side `IDX`), fetched and stored like a strike;
+  `index_line` in the `/option-chart/{index}` answer. No new table.
+- Page: the "NIFTY line" switch, its reading, and the line in a strip over the strikes (`OptionWeek`).
+
+**Checked:** the index's candles fetched from Upstox into a scratch database that held the chart without
+them, and the page looked at on it, dark and light, 800 and 1440 px, the week and one day.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

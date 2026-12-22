@@ -747,8 +747,15 @@ class NseMarket(MarketPart):
             rest=self.session.rest,
             master=lambda: self.master,
             spot=self._chain_spot,
+            index_key=self._index_key,
             live_feed=self.settings.feed_provider == "upstox",
         )
+
+    def _index_key(self, index: str) -> str | None:
+        try:
+            return _spot_key(self.master, index)
+        except ResolutionError:  # before the start there are no instruments yet
+            return None
 
     def _chain_spot(self, index: str) -> float | None:
         """The index's price as its chain has it: the last tick's, or at first the start's."""

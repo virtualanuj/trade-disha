@@ -186,8 +186,7 @@ export interface NseHello {
 export type OptionSide = 'CE' | 'PE'
 
 /** One strike's 1-minute candles over an expiry week, as columns (E89). */
-export interface OptionLineOut {
-  strike: number
+export interface LineOut {
   /** the last fetch did not get this one: its candles are older than the others' */
   behind: boolean
   /** each candle's minute, epoch ms */
@@ -197,6 +196,10 @@ export interface OptionLineOut {
   l: number[]
   c: number[]
   v: number[]
+}
+
+export interface OptionLineOut extends LineOut {
+  strike: number
 }
 
 /** The middle strikes of one expiry on one side, as stored on the server (E89). */
@@ -214,4 +217,6 @@ export interface OptionChartOut {
   /** why Refresh can do nothing now; null: it can */
   refresh_block: string | null
   lines: OptionLineOut[]
+  /** the index over the same days; null: not fetched for this chart (E91) */
+  index_line: LineOut | null
 }

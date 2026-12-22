@@ -4,6 +4,7 @@ import type {
   IndexStatsOut,
   InstrumentOut,
   LegOut,
+  LineOut,
   OptionChartOut,
   OptionLineOut,
   ResolvedIndexOut,
@@ -136,6 +137,12 @@ export function makeOptionLine(
   }
 }
 
+/** NIFTY itself over the same minutes, opening at 25,000. */
+export function makeIndexLine(closes: number[], over: Partial<LineOut> = {}): LineOut {
+  const { behind, t, h, l, c, v } = makeOptionLine(0, closes)
+  return { behind, t, h, l, c, v, o: closes.map((_c, i) => closes[i - 1] ?? 25_000), ...over }
+}
+
 /** Two of NIFTY's strikes for the week to 22/12/2026, stored and able to refresh. */
 export function makeOptionChart(over: Partial<OptionChartOut> = {}): OptionChartOut {
   return {
@@ -147,6 +154,7 @@ export function makeOptionChart(over: Partial<OptionChartOut> = {}): OptionChart
     data_to: T0 + 120_000,
     refresh_block: null,
     lines: [makeOptionLine(25_000, [110, 120]), makeOptionLine(25_050, [90, 80])],
+    index_line: makeIndexLine([25_020, 25_040]),
     ...over,
   }
 }

@@ -1,9 +1,9 @@
-"""An expiry week's middle strikes as charts (enhancement 89, spec §18.4).
+"""An expiry week's middle strikes as charts, with the index (enhancement 89, spec §18.4).
 
-The 1-minute candles of the ten strikes nearest the index, calls and puts, come from the broker's
-history the first time an expiry is opened, and are stored. Every later view reads the database
-alone; `refresh` is the one thing that fetches, and it leaves out the days already stored whole.
-Display only: nothing here reaches the engines.
+The 1-minute candles of the ten strikes nearest the index, calls and puts, and of the index itself
+come from the broker's history the first time an expiry is opened, and are stored. Every later
+view reads the database alone; `refresh` is the one thing that fetches, and it leaves out the
+days already stored whole. Display only: nothing here reaches the engines.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from tradedisha.core.connections import CandleSource, LoginNeededError
 from tradedisha.core.instruments.models import Instrument, StrikePair
 from tradedisha.core.market.candles import MINUTE_MS, Candle
 from tradedisha.nse.instruments.resolve import option_expiries
-from tradedisha.nse.store.option_chart import Contract, OptionChartStore, StoredChart
+from tradedisha.nse.store.option_chart import INDEX_SIDE, Contract, OptionChartStore, StoredChart
 
 log = logging.getLogger(__name__)
 
@@ -46,7 +46,7 @@ class FetchFailedError(OptionChartError):
 
 @dataclass(frozen=True)
 class Line:
-    """One strike's candles on one side."""
+    """One strike's candles on one side, or the index's (strike 0)."""
 
     strike: float
     candles: list[Candle]
@@ -59,6 +59,7 @@ class OptionChart:
     expiry: date
     stored: StoredChart | None  # None: never fetched
     lines: list[Line]
+    index_line: Line | None = None  # None: the index has not been fetched for this chart
 
 
 def nearest_strikes(
@@ -100,9 +101,11 @@ class OptionCharts:
         rest: Callable[[], CandleSource | None],
         master: Callable[[], list[Instrument]],
         spot: Callable[[str], float | None],
+        index_key: Callable[[str], str | None],
         live_feed: bool,
     ) -> None:
-        """`closes` is when the options usually stop trading; `live_feed` is off for the
+        """`closes` is when the options usually stop trading; `index_key` gives an index's
+        instrument key, None while it is not known; `live_feed` is off for the
         synthetic feed and a replay, which show what is stored and fetch nothing."""
         self._store = OptionChartStore(conn)
         self._clock = clock
@@ -110,6 +113,7 @@ class OptionCharts:
         self._rest = rest
         self._master = master
         self._spot = spot
+        self._index_key = index_key
         self._live_feed = live_feed
         self._running: dict[tuple[str, date], asyncio.Task[None]] = {}
         self._at_once = asyncio.Semaphore(AT_ONCE)
@@ -129,20 +133,21 @@ class OptionCharts:
         stored = self._store.chart(index, expiry)
         if stored is None:
             return OptionChart(index, expiry, None, [])
-        from_ms = _midnight_ms(stored.start)
+        kept = self._store.contracts(index, expiry, stored.strikes)
+        own = self._store.index(index, expiry)
         return OptionChart(
             index,
             expiry,
             stored,
-            [
-                Line(
-                    c.strike,
-                    self._store.candles(c, from_ms),
-                    behind=c.fetched_at is None or c.fetched_at < stored.fetched_at,
-                )
-                for c in self._store.contracts(index, expiry, stored.strikes)
-                if c.side == side
-            ],
+            [self._line(c, stored) for c in kept if c.side == side],
+            None if own is None else self._line(own, stored),
+        )
+
+    def _line(self, c: Contract, chart: StoredChart) -> Line:
+        return Line(
+            c.strike,
+            self._store.candles(c, _midnight_ms(chart.start)),
+            behind=c.fetched_at is None or c.fetched_at < chart.fetched_at,
         )
 
     def blocked(self, index: str, expiry: date) -> str | None:
@@ -160,6 +165,11 @@ class OptionCharts:
 
     def _whole(self, index: str, chart: StoredChart) -> bool:
         kept = self._store.contracts(index, chart.expiry, chart.strikes)
+        own = self._store.index(index, chart.expiry)
+        if own is not None:
+            kept.append(own)
+        elif self._index_key(index) is not None:
+            return False
         return all(c.done_to is not None and c.done_to >= chart.expiry for c in kept)
 
     def _listed(self, index: str) -> list[date]:
@@ -169,8 +179,8 @@ class OptionCharts:
 
     async def refresh(self, index: str, expiry: date) -> None:
         """Bring an expiry's chart up to date: the ten strikes nearest the index now, and the
-        days of each not stored whole. A second call while one runs waits for that one.
-        Raises `OptionChartError`."""
+        days of each, and of the index, not stored whole. A second call while one runs waits
+        for that one. Raises `OptionChartError`."""
         key = (index, expiry)
         task = self._running.get(key)
         if task is None:
@@ -189,6 +199,13 @@ class OptionCharts:
         now = self._clock.now_ms()
         start, strikes = self._choose(index, expiry)
         contracts = self._store.contracts(index, expiry, strikes)
+        options = len(contracts)
+        key = self._index_key(index)
+        if key is not None:
+            self._store.add_index(index, expiry, key)
+        own = self._store.index(index, expiry)
+        if own is not None:
+            contracts.append(own)
         results = await asyncio.gather(
             *(self._bring_up(rest, c, expiry, start, now) for c in contracts),
             return_exceptions=True,
@@ -207,7 +224,7 @@ class OptionCharts:
                 len(contracts),
                 ", ".join(kinds),
             )
-        if len(errors) == len(contracts):
+        if all(isinstance(r, BaseException) for r in results[:options]):
             if any(isinstance(e, LoginNeededError) for e in errors):
                 raise FetchFailedError("The login was refused: log in again")
             raise FetchFailedError("The candles could not be fetched; try again")
@@ -237,11 +254,11 @@ class OptionCharts:
         got: list[Candle] = []
         first = start if done is None else max(start, self._clock.next_trading_day(done))
         last = min(self._clock.trading_day_before(today), expiry)
+        # the index is always listed
+        expired = expiry if expiry < today and c.side != INDEX_SIDE else None
         if first <= last:
             async with self._at_once:
-                got = await rest.days(
-                    c.key, first, last, expired_on=expiry if expiry < today else None
-                )
+                got = await rest.days(c.key, first, last, expired_on=expired)
             if got:
                 done = ms_to_ist(max(x.minute_ts for x in got)).date()
         if start <= today <= expiry and self._clock.is_trading_day(today) and done != today:

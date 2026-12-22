@@ -31,6 +31,7 @@ EXPIRY = date(2026, 12, 22)
 NEXT = date(2026, 12, 29)
 AFTER = date(2027, 1, 5)
 MONDAY = date(2026, 12, 21)
+INDEX_KEY = "NSE_INDEX|Nifty 50"
 
 
 def _leg(expiry: date, strike: float, side: str) -> Instrument:
@@ -60,6 +61,7 @@ class Broker:
     def __init__(self) -> None:
         self.asked: list[tuple[str, str, str]] = []  # key, first day (or "today"), last day
         self.expired: set[date | None] = set()
+        self.index_expired: set[date | None] = set()
         self.failing: set[str] = set()  # parts of keys
         self.error: Exception = RuntimeError("HTTP 500")
         self.now = datetime.combine(MONDAY, time(11, 0), tzinfo=IST)
@@ -88,7 +90,7 @@ class Broker:
         self, key: str, first: date, last: date, *, expired_on: date | None = None
     ) -> list[Candle]:
         self.asked.append((key, first.isoformat(), last.isoformat()))
-        self.expired.add(expired_on)
+        (self.index_expired if key == INDEX_KEY else self.expired).add(expired_on)
         if self.gate is not None:
             await self.gate.wait()
         self._check(key)
@@ -115,6 +117,7 @@ class Desk:
     def __init__(self, conn: sqlite3.Connection | None = None) -> None:
         self.broker = Broker()
         self.spot: float | None = 25_437.0
+        self.index_key: str | None = INDEX_KEY
         self.master = _master(EXPIRY, NEXT, AFTER)
         self.logged_in = True
         self.conn = conn or connect(":memory:")
@@ -128,6 +131,7 @@ class Desk:
             rest=lambda: self.broker if self.logged_in else None,
             master=lambda: self.master,
             spot=lambda _index: self.spot,
+            index_key=lambda _index: self.index_key,
             live_feed=live_feed,
         )
 
@@ -197,7 +201,8 @@ async def test_a_first_fetch_stores_the_week_and_a_view_fetches_nothing() -> Non
     d = Desk()
     assert d.charts.read("NIFTY", EXPIRY, "CE").stored is None
     await d.charts.refresh("NIFTY", EXPIRY)
-    assert len(d.broker.asked) == 40  # ten strikes, both sides: the past days, and today
+    # ten strikes, both sides, and the index: the past days, and today
+    assert len(d.broker.asked) == 42
     assert d.broker.spans() == {("2026-12-16", "2026-12-18"), ("today", "today")}
     assert d.broker.expired == {None}
 
@@ -245,7 +250,7 @@ async def test_refresh_follows_the_index_and_fetches_only_the_new_strikes_days()
     d.spot = 25_537.0  # two strikes up
     await d.charts.refresh("NIFTY", EXPIRY)
     assert d.strikes() == [25_300 + 50 * i for i in range(10)]
-    past = {k for k, a, _ in d.broker.asked if a != "today"}
+    past = {k for k, a, _ in d.broker.asked if a != "today"}  # the index's are stored
     assert past == {f"NSE_FO|2212{k}{s}" for k in (25_700, 25_750) for s in ("CE", "PE")}
     assert d.days() == [[*WEEK, "2026-12-21"]] * 10
 
@@ -267,6 +272,7 @@ async def test_a_past_expiry_keeps_its_strikes_and_is_finished_from_the_expired_
     await d.charts.refresh("NIFTY", EXPIRY)
     assert d.broker.spans() == {("2026-12-21", "2026-12-22")}
     assert d.broker.expired == {EXPIRY}
+    assert d.broker.index_expired == {None}  # the index is always listed
     assert d.strikes() == [25_200 + 50 * i for i in range(10)]
     assert d.days() == [[*WEEK, "2026-12-21", "2026-12-22"]] * 10
     assert d.charts.blocked("NIFTY", EXPIRY) == WHOLE
@@ -333,7 +339,7 @@ async def test_two_views_at_once_fetch_once() -> None:
     await asyncio.sleep(0)
     d.broker.gate.set()
     await asyncio.gather(*both)
-    assert len(d.broker.asked) == 40
+    assert len(d.broker.asked) == 42
 
 
 async def test_why_it_cannot_refresh() -> None:
@@ -353,3 +359,51 @@ async def test_on_a_holiday_only_the_past_days_are_fetched() -> None:
     d.at(date(2026, 12, 19), 11, 0)  # Saturday
     await d.charts.refresh("NIFTY", EXPIRY)
     assert d.broker.spans() == {("2026-12-16", "2026-12-18")}
+
+
+def _index_days(d: Desk, side: str = "CE") -> list[str] | None:
+    line = d.charts.read("NIFTY", EXPIRY, side).index_line
+    if line is None:
+        return None
+    return sorted({ms_to_ist(c.minute_ts).date().isoformat() for c in line.candles})
+
+
+async def test_the_index_is_kept_with_its_strikes_for_calls_and_puts() -> None:
+    d = Desk()
+    assert _index_days(d) is None
+    await d.charts.refresh("NIFTY", EXPIRY)
+    assert _index_days(d) == _index_days(d, "PE") == [*WEEK, "2026-12-21"]
+    assert 0 not in d.strikes()
+
+
+async def test_a_chart_stored_whole_without_the_index_fetches_the_index_alone() -> None:
+    d = Desk()
+    d.index_key = None  # as before the index was charted
+    d.at(EXPIRY, 16, 0)
+    await d.charts.refresh("NIFTY", EXPIRY)
+    assert _index_days(d) is None
+    assert d.charts.blocked("NIFTY", EXPIRY) == WHOLE
+
+    d.at(date(2026, 12, 24), 10, 0)
+    d.master = _master(NEXT, AFTER)
+    d.index_key = INDEX_KEY
+    assert d.charts.blocked("NIFTY", EXPIRY) is None
+    await d.charts.refresh("NIFTY", EXPIRY)
+    assert d.broker.asked == [(INDEX_KEY, "2026-12-16", "2026-12-22")]
+    assert _index_days(d) == [*WEEK, "2026-12-21", "2026-12-22"]
+    assert d.charts.blocked("NIFTY", EXPIRY) == WHOLE
+
+
+async def test_the_index_failing_leaves_the_strikes_and_is_marked_and_the_other_way_fails() -> None:
+    d = Desk()
+    d.broker.failing = {"NSE_INDEX"}
+    await d.charts.refresh("NIFTY", EXPIRY)
+    chart = d.charts.read("NIFTY", EXPIRY, "CE")
+    assert chart.index_line is not None
+    assert (chart.index_line.behind, chart.index_line.candles) == (True, [])
+    assert not any(x.behind for x in chart.lines)
+
+    d.at(MONDAY, 11, 5)
+    d.broker.failing = {"NSE_FO"}  # the index alone is no chart
+    with pytest.raises(FetchFailedError):
+        await d.charts.refresh("NIFTY", EXPIRY)

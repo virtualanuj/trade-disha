@@ -1,7 +1,7 @@
 import type { Theme } from '../../core/theme/useTheme'
-import type { OptionLineOut } from './types'
+import type { LineOut } from './types'
 
-/* The expiry week's chart of the middle strikes (E89, E90): its colours, its days and its
+/* The expiry week's chart of the middle strikes (E89 to E91): its colours, its days and its
  * readings. */
 
 /**
@@ -68,15 +68,15 @@ export const dayOf = (ms: number) => Math.floor((ms + IST) / DAY)
 
 export interface ChartDay {
   day: number
-  /** its first and last candle over all the strikes, epoch ms */
+  /** its first and last candle over all the lines, epoch ms */
   first: number
   last: number
   /** "Thu 17/12" */
   label: string
 }
 
-/** the days the strikes have candles on, oldest first */
-export function daysOf(lines: readonly OptionLineOut[]): ChartDay[] {
+/** the days the lines have candles on, oldest first */
+export function daysOf(lines: readonly LineOut[]): ChartDay[] {
   const days = new Map<number, ChartDay>()
   for (const { t } of lines) {
     for (const ms of t) {
@@ -94,8 +94,8 @@ export function daysOf(lines: readonly OptionLineOut[]): ChartDay[] {
   return [...days.values()].sort((a, b) => a.day - b.day)
 }
 
-/** a strike's candles of one day alone */
-export function onDay(line: OptionLineOut, day: number): OptionLineOut {
+/** a line's candles of one day alone */
+export function onDay<L extends LineOut>(line: L, day: number): L {
   const from = line.t.findIndex((ms) => dayOf(ms) === day)
   if (from < 0) return { ...line, t: [], o: [], h: [], l: [], c: [], v: [] }
   const after = line.t.findIndex((ms) => dayOf(ms) > day)
@@ -109,7 +109,7 @@ export interface Point {
   price: number
 }
 
-/** one strike's day: where it opened, its high and low, and where it closed */
+/** one line's day: where it opened, its high and low, and where it closed */
 export interface DayLevels {
   day: number
   open: Point
@@ -120,7 +120,7 @@ export interface DayLevels {
   over: boolean
 }
 
-export function levelsOf(line: OptionLineOut): DayLevels[] {
+export function levelsOf(line: LineOut): DayLevels[] {
   const out: DayLevels[] = []
   line.t.forEach((t, i) => {
     const [o = 0, h = 0, l = 0, c = 0] = [line.o[i], line.h[i], line.l[i], line.c[i]]
@@ -151,15 +151,19 @@ export function gapMinutes(days: readonly ChartDay[]): number[] {
   ]
 }
 
+/** the switch for the index's line, kept in this browser; on until turned off */
+export const SHOW_INDEX_KEY = 'tradedisha.optionWeek.index'
+export const asShowIndex = (v: unknown) => v !== false
+
 export interface Reading {
   price: number | null
   /** % since the first price shown */
   change: number | null
 }
 
-/** a strike's price at a moment (its last candle by then; null: its newest) and its change
+/** a line's price at a moment (its last candle by then; null: its newest) and its change
  * since the chart's start */
-export function readingAt(line: OptionLineOut, ms: number | null): Reading {
+export function readingAt(line: LineOut, ms: number | null): Reading {
   let i = line.t.length - 1
   if (ms !== null) {
     let lo = 0

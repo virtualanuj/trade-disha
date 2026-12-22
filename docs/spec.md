@@ -1433,7 +1433,7 @@ so a build from before the split sees a newer file as current.
 | `paper_trade_hints` | core | id, trade_id, ts, hint, reason, price | every change of a paper trade's hint, with the time and the price then (§8.6) |
 | `bank_ledger` | core | id, ts, kind, amount, opening_balance, config_version | one cash move in the paper bank: the opening deposit, then a deposit or withdrawal per change of the opening balance (§8.5) |
 | `gift_nifty` | nse | day, ref_ts, ref_close, preopen_ts, preopen_price, fetched_at | GIFT Nifty's previous-close and pre-open prices per NSE day (§19.5); read by replay and `nse:tools/score.py` |
-| `option_contracts` | nse | id, idx, expiry, strike, side, key, done_to, fetched_at | the contracts of the expiry week's charts (§18.4), and the day each is stored whole to |
+| `option_contracts` | nse | id, idx, expiry, strike, side, key, done_to, fetched_at | the contracts of the expiry week's charts (§18.4), a row per chart for the index itself (side `IDX`), and the day each is stored whole to |
 | `option_candles` | nse | contract_id, minute_ts, o, h, l, c, v | their 1-minute candles, from the broker's history |
 | `option_charts` | nse | idx, expiry, start_day, strikes, fetched_at | what each expiry's chart shows since it was last fetched |
 | `tick_owners` | core | day, key, market | the markets that need a side-market key's ticks on an IST day (`bullion_ticks` only; §9.2) |
@@ -3019,7 +3019,7 @@ reconnects with backoff, but not after a final `unavailable`.
 
 ### 18.4 The expiry week's chart
 
-The 1-minute candles of the ten strikes nearest the index, calls and puts, over an expiry's week
+The 1-minute candles of the ten strikes nearest the index, calls and puts, and of the index, over an expiry's week
 (`nse:market/option_chart.py:OptionCharts`, on `NseMarket.option_charts`). They come from the broker's
 history, so the days the app was off are there. Display only.
 
@@ -3036,8 +3036,12 @@ history, so the days the app was off are there. Display only.
   history), then today's. `done_to` is the last day stored whole: a past day once it has come, and today
   from five minutes after the options' close. An expiry whose contracts are all whole to the end
   is not fetched again.
+- **The index** is fetched and stored as one more line of the chart, under the same rules, on a row of
+  `option_contracts` of its own (side `IDX`, strike 0). It is not read from `candles_1m`, which has only
+  the days the app ran. A chart stored without it is not whole: the page fetches once by itself
+  (`index_line` is null), and a chart otherwise whole then asks for the index alone.
 - **Failures.** A contract that fails keeps what it had and is marked `behind`; the page names it.
-  When all fail the stored chart stays as it was and the answer is a 502 with the reason. It is a 409
+  When all the options fail the stored chart stays as it was and the answer is a 502 with the reason. It is a 409
   without a login, before the feed starts, and on the synthetic and replay feeds, which show what
   is stored.
 - **Tables** (§9.1): `option_contracts`, `option_candles` and `option_charts`. The broker gives an
@@ -3404,7 +3408,7 @@ the next evaluation; the other carries on in shadow, so the comparison never sto
 | GET | `/chain/{index}` | current `ChainState` snapshot + derived values |
 | GET | `/stats/{index}` | `IndexStats` for the details view (§19.3) |
 | GET | `/candles/{index}?minutes=375` | today's spot candles with EMA/VWAP/supertrend series, `fut_candles` (the near-month future's, whose `bv`/`sv` give net volume), and `bias`: today's bias per minute (`t`, `bias`, `label`, `strength`) for the chart's hover |
-| GET | `/option-chart/{index}?expiry=&side=CE\|PE` | an expiry week's middle strikes as stored (§18.4): per strike its candles as columns, `data_to`, `expiries` to choose from, `refresh_block` |
+| GET | `/option-chart/{index}?expiry=&side=CE\|PE` | an expiry week's middle strikes as stored (§18.4): per strike its candles as columns, `index_line` the same for the index, `data_to`, `expiries` to choose from, `refresh_block` |
 | POST | `/option-chart/{index}/refresh?expiry=&side=` | fetch what that expiry lacks, both sides, then answer as the GET; 409 when it cannot, 502 when nothing came |
 | GET | `/bias/{index}` | latest bias + breakdown |
 | GET | `/bias/{index}/history?day=` | per-minute bias for a day |
@@ -3458,9 +3462,15 @@ the next evaluation; the other carries on in shadow, so the comparison never sto
     marks at the day's open (●), high (▼), low (▲) and close (■, once the day is over).
   - Pointing at a box thickens its line and writes its open, close, high and low under each date, as
     does a strike shown alone; a day too narrow for them has its date only.
-  - A button per day, beside Week, fills the chart with that day alone. The boxes then have the day's
+  - A click on a day of the week's chart, or its button beside Week, fills the chart with that day alone. The boxes then have the day's
     open, high, low and close, and the change since its open. The day stays through a change of side
     or strike; another expiry goes back to the week.
+  - The index: a switch ("NIFTY line", on at first, kept in the browser as
+    `tradedisha.optionWeek.index`) shows it as a line over the strikes, on the left scale, over the week
+    or the day shown, with one strike's candles too. It has a strip of its own at the top: over the
+    strikes' lines, which move with it, it could not be told from them. Beside the switch are its
+    price and change, now or at the hovered minute, and for one day its open, high, low and close.
+    Off, the strikes take the whole height.
 
 ---
 

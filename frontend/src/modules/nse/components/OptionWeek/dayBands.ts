@@ -152,14 +152,24 @@ export class DayBands implements ISeriesPrimitive {
     return this.views
   }
 
-  renderer(layer: Layer): IPrimitivePaneRenderer | null {
+  /** the day drawn at `x`, in pixels from the pane's left; null before the chart is drawn */
+  dayAt(x: number): number | null {
+    const edges = this.edges()
+    return edges ? (this.days[edges.filter((e) => e <= x).length]?.day ?? null) : null
+  }
+
+  /** where each day but the first starts */
+  private edges(): number[] | null {
     const scale = this.chart?.timeScale()
     if (!scale) return null
     const x = (ms: number) => scale.timeToCoordinate(toTime(ms)) ?? 0
     // two days meet halfway between the last candle of one and the first of the next
-    const edges = this.days
-      .slice(1)
-      .map((d, i) => (x(this.days[i]?.last ?? d.first) + x(d.first)) / 2)
+    return this.days.slice(1).map((d, i) => (x(this.days[i]?.last ?? d.first) + x(d.first)) / 2)
+  }
+
+  renderer(layer: Layer): IPrimitivePaneRenderer | null {
+    const edges = this.edges()
+    if (!edges) return null
     const drawn = this.days.map((d, i) => ({
       x0: edges[i - 1] ?? -Infinity,
       x1: edges[i] ?? Infinity,

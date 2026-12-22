@@ -49,6 +49,7 @@ def _fetches_from(client: TestClient, rest: CandleSource | None) -> None:
         rest=lambda: rest,
         master=lambda: part.master,
         spot=lambda index: part.resolved[index].atm,
+        index_key=lambda index: part.resolved[index].spot.instrument_key,
         live_feed=True,
     )
 
@@ -60,6 +61,7 @@ def test_a_view_of_an_expiry_never_fetched_is_empty_and_says_so(
     current = nse(client).resolved["NIFTY"].options_expiry.isoformat()
     assert (body["expiry"], body["expiries"][0], len(body["expiries"])) == (current, current, 2)
     assert (body["fetched"], body["data_to"], body["lines"]) == (False, None, [])
+    assert body["index_line"] is None
     assert body["refresh_block"] == LIVE_ONLY  # the synthetic feed
     refused = client.post(f"{path}/refresh")
     assert (refused.status_code, refused.json()["detail"]) == (409, LIVE_ONLY)
@@ -73,6 +75,7 @@ def test_a_refresh_answers_with_the_chart_and_a_view_shows_the_same(
     assert got.status_code == 200, got.text
     body = got.json()
     assert (body["fetched"], body["side"], len(body["lines"])) == (True, "PE", 10)
+    assert body["index_line"]["c"] == [101.0]
     assert client.get(path, params={"side": "PE"}).json() == body
 
 
