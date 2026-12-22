@@ -5,12 +5,13 @@ repository.
 
 ## What this is
 
-TradeDisha is a single-user, localhost trading assistant for NSE index options
+TradeDisha is a localhost trading assistant for NSE index options
 (NIFTY). It takes a live broker feed, computes a bullish/bearish bias at each
 1-minute close, raises buy-call / buy-put signals with the evidence shown, and tracks
 paper trades. It does the same for MCX gold and silver futures (buy or sell the near-month
 future, MCX tabs). One Python process (FastAPI + asyncio + one SQLite file) and one React
-page.
+page. On the owner's machine it has one user and no sign-in; on a server the owner can
+invite others (spec §14.6, `TRADEDISHA_ACCOUNTS`, off by default).
 
 **Hard rule: there is no real-order code path, and none is ever added, not even behind a
 flag.** The Upstox code covers auth, market data, instruments and candles only.
@@ -41,6 +42,7 @@ make bench      # what each app costs to run (spec §13.6): CPU, memory, disk, l
 make admin-key NAME="My phone"  # lock Admin: a QR code for an authenticator app (spec §14.5);
                 # also admin-keys, admin-key-remove, admin-lock-off / -on (the .env's
                 # database), and admin-keys-new (keys to deploy to a server)
+make owner-new NAME="Me" PHONE=98...  # the owner's sign-in for a server with accounts (spec §14.6)
 make compact    # one-off: shrink a database made before 25/11/2026 (stop the app first)
 ```
 
@@ -291,6 +293,12 @@ Things that are easy to get wrong, by package.
   `dependencies=[AdminOnly]` (`core:api/deps.py`), and on the page goes through `adminFetch`
   (`getJson` and `postJson` do). A new route must be put in the locked or open list of
   `apps/full/tests/test_admin_api.py`. It runs on the wall clock, never `MarketClock`.
+- **Accounts** (`core:accounts.py`, spec §14.6), on a server only. With them on, `core:api/signed_in.py`
+  refuses every `/api` route and socket to anyone not signed in, so a new route is closed until it
+  is named there; put what a viewer must not reach behind `TraderOnly` or `AdminOnly`, and class it in
+  `apps/full/tests/test_accounts_api.py`. A frame with anyone's trades or money goes to the hub with
+  `to=`. With them off everyone is `OWNER` (user 1): code asks `user.can_trade`, never whether
+  accounts are on. Never say in the app or terms that SEBI or Upstox approved it.
 - **One app per home at a time.** The apps on a machine share its home's database, one
   after another; nothing enforces it (owner's call). Two at once would record the shared
   macro ticks in `bullion_ticks` twice and could undo each other's parameter saves (a

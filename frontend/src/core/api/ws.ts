@@ -1,6 +1,7 @@
 import { frameLog, utf8Bytes } from '../lib/frameLog'
 import { clientLatency } from '../lib/latency'
 import { syncMarketClock } from '../lib/marketClock'
+import { recheckSession } from '../lib/session'
 import type { FrameHandler, FrameLine, FrameModule } from '../lib/modules'
 import { useMarketStore } from '../state/store'
 import type { Frame, HelloPayload, WireFrame } from './types'
@@ -136,6 +137,7 @@ export class MarketSocket {
   private closed() {
     this.stopWatchdog()
     useMarketStore.getState().setWs('closed')
+    recheckSession() // the server closes a signed-out user's socket (E94)
     this.scheduleReconnect()
   }
 

@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from tradedisha.core.api.analysis import BiasPoint, bias_points
-from tradedisha.core.api.deps import State
+from tradedisha.core.api.deps import State, TraderOnly
 from tradedisha.core.app_state import AppState
 from tradedisha.core.engine.bias_common import BiasStore
 from tradedisha.core.engine.trading import TradeSource
@@ -17,7 +17,7 @@ from tradedisha.core.store.ticks import TickStore
 from tradedisha.trade.api.trades import HintChangeOut, PaperTradeOut, find_trade, trade_out
 from tradedisha.trade.trades import PaperTrade, PaperTradeStore
 
-router = APIRouter()
+router = APIRouter(dependencies=[TraderOnly])
 
 PATH_PAD_MS = 120_000  # shown before the entry and after the exit
 PATH_MAX_POINTS = 1_200

@@ -15,6 +15,7 @@ def test_the_bullion_app_reads_its_own_and_the_shared_files() -> None:
         "config/bullion/us-events.txt",
         "config/core/news-stocks.txt",
         "config/core/params.toml",
+        "config/core/terms.md",
         "config/macro/mcx-holidays.txt",
         # macro's calendar for the NSE currency futures: the one NSE file it reads
         "config/nse/nse-holidays.txt",

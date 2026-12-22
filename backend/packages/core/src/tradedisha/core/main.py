@@ -16,6 +16,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
+from tradedisha.core.accounts import Accounts
 from tradedisha.core.api.admin import router as admin_router
 from tradedisha.core.api.analysis import router as analysis_router
 from tradedisha.core.api.data import router as data_router
@@ -26,7 +27,10 @@ from tradedisha.core.api.metrics import router as metrics_router
 from tradedisha.core.api.quotes import router as quotes_router
 from tradedisha.core.api.raw import RawTap
 from tradedisha.core.api.raw import router as raw_router
+from tradedisha.core.api.session import router as session_router
 from tradedisha.core.api.signals import router as signals_router
+from tradedisha.core.api.signed_in import SignedIn
+from tradedisha.core.api.users import router as users_router
 from tradedisha.core.api.ws import WsHub
 from tradedisha.core.api.ws import router as ws_router
 from tradedisha.core.app_state import AppState
@@ -118,6 +122,8 @@ def build_state(settings: CoreSettings) -> AppState:
         market_days=days,
     )
     seed_admin_keys(settings, conn)
+    # a server meant for others must not come up open, or with nobody able to sign in
+    accounts = Accounts(settings, conn) if settings.accounts else None
     session.config_version = lambda: params.current.version
     return AppState(
         settings=settings,
@@ -131,6 +137,7 @@ def build_state(settings: CoreSettings) -> AppState:
         news=build_news(settings, connections, events, params),
         signal_parts=[p for m in modules if (p := m.signal_part()) is not None],
         app=app,
+        accounts=accounts,
     )
 
 
@@ -311,19 +318,28 @@ def create_app(settings: CoreSettings | None = None) -> FastAPI:
                 await lag_task
             state.conn.close()
 
-    app = FastAPI(title="TradeDisha", lifespan=lifespan)
+    declared = select_app(cfg.app)
+    modules = app_modules(declared)
+    connectors = app_connectors(declared)
+    # with accounts every route needs a sign-in, and none is described to strangers
+    app = FastAPI(
+        title="TradeDisha", lifespan=lifespan, openapi_url=None if cfg.accounts else "/openapi.json"
+    )
+    if cfg.accounts:
+        opened = [p for d in connectors.values() for p in d.open_paths]
+        app.add_middleware(SignedIn, open_paths=opened, origins=cfg.cors_origins)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cfg.cors_origins,
         allow_methods=["*"],
         allow_headers=["*"],
     )
-    declared = select_app(cfg.app)
-    modules = app_modules(declared)
     # each connector's own routes (its login, its settings drawer)
-    connector_routers = [r for d in app_connectors(declared).values() for r in d.routers]
+    connector_routers = [r for d in connectors.values() for r in d.routers]
     rest = (
         health_router,
+        session_router,
+        users_router,
         admin_router,
         *connector_routers,
         # each module's, before `signals_router`: a fixed /signals/... path is no id
@@ -337,8 +353,7 @@ def create_app(settings: CoreSettings | None = None) -> FastAPI:
     )
     for r in rest:
         app.include_router(r, prefix="/api")
-    sockets = (ws_router, raw_router, *(r for m in modules for r in m.ws_routers()))
-    for r in sockets:  # at the root
+    for r in (ws_router, raw_router, *(r for m in modules for r in m.ws_routers())):  # at the root
         app.include_router(r)
     if serves_frontend(cfg):
         # Last, so /api and /ws win. The web app uses hash routes, so no fallback is needed.

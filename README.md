@@ -92,6 +92,8 @@ that read it. What follows is the full app.
   version you can revert to. Each signal records the version it fired under.
 - **Admin's lock:** once you add a phone, Admin opens only with the 6-digit code its
   authenticator app shows, and locks again after 15 minutes unused ("Lock Admin" below).
+- **Other users:** on a server, you can invite people to sign in with their phone number and an
+  authenticator code, once they accept the terms. For now they can only view ("Other users" below).
 - **Data:** Admin → Data shows what the database holds, deletes old raw ticks store by store
   (each app only its own markets'; a tick two markets share goes when the last lets go) and
   gives the space back to the disk. It also streams the raw data: every broker tick, and
@@ -272,6 +274,16 @@ to log in to it: `make admin-keys-new NAMES="'Phone 1' 'Phone 2'"` puts them in 
 the server's `.env`, and a QR picture of each in the `keys` folder beside it. Keep both out of git (they are
 ignored) and send pictures privately.
 
+**Other users.** Off by default: whoever opens the page is you. For a server other people use, run
+`make owner-new NAME="Your name" PHONE=9800000000`, scan the QR code whose path it prints, and set
+`TRADEDISHA_ACCOUNTS=true` in the server's `.env`. Then sign in and invite people in **Admin → Users**;
+you send each their link yourself. They accept the disclaimer and terms (`config/core/terms.md`:
+edit them, and fill in the blanks) and pair their phone. If you lose yours, run `make owner-new` again.
+
+> Showing live or recorded market data to others needs consent: Upstox's policy and SEBI's rules do not
+> allow it by default, whatever the terms say. On those feeds the app stays yours alone until you
+> record the consents you hold in Admin → Users. The generated market needs none.
+
 Deleting old ticks (Admin → Data) gives the space back to the disk. A database file whose
 incremental vacuum is off (an older one) needs this once, with the app stopped:
 
@@ -383,7 +395,7 @@ backend/packages/   core; the connectors upstox and ctrader; the markets macro, 
 backend/apps/       full, nse, bullion: one app declaration each (the full app's tests too)
 frontend/src/       core/ (the page's frame), modules/<market>/, modules/trade/ (paper trades
                     and the bank), connectors/<name>/, apps/<app>.ts (what each app's page loads)
-config/             each package's files: core/ (params.toml, news-stocks.txt), nse/
+config/             each package's files: core/ (params.toml, news-stocks.txt, terms.md), nse/
                     (params.toml, nse-holidays.txt), macro/ (mcx-holidays.txt), bullion/
                     (params.toml, us-events.txt, the US releases that pause bullion), trade/
                     (params.toml)

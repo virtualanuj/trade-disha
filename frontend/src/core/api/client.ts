@@ -9,6 +9,8 @@ import type {
   ConfigVersionOut,
   FeedEventOut,
   HealthResponse,
+  InviteIn,
+  InviteOut,
   LogLevel,
   LogsOut,
   MetricsResponse,
@@ -16,8 +18,12 @@ import type {
   ParametersOut,
   ParamValues,
   PruneOut,
+  Role,
+  RoleIn,
+  SharingIn,
   SwitchIn,
   UsageOut,
+  UsersOut,
 } from './types'
 
 /** a GET's JSON body; a non-2xx answer throws an Error naming the path and status */
@@ -246,4 +252,43 @@ export function removeAdminKey(id: number): Promise<AdminKeyOut[]> {
 /** turn Admin's lock on or off, keys kept; turned on, it locks this browser too */
 export function switchAdminLock(on: boolean): Promise<AdminLockOut> {
   return postJson<AdminLockOut>('/api/admin/switch', { on } satisfies SwitchIn, 'PUT')
+}
+
+/** Admin → Users (E94): everyone registered or invited, and the consents recorded */
+export function fetchUsers(signal?: AbortSignal): Promise<UsersOut> {
+  return getJson<UsersOut>('/api/users', signal)
+}
+
+/** invite a person; the answer holds their link's secret, given this once */
+export function inviteUser(who: InviteIn): Promise<InviteOut> {
+  return postJson<InviteOut>('/api/users', who)
+}
+
+/** a new link to register or to add a phone; the person's last one stops working */
+export function newUserLink(id: number): Promise<InviteOut> {
+  return postJson<InviteOut>(`/api/users/${String(id)}/link`)
+}
+
+export function setUserRole(id: number, role: Role): Promise<UsersOut> {
+  return postJson<UsersOut>(`/api/users/${String(id)}`, { role } satisfies RoleIn, 'PATCH')
+}
+
+/** end a person's access at once */
+export function removeUser(id: number): Promise<UsersOut> {
+  return postJson<UsersOut>(`/api/users/${String(id)}`, undefined, 'DELETE')
+}
+
+export function removeUserPhone(id: number, phone: number): Promise<UsersOut> {
+  const path = `/api/users/${String(id)}/phones/${String(phone)}`
+  return postJson<UsersOut>(path, undefined, 'DELETE')
+}
+
+/** record the consents the owner holds to show exchange data to others */
+export function recordSharing(held: SharingIn): Promise<UsersOut> {
+  return postJson<UsersOut>('/api/sharing', held, 'PUT')
+}
+
+/** withdraw them: on exchange data everyone but the owner is signed out */
+export function withdrawSharing(): Promise<UsersOut> {
+  return postJson<UsersOut>('/api/sharing', undefined, 'DELETE')
 }

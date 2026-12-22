@@ -13,7 +13,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from tradedisha.core.api.deps import State
+from tradedisha.core.api.deps import State, TraderOnly
 from tradedisha.core.api.signals import SignalOut, signal_out
 from tradedisha.core.app_state import AppState
 from tradedisha.core.clock import ms_to_ist
@@ -32,7 +32,7 @@ from tradedisha.trade.trades import (
     journal_stats,
 )
 
-router = APIRouter()
+router = APIRouter(dependencies=[TraderOnly])
 
 ExpiryWhen = Literal["expiry_day", "day_before"]
 

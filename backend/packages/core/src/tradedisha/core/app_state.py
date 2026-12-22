@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, time
 from typing import TYPE_CHECKING
 
+from tradedisha.core.accounts import Accounts
 from tradedisha.core.admin_lock import AdminLock
 from tradedisha.core.apps import AppDeclaration
 from tradedisha.core.clock import IST, MarketClock, epoch_ms_now
@@ -59,6 +60,7 @@ class AppState:
     # each market's signals, in the order they are listed (`api/signals.py`)
     signal_parts: list[SignalPart] = field(default_factory=list)
     app: AppDeclaration | None = None  # what the app is made of (`TRADEDISHA_APP`)
+    accounts: Accounts | None = None  # registered users (spec §14.6); None: accounts are off
     admin: AdminLock = field(init=False)  # the lock on Admin (spec §14.5)
     # when the holiday list is next asked for, on the process's own timer
     _days_due: float = field(default=0.0, init=False, repr=False)
@@ -66,7 +68,7 @@ class AppState:
     _start_lock: asyncio.Lock = field(default_factory=asyncio.Lock, init=False, repr=False)
 
     def __post_init__(self) -> None:
-        self.admin = AdminLock(self.conn)
+        self.admin = self.accounts.lock if self.accounts else AdminLock(self.conn)
 
     async def start_session(self, since: datetime | None = None) -> None:
         """Start the feed, as the Upstox login callback does (spec §14.1).

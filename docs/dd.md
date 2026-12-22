@@ -370,7 +370,14 @@ has no NSE tables until the full or NSE app opens it).
 | `signals` | core | one signal (index or bullion) with its evidence, final status and the config version it fired under |
 | `admin_keys` | core | one phone's key for the codes that open Admin: its name, the key, when added and last used |
 | `admin_switch` | core | the only row: whether Admin's lock is on; keys are kept either way |
-| `admin_keys_seeded` | core | one key taken from `TRADEDISHA_ADMIN_KEYS`, by its hash, so it is added only once |
+| `admin_keys_seeded` | core | one key taken from `TRADEDISHA_ADMIN_KEYS` or `TRADEDISHA_OWNER`, by its hash, so it is added only once |
+| `users` | core | one person who may sign in: name, phone number, type (viewer, trader, admin); row 1 is the owner |
+| `user_keys` | core | one phone of a person: its authenticator key |
+| `invites` | core | a person's one unused link, by its hash |
+| `user_sessions` | core | one signed-in browser, by the hash of its cookie |
+| `terms_versions` | core | one version of the disclaimer and terms, as shown |
+| `terms_accepted` | core | one person's acceptance of one version |
+| `sharing_consent` | core | the consents the owner says they hold to show exchange data to others |
 | `market_days` | core | one day one exchange (NSE or MCX) is shut or keeps other hours, as the broker lists it |
 | `signal_outcomes` | nse | what one index signal's option did next: result, best/worst price, spot moves |
 | `config_versions` | core | one saved set of tunable parameters, numbered and tagged |

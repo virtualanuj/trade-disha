@@ -14,7 +14,8 @@ it is removed.
 
 `new` makes keys for a server before it is deployed, with no database: it adds them to the
 `TRADEDISHA_ADMIN_KEYS` line of the server's settings file and saves each QR code as a picture to
-scan. The server adds them at its next start.
+scan. The server adds them at its next start. `owner` does the same for the owner of a server
+with accounts (`make owner-new NAME=... PHONE=...`, spec §14.6).
 """
 
 from __future__ import annotations
@@ -28,16 +29,16 @@ import sys
 from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
-from urllib.parse import quote, urlencode
 
 import segno
 from dotenv import dotenv_values
 
-from tradedisha.core.admin_lock import DIGITS, STEP_MS, AdminLock
+from tradedisha.core.accounts import AccountError, clean_phone
+from tradedisha.core.admin_lock import AdminLock
 from tradedisha.core.appsettings import load_settings
 from tradedisha.core.clock import IST, epoch_ms_now
+from tradedisha.core.codes import otpauth_uri
 from tradedisha.core.store.admin_keys import (
-    AdminKey,
     AdminKeyError,
     AdminKeys,
     clean_name,
@@ -45,22 +46,8 @@ from tradedisha.core.store.admin_keys import (
 )
 from tradedisha.core.store.db import connect
 
-ISSUER = "TradeDisha"
 ENV_KEY = "TRADEDISHA_ADMIN_KEYS"
-
-
-def otpauth_uri(key: AdminKey) -> str:
-    """The address an authenticator app reads from the QR code."""
-    query = urlencode(
-        {
-            "secret": key.secret,
-            "issuer": ISSUER,
-            "algorithm": "SHA1",
-            "digits": DIGITS,
-            "period": STEP_MS // 1000,
-        }
-    )
-    return f"otpauth://totp/{ISSUER}:{quote(key.name, safe='')}?{query}"
+OWNER_KEY = "TRADEDISHA_OWNER"
 
 
 def qr_text(uri: str) -> str:
@@ -77,7 +64,7 @@ def _add(keys: AdminKeys, name: str) -> str:
     key = keys.add(name, epoch_ms_now())
     typed = " ".join(key.secret[i : i + 4] for i in range(0, len(key.secret), 4))
     return (
-        f"{qr_text(otpauth_uri(key))}\n"
+        f"{qr_text(otpauth_uri(key.name, key.secret))}\n"
         f'Key "{key.name}" added; it works now. Scan the code with an authenticator app, or type:\n'
         f"  {typed}\n"
         "It is not shown again. Anyone who has it can open Admin.\n"
@@ -115,6 +102,36 @@ def _private(path: Path, data: bytes) -> None:
     part.replace(path)
 
 
+def _set_line(env: Path, key: str, value: object) -> bytes:
+    """The settings file with this key's line replaced. Single quotes keep the JSON whole in a
+    `.env`; an apostrophe goes as its escape."""
+    text = env.read_text() if env.exists() else ""
+    line = f"{key}='{json.dumps(value).replace(chr(39), chr(92) + 'u0027')}'"
+    kept = [x for x in text.splitlines() if not re.match(rf"\s*(export\s+)?{key}\s*=", x)]
+    return ("\n".join([*kept, line]) + "\n").encode()
+
+
+def _env_name(name: str) -> str:
+    name = clean_name(name)
+    if "\\" in name or '"' in name:
+        raise AdminKeyError("a name cannot have a quote mark or a backslash")
+    return name
+
+
+def _picture(qr_dir: Path, name: str) -> Path:
+    slug = re.sub(r"[^\w-]+", "-", name).strip("-") or "key"
+    path = qr_dir / f"{slug}.png"
+    if path.exists():
+        raise AdminKeyError(f"{path} is already there: choose another name, or delete it")
+    return path
+
+
+def _qr_png(name: str, secret: str) -> bytes:
+    png = io.BytesIO()
+    segno.make(otpauth_uri(name, secret), micro=False).save(png, kind="png", scale=8)
+    return png.getvalue()
+
+
 def new_keys(names: Sequence[str], env: Path, qr_dir: Path) -> str:
     """Make a key per name for a server not deployed yet. The keys already in the file stay."""
     text = env.read_text() if env.exists() else ""
@@ -123,31 +140,39 @@ def new_keys(names: Sequence[str], env: Path, qr_dir: Path) -> str:
     qr_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     env.parent.mkdir(parents=True, exist_ok=True)
     made: dict[Path, bytes] = {}
-    for name in map(clean_name, names):
-        if "\\" in name or '"' in name:
-            raise AdminKeyError("a name cannot have a quote mark or a backslash")
+    for name in map(_env_name, names):
         if name.lower() in (n.lower() for n in held):
             raise AdminKeyError(f'there is already a key named "{name}" in {env}')
         held[name] = new_secret()
-        slug = re.sub(r"[^\w-]+", "-", name).strip("-") or "key"
-        path = qr_dir / f"{slug}.png"
-        if path in made or path.exists():
+        path = _picture(qr_dir, name)
+        if path in made:
             raise AdminKeyError(f"{path} is already there: choose another name, or delete it")
-        png = io.BytesIO()
-        uri = otpauth_uri(AdminKey(0, name, held[name], 0, None, 0))
-        segno.make(uri, micro=False).save(png, kind="png", scale=8)
-        made[path] = png.getvalue()
+        made[path] = _qr_png(name, held[name])
         lines.append(f"{name}: {path}\n")
-    # single quotes keep the JSON whole in a .env; an apostrophe goes as its escape
-    line = f"{ENV_KEY}='{json.dumps(held).replace(chr(39), chr(92) + 'u0027')}'"
-    kept = [x for x in text.splitlines() if not re.match(rf"\s*(export\s+)?{ENV_KEY}\s*=", x)]
-    _private(env, ("\n".join([*kept, line]) + "\n").encode())
+    _private(env, _set_line(env, ENV_KEY, held))
     for path, data in made.items():
         _private(path, data)
     return (
         "".join(lines) + f"keys written to {env}; the server adds them at its next start.\n"
         "Scan each picture with that person's authenticator app, then delete it. Whoever has a\n"
         "picture or the file can open Admin: send them privately, never commit them.\n"
+    )
+
+
+def new_owner(name: str, phone: str, env: Path, qr_dir: Path) -> str:
+    """The owner of an app with accounts (spec §14.6), before it is deployed. Run again, it
+    makes a key for another phone: the server adds it and keeps the earlier ones."""
+    name, phone, secret = _env_name(name), clean_phone(phone), new_secret()
+    path = _picture(qr_dir, f"owner {name}")
+    qr_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    env.parent.mkdir(parents=True, exist_ok=True)
+    _private(env, _set_line(env, OWNER_KEY, {"name": name, "phone": phone, "key": secret}))
+    _private(path, _qr_png(name, secret))
+    return (
+        f"{name}, {phone}: {path}\n"
+        f"the owner is written to {env}; the server adds the phone at its next start.\n"
+        "Scan the picture with your authenticator app, then delete it. Whoever has it or the\n"
+        "file can sign in as you: never send or commit them.\n"
     )
 
 
@@ -170,11 +195,20 @@ def main(argv: Sequence[str] | None = None) -> None:
     new.add_argument("--env", type=Path, required=True, help="the server's settings file")
     new.add_argument("--qr", type=Path, required=True, help="the folder for the QR codes")
     new.add_argument("names", nargs="+")
+    owner = sub.add_parser("owner")
+    owner.add_argument("--env", type=Path, required=True, help="the server's settings file")
+    owner.add_argument("--qr", type=Path, required=True, help="the folder for the QR code")
+    owner.add_argument("name")
+    owner.add_argument("phone")
     args = parser.parse_args(argv)
-    if args.command == "new":
+    if args.command in ("new", "owner"):
         try:
-            sys.stdout.write(new_keys(args.names, args.env, args.qr))
-        except (AdminKeyError, json.JSONDecodeError) as exc:
+            if args.command == "new":
+                text = new_keys(args.names, args.env, args.qr)
+            else:
+                text = new_owner(args.name, args.phone, args.env, args.qr)
+            sys.stdout.write(text)
+        except (AdminKeyError, AccountError, json.JSONDecodeError) as exc:
             raise SystemExit(str(exc)) from exc
         return
     db = load_settings().db_path

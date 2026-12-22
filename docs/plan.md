@@ -3011,6 +3011,31 @@ says what the app is today, starting from the requirements.
 
 **Demo:** add a phone, scan the code, open Admin with it; add a second and remove the first.
 
+## Milestone E94.1 — Registered users, by invitation (22/12/2026, enhancement 94)
+
+People the owner invites can sign in to a server; the design as built is spec §14.6.
+
+- core: migration 011 (`users`, `user_keys`, `invites`, `user_sessions`, `terms_versions`,
+  `terms_accepted`, `sharing_consent`), `core:codes.py` (what the lock on Admin and the sign-in
+  share), `core:accounts.py`, `core:terms.py`, `core:api/signed_in.py` (closed by default),
+  `core:api/session.py` and `core:api/users.py`; `WsHub` knows whose each page is.
+- trade: its routes, frames and parameters are not for viewers. upstox: its callback is declared open.
+- Page: `Gate`, `SignIn`, `Register`, `Terms`, `UsersDrawer`, the notice and Sign out.
+- `make owner-new`; `config/core/terms.md`.
+- The rules checked: [Upstox's API usage
+  policy](https://upstox.com/developer/api-documentation/api-usage-policy/), [SEBI's circular of
+  08/05/2026](https://www.sebi.gov.in/sebi_data/attachdocs/may-2026/1778242522289.pdf), [its advisory of
+  04/11/2024](https://www.caalley.com/sebi24/1730717924773.pdf) (in excerpts) and the [research
+  analyst amendment of
+  2024](https://www.lexibox.in/ra/sebi-research-analysts-third-amendment-regulations-2024/).
+
+Demo: on the synthetic feed, invite a viewer, register from a phone, and see the market with no trades.
+
+## Milestone E94.2 — Each trader's own trades and bank (planned, enhancement 94)
+
+`user_id` on the trades and the bank ledger (existing rows stay the owner's), a paper-trade manager
+per trader behind the one book a market sees, and taking a signal ends it for that trader alone.
+
 ## Milestone E86 — A cloud server (planned)
 
 An app on a server of the owner's own, opened from anywhere after one username and password.

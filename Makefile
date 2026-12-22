@@ -1,4 +1,4 @@
-.PHONY: admin-key admin-keys-new admin-lock-off admin-lock-on admin-key-remove admin-keys bench bench-attach bench-docker bench-fixture check gate backend build compact env-example frontend dev setup start
+.PHONY: admin-key admin-keys-new admin-lock-off admin-lock-on admin-key-remove admin-keys bench bench-attach bench-docker bench-fixture check gate backend build compact env-example frontend dev owner-new setup start
 
 # APP=nse or APP=bullion runs that app (TRADEDISHA_APP); unset, the .env's or the full app
 APP ?=
@@ -57,6 +57,12 @@ admin-lock-on:  ## ask for a code again
 admin-keys-new: ## keys to deploy to a server (NAMES="'Phone 1' 'Phone 2'")
 	@$(if $(NAMES),,$(error NAMES="'Phone 1' 'Phone 2'"))$(ADMIN_KEY) new \
 		--env "$(CURDIR)/deploy/home.env" --qr "$(CURDIR)/deploy/keys" $(NAMES)
+
+# the owner of a server other people use (spec §14.6); then set TRADEDISHA_ACCOUNTS=true there
+export PHONE
+owner-new:      ## the owner's sign-in for a server with accounts (NAME="Your name" PHONE=98...)
+	@$(if $(and $(NAME),$(PHONE)),,$(error NAME="Your name" PHONE=9800000000))$(ADMIN_KEY) owner \
+		--env "$(CURDIR)/deploy/home.env" --qr "$(CURDIR)/deploy/keys" "$$NAME" "$$PHONE"
 
 # APPS="nse bullion" limits the apps compared; ARGS passes more (--help lists them)
 BENCH = cd backend && uv run python -m tradedisha.testsupport.bench

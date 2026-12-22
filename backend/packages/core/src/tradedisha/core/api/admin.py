@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import math
-
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from tradedisha.core.admin_lock import LockStatus, UnlockError
-from tradedisha.core.api.deps import AdminOnly, State, admin_cookie, admin_token
+from tradedisha.core.admin_lock import LockStatus
+from tradedisha.core.api.deps import AdminOnly, OwnerOnly, State, admin_cookie, admin_token
+from tradedisha.core.api.session import refused
+from tradedisha.core.codes import UnlockError
 from tradedisha.core.store.admin_keys import AdminKeyError
 
 router = APIRouter()
@@ -44,27 +44,26 @@ def _out(s: LockStatus) -> AdminLockOut:
     return AdminLockOut(enabled=s.enabled, unlocked=s.unlocked, expires_at=s.expires_at)
 
 
-@router.get("/admin/lock", response_model=AdminLockOut)
+@router.get("/admin/lock", response_model=AdminLockOut, dependencies=[OwnerOnly])
 async def lock_status(request: Request, state: State) -> AdminLockOut:
     return _out(state.admin.status(admin_token(request, state)))
 
 
-@router.post("/admin/unlock", response_model=AdminLockOut)
+@router.post("/admin/unlock", response_model=AdminLockOut, dependencies=[OwnerOnly])
 async def unlock(
     body: UnlockIn, request: Request, response: Response, state: State
 ) -> AdminLockOut:
     """Trade a code for a session cookie: 401 for a wrong or used code, 429 with
     `Retry-After` after too many wrong ones."""
-    if not state.admin.status(None).enabled:
-        return _out(state.admin.status(None))
+    held = admin_token(request, state)
+    if not state.admin.status(held).enabled:
+        return _out(state.admin.status(held))
     try:
-        token = state.admin.unlock(body.code)
+        token = state.admin.unlock(body.code, held)
     except UnlockError as exc:
-        if exc.wait_ms is None:
-            raise HTTPException(status_code=401, detail=str(exc)) from exc
-        retry = {"Retry-After": str(math.ceil(exc.wait_ms / 1000))}
-        raise HTTPException(status_code=429, detail=str(exc), headers=retry) from exc
-    state.admin.lock(admin_token(request, state))  # the session it replaces
+        raise refused(exc) from exc
+    if token is None:  # with accounts: the sign-in's cookie stands
+        return _out(state.admin.status(held))
     response.set_cookie(
         admin_cookie(state),
         token,
@@ -75,28 +74,29 @@ async def unlock(
     return _out(state.admin.status(token))
 
 
-@router.post("/admin/touch", response_model=AdminLockOut)
+@router.post("/admin/touch", response_model=AdminLockOut, dependencies=[OwnerOnly])
 async def touch(request: Request, state: State) -> AdminLockOut:
     """The owner is using Admin (typing, clicking): keep it unlocked."""
     return _out(state.admin.touch(admin_token(request, state)))
 
 
-@router.post("/admin/lock", response_model=AdminLockOut)
+@router.post("/admin/lock", response_model=AdminLockOut, dependencies=[OwnerOnly])
 async def lock(request: Request, response: Response, state: State) -> AdminLockOut:
-    state.admin.lock(admin_token(request, state))
+    held = admin_token(request, state)
+    state.admin.lock(held)
     response.delete_cookie(admin_cookie(state), httponly=True, samesite="strict")
-    return _out(state.admin.status(None))
+    return _out(state.admin.status(held))
 
 
 @router.put("/admin/switch", response_model=AdminLockOut, dependencies=[AdminOnly])
-async def switch(body: SwitchIn, state: State) -> AdminLockOut:
+async def switch(body: SwitchIn, request: Request, state: State) -> AdminLockOut:
     """Turn the lock on or off with the keys kept. Turned on, it locks every browser, this
     one too; 409 with no key."""
     try:
         state.admin.switch(body.on)
     except AdminKeyError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    return _out(state.admin.status(None))
+    return _out(state.admin.status(admin_token(request, state)))
 
 
 @router.get("/admin/keys", response_model=list[AdminKeyOut], dependencies=[AdminOnly])

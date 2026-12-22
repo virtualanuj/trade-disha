@@ -10,8 +10,8 @@ from starlette.routing import WebSocketRoute
 from starlette.testclient import WebSocketTestSession
 from starlette.websockets import WebSocketDisconnect
 
-from tradedisha.core.admin_lock import STEP_MS, totp
 from tradedisha.core.clock import epoch_ms_now
+from tradedisha.core.codes import STEP_MS, totp
 from tradedisha.core.main import create_app
 from tradedisha.core.store.admin_keys import AdminKeyError, new_secret
 from tradedisha.testsupport.app import app_state
@@ -40,6 +40,14 @@ LOCKED = {
     "PUT /api/ctrader/credentials",
     "POST /api/ctrader/refresh",
     "DELETE /api/ctrader/credentials",
+    "GET /api/users",
+    "POST /api/users",
+    "PATCH /api/users/{user_id}",
+    "DELETE /api/users/{user_id}",
+    "POST /api/users/{user_id}/link",
+    "DELETE /api/users/{user_id}/phones/{phone_id}",
+    "PUT /api/sharing",
+    "DELETE /api/sharing",
 }
 OPEN = {
     "GET /api/admin/lock",
@@ -50,6 +58,15 @@ OPEN = {
     "GET /api/parameters",
     "GET /api/parameters/versions/{version}",
     "GET /api/health",
+    # signing in (spec §14.6); test_accounts_api.py has what each type of user may call
+    "GET /api/session",
+    "POST /api/session",
+    "DELETE /api/session",
+    "POST /api/session/terms",
+    "GET /api/terms",
+    "POST /api/register/open",
+    "POST /api/register/accept",
+    "POST /api/register/confirm",
     "GET /api/metrics",
     "POST /api/metrics/client",
     "GET /api/chart/{name}",

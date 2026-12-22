@@ -10,6 +10,7 @@ import {
   useAdminLock,
   withAdmin,
 } from '../../lib/adminLock'
+import { useSession } from '../../lib/session'
 import { toolClass } from '../../lib/toolbar'
 import { AccessDrawer } from '../AccessDrawer/AccessDrawer'
 import { AdminUnlock } from '../AdminUnlock/AdminUnlock'
@@ -18,6 +19,7 @@ import { DataDrawer } from '../DataDrawer/DataDrawer'
 import { DrawersHidden } from '../Drawer/hidden'
 import { AdminIcon, ConfigIcon, DataIcon, LatencyIcon, LockIcon, LogsIcon } from '../Icons/Icons'
 import { LogsDrawer } from '../LogsDrawer/LogsDrawer'
+import { UsersDrawer } from '../UsersDrawer/UsersDrawer'
 
 /** core's drawers, or a connector's entry by its id */
 type Open = string | null
@@ -58,6 +60,8 @@ export function AdminMenu(props: Props) {
   const box = useRef<HTMLDivElement>(null)
   const enabled = useAdminLock((s) => s.enabled)
   const locked = useAdminLock((s) => s.locked)
+  /** where people sign in, who they are takes the place of the phones that open Admin (E94) */
+  const accounts = useSession((s) => s.accounts)
   const close = useCallback(() => {
     setOpen(null)
   }, [])
@@ -198,11 +202,11 @@ export function AdminMenu(props: Props) {
             role="menuitem"
             className={ITEM}
             onClick={() => {
-              choose('access')
+              choose(accounts ? 'users' : 'access')
             }}
           >
             <LockIcon />
-            Access
+            {accounts ? 'Users' : 'Access'}
           </button>
           <button
             type="button"
@@ -254,6 +258,7 @@ export function AdminMenu(props: Props) {
           <LogsDrawer onClose={close} {...(packages ? { packages } : {})} />
         ) : null}
         {open === 'access' ? <AccessDrawer onClose={close} /> : null}
+        {open === 'users' ? <UsersDrawer onClose={close} /> : null}
         {tools.map((t) => (open === t.id ? <t.Drawer key={t.id} onClose={close} /> : null))}
       </DrawersHidden>
     </div>

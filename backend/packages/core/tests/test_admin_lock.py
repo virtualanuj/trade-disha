@@ -4,15 +4,8 @@ import sqlite3
 
 import pytest
 
-from tradedisha.core.admin_lock import (
-    IDLE_MS,
-    MAX_WAIT_MS,
-    STEP_MS,
-    WAIT_MS,
-    AdminLock,
-    UnlockError,
-    totp,
-)
+from tradedisha.core.admin_lock import IDLE_MS, AdminLock
+from tradedisha.core.codes import MAX_WAIT_MS, STEP_MS, WAIT_MS, UnlockError, totp
 from tradedisha.core.logs import redact
 from tradedisha.core.store.admin_keys import AdminKeyError, new_secret
 from tradedisha.core.store.db import connect

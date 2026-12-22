@@ -726,3 +726,137 @@ export interface AdminKeyOut {
   created_at: number
   last_used_at: number | null
 }
+
+/** what a registered person may use: the market; also paper trades; also Admin (E94) */
+export type Role = 'viewer' | 'trader' | 'admin'
+
+export interface SessionUserOut {
+  name: string
+  role: Role
+}
+
+/** `GET /api/session`: whether people sign in here, and whose browser this is */
+export interface SessionOut {
+  accounts: boolean
+  user: SessionUserOut | null
+  /** the disclaimer and terms in force are not accepted yet */
+  terms_needed: boolean
+}
+
+export interface SignInIn {
+  phone: string
+  code: string
+}
+
+/** the disclaimer and terms, as plain text */
+export interface TermsOut {
+  version: string
+  /** DD/MM/YYYY */
+  date: string
+  text: string
+}
+
+export interface AcceptIn {
+  version: string
+}
+
+/** an invitation's secret, from its link */
+export interface LinkIn {
+  token: string
+}
+
+export interface LinkOut {
+  name: string
+  role: Role
+  terms_needed: boolean
+}
+
+export interface PairIn extends LinkIn {
+  version?: string | null
+}
+
+/** the key for an authenticator app: a QR code's image address, and to type */
+export interface PairOut {
+  qr: string
+  secret: string
+  uri: string
+}
+
+export interface ConfirmIn extends LinkIn {
+  code: string
+}
+
+export interface PhoneOut {
+  id: number
+  added_at: number
+  last_used_at: number | null
+}
+
+export interface UserOut {
+  id: number
+  name: string
+  phone: string | null
+  role: Role
+  registered: boolean
+  last_signed_in: number | null
+  phones: PhoneOut[]
+  /** an unused link works until then (epoch ms) */
+  link_ends_at: number | null
+  terms_version: string | null
+  terms_accepted_at: number | null
+}
+
+export interface ConsentOut {
+  given_by: string
+  /** ISO */
+  given_on: string
+  reference: string
+}
+
+/** whether anyone but the owner may use the app, and the consents the owner recorded */
+export interface SharingOut {
+  /** the feed plays exchange data */
+  needed: boolean
+  closed_because: string | null
+  market_data: ConsentOut | null
+  sebi: ConsentOut | null
+  recorded_at: number | null
+}
+
+/** Admin → Users */
+export interface UsersOut {
+  users: UserOut[]
+  /** besides the owner */
+  max_users: number
+  /** who can be invited */
+  roles: Role[]
+  sharing: SharingOut
+}
+
+export interface InviteIn {
+  name: string
+  phone: string
+  role: Role
+}
+
+export interface RoleIn {
+  role: Role
+}
+
+/** a new link's secret, given this once */
+export interface InviteOut {
+  user_id: number
+  token: string
+  ends_at: number
+}
+
+export interface ConsentIn {
+  given_by: string
+  given_on: string
+  reference: string
+}
+
+export interface SharingIn {
+  market_data: ConsentIn
+  sebi: ConsentIn
+}

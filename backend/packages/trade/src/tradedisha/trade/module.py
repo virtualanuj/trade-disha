@@ -25,6 +25,7 @@ if TYPE_CHECKING:
 class TradeModule(AppModule):
     name = "trade"
     params = TRADE_SECTION
+    traders_only = True
 
     def routers(self) -> list[APIRouter]:
         return [trades_router, trade_path_router]

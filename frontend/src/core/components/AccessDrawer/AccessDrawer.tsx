@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 
-import { fetchAdminKeys, removeAdminKey, switchAdminLock } from '../../api/client'
+import { fetchAdminKeys, removeAdminKey } from '../../api/client'
 import type { AdminKeyOut } from '../../api/types'
-import { refreshLock, useAdminLock } from '../../lib/adminLock'
+import { refreshLock } from '../../lib/adminLock'
 import { fmtDate, fmtIstTime } from '../../lib/format'
 import { Drawer } from '../Drawer/Drawer'
+import { LockSwitch } from '../LockSwitch/LockSwitch'
 
 const when = (ms: number | null) => (ms === null ? 'never' : `${fmtDate(ms)} ${fmtIstTime(ms)}`)
 
@@ -18,24 +19,6 @@ export function AccessDrawer({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState<string | null>(null)
   /** the key whose Remove was pressed once */
   const [sure, setSure] = useState<number | null>(null)
-  const lockOn = useAdminLock((s) => s.enabled)
-  /** Turn off was pressed once */
-  const [sureOff, setSureOff] = useState(false)
-
-  const flip = async () => {
-    if (lockOn && !sureOff) {
-      setSureOff(true)
-      return
-    }
-    setSureOff(false)
-    setError(null)
-    try {
-      await switchAdminLock(!lockOn)
-      await refreshLock()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    }
-  }
 
   useEffect(() => {
     const ctrl = new AbortController()
@@ -67,20 +50,10 @@ export function AccessDrawer({ onClose }: { onClose: () => void }) {
           </p>
         ) : null}
         {keys && keys.length > 0 ? (
-          <div className="flex items-center gap-3">
-            <span className="text-fg">
-              {lockOn
-                ? 'The lock is on: Admin asks for a code.'
-                : 'The lock is off: Admin is open to anyone who can open this page.'}
-            </span>
-            <button
-              type="button"
-              className="rounded border border-border px-2 py-0.5 text-fg-muted hover:text-fg"
-              onClick={() => void flip()}
-            >
-              {lockOn ? (sureOff ? 'Confirm turn off?' : 'Turn off') : 'Turn on'}
-            </button>
-          </div>
+          <LockSwitch
+            off="The lock is off: Admin is open to anyone who can open this page."
+            onError={setError}
+          />
         ) : null}
         {keys === null ? (
           error ? null : (

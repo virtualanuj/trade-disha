@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
 
 from tradedisha.core import __version__
-from tradedisha.core.api.deps import State
+from tradedisha.core.api.deps import State, user_of
 from tradedisha.core.api.schemas import (
     BannerOut,
     ConnectionOut,
@@ -108,5 +109,8 @@ def build_health(state: AppState) -> HealthResponse:
 
 
 @router.get("/health", response_model=HealthResponse)
-async def health(state: State) -> HealthResponse:
+async def health(request: Request, state: State) -> HealthResponse | JSONResponse:
+    """With accounts on, someone not signed in learns only that this app is up."""
+    if user_of(request, state) is None:
+        return JSONResponse({"status": "ok", "app": state.settings.app})
     return build_health(state)

@@ -34,7 +34,7 @@ def new_secret() -> str:
     return secret
 
 
-def _checked(name: str, secret: str) -> str:
+def checked_secret(name: str, secret: str) -> str:
     """A key given from outside, or an error that names the phone and never shows the key."""
     hide_in_log(secret)
     try:
@@ -42,7 +42,7 @@ def _checked(name: str, secret: str) -> str:
     except (binascii.Error, ValueError):
         ok = False
     if not ok:
-        raise AdminKeyError(f'the admin key for "{name}" is not one make admin-keys-new made')
+        raise AdminKeyError(f'the key for "{name}" is not one TradeDisha made')
     return secret
 
 
@@ -78,7 +78,7 @@ class AdminKeys:
     def seed(self, given: Mapping[str, str], now_ms: int) -> list[str]:
         """Add the keys the settings give that were never added before; their names. One the
         admin has removed since stays removed. A bad key raises: nothing is added."""
-        keys = [(clean_name(n), _checked(n, s)) for n, s in given.items()]
+        keys = [(clean_name(n), checked_secret(n, s)) for n, s in given.items()]
         added = []
         with transaction(self._conn):
             for name, secret in keys:

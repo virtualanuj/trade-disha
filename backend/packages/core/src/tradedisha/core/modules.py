@@ -209,6 +209,8 @@ class AppModule:
     latency_hops: tuple[str, ...] = ()
     # the market's section of the tunable parameters (`core:parameters/model.py`, §3.2)
     params: ParamSection | None = None
+    # its parameters are not shown to a viewer (spec §14.6): the paper trades and the bank
+    traders_only: bool = False
     # the kinds of feed event the market writes (`core:store/feed_events.py`, spec §13)
     event_kinds: tuple[EventKind, ...] = ()
     # the market's shares of the tick tables, listed and pruned in the Data drawer

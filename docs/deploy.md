@@ -237,6 +237,11 @@ also restores the database copy, so it asks first: anything recorded since is lo
 6. `make server-setup`, then `make deploy` (or with `APP=nse` or `APP=bullion`).
 7. Give each person their QR picture from `deploy/keys/` to scan, then delete it. Admin asks for a
    code from the first start, as well as Caddy's password (E93).
+   **For other people to use the server** (E94, spec §14.6), do this instead of the Admin keys: `make
+   owner-new NAME="Your name" PHONE=...`, add `TRADEDISHA_ACCOUNTS=true` to `home.env`, and fill in the
+   blanks of `config/core/terms.md`. Before inviting anyone: get the written consents (Upstox's or a
+   licensed vendor's for the data, and advice or approval on SEBI's rules), have a lawyer read the
+   terms, and record the consents in Admin → Users.
 8. Open the page, enter the password, unlock Admin, paste the server account's Analytics Token in Admin →
    Upstox, press Test, then Save. Enter the cTrader credentials in Admin → cTrader (not for
    `nse`, which has no cTrader).

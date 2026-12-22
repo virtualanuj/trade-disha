@@ -8,7 +8,9 @@ import pytest
 from dotenv import dotenv_values
 
 from tradedisha.core.appsettings import load_settings
-from tradedisha.core.store.admin_keys import AdminKey, AdminKeys
+from tradedisha.core.codes import otpauth_uri
+from tradedisha.core.config import CoreSettings
+from tradedisha.core.store.admin_keys import AdminKeys
 from tradedisha.core.store.db import connect
 from tradedisha.core.tools import admin_key
 
@@ -30,7 +32,7 @@ def _names(db: Path) -> list[str]:
 
 
 def test_the_address_an_authenticator_app_reads() -> None:
-    uri = urlsplit(admin_key.otpauth_uri(AdminKey(1, "Anne's phone & tab", "ABCD", 0, None, 0)))
+    uri = urlsplit(otpauth_uri("Anne's phone & tab", "ABCD"))
     assert (uri.scheme, uri.netloc) == ("otpauth", "totp")
     assert unquote(uri.path) == "/TradeDisha:Anne's phone & tab"
     assert parse_qs(uri.query) == {
@@ -117,3 +119,25 @@ def test_the_app_reads_the_keys_the_command_wrote(
     keys = load_settings().admin_keys
     assert list(keys) == ["Anne's phone"]
     assert keys["Anne's phone"].get_secret_value() not in repr(keys)
+
+
+def test_the_owner_of_a_server_with_accounts(tmp_path: Path) -> None:
+    env, qr = tmp_path / "home.env", tmp_path / "keys"
+    env.write_text("TRADEDISHA_ACCOUNTS=true\n")
+    admin_key.main(["owner", "--env", str(env), "--qr", str(qr), "Anne O'N", "98000 00001"])
+    first = CoreSettings(_env_file=env).owner
+    assert first is not None
+    assert (first.name, first.phone) == ("Anne O'N", "+919800000001")
+    (picture,) = qr.iterdir()
+    assert picture.stat().st_mode & 0o777 == env.stat().st_mode & 0o777 == 0o600
+    args = ["owner", "--env", str(env), "--qr", str(qr)]
+    with pytest.raises(SystemExit, match="already there"):
+        admin_key.main([*args, "Anne O'N", "9800000001"])
+    with pytest.raises(SystemExit, match="not a phone number"):
+        admin_key.main([*args, "Anne", "12"])
+    picture.unlink()
+    admin_key.main([*args, "Anne O'N", "9800000001"])
+    second = CoreSettings(_env_file=env).owner
+    assert second is not None
+    assert second.key != first.key
+    assert env.read_text().count("TRADEDISHA_OWNER") == 1

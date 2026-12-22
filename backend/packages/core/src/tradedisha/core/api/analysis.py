@@ -11,7 +11,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from tradedisha.core.api.deps import AdminOnly, State
+from tradedisha.core.api.deps import AdminOnly, CurrentUser, State
 from tradedisha.core.app_state import AppState
 from tradedisha.core.engine.bias_common import BiasComputed, OverlayPoint
 from tradedisha.core.events import ParametersChanged
@@ -20,6 +20,7 @@ from tradedisha.core.market.candles import Candle
 from tradedisha.core.parameters import ParameterValidationError
 from tradedisha.core.parameters.schema import describe
 from tradedisha.core.store.config_versions import ConfigVersion
+from tradedisha.core.store.users import OWNER, User
 
 router = APIRouter()
 
@@ -248,14 +249,22 @@ def bias_points(rows: list[sqlite3.Row]) -> list[BiasPoint]:
     ]
 
 
-def parameters_out(state: AppState) -> ParametersOut:
+def hidden_sections(state: AppState, user: User) -> set[str]:
+    """The sections a viewer is not shown: the trades' and the bank's."""
+    if user.can_trade:
+        return set()
+    return {m.name for m in state.session.modules if m.traders_only}
+
+
+def parameters_out(state: AppState, user: User = OWNER) -> ParametersOut:
     cur = state.params.current
+    hidden = hidden_sections(state, user)
     return ParametersOut(
         version=cur.version,
         tag=cur.tag,
         created_ts=cur.created_ts,
-        params=cur.params.values(),
-        sections=[_section_out(state, name) for name in cur.params.sections],
+        params={k: v for k, v in cur.params.values().items() if k not in hidden},
+        sections=[_section_out(state, n) for n in cur.params.sections if n not in hidden],
     )
 
 
@@ -312,8 +321,8 @@ async def chart(
 
 
 @router.get("/parameters", response_model=ParametersOut)
-async def parameters(state: State) -> ParametersOut:
-    return parameters_out(state)
+async def parameters(state: State, user: CurrentUser) -> ParametersOut:
+    return parameters_out(state, user)
 
 
 @router.get("/parameters/schema", response_model=list[ParameterFieldOut], dependencies=[AdminOnly])
@@ -345,16 +354,16 @@ async def parameter_versions(state: State) -> list[ConfigVersionOut]:
 
 
 @router.get("/parameters/versions/{version}", response_model=ConfigVersionDetail)
-async def parameter_version(version: int, state: State) -> ConfigVersionDetail:
+async def parameter_version(version: int, state: State, user: CurrentUser) -> ConfigVersionDetail:
     """One version with its values by section, not re-validated against today's model (a
     version stored before the split per market is shown converted)."""
     v = state.params.get(version)
     if v is None:
         raise HTTPException(status_code=404, detail=f"there is no config version {version}")
-    changed = state.params.changes().get(version, [])
-    return ConfigVersionDetail(
-        **_version_out(state, v, changed).model_dump(), params=state.params.values_of(v)
-    )
+    hidden = hidden_sections(state, user)
+    changed = [n for n in state.params.changes().get(version, []) if n not in hidden]
+    values = {n: x for n, x in state.params.values_of(v).items() if n not in hidden}
+    return ConfigVersionDetail(**_version_out(state, v, changed).model_dump(), params=values)
 
 
 @router.post(

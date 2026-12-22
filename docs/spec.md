@@ -191,7 +191,8 @@ TradeDisha/
 │   ├── nse/nse-holidays.txt     # NSE trading holidays (§4.1)
 │   ├── macro/mcx-holidays.txt   # MCX holidays and part days (§4.1)
 │   ├── bullion/us-events.txt    # US data releases that pause bullion signals (§26)
-│   └── core/news-stocks.txt     # stocks whose news fills the Headlines panel (§12)
+│   ├── core/news-stocks.txt     # stocks whose news fills the Headlines panel (§12)
+│   └── core/terms.md            # the disclaimer and terms people accept (§14.6)
 ├── data/                        # SQLite files, instrument caches (gitignored)
 ├── dist/<app>/                  # an app's bundle, `make build APP=…` (gitignored): wheels/,
 │                                #   web/, config/, .env.example, pyproject.toml pinned to
@@ -308,6 +309,9 @@ so the bullion app has no NSE key. A package's code takes its settings as its ow
 | `log_dir` | core | `data/logs/` | the app's rotating log file, `tradedisha-<app>.log` (§13.1) |
 | `log_level`, `log_levels` | core | `INFO`, none | the least severe level logged, and a level per package over it as JSON (`{"upstox":"DEBUG"}`; a key that is not a package names a library's logger, `httpx`); a key naming neither is a warning at start (§13.1) |
 | `news_stocks_file` | core | `config/core/news-stocks.txt` | headlines (§12); how often is the `news.poll_seconds` parameter (§3.2) |
+| `accounts` | core | `false` | people sign in (§14.6) |
+| `owner` | core | none | the owner's name, number and key, with accounts on; `make owner-new` writes it (§14.6) |
+| `terms_file` | core | `config/core/terms.md` | the disclaimer and terms (§14.6) |
 | `enforce_signal_hours` | core | unset | unset = enforce unless the feed is synthetic |
 | `risk_free_rate` | core | 0.065 | for computed delta |
 | `replay_date`, `replay_speed`, `replay_drop`, `replay_bullion` | core | latest, 1.0, none, false | §6.3, §23.2; the replay reads `replay_bullion` to choose its tables, so it is core's |
@@ -1428,6 +1432,13 @@ so a build from before the split sees a newer file as current.
 | `admin_keys` | core | id, name, secret, created_at, last_used_at, last_step | the authenticator keys that open Admin, one per phone (§14.5); none = no lock |
 | `admin_switch` | core | id (always 1), lock_on, changed_at | whether the lock on Admin is on (§14.5); no row = on |
 | `admin_keys_seeded` | core | fingerprint, seeded_at | the keys already taken from the settings, by hash, so a removed one stays removed (§14.5) |
+| `users` | core | id, name, phone, role, created_at, registered_at, last_signed_in, removed_at | the people who may sign in (§14.6); row 1 is the owner, there on every machine |
+| `user_keys` | core | id, user_id, secret, created_at, last_used_at, last_step | their authenticator keys, one per phone (§14.6) |
+| `invites` | core | user_id, token_hash, created_at, expires_at, secret | the one unused link a person has, by hash, and the key being paired (§14.6) |
+| `user_sessions` | core | token_hash, user_id, key_id, created_at, expires_at | signed-in browsers, by the hash of their cookie (§14.6) |
+| `terms_versions` | core | version, dated, text, seen_at | each version of the disclaimer and terms, as shown (§14.6) |
+| `terms_accepted` | core | user_id, version, accepted_at | who accepted which (§14.6) |
+| `sharing_consent` | core | id, market_by, market_on, market_ref, sebi_by, sebi_on, sebi_ref, recorded_at, withdrawn_at | the consents the owner recorded (§14.6) |
 | `market_days` | core | exchange, day, opens, closes, note, fetched_at | the broker's list of holidays and special sessions (§4.1); both times empty = shut |
 | `signal_outcomes` | nse | signal_id, end_ts, result, result_ts, best/worst price and ts, px_1m/5m/15m, spot_at_fire, spot_pre_move, spot_best_move, final | what each index signal's option did next (§21.3) |
 | `config_versions` | core | version, tag, created_ts, source, reverted_from, params_json | every saved parameter set (§3.2) |
@@ -1541,7 +1552,7 @@ scorecard and flow routes (`nse:api/signals.py`), a bullion signal's `trade`
 (`bullion:api/signals.py`). Every signal carries both `outcome` and `trade`, None where its
 market has none. The markets' fixed paths are registered before `/signals/{id}`.
 
-Core's routes are below, but for the lock on Admin (§14.5). Upstox adds its logins (§14.3), cTrader its credentials (§15.3),
+Core's routes are below, but for the lock on Admin (§14.5) and the users (§14.6). Upstox adds its logins (§14.3), cTrader its credentials (§15.3),
 NSE its index routes (§22.1) and bullion its snapshot (§27.1); an app serves only its own
 packages' routes.
 
@@ -2804,6 +2815,81 @@ key, or with the lock switched off, there is no lock.
 - **Its limits.** It protects the page, not the machine: whoever can read the database can read
   the keys. Off the machine it needs HTTPS. The machine's clock must be right to half a minute.
 
+### 14.6 Registered users
+
+*Package:* core. A server can be used by people the owner invites. It is off by default
+(`TRADEDISHA_ACCOUNTS`): then whoever opens the page is the owner (user 1) and §14.5 is the only
+lock, as on the owner's own machine. What follows is for an app with accounts on.
+
+- **Types.** A `viewer` sees prices, charts, chains, the bias and signals, and nobody's trades or
+  bank. A `trader` also has paper trades (not offered until each trader has their own book:
+  `core:accounts.py:INVITABLE`). The `admin` is the owner alone. At most 10 people besides the owner.
+- **Signing in** takes a phone number and a code from an authenticator app (`core:codes.py`, the
+  TOTP of §14.5). The number is only a name: nothing is sent to it, and it goes to no other
+  service. A session lasts 7 days in a cookie (`HttpOnly`, `SameSite=Strict`, `Secure` over HTTPS,
+  the port in its name) and survives a restart. It ends on Sign out, when its phone or its person
+  is removed, or with the consent below.
+- **Guessing.** Five wrong codes for a number stop it as in §14.5. Twenty from one address (an IPv6
+  /64 counts as one) stop that address, forgotten after an hour. An unknown number gets the same
+  answers and the same waits as a wrong code.
+- **Registering.** The owner invites a name and a number in Admin → Users and sends the link
+  themselves. It works once, for 48 hours; a new link replaces the last. Its secret is after the
+  `#` of the address, which a browser never sends, so no log has it. The page shows the disclaimer
+  and terms in full; only when they are accepted does the server give the key and its QR code, and
+  a code from the phone finishes it. The same kind of link adds a phone. It does not prove who owns
+  the number: whoever opens it first registers.
+- **What is stored** (§9.1): links and cookies as hashes only. The keys themselves have to be kept,
+  so whoever can read the database can make codes. Phone numbers and keys are masked in the log.
+- **The disclaimer and terms** are `config/core/terms.md`, the owner's to edit: a version, a date,
+  then plain text. Every version accepted is kept with who accepted it and when, after a removal too.
+  A new version is asked for at each person's next visit. The app refuses to start when the file is
+  missing or has no version, or when a text people accepted has changed under the same version.
+- **Consent.** Prices from the live feed or a replay are the exchanges' data. On those feeds only the
+  owner can use the app until they have recorded, in Admin → Users, the consents they hold: for the
+  market data, and on SEBI's rules (who, when, a reference). The terms' `[BLANKS]` must be filled in
+  too. The app cannot check a consent, and recording one does not make sharing lawful. Withdrawing
+  it signs out everyone but the owner. The synthetic feed needs none.
+- **Education only.** Every page of an app with accounts carries "For education only. Not investment
+  advice." and a link to the terms. The words do not by themselves meet SEBI's or the broker's rules.
+- **Closed by default** (`core:api/signed_in.py`): one check before the routes refuses every `/api`
+  path with 401 `sign_in`, or 403 `terms_needed`, and every socket, but for signing in,
+  registering, the terms, `/health` (which then says only that the app is up) and what a connector
+  declares (`open_paths`: Upstox's redirect back). A request whose `Origin` is another site is
+  refused. An open socket is closed with 4401 within a second of its session ending or its
+  person's type changing. The API's own description (`/docs`) is not served.
+- **By type** (`core:api/deps.py`): `TraderOnly` guards the trades and the bank, `AdminOnly` all of
+  Admin. In the live frames, `FrameSource.for_user` keeps `paper_trade`, `bank` and their part of
+  `hello` from viewers, and `AppModule.traders_only` keeps the trades' parameters from them. A test
+  classes every route.
+- **Admin's lock** is then the owner's own code from the last 15 minutes (`AccountLock`): signing in
+  counts, and the code box asks again after that. `admin_keys` is not used; the switch still is, and
+  with the lock off Admin still needs the owner to be signed in.
+- **The first sign-in.** `make owner-new NAME=... PHONE=...` writes `TRADEDISHA_OWNER` to
+  `deploy/home.env` and saves the QR picture beside it, as `make admin-keys-new` does. Run again, it
+  makes a key for another phone, which is how a lost one is replaced. With accounts on and no phone
+  for the owner, the app refuses to start.
+
+| Method | Path | Returns |
+|---|---|---|
+| GET | `/session` | `accounts`, `user` (name and role, or none), `terms_needed` |
+| POST | `/session` | `{phone, code}` → the cookie; 401 wrong, 429 with `Retry-After` |
+| DELETE | `/session` | signed out |
+| GET | `/terms` | the version, date and text in force |
+| POST | `/session/terms` | `{version}`: accept new terms |
+| POST | `/register/open` | `{token}` → whose link it is; 410 once it has ended |
+| POST | `/register/accept` | `{token, version}` → the key and its QR code |
+| POST | `/register/confirm` | `{token, code}` → registered and signed in |
+| GET, POST | `/users` | everyone, or `{name, phone, role}` → a link's token, given once |
+| POST | `/users/{id}/link` | a new link |
+| PATCH, DELETE | `/users/{id}` | change the type, or end their access |
+| DELETE | `/users/{id}/phones/{phone_id}` | end one phone and what it signed in |
+| PUT, DELETE | `/sharing` | record or withdraw the consents |
+
+- **The page** (`core/lib/session.ts`): `Gate` shows the sign-in, an invitation, new terms or the app.
+  A viewer's app is given no trades module, as an app built without one. Admin and the brokers'
+  logins are shown to the owner alone. Signing in or out starts the page again, so nothing of the
+  last user stays in it.
+
 ---
 
 ## 15. cTrader
@@ -3978,6 +4064,8 @@ Live verification per milestone is described in plan.md.
 - The backend binds to `127.0.0.1` only.
 - Admin opens only with a one-time code once the owner has added a key (§14.5). The keys are in
   SQLite, are never logged, and no route returns one.
+- With accounts on, nothing but the sign-in answers a stranger (§14.6). Links and cookies are stored
+  as hashes. Off the machine it needs HTTPS, and the server's plan keeps a password in front too.
 - There is no order-placement code. The Upstox client wrapper exposes only auth, market
   data, instrument, and candle endpoints; order endpoints are not implemented.
 - cTrader (spot prices, §15.2) is a broker's platform whose API can trade: `ctrader:feed/stream.py`

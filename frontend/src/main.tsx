@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 
 import { APP } from '@app/modules'
 
-import App from './core/App'
+import { Gate } from './core/components/Gate/Gate'
 import './index.css'
 
 const root = document.getElementById('root')
@@ -12,6 +12,6 @@ if (!root) {
 }
 createRoot(root).render(
   <StrictMode>
-    <App app={APP} />
+    <Gate app={APP} />
   </StrictMode>,
 )

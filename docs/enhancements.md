@@ -67,6 +67,39 @@ that comes from something only the authorised user has.
 **Built** on 22/12/2026 (milestone E93; spec §14.5); the owner has opened Admin with a phone's
 code. Still to be seen: a server started with keys made beforehand (item 86).
 
+### 94. Registered users, by invitation (22/12/2026)
+
+**Asked:** use the one-time codes for user registration, so others can use the app on the server.
+The registration page has a disclaimer and terms the person must accept, which cover showing them
+the signals.
+
+**Decided with the owner:**
+
+- People register by invitation and sign in with their phone number and an authenticator code. No SMS.
+- Two types besides the owner: a trader has their own paper trades and bank; a viewer sees prices,
+  charts and signals only.
+- Sign-in is for the server only. The Mac opens straight in.
+- The terms put a user's own decisions and losses on the user, and say the app is for education only.
+- Users see live data. The owner gets the consents before going live.
+
+**Checked, and told to the owner** (a reading, not legal advice): as things stand, sharing the live app
+is not allowed. Upstox's API policy bars showing its data to others, paper trading platforms
+included. SEBI's circular of 08/05/2026 allows price data for education only when it is 30 days old.
+Signals given as a business may need research analyst registration. Neither the terms nor the words
+"education only" change that. The sources are in the plan of this item (plan.md, E94).
+
+**This reverses** intent.md's "Out of scope" (other users, a sign-in in the app); to be merged there
+at the next compaction.
+
+**The builder's calls:** on the live feed or a replay nobody else can be invited until the owner has
+recorded both consents and filled in the terms' blanks. At most 10 people. Sessions last 7 days and
+links 48 hours. The server's Caddy password stays in front. A viewer is not shown the trades'
+parameters, as they hold the bank's opening balance.
+
+**Built:** part 1 (E94.1): accounts, registration, sign-in, the terms and viewers (spec §14.6).
+**Not built:** part 2 (E94.2): each trader's own trades and bank, so only viewers can be invited now.
+Until then a signal the owner takes shows as traded to viewers too.
+
 ## Open
 
 ### 8b. Chain parameters that are not read

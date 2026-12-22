@@ -21,6 +21,7 @@ import { RightColumn } from './components/RightColumn/RightColumn'
 import { currentBanner } from './components/StatusBanner/banner'
 import { StatusBanner } from './components/StatusBanner/StatusBanner'
 import { AdminMenu } from './components/AdminMenu/AdminMenu'
+import { EducationNotice, UserMenu } from './components/UserMenu/UserMenu'
 import { clampLayout, DEFAULT_LAYOUT, LIMITS, parseLayout } from './lib/layout'
 import type { Layout } from './lib/layout'
 import { loadedModules, moduleFor, ModulesContext, tradingOf } from './lib/modules'
@@ -36,6 +37,7 @@ import {
   tabIds,
 } from './lib/tabs'
 import type { Exchange } from './lib/tabs'
+import { isOwner, useSession } from './lib/session'
 import { useNewsSeen } from './lib/useNewsSeen'
 import { asInterval } from './lib/chartIntervals'
 import { CHART_BIAS_KEY, asShowBias } from './lib/biasBar'
@@ -127,6 +129,8 @@ export default function App({ app }: { app: AppDefinition }) {
   /** the bias bar along the top of the price chart (E75) */
   const [showBias, setShowBias] = usePref(CHART_BIAS_KEY, asShowBias)
   const [debug, toggleDebug] = useDebugFlag()
+  /** Admin and the brokers' logins are the owner's alone, where people sign in (E94) */
+  const owner = useSession(isOwner)
 
   const ws = useMarketStore((s) => s.ws)
   const health = useMarketStore((s) => s.health)
@@ -334,23 +338,31 @@ export default function App({ app }: { app: AppDefinition }) {
           onView={showView}
           pages={pages}
           hiddenPanels={hiddenPanels}
-          account={connectors.map((c) =>
-            c.Account ? <c.Account key={c.name} health={health} /> : null,
-          )}
+          account={
+            <>
+              {connectors.map((c) =>
+                c.Account && owner ? <c.Account key={c.name} health={health} /> : null,
+              )}
+              <UserMenu />
+            </>
+          }
           tickers={market ? <market.Tickers key={focusModule.name} focus={selected} /> : null}
           adminMenu={
-            <AdminMenu
-              parameters={parameters}
-              effectiveFrom={parametersEffectiveFrom}
-              onSaved={applyParameters}
-              latency={debug}
-              onToggleLatency={toggleDebug}
-              tools={tools}
-              health={health}
-              packages={packages}
-            />
+            owner ? (
+              <AdminMenu
+                parameters={parameters}
+                effectiveFrom={parametersEffectiveFrom}
+                onSaved={applyParameters}
+                latency={debug}
+                onToggleLatency={toggleDebug}
+                tools={tools}
+                health={health}
+                packages={packages}
+              />
+            ) : null
           }
         />
+        <EducationNotice />
         <LiveRatesStrip markets={markets} tabs={tabs} hidden={hiddenEx} onOpen={openRate} />
         <StatusBanner banner={banner} />
         <main id={DRAWER_HOST} className="relative flex min-h-0 flex-1">

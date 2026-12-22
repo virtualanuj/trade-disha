@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 
 import type { AdminLockOut, UnlockIn } from '../api/types'
+import { refreshSession } from './session'
 
 /*
  * Admin's lock on the page (enhancement 93, spec §14.5). The server decides: it refuses
@@ -139,12 +140,16 @@ export async function openLogin(
 }
 
 async function refusedByLock(res: Response): Promise<boolean> {
-  if (res.status !== 401) return false
+  if (res.status !== 401 && res.status !== 403) return false
+  let detail: unknown
   try {
-    return ((await res.clone().json()) as { detail?: unknown }).detail === 'admin_locked'
+    detail = ((await res.clone().json()) as { detail?: unknown }).detail
   } catch {
     return false
   }
+  // signed out, or new terms (E94): the page shows the sign-in or the terms in its place
+  if (detail === 'sign_in' || detail === 'terms_needed') void refreshSession()
+  return detail === 'admin_locked'
 }
 
 /**

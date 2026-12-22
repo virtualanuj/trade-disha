@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from tradedisha.core.engine.bias_common import BiasComputed
     from tradedisha.core.feed.bus import StampedTick
     from tradedisha.core.market.session import Session
+    from tradedisha.core.store.users import User
 
 
 @dataclass
@@ -34,6 +35,11 @@ class FrameSource:
 
     def __init__(self, hub: WsHub) -> None:
         self.hub = hub
+
+    def for_user(self, user: User) -> bool:
+        """Whether this user is sent the source's frames and its part of `hello`. A source
+        that says no to some passes it to the hub with each frame (`to`)."""
+        return True
 
     def attach(self, session: Session) -> None:
         """Join the session's market part's listener lists (at once, and on a new day's

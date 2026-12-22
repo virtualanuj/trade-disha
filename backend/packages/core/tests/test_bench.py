@@ -59,7 +59,10 @@ def test_the_fixture_holds_the_span_and_the_parameters_and_no_credentials(tmp_pa
     assert out.execute("SELECT version, tag FROM config_versions").fetchone()[0] == 7
     names = [r[0] for r in out.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
     filled = {n for n in names if out.execute(f"SELECT COUNT(*) FROM {n}").fetchone()[0]}
-    assert filled == {"ticks", "bullion_ticks", "config_versions", "schema_versions"}
+    # `users` holds only the row its migration makes: the owner, with no phone
+    want = {"ticks", "bullion_ticks", "config_versions", "schema_versions", "users"}
+    assert filled - {"sqlite_sequence"} == want
+    assert [tuple(r) for r in out.execute("SELECT id, phone FROM users")] == [(1, None)]
     assert b"tok-9f3" not in (tmp_path / "out" / "bench.sqlite").read_bytes()
 
 

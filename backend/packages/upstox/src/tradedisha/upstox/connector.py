@@ -23,6 +23,8 @@ CONNECTOR = ConnectorDeclaration(
     name="upstox",
     open=UpstoxConnection.open,
     routers=(router, admin_router),
+    # Upstox sends the browser there; it takes only a one-time `state` the app issued
+    open_paths=("/api/auth/callback",),
     history=_history,
     instruments=UpstoxInstruments,
     settings_model=UpstoxSettings,

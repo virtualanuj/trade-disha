@@ -16,6 +16,7 @@ from collections.abc import Callable
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from tradedisha.core.api.analysis import bias_out, candle_out, overlay_out, parameters_out
+from tradedisha.core.api.deps import user_of
 from tradedisha.core.api.frames import FrameSource, Throttle
 from tradedisha.core.api.health import build_health
 from tradedisha.core.api.news import news_out
@@ -38,6 +39,7 @@ from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.market.chart_bars import ChartBar
 from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import hop
+from tradedisha.core.store.users import OWNER, User
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -49,6 +51,23 @@ OPEN_TRADES_PUSH_MS = 1000
 FORMING_PUSH_MS = 5_000
 
 
+# a frame as text, or how to build it when it is sent
+Frame = str | Callable[[], str]
+Audience = Callable[[User], bool]
+
+
+def everyone(_: User) -> bool:
+    return True
+
+
+def _traders(user: User) -> bool:
+    return user.can_trade
+
+
+def _viewers(user: User) -> bool:
+    return not user.can_trade
+
+
 class WsHub:
     """Fans backend state out to every connected browser: the frames every app has here,
     each market's from its `FrameSource` (`api/frames.py`)."""
@@ -57,14 +76,15 @@ class WsHub:
         """Joins the current session's listener lists and the event bus at once; frames
         go out only once `start()` runs the pusher."""
         self.state = state
-        self._clients: set[asyncio.Queue[str]] = set()
+        self._clients: dict[asyncio.Queue[str], User] = {}  # each page, and whose it is
         self._quotes_dirty: int | None = None  # t_in of newest strip-quote tick
         # the market a quote tick timed (spot, enhancement 43) and its newest t_in
         self._quotes_lat: tuple[str, int] | None = None
         self._last_quotes_push = 0.0
         self._health_dirty = False
-        # Frames to send on the next pusher pass; a callable is built then (see `_on_bias`).
-        self._immediate: list[str | Callable[[], str]] = []
+        # Frames to send on the next pusher pass, and to whom; a callable is built then (see
+        # `_on_bias`).
+        self._immediate: list[tuple[Frame, Audience]] = []
         # the last `chart_forming` bars sent: when no open bar has moved (a quiet market,
         # or every market shut) nothing is sent, rather than the same bars every 5 s
         self._last_forming: list[dict[str, object]] = []
@@ -97,12 +117,12 @@ class WsHub:
         `hello`, which replaces all its live state."""
         self._attach(self.state.session)
         self._drop_pending()
-        self.broadcast(self.hello())
+        self.broadcast_each(self.hello)
 
     def _on_candles_repaired(self, _: CandlesRepaired) -> None:
         """A feed gap's carried-forward minutes were replaced (E69): every page reloads
         its candles and charts from a fresh `hello`."""
-        self.broadcast(self.hello())
+        self.broadcast_each(self.hello)
 
     # -- lifecycle ---------------------------------------------------------
 
@@ -131,10 +151,10 @@ class WsHub:
         if lat is not None:
             self._quotes_lat = (lat, t_in)
 
-    def immediate(self, frame: str | Callable[[], str]) -> None:
+    def immediate(self, frame: Frame, to: Audience = everyone) -> None:
         """A frame for the next pusher pass, in the order events happened; a callable is
-        built then (see `_on_bias`)."""
-        self._immediate.append(frame)
+        built then (see `_on_bias`). `to`: whose pages get it."""
+        self._immediate.append((frame, to))
 
     def _on_chart_bar(self, bar: ChartBar) -> None:
         """A 10 s, 30 s or 5 m bar closed (E27), or a spot chart's 1 m one (E67): every
@@ -146,8 +166,7 @@ class WsHub:
             "candle": candle_out(bar.candle).model_dump(),
             "overlay": overlay_out(bar.overlay).model_dump() if bar.overlay else None,
         }
-        frame = self.frame("chart_bar", payload, t_src=bar.candle.minute_ts, t_in=None)
-        self._immediate.append(frame)
+        self.immediate(self.frame("chart_bar", payload, t_src=bar.candle.minute_ts, t_in=None))
 
     def _gates(self) -> list[dict[str, object]]:
         return [g.model_dump() for g in gates(self.state)]
@@ -159,7 +178,7 @@ class WsHub:
             "bias": bias_out(b).model_dump(),
             "overlay": overlay_out(b.overlays).model_dump(),
         }
-        self._immediate.append(
+        self.immediate(
             lambda: self.frame(
                 "bias", payload | {"gates": self._gates()}, t_src=b.minute_ts, t_in=None
             )
@@ -169,7 +188,7 @@ class WsHub:
         # A reversal is announced before the entry rule has run: gates are read on sending.
         payload: dict[str, object] = {"signal": signal_out(self.state, s).model_dump()}
         t_src = s.status_ts
-        self._immediate.append(
+        self.immediate(
             lambda: self.frame("signal", payload | {"gates": self._gates()}, t_src=t_src, t_in=None)
         )
 
@@ -178,18 +197,23 @@ class WsHub:
 
     def _on_params(self, ev: ParametersChanged) -> None:
         """A new parameter version: the set, and the minute close it applies from."""
-        payload = {
-            **parameters_out(self.state).model_dump(mode="json"),
-            "effective_from_minute_ts": ev.effective_from_minute_ts,
-        }
-        self._immediate.append(self.frame("parameters", payload, t_src=None, t_in=None))
+        for trades in (True, False):  # a viewer is not sent the trades' section
+            user = next((u for u in self._clients.values() if u.can_trade == trades), None)
+            if user is None:
+                continue
+            payload = {
+                **parameters_out(self.state, user).model_dump(mode="json"),
+                "effective_from_minute_ts": ev.effective_from_minute_ts,
+            }
+            frame = self.frame("parameters", payload, t_src=None, t_in=None)
+            self.immediate(frame, _traders if trades else _viewers)
         for src in self.sources:
             src.on_params()
 
     def _on_news(self, _: NewsChanged) -> None:
         news = self.state.news
         payload = news_out(self.state).model_dump()
-        self._immediate.append(self.frame("news", payload, t_src=news.fetched_at, t_in=None))
+        self.immediate(self.frame("news", payload, t_src=news.fetched_at, t_in=None))
 
     # -- outbound ----------------------------------------------------------
 
@@ -219,15 +243,16 @@ class WsHub:
             body["lat"] = lat
         return json.dumps(body, separators=(",", ":"))
 
-    def hello(self) -> str:
+    def hello(self, user: User = OWNER) -> str:
         """The full snapshot a page gets on connecting, and every page on a new day's
-        session; it replaces all the page's live state. Each market adds its keys."""
+        session; it replaces all the page's live state. Each market adds its keys, and a
+        viewer's has none of the trades'."""
         s = self.state
         latest = [b for src in self.sources for b in src.latest_bias()]
         payload: dict[str, object] = {
             "health": build_health(s).model_dump(),
             "bias": [bias_out(b).model_dump() for b in latest],
-            "parameters": parameters_out(s).model_dump(mode="json"),
+            "parameters": parameters_out(s, user).model_dump(mode="json"),
             "signals_active": [x.model_dump() for x in active_signals(s)],
             "signals_today": [x.model_dump() for x in today_signals(s)],
             "gates": [g.model_dump() for g in gates(s)],
@@ -235,30 +260,42 @@ class WsHub:
             "news": news_out(s).model_dump(),
         }
         for src in self.sources:
-            payload.update(src.hello())
+            if src.for_user(user):
+                payload.update(src.hello())
         return self.frame("hello", payload, t_src=None, t_in=None)
 
-    def _broadcast_built(self, frame: str | Callable[[], str]) -> None:
+    def _broadcast_built(self, frame: Frame, to: Audience) -> None:
         """Send a queued frame, building it now if it was queued as a builder."""
         if isinstance(frame, str):
-            self.broadcast(frame)
+            self.broadcast(frame, to)
             return
         try:
             built = frame()
         except Exception:  # a frame that cannot be built must not stop the pusher
             log.exception("building a websocket frame failed")
             return
-        self.broadcast(built)
+        self.broadcast(built, to)
 
-    def broadcast(self, frame: str) -> None:
-        """Queue a frame for every page. A page `SLOW_CLIENT_LIMIT` frames behind is dropped:
-        its writer gets the empty sentinel and closes the socket."""
-        for q in list(self._clients):
-            if q.qsize() >= SLOW_CLIENT_LIMIT:
-                self._clients.discard(q)  # the writer will see the sentinel and close
-                q.put_nowait("")
-                continue
-            q.put_nowait(frame)
+    def broadcast(self, frame: str, to: Audience = everyone) -> None:
+        """Queue a frame for every page of the users in `to`. A page `SLOW_CLIENT_LIMIT` frames
+        behind is dropped: its writer gets the empty sentinel and closes the socket."""
+        for q, user in list(self._clients.items()):
+            if to(user):
+                self._queue(q, frame)
+
+    def broadcast_each(self, build: Callable[[User], str]) -> None:
+        """Every page gets the frame built for its user, once per user."""
+        built: dict[User, str] = {}
+        for q, user in list(self._clients.items()):
+            if user not in built:
+                built[user] = build(user)
+            self._queue(q, built[user])
+
+    def _queue(self, q: asyncio.Queue[str], frame: str) -> None:
+        if q.qsize() >= SLOW_CLIENT_LIMIT:
+            self._clients.pop(q, None)  # the writer will see the sentinel and close
+            frame = ""
+        q.put_nowait(frame)
 
     def _push_every_second(self) -> None:
         """Live levels of waiting signals, then each source's own (open trades' P&L)."""
@@ -323,11 +360,11 @@ class WsHub:
         same: one by one they would close every page as too slow, to come back for it."""
         if len(self._immediate) > SLOW_CLIENT_LIMIT:
             self._drop_pending()
-            self.broadcast(self.hello())
+            self.broadcast_each(self.hello)
         elif self._immediate:
             frames, self._immediate = self._immediate, []
-            for f in frames:
-                self._broadcast_built(f)
+            for f, to in frames:
+                self._broadcast_built(f, to)
         for src in self.sources:
             src.push(th, now)
         self._push_quotes(now, th.tick_ms)
@@ -369,11 +406,15 @@ class WsHub:
     async def serve(self, ws: WebSocket) -> None:
         """One page's connection: `hello`, then every broadcast frame, until it closes or
         falls too far behind. A `ping` is answered with `pong`."""
+        user = user_of(ws, self.state)
+        if user is None:  # `api/signed_in.py` has refused it already
+            await ws.close()
+            return
         await ws.accept()
         q: asyncio.Queue[str] = asyncio.Queue()
         # queued before the snapshot is built: a frame from then on waits behind `hello`
-        self._clients.add(q)
-        await ws.send_text(self.hello())
+        self._clients[q] = user
+        await ws.send_text(self.hello(user))
 
         async def reader() -> None:
             while True:
@@ -398,7 +439,7 @@ class WsHub:
                 if exc and not isinstance(exc, WebSocketDisconnect):
                     log.debug("ws task ended: %r", exc)
         finally:
-            self._clients.discard(q)
+            self._clients.pop(q, None)
             for t in tasks:
                 t.cancel()
             for t in tasks:

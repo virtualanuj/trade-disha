@@ -15,7 +15,7 @@ import os
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr, model_validator
+from pydantic import BaseModel, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ENV_PREFIX = "TRADEDISHA_"
@@ -32,6 +32,14 @@ def home_dir() -> Path:
     `.env` files are, so it cannot come from them), else the repository."""
     raw = os.environ.get(f"{ENV_PREFIX}HOME")
     return Path(raw).expanduser().resolve() if raw else REPO_ROOT
+
+
+class OwnerSeed(BaseModel):
+    """The owner of an app with accounts, as `make owner-new` writes it."""
+
+    name: str
+    phone: str
+    key: SecretStr
 
 
 class CoreSettings(BaseSettings):
@@ -67,6 +75,15 @@ class CoreSettings(BaseSettings):
     admin_keys: dict[str, SecretStr] = {}
     """Authenticator keys that open Admin, by phone, for a server set up in advance: `make
     admin-keys-new` writes this line. Each is added once; one removed in the app stays removed."""
+
+    accounts: bool = False
+    """Ask everyone to sign in, for a server other people use: the owner invites them in Admin.
+    Off, whoever opens the page is the owner. On, it needs `owner` and the terms."""
+    owner: OwnerSeed | None = None
+    """The owner's name, phone number and authenticator key, where accounts are on: `make
+    owner-new` writes this line. A new key adds a phone to the owner."""
+    terms_file: Path = Path("config/core/terms.md")
+    """The disclaimer and terms people accept to register, where accounts are on."""
 
     data_dir: Path = Path("data")
     """Instrument files and other downloads."""
