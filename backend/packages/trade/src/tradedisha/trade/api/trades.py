@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from tradedisha.core.api.deps import State
 from tradedisha.core.api.signals import SignalOut, signal_out
 from tradedisha.core.app_state import AppState
+from tradedisha.core.clock import ms_to_ist
 from tradedisha.core.engine.signal_common import SignalStore
 from tradedisha.core.store.ticks import day_bounds_ms
 from tradedisha.trade.bank import StatementKind
@@ -32,6 +33,8 @@ from tradedisha.trade.trades import (
 )
 
 router = APIRouter()
+
+ExpiryWhen = Literal["expiry_day", "day_before"]
 
 
 class ChargeOut(BaseModel):
@@ -93,6 +96,8 @@ class PaperTradeOut(BaseModel):
     product: Product = "INTRADAY"
     last_day: str | None = None
     call_due: int | None = None
+    # opened on its contract's expiry day, or the market's last trading day before it (spec §8.3)
+    expiry_when: ExpiryWhen | None = None
     levels_edited: bool  # target or stop changed after it opened (E23)
     manual: bool = False  # opened by hand, with no signal (E23)
     # the hint (E64): Book profit, Cut loss or Hold and why; a closed trade's is the one it
@@ -324,6 +329,7 @@ def trade_out(state: AppState, t: PaperTrade) -> PaperTradeOut:
         entry_charges=entry_charges,
         exit_fixed=exit_fixed,
         exit_pct=exit_pct,
+        expiry_when=_expiry_when(state, t),
     )
     if t.first_exit_hint_price is not None:
         out.first_exit_hint_net = t.pnl_at(t.first_exit_hint_price)[1]
@@ -338,6 +344,19 @@ def trade_out(state: AppState, t: PaperTrade) -> PaperTradeOut:
             out.cost = t.cost_at(out.close_price)
             out.charges = _charges_out(t.charge_lines(out.close_price))
     return out
+
+
+def _expiry_when(state: AppState, t: PaperTrade) -> ExpiryWhen | None:
+    """Whether the trade was opened on its contract's expiry day, or on the market's last
+    trading day before it."""
+    parts = (p.trading() for p in state.session.parts)
+    clock = next((m.clock for m in parts if m is not None and m.owns(t.index)), None)
+    entered, expiry = ms_to_ist(t.entry_ts).date(), date.fromisoformat(t.expiry)
+    if entered == expiry:
+        return "expiry_day"
+    if clock is not None and entered == clock.trading_day_before(expiry):
+        return "day_before"
+    return None
 
 
 def _managers(state: AppState) -> list[PaperTradeManager[Any]]:

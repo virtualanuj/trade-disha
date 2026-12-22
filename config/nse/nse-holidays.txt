@@ -1,8 +1,25 @@
-# NSE trading holidays, one YYYY-MM-DD per line. Maintain each year from the NSE circular.
-# Weekends are handled automatically. Dates below are the fixed national holidays for 2026;
-# add the festival dates when NSE publishes them.
+# NSE trading holidays (spec §4.1). On the live feed the app fetches this list from Upstox itself
+# and keeps it in its database. This file stands in where nothing was fetched, and a line here
+# wins for its day, so use it to correct the fetched list. Weekends are handled automatically.
+#   YYYY-MM-DD              closed all day
+#   YYYY-MM-DD HH:MM        opens at HH:MM
+#   YYYY-MM-DD HH:MM-HH:MM  trades between these times (a special session, a weekend's too)
+# Every closure of 2026 is here, from NSE/FAOP/71777 (12/12/2025) and Upstox's market holidays;
+# the year's Sunday sessions are only in the fetched list.
+2026-01-15  # Municipal Corporation Election (added after the circular)
 2026-01-26  # Republic Day
-2026-08-15  # Independence Day
+2026-03-03  # Holi
+2026-03-26  # Ram Navami
+2026-03-31  # Mahavir Jayanti
+2026-04-03  # Good Friday
+2026-04-14  # Dr. Baba Saheb Ambedkar Jayanti
+2026-05-01  # Maharashtra Day
+2026-05-28  # Bakri Id
+2026-06-26  # Muharram
+2026-08-15  # Independence Day (a Saturday)
+2026-09-14  # Ganesh Chaturthi
 2026-10-02  # Gandhi Jayanti
+2026-10-20  # Dussehra
+2026-11-10  # Diwali-Balipratipada
 2026-11-24  # Guru Nanak Jayanti (Prakash Gurpurb)
 2026-12-25  # Christmas

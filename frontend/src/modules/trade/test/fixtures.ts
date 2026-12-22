@@ -45,6 +45,7 @@ export const trade: PaperTradeOut = {
   product: 'INTRADAY',
   last_day: '2026-11-12',
   call_due: null,
+  expiry_when: null,
   levels_edited: false,
   manual: false,
   hint: null,

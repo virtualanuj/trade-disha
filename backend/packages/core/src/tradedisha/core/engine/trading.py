@@ -196,3 +196,4 @@ class MarketTrading:
     source: Callable[[str], TradeSource]  # where a trade on that `index` reads its prices
     not_loaded: str  # why a trade cannot be placed before the market loads
     book: TradeBook | None  # once loaded
+    clock: MarketClock  # the market's hours and holidays

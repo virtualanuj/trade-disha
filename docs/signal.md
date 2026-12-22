@@ -1254,7 +1254,7 @@ a second), so it is not traded into the release.
   charges going in. That GOLD lot needs ₹13.5 lakh + ₹644 free, or the trade is refused. A loss
   is paid when it closes; a profit arrives the next MCX working day.
 - A separate paper-trade manager owns bullion trades, so they square off on MCX time and
-  survive a restart without touching the index trades. In the Trade page's summary they appear as
+  survive a restart without touching the index trades. In the Trade page's Analytics they appear as
   GOLD, SILVER and a Bullion total; "Index options" (the overall line) leaves them out.
 
 ---

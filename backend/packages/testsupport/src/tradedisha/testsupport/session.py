@@ -11,6 +11,7 @@ from tradedisha.core.clock import DrivenClock, ms_to_ist
 from tradedisha.core.events import EventBus
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.main import app_clock
+from tradedisha.core.market.days import MarketDays
 from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import LatencyTracker
 from tradedisha.core.modules import app_modules, parameter_service, select_app
@@ -41,15 +42,17 @@ def make_session(
     modules = app_modules(select_app(cfg.app))
     params = parameter_service(conn, cfg, modules)
     params.load()
+    days = MarketDays(conn)
     session = Session(
         cfg,
         conn,
-        app_clock(cfg, modules, driven),
+        app_clock(cfg, modules, driven, days),
         bus=EventBus(),
         latency=LatencyTracker(),
         params=lambda: params.params,
         driven_clock=driven,
         modules=modules,
+        market_days=days,
     )
     return session, driven
 

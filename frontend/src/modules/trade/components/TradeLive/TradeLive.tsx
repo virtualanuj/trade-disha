@@ -17,6 +17,7 @@ import type { PaperTradeOut } from '../../types'
 import { Bank } from '../Bank/Bank'
 import { BankStatement } from '../BankStatement/BankStatement'
 import { OpenTrades, OpenTradesPeek } from '../OpenTrades/OpenTrades'
+import { TradeAnalytics } from '../TradeAnalytics/TradeAnalytics'
 import { TradeChart } from '../TradeChart/TradeChart'
 import { TradeLog } from '../TradeLog/TradeLog'
 import { TradeTicket } from '../TradeTicket/TradeTicket'
@@ -113,6 +114,12 @@ export function LiveTradeLog({ markets, closeBlock }: PageProps) {
       closeBlock={blocked}
     />
   )
+}
+
+/** The trades' analytics, an open trade's result so far among the headline figures. */
+export function LiveTradeAnalytics({ markets }: PageProps) {
+  const trades = useTradeStore((s) => s.trades)
+  return <TradeAnalytics markets={markets} revision={tradeRevision(trades)} latest={trades} />
 }
 
 /** The open-trade count on the Trade button; nothing with none open. */

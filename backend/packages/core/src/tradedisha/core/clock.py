@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import time as _time
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from typing import Literal
@@ -35,42 +35,45 @@ def ist_to_ms(dt: datetime) -> int:
     return int(dt.timestamp() * 1000)
 
 
-def load_holidays(path: Path) -> frozenset[date]:
-    """Parse a holiday file: one YYYY-MM-DD per line, '#' comments allowed."""
-    if not path.exists():
-        return frozenset()
-    days: set[date] = set()
-    for raw in path.read_text().splitlines():
-        line = raw.split("#", 1)[0].strip()
-        if line:
-            days.add(date.fromisoformat(line))
-    return frozenset(days)
-
-
 @dataclass(frozen=True)
 class MarketCalendar:
-    """Days an exchange is shut, and days it opens late (an evening-only session)."""
+    """Where an exchange's days differ from its usual ones: shut all day, or trading from or
+    to another time (an evening alone, a morning alone). A weekend day with a time of its own
+    is a special session, such as Diwali's."""
 
-    holidays: frozenset[date]
-    late_opens: Mapping[date, time]
+    holidays: frozenset[date] = frozenset()
+    opens: Mapping[date, time] = field(default_factory=dict)
+    closes: Mapping[date, time] = field(default_factory=dict)
 
 
 def load_calendar(path: Path) -> MarketCalendar:
-    """Parse `YYYY-MM-DD` (closed all day) or `YYYY-MM-DD HH:MM` (opens then) lines."""
+    """Parse the lines of a holiday file: `YYYY-MM-DD` (shut all day), `YYYY-MM-DD HH:MM`
+    (opens then) or `YYYY-MM-DD HH:MM-HH:MM` (trades between them); '#' starts a comment."""
     if not path.exists():
-        return MarketCalendar(frozenset(), {})
-    days: set[date] = set()
-    late: dict[date, time] = {}
+        return MarketCalendar()
+    shut: set[date] = set()
+    opens: dict[date, time] = {}
+    closes: dict[date, time] = {}
     for raw in path.read_text().splitlines():
         parts = raw.split("#", 1)[0].split()
         if not parts:
             continue
         day = date.fromisoformat(parts[0])
-        if len(parts) > 1:
-            late[day] = time.fromisoformat(parts[1])
-        else:
-            days.add(day)
-    return MarketCalendar(frozenset(days), late)
+        if len(parts) == 1:
+            shut.add(day)
+            continue
+        start, _, end = parts[1].partition("-")
+        opens[day] = time.fromisoformat(start)
+        if end:
+            closes[day] = time.fromisoformat(end)
+    return MarketCalendar(frozenset(shut), opens, closes)
+
+
+_USUAL = MarketCalendar()
+
+
+def _always(calendar: MarketCalendar) -> Callable[[], MarketCalendar]:
+    return lambda: calendar
 
 
 class MarketClock:
@@ -82,28 +85,32 @@ class MarketClock:
         market_open: time,
         market_close: time,
         pre_open_start: time,
-        holidays: frozenset[date] = frozenset(),
-        late_opens: Mapping[date, time] | None = None,
+        calendar: MarketCalendar | Callable[[], MarketCalendar] = _USUAL,
         source: Callable[[], datetime] | None = None,
     ) -> None:
-        """Times are IST; `source` defaults to the wall clock (replay passes a DrivenClock)."""
+        """Times are IST; `source` defaults to the wall clock (replay passes a DrivenClock).
+        A `calendar` that is a function is read each time, so a new list counts at once."""
         self._open = market_open
         self._close = market_close
         self._pre_open = pre_open_start
-        self._holidays = holidays
-        self._late_opens = dict(late_opens or {})
+        self._calendar: Callable[[], MarketCalendar] = (
+            _always(calendar) if isinstance(calendar, MarketCalendar) else calendar
+        )
         self._source = source or (lambda: datetime.now(tz=IST))
 
     def with_hours(
-        self, *, market_open: time, market_close: time, calendar: MarketCalendar
+        self,
+        *,
+        market_open: time,
+        market_close: time,
+        calendar: MarketCalendar | Callable[[], MarketCalendar],
     ) -> MarketClock:
         """Another exchange's hours on the same time source (so replay drives both)."""
         return MarketClock(
             market_open=market_open,
             market_close=market_close,
             pre_open_start=market_open,  # no pre-open window
-            holidays=calendar.holidays,
-            late_opens=calendar.late_opens,
+            calendar=calendar,
             source=self._source,
         )
 
@@ -119,7 +126,10 @@ class MarketClock:
 
     def is_trading_day(self, day: date | None = None) -> bool:
         d = day or self.today()
-        return d.weekday() < 5 and d not in self._holidays
+        cal = self._calendar()
+        if d in cal.holidays:
+            return False
+        return d.weekday() < 5 or d in cal.opens or d in cal.closes
 
     def next_trading_day(self, after: date) -> date:
         """The first day after `after` that the market opens on."""
@@ -136,11 +146,16 @@ class MarketClock:
         return day
 
     def open_time(self, day: date | None = None) -> time:
-        """When the session opens on a day: the usual time, or a late open."""
-        return self._late_opens.get(day or self.today(), self._open)
+        """When the session opens on a day: the usual time, or that day's own."""
+        return self._calendar().opens.get(day or self.today(), self._open)
+
+    def other_close(self, day: date) -> time | None:
+        """When the session ends on a day it ends at another time than usual; else None."""
+        close = self._calendar().closes.get(day)
+        return None if close == self._close else close
 
     def status(self) -> MarketStatus:
-        """The market's state now; weekends count as "holiday"."""
+        """The market's state now; a weekend with no special session counts as "holiday"."""
         now = self.now()
         if not self.is_trading_day(now.date()):
             return "holiday"
@@ -149,24 +164,25 @@ class MarketClock:
         # a late-open day has no pre-open: it reads "closed" until the late open
         if self._pre_open <= t < opens and opens == self._open:
             return "pre_open"
-        if opens <= t < self._close:
+        if opens <= t < (self.other_close(now.date()) or self._close):
             return "live"
         return "closed"
 
     @property
     def close_time(self) -> time:
-        """When the session ends, the same on every day."""
+        """When the session usually ends (`other_close`: on a day that differs)."""
         return self._close
 
     def hours_text(self, day: date | None = None) -> str:
         """The day's session as shown with the evidence (E48), e.g. "09:15 to 15:30 IST"."""
-        return f"{self.open_time(day):%H:%M} to {self._close:%H:%M} IST"
+        d = day or self.today()
+        return f"{self.open_time(d):%H:%M} to {self.other_close(d) or self._close:%H:%M} IST"
 
     def session_bounds(self, day: date | None = None) -> tuple[int, int]:
         """Epoch-ms start and end of the trading session on a day."""
         d = day or self.today()
         start = datetime.combine(d, self.open_time(d), tzinfo=IST)
-        end = datetime.combine(d, self._close, tzinfo=IST)
+        end = datetime.combine(d, self.other_close(d) or self._close, tzinfo=IST)
         return ist_to_ms(start), ist_to_ms(end)
 
     def in_session(self, ts_ms: int) -> bool:

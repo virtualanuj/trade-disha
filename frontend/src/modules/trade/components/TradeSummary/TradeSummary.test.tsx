@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 
 import { closedTrade, trade } from '../../test/fixtures'
 import { WithModules } from '../../../../apps/test/WithModules'
-import { TradeSummary } from './TradeSummary'
+import { MarketBreakdown, TradeSummary } from './TradeSummary'
 
 describe('TradeSummary', () => {
   it('shows nothing with no trades', () => {
@@ -12,15 +12,17 @@ describe('TradeSummary', () => {
 
   it('shows the headline figures and a row per market', () => {
     const t0 = trade.entry_ts
+    const trades = [
+      closedTrade('a', 300, { entry_ts: t0 }),
+      closedTrade('b', -100, { entry_ts: t0 + 60_000, index: 'FINNIFTY' }),
+      closedTrade('c', -50, { entry_ts: t0 + 120_000, exit_fill_quality: 'stale' }),
+      { ...trade, id: 'o', live_net: 590 },
+    ]
     render(
-      <TradeSummary
-        trades={[
-          closedTrade('a', 300, { entry_ts: t0 }),
-          closedTrade('b', -100, { entry_ts: t0 + 60_000, index: 'FINNIFTY' }),
-          closedTrade('c', -50, { entry_ts: t0 + 120_000, exit_fill_quality: 'stale' }),
-          { ...trade, id: 'o', live_net: 590 },
-        ]}
-      />,
+      <>
+        <TradeSummary trades={trades} />
+        <MarketBreakdown trades={trades} />
+      </>,
       { wrapper: WithModules },
     )
     expect(screen.getByTestId('summary-net')).toHaveTextContent('+₹150')

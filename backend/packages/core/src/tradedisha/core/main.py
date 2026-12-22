@@ -42,6 +42,7 @@ from tradedisha.core.connections import (
 )
 from tradedisha.core.events import EventBus
 from tradedisha.core.logs import setup_logging
+from tradedisha.core.market.days import MarketDays
 from tradedisha.core.market.news import NewsFeed, NewsService, load_news_stocks
 from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import CORE_HOPS, LatencyTracker, sample_loop_lag
@@ -63,12 +64,12 @@ def open_connections(
 
 
 def app_clock(
-    settings: CoreSettings, modules: list[AppModule], source: DrivenClock | None
+    settings: CoreSettings, modules: list[AppModule], source: DrivenClock | None, days: MarketDays
 ) -> MarketClock:
     """The app's clock: its first market's hours (NSE's, or MCX's in the bullion app), on
     the replay's driven time when there is one."""
     for m in modules:
-        clock = m.clock(settings, source)
+        clock = m.clock(settings, source, days)
         if clock is not None:
             return clock
     raise RuntimeError("no market of the app gives it a clock")
@@ -82,9 +83,10 @@ def build_state(settings: CoreSettings) -> AppState:
     driven: DrivenClock | None = None
     if settings.feed_provider == "replay":
         driven = DrivenClock(datetime.now(tz=IST))
-    clock = app_clock(settings, modules, driven)
     # the app's own packages' tables alone: a file the bullion app made has no NSE tables
     conn = connect(settings.db_path, installed_schemas(["core", *app.connectors, *app.modules]))
+    days = MarketDays(conn)
+    clock = app_clock(settings, modules, driven, days)
     events = EventBus()
     connectors = app_connectors(app)
     # the hops of the app's markets and connectors alone (spec §13)
@@ -110,6 +112,7 @@ def build_state(settings: CoreSettings) -> AppState:
         driven_clock=driven,
         connections=connections,
         modules=modules,
+        market_days=days,
     )
     session.config_version = lambda: params.current.version
     return AppState(
@@ -201,10 +204,12 @@ async def beside(work: Coroutine[None, None, None], name: str) -> AsyncIterator[
 
 
 async def watch_new_day(state: AppState) -> None:
-    """On a lasting token, start each new day (`AppState.renew_session`), trying again after
-    a failure. The daily login starts its own day, so then this finds nothing to do."""
+    """Keep the holiday list current (`AppState.refresh_market_days`) and, on a lasting token,
+    start each new day (`AppState.renew_session`), trying again after a failure. The daily
+    login starts its own day, so then there is none to start."""
     while True:
         await asyncio.sleep(NEW_DAY_CHECK_S)
+        await state.refresh_market_days()
         try:
             if await state.renew_session():
                 log.info("new day: the feed was started for %s", state.clock.today())
@@ -279,6 +284,7 @@ def create_app(settings: CoreSettings | None = None) -> FastAPI:
         tap = RawTap(state)  # the Data drawer's broker ticks (enhancement 56)
         app.state.raw_tap = tap
         lag_task = asyncio.create_task(sample_loop_lag(state.latency), name="loop-lag")
+        await state.refresh_market_days()  # first: the start settles trades by the calendar
         await start_feed(state)
         hub.start()
         tap.start()

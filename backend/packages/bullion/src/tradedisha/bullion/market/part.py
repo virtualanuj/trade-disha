@@ -102,7 +102,7 @@ class BullionMarket(MarketPart):
     def __init__(self, session: Session) -> None:
         self.session = session
         # MCX hours and holidays on the session's time source, so a replay drives both
-        self.mcx_clock = mcx_clock(self.settings, session.clock)
+        self.mcx_clock = mcx_clock(self.settings, session.clock, session.market_days)
         self.candle_listeners: list[Callable[[str, Candle], None]] = []
         self._clear()
 
@@ -639,6 +639,7 @@ class BullionMarket(MarketPart):
             source=self._trade_source,
             not_loaded="bullion is not loaded",
             book=self.desk.book if self.desk is not None else None,
+            clock=self.mcx_clock,
         )
 
     def _trade_source(self, contract: str) -> TradeSource:

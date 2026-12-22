@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, time
 
-from tradedisha.core.clock import IST, MarketClock
+from tradedisha.core.clock import IST, MarketCalendar, MarketClock
 from tradedisha.core.engine.aggregator import Bias, Label
 from tradedisha.core.engine.bias_common import BiasComputed, OverlayPoint
 from tradedisha.core.engine.signal_common import Signal
@@ -65,7 +65,7 @@ class IndexPaperHarness:
             market_open=time(9, 15),
             market_close=time(15, 30),
             pre_open_start=time(9, 0),
-            holidays=holidays,
+            calendar=MarketCalendar(holidays),
             source=lambda: datetime.fromtimestamp(self.now / 1000, tz=IST),
         )
         self.signals = SignalEngine(

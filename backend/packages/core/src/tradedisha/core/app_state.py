@@ -5,14 +5,15 @@ from __future__ import annotations
 import asyncio
 import logging
 import sqlite3
+import time as _time
 from dataclasses import dataclass, field
 from datetime import datetime, time
 from typing import TYPE_CHECKING
 
 from tradedisha.core.apps import AppDeclaration
-from tradedisha.core.clock import IST, MarketClock
+from tradedisha.core.clock import IST, MarketClock, epoch_ms_now
 from tradedisha.core.config import CoreSettings
-from tradedisha.core.connections import AuthState, Connection, LoginKind
+from tradedisha.core.connections import AuthState, Connection, LoginKind, MarketDaySource
 from tradedisha.core.events import EventBus, SessionReplaced
 from tradedisha.core.market.news import NewsService
 from tradedisha.core.market.session import Session
@@ -28,6 +29,12 @@ log = logging.getLogger(__name__)
 # before the first market opens (MCX and NSE's pre-open, 09:00)
 NEW_DAY_AT = time(8, 45)
 MARKETS_OPEN = time(9, 0)
+
+# The holiday list is asked for hourly, as an exchange can add a day at short notice; sooner
+# after a failure. A start waits this long for it at most.
+DAYS_EVERY_S = 3600.0
+DAYS_RETRY_S = 600.0
+DAYS_TIMEOUT_S = 5.0
 
 
 @dataclass
@@ -51,6 +58,8 @@ class AppState:
     # each market's signals, in the order they are listed (`api/signals.py`)
     signal_parts: list[SignalPart] = field(default_factory=list)
     app: AppDeclaration | None = None  # what the app is made of (`TRADEDISHA_APP`)
+    # when the holiday list is next asked for, on the process's own timer
+    _days_due: float = field(default=0.0, init=False, repr=False)
     # one start or swap at a time: two logins together must not both replace the session
     _start_lock: asyncio.Lock = field(default_factory=asyncio.Lock, init=False, repr=False)
 
@@ -101,6 +110,29 @@ class AppState:
                 return False
         await self.start_session(since=due)
         return True
+
+    async def refresh_market_days(self) -> None:
+        """Keep the exchanges' holidays and special sessions current from the exchange feed's
+        broker (enhancement 88, spec §4.1), on the live feed. Every clock reads the new list at
+        once. A failure leaves the last list in place, and is tried again later."""
+        now = _time.monotonic()
+        source: object = self.connections.get(self.settings.exchange_feed)
+        if (
+            self.settings.feed_provider != "upstox"
+            or now < self._days_due
+            or not isinstance(source, MarketDaySource)
+        ):
+            return
+        self._days_due = now + DAYS_RETRY_S
+        try:
+            async with asyncio.timeout(DAYS_TIMEOUT_S):
+                days = await source.market_days()
+            if self.session.market_days.save(days, epoch_ms_now()):
+                log.info("market holidays updated: %d days", len(days))
+        except Exception as exc:
+            log.warning("market holidays not fetched: %s", type(exc).__name__)
+            return
+        self._days_due = now + DAYS_EVERY_S
 
     def exchange_login(self) -> LoginKind:
         """How the exchange feed's connection is logged in to."""

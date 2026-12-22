@@ -2,11 +2,8 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
 import { closePaperTrade, fetchPaperTradeDetail, fetchPaperTrades } from '../../api'
-import type { JournalQuery } from '../../api'
 import type { OutcomeOut, SignalOut } from '../../../../core/api/types'
 import type {
-  ExitReason,
-  FillQuality,
   HintChangeOut,
   LevelChangeOut,
   MarkOut,
@@ -35,7 +32,8 @@ import { moneyIn } from '../../lib/money'
 import { basisOf, levelPnl } from '../../lib/pnl'
 import { biasFromSignal } from '../../../../core/lib/signalBias'
 import { useInFlight } from '../../lib/useInFlight'
-import { usePref } from '../../../../core/lib/usePref'
+import { useTradeRows } from '../../lib/useTradeRows'
+import type { LoadTrades } from '../../lib/useTradeRows'
 import {
   HINT_BADGE,
   HINT_STYLE,
@@ -51,12 +49,8 @@ import { LevelsEditor } from '../LevelsEditor/LevelsEditor'
 import { ManualBadge } from '../OpenTrades/OpenTrades'
 import { CarryBadge, ProductSwitch } from '../Product/Product'
 import { TradeChartButton } from '../TradeChartButton/TradeChartButton'
+import { TradeFilters } from '../TradeFilters/TradeFilters'
 import { TradeHint } from '../TradeHint/TradeHint'
-import { TradeSummary } from '../TradeSummary/TradeSummary'
-
-const TABLE_OPEN_KEY = 'tradedisha.tradeTableOpen'
-/** the table starts open: only a stored `false` folds it */
-const asOpenByDefault = (v: unknown): boolean => v !== false
 
 /** an open trade's rows: tinted, with the accent down their left edge, so they stand out */
 const OPEN_ROW = 'bg-accent/5'
@@ -106,7 +100,7 @@ interface Props {
   latest?: PaperTradeOut[]
   /** for how long an open trade has been held */
   now: number
-  load?: (q: JournalQuery, signal: AbortSignal) => Promise<PaperTradeOut[]>
+  load?: LoadTrades
   loadDetail?: (tradeId: string, signal?: AbortSignal) => Promise<PaperTradeDetailOut>
   /** closes an open trade at the current price; rejects with the server's reason */
   onClose?: (tradeId: string) => Promise<unknown>
@@ -119,8 +113,7 @@ interface Props {
 /**
  * Executed paper trades (E19): the open ones at the current price, then closed trades by
  * day; each opens to its levels and fills, the signal it was taken on, what the instrument
- * did after it, and the evidence then. The summary heads the table, worked out from the
- * rows it shows (E26).
+ * did after it, and the evidence then. Their figures are in the Analytics tab.
  */
 export function TradeLog({
   markets,
@@ -133,13 +126,8 @@ export function TradeLog({
   closeBlock,
   saveLevels,
 }: Props) {
-  const [market, setMarket] = useState('')
-  const [from, setFrom] = useState('')
-  const [to, setTo] = useState('')
-  const [reason, setReason] = useState<ExitReason | ''>('')
-  const [quality, setQuality] = useState<FillQuality | ''>('')
-  const [trades, setTrades] = useState<PaperTradeOut[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const { loaded, error, open: openRows, closed } = useTradeRows(load, revision, latest)
+  const days = useMemo(() => byDay(closed), [closed])
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
   const [details, setDetails] = useState<Partial<Record<string, Detail>>>({})
   /** the trade being closed, and why the last close was refused */
@@ -154,21 +142,6 @@ export function TradeLog({
       ctl.abort()
     }
   }, [])
-
-  useEffect(() => {
-    const ctl = new AbortController()
-    load({ index: market, from, to }, ctl.signal)
-      .then((t) => {
-        setTrades(t)
-        setError(null)
-      })
-      .catch((e: unknown) => {
-        if (!ctl.signal.aborted) setError(e instanceof Error ? e.message : 'failed to load')
-      })
-    return () => {
-      ctl.abort()
-    }
-  }, [market, from, to, revision, load])
 
   /** `quiet`: a refresh of a detail on screen, which stays shown while it loads or fails */
   const fetchDetail = useCallback(
@@ -212,33 +185,6 @@ export function TradeLog({
     [expanded, details, fetchDetail],
   )
 
-  /** the server says which trades match; the socket's copy of each is the newer one */
-  const current = useMemo(() => {
-    const byId = new Map(latest.map((t) => [t.id, t]))
-    return (trades ?? []).map((t) => byId.get(t.id) ?? t)
-  }, [trades, latest])
-  /** exit reason and fill are narrowed here, and only a closed trade has either */
-  const exitFilter = reason !== '' || quality !== ''
-  const openRows = useMemo(
-    () =>
-      exitFilter
-        ? []
-        : current.filter((t) => t.status === 'open').sort((a, b) => b.entry_ts - a.entry_ts),
-    [current, exitFilter],
-  )
-  const days = useMemo(
-    () =>
-      byDay(
-        current.filter(
-          (t) =>
-            t.status === 'closed' &&
-            (reason === '' || t.exit_reason === reason) &&
-            (quality === '' || t.exit_fill_quality === quality),
-        ),
-      ),
-    [current, reason, quality],
-  )
-
   /** the socket's paper_trade frame then moves the row; the revision refetches the list */
   const close = useCallback(
     (id: string) => {
@@ -266,91 +212,12 @@ export function TradeLog({
       />
     ))
 
-  /** the table can be folded away, leaving the filters and the summary; remembered here */
-  const [tableOpen, setTableOpen] = usePref(TABLE_OPEN_KEY, asOpenByDefault)
-
-  /** every row the table shows, after all the filters: what the summary is worked out from */
-  const shown = useMemo(() => [...openRows, ...days.flatMap((d) => d.trades)], [openRows, days])
-
-  const field = 'rounded border border-border bg-bg px-2 py-1 text-fg'
   return (
     <section
       className="flex min-w-0 flex-1 flex-col gap-3 overflow-auto p-4 text-xs"
       data-testid="trade-log"
     >
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1 text-fg-muted">
-          Market
-          <select
-            className={field}
-            value={market}
-            onChange={(e) => {
-              setMarket(e.target.value)
-            }}
-          >
-            <option value="">All</option>
-            {markets.map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1 text-fg-muted">
-          From
-          <input
-            type="date"
-            className={field}
-            value={from}
-            onChange={(e) => {
-              setFrom(e.target.value)
-            }}
-          />
-        </label>
-        <label className="flex flex-col gap-1 text-fg-muted">
-          To
-          <input
-            type="date"
-            className={field}
-            value={to}
-            onChange={(e) => {
-              setTo(e.target.value)
-            }}
-          />
-        </label>
-        <label className="flex flex-col gap-1 text-fg-muted">
-          Exit
-          <select
-            className={field}
-            value={reason}
-            onChange={(e) => {
-              setReason(e.target.value as ExitReason | '')
-            }}
-          >
-            <option value="">Any</option>
-            {Object.entries(REASON_TEXT).map(([k, v]) => (
-              <option key={k} value={k}>
-                {v}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1 text-fg-muted">
-          Fill
-          <select
-            className={field}
-            value={quality}
-            onChange={(e) => {
-              setQuality(e.target.value as FillQuality | '')
-            }}
-          >
-            <option value="">Any</option>
-            <option value="live">Live</option>
-            <option value="after_gap">After gap</option>
-            <option value="stale">Stale price</option>
-          </select>
-        </label>
-      </div>
+      <TradeFilters markets={markets} />
 
       {error ? (
         <div className="text-bear" role="alert">
@@ -367,29 +234,10 @@ export function TradeLog({
       ))}
 
       <div className="flex flex-col gap-3 rounded border border-border bg-bg-elev p-3">
-        <TradeSummary trades={shown} />
-        <div className={shown.length ? 'border-t border-border/60 pt-3' : ''}>
-          <button
-            type="button"
-            className="flex items-center gap-1 font-sans text-fg-muted hover:text-fg"
-            aria-expanded={tableOpen}
-            aria-controls="trade-table"
-            onClick={() => {
-              setTableOpen(!tableOpen)
-            }}
-            data-testid="trade-table-toggle"
-          >
-            <span aria-hidden="true" className="w-3">
-              {tableOpen ? '▾' : '▸'}
-            </span>
-            {tableOpen ? 'Hide' : 'Show'} the trades
-            {trades ? ` (${String(shown.length)})` : ''}
-          </button>
-        </div>
-        {!tableOpen ? null : days.length === 0 && openRows.length === 0 ? (
-          <div className="text-fg-muted">{trades ? 'No paper trades match.' : 'Loading…'}</div>
+        {days.length === 0 && openRows.length === 0 ? (
+          <div className="text-fg-muted">{loaded ? 'No paper trades match.' : 'Loading…'}</div>
         ) : (
-          <div className="overflow-x-auto" id="trade-table">
+          <div className="overflow-x-auto">
             <table className="w-full font-mono whitespace-nowrap">
               <thead className="text-fg-muted">
                 <tr className="h-6 font-sans">

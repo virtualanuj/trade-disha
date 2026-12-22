@@ -63,12 +63,13 @@ that read it. What follows is the full app.
   net of what a broker and the exchange would charge, line by line. Each open trade carries a hint, Book profit, Cut loss or Hold, with its
   reason, wherever it is shown (advice only; every change is kept, with what the first
   Book profit or Cut loss would have netted). Trades opened by hand are kept out of the signal stats. The Trade page has the
-  bank's balance on top and two views. Bank statement lists, newest or oldest first, every deposit, withdrawal, premium, sale, margin and
+  bank's balance on top and three views. Bank statement lists, newest or oldest first, every deposit, withdrawal, premium, sale, margin and
   arrival with the cash and money free after it (another app's market's trades as
   plain rows). Trades lists open trades
-  live and closed ones by day, each opening to its fills, signal, outcome and evidence,
-  headed by a summary (net, hit rate, profit factor, expectancy and R, best and worst,
-  drawdown) that follows the filters. Every trade has a chart icon, there and in the open
+  live and closed ones by day, each opening to its fills, signal, outcome and evidence.
+  Analytics sums up the trades the same filters leave (net, hit rate, profit factor, expectancy
+  and R, best and worst, drawdown), lists the top gainers and losers, and shows how the closed ones did by
+  weekday, expiry, entry time and time held. Every trade has a chart icon, there and in the open
   trades panel: a drawer charts its price from entry to exit (live while open), with the
   entry, exit, target and stop on its price scale, a pill where each hint changed, the
   underlying alongside in green or red as it moves for or against the trade, and a bar of
@@ -276,8 +277,10 @@ Set `TRADEDISHA_FEED_PROVIDER` in `.env`:
 | `replay` | Replays a recorded day from SQLite, driving the app clock from tick timestamps. `TRADEDISHA_REPLAY_DATE=YYYY-MM-DD` picks the day (default: latest); `TRADEDISHA_REPLAY_SPEED=0` runs as fast as possible. `TRADEDISHA_REPLAY_DROP='["10:05:00-10:07:30"]'` withholds the ticks in those IST time ranges, to see how the app behaves through a feed outage. |
 | `upstox` | Live market data. Make an Analytics Token on Upstox's Developer Apps page (read-only, lasts a year), paste it in **Admin → Upstox**, press Test, then Save: there is no daily login. Or choose the daily login there: it needs `TRADEDISHA_UPSTOX_API_KEY` / `_SECRET` in `.env` and an Upstox app whose redirect URL is `http://127.0.0.1:8000/api/auth/callback`; press **Login** in the top bar once a day (it ends at 03:30 IST), and **Logout** ends it sooner. Set `TRADEDISHA_DB_PATH=data/live.sqlite` so live recordings stay apart from synthetic ones; replay with the same path replays a live day against that day's real instruments. The MCX tabs (GOLD, GOLDM, SILVER, SILVERM) come from this feed; a replay shows them only with `TRADEDISHA_REPLAY_BULLION=true`, which also replays that day's recorded bullion ticks (`APP=bullion` replays them without it). SENSEX is recorded with the NSE ticks, so a replay of a day recorded with it shows it. The macro ticks (currency futures, crude) and cTrader's spot gold and silver (XAUUSD, XAGUSD; the app's client id and secret in `.env` as `TRADEDISHA_CTRADER_CLIENT_ID` / `_SECRET`, or in the app, and the access and refresh tokens from its Playground pasted into **Admin → cTrader**; demo server unless `TRADEDISHA_CTRADER_HOST=live`; prices only) are recorded with the bullion ticks, so a replay has macro evidence only with that flag too; NIFTY's GIFT Nifty gap replays either way. MCX closes at 23:30, or 23:55 while the US is on standard time: set `TRADEDISHA_MCX_CLOSE=23:55` for those months. |
 
-Trading holidays are read from `config/nse/nse-holidays.txt`, and MCX's (which differ, and
-include evening-only days) from `config/macro/mcx-holidays.txt`. US data releases (CPI, payrolls)
+Trading holidays, NSE's and MCX's (which differ, and include evening-only days), are fetched from
+Upstox on the live feed and kept in the database. `config/nse/nse-holidays.txt` and
+`config/macro/mcx-holidays.txt` stand in where nothing was fetched, and a line in them wins for its
+day. US data releases (CPI, payrolls)
 that pause bullion signals are kept by hand in `config/bullion/us-events.txt`, in IST; restart
 after editing it. Signal hours are enforced for
 replay and Upstox feeds; the synthetic feed ignores them so signals can be seen at any

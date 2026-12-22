@@ -18,6 +18,6 @@ class MacroSettings(CoreSettings):
     """MCX's close (IST): 23:55 while the US is on standard time (roughly November to
     March), 23:30 otherwise. Change it with the season."""
     mcx_holidays_file: Path = Path("config/macro/mcx-holidays.txt")
-    """MCX's holidays; a line with a time is a day with only an evening session."""
+    """MCX's holidays by hand. The live feed fetches the list; a line here wins for its day."""
     currency_holidays_file: Path = Path("config/nse/nse-holidays.txt")
     """The currency futures' holidays: they trade on NSE, so NSE's file."""

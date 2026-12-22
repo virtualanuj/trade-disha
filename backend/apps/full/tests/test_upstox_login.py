@@ -19,6 +19,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from tradedisha.bullion.market.part import BullionMarket
 from tradedisha.core import main
 from tradedisha.core.clock import IST, DrivenClock
 from tradedisha.core.connections import ConnectorContext
@@ -65,6 +66,7 @@ class FakeUpstox:
         self.calls: list[tuple[str, str]] = []
         self.tokens_seen: set[str] = set()
         self.sockets: list[HeldSocket] = []
+        self.holidays: list[dict[str, object]] = []
 
     async def open_socket(self, url: str) -> HeldSocket:
         assert url == "wss://feed/one-time"
@@ -89,7 +91,7 @@ class FakeUpstox:
             return httpx.Response(200, json={"access_token": "the-token"})
         if path == "/v2/logout":
             return httpx.Response(200, json={"status": "success"})
-        data = self._data(path)
+        data = {"data": self.holidays} if path == "/v2/market/holidays" else self._data(path)
         return httpx.Response(404, json={}) if data is None else httpx.Response(200, json=data)
 
     def _data(self, path: str) -> dict[str, object] | None:
@@ -152,7 +154,9 @@ def live_client(
     context = functools.partial(ConnectorContext, transport=httpx.MockTransport(upstox))
     monkeypatch.setattr(main, "ConnectorContext", context)
     app_clock = main.app_clock
-    monkeypatch.setattr(main, "app_clock", lambda cfg, mods, _: app_clock(cfg, mods, time_now))
+    monkeypatch.setattr(
+        main, "app_clock", lambda cfg, mods, _, days: app_clock(cfg, mods, time_now, days)
+    )
     monkeypatch.setattr(main, "NEW_DAY_CHECK_S", new_day_check, raising=False)
     settings = FullSettings(
         _env_file=None,
@@ -469,6 +473,66 @@ def test_a_refused_token_that_passes_its_test_is_used_again(
 def test_a_test_with_no_token_is_refused(live_client: TestClient) -> None:
     r = live_client.post("/api/upstox/test", json={})
     assert (r.status_code, r.json()["detail"]) == (400, "There is no Analytics Token to test.")
+
+
+# -- the exchanges' holidays (enhancement 88) ---------------------------------------------
+
+
+def _shut(day: date, *exchanges: str) -> dict[str, object]:
+    return {
+        "date": day.isoformat(),
+        "description": "A holiday",
+        "holiday_type": "TRADING_HOLIDAY",
+        "closed_exchanges": list(exchanges),
+        "open_exchanges": [],
+    }
+
+
+def _refresh(client: TestClient, *, due: bool = True) -> None:
+    td = app_state(client)
+    if due:
+        td._days_due = 0.0
+    assert client.portal is not None
+    client.portal.call(td.refresh_market_days)
+
+
+def test_the_holidays_are_fetched_at_start_with_no_login(
+    live_client: TestClient, upstox: FakeUpstox
+) -> None:
+    assert ("GET", "/v2/market/holidays") in upstox.calls
+    assert live_client.get("/api/health").json()["auth"] == "missing"
+
+
+def test_a_holiday_announced_today_closes_each_market_at_once(
+    live_client: TestClient, upstox: FakeUpstox
+) -> None:
+    td = app_state(live_client)
+    bullion = BullionMarket.of(td.session)
+    assert bullion is not None
+    assert (td.clock.status(), bullion.mcx_clock.status()) == ("live", "live")
+    upstox.holidays = [_shut(DAY, "NSE", "MCX")]
+    _refresh(live_client)
+    assert (td.clock.status(), bullion.mcx_clock.status()) == ("holiday", "holiday")
+    assert live_client.get("/api/health").json()["market_status"] == "holiday"
+
+
+def test_a_fetch_that_fails_keeps_the_last_list(
+    live_client: TestClient, upstox: FakeUpstox
+) -> None:
+    td = app_state(live_client)
+    upstox.holidays = [_shut(DAY, "NSE")]
+    _refresh(live_client)
+    upstox.down = {"/market/holidays"}
+    _refresh(live_client)
+    assert td.clock.status() == "holiday"
+
+
+def test_the_list_is_not_asked_for_again_until_due(
+    live_client: TestClient, upstox: FakeUpstox
+) -> None:
+    asked = len(upstox.calls)
+    _refresh(live_client, due=False)
+    assert len(upstox.calls) == asked
 
 
 # -- a new day on the token: nobody logs in, so the app starts the day itself ------------

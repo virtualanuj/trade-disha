@@ -12,8 +12,9 @@ from fastapi import APIRouter
 from tradedisha.core.api.frames import FrameSource
 from tradedisha.core.api.schemas import QuoteOut
 from tradedisha.core.api.signals import SignalPart
-from tradedisha.core.clock import MarketClock, load_holidays
+from tradedisha.core.clock import MarketClock
 from tradedisha.core.config import CoreSettings, settings_as
+from tradedisha.core.market.days import NSE, MarketDays
 from tradedisha.core.metrics.latency import market_hops
 from tradedisha.core.modules import AppModule, MarketPart
 from tradedisha.core.store.feed_events import EventKind
@@ -56,7 +57,7 @@ class NseModule(AppModule):
         return [next_chain.router]
 
     def clock(
-        self, settings: CoreSettings, source: Callable[[], datetime] | None
+        self, settings: CoreSettings, source: Callable[[], datetime] | None, days: MarketDays
     ) -> MarketClock | None:
         """NSE's hours and holidays."""
         settings = settings_as(settings, NseSettings)
@@ -64,7 +65,7 @@ class NseModule(AppModule):
             market_open=settings.market_open,
             market_close=settings.market_close,
             pre_open_start=settings.pre_open_start,
-            holidays=load_holidays(settings.holidays_file),
+            calendar=days.source(NSE, settings.holidays_file),
             source=source,
         )
 

@@ -3,7 +3,8 @@ signal harness with a paper-trade manager on bullion's rules."""
 
 from __future__ import annotations
 
-from datetime import date
+from collections.abc import Mapping
+from datetime import date, time
 from pathlib import Path
 
 from tradedisha.bullion.engine.trade_rules import bullion_rules
@@ -28,11 +29,14 @@ class PaperHarness(SignalHarness):
         events: tuple[UsEvent, ...] = (),
         tracker: BullionTracker | None = None,
         holidays: frozenset[date] = frozenset(),
+        closes: Mapping[date, time] | None = None,
         opening: float | None = None,
         enforce_hours: bool = True,
     ) -> None:
         """`opening` puts a paper bank with that balance behind the trades."""
-        super().__init__(tmp_path, now=now, events=events, tracker=tracker, holidays=holidays)
+        super().__init__(
+            tmp_path, now=now, events=events, tracker=tracker, holidays=holidays, closes=closes
+        )
         self.trade = TradeParams()  # the hints, the settlement and the bank
         self.trades: list[PaperTrade] = []
         self.prices: dict[str, Price] = {}

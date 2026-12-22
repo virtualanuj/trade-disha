@@ -41,6 +41,7 @@ if TYPE_CHECKING:
     from tradedisha.core.feed.history import HistorySource
     from tradedisha.core.instruments.models import Instrument
     from tradedisha.core.market.candles import Candle
+    from tradedisha.core.market.days import MarketDay
     from tradedisha.core.market.news import Headline
 
 log = logging.getLogger(__name__)
@@ -177,6 +178,13 @@ class OptionChainSource(Protocol):
 class NewsSource(Protocol):
     async def headlines(self, stocks: Mapping[str, str]) -> list[Headline]:
         """Headlines for these stocks (instrument key -> symbol), newest first."""
+
+
+@runtime_checkable
+class MarketDaySource(Protocol):
+    async def market_days(self) -> list[MarketDay]:
+        """The days of this year that NSE and MCX are shut or keep other hours. Needs no
+        login."""
 
 
 class QuotesAndCandles(QuoteSource, CandleSource, Protocol):

@@ -4,6 +4,7 @@ engines (with its paper trades: `bullion_paper.py`)."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import date, time
 from pathlib import Path
 
@@ -17,7 +18,7 @@ from tradedisha.bullion.market.part import BullionMarket
 from tradedisha.bullion.market.tracker import BullionContract, BullionTracker
 from tradedisha.bullion.market.us_events import UsEvent
 from tradedisha.core.app_state import AppState
-from tradedisha.core.clock import MarketClock, epoch_ms_now, ms_to_ist
+from tradedisha.core.clock import MarketCalendar, MarketClock, epoch_ms_now, ms_to_ist
 from tradedisha.core.engine.aggregator import Bias, Label
 from tradedisha.core.engine.bias_common import BiasComputed, OverlayPoint
 from tradedisha.core.engine.signal_common import Signal
@@ -122,6 +123,7 @@ class SignalHarness:
         *,
         now: int,
         holidays: frozenset[date] = frozenset(),
+        closes: Mapping[date, time] | None = None,
         events: tuple[UsEvent, ...] = (),
         tracker: BullionTracker | None = None,
     ) -> None:
@@ -134,7 +136,7 @@ class SignalHarness:
             market_open=time(9, 0),
             market_close=time(23, 30),
             pre_open_start=time(9, 0),
-            holidays=holidays,
+            calendar=MarketCalendar(holidays, closes=closes or {}),
             source=lambda: ms_to_ist(self.now),
         )
         self.tracker = tracker or gold_silver_tracker()

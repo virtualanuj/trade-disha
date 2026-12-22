@@ -21,6 +21,7 @@ from tradedisha.core.api.signals import SignalPart
 from tradedisha.core.clock import MarketClock
 from tradedisha.core.config import CoreSettings, settings_as
 from tradedisha.core.connections import InstrumentSource, futures
+from tradedisha.core.market.days import MarketDays
 from tradedisha.core.metrics.latency import market_hops
 from tradedisha.core.modules import AppModule, MarketPart
 from tradedisha.core.store.feed_events import EventKind
@@ -58,10 +59,10 @@ class BullionModule(AppModule):
         return [snapshot.router]
 
     def clock(
-        self, settings: CoreSettings, source: Callable[[], datetime] | None
+        self, settings: CoreSettings, source: Callable[[], datetime] | None, days: MarketDays
     ) -> MarketClock | None:
         """MCX's hours and holidays."""
-        return mcx_clock_on(settings_as(settings, BullionSettings), source)
+        return mcx_clock_on(settings_as(settings, BullionSettings), source, days)
 
     def market(self, session: Session) -> MarketPart | None:
         return BullionMarket(session)

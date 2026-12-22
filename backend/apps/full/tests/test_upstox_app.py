@@ -1,18 +1,26 @@
 """The app with the live feed selected but nobody logged in yet."""
 
+import functools
 from collections.abc import Iterator
 from pathlib import Path
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from tradedisha.core import main
+from tradedisha.core.connections import ConnectorContext
 from tradedisha.core.main import create_app
 from tradedisha.testsupport.app import read_hello
 from tradedisha.testsupport.settings import FullSettings
 
 
 @pytest.fixture
-def live_client(tmp_path: Path) -> Iterator[TestClient]:
+def live_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+    # no network: the one call made without a login, for the holidays, is answered here
+    nothing = httpx.MockTransport(lambda _req: httpx.Response(200, json={"data": []}))
+    context = functools.partial(ConnectorContext, transport=nothing)
+    monkeypatch.setattr(main, "ConnectorContext", context)
     settings = FullSettings(
         _env_file=None,
         db_path=tmp_path / "live.sqlite",

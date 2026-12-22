@@ -3257,6 +3257,36 @@ login, and can be switched back at any time. Part 2 of deploy.md.
 **Checked:** end to end with a real Analytics Token, prices and stream, on a Sunday. A trading day
 and the 08:45 start are still to be seen live.
 
+## Milestone E87 — Trade analytics (22/12/2026, enhancement 87)
+
+**Goal:** the trade summary on a tab of its own, with the best and worst trades and the patterns by
+day and time.
+
+**Built:**
+- Page: the Analytics tab (`TradeAnalytics`, `lib/tradePatterns.ts`), the filters shared by it and
+  Trades (`TradeFilters`, in the trade store), and the summary moved out of `TradeLog`, whose fold
+  went with it.
+- Server: `expiry_when` on each paper trade (the contract's expiry day, the trading day before, or
+  neither), from its own market's clock.
+
+**Checked:** on a separate copy of the app with 199 closed trades from the live database: the weekday
+figures match SQL, the filters carry between the tabs, light and dark, 800 and 1440 px.
+
+## Milestone E88 — The holiday lists, fetched and kept (22/12/2026, enhancement 88)
+
+**Goal:** both exchanges' holidays come from Upstox and are kept in the database.
+
+**Built:**
+- core: migration 008 (`market_days`), `MarketDays`, the `MarketDaySource` capability, and
+  `AppState.refresh_market_days`. `MarketClock` reads a live `MarketCalendar`, which now has early
+  closes and weekend sessions.
+- upstox: `market/holidays.py`, the list from `/v2/market/holidays`.
+- The scoring and research tools read the stored list too.
+- Every closure of 2026 in both holiday files; MCX's Christmas corrected to shut all day.
+
+**Checked:** the live list through the new code, 36 days: every closure agrees with the files. A start on
+the live feed and the hourly refresh are still to be seen running.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

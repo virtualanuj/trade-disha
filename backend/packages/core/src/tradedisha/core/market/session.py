@@ -48,6 +48,7 @@ from tradedisha.core.feed.synthetic import SyntheticProvider
 from tradedisha.core.instruments.models import Instrument
 from tradedisha.core.market.candles import MINUTE_MS, Candle, CandleBuilder, CandleStore
 from tradedisha.core.market.chart_bars import ChartBar, ChartBars
+from tradedisha.core.market.days import MarketDays
 from tradedisha.core.market.gap_backfill import GapQueue, repair_gap
 from tradedisha.core.metrics.latency import LatencyTracker, hop
 from tradedisha.core.parameters.model import ParameterSet
@@ -135,6 +136,7 @@ class Session:
         driven_clock: DrivenClock | None = None,
         connections: Mapping[str, Connection] | None = None,
         modules: Sequence[AppModule] | None = None,
+        market_days: MarketDays | None = None,
     ) -> None:
         # Only what needs no network: the tick bus, the stores and each market's part; the
         # markets load in `_start`. `_on_tick` is the bus's first consumer, so liveness
@@ -149,6 +151,7 @@ class Session:
         self._start_lock = asyncio.Lock()
         self.feed_ended = asyncio.Event()  # set when the provider has no more ticks (replay)
         self.clock = clock  # the app's clock: its first market's hours
+        self.market_days = market_days or MarketDays(conn)  # the exchanges' holidays (§4.1)
         self.events = bus
         self.latency = latency
         self.params = params
@@ -246,6 +249,7 @@ class Session:
             driven_clock=self._driven_clock,
             connections=self.connections,
             modules=self.modules,
+            market_days=self.market_days,
         )
         s.config_version = self.config_version
         return s

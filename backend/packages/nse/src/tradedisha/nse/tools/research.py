@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import json
 import logging
 import sqlite3
@@ -30,7 +31,7 @@ from pathlib import Path
 from typing import Any
 
 from tradedisha.core.appsettings import load_settings
-from tradedisha.core.clock import load_holidays, ms_to_ist
+from tradedisha.core.clock import ms_to_ist
 from tradedisha.core.config import settings_as
 from tradedisha.core.connections import (
     ConnectorDeclaration,
@@ -38,6 +39,7 @@ from tradedisha.core.connections import (
     LoginNeededError,
     installed_connectors,
 )
+from tradedisha.core.market.days import NSE, MarketDays
 from tradedisha.core.modules import AppModule, installed_modules
 from tradedisha.nse.config import NseSettings
 from tradedisha.nse.research.challenger import Challenger
@@ -102,7 +104,9 @@ def rebuilt_days(settings: NseSettings) -> list[tuple[date, Path]]:
 def _pull(args: argparse.Namespace, settings: NseSettings) -> None:
     out = research_dir(settings)
     out.mkdir(parents=True, exist_ok=True)
-    days = trading_days(args.frm, args.to, load_holidays(settings.holidays_file))
+    with contextlib.closing(sqlite3.connect(f"file:{args.db}?mode=ro", uri=True)) as db:
+        calendar = MarketDays(db).source(NSE, settings.holidays_file)()
+    days = trading_days(args.frm, args.to, calendar.holidays)
     history = _connector(settings).history
     assert history is not None
     client = history(args.db, args.per_second)

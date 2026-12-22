@@ -171,6 +171,8 @@ export interface PaperTradeOut {
   last_day: string | null
   /** epoch ms when a margin call closes it unless money is added; null: no call */
   call_due: number | null
+  /** opened on its contract's expiry day, or the last trading day before it */
+  expiry_when: 'expiry_day' | 'day_before' | null
   /** target or stop changed after it opened (E23) */
   levels_edited: boolean
   /** opened by hand, with no signal (E23) */

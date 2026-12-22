@@ -9,7 +9,7 @@ from typing import Any
 import httpx
 import pytest
 
-from tradedisha.core.clock import IST, MarketClock, ist_to_ms
+from tradedisha.core.clock import IST, MarketCalendar, MarketClock, ist_to_ms
 from tradedisha.core.store.db import connect
 from tradedisha.nse.indicators.gift import GiftSnapshot
 from tradedisha.nse.market.gift import GiftNifty
@@ -31,7 +31,7 @@ def _clock(now: datetime, holidays: frozenset[date] = frozenset()) -> MarketCloc
         market_open=time(9, 15),
         market_close=time(15, 30),
         pre_open_start=time(9, 0),
-        holidays=holidays,
+        calendar=MarketCalendar(holidays),
         source=lambda: now,
     )
 

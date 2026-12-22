@@ -161,6 +161,16 @@ export function TradesIcon() {
   )
 }
 
+/** the trades' analytics: bars of three heights */
+export function AnalyticsIcon() {
+  return (
+    <Svg>
+      <path d="M2 13.5h12" />
+      <path d="M4 11V8M8 11V3M12 11V6" />
+    </Svg>
+  )
+}
+
 /** a trade's chart (E74): a price line on axes */
 export function ChartIcon() {
   return (

@@ -41,6 +41,7 @@ if TYPE_CHECKING:
     from tradedisha.core.feed.provider import SubscriptionChange
     from tradedisha.core.feed.synthetic import SyntheticUniverse
     from tradedisha.core.market.candles import CandleBuilder
+    from tradedisha.core.market.days import MarketDays
     from tradedisha.core.market.session import Session
 
 MODULE_GROUP = "tradedisha.modules"
@@ -223,9 +224,10 @@ class AppModule:
         return []
 
     def clock(
-        self, settings: CoreSettings, source: Callable[[], datetime] | None
+        self, settings: CoreSettings, source: Callable[[], datetime] | None, days: MarketDays
     ) -> MarketClock | None:
-        """The market's clock on the app's time source (None: the wall clock); the first
+        """The market's clock on the app's time source (None: the wall clock), its holidays
+        from `days` and the market's own file; the first
         market's is the app's clock (health, banner, the status pill). None: no hours."""
         return None
 

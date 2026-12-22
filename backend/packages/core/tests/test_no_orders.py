@@ -37,6 +37,7 @@ UPSTOX_ALLOWED = (
     "https://api.upstox.com/v3/market-quote/",
     "https://api.upstox.com/v2/option/chain",
     "https://api.upstox.com/v2/news",
+    "https://api.upstox.com/v2/market/holidays",
     "https://api.upstox.com/v3/historical-candle/",
     "https://api.upstox.com/v2/expired-instruments/historical-candle/",
     "https://api.upstox.com/v3/feed/market-data-feed/authorize",

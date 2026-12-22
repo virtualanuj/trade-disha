@@ -96,7 +96,9 @@ tests its own model. The feeds:
 - `upstox`: live feed; on Upstox's year-long Analytics Token (the default, saved in Admin →
   Upstox, spec §14.4), or a daily login through the app, which needs the API key/secret. MCX hours
   are `TRADEDISHA_MCX_OPEN` / `TRADEDISHA_MCX_CLOSE` (23:30, or 23:55 while the US is on
-  standard time; changed by hand) and `config/macro/mcx-holidays.txt`. US data releases that
+  standard time; changed by hand). Holidays of both exchanges are fetched from Upstox into
+  `market_days`; a line in `config/nse/nse-holidays.txt` or
+  `config/macro/mcx-holidays.txt` wins for its day (spec §4.1). US data releases that
   pause bullion signals are hand-kept in `config/bullion/us-events.txt` (IST; spec §26).
 
 Live recordings are kept in a separate file (`TRADEDISHA_DB_PATH=data/live.sqlite`)
@@ -141,8 +143,8 @@ Where a new thing goes (docs/developer.md section 2 has the checklists):
 `ctrader`) declares a `ConnectorDeclaration` in the `tradedisha.connectors` entry-point
 group, and `build_state` opens one connection per connector (`AppState.connections`).
 Markets never call a broker: they take capability objects (`InstrumentSource`,
-`CandleSource`, `QuoteSource`, `OptionChainSource`, `NewsSource`, `LoginState`; core types
-only) from the session. The session's `ConnectionHub` binds roles to connections
+`CandleSource`, `QuoteSource`, `OptionChainSource`, `NewsSource`, `LoginState`,
+`MarketDaySource`; core types only) from the session. The session's `ConnectionHub` binds roles to connections
 (`exchange_feed`, `spot_metals`, from the settings of those names; replay and synthetic
 are one `StandIn` on `exchange_feed`), counts each market's keys per connection (owners
 `nse`, `nse_next`, `bullion`, `bullion_options`, `macro`, `world`, and `nse_held` /
@@ -433,7 +435,8 @@ Things that are easy to get wrong, by package.
   ticks, minutes) uses `useMarketNow` (`core/lib/marketClock.ts`, re-based on each frame's
   `t_mkt`), so a replay reads as the recorded day. `useNow` is the wall clock, for
   headlines and latency only.
-- Routing is the URL hash (`core/lib/view.ts`): `#trades` is the Trade page, `#bank` (and the old
+- Routing is the URL hash (`core/lib/view.ts`): `#trades` is the Trade page, `#analytics`
+  its analytics, `#bank` (and the old
   `#journal`) the same page on its bank statement (`PageEntry.also`, `useHash`). Browser preferences
   (panel sizes, minimised panels, details open) go through `core/lib/usePref.ts` to
   `localStorage`.

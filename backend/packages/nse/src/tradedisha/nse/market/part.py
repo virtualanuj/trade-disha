@@ -681,6 +681,7 @@ class NseMarket(MarketPart):
             source=self._trade_source,
             not_loaded="the feed has not started yet",
             book=self.book,
+            clock=self.clock,
         )
 
     def _trade_source(self, index: str) -> TradeSource:

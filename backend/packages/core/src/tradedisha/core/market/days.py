@@ -1,0 +1,131 @@
+"""The exchanges' holidays and special sessions (spec §4.1): the list the exchange feed's
+broker publishes, kept in `market_days`, under the home's own holiday files.
+
+The app fetches the list as it runs (`AppState.refresh_market_days`), so nobody types it in
+each year. A line in a file wins for its day, to correct the list or to do without it.
+"""
+
+from __future__ import annotations
+
+import logging
+import sqlite3
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from datetime import date, time
+from pathlib import Path
+
+from tradedisha.core.clock import MarketCalendar, load_calendar
+from tradedisha.core.store.db import transaction
+
+log = logging.getLogger(__name__)
+
+NSE = "NSE"
+MCX = "MCX"
+
+
+@dataclass(frozen=True)
+class MarketDay:
+    """One day an exchange is shut (no times), or trades between other times."""
+
+    exchange: str  # NSE, MCX
+    day: date
+    opens: time | None
+    closes: time | None
+    note: str  # "Christmas"
+
+
+class MarketDays:
+    """The fetched days, and each exchange's calendar made of them and its file."""
+
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self._conn = conn
+        self._calendars: dict[tuple[str, Path], MarketCalendar] = {}
+
+    def save(self, days: Sequence[MarketDay], now_ms: int) -> bool:
+        """Keep a fetched list in place of what was kept for its years. True when that
+        changed anything; an empty list never does."""
+        years = {d.day.year for d in days}
+        kept = {d for d in self.read() if d.day.year in years}
+        if kept == set(days):
+            return False
+        with transaction(self._conn):
+            self._conn.executemany(
+                "DELETE FROM market_days WHERE day LIKE ?", [(f"{y:04d}-%",) for y in years]
+            )
+            self._conn.executemany(
+                "INSERT INTO market_days (exchange, day, opens, closes, note, fetched_at)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                [
+                    (d.exchange, d.day.isoformat(), _text(d.opens), _text(d.closes), d.note, now_ms)
+                    for d in days
+                ],
+            )
+        self._calendars.clear()
+        return True
+
+    def read(self) -> list[MarketDay]:
+        """Every day kept, oldest first; none in a database from before the table."""
+        if not self._conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE name = 'market_days'"
+        ).fetchone():
+            return []
+        rows = self._conn.execute(
+            "SELECT exchange, day, opens, closes, note FROM market_days ORDER BY day, exchange"
+        )
+        return [
+            MarketDay(str(ex), date.fromisoformat(day), _time(opens), _time(closes), str(note))
+            for ex, day, opens, closes, note in rows
+        ]
+
+    def source(self, exchange: str, file: Path) -> Callable[[], MarketCalendar]:
+        """The exchange's calendar, for a clock that reads it each time: a save counts at
+        once."""
+
+        def calendar() -> MarketCalendar:
+            key = (exchange, file)
+            cal = self._calendars.get(key)
+            if cal is None:
+                cal = self._calendars[key] = self._merged(exchange, file)
+            return cal
+
+        return calendar
+
+    def _merged(self, exchange: str, file: Path) -> MarketCalendar:
+        shut: set[date] = set()
+        opens: dict[date, time] = {}
+        closes: dict[date, time] = {}
+        listed: dict[date, tuple[bool, time | None]] = {}
+        for d in self.read():
+            if d.exchange != exchange:
+                continue
+            listed[d.day] = (d.opens is None, d.opens)
+            if d.opens is None or d.closes is None:
+                shut.add(d.day)
+            else:
+                opens[d.day], closes[d.day] = d.opens, d.closes
+        own = load_calendar(file)
+        for day in own.holidays:
+            shut.add(day)
+            opens.pop(day, None)
+            closes.pop(day, None)
+        for day, at in own.opens.items():
+            shut.discard(day)
+            opens[day] = at
+        closes.update(own.closes)
+        for day, was in listed.items():
+            if (day in shut, opens.get(day)) != was:
+                log.warning(
+                    "%s differs from %s's own list for %s; the file is used",
+                    file.name,
+                    exchange,
+                    f"{day:%d/%m/%Y}",
+                )
+        return MarketCalendar(frozenset(shut), opens, closes)
+
+
+def _text(t: time | None) -> str | None:
+    return None if t is None else f"{t:%H:%M}"
+
+
+def _time(text: str | None) -> time | None:
+    return None if text is None else time.fromisoformat(text)

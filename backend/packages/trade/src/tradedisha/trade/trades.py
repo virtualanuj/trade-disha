@@ -1116,9 +1116,14 @@ class PaperTradeManager[P]:
             return self.rules.last_carry(self._params(), expiry, self._clock)
         return date.fromisoformat(expiry)
 
+    def _stops_at(self, expiry: str, day: date) -> time:
+        """When a contract of that expiry stops trading on `day`: with the market, on a day the
+        market closes at another time than usual."""
+        return self._clock.other_close(day) or self.rules.closes(expiry, day)
+
     def _closes_ms(self, expiry: str, day: date) -> int:
         """When a contract of that expiry stops trading on `day`."""
-        return ist_to_ms(datetime.combine(day, self.rules.closes(expiry, day), tzinfo=IST))
+        return ist_to_ms(datetime.combine(day, self._stops_at(expiry, day), tzinfo=IST))
 
     def _trading_at(self, expiry: str, ts: int) -> bool:
         """Whether a contract of that expiry trades at `ts`. The hours are its own: an index
@@ -1127,14 +1132,14 @@ class PaperTradeManager[P]:
         day = at.date()
         return self._clock.is_trading_day(day) and self._clock.open_time(
             day
-        ) <= at.time() < self.rules.closes(expiry, day)
+        ) <= at.time() < self._stops_at(expiry, day)
 
     def _square_off_ms(self, expiry: str, day: date) -> int:
         """When a trade in a contract of that expiry is squared off on `day`: the market's
         square-off time, but at the latest `square_off_before_close` minutes before the
         contract stops trading, while there is still a price to close at."""
         margin = timedelta(minutes=self._trade_params().settlement.square_off_before_close)
-        closes = datetime.combine(day, self.rules.closes(expiry, day), tzinfo=IST)
+        closes = datetime.combine(day, self._stops_at(expiry, day), tzinfo=IST)
         wanted = datetime.combine(day, self.rules.square_off(self._params()), tzinfo=IST)
         return ist_to_ms(min(wanted, closes - margin))
 

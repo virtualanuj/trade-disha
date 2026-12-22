@@ -23,10 +23,11 @@ from datetime import date, datetime
 from pathlib import Path
 
 from tradedisha.core.appsettings import as_app, load_settings
-from tradedisha.core.clock import IST, DrivenClock, MarketClock, load_holidays
+from tradedisha.core.clock import IST, DrivenClock, MarketClock
 from tradedisha.core.config import settings_as
 from tradedisha.core.engine.signal_common import Signal
 from tradedisha.core.events import EventBus
+from tradedisha.core.market.days import NSE, MarketDays
 from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import LatencyTracker
 from tradedisha.core.modules import app_modules, parameter_service, seed_file, select_app
@@ -87,6 +88,7 @@ def copy_day(src_path: Path, dst_path: Path, day: date) -> int:
                 dst.executemany(insert, batch)
             copied += len(batch)
         copy_gift(src, dst, day)
+        MarketDays(dst).save(MarketDays(src).read(), 0)
         return copied
     finally:
         src.close()
@@ -118,14 +120,14 @@ async def replay_day(
     starts (the research adds a listener)."""
     app = as_app(settings, "nse")
     driven = DrivenClock(datetime.combine(day, settings.pre_open_start, tzinfo=IST))
+    conn = connect(settings.db_path)
     clock = MarketClock(
         market_open=settings.market_open,
         market_close=settings.market_close,
         pre_open_start=settings.pre_open_start,
-        holidays=load_holidays(settings.holidays_file),
+        calendar=MarketDays(conn).source(NSE, settings.holidays_file),
         source=driven,
     )
-    conn = connect(settings.db_path)
     modules = app_modules(select_app("nse"))
     seeds = {"nse": params_path} if params_path is not None else None
     params = parameter_service(conn, settings, modules, seeds=seeds)

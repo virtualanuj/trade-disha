@@ -173,8 +173,8 @@ TradeDisha/
 │       │   ├── macro/           # module.ts
 │       │   └── trade/           # a feature: module.ts, store, types, api.ts, lib/ (P&L,
 │       │                        # ticket, stats, trade path); components: TradeLive, Bank,
-│       │                        # TradePage, BankStatement, TradeLog, TradeSummary,
-│       │                        # OpenTrades, TradeChart,
+│       │                        # TradePage, BankStatement, TradeLog, TradeAnalytics,
+│       │                        # TradeFilters, TradeSummary, OpenTrades, TradeChart,
 │       │                        # SignalActions, TradeTicket, LevelsEditor, …; fixtures
 │       ├── connectors/
 │       │   ├── upstox/          # index.ts, api.ts (logout), UpstoxAccount (Login/Logout)
@@ -186,8 +186,8 @@ TradeDisha/
 │   ├── nse/params.toml          #   (§3.2): core's, NIFTY's, the metals' and
 │   ├── bullion/params.toml      #   the trades'
 │   ├── trade/params.toml
-│   ├── nse/nse-holidays.txt     # NSE trading holidays
-│   ├── macro/mcx-holidays.txt   # MCX holidays and evening-only days
+│   ├── nse/nse-holidays.txt     # NSE trading holidays (§4.1)
+│   ├── macro/mcx-holidays.txt   # MCX holidays and part days (§4.1)
 │   ├── bullion/us-events.txt    # US data releases that pause bullion signals (§26)
 │   └── core/news-stocks.txt     # stocks whose news fills the Headlines panel (§12)
 ├── data/                        # SQLite files, instrument caches (gitignored)
@@ -318,11 +318,11 @@ so the bullion app has no NSE key. A package's code takes its settings as its ow
 | `sector_indices` | nse | NIFTY: Auto, FMCG, IT, Pharma, Metal, Energy, Realty, Media, Fin Service, PSU Bank | Upstox `NSE_INDEX` names (`"Nifty Auto"`) per index; JSON in the environment; subscribed at start, so a change needs a restart (§19.3) |
 | `market_open`, `market_close`, `pre_open_start` | nse | 09:15, 15:30, 09:00 | NSE, IST |
 | `derivatives_close` | nse | 15:45 | when index options stop trading, IST; on their own expiry day they stop at `market_close` (§8.1). The index's candles, bias and signals end at `market_close` |
-| `holidays_file` | nse | `config/nse/nse-holidays.txt` | |
+| `holidays_file` | nse | `config/nse/nse-holidays.txt` | NSE's days off by hand; a line wins over the fetched list (§4.1) |
 | `feed_live_max_tick_age_ms` | nse | 5000 | index liveness (§4) |
 | `strike_window`, `recenter_strikes` | nse | 10, 2 | the option chain's width and re-centring; the `chain` parameters of §3.2 are not read (§31) |
 | `mcx_open`, `mcx_close` | macro | 09:00, 23:30 | MCX; set the close to 23:55 while the US is on standard time |
-| `mcx_holidays_file` | macro | `config/macro/mcx-holidays.txt` | `YYYY-MM-DD` closed, `YYYY-MM-DD HH:MM` opens late |
+| `mcx_holidays_file` | macro | `config/macro/mcx-holidays.txt` | the same for MCX; the forms of a line are in §4.1 |
 | `currency_holidays_file` | macro | `config/nse/nse-holidays.txt` | the USD/INR future's trading days (it trades on NSE) |
 | `us_events_file` | bullion | `config/bullion/us-events.txt` | `YYYY-MM-DD HH:MM label`, IST: US data releases that pause bullion signals (§26) |
 | `bullion_live_max_tick_age_ms` | bullion | 15000 | bullion liveness (§23.2) |
@@ -505,7 +505,7 @@ version and are what the tests and the scoring tool start from.
 *Package:* `core` (`core:clock.py`); MCX's clock is macro's (`macro:market/part.py`).
 
 - `MarketClock` provides `now()` and `status()` ∈ `pre_open | live | closed | holiday`
-  from IST time and an NSE holiday list (static file for the year, editable). A second
+  from IST time and NSE's calendar (§4.1). A second
   `MarketClock` on the same time source, the markets' `mcx_clock`, does the same for MCX
   with its own hours and calendar, including evening-only days (§23.2).
 - **Clock source.** `MarketClock` is injected everywhere time is read (engine, paper
@@ -540,6 +540,32 @@ version and are what the tests and the scoring tool start from.
     `feed_live_max_tick_age_ms`: the indices and their chains, the market-wide keys of §19.3
     (SENSEX among them). MCX bullion and the currency futures on the same
     socket do not count (§23.2, §16.1).
+
+### 4.1 Holidays and special sessions
+
+A `MarketCalendar` (`core:clock.py`) holds the days an exchange differs from its usual ones: shut all
+day, or trading from or to another time (MCX's evening alone on most NSE holidays, its morning
+alone on 1 January). A weekend day with times of its own is a special session, such as Diwali's.
+Each clock reads its calendar every time it is asked, so a change counts at once.
+
+A calendar is made of two lists (`core:market/days.py:MarketDays`):
+
+- **The broker's list**, in `market_days`. On the live feed the exchange feed's connection serves it
+  (`MarketDaySource`; Upstox's `/v2/market/holidays`, `upstox:market/holidays.py`), with no login.
+  `AppState.refresh_market_days` asks for it before the feed starts (for 5 seconds at most), then
+  hourly, or after 10 minutes when it failed. Upstox gives the current year alone, so a new list
+  replaces the stored days of its own years only. Its bank holidays, on which NSE and MCX trade as
+  usual, are left out.
+- **The home's files**, `config/nse/nse-holidays.txt` and `config/macro/mcx-holidays.txt`, one day a
+  line: `YYYY-MM-DD` (shut), `YYYY-MM-DD HH:MM` (opens then) or `YYYY-MM-DD HH:MM-HH:MM`. A line wins
+  for its day, so it corrects the broker; one that disagrees is a warning in the log. The files
+  serve alone where nothing was fetched.
+
+On a day with its own close, everything that follows the market's close follows that one: the
+candles, the status, and the end of a paper trade's contract (§8.1), so its square-off. NIFTY options
+then stop with the index, a few minutes early on a special session. The settings `MCX_CLOSE` and
+`MARKET_CLOSE` are the usual ones. The tools read the same two lists; the NSE currency futures'
+synthetic walk reads NSE's file alone.
 
 ---
 
@@ -729,7 +755,8 @@ share; a market owns the keys it asks for, never the connection.
   (the day's instruments by `InstrumentRequest`, segment and names; the kept files for
   replay and research), `CandleSource` (today's minutes, a past day's, the one-year
   range), `QuoteSource` (`ltp`, full `Quote`), `OptionChainSource` (`OptionSnapshot` per
-  leg), `NewsSource` and `LoginState`. `ExchangeRest` is all of them. A spot connection
+  leg), `NewsSource` and `LoginState`. `MarketDaySource` (the exchanges' holidays and special
+  sessions, §4.1) needs no login. `ExchangeRest` is all of them. A spot connection
   may also be a `SpotHistory`: its first connect's minutes and previous close, and a
   reconnect's missing minutes, as core `Candle`s.
 - Connectors declare themselves in the `tradedisha.connectors` entry-point group
@@ -1064,8 +1091,10 @@ the signals. Last, when there are any, `manual`: every trade opened by hand, ind
 bullion together. For each: trades, hits, hit rate, average win (net), average loss (net),
 net total, gross total, average duration, breakdown by exit reason, count of non-`live`
 fills. Computed on request from `paper_trades`; small enough not to cache. The page does
-not call it: the trade summary is worked out from the rows the table shows, with the same
-groups and the same win rule.
+not call it: the Analytics tab (§11.4) works its figures out from the trades the filters leave,
+with the same groups and the same win rule. Each trade of `GET /paper-trades` carries
+`expiry_when` for it: `expiry_day` when it was opened on its contract's expiry day, `day_before`
+on its market's last trading day before that, else null.
 
 ### 8.4 Open trades and signals
 
@@ -1271,7 +1300,7 @@ and a loss are paid at once; what a trade brings in arrives the next working day
 | The day comes | + what was arriving | | − the same |
 
 - **The working day** is the trade's own market's: the first day after the close that is not a
-  weekend or in its holiday file (`core:clock.py:MarketClock.next_trading_day`). The money is in
+  weekend or one of its holidays (§4.1; `core:clock.py:MarketClock.next_trading_day`). The money is in
   from the first moment of that day on the market clock. A trade squared off for an earlier day
   (§8.1) is paid from that day.
 - **Sale money.** What options were sold for buys other options before it arrives, and nothing
@@ -1394,6 +1423,7 @@ so a build from before the split sees a newer file as current.
 | `chain_minutes` | nse | idx, minute_ts, strike, ce_* / pe_* (ltp, oi, oi_chg_open, iv, buildup), atm, pcr, max_pain | per-strike per-minute chain snapshot |
 | `bias_minutes` | core | idx, minute_ts, bias, label, strength, breakdown_json | evidence history (NIFTY and each bullion contract) |
 | `signals` | core | the `Signal` fields (§7.3), with `index` stored as `idx` | every signal, live and shadow, index and bullion |
+| `market_days` | core | exchange, day, opens, closes, note, fetched_at | the broker's list of holidays and special sessions (§4.1); both times empty = shut |
 | `signal_outcomes` | nse | signal_id, end_ts, result, result_ts, best/worst price and ts, px_1m/5m/15m, spot_at_fire, spot_pre_move, spot_best_move, final | what each index signal's option did next (§21.3) |
 | `config_versions` | core | version, tag, created_ts, source, reverted_from, params_json | every saved parameter set (§3.2) |
 | `paper_trades` | core | id, signal_id, idx, instrument_key, trading_symbol, direction, strike, expiry, lots, qty, signal_entry, entry_price, entry_ts, slippage, target_price, stop_price, cost, status, exit_price, exit_ts, exit_reason, exit_fill_quality, exit_price_age_ms, gross, net, warning, blocked, banked, levels_edited, hint, hint_reason, hint_ts, best_price, first_exit_hint, first_exit_hint_ts, first_exit_hint_price, rates, opening_cash, closing_cash, arriving, arrives_on, product, square_off_day, call_due | index and bullion paper trades; `blocked` and `banked` are the paper bank's (§8.5); `signal_id` is `manual` for a trade opened by hand, and `levels_edited` marks a target or stop changed after the fill (§8.1); the hint fields and `best_price` are §8.6's; `rates` is what its orders are charged (§8.8), NULL on a trade from before the charges; the next four are what it moved in the bank and when (§8.9), NULL on a trade from before the payments; `product` is `INTRADAY` or `CARRY`, `square_off_day` the day one made intraday again is squared off, and `call_due` when a margin call closes it (§8.10) |
@@ -2020,7 +2050,7 @@ NIFTY tab                           Headlines minimised
   closes; a refusal is shown under the boxes. Escape, Cancel or the backdrop close it.
 - **Trade page** (`TradePage`): the paper bank's strip (§8.5; with a notice during a margin call,
   §8.10) on top, which stays in view as
-  the page scrolls, then two views as tabs: **Trades** (`#trades`) and **Bank statement**
+  the page scrolls, then three views as tabs: **Trades** (`#trades`), **Analytics** (`#analytics`) and **Bank statement**
   (`#bank`; the old `#journal` opens it too). Each has its own hash, so a reload, the back
   button and a link keep the view. Trade in the top bar opens the first.
 - **Bank statement** (`#bank`, `BankStatement`): every cash move (§8.5),
@@ -2037,15 +2067,14 @@ NIFTY tab                           Headlines minimised
   date range on the server, and refetched when a trade changes or the socket's bank shows a
   new cash move or money arrived.
 - **Trades view** (`#trades`, `TradeLog`): paper trades, index options and bullion,
-  filtered by market and dates on the server. Open trades come first under "Open now" with
+  filtered by market and dates on the server (the filters, `TradeFilters`, are kept in the trade
+  store and shared with Analytics until the page is reloaded). Open trades come first under "Open now" with
   their unrealised total: the price now, net so far and time held, ticking from the
   socket's `paper_trade` frames (a close shows before the page refetches). Open trades
   stand out: their rows (with any levels editor or detail opened under them) are tinted in
   the accent colour with an accent bar down the left edge, and a pulsing dot sits before
   the trade's name and on the "Open now" row (still under reduced motion, without the
-  pulse). The table folds away under "Hide the trades (N)" / "Show the trades (N)",
-  remembered in the browser (`tradedisha.tradeTableOpen`, open by default); the filters
-  and the summary stay. A trade's first cell is its market and instrument with a neutral
+  pulse). A trade's first cell is its market and instrument with a neutral
   side tag (call, put, long or short) in place of a bull or bear colour. Each has a Close
   button (`POST /paper-trades/{id}/close`, as on the dashboard), disabled while its own
   market has no live price: the index feed for NIFTY, MCX for the metal contracts. Closed
@@ -2066,16 +2095,24 @@ NIFTY tab                           Headlines minimised
   now, net and R so far instead of the exit. A trade opened by hand reads "Opened by hand:
   no signal is behind this trade" in place of the signal, outcome and evidence, and
   "Ticket → fill" for its slippage. A trade whose levels were changed lists each set of
-  levels, when and at what price. The summary (`TradeSummary`, `modules/trade/lib/tradeStats.ts`) heads
-  the same box and is worked out on the page from the rows the table shows, so every
-  filter moves it, exit reason and fill included. It stays when the table is folded.
-  Headline figures for closed trades: net (with gross and charges), hit rate (won and lost; a
+  levels, when and at what price.
+- **Analytics view** (`#analytics`, `TradeAnalytics`): worked out on the page from the trades the
+  shared filters leave, exit reason and fill included. The summary (`TradeSummary`,
+  `modules/trade/lib/tradeStats.ts`) comes first. Headline figures for closed trades: net (with gross and charges), hit rate (won and lost; a
   win is a positive net), profit factor (money won ÷ money lost), per trade (expectancy)
   and the average R (net over the money from fill to stop), average win and loss, best and
   worst trade, max drawdown (the deepest fall of the running net from a peak, in exit
   order) and the longest run of losses. Open trades are counted apart with their live net.
   A footnote gives exits by reason, the average time held and exits not on a live price.
-  Under these, when the rows span more than one market, a "by market" table gives the same
+  Then the patterns of the closed trades (`modules/trade/lib/tradePatterns.ts`): the five **top
+  gainers** and five **top losers** by net, a name opening the trade's chart; and tables **by
+  weekday**, **by expiry** (expiry day, day before, other days, from `expiry_when`; with more than
+  one market shown, a note that each trade is held against its own contract's expiry), **by entry
+  time** (each hour) and **by time held** (under 5 min, 5–15, 15–30, 30–60 min, 1–3 hours, over 3
+  hours). Weekday, expiry and hour are the entry's, in IST; a row with no trades is left out. Each
+  row has its days, trades, hit rate, net per trade and net, with a bar for the net, and its hover
+  names its best and worst day: a pattern resting on one day shows as such.
+  Last, when the rows span more than one market, a "by market" table gives the same
   figures per group: Index options, Bullion and Opened by hand, each split into its
   markets when it has two or more. Signal trades and trades opened by hand are kept apart,
   as in §8.3.
@@ -2326,7 +2363,7 @@ NIFTY tab                           Headlines minimised
   the choice over), `panelOrder` (the order of the main column's units),
   `detailsOpen`, `bullionDetailsOpen.<card>` (one per bullion card), `sectorsOpen`,
   `newsSeen`, `chartInterval`, `chartSessions`, `chartBias`, `chartSource`,
-  `hiddenExchanges`, `tradeTableOpen`, `tradeChartUnderlying`, `tradeChartHints`,
+  `hiddenExchanges`, `tradeChartUnderlying`, `tradeChartHints`,
   `tradeChartBias` and `bankOrder`. All keys are prefixed `tradedisha.`.
 - REST via plain `fetch` (`core/api/client.ts`) for history and mutations; a module's own
   calls are in its `api.ts` (`modules/trade/api.ts`: the bank statement, `/paper-trades`).
@@ -3457,8 +3494,8 @@ runs it without NSE.
   `candles_1m` under the MCX key (below).
 - **Hours and liveness.** MCX keeps its own hours: `mcx_open`/`mcx_close` in settings
   (09:00 to 23:30; 23:55 while the US is on standard time, set by hand with the season) and
-  `config/macro/mcx-holidays.txt`, where a line with a time (`2026-12-25 17:00`) is a day with
-  the morning shut and an evening session. The macro and bullion markets' `mcx_clock`
+  its own calendar (§4.1), in which most NSE holidays are days with the morning shut and an
+  evening session from 17:00. The macro and bullion markets' `mcx_clock`
   (`macro:market/part.py:mcx_clock`) is a second `MarketClock` on the app clock's time
   source, so replay drives both; in the bullion app MCX's hours are the app clock's own. One socket carries both
   exchanges, but liveness is judged per exchange: index liveness (§4) counts NSE ticks

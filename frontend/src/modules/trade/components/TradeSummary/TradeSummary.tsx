@@ -7,10 +7,10 @@ import { fmtDuration, fmtMoney, fmtSigned, pnlColour } from '../../../../core/li
 import { REASON_TEXT } from '../../lib/tradeText'
 import { useTradeGroups } from '../../groups'
 import { summarise, summaryScopes } from '../../lib/tradeStats'
-import type { SummaryScope, TradeSummary as Summary } from '../../lib/tradeStats'
+import type { TradeSummary as Summary } from '../../lib/tradeStats'
 
 interface Props {
-  /** the trades the table shows, after every filter: open ones and closed ones */
+  /** the trades that pass the filters: open ones and closed ones */
   trades: PaperTradeOut[]
 }
 
@@ -24,14 +24,11 @@ const rText = (v: number | null) => (v == null ? '—' : `${fmtSigned(v, 2)}R`)
 const tradeName = (t: PaperTradeOut) => `${t.index} ${instrumentName(t)} ${sideTag(t.direction)}`
 
 /**
- * The summary at the head of the Trades table (E26): the headline figures for the trades
- * shown, then the same figures by market. Worked out from the table's own rows, so it
- * moves with every filter, Exit and Fill included.
+ * The headline figures for the trades given (E26), at the head of the Analytics tab: it moves
+ * with every filter, Exit and Fill included.
  */
 export const TradeSummary = memo(function TradeSummary({ trades }: Props) {
   const all = useMemo(() => summarise(trades), [trades])
-  const groups = useTradeGroups()
-  const scopes = useMemo(() => summaryScopes(trades, groups), [trades, groups])
   if (all.closed === 0 && all.open === 0) return null
   return (
     <div className="flex flex-col gap-3" data-testid="trade-summary">
@@ -118,7 +115,6 @@ export const TradeSummary = memo(function TradeSummary({ trades }: Props) {
         />
       </div>
       <Footnote s={all} />
-      {scopes.length > 1 ? <Breakdown scopes={scopes} /> : null}
     </div>
   )
 })
@@ -173,7 +169,10 @@ function Footnote({ s }: { s: Summary }) {
  * The figures by market: a bold total row per group (index options, bullion, opened by hand),
  * then one indented row per market when a group spans more than one.
  */
-function Breakdown({ scopes }: { scopes: SummaryScope[] }) {
+export const MarketBreakdown = memo(function MarketBreakdown({ trades }: Props) {
+  const groups = useTradeGroups()
+  const scopes = useMemo(() => summaryScopes(trades, groups), [trades, groups])
+  if (scopes.length < 2) return null // one row would repeat the headline
   return (
     <div className="overflow-x-auto">
       <table className="w-full font-mono whitespace-nowrap" data-testid="summary-breakdown">
@@ -228,4 +227,4 @@ function Breakdown({ scopes }: { scopes: SummaryScope[] }) {
       </table>
     </div>
   )
-}
+})

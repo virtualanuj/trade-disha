@@ -1,11 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { JournalQuery } from '../../api'
 import type { PaperTradeDetailOut, PaperTradeOut } from '../../types'
 import { makeSignal } from '../../../../core/test/fixtures'
 import { trade } from '../../test/fixtures'
-import { useTradeStore } from '../../store'
+import { NO_FILTERS, useTradeStore } from '../../store'
 import { WithModules } from '../../../../apps/test/WithModules'
 import { TradeLog } from './TradeLog'
 
@@ -167,6 +167,10 @@ function setup(trades: PaperTradeOut[] = [win, loss, gold], extra: Extra = {}) {
 
 const toggle = (id: string) => screen.getByTestId(`trade-toggle-${id}`)
 
+beforeEach(() => {
+  useTradeStore.setState({ filters: NO_FILTERS })
+})
+
 describe('TradeLog', () => {
   it('asks for open and closed trades, and passes the market and dates', async () => {
     const { load } = setup()
@@ -182,23 +186,10 @@ describe('TradeLog', () => {
     })
   })
 
-  it('heads the table with a summary of the rows it shows, following every filter', async () => {
-    setup([win, loss, gold, opened])
-    const summary = await screen.findByTestId('trade-summary')
-    const table = screen.getByTestId('trade-w1').closest('table')
-    if (!table) throw new Error('no table')
-    expect(summary.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    // +1,825 −1,100 +99,800 closed; the open one is counted apart
-    expect(screen.getByTestId('summary-net')).toHaveTextContent('+₹1,00,525')
-    expect(screen.getByTestId('summary-hit')).toHaveTextContent('67%')
-    expect(screen.getByTestId('summary-open')).toHaveTextContent('1 open')
-    expect(screen.getByTestId('summary-row-overall')).toHaveTextContent('Index options')
-    expect(screen.getByTestId('summary-row-bullion')).toHaveTextContent('+₹99,800')
-
-    fireEvent.change(screen.getByLabelText('Exit'), { target: { value: 'SQUARE_OFF' } })
-    expect(screen.getByTestId('summary-net')).toHaveTextContent('−₹1,100')
-    expect(screen.getByTestId('summary-hit')).toHaveTextContent('0%')
-    expect(screen.queryByTestId('summary-breakdown')).not.toBeInTheDocument() // one group, one market
+  it('leaves the figures to the Analytics tab', async () => {
+    setup()
+    await screen.findByTestId('trade-w1')
+    expect(screen.queryByTestId('trade-summary')).toBeNull()
   })
 
   it('tags each trade call, put, long or short, in no bull or bear colour', async () => {
@@ -241,21 +232,6 @@ describe('TradeLog', () => {
     expect(screen.getByTestId('trade-chart-button-o1')).toBeInTheDocument()
     fireEvent.click(screen.getByTestId('trade-chart-button-w1'))
     expect(useTradeStore.getState().chartTradeId).toBe('w1')
-  })
-
-  it('folds the table away and back, remembering the choice', async () => {
-    setup()
-    await screen.findByTestId('trade-w1')
-    const fold = screen.getByTestId('trade-table-toggle')
-    expect(fold).toHaveAttribute('aria-expanded', 'true')
-    expect(fold).toHaveTextContent('Hide the trades (3)')
-    fireEvent.click(fold)
-    expect(screen.queryByTestId('trade-w1')).not.toBeInTheDocument()
-    expect(screen.getByTestId('trade-table-toggle')).toHaveTextContent('Show the trades (3)')
-    expect(screen.getByTestId('trade-summary')).toBeInTheDocument() // the summary stays
-    expect(localStorage.getItem('tradedisha.tradeTableOpen')).toBe('false')
-    fireEvent.click(screen.getByTestId('trade-table-toggle'))
-    expect(screen.getByTestId('trade-w1')).toBeInTheDocument()
   })
 
   it('groups trades by day, newest first, with each day’s result', async () => {

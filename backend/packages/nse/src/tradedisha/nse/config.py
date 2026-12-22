@@ -39,7 +39,7 @@ class NseSettings(CoreSettings):
     pre_open_start: time = time(9, 0)
     """NSE's pre-open (IST)."""
     holidays_file: Path = Path("config/nse/nse-holidays.txt")
-    """NSE's trading holidays."""
+    """NSE's holidays by hand. The live feed fetches the list; a line here wins for its day."""
     feed_live_max_tick_age_ms: int = 5_000
     """The index feed counts as live while its newest tick is younger than this."""
     strike_window: int = 10

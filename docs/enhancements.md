@@ -253,6 +253,69 @@ on reading as valid. Still to be seen live: a trading day on the token, and the 
 
 **Built:** Milestone E85 (plan.md); spec §14.4.
 
+### 87. Trade analytics on a tab of its own (22/12/2026)
+
+**Asked:** "on trade page move the summary table in its own tab with detailed analytics", to show the
+top gaining and losing trades and the patterns by time of day and by day: Monday, Friday, expiry.
+
+**Decided:** the Trade page gets a third tab, **Analytics** (`#analytics`), between Trades and Bank
+statement. From the top it has:
+- the filters: market, dates, exit and fill;
+- the summary's figures, moved as they are;
+- the five **top gainers** and five **top losers** by net, each opening its chart;
+- tables **by weekday**, **by expiry** (expiry day, the day before, other days), **by entry time**
+  (each hour) and **by time held** (under 5 min, 5–15, 15–30, 30–60 min, 1–3 h, over 3 h), each row
+  with its days, trades, hit rate, net and net per trade, and a bar for the net;
+- the by-market table, moved as it is.
+
+Approaches considered:
+
+| | For | Against |
+|---|---|---|
+| **Fixed sections worked out on the page (the owner's choice)** | every pattern in view at once; moves with the filters | a longer page |
+| One table with a "group by" picker | compact | each pattern has to be looked for |
+| The same sections from the server | could later split by signal strength | a wait at each filter; the sums kept in two places |
+
+**Builder's calls:**
+- The filters are shared by Trades and Analytics: set on one tab, they hold on the other. They clear
+  when the page is reloaded.
+- Trades keeps its filters and list. Its "Hide the trades" button goes, as it was there to leave the
+  summary alone on the screen.
+- Only closed trades count in the tables. Weekday, hour and expiry are those of the entry, in IST.
+- Expiry is the trade's own contract's. The day before is the last trading day before it on the
+  trade's own market, holidays counted (item 88); the server works it out.
+- The days are shown because one bad day can make a pattern: 11/12/2026 lost more than all Fridays
+  together. Hovering a row names its best and worst day.
+- Trades opened by hand count with the rest, and keep their own row in the by-market table.
+
+**Not included:** splits by signal strength, and any advice drawn from the patterns.
+
+**Built:** Milestone E87 (plan.md); spec §11.4, §8.3.
+
+### 88. The holiday lists, fetched and kept (22/12/2026)
+
+**Asked:** "Get the list of market holidays and store in meta data for all markets we deal with
+today, NIFTY and MCX."
+
+**Decided:** the app fetches both exchanges' lists from Upstox itself and keeps them in the
+database (the owner's go-ahead). The two holiday files stay, as the fallback and for corrections.
+
+**Builder's calls:**
+- A line in a file wins over the fetched list for its day; when they disagree the log says so.
+- The list is asked for before the feed starts and then hourly, on the live feed only. It needs no
+  login. If Upstox does not answer, the app starts on what it has.
+- Days with other hours are kept too: MCX's evening-only days, its morning-only 1 January and
+  special sessions such as Diwali's. Trades then square off, and candles stop, at that day's close.
+- A clearing or bank holiday on which the exchange trades as usual is left out.
+
+**Found while doing it:**
+- The MCX file had Christmas as an evening session. MCX is shut all day on 25/12/2026; corrected.
+- Both files now have every closure of 2026 that Upstox lists. The two Sunday sessions (Budget day,
+  01/02/2026, and Diwali, 08/11/2026) are only in the fetched list.
+- 2027 is not published yet by NSE or MCX. The app picks it up once Upstox serves it.
+
+**Built:** Milestone E88 (plan.md); spec §4.1, §9.1.
+
 ## Open
 
 ### 8b. Chain parameters that are not read

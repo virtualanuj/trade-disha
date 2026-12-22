@@ -9,7 +9,7 @@ import {
   TradesPeek,
 } from './components/TradeLive/TradeLive'
 import { TradePage } from './components/TradePage/TradePage'
-import { BANK_HASHES } from './lib/views'
+import { ANALYTICS_HASH, BANK_HASHES } from './lib/views'
 import { useTradeStore } from './store'
 import type { BankFrame, PaperTradeFrame, TradeHello } from './types'
 
@@ -39,7 +39,8 @@ export const TRADE: FrontendModule = {
     pages: [
       {
         id: 'trades',
-        also: BANK_HASHES, // the same page, on the bank's statement (E81)
+        // the same page, on the analytics (E87) or the bank's statement (E81)
+        also: [ANALYTICS_HASH, ...BANK_HASHES],
         label: 'Trade',
         Icon: TradesIcon,
         Page: TradePage,
