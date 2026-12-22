@@ -382,6 +382,7 @@ export default function App({ app }: { app: AppDefinition }) {
                       key={focusModule.name}
                       frame={frame('chain')}
                       focus={focus}
+                      theme={theme}
                     />
                   ) : null
                 }

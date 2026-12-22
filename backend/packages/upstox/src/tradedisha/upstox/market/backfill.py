@@ -17,6 +17,7 @@ import httpx
 
 from tradedisha.core.connections import LoginNeededError, OptionSnapshot
 from tradedisha.core.market.candles import MINUTE_MS, Candle
+from tradedisha.upstox.feed.history import EXPIRED_MINUTES, expired_key
 
 log = logging.getLogger(__name__)
 
@@ -79,7 +80,24 @@ async def fetch_day_candles(
     client: httpx.AsyncClient, token: str, key: str, day: date
 ) -> list[Candle]:
     """A past day's 1-minute candles (the whole calendar day, IST), oldest first."""
-    url = MINUTES_URL.format(key=quote(key, safe=""), to=day.isoformat(), frm=day.isoformat())
+    return await fetch_days_candles(client, token, key, day, day)
+
+
+async def fetch_days_candles(
+    client: httpx.AsyncClient,
+    token: str,
+    key: str,
+    first: date,
+    last: date,
+    *,
+    expired_on: date | None = None,
+) -> list[Candle]:
+    """The 1-minute candles of past days, oldest first. An expired contract's come from the
+    expired-instruments API, whose keys carry the expiry."""
+    template, asked = MINUTES_URL, key
+    if expired_on is not None:
+        template, asked = EXPIRED_MINUTES, expired_key(key, expired_on)
+    url = template.format(key=quote(asked, safe=""), to=last.isoformat(), frm=first.isoformat())
     data = _check(await client.get(url, headers=_bearer(token)), "candle request")
     return parse_candles(key, (data or {}).get("candles") or [], before_ms=2**62)
 

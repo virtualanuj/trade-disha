@@ -95,6 +95,7 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | **OI (open interest)** | The number of outstanding contracts for one option. Rising OI means new positions being opened; falling means positions being closed. |
 | **Opening OI** | OI at session start for each option. Baseline for "OI change since open". Backfilled from the broker's option-chain snapshot when the app starts late; flagged `partial` if the baseline could not be recovered. |
 | **Option chain** | The table of all strikes for one expiry, with call data on the left and put data on the right of the strike column. TradeDisha shows ATM ± 10 strikes. |
+| **Expiry week chart** | The chart button on NIFTY's option chain: the ten strikes nearest the index over the week to an expiry, as lines or one strike's candles. Fetched from the broker once and stored; Refresh brings it up to date (spec §18.4). |
 | **PCR (put-call ratio)** | Total put OI divided by total call OI over ATM ± 5 strikes. Above 1 is read as bullish (put writers are confident), below 1 as bearish. |
 | **Premium** | The traded price of an option. "Entry price", "target", and "stop" in a signal are premium values. |
 | **Put option (PE)** | The right to sell the index at the strike on expiry. Gains when the index falls. "PE" is NSE's suffix for puts. A bearish signal recommends buying a PE. |
@@ -378,6 +379,9 @@ has no NSE tables until the full or NSE app opens it).
 | `bank_ledger` | core | one paper bank cash move: the opening deposit, a deposit or a withdrawal |
 | `bullion_ticks` | core | one bullion (MCX) tick: the `ticks` columns plus the feed's day open, high and low; also the side markets' ticks (currency futures, MCX crude, and `CT|<symbol>`: each cTrader spot event, the mid of bid and ask; some recorded days also hold `US|<symbol>` ticks, which nothing reads) |
 | `gift_nifty` | nse | one NSE trading day's GIFT Nifty reading: its close before the previous 15:30 and before 09:15 |
+| `option_contracts` | nse | one option contract of an expiry week's chart, and the day its candles are stored whole to |
+| `option_candles` | nse | one minute of one such contract: open, high, low, close, volume |
+| `option_charts` | nse | one expiry's chart: its first day, its ten strikes and when it was last fetched |
 | `tick_owners` | core | one market that needs a side-market key's ticks on an IST day (day, key, market); `bullion_ticks` only, since `ticks` is nse's alone |
 | `prune_marks` | core | how far one tick store's prune has let go (store id, until_day) |
 | `feed_events` | core | one operational event (session start, disconnect, gap, bullion gap, re-centre, backfill, ticks pruned), with the package that wrote it (`source`) and the app (NULL before the split) |

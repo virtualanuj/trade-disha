@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { fmtPrice } from '../../../../core/lib/format'
 import { useNseStore } from '../../store'
@@ -7,7 +7,7 @@ import { useMarketStore } from '../../../../core/state/store'
 import { makeHealth } from '../../../../core/test/fixtures'
 import { socketFactory } from '../../../../core/test/socket'
 import { WithTrading } from '../../../../core/test/trading'
-import { makeChain, makeLeg } from '../../test/fixtures'
+import { makeChain, makeLeg, makeOptionChart } from '../../test/fixtures'
 import { ChainPanel } from './NseLive'
 
 /** NIFTY's chain for an expiry, its ATM call at `ltp` and its put a point above. */
@@ -27,7 +27,7 @@ function setup(provider = 'upstox', trades = true) {
   })
   const { made, factory } = socketFactory()
   render(
-    <ChainPanel frame={frame} focus="NIFTY" socketFactory={factory} />,
+    <ChainPanel frame={frame} focus="NIFTY" theme="dark" socketFactory={factory} />,
     trades ? { wrapper: WithTrading } : {},
   )
   const select = screen.getByRole('combobox', { name: 'Expiry' })
@@ -98,6 +98,26 @@ describe('ChainPanel: the next expiry (E68)', () => {
     fireEvent.change(select, { target: { value: 'next' } })
     send({ type: 'unavailable', reason: 'Feed not started' })
     expect(screen.getByText('Feed not started')).toBeInTheDocument()
+  })
+
+  it('opens the shown expiry’s week as a chart, and closes it (E89)', async () => {
+    const asked: string[] = []
+    vi.stubGlobal('fetch', (path: string) => {
+      asked.push(path)
+      const body = makeOptionChart({
+        ...{ fetched: false, lines: [], data_to: null },
+        expiry: '2026-12-15',
+        refresh_block: 'Log in to fetch the candles',
+      })
+      return Promise.resolve(new Response(JSON.stringify(body)))
+    })
+    setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Chart of the middle strikes' }))
+    expect(await screen.findByText('Log in to fetch the candles')).toBeInTheDocument()
+    expect(asked).toEqual(['/api/option-chart/NIFTY?expiry=2026-12-15&side=CE'])
+    fireEvent.click(screen.getByRole('button', { name: 'Close strikes' }))
+    expect(screen.queryByRole('dialog', { name: 'Strikes' })).toBeNull()
+    vi.unstubAllGlobals()
   })
 
   it('keeps the next date off in a replay', () => {

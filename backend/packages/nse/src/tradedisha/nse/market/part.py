@@ -64,6 +64,7 @@ from tradedisha.nse.market.next_expiry import (
     NextChainUnavailableError,
     NextExpiryChains,
 )
+from tradedisha.nse.market.option_chart import OptionCharts
 from tradedisha.nse.market.stats import (
     STRIP_QUOTES,
     VIX_KEY,
@@ -732,6 +733,29 @@ class NseMarket(MarketPart):
         """A page stopped showing it; nothing if no page ever did."""
         if "next_expiry" in self.__dict__:
             self.next_expiry.unwatch(index)
+
+    # -- the expiry week's charts (spec §18.4) --------------------------------------------
+
+    @functools.cached_property
+    def option_charts(self) -> OptionCharts:
+        """The middle strikes' charts over an expiry week. What is stored shows before the feed
+        starts too."""
+        return OptionCharts(
+            conn=self.session.conn,
+            clock=self.clock,
+            closes=self.settings.derivatives_close,
+            rest=self.session.rest,
+            master=lambda: self.master,
+            spot=self._chain_spot,
+            live_feed=self.settings.feed_provider == "upstox",
+        )
+
+    def _chain_spot(self, index: str) -> float | None:
+        """The index's price as its chain has it: the last tick's, or at first the start's."""
+        chain = self.chains.chains.get(index) if self.chains is not None else None
+        if chain is None:
+            return None
+        return chain.spot if chain.spot is not None else chain.atm
 
     # -- the index's day (spec §19.3) ---------------------------------------------------
 

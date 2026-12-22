@@ -156,6 +156,12 @@ class CandleSource(Protocol):
     async def day(self, key: str, day: date) -> list[Candle]:
         """A past day's 1-minute candles, oldest first."""
 
+    async def days(
+        self, key: str, first: date, last: date, *, expired_on: date | None = None
+    ) -> list[Candle]:
+        """The 1-minute candles of the past days from `first` to `last`, oldest first. A
+        contract no longer listed needs its expiry, `expired_on`."""
+
     async def year_range(
         self, key: str, today: date, *, traded_only: bool = False
     ) -> tuple[float, float] | None:

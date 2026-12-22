@@ -143,7 +143,7 @@ def test_a_database_the_chain_built_is_adopted_with_nothing_lost(tmp_path: Path)
 
     conn = connect(db, _schemas_of("full"))
     assert {t: _rows(conn, t) for t in before} == before
-    assert schema_versions(conn) == {"core": 8, "ctrader": 1, "nse": 1, "trade": 1, "upstox": 2}
+    assert schema_versions(conn) == {"core": 8, "ctrader": 1, "nse": 2, "trade": 1, "upstox": 2}
     conn.row_factory = sqlite3.Row
     fresh = connect(tmp_path / "fresh.sqlite")
     assert _shape(conn, leave_out=set()) == _shape(fresh, leave_out=set())
@@ -167,7 +167,7 @@ def test_the_bullion_app_makes_no_nse_tables_and_the_full_app_adds_them(
     full = connect(db, _schemas_of("full"))
     tables = {str(r[0]) for r in full.execute("SELECT name FROM sqlite_master")}
     assert tables >= NSE_TABLES
-    assert schema_versions(full)["nse"] == 1
+    assert schema_versions(full)["nse"] == 2
     assert _rows(full, "feed_events") == [(1, "session_start", "bullion", "core", None)]
 
 

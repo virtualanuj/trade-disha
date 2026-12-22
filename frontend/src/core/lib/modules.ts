@@ -77,6 +77,11 @@ export interface FocusProps {
   focus: string
 }
 
+/** what the option chain's panel is given: the theme too, for a chart it opens */
+export interface ChainPanelProps extends FocusProps {
+  theme: Theme
+}
+
 /** what the price chart panel is given; the module draws its chart, core the controls */
 export interface ChartPanelProps extends FocusProps {
   theme: Theme
@@ -141,7 +146,7 @@ export interface MarketContribution {
   ) => (() => void) | null
   TilesPanel: ComponentType<FocusProps>
   ChartPanel: ComponentType<ChartPanelProps>
-  ChainPanel: ComponentType<FocusProps>
+  ChainPanel: ComponentType<ChainPanelProps>
   /** the right column's panel name, for its minimised button: 'option chain' */
   chainName: string
   /** under the evidence: NSE's order-flow line */

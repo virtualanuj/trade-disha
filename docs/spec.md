@@ -120,10 +120,11 @@ TradeDisha/
 │   │   │                        # instruments/synthetic_master (USD/INR, crude, gold, silver)
 │   │   ├── nse/                 # module (NseModule); instruments/ (resolution, expiry
 │   │   │                        # rules, synthetic master); market/ (part: NseMarket; chain,
-│   │   │                        # chain manager, next expiry, flow, stats, GIFT Nifty);
+│   │   │                        # chain manager, next expiry, option chart, flow, stats, GIFT
+│   │   │                        # Nifty);
 │   │   │                        # engine/ (bias, signals, outcomes, evidence); indicators/
 │   │   │                        # (oi, premium, gift); store/ (its tables, chain,
-│   │   │                        # GIFT); research/ (the bias research); tools/
+│   │   │                        # option chart, GIFT); research/ (the bias research); tools/
 │   │   │                        # (score.py, research.py); api/
 │   │   │                        # (instruments, chain, candles, next chain, stats, signals,
 │   │   │                        # frames)
@@ -166,7 +167,7 @@ TradeDisha/
 │       ├── modules/
 │       │   ├── nse/             # module.ts, store, types, rates, tickers, summaries, the
 │       │   │                    # next chain; components: NseLive, IndexTiles, OptionChain,
-│       │   │                    # FlowLine, ExpirySelect; test fixtures
+│       │   │                    # OptionWeek, FlowLine, ExpirySelect; test fixtures
 │       │   ├── bullion/         # module.ts, store, types, banner, rates, tickers, summaries,
 │       │   │                    # chart source; components: BullionLive, BullionView,
 │       │   │                    # BullionOptions, ChartSessions, ChartSource; test fixtures
@@ -753,7 +754,7 @@ share; a market owns the keys it asks for, never the connection.
   whether the stream must open again) and `close()`. It also serves capabilities, each a
   protocol in core's types (no broker JSON, URL or token crosses): `InstrumentSource`
   (the day's instruments by `InstrumentRequest`, segment and names; the kept files for
-  replay and research), `CandleSource` (today's minutes, a past day's, the one-year
+  replay and research), `CandleSource` (today's minutes, a past day's or days', the one-year
   range), `QuoteSource` (`ltp`, full `Quote`), `OptionChainSource` (`OptionSnapshot` per
   leg), `NewsSource` and `LoginState`. `MarketDaySource` (the exchanges' holidays and special
   sessions, §4.1) needs no login. `ExchangeRest` is all of them. A spot connection
@@ -1432,6 +1433,9 @@ so a build from before the split sees a newer file as current.
 | `paper_trade_hints` | core | id, trade_id, ts, hint, reason, price | every change of a paper trade's hint, with the time and the price then (§8.6) |
 | `bank_ledger` | core | id, ts, kind, amount, opening_balance, config_version | one cash move in the paper bank: the opening deposit, then a deposit or withdrawal per change of the opening balance (§8.5) |
 | `gift_nifty` | nse | day, ref_ts, ref_close, preopen_ts, preopen_price, fetched_at | GIFT Nifty's previous-close and pre-open prices per NSE day (§19.5); read by replay and `nse:tools/score.py` |
+| `option_contracts` | nse | id, idx, expiry, strike, side, key, done_to, fetched_at | the contracts of the expiry week's charts (§18.4), and the day each is stored whole to |
+| `option_candles` | nse | contract_id, minute_ts, o, h, l, c, v | their 1-minute candles, from the broker's history |
+| `option_charts` | nse | idx, expiry, start_day, strikes, fetched_at | what each expiry's chart shows since it was last fetched |
 | `tick_owners` | core | day, key, market | the markets that need a side-market key's ticks on an IST day (`bullion_ticks` only; §9.2) |
 | `prune_marks` | core | store, until_day | how far each tick store's prune has let go (§9.2) |
 | `feed_events` | core | ts, kind, detail, source, app | session starts, disconnects, gaps, bullion gaps, recentres, backfills, tick prunes; `source` is the package that wrote the event (its kind declared there, §13.1), `app` the app (NULL on rows from before the split) |
@@ -1487,7 +1491,7 @@ deletes exactly what it deleted before stores: every tick up to the date. The ch
 is included (the owner's decision). Pruning the current day while the feed is live is
 allowed; the tick store simply continues appending.
 
-Nothing else in the database is deleted: `candles_1m`, `chain_minutes`, `bias_minutes`,
+Nothing else in the database is deleted: `candles_1m`, `chain_minutes`, `option_candles`, `bias_minutes`,
 `signals`, `signal_outcomes`, `paper_trades`, the bank ledger, the hints, `feed_events` and
 latency are history and are never pruned, so replay from candles remains possible. The day's
 **instrument files** (`data/instruments-<day>.json.gz`, `data/mcx-instruments-<day>.json.gz`)
@@ -3013,6 +3017,32 @@ the session started on, so after midnight it is still the one the dropdown names
 that fails drops the subscription changes it had queued. The page sends nothing; it
 reconnects with backoff, but not after a final `unavailable`.
 
+### 18.4 The expiry week's chart
+
+The 1-minute candles of the ten strikes nearest the index, calls and puts, over an expiry's week
+(`nse:market/option_chart.py:OptionCharts`, on `NseMarket.option_charts`). They come from the broker's
+history, so the days the app was off are there. Display only.
+
+- **Fetched only when asked.** `GET /option-chart/{index}` reads the database and never
+  asks the broker. `POST /option-chart/{index}/refresh` fetches: the page sends it by itself when nothing is
+  stored for the expiry, and otherwise only from its Refresh button. Two at once share one fetch.
+- **Expiries**: the current and the next, then past ones with a stored chart. The week runs from
+  the first trading day after the expiry before (the usual weekday less seven days, holidays
+  counted) to the expiry. The next expiry's own week has yet to begin, so it shows the current one's.
+- **Strikes**: the ten nearest the index's price at the fetch, of those with a call and a put. A refresh
+  chooses again; a strike left out keeps its candles. A past expiry keeps its last ten.
+- **What a refresh asks for**, per contract, five requests at a time: the past days after `done_to`
+  in one range (`CandleSource.days`; a contract that has expired, from Upstox's expired-instruments
+  history), then today's. `done_to` is the last day stored whole: a past day once it has come, and today
+  from five minutes after the options' close. An expiry whose contracts are all whole to the end
+  is not fetched again.
+- **Failures.** A contract that fails keeps what it had and is marked `behind`; the page names it.
+  When all fail the stored chart stays as it was and the answer is a 502 with the reason. It is a 409
+  without a login, before the feed starts, and on the synthetic and replay feeds, which show what
+  is stored.
+- **Tables** (§9.1): `option_contracts`, `option_candles` and `option_charts`. The broker gives an
+  expired contract's key to a later one, so candles hang on the contract's own id.
+
 ---
 
 ## 19. Market state
@@ -3374,6 +3404,8 @@ the next evaluation; the other carries on in shadow, so the comparison never sto
 | GET | `/chain/{index}` | current `ChainState` snapshot + derived values |
 | GET | `/stats/{index}` | `IndexStats` for the details view (§19.3) |
 | GET | `/candles/{index}?minutes=375` | today's spot candles with EMA/VWAP/supertrend series, `fut_candles` (the near-month future's, whose `bv`/`sv` give net volume), and `bias`: today's bias per minute (`t`, `bias`, `label`, `strength`) for the chart's hover |
+| GET | `/option-chart/{index}?expiry=&side=CE\|PE` | an expiry week's middle strikes as stored (§18.4): per strike its candles as columns, `data_to`, `expiries` to choose from, `refresh_block` |
+| POST | `/option-chart/{index}/refresh?expiry=&side=` | fetch what that expiry lacks, both sides, then answer as the GET; 409 when it cannot, 502 when nothing came |
 | GET | `/bias/{index}` | latest bias + breakdown |
 | GET | `/bias/{index}/history?day=` | per-minute bias for a day |
 | GET | `/signals/scorecard?from=&to=&index=` | how the signals of a date range turned out, per entry rule (§21.3); today by default |
@@ -3411,6 +3443,13 @@ the next evaluation; the other carries on in shadow, so the comparison never sto
   Switching back closes the socket; a ticket already open stays on the current chain. In
   a replay the next date is disabled ("Live feed only"); with no later expiry listed only
   the current date is offered.
+- **OptionWeek** (the "Strikes" drawer, §18.4, the wide drawer): opened by the chart button beside
+  the expiry, on the expiry the panel shows. Expiry, Calls or Puts, "Data to 22/12/2026 10:42" and
+  Refresh (disabled with the reason as its title). A box per strike has its newest price and its change
+  since the chart's start, or those at the hovered minute. Below, a line per strike in one blue from
+  light to dark by strike, each named at its end; pointing at a box thickens its line, and a click
+  shows that strike's candles over its volume, another click all of them. The view stays put through
+  both. An expiry with nothing stored is fetched at once, with a line saying so.
 
 ---
 

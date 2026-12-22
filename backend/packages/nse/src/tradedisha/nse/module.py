@@ -19,7 +19,15 @@ from tradedisha.core.metrics.latency import market_hops
 from tradedisha.core.modules import AppModule, MarketPart
 from tradedisha.core.store.feed_events import EventKind
 from tradedisha.core.store.owners import TickStoreKind
-from tradedisha.nse.api import candles, chain, instruments, next_chain, signals, stats
+from tradedisha.nse.api import (
+    candles,
+    chain,
+    instruments,
+    next_chain,
+    option_chart,
+    signals,
+    stats,
+)
 from tradedisha.nse.api.frames import NseFrames
 from tradedisha.nse.config import NseSettings
 from tradedisha.nse.market.part import NseMarket
@@ -51,7 +59,14 @@ class NseModule(AppModule):
 
     def routers(self) -> list[APIRouter]:
         # signals before core's: its /signals/scorecard is no id
-        return [instruments.router, chain.router, candles.router, signals.router, stats.router]
+        return [
+            instruments.router,
+            chain.router,
+            candles.router,
+            option_chart.router,
+            signals.router,
+            stats.router,
+        ]
 
     def ws_routers(self) -> list[APIRouter]:
         return [next_chain.router]

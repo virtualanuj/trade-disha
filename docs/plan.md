@@ -3287,6 +3287,21 @@ figures match SQL, the filters carry between the tabs, light and dark, 800 and 1
 **Checked:** the live list through the new code, 36 days: every closure agrees with the files. A start on
 the live feed and the hourly refresh are still to be seen running.
 
+## Milestone E89 — The expiry week's chart (22/12/2026, enhancement 89)
+
+**Goal:** the ten middle strikes of an expiry over its week, fetched once, kept, and refreshed on
+demand.
+
+**Built:**
+- core: `CandleSource.days`, a range of past days, an expired contract's included. upstox serves it.
+- nse: migration 002 (`option_contracts`, `option_candles`, `option_charts`), `OptionCharts`, and the
+  routes `/option-chart/{index}` and its `/refresh`.
+- Page: the chart button on the option chain and its drawer (`OptionWeek`). The chain panel is given the
+  theme.
+
+**Checked:** real contracts of two expiries fetched through the new code into a scratch database, and the
+page looked at on it, dark and light, 800 and 1440 px. Refresh pressed on the live feed is still to be seen.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

@@ -1,8 +1,13 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 
 import type { SocketFactory } from '../../nextChainFeed'
 import { useMarketNow } from '../../../../core/lib/marketClock'
-import type { ChartPanelProps, FocusProps, RatesPartProps } from '../../../../core/lib/modules'
+import type {
+  ChainPanelProps,
+  ChartPanelProps,
+  FocusProps,
+  RatesPartProps,
+} from '../../../../core/lib/modules'
 import { nseRates } from '../../rates'
 import { chainSummary, tilesSummary } from '../../summary'
 import { indexTickers } from '../../tickers'
@@ -17,6 +22,8 @@ import { ExpirySelect, type ExpiryChoice } from '../ExpirySelect/ExpirySelect'
 import { FlowLine } from '../FlowLine/FlowLine'
 import { IndexTiles } from '../IndexTiles/IndexTiles'
 import { OptionChain } from '../OptionChain/OptionChain'
+import { OptionWeek } from '../OptionWeek/OptionWeek'
+import { ChartIcon } from '../../../../core/components/Icons/Icons'
 import { PanelFrame } from '../../../../core/components/PanelFrame/PanelFrame'
 import { RateItems } from '../../../../core/components/RatesStrip/RatesStrip'
 import { TabTickers } from '../../../../core/components/TabTickers/TabTickers'
@@ -105,13 +112,15 @@ export function LiveFlowLine({ focus }: { focus: string }) {
  * An index's option chain; an LTP click opens a ticket for a trade by hand (E23), in an
  * app with trades (E80). The
  * expiry dropdown (E68) shows the next expiry instead, from a socket of its own open only
- * while it is shown, with no trade buttons. It opens on the current expiry every time.
+ * while it is shown, with no trade buttons. It opens on the current expiry every time. The
+ * chart button beside it opens the shown expiry's week (E89).
  */
 export function ChainPanel({
   frame,
   focus: index,
+  theme,
   socketFactory,
-}: FocusProps & {
+}: ChainPanelProps & {
   /** the next expiry's socket, for tests */
   socketFactory?: SocketFactory
 }) {
@@ -124,6 +133,11 @@ export function ChainPanel({
   })
   const onNext = choice.index === index && choice.value === 'next'
   const next = useNextChain(index, onNext, socketFactory)
+  /** the expiry whose week's chart is open, ISO */
+  const [week, setWeek] = useState<{ index: string; expiry: string } | null>(null)
+  const closeWeek = useCallback(() => {
+    setWeek(null)
+  }, [])
   const { trading, ticket, openTicket, close } = useTicket()
   const onTrade = useMemo(
     () =>
@@ -140,15 +154,28 @@ export function ChainPanel({
   const row = ticket ? ticketChain?.rows.find((r) => r.strike === ticket.strike) : undefined
   const ltp = row ? (ticket?.direction === 'BUY_CE' ? row.ce.ltp : row.pe.ltp) : null
   const expiry = chain ? (
-    <ExpirySelect
-      current={chain.expiry}
-      next={chain.next_expiry ?? null}
-      value={onNext ? 'next' : 'current'}
-      nextBlocked={replay ? 'Live feed only' : null}
-      onChange={(value) => {
-        setChoice({ index, value })
-      }}
-    />
+    <>
+      <ExpirySelect
+        current={chain.expiry}
+        next={chain.next_expiry ?? null}
+        value={onNext ? 'next' : 'current'}
+        nextBlocked={replay ? 'Live feed only' : null}
+        onChange={(value) => {
+          setChoice({ index, value })
+        }}
+      />{' '}
+      <button
+        type="button"
+        className="inline-flex rounded border border-border p-1 align-middle text-fg-muted hover:border-accent hover:text-accent"
+        aria-label="Chart of the middle strikes"
+        title="Chart of the ten middle strikes over the expiry week"
+        onClick={() => {
+          setWeek({ index, expiry: onNext ? (chain.next_expiry ?? chain.expiry) : chain.expiry })
+        }}
+      >
+        <ChartIcon />
+      </button>
+    </>
   ) : null
   return (
     <PanelFrame
@@ -173,6 +200,9 @@ export function ChainPanel({
           </p>
         </div>
       )}
+      {week?.index === index ? (
+        <OptionWeek index={index} expiry={week.expiry} theme={theme} onClose={closeWeek} />
+      ) : null}
       {ticket && trading ? (
         <trading.Ticket target={ticket} ltp={ltp} ltpGone={row === undefined} onClose={close} />
       ) : null}

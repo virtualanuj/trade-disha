@@ -45,6 +45,7 @@ from tradedisha.upstox.instruments.master import UpstoxInstruments
 from tradedisha.upstox.market.backfill import (
     fetch_52w_range,
     fetch_day_candles,
+    fetch_days_candles,
     fetch_intraday_candles,
     fetch_option_chain,
 )
@@ -218,6 +219,12 @@ class UpstoxConnection:
     async def day(self, key: str, day: date) -> list[Candle]:
         client, token = self._rest()
         return await fetch_day_candles(client, token, key, day)
+
+    async def days(
+        self, key: str, first: date, last: date, *, expired_on: date | None = None
+    ) -> list[Candle]:
+        client, token = self._rest()
+        return await fetch_days_candles(client, token, key, first, last, expired_on=expired_on)
 
     async def year_range(
         self, key: str, today: date, *, traded_only: bool = False

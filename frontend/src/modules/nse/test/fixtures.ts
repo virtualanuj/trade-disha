@@ -4,6 +4,8 @@ import type {
   IndexStatsOut,
   InstrumentOut,
   LegOut,
+  OptionChartOut,
+  OptionLineOut,
   ResolvedIndexOut,
 } from '../types'
 import { T0 } from '../../../core/test/fixtures'
@@ -110,6 +112,41 @@ export function makeFlow(over: Partial<FlowOut> = {}): FlowOut {
     fut_trades: 0.4,
     options: 0.4,
     live: false,
+    ...over,
+  }
+}
+
+/** A strike's candles a minute apart from `T0`: the first opens at 100, each closes as given. */
+export function makeOptionLine(
+  strike: number,
+  closes: number[],
+  over: Partial<OptionLineOut> = {},
+): OptionLineOut {
+  const opens = closes.map((_, i) => closes[i - 1] ?? 100)
+  return {
+    strike,
+    behind: false,
+    t: closes.map((_, i) => T0 + i * 60_000),
+    o: opens,
+    h: closes.map((c, i) => Math.max(c, opens[i] ?? c)),
+    l: closes.map((c, i) => Math.min(c, opens[i] ?? c)),
+    c: closes,
+    v: closes.map(() => 65),
+    ...over,
+  }
+}
+
+/** Two of NIFTY's strikes for the week to 22/12/2026, stored and able to refresh. */
+export function makeOptionChart(over: Partial<OptionChartOut> = {}): OptionChartOut {
+  return {
+    index: 'NIFTY',
+    expiry: '2026-12-22',
+    expiries: ['2026-12-22', '2026-12-29'],
+    side: 'CE',
+    fetched: true,
+    data_to: T0 + 120_000,
+    refresh_block: null,
+    lines: [makeOptionLine(25_000, [110, 120]), makeOptionLine(25_050, [90, 80])],
     ...over,
   }
 }

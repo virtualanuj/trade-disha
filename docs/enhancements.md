@@ -316,6 +316,54 @@ database (the owner's go-ahead). The two holiday files stay, as the fallback and
 
 **Built:** Milestone E88 (plan.md); spec §4.1, §9.1.
 
+### 89. A chart of the middle ten strikes over the expiry week (22/12/2026)
+
+**Asked:** "view the chart for the 10 middle option prices strike prices for the expiry week", and
+whether it needs stored ticks. Then: "When user views the chart the pulled data should be stored.
+Data shouldn't be fetched every time the chart is viewed. Have an on-demand refresh mechanism."
+
+**Found:** no ticks are needed. Upstox serves each contract's 1-minute candles with volume and OI
+for the days before today, and today's apart. Tried on 22/12/2026 for ten strikes, calls and puts, of
+two expiries: 40 requests each, all answered, in 10 and 2 seconds, 390 candles for each past day of
+the contracts looked at. The app's own ticks and `chain_minutes` cover only the minutes it was running.
+
+**Design:**
+- **Where:** a chart button on NIFTY's option chain opens a wide drawer. It has the expiry (the
+  nearest by default), Calls or Puts, and Refresh with "Data to HH:MM on DD/MM/YYYY".
+- **The chart:** ten lines, one a strike, from the first trading day after the previous expiry. The
+  lines run light to dark by strike, each named at its end. A click on a strike shows its candles
+  and volume alone; another goes back.
+- **The strikes:** the ten nearest NIFTY's price when the data was pulled, five either side.
+- **The first view of an expiry** pulls its data and stores it. **Every later view reads only the
+  database**, also after a restart.
+- **Refresh** alone fetches again: today's candles and any day stored before it was over. A finished
+  day is never fetched twice. It also takes the ten strikes nearest the price now; a strike new to
+  the chart gets its whole week, and the others' candles stay stored.
+- **Storage:** a table of the nse package, `option_candles`, about 40,000 rows a week, and a record of
+  which contract and day is complete. An expired week stays viewable from it.
+- When some contracts fail, what came is stored and shown, and the page names the missing ones.
+
+Approaches considered:
+
+| | For | Against |
+|---|---|---|
+| **Pull on the first view, store, refresh by hand (the owner's rule)** | whole weeks, also when the app was off; nothing fetched unasked | today's prices stand still until Refresh |
+| Store ticks for the ten strikes all week | finer than a minute | holes when the app is off; far more data; the strikes must be known before |
+| Fetch on every view | nothing stored | a wait each time; what the owner ruled out |
+
+**Not included:** live movement of today's candles, bars finer than a minute, and MCX options.
+
+**Checked on 22/12/2026** on the Analytics Token and real contracts: a week's first fetch takes about
+half a second, a refresh a quarter, a stored view 0.02. An expired week (08/12/2026) comes too.
+
+**Found while building:** Upstox gives an expired contract's number to a later one, so the candles are
+kept by contract, not by number. A strike has no candle for a minute in which it did not trade.
+
+**Builder's calls:** on the next expiry the chart shows the week that is on, as its own has yet to begin. The
+strikes' newest prices and change over the chart stand above it, or those at the hovered minute.
+
+**Built:** Milestone E89 (plan.md); spec §18.4, §22.2.
+
 ## Open
 
 ### 8b. Chain parameters that are not read

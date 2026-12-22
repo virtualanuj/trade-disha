@@ -44,6 +44,11 @@ class Source:
     async def day(self, key: str, day: date) -> list[Candle]:
         raise NotImplementedError
 
+    async def days(
+        self, key: str, first: date, last: date, *, expired_on: date | None = None
+    ) -> list[Candle]:
+        raise NotImplementedError
+
     async def year_range(
         self, key: str, today: date, *, traded_only: bool = False
     ) -> tuple[float, float] | None:
