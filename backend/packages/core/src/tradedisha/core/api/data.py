@@ -11,7 +11,7 @@ from typing import Annotated, cast, get_args
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from tradedisha.core.api.deps import State
+from tradedisha.core.api.deps import AdminOnly, State
 from tradedisha.core.app_state import AppState
 from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.connections import Segment
@@ -30,7 +30,7 @@ from tradedisha.core.store.owners import (
 )
 from tradedisha.core.store.ticks import db_bytes, give_back_space
 
-router = APIRouter()
+router = APIRouter(dependencies=[AdminOnly])  # spec §14.5
 
 SEGMENTS: frozenset[str] = frozenset(get_args(Segment))
 

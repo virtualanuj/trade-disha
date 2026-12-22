@@ -52,6 +52,16 @@ export function KeyIcon() {
   )
 }
 
+/** Admin's lock (enhancement 93): its Access drawer, and Lock */
+export function LockIcon() {
+  return (
+    <Svg>
+      <rect x="3" y="7" width="10" height="7" rx="1.5" />
+      <path d="M5.25 7V5a2.75 2.75 0 0 1 5.5 0v2" />
+    </Svg>
+  )
+}
+
 /** the Admin menu's Logs drawer (E60): a page of lines */
 export function LogsIcon() {
   return (

@@ -154,6 +154,7 @@ In the order they were built; the sections below follow the same order.
 | E89–E91 | The expiry week's chart, by day, with the index | 22/12/2026 | built; Refresh still to be seen live |
 | E92 | Targets and stops on the exchange's tick | 22/12/2026 | built |
 | — | Docs compaction | 22/12/2026 | done |
+| E93 | Admin opens with a one-time code | 22/12/2026 | built; a server deployed with its keys still to be seen (E86) |
 | E86 | A cloud server | — | planned: [deploy.md](deploy.md), Part 3 |
 | S3 | Switch the trigger on, on evidence | — | planned: after five live sessions of shadow data |
 
@@ -2992,6 +2993,23 @@ says what the app is today, starting from the requirements.
 - `plan.md`: the table at its top brought up to date, enhancement 53's task list cut to an entry
   like the others, dates written one way.
 - `README.md`, `CLAUDE.md`, `tdv2.md`: point at [deploy.md](deploy.md), the server's plan.
+
+## Milestone E93 — Admin opens with a one-time code (22/12/2026, enhancement 93)
+
+**Goal:** once a phone is added, Admin and all it reaches need that phone's code.
+
+- core: migration 009 (`admin_keys`), `AdminLock` (TOTP, sessions, the wait after wrong codes),
+  the `AdminOnly` dependency on Admin's routes in core, Upstox and cTrader, `/admin/*`, and the
+  check on `/ws/raw`. `make admin-key`, `admin-keys` and `admin-key-remove`; one new library,
+  `segno`, draws the QR code.
+- core: migration 010, the switch that turns the lock off with the keys kept, and keys made in
+  advance for a server (`TRADEDISHA_ADMIN_KEYS`, `make admin-keys-new`).
+- page: the code box, Admin → Access, Lock, and `adminFetch`, which asks for a code when a call
+  is refused and sends it again.
+- Tests: RFC 6238's own codes, a used code, a clock a step out, guessing, two keys side by side,
+  and every route listed as locked or open, so a new one must be decided.
+
+**Demo:** add a phone, scan the code, open Admin with it; add a second and remove the first.
 
 ## Milestone E86 — A cloud server (planned)
 

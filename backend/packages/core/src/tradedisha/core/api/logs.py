@@ -9,12 +9,12 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Query
 from pydantic import BaseModel
 
-from tradedisha.core.api.deps import State
+from tradedisha.core.api.deps import AdminOnly, State
 from tradedisha.core.logs import log_file, read_entries
 from tradedisha.core.modules import event_kinds
 from tradedisha.core.store.feed_events import EventKind, FeedEventLog, FeedEventRow
 
-router = APIRouter()
+router = APIRouter(dependencies=[AdminOnly])  # spec §14.5
 
 Level = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
 Ended = Literal["feed_back", "market_closed", "app_stopped"]

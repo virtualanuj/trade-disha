@@ -8,7 +8,7 @@ import logging
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from tradedisha.core.api.deps import State
+from tradedisha.core.api.deps import AdminOnly, State
 from tradedisha.core.app_state import AppState
 from tradedisha.core.config import settings_as
 from tradedisha.core.connections import SPOT_METALS
@@ -18,7 +18,7 @@ from tradedisha.ctrader.config import CtraderSettings
 from tradedisha.ctrader.connection import CtraderConnection
 
 log = logging.getLogger(__name__)
-router = APIRouter()
+router = APIRouter(dependencies=[AdminOnly])  # spec §14.5
 
 
 class CtraderSymbolOut(BaseModel):

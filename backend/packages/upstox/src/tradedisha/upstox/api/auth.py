@@ -8,7 +8,7 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import RedirectResponse
 
-from tradedisha.core.api.deps import State
+from tradedisha.core.api.deps import AdminOnly, State
 from tradedisha.core.api.health import serves_frontend
 from tradedisha.core.app_state import AppState
 from tradedisha.upstox.auth import AuthError, AuthService
@@ -26,7 +26,7 @@ def _auth(app: AppState) -> AuthService:
     return conn.auth
 
 
-@router.get("/auth/login")
+@router.get("/auth/login", dependencies=[AdminOnly])
 def login(app: State) -> RedirectResponse:
     """Redirect to Upstox's login page with a one-time `state`; 400 for a feed that needs
     no login, on the Analytics Token, or when the API key or secret is not set in `.env`."""
@@ -63,7 +63,7 @@ async def callback(
     return RedirectResponse(home, status_code=302)
 
 
-@router.post("/auth/logout")
+@router.post("/auth/logout", dependencies=[AdminOnly])
 async def logout(app: State) -> dict[str, str]:
     """End the Upstox login now rather than at 03:30; the feed waits for the next login. 400
     on the Analytics Token, which is forgotten in Admin instead."""

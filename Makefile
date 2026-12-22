@@ -1,4 +1,4 @@
-.PHONY: bench bench-attach bench-docker bench-fixture check gate backend build compact env-example frontend dev setup start
+.PHONY: admin-key admin-keys-new admin-lock-off admin-lock-on admin-key-remove admin-keys bench bench-attach bench-docker bench-fixture check gate backend build compact env-example frontend dev setup start
 
 # APP=nse or APP=bullion runs that app (TRADEDISHA_APP); unset, the .env's or the full app
 APP ?=
@@ -32,6 +32,31 @@ start:          ## build the app's bundle and run it on http://127.0.0.1:8000, t
 
 compact:        ## give deleted ticks' space back to the disk (stop the app first)
 	cd backend && uv run python -m tradedisha.core.tools.compact
+
+# Admin's lock (spec §14.5): NAME="My phone" names the key
+ADMIN_KEY = cd backend && $(APP_ENV)uv run python -m tradedisha.core.tools.admin_key
+export NAME
+
+admin-key:      ## add a phone whose codes open Admin: draws a QR code (NAME="My phone")
+	@$(if $(NAME),,$(error NAME="My phone"))$(ADMIN_KEY) add "$$NAME"
+
+admin-keys:     ## list the phones whose codes open Admin
+	@$(ADMIN_KEY) list
+
+admin-key-remove: ## end one phone's codes (NAME="My phone")
+	@$(if $(NAME),,$(error NAME="My phone"))$(ADMIN_KEY) remove "$$NAME"
+
+admin-lock-off: ## open Admin without a code on this machine; the keys are kept
+	@$(ADMIN_KEY) off
+
+admin-lock-on:  ## ask for a code again
+	@$(ADMIN_KEY) on
+
+# keys for a server made here, before it is deployed: into deploy/home.env, the QR codes into
+# deploy/keys/ (both ignored by git)
+admin-keys-new: ## keys to deploy to a server (NAMES="'Phone 1' 'Phone 2'")
+	@$(if $(NAMES),,$(error NAMES="'Phone 1' 'Phone 2'"))$(ADMIN_KEY) new \
+		--env "$(CURDIR)/deploy/home.env" --qr "$(CURDIR)/deploy/keys" $(NAMES)
 
 # APPS="nse bullion" limits the apps compared; ARGS passes more (--help lists them)
 BENCH = cd backend && uv run python -m tradedisha.testsupport.bench

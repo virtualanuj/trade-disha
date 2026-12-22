@@ -48,3 +48,7 @@ test-results/
 # Playwright MCP output
 .playwright-mcp/
 
+
+# The server's settings and the Admin keys made for it (secrets)
+deploy/home.env
+deploy/keys/

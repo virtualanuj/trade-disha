@@ -1,5 +1,7 @@
-import { type ReactNode, useEffect } from 'react'
+import { type ReactNode, useContext, useEffect } from 'react'
 import { createPortal } from 'react-dom'
+
+import { DrawersHidden } from './hidden'
 
 /** The id of the element drawers open in: the page's main area, below the top bar, the
  * rates band and any status banner, so those stay in view and usable. */
@@ -30,6 +32,7 @@ const WIDTH = {
  */
 export function Drawer({ name, subtitle, onClose, children, width = 'default' }: Props) {
   const id = name.toLowerCase()
+  const hidden = useContext(DrawersHidden)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -54,7 +57,7 @@ export function Drawer({ name, subtitle, onClose, children, width = 'default' }:
       <aside
         role="dialog"
         aria-label={name}
-        className={`absolute inset-y-0 right-0 z-40 flex ${WIDTH[width]} flex-col whitespace-normal border-l border-border bg-bg-elev text-[13px] shadow-xl`}
+        className={`absolute inset-y-0 right-0 z-40 flex ${WIDTH[width]} flex-col whitespace-normal border-l border-border bg-bg-elev text-[13px] shadow-xl ${hidden ? 'invisible' : ''}`}
         data-testid={`${id}-panel`}
       >
         <div className="flex shrink-0 items-center gap-2 border-b border-border/60 px-4 py-3">

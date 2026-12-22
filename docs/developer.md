@@ -724,7 +724,8 @@ Tests: `backend/packages/bullion/tests/test_bias.py`,
    bound in each app's `bindings` and by the settings of the role's name. A new key segment
    that is a side market is named in `core:connections.py` (`spot_key`).
 4. **Its data and routes.** Tables in its `<name>:store/migrations/`, routes, event kinds, latency
-   hops.
+   hops. Routes that read or change its credentials take `dependencies=[AdminOnly]`, so
+   Admin's lock covers them (spec §14.5).
 5. **No trading.** `core:tests/test_no_orders.py` scans it. A broker whose API can trade
    gets an allow-list of the messages the client may send and of the hosts it may reach,
    tested, as cTrader's `SENDABLE` and `DATA_HOSTS`.

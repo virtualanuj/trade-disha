@@ -100,7 +100,14 @@ describe('AdminMenu', () => {
     fireEvent.click(button)
     expect(button).toHaveAttribute('aria-expanded', 'true')
     const items = screen.getAllByRole('menuitem')
-    expect(items.map((i) => i.textContent)).toEqual(['Config', 'Data', 'Logs', 'Upstox', 'cTrader'])
+    expect(items.map((i) => i.textContent)).toEqual([
+      'Config',
+      'Data',
+      'Logs',
+      'Upstox',
+      'cTrader',
+      'Access',
+    ])
     expect(screen.getByRole('menuitemcheckbox', { name: 'Latency' })).toHaveAttribute(
       'aria-checked',
       'false',

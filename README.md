@@ -78,7 +78,7 @@ that read it. What follows is the full app.
   themes; DD/MM/YYYY dates.
   - The top bar has the market and feed status, the open tab's prices (marked at the day's
     high or low and on a fast 5-minute move), Dashboard and Trade, the Admin menu (Config,
-    Data, Logs, Upstox, cTrader, Latency) and, on the daily login, Login or Logout. A strip of
+    Data, Logs, Upstox, cTrader, Access, Latency) and, on the daily login, Login or Logout. A strip of
     rates runs under it, and a banner says why the screen isn't live.
   - The option chain shows the current or the next expiry. Its chart button draws the ten
     middle strikes over the expiry week, or one day of it, with NIFTY's own line if wanted;
@@ -90,6 +90,8 @@ that read it. What follows is the full app.
 - **Config:** every tunable value is edited in Admin → Config (Parameters, each explained
   with its effect, default and range; Factors; Versions) and saved as a numbered, tagged
   version you can revert to. Each signal records the version it fired under.
+- **Admin's lock:** once you add a phone, Admin opens only with the 6-digit code its
+  authenticator app shows, and locks again after 15 minutes unused ("Lock Admin" below).
 - **Data:** Admin → Data shows what the database holds, deletes old raw ticks store by store
   (each app only its own markets'; a tick two markets share goes when the last lets go) and
   gives the space back to the disk. It also streams the raw data: every broker tick, and
@@ -252,6 +254,23 @@ Things to know:
   upgrade, replace the folder; the home keeps the data and your config edits. Machines
   never share a database. Running one on a server is planned in
   [docs/deploy.md](docs/deploy.md).
+
+**Lock Admin.** Until you add a phone, Admin is open to anyone who can open the page.
+
+```bash
+make admin-key NAME="My phone"          # draws a QR code: scan it with an authenticator app
+make admin-keys                         # the phones that have a key
+make admin-key-remove NAME="My phone"   # end one phone's codes
+```
+
+It takes effect at once, on the database in `.env`. Each phone's key works until you remove it, here
+or in Admin → Access. If you lose every phone, add a new key on the machine.
+
+The lock can be off on one machine and on on another, keys kept: `make admin-lock-off` and
+`make admin-lock-on`, or Admin → Access. For a server, make the keys before you deploy, so nobody has
+to log in to it: `make admin-keys-new NAMES="'Phone 1' 'Phone 2'"` puts them in `deploy/home.env`,
+the server's `.env`, and a QR picture of each in the `keys` folder beside it. Keep both out of git (they are
+ignored) and send pictures privately.
 
 Deleting old ticks (Admin → Data) gives the space back to the disk. A database file whose
 incremental vacuum is off (an older one) needs this once, with the app stopped:

@@ -38,6 +38,9 @@ make gate APP=bullion   # one app gate: in backend/.venv-<app> (that app's packa
 make bench      # what each app costs to run (spec §13.6): CPU, memory, disk, latency, on a
                 # recorded stretch; first make bench-fixture. bench-attach measures the app
                 # running on :8000 (reads only), bench-docker finds the smallest server
+make admin-key NAME="My phone"  # lock Admin: a QR code for an authenticator app (spec §14.5);
+                # also admin-keys, admin-key-remove, admin-lock-off / -on (the .env's
+                # database), and admin-keys-new (keys to deploy to a server)
 make compact    # one-off: shrink a database made before 25/11/2026 (stop the app first)
 ```
 
@@ -284,6 +287,10 @@ Things that are easy to get wrong, by package.
   spec §9.2): a side-market key's owners are recorded per day in `tick_owners` from the
   hub (each part's `owners` names its hub owners; a new owner name goes there), and a row
   goes only when every owner's store has a `prune_marks` mark past its day.
+- **Admin's lock** (`core:admin_lock.py`, spec §14.5). Everything behind the Admin menu takes
+  `dependencies=[AdminOnly]` (`core:api/deps.py`), and on the page goes through `adminFetch`
+  (`getJson` and `postJson` do). A new route must be put in the locked or open list of
+  `apps/full/tests/test_admin_api.py`. It runs on the wall clock, never `MarketClock`.
 - **One app per home at a time.** The apps on a machine share its home's database, one
   after another; nothing enforces it (owner's call). Two at once would record the shared
   macro ticks in `bullion_ticks` twice and could undo each other's parameter saves (a

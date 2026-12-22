@@ -212,6 +212,7 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | Term | Meaning |
 |---|---|
 | **Access token** | The credential Upstox issues after login, valid until about 03:30 IST the next day. Stored in `sessions`. |
+| **Admin key** | A random secret shared by TradeDisha and one phone's authenticator app, from which both work out the same 6-digit code, new every 30 seconds (TOTP). The code opens Admin. Added with `make admin-key`; works until removed in Admin → Access (spec §14.5). |
 | **Analytics Token** | Upstox's read-only token, good for a year, made on its Developer Apps page (one per account). Fetches prices and candles and cannot place an order. The login a new install starts on; Admin → Upstox switches to the daily login instead. Stored in `upstox_login`. |
 | **Angel One SmartAPI** | A free broker API; the fallback market-data provider if Upstox proves unsuitable. |
 | **API key / secret / redirect URI** | Credentials obtained by registering an application in the Upstox developer console. Held in `.env`. |
@@ -367,6 +368,9 @@ has no NSE tables until the full or NSE app opens it).
 | `chain_minutes` | nse | one strike of one index at one minute close (CE and PE values) |
 | `bias_minutes` | core | one index's or metal's bias and evidence at one minute close |
 | `signals` | core | one signal (index or bullion) with its evidence, final status and the config version it fired under |
+| `admin_keys` | core | one phone's key for the codes that open Admin: its name, the key, when added and last used |
+| `admin_switch` | core | the only row: whether Admin's lock is on; keys are kept either way |
+| `admin_keys_seeded` | core | one key taken from `TRADEDISHA_ADMIN_KEYS`, by its hash, so it is added only once |
 | `market_days` | core | one day one exchange (NSE or MCX) is shut or keeps other hours, as the broker lists it |
 | `signal_outcomes` | nse | what one index signal's option did next: result, best/worst price, spot moves |
 | `config_versions` | core | one saved set of tunable parameters, numbered and tagged |

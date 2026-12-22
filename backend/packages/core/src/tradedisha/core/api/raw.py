@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
+from tradedisha.core.api.deps import ADMIN_LOCKED, admin_token
 from tradedisha.core.api.schemas import RawTickOut
 from tradedisha.core.app_state import AppState
 from tradedisha.core.clock import epoch_ms_now
@@ -39,6 +40,9 @@ RAW_BATCH_MAX = 500  # the newest kept in one frame; the rest are counted as ski
 RAW_QUEUE_LIMIT = 16  # frames queued for a page before it is dropped
 RATE_WINDOW_MS = 2000  # ticks per second is measured over this long
 NAMES_TTL_MS = 10_000  # how long the instrument names are kept before they are re-read
+
+ADMIN_LOCKED_CODE = 4401  # the close code when Admin locks under an open drawer
+LOCK_CHECK_S = 1.0
 
 GROUP_CTRADER = "cTrader"  # spot gold and silver (E65): the spot connection's keys
 GROUP_OTHER = "Other"
@@ -268,7 +272,11 @@ class RawTap:
 
     async def serve(self, ws: WebSocket) -> None:
         """One drawer's connection: an unfiltered `raw_hello`, then `raw_ticks` every pass
-        until it closes or falls `RAW_QUEUE_LIMIT` frames behind."""
+        until it closes, falls `RAW_QUEUE_LIMIT` frames behind, or Admin locks (spec §14.5)."""
+        admin, token = self._state.admin, admin_token(ws, self._state)
+        if not admin.allows(token):
+            await ws.close(code=ADMIN_LOCKED_CODE)  # before the accept: a 403
+            return
         await ws.accept()
         client = _Client()
         # joined before the send: a tick that comes while it is sent waits in `_pending`
@@ -287,7 +295,12 @@ class RawTap:
                     return
                 await ws.send_text(frame)
 
-        tasks = [asyncio.create_task(reader()), asyncio.create_task(writer())]
+        async def guard() -> None:
+            while admin.allows(token):  # noqa: ASYNC110 (time and the command lock it too)
+                await asyncio.sleep(LOCK_CHECK_S)
+            await ws.close(code=ADMIN_LOCKED_CODE, reason=ADMIN_LOCKED)
+
+        tasks = [asyncio.create_task(t) for t in (reader(), writer(), guard())]
         try:
             done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             for t in done:

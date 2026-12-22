@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { logout } from '../../api'
 import type { HealthResponse } from '../../../../core/api/types'
 import { LoginIcon, LogoutIcon } from '../../../../core/components/Icons/Icons'
+import { openLogin } from '../../../../core/lib/adminLock'
 import { Rule } from '../../../../core/components/TopBar/TopBar'
 
 const CONFIRM_MS = 4000
@@ -50,6 +51,10 @@ function AuthButton({
     return (
       <a
         href="/api/auth/login"
+        onClick={(e) => {
+          e.preventDefault()
+          void openLogin()
+        }}
         className="inline-flex items-center gap-1.5 rounded-md bg-accent px-2.5 py-1 font-medium whitespace-nowrap text-bg hover:opacity-90"
         title="Sign in to Upstox to start the live feed (needed once a day)"
       >

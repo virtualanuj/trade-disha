@@ -164,6 +164,17 @@ and `data/` (the database, instrument files and `logs/tradedisha-@APP@.log`).
 - **Run one app at a time on a machine.** Every app on it uses the home's one database;
   two at once would record shared ticks twice and could undo each other's settings.
 
+## Lock Admin
+
+Admin is open to anyone who can open the page until you add a key. After the first `./run.sh`,
+here in the bundle (use the same `TRADEDISHA_HOME`, else `~/tradedisha`):
+
+    TRADEDISHA_HOME=~/tradedisha TRADEDISHA_APP=@APP@ uv run --no-sync \
+        python -m tradedisha.core.tools.admin_key add "My phone"
+
+Scan the code it draws with an authenticator app; Admin then asks for its 6-digit code. `list`
+and `remove "My phone"` work the same way. Each key works until it is removed.
+
 ## Upgrade
 
 Stop the app, replace this folder with the new bundle, and `./run.sh` again. The home

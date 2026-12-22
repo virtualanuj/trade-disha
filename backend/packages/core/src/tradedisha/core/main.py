@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import sqlite3
 from collections.abc import AsyncIterator, Coroutine, Mapping
 from datetime import datetime
 from importlib.metadata import PackageNotFoundError, version
@@ -15,6 +16,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
+from tradedisha.core.api.admin import router as admin_router
 from tradedisha.core.api.analysis import router as analysis_router
 from tradedisha.core.api.data import router as data_router
 from tradedisha.core.api.health import router as health_router
@@ -30,7 +32,7 @@ from tradedisha.core.api.ws import router as ws_router
 from tradedisha.core.app_state import AppState
 from tradedisha.core.apps import AppDeclaration
 from tradedisha.core.appsettings import env_files, load_settings, unread_keys
-from tradedisha.core.clock import IST, DrivenClock, MarketClock
+from tradedisha.core.clock import IST, DrivenClock, MarketClock, epoch_ms_now
 from tradedisha.core.config import CoreSettings
 from tradedisha.core.connections import (
     EXCHANGE_FEED,
@@ -48,6 +50,7 @@ from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import CORE_HOPS, LatencyTracker, sample_loop_lag
 from tradedisha.core.modules import AppModule, app_modules, parameter_service, select_app
 from tradedisha.core.parameters import ParameterService
+from tradedisha.core.store.admin_keys import AdminKeys
 from tradedisha.core.store.db import connect, installed_schemas, schema_versions
 
 log = logging.getLogger(__name__)
@@ -114,6 +117,7 @@ def build_state(settings: CoreSettings) -> AppState:
         modules=modules,
         market_days=days,
     )
+    seed_admin_keys(settings, conn)
     session.config_version = lambda: params.current.version
     return AppState(
         settings=settings,
@@ -128,6 +132,14 @@ def build_state(settings: CoreSettings) -> AppState:
         signal_parts=[p for m in modules if (p := m.signal_part()) is not None],
         app=app,
     )
+
+
+def seed_admin_keys(settings: CoreSettings, conn: sqlite3.Connection) -> None:
+    """Add the settings' Admin keys (spec §14.5), before anything is served. A bad one stops
+    the start: a server meant to be locked must not come up open."""
+    given = {n: s.get_secret_value() for n, s in settings.admin_keys.items()}
+    if added := AdminKeys(conn).seed(given, epoch_ms_now()):
+        log.info("admin keys added from the settings: %s", ", ".join(added))
 
 
 def app_connectors(app: AppDeclaration) -> dict[str, ConnectorDeclaration]:
@@ -312,6 +324,7 @@ def create_app(settings: CoreSettings | None = None) -> FastAPI:
     connector_routers = [r for d in app_connectors(declared).values() for r in d.routers]
     rest = (
         health_router,
+        admin_router,
         *connector_routers,
         # each module's, before `signals_router`: a fixed /signals/... path is no id
         *(r for m in modules for r in m.routers()),

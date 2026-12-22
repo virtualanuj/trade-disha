@@ -107,7 +107,7 @@ TradeDisha/
 │   │   │                        # indicators/ (series maths, trend, levels, chart, delta);
 │   │   │                        # parameters/; metrics/; store/ (SQLite, schemas, ticks);
 │   │   │                        # api/ (REST routers, WS hub, frames, quotes, schemas);
-│   │   │                        # tools/compact.py
+│   │   │                        # tools/compact.py, tools/admin_key.py
 │   │   ├── upstox/              # the Upstox connector: connection and connector (the
 │   │   │                        # registry entry), auth (OAuth, token store), api/auth,
 │   │   │                        # feed/ (socket and REST client, protobuf, history),
@@ -1425,6 +1425,9 @@ so a build from before the split sees a newer file as current.
 | `chain_minutes` | nse | idx, minute_ts, strike, ce_* / pe_* (ltp, oi, oi_chg_open, iv, buildup), atm, pcr, max_pain | per-strike per-minute chain snapshot |
 | `bias_minutes` | core | idx, minute_ts, bias, label, strength, breakdown_json | evidence history (NIFTY and each bullion contract) |
 | `signals` | core | the `Signal` fields (§7.3), with `index` stored as `idx` | every signal, live and shadow, index and bullion |
+| `admin_keys` | core | id, name, secret, created_at, last_used_at, last_step | the authenticator keys that open Admin, one per phone (§14.5); none = no lock |
+| `admin_switch` | core | id (always 1), lock_on, changed_at | whether the lock on Admin is on (§14.5); no row = on |
+| `admin_keys_seeded` | core | fingerprint, seeded_at | the keys already taken from the settings, by hash, so a removed one stays removed (§14.5) |
 | `market_days` | core | exchange, day, opens, closes, note, fetched_at | the broker's list of holidays and special sessions (§4.1); both times empty = shut |
 | `signal_outcomes` | nse | signal_id, end_ts, result, result_ts, best/worst price and ts, px_1m/5m/15m, spot_at_fire, spot_pre_move, spot_best_move, final | what each index signal's option did next (§21.3) |
 | `config_versions` | core | version, tag, created_ts, source, reverted_from, params_json | every saved parameter set (§3.2) |
@@ -1538,7 +1541,7 @@ scorecard and flow routes (`nse:api/signals.py`), a bullion signal's `trade`
 (`bullion:api/signals.py`). Every signal carries both `outcome` and `trade`, None where its
 market has none. The markets' fixed paths are registered before `/signals/{id}`.
 
-Core's routes are below. Upstox adds its logins (§14.3), cTrader its credentials (§15.3),
+Core's routes are below, but for the lock on Admin (§14.5). Upstox adds its logins (§14.3), cTrader its credentials (§15.3),
 NSE its index routes (§22.1) and bullion its snapshot (§27.1); an app serves only its own
 packages' routes.
 
@@ -2163,8 +2166,9 @@ NIFTY tab                           Headlines minimised
   again.
 - **Admin menu** (`AdminMenu`, in the TopBar): a plain "Admin" button; its menu holds
   **Config**, **Data**, **Logs**, **Upstox** and **cTrader**, each opening a drawer (the
-  last two their connectors'), and **Latency**,
-  which turns the latency overlay (§13) on or off and is ticked while it is on. It opens
+  last two their connectors'), **Access** (the phones whose codes open Admin, §14.5), **Latency**,
+  which turns the latency overlay (§13) on or off and is ticked while it is on, and, once
+  there is a key, **Lock**; the button then asks for a code first (§14.5). It opens
   over an open drawer, and a choice there swaps the drawers. It closes on a choice, a
   click outside it or Escape (which then leaves the drawer open). Config waits for the
   parameters.
@@ -2743,6 +2747,62 @@ is used at once. A choice once made is kept across restarts.
     waiting for the server and saying what happened; and how to get a token.
   - With the token chosen and missing or expired, a warn chip beside Admin, "Upstox token"
     or "Upstox token expired", opens this drawer.
+
+### 14.5 The lock on Admin
+
+*Package:* core. Admin can change parameters, delete ticks and replace a broker's login, so once
+the owner has added a key it opens only with a one-time code from an authenticator app. With no
+key, or with the lock switched off, there is no lock.
+
+- **The code** is TOTP (RFC 6238: SHA-1, six digits, a new one every 30 seconds), worked out from
+  a key and the wall clock, never the market clock (`core:admin_lock.py:totp`). It works offline.
+  A code is taken one step early or late, and only once per key.
+- **Keys** are in `admin_keys` (§9.1), one per phone, each with a name. A new key ends no other:
+  every key works until it is removed. The table is read at each check, so a change counts at
+  once; one that cannot be read refuses, never opens.
+- **Adding one** is done on the machine alone: `make admin-key NAME="My phone"`
+  (`core:tools/admin_key.py`) saves a random 160-bit key and draws its QR code in the terminal
+  (`segno`; nothing is sent anywhere). `make admin-keys` lists them and
+  `make admin-key-remove NAME=...` removes one, the last included, after a "yes".
+- **Keys made in advance**, so nobody pairs a phone on a server: `make admin-keys-new NAMES="'Phone
+  1' 'Phone 2'"` makes them on the owner's machine, adds them to `TRADEDISHA_ADMIN_KEYS` in
+  `deploy/home.env` (the server's `.env`) and saves a QR picture of each in the `keys` folder beside it. Git
+  ignores both. At a start the app adds each key it has not added before
+  (`core:main.py:seed_admin_keys`, `admin_keys_seeded`), so one removed since stays removed. A
+  key it cannot use stops the start, so a server meant to be locked never comes up open.
+- **The switch.** Admin → Access, or `make admin-lock-off` and `make admin-lock-on`, turns the lock
+  off and on in this database, keys kept (`admin_switch`). Turning it on ends every session.
+- **Sessions.** A right code sets a cookie (`HttpOnly`, `SameSite=Strict`, `Secure` over HTTPS,
+  the port in its name) for a random token held in memory. It ends after 15 minutes without use,
+  on Lock, when its key is removed, or at a restart. Use is a change, or a click or key in an
+  open drawer (`/admin/touch`, at most once a minute); a read is not, as the drawers poll.
+- **Guessing.** Five wrong codes stop every code for 5 minutes, doubling each further time up to
+  an hour; a right one starts the count again. A session already open is not affected.
+- **What is locked** (`core:api/deps.py:AdminOnly`; a 401 `admin_locked`): every change of
+  parameters, their schema and version list, `/data/*`, `/logs*`, the keys, the connectors'
+  drawers (`/upstox*`, `/ctrader*`), `/auth/login` and `/auth/logout`, and `/ws/raw`, which closes
+  with 4401 when Admin locks. A test lists every route as locked or open.
+- **What stays open**: everything else, `GET /parameters` and one version's values included, as
+  the signal and trade cards show the version they fired under. `/auth/callback` must be open for
+  Upstox's redirect, and takes only a `state` that the locked `/auth/login` issued.
+
+| Method | Path | Returns |
+|---|---|---|
+| GET | `/admin/lock` | `enabled` (a key exists and the lock is on), `unlocked`, `expires_at` |
+| POST | `/admin/unlock` | `{code}` → the same, with the cookie; 401 wrong or used, 429 with `Retry-After` |
+| POST | `/admin/touch` | the same, the 15 minutes started again if unlocked |
+| POST | `/admin/lock` | the same, locked |
+| PUT | `/admin/switch` | `{on}` → the lock's state; 409 to turn it on with no key |
+| GET | `/admin/keys` | each key's id, name, when added and last used; never the key |
+| DELETE | `/admin/keys/{id}` | the keys left; 409 for the last one, as that would open Admin to everyone |
+
+- **The page** (`core/lib/adminLock.ts`, `AdminUnlock`): Admin and its chips ask for the code
+  first. A call refused because Admin has locked asks for a code and is then sent again
+  (`adminFetch`). When it locks under an open drawer, the drawer is hidden with its edits kept,
+  and comes back after the code; Cancel closes it. The Login links ask too.
+- **Admin → Access** (`AccessDrawer`) lists the keys, with Remove, and turns the lock off (two clicks each) or on.
+- **Its limits.** It protects the page, not the machine: whoever can read the database can read
+  the keys. Off the machine it needs HTTPS. The machine's clock must be right to half a minute.
 
 ---
 
@@ -3916,6 +3976,8 @@ Live verification per milestone is described in plan.md.
   gitignored. The Analytics Token (§14.4) is read-only, is never logged, and reaches the
   page only masked. Nothing is sent anywhere except Upstox and, for spot prices, cTrader.
 - The backend binds to `127.0.0.1` only.
+- Admin opens only with a one-time code once the owner has added a key (§14.5). The keys are in
+  SQLite, are never logged, and no route returns one.
 - There is no order-placement code. The Upstox client wrapper exposes only auth, market
   data, instrument, and candle endpoints; order endpoints are not implemented.
 - cTrader (spot prices, §15.2) is a broker's platform whose API can trade: `ctrader:feed/stream.py`

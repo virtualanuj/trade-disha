@@ -1,4 +1,7 @@
+import { adminFetch } from '../lib/adminLock'
 import type {
+  AdminKeyOut,
+  AdminLockOut,
   ChartInterval,
   ClientLatencyIn,
   ChartOut,
@@ -13,12 +16,13 @@ import type {
   ParametersOut,
   ParamValues,
   PruneOut,
+  SwitchIn,
   UsageOut,
 } from './types'
 
 /** a GET's JSON body; a non-2xx answer throws an Error naming the path and status */
 export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(path, signal ? { signal } : undefined)
+  const res = await adminFetch(path, signal ? { signal } : undefined)
   if (!res.ok) {
     throw new Error(`${path} ${String(res.status)}`)
   }
@@ -64,7 +68,7 @@ export class ConfigRejected extends Error {
  * reason (the app's `{field, message}` or FastAPI's own `{loc, msg}`).
  */
 async function sendConfig(path: string, method: string, body: unknown): Promise<ParametersOut> {
-  const res = await fetch(path, {
+  const res = await adminFetch(path, {
     method,
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
@@ -135,7 +139,7 @@ export class Refused extends Error {}
 
 /** a mutation's JSON answer; a non-2xx throws `Refused`, with the server's `detail` if text */
 export async function postJson<T>(path: string, body?: unknown, method = 'POST'): Promise<T> {
-  const res = await fetch(path, {
+  const res = await adminFetch(path, {
     method,
     ...(body === undefined
       ? {}
@@ -227,4 +231,19 @@ export function setFactor(scope: string, name: string, enabled: boolean): Promis
     'PUT',
     { enabled },
   )
+}
+
+/** the keys that open Admin, by name (enhancement 93) */
+export function fetchAdminKeys(signal?: AbortSignal): Promise<AdminKeyOut[]> {
+  return getJson<AdminKeyOut[]>('/api/admin/keys', signal)
+}
+
+/** end a key; the keys left. The last one is refused */
+export function removeAdminKey(id: number): Promise<AdminKeyOut[]> {
+  return postJson<AdminKeyOut[]>(`/api/admin/keys/${String(id)}`, undefined, 'DELETE')
+}
+
+/** turn Admin's lock on or off, keys kept; turned on, it locks this browser too */
+export function switchAdminLock(on: boolean): Promise<AdminLockOut> {
+  return postJson<AdminLockOut>('/api/admin/switch', { on } satisfies SwitchIn, 'PUT')
 }

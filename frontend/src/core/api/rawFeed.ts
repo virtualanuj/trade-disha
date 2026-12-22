@@ -1,3 +1,4 @@
+import { refreshLock, useAdminLock } from '../lib/adminLock'
 import type { RawFrame, RawTicksPayload } from './types'
 
 const MIN_BACKOFF = 500
@@ -37,6 +38,7 @@ export class RawFeedSocket {
   private backoff = MIN_BACKOFF
   private stopped = true
   private timer: ReturnType<typeof setTimeout> | null = null
+  private unwatch: (() => void) | null = null
   private filter: RawFilter = { groups: [], text: '' }
 
   constructor(
@@ -55,6 +57,8 @@ export class RawFeedSocket {
     this.stopped = true
     if (this.timer) clearTimeout(this.timer)
     this.timer = null
+    this.unwatch?.()
+    this.unwatch = null
     const ws = this.socket
     this.socket = null
     this.isOpen = false
@@ -79,6 +83,20 @@ export class RawFeedSocket {
     this.socket.send(JSON.stringify({ type: 'filter', ...this.filter }))
   }
 
+  /** connects again, once Admin is unlocked if it is locked: the server refuses it till then */
+  private reconnect() {
+    if (!useAdminLock.getState().locked) {
+      this.connect()
+      return
+    }
+    this.unwatch = useAdminLock.subscribe((s) => {
+      if (s.locked) return
+      this.unwatch?.()
+      this.unwatch = null
+      this.connect()
+    })
+  }
+
   /** a new socket; on open it sends the filter again, as a new connection starts unfiltered */
   private connect() {
     this.handlers.onState('connecting')
@@ -100,8 +118,9 @@ export class RawFeedSocket {
       this.isOpen = false
       this.handlers.onState('closed')
       if (this.stopped) return
+      void refreshLock() // it closes when Admin locks (enhancement 93)
       this.timer = setTimeout(() => {
-        this.connect()
+        this.reconnect()
       }, this.backoff)
       this.backoff = Math.min(MAX_BACKOFF, this.backoff * 2)
     }

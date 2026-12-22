@@ -233,11 +233,14 @@ also restores the database copy, so it asks first: anything recorded since is lo
    `TRADEDISHA_DB_PATH=data/live.sqlite`, the Upstox key and secret,
    `TRADEDISHA_UPSTOX_REDIRECT_URI` (as in step 4) and `TRADEDISHA_MCX_CLOSE=23:55`
    (back to 23:30 when US daylight time starts).
+   Then `make admin-keys-new NAMES="'Phone 1' 'Phone 2'"` adds the Admin keys to it.
 6. `make server-setup`, then `make deploy` (or with `APP=nse` or `APP=bullion`).
-7. Open the page, enter the password, paste the server account's Analytics Token in Admin →
+7. Give each person their QR picture from `deploy/keys/` to scan, then delete it. Admin asks for a
+   code from the first start, as well as Caddy's password (E93).
+8. Open the page, enter the password, unlock Admin, paste the server account's Analytics Token in Admin →
    Upstox, press Test, then Save. Enter the cTrader credentials in Admin → cTrader (not for
    `nse`, which has no cTrader).
-8. If the Test fails, choose the daily login in Admin → Upstox and log in. Going live does not
+9. If the Test fails, choose the daily login in Admin → Upstox and log in. Going live does not
    depend on the token.
 
 ### Running it

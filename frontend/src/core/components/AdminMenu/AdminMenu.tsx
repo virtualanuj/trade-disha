@@ -2,10 +2,21 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import type { HealthResponse, ParametersOut } from '../../api/types'
 import type { ToolEntry } from '../../lib/modules'
+import {
+  askForCode,
+  lockAdmin,
+  refreshLock,
+  touchAdmin,
+  useAdminLock,
+  withAdmin,
+} from '../../lib/adminLock'
 import { toolClass } from '../../lib/toolbar'
+import { AccessDrawer } from '../AccessDrawer/AccessDrawer'
+import { AdminUnlock } from '../AdminUnlock/AdminUnlock'
 import { ConfigDrawer } from '../ConfigDrawer/ConfigDrawer'
 import { DataDrawer } from '../DataDrawer/DataDrawer'
-import { AdminIcon, ConfigIcon, DataIcon, LatencyIcon, LogsIcon } from '../Icons/Icons'
+import { DrawersHidden } from '../Drawer/hidden'
+import { AdminIcon, ConfigIcon, DataIcon, LatencyIcon, LockIcon, LogsIcon } from '../Icons/Icons'
 import { LogsDrawer } from '../LogsDrawer/LogsDrawer'
 
 /** core's drawers, or a connector's entry by its id */
@@ -36,6 +47,8 @@ const ITEM =
  * The top bar's Admin menu (enhancement 56): Config, Data, Logs (E60) and the connectors'
  * entries (cTrader, E65), each a right-hand drawer, and Latency, which turns the latency overlay on or off (ticked while it is on). A
  * plain button; the version in force and when a save applies are in the Config drawer.
+ * Once a key exists it asks for a code first, and Access and Lock work the lock (enhancement
+ * 93). When it locks under an open drawer, the drawer is hidden, edits kept, until a code.
  */
 export function AdminMenu(props: Props) {
   const { parameters, effectiveFrom, onSaved, latency, onToggleLatency } = props
@@ -43,9 +56,28 @@ export function AdminMenu(props: Props) {
   const [menu, setMenu] = useState(false)
   const [open, setOpen] = useState<Open>(null)
   const box = useRef<HTMLDivElement>(null)
+  const enabled = useAdminLock((s) => s.enabled)
+  const locked = useAdminLock((s) => s.locked)
   const close = useCallback(() => {
     setOpen(null)
   }, [])
+
+  useEffect(() => {
+    void refreshLock()
+  }, [])
+
+  const inUse = open !== null
+  useEffect(() => {
+    if (!inUse) return
+    if (locked) return askForCode(() => undefined, close)
+    // working in a drawer is use; its own polling is not
+    document.addEventListener('pointerdown', touchAdmin)
+    document.addEventListener('keydown', touchAdmin)
+    return () => {
+      document.removeEventListener('pointerdown', touchAdmin)
+      document.removeEventListener('keydown', touchAdmin)
+    }
+  }, [inUse, locked, close])
 
   useEffect(() => {
     if (!menu) return
@@ -79,7 +111,9 @@ export function AdminMenu(props: Props) {
             className="rounded border border-warn/60 px-1.5 py-0.5 text-warn hover:bg-warn/10"
             title={chip.title}
             onClick={() => {
-              choose(t.id)
+              withAdmin(() => {
+                choose(t.id)
+              })
             }}
           >
             {chip.text}
@@ -92,7 +126,12 @@ export function AdminMenu(props: Props) {
         aria-haspopup="menu"
         aria-expanded={menu}
         onClick={() => {
-          setMenu((m) => !m)
+          if (menu) setMenu(false)
+          else
+            withAdmin(() => {
+              touchAdmin()
+              setMenu(true)
+            })
         }}
       >
         <AdminIcon />
@@ -156,6 +195,17 @@ export function AdminMenu(props: Props) {
           ))}
           <button
             type="button"
+            role="menuitem"
+            className={ITEM}
+            onClick={() => {
+              choose('access')
+            }}
+          >
+            <LockIcon />
+            Access
+          </button>
+          <button
+            type="button"
             role="menuitemcheckbox"
             aria-checked={latency}
             className={ITEM}
@@ -172,19 +222,40 @@ export function AdminMenu(props: Props) {
               </span>
             ) : null}
           </button>
+          {enabled ? (
+            <button
+              type="button"
+              role="menuitem"
+              className={ITEM}
+              onClick={() => {
+                setMenu(false)
+                setOpen(null)
+                void lockAdmin()
+              }}
+            >
+              <LockIcon />
+              Lock
+            </button>
+          ) : null}
         </div>
       ) : null}
-      {open === 'config' && parameters ? (
-        <ConfigDrawer
-          parameters={parameters}
-          effectiveFrom={effectiveFrom}
-          onSaved={onSaved}
-          onClose={close}
-        />
-      ) : null}
-      {open === 'data' ? <DataDrawer onClose={close} /> : null}
-      {open === 'logs' ? <LogsDrawer onClose={close} {...(packages ? { packages } : {})} /> : null}
-      {tools.map((t) => (open === t.id ? <t.Drawer key={t.id} onClose={close} /> : null))}
+      <AdminUnlock />
+      <DrawersHidden value={locked}>
+        {open === 'config' && parameters ? (
+          <ConfigDrawer
+            parameters={parameters}
+            effectiveFrom={effectiveFrom}
+            onSaved={onSaved}
+            onClose={close}
+          />
+        ) : null}
+        {open === 'data' ? <DataDrawer onClose={close} /> : null}
+        {open === 'logs' ? (
+          <LogsDrawer onClose={close} {...(packages ? { packages } : {})} />
+        ) : null}
+        {open === 'access' ? <AccessDrawer onClose={close} /> : null}
+        {tools.map((t) => (open === t.id ? <t.Drawer key={t.id} onClose={close} /> : null))}
+      </DrawersHidden>
     </div>
   )
 }

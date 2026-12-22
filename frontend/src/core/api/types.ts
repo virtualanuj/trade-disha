@@ -700,3 +700,29 @@ export type RawFrame =
     }
   | { type: 'raw_ticks'; t_out: number; t_mkt: number; payload: RawTicksPayload }
   | { type: 'pong'; t_out: number; t_mkt: number; payload: null }
+
+/** `GET /api/admin/lock` (enhancement 93): `enabled` once a key exists and the lock is on */
+export interface AdminLockOut {
+  enabled: boolean
+  unlocked: boolean
+  /** when it locks if unused (epoch ms) */
+  expires_at: number | null
+}
+
+/** `POST /api/admin/unlock`: the code an authenticator app shows */
+export interface UnlockIn {
+  code: string
+}
+
+/** `PUT /api/admin/switch`: the lock on or off, keys kept */
+export interface SwitchIn {
+  on: boolean
+}
+
+/** a key that opens Admin, by name; the key itself never leaves the server */
+export interface AdminKeyOut {
+  id: number
+  name: string
+  created_at: number
+  last_used_at: number | null
+}

@@ -23,7 +23,7 @@ text, with the owner's decisions and the builder's calls, is in git:
 
 What each merge changed in the requirements is in plan.md ("Docs baseline", "Milestone
 E77.11a" and "Docs compaction"). The numbers carry on, so a reference to an earlier item
-(in the code, plan.md or a commit) still names one request. The next is **93**.
+(in the code, plan.md or a commit) still names one request. The next is **94**.
 
 ## Requests
 
@@ -42,6 +42,30 @@ E77.11a" and "Docs compaction"). The numbers carry on, so a reference to an earl
 
 **Not built.** The plan is [deploy.md](deploy.md), Part 3; its first two parts were items
 84 and 85. intent.md names it as planned ("The apps").
+
+### 93. Admin opens with a one-time code (22/12/2026)
+
+**Asked:** how can the Admin menu be secured? Clicking Admin should ask for a dynamic password
+that comes from something only the authorised user has.
+
+**Decided (by the owner):**
+- The 6-digit code of an authenticator app, set up by scanning a QR code in the terminal.
+- It covers all of Admin, and applies wherever it has been set up; until then Admin is as before.
+- A new key does not end an old one: each works until the admin removes it.
+- A server is deployed with keys made beforehand, so nobody logs in to it to pair a phone.
+- The admin can switch the lock off though keys exist: on for the server, off on the Mac.
+
+**The builder's calls:**
+- One key per phone, by name. Keys are made on the machine only, never on the page. The page
+  will not remove the last one, which would open Admin to everyone.
+- Admin locks again after 15 minutes without use, and at a restart. Five wrong codes stop all
+  codes for 5 minutes, then for longer each time, up to an hour.
+- The keys for a server are never in git: they are in its settings file, which is ignored.
+- Parameter values stay readable, as the signal cards show them; changing them is locked. The
+  top bar's Login and Logout are locked too. Paper trades are not.
+
+**Built** on 22/12/2026 (milestone E93; spec §14.5); the owner has opened Admin with a phone's
+code. Still to be seen: a server started with keys made beforehand (item 86).
 
 ## Open
 

@@ -11,7 +11,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from tradedisha.core.api.deps import State
+from tradedisha.core.api.deps import AdminOnly, State
 from tradedisha.core.app_state import AppState
 from tradedisha.core.engine.bias_common import BiasComputed, OverlayPoint
 from tradedisha.core.events import ParametersChanged
@@ -316,7 +316,7 @@ async def parameters(state: State) -> ParametersOut:
     return parameters_out(state)
 
 
-@router.get("/parameters/schema", response_model=list[ParameterFieldOut])
+@router.get("/parameters/schema", response_model=list[ParameterFieldOut], dependencies=[AdminOnly])
 async def parameters_schema(state: State) -> list[ParameterFieldOut]:
     p = state.params  # the defaults shown are the seed files'; a bad one has none
     fields = describe(p.params, p.sections, p.seed_values())
@@ -327,6 +327,7 @@ async def parameters_schema(state: State) -> list[ParameterFieldOut]:
     "/parameters",
     response_model=ParametersOut,
     responses={422: {"model": list[ReloadError]}},
+    dependencies=[AdminOnly],
 )
 async def save_parameters(body: ParametersIn, state: State) -> ParametersOut:
     """Save edited values as a new version; it applies from the next minute close."""
@@ -337,7 +338,7 @@ async def save_parameters(body: ParametersIn, state: State) -> ParametersOut:
     return await _announce(state)
 
 
-@router.get("/parameters/versions", response_model=list[ConfigVersionOut])
+@router.get("/parameters/versions", response_model=list[ConfigVersionOut], dependencies=[AdminOnly])
 async def parameter_versions(state: State) -> list[ConfigVersionOut]:
     changes = state.params.changes()
     return [_version_out(state, v, changes.get(v.version, ())) for v in state.params.versions()]
@@ -360,6 +361,7 @@ async def parameter_version(version: int, state: State) -> ConfigVersionDetail:
     "/parameters/versions/{version}/revert",
     response_model=ParametersOut,
     responses={422: {"model": list[ReloadError]}},
+    dependencies=[AdminOnly],
 )
 async def revert_parameters(version: int, body: RevertIn, state: State) -> ParametersOut:
     """Put an old version's values back in force, as a new version: this app's markets'
@@ -382,6 +384,7 @@ class FactorIn(BaseModel):
     "/parameters/factors/{scope}/{name}",
     response_model=ParametersOut,
     responses={422: {"model": list[ReloadError]}},
+    dependencies=[AdminOnly],
 )
 async def set_factor(scope: str, name: str, body: FactorIn, state: State) -> ParametersOut:
     """Switch one factor of an index's or metal's bias on or off: a new version, tagged

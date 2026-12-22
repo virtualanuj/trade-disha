@@ -8,7 +8,7 @@ import logging
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from tradedisha.core.api.deps import State
+from tradedisha.core.api.deps import AdminOnly, State
 from tradedisha.core.app_state import AppState
 from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.connections import EXCHANGE_FEED, LoginNeededError
@@ -17,7 +17,7 @@ from tradedisha.upstox.auth import AuthError, LoginMethod
 from tradedisha.upstox.connection import TOKEN_REFUSED, UpstoxConnection
 
 log = logging.getLogger(__name__)
-router = APIRouter()
+router = APIRouter(dependencies=[AdminOnly])  # spec §14.5
 
 
 class UpstoxLoginOut(BaseModel):

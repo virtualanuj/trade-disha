@@ -1,3 +1,4 @@
+import { openLogin } from '../../lib/adminLock'
 import type { Banner } from './banner'
 
 /**
@@ -24,6 +25,10 @@ export function StatusBanner({ banner }: { banner: Banner | null }) {
       {banner.login ? (
         <a
           href="/api/auth/login"
+          onClick={(e) => {
+            e.preventDefault()
+            void openLogin()
+          }}
           className="rounded border border-current px-2 py-0.5 font-medium hover:bg-bear/20"
         >
           Login

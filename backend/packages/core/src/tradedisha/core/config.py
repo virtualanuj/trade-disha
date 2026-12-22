@@ -15,7 +15,7 @@ import os
 from pathlib import Path
 from typing import Literal
 
-from pydantic import model_validator
+from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ENV_PREFIX = "TRADEDISHA_"
@@ -63,6 +63,10 @@ class CoreSettings(BaseSettings):
     """Serve the built web app from the backend (`make start` sets this)."""
     reload: bool = True
     """Restart the dev server when backend code changes."""
+
+    admin_keys: dict[str, SecretStr] = {}
+    """Authenticator keys that open Admin, by phone, for a server set up in advance: `make
+    admin-keys-new` writes this line. Each is added once; one removed in the app stays removed."""
 
     data_dir: Path = Path("data")
     """Instrument files and other downloads."""
