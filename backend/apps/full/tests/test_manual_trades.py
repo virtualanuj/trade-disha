@@ -48,7 +48,7 @@ def test_a_call_at_any_strike_quotes_then_opens_at_the_click_price() -> None:
     assert t.is_manual
     assert t.signal_id == MANUAL_SIGNAL_ID
     assert (t.entry_price, t.signal_entry, t.slippage) == (81.0, 80.0, 1.0)
-    assert (t.target_price, t.stop_price) == (105.0, 69.0)  # at the fill: 105.3, 68.85
+    assert (t.target_price, t.stop_price) == (105.3, 68.85)  # at the fill
     assert (t.direction, t.instrument_key, t.expiry) == (
         "BUY_CE",
         key,
@@ -58,7 +58,7 @@ def test_a_call_at_any_strike_quotes_then_opens_at_the_click_price() -> None:
     assert h.updates == [t]
     assert h.signal_events == []  # no signal was involved, none was marked traded
     (row,) = h.paper.store.levels(t.id)
-    assert (row.source, row.target, row.stop, row.ltp) == ("entry", 105.0, 69.0, 81.0)
+    assert (row.source, row.target, row.stop, row.ltp) == ("entry", 105.3, 68.85, 81.0)
 
 
 def test_without_a_quoted_price_there_is_no_slippage() -> None:

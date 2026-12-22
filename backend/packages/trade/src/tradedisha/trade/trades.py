@@ -39,7 +39,7 @@ from tradedisha.core.engine.signal_common import (
     OPTION_DIRECTIONS,
     Direction,
     ManualContract,
-    round_rupee,
+    round_to_tick,
 )
 from tradedisha.core.engine.trading import Price, SignalSource, TradeRules
 from tradedisha.core.feed.bus import StampedTick
@@ -426,6 +426,7 @@ class ManualQuote:
     expiry: str
     lots: int
     qty: int
+    tick: float  # the exchange's price step: the levels are rounded to it
     available: float | None  # the bank's money free for this kind of contract
     ltp: float | None = None
     ltp_ts: int | None = None
@@ -606,6 +607,7 @@ class PaperTradeManager[P]:
             expiry=c.expiry,
             lots=lots,
             qty=qty,
+            tick=self.rules.tick,
             available=available,
             carry_until=None if carry_refusal else self._carry_limit(c.expiry).isoformat(),
             carry_refusal=carry_refusal,
@@ -657,7 +659,7 @@ class PaperTradeManager[P]:
         """Open a trade by hand, with no signal, at the current price (E23).
 
         A level left out is the signal rule's at the fill; a typed one is kept, rounded to
-        the nearest rupee like every level (E24). Both must stand at the fill
+        the exchange's tick like every level (E92). Both must stand at the fill
         (`check_levels`). `quoted` is the price the ticket
         showed: the trade records how far the fill was from it. `contract` picks a metal's
         mini and `lots` overrides the contract's default lots (E28).
@@ -677,12 +679,13 @@ class PaperTradeManager[P]:
         if price is None:
             raise PaperError("no price for this instrument yet")
         fill = price.to_open(side_of(c.direction))
+        tick = self.rules.tick
         if target is None or stop is None:
             default_target, default_stop = self._signals.default_levels(c, fill)
-            target = default_target if target is None else round_rupee(target)
-            stop = default_stop if stop is None else round_rupee(stop)
+            target = default_target if target is None else round_to_tick(target, tick)
+            stop = default_stop if stop is None else round_to_tick(stop, tick)
         else:
-            target, stop = round_rupee(target), round_rupee(stop)
+            target, stop = round_to_tick(target, tick), round_to_tick(stop, tick)
         bad = _levels_refusal(c.direction, price, fill, target, stop)
         if bad:
             raise PaperError(bad)
@@ -720,16 +723,17 @@ class PaperTradeManager[P]:
         return trade
 
     def set_levels(self, trade_id: str, *, target: float, stop: float) -> PaperTrade:
-        """Change an open trade's target and stop (E23), rounded to the nearest rupee (E24).
-        They must stand at the current price, so a live feed is needed. The next tick is
-        checked against them."""
+        """Change an open trade's target and stop (E23), rounded to the
+        exchange's tick (E92). They must stand at the current price, so a live feed is
+        needed. The next tick is checked against them."""
         trade = self._find_open(trade_id)
         if not self._feed_live():
             raise PaperError("feed is not live, so there is no price to check the levels at")
         price = self._price(trade.instrument_key)
         if price is None:
             raise PaperError("no price for this instrument yet")
-        target, stop = round_rupee(target), round_rupee(stop)
+        tick = self.rules.tick
+        target, stop = round_to_tick(target, tick), round_to_tick(stop, tick)
         bad = _levels_refusal(trade.direction, price, price.to_close(trade.side), target, stop)
         if bad:
             raise PaperError(bad)

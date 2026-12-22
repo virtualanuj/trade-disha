@@ -18,6 +18,7 @@ const ticket: TicketOut = {
   expiry: '2026-11-17',
   lots: 1,
   qty: 65,
+  tick: 0.05,
   ltp: 80,
   ltp_ts: 1,
   fill: 80,
@@ -134,6 +135,7 @@ describe('TradeTicket', () => {
       index: 'GOLD',
       direction: 'SELL_FUT',
       qty: 30,
+      tick: 1,
       target: 134_000,
       stop: 135_500,
     })
@@ -191,13 +193,33 @@ describe('TradeTicket', () => {
 
   it('sends typed levels as typed', async () => {
     const { open } = await show()
-    fireEvent.change(box('Target'), { target: { value: '120' } })
-    expect(screen.getByTestId('ticket-levels-note')).toHaveTextContent('the other set at the fill')
+    fireEvent.change(box('Target'), { target: { value: '120.45' } })
+    expect(screen.getByTestId('ticket-levels-note')).toHaveTextContent(
+      'Your level to the nearest ₹0.05; the other set at the fill.',
+    )
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Open paper trade' }))
       await Promise.resolve()
     })
-    expect(open).toHaveBeenCalledWith(target, { quoted: 81, target: 120, stop: null }, 'INTRADAY')
+    expect(open).toHaveBeenCalledWith(
+      target,
+      { quoted: 81, target: 120.45, stop: null },
+      'INTRADAY',
+    )
+  })
+
+  it.each([
+    ['an option', 0.05, '₹0.05'],
+    ['an MCX future', 1, '₹1'],
+  ])('steps the boxes by the tick and names it: %s (E92)', async (_, tick, named) => {
+    await show({ tick })
+    expect(box('Target')).toHaveAttribute('step', String(tick))
+    expect(box('Stop')).toHaveAttribute('step', String(tick))
+    fireEvent.change(box('Target'), { target: { value: '120' } })
+    fireEvent.change(box('Stop'), { target: { value: '70' } })
+    expect(screen.getByTestId('ticket-levels-note')).toHaveTextContent(
+      `Your levels, to the nearest ${named}.`,
+    )
   })
 
   it('shows a refusal and will not open', async () => {
@@ -283,6 +305,7 @@ describe('TradeTicket lots for a future (E28, E73)', () => {
     strike: 0,
     lots: 3,
     qty: 30,
+    tick: 1,
   }
 
   async function showFuture() {

@@ -43,7 +43,7 @@ that read it. What follows is the full app.
   OI walls, IV skew), and USD/INR, the other metal and the world spot price. Every vote is visible, and any factor can be switched off for one
   index or metal contract.
 - **Signals:** an index signal says which ATM call or put to buy, a bullion signal whether
-  to buy or sell the future, with entry, target and stop (whole rupees; the stop sized
+  to buy or sell the future, with entry, target and stop (on the exchange's tick; the stop sized
   from the 1-minute ATR and the target a multiple of it, index points via delta on expiry
   day) shown as fired and live while it waits. Every index signal is
   scored by what its option did next; an order-flow trigger runs in shadow beside the

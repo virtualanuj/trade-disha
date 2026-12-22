@@ -1011,7 +1011,7 @@ POST /paper-trades/manual {index, direction, strike?, quoted?, target?, stop?, c
     ticket's `fill` is that price
   → a level left out is the signal rule's at the fill (§21.2: a percentage of the fill,
     or on expiry day the index points through the option's delta; a future's
-    percentage either side); a typed level is kept, rounded to the nearest rupee (§21.2)
+    percentage either side); a typed level is kept, rounded to the exchange's tick (§21.2)
   → both must stand at the fill and at the LTP: stop < price < target, mirrored for a
     short (else 409, nothing opened)
   → signal_entry = `quoted`, the price the ticket showed (the fill if none), so
@@ -1026,7 +1026,7 @@ The level rule lives in one place for signals and these trades
 target and stop of any open trade, from a signal or by hand. They are checked against the
 current price the same way (so a live feed is needed), the trade is marked
 `levels_edited`, and the next tick is checked against them. They are rounded to the
-nearest rupee first (§21.2). Every set of levels a trade has
+exchange's tick first (§21.2). Every set of levels a trade has
 had is a row in `paper_trade_levels`: the ones it opened with (`entry`), then each change
 (`edit`), with the time and the price then.
 
@@ -2042,7 +2042,8 @@ NIFTY tab                           Headlines minimised
   contract and expiry, the price now (the socket's, once it has one), quantity, charges (each line once opened), the
   money needed to open it and the money free for it, and Target and Stop boxes filled with the
   signal rule's levels, with the net P&L at each (`LevelPnl`: as typed, if filled at the
-  price now, after charges, a level rounded to the rupee as the server will keep it), and a
+  price now, after charges, a level rounded to the tick as the server will keep it; the arrows
+  move one tick), and a
   **Lots** box filled with the lots the market last opened a trade with (as on the signal
   card), else the contract's default (`paper.lots`, `bullion.<contract>_lots`); a whole
   number from 1 to 100 asks the server again, so quantity, charges and money needed follow, and
@@ -3295,10 +3296,14 @@ ones; alone (replay without `replay_bullion`) it carries the whole group.
   `target = entry + |delta| × target_points`, `stop = entry − |delta| × stop_points`,
   floored at `0.05`. `delta` from feed or computed (§19.2). Both the point and premium
   values are stored and shown.
-- **Whole rupees.** Every target and stop, index or bullion, is rounded to the nearest
-  rupee, half a rupee up (`signal_common.py:round_levels`): as fired, live, at a paper trade's
-  fill, on the ticket, and when the trader types or changes them. A level the rounding puts
-  on or past the entry moves out to the next whole rupee beyond it, so no trade opens on its
+- **The exchange's tick.** Every target and stop is rounded to the contract's price step, half
+  a step up (`signal_common.py:round_levels`): ₹0.05 for an NSE index option
+  (`nse:engine/signals.py:OPTION_TICK`), ₹1 for an MCX gold or silver future, minis included
+  (`bullion:engine/signals.py:FUTURE_TICK`). Each market gives its step to its trades as
+  `TradeRules.tick`, and the page gets it as `tick` on the ticket and the trade. It holds as
+  fired, live, at a paper trade's fill, on the ticket, and when the trader types or changes
+  them. A level the rounding puts
+  on or past the entry moves out to the next tick beyond it, so no trade opens on its
   own target or stop; an option's stop never goes below `0.05`. A typed level is only
   rounded, never moved: one that lands on or past the price is refused (§8.1).
 - **Live levels.** The fired levels are stored and never change. While a
@@ -3306,7 +3311,7 @@ ones; alone (replay without `replay_bullion`) it carries the whole group.
   to the price now (`signal_common.py:rescale_levels`): a percentage signal keeps its target/entry
   and stop/entry ratios (so a config change after it fired does not move it; the ratios are
   of the rounded fired levels, so they can differ from the percentages by up to half a
-  rupee over the entry); an ATR or
+  tick over the entry); an ATR or
   expiry-day signal re-applies its index points through the option's **current** delta
   (from the feed, else Black-Scholes). `SignalOut.live` = {ltp, target, stop}, `None` once
   the signal has ended; a `signal_live` frame carries every active signal once a second. The
@@ -3729,7 +3734,7 @@ and bullion liveness (§23.2).
   `reward_risk` times that in its favour (`target_basis = atr`, the rupee distances
   stored as `target_points` / `stop_points`; a live level and a fill keep those distances
   on the signal's side); with `levels = pct` or until the ATR is known, `target_pct` /
-  `stop_pct` of the price. In whole rupees (§21.2). One active
+  `stop_pct` of the price. On MCX's tick, whole rupees (§21.2). One active
   signal per contract; TTL lapse, reversal (sign flip or inside the neutral band) and re-arm
   as §21.1.
 - **Gates**, in order: `disabled` (`bullion.signals = off`), `below_threshold`,

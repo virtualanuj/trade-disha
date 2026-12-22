@@ -6,6 +6,7 @@ from collections.abc import Callable
 from datetime import date, time
 
 from tradedisha.core.engine.trading import TradeRules
+from tradedisha.nse.engine.signals import OPTION_TICK
 from tradedisha.nse.instruments.resolve import INDEX_NAMES
 from tradedisha.nse.parameters import NseParams
 
@@ -25,6 +26,7 @@ def index_rules(
         closes=lambda expiry, day: expiry_closes if expiry == day.isoformat() else closes,
         lots=lambda p, _c: p.paper.lots,
         charges="option",
+        tick=OPTION_TICK,
         last_entry=lambda p, expiry_day: (
             p.signal.last_signal_time_expiry if expiry_day else p.signal.last_signal_time
         ),

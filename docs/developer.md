@@ -564,7 +564,7 @@ Tests: `backend/packages/nse/tests/test_signals.py` (table-driven lifecycle).
      - that distance is held between 8 % and 25 % of the premium (`clamp_distance`);
      - the target is `reward_risk` (1.5) × the stop distance (`atr_levels`).
    - **no ATR or delta yet:** `pct` (`_pct`): +30 % / −15 % of the premium.
-   - Levels are rounded to the rupee (`round_levels`).
+   - Levels are rounded to the exchange's tick (`round_levels`, `OPTION_TICK`).
 4. **The `Signal`** (a frozen dataclass) is built. It carries:
    - the entry, target and stop, and the basis behind them;
    - the bias, strength and full `breakdown_json`;

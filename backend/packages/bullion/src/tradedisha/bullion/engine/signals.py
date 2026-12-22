@@ -45,11 +45,13 @@ from tradedisha.core.market.candles import Candle
 
 log = logging.getLogger(__name__)
 
+FUTURE_TICK = 1.0  # MCX's price step for gold and silver futures, minis included (E92)
+
 
 def future_level_set(
     direction: Direction, entry: float, p: BullionParams, candles: Sequence[Candle] = ()
 ) -> Levels:
-    """Target and stop for a future entered at `entry`, in whole rupees: the stop
+    """Target and stop for a future entered at `entry`, on MCX's tick: the stop
     `atr_stop_mult` ATRs of the contract's 1-minute `candles` against the trade, held
     between `atr_min_stop_pct` and `atr_max_stop_pct` of the price, and the target
     `reward_risk` times that in its favour (E55); a percentage of the price either way
@@ -60,11 +62,13 @@ def future_level_set(
     a = atr_now(candles, b.atr_period) if b.levels == "atr" else None
     if a is not None:
         dist = clamp_distance(b.atr_stop_mult * a, entry, b.atr_min_stop_pct, b.atr_max_stop_pct)
-        target, stop = round_levels(direction, entry, *atr_levels(side, entry, dist, b.reward_risk))
+        target, stop = round_levels(
+            direction, entry, *atr_levels(side, entry, dist, b.reward_risk), FUTURE_TICK
+        )
         return "atr", target, stop, b.reward_risk * dist, dist, None
     target = entry * (1 + side * b.target_pct / 100)
     stop = entry * (1 - side * b.stop_pct / 100)
-    return "pct", *round_levels(direction, entry, target, stop), None, None, None
+    return "pct", *round_levels(direction, entry, target, stop, FUTURE_TICK), None, None, None
 
 
 def future_levels(
@@ -149,7 +153,7 @@ class BullionSignalEngine:
         return LiveLevels(tick.ltp, target, stop)
 
     def levels_at(self, s: Signal, price: float) -> tuple[float, float]:
-        return rescale_levels(s, price, None)
+        return rescale_levels(s, price, None, FUTURE_TICK)
 
     def manual_contract(
         self, index: str, direction: Direction, strike: float | None, contract: str | None = None

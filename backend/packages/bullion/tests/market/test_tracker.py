@@ -10,6 +10,7 @@ from pathlib import Path
 import httpx
 import pytest
 
+from tradedisha.bullion.engine.signals import FUTURE_TICK
 from tradedisha.bullion.indicators.futures import MinuteBook
 from tradedisha.bullion.market.tracker import (
     CONTRACTS,
@@ -52,6 +53,15 @@ async def test_load_contracts_downloads_once(tmp_path: Path) -> None:
     assert first["GOLD"].next is not None
     assert first["GOLD"].next.instrument_key == "MCX_FO|559933"
     assert mcx_master_path(tmp_path, TODAY).exists()
+
+
+async def test_every_contract_moves_in_the_tick_levels_are_rounded_to(tmp_path: Path) -> None:
+    """The file's own price step, for the minis too (E92)."""
+    master = gzip.compress(json.dumps(mcx_records()).encode())
+    contracts = await load_contracts(
+        upstox_rest(lambda _: httpx.Response(200, content=master), tmp_path), TODAY
+    )
+    assert {c.near.tick_size for c in contracts.values()} == {FUTURE_TICK}
 
 
 async def test_load_contracts_never_raises(tmp_path: Path) -> None:

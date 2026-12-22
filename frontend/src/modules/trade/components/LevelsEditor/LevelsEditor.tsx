@@ -16,7 +16,7 @@ interface Props {
 
 /**
  * Change an open paper trade's target and stop (E23). The server rounds them to the
- * nearest rupee (E24), checks them against the current price and refuses, with the
+ * exchange's tick (E92), checks them against the current price and refuses, with the
  * reason, levels the price has already passed. The
  * trade itself comes back on the socket, so nothing here touches the store.
  */
@@ -48,7 +48,7 @@ export function LevelsEditor({ trade, onDone, save = setTradeLevels }: Props) {
 
   return (
     <form
-      noValidate // the server rounds to the rupee; the step only sets the arrows
+      noValidate // the server rounds to the tick; the step only sets the arrows
       className="flex flex-wrap items-center gap-2 py-1 font-sans text-xs"
       aria-label={`Levels for ${trade.trading_symbol}`}
       onSubmit={(e) => {
@@ -60,6 +60,7 @@ export function LevelsEditor({ trade, onDone, save = setTradeLevels }: Props) {
         label="Target"
         hint={short ? 'below the price' : 'above the price'}
         value={target}
+        tick={trade.tick}
         onChange={setTarget}
         cls="text-bull"
       />
@@ -67,6 +68,7 @@ export function LevelsEditor({ trade, onDone, save = setTradeLevels }: Props) {
         label="Stop"
         hint={short ? 'above the price' : 'below the price'}
         value={stop}
+        tick={trade.tick}
         onChange={setStop}
         cls="text-bear"
       />
@@ -96,18 +98,21 @@ export function LevelsEditor({ trade, onDone, save = setTradeLevels }: Props) {
 
 /**
  * A target or stop price box, also used by the trade ticket. The value stays text so a
- * half-typed number is kept; `cls` colours the label, `hint` is its hover title.
+ * half-typed number is kept; `cls` colours the label, `hint` is its hover title, and the
+ * arrows move by `tick`, the exchange's price step (null: not known).
  */
 export function LevelInput({
   label,
   hint,
   value,
+  tick,
   onChange,
   cls,
 }: {
   label: string
   hint: string
   value: string
+  tick: number | null
   onChange: (v: string) => void
   cls: string
 }) {
@@ -117,7 +122,7 @@ export function LevelInput({
       <input
         type="number"
         inputMode="decimal"
-        step="1"
+        step={tick ?? 'any'}
         min="0"
         value={value}
         onChange={(e) => {

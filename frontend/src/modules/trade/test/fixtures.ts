@@ -29,6 +29,7 @@ export const trade: PaperTradeOut = {
   entry_charges: 60,
   exit_fixed: 0,
   exit_pct: 0,
+  tick: 0.05,
   status: 'open',
   exit_price: null,
   exit_ts: null,

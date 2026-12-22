@@ -76,6 +76,8 @@ class PaperTradeOut(BaseModel):
     entry_charges: float
     exit_fixed: float
     exit_pct: float
+    # the exchange's price step, which new levels are rounded to (E92); None: market not loaded
+    tick: float | None
     status: str
     exit_price: float | None
     exit_ts: int | None
@@ -278,6 +280,7 @@ class TicketOut(BaseModel):
     expiry: str
     lots: int
     qty: int
+    tick: float  # the exchange's price step: the levels are rounded to it
     ltp: float | None
     ltp_ts: int | None
     fill: float | None  # what it would open at: the ask, or a seller's bid
@@ -329,6 +332,7 @@ def trade_out(state: AppState, t: PaperTrade) -> PaperTradeOut:
         entry_charges=entry_charges,
         exit_fixed=exit_fixed,
         exit_pct=exit_pct,
+        tick=next((m.rules.tick for m in _managers(state) if m.rules.owns(t.index)), None),
         expiry_when=_expiry_when(state, t),
     )
     if t.first_exit_hint_price is not None:
@@ -476,8 +480,8 @@ async def open_manual(body: ManualOpenRequest, state: State) -> PaperTradeOut:
 
 @router.patch("/paper-trades/{trade_id}/levels", response_model=PaperTradeOut)
 async def set_levels(trade_id: str, body: LevelsRequest, state: State) -> PaperTradeOut:
-    """Change an open trade's target and stop (E23), rounded to the rupee and checked
-    against the current price; refused while the feed is not live."""
+    """Change an open trade's target and stop (E23), rounded to the exchange's tick
+    and checked against the current price; refused while the feed is not live."""
     try:
         known = PaperTradeStore(state.conn).get(trade_id)
         if known is None:

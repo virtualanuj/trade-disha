@@ -85,6 +85,7 @@ class TradeRules[P]:
     closes: Callable[[str, date], time]
     lots: Callable[[P, ManualContract], int]  # the default for a contract
     charges: ChargeSchedule
+    tick: float  # the exchange's price step: targets and stops are rounded to it (E92)
     # the margin the bank holds while a trade is open: (params, index, the order's value).
     # None: the contract is paid for in full (an option)
     margin: Callable[[P, str, float], float] | None = None

@@ -3326,6 +3326,21 @@ boxes' open, high, low and close in `OptionWeek`.
 **Checked:** the index's candles fetched from Upstox into a scratch database that held the chart without
 them, and the page looked at on it, dark and light, 800 and 1440 px, the week and one day.
 
+## Milestone E92 — Targets and stops on the exchange's tick (22/12/2026, enhancement 92)
+
+**Goal:** type an option's target and stop with their paise, at prices the exchange would take.
+
+**Built:**
+- core: `round_to_tick`, `round_levels` and `rescale_levels` on a tick (`engine/signal_common.py`);
+  `TradeRules.tick`.
+- nse and bullion: `OPTION_TICK` (0.05) and `FUTURE_TICK` (1).
+- trade: typed and changed levels on the market's tick; `tick` on the ticket and the trade.
+- Page: the boxes step by the tick, and the notes and the P&L under them use it.
+
+**Checked:** in the browser on the synthetic feed, with a scratch database: a NIFTY option typed, stepped,
+changed and refused, a gold future kept in whole rupees, a signal's fired and live levels and the trade
+from it, and a target on the trade's chart.
+
 ## Milestone S3 — Switch on, on evidence (planned)
 
 - After at least five live sessions recorded with S2, compare the two scorecard rows and

@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import date, time, timedelta
 
+from tradedisha.bullion.engine.signals import FUTURE_TICK
 from tradedisha.bullion.market.tracker import CONTRACTS
 from tradedisha.bullion.parameters import BullionParams
 from tradedisha.core.clock import MarketClock
@@ -32,6 +33,7 @@ def bullion_rules(
         closes=lambda _expiry, _day: closes,
         lots=lambda p, c: p.bullion.lots_for(c.product or c.index),
         charges="future",
+        tick=FUTURE_TICK,
         margin=lambda p, metal, value: p.bullion.margin_pct(metal) / 100 * value,
         entry_block=entry_block,
         last_entry=lambda p, _expiry_day: p.bullion.last_signal_time,

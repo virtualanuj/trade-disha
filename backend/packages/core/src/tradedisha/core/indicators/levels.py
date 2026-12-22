@@ -4,7 +4,7 @@ A fixed-percentage stop ignores how fast the market is moving: tight in a fast m
 taken out by an ordinary spike, wide in a quiet one it gives back more than the move
 warrants. Here the stop is a multiple of the recent 1-minute ATR, held between a floor and
 a cap as a percentage of the price it is taken from, and the target is a fixed multiple
-of the stop (reward to risk). The engines turn these raw levels into whole rupees.
+of the stop (reward to risk). The engines turn these raw levels into prices on the exchange's tick.
 """
 
 from __future__ import annotations

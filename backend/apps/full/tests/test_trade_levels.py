@@ -11,7 +11,7 @@ from tradedisha.trade.trades import PaperError
 
 def test_a_signal_trade_gets_new_levels_and_the_next_tick_uses_them() -> None:
     h = IndexPaperHarness()
-    t = h.open(fill=101.0)  # target 131, stop 86
+    t = h.open(fill=101.0)  # target 131.30, stop 85.85
     h.now += 30_000
     edited = h.paper.set_levels(t.id, target=110.0, stop=95.0)
 
@@ -20,7 +20,7 @@ def test_a_signal_trade_gets_new_levels_and_the_next_tick_uses_them() -> None:
     assert h.paper.store.get(t.id) == edited
     assert h.updates[-1] == edited
     entry, edit = h.paper.store.levels(t.id)
-    assert (entry.source, entry.target, entry.stop) == ("entry", 131.0, 86.0)
+    assert (entry.source, entry.target, entry.stop) == ("entry", 131.3, 85.85)
     assert (edit.source, edit.target, edit.stop, edit.ltp, edit.ts) == (
         "edit",
         110.0,

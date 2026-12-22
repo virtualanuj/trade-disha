@@ -88,7 +88,8 @@ same parts, which are core's:
   block a signal.
 - **Target and stop.** By default the stop is sized from the ATR (the average 1-minute
   range) of the market's own candles, held between a smallest and a largest distance, and
-  the target is a multiple of that distance. Every level is a whole rupee. The levels as
+  the target is a multiple of that distance. Every level is a price the exchange
+  takes: on its tick, ₹0.05 for a NIFTY option and ₹1 for a gold or silver future. The levels as
   fired are stored and never change; while a signal waits, its live levels are the same
   rule applied to the price now, and a paper trade opened from it takes those.
 - **Paper trades** are followed tick by tick to an exit: the target, the stop, the
@@ -118,7 +119,7 @@ switched back on).
 | Where each vote's data came from | `core:engine/evidence.py` |
 | The trend votes both engines use (EMA cross, VWAP, supertrend) | `core:indicators/trend.py` |
 | The stored bias and the chart's lines | `core:engine/bias_common.py` |
-| The signal, its table, whole rupees and live levels | `core:engine/signal_common.py` |
+| The signal, its table, rounding to the tick and live levels | `core:engine/signal_common.py` |
 | ATR-sized target and stop | `core:indicators/levels.py` |
 | Paper trades and their exits, hints, the paper bank | `trade:trades.py`, `trade:hints.py`, `trade:bank.py` |
 | Parameter versions and factor switches | `core:parameters/service.py` (`set_factor`), `core:parameters/model.py` |
@@ -604,7 +605,7 @@ and closer when it is quiet:
 
 Example: NIFTY's ATR is 10 points and the call at ₹150 has delta 0.5. The stop is
 3 × 10 = 30 points, 0.5 × 30 = ₹15 of premium (10 %, inside 8 % to 25 %): stop ₹135,
-target 150 + 1.5 × 15 = ₹172.50, ₹173 in whole rupees. With an ATR of 4 the ₹6 distance
+target 150 + 1.5 × 15 = ₹172.50. With an ATR of 4 the ₹6 distance
 is under 8 % and becomes ₹12.
 
 Until the index has `atr_period` (25) closed 1-minute candles today, without a delta, or
@@ -633,13 +634,14 @@ the risk-free rate. If `signal.expiry_points` has no entry for the index, the no
 percentages are used on expiry day too. Example: NIFTY call at ₹60 with delta 0.5 gives
 target 60 + 0.5 × 40 = ₹80 and stop 60 − 0.5 × 20 = ₹50.
 
-**Whole rupees.** Target and stop are then rounded to the nearest rupee, half a rupee up
-(`round_levels` in `core:engine/signal_common.py`), for every instrument and everywhere: as fired,
-live, at a paper trade's fill and on the ticket of a trade opened by hand. A level the
-rounding would put on or past the entry moves out to the next whole rupee beyond it, so a
-trade never opens on its own target or stop; an option's stop never goes below ₹0.05, so
-below a rupee it is ₹0.05. Example: entry ₹2.00 with a −15 % stop at ₹1.70 rounds onto the
-entry (₹2), so the stop moves out to ₹1.
+**The exchange's tick.** Target and stop are then rounded to the nearest price the exchange
+takes, half a step up (`round_levels` in `core:engine/signal_common.py`): ₹0.05 for a NIFTY
+option, ₹1 for a gold or silver future. This holds everywhere: as fired, live, at a paper
+trade's fill and on the ticket of a trade opened by hand. A level the rounding would put on or
+past the entry moves out to the next tick beyond it, so a trade never opens on its own target
+or stop; an option's stop never goes below ₹0.05. Examples: entry ₹101.50 with a −15 % stop at
+₹86.275 gives ₹86.30; entry ₹0.10 with its stop at ₹0.085 rounds onto the entry (₹0.10), so
+the stop moves out to ₹0.05.
 
 **What a signal records** (table `signals`):
 
@@ -658,7 +660,7 @@ entry (₹2), so the stop moves out to ₹1.
 
 **Live levels while the signal waits.** The three prices above are the **fired** levels
 and are never changed. While the signal is active, the card also shows **live** levels:
-the same rule applied to the option's price now, again in whole rupees. A percentage
+the same rule applied to the option's price now, again on the tick. A percentage
 signal keeps the target/entry and stop/entry ratios of its rounded fired levels (so
 editing the config later does not move it); an ATR or expiry-day signal re-applies its
 index points through the option's **current** delta. They are sent once a second. When you
@@ -1156,7 +1158,7 @@ section 8; `bullion.levels = atr`), on the signal's side:
 | Target | entry + 2 × distance | entry − 2 × distance |
 | Stop | entry − distance | entry + distance |
 
-Both are rounded to the whole rupee, half a rupee up, as in section 8. A quiet market's
+Both are rounded to MCX's tick, the whole rupee, half a rupee up, as in section 8. A quiet market's
 stop sits near 0.4 %, a fast one's at most 1.2 %. Until the contract has
 `atr_period` (25) closed 1-minute candles today, or with `levels = pct`, they are
 percentages of the entry instead: target `bullion.target_pct`, stop `bullion.stop_pct`.

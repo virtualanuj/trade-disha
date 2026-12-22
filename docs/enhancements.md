@@ -399,6 +399,29 @@ chart".
 
 **Built:** Milestone E91 (plan.md); spec §18.4, §22.2.
 
+### 92. Targets and stops on the exchange's tick (22/12/2026)
+
+**Asked:** "ability to provide rates upto two decimal numbers in target stop in an order window", then
+"Use NSE option and MCX rule for tick in decimal places".
+
+**Decided:**
+- Every target and stop is on the exchange's price step: ₹0.05 for a NIFTY option, ₹1 for the MCX gold and
+  silver futures and their minis. So an option's stop of 95.45 is kept, and a future's stays in whole rupees.
+- It holds for every level, not only typed ones: a signal's as fired and live, a trade's at its fill, and
+  the ticket's.
+- This replaces intent.md's "Targets and stops are whole rupees" and "Rounding to the rupee" (item 24).
+
+**Builder's calls:**
+- A typed price between two steps goes to the nearest one, half up, and is not refused: 95.43 becomes 95.45.
+- A worked-out level that would land on the entry moves one step out (it was a rupee).
+- The arrows of the Target and Stop boxes move one step, as in a broker's order window.
+- The step is one constant per market, checked in tests against the exchange's instrument file. A
+  trade carried overnight may outlive its contract's place in the loaded file, so it is not read from there.
+- Signals and trades already stored keep their levels. A replay of an old day can score a NIFTY signal
+  a little differently, its levels having moved by up to about 50 paise.
+
+**Built:** Milestone E92 (plan.md); spec §8.1, §21.2.
+
 ## Open
 
 ### 8b. Chain parameters that are not read

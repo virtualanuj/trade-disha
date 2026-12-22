@@ -13,12 +13,12 @@ describe('LevelsEditor', () => {
     expect(box('Target')).toHaveValue(130)
     expect(box('Stop')).toHaveValue(85)
     fireEvent.change(box('Target'), { target: { value: '140' } })
-    fireEvent.change(box('Stop'), { target: { value: '95.5' } })
+    fireEvent.change(box('Stop'), { target: { value: '95.45' } })
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Save' }))
       await Promise.resolve()
     })
-    expect(save).toHaveBeenCalledWith('t1', 140, 95.5)
+    expect(save).toHaveBeenCalledWith('t1', 140, 95.45)
     expect(onDone).toHaveBeenCalled()
   })
 
@@ -29,6 +29,8 @@ describe('LevelsEditor', () => {
     expect(pnl).toHaveTextContent('At stop −₹1,100')
     fireEvent.change(box('Stop'), { target: { value: '95' } })
     expect(pnl).toHaveTextContent('At stop −₹450')
+    fireEvent.change(box('Stop'), { target: { value: '95.4' } }) // 5.60 x 65 + 60
+    expect(pnl).toHaveTextContent('At stop −₹424')
   })
 
   it('shows the refusal and stays open', async () => {
@@ -64,7 +66,12 @@ describe('LevelsEditor', () => {
   })
 })
 
-it('steps the boxes in whole rupees', () => {
-  render(<LevelsEditor trade={trade} onDone={vi.fn()} save={vi.fn()} />)
-  expect(screen.getByRole('spinbutton', { name: 'Target' })).toHaveAttribute('step', '1')
+it.each([
+  ['an option', 0.05, '0.05'],
+  ['an MCX future', 1, '1'],
+  ['a market not loaded', null, 'any'],
+])('steps the boxes by the exchange’s tick: %s (E92)', (_, tick, step) => {
+  render(<LevelsEditor trade={{ ...trade, tick }} onDone={vi.fn()} save={vi.fn()} />)
+  expect(box('Target')).toHaveAttribute('step', step)
+  expect(box('Stop')).toHaveAttribute('step', step)
 })

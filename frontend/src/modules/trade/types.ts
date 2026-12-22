@@ -149,6 +149,9 @@ export interface PaperTradeOut {
   /** the closing order's charges: a flat part, and a % of its value */
   exit_fixed: number
   exit_pct: number
+  /** the exchange's price step, which new levels are rounded to (E92); null when the trade's
+   * market is not loaded */
+  tick: number | null
   status: 'open' | 'closed'
   exit_price: number | null
   exit_ts: number | null
@@ -295,6 +298,8 @@ export interface TicketOut {
   expiry: string
   lots: number
   qty: number
+  /** the exchange's price step: the levels are rounded to it (E92) */
+  tick: number
   ltp: number | null
   ltp_ts: number | null
   /** what it would open at: the ask, or the bid for a sale */

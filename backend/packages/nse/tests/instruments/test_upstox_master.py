@@ -7,6 +7,7 @@ from pathlib import Path
 
 import httpx
 
+from tradedisha.nse.engine.signals import OPTION_TICK
 from tradedisha.nse.instruments.resolve import index_requests, resolve_index
 from tradedisha.testsupport.master import nse_records
 from tradedisha.upstox.instruments.master import (
@@ -26,7 +27,7 @@ def test_parse_keeps_only_the_wanted_index_and_maps_fields() -> None:
     assert opt.instrument_key.startswith("NSE_FO|")
     assert opt.expiry == date(2026, 11, 10)
     assert opt.lot_size == 65
-    assert opt.tick_size == 0.05
+    assert opt.tick_size == OPTION_TICK == 0.05  # targets and stops are rounded to it (E92)
     fut = next(i for i in master if i.instrument_type == "FUT")
     assert fut.strike is None
 

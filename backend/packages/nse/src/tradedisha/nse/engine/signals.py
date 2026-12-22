@@ -51,6 +51,8 @@ from tradedisha.nse.parameters import NseParams
 
 log = logging.getLogger(__name__)
 
+OPTION_TICK = 0.05  # NSE's price step for an index option (E92)
+
 
 def expiry_close_ms(expiry_iso: str, market_close: time) -> int:
     y, m, d = (int(x) for x in expiry_iso.split("-"))
@@ -191,7 +193,7 @@ class SignalEngine:
     def levels_at(self, s: Signal, price: float) -> tuple[float, float]:
         """Target and stop if `s` were entered at `price` now (a paper trade's fill)."""
         delta = self._live_delta(s) if s.target_basis == "points" else None
-        return rescale_levels(s, price, delta)
+        return rescale_levels(s, price, delta, OPTION_TICK)
 
     def _leg(self, s: Signal) -> LegState | None:
         chain = self._chains.get(s.index)
@@ -243,7 +245,9 @@ class SignalEngine:
             return atr if atr is not None else self._pct(entry, p)
         delta = self._delta(index, strike, direction, now)
         d = abs(delta or 0.0)
-        target, stop = round_levels(direction, entry, entry + d * pts.target, entry - d * pts.stop)
+        target, stop = round_levels(
+            direction, entry, entry + d * pts.target, entry - d * pts.stop, OPTION_TICK
+        )
         return "points", target, stop, pts.target, pts.stop, delta
 
     def _atr_levels(
@@ -271,7 +275,9 @@ class SignalEngine:
         dist = clamp_distance(
             d * sg.atr_stop_mult * a, entry, sg.atr_min_stop_pct, sg.atr_max_stop_pct
         )
-        target, stop = round_levels(direction, entry, *atr_levels(1, entry, dist, sg.reward_risk))
+        target, stop = round_levels(
+            direction, entry, *atr_levels(1, entry, dist, sg.reward_risk), OPTION_TICK
+        )
         stop_pts = dist / d
         return "atr", target, stop, sg.reward_risk * stop_pts, stop_pts, delta
 
@@ -482,6 +488,7 @@ class SignalEngine:
             entry,
             entry * (1 + p.signal.target_pct / 100),
             entry * (1 + p.signal.stop_pct / 100),
+            OPTION_TICK,
         )
         return "pct", target, stop, None, None, None
 

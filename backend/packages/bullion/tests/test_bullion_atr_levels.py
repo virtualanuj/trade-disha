@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from tradedisha.bullion.engine.signals import FUTURE_TICK
 from tradedisha.core.engine.signal_common import Signal, rescale_levels
 from tradedisha.core.market.candles import Candle
 from tradedisha.testsupport.bullion import GOLD_KEY, SILVER_KEY, SignalHarness, at
@@ -68,7 +69,7 @@ def test_while_the_atr_warms_up_the_percentage_rule_applies(tmp_path: Path) -> N
 
 def test_a_short_filled_at_another_price_keeps_its_rupee_distances(tmp_path: Path) -> None:
     _, s = _fire(tmp_path, SILVER_KEY, "SILVER", 170_000.0, 160.0, -0.65)
-    assert rescale_levels(s, 169_900.0, None) == (168_940.0, 170_380.0)
+    assert rescale_levels(s, 169_900.0, None, FUTURE_TICK) == (168_940.0, 170_380.0)
 
 
 def test_a_trade_by_hand_takes_the_atr_rule_too(tmp_path: Path) -> None:

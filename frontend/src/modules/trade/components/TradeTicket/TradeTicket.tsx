@@ -5,7 +5,7 @@ import type { TicketTarget } from '../../../../core/api/types'
 import type { PaperTradeOut, Product, TicketOut } from '../../types'
 import { directionLabel, instrumentLabel, isFuture, isLong } from '../../../../core/lib/direction'
 import { fmtDate, fmtPrice, fmtRupees } from '../../../../core/lib/format'
-import { parseLevel, parseLots, rememberLots, rememberedLots } from '../../lib/ticket'
+import { nearestTick, parseLevel, parseLots, rememberLots, rememberedLots } from '../../lib/ticket'
 import { Charges } from '../Charges/Charges'
 import { LevelPnl } from '../LevelPnl/LevelPnl'
 import { LevelInput } from '../LevelsEditor/LevelsEditor'
@@ -175,7 +175,7 @@ export function TradeTicket({
         ) : null}
         {ticket ? (
           <form
-            noValidate // the server rounds to the rupee; the step only sets the arrows
+            noValidate // the server rounds to the tick; the step only sets the arrows
             className="flex flex-col gap-3"
             onSubmit={(e) => {
               e.preventDefault()
@@ -275,6 +275,7 @@ export function TradeTicket({
                 label="Target"
                 hint={short ? 'below the price' : 'above the price'}
                 value={targetText ?? (ticket.target === null ? '' : String(ticket.target))}
+                tick={ticket.tick}
                 onChange={setTargetText}
                 cls="text-bull"
               />
@@ -282,6 +283,7 @@ export function TradeTicket({
                 label="Stop"
                 hint={short ? 'above the price' : 'below the price'}
                 value={stopText ?? (ticket.stop === null ? '' : String(ticket.stop))}
+                tick={ticket.tick}
                 onChange={setStopText}
                 cls="text-bear"
               />
@@ -298,6 +300,7 @@ export function TradeTicket({
                   entry_charges: ticket.entry_charges,
                   exit_fixed: ticket.exit_fixed,
                   exit_pct: ticket.exit_pct,
+                  tick: ticket.tick,
                 }}
                 target={targetText ?? (ticket.target === null ? '' : String(ticket.target))}
                 stop={stopText ?? (ticket.stop === null ? '' : String(ticket.stop))}
@@ -308,8 +311,8 @@ export function TradeTicket({
               {targetText === null && stopText === null
                 ? 'Signal rule: worked out again at the fill.'
                 : targetText !== null && stopText !== null
-                  ? 'Your levels, to the nearest rupee.'
-                  : 'Your level to the nearest rupee; the other set at the fill.'}
+                  ? `Your levels, ${nearestTick(ticket.tick)}.`
+                  : `Your level ${nearestTick(ticket.tick)}; the other set at the fill.`}
             </p>
             {ticket.refusal ? (
               <p className="text-warn" role="status" data-testid="ticket-refusal">

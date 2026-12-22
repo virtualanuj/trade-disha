@@ -51,12 +51,12 @@ def test_a_buyer_pays_the_ask_and_a_seller_gets_the_bid(
 
 
 def _bought(h: IndexPaperHarness) -> PaperTrade:
-    """A call bought at 101 with the last price at 100: target 131, stop 86."""
+    """A call bought at 101 with the last price at 100: target 131.30, stop 85.85."""
     signal = h.fire()
     h.tick(h.ce, 100.0, quote=(99.0, 101.0))
     trade = h.paper.open(signal.id)
     assert (trade.entry_price, trade.slippage) == (101.0, 1.0)
-    assert (trade.target_price, trade.stop_price) == (131.0, 86.0)
+    assert (trade.target_price, trade.stop_price) == (131.3, 85.85)
     return trade
 
 
@@ -72,10 +72,10 @@ def test_a_target_waits_for_the_bid_to_reach_it() -> None:
     trade = _bought(h)
     h.tick(h.ce, 132.0, quote=(130.5, 132.5))  # the last price is past it, no buyer is
     assert trade.id in h.paper.open_trades
-    h.tick(h.ce, 131.0, quote=(131.0, 132.0))
+    h.tick(h.ce, 131.5, quote=(131.3, 132.0))
     closed = _closed(h, trade)
-    assert (closed.exit_reason, closed.exit_price) == ("TARGET", 131.0)
-    assert closed.gross == 30.0 * h.r.lot_size
+    assert (closed.exit_reason, closed.exit_price) == ("TARGET", 131.3)
+    assert closed.gross == round(30.3 * h.r.lot_size, 2)
 
 
 def test_a_stop_goes_off_on_the_last_price_and_sells_at_the_bid() -> None:
@@ -83,7 +83,7 @@ def test_a_stop_goes_off_on_the_last_price_and_sells_at_the_bid() -> None:
     trade = _bought(h)
     h.tick(h.ce, 86.5, quote=(85.0, 87.0))  # a low bid alone does not set it off
     assert trade.id in h.paper.open_trades
-    h.tick(h.ce, 86.0, quote=(84.5, 86.0))
+    h.tick(h.ce, 85.85, quote=(84.5, 86.0))
     closed = _closed(h, trade)
     assert (closed.exit_reason, closed.exit_price) == ("STOP", 84.5)
 
@@ -123,7 +123,7 @@ def test_a_typed_level_must_stand_at_the_fill_and_at_the_last_price() -> None:
         h.paper.open_manual("NIFTY", "BUY_CE", strike, target=130.0, stop=101.0)
     quote = h.paper.quote_manual("NIFTY", "BUY_CE", strike)
     assert (quote.ltp, quote.fill, quote.refusal) == (100.0, 103.0, None)
-    assert quote.target == 134.0  # 30 % over the fill, not over the last price
+    assert quote.target == 133.9  # 30 % over the fill, not over the last price
 
 
 # -- the hours --------------------------------------------------------------------------

@@ -37,7 +37,7 @@ def test_a_paper_trade_takes_the_live_levels_at_its_fill() -> None:
         enforce_hours=False,
     )
     t = paper.open(s.id)
-    assert (t.entry_price, t.target_price, t.stop_price) == (160.0, 208.0, 137.0)
+    assert (t.entry_price, t.target_price, t.stop_price) == (160.0, 208.0, 136.0)
     assert t.signal_entry == 150.0  # the fired entry is kept for slippage
     assert t.slippage == pytest.approx(10.0)
 

@@ -120,33 +120,52 @@ class LiveLevels:
 STOP_FLOOR = 0.05  # an option's stop never goes below the smallest premium
 
 
-def round_rupee(value: float) -> float:
-    """The nearest whole rupee, half a rupee up (E24)."""
-    return float(math.floor(value + 0.5))
+# a price is a whole number of ticks to within this much of one: 100.35 / 0.05 is not quite
+# 2007 in floating point
+_TICK_SLACK = 1e-6
+
+
+def _at_tick(n: int, tick: float) -> float:
+    return round(n * tick, 2)
+
+
+def round_to_tick(value: float, tick: float) -> float:
+    """The nearest price the exchange takes, half a tick up (E92)."""
+    return _at_tick(math.floor(value / tick + 0.5 + _TICK_SLACK), tick)
+
+
+def _tick_above(value: float, tick: float) -> float:
+    return _at_tick(math.floor(value / tick + _TICK_SLACK) + 1, tick)
+
+
+def _tick_below(value: float, tick: float) -> float:
+    return _at_tick(math.ceil(value / tick - _TICK_SLACK) - 1, tick)
 
 
 def round_levels(
-    direction: Direction, entry: float, target: float, stop: float
+    direction: Direction, entry: float, target: float, stop: float, tick: float
 ) -> tuple[float, float]:
-    """Target and stop in whole rupees (E24). A level the rounding puts on or past `entry`
-    moves out to the next whole rupee beyond it, so nothing opens on its own target or
+    """Target and stop on the contract's `tick` (E92). A level the rounding puts on or past
+    `entry` moves out to the next tick beyond it, so nothing opens on its own target or
     stop; a long stop never goes below `STOP_FLOOR`. Mirrored for a short future."""
-    t, st = round_rupee(target), round_rupee(stop)
+    t, st = round_to_tick(target, tick), round_to_tick(stop, tick)
     if direction == "SELL_FUT":
         if t >= entry:
-            t = float(math.ceil(entry) - 1)
+            t = _tick_below(entry, tick)
         if st <= entry:
-            st = float(math.floor(entry) + 1)
+            st = _tick_above(entry, tick)
         return t, st
     if t <= entry:
-        t = float(math.floor(entry) + 1)
+        t = _tick_above(entry, tick)
     if st >= entry:
-        st = float(math.ceil(entry) - 1)
+        st = _tick_below(entry, tick)
     return t, max(STOP_FLOOR, st)
 
 
-def rescale_levels(s: Signal, price: float, delta: float | None) -> tuple[float, float]:
-    """(target, stop) for `s` entered at `price`, by the rule it fired under.
+def rescale_levels(
+    s: Signal, price: float, delta: float | None, tick: float
+) -> tuple[float, float]:
+    """(target, stop) for `s` entered at `price`, by the rule it fired under, on `tick`.
 
     A percentage signal keeps its target/entry and stop/entry ratios, so a config change
     after it fired does not move it. An expiry-day or ATR signal re-applies its points: an
@@ -166,7 +185,7 @@ def rescale_levels(s: Signal, price: float, delta: float | None) -> tuple[float,
         stop = price * s.stop_price / s.entry_price
     else:
         return s.target_price, s.stop_price
-    return round_levels(s.direction, price, target, stop)
+    return round_levels(s.direction, price, target, stop, tick)
 
 
 _COLS = [f.name for f in fields(Signal)]

@@ -42,18 +42,21 @@ def test_check_levels(
     down=st.floats(min_value=0.0, max_value=1_000.0),
     direction=st.sampled_from(["BUY_CE", "BUY_PE", "BUY_FUT", "SELL_FUT"]),
 )
-def test_rounded_levels_are_whole_and_bracket_the_entry(
+def test_rounded_levels_are_on_the_tick_and_bracket_the_entry(
     entry: float, up: float, down: float, direction: Direction
 ) -> None:
     entry = round(entry, 2)
+    tick = 0.05
     if direction in {"BUY_FUT", "SELL_FUT"}:
+        tick = 1.0
         # a future is priced in thousands (an option can be paise); above the largest move,
         # so a short's target stays above zero
         entry = max(entry, 2_000.0)
     short = direction == "SELL_FUT"
     target = entry - up if short else entry + up
     stop = entry + down if short else max(0.05, entry - down)
-    t, s = round_levels(direction, entry, target, stop)
-    assert t == int(t)
-    assert s == int(s) or s == 0.05
+    t, s = round_levels(direction, entry, target, stop, tick)
+    for level in (t, s):
+        assert level / tick == pytest.approx(round(level / tick), abs=1e-6)
+        assert level == round(level, 2)
     assert check_levels(direction, entry, t, s) is None

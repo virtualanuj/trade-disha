@@ -39,9 +39,9 @@ def test_an_option_trade_pays_for_its_purchase_and_its_sale() -> None:
     assert trade.cost == round(bought + sold_flat, 2)
 
     h.now += 5_000
-    h.tick(h.ce, 131.0)
+    h.tick(h.ce, 131.3)
     closed = h.updates[-1]
-    sold = order_charges(trade.rates, 131.0 * trade.qty, sale=True).total
+    sold = order_charges(trade.rates, 131.3 * trade.qty, sale=True).total
     assert closed.exit_reason == "TARGET"
     assert closed.cost == round(bought + sold, 2)
     assert closed.gross is not None
@@ -103,9 +103,9 @@ def test_a_trade_from_before_the_charges_keeps_its_flat_cost() -> None:
     h.paper = h.new_manager()
     assert h.paper.open_trades[old.id] == replace(old, best_price=old.best_price)
     h.now += 5_000
-    h.tick(h.ce, 131.0)
+    h.tick(h.ce, 131.3)
     closed = h.updates[-1]
-    assert (closed.cost, closed.net) == (60.0, 30.0 * closed.qty - 60.0)
+    assert (closed.cost, closed.net) == (60.0, round(30.3 * closed.qty - 60.0, 2))
     assert closed.charge_lines() == [("Flat cost", 60.0)]
 
 

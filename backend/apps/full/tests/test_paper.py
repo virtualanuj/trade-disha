@@ -25,9 +25,9 @@ def test_opens_at_the_current_price_and_records_slippage() -> None:
     assert trade.entry_price == 101.5
     assert trade.signal_entry == 100.0
     assert trade.slippage == 1.5
-    # the signal's +30 % / -15 % from the fill (131.95, 86.28), not the 130 / 85 it fired
-    # with, in whole rupees (E24)
-    assert (trade.target_price, trade.stop_price) == (132.0, 86.0)
+    # the signal's +30 % / -15 % from the fill (131.95, 86.275), not the 130 / 85 it fired
+    # with, on NSE's 0.05 tick (E92)
+    assert (trade.target_price, trade.stop_price) == (131.95, 86.3)
     assert trade.lots == 1
     assert trade.qty == h.r.lot_size
     assert trade.cost == 65.25  # ₹27.03 to buy 75 x 101.50, ₹38.22 to sell them

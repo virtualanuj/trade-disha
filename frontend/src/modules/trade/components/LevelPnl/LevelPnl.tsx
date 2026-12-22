@@ -1,6 +1,6 @@
 import { fmtMoney, pnlColour } from '../../../../core/lib/format'
 import { type PnlBasis, levelPnl } from '../../lib/pnl'
-import { parseLevel } from '../../lib/ticket'
+import { nearestTick, parseLevel } from '../../lib/ticket'
 
 interface Props {
   basis: PnlBasis
@@ -18,7 +18,7 @@ export function LevelPnl({ basis, target, stop, from }: Props) {
     <div
       className="flex flex-wrap gap-x-3 font-mono text-xs"
       data-testid="level-pnl"
-      title={`Net of both orders' charges, ${from}, levels to the nearest rupee`}
+      title={`Net of both orders' charges, ${from}${basis.tick === null ? '' : `, levels ${nearestTick(basis.tick)}`}`}
     >
       <span>
         <span className="font-sans text-fg-muted">At target</span>{' '}

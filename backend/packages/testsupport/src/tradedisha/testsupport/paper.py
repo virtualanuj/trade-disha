@@ -134,7 +134,7 @@ class IndexPaperHarness:
         """Signal at 100 (target 130, stop 85), trader clicks when the price is `fill`.
 
         The trade's target and stop are the signal's +30 % / -15 % from the fill (§8.1),
-        in whole rupees: 131 / 86 at the default 101.
+        on NSE's 0.05 tick: 131.30 / 85.85 at the default 101.
         """
         signal = self.fire()
         self.tick(signal.instrument_key, fill)

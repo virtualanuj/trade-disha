@@ -6,9 +6,10 @@ from datetime import timedelta
 
 import pytest
 
-from tradedisha.core.engine.signal_common import Signal, round_rupee
+from tradedisha.core.engine.signal_common import Signal, round_to_tick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.indicators.greeks import bs_delta
+from tradedisha.nse.engine.signals import OPTION_TICK
 from tradedisha.testsupport.clock import M
 from tradedisha.testsupport.nse_params import nse_params
 from tradedisha.testsupport.signals import ATR, EXPIRY, TODAY, IndexSignalHarness, at, spot_bars
@@ -21,7 +22,7 @@ def test_fires_buy_ce_with_pct_target_and_stop() -> None:
     assert s.direction == "BUY_CE"
     assert s.strike == 25_000
     assert s.trading_symbol.endswith("25000CE")
-    assert (s.entry_price, s.target_price, s.stop_price) == (150.0, 195.0, 128.0)  # whole ₹
+    assert (s.entry_price, s.target_price, s.stop_price) == (150.0, 195.0, 127.5)
     assert s.target_basis == "pct"
     assert s.expires_at == s.ts_fired + 300_000
     assert h.engine.store.get(s.id) is not None
@@ -100,8 +101,8 @@ def test_expiry_day_uses_points_via_delta_and_13_00_cutoff() -> None:
     assert (s.target_points, s.stop_points) == (40, 20)
     assert s.delta_used is not None
     assert 0.3 < s.delta_used < 0.7  # ATM call
-    assert s.target_price == round_rupee(150 + s.delta_used * 40)
-    assert s.stop_price == round_rupee(150 - s.delta_used * 20)
+    assert s.target_price == round_to_tick(150 + s.delta_used * 40, OPTION_TICK)
+    assert s.stop_price == round_to_tick(150 - s.delta_used * 20, OPTION_TICK)
     h.engine.mark_traded(s.id, s.ts_fired + 1000)
     h.minute(13, 1, 0.9, day=EXPIRY)
     assert h.reason() == "outside_hours"
@@ -236,7 +237,7 @@ def test_trigger_waits_for_order_flow_then_fires_at_the_ask() -> None:
     assert s.ts_fired == at(TODAY, 10, 0) + 15_000
     assert s.minute_ts == at(TODAY, 10, 0) - M  # the minute whose bias set it up
     assert (s.entry_price, s.entry_ask) == (150.1, 150.1)
-    assert s.target_price == round_rupee(150.1 * 1.30)
+    assert s.target_price == round_to_tick(150.1 * 1.30, OPTION_TICK)
     assert (s.entry_mode, s.shadow, s.flow_score) == ("trigger", False, 0.31)
     assert s.bias == 0.40
     assert h.engine.gates["NIFTY"].fired is True
@@ -443,15 +444,15 @@ def test_an_atr_signal_stops_three_atrs_away_through_delta_and_targets_twice_tha
     assert d is not None
     assert 0.3 < d < 0.7  # ATM call
     assert (s.stop_points, s.target_points) == pytest.approx((30.0, 60.0))
-    assert s.stop_price == round_rupee(150 - d * 30)
-    assert s.target_price == round_rupee(150 + d * 60)
+    assert s.stop_price == round_to_tick(150 - d * 30, OPTION_TICK)
+    assert s.target_price == round_to_tick(150 + d * 60, OPTION_TICK)
 
 
 @pytest.mark.parametrize(
     ("rng", "dist", "stop", "target"),
     [
         (2.0, 12.0, 138.0, 174.0),  # 6 points x delta is under 8 % of 150: ₹12 away
-        (50.0, 37.5, 113.0, 225.0),  # 150 points x delta is over 25 %: ₹37.50 (112.5 -> 113)
+        (50.0, 37.5, 112.5, 225.0),  # 150 points x delta is over 25 %: ₹37.50
     ],
 )
 def test_an_atr_stop_is_held_between_its_floor_and_cap(
@@ -479,7 +480,7 @@ def test_without_an_atr_the_percentage_rule_applies(bars: int, signal: dict[str,
     h.spot = spot_bars(bars, 10.0)
     h.minute(10, 0, 0.62)
     s = h.engine.active["NIFTY"]
-    assert (s.target_basis, s.target_price, s.stop_price) == ("pct", 195.0, 128.0)
+    assert (s.target_basis, s.target_price, s.stop_price) == ("pct", 195.0, 127.5)
 
 
 def test_expiry_day_keeps_its_index_points_with_atr_on() -> None:

@@ -4,6 +4,11 @@ export function parseLevel(text: string): number | null {
   return text.trim() === '' || !Number.isFinite(v) ? null : v
 }
 
+/** How a level is rounded, in words: "to the nearest ₹0.05" for an option, "₹1" for a future. */
+export function nearestTick(tick: number): string {
+  return `to the nearest ₹${String(tick)}`
+}
+
 /** Lots typed on a ticket: a whole number from 1 to 100, or null when the box holds none. */
 export function parseLots(text: string): number | null {
   const v = Number(text.trim())

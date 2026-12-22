@@ -12,6 +12,8 @@ export interface PnlBasis {
   /** the closing order's charges: a flat part, and a % of its value */
   exit_fixed: number
   exit_pct: number
+  /** the exchange's price step; null when it is not known */
+  tick: number | null
 }
 
 /** A trade's basis: its fill, and the rates it opened with. */
@@ -23,6 +25,7 @@ export function basisOf(t: PaperTradeOut): PnlBasis {
     entry_charges: t.entry_charges,
     exit_fixed: t.exit_fixed,
     exit_pct: t.exit_pct,
+    tick: t.tick,
   }
 }
 
@@ -34,9 +37,11 @@ export function netAt(t: PnlBasis, price: number): number {
   return Math.round((side * (price - t.entry) * t.qty - charges) * 100) / 100
 }
 
-/** A typed level as the server will keep it: the nearest rupee, half up; under ₹1 as is. */
-function asKept(level: number): number {
-  return level >= 1 ? Math.floor(level + 0.5) : level
+/** A level as the server will keep it: on the nearest tick, half up, with the same slack for
+ * floating point (`signal_common.py:round_to_tick`, E92). */
+function asKept(level: number, tick: number | null): number {
+  if (tick === null) return level
+  return Math.round(Math.floor(level / tick + 0.5 + 1e-6) * tick * 100) / 100
 }
 
 /** Net P&L at the target and at the stop (E58); null where a level is missing. */
@@ -46,7 +51,7 @@ export function levelPnl(
   stop: number | null,
 ): { target: number | null; stop: number | null } {
   return {
-    target: target === null ? null : netAt(t, asKept(target)),
-    stop: stop === null ? null : netAt(t, asKept(stop)),
+    target: target === null ? null : netAt(t, asKept(target, t.tick)),
+    stop: stop === null ? null : netAt(t, asKept(stop, t.tick)),
   }
 }
