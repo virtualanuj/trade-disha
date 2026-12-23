@@ -42,6 +42,7 @@ if TYPE_CHECKING:
     from tradedisha.core.instruments.models import Instrument
     from tradedisha.core.market.candles import Candle
     from tradedisha.core.market.days import MarketDay
+    from tradedisha.core.market.institutions import InstitutionDay
     from tradedisha.core.market.news import Headline
 
 log = logging.getLogger(__name__)
@@ -186,6 +187,12 @@ class NewsSource(Protocol):
         """Headlines for these stocks (instrument key -> symbol), newest first."""
 
 
+class InstitutionSource(Protocol):
+    async def institution_days(self, first: date, last: date) -> list[InstitutionDay]:
+        """What FIIs and DIIs bought and sold on the days from `first` to `last`, in any
+        order. A day not published yet is missing."""
+
+
 @runtime_checkable
 class MarketDaySource(Protocol):
     async def market_days(self) -> list[MarketDay]:
@@ -198,7 +205,14 @@ class QuotesAndCandles(QuoteSource, CandleSource, Protocol):
 
 
 class ExchangeRest(
-    LoginState, InstrumentSource, CandleSource, QuoteSource, OptionChainSource, NewsSource, Protocol
+    LoginState,
+    InstrumentSource,
+    CandleSource,
+    QuoteSource,
+    OptionChainSource,
+    NewsSource,
+    InstitutionSource,
+    Protocol,
 ):
     """Everything the `exchange_feed` connection serves over REST."""
 

@@ -1,6 +1,6 @@
 """NIFTY's section of the parameters (spec §3.2): its bias weights and thresholds, its trend,
 OI, premium and order-flow votes, its signals, option chain and paper trades, its macro
-group (with the GIFT Nifty gap) and its factor switches. Stored under `nse`.
+group (with the GIFT Nifty gap, FIIs and DIIs) and its factor switches. Stored under `nse`.
 """
 
 from __future__ import annotations
@@ -435,10 +435,13 @@ class IndexFactors(BaseModel):
 
 class NiftyFactors(IndexFactors):
     gift_nifty: OnOff = switch("GIFT Nifty gap (macro)")
+    fii_activity: OnOff = switch("FII activity (macro)", default="off")
+    dii_activity: OnOff = switch("DII activity (macro)", default="off")
 
 
 class NiftyMacro(IndexMacro):
-    """NIFTY's macro group: the rupee, crude and gold, and the GIFT Nifty gap."""
+    """NIFTY's macro group: the rupee, crude and gold, the GIFT Nifty gap, and what FIIs and
+    DIIs did on the trading day before."""
 
     gift_full_pct: float = Field(
         0.50,
@@ -463,6 +466,36 @@ class NiftyMacro(IndexMacro):
         description=(
             "follow: a gap up is bullish (the gap carries on); fade: a gap up is bearish "
             "(the gap fills)."
+        ),
+    )
+    fii_full_pct: float = Field(
+        7.0,
+        gt=0,
+        le=100,
+        description=(
+            "NIFTY only: FIIs' net buying of index futures on the trading day before, as % of "
+            "the contracts they hold, that counts as full strength."
+        ),
+    )
+    fii_direction: Literal["follow", "fade"] = Field(
+        "follow",
+        description=(
+            "follow: FIIs buying index futures is bullish for the next day; fade: it is bearish."
+        ),
+    )
+    dii_full_pct: float = Field(
+        18.0,
+        gt=0,
+        le=100,
+        description=(
+            "NIFTY only: how far DIIs' net buying of shares on the trading day before (% of "
+            "what they dealt) must be from its 20-day average to count as full strength."
+        ),
+    )
+    dii_direction: Literal["follow", "fade"] = Field(
+        "follow",
+        description=(
+            "follow: DIIs buying more than usual is bullish for the next day; fade: it is bearish."
         ),
     )
 
@@ -708,6 +741,10 @@ NSE_GUIDE: dict[str, Guide] = {
         f"{SIG}4.4",
     ),
     "macro.gift_direction": g(None, None, f"{SIG}4.4"),
+    "macro.fii_full_pct": g(FULL_UP, FULL_DOWN, f"{SIG}4.4"),
+    "macro.fii_direction": g(None, None, f"{SIG}4.4"),
+    "macro.dii_full_pct": g(FULL_UP, FULL_DOWN, f"{SIG}4.4"),
+    "macro.dii_direction": g(None, None, f"{SIG}4.4"),
     **INDEX_MACRO_GUIDE,
     **TREND_GUIDE,
 }

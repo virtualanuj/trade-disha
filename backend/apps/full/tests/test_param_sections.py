@@ -128,7 +128,10 @@ BOTH_MACROS = ("window_minutes", "max_age_seconds", "usdinr_full_pct")
 
 
 # added since the sections, so no flat version has them: they start at their defaults
-NEW = ("trade.settlement.", "trade.charges.", "bullion.bullion.delivery_days")
+NEW = (
+    *("trade.settlement.", "trade.charges.", "bullion.bullion.delivery_days"),
+    *("nse.macro.fii_", "nse.macro.dii_", "nse.factors.fii_", "nse.factors.dii_"),
+)
 
 
 def _targets(old: str) -> list[str]:

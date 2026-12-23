@@ -46,6 +46,7 @@ from tradedisha.nse.engine.outcomes import Outcome, OutcomeTracker
 from tradedisha.nse.engine.signals import SignalEngine
 from tradedisha.nse.engine.trade_rules import index_rules
 from tradedisha.nse.indicators.gift import gift_gap
+from tradedisha.nse.indicators.institutions import dii_activity, fii_activity
 from tradedisha.nse.instruments.resolve import (
     INDEX_NAMES,
     INDEX_SPOT_NAMES,
@@ -58,6 +59,7 @@ from tradedisha.nse.market.chain import ChainState, apply_baseline
 from tradedisha.nse.market.chain_manager import ChainManager
 from tradedisha.nse.market.flow import FlowReading, FlowTracker
 from tradedisha.nse.market.gift import GiftNifty
+from tradedisha.nse.market.institutions import USUAL_DAYS, Institutions
 from tradedisha.nse.market.next_expiry import (
     NEXT_LABEL,
     NOT_STARTED,
@@ -74,8 +76,9 @@ from tradedisha.nse.market.stats import (
     market_wide_keys,
     sector_quotes,
 )
-from tradedisha.nse.parameters import NseParams
+from tradedisha.nse.parameters import NiftyMacro, NseParams
 from tradedisha.nse.store.gift import GiftStore
+from tradedisha.nse.store.institutions import InstitutionStore
 
 if TYPE_CHECKING:
     from tradedisha.core.market.session import Session
@@ -136,6 +139,7 @@ class NseMarket(MarketPart):
         self.outcomes: OutcomeTracker | None = None
         self._expiry_tries: Counter[tuple[str, date]] = Counter()  # fetches of an expiry's minutes
         self.gift: GiftNifty | None = None  # GIFT Nifty's overnight move: live, or stored
+        self.institutions: Institutions | None = None  # FII and DII figures: the same
 
     @classmethod
     def of(cls, session: Session) -> NseMarket | None:
@@ -227,6 +231,7 @@ class NseMarket(MarketPart):
         await self._backfill()
         if self.settings.feed_provider in ("upstox", "replay"):
             self.gift = GiftNifty(GiftStore(s.conn), self.clock)
+            self.institutions = Institutions(InstitutionStore(s.conn), self.clock)
 
     def undo(self) -> None:
         self._clear()
@@ -238,7 +243,7 @@ class NseMarket(MarketPart):
 
     def tasks(self) -> list[Coroutine[Any, Any, None]]:
         if self.settings.feed_provider == "upstox" and self.gift is not None:
-            return [self._gift_poll(), self._expiry_poll()]
+            return [self._gift_poll(), self._institution_poll(), self._expiry_poll()]
         return []
 
     async def _load_instruments(
@@ -525,7 +530,8 @@ class NseMarket(MarketPart):
 
     def macro_votes(self, index: str, minute_ts: int) -> list[IndicatorResult]:
         """The index bias's macro group: the other markets when the macro market is loaded,
-        and for NIFTY the GIFT Nifty gap when the service is (live or replay)."""
+        and for NIFTY the GIFT Nifty gap and what FIIs and DIIs did the day before, when
+        their services are (live or replay)."""
         p = self.params().macro
         out: list[IndicatorResult] = []
         macro = MacroMarket.of(self.session)
@@ -545,7 +551,49 @@ class NseMarket(MarketPart):
                 snap.preopen_ts if snap else None,
             )
             out.append(replace(gift_gap(snap, minutes, p), info=info))
+        if index == "NIFTY" and self.institutions is not None:
+            out += self._institution_votes(self.institutions, ms_to_ist(minute_ts).date(), p)
         return out
+
+    def _institution_votes(
+        self, institutions: Institutions, day: date, p: NiftyMacro
+    ) -> list[IndicatorResult]:
+        """The FII and the DII vote of a day, each with where its figures come from."""
+        snap = institutions.snapshot(day)
+        open_ms, close_ms = self.clock.session_bounds(snap.day)
+
+        def info(source: str, *, there: bool) -> EvidenceInfo:
+            return EvidenceInfo(
+                source,
+                "Published each evening, read on the next trading day",
+                open_ms if there else None,
+                close_ms - MINUTE_MS if there else None,
+            )
+
+        fii = info(
+            "NSE's FII figures (from Upstox): all index futures, not NIFTY's alone, are scored;"
+            " shares are shown only",
+            there=snap.fii_futures is not None,
+        )
+        dii = info(
+            "NSE's DII figures (from Upstox): shares, against their average over the"
+            f" {USUAL_DAYS} trading days before",
+            there=snap.dii_cash is not None,
+        )
+        return [replace(fii_activity(snap, p), info=fii), replace(dii_activity(snap, p), info=dii)]
+
+    async def _institution_poll(self) -> None:
+        """Live: fetch the day before's FII and DII figures, retrying until they come."""
+        while True:
+            await asyncio.sleep(5)
+            institutions = self.institutions
+            rest = self.session.rest()
+            if institutions is None or rest is None or not institutions.due(self.clock.now_ms()):
+                continue
+            try:
+                await institutions.fetch(rest)
+            except Exception as exc:
+                log.warning("FII and DII fetch failed: %s", type(exc).__name__)
 
     async def _gift_poll(self) -> None:
         """Live: fetch GIFT Nifty's overnight move once NSE is open, retrying until it comes."""

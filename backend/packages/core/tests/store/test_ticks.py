@@ -24,6 +24,7 @@ def test_every_installed_package_creates_its_tables() -> None:
         "sessions",
         "chain_minutes",
         "gift_nifty",
+        "institution_days",
         "paper_trade_levels",
         "ctrader_credentials",
     } <= tables

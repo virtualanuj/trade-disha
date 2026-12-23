@@ -43,7 +43,7 @@ a namespace with no `__init__.py`) and its tests in `tests/`. Paths below are wr
 | `upstox` | connector | the login (the Analytics Token or the daily one), the market-data socket, the REST calls as capabilities, the instrument files | core |
 | `ctrader` | connector | spot gold and silver on a socket of its own, its credentials | core |
 | `macro` | market | USD/INR, crude and the MCX gold and silver near futures, for both biases' macro votes; MCX's clock | core |
-| `nse` | market | NIFTY: the option chain, bias, signals, order flow, outcomes, GIFT Nifty, the expiry week's chart | core, macro |
+| `nse` | market | NIFTY: the option chain, bias, signals, order flow, outcomes, GIFT Nifty, FII and DII figures, the expiry week's chart | core, macro |
 | `bullion` | market | GOLD, GOLDM, SILVER, SILVERM: tracker, MCX options, spot prices, bias, the desk | core, macro |
 | `trade` | feature | paper trades, the paper bank that funds them, their charges, payments and settlement, the hints on open trades, their routes and frames | core |
 | `testsupport` | tests only | the shared fixtures and helpers (a pytest plugin) | core |
@@ -172,7 +172,8 @@ stream of price updates called **ticks**. For each index it follows:
   at-the-money strike, with their prices, open interest, implied volatility and best
   bid/ask;
 - a few **other markets** that move the Indian index: the dollar against the rupee, crude
-  oil, gold, and (for NIFTY) GIFT Nifty's overnight move.
+  oil, gold, and (for NIFTY) GIFT Nifty's overnight move and what FIIs and DIIs did the day
+  before.
 
 Every tick is also recorded, so a past day can be replayed through exactly the same code.
 
@@ -347,6 +348,7 @@ What is collected, per index:
 | Option prices, OI, IV, delta, bid/ask | CE and PE at ATM ± 10 strikes | chain → OI and premium votes, the signal's option, its levels |
 | USD/INR, crude, gold | NSE currency future, MCX crude, MCX gold near future (all in `macro:market/tracker.py:MacroTracker`) | macro votes |
 | GIFT Nifty | REST, once after the open (`nse:market/gift.py`) | NIFTY's gap vote |
+| FII and DII figures | REST, each morning until the day before's are out (`nse:market/institutions.py`) | NIFTY's two institution votes (off at first) |
 
 Tests: `backend/packages/upstox/tests/feed/test_upstox.py` (decoding),
 `backend/packages/nse/tests/feed/test_providers.py`.
@@ -454,6 +456,7 @@ They never touch I/O or the clock, which is what makes them easy to test and rep
 | macro | `usd_inr`, `crude`, `gold` | `macro:indicators/votes.py:index_macro_indicators` | each market's closes, 30 min | `−clamp(move% / full%)`: a rise reads bearish for the index |
 | macro | `silver` | same | silver closes | `info` only, never weighted |
 | macro | `gift_nifty` (NIFTY) | `nse:indicators/gift.py` via `NseMarket.macro_votes` | the overnight gap | the gap, fading over 30 min after 09:15 |
+| macro | `fii_activity`, `dii_activity` (NIFTY) | `nse:indicators/institutions.py` via `NseMarket.macro_votes` | the day before's figures | net buying, FIIs' of index futures and DIIs' of shares against its usual; both start switched off |
 
 The helpers are in `core:indicators/series.py` (`ema`, `atr`, `supertrend`, `bars_since_flip`,
 `roc_pct`). Each vote's reasoning and its known weaknesses are in

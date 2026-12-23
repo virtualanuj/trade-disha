@@ -29,7 +29,7 @@ that read it. What follows is the full app.
 - **Market data:** the live Upstox feed, on its year-long read-only Analytics Token or a
   daily login; synthetic and replay feeds for testing.
   - NSE: NIFTY's spot, future and option chain around ATM, India VIX, the sector indices,
-    SENSEX as a rate, and GIFT Nifty for the opening gap.
+    SENSEX as a rate, GIFT Nifty for the opening gap, and the day before's FII and DII figures.
   - MCX: the near-month futures of GOLD, SILVER and their minis (GOLDM, SILVERM), and the
     options on GOLD and SILVER. The world spot prices come from cTrader.
   - The currency futures and crude behind the macro evidence, and headlines for the heaviest
@@ -39,7 +39,8 @@ that read it. What follows is the full app.
     own hours and holidays (fetched from Upstox), and each is judged live on its own ticks.
 - **Market view:** a bias each minute, from −1 to +1.
   - NIFTY: price trend, open interest, premium behaviour, and a small share of other markets
-    (USD/INR, crude, gold, GIFT Nifty's gap at the open).
+    (USD/INR, crude, gold, GIFT Nifty's gap at the open; FII and DII activity, shown but
+    switched off at first).
   - Each metal contract: trend, its open-interest build-up, order flow, its metal's MCX
     options (put/call ratio change, the OI walls, IV skew), and USD/INR, the other metal and
     the world spot price.

@@ -1,13 +1,14 @@
 """Each pulled day played through the app's real pipeline (E76).
 
 The day's candles become ticks (`candle_ticks`) in a database of the day's own, with the
-recorded day's GIFT Nifty reading and the parameters in force in the app (its highest
-version, unless a parameter file is given), and are replayed exactly as `tools/score.py`
-replays a recorded day. The bias of every minute (each factor's score in its breakdown),
-the signals and their outcomes are left in `rebuilt/<day>.sqlite`.
+recorded day's GIFT Nifty reading, the FII and DII figures and the parameters in force in
+the app (its highest version, unless a parameter file is given), and are replayed exactly as
+`tools/score.py` replays a recorded day. The bias of every minute (each factor's score in its
+breakdown), the signals and their outcomes are left in `rebuilt/<day>.sqlite`.
 
-What a rebuild cannot have: the macro votes (no currency or MCX replay) and order flow
-(no quotes), so the flow trigger never fires; and the path inside a minute is a guess.
+What a rebuild cannot have: the rupee, crude and gold votes (no currency or MCX replay) and
+order flow (no quotes), so the flow trigger never fires; and the path inside a minute is a
+guess.
 """
 
 from __future__ import annotations
@@ -33,7 +34,7 @@ from tradedisha.nse.research.candle_ticks import OptionLeg, key_ticks, merge_key
 from tradedisha.nse.research.challenger import CHALLENGER_SQL, Challenger, ChallengerHook
 from tradedisha.nse.research.history import HistoryStore
 from tradedisha.nse.research.pull import SPOT_KEY, VIX_KEY, DayPlan
-from tradedisha.nse.tools.score import copy_gift, replay_day
+from tradedisha.nse.tools.score import copy_gift, copy_institutions, replay_day
 
 TICK_COLS = ("key", "ts", "ltp", "volume", "oi", "iv", "delta")
 VERSION_COLS = "version, tag, created_ts, source, params_json"
@@ -118,12 +119,13 @@ def _copy_from_app(
     params: bool,
     overrides: Mapping[str, float | str],
 ) -> None:
-    """The day's GIFT Nifty and, with `params`, the app's highest parameter version with
-    `overrides` applied (its `reverted_from` left out: the version it names is not
-    copied)."""
+    """The day's GIFT Nifty, the FII and DII figures and, with `params`, the app's highest
+    parameter version with `overrides` applied (its `reverted_from` left out: the version it
+    names is not copied)."""
     src = sqlite3.connect(f"file:{live_db}?mode=ro", uri=True)
     try:
         copy_gift(src, dst, day)
+        copy_institutions(src, dst, day)
         if params:
             row = src.execute(
                 f"SELECT {VERSION_COLS} FROM config_versions ORDER BY version DESC LIMIT 1"

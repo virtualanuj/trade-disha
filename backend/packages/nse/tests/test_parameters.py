@@ -92,10 +92,18 @@ def test_macro_defaults_limits_and_help_text() -> None:
     assert (p.macro.window_minutes, p.macro.max_age_seconds) == (30, 180)
     specs = _specs()
     for path in ("weights.macro", "macro.window_minutes", "macro.usdinr_full_pct",
-                 "macro.crude_full_pct", "macro.gift_full_pct"):  # fmt: skip
+                 "macro.crude_full_pct", "macro.gift_full_pct", "macro.fii_full_pct",
+                 "macro.fii_direction", "macro.dii_full_pct", "macro.dii_direction"):  # fmt: skip
         assert specs[f"nse.{path}"].help
     assert (specs["nse.weights.macro"].ge, specs["nse.weights.macro"].le) == (0, 0.5)
     assert "nse.macro.world_window_minutes" not in specs  # bullion's alone
+
+
+def test_the_institution_votes_start_switched_off() -> None:
+    """A version saved before them lacks the switches and takes these, so its signals stay
+    as they were (E93)."""
+    f = NseParams.model_validate({"factors": {"gold": "on"}}).factors
+    assert (f.fii_activity, f.dii_activity) == ("off", "off")
 
 
 # -- ATR-sized target and stop (E55) -------------------------------------------------------

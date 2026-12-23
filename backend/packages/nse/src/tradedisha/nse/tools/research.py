@@ -263,7 +263,7 @@ def format_ic(rows: Sequence[IcRow], horizons: Sequence[int] = HORIZONS) -> str:
             )
         last = per.get(horizons[-1])
         days = last.days if last else 0
-        pos = _fmt(100 * last.positive if last else None, ".0f")
+        pos = _fmt(100 * last.positive if last and last.positive is not None else None, ".0f")
         lines.append(f"{name:22}{cells}  {days:4}  {pos:>4}%")
     return "\n".join(lines)
 

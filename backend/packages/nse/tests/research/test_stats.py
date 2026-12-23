@@ -111,10 +111,26 @@ def test_reading_the_days_direction_is_not_timing_it() -> None:
         closes[start + 10 * 60_000] = px
     (row,) = [r for r in ic_table(minutes, moves_from(closes), horizons=(1,), min_obs=5)]
     assert row.ic > 0.5
+    assert row.within is not None
     assert row.within < -0.5
+    assert row.positive is not None
     assert row.positive < 0.5
     assert row.t is not None
     assert row.t > 0
+
+
+def test_a_factor_that_holds_all_day_is_ranked_across_days_alone() -> None:
+    """The FII and DII votes are one figure a day (E93)."""
+    minutes: list[Minute] = []
+    closes: dict[int, float] = {}
+    for d, held in enumerate((0.5, -0.5, 0.2, -0.2)):
+        m, c = _minutes(date(2026, 12, 7 + d), 12)
+        minutes += [Minute(x.ts, x.bias, {}, {"daily": held}) for x in m]
+        closes |= {ts: 100 + (i * held) for i, ts in enumerate(sorted(c))}
+    rows = {r.name: r for r in ic_table(minutes, moves_from(closes), horizons=(1,), min_obs=5)}
+    row = rows["daily"]
+    assert row.ic > 0.95
+    assert (row.days, row.within, row.within_t, row.positive) == (4, None, None, None)
 
 
 def test_minutes_outside_the_session_and_moves_past_its_close_are_left_out() -> None:

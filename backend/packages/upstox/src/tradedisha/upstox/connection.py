@@ -30,6 +30,7 @@ from tradedisha.core.connections import (
 from tradedisha.core.instruments.models import Instrument
 from tradedisha.core.market.candles import Candle
 from tradedisha.core.market.days import MarketDay
+from tradedisha.core.market.institutions import InstitutionDay
 from tradedisha.core.market.news import Headline
 from tradedisha.upstox.auth import AuthService
 from tradedisha.upstox.config import UpstoxSettings
@@ -50,6 +51,7 @@ from tradedisha.upstox.market.backfill import (
     fetch_option_chain,
 )
 from tradedisha.upstox.market.holidays import fetch_market_days
+from tradedisha.upstox.market.institutions import fetch_institution_days
 
 REQUEST_TIMEOUT_S = 20.0
 TEST_KEY = "NSE_INDEX|Nifty 50"  # whose price a token's test asks for
@@ -247,6 +249,12 @@ class UpstoxConnection:
     async def headlines(self, stocks: Mapping[str, str]) -> list[Headline]:
         client, token = self._rest()
         return parse_news(await fetch_news(client, token, list(stocks)), stocks)
+
+    # -- the institutions -----------------------------------------------------------------
+
+    async def institution_days(self, first: date, last: date) -> list[InstitutionDay]:
+        client, token = self._rest()
+        return await fetch_institution_days(client, token, first, last)
 
     # -- holidays -----------------------------------------------------------------------
 

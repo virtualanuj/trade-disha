@@ -121,10 +121,10 @@ TradeDisha/
 │   │   ├── nse/                 # module (NseModule); instruments/ (resolution, expiry
 │   │   │                        # rules, synthetic master); market/ (part: NseMarket; chain,
 │   │   │                        # chain manager, next expiry, option chart, flow, stats, GIFT
-│   │   │                        # Nifty);
+│   │   │                        # Nifty, institutions);
 │   │   │                        # engine/ (bias, signals, outcomes, evidence); indicators/
-│   │   │                        # (oi, premium, gift); store/ (its tables, chain,
-│   │   │                        # option chart, GIFT); research/ (the bias research); tools/
+│   │   │                        # (oi, premium, gift, institutions); store/ (its tables, chain,
+│   │   │                        # option chart, GIFT, institutions); research/ (the bias research); tools/
 │   │   │                        # (score.py, research.py); api/
 │   │   │                        # (instruments, chain, candles, next chain, stats, signals,
 │   │   │                        # frames)
@@ -367,6 +367,7 @@ and its group's heading ("NIFTY · bias").
 | nse · macro, bullion · macro | `usdinr_full_pct` | 0.10 (% move over the window that counts as full strength) |
 | nse · macro | `crude_full_pct`, `gold_full_pct` | 0.80, 0.40 (likewise; NIFTY only: the metals' macro group reads USD/INR alone, §25) |
 | nse · macro | `gift_full_pct`, `gift_fade_minutes`, `gift_direction` | 0.50, 30, `follow` (or `fade`; §20.4) |
+| nse · macro | `fii_full_pct`, `fii_direction`, `dii_full_pct`, `dii_direction` | 7.0, `follow`, 18.0, `follow` (or `fade`; §20.5) |
 | bullion · bullion | `world_window_minutes` | 15 (the window of the spot vote, §25) |
 | bullion · bullion | `world_metal_full_pct` | 0.25 (% move of spot XAUUSD or XAGUSD, from cTrader, that counts as full strength) |
 | nse · bias | `entry_threshold` | 0.65 |
@@ -758,7 +759,7 @@ share; a market owns the keys it asks for, never the connection.
   (the day's instruments by `InstrumentRequest`, segment and names; the kept files for
   replay and research), `CandleSource` (today's minutes, a past day's or days', the one-year
   range), `QuoteSource` (`ltp`, full `Quote`), `OptionChainSource` (`OptionSnapshot` per
-  leg), `NewsSource` and `LoginState`. `MarketDaySource` (the exchanges' holidays and special
+  leg), `NewsSource`, `InstitutionSource` (FII and DII figures, §19.6) and `LoginState`. `MarketDaySource` (the exchanges' holidays and special
   sessions, §4.1) needs no login. `ExchangeRest` is all of them. A spot connection
   may also be a `SpotHistory`: its first connect's minutes and previous close, and a
   reconnect's missing minutes, as core `Candle`s.
@@ -857,7 +858,7 @@ candles and the option chain (its snapshot minutes and last update), the bullion
 from the metal's candles and per-minute book, and the other metal's candles for
 `peer_metal`. The macro and spot rows bring theirs from the session
 (`macro:market/tracker.py:build_info`, `WorldTracker.info`), which knows those contracts; GIFT
-Nifty's names its two readings. Hours come from `MarketClock.hours_text()` (NSE, MCX),
+Nifty's names its two readings, and the FII and DII rows the session their figures are of. Hours come from `MarketClock.hours_text()` (NSE, MCX),
 09:00 to 17:00 IST for the currency futures, and spot's "about 23 hours a day"
 (`bullion:market/world.py:WORLD_HOURS`). It is stored in the breakdown and sent as
 `IndicatorOut.info`; older rows have none.
@@ -888,10 +889,11 @@ idle are an argument of `aggregate()`: macro for the indices (`INDEX_IDLE`), OI,
 the MCX options for bullion (`BULLION_IDLE`). So are the group weights and the neutral band:
 `aggregate()` (core) knows no market's parameters, and each bias engine passes its own.
 
-**Factor switches.** Each factor of each index's and metal's bias can be switched off; every
-factor is on by default. The switches are parameters in each market's section: `nse.factors`,
+**Factor switches.** Each factor of each index's and metal's bias can be switched off. All
+are on by default but NIFTY's `iv_change` (§20.3), `fii_activity` and `dii_activity` (§20.5). The switches are parameters in each market's section: `nse.factors`,
 and `bullion.factors.gold`, `.goldm`, `.silver` and `.silverm` (each bullion contract its own),
-one `"on"`/`"off"` value per factor (`NiftyFactors`, from `IndexFactors` with `gift_nifty`;
+one `"on"`/`"off"` value per factor (`NiftyFactors`, from `IndexFactors` with `gift_nifty`,
+`fii_activity` and `dii_activity`;
 `BullionFactors` in `MetalFactors`; a test keeps the names equal to what the engines emit). A
 section declares where each scope's switches sit (`ParamSection.factor_scopes`: NIFTY →
 `factors`, GOLD → `factors.gold`). They are flipped only in the Config drawer's **Factors** tab
@@ -1434,6 +1436,7 @@ so a build from before the split sees a newer file as current.
 | `paper_trade_hints` | core | id, trade_id, ts, hint, reason, price | every change of a paper trade's hint, with the time and the price then (§8.6) |
 | `bank_ledger` | core | id, ts, kind, amount, opening_balance, config_version | one cash move in the paper bank: the opening deposit, then a deposit or withdrawal per change of the opening balance (§8.5) |
 | `gift_nifty` | nse | day, ref_ts, ref_close, preopen_ts, preopen_price, fetched_at | GIFT Nifty's previous-close and pre-open prices per NSE day (§19.5); read by replay and `nse:tools/score.py` |
+| `institution_days` | nse | day, investor, segment, bought, sold, long, short, fetched_at | what FIIs and DIIs bought and sold on a day (§19.6): contracts for `index_futures`, with those held at its end, ₹ crore for `cash`; read by replay and `nse:tools/score.py` |
 | `option_contracts` | nse | id, idx, expiry, strike, side, key, done_to, fetched_at | the contracts of the expiry week's charts (§18.4), a row per chart for the index itself (side `IDX`), and the day each is stored whole to |
 | `option_candles` | nse | contract_id, minute_ts, o, h, l, c, v | their 1-minute candles, from the broker's history |
 | `option_charts` | nse | idx, expiry, start_day, strikes, fetched_at | what each expiry's chart shows since it was last fetched |
@@ -3183,6 +3186,26 @@ close before today's 09:15 in `gift_nifty`, one row per day. Replay reads
 that row whatever `replay_bullion` says; `nse:tools/score.py` copies it with the ticks. On
 synthetic there is none.
 
+### 19.6 FII and DII figures
+
+What foreign (FII) and domestic (DII) institutions bought and sold each day. The exchange
+publishes them in the evening, so a trading day reads those of the trading day before.
+
+- **Source.** The exchange connection's `InstitutionSource` gives `InstitutionDay`s
+  (`core:market/institutions.py`): FIIs' index futures (contracts, all indices together) and
+  shares (₹ crore), and DIIs' shares, which is all Upstox has for them.
+  `upstox:market/institutions.py` reads `/v2/market/fii` and `/v2/market/dii`. Upstox documents
+  `from` as the first day of the range and the amounts as rupees; it is the last day, of the
+  30 trading days up to it, and they are crore (checked on 23/12/2026). It has history from
+  01/04/2026.
+- **Fetch.** `nse:market/institutions.py:Institutions`, live only: from the app's start on a
+  trading day until the close, every 10 minutes until the day before's three rows are held.
+  The first fetch takes all the history, a later one everything since the last whole day, so
+  days the app was off are filled in. A failure is logged and leaves the votes warming.
+- **Kept** in `institution_days`, one row per day, investor and segment. Replay reads them, and
+  `nse:tools/score.py` and `nse:tools/research.py` copy those of the days before the one
+  replayed. On synthetic there are none.
+
 ---
 
 ## 20. Indicators
@@ -3191,7 +3214,7 @@ synthetic there is none.
 (`core:indicators/trend.py`).
 
 NIFTY's bias reads the three groups below and the macro group (§16.2, with the GIFT Nifty
-gap of §20.4), aggregated as in §7.2.
+gap of §20.4 and the institutions of §20.5), aggregated as in §7.2.
 
 ### 20.1 Price trend group (weight 0.50, equal split within group)
 
@@ -3236,6 +3259,40 @@ minutes since the open at the close of the minute evaluated and `dir` is +1 for
 open) it is `info`; without a reading it is `warming`. Defaults: 0.50 %, 30 minutes,
 follow. It is one more macro member, so it shares the group's weight equally with the live
 ones; alone (replay without `replay_bullion`) it carries the whole group.
+
+### 20.5 FII and DII activity
+
+Two more members of NIFTY's macro group alone (`nse:indicators/institutions.py`), on the
+figures of the trading day before (§19.6). They hold all day.
+
+| Indicator | Reading | Score |
+|---|---|---|
+| `fii_activity` | FIIs' index futures: `net% = (bought − sold) / (long + short held)` | `dir · clamp(net% / fii_full_pct)` |
+| `dii_activity` | DIIs' shares: `net% = (bought − sold) / (bought + sold)`, less its average over the 20 trading days before | `dir · clamp(excess% / dii_full_pct)` |
+
+`dir` is +1 for `fii_direction` / `dii_direction` = `"follow"` (net buying is bullish), −1 for
+`"fade"`. A vote is `warming` while its figures for the day before are not held, and the DIIs'
+until there are 20 days to average; an older day never stands in.
+
+- **FIIs' position is not used:** it was net short on every one of the 181 days from
+  01/04/2026 to 22/12/2026, so it would say the same each day, and it jumps at each monthly
+  expiry.
+- **DIIs are read against their usual** because they were net buyers on 79% of those days; less
+  the average it is 50%.
+- **FIIs' shares are in their row's note, never scored:** DIIs mostly buy what FIIs sell
+  (correlation −0.72), so the two votes would cancel.
+- **Both start switched off** (§7.2). They are shown with their figures, and their scores kept in
+  each minute's breakdown, so their worth can be measured before they carry weight. A
+  parameter version saved before them reads as off, so the signals under it do not change.
+
+*(my call: full strength, 7% and 18%, is the 90th percentile of each reading's size over those
+days. It comes from the spread of the figures alone, not from how signals did.)*
+
+**What they foretell: nothing found yet.** Over those days, against NIFTY's next session from
+open to close, the FII vote's rank correlation is +0.03 (t 0.5, 179 days) and the DIIs' −0.06
+(t −0.7, 160 days). FIIs' buying does go with the index on the day itself (+0.71), but that day
+is over when the figures come out. `nse:tools/research.py factors` measures both again as days
+are added; a vote that holds all day has no within-day figure there.
 
 ---
 

@@ -153,6 +153,7 @@ In the order they were built; the sections below follow the same order.
 | E88 | The holiday lists, fetched and kept | 22/12/2026 | built; the hourly refresh still to be seen live |
 | E89–E91 | The expiry week's chart, by day, with the index | 22/12/2026 | built; Refresh still to be seen live |
 | E92 | Targets and stops on the exchange's tick | 22/12/2026 | built |
+| E93 | FII and DII activity in NIFTY's macro group | 23/12/2026 | built |
 | — | Docs compaction | 22/12/2026 | done |
 | E86 | A cloud server | — | planned: [deploy.md](deploy.md), Part 3 |
 | S3 | Switch the trigger on, on evidence | — | planned: after five live sessions of shadow data |
@@ -2949,6 +2950,27 @@ day.
 **Checked:** in the browser on the synthetic feed, with a scratch database: a NIFTY option
 typed, stepped, changed and refused, a gold future kept in whole rupees, a signal's fired and
 live levels and the trade from it, and a target on the trade's chart.
+
+## Milestone E93 — FII and DII activity (23/12/2026, enhancement 93)
+
+**Goal:** what foreign and domestic institutions did the day before, in NIFTY's macro group.
+
+**Built:**
+- core: `InstitutionDay` (`market/institutions.py`) and the `InstitutionSource` capability.
+- upstox: `/v2/market/fii` and `/v2/market/dii` (`market/institutions.py`), read back from the
+  latest day; Upstox's page describes `from` and the amounts wrongly (spec §19.6).
+- nse: the table `institution_days` (`003_institutions.sql`), the morning's fetch
+  (`market/institutions.py`), the votes `fii_activity` and `dii_activity`
+  (`indicators/institutions.py`), their switches (off at first) and four parameters. The replay
+  tools copy the figures.
+- The research tool lists a factor that holds one value all day, which it used to leave out.
+- Page: the two factors' names and explanations.
+
+**Checked:** the real fetch into a scratch database (181 days, 01/04 to 22/12/2026). Two pulled
+days rebuilt with the votes off give every bias minute and signal exactly as without the
+figures; switched on, the bias moves by up to 0.10 (a rebuild has no rupee, crude or gold, so
+they carry the whole macro share there; live, 2% each). Neither vote foretells the next session
+(spec §20.5).
 
 ## Docs compaction (22/12/2026)
 

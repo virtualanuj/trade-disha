@@ -17,6 +17,8 @@ export const FACTOR_LABEL: Record<string, string> = {
   gold: 'Gold',
   silver: 'Silver',
   gift_nifty: 'GIFT Nifty gap',
+  fii_activity: 'FII activity',
+  dii_activity: 'DII activity',
   futures_oi: 'Futures OI build-up',
   net_volume: 'Net traded volume',
   book_imbalance: 'Order-book lean',
@@ -90,6 +92,10 @@ export const FACTOR_HELP: Record<string, string> = {
   silver: 'MCX silver. Shown for information only; it carries no weight.',
   gift_nifty:
     'GIFT Nifty’s overnight move (NIFTY only). Votes with or against the gap at the open and fades out over the first 30 minutes.',
+  fii_activity:
+    'What foreign institutions did in index futures on the trading day before (NIFTY only). Net buying is bullish. Their dealing in shares is shown, not scored.',
+  dii_activity:
+    'What domestic institutions did in shares on the trading day before (NIFTY only). Buying more than their 20-day usual is bullish.',
   futures_oi:
     'Open-interest build-up in the metal’s future, signed by the price move: long build-up is bullish, short build-up bearish.',
   net_volume: 'Volume traded at the ask minus volume at the bid. Buyers lifting offers is bullish.',

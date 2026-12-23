@@ -88,6 +88,7 @@ def copy_day(src_path: Path, dst_path: Path, day: date) -> int:
                 dst.executemany(insert, batch)
             copied += len(batch)
         copy_gift(src, dst, day)
+        copy_institutions(src, dst, day)
         MarketDays(dst).save(MarketDays(src).read(), 0)
         return copied
     finally:
@@ -105,6 +106,21 @@ def copy_gift(src: sqlite3.Connection, dst: sqlite3.Connection, day: date) -> No
     ).fetchall()
     with dst:
         dst.executemany(f"INSERT INTO gift_nifty ({cols}) VALUES (?, ?, ?, ?, ?, ?)", rows)
+
+
+def copy_institutions(src: sqlite3.Connection, dst: sqlite3.Connection, day: date) -> None:
+    """The FII and DII figures of the days before `day`, so their votes replay: the DIIs' are
+    read against their average (none before E93)."""
+    if not src.execute("SELECT 1 FROM sqlite_master WHERE name = 'institution_days'").fetchone():
+        return
+    cols = "day, investor, segment, bought, sold, long, short, fetched_at"
+    rows = src.execute(
+        f"SELECT {cols} FROM institution_days WHERE day < ?", (day.isoformat(),)
+    ).fetchall()
+    with dst:
+        dst.executemany(
+            f"INSERT INTO institution_days ({cols}) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows
+        )
 
 
 async def replay_day(

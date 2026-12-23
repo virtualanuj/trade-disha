@@ -342,6 +342,8 @@ futures was taken out because JPY/INR trades too rarely for it to be live.
 | `gold` | MCX GOLD near-month future | `−clamp(move / 0.40)`: money seeking safety |
 | `silver` | MCX SILVER near-month future | shown as `info`, never scored: half industrial, its sign is unclear |
 | `gift_nifty` | GIFT Nifty's overnight move, NIFTY only | `+clamp(move / 0.50)` (follow) or `−` (fade), fading to nothing over the first 30 minutes |
+| `fii_activity` | FIIs' index futures on the trading day before, NIFTY only | `+clamp(net% of held / 7)`; starts switched off |
+| `dii_activity` | DIIs' shares on the trading day before, NIFTY only | `+clamp((net% of dealt − its usual) / 18)`; starts switched off |
 
 A reading is `warming` (no weight) when there is no price yet, fewer than 31 closes, or its last
 tick is more than 3 minutes old (`macro.max_age_seconds`), for example the currency market after
@@ -362,6 +364,24 @@ after that it is shown as `info`. With no reading (Upstox had no price) it is `w
 on the synthetic feed the vote does not appear at all. Example: on 19/11/2026 GIFT went
 from 25 237.5 to 25 154.0, −0.33 %; at the 09:19 close (5 minutes in) it scores −0.33 /
 0.50 × (1 − 5/30) = **−0.55**.
+
+**FII and DII activity (NIFTY only).** FIIs are foreign institutions, DIIs domestic ones (mutual
+funds, insurers). The exchange publishes what they did each evening, so a day reads the trading
+day before, and the reading holds all day. It can lean a day one way; it cannot time an entry.
+
+- **FIIs:** index futures bought less sold, as a share of the contracts they hold, against
+  `macro.fii_full_pct` (7%). What they did in shares is shown beside it, not scored.
+- **DIIs:** shares bought less sold, as a share of all they dealt, less the average of the 20
+  trading days before, against `macro.dii_full_pct` (18%). They buy on four days in five, so
+  only buying more than usual says anything.
+- **Sign:** `macro.fii_direction` and `macro.dii_direction`: `follow` (net buying is bullish)
+  or `fade`.
+- **Both start switched off,** as they have not been found to foretell the next day (spec §20.5). They are
+  shown, and scored in the stored evidence, without weight. With both on, and the rupee, crude
+  and gold live, each of the five macro votes carries 2% of the bias.
+
+**Worked example:** on 22/12/2026 FIIs bought 13,283 index futures and sold 17,864, holding
+196,944: −4,581 / 196,944 = −2.3%, which scores −2.3 / 7 = **−0.33** on 23/12/2026.
 
 ---
 
@@ -809,8 +829,10 @@ values and highlights the ones that differ from the current config.
 | `macro.window_minutes` | 30 | minutes over which each macro move is measured |
 | `macro.max_age_seconds` | 180 | a macro price older than this is not live |
 | `macro.usdinr_full_pct` / `crude_full_pct` / `gold_full_pct` | 0.10 / 0.80 / 0.40 | % move that counts as full strength |
-| `factors.<factor>` (NIFTY), `factors.<gold, goldm, silver, silverm>.<factor>` (the metals' section) | `on` (NIFTY's `iv_change`: `off`) | `off` leaves that factor out of that index's or metal's bias; flipped in Config → Factors, one version per flip |
+| `factors.<factor>` (NIFTY), `factors.<gold, goldm, silver, silverm>.<factor>` (the metals' section) | `on` (NIFTY's `iv_change`, `fii_activity` and `dii_activity`: `off`) | `off` leaves that factor out of that index's or metal's bias; flipped in Config → Factors, one version per flip |
 | `macro.gift_full_pct` / `gift_fade_minutes` / `gift_direction` | 0.50 / 30 / `follow` | NIFTY's GIFT Nifty gap: overnight % at full strength, minutes it fades over, follow or fade the gap |
+| `macro.fii_full_pct` / `fii_direction` | 7.0 / `follow` | FIIs' net buying of index futures the day before, % of held at full strength; follow or fade them |
+| `macro.dii_full_pct` / `dii_direction` | 18.0 / `follow` | DIIs' net buying of shares the day before, % of dealt away from its 20-day average at full strength; follow or fade them |
 | `bias.entry_threshold` | 0.65 | \|bias\| to fire under `minute_close` |
 | `bias.setup_threshold` | 0.35 | \|bias\| to set up under `trigger`; must be above the neutral band and no higher than the entry threshold |
 | `bias.neutral_band` | 0.20 | below this the bias is Neutral, and an active signal is reversed |
@@ -858,9 +880,10 @@ The bullion parameters are in section 23.
 
 | Part | File |
 |---|---|
-| Indicators (pure maths) | `core:indicators/trend.py`, `nse:indicators/oi.py`, `nse:indicators/premium.py`, `macro:indicators/votes.py`, `nse:indicators/gift.py`, `core:indicators/series.py`, `core:indicators/greeks.py` |
+| Indicators (pure maths) | `core:indicators/trend.py`, `nse:indicators/oi.py`, `nse:indicators/premium.py`, `macro:indicators/votes.py`, `nse:indicators/gift.py`, `nse:indicators/institutions.py`, `core:indicators/series.py`, `core:indicators/greeks.py` |
 | Macro data: currency, crude, gold and silver contracts, candles, the evidence view | `macro:market/tracker.py` (`MacroTracker`, `build_view`) |
 | GIFT Nifty's overnight reading: fetch and store | `nse:market/gift.py` (`GiftNifty`), `nse:store/gift.py` |
+| FII and DII figures: fetch and store | `nse:market/institutions.py` (`Institutions`), `nse:store/institutions.py`, `upstox:market/institutions.py` |
 | Combining votes into the bias | `core:engine/aggregator.py` (`INDEX_IDLE`; shared, section 1) |
 | Running indicators each minute, storing the bias | `nse:engine/bias.py`; the stored bias and chart lines in `core:engine/bias_common.py` |
 | Order-flow score | `nse:market/flow.py` |
@@ -926,7 +949,7 @@ MCX GOLD, GOLDM, SILVER, SILVERM ticks ─> BullionTracker (its own 1-minute can
 | | Index (NIFTY) | Bullion (GOLD, GOLDM, SILVER, SILVERM) |
 |---|---|---|
 | What a signal trades | buy the ATM call or put | buy or sell the near-month future |
-| Evidence | 9 indicators: trend, OI, premium; plus macro (USD/INR, crude, gold; silver shown as info; NIFTY also the GIFT Nifty gap) | 3 trend votes; the future's OI build-up; order flow (net volume, the book's lean); USD/INR, the other metal's trend and the metal's spot price; the metal's MCX options (PCR change, OI walls, IV skew) |
+| Evidence | 9 indicators: trend, OI, premium; plus macro (USD/INR, crude, gold; silver shown as info; NIFTY also the GIFT Nifty gap, FIIs and DIIs) | 3 trend votes; the future's OI build-up; order flow (net volume, the book's lean); USD/INR, the other metal's trend and the metal's spot price; the metal's MCX options (PCR change, OI walls, IV skew) |
 | Candles the trend reads | spot (EMAs, supertrend), future (VWAP) | the near-month future for all three |
 | Order flow | read at the trigger (section 6), not in the bias | two votes in the bias, the `flow` group |
 | When it is worked out | at the minute close | 10 s after the minute close |

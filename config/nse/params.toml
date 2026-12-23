@@ -90,6 +90,10 @@ gold_full_pct = 0.40
 gift_full_pct = 0.50           # GIFT Nifty's overnight move (%) that counts as full strength
 gift_fade_minutes = 30         # the gap vote fades to nothing over this many minutes after 09:15
 gift_direction = "follow"      # follow: a gap up is bullish; fade: a gap up is bearish
+fii_full_pct = 7.0             # FIIs' net buying of index futures the day before (% of held) for full strength
+fii_direction = "follow"       # follow: FIIs buying is bullish; fade: it is bearish
+dii_full_pct = 18.0            # DIIs' net buying of shares the day before (% of dealt), from its 20-day average, for full strength
+dii_direction = "follow"       # follow: DIIs buying more than usual is bullish; fade: it is bearish
 
 # Factor switches (E16): "off" leaves a factor out of that index's bias. Flipped
 # one at a time in the Config drawer's Factors tab, each flip a new version; here only for
@@ -109,3 +113,5 @@ crude = "on"
 gold = "on"
 silver = "on"
 gift_nifty = "on"
+fii_activity = "off"
+dii_activity = "off"

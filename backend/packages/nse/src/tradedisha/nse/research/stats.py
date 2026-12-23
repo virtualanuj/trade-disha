@@ -54,9 +54,11 @@ class IcRow:
     minutes: int
     ic: float  # over every minute of the period
     t: float | None  # leave-one-day-out jackknife; None with under three days or no spread
-    within: float  # the mean of each day's own IC: timing inside the day
+    # the mean of each day's own IC: timing inside the day; None for a factor that holds one
+    # value all day (FII and DII activity)
+    within: float | None
     within_t: float | None  # its t over days
-    positive: float  # share of days whose own IC is above zero
+    positive: float | None  # share of days whose own IC is above zero; None as `within`
 
 
 def in_session(ts: int, session: tuple[time, time]) -> bool:
@@ -197,9 +199,9 @@ def ic_table(
                 for day in days
                 if (ic := spearman([p[0] for p in day], [p[1] for p in day])) is not None
             ]
-            if pooled is None or not daily:
+            if pooled is None:
                 continue
-            within, within_t, positive = summarize(daily)
+            within, within_t, positive = summarize(daily) if daily else (None, None, None)
             out.append(
                 IcRow(
                     name,

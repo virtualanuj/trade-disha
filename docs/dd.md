@@ -14,8 +14,8 @@ differs, its value follows or is in §1a.
 | Term | Meaning |
 |---|---|
 | **BSE** | Bombay Stock Exchange. TradeDisha reads one BSE value, SENSEX, for the rates strip; nothing on BSE is recommended or traded. |
-| **DII** | Domestic Institutional Investors: Indian mutual funds, insurers, banks. Their net daily buying/selling is published by NSE after close. Not read by the app; a possible input for later. |
-| **FII / FPI** | Foreign Institutional (Portfolio) Investors. Their net daily buying/selling is a widely watched sentiment input. Not read by the app; a possible input for later. |
+| **DII** | Domestic Institutional Investors: Indian mutual funds, insurers, banks. What they bought and sold each day is published by NSE after the close. TradeDisha reads their dealing in shares, against its 20-day average, as a macro vote for NIFTY that starts switched off (see FII and DII activity). |
+| **FII / FPI** | Foreign Institutional (Portfolio) Investors. Their net daily buying/selling is a widely watched sentiment input. TradeDisha reads their dealing in index futures as a macro vote for NIFTY that starts switched off, and shows their dealing in shares (see FII and DII activity). |
 | **F&O** | Futures and Options segment of NSE. |
 | **Futures (current-month)** | A contract to buy or sell the index at a fixed price on expiry. TradeDisha subscribes to the nearest monthly future for each index and uses it (not spot) for VWAP, because spot has no traded volume. |
 | **GIFT Nifty** | NIFTY futures traded on NSE International Exchange (NSE IX) in GIFT City, Gujarat, from about 06:30 to 02:45 IST, so it moves while NSE is shut (formerly SGX Nifty). Upstox refreshes it every 120 s. TradeDisha uses only its overnight move, as an opening-gap vote in NIFTY's bias. |
@@ -126,6 +126,7 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | **Entry mode** | `signal.entry_mode`: the live rule that fires index signals. `minute_close` (default) fires at a minute close when the bias passes the entry threshold; `trigger` waits for a setup, then for order flow to confirm it. The other rule runs in shadow. |
 | **Entry threshold** | The absolute bias value at which a signal fires. Default 0.65 for the indices, 0.60 for bullion (`bullion.entry_threshold`). |
 | **Evidence / breakdown** | The structured list of every indicator's score, weight, contribution, raw values, and one-line note that accompanies each bias and signal. The explainability payload. |
+| **FII and DII activity** | The `fii_activity` and `dii_activity` factors (NIFTY only): what FIIs did in index futures (net, % of held) and DIIs in shares (net % of dealt, less its 20-day average) on the trading day before. Part of the macro group; both start switched off, shown without weight (spec §20.5). |
 | **Fired / live levels** | A signal's entry, target and stop as it fired (stored, never changed) and the same rule applied to the price now (shown while it waits). A paper trade takes the live levels at its fill. Targets and stops are always on the exchange's tick (spec §21.2). |
 | **Futures OI build-up (`futures_oi`)** | A bullion OI factor: the future's price change against its OI change over `oi_window_minutes`. Build-up counts fully in the price's direction, covering and unwinding by `oi_unwind_factor`. |
 | **Gate / no-fire reason** | Why no signal fired at an evaluation, kept per index and metal and shown under the signal card: `below_threshold`, `active_exists`, `rearm`, `outside_hours`, `feed_down`, `no_price`, `disabled` (bullion signals off), `event_pause` (bullion, a US data release near), and for the trigger rule `no_setup`, `flow_not_confirmed`, `spread_wide` (`core:engine/signal_common.py:NoFireReason`). |
@@ -227,7 +228,7 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | **Instrument key** | Upstox's unique identifier for one tradable instrument (for example `NSE_INDEX|Nifty 50`, `NSE_FO|12345`). Primary key for ticks and candles. |
 | **Instrument master** | The daily file from Upstox listing every tradable instrument with symbol, expiry, strike, type, lot size, tick size. One file per exchange: `NSE.json.gz` for the indices, `MCX.json.gz` for bullion (cached as `data/mcx-instruments-YYYY-MM-DD.json.gz`). |
 | **LTP (last traded price)** | The most recent trade price of an instrument. |
-| **Macro evidence** | The fourth group of the bias: the moves of USD/INR, MCX crude and gold over 30 minutes, with 10 % of the index bias; for NIFTY also the GIFT Nifty opening gap. For bullion the 10 % covers USD/INR, the other metal's trend (`peer_metal`) and the world spot price (`world_metal`). Silver is shown but not scored in the index group. Read by `MacroTracker` (`macro:market/tracker.py`) and `GiftNifty` (`nse:market/gift.py`). |
+| **Macro evidence** | The fourth group of the bias: the moves of USD/INR, MCX crude and gold over 30 minutes, with 10 % of the index bias; for NIFTY also the GIFT Nifty opening gap and FII and DII activity. For bullion the 10 % covers USD/INR, the other metal's trend (`peer_metal`) and the world spot price (`world_metal`). Silver is shown but not scored in the index group. Read by `MacroTracker` (`macro:market/tracker.py`) and `GiftNifty` (`nse:market/gift.py`). |
 | **Market data provider** | The interface every feed stream satisfies: connect, subscribe, unsubscribe, stream ticks, report health. Implementations: Upstox, cTrader (spot metals), replay, synthetic (tests). A connection opens it (see Connection). |
 | **Market OHLC (`1d` row)** | In a full-mode tick, the open, high, low and close for the day. Sent for MCX futures; it is the bullion day range when present. |
 | **OAuth** | The login flow in which the trader authorises TradeDisha in Upstox's web page and Upstox redirects back with a code that is exchanged for an access token. |
@@ -377,6 +378,7 @@ has no NSE tables until the full or NSE app opens it).
 | `bank_ledger` | core | one paper bank cash move: the opening deposit, a deposit or a withdrawal |
 | `bullion_ticks` | core | one bullion (MCX) tick: the `ticks` columns plus the feed's day open, high and low; also the side markets' ticks (currency futures, MCX crude, and `CT|<symbol>`: each cTrader spot event, the mid of bid and ask; some recorded days also hold `US|<symbol>` ticks, which nothing reads) |
 | `gift_nifty` | nse | one NSE trading day's GIFT Nifty reading: its close before the previous 15:30 and before 09:15 |
+| `institution_days` | nse | what FIIs or DIIs bought and sold in one segment on one day: index futures in contracts, shares in ₹ crore |
 | `option_contracts` | nse | one option contract of an expiry week's chart, or the index on it (side `IDX`), and the day its candles are stored whole to |
 | `option_candles` | nse | one minute of one such contract: open, high, low, close, volume |
 | `option_charts` | nse | one expiry's chart: its first day, its ten strikes and when it was last fetched |

@@ -25,6 +25,7 @@ from tradedisha.core.store.db import connect
 from tradedisha.macro.indicators.votes import bullion_macro_indicators, index_macro_indicators
 from tradedisha.nse.engine.bias import run_indicators
 from tradedisha.nse.indicators.gift import gift_gap
+from tradedisha.nse.indicators.institutions import dii_activity, fii_activity
 from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import SPEC, build_synthetic_master
 from tradedisha.nse.market.chain import ChainState
@@ -42,16 +43,19 @@ CONTRACTS = ("GOLD", "GOLDM", "SILVER", "SILVERM")
 # -- the model -----------------------------------------------------------------------
 
 
-def test_every_factor_but_the_iv_change_is_on_by_default() -> None:
+OFF_AT_FIRST = {"iv_change", "fii_activity", "dii_activity"}  # NIFTY's
+
+
+def test_every_factor_is_on_by_default_but_three_of_niftys() -> None:
     nse, bullion = NseParams(), BullionParams()
-    assert switched_off(nse.factors) == {"iv_change"}
+    assert switched_off(nse.factors) == OFF_AT_FIRST
     for contract in CONTRACTS:
         assert bullion.factors.off_for(contract) == frozenset()
 
 
 def test_each_contract_reads_its_own_switches() -> None:
     nse = NseParams.model_validate({"factors": {"crude": "off", "gift_nifty": "off"}})
-    assert switched_off(nse.factors) == {"crude", "gift_nifty", "iv_change"}
+    assert switched_off(nse.factors) == {"crude", "gift_nifty"} | OFF_AT_FIRST
     b = BullionParams.model_validate({"factors": {"gold": {"peer_metal": "off"}}})
     assert b.factors.off_for("GOLD") == {"peer_metal"}
     assert b.factors.off_for("SILVER") == frozenset()
@@ -79,7 +83,7 @@ def _converted(flat: dict[str, Any]) -> tuple[NseParams, BullionParams]:
 def test_a_version_saved_with_bank_nifty_switches_still_loads() -> None:
     flat = {"factors": {"nifty": {"pcr": "off"}, "banknifty": {"pcr": "off"}}}  # removed in E61
     nse, bullion = _converted(flat)
-    assert switched_off(nse.factors) == {"pcr", "iv_change"}
+    assert switched_off(nse.factors) == {"pcr"} | OFF_AT_FIRST
     assert bullion == BullionParams()
 
 
@@ -101,6 +105,7 @@ def _index_names(index: str) -> set[str]:
     names |= {x.name for x in index_macro_indicators({}, p.macro)}
     if index == "NIFTY":
         names.add(gift_gap(None, 1, p.macro).name)
+        names |= {fii_activity(None, p.macro).name, dii_activity(None, p.macro).name}
     return names
 
 
@@ -144,7 +149,7 @@ def svc(tmp_path: Path) -> ParameterService:
 def test_a_flip_saves_one_version_with_a_fixed_tag(svc: ParameterService) -> None:
     off = svc.set_factor("NIFTY", "pcr", enabled=False)
     assert (off.version, off.tag) == (2, "Factor NIFTY.pcr: off")
-    assert switched_off(svc.params.section(NseParams).factors) == {"pcr", "iv_change"}
+    assert switched_off(svc.params.section(NseParams).factors) == {"pcr"} | OFF_AT_FIRST
     assert svc.params.section(BullionParams).factors.off_for("GOLD") == frozenset()
     same = svc.set_factor("NIFTY", "pcr", enabled=False)  # nothing to change: no version
     assert same.version == 2
@@ -173,10 +178,9 @@ def test_a_typed_save_keeps_the_switches_in_force(svc: ParameterService) -> None
     values["nse"]["bias"]["entry_threshold"] = 0.6
     saved = svc.save_values(values, "higher bar")
     assert saved.params.section(NseParams).bias.entry_threshold == 0.6
-    assert switched_off(svc.params.section(NseParams).factors) == {
-        "crude",
-        "iv_change",
-    }  # not reset
+    assert (
+        switched_off(svc.params.section(NseParams).factors) == {"crude"} | OFF_AT_FIRST
+    )  # not reset
 
 
 # -- over the API and into the bias ----------------------------------------------------
@@ -192,10 +196,9 @@ def test_the_api_flips_a_factor_and_announces_the_version(client: TestClient) ->
         frame = next_frame(ws, "parameters")
     assert frame["payload"]["version"] == 2
     td = app_state(client)
-    assert switched_off(td.session.params().section(NseParams).factors) == {
-        "ema_cross",
-        "iv_change",
-    }
+    assert (
+        switched_off(td.session.params().section(NseParams).factors) == {"ema_cross"} | OFF_AT_FIRST
+    )
 
 
 def test_the_api_refuses_an_unknown_scope_or_factor(client: TestClient) -> None:

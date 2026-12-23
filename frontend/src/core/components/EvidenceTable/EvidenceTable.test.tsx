@@ -138,6 +138,36 @@ describe('EvidenceTable', () => {
     expect(silver).not.toHaveTextContent('(info)') // its note already says it is not scored
   })
 
+  it('shows what FIIs and DIIs did while their votes are switched off', () => {
+    const row = (name: string, score: number, note: string): BiasOut['indicators'][number] => ({
+      name,
+      group: 'macro',
+      score,
+      note,
+      quality: 'ok',
+      value: {},
+      weight: 0,
+      contribution: 0,
+      enabled: false,
+    })
+    const fii = 'FIIs sold 4,581 index futures net (-2.3% of held), on 22/12/2026'
+    const dii =
+      'DIIs bought ₹3,331 cr of shares net (+12.1% of turnover, usually +7.0%), on 22/12/2026'
+    const withInstitutions: BiasOut = {
+      ...bias,
+      indicators: [
+        ...bias.indicators,
+        row('fii_activity', -0.33, fii),
+        row('dii_activity', 0.28, dii),
+      ],
+    }
+    render(<EvidenceTable bias={withInstitutions} />)
+    expect(screen.getByText('FII activity').closest('tr')).toHaveClass('text-fg-muted/70')
+    expect(screen.getByText('DII activity').closest('tr')).toHaveClass('text-fg-muted/70')
+    expect(screen.getByText(fii)).toBeInTheDocument()
+    expect(screen.getByText(dii)).toBeInTheDocument()
+  })
+
   it('shows bullion positioning, order flow and the other metal', () => {
     const row = (
       name: string,

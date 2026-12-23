@@ -23,7 +23,7 @@ text, with the owner's decisions and the builder's calls, is in git:
 
 What each merge changed in the requirements is in plan.md ("Docs baseline", "Milestone
 E77.11a" and "Docs compaction"). The numbers carry on, so a reference to an earlier item
-(in the code, plan.md or a commit) still names one request. The next is **93**.
+(in the code, plan.md or a commit) still names one request. The next is **94**.
 
 ## Requests
 
@@ -42,6 +42,33 @@ E77.11a" and "Docs compaction"). The numbers carry on, so a reference to an earl
 
 **Not built.** The plan is [deploy.md](deploy.md), Part 3; its first two parts were items
 84 and 85. intent.md names it as planned ("The apps").
+
+### 93. FII and DII activity in NIFTY's macro group (23/12/2026)
+
+**Asked:** how the app could use FII trade data for better signals; then DII as well, with the
+activity of both shown in the macro group.
+
+**Decided (by the owner, 23/12/2026):** a vote in the macro group, rather than measuring it first,
+a filter on the day's signals, or a panel to read; FIIs and DIIs both.
+
+**The builder's calls:**
+- Upstox gives the figures on the login the app has, from 01/04/2026: for FIIs index futures and
+  shares, for DIIs shares alone. They come out in the evening, so a day reads the day before.
+- FIIs are scored on the day's net buying of index futures, not on their position, which was net
+  short on every day there is. DIIs are scored on shares against their own 20-day average, since
+  they buy on four days in five. FIIs' shares are shown, not scored: they mirror the DIIs'.
+- Both votes start **switched off**: shown with their figures, and scored in the stored evidence,
+  without weight. Saved parameter versions have no switch for them, so starting on would have
+  changed the signals under a version already in use. Config → Factors turns each on.
+- Net buying is read as bullish; each can be turned round (`fade`).
+
+**Found (23/12/2026):** neither foretells the next day. Over 179 days the FII vote's rank
+correlation with NIFTY's next session is +0.03 (t 0.5); over 160 days the DIIs' is −0.06
+(t −0.7). FIIs' futures buying goes with the same day's move (+0.71), which is over by the time
+the figures are out. So both are better left off until a longer record says otherwise.
+
+**Built:** spec §19.6 (the figures) and §20.5 (the votes); signal.md §4.4. The days recorded before
+can be replayed with them. Left out: FII stock futures and options, a panel, and bullion.
 
 ## Open
 
@@ -80,7 +107,8 @@ Built and tested, but not yet watched in the running app on a live market:
 - the full and NSE apps' live figures (item 79): `make bench-attach` in market hours;
 - a whole trading day on the Analytics Token, and the 08:45 start (item 85);
 - a live start that fetches the holiday lists, and the hourly refresh (item 88);
-- Refresh on the expiry week's chart, pressed on the live feed (item 89).
+- Refresh on the expiry week's chart, pressed on the live feed (item 89);
+- the morning's fetch of the FII and DII figures (item 93).
 
 ## Deferred
 

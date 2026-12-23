@@ -5,12 +5,14 @@ from pathlib import Path
 
 from tradedisha.core.config import REPO_ROOT
 from tradedisha.core.feed.provider import Tick
+from tradedisha.core.market.institutions import InstitutionDay
 from tradedisha.core.store.db import connect
 from tradedisha.core.store.ticks import TickStore
 from tradedisha.nse.config import NseSettings
 from tradedisha.nse.engine.outcomes import ScoreRow
 from tradedisha.nse.indicators.gift import GiftSnapshot
 from tradedisha.nse.store.gift import GiftStore
+from tradedisha.nse.store.institutions import InstitutionStore
 from tradedisha.nse.tools.score import copy_day, format_rows, score_days
 from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.master import write_nse_master
@@ -65,6 +67,28 @@ def test_copy_day_from_a_database_without_gift_nifty(tmp_path: Path) -> None:
     src = _recorded(tmp_path)
     conn = connect(src)
     conn.execute("DROP TABLE gift_nifty")  # recorded before Milestone E14
+    conn.close()
+    assert copy_day(src, tmp_path / "scratch.sqlite", DAY) == 2
+
+
+def test_copy_day_takes_the_institutions_figures_of_the_days_before(tmp_path: Path) -> None:
+    src = _recorded(tmp_path)
+    before = [InstitutionDay(date(2026, 11, d), "DII", "cash", d, 1.0) for d in (11, 12)]
+    conn = connect(src)
+    InstitutionStore(conn).put([*before, InstitutionDay(DAY, "DII", "cash", 9.0, 1.0)], 0)
+    conn.close()
+    dst = tmp_path / "scratch.sqlite"
+
+    copy_day(src, dst, DAY)
+
+    kept = InstitutionStore(connect(dst)).dii_cash_before(date(2027, 1, 1), 10)
+    assert kept == before[::-1]  # the day's own were not out yet
+
+
+def test_copy_day_from_a_database_without_institution_days(tmp_path: Path) -> None:
+    src = _recorded(tmp_path)
+    conn = connect(src)
+    conn.execute("DROP TABLE institution_days")  # recorded before E93
     conn.close()
     assert copy_day(src, tmp_path / "scratch.sqlite", DAY) == 2
 
