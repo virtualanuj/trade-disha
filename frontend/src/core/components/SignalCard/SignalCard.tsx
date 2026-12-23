@@ -42,7 +42,7 @@ interface Props {
   signal: SignalOut | undefined
   gate: GateOut | undefined
   now: number
-  /** what the app's trading module adds below (E80); without one there is no trading */
+  /** what the app's trading module adds below; without one there is no trading */
   actions?: ReactNode
 }
 

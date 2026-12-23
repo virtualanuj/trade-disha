@@ -23,6 +23,8 @@ if TYPE_CHECKING:
 
 
 class TradeModule(AppModule):
+    """The paper trades as a part of an app: a feature, with no market of its own."""
+
     name = "trade"
     params = TRADE_SECTION
 

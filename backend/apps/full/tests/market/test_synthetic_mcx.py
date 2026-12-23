@@ -1,4 +1,4 @@
-"""The synthetic feed plays MCX bullion and macro too (enhancement 77, E77.3), so the MCX
+"""The synthetic feed plays MCX bullion and macro too, so the MCX
 tabs and NIFTY's macro group work without the market, at any hour."""
 
 from __future__ import annotations

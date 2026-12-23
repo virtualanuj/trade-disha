@@ -55,7 +55,7 @@ describe('SentFrames', () => {
     render(<SentFrames log={log} />)
     const rows = screen.getAllByRole('row', { expanded: false })
     expect(rows[0]).toHaveTextContent('pong')
-    expect(rows[1]).toHaveTextContent('tick · nse') // the module that owns the frame (E77.9)
+    expect(rows[1]).toHaveTextContent('tick · nse') // the module that owns the frame
     expect(rows[0]).not.toHaveTextContent('·') // core's frames carry no owner
     expect(rows[1]).toHaveTextContent('NIFTY spot 24500 · fut —')
     expect(rows[1]).toHaveTextContent('120 B')

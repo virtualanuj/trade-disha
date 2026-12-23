@@ -20,7 +20,7 @@ function Svg({ children }: { children: ReactNode }) {
   )
 }
 
-/** "where this comes from", beside an evidence row (E48) */
+/** "where this comes from", beside an evidence row */
 export function InfoIcon() {
   return (
     <Svg>
@@ -42,7 +42,7 @@ export function DataIcon() {
   )
 }
 
-/** the Admin menu's cTrader drawer (E65): a key */
+/** the Admin menu's cTrader drawer: a key */
 export function KeyIcon() {
   return (
     <Svg>
@@ -52,7 +52,7 @@ export function KeyIcon() {
   )
 }
 
-/** the Admin menu's Logs drawer (E60): a page of lines */
+/** the Admin menu's Logs drawer: a page of lines */
 export function LogsIcon() {
   return (
     <Svg>
@@ -74,7 +74,7 @@ export function ConfigIcon() {
   )
 }
 
-/** the Admin menu (E56): a wrench */
+/** the Admin menu: a wrench */
 export function AdminIcon() {
   return (
     <Svg>
@@ -171,7 +171,7 @@ export function AnalyticsIcon() {
   )
 }
 
-/** a trade's chart (E74): a price line on axes */
+/** a trade's chart: a price line on axes */
 export function ChartIcon() {
   return (
     <Svg>

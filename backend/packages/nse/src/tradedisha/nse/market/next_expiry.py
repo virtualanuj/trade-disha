@@ -1,4 +1,4 @@
-"""The next expiry's option chains while some page shows them (E68, spec §17.2, §18.3).
+"""The next expiry's option chains while some page shows them (spec §17.2, §18.3).
 
 One `ChainManager` per index at the expiry after the nearest, view only: no
 `chain_minutes`, no window events, and nothing reads it but the page. The first watcher

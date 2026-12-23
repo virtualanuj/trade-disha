@@ -1,4 +1,4 @@
-"""Coinbase's public market data over REST (E98): which gold and silver future is read, and
+"""Coinbase's public market data over REST: which gold and silver future is read, and
 its recent 1-minute candles. No login and no key: only the public product paths are named.
 
 The contracts are Coinbase Derivatives' dated futures (gold `GOL`, silver `SLR`), in

@@ -26,7 +26,7 @@ def bullion_rules(
     entry_block: Callable[[int, BullionParams], str | None] | None = None,
 ) -> TradeRules[BullionParams]:
     """MCX GOLD / SILVER futures: the `bullion` section. They trade until `closes`, MCX's close.
-    `entry_block` refuses an entry during a US data-release pause (E18)."""
+    `entry_block` refuses an entry during a US data-release pause."""
     return TradeRules(
         owns=CONTRACTS.__contains__,
         square_off=lambda p: p.bullion.square_off_time,

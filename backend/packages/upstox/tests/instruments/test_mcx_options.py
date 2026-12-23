@@ -1,4 +1,4 @@
-"""MCX options on the metals, read from Upstox's MCX file (E53)."""
+"""MCX options on the metals, read from Upstox's MCX file."""
 
 from __future__ import annotations
 

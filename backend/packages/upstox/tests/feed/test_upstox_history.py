@@ -1,4 +1,4 @@
-"""Upstox's minute history behind the bias research (E76): parsing, keys, pacing, back-off,
+"""Upstox's minute history behind the bias research: parsing, keys, pacing, back-off,
 and the token never appearing in a log or an error."""
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from tradedisha.core.connections import LoginNeededError
 from tradedisha.core.feed.history import HistCandle, HistoryError
 from tradedisha.core.store.db import connect
 from tradedisha.upstox.auth import valid_token
-from tradedisha.upstox.feed.history import UpstoxHistory, expired_key, live_key, parse_rows
+from tradedisha.upstox.feed.history import UpstoxHistory, expired_key, parse_rows
 
 TOKEN = "secret-token-value"
 ROW = ["2026-12-08T09:15:00+05:30", 100.0, 104.0, 99.0, 103.0, 1200, 55000]
@@ -38,10 +38,8 @@ def test_an_index_row_has_no_oi() -> None:
     assert c.v == 0
 
 
-def test_expired_keys_carry_the_expiry_and_strip_back() -> None:
+def test_expired_keys_carry_the_expiry() -> None:
     assert expired_key("NSE_FO|42755", date(2026, 12, 8)) == "NSE_FO|42755|08-12-2026"
-    assert live_key("NSE_FO|42755|08-12-2026") == "NSE_FO|42755"
-    assert live_key("NSE_INDEX|Nifty 50") == "NSE_INDEX|Nifty 50"
 
 
 class Recorder:

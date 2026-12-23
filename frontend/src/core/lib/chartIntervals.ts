@@ -1,6 +1,6 @@
 import type { ChartInterval } from '../api/types'
 
-/** The chart's bar sizes (E27); the view and signals stay on 1-minute closes. */
+/** The chart's bar sizes; the view and signals stay on 1-minute closes. */
 export const CHART_INTERVALS: readonly ChartInterval[] = ['10s', '30s', '1m', '5m']
 
 /** what a bar is, in words, for the chart's empty text and titles */

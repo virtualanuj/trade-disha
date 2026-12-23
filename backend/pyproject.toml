@@ -1,4 +1,4 @@
-# The uv workspace (enhancement 77): one package per part of the suite under packages/,
+# The uv workspace: one package per part of the suite under packages/,
 # one package per deployable app under apps/. This root is virtual: a plain `uv sync`
 # installs its `dev` group, which names the three apps (so every member) and testsupport.
 

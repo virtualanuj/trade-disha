@@ -12,7 +12,7 @@ describe('OpenTrades', () => {
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
   })
 
-  it('shows live net P&L, time open and the hint, which folds in the bias reversal (E64)', () => {
+  it('shows live net P&L, time open and the hint, which folds in the bias reversal', () => {
     render(
       <OpenTrades
         trades={[
@@ -37,7 +37,7 @@ describe('OpenTrades', () => {
     expect(panel).not.toHaveTextContent('bias reversed') // one badge, not two
   })
 
-  it('shows the net P&L each trade would make at its target and at its stop (E58)', () => {
+  it('shows the net P&L each trade would make at its target and at its stop', () => {
     render(<OpenTrades trades={[trade]} now={trade.entry_ts} canClose />)
     expect(screen.getByRole('columnheader', { name: 'At target' })).toBeInTheDocument()
     expect(screen.getByTestId('at-target-t1')).toHaveTextContent('+₹1,825')
@@ -52,7 +52,7 @@ describe('OpenTrades', () => {
     expect(screen.getByTestId('money-in-g')).toHaveTextContent('₹6,12,000')
   })
 
-  it('marks a carried trade and offers to switch either way, even with the feed down (E82)', () => {
+  it('marks a carried trade and offers to switch either way, even with the feed down', () => {
     const carried: PaperTradeOut = { ...trade, id: 't2', product: 'CARRY' }
     render(<OpenTrades trades={[trade, carried]} now={trade.entry_ts} canClose={false} />)
     expect(screen.getAllByText('carry')).toHaveLength(1)
@@ -68,7 +68,7 @@ describe('OpenTrades', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Not closed: feed is not live')
   })
 
-  it('opens a trade’s chart from its chart icon (E74)', () => {
+  it('opens a trade’s chart from its chart icon', () => {
     useTradeStore.setState({ chartTradeId: null })
     render(<OpenTrades trades={[trade]} now={trade.entry_ts} canClose={false} />)
     fireEvent.click(screen.getByRole('button', { name: 'Chart of NIFTY 25000 CE' }))
@@ -147,7 +147,7 @@ describe('OpenTrades levels and trades opened by hand', () => {
   })
 })
 
-describe('OpenTradesPeek (E27)', () => {
+describe('OpenTradesPeek', () => {
   it('lists every open trade, all markets, with live net P&L and the total', () => {
     const gold: PaperTradeOut = {
       ...trade,
@@ -170,7 +170,7 @@ describe('OpenTradesPeek (E27)', () => {
     expect(screen.getAllByRole('row')).toHaveLength(3) // two trades and the total
   })
 
-  it('shows each trade’s hint with its reason (E64)', () => {
+  it('shows each trade’s hint with its reason', () => {
     render(
       <OpenTradesPeek
         trades={[

@@ -1,7 +1,7 @@
-"""The MCX options votes for the bullion bias (E53). Spec §25, signal.md §16.
+"""The MCX options votes for the bullion bias. Spec §25, signal.md §16.
 
 Each compares the latest closed minute of a metal's options chain (`ChainMinute`, from
-`market/bullion_chain.py`) with the one `option_window_minutes` before:
+`market/chain.py`) with the one `option_window_minutes` before:
 
 - `option_pcr`: put OI over call OI near the money. Read on its change, not its level:
   MCX's resting ratio is not NSE's. Puts written under the price read bullish.
@@ -29,6 +29,8 @@ GROUP: Group = "options"
 
 @dataclass(frozen=True)
 class Walls:
+    """The strikes with the heaviest open interest either side of the price."""
+
     put: float | None  # support: the strike below the price with the most put OI
     put_oi: int | None
     call: float | None  # resistance: the strike above with the most call OI

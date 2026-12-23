@@ -25,7 +25,7 @@ import { TradeLog } from '../TradeLog/TradeLog'
 import { TradeTicket } from '../TradeTicket/TradeTicket'
 
 /*
- * The trade module's live pieces (E80), each reading the trades and the bank itself: their
+ * The trade module's live pieces, each reading the trades and the bank itself: their
  * frames come every second while a trade is open, and re-render only the piece that shows
  * them, never the page.
  */
@@ -61,7 +61,7 @@ export function TradesPanel({ frame, focus, canClose }: TradesPanelProps) {
 }
 
 /**
- * On every page: the trade chart drawer a row's chart icon opens (E74), and a newly opened
+ * On every page: the trade chart drawer a row's chart icon opens, and a newly opened
  * trade bringing its minimised panel back, once. It is never unmounted, so going to the
  * Trade page and back does not make the same trades new again.
  */
@@ -164,14 +164,14 @@ export function TradesBadge() {
   )
 }
 
-/** The Trade button's hover card (E27): mounted only while it is open, and its own reader
+/** The Trade button's hover card: mounted only while it is open, and its own reader
  * of the trades, so the top bar's clock does not re-render it. */
 export const TradesPeek = memo(function TradesPeek() {
   const trades = useTradeStore((s) => s.trades)
   return <OpenTradesPeek trades={trades} />
 })
 
-/** The ticket a market's price opens (E23); the trade the server opens goes in the store. */
+/** The ticket a market's price opens; the trade the server opens goes in the store. */
 export function LiveTicket(props: TicketProps) {
   const applyTrades = useTradeStore((s) => s.applyTrades)
   const opened = useCallback(

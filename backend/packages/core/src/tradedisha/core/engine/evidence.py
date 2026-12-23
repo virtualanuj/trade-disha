@@ -1,4 +1,4 @@
-"""Where each evidence row's data comes from, and what of it there was (E48). Spec §7.1.
+"""Where each evidence row's data comes from, and what of it there was. Spec §7.1.
 
 The generic part: each market's own rows are in its engine (`index_infos`,
 `bullion_infos`).

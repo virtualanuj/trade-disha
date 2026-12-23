@@ -181,7 +181,7 @@ beforeEach(() => {
   localStorage.clear()
 })
 
-describe('TradeChart (E74)', () => {
+describe('TradeChart', () => {
   it('opens in a drawer named for the trade, with its entry, exit and net', async () => {
     const { load } = await show(pathOf(closed))
     expect(load).toHaveBeenCalledWith('c1', expect.any(AbortSignal))
@@ -580,7 +580,7 @@ describe('TradeChart (E74)', () => {
   })
 })
 
-describe('the bias bar (E74)', () => {
+describe('the bias bar', () => {
   const at = (t: number, bias: number, label: BiasPoint['label']): BiasPoint => ({
     t,
     bias,

@@ -1,4 +1,4 @@
-"""The session loads, subscribes, re-centres, records and restores the MCX options (E53)."""
+"""The session loads, subscribes, re-centres, records and restores the MCX options."""
 
 from __future__ import annotations
 

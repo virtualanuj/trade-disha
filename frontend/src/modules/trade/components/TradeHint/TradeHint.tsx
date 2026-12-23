@@ -3,7 +3,7 @@ import { fmtIstTime } from '../../../../core/lib/format'
 import { HINT_BADGE, HINT_STYLE, HINT_TEXT } from '../../lib/tradeText'
 
 /**
- * A paper trade's hint (E64): Book profit, Cut loss or Hold, with its reason on hover (or
+ * A paper trade's hint: Book profit, Cut loss or Hold, with its reason on hover (or
  * beside it, `withReason`). Advice only. A closed trade's is the one it closed under.
  * Nothing before the first hint is worked out.
  */

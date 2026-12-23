@@ -14,6 +14,8 @@ log = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class FeedHealthChanged:
+    """The exchange feed's stream changed state."""
+
     state: str
     last_tick_ts: int | None
     reconnects: int
@@ -28,7 +30,7 @@ class AuthChanged:
 
 @dataclass(frozen=True)
 class CtraderChanged:
-    """cTrader's credentials or its spot stream changed (E65): the health frame follows."""
+    """cTrader's credentials or its spot stream changed: the health frame follows."""
 
     state: str
 
@@ -54,12 +56,12 @@ class NewsChanged:
 @dataclass(frozen=True)
 class SessionReplaced:
     """A login on a new day replaced the earlier day's `Session` with a fresh, started
-    one (enhancement 45): whatever was wired to the old one wires itself to the new."""
+    one: whatever was wired to the old one wires itself to the new."""
 
 
 @dataclass(frozen=True)
 class CandlesRepaired:
-    """A feed gap's carried-forward minutes were replaced with fetched ones (E69): pages
+    """A feed gap's carried-forward minutes were replaced with fetched ones: pages
     reload the candles they hold."""
 
     market: str  # nse, mcx or spot

@@ -75,7 +75,7 @@ describe('TradeTicket', () => {
     )
   })
 
-  it('shows the net P&L at the target and the stop, from the price now (E58)', async () => {
+  it('shows the net P&L at the target and the stop, from the price now', async () => {
     await show() // 81 now, 65 units, ₹60 cost; target 104, stop 68
     const pnl = screen.getByTestId('level-pnl')
     expect(pnl).toHaveTextContent('At target +₹1,435')
@@ -86,7 +86,7 @@ describe('TradeTicket', () => {
     expect(pnl).toHaveTextContent('At stop —')
   })
 
-  it('opens intraday unless Carry is picked (E82)', async () => {
+  it('opens intraday unless Carry is picked', async () => {
     const { open } = await show()
     expect(screen.getByRole('radio', { name: 'Intraday' })).toBeChecked()
     fireEvent.click(screen.getByRole('radio', { name: 'Carry' }))
@@ -104,14 +104,14 @@ describe('TradeTicket', () => {
     expect(screen.getByTestId('carry-note')).toHaveTextContent('delivery period')
   })
 
-  it('lists what both orders are charged (E82)', async () => {
+  it('lists what both orders are charged', async () => {
     await show()
     expect(screen.getByTestId('charges')).toHaveTextContent('₹60')
     fireEvent.click(screen.getByRole('button', { name: /Charges/ }))
     expect(screen.getByTestId('charge-lines')).toHaveTextContent('Transaction tax₹20.00')
   })
 
-  it('opens at the ask, as far above the price now as it was on the ticket (E82)', async () => {
+  it('opens at the ask, as far above the price now as it was on the ticket', async () => {
     const { open } = await show({ ltp: 80, fill: 80.5 }) // 81 now, so 81.5
     expect(screen.getByTestId('ticket-ltp')).toHaveTextContent('81.00')
     expect(screen.getByText('You buy at')).toBeInTheDocument()
@@ -129,7 +129,7 @@ describe('TradeTicket', () => {
     )
   })
 
-  it('works a short future’s P&L the other way round (E58)', async () => {
+  it('works a short future’s P&L the other way round', async () => {
     const load = vi.fn().mockResolvedValue({
       ...ticket,
       index: 'GOLD',
@@ -211,7 +211,7 @@ describe('TradeTicket', () => {
   it.each([
     ['an option', 0.05, '₹0.05'],
     ['an MCX future', 1, '₹1'],
-  ])('steps the boxes by the tick and names it: %s (E92)', async (_, tick, named) => {
+  ])('steps the boxes by the tick and names it: %s', async (_, tick, named) => {
     await show({ tick })
     expect(box('Target')).toHaveAttribute('step', String(tick))
     expect(box('Stop')).toHaveAttribute('step', String(tick))
@@ -289,7 +289,7 @@ describe('TradeTicket', () => {
   })
 })
 
-describe('TradeTicket lots for a future (E28, E73)', () => {
+describe('TradeTicket lots for a future', () => {
   const mini: TicketTarget = {
     index: 'GOLD',
     direction: 'BUY_FUT',
@@ -368,7 +368,7 @@ describe('TradeTicket lots for a future (E28, E73)', () => {
     expect(load.mock.calls.length).toBe(calls) // not asked again for a bad number
   })
 
-  it('remembers the lots a contract opened with for its next ticket (E73)', async () => {
+  it('remembers the lots a contract opened with for its next ticket', async () => {
     const { open } = await showFuture()
     fireEvent.change(box('Lots'), { target: { value: '5' } })
     await screen.findByText('5 lots · 50')
@@ -382,7 +382,7 @@ describe('TradeTicket lots for a future (E28, E73)', () => {
   })
 })
 
-describe('TradeTicket lots for an option (E73)', () => {
+describe('TradeTicket lots for an option', () => {
   async function showOption() {
     const load = vi.fn((t: TicketTarget) =>
       Promise.resolve({ ...ticket, lots: t.lots ?? 1, qty: (t.lots ?? 1) * 65 }),

@@ -66,7 +66,7 @@ function stateText(s: UpstoxLoginOut): { text: string; tone: string } {
 }
 
 /**
- * Admin -> Upstox (enhancement 85): the daily login or Upstox's Analytics Token. A save
+ * Admin -> Upstox: the daily login or Upstox's Analytics Token. A save
  * moves the feed to the login chosen with no restart; the other login is kept and neither
  * is revoked. Test tries a token with Upstox and saves nothing. The token comes back masked.
  * Read every 2 s while open; nothing reads it while closed.

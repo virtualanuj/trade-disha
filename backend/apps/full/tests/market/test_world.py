@@ -1,4 +1,4 @@
-"""Spot gold and silver from cTrader in the running app (E65): credentials entered in the
+"""Spot gold and silver from cTrader in the running app: credentials entered in the
 app start the stream with no restart, its ticks are a side market, and the bullion bias
 reads them."""
 
@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 
 from tradedisha.bullion.api import snapshot as snapshot_api
 from tradedisha.bullion.market.world import WorldTracker
-from tradedisha.core.connections import Connection
+from tradedisha.core.connections import SPOT_METALS, Connection
 from tradedisha.core.events import CandlesRepaired
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.main import create_app
@@ -66,7 +66,7 @@ def _wire(client: TestClient, servers: list[FakeServer]) -> WorldTracker:
         return servers.pop(0) if servers else HoldServer()
 
     conn.socket_factory = factory
-    s.bind_spot(conn)
+    s.bind(SPOT_METALS, conn)
     return tracker
 
 
@@ -98,9 +98,7 @@ def test_saving_credentials_starts_the_stream_with_no_restart(app: TestClient) -
     conn = _ctrader(app)
     assert conn.stream is not None
     assert conn.stream.on_gap == conn.gap_hook
-    assert (
-        conn.on_gap == bullion_of(app_state(app).session)._world_gap
-    )  # a reconnect fills its gap (E69)
+    assert conn.on_gap == bullion_of(app_state(app).session)._world_gap  # a reconnect fills its gap
 
 
 def test_a_new_token_reconnects_with_it_and_forget_stops_it(app: TestClient) -> None:
@@ -182,7 +180,7 @@ def test_without_credentials_set_up_nothing_loads(client: TestClient) -> None:
 
 
 def test_the_spot_prices_have_a_chart_of_their_own(client: TestClient) -> None:
-    """E67: XAUUSD is a chart at every interval, from the tracker's minutes and the CT ticks."""
+    """XAUUSD is a chart at every interval, from the tracker's minutes and the CT ticks."""
     s = app_state(client).session
     assert client.get("/api/chart/XAUUSD").status_code == 404  # no cTrader yet
     world = WorldTracker({"gold": "XAUUSD", "silver": "XAGUSD"}, SOURCE)
@@ -203,12 +201,12 @@ def test_the_spot_prices_have_a_chart_of_their_own(client: TestClient) -> None:
     tens = client.get("/api/chart/XAUUSD", params={"interval": "10s"}).json()["candles"]
     assert [(c["t"], c["o"], c["h"]) for c in tens if c["t"] == later] == [(later, 2610.0, 2612.0)]
     assert "XAUUSD" in s.chart.names
-    # the minute in progress is the tracker's own (E59)
+    # the minute in progress is the tracker's own
     assert "1m" in {f.interval for f in s.chart.forming("XAUUSD")}
 
 
 def test_a_reconnect_gap_fills_the_spot_minutes_and_tells_the_pages(client: TestClient) -> None:
-    """E69: the bars cTrader sends after a reconnect replace the minutes missed."""
+    """The bars cTrader sends after a reconnect replace the minutes missed."""
     s = app_state(client).session
     world = WorldTracker({"gold": "XAUUSD"}, SOURCE)
     assert client.portal is not None
@@ -243,7 +241,7 @@ def test_a_reconnect_gap_fills_the_spot_minutes_and_tells_the_pages(client: Test
     assert announced == ["spot"]
 
 
-# -- the day's range and the price five minutes ago (E70) --------------------------------
+# -- the day's range and the price five minutes ago --------------------------------
 
 
 def _ten_minutes(minute: int) -> list[Bar]:

@@ -19,7 +19,7 @@ export function fmtIstTime(ms: number): string {
   return istClock.format(new Date(ms))
 }
 
-/** HH:MM:SS.mmm IST, for the Data drawer's feeds (E56), where ticks share a second. */
+/** HH:MM:SS.mmm IST, for the Data drawer's feeds, where ticks share a second. */
 export function fmtIstMillis(ms: number): string {
   return `${fmtIstTime(ms)}.${String(((ms % 1000) + 1000) % 1000).padStart(3, '0')}`
 }
@@ -66,7 +66,7 @@ export function fmtSigned(v: number | null | undefined, digits = 1): string {
   return v > 0 ? `+${s}` : `−${s}`
 }
 
-/** A minute's bias as the chart's hover shows it (E63): "Bias +0.42 Bullish · 42". */
+/** A minute's bias as the chart's hover shows it: "Bias +0.42 Bullish · 42". */
 export function biasHoverText(p: BiasPoint): string {
   return `Bias ${fmtSigned(p.bias, 2)} ${p.label} · ${String(p.strength)}`
 }

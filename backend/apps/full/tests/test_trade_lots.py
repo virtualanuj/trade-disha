@@ -1,4 +1,4 @@
-"""Lots typed on a signal's paper trade (E73): the signal card's Lots box."""
+"""Lots typed on a signal's paper trade: the signal card's Lots box."""
 
 from pathlib import Path
 

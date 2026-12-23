@@ -1,4 +1,4 @@
-"""The paper bank (Milestone E17): the account every market's paper trades draw on, its
+"""The paper bank: the account every market's paper trades draw on, its
 deposits and withdrawals, and its statement (spec §8.5). When a trade's money moves is in
 `test_bank_payments.py`."""
 
@@ -336,7 +336,7 @@ def test_hello_carries_the_bank_and_a_trade_pushes_it(client: TestClient) -> Non
     assert frame["payload"]["open_trades"] == 1
 
 
-# -- the statement (E26) -----------------------------------------------------------------------
+# -- the statement -----------------------------------------------------------------------
 
 
 def test_an_open_trade_has_only_its_premium_and_cash_moves_are_rows() -> None:

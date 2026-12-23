@@ -1,4 +1,4 @@
-"""The app's log (enhancement 60, spec §13): the terminal, and a rotating file of JSON lines.
+"""The app's log (spec §13): the terminal, and a rotating file of JSON lines.
 
 `setup_logging` is called once by the app factory when it runs for real (tests inject their
 settings and leave the process's logging alone). Each app writes its own file,

@@ -14,7 +14,7 @@ describe('bullion’s store', () => {
   })
 })
 
-describe('MCX options in the store (E53)', () => {
+describe('MCX options in the store', () => {
   it('keeps each metal’s chain from the hello and from a frame', () => {
     const silver = makeBullionChain({ metal: 'SILVER' })
     const s = useBullionStore.getState()

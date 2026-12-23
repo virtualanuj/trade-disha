@@ -29,7 +29,7 @@ export interface StripItem {
 }
 
 /**
- * The narrow strip on the right edge holding the right-hand column's minimised panels (E72):
+ * The narrow strip on the right edge holding the right-hand column's minimised panels:
  * a button each, its name written down the strip. The panels are not rendered, but the
  * data behind them keeps updating. Nothing when no panel is minimised.
  */

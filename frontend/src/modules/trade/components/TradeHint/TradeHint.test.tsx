@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react'
 import { trade } from '../../test/fixtures'
 import { TradeHint } from './TradeHint'
 
-describe('TradeHint (E64)', () => {
+describe('TradeHint', () => {
   it('shows nothing before a trade has a hint', () => {
     const { container } = render(<TradeHint trade={trade} />)
     expect(container).toBeEmptyDOMElement()

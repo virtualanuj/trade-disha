@@ -532,7 +532,7 @@ def effective_group_weights(p: NseParams, is_expiry_day: bool) -> dict[Group, fl
         "premium": p.weights.premium * rest,
         "flow": 0.0,  # the index reads order flow at the trigger, not in the bias
         "macro": p.weights.macro,
-        "options": 0.0,  # bullion's MCX options (E53); the index reads its own chain
+        "options": 0.0,  # bullion's MCX options; the index reads its own chain
     }
     if not is_expiry_day:
         return w

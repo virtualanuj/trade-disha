@@ -11,7 +11,7 @@ interface Props {
   from: string
 }
 
-/** The net P&L, after charges, if the trade closed at its target and at its stop (E58). */
+/** The net P&L, after charges, if the trade closed at its target and at its stop. */
 export function LevelPnl({ basis, target, stop, from }: Props) {
   const pnl = levelPnl(basis, parseLevel(target), parseLevel(stop))
   return (

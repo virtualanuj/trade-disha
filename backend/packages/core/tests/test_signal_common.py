@@ -1,4 +1,4 @@
-"""Target and stop on the exchange's tick (E92): half a tick rounds up, and a level never
+"""Target and stop on the exchange's tick: half a tick rounds up, and a level never
 lands on the entry."""
 
 from __future__ import annotations

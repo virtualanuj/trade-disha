@@ -1,6 +1,6 @@
 import type { BiasPoint } from '../api/types'
 
-/** The bias bar along the top of a chart (E74 on a trade's chart, E75 on the price chart):
+/** The bias bar along the top of a chart (a trade's, and the price chart):
  * each stretch coloured by its label, deeper the larger the bias, its number stamped where it
  * has moved enough. */
 
@@ -10,10 +10,10 @@ export function biasAlpha(bias: number): number {
 }
 
 /** How far the bias must move from the last stamped number for the bar to stamp it again:
- * 0.10, ten points of strength (E74). */
+ * 0.10, ten points of strength. */
 export const BIAS_STAMP_MOVE = 0.1
 
-/** Which minutes of the bias bar carry their number (E74): the first, then each whose bias,
+/** Which minutes of the bias bar carry their number: the first, then each whose bias,
  * as shown to two places, is `move` or more from the last one stamped. */
 export function biasStamps(biases: number[], move = BIAS_STAMP_MOVE): boolean[] {
   const step = Math.round(move * 100)
@@ -36,7 +36,7 @@ export interface BiasRun {
   point: BiasPoint
 }
 
-/** The price chart's bias bar (E75): each bar's bias is the latest minute recorded within it
+/** The price chart's bias bar: each bar's bias is the latest minute recorded within it
  * (its own minute for a 1-minute bar, the minute it is in for a shorter one, the newest so far
  * for a 5-minute bar), and bars in a row that show the same minute make one run. `barTimes`
  * are oldest first; a bar with no bias starts none. */
@@ -61,6 +61,6 @@ export function biasRuns(barTimes: number[], barMs: number, bias: BiasPoint[]): 
   return out
 }
 
-/** The price chart's Bias box (E75), remembered in this browser: on unless turned off. */
+/** The price chart's Bias box, remembered in this browser: on unless turned off. */
 export const CHART_BIAS_KEY = 'tradedisha.chartBias'
 export const asShowBias = (v: unknown): boolean => v !== false

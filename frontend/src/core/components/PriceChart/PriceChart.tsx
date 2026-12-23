@@ -70,22 +70,22 @@ interface Props {
   theme: Theme
   /** pixels; the chart follows its container when this changes */
   height?: number
-  /** candles whose buy/sell split is drawn as net volume in a pane below (Milestone E8);
+  /** candles whose buy/sell split is drawn as net volume in a pane below;
    * the near-month future's. Omitted: no volume pane. */
   netVolume?: CandleOut[]
-  /** the bar size, epoch ms (E27): markers sit on the bar holding their minute; below a
+  /** the bar size, epoch ms: markers sit on the bar holding their minute; below a
    * minute the axis shows seconds */
   barMs?: number
   /** the empty text's bar, in words: "1-minute" */
   barText?: string
-  /** controls shown at the top of the side column, above the legend (E52) */
+  /** controls shown at the top of the side column, above the legend */
   side?: ReactNode
-  /** shade the London and US sessions behind the bars (E57); the bullion chart's */
+  /** shade the London and US sessions behind the bars; the bullion chart's */
   sessions?: boolean
   /** the bias at each minute close: by the cursor over that minute's bar on the 1-minute
-   * chart (E63), and the bias bar at any interval (E75). Omitted: neither. */
+   * chart, and the bias bar at any interval. Omitted: neither. */
   bias?: BiasPoint[]
-  /** run the bias bar along the top (E75): each bar's minute coloured by its bias */
+  /** run the bias bar along the top: each bar's minute coloured by its bias */
   biasBar?: boolean
 }
 
@@ -170,7 +170,7 @@ export function PriceChart({
   // the bias is per minute: by the cursor on the 1-minute chart only
   const hoverBias = hover && barMs === 60_000 ? biasByMinute.get(hover.t) : undefined
 
-  // the bias bar (E75): runs of bars showing one minute's bias, placed over the canvas on the
+  // the bias bar: runs of bars showing one minute's bias, placed over the canvas on the
   // next frame after new bars, a scroll, a zoom or a resize
   const showBar = biasBar && bias !== undefined
   const runs = useMemo(
@@ -329,7 +329,7 @@ export function PriceChart({
     if (reset || candles.length < prev.candles || !extendsSeries(candles, prev.candleT)) {
       s.candles.setData(candles.map(toCandle))
     } else {
-      // one added: the bar before it was drawn while forming (E59), so it gets its close
+      // one added: the bar before it was drawn while forming, so it gets its close
       const before = candles[candles.length - 2]
       if (before?.t === prev.candleT) s.candles.update(toCandle(before), true)
       const last = candles[candles.length - 1]

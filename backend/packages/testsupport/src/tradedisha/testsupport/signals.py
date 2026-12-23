@@ -49,7 +49,7 @@ class IndexSignalHarness:
         self.r = resolve_index(master, "NIFTY", day, 25_000.0, strike_window=3)
         self.chain = ChainState.from_resolved(self.r)
         self.params = nse_params({"signal": {"entry_mode": entry_mode}})
-        self.spot: list[Candle] = []  # the index's closed 1-minute candles (E55)
+        self.spot: list[Candle] = []  # the index's closed 1-minute candles
         self.feed_live = feed_live
         self.events: list[Signal] = []
         self.clock = MarketClock(

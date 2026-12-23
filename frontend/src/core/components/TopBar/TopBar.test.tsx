@@ -11,7 +11,7 @@ import { TopBar } from './TopBar'
 const health = makeHealth()
 
 const noop = () => undefined
-/** the page a module adds, with a count and a hover card (E80) */
+/** the page a module adds, with a count and a hover card */
 const PAGES: PageEntry[] = [
   {
     id: 'trades',
@@ -43,13 +43,13 @@ describe('TopBar', () => {
     expect(feed).toHaveTextContent(/Feed\s*400ms/)
     expect(feed).not.toHaveTextContent('connected')
     expect(feed).toHaveAttribute('title', expect.stringContaining('synthetic feed, connected'))
-    // no login pill (E70): the login shows only as the Login or Logout button
+    // no login pill: the login shows only as the Login or Logout button
     expect(screen.getByRole('group', { name: 'Status' })).not.toHaveTextContent(/login/i)
     expect(screen.queryByRole('link', { name: 'Login' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Logout/ })).not.toBeInTheDocument()
   })
 
-  it('shows the open tab’s tickers beside the status (E70)', () => {
+  it('shows the open tab’s tickers beside the status', () => {
     render(
       <Bar
         health={health}
@@ -190,7 +190,7 @@ describe('TopBar', () => {
     expect(tickAgeColour(null)).toBe('text-fg-muted')
   })
 
-  it('notes the panels minimised on the Dashboard tab, with no Restore (E71)', () => {
+  it('notes the panels minimised on the Dashboard tab, with no Restore', () => {
     const bar = (hidden: string[], view: 'dashboard' | 'trades' = 'dashboard') => (
       <Bar
         health={health}
@@ -221,7 +221,7 @@ describe('TopBar', () => {
     expect(screen.queryByRole('button', { name: /Restore/ })).not.toBeInTheDocument()
   })
 
-  it('has no Headlines button: minimised, they wait in the right-hand strip (E72)', () => {
+  it('has no Headlines button: minimised, they wait in the right-hand strip', () => {
     render(
       <Bar
         health={health}
@@ -269,7 +269,7 @@ describe('TopBar', () => {
   })
 })
 
-describe('TopBar in an app with no page but the dashboard (E80)', () => {
+describe('TopBar in an app with no page but the dashboard', () => {
   it('has the Dashboard button alone, which still counts the minimised panels', () => {
     render(
       <Bar
@@ -289,7 +289,7 @@ describe('TopBar in an app with no page but the dashboard (E80)', () => {
   })
 })
 
-describe('TopBar hover cards (E27)', () => {
+describe('TopBar hover cards', () => {
   const bar = (view: 'dashboard' | 'trades') =>
     render(
       <Bar

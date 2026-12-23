@@ -1,5 +1,4 @@
-"""No real-order code path, in any connector or in the paper trades (CLAUDE.md's hard rule;
-enhancements 77 and 80).
+"""No real-order code path, in any connector or in the paper trades (CLAUDE.md's hard rule).
 
 Every connector installed (`core:connections.py:installed_connectors`) is scanned: no
 identifier or string in its code names an order, position or trade call, and every Upstox

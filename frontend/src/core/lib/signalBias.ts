@@ -26,7 +26,7 @@ type Fired = Pick<
 
 /**
  * The market view a signal fired on, rebuilt from the breakdown stored with it
- * (`engine/bias_engine.py:breakdown_json`), so `EvidenceTable` can show it again.
+ * (`core:engine/bias_common.py:breakdown_json`), so `EvidenceTable` can show it again.
  * A signal only fires on its own side, so the label follows the direction.
  */
 export function biasFromSignal(s: Fired): BiasOut {

@@ -9,7 +9,7 @@ it("ends the login on the server, and says the server's reason when it cannot", 
   await expect(logout()).rejects.toThrow('This feed needs no login.')
 })
 
-it('asks for, saves, tests and forgets the Analytics Token (E85)', async () => {
+it('asks for, saves, tests and forgets the Analytics Token', async () => {
   const asked = stubFetch({})
   await fetchUpstox()
   await saveUpstox({ method: 'analytics', token: 'tok' })

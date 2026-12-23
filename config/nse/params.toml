@@ -59,7 +59,7 @@ max_spread_pct = 1.0           # trigger mode: widest bid-ask spread (% of mid) 
 signal_ttl_seconds = 300
 target_pct = 20.0
 stop_pct = -15.0
-levels = "atr"                 # "atr" = stop from the index's 1-min ATR through the option's delta, target = reward_risk x stop; "pct" = target_pct / stop_pct (E55)
+levels = "atr"                 # "atr" = stop from the index's 1-min ATR through the option's delta, target = reward_risk x stop; "pct" = target_pct / stop_pct
 atr_period = 25
 atr_stop_mult = 3.0            # stop distance in index ATRs
 reward_risk = 1.5              # target distance as a multiple of the stop's
@@ -95,7 +95,7 @@ fii_direction = "follow"       # follow: FIIs buying is bullish; fade: it is bea
 dii_full_pct = 18.0            # DIIs' net buying of shares the day before (% of dealt), from its 20-day average, for full strength
 dii_direction = "follow"       # follow: DIIs buying more than usual is bullish; fade: it is bearish
 
-# Factor switches (E16): "off" leaves a factor out of that index's bias. Flipped
+# Factor switches: "off" leaves a factor out of that index's bias. Flipped
 # one at a time in the Config drawer's Factors tab, each flip a new version; here only for
 # version 1 and for trial files given to tools/score.py.
 [factors]

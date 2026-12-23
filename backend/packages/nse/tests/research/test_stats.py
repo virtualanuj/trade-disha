@@ -1,4 +1,4 @@
-"""Rank IC per day, its t across days, the fit and the weighted bias (E76)."""
+"""Rank IC per day, its t across days, the fit and the weighted bias."""
 
 from __future__ import annotations
 
@@ -120,7 +120,7 @@ def test_reading_the_days_direction_is_not_timing_it() -> None:
 
 
 def test_a_factor_that_holds_all_day_is_ranked_across_days_alone() -> None:
-    """The FII and DII votes are one figure a day (E93)."""
+    """The FII and DII votes are one figure a day."""
     minutes: list[Minute] = []
     closes: dict[int, float] = {}
     for d, held in enumerate((0.5, -0.5, 0.2, -0.2)):

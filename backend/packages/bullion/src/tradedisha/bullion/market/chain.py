@@ -1,4 +1,4 @@
-"""The MCX options chain of each metal, read as evidence for the bullion bias (E53).
+"""The MCX options chain of each metal, read as evidence for the bullion bias.
 
 Spec §24.1. MCX options are written on a future, not on a spot index, and each series
 expires days to weeks before its future, sometimes on a later future than the near month.
@@ -6,7 +6,7 @@ So the chain is its own: the series in use is the nearest expiring more than
 `bullion.option_roll_days` days ahead; strikes are read on the series' own future
 (`underlying_key`), ATM ± `option_strike_window`; the window re-centres when that future
 moves `option_recenter_strikes` strikes; and at each minute's end the window's OI, IV and
-price are kept as a `ChainMinute` for the votes (`indicators/bullion_options.py`).
+price are kept as a `ChainMinute` for the votes (`indicators/options.py`).
 
 GOLD and SILVER have a chain each; GOLDM and SILVERM read their metal's. Display and
 evidence only: nothing here places or tracks an order.
@@ -38,6 +38,8 @@ HISTORY = 121
 
 @dataclass(frozen=True)
 class OptionSeries:
+    """One expiry of a metal's MCX options."""
+
     metal: str  # GOLD or SILVER
     expiry: date
     underlying_key: str  # the future the series is written on
@@ -61,6 +63,8 @@ class StrikeMinute:
 
 @dataclass(frozen=True)
 class ChainMinute:
+    """The chain's window as it stood at a minute's end: what the options votes compare."""
+
     minute_ts: int
     price: float  # the series' future at the minute's end
     step: float
@@ -215,7 +219,7 @@ class MetalChain:
         self, ticks: Iterable[Tick], *, before_ms: int, max_gap_ms: int | None = None
     ) -> int:
         """After a restart: today's recorded ticks of the series rebuild its minutes, as
-        the futures' book is rebuilt (E49). The recording is judged as a whole: only one
+        the futures' book is rebuilt. The recording is judged as a whole: only one
         that runs up to the restart, since its last silence longer than `max_gap_ms`.
         Returns the minutes rebuilt."""
         known = self.series_keys

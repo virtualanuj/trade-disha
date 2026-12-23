@@ -1,4 +1,4 @@
-"""cTrader's credentials (E65): saved in the app over `.env`, refreshed, forgotten."""
+"""cTrader's credentials: saved in the app over `.env`, refreshed, forgotten."""
 
 from __future__ import annotations
 

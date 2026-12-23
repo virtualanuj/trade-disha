@@ -7,7 +7,7 @@ import { useTradeStore } from '../../modules/trade/store'
 import { useMarketStore } from '../../core/state/store'
 
 /*
- * Test support for the module seam (E77.9): every store back to how it starts, and the full
+ * Test support for the module seam: every store back to how it starts, and the full
  * app's trade groups.
  */
 

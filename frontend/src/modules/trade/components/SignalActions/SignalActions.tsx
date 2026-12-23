@@ -14,7 +14,7 @@ import { CarryBadge, ProductChoice } from '../Product/Product'
 import { TradeHint } from '../TradeHint/TradeHint'
 
 /**
- * The signal card's lower part (E80): the paper trades already open on its market, then the
+ * The signal card's lower part: the paper trades already open on its market, then the
  * Paper trade button with its Lots. It stays mounted with no signal, showing nothing, so a
  * request sent on one tab still holds its button when the trader comes back to it.
  */
@@ -99,7 +99,7 @@ function AlreadyOpen({
 }
 
 /**
- * The Paper trade button and its Lots box (E73): it starts at the lots the market last opened
+ * The Paper trade button and its Lots box: it starts at the lots the market last opened
  * with, else the default, and sends lots only once typed (left alone, the server's default
  * applies at the fill). Lots are remembered for the market once a trade opens with them.
  */

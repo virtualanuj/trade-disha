@@ -1,4 +1,4 @@
-"""Factor switches in the versioned config (Milestone E16, replacing E15's separate store)."""
+"""Factor switches in the versioned config ."""
 
 from __future__ import annotations
 
@@ -81,14 +81,14 @@ def _converted(flat: dict[str, Any]) -> tuple[NseParams, BullionParams]:
 
 
 def test_a_version_saved_with_bank_nifty_switches_still_loads() -> None:
-    flat = {"factors": {"nifty": {"pcr": "off"}, "banknifty": {"pcr": "off"}}}  # removed in E61
+    flat = {"factors": {"nifty": {"pcr": "off"}, "banknifty": {"pcr": "off"}}}  # BANKNIFTY: retired
     nse, bullion = _converted(flat)
     assert switched_off(nse.factors) == {"pcr"} | OFF_AT_FIRST
     assert bullion == BullionParams()
 
 
 def test_a_version_saved_with_the_us_votes_still_loads() -> None:
-    """E66 removed Alpaca: its four switches and five macro tunables are retired."""
+    """The US ETF votes' four switches and five macro tunables are retired."""
     flat = {
         "factors": {"gold": {"us_metal": "off", "us_dollar": "on", "us_miners": "on"}},
         "macro": {"us_window_minutes": 20, "us_metal_full_pct": 0.5},
@@ -115,8 +115,8 @@ def _bullion_names() -> set[str]:
     out += [futures_oi_buildup([], p.bullion), net_volume([], p.bullion)]
     out += [book_imbalance([], p.bullion), peer_metal("SILVER", [])]
     out += bullion_macro_indicators({}, p.macro)
-    out += world_bullion_indicators(None, "XAUUSD", p.bullion)  # E65
-    out += bullion_option_indicators([], p.bullion)  # E53
+    out += world_bullion_indicators(None, "XAUUSD", p.bullion)
+    out += bullion_option_indicators([], p.bullion)
     return {x.name for x in out}
 
 

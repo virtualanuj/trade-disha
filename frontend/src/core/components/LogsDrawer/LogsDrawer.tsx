@@ -21,9 +21,9 @@ interface Props {
 }
 
 /**
- * What went wrong, readably (enhancement 60): the server's log file (warnings, errors and
+ * What went wrong, readably: the server's log file (warnings, errors and
  * their tracebacks) and the feed's events (gaps, logouts, restarts), each read when its
- * tab shows and on ↻. "All apps" (E77.9c) is held here, so it holds across the tabs; it
+ * tab shows and on ↻. "All apps" is held here, so it holds across the tabs; it
  * is off each time the drawer opens.
  */
 export function LogsDrawer({ onClose, api, packages }: Props) {

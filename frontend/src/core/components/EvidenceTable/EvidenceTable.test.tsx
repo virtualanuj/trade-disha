@@ -213,7 +213,7 @@ describe('EvidenceTable', () => {
     expect(t).not.toHaveTextContent('Premium behaviour')
   })
 
-  it('shows the MCX options group for bullion (E53)', () => {
+  it('shows the MCX options group for bullion', () => {
     const gold: BiasOut = {
       ...bias,
       index: 'GOLD',
@@ -256,7 +256,7 @@ describe('EvidenceTable', () => {
     expect(screen.queryByText(/Macro/)).not.toBeInTheDocument()
   })
 
-  describe('factor switches, read only (E16)', () => {
+  describe('factor switches, read only', () => {
     const [ema, pcr] = bias.indicators as [IndicatorOut, IndicatorOut]
     const withEma = (on: boolean): BiasOut => ({
       ...bias,
@@ -310,7 +310,7 @@ describe('EvidenceTable', () => {
     })
   })
 
-  describe('where each row comes from (E48)', () => {
+  describe('where each row comes from', () => {
     // 10/12/2026 11:35 IST, the minute the bias is for
     const minute = Date.UTC(2026, 11, 10, 6, 5)
     const row = (i: number): IndicatorOut => {

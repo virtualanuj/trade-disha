@@ -15,7 +15,7 @@ describe('bullion panel summaries', () => {
     expect(bullionSummary(null)).toBe('—')
   })
 
-  it('an MCX tab: its contract and the ratio (E32)', () => {
+  it('an MCX tab: its contract and the ratio', () => {
     const b = at({ GOLD: 135312, GOLDM: 135320, SILVER: 170115 })
     expect(bullionSummary(b, 'GOLD')).toBe('GOLD 1,35,312.00 · ratio 79.51')
     expect(bullionSummary(b, 'GOLDM')).toBe('GOLDM 1,35,320.00 · ratio 79.51')

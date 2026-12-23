@@ -1,4 +1,4 @@
-"""Net rupees per signal for the app's rule and the challenger's (E76)."""
+"""Net rupees per signal for the app's rule and the challenger's."""
 
 from __future__ import annotations
 

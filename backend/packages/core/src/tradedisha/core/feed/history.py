@@ -18,6 +18,8 @@ class HistoryError(RuntimeError):
 
 @dataclass(frozen=True)
 class HistCandle:
+    """A 1-minute candle pulled from a broker's history, for the research tools."""
+
     key: str
     minute_ts: int  # the minute's start, epoch ms
     o: float

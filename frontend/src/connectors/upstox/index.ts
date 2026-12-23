@@ -5,7 +5,7 @@ import { UpstoxDrawer } from './components/UpstoxDrawer/UpstoxDrawer'
 
 /**
  * Upstox: the daily login's control in the top bar, and its drawer in Admin, where the
- * login is chosen (E85), with a chip beside Admin while the Analytics Token is chosen and
+ * login is chosen, with a chip beside Admin while the Analytics Token is chosen and
  * not good. The banner's text is core's, from the server's code.
  */
 export const UPSTOX: FrontendConnector = {

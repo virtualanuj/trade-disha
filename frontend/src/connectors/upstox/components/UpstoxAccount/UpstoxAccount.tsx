@@ -8,7 +8,7 @@ import { Rule } from '../../../../core/components/TopBar/TopBar'
 const CONFIRM_MS = 4000
 
 /**
- * The Upstox connector's account control (E77.9), the top bar's rightmost: Login or Logout,
+ * The Upstox connector's account control, the top bar's rightmost: Login or Logout,
  * set apart from the tools by a rule; nothing when neither applies, as on the Analytics Token.
  */
 export function UpstoxAccount({
@@ -20,7 +20,7 @@ export function UpstoxAccount({
   onLogout?: (() => Promise<void>) | undefined
 }) {
   const auth = health?.auth
-  if (health?.login === 'token') return null // kept in Admin → Upstox (E85), never ended here
+  if (health?.login === 'token') return null // kept in Admin → Upstox, never ended here
   const shown = auth === 'valid' ? onLogout !== undefined : auth === 'missing' || auth === 'expired'
   if (!shown) return null
   return (
@@ -32,7 +32,7 @@ export function UpstoxAccount({
 }
 
 /**
- * The rightmost control, and the only sign of the login (E70): Logout, green, while it is
+ * The rightmost control, and the only sign of the login: Logout, green, while it is
  * valid; Login while it is missing or expired; nothing when the feed needs none.
  */
 function AuthButton({

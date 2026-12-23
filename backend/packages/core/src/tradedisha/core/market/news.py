@@ -75,6 +75,8 @@ def load_news_stocks(path: Path) -> tuple[NewsStock, ...]:
 
 @dataclass(frozen=True, slots=True)
 class Headline:
+    """One news story, once, however many of the listed stocks it was attached to."""
+
     heading: str
     summary: str | None
     link: str | None

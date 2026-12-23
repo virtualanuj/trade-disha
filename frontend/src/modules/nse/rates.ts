@@ -3,7 +3,7 @@ import type { QuoteOut } from '../../core/api/types'
 import { pct, type Rate } from '../../core/lib/rates'
 
 /**
- * NSE's rates on the strip (E26): NIFTY and SENSEX, both always, a rate not known yet null.
+ * NSE's rates on the strip: NIFTY and SENSEX, both always, a rate not known yet null.
  * NIFTY is the live spot against the stats' previous close, so it moves with the Index
  * tile, and a click opens its tab when `tabs` offers it (it has data).
  */

@@ -88,7 +88,7 @@ describe('headlines in the store', () => {
   })
 })
 
-describe('the chart at other intervals (E27)', () => {
+describe('the chart at other intervals', () => {
   const bar = (t: number, c = 1) => makeCandle({ t, o: c, h: c, l: c, c })
   const line = (t: number) => makeOverlay({ t, ema_fast: 1 })
   const loaded = () => {
@@ -218,7 +218,7 @@ describe('the chart at other intervals (E27)', () => {
   })
 })
 
-describe('forming bars (E59)', () => {
+describe('forming bars', () => {
   const candle = (t: number, c: number) => makeCandle({ t, o: c, h: c, l: c, c })
   const forming = () => useMarketStore.getState().forming
 

@@ -1,4 +1,4 @@
-"""The chart's 10 s, 30 s and 5 m bars (E27): display only, beside the 1-minute candles."""
+"""The chart's 10 s, 30 s and 5 m bars: display only, beside the 1-minute candles."""
 
 from __future__ import annotations
 
@@ -89,7 +89,7 @@ def test_a_five_minute_bar_is_sent_when_its_last_minute_closes() -> None:
 
 
 def test_a_chart_with_minute_frames_sends_its_one_minute_bars() -> None:
-    """E67: a spot chart has no `candle` frame of its own, so its 1 m closes come as bars."""
+    """A spot chart has no `candle` frame of its own, so its 1 m closes come as bars."""
     r = Rig()
     spot = "CT|XAUUSD"
     r.chart.add("XAUUSD", spot, spot, trend=Trend, minute_frames=True)
@@ -180,7 +180,7 @@ def test_the_bars_after_a_long_silence_are_worked_out_together(
 
 
 def test_no_index_bars_after_the_close_and_the_metals_carry_on() -> None:
-    """Enhancement 45: the chart's NSE bars keep to the session, like the 1-minute ones."""
+    """The chart's NSE bars keep to the session, like the 1-minute ones."""
     closes = T0 + M
 
     def session(key: str, bar_ts: int) -> bool:
@@ -199,7 +199,7 @@ def test_no_index_bars_after_the_close_and_the_metals_carry_on() -> None:
     assert len(gold) > 100  # MCX bars are carried forward as before
 
 
-# -- the bar still forming (E59) -------------------------------------------------------
+# -- the bar still forming -------------------------------------------------------
 
 
 def _forming(r: Rig, name: str) -> dict[tuple[str, str], tuple[int, float, float, float, float]]:
@@ -275,7 +275,7 @@ def test_without_the_minute_source_only_the_tick_bars_form() -> None:
 
 
 def test_each_chart_draws_its_lines_with_its_own_markets_trend() -> None:
-    """NIFTY's lines follow the NIFTY trend settings, a metal's the metals' (E77.6a)."""
+    """NIFTY's lines follow the NIFTY trend settings, a metal's the metals'."""
     minutes = CandleBuilder()
     chart = ChartBars(minutes.closed, lambda _bar: None)
     chart.add("NIFTY", SPOT, FUT, trend=lambda: Trend(ema_fast=2, ema_slow=3))

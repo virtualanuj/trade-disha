@@ -22,7 +22,7 @@ interface Props {
 }
 
 /**
- * What is stored, and the data as it streams (enhancement 56): every broker tick, and what
+ * What is stored, and the data as it streams: every broker tick, and what
  * the page was sent. The Broker ticks socket is open only while that tab shows.
  */
 export function DataDrawer({ onClose, storage, socketFactory, log }: Props) {

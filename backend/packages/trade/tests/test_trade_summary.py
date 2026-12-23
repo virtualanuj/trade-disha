@@ -1,14 +1,15 @@
-"""The journal (spec §8): how the closed paper trades add up, per market, by hand and in all."""
+"""The trades summary (spec §8): how the closed paper trades add up, per market, by hand and
+in all."""
 
 from __future__ import annotations
 
 from dataclasses import replace
 
 from tradedisha.testsupport.trade import closed_trade
-from tradedisha.trade.trades import MANUAL_SIGNAL_ID, journal_stats
+from tradedisha.trade.trades import MANUAL_SIGNAL_ID, trade_stats
 
 
-def test_journal_stats_overall_and_per_index() -> None:
+def test_trade_stats_overall_and_per_index() -> None:
     trades = [
         closed_trade(1000, minutes=10),
         closed_trade(-400, minutes=20, exit_reason="STOP"),
@@ -19,7 +20,7 @@ def test_journal_stats_overall_and_per_index() -> None:
         replace(closed_trade(0), status="open", net=None, gross=None),
     ]
 
-    overall, fin, nifty = journal_stats(trades)
+    overall, fin, nifty = trade_stats(trades)
 
     assert overall.scope == "overall"
     assert (overall.trades, overall.hits, overall.hit_rate) == (4, 2, 0.5)
@@ -34,8 +35,8 @@ def test_journal_stats_overall_and_per_index() -> None:
     assert (nifty.scope, nifty.trades, nifty.hits, nifty.net_total) == ("NIFTY", 3, 1, 600.0)
 
 
-def test_journal_stats_with_no_trades() -> None:
-    (overall,) = journal_stats([])
+def test_trade_stats_with_no_trades() -> None:
+    (overall,) = trade_stats([])
     assert (overall.trades, overall.hit_rate, overall.avg_win, overall.net_total) == (
         0,
         None,
@@ -44,26 +45,26 @@ def test_journal_stats_with_no_trades() -> None:
     )
 
 
-def test_journal_keeps_bullion_out_of_overall() -> None:
+def test_the_summary_keeps_bullion_out_of_overall() -> None:
     trades = [
         closed_trade(500.0),
         closed_trade(9_000.0, index="GOLD"),
         closed_trade(-2_000.0, index="SILVER"),
     ]
-    stats = {s.scope: s for s in journal_stats(trades)}
+    stats = {s.scope: s for s in trade_stats(trades)}
     assert list(stats) == ["overall", "NIFTY", "bullion", "GOLD", "SILVER"]
     assert (stats["overall"].trades, stats["overall"].net_total) == (1, 500.0)
     assert (stats["bullion"].trades, stats["bullion"].net_total) == (2, 7_000.0)
 
 
-def test_manual_trades_have_their_own_scope_in_the_journal() -> None:
+def test_manual_trades_have_their_own_scope_in_the_summary() -> None:
     trades = [
         closed_trade(500.0),
         closed_trade(-300.0, signal_id=MANUAL_SIGNAL_ID),
         closed_trade(9_000.0, index="GOLD", signal_id=MANUAL_SIGNAL_ID),
         closed_trade(1_000.0, index="GOLD"),
     ]
-    stats = {s.scope: s for s in journal_stats(trades)}
+    stats = {s.scope: s for s in trade_stats(trades)}
     assert list(stats) == ["overall", "NIFTY", "bullion", "GOLD", "manual"]
     assert (stats["overall"].trades, stats["overall"].net_total) == (1, 500.0)
     assert (stats["NIFTY"].trades, stats["GOLD"].trades) == (1, 1)
@@ -71,5 +72,5 @@ def test_manual_trades_have_their_own_scope_in_the_journal() -> None:
 
 
 def test_no_manual_scope_without_manual_trades() -> None:
-    scopes = [s.scope for s in journal_stats([closed_trade(1.0)])]
+    scopes = [s.scope for s in trade_stats([closed_trade(1.0)])]
     assert scopes == ["overall", "NIFTY"]

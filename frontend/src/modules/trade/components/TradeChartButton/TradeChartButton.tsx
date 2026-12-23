@@ -3,7 +3,7 @@ import { instrumentLabel } from '../../../../core/lib/direction'
 import { useTradeStore } from '../../store'
 import { ChartIcon } from '../../../../core/components/Icons/Icons'
 
-/** The chart icon on a trade's row (E74): opens the trade's chart drawer (`TradeChart`). */
+/** The chart icon on a trade's row: opens the trade's chart drawer (`TradeChart`). */
 export function TradeChartButton({ trade }: { trade: PaperTradeOut }) {
   const show = useTradeStore((s) => s.showTradeChart)
   return (

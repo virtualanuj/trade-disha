@@ -31,6 +31,9 @@ STRIP_KEYS = frozenset(k for _, k in STRIP_QUOTES)  # SENSEX: the `quotes` frame
 
 
 class NseFrames(FrameSource):
+    """NSE's part of `/ws`: index prices, the option chain, candles, day statistics and order flow.
+    Ticks only mark a frame due; `push` sends it."""
+
     def __init__(self, hub: WsHub) -> None:
         super().__init__(hub)
         self._dirty: dict[str, int] = {}  # index -> t_in of newest price tick since last push
@@ -101,7 +104,7 @@ class NseFrames(FrameSource):
 
     def _prices_payload(self, index: str) -> dict[str, object] | None:
         """None for an index the session does not have (one queued before a new day's
-        session replaced the old, enhancement 45)."""
+        session replaced the old)."""
         nse = self._nse()
         r = nse.resolved.get(index) if nse is not None else None
         if r is None:

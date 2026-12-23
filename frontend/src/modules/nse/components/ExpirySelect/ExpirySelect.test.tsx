@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 
 import { ExpirySelect } from './ExpirySelect'
 
-describe('ExpirySelect (E68)', () => {
+describe('ExpirySelect', () => {
   it('lists the two expiry dates as DD/MM/YYYY and says when one is picked', () => {
     const onChange = vi.fn()
     render(

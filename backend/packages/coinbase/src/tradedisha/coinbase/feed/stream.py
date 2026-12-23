@@ -1,4 +1,4 @@
-"""Coinbase's public market-data socket (E98): the best bid and ask of a few futures.
+"""Coinbase's public market-data socket: the best bid and ask of a few futures.
 
 **Market data only.** The client sends one kind of message, a subscription to one of the
 two public `CHANNELS`, with no key or signature; `subscribe_message` refuses any other

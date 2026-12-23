@@ -1,5 +1,5 @@
 """Each row of the metals' evidence says where its data comes from and what of it there was
-(E48)."""
+."""
 
 from __future__ import annotations
 

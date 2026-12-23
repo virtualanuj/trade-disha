@@ -4,7 +4,7 @@ import { useTradeStore } from '../../store'
 
 /**
  * The filters over the Trades and Analytics tabs: one set, so what is chosen on one holds on
- * the other (enhancement 87).
+ * the other.
  */
 export function TradeFilters({ markets }: { markets: string[] }) {
   const { market, from, to, reason, quality } = useTradeStore((s) => s.filters)

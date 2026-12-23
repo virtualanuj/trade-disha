@@ -15,7 +15,7 @@ function keyboardFocus(el: Element): boolean {
 }
 
 /**
- * A read-only preview under a top-bar button (E27, spec §11.2): open after a short hover or
+ * A read-only preview under a top-bar button (spec §11.2): open after a short hover or
  * on keyboard focus, closed on leaving, Esc or a click (the click does the button's own
  * thing). `card` null means there is nothing to preview (its full view is already showing).
  * The card is only mounted while open, so what it reads costs nothing otherwise.
@@ -31,10 +31,10 @@ export function HoverCard({
   /** names the card for assistive tech */
   label: string
   /** which edge of the trigger the card lines up with: right for the top bar, left for a
-   * trigger near the page's left edge (the evidence rows, E48) */
+   * trigger near the page's left edge (the evidence rows) */
   align?: 'left' | 'right'
   /** 30% wider (42rem, not 32rem), for a card whose rows should each fit one line: the
-   * open trades with their hints (E64) */
+   * open trades with their hints */
   wide?: boolean
   children: ReactNode
 }) {

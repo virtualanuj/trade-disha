@@ -28,7 +28,7 @@ afterEach(() => {
   location.hash = ''
 })
 
-describe('the Trade page: the trades and the bank together (E81)', () => {
+describe('the Trade page: the trades and the bank together', () => {
   it('opens on the trades, under the paper bank', () => {
     location.hash = 'trades'
     page()
@@ -38,8 +38,8 @@ describe('the Trade page: the trades and the bank together (E81)', () => {
     expect(views().getByRole('link', { name: 'Trades' })).toHaveAttribute('aria-current', 'page')
   })
 
-  it.each(['bank', 'journal'])('opens on the statement from #%s, the bank still on top', (hash) => {
-    location.hash = hash
+  it('opens on the statement from #bank, the bank still on top', () => {
+    location.hash = 'bank'
     page()
     expect(screen.getByTestId('statement')).toBeInTheDocument()
     expect(screen.queryByTestId('trade-log')).toBeNull()

@@ -1,4 +1,4 @@
-"""The re-weighted bias as a third signal engine in a replay (E76 research).
+"""The re-weighted bias as a third signal engine in a replay.
 
 The replayed day's bias engine computes every factor as the app does; at each minute
 close this hook recombines the factor scores with the challenger's weights and feeds the
@@ -63,6 +63,7 @@ class ChallengerHook:
         self.engine: SignalEngine | None = None
 
     def _build(self) -> SignalEngine:
+        """A shadow signal engine on the challenger's weights, beside the app's own."""
         s = self._session
         nse = NseMarket.of(s)
         assert nse is not None

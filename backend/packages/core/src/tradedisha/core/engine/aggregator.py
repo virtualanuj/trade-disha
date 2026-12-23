@@ -16,10 +16,12 @@ BULLION_IDLE: tuple[Group, ...] = ("oi", "flow", "macro", "options")
 
 @dataclass(frozen=True)
 class Contribution:
+    """One indicator's part in a bias: its result, the weight it had and what it added."""
+
     result: IndicatorResult
     weight: float  # effective weight of this indicator in the bias
     contribution: float  # score x weight (0 when quality != ok or switched off)
-    enabled: bool = True  # False: switched off in the Evidence panel (Milestone E15)
+    enabled: bool = True  # False: switched off in the Evidence panel
 
 
 @dataclass(frozen=True)
@@ -81,7 +83,7 @@ def aggregate(
 ) -> Bias:
     """Weighted group means, with the market's group `weights` and `neutral_band`. A group in
     `idle_groups` with no live reading gives its share back to the others. Factors named in
-    `off` are shown but carry no weight (Milestone E15)."""
+    `off` are shown but carry no weight."""
     weights = dict(weights)
     by_group: dict[Group, list[IndicatorResult]] = {g: [] for g in GROUPS}
     for r in results:

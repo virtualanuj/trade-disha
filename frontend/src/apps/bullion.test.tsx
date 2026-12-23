@@ -8,7 +8,7 @@ import { resetStores } from './test/modules'
 import { adminEntries, logPackages } from './test/page'
 
 /*
- * The bullion-only app's page (E77.9b): its own list of markets and connectors, against
+ * The bullion-only app's page: its own list of markets and connectors, against
  * the bullion backend. It opens on GOLD; no NSE tab, rate or panel.
  */
 
@@ -60,7 +60,7 @@ describe('the bullion app’s page', () => {
     expect(adminEntries()).toEqual(['Config', 'Data', 'Logs', 'Upstox', 'cTrader'])
   })
 
-  it('filters the Logs drawer by its own packages (E77.9c)', async () => {
+  it('filters the Logs drawer by its own packages', async () => {
     render(<App app={APP} />)
     expect(await logPackages()).toEqual([
       'All packages',

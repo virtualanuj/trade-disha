@@ -1,5 +1,5 @@
 """Black-Scholes helpers used when the feed does not supply Greeks (spec §19.2), and Black-76
-for MCX options, which are written on a future (E53)."""
+for MCX options, which are written on a future."""
 
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ def years_between_ms(now_ms: int, expiry_ms: int) -> float:
     return max(0.0, (expiry_ms - now_ms) / 1000.0 / SECONDS_PER_YEAR)
 
 
-# -- Black-76: options on a future (MCX, E53) ---------------------------------------
+# -- Black-76: options on a future (MCX) ---------------------------------------
 
 IV_LOW_PCT = 0.1
 IV_HIGH_PCT = 300.0

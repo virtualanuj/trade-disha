@@ -22,7 +22,7 @@ export interface ConnectionHealth {
 }
 
 export type MarketStatus = 'pre_open' | 'live' | 'closed' | 'holiday'
-/** how the feed's login is kept: each day in the browser, or a token that lasts (E85) */
+/** how the feed's login is kept: each day in the browser, or a token that lasts */
 export type LoginKind = 'daily' | 'token'
 
 export type AuthState = 'missing' | 'valid' | 'expired' | 'not_required'
@@ -56,7 +56,7 @@ export interface HealthResponse {
   auth: AuthState
   /** on `token` there is no Login or Logout: the token is kept in Admin */
   login: LoginKind
-  /** cTrader's credentials for spot gold and silver (E65) */
+  /** cTrader's credentials for spot gold and silver */
   ctrader: CtraderState
   feed: FeedHealth
   /** the session's bound connections; empty before it starts */
@@ -105,12 +105,12 @@ export interface FrameBase {
   /** the market clock when sent (in replay, the recorded day's); `ts` is the wall clock */
   t_mkt: number
   /** on a `bullion` or `quotes` frame an MCX or cTrader spot tick set off: time it for that
-   * market (enhancement 43); absent elsewhere */
+   * market; absent elsewhere */
   lat?: 'mcx' | 'spot'
 }
 
 /**
- * The `hello` snapshot: core's keys. Each market adds its own (E77.5a), read by its module
+ * The `hello` snapshot: core's keys. Each market adds its own, read by its module
  * (`HelloPayload & NseHello`, `& BullionHello`); an app without that market sends none.
  */
 export interface HelloPayload {
@@ -130,7 +130,7 @@ export interface HelloFrame extends FrameBase {
   payload: HelloPayload
 }
 
-/** A market-wide rate on the rates strip that no other view carries: SENSEX (E26). */
+/** A market-wide rate on the rates strip that no other view carries: SENSEX. */
 export interface QuoteOut {
   name: string
   ltp: number | null
@@ -138,7 +138,7 @@ export interface QuoteOut {
   change: number | null
   change_pct: number | null
   updated_ts: number | null
-  /** spot only (E70): the spot day's range (18:00 to 17:00 New York), the price 5 min ago */
+  /** spot only: the spot day's range (18:00 to 17:00 New York), the price 5 min ago */
   day_high: number | null
   day_low: number | null
   ago_5m: number | null
@@ -187,7 +187,7 @@ export interface CandleOut {
   c: number
   v: number
   synthetic: boolean
-  /** buyer- and seller-initiated volume (E8); null with no side information (an index, a
+  /** buyer- and seller-initiated volume; null with no side information (an index, a
    * backfilled minute) */
   bv: number | null
   sv: number | null
@@ -202,7 +202,7 @@ export interface OverlayOut {
   supertrend_dir: number
 }
 
-/** The chart's intervals (E27); the bias and signals stay on 1-minute closes. */
+/** The chart's intervals; the bias and signals stay on 1-minute closes. */
 export type ChartInterval = '10s' | '30s' | '1m' | '5m'
 
 /** A chart at one interval: closed bars, the lines at each, and the volume bars (an
@@ -229,7 +229,7 @@ export interface ChartBarFrame extends FrameBase {
   }
 }
 
-/** a bar still open (E59): drawn as the chart's last bar until its close arrives */
+/** a bar still open: drawn as the chart's last bar until its close arrives */
 export interface FormingBarOut {
   name: string
   interval: ChartInterval
@@ -252,7 +252,7 @@ export interface BiasPoint {
   strength: number
 }
 
-/** Where an evidence row's data comes from (E48); absent from biases stored before it. */
+/** Where an evidence row's data comes from; absent from biases stored before it. */
 export interface EvidenceInfo {
   /** the feed and the instrument, e.g. "USDINR FUT 29 DEC 26 · Upstox market feed" */
   source: string
@@ -267,9 +267,9 @@ export interface EvidenceInfo {
 
 export interface IndicatorOut {
   name: string
-  /** 'macro' since E12: the dollar, USD/INR, crude and gold (spec §16.2), plus NIFTY's
-   * GIFT Nifty gap since E14; 'flow' since E13, bullion only: net traded volume and the
-   * order book's lean (spec §25) */
+  /** 'macro': the other markets (USD/INR, crude, gold, the world price; spec §16.2), and
+   * NIFTY's GIFT Nifty gap; 'flow', bullion only: net traded volume and the order book's
+   * lean (spec §25) */
   group: 'trend' | 'oi' | 'premium' | 'flow' | 'macro' | 'options'
   score: number
   note: string
@@ -278,9 +278,9 @@ export interface IndicatorOut {
   value: Record<string, number>
   weight: number
   contribution: number
-  /** false: switched off in Config (`factors`), so weight 0 (E15/E16); true in older rows */
+  /** false: switched off in Config (`factors`), so weight 0; true in older rows */
   enabled: boolean
-  /** E48: missing or null in older rows */
+  /** where its data comes from; missing or null in older rows */
   info?: EvidenceInfo | null
 }
 
@@ -383,7 +383,7 @@ export type SignalStatus = 'active' | 'traded' | 'lapsed' | 'reversed'
 /** index options are bought; a bullion future is bought or sold (spec §26) */
 export type SignalDirection = 'BUY_CE' | 'BUY_PE' | 'BUY_FUT' | 'SELL_FUT'
 
-/** A signal without its evidence: today's list in `hello` (enhancement 46). */
+/** A signal without its evidence: today's list in `hello`. */
 export interface SignalBriefOut {
   id: string
   index: string
@@ -399,7 +399,7 @@ export interface SignalBriefOut {
   target_price: number
   stop_price: number
   /** pct of the entry; points: index points through delta (expiry day); atr: the stop sized
-   * from the 1-minute ATR (E55), kept as points: index points with delta, a future's rupees */
+   * from the 1-minute ATR, kept as points: index points with delta, a future's rupees */
   target_basis: 'pct' | 'points' | 'atr'
   target_points: number | null
   stop_points: number | null
@@ -423,7 +423,7 @@ export interface SignalBriefOut {
   outcome: OutcomeOut | null
   /** while active: the entry, target and stop at the current price; a paper trade takes these */
   live: LiveLevelsOut | null
-  /** an active bullion signal: the contract and lots its trade opens (E28) */
+  /** an active bullion signal: the contract and lots its trade opens */
   trade: SignalTradeOut | null
 }
 
@@ -487,7 +487,7 @@ export interface SignalFrame extends FrameBase {
   payload: { signal: SignalOut; gates: GateOut[] }
 }
 
-/** What a bullion signal's paper trade opens now: the full future or its mini (E28). */
+/** What a bullion signal's paper trade opens now: the full future or its mini. */
 export interface SignalTradeOut {
   contract: string
   trading_symbol: string
@@ -501,10 +501,10 @@ export interface TicketTarget {
   index: string
   direction: SignalDirection
   strike: number | null
-  /** the contract to trade; since E29 each contract is its own market, so this is the index
-   * or left out */
+  /** the contract to trade; each contract is its own market, so this is the index or left
+   * out */
   contract?: string
-  /** lots typed on the ticket; left out, the contract's default (E28) */
+  /** lots typed on the ticket; left out, the contract's default */
   lots?: number
 }
 
@@ -560,7 +560,7 @@ export interface PruneOut {
   files_removed: string[]
 }
 
-/** A level of the app's log, lowest first (E60). */
+/** A level of the app's log, lowest first. */
 export type LogLevel = 'DEBUG' | 'INFO' | 'WARNING' | 'ERROR' | 'CRITICAL'
 
 /** One line of the app's log file. */
@@ -646,7 +646,7 @@ export interface NewsFrame extends FrameBase {
 }
 
 /**
- * One broker tick as its provider decoded it (enhancement 56), for the Data drawer's Broker
+ * One broker tick as its provider decoded it, for the Data drawer's Broker
  * ticks tab. Mirrors `api/schemas.py:RawTickOut`; a null means the feed did not send it.
  */
 export interface RawTickOut {

@@ -1,4 +1,4 @@
-"""Coinbase as a connection (E98): the world's gold and silver futures, bound to the
+"""Coinbase as a connection: the world's gold and silver futures, bound to the
 `metal_futures` role beside the spot metals. Public prices, so there is no login.
 
 The market asks for the contracts to read (`front_contracts`), then wants their keys; the

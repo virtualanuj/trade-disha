@@ -1,4 +1,4 @@
-"""Pulled 1-minute candles as the ticks a live feed would have sent (E76)."""
+"""Pulled 1-minute candles as the ticks a live feed would have sent."""
 
 from __future__ import annotations
 

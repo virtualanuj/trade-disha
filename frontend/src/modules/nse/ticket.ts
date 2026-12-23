@@ -1,7 +1,7 @@
 import type { ParamValues, TicketTarget } from '../../core/api/types'
 import { paramGroup } from '../../core/lib/params'
 
-/** The ticket an option-chain cell opens: a call or a put at that strike (E23). */
+/** The ticket an option-chain cell opens: a call or a put at that strike. */
 export function chainTicket(index: string, strike: number, side: 'ce' | 'pe'): TicketTarget {
   return { index, direction: side === 'ce' ? 'BUY_CE' : 'BUY_PE', strike }
 }

@@ -1,5 +1,5 @@
 """A trade opened on its contract's expiry day, or the trading day before it, for the Trade
-page's analytics (enhancement 87, spec §8.3)."""
+page's analytics (spec §8.3)."""
 
 from __future__ import annotations
 

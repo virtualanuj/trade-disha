@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { JournalQuery } from '../../api'
+import type { TradeQuery } from '../../api'
 import type { PaperTradeDetailOut, PaperTradeOut } from '../../types'
 import { makeSignal } from '../../../../core/test/fixtures'
 import { trade } from '../../test/fixtures'
@@ -133,7 +133,7 @@ interface Extra {
 function setup(trades: PaperTradeOut[] = [win, loss, gold], extra: Extra = {}) {
   const { latest = [], closeBlock } = extra
   const onClose = vi.fn<(id: string) => Promise<unknown>>(() => Promise.resolve({}))
-  const load = vi.fn<(q: JournalQuery, signal: AbortSignal) => Promise<PaperTradeOut[]>>(() =>
+  const load = vi.fn<(q: TradeQuery, signal: AbortSignal) => Promise<PaperTradeOut[]>>(() =>
     Promise.resolve(trades),
   )
   const loadDetail = vi.fn<(id: string, signal?: AbortSignal) => Promise<PaperTradeDetailOut>>(
@@ -225,7 +225,7 @@ describe('TradeLog', () => {
     expect(within(done).getByTestId('trade-toggle-w1').querySelector('.animate-ping')).toBeNull()
   })
 
-  it('has a chart icon on every row, open or closed (E74)', async () => {
+  it('has a chart icon on every row, open or closed', async () => {
     useTradeStore.setState({ chartTradeId: null })
     setup([win, opened])
     await screen.findByTestId('trade-o1')
@@ -402,7 +402,7 @@ describe('TradeLog', () => {
     expect(detail.getByTestId('fact-net')).toHaveTextContent('+₹1,175')
   })
 
-  it('shows the hint on the row and in the detail, with every change (E64)', async () => {
+  it('shows the hint on the row and in the detail, with every change', async () => {
     const hinted: PaperTradeOut = {
       ...opened,
       warning: 'bias_reversed',
@@ -477,7 +477,7 @@ describe('TradeLog', () => {
     expect(facts.getByTestId('fact-rr')).toHaveTextContent('1 : 1.8')
     fireEvent.click(facts.getByRole('button', { name: /Charges paid/ }))
     expect(facts.getByTestId('charge-lines')).toHaveTextContent('Brokerage₹40.00')
-    // net of the ₹60 charges: 29 × 65 − 60 at the target, −16 × 65 − 60 at the stop (E58)
+    // net of the ₹60 charges: 29 × 65 − 60 at the target, −16 × 65 − 60 at the stop
     expect(facts.getByTestId('fact-level-pnl')).toHaveTextContent('+₹1,825 / −₹1,100')
     // risk in money 16 × 65 = 1,040; net 1,825 is 1.8 R
     expect(facts.getByTestId('fact-r')).toHaveTextContent('+1.8 R')
@@ -559,7 +559,7 @@ describe('TradeLog', () => {
     expect(loadDetail).toHaveBeenCalledTimes(2)
   })
 
-  it('shows a carried trade’s evenings, and the date it closed on another day (E82)', async () => {
+  it('shows a carried trade’s evenings, and the date it closed on another day', async () => {
     const carried: PaperTradeOut = {
       ...gold,
       id: 'c1',

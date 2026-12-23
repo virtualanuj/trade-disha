@@ -1,4 +1,4 @@
-"""Coinbase's public ticker socket (E98): quotes as ticks, reconnects, and the only
+"""Coinbase's public ticker socket: quotes as ticks, reconnects, and the only
 messages the client may send."""
 
 from __future__ import annotations

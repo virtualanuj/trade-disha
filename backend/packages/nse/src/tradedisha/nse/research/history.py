@@ -1,4 +1,4 @@
-"""NIFTY's 1-minute history for the bias research (E76): which days, in what ranges, and
+"""NIFTY's 1-minute history for the bias research: which days, in what ranges, and
 the research database that keeps what was pulled.
 
 The candles come from a `HistorySource` (`feed/history.py`); research never calls a

@@ -5,7 +5,7 @@ import type { AuthState } from '../../core/api/types'
 /** the login each morning in the browser, or Upstox's year-long read-only token */
 export type UpstoxMethod = 'daily' | 'analytics'
 
-/** Admin -> Upstox (E85): the login in force and the saved Analytics Token, masked */
+/** Admin -> Upstox: the login in force and the saved Analytics Token, masked */
 export interface UpstoxLoginOut {
   method: UpstoxMethod
   /** the login's in force; `not_required` on a synthetic or replay feed */

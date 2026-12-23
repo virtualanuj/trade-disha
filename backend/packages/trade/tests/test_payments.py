@@ -1,4 +1,4 @@
-"""What a paper trade's orders do to the bank's money (enhancement 82, spec §8.9)."""
+"""What a paper trade's orders do to the bank's money (spec §8.9)."""
 
 from __future__ import annotations
 

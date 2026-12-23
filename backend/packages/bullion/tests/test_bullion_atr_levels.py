@@ -1,4 +1,4 @@
-"""ATR-sized target and stop for the bullion futures (E55): long and short, the floor and
+"""ATR-sized target and stop for the bullion futures: long and short, the floor and
 cap, the fallback while warming, and a fill at another price."""
 
 from __future__ import annotations

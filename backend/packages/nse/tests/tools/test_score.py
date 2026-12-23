@@ -66,7 +66,7 @@ def test_copy_day_takes_that_days_gift_nifty_reading(tmp_path: Path) -> None:
 def test_copy_day_from_a_database_without_gift_nifty(tmp_path: Path) -> None:
     src = _recorded(tmp_path)
     conn = connect(src)
-    conn.execute("DROP TABLE gift_nifty")  # recorded before Milestone E14
+    conn.execute("DROP TABLE gift_nifty")  # as on older recorded days
     conn.close()
     assert copy_day(src, tmp_path / "scratch.sqlite", DAY) == 2
 
@@ -88,7 +88,7 @@ def test_copy_day_takes_the_institutions_figures_of_the_days_before(tmp_path: Pa
 def test_copy_day_from_a_database_without_institution_days(tmp_path: Path) -> None:
     src = _recorded(tmp_path)
     conn = connect(src)
-    conn.execute("DROP TABLE institution_days")  # recorded before E93
+    conn.execute("DROP TABLE institution_days")  # as on older recorded days
     conn.close()
     assert copy_day(src, tmp_path / "scratch.sqlite", DAY) == 2
 

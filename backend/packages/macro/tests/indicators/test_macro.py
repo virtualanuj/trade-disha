@@ -70,7 +70,7 @@ VIEW = {
 def test_index_macro_signs_rising_rupee_crude_and_gold_are_bearish() -> None:
     p = IndexMacro(window_minutes=1)
     out = {r.name: r for r in index_macro_indicators(VIEW, p)}
-    assert list(out) == ["usd_inr", "crude", "gold", "silver"]  # no dollar index (E50)
+    assert list(out) == ["usd_inr", "crude", "gold", "silver"]  # no dollar index
     assert out["usd_inr"].score == pytest.approx(-1.0)  # +0.10% at full 0.10
     assert out["crude"].score == pytest.approx(-1.0)  # +0.80% at full 0.80
     assert out["gold"].score == pytest.approx(-1.0)  # +0.40% at full 0.40
@@ -79,7 +79,7 @@ def test_index_macro_signs_rising_rupee_crude_and_gold_are_bearish() -> None:
 
 def test_bullion_macro_rupee_weakness_is_bullish() -> None:
     out = {r.name: r for r in bullion_macro_indicators(VIEW, MacroParams(window_minutes=1))}
-    assert list(out) == ["usd_inr"]  # no dollar index (E50)
+    assert list(out) == ["usd_inr"]  # no dollar index
     assert out["usd_inr"].score == pytest.approx(1.0)
 
 

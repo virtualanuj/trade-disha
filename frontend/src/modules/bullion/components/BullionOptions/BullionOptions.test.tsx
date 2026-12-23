@@ -28,7 +28,7 @@ const chain: BullionChainOut = {
   updated_ts: Date.UTC(2026, 11, 20, 5, 0, 42),
 }
 
-describe('BullionOptions (E53)', () => {
+describe('BullionOptions', () => {
   it('names the series, its expiry and the future it is on', () => {
     render(<BullionOptions chain={chain} />)
     expect(screen.getByTestId('bullion-options')).toHaveTextContent(

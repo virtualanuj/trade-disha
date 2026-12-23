@@ -25,11 +25,11 @@ interface Props {
   /** the latency overlay is on screen (`?debug=1`) */
   latency: boolean
   onToggleLatency: () => void
-  /** the connectors' entries (E77.9): cTrader's drawer (E65) */
+  /** the connectors' entries: cTrader's drawer */
   tools?: readonly ToolEntry[]
   /** for the entries' chips: a lapsed or missing token shows one that opens its drawer */
   health?: HealthResponse | null
-  /** the app's packages, for the Logs drawer's package filter (E77.9c) */
+  /** the app's packages, for the Logs drawer's package filter */
   packages?: readonly string[]
   /** the drawer now open, by its name in the menu, or none: for the browser's tab */
   onDrawer?: (name: string | null) => void
@@ -41,9 +41,10 @@ const ITEM =
   'flex w-full items-center gap-2 rounded px-2 py-1 text-left text-fg hover:bg-bg-row disabled:opacity-50 disabled:hover:bg-transparent'
 
 /**
- * The top bar's Admin menu (enhancement 56): Config, Data, Logs (E60) and the connectors'
- * entries (cTrader, E65), each a right-hand drawer, and Latency, which turns the latency overlay on or off (ticked while it is on). A
- * plain button; the version in force and when a save applies are in the Config drawer.
+ * The top bar's Admin menu: Config, Data, Logs and the connectors' entries (Upstox, cTrader),
+ * each a right-hand drawer, and Latency, which turns the latency overlay on or off (ticked
+ * while it is on). A plain button; the version in force and when a save applies are in the
+ * Config drawer.
  */
 export function AdminMenu(props: Props) {
   const { parameters, effectiveFrom, onSaved, latency, onToggleLatency } = props

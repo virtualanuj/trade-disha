@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { asShowBias } from '../../lib/biasBar'
 import { ChartBias } from './ChartBias'
 
-describe('ChartBias (E75)', () => {
+describe('ChartBias', () => {
   it('is a checkbox that says when it is flipped', () => {
     const onChange = vi.fn()
     render(<ChartBias value onChange={onChange} />)

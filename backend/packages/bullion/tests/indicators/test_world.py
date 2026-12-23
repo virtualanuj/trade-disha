@@ -1,4 +1,4 @@
-"""Spot gold and silver from cTrader in the bullion bias (E65): the `world_metal` vote."""
+"""Spot gold and silver from cTrader in the bullion bias: the `world_metal` vote."""
 
 from __future__ import annotations
 

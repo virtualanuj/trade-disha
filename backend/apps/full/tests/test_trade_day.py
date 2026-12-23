@@ -1,4 +1,4 @@
-"""One day's trades and cash (enhancement 96, spec §8.11): the trades held on the day, one
+"""One day's trades and cash (spec §8.11): the trades held on the day, one
 carried in and closed on it included, and what the bank's cash did from its start to its end."""
 
 from __future__ import annotations

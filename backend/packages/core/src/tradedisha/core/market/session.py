@@ -75,8 +75,8 @@ def chore(name: str) -> Iterator[None]:
 
 
 # Side markets with their own trackers and table (spec §23, §16.1): MCX and NSE currency.
-# "US|": the US ETFs once recorded from Alpaca (removed, E66): a bullion replay of such a day
-# still plays them, and they must stay out of the index pipeline. "CT|": the spot metals;
+# "US|": the US ETFs that older recorded days hold: a bullion replay of such a day still
+# plays them, and they must stay out of the index pipeline. "CT|": the spot metals;
 # "CB|": the world's gold and silver futures.
 SIDE_MARKET_SEGMENTS = ("MCX_FO|", "NCD_FO|", "US|", SPOT_PREFIX, FUTURES_PREFIX)
 SIDE_ROLES = (SPOT_METALS, METAL_FUTURES)  # bound with the markets' hooks onto them
@@ -125,7 +125,7 @@ class Session:
     """Start -> each market loads -> connect -> subscribe -> pump ticks -> stop."""
 
     hub: ConnectionHub | None = None  # the feeds, once `_start` opens them
-    started_day: date | None = None  # the IST day `start` ran on (enhancement 45)
+    started_day: date | None = None  # the IST day `start` ran on
     started_at: datetime | None = None  # when, on the market clock
 
     def __init__(  # noqa: PLR0913 -- injected collaborators
@@ -236,7 +236,7 @@ class Session:
         self.tick_bus.truncate(consumers)
         del self.bias_listeners[bias_listeners:]
         self.__dict__.pop("chart", None)  # rebuilt, with no charts, on the next read
-        while not self._sub_changes.empty():  # a change queued meanwhile (E68)
+        while not self._sub_changes.empty():  # a change queued meanwhile
             self._sub_changes.get_nowait()
         for part in self.parts:
             part.undo()
@@ -495,9 +495,6 @@ class Session:
             raise RuntimeError("the session has not started")
         self._bind(self.hub, role, conn)
 
-    def bind_spot(self, conn: Connection) -> None:
-        self.bind(SPOT_METALS, conn)
-
     async def restart_role(self, role: Role) -> None:
         """New credentials for the connection bound to `role`: open it again with them, no
         app restart. A session that has not started does nothing (its start opens it
@@ -567,7 +564,7 @@ class Session:
     def _on_tick(self, st: StampedTick) -> None:
         """Prices, recording, latency and each market's first look, for every tick. A
         side market's tick goes to `bullion_ticks`. A replay records nothing: its ticks are
-        the recording. Nor is a tick a market keeps for the page alone (E68)."""
+        the recording. Nor is a tick a market keeps for the page alone."""
         t = st.tick
         if self.is_side_market(t.key):  # bullion and macro have their own candles (§23, §16.1)
             self.prices.update(t)
@@ -611,13 +608,13 @@ class Session:
         return builder.closed(key) if builder is not None else []
 
     def _chart_current(self, key: str) -> Candle | None:
-        """A chart key's 1-minute candle in progress (E59), from the builder that owns it."""
+        """A chart key's 1-minute candle in progress, from the builder that owns it."""
         builder = self._minute_builder(key)
         return builder.current(key) if builder is not None else None
 
     def _seed_chart(self, today: date) -> None:
         """Today's stored ticks through the chart's 10 s and 30 s builders, so a restart
-        keeps the day's bars (E27); the side markets' (metals, spot) are in `bullion_ticks`."""
+        keeps the day's bars; the side markets' (metals, spot) are in `bullion_ticks`."""
         self.seed_chart(today, sorted(self.chart.keys))
 
     def seed_chart(self, today: date, keys: Sequence[str]) -> None:
@@ -637,7 +634,7 @@ class Session:
 
     @functools.cached_property
     def chart(self) -> ChartBars:
-        """The chart's 10 s, 30 s and 5 m bars (E27): display only, never the bias."""
+        """The chart's 10 s, 30 s and 5 m bars: display only, never the bias."""
         return ChartBars(
             self._chart_minutes,
             self._on_chart_bar,
@@ -665,7 +662,7 @@ class Session:
 
     @functools.cached_property
     def gap_repairs(self) -> GapQueue:
-        """The repairs of the minutes a feed gap carried forward (E69)."""
+        """The repairs of the minutes a feed gap carried forward."""
         return GapQueue(self._repair_gap)
 
     def gap_over(self, market: str, start_ms: int, end_ms: int) -> None:
@@ -827,7 +824,7 @@ class Session:
         p = self.primary()
         return p is not None and p.live()
 
-    # -- the Data drawer (E56) ----------------------------------------------------------
+    # -- the Data drawer ----------------------------------------------------------
 
     def instrument_names(self) -> dict[str, str]:
         """Trading symbol per instrument key, from every contract the markets know."""

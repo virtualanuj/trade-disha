@@ -1,4 +1,4 @@
-"""An MCX contract against its metal's world price in rupees (E98, spec §24.3)."""
+"""An MCX contract against its metal's world price in rupees (spec §24.3)."""
 
 from __future__ import annotations
 

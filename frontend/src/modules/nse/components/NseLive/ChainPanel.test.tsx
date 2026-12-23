@@ -40,7 +40,7 @@ function setup(provider = 'upstox', trades = true) {
   return { made, select, send }
 }
 
-describe('ChainPanel: the next expiry (E68)', () => {
+describe('ChainPanel: the next expiry', () => {
   beforeEach(() => {
     useNseStore.setState({ chains: {} })
     useMarketStore.setState({ health: null })
@@ -79,7 +79,7 @@ describe('ChainPanel: the next expiry (E68)', () => {
     expect(made.filter((w) => !w.closed)).toHaveLength(1)
   })
 
-  it('opens the app’s ticket on an LTP click, at the live price, until it is closed (E23)', () => {
+  it('opens the app’s ticket on an LTP click, at the live price, until it is closed', () => {
     setup()
     fireEvent.click(screen.getByRole('button', { name: 'Paper trade 25000 PE' }))
     expect(screen.getByTestId('ticket')).toHaveTextContent('NIFTY BUY_PE 25000 at 101')
@@ -87,7 +87,7 @@ describe('ChainPanel: the next expiry (E68)', () => {
     expect(screen.queryByTestId('ticket')).toBeNull()
   })
 
-  it('has prices but no trade buttons in an app without trades (E80)', () => {
+  it('has prices but no trade buttons in an app without trades', () => {
     setup('upstox', false)
     expect(screen.getAllByText(fmtPrice(100))).not.toHaveLength(0)
     expect(screen.queryByRole('button', { name: /Paper trade/ })).not.toBeInTheDocument()
@@ -100,7 +100,7 @@ describe('ChainPanel: the next expiry (E68)', () => {
     expect(screen.getByText('Feed not started')).toBeInTheDocument()
   })
 
-  it('opens the shown expiry’s week as a chart, and closes it (E89)', async () => {
+  it('opens the shown expiry’s week as a chart, and closes it', async () => {
     const asked: string[] = []
     vi.stubGlobal('fetch', (path: string) => {
       asked.push(path)

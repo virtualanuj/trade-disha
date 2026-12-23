@@ -1,4 +1,4 @@
-"""cTrader Open API (E65): spot gold and silver as ticks, history, the token refresh.
+"""cTrader Open API: spot gold and silver as ticks, history, the token refresh.
 
 Market data only: the client can send nothing outside `SENDABLE`, which holds no trading
 message, and every address the module uses is a market-data host.
@@ -167,7 +167,7 @@ async def test_a_drop_reconnects_with_backoff_and_history_is_fetched_once() -> N
 
 
 async def test_a_reconnect_fetches_the_minutes_missed_since_the_last_tick() -> None:
-    """E69: gold last ticked three minutes ago; silver never did, so it asks nothing."""
+    """Gold last ticked three minutes ago; silver never did, so it asks nothing."""
     gaps: dict[str, list[Bar]] = {}
     history: dict[str, History] = {}
     last = MINUTE - 180_000 + 5_000

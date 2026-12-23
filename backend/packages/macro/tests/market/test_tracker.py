@@ -39,7 +39,7 @@ def test_currency_futures_are_parsed_from_the_nse_file() -> None:
 def test_each_macro_name_gets_its_near_month() -> None:
     keys = {name: c.instrument_key for name, c in macro_contracts().items()}
     assert keys == {
-        "usdinr": "NCD_FO|1",  # the other currencies only made the dollar index (E50)
+        "usdinr": "NCD_FO|1",  # the other currencies only made the dollar index
         "crude": "MCX_FO|11",  # the expiring one is in delivery
     }
 

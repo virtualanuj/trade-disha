@@ -1,4 +1,4 @@
-"""MCX gold and silver against the world price in rupees (E98)."""
+"""MCX gold and silver against the world price in rupees."""
 
 from __future__ import annotations
 

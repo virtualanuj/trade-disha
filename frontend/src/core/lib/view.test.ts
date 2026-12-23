@@ -8,15 +8,14 @@ const page = (id: string, also?: string[]): PageEntry => ({
   Page: () => null,
   ...(also ? { also } : {}),
 })
-const PAGES = [page('trades', ['bank', 'journal']), page('other')]
+const PAGES = [page('trades', ['bank']), page('other')]
 
 describe('view hash', () => {
   it.each([
     ['', 'dashboard'],
     ['#', 'dashboard'],
     ['#trades', 'trades'],
-    ['#bank', 'trades'], // a view of the page, with a hash of its own (E81)
-    ['#journal', 'trades'], // an old name: old links and bookmarks still open it
+    ['#bank', 'trades'], // a view of the page, with a hash of its own
     ['#other', 'other'],
     ['#dashboard', 'dashboard'],
     ['#bogus', 'dashboard'],
@@ -30,8 +29,7 @@ describe('view hash', () => {
     }
   })
 
-  it('opens the dashboard for a page this app has not got (E80)', () => {
+  it('opens the dashboard for a page this app has not got', () => {
     expect(viewFromHash('#bank', [])).toBe('dashboard')
-    expect(viewFromHash('#journal', [])).toBe('dashboard')
   })
 })

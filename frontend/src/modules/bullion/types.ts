@@ -1,5 +1,5 @@
 /*
- * The bullion module's API types (E77.9): its part of `hello` and of the health body, its
+ * The bullion module's API types: its part of `hello` and of the health body, its
  * frames and what they carry. Each mirrors `tradedisha.bullion`'s schemas.
  */
 import type { BiasPoint, CandleOut, FrameBase, OverlayOut } from '../../core/api/types'
@@ -11,7 +11,7 @@ export interface BullionStatusOut {
   since_ms: number | null
 }
 
-/** Every metal's MCX options for the panel (E53), at most once a chain interval. */
+/** Every metal's MCX options for the panel, at most once a chain interval. */
 export interface BullionChainFrame extends FrameBase {
   type: 'bullion_chain'
   payload: BullionChainOut[]
@@ -31,7 +31,7 @@ export interface OptionRowOut {
   put: OptionSideOut
 }
 
-/** A metal's MCX options (E53): mirrors `api/bullion_chain.py:BullionChainOut`. */
+/** A metal's MCX options: mirrors `bullion:api/chain.py:BullionChainOut`. */
 export interface BullionChainOut {
   /** GOLD or SILVER: a mini's tab shows its metal's */
   metal: string
@@ -103,16 +103,16 @@ export interface BullionMetalOut {
   updated_ts: number | null
   /** rupees per point per lot */
   point_value: number
-  /** the price five minutes ago, for the top bar's fast move (E70) */
+  /** the price five minutes ago, for the top bar's fast move */
   ago_5m: number | null
-  /** against the world price in rupees; null without one (enhancement 98) */
+  /** against the world price in rupees; null without one */
   world: WorldOut | null
   /** the same against the metal's world future; null without one */
   world_future: WorldOut | null
 }
 
 /** A contract against its metal's world price in rupees, in MCX's unit with the import duty
- * added (enhancement 98). Mirrors `api/snapshot.py:WorldOut`. */
+ * added. Mirrors `api/snapshot.py:WorldOut`. */
 export interface WorldOut {
   symbol: string
   /** dollars per troy ounce */
@@ -133,7 +133,7 @@ export interface BullionOut {
   /** kilograms of silver one kilogram of gold buys */
   ratio: number | null
   /** each metal's world future (gold: GOL-27JAN27), the name of its quote and its chart; empty
-   * or absent without Coinbase (enhancement 98) */
+   * or absent without Coinbase */
   futures?: Record<string, string>
 }
 
@@ -142,7 +142,7 @@ export interface BullionCandlesOut {
   candles: CandleOut[]
   /** only `vwap` is set */
   overlays: OverlayOut[]
-  /** today's bias per minute, for the 1-minute chart's hover (E63) */
+  /** today's bias per minute, for the 1-minute chart's hover */
   bias: BiasPoint[]
 }
 
@@ -156,11 +156,11 @@ export interface BullionCandleFrame extends FrameBase {
   payload: { metal: string; candle: CandleOut; overlay: OverlayOut }
 }
 
-/** Bullion's keys in `hello` (E77.5a): absent from an app without bullion, read as empty. */
+/** Bullion's keys in `hello`: absent from an app without bullion, read as empty. */
 export interface BullionHello {
   bullion?: BullionOut
   bullion_candles?: BullionCandlesOut[]
-  /** GOLD's and SILVER's MCX options (E53); empty without them */
+  /** GOLD's and SILVER's MCX options; empty without them */
   bullion_chains?: BullionChainOut[]
 }
 

@@ -21,8 +21,9 @@ import type { FactorScope } from './factors'
 import type { Reader } from './reader'
 
 /*
- * The frontend's module seam (E77.9, spec §11.4; tdv2.md "Frontend"). A market module (nse,
- * bullion, macro), a feature module (trade) and a connector (upstox, ctrader) each declare
+ * The frontend's module seam (spec §11.4). A market module (nse,
+ * bullion, macro), a feature module (trade) and a connector (upstox,
+ * ctrader, coinbase) each declare
  * what they add to the page; core renders the contributions and imports no module. The
  * app's list is `src/apps/<app>.ts`.
  *
@@ -87,7 +88,7 @@ export interface ChartPanelProps extends FocusProps {
   theme: Theme
   height: number
   interval: ChartInterval
-  /** run the bias bar along the top (E75) */
+  /** run the bias bar along the top */
   biasBar: boolean
   /** the focus's signals, as arrows */
   markers: SignalBriefOut[]
@@ -101,7 +102,7 @@ export interface ChartPanelProps extends FocusProps {
 export interface RatesPartProps {
   /** every tab offered: an entry whose tab is not among them is not clickable */
   tabs: readonly string[]
-  /** exchanges whose tabs are hidden: their rates leave the strip too (enhancement 42) */
+  /** exchanges whose tabs are hidden: their rates leave the strip too */
   hidden: readonly string[]
   onOpen: (tab: string) => void
   /** the market clock, to judge whether a price is live */
@@ -120,7 +121,7 @@ export interface MarketContribution {
   markets: readonly string[]
   /** its group in the trade summary: 'Index options', 'Bullion' */
   tradeGroup: { key: string; label: string }
-  /** its factor switches in Config (E16) */
+  /** its factor switches in Config */
   factorScopes: readonly FactorScope[]
   /** where its `neutral_band` sits: [section, group] */
   biasBand: readonly [string, string]
@@ -151,9 +152,9 @@ export interface MarketContribution {
   chainName: string
   /** under the evidence: NSE's order-flow line */
   BiasExtra?: ComponentType<{ focus: string }>
-  /** the open tab's tickers in the top bar (E70) */
+  /** the open tab's tickers in the top bar */
   Tickers: ComponentType<{ focus: string }>
-  /** its entries on the rates strip (E26) */
+  /** its entries on the rates strip */
   RatesPart?: ComponentType<RatesPartProps>
 }
 
@@ -169,8 +170,7 @@ export interface PageProps {
 export interface PageEntry {
   /** its place in the URL hash: 'trades' → `#trades` */
   id: string
-  /** other hashes that open it: a view of its own, or an old name (the page reads which with
-   * `useHash`) */
+  /** other hashes that open it: its other views (the page reads which with `useHash`) */
   also?: readonly string[]
   label: string
   /** what the browser's tab adds to `label` on one of those hashes: 'bank' → "Bank statement" */
@@ -218,7 +218,7 @@ export interface TicketProps {
 }
 
 /**
- * What the module that keeps the trades adds to the page (E80, spec §11.4): the `trade`
+ * What the module that keeps the trades adds to the page (spec §11.4): the `trade`
  * module's paper trades and bank. Core and the markets reach it only through `useTrading`,
  * so an app without it is whole: signals, and nothing to trade them with.
  */
@@ -231,7 +231,7 @@ export interface TradingContribution {
   Overlay: ComponentType<OverlayProps>
   /** under the signal: the trades it would add to, and the button that opens one */
   SignalActions: ComponentType<SignalActionsProps>
-  /** a trade by hand (E23) */
+  /** a trade by hand */
   Ticket: ComponentType<TicketProps>
 }
 
@@ -272,7 +272,7 @@ export interface FrontendConnector {
 }
 
 /**
- * One app's page (E77.9b): its markets, then its features, and its connectors, in the
+ * One app's page: its markets, then its features, and its connectors, in the
  * backend app's order
  * (`backend/apps/<app>`; `src/apps/<app>.ts`, chosen at build time by `@app/modules`).
  */
@@ -330,7 +330,7 @@ export function useFactorScopes(): FactorScope[] {
 }
 
 /** The app's trading module, if it has one and the backend runs it: without it there are no
- * trade buttons, no ticket, and no Trade page (E80). */
+ * trade buttons, no ticket, and no Trade page. */
 export function useTrading(): TradingContribution | undefined {
   return tradingOf(useModules())
 }

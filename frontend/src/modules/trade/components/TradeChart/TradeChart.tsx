@@ -64,7 +64,7 @@ type Loaded =
   { kind: 'loading' } | { kind: 'error'; text: string } | { kind: 'ok'; path: TradePathOut }
 
 /**
- * A chart of one paper trade (E74), in a drawer: its option's or future's recorded price
+ * A chart of one paper trade, in a drawer: its option's or future's recorded price
  * from two minutes before the entry to two after the exit, with the entry, the exit and each
  * change of hint, the underlying on a scale of its own and a bar of the market's bias along
  * the top. An open
@@ -602,8 +602,8 @@ function Canvas({
   })
   // whether the left scale shows: the canvas's x starts after it
   const leftShown = useRef(false)
-  /** put the pins and the bias bar where their points are drawn now: after new data, a scroll, a zoom or a
-   * resize, on the next frame, once the chart has laid itself out */
+  /** put the pins and the bias bar where their points are drawn now: after new data, a scroll,
+   * a zoom or a resize, on the next frame, once the chart has laid itself out */
   const frame = useRef(0)
   const place = useRef(() => {
     cancelAnimationFrame(frame.current)

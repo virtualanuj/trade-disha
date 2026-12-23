@@ -60,7 +60,7 @@ export function applyHello(p: HelloPayload, modules: readonly FrameModule[]) {
 
 /**
  * Keeps one WebSocket open, with exponential reconnect, feeding the stores: core's frames
- * go to core's store, a market's to its module (E77.9), and `hello` to both.
+ * go to core's store, a market's to its module, and `hello` to both.
  *
  * A socket can stay open and go silent (a stalled backend, a dead network path): the page
  * would show frozen prices as live. So a quiet socket is pinged, and one that leaves a
@@ -104,7 +104,7 @@ export class MarketSocket {
     clientLatency.stop()
   }
 
-  /** a new socket; each message is logged for the Data drawer (E56), then applied */
+  /** a new socket; each message is logged for the Data drawer, then applied */
   private connect() {
     const store = useMarketStore.getState()
     store.setWs('connecting')
@@ -120,7 +120,7 @@ export class MarketSocket {
       this.lastRecv = Date.now()
       const frame = JSON.parse(ev.data) as WireFrame
       const route = this.routes.get(frame.type)
-      // the Data drawer's log (E56), each frame with its owner (E77.9)
+      // the Data drawer's log, each frame with its owner
       frameLog.record(frame, utf8Bytes(ev.data), this.lastRecv, route?.owner, route?.line)
       this.handle(frame)
     }

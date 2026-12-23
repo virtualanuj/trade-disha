@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-GROUP_MACRO = "Macro"  # the Data drawer's group (E56)
+GROUP_MACRO = "Macro"  # the Data drawer's group
 
 
 def mcx_clock(settings: MacroSettings, clock: MarketClock, days: MarketDays) -> MarketClock:
@@ -58,6 +58,9 @@ def mcx_clock_on(
 
 
 class MacroMarket(MarketPart):
+    """The other markets both biases read: USD/INR, crude, and the near gold and silver futures.
+    It has no signals and no tab of its own."""
+
     name = "macro"
     owners = ("macro",)
     table: TickTable | None = "bullion_ticks"
@@ -178,7 +181,7 @@ class MacroMarket(MarketPart):
 
     def info(self, minute_ts: int) -> dict[str, EvidenceInfo]:
         """Where each macro series comes from and the minutes it holds, for the evidence
-        (E48)."""
+        ."""
         return build_info(
             self.tracker, upto_minute_ts=minute_ts, mcx_hours=self.mcx_clock.hours_text()
         )

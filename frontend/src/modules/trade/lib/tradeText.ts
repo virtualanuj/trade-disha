@@ -34,7 +34,7 @@ export const QUALITY_TEXT: Record<
   },
 }
 
-/** a trade hint's words and badge colours (E64) */
+/** a trade hint's words and badge colours */
 export const HINT_TEXT: Record<HintKind, string> = {
   BOOK_PROFIT: 'Book profit',
   CUT_LOSS: 'Cut loss',

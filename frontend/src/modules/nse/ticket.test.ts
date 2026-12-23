@@ -1,7 +1,7 @@
 import { chainTicket, defaultPaperLots } from './ticket'
 
 describe('chainTicket', () => {
-  it('buys the call or the put at the strike clicked (E23)', () => {
+  it('buys the call or the put at the strike clicked', () => {
     expect(chainTicket('NIFTY', 25000, 'ce')).toEqual({
       index: 'NIFTY',
       direction: 'BUY_CE',

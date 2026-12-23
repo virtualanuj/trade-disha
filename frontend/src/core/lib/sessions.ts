@@ -1,5 +1,5 @@
 /**
- * The London and US sessions drawn on the bullion chart (enhancement 57). Display only.
+ * The London and US sessions drawn on the bullion chart. Display only.
  *
  * Hours are kept in each city's own time and turned into epoch ms through its IANA zone,
  * so daylight saving (and the weeks when the UK and US change on different dates) needs no

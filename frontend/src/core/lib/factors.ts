@@ -11,7 +11,7 @@ export const FACTOR_LABEL: Record<string, string> = {
   premium_momentum: 'CE vs PE momentum',
   iv_change: 'IV change',
   premium_confirmation: 'Premium confirmation',
-  dollar_index: 'Dollar index (proxy, retired)', // E50: only in biases stored before
+  dollar_index: 'Dollar index (proxy, retired)', // only in older stored biases
   usd_inr: 'USD/INR',
   crude: 'Crude oil',
   gold: 'Gold',
@@ -24,7 +24,7 @@ export const FACTOR_LABEL: Record<string, string> = {
   book_imbalance: 'Order-book lean',
   peer_metal: 'Other metal’s trend',
   world_metal: 'Spot gold / silver (XAUUSD / XAGUSD)',
-  // E66: the US ETF votes went with Alpaca; only in biases stored before
+  // the retired US ETF votes: only in older stored biases
   us_metal: 'US ETF (GLD / SLV, retired)',
   us_dollar: 'US dollar (UUP, retired)',
   us_real_yield: 'US real yields (TIP, retired)',
@@ -46,7 +46,7 @@ export interface FactorScope {
 /** factor name -> 'on' | 'off' */
 export type Switches = Record<string, string>
 
-/** One index's or metal's switches in the config in force (E16); undefined without a scope
+/** One index's or metal's switches in the config in force; undefined without a scope
  * or when the parameters do not hold its market. */
 export function factorSwitches(
   params: ParamValues | undefined,

@@ -14,7 +14,7 @@ import { makeBank } from '../modules/trade/test/fixtures'
 import { APP } from './full'
 
 /*
- * The full app's hello and frames across its markets (E77.9b): each module's part of the
+ * The full app's hello and frames across its markets: each module's part of the
  * hello, the open tab between them, and the frames each module owns.
  */
 
@@ -40,7 +40,7 @@ describe('the socket in the full app', () => {
     vi.useRealTimers()
   })
 
-  // what every app's hello carries; each market adds its own keys (E77.5a)
+  // what every app's hello carries; each market adds its own keys
   const coreHello = makeHello({ paper_trades: [], bank: makeBank() })
 
   it('reads the bullion keys of an app without bullion as empty', () => {
@@ -62,7 +62,7 @@ describe('the socket in the full app', () => {
     expect(useNseStore.getState().instruments).toEqual([])
     expect(useNseStore.getState().chains).toEqual({})
     expect(useBullionStore.getState().bullion?.metals.map((m) => m.metal)).toEqual(['GOLD'])
-    // the bullion app opens on its first tab, not on NIFTY (E77.9)
+    // the bullion app opens on its first tab, not on NIFTY
     expect(useMarketStore.getState().selectedIndex).toBe('GOLD')
   })
 
@@ -75,7 +75,7 @@ describe('the socket in the full app', () => {
   })
 })
 
-describe('bias per minute, for the chart hover (E63)', () => {
+describe('bias per minute, for the chart hover', () => {
   beforeEach(() => {
     resetStores()
   })
@@ -127,7 +127,7 @@ describe('bias per minute, for the chart hover (E63)', () => {
   })
 })
 
-describe('the open tab (E77.9: each module gives its tabs)', () => {
+describe('the open tab (each module gives its tabs)', () => {
   const metal = makeMetal()
   const base = { ts: 0, t_src: null, t_in: null, t_out: 0, t_mkt: 0 }
   const bullionFrame = (metals: BullionMetalOut[]): BullionFrame => ({
@@ -163,7 +163,7 @@ describe('the open tab (E77.9: each module gives its tabs)', () => {
     expect(useBullionStore.getState().bullionCandles.GOLD).toHaveLength(1)
   })
 
-  it('leaves a metal tab when that metal is not loaded (E32)', () => {
+  it('leaves a metal tab when that metal is not loaded', () => {
     hello({ instruments: [makeIndex()], bullion: { metals: [metal], ratio: null } })
     useMarketStore.getState().selectIndex('SILVER')
     BULLION.frames.bullion?.(bullionFrame([metal]), 0)

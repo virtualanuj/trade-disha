@@ -1,7 +1,7 @@
 import type { PaperTradeOut } from '../types'
 
 /*
- * When the closed trades did well (enhancement 87): the same figures by weekday, expiry, hour of
+ * When the closed trades did well: the same figures by weekday, expiry, hour of
  * entry and time held, and the best and worst trades. A trade belongs to the IST day and hour it
  * was opened.
  */
@@ -65,6 +65,7 @@ function rows(
   })
 }
 
+/** One row of a pattern table: a bucket's trades added up, with its best and worst day. */
 function rowOf(key: string, label: string, list: PaperTradeOut[]): PatternRow {
   const byDay = new Map<number, DayNet>()
   let net = 0

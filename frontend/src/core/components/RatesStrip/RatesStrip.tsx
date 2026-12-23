@@ -14,7 +14,7 @@ function changeColour(v: number | null): string {
 }
 
 /**
- * The rates strip under the top bar (E26, spec §11.2): each market's entries, from its
+ * The rates strip under the top bar (spec §11.2): each market's entries, from its
  * module (`MarketContribution.RatesPart`, which draws them with `RateItems`): the indices',
  * gold's and silver's groups, each price with its day change %.
  */
@@ -51,7 +51,7 @@ const GROUPS: Record<Family, { label: string; spoken: string; text: string; grou
 const FAMILY_ORDER = ['index', 'gold', 'silver'] as const
 
 /**
- * One market's entries on the strip, a group per family (enhancement 99): the indices, gold
+ * One market's entries on the strip, a group per family: the indices, gold
  * and silver. An entry with a tab opens it.
  */
 export function RateItems({

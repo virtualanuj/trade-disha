@@ -1,4 +1,4 @@
-"""The schema per package against the legacy chain it replaced (docs/tdv2.md "Database").
+"""The schema per package against the one chain of files it replaced (spec §9.1).
 
 `fixtures/legacy_018.sql` is what migrations 001-018 left in an empty database. The
 packages' baselines must build exactly that, less the two tables nothing read; a database

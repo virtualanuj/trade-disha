@@ -8,7 +8,7 @@ import { makeStats } from '../modules/nse/test/fixtures'
 import { indexTickers } from '../modules/nse/tickers'
 import type { IndexPrices, IndexStatsOut } from '../modules/nse/types'
 
-/* The open tab's tickers in the full app (E77.9b: across its markets) */
+/* The open tab's tickers in the full app (across its markets) */
 
 const NOW = 1_796_828_400_000
 
@@ -101,7 +101,7 @@ describe('tabTickers', () => {
     expect(mini[0]?.ltp).toBeNull() // no GOLDM in the snapshot yet
   })
 
-  it('puts the metal’s world future between the contract and its spot price (enhancement 98)', () => {
+  it('puts the metal’s world future between the contract and its spot price', () => {
     const futures = { gold: 'GOL-27JAN27', silver: 'SLR-24FEB27' }
     const quotes = [spot('XAGUSD', 0), spot('SLR-24FEB27', 1_000)]
     const got = tabTickers('SILVERM', true, prices, stats, { ...bullion, futures }, quotes, NOW)

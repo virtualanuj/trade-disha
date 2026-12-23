@@ -1,7 +1,7 @@
 import { makeHealth } from '../../core/test/fixtures'
 import { UPSTOX } from './index'
 
-/* Upstox's chip beside Admin (E85): the way to its drawer when the token needs the trader */
+/* Upstox's chip beside Admin: the way to its drawer when the token needs the trader */
 
 const chip = (over: Parameters<typeof makeHealth>[0]) => UPSTOX.tools[0]?.chip?.(makeHealth(over))
 

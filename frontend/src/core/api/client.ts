@@ -5,7 +5,6 @@ import type {
   ConfigVersionDetail,
   ConfigVersionOut,
   FeedEventOut,
-  HealthResponse,
   LogLevel,
   LogsOut,
   MetricsResponse,
@@ -23,11 +22,6 @@ export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T>
     throw new Error(`${path} ${String(res.status)}`)
   }
   return (await res.json()) as T
-}
-
-/** feed, login and market status: what the `hello` frame's `health` carries */
-export function fetchHealth(signal?: AbortSignal): Promise<HealthResponse> {
-  return getJson<HealthResponse>('/api/health', signal)
 }
 
 /** the backend's latency per hop (p50, p95, p99) over the last minute and the last 15 */
@@ -154,7 +148,7 @@ export async function postJson<T>(path: string, body?: unknown, method = 'POST')
   return (await res.json()) as T
 }
 
-/** a chart's bars at one interval (E27): price, volume and overlays; 404 for an unknown name */
+/** a chart's bars at one interval: price, volume and overlays; 404 for an unknown name */
 export function fetchChart(
   name: string,
   interval: ChartInterval,
@@ -196,7 +190,7 @@ export interface LogQuery {
   limit?: number
 }
 
-/** the app's log file, newest first (E60); with `allApps`, every app's (E77.9c) */
+/** the app's log file, newest first; with `allApps`, every app's */
 export function fetchLogs(query: LogQuery, signal?: AbortSignal): Promise<LogsOut> {
   const p = new URLSearchParams({ level: query.level, limit: String(query.limit ?? 200) })
   if (query.q.trim()) p.set('q', query.q.trim())
@@ -207,7 +201,7 @@ export function fetchLogs(query: LogQuery, signal?: AbortSignal): Promise<LogsOu
 
 /**
  * The feed's events, newest first, gaps paired; `problems` keeps gaps and logouts only.
- * This app's packages' events; with `allApps`, every app's in the database (E77.9c).
+ * This app's packages' events; with `allApps`, every app's in the database.
  */
 export function fetchFeedEvents(
   problems: boolean,
@@ -220,7 +214,7 @@ export function fetchFeedEvents(
 }
 
 /** Switch one factor of an index's or metal's bias on or off: a new config version tagged
- * `Factor NIFTY.pcr: off`, from the next minute close (E16). */
+ * `Factor NIFTY.pcr: off`, from the next minute close. */
 export function setFactor(scope: string, name: string, enabled: boolean): Promise<ParametersOut> {
   return sendConfig(
     `/api/parameters/factors/${encodeURIComponent(scope)}/${encodeURIComponent(name)}`,

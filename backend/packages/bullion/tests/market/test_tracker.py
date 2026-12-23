@@ -56,7 +56,7 @@ async def test_load_contracts_downloads_once(tmp_path: Path) -> None:
 
 
 async def test_every_contract_moves_in_the_tick_levels_are_rounded_to(tmp_path: Path) -> None:
-    """The file's own price step, for the minis too (E92)."""
+    """The file's own price step, for the minis too."""
     master = gzip.compress(json.dumps(mcx_records()).encode())
     contracts = await load_contracts(
         upstox_rest(lambda _: httpx.Response(200, content=master), tmp_path), TODAY

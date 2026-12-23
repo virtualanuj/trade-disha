@@ -172,7 +172,7 @@ export interface PaperTradeOut {
   /** the closing order's charges: a flat part, and a % of its value */
   exit_fixed: number
   exit_pct: number
-  /** the exchange's price step, which new levels are rounded to (E92); null when the trade's
+  /** the exchange's price step, which new levels are rounded to; null when the trade's
    * market is not loaded */
   tick: number | null
   status: 'open' | 'closed'
@@ -199,11 +199,11 @@ export interface PaperTradeOut {
   call_due: number | null
   /** opened on its contract's expiry day, or the last trading day before it */
   expiry_when: 'expiry_day' | 'day_before' | null
-  /** target or stop changed after it opened (E23) */
+  /** target or stop changed after it opened */
   levels_edited: boolean
-  /** opened by hand, with no signal (E23) */
+  /** opened by hand, with no signal */
   manual: boolean
-  /** the hint (E64): what to do now, and why; a closed trade's is the one it closed under */
+  /** the hint: what to do now, and why; a closed trade's is the one it closed under */
   hint: HintKind | null
   hint_reason: string | null
   hint_ts: number | null
@@ -221,10 +221,10 @@ export interface PaperTradeOut {
   live_net: number | null
 }
 
-/** An open paper trade's hint (E64). Advice only: nothing is closed for the trader. */
+/** An open paper trade's hint. Advice only: nothing is closed for the trader. */
 export type HintKind = 'BOOK_PROFIT' | 'CUT_LOSS' | 'HOLD'
 
-/** One change of a trade's hint (E64). */
+/** One change of a trade's hint. */
 export interface HintChangeOut {
   ts: number
   hint: HintKind
@@ -233,7 +233,7 @@ export interface HintChangeOut {
   price: number
 }
 
-/** One set of levels a trade has had: at entry, then after each edit (E23). */
+/** One set of levels a trade has had: at entry, then after each edit. */
 export interface LevelChangeOut {
   ts: number
   target: number
@@ -243,7 +243,7 @@ export interface LevelChangeOut {
   source: 'entry' | 'edit'
 }
 
-/** One step of a trade's chart (E74): the last price recorded in it. */
+/** One step of a trade's chart: the last price recorded in it. */
 export interface PathPointOut {
   /** epoch ms of the step's last tick */
   t: number
@@ -260,7 +260,7 @@ export interface UnderlyingOut {
   points: PathPointOut[]
 }
 
-/** A trade's chart (`GET /api/paper-trades/{id}/path`, E74): its instrument's price from
+/** A trade's chart (`GET /api/paper-trades/{id}/path`): its instrument's price from
  * two minutes before the entry to two after the exit (to now while open). */
 export interface TradePathOut {
   trade: PaperTradeOut
@@ -298,20 +298,20 @@ export interface MarkOut {
   arrives_on: string | null
 }
 
-/** One trade and the signal it was taken from (`GET /api/paper-trades/{id}`, E19). */
+/** One trade and the signal it was taken from (`GET /api/paper-trades/{id}`). */
 export interface PaperTradeDetailOut {
   trade: PaperTradeOut
   /** null when opened by hand, or if the signal row is missing */
   signal: SignalOut | null
-  /** oldest first; empty for trades from before E23 */
+  /** oldest first; empty for the oldest trades */
   levels: LevelChangeOut[]
-  /** every hint, oldest first (E64) */
+  /** every hint, oldest first */
   hints: HintChangeOut[]
-  /** every evening settlement, oldest first (E82) */
+  /** every evening settlement, oldest first */
   marks: MarkOut[]
 }
 
-/** What a trade opened by hand would be now (`GET /api/paper-trades/ticket`, E23). */
+/** What a trade opened by hand would be now (`GET /api/paper-trades/ticket`). */
 export interface TicketOut {
   index: string
   direction: SignalDirection
@@ -321,7 +321,7 @@ export interface TicketOut {
   expiry: string
   lots: number
   qty: number
-  /** the exchange's price step: the levels are rounded to it (E92) */
+  /** the exchange's price step: the levels are rounded to it */
   tick: number
   ltp: number | null
   ltp_ts: number | null
@@ -351,26 +351,6 @@ export interface TicketOut {
 export interface PaperTradeFrame extends FrameBase {
   type: 'paper_trade'
   payload: { trades: PaperTradeOut[] }
-}
-
-export interface JournalStatsOut {
-  /** "overall", an index, "bullion", a metal, or "manual" (opened by hand) */
-  scope: string
-  trades: number
-  hits: number
-  hit_rate: number | null
-  avg_win: number | null
-  avg_loss: number | null
-  net_total: number
-  gross_total: number
-  avg_duration_s: number | null
-  by_reason: Partial<Record<ExitReason, number>>
-  non_live_fills: number
-}
-
-export interface JournalOut {
-  stats: JournalStatsOut[]
-  open_trades: number
 }
 
 /** Sent when a paper trade opens, closes or changes, when the parameters change, and when a

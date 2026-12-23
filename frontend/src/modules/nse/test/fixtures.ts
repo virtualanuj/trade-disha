@@ -11,7 +11,7 @@ import type {
 } from '../types'
 import { T0 } from '../../../core/test/fixtures'
 
-/* NSE's test objects, whole and typed (E77.9b: with their module) */
+/* NSE's test objects, whole and typed (with their module) */
 
 /** An NSE instrument; anything but the index has the 24/11/2026 expiry. */
 export function makeInstrument(key: string, type: InstrumentOut['instrument_type']): InstrumentOut {

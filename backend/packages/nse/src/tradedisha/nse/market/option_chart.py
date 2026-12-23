@@ -1,4 +1,4 @@
-"""An expiry week's middle strikes as charts, with the index (enhancement 89, spec §18.4).
+"""An expiry week's middle strikes as charts, with the index (spec §18.4).
 
 The 1-minute candles of the ten strikes nearest the index, calls and puts, and of the index itself
 come from the broker's history the first time an expiry is opened, and are stored. Every later
@@ -55,6 +55,8 @@ class Line:
 
 @dataclass(frozen=True)
 class OptionChart:
+    """The expiry week's chart: each strike's candles for calls or puts, and the index's."""
+
     index: str
     expiry: date
     stored: StoredChart | None  # None: never fetched
@@ -190,6 +192,9 @@ class OptionCharts:
         await asyncio.shield(task)
 
     async def _fetch(self, index: str, expiry: date) -> None:
+        """Bring every contract of the chart up to now, the index with them, and save what came.
+        Some may fail and are left for the next Refresh; it is an
+        error only when every option failed."""
         reason = self.blocked(index, expiry)
         if reason == WHOLE:
             return

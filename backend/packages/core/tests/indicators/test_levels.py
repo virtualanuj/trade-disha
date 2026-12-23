@@ -1,4 +1,4 @@
-"""ATR-sized target and stop (E55): the pure maths."""
+"""ATR-sized target and stop: the pure maths."""
 
 from __future__ import annotations
 

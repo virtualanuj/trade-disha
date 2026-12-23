@@ -2,7 +2,6 @@ import { act, renderHook } from '@testing-library/react'
 
 import {
   DEFAULT_ORDER,
-  LEGACY_NEWS_HIDDEN_KEY,
   NONE_MINIMISED,
   ORDER_KEY,
   PANEL_NAMES,
@@ -24,22 +23,10 @@ describe('parsePanels', () => {
     })
   })
 
-  it('ignores the evidence flag: evidence is part of Market view since E9', () => {
-    expect(parsePanels({ evidence: true })).toEqual(NONE_MINIMISED)
-    expect(Object.keys(NONE_MINIMISED)).not.toContain('evidence')
-  })
-
   it('falls back to nothing minimised for anything that is not a stored value', () => {
     for (const bad of [undefined, null, 'x', 3, [true]]) {
       expect(parsePanels(bad)).toEqual(NONE_MINIMISED)
     }
-  })
-
-  it('with nothing stored, keeps the option chain hidden if E1 had it hidden', () => {
-    expect(parsePanels(undefined, false).chain).toBe(true)
-    expect(parsePanels(undefined, true).chain).toBe(false)
-    // a stored value wins over the old key
-    expect(parsePanels({ chain: false }, false).chain).toBe(false)
   })
 })
 
@@ -67,20 +54,6 @@ describe('panel order', () => {
     ])
   })
 
-  it('carries an order stored before E9: the old pair becomes signal then market view', () => {
-    expect(parseOrder(['tiles', 'chart', 'view', 'evidence', 'trades', 'history'])).toEqual([
-      'tiles',
-      'chart',
-      'signal',
-      'bias',
-      'trades',
-      'history',
-    ])
-    expect(parseOrder(['tiles', 'view', 'chart', 'evidence', 'trades', 'history'])).toBe(
-      DEFAULT_ORDER,
-    )
-  })
-
   it('falls back to the default order for anything that is not a stored list', () => {
     for (const bad of [undefined, null, 'x', 3, { chart: 1 }]) {
       expect(parseOrder(bad)).toEqual(DEFAULT_ORDER)
@@ -102,7 +75,7 @@ describe('panel order', () => {
   })
 })
 
-describe('a panel this app has not got (E80)', () => {
+describe('a panel this app has not got', () => {
   const none = ['trades'] as const
 
   it('is stepped over, and keeps its place for the app that has it', () => {
@@ -190,7 +163,7 @@ describe('usePanels', () => {
     expect(result.current.minimised.trades).toBe(false)
   })
 
-  it('a panel state stored before E10 leaves headlines expanded', () => {
+  it('a panel state without the headlines leaves them expanded', () => {
     expect(parsePanels({ chain: true }).news).toBe(false)
     expect(NONE_MINIMISED.news).toBe(false)
   })
@@ -204,18 +177,7 @@ describe('usePanels', () => {
     expect(result.current.hidden).toEqual(['news'])
   })
 
-  it('headlines taken off the page before E72 come back minimised, once', () => {
-    localStorage.setItem(LEGACY_NEWS_HIDDEN_KEY, 'true')
-    const { result } = renderHook(() => usePanels())
-    expect(result.current.minimised.news).toBe(true)
-    expect(localStorage.getItem(LEGACY_NEWS_HIDDEN_KEY)).toBeNull()
-    act(() => {
-      result.current.open('news')
-    })
-    expect(renderHook(() => usePanels()).result.current.minimised.news).toBe(false)
-  })
-
-  it('lists each panel minimised once, in panel order (E71)', () => {
+  it('lists each panel minimised once, in panel order', () => {
     const { result } = renderHook(() => usePanels())
     act(() => {
       result.current.toggleMinimise('news')
@@ -269,17 +231,6 @@ describe('usePanels', () => {
       result.current.move('history', -1)
     })
     expect(result.current.order.indexOf('history')).toBe(3)
-  })
-
-  it('honours the option chain hidden under E1 until a panel state is stored', () => {
-    localStorage.setItem('tradedisha.chainOpen', 'false')
-    const { result } = renderHook(() => usePanels())
-    expect(result.current.minimised.chain).toBe(true)
-    act(() => {
-      result.current.toggleMinimise('chain')
-    })
-    expect(JSON.parse(localStorage.getItem(PANELS_KEY) ?? '{}')).toMatchObject({ chain: false })
-    expect(renderHook(() => usePanels()).result.current.minimised.chain).toBe(false)
   })
 })
 

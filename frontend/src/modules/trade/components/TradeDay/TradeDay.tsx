@@ -30,7 +30,7 @@ interface Props {
 }
 
 /**
- * Today at the head of the Analytics tab (enhancement 96, spec §8.11): what the day made, what
+ * Today at the head of the Analytics tab (spec §8.11): what the day made, what
  * it did to the cash, and each of its trades. Apart from the page's filters, whose dates are of
  * entry: a trade counts here on the day it closed. An earlier day can be picked.
  */
@@ -115,6 +115,7 @@ export function TradeDay({ marketDay, revision, latest = [], load = fetchTradeDa
 
 const count = (n: number, what: string) => `${String(n)} ${what}`
 
+/** The day's result: closed and open trades apart, the hit rate and the charges. */
 function Results({ f, today }: { f: DayFigures; today: boolean }) {
   const s = f.summary
   return (
@@ -163,6 +164,7 @@ function Results({ f, today }: { f: DayFigures; today: boolean }) {
   )
 }
 
+/** The day's cash: what it began with, what came in and went out, and what arrives later. */
 function Cash({ cash, today }: { cash: DayCashOut; today: boolean }) {
   return (
     <div className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-border/60 pt-3 sm:grid-cols-5">
@@ -184,7 +186,7 @@ function Cash({ cash, today }: { cash: DayCashOut; today: boolean }) {
       <Figure
         label={today ? 'Cash now' : 'Cash at end'}
         value={fmtRupees(cash.end)}
-        help="Before the margin used, which is held and not spent"
+        help="Before the margin held, which is not spent"
         id="day-cash-end"
       />
       <Figure
@@ -199,6 +201,7 @@ function Cash({ cash, today }: { cash: DayCashOut; today: boolean }) {
   )
 }
 
+/** The day's trades, those still held first. */
 function DayTrades({ f, day, today }: { f: DayFigures; day: string; today: boolean }) {
   const trades = [...f.held, ...f.closed]
   if (trades.length === 0) {

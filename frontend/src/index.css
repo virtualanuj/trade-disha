@@ -15,15 +15,15 @@
   --bear: #ff5c5c;
   --neutral: #94a3b8;
   --warn: #f5b942;
-  /* a trade chart's underlying line (E74): soft gold until it moves, then light green
+  /* a trade chart's underlying line: soft gold until it moves, then light green
      while it moves the trade's way over the last minute, light red while against */
   --underlying: #cfae62;
   --underlying-with: #86efac;
   --underlying-against: #fca5a5;
-  /* the London and US session bands on the bullion chart (E57), drawn faint */
+  /* the London and US session bands on the bullion chart, drawn faint */
   --session-ldn: #2dd4bf;
   --session-us: #f472b6;
-  /* the rates strip's gold and silver groups (enhancement 99): the name and outline, and the
+  /* the rates strip's gold and silver groups: the name and outline, and the
      ground behind the prices, chosen so that green, red and muted text stay readable on it */
   --gold: #e3b341;
   --gold-tint: #2c2613;

@@ -1,1 +1,2 @@
-"""Bias aggregation and, from Milestone 4, the signal lifecycle."""
+"""What every market's engines share: bias aggregation, evidence, the signal lifecycle and the
+seam to the paper trades."""

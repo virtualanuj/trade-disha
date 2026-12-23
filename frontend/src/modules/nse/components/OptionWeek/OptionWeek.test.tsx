@@ -134,6 +134,12 @@ function setup(read: Read, refresh: Read = () => Promise.reject(new Error('not e
   return calls
 }
 
+/** the table is up and the chart drawn: React draws it, and listens on it, just after the table */
+const chartShown = () =>
+  waitFor(() => {
+    expect(screen.getByTestId('option-week-strikes')).toBeInTheDocument()
+    expect(drawn.series.size).toBeGreaterThan(0)
+  })
 const strikes = () => within(screen.getByTestId('option-week-strikes')).getAllByRole('button')
 const clickStrike = (n: number) => {
   const button = strikes()[n]
@@ -141,11 +147,11 @@ const clickStrike = (n: number) => {
   fireEvent.click(button)
 }
 
-describe('OptionWeek (E89)', () => {
+describe('OptionWeek', () => {
   beforeEach(() => {
     drawn.series.clear()
     drawn.fits = 0
-    localStorage.setItem(SHOW_INDEX_KEY, 'false') // the strikes alone; E91's tests turn it on
+    localStorage.setItem(SHOW_INDEX_KEY, 'false') // the strikes alone: the index’s has its own tests
   })
 
   it('shows what is stored, a line a strike, and fetches nothing', async () => {
@@ -205,14 +211,14 @@ describe('OptionWeek (E89)', () => {
   it('reads the puts and another expiry as they are chosen', async () => {
     const { read } = setup((_, expiry, side) => Promise.resolve(makeOptionChart({ expiry, side })))
     fireEvent.click(await screen.findByRole('button', { name: 'Puts' }))
-    await screen.findByTestId('option-week-strikes')
+    await chartShown()
     await waitFor(() => {
       expect(screen.getByRole('option', { name: '29/12/2026' })).toBeInTheDocument()
     })
     fireEvent.change(screen.getByRole('combobox', { name: 'Expiry' }), {
       target: { value: '2026-12-29' },
     })
-    await screen.findByTestId('option-week-strikes')
+    await chartShown()
     expect(read.mock.calls.map((c) => c.slice(1, 3))).toEqual([
       ['2026-12-22', 'CE'],
       ['2026-12-22', 'PE'],
@@ -230,7 +236,7 @@ describe('OptionWeek (E89)', () => {
         : Promise.resolve(makeOptionChart({ expiry, side, lines: [makeOptionLine(26_000, [50])] })),
     )
     fireEvent.click(screen.getByRole('button', { name: 'Puts' }))
-    await screen.findByTestId('option-week-strikes')
+    await chartShown()
     await act(async () => {
       late(makeOptionChart())
       await Promise.resolve()
@@ -240,7 +246,7 @@ describe('OptionWeek (E89)', () => {
 
   it('shows one strike’s candles on a click, and all again on another, without moving', async () => {
     setup(() => Promise.resolve(makeOptionChart()))
-    await screen.findByTestId('option-week-strikes')
+    await chartShown()
     clickStrike(1)
     expect(drawn.series.get('25050')?.kind).toBe('candles')
     expect([...drawn.series.keys()]).toEqual(['volume', '25050'])
@@ -252,7 +258,7 @@ describe('OptionWeek (E89)', () => {
   it('reads the prices where the chart is hovered', async () => {
     const chart = makeOptionChart()
     setup(() => Promise.resolve(chart))
-    await screen.findByTestId('option-week-strikes')
+    await chartShown()
     act(() => {
       drawn.move?.({ time: toTime(chart.lines[0]?.t[0] ?? 0) })
     })
@@ -260,7 +266,7 @@ describe('OptionWeek (E89)', () => {
     expect(screen.getByTestId('option-week-readout')).toHaveTextContent(/^At \d\d\/\d\d\/\d{4}/)
   })
 
-  describe('its days (E90)', () => {
+  describe('its days', () => {
     const at = (iso: string) => Date.parse(`${iso}+05:30`)
     /** a strike over Thursday and Friday, two candles a day */
     const twoDays = (strike: number) =>
@@ -269,7 +275,7 @@ describe('OptionWeek (E89)', () => {
       })
     const show = async () => {
       setup(() => Promise.resolve(makeOptionChart({ lines: [twoDays(25_000), twoDays(25_050)] })))
-      await screen.findByTestId('option-week-strikes')
+      await chartShown()
     }
     const values = (key: string) =>
       drawn.series.get(key)?.data.flatMap((d) => (d.value === undefined ? [] : [d.value]))
@@ -343,11 +349,13 @@ describe('OptionWeek (E89)', () => {
         'aria-pressed',
         'true',
       )
-      expect(values('25000')).toEqual([110, 90])
+      await waitFor(() => {
+        expect(values('25000')).toEqual([110, 90])
+      })
     })
   })
 
-  describe('the index’s line (E91)', () => {
+  describe('the index’s line', () => {
     const at = (iso: string) => Date.parse(`${iso}+05:30`)
     const t = ['2026-12-17T09:15', '2026-12-17T15:29', '2026-12-18T09:15', '2026-12-18T15:29'].map(
       at,
@@ -367,7 +375,7 @@ describe('OptionWeek (E89)', () => {
 
     it('is drawn on a scale of its own, over the week and over one day', async () => {
       setup(() => Promise.resolve(chart()))
-      await screen.findByTestId('option-week-strikes')
+      await chartShown()
       expect(box()).toBeChecked()
       expect(drawn.series.get('NIFTY')?.options.priceScaleId).toBe('left')
       expect(drawn.leftScale).toBe(true)
@@ -389,7 +397,7 @@ describe('OptionWeek (E89)', () => {
 
     it('goes and comes with its switch, which is remembered, without moving the chart', async () => {
       setup(() => Promise.resolve(chart()))
-      await screen.findByTestId('option-week-strikes')
+      await chartShown()
       fireEvent.click(box())
       expect(drawn.series.has('NIFTY')).toBe(false)
       expect(drawn.leftScale).toBe(false)
@@ -414,7 +422,7 @@ describe('OptionWeek (E89)', () => {
       const { refresh } = setup(() =>
         Promise.resolve({ ...chart(), index_line: null, refresh_block: 'Log in' }),
       )
-      await screen.findByTestId('option-week-strikes')
+      await chartShown()
       expect(box()).toBeDisabled()
       expect(box()).not.toBeChecked()
       expect(refresh).not.toHaveBeenCalled()

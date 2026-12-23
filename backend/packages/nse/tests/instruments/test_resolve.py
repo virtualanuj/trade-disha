@@ -75,7 +75,7 @@ def test_option_expiries_from_today_ascending() -> None:
 
 
 def test_resolve_the_next_expiry_by_rank() -> None:
-    """E68: rank 1 is the expiry after the nearest, with its own strikes; the spot and the
+    """Rank 1 is the expiry after the nearest, with its own strikes; the spot and the
     future are the same."""
     master = build_synthetic_master(TODAY)
     near = resolve_index(master, "NIFTY", TODAY, 25_012.0, strike_window=10)

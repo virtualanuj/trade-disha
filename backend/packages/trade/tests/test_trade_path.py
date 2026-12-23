@@ -1,4 +1,4 @@
-"""How coarse a trade's chart is (E74)."""
+"""How coarse a trade's chart is."""
 
 from __future__ import annotations
 

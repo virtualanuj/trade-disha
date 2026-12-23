@@ -1,4 +1,4 @@
-"""Admin -> cTrader (E65, spec §15.1): the credentials for spot gold and silver, and how the
+"""Admin -> cTrader (spec §15.1): the credentials for spot gold and silver, and how the
 stream is doing. Secrets go in and never come out: the page sees each one masked."""
 
 from __future__ import annotations
@@ -90,6 +90,7 @@ def _symbols(state: AppState) -> list[CtraderSymbolOut]:
 
 
 def ctrader_status(state: AppState) -> CtraderStatusOut:
+    """The cTrader drawer's state: the credentials (masked), the token's life, the stream."""
     conn = _ctrader(state)
     c = conn.creds.current()
     stream = conn.stream

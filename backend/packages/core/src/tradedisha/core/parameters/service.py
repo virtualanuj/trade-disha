@@ -53,6 +53,8 @@ class ParameterValidationError(Exception):
 
 @dataclass(frozen=True)
 class LoadedParameters:
+    """The parameters in force and the saved version they came from."""
+
     params: ParameterSet
     version: int
     tag: str

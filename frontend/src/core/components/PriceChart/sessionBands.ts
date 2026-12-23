@@ -105,7 +105,7 @@ class View implements IPrimitivePaneView {
 
 /**
  * The London and US sessions as faint background bands on the price pane, each labelled at
- * its start, with the LBMA auctions as dashed lines (E57). Always attached to the candle
+ * its start, with the LBMA auctions as dashed lines. Always attached to the candle
  * series; it draws nothing until given bars with `show` on.
  */
 export class SessionBands implements ISeriesPrimitive {

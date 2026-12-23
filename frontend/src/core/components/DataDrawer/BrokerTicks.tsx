@@ -25,7 +25,7 @@ const CHIP = 'rounded px-2 py-0.5'
 const BUTTON = 'rounded border border-border px-2 py-0.5 text-fg-muted hover:text-fg'
 
 /**
- * Every broker tick as its provider decoded it (enhancement 56), newest first, from the
+ * Every broker tick as its provider decoded it, newest first, from the
  * Data drawer's own socket (`/ws/raw`). The server filters by group and text; Pause stops
  * the list moving while the socket stays open and counts what arrives.
  */

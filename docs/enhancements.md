@@ -23,7 +23,7 @@ text, with the owner's decisions and the builder's calls, is in git:
 
 What each merge changed in the requirements is in plan.md ("Docs baseline", "Milestone
 E77.11a" and "Docs compaction"). The numbers carry on, so a reference to an earlier item
-(in the code, plan.md or a commit) still names one request. The next is **99**.
+(in plan.md or a commit) still names one request. The next is **101**.
 
 ## Requests
 
@@ -186,6 +186,28 @@ Spec §11.2 (RatesStrip).
 - Each theme has its own two grounds, picked so that the green, red and muted text stay readable.
 - The indices have no hue. All three groups may be hidden; the choice is kept in the browser.
 - This is apart from the NSE and MCX labels on the tabs, which hide an exchange's tabs as well.
+
+### 100. Code clean-up and one vocabulary (23/12/2026)
+
+**Asked:** a clean-up and small refactoring, comments where they help a reader, and the old terms
+(such as Journal) gone, so that the code uses the words of intent.md.
+
+**Built:**
+- **Journal** is the trades summary: `trade_stats`, and `GET /api/paper-trades/summary` in place of
+  `/api/journal/stats`. The old page address `#journal` is gone; `#bank` opens the statement.
+- **Margin used** reads **Margin held** on the Trade page. The build's `flavourGuard` is `appGuard`.
+- Enhancement and milestone numbers are out of the comments and test names (some 1,000 of them);
+  comments cite the spec instead, and those naming files that have moved are corrected.
+- Two help texts in the Config drawer no longer speak of the US ETFs, which are not read any more.
+- Unused code and pictures removed, with the page's reading of browser keys it stopped writing in
+  November 2026.
+- The Upstox and cTrader connections open their socket in one way, as Coinbase's does, where each
+  had a second branch for the tests.
+- The tests of the expiry week's chart wait for the chart to be drawn; on a busy machine they
+  could run ahead of it and fail.
+
+**Left as they are:** signal and bias (intent.md gives both names beside recommendation and market
+view), and hint for the trade advice, whose name is in the database, the API and saved settings.
 
 ## Open
 

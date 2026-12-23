@@ -21,15 +21,15 @@ interface Props {
   revision: number | string
   /** the socket's copies of open and today's trades, newer than the page's fetch */
   latest?: PaperTradeOut[]
-  /** today's section, first on the tab and apart from the filters (enhancement 96) */
+  /** today's section, first on the tab and apart from the filters */
   today?: ReactNode
   load?: LoadTrades
 }
 
 /**
- * The Trade page's Analytics tab (enhancement 87): today, then the headline figures, the best
- * and worst trades, and how the closed trades did by weekday, expiry, hour of entry and time held, all
- * for the trades that pass the filters it shares with the Trades tab.
+ * The Trade page's Analytics tab: today, then the headline figures, the best and worst trades,
+ * and how the closed trades did by weekday, expiry, hour of entry and time held, all for the
+ * trades that pass the filters it shares with the Trades tab.
  */
 export function TradeAnalytics({
   markets,
@@ -82,6 +82,7 @@ function MarketBox({ trades }: { trades: PaperTradeOut[] }) {
   )
 }
 
+/** The best and worst trades, and the closed trades by weekday, expiry, hour and time held. */
 const Patterns = memo(function Patterns({ closed }: { closed: PaperTradeOut[] }) {
   const { gainers, losers } = useMemo(() => topTrades(closed), [closed])
   const tables = useMemo(

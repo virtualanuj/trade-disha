@@ -73,7 +73,7 @@ class BiasEngine:
     ) -> None:
         """Subscribes to `candles`: only a spot key's close starts an evaluation."""
         self._candles = candles
-        self._hours = hours  # NSE's session, shown with the evidence (E48)
+        self._hours = hours  # NSE's session, shown with the evidence
         self._macro = macro  # an index's macro group for a minute (spec §16.2); none without data
         self._chains = chains
         self._resolved = resolved
@@ -115,7 +115,7 @@ class BiasEngine:
             weights=effective_group_weights(p, r.is_expiry_day),
             neutral_band=p.bias.neutral_band,
             is_expiry_day=r.is_expiry_day,
-            off=switched_off(p.factors),  # switched off in Config (E16)
+            off=switched_off(p.factors),  # switched off in Config
         )
         overlay = compute_overlays(spot, fut_vwap, p.trend)
         out = BiasComputed(index, minute_ts, bias, overlay)
@@ -144,7 +144,7 @@ class BiasEngine:
         return len(spot)
 
     def redraw(self, index: str, from_minute_ts: int) -> int:
-        """After a gap's minutes are repaired (E69): draw the lines again from that minute
+        """After a gap's minutes are repaired: draw the lines again from that minute
         on, each point keeping the VWAP it had. Returns how many points were redrawn."""
         points = self.overlays.get(index)
         if not points:

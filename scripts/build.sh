@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build one app's bundle (E77.10; spec §2.3): dist/<app>/, code only, which runs from any
+# Build one app's bundle (spec §2.3): dist/<app>/, code only, which runs from any
 # folder with `./run.sh` against a home folder that holds the machine's state.
 #
 #   scripts/build.sh [--run] [full|nse|bullion]    (make build APP=..., make start APP=...)
@@ -9,7 +9,7 @@
 # (TRADEDISHA_HOME, when set, instead). TRADEDISHA_DIST, an absolute path, is where the
 # bundle goes instead of dist/ (the benchmark's, spec §13.6). The bundle holds:
 #   wheels/          the app package and each workspace package it depends on (pure Python)
-#   web/             the app's page, built through flavourGuard
+#   web/             the app's page, built through appGuard
 #   config/          the default files the app reads from its home's config/
 #   .env.example     the app's settings keys
 #   pyproject.toml   the wheels, with every library pinned to the repo's uv.lock

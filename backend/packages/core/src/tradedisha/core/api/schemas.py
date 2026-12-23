@@ -57,7 +57,7 @@ class HealthResponse(BaseModel):
     the market clock's (in replay, the recorded day's); `feed_live` is NSE ticks arriving
     (spec §4); `auth` is not_required, missing, valid or expired, and `login` how that
     login is made: daily (in the browser) or token (a lasting one, saved in Admin);
-    `ctrader` is cTrader's credentials (E65): not_configured, missing, valid or expired;
+    `ctrader` is cTrader's credentials: not_configured, missing, valid or expired;
     `connections` the session's bound connections, empty before it starts."""
 
     status: str
@@ -128,7 +128,7 @@ class MetricsResponse(BaseModel):
 
 
 class MarketLatencyIn(BaseModel):
-    """The browser's samples for one market's frames (enhancement 43)."""
+    """The browser's samples for one market's frames."""
 
     out_to_recv_ms: list[float] = []
     recv_to_paint_ms: list[float] = []
@@ -142,14 +142,6 @@ class ClientLatencyIn(BaseModel):
     recv_to_paint_ms: list[float]
     mcx: MarketLatencyIn = MarketLatencyIn()
     spot: MarketLatencyIn = MarketLatencyIn()
-
-
-class IndexPrices(BaseModel):
-    index: str
-    spot_ltp: float | None
-    spot_ts: int | None
-    fut_ltp: float | None
-    fut_ts: int | None
 
 
 class LegOut(BaseModel):
@@ -179,7 +171,7 @@ class ChainOut(BaseModel):
 
     index: str
     expiry: str
-    # the options expiry after this one, which the page can show instead (E68); None on the
+    # the options expiry after this one, which the page can show instead; None on the
     # next expiry's own chain, and when there is none
     next_expiry: str | None = None
     step: float
@@ -223,7 +215,7 @@ class RawTickOut(BaseModel):
 
     key: str
     name: str  # trading symbol, or the key when there is none
-    group: str  # the index (spot, future and its options), MCX, ETF, Macro, US or Other
+    group: str  # the index (spot, future and its options), MCX, Macro, a connector's or Other
     ts: int  # exchange time, epoch ms
     t_in: int  # when the backend received it, epoch ms
     ltp: float
@@ -248,8 +240,8 @@ class RawTickOut(BaseModel):
 
 
 class QuoteOut(BaseModel):
-    """A market-wide rate on the rates strip (Milestone E22): SENSEX from NSE, the world
-    spot prices (XAUUSD, XAGUSD, E65) from bullion."""
+    """A market-wide rate on the rates strip: SENSEX from NSE, the world
+    spot prices (XAUUSD, XAGUSD) from bullion."""
 
     name: str
     ltp: float | None
@@ -257,7 +249,7 @@ class QuoteOut(BaseModel):
     change: float | None
     change_pct: float | None
     updated_ts: int | None
-    # the top bar's tickers (E70): spot only; None for SENSEX
+    # the top bar's tickers: spot only; None for SENSEX
     day_high: float | None = None
     day_low: float | None = None
     ago_5m: float | None = None

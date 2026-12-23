@@ -3,7 +3,7 @@
 Bullion has no option chain, so its open-interest and order-flow evidence come from the
 near future itself. Open interest and the order book are read from one reading per minute
 (the last tick of the minute, kept by the bullion tracker); net volume from the 1-minute
-candles, whose trades are signed against the quote (Milestone E8).
+candles, whose trades are signed against the quote.
 """
 
 from __future__ import annotations

@@ -123,7 +123,7 @@ UPSTOX = "Upstox market feed"
 def series_info(
     source: str, hours: str, closes: list[tuple[int, float]], last_tick_ts: int | None
 ) -> EvidenceInfo:
-    """A macro series' info (E48): the minutes it has, and its latest tick."""
+    """A macro series' info: the minutes it has, and its latest tick."""
     if not closes:
         return EvidenceInfo(source, hours, last_tick_ts=last_tick_ts)
     return EvidenceInfo(source, hours, closes[0][0], closes[-1][0], last_tick_ts)
@@ -133,7 +133,7 @@ def build_info(
     macro: MacroTracker | None, *, upto_minute_ts: int, mcx_hours: str
 ) -> dict[str, EvidenceInfo]:
     """Where each name of `build_view` comes from, for every contract loaded, with a price
-    or not (E48)."""
+    or not."""
     out: dict[str, EvidenceInfo] = {}
     if macro is None:
         return out

@@ -9,7 +9,7 @@ const frame = (type: string, payload: unknown) =>
 const send = (f: WireFrame) => TRADE.frames[f.type]?.(f, 0)
 const held = () => useTradeStore.getState()
 
-describe('the trade module’s part of the socket (E80)', () => {
+describe('the trade module’s part of the socket', () => {
   it('takes the trades and the bank from a hello, which replaces both', () => {
     useTradeStore.setState({ trades: [{ ...trade, id: 'old' }] })
     TRADE.hello(makeHello({ paper_trades: [trade], bank: makeBank() }))

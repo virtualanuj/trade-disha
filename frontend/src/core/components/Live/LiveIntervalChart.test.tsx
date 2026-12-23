@@ -114,7 +114,7 @@ describe('LiveIntervalChart', () => {
   })
 })
 
-describe('a spot chart (E67)', () => {
+describe('a spot chart', () => {
   const spot = (interval: ChartInterval): ChartOut => ({ ...out(interval), name: 'XAUUSD' })
   beforeEach(() => {
     useMarketStore.setState({ chartBars: {}, biasPoints: {} })
@@ -149,7 +149,7 @@ describe('a spot chart (E67)', () => {
     expect(lastDrawn()).not.toHaveProperty('netVolume')
   })
 
-  it('gives the bias bar the bias away from 1 m too (E75)', async () => {
+  it('gives the bias bar the bias away from 1 m too', async () => {
     const bias = [{ t: 0, bias: -0.4, label: 'Bearish' as const, strength: 40 }]
     useMarketStore.setState({ biasPoints: { GOLD: bias } })
     useMarketStore.getState().loadChart(spot('5m'))
@@ -170,7 +170,7 @@ describe('a spot chart (E67)', () => {
   })
 })
 
-describe('the bar still forming (E59)', () => {
+describe('the bar still forming', () => {
   const c = (t: number, close: number) =>
     makeCandle({ t, o: close, h: close, l: close, c: close, v: 1, bv: 1, sv: 0 })
   beforeEach(() => {

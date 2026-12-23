@@ -119,7 +119,7 @@ describe('BankStatement: the paper bank’s cash moves', () => {
         .map((c) => c.textContent)
     expect(screen.getByRole('columnheader', { name: 'Balance' })).toHaveAttribute(
       'title',
-      'Cash less the margin used',
+      'Cash less the margin held',
     )
     // date, kind, trade; change in cash, margin, arriving; charges; cash, margin, arriving, balance
     const full = '₹25,00,000'

@@ -2,8 +2,8 @@ import type { ExitReason, PaperTradeOut } from '../types'
 
 /**
  * The Trade page's summary, worked out from the trades the table shows, so it follows
- * every filter (E26). Only closed trades make the results; open ones are counted apart
- * with their live P&L. A win is a positive net, as on the server (`/journal/stats`).
+ * every filter. Only closed trades make the results; open ones are counted apart
+ * with their live P&L. A win is a positive net, as on the server (`/paper-trades/summary`).
  */
 export interface TradeSummary {
   closed: number

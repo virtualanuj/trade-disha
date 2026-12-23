@@ -1,4 +1,4 @@
-"""The Data drawer's raw feed (enhancement 56): every tick, all fields, on `/ws/raw`."""
+"""The Data drawer's raw feed: every tick, all fields, on `/ws/raw`."""
 
 import json
 from datetime import timedelta

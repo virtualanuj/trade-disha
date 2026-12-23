@@ -1,4 +1,4 @@
-"""The Logs drawer (enhancement 60): the feed events of the installed packages as it shows
+"""The Logs drawer: the feed events of the installed packages as it shows
 them, and its two endpoints. The log file itself: `core/tests/test_logs.py`."""
 
 import pytest

@@ -358,7 +358,7 @@ Things that are easy to get wrong, by package.
 
 ## Frontend architecture (`frontend/src/`)
 
-- **Layout and boundaries** (spec §11.4; tdv2 E77.9): `core/` (the page's frame:
+- **Layout and boundaries** (spec §11.4): `core/` (the page's frame:
   `App.tsx`, the socket, client, core's store and shared components and lib),
   `modules/<market>/` (`nse`, `bullion`, `macro`: each a `FrontendModule` in `module.ts`,
   its own store, types, components and test fixtures), `modules/trade/` (the feature: paper
@@ -371,7 +371,7 @@ Things that are easy to get wrong, by package.
   so `make dev APP=bullion` serves the bullion page. ESLint's local `boundaries/folders`
   rule (`eslint.config.js`, by resolved path, type imports included): core imports no
   module, connector or app (its tests, and a feature's, may use `apps/full` and
-  `apps/test`); a module imports core, macro and itself, so a market never imports `trade`; a connector core and itself. `flavourGuard` fails a
+  `apps/test`); a module imports core, macro and itself, so a market never imports `trade`; a connector core and itself. `appGuard` fails a
   build whose bundle holds a module or connector its app file does not import. A test of
   one module lives in it; a test across markets (the whole page, the hello) in `apps/`.
 - **Modules**: a market's `MarketContribution` (`core/lib/modules.ts`) gives core what it
@@ -442,8 +442,7 @@ Things that are easy to get wrong, by package.
   `t_mkt`), so a replay reads as the recorded day. `useNow` is the wall clock, for
   headlines and latency only.
 - Routing is the URL hash (`core/lib/view.ts`): `#trades` is the Trade page, `#analytics`
-  its analytics, `#bank` (and the old
-  `#journal`) the same page on its bank statement (`PageEntry.also`, `useHash`). Browser preferences
+  its analytics, `#bank` the same page on its bank statement (`PageEntry.also`, `useHash`). Browser preferences
   (panel sizes, minimised panels, details open) go through `core/lib/usePref.ts` to
   `localStorage`.
 - Dates are shown as DD/MM/YYYY; the API, config and file names stay ISO.
@@ -499,6 +498,9 @@ generation. Within a package the layering holds by convention: `api` depends on 
 `market`, which depend on `store`; between packages the boundary test enforces it (above).
 
 ## Code standards enforced by the gates
+
+- Comments say what the code does and why, in intent.md's and dd.md's words, and cite the spec
+  (`spec §8.5`), never an enhancement or milestone number: those are in plan.md and git.
 
 - Python 3.12, ruff with a broad rule set including `ANN` (annotate everything), `T20`
   (no `print`) and `PL` with at most 8 arguments, line length 100, mypy strict with the

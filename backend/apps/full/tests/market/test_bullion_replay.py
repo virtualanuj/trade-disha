@@ -1,4 +1,4 @@
-"""A recorded bullion evening replays through the bullion desk with live-like timing (E6);
+"""A recorded bullion evening replays through the bullion desk with live-like timing;
 each app replays the tables of its own markets, the recorded spot prices included."""
 
 from datetime import date

@@ -1,4 +1,4 @@
-"""A paper trade pays what a real one would (enhancement 82, spec §8.8): each order's charges,
+"""A paper trade pays what a real one would (spec §8.8): each order's charges,
 at the rates in force when it opened. Trades from before keep their flat cost."""
 
 from __future__ import annotations

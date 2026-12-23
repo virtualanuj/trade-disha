@@ -1,4 +1,4 @@
-"""MCX options in the running app (E53): the votes the contracts read, and the `bullion_chain`
+"""MCX options in the running app: the votes the contracts read, and the `bullion_chain`
 frame for the panel."""
 
 from __future__ import annotations

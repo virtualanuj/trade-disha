@@ -2,7 +2,7 @@ import { KeyIcon } from '../../core/components/Icons/Icons'
 import type { FrontendConnector } from '../../core/lib/modules'
 import { CtraderDrawer } from './components/CtraderDrawer/CtraderDrawer'
 
-/** cTrader (E65): its drawer in Admin, and a chip beside Admin while its token has lapsed. */
+/** cTrader: its drawer in Admin, and a chip beside Admin while its token has lapsed. */
 export const CTRADER: FrontendConnector = {
   name: 'ctrader',
   tools: [

@@ -13,7 +13,7 @@ export interface CtraderSymbolOut {
   updated_ts: number | null
 }
 
-/** Admin -> cTrader (E65): the credentials, each secret masked, and how the stream is doing */
+/** Admin -> cTrader: the credentials, each secret masked, and how the stream is doing */
 export interface CtraderStatusOut {
   state: CtraderState
   host: 'demo' | 'live'

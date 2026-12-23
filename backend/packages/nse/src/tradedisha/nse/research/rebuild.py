@@ -1,4 +1,4 @@
-"""Each pulled day played through the app's real pipeline (E76).
+"""Each pulled day played through the app's real pipeline.
 
 The day's candles become ticks (`candle_ticks`) in a database of the day's own, with the
 recorded day's GIFT Nifty reading, the FII and DII figures and the parameters in force in
@@ -42,6 +42,8 @@ VERSION_COLS = "version, tag, created_ts, source, params_json"
 
 @dataclass(frozen=True)
 class Rebuilt:
+    """One past day replayed through the pipeline: its database and what came out."""
+
     day: date
     path: Path  # the day's database
     ticks: int

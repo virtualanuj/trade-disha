@@ -46,7 +46,7 @@ if TYPE_CHECKING:
 
 MODULE_GROUP = "tradedisha.modules"
 
-# (name, builder, keys, stored in `candles_1m`): what a market's gap repair fills (E69)
+# (name, builder, keys, stored in `candles_1m`): what a market's gap repair fills
 GapBuilder = tuple[str, "CandleBuilder", list[str], bool]
 
 
@@ -183,7 +183,7 @@ class MarketPart:
         """What the market trades on paper, and its book once loaded; None: no trades."""
         return None
 
-    # -- the Data drawer (E56) --------------------------------------------------------
+    # -- the Data drawer --------------------------------------------------------
 
     def instrument_names(self) -> dict[str, str]:
         """Trading symbol per instrument key."""

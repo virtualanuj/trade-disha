@@ -180,8 +180,8 @@ class TickStore:
         self, key: str, start_ms: int, end_ms: int, step_ms: int
     ) -> list[tuple[int, float]]:
         """One instrument's last price in each `step_ms` step (aligned to the epoch) from
-        `start_ms` to `end_ms`, both included, oldest first, as (ts, ltp): a trade's chart
-        (E74). SQLite takes `ltp` from the row with the step's latest `ts`."""
+        `start_ms` to `end_ms`, both included, oldest first, as (ts, ltp): a trade's chart.
+        SQLite takes `ltp` from the row with the step's latest `ts`."""
         rows = self._conn.execute(
             f"SELECT MAX(ts), ltp FROM {self._table} WHERE key = ? AND ts >= ? AND ts <= ?"
             " GROUP BY ts / ? ORDER BY 1",

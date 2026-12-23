@@ -22,7 +22,7 @@ function nextChainUrl(index: string): string {
 }
 
 /**
- * The next expiry's option chain on a socket of its own (E68), apart from the main one.
+ * The next expiry's option chain on a socket of its own, apart from the main one.
  * Open only while the Option chain panel shows the next expiry: the server keeps its
  * strikes on the feed while some page has it open. Reconnects with backoff until stopped,
  * or until the server says it cannot show it.

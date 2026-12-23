@@ -9,7 +9,7 @@ const DOT: Record<PriceState, string> = {
 }
 
 /**
- * Whether the price beside it is live (enhancement 97): green, amber when slow, red when it
+ * Whether the price beside it is live: green, amber when slow, red when it
  * has stopped, a grey ring while its market is shut. The hover is its parent's.
  */
 export function PriceDot({ live }: { live: PriceLive }) {

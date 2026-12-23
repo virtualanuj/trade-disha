@@ -1,6 +1,6 @@
-"""Bullion lots and margin per contract (E28, E29): the parameters.
+"""Bullion lots and margin per contract: the parameters.
 
-Each contract is a market with its own signals since E29, so there is no contract to
+Each contract is a market with its own signals, so there is no contract to
 choose: what was `gold_contract` / `silver_contract` is dropped when an old version loads.
 """
 
@@ -33,7 +33,7 @@ def test_lots_are_bounded(bad: dict[str, object]) -> None:
 
 
 def test_a_version_saved_with_one_lots_value_still_loads() -> None:
-    """Versions stored before E28 have `lots`; it becomes every contract's default."""
+    """Older stored versions have `lots`; it becomes every contract's default."""
     b = Bullion.model_validate({"lots": 4})
     assert [b.lots_for(c) for c in ("GOLD", "GOLDM", "SILVER", "SILVERM")] == [4, 4, 4, 4]
     kept = Bullion.model_validate({"lots": 4, "goldm_lots": 2})

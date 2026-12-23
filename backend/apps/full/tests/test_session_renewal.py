@@ -1,4 +1,4 @@
-"""A login on a new day starts a fresh session (enhancement 45); within a day it does not.
+"""A login on a new day starts a fresh session; within a day it does not.
 
 Left running overnight, the session would open the next morning on yesterday's
 instruments and last evening's candles. The Upstox login (needed every morning: the token

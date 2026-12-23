@@ -31,6 +31,8 @@ def parse_market_days(body: Any) -> list[MarketDay]:  # noqa: ANN401 -- the brok
 
 
 def _days(row: dict[str, Any]) -> list[MarketDay]:
+    """One row of Upstox's list as each exchange's day: shut, or open at other hours. A bank
+    holiday shuts neither."""
     if row["holiday_type"] == BANK_HOLIDAY:
         return []
     day = date.fromisoformat(row["date"])

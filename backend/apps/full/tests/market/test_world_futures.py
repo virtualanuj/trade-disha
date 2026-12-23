@@ -1,4 +1,4 @@
-"""The world's gold and silver futures from Coinbase in the running app (E98): found and
+"""The world's gold and silver futures from Coinbase in the running app: found and
 streamed beside the spot prices, a side market, on the page, and read by the bias only when
 asked to be."""
 

@@ -17,7 +17,7 @@ router = APIRouter()
 
 
 class SectorOut(BaseModel):
-    """A sector index on the index's panel (Milestone E11). Display only."""
+    """A sector index on the index's panel. Display only."""
 
     name: str
     label: str
@@ -46,7 +46,7 @@ class IndexStatsOut(BaseModel):
     vix_change_pct: float | None
     updated_ts: int | None
     sectors: list[SectorOut]
-    # the top bar's tickers (E70)
+    # the top bar's tickers
     fut_day_high: float | None
     fut_day_low: float | None
     fut_change_pct: float | None

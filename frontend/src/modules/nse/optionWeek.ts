@@ -1,7 +1,7 @@
 import type { Theme } from '../../core/theme/useTheme'
 import type { LineOut } from './types'
 
-/* The expiry week's chart of the middle strikes (E89 to E91): its colours, its days and its
+/* The expiry week's chart of the middle strikes: its colours, its days and its
  * readings. */
 
 /**
@@ -120,6 +120,7 @@ export interface DayLevels {
   over: boolean
 }
 
+/** Each day's open, high, low and close on a line, in day order. */
 export function levelsOf(line: LineOut): DayLevels[] {
   const out: DayLevels[] = []
   line.t.forEach((t, i) => {

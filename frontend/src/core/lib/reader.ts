@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import type { StoreApi } from 'zustand'
 
 /**
- * One value read out of a module's own store (E77.9), with its type kept and the store's
+ * One value read out of a module's own store, with its type kept and the store's
  * hidden: what core reads of whichever module is in focus, through `useReader`.
  * `get` must return the same value while nothing it reads has changed (a slice, a number).
  */

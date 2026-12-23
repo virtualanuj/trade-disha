@@ -51,7 +51,7 @@ class BullionDesk:
         options: Callable[[str, int], list[IndicatorResult]] | None = None,
         events: Sequence[UsEvent] = (),
     ) -> None:
-        """`events` are the US data releases that pause bullion signals and entries (E18).
+        """`events` are the US data releases that pause bullion signals and entries.
         Construction attaches the bias engine to the tracker's candle builder."""
         self._clock = clock
         self._on_bias_out = on_bias

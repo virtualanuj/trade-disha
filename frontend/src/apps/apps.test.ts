@@ -7,7 +7,7 @@ import FULL_DECL from '../../../backend/apps/full/src/tradedisha/apps/full.py?ra
 import NSE_DECL from '../../../backend/apps/nse/src/tradedisha/apps/nse.py?raw'
 
 /*
- * Each page lists the markets, features and connectors of its backend app (E77.9b): the same names,
+ * Each page lists the markets, features and connectors of its backend app: the same names,
  * in the same order, as `backend/apps/<app>`'s declaration, read as text.
  */
 

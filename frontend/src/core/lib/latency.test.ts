@@ -89,7 +89,7 @@ describe('ClientLatency', () => {
     l.stop()
   })
 
-  it('keeps each market’s samples apart: NSE at the top, MCX and spot by name (enhancement 43)', async () => {
+  it('keeps each market’s samples apart: NSE at the top, MCX and spot by name', async () => {
     const l = new ClientLatency()
     l.start()
     l.recordFrame(clock - 2, clock) // an NSE tick frame

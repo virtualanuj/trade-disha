@@ -1,4 +1,4 @@
-"""The Logs drawer (enhancement 60): the app's log file, and the feed's events made readable."""
+"""The Logs drawer: the app's log file, and the feed's events made readable."""
 
 from __future__ import annotations
 

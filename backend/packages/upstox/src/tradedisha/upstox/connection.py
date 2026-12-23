@@ -1,4 +1,4 @@
-"""Upstox as a connection (enhancement 77, E77.4): the login, the market-data socket, the
+"""Upstox as a connection: the login, the market-data socket, the
 REST calls and the instrument files behind core's protocols (`core:connections.py`).
 
 Upstox's quirks stay here: tick sizes in paise, weekly rows that do not trade, the live
@@ -40,6 +40,7 @@ from tradedisha.upstox.feed.client import (
     fetch_ltp,
     fetch_news,
     fetch_quotes,
+    open_socket,
     parse_news,
 )
 from tradedisha.upstox.instruments.master import UpstoxInstruments
@@ -84,7 +85,7 @@ class UpstoxConnection:
         self.auth = auth
         self.files = UpstoxInstruments(data_dir, transport=transport)
         self.transport = transport  # tests fake Upstox's REST
-        self.socket_factory: SocketFactory | None = None  # tests fake the socket
+        self.socket_factory: SocketFactory = open_socket  # tests fake the socket
         self.switching = asyncio.Lock()  # one change of login at a time (`api/admin.py`)
         self._client: httpx.AsyncClient | None = None
 
@@ -117,10 +118,6 @@ class UpstoxConnection:
     def _stream(
         self, token: Callable[[], str | None], on_unauthorized: Callable[[], Awaitable[None]]
     ) -> UpstoxProvider:
-        if self.socket_factory is None:
-            return UpstoxProvider(
-                token=token, on_unauthorized=on_unauthorized, transport=self.transport
-            )
         return UpstoxProvider(
             token=token,
             on_unauthorized=on_unauthorized,

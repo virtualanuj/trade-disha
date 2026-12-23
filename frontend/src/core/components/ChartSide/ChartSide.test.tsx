@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 
 import { ChartSide } from './ChartSide'
 
-describe('ChartSide (E52)', () => {
+describe('ChartSide', () => {
   it('puts the controls above the legend, beside the chart', () => {
     render(
       <ChartSide side={<button type="button">1m</button>}>

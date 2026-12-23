@@ -1,4 +1,4 @@
-"""Money moves as at a broker (enhancement 82, spec §8.9): paid at once, received the next
+"""Money moves as at a broker (spec §8.9): paid at once, received the next
 working day, and option sale money free for other options the same day."""
 
 from __future__ import annotations

@@ -25,7 +25,7 @@ describe('BullionCards', () => {
     expect(screen.getAllByRole('button', { name: /Details/ })).toHaveLength(2)
   })
 
-  it('opens and closes only the card clicked, and remembers each (E31)', () => {
+  it('opens and closes only the card clicked, and remembers each', () => {
     const { unmount } = show()
     const toggle = (card: string) =>
       within(screen.getByTestId(card)).getByRole('button', { name: /Details/ })
@@ -107,7 +107,7 @@ describe('BullionCards paper trades by hand', () => {
   })
 })
 
-describe('BullionCards: each mini is its own market (E29)', () => {
+describe('BullionCards: each mini is its own market', () => {
   const goldm: BullionMetalOut = {
     ...gold,
     metal: 'GOLDM',
@@ -124,7 +124,7 @@ describe('BullionCards: each mini is its own market (E29)', () => {
     metals: [gold, goldm, silver, silverm],
     ratio: 79.31,
   }
-  const shown = () => screen.getAllByTestId(/^(bullion|etf)-[A-Z]+$/).map((el) => el.dataset.testid)
+  const shown = () => screen.getAllByTestId(/^bullion-[A-Z]+$/).map((el) => el.dataset.testid)
 
   it('shows only the tab’s own contract, with the ratio', () => {
     render(<BullionCards bullion={four} metal="GOLDM" />)
@@ -162,7 +162,7 @@ describe('BullionCards: each mini is its own market (E29)', () => {
     expect(onTrade).toHaveBeenCalledWith({ index: 'GOLDM', direction: 'SELL_FUT', strike: null })
   })
 
-  it('gives a tab’s one card the full width, the ratio inside it and details in a row (E54)', () => {
+  it('gives a tab’s one card the full width, the ratio inside it and details in a row', () => {
     render(<BullionCards bullion={four} metal="SILVER" />)
     const card = screen.getByTestId('bullion-SILVER')
     expect(screen.getByTestId('bullion-cards')).not.toHaveClass('lg:grid-cols-2')
@@ -190,7 +190,7 @@ describe('BullionCards: each mini is its own market (E29)', () => {
   })
 })
 
-describe('BullionCards: the spot price (E65)', () => {
+describe('BullionCards: the spot price', () => {
   it('shows the metal’s spot price on its tab’s card, live or closed', () => {
     const { rerender } = render(
       <BullionCards
@@ -228,7 +228,7 @@ describe('BullionCards: the spot price (E65)', () => {
   })
 })
 
-describe('BullionCards: the world price in rupees (enhancement 98)', () => {
+describe('BullionCards: the world price in rupees', () => {
   const now = 1_794_820_957_000
   const priced: BullionOut = { ...bullion, metals: [makeMetal({ world: makeWorld() }), silver] }
 
@@ -276,7 +276,7 @@ describe('BullionCards: the world price in rupees (enhancement 98)', () => {
     expect(at).toEqual([...at].sort((a, b) => a - b))
   })
 
-  it('shows the future’s own price beside the spot one (enhancement 98)', () => {
+  it('shows the future’s own price beside the spot one', () => {
     const live = { state: 'live', text: 'live' } as const
     const spot = { symbol: 'XAUUSD', ltp: 2600.1, changePct: 0.4, live }
     const future = { symbol: 'GOL-27JAN27', ltp: 2611.5, changePct: -0.1, live }

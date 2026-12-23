@@ -14,7 +14,7 @@ function size(bytes: number): string {
 }
 
 /**
- * The frames the page's main socket received (enhancement 56), newest first: what the
+ * The frames the page's main socket received, newest first: what the
  * browser was sent, against the Broker ticks tab's what the broker sent. Read from the
  * frame log, which records from page load, so the tab opens with history.
  */
@@ -141,7 +141,7 @@ const FrameRow = memo(function FrameRow({
         <td className="pr-2">{fmtIstMillis(f.recvAt)}</td>
         <td className="pr-2 text-fg">
           {f.type}
-          {/* the module that reads it (E77.9); core's frames are left untagged */}
+          {/* the module that reads it; core's frames are left untagged */}
           {f.owner === 'core' ? null : <span className="text-fg-muted"> · {f.owner}</span>}
         </td>
         <td className="pr-2 text-right">{size(f.bytes)}</td>

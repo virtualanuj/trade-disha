@@ -319,7 +319,7 @@ def test_an_info_reading_is_shown_with_no_weight_beside_scored_ones() -> None:
     assert weights == pytest.approx({"crude": 0.10, "silver": 0.0})
 
 
-# -- factor switches (Milestone E15) ---------------------------------------------
+# -- factor switches ---------------------------------------------
 
 THREE = [
     IndicatorResult("a", "trend", 1.0, ""),

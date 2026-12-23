@@ -106,12 +106,12 @@ interface Props {
   onClose?: (tradeId: string) => Promise<unknown>
   /** why a trade cannot be closed right now (its market has no live price), or null */
   closeBlock?: ((t: PaperTradeOut) => string | null) | undefined
-  /** changes an open trade's target and stop; rejects with the server's reason (E23) */
+  /** changes an open trade's target and stop; rejects with the server's reason */
   saveLevels?: (tradeId: string, target: number, stop: number) => Promise<unknown>
 }
 
 /**
- * Executed paper trades (E19): the open ones at the current price, then closed trades by
+ * Executed paper trades: the open ones at the current price, then closed trades by
  * day; each opens to its levels and fills, the signal it was taken on, what the instrument
  * did after it, and the evidence then. Their figures are in the Analytics tab.
  */
@@ -597,7 +597,7 @@ function Evenings({ marks }: { marks: MarkOut[] }) {
   )
 }
 
-/** Every set of levels the trade has had, when it has been changed (E23). */
+/** Every set of levels the trade has had, when it has been changed. */
 function LevelHistory({ levels }: { levels: LevelChangeOut[] }) {
   return (
     <div data-testid="level-history">
@@ -628,7 +628,7 @@ function LevelHistory({ levels }: { levels: LevelChangeOut[] }) {
   )
 }
 
-/** Every hint the trade has had (E64), oldest first. */
+/** Every hint the trade has had, oldest first. */
 function HintHistory({ hints }: { hints: HintChangeOut[] }) {
   return (
     <div data-testid="hint-history">

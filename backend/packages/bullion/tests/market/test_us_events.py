@@ -1,4 +1,4 @@
-"""The US data-release calendar behind the bullion event pause (Milestone E18)."""
+"""The US data-release calendar behind the bullion event pause."""
 
 from __future__ import annotations
 

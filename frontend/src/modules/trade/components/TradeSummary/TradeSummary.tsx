@@ -24,7 +24,7 @@ const rText = (v: number | null) => (v == null ? '—' : `${fmtSigned(v, 2)}R`)
 const tradeName = (t: PaperTradeOut) => `${t.index} ${instrumentName(t)} ${sideTag(t.direction)}`
 
 /**
- * The headline figures for the trades given (E26), at the head of the Analytics tab: it moves
+ * The headline figures for the trades given, at the head of the Analytics tab: it moves
  * with every filter, Exit and Fill included.
  */
 export const TradeSummary = memo(function TradeSummary({ trades }: Props) {

@@ -32,8 +32,8 @@ type Loaded =
   | { kind: 'ok'; ticket: TicketOut; requote?: string }
 
 /**
- * Open a paper trade by hand, with no signal (E23): an option from the chain, or a metal's
- * future either way, at the lots typed (E28, E73). The target and stop are the signal
+ * Open a paper trade by hand, with no signal: an option from the chain, or a metal's
+ * future either way, at the lots typed. The target and stop are the signal
  * rule's at the price now; left as they are, the server works them out again at the fill.
  * Typed ones are kept. Opening waits for the server, which fills at its price and may
  * refuse with a reason.
@@ -52,7 +52,7 @@ export function TradeTicket({
   const [stopText, setStopText] = useState<string | null>(null)
   /** a metal's mini names itself (GOLDM); otherwise the index or metal */
   const name = target.contract ?? target.index
-  /** lots typed (E28, E73), first the market's last ones; null: the contract's default */
+  /** lots typed, first the market's last ones; null: the contract's default */
   const [lotsText, setLotsText] = useState<string | null>(() => {
     const last = rememberedLots(name)
     return last === undefined ? null : String(last)

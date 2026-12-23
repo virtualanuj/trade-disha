@@ -5,7 +5,7 @@ import { isOld, priceLive } from './liveness'
 const NOW = Date.parse('2026-12-23T14:00:00+05:30')
 const LIMITS = { quietMs: 5_000, staleMs: 15_000 }
 
-describe('priceLive: how live a price is (enhancement 97)', () => {
+describe('priceLive: how live a price is', () => {
   it.each([
     [0, 'live', 'live'],
     [-400, 'live', 'live'], // a tick newer than the page's clock

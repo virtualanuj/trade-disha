@@ -1,4 +1,4 @@
-"""Black-76: implied volatility of an option on a future (E53, MCX options)."""
+"""Black-76: implied volatility of an option on a future (MCX options)."""
 
 from __future__ import annotations
 

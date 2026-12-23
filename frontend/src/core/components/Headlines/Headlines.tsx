@@ -44,6 +44,7 @@ interface RowProps {
   stockIndices: Record<string, string[]>
 }
 
+/** One headline: its stocks, age and link, with its summary opened at a click. */
 const Row = memo(function Row({ h, unseen, fresh, stockIndices }: RowProps) {
   const [open, setOpen] = useState(false)
   const href = safeLink(h.link)

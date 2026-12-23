@@ -1,4 +1,4 @@
-"""Target and stop on the exchange's tick (enhancement 92), 0.05 for a NIFTY option and a
+"""Target and stop on the exchange's tick, 0.05 for a NIFTY option and a
 rupee for an MCX future, from the signal to the trade: as fired
 and live, at a trade's fill (from a signal or by hand), on the ticket, and as typed. The
 rounding itself: `core/tests/test_signal_common.py`."""

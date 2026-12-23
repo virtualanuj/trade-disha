@@ -198,7 +198,7 @@ class Bullion(BaseModel):
         le=0.5,
         description=(
             "Share of the bullion bias carried by other markets: USD/INR, the other metal's "
-            "trend and, in US hours, the US ETFs. Trend "
+            "trend and the world price. Trend "
             "has what the OI, flow and macro shares leave; a share with no live reading goes "
             "to the other groups."
         ),
@@ -288,7 +288,7 @@ class Bullion(BaseModel):
         le=0.5,
         description=(
             "Share of the bullion bias carried by the metal's MCX options: the put/call "
-            "ratio's change, the OI walls and the call/put IV skew (E53). GOLDM and SILVERM "
+            "ratio's change, the OI walls and the call/put IV skew. GOLDM and SILVERM "
             "read their metal's options. Goes to the other groups while it warms up."
         ),
     )
@@ -449,8 +449,8 @@ class Bullion(BaseModel):
 
     @model_validator(mode="before")
     @classmethod
-    def _legacy_lots(cls, data: object) -> object:
-        """A version saved before E28 has one `lots` for every bullion trade: it becomes
+    def _from_older_version(cls, data: object) -> object:
+        """An older saved version has one `lots` for every bullion trade: it becomes
         each contract's default, so that version still loads."""
         if isinstance(data, dict) and "lots" in data:
             data = dict(data)
@@ -458,9 +458,9 @@ class Bullion(BaseModel):
             for name in ("gold_lots", "goldm_lots", "silver_lots", "silverm_lots"):
                 data.setdefault(name, lots)
         if isinstance(data, dict):
-            # gone since, and a version that has them still loads: E28's pick of the contract
-            # a metal's signal traded (each has its own signals since E29), and the flat cost
-            # (the trades' section has the charges, spec §8.8)
+            # retired, and an older version that has them still loads: the pick of the contract
+            # a metal's signal traded (each contract now has its own signals), and the flat
+            # cost (the trades' section has the charges, spec §8.8)
             gone = ("gold_contract", "silver_contract", "cost_fixed_per_lot", "cost_pct_of_value")
             data = {k: v for k, v in data.items() if k not in gone}
         return data
@@ -548,7 +548,7 @@ class BullionParams(BaseModel):
 
 def bullion_weights(p: BullionParams) -> dict[Group, float]:
     """Bullion (spec §25): trend has what the future's OI build-up, order flow, other
-    markets and the metal's MCX options (E53) leave. No premium group: the options are
+    markets and the metal's MCX options leave. No premium group: the options are
     read in their own."""
     b = p.bullion
     return {
@@ -678,7 +678,7 @@ BULLION_GUIDE: dict[str, Guide] = {
     "bullion.event_end_waiting": g(None, None, f"{SIG}21"),
     "bullion.event_block_trades": g(None, None, f"{SIG}22"),
     "bullion.macro_weight": g(
-        "the dollar, rupee, the other metal and the US ETFs sway the bullion bias more; trend "
+        "the rupee, the other metal and the world price sway the bullion bias more; trend "
         "counts less",
         "other markets count for less; trend takes the share",
         f"{SIG}17",

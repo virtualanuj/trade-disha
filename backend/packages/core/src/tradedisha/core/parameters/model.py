@@ -73,9 +73,8 @@ class Trend(BaseModel):
         return self
 
 
-# Taken out of the bias (E50): the dollar-index proxy, its strength and its switches. A
-# version saved with them still loads; they are dropped.
-# E66: the US ETF votes went with Alpaca; their window is now `world_window_minutes`
+# No longer in the bias: the dollar-index proxy and the US ETF votes, with their strengths and
+# switches. An older saved version that has them still loads; they are dropped.
 RETIRED_MACRO = (
     "dollar_full_pct",
     "us_window_minutes",
@@ -109,7 +108,7 @@ class News(BaseModel):
     )
 
 
-# -- factor switches (Milestone E16) ---------------------------------------------------
+# -- factor switches ---------------------------------------------------
 
 OnOff = Literal["on", "off"]
 
@@ -157,7 +156,7 @@ class ParamSection:
 
 CORE_SECTION = ParamSection("core", "Shared", CoreParams, core_from_flat, CORE_GUIDE, shared=True)
 
-# Groups that left core's section for another package's, by that section's name (E80.2). A
+# Groups that left core's section for another package's, by that section's name. A
 # version, or a home's seed file, from before the move still holds them in core's.
 MOVED_FROM_CORE: Mapping[str, tuple[str, ...]] = {"trade": ("hints", "bank")}
 

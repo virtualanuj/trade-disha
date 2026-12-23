@@ -1,4 +1,4 @@
-"""ATR-sized target and stop (E55). Spec §21.2, §26; signal.md §8, §20.
+"""ATR-sized target and stop. Spec §21.2, §26; signal.md §8, §20.
 
 A fixed-percentage stop ignores how fast the market is moving: tight in a fast market it is
 taken out by an ordinary spike, wide in a quiet one it gives back more than the move

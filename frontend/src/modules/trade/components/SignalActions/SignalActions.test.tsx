@@ -44,7 +44,7 @@ const clickTrade = async () => {
 beforeEach(resetStores)
 afterEach(forgetLots)
 
-describe('the signal card’s trades (E80)', () => {
+describe('the signal card’s trades', () => {
   it('opens a paper trade on click and puts it in the store', async () => {
     const open = vi.fn<Open>().mockResolvedValue(trade)
     show({ open })
@@ -54,7 +54,7 @@ describe('the signal card’s trades (E80)', () => {
     expect(screen.getByTestId('signal-open-trades')).toHaveTextContent('1 paper trade already open')
   })
 
-  it('carries the trade overnight when asked (E82)', async () => {
+  it('carries the trade overnight when asked', async () => {
     const open = vi.fn<Open>().mockResolvedValue(trade)
     show({ open })
     fireEvent.click(screen.getByRole('radio', { name: 'Carry' }))
@@ -106,11 +106,11 @@ describe('the signal card’s trades (E80)', () => {
     expect(block).toHaveTextContent('−₹812')
     expect(block).toHaveTextContent('18m')
     expect(block).toHaveTextContent('opposite side')
-    expect(screen.getByTestId('trade-hint-t1')).toHaveTextContent('Hold') // E64
+    expect(screen.getByTestId('trade-hint-t1')).toHaveTextContent('Hold')
   })
 })
 
-describe('the signal card’s lots (E73)', () => {
+describe('the signal card’s lots', () => {
   it('starts at the default in Config and sends no lots when left there', async () => {
     const open = vi.fn<Open>().mockResolvedValue(trade)
     setDefaultLots(2)
@@ -186,7 +186,7 @@ describe('the signal card’s lots (E73)', () => {
     setDefaultLots(1) // the index default: not a metal's
     show({ signal: goldm, open })
     expect(lotsBox()).toHaveValue(3)
-    expect(screen.getByTestId('signal-trade')).toHaveTextContent('trades GOLDM ×3') // E28
+    expect(screen.getByTestId('signal-trade')).toHaveTextContent('trades GOLDM ×3')
     fireEvent.change(lotsBox(), { target: { value: '5' } })
     expect(screen.getByTestId('signal-trade')).toHaveTextContent('trades GOLDM ×5')
     await clickTrade()

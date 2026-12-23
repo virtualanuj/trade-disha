@@ -1,4 +1,4 @@
-"""How the app logs in to Upstox (enhancement 85): the daily login, or the year-long
+"""How the app logs in to Upstox: the daily login, or the year-long
 Analytics Token saved in Admin -> Upstox. Each is kept while the other is in use."""
 
 from __future__ import annotations

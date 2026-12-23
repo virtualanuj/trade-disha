@@ -46,8 +46,8 @@ const BUTTON =
 
 /**
  * The frame every dashboard panel sits in: a title bar with a minimise button around the
- * panel's contents, and move up / down buttons for a panel that can be reordered. Minimised, only the title bar is left, with a one-line summary, and
- * the panels below move up.
+ * panel's contents, and move up / down buttons for a panel that can be reordered. Minimised,
+ * only the title bar is left, with a one-line summary, and the panels below move up.
  */
 export function PanelFrame({
   id,

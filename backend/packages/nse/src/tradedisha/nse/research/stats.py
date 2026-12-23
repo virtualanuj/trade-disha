@@ -1,4 +1,4 @@
-"""How well the bias, each group and each factor foretell the price (E76 research).
+"""How well the bias, each group and each factor foretell the price.
 
 The measure is the rank information coefficient (IC): the Spearman correlation between a
 score at a minute's close and the price's move over the next `h` minutes, over every
@@ -48,6 +48,9 @@ class Minute:
 
 @dataclass(frozen=True)
 class IcRow:
+    """How well one factor, group or the bias foretold the price `horizon` minutes on: its
+    information coefficient (rank correlation)."""
+
     name: str  # "bias", "group:<name>" or a factor's name
     horizon: int  # minutes
     days: int

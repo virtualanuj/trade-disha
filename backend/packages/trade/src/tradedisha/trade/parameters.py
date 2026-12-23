@@ -14,8 +14,8 @@ from tradedisha.core.parameters.model import ParamSection
 
 
 class Hints(BaseModel):
-    """When an open paper trade is hinted Book profit, Cut loss or Hold (enhancement 64,
-    spec §8.6). Advice only: no trade is closed or changed. Index and bullion alike."""
+    """When an open paper trade is hinted Book profit, Cut loss or Hold
+    (spec §8.6). Advice only: no trade is closed or changed. Index and bullion alike."""
 
     model_config = ConfigDict(extra="forbid")
     target_share: float = Field(
@@ -62,7 +62,7 @@ class Hints(BaseModel):
 
 
 class Bank(BaseModel):
-    """The paper bank that funds paper trades (Milestone E17). Spec §8.5."""
+    """The paper bank that funds paper trades. Spec §8.5."""
 
     model_config = ConfigDict(extra="forbid")
     opening_balance: float = Field(
@@ -78,7 +78,7 @@ class Bank(BaseModel):
 
 
 class Settlement(BaseModel):
-    """How a paper trade is closed and paid (enhancement 82, spec §8.1)."""
+    """How a paper trade is closed and paid (spec §8.1)."""
 
     model_config = ConfigDict(extra="forbid")
     square_off_before_close: int = Field(
@@ -102,7 +102,7 @@ class Settlement(BaseModel):
 
 
 class Charges(BaseModel):
-    """What each order of a paper trade is charged (enhancement 82, spec §8.8). The defaults are
+    """What each order of a paper trade is charged (spec §8.8). The defaults are
     a discount broker's published rates on 20/12/2026; a trade keeps the rates it opened with."""
 
     model_config = ConfigDict(extra="forbid")

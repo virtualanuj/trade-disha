@@ -1,5 +1,5 @@
-"""The rates strip's market-wide quotes (Milestone E22): each loaded market's, in the app's
-order (SENSEX from NSE, then XAUUSD and XAGUSD from bullion, E65)."""
+"""The rates strip's market-wide quotes: each loaded market's, in the app's
+order (SENSEX from NSE, then XAUUSD and XAGUSD from bullion)."""
 
 from __future__ import annotations
 

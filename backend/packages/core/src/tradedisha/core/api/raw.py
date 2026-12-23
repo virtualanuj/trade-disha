@@ -1,4 +1,4 @@
-"""The raw feed for the Data drawer (enhancement 56, spec §10.3): every tick as its provider
+"""The raw feed for the Data drawer (spec §10.3): every tick as its provider
 decoded it, with all its fields, on a socket of its own.
 
 A page opens `/ws/raw` only while its Data drawer is open, so this load can neither slow nor
@@ -40,8 +40,8 @@ RAW_QUEUE_LIMIT = 16  # frames queued for a page before it is dropped
 RATE_WINDOW_MS = 2000  # ticks per second is measured over this long
 NAMES_TTL_MS = 10_000  # how long the instrument names are kept before they are re-read
 
-GROUP_CTRADER = "cTrader"  # spot gold and silver (E65): the spot connection's keys
-GROUP_COINBASE = "Coinbase"  # the world's gold and silver futures (E98)
+GROUP_CTRADER = "cTrader"  # spot gold and silver: the spot connection's keys
+GROUP_COINBASE = "Coinbase"  # the world's gold and silver futures
 GROUP_OTHER = "Other"
 
 

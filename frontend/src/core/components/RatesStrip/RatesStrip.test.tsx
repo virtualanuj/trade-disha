@@ -45,7 +45,7 @@ describe('RatesStrip', () => {
   })
 })
 
-describe('how live a price is (E65, enhancement 97)', () => {
+describe('how live a price is', () => {
   it('puts a dot before the price, and dims one that has stopped or whose market is shut', () => {
     render(
       <Strip
@@ -101,7 +101,7 @@ describe('how live a price is (E65, enhancement 97)', () => {
   })
 })
 
-describe('the groups (enhancement 99)', () => {
+describe('the groups', () => {
   const futures: Rate[] = [
     ...rates.slice(0, 3),
     { name: 'XAUUSD', ltp: 2600.1, changePct: 0.4, tab: null, family: 'gold' },

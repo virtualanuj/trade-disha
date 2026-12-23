@@ -67,6 +67,8 @@ def parse_institution_days(
 
 
 def _day(investor: Investor, segment: Dealt, row: dict[str, Any]) -> InstitutionDay:
+    """One row of Upstox's figures: rupees bought and sold for cash, contracts for futures and
+    options, which also carry the positions held."""
     day = ms_to_ist(int(row["time_stamp"])).date()
     if segment == "cash":
         return InstitutionDay(

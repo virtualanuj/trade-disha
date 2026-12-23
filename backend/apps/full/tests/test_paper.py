@@ -26,7 +26,7 @@ def test_opens_at_the_current_price_and_records_slippage() -> None:
     assert trade.signal_entry == 100.0
     assert trade.slippage == 1.5
     # the signal's +30 % / -15 % from the fill (131.95, 86.275), not the 130 / 85 it fired
-    # with, on NSE's 0.05 tick (E92)
+    # with, on NSE's 0.05 tick
     assert (trade.target_price, trade.stop_price) == (131.95, 86.3)
     assert trade.lots == 1
     assert trade.qty == h.r.lot_size

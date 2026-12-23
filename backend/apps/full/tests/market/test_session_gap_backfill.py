@@ -1,4 +1,4 @@
-"""E69: after a live gap ends, the session repairs the carried-forward minutes, stores
+"""After a live gap ends, the session repairs the carried-forward minutes, stores
 them, logs `gap_backfill` and tells the pages (`CandlesRepaired`)."""
 
 from datetime import date

@@ -22,6 +22,8 @@ MONTHS_LISTED = 3
 
 @dataclass(frozen=True)
 class FutureSpec:
+    """How one generated future is shaped: when it expires, its lot and where its price starts."""
+
     segment: str  # MCX_FO or NCD_FO
     day: int  # the day of the month it expires; 0 is the month's last business day
     months: frozenset[int] | None  # the months it expires in; None is every month

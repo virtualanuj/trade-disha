@@ -26,7 +26,7 @@ router = APIRouter()
 
 
 class WorldOut(BaseModel):
-    """A contract against its metal's world price in rupees (E98, spec §24.3), in MCX's unit
+    """A contract against its metal's world price in rupees (spec §24.3), in MCX's unit
     with the import duty added. Display only; the page judges how old each part is."""
 
     symbol: str  # XAUUSD, or the world future's contract
@@ -40,7 +40,7 @@ class WorldOut(BaseModel):
 
 
 class BullionMetalOut(BaseModel):
-    """One MCX contract's card (`market/bullion.py:MetalSnapshot`): the near future's quote,
+    """One MCX contract's card (`market/tracker.py:MetalSnapshot`): the near future's quote,
     the next month's for the calendar spread, and the year's range. `metal` is the
     contract, so a mini's is GOLDM or SILVERM."""
 
@@ -78,8 +78,8 @@ class BullionMetalOut(BaseModel):
     calendar_spread_pct: float | None
     updated_ts: int | None
     point_value: int = 0  # rupees per point per lot
-    ago_5m: float | None = None  # the price five minutes ago, for the top bar (E70)
-    world: WorldOut | None = None  # None without a world price and a rupee rate (E98)
+    ago_5m: float | None = None  # the price five minutes ago, for the top bar
+    world: WorldOut | None = None  # None without a world price and a rupee rate
     world_future: WorldOut | None = None  # the same against the world's future
 
 
@@ -93,7 +93,7 @@ class BullionCandlesOut(BaseModel):
     metal: str
     candles: list[CandleOut]
     overlays: list[OverlayOut]
-    bias: list[BiasPoint] = []  # today's stored bias per minute, for the chart's hover (E63)
+    bias: list[BiasPoint] = []  # today's stored bias per minute, for the chart's hover
 
 
 def _tracker(state: AppState) -> BullionTracker | None:
@@ -103,8 +103,8 @@ def _tracker(state: AppState) -> BullionTracker | None:
 
 def world_quotes(state: AppState) -> list[QuoteOut]:
     """Bullion's part of the rates strip: spot gold and silver (XAUUSD, XAGUSD) once
-    cTrader is loaded (E65), then their world futures once found (E98), with the spot day's
-    range (E70)."""
+    cTrader is loaded, then their world futures once found, with the spot day's
+    range."""
     b = BullionMarket.of(state.session)
     if b is None:
         return []
@@ -112,10 +112,11 @@ def world_quotes(state: AppState) -> list[QuoteOut]:
 
 
 def _quotes_of(state: AppState, world: WorldTracker) -> list[QuoteOut]:
+    """A world tracker's prices (spot, or the futures) as rates-strip quotes."""
     now = state.session.clock.now_ms()
-    day = spot_day(now)  # the spot day, 18:00 to 17:00 New York (E70)
+    day = spot_day(now)  # the spot day, 18:00 to 17:00 New York
     out: list[QuoteOut] = []
-    for q in world.quotes():  # XAUUSD, XAGUSD (E65)
+    for q in world.quotes():  # XAUUSD, XAGUSD
         high, low = world.day_range(q.name, *day)
         change = round(q.ltp - q.prev_close, 2) if q.ltp is not None and q.prev_close else None
         pct = round(change / q.prev_close * 100, 2) if change is not None and q.prev_close else None
@@ -138,6 +139,8 @@ def _quotes_of(state: AppState, world: WorldTracker) -> list[QuoteOut]:
 def _world_out(
     state: AppState, world: WorldTracker | None, contract: str, ltp: float | None
 ) -> WorldOut | None:
+    """`contract` at `ltp` against `world`'s price in rupees (spec §24.3); None without a world
+    price or a USD/INR rate."""
     b, macro = BullionMarket.of(state.session), MacroMarket.of(state.session)
     if b is None or world is None or macro is None:
         return None

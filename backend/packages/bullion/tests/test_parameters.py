@@ -38,7 +38,7 @@ def test_the_metals_have_their_own_trend_and_macro_fields() -> None:
     assert BullionParams().macro == MacroParams()
 
 
-# -- MCX options as evidence (E53) ---------------------------------------------------------
+# -- MCX options as evidence ---------------------------------------------------------
 
 
 def test_bullion_weights_leave_trend_what_the_four_shares_leave() -> None:
@@ -62,7 +62,7 @@ def test_pcr_strikes_must_fit_the_window_after_a_recentre() -> None:
         BullionParams.model_validate({"bullion": bullion})
 
 
-# -- ATR-sized target and stop (E55) -------------------------------------------------------
+# -- ATR-sized target and stop -------------------------------------------------------
 
 
 def test_atr_levels_are_on_by_default_for_futures() -> None:
@@ -97,9 +97,9 @@ def test_the_atr_stop_floor_cannot_pass_its_cap() -> None:
                 "bullion.flow_book_minutes",
                 "bullion.flow_book_full",
             ],
-            id="positioning and flow (E13)",
+            id="positioning and flow",
         ),
-        pytest.param(["factors"], id="factor switches (E16)"),
+        pytest.param(["factors"], id="factor switches"),
         pytest.param(["factors.goldm", "factors.silverm"], id="the minis' switches"),
         pytest.param(["bullion.gold_margin_pct"], id="margins"),
         pytest.param(
@@ -123,7 +123,7 @@ def test_the_atr_stop_floor_cannot_pass_its_cap() -> None:
                 "bullion.option_wall_full_strikes",
                 "bullion.option_skew_full_pts",
             ],
-            id="MCX options (E53)",
+            id="MCX options",
         ),
         pytest.param(
             [
@@ -134,7 +134,7 @@ def test_the_atr_stop_floor_cannot_pass_its_cap() -> None:
                 "bullion.atr_min_stop_pct",
                 "bullion.atr_max_stop_pct",
             ],
-            id="ATR levels (E55)",
+            id="ATR levels",
         ),
     ],
 )

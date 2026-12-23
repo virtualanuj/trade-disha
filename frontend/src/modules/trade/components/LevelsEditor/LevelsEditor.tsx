@@ -15,8 +15,8 @@ interface Props {
 }
 
 /**
- * Change an open paper trade's target and stop (E23). The server rounds them to the
- * exchange's tick (E92), checks them against the current price and refuses, with the
+ * Change an open paper trade's target and stop. The server rounds them to the
+ * exchange's tick, checks them against the current price and refuses, with the
  * reason, levels the price has already passed. The
  * trade itself comes back on the socket, so nothing here touches the store.
  */

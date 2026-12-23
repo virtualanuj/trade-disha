@@ -84,7 +84,7 @@ class Gate:
 
 # (basis, target, stop, target points, stop points, delta used)
 # pct: % of the entry; points: index points through delta (expiry day); atr: the stop sized
-# from the 1-minute ATR (E55), kept as points (index points with delta, or a future's rupees)
+# from the 1-minute ATR, kept as points (index points with delta, or a future's rupees)
 Basis = Literal["pct", "points", "atr"]
 Levels = tuple[Basis, float, float, float | None, float | None, float | None]
 
@@ -130,7 +130,7 @@ def _at_tick(n: int, tick: float) -> float:
 
 
 def round_to_tick(value: float, tick: float) -> float:
-    """The nearest price the exchange takes, half a tick up (E92)."""
+    """The nearest price the exchange takes, half a tick up."""
     return _at_tick(math.floor(value / tick + 0.5 + _TICK_SLACK), tick)
 
 
@@ -145,7 +145,7 @@ def _tick_below(value: float, tick: float) -> float:
 def round_levels(
     direction: Direction, entry: float, target: float, stop: float, tick: float
 ) -> tuple[float, float]:
-    """Target and stop on the contract's `tick` (E92). A level the rounding puts on or past
+    """Target and stop on the contract's `tick`. A level the rounding puts on or past
     `entry` moves out to the next tick beyond it, so nothing opens on its own target or
     stop; a long stop never goes below `STOP_FLOOR`. Mirrored for a short future."""
     t, st = round_to_tick(target, tick), round_to_tick(stop, tick)
@@ -170,7 +170,7 @@ def rescale_levels(
     A percentage signal keeps its target/entry and stop/entry ratios, so a config change
     after it fired does not move it. An expiry-day or ATR signal re-applies its points: an
     option's through `delta` (its current one; the delta it fired with if none is known), a
-    future's as rupees on its side (E55).
+    future's as rupees on its side.
     """
     points = s.target_basis in ("points", "atr")
     if points and s.target_points is not None and s.stop_points is not None:

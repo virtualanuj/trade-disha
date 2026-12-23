@@ -21,18 +21,18 @@ interface Props {
   pill?: PillView | undefined
   theme: Theme
   onToggleTheme: () => void
-  /** the Admin menu: Config, Data and Latency (E56) */
+  /** the Admin menu: Config, Data and Latency */
   adminMenu?: ReactNode
   /** which page is showing; with `onView`, draws the Dashboard button and one per page */
   view?: View
   onView?: (view: View) => void
-  /** the pages beside the dashboard (the trade module's Bank and Trades, E80) */
+  /** the pages beside the dashboard (the trade module's Bank and Trades) */
   pages?: readonly PageEntry[]
-  /** the names of the dashboard's panels minimised: a note on its tab (E71) */
+  /** the names of the dashboard's panels minimised: a note on its tab */
   hiddenPanels?: readonly string[]
   /** the rightmost control: the exchange connector's login (`FrontendConnector.Account`) */
   account?: ReactNode
-  /** the open tab's tickers (E70), beside the status; they read their own prices */
+  /** the open tab's tickers, beside the status; they read their own prices */
   tickers?: ReactNode
 }
 
@@ -150,7 +150,7 @@ function PageTabs({
             {Badge && view !== id ? <Badge /> : null}
           </PageTab>
         )
-        // hovered, what the page holds (E27); not on the page itself, which shows it
+        // hovered, what the page holds; not on the page itself, which shows it
         return peek ? (
           <HoverCard key={id} card={view === id ? null : <peek.Card />} label={peek.label} wide>
             {tab}
@@ -200,9 +200,9 @@ function PageTab({
 }
 
 /**
- * How many of the dashboard's panels are minimised (E71): an amber outline, apart from the
+ * How many of the dashboard's panels are minimised: an amber outline, apart from the
  * Trades count's solid accent, naming them on hover. Each panel is expanded from its own
- * frame, or from the right-hand strip for the option chain and the headlines (E72).
+ * frame, or from the right-hand strip for the option chain and the headlines.
  */
 function HiddenPanelsBadge({ names }: { names: readonly string[] }) {
   const n = names.length
@@ -220,7 +220,7 @@ function HiddenPanelsBadge({ names }: { names: readonly string[] }) {
 
 /**
  * Left: the brand (a link home, to the dashboard), a status strip (read only, no
- * borders) and the open tab's tickers (E70). Right: the page tabs, the app's tools, then
+ * borders) and the open tab's tickers. Right: the page tabs, the app's tools, then
  * Login or Logout on its own. The bar wraps onto a second line rather than scroll, so
  * nothing is ever hidden off the edge.
  */

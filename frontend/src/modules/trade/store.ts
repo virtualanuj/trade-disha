@@ -19,9 +19,9 @@ interface TradeStore {
   trades: PaperTradeOut[]
   /** the paper bank (spec §8.5); null until the first hello */
   bank: BankOut | null
-  /** the trade whose chart drawer is open (E74); null: none */
+  /** the trade whose chart drawer is open; null: none */
   chartTradeId: string | null
-  /** shared by the two tabs, until the page is reloaded (enhancement 87) */
+  /** shared by the two tabs, until the page is reloaded */
   filters: TradeFilters
 
   /** the trades' part of a hello, which replaces all live state */

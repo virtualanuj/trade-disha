@@ -26,7 +26,7 @@ const TRADING: FrontendModule = {
 
 const APP_WITH_TRADES = [TRADING]
 
-/** a market's component in an app that has trades (E80); without this wrapper, one that has none */
+/** a market's component in an app that has trades; without this wrapper, one that has none */
 export function WithTrading({ children }: { children: ReactNode }) {
   return <ModulesContext value={APP_WITH_TRADES}>{children}</ModulesContext>
 }

@@ -8,7 +8,7 @@ import { resetStores } from './test/modules'
 import { adminEntries, logPackages } from './test/page'
 
 /*
- * The NSE-only app's page (E77.9b): its own list of markets and connectors, against the
+ * The NSE-only app's page: its own list of markets and connectors, against the
  * nse backend. No MCX tab, rate or panel, and no cTrader.
  */
 
@@ -54,7 +54,7 @@ describe('the NSE app’s page', () => {
     expect(screen.queryByTestId('rate-XAUUSD')).not.toBeInTheDocument()
   })
 
-  it('says so when the server runs another app (E77.10)', () => {
+  it('says so when the server runs another app', () => {
     act(() => {
       useMarketStore.setState({
         health: makeHealth({ app: 'full', modules: ['nse', 'bullion', 'macro'] }),
@@ -71,7 +71,7 @@ describe('the NSE app’s page', () => {
     expect(adminEntries()).toEqual(['Config', 'Data', 'Logs', 'Upstox'])
   })
 
-  it('filters the Logs drawer by its own packages (E77.9c)', async () => {
+  it('filters the Logs drawer by its own packages', async () => {
     render(<App app={APP} />)
     expect(await logPackages()).toEqual(['All packages', 'core', 'nse', 'macro', 'trade', 'upstox'])
   })

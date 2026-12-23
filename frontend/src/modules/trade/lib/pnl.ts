@@ -38,13 +38,13 @@ export function netAt(t: PnlBasis, price: number): number {
 }
 
 /** A level as the server will keep it: on the nearest tick, half up, with the same slack for
- * floating point (`signal_common.py:round_to_tick`, E92). */
+ * floating point (`signal_common.py:round_to_tick`). */
 function asKept(level: number, tick: number | null): number {
   if (tick === null) return level
   return Math.round(Math.floor(level / tick + 0.5 + 1e-6) * tick * 100) / 100
 }
 
-/** Net P&L at the target and at the stop (E58); null where a level is missing. */
+/** Net P&L at the target and at the stop; null where a level is missing. */
 export function levelPnl(
   t: PnlBasis,
   target: number | null,

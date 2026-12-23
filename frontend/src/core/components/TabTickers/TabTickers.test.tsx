@@ -66,7 +66,7 @@ describe('TabTickers', () => {
     expect(screen.queryByTestId('fast-move-SILVER')).not.toBeInTheDocument()
   })
 
-  it('marks how live each price is, and dims one that has stopped (enhancement 97)', () => {
+  it('marks how live each price is, and dims one that has stopped', () => {
     const live = t({ live: { state: 'live', text: 'live' } })
     const stopped = t({
       name: 'XAGUSD',

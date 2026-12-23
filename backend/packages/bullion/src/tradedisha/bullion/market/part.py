@@ -65,13 +65,13 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 BullionState = Literal["live", "stale", "closed", "holiday"]
-GROUP_MCX = "MCX"  # the Data drawer's group (E56)
+GROUP_MCX = "MCX"  # the Data drawer's group
 FUTURES_RETRY_S = 60.0  # between two askings for the world futures' contracts
 _pause = asyncio.sleep
 
 
 def _load_us_events(path: Path) -> tuple[UsEvent, ...]:
-    """The US data releases that pause bullion (E18). Fails soft, like every bullion load
+    """The US data releases that pause bullion. Fails soft, like every bullion load
     step: a bad file is logged and bullion runs with no pause."""
     try:
         events = load_us_events(path)
@@ -92,6 +92,9 @@ def _near_price(tracker: BullionTracker, metal: str) -> float | None:
 
 
 class BullionMarket(MarketPart):
+    """MCX gold and silver in a session: their prices, options, world prices, bias, signals and
+    the hours they keep. The pieces are None until `load()` has wired them."""
+
     name = "bullion"
     owners = ("bullion", "bullion_options", "world", "world_futures")
     table: TickTable | None = "bullion_ticks"
@@ -117,9 +120,9 @@ class BullionMarket(MarketPart):
     def _clear(self) -> None:
         self.tracker: BullionTracker | None = None  # GOLD, GOLDM, SILVER, SILVERM (§23)
         self.desk: BullionDesk | None = None  # bullion bias, signals, paper (§26)
-        self.chains: BullionChains | None = None  # GOLD and SILVER's MCX options (E53)
-        self.world: WorldTracker | None = None  # spot gold and silver, `spot_metals` (E65)
-        self.futures: WorldTracker | None = None  # their world futures, `metal_futures` (E98)
+        self.chains: BullionChains | None = None  # GOLD and SILVER's MCX options
+        self.world: WorldTracker | None = None  # spot gold and silver, `spot_metals`
+        self.futures: WorldTracker | None = None  # their world futures, `metal_futures`
         # the synthetic feed's generated MCX futures and options, when it plays bullion
         self._synthetic: tuple[list[Instrument], list[Instrument]] | None = None
 
@@ -130,7 +133,7 @@ class BullionMarket(MarketPart):
 
     @functools.cached_property
     def us_events(self) -> tuple[UsEvent, ...]:
-        """The US data releases that pause bullion (E18), read once."""
+        """The US data releases that pause bullion, read once."""
         return _load_us_events(self.settings.us_events_file)
 
     # -- start ------------------------------------------------------------------------
@@ -199,7 +202,7 @@ class BullionMarket(MarketPart):
     def restore(self, tracker: BullionTracker, day: date, *, before_ms: int) -> int:
         """After a restart: the day's recorded near-contract ticks rebuild the per-minute
         book and the buy/sell split, so the OI and order-flow votes need not warm up
-        again (E49); only recording that runs up to the restart, within
+        again; only recording that runs up to the restart, within
         `bullion.restore_max_gap_minutes`. Live only: a replay feeds the same ticks itself."""
         keys = sorted(tracker.near_key(m) for m in tracker.contracts)
         ticks = self.session.bullion_tick_store.read_day(day, keys)
@@ -253,7 +256,7 @@ class BullionMarket(MarketPart):
         t = self.session.bullion_tick_store.last_tick_before(key, before_ms)
         return None if t is None else Price.of(t)
 
-    # -- MCX options as evidence (E53) ------------------------------------------------
+    # -- MCX options as evidence ------------------------------------------------
 
     async def _add_options(self, today: date, tracker: BullionTracker) -> None:
         """The metals' option chains, from the day's cached MCX file; live, today's recorded
@@ -313,9 +316,9 @@ class BullionMarket(MarketPart):
         self.session.tick_bus.subscribe(chains.on_tick)
 
     def restore_options(self, chains: BullionChains, day: date, *, before_ms: int) -> int:
-        """After a restart, as `restore` (E49): the day's recorded option ticks, only a
+        """After a restart, as `restore`: the day's recorded option ticks, only a
         recording that runs up to the restart. A chain keeps each strike's last reading of a
-        minute, so only those ticks are read (E79), but the silences are judged on all of
+        minute, so only those ticks are read, but the silences are judged on all of
         them. Returns the minutes rebuilt."""
         store = self.session.bullion_tick_store
         max_gap_ms = self.params().bullion.restore_max_gap_minutes * MINUTE_MS
@@ -349,7 +352,7 @@ class BullionMarket(MarketPart):
             if add or remove:
                 queue(SubscriptionChange(change.index, add, remove))
 
-    # -- spot gold and silver, the `spot_metals` connection (E65, spec §15.2) ---------
+    # -- spot gold and silver, the `spot_metals` connection (spec §15.2) ---------
 
     def _new_world(self) -> WorldTracker | None:
         """Named after where the prices come from: the spot connection, or in a replay
@@ -368,7 +371,7 @@ class BullionMarket(MarketPart):
         return self._new_world() if self.session.spot_connection() is not None else None
 
     def attach_world(self, tracker: WorldTracker) -> None:
-        """Wire the spot tracker onto the tick bus, and give each symbol a chart (E67),
+        """Wire the spot tracker onto the tick bus, and give each symbol a chart,
         named by the symbol (XAUUSD): its 1-minute closes are sent as `1m` bars."""
         self.world = tracker
         self._wire_world(tracker)
@@ -382,7 +385,7 @@ class BullionMarket(MarketPart):
                 s.chart.add(tracker.symbols[name], key, key, trend=self._trend, minute_frames=True)
         tracker.candles.on_close(s.chart.on_minute_close)
 
-    # -- the world's gold and silver futures, `metal_futures` (E98, spec §24.4) --------
+    # -- the world's gold and silver futures, `metal_futures` (spec §24.4) --------
 
     def tasks(self) -> list[Coroutine[Any, Any, None]]:
         """Live: the futures' contracts are looked for once the feed runs, so a connection
@@ -477,7 +480,7 @@ class BullionMarket(MarketPart):
             tracker.set_prev_close(name, prev_close)
 
     def _world_gap(self, key: str, candles: list[Candle]) -> None:
-        """A reconnect's minutes (E69): put in the spot (or futures) minutes missed while
+        """A reconnect's minutes: put in the spot (or futures) minutes missed while
         that feed was down, log `gap_backfill` and tell the pages."""
         tracker = self._tracker_of(key)
         name = tracker.name_of_key(key) if tracker is not None else None
@@ -493,7 +496,7 @@ class BullionMarket(MarketPart):
     # -- the bias's evidence ----------------------------------------------------------
 
     def option_votes(self, market: str, minute_ts: int) -> list[IndicatorResult]:
-        """A market's MCX options votes (E53): GOLDM and SILVERM read their metal's chain.
+        """A market's MCX options votes: GOLDM and SILVERM read their metal's chain.
         Nothing without the chains, or for a market with none."""
         chains = self.chains
         chain = chains.for_market(market) if chains is not None else None
@@ -543,7 +546,7 @@ class BullionMarket(MarketPart):
 
     @property
     def option_keys(self) -> frozenset[str]:
-        """The MCX options read (E53) and the futures they are written on."""
+        """The MCX options read and the futures they are written on."""
         return self.chains.keys if self.chains is not None else frozenset()
 
     @property
@@ -578,7 +581,7 @@ class BullionMarket(MarketPart):
         return key in self.keys
 
     def latency_market(self, key: str) -> str | None:
-        """MCX bullion is timed as `mcx`, the spot metals as `spot` (enhancement 43);
+        """MCX bullion is timed as `mcx`, the spot metals as `spot`;
         the world's futures are not timed."""
         if key in self.keys:
             return "mcx"
@@ -602,7 +605,7 @@ class BullionMarket(MarketPart):
 
     def minute_builder(self, key: str) -> CandleBuilder | None:
         """A metal's 1-minute candles are the tracker's, a spot symbol's or a world
-        future's its world tracker's (E67)."""
+        future's its world tracker's."""
         if self.tracker is not None and self.tracker.metal_of(key) is not None:
             return self.tracker.candles
         world = self._tracker_of(key)
@@ -732,7 +735,7 @@ class BullionMarket(MarketPart):
         )
 
     def _trade_source(self, contract: str) -> TradeSource:
-        """A future's chart: `bullion_ticks`, under the metal's world spot (E74)."""
+        """A future's chart: `bullion_ticks`, under the metal's world spot."""
         symbol = self.settings.ctrader_symbols.get(family(contract).lower())
         if not symbol:
             return TradeSource("bullion_ticks", None)

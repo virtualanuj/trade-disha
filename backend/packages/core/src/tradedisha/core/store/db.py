@@ -121,8 +121,8 @@ def _check_legacy(conn: sqlite3.Connection, path: Path | str) -> None:
     if version == LEGACY_VERSION or (version == 0 and int(tables[0]) == 0):
         return
     raise SchemaError(
-        f"{path} is at schema {version}, from before E77.7 (this build adopts only"
-        f" {LEGACY_VERSION}): open it once with a build before E77.7 (git checkout 4c562c5)"
+        f"{path} is at schema {version}, which this build cannot adopt (only"
+        f" {LEGACY_VERSION}): open it once with the build at git commit 4c562c5"
         " to bring it up to date, or delete it"
     )
 

@@ -12,5 +12,5 @@ CONNECTOR = ConnectorDeclaration(
     open=CtraderConnection.open,
     routers=(router,),
     settings_model=CtraderSettings,
-    latency_hops=market_hops("spot"),  # spot gold and silver (E65)
+    latency_hops=market_hops("spot"),  # spot gold and silver
 )

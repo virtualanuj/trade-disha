@@ -46,7 +46,7 @@ describe('Bank', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 
-  it('shows the cash, the margin used, what is free and the P&L since the bank opened', () => {
+  it('shows the cash, the margin held, what is free and the P&L since the bank opened', () => {
     render(<Bank bank={bank} openTrades={[trade, { ...trade, id: 't9', live_net: -90 }]} />)
     expect(screen.getByTestId('bank-balance')).toHaveTextContent('₹25,12,500')
     expect(screen.getByTestId('bank-blocked')).toHaveTextContent('₹13,53,300')
@@ -57,7 +57,7 @@ describe('Bank', () => {
     expect(screen.getByTestId('bank-available')).not.toHaveClass('text-bear')
     const strip = screen.getByTestId('bank')
     expect(strip).toHaveTextContent('Cash ₹25,12,500')
-    expect(strip).toHaveTextContent('Margin used ₹13,53,300')
+    expect(strip).toHaveTextContent('Margin held ₹13,53,300')
     expect(strip).toHaveTextContent('Free ₹11,59,200')
     // nothing is on its way: no line for it, and options can draw on the same money
     expect(strip).not.toHaveTextContent('Arriving')

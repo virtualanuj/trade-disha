@@ -1,4 +1,4 @@
-"""Net volume per candle (Milestone E8): through the API, the WebSocket and a replay."""
+"""Net volume per candle: through the API, the WebSocket and a replay."""
 
 from __future__ import annotations
 

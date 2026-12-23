@@ -1,6 +1,6 @@
 """Keeps one ChainState per index fed from the tick bus, closes minutes, re-centres.
 
-A second manager per index can keep the next expiry's chain for the page (E68): built on
+A second manager per index can keep the next expiry's chain for the page: built on
 windows at that expiry and with no store or events, it re-centres the same way (at its
 chains' own expiry) but writes no `chain_minutes` and announces no window change.
 
@@ -53,7 +53,7 @@ class ChainManager:
         """`resolved` is the session's own dict: a re-centre replaces its entry, so the bias
         and flow see the new window. `on_subscription_change` runs on the tick path and must
         only queue (the session applies changes in a task of its own). A re-centre keeps a
-        chain at its own expiry, the nearest or a later one (E68); without `conn` no minute
+        chain at its own expiry, the nearest or a later one; without `conn` no minute
         is written, and without `events` no window change is announced."""
         self._master = master
         self.resolved = resolved
@@ -66,7 +66,7 @@ class ChainManager:
         self.chains: dict[str, ChainState] = {
             idx: ChainState.from_resolved(r) for idx, r in resolved.items()
         }
-        # each chain's expiry by rank (0 the nearest), for its re-centres (E68)
+        # each chain's expiry by rank (0 the nearest), for its re-centres
         self._rank: dict[str, int] = {}
         for idx, chain in self.chains.items():
             expiries = option_expiries(master, idx, today)

@@ -1,4 +1,4 @@
-"""The MCX options chain of a metal: series, window, minutes, roll and re-centre (E53)."""
+"""The MCX options chain of a metal: series, window, minutes, roll and re-centre."""
 
 from __future__ import annotations
 

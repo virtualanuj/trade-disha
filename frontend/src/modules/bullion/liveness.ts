@@ -4,7 +4,7 @@ import { wallClock } from '../../core/lib/sessions'
 import { bullionStatus } from './banner'
 
 /*
- * How live gold and silver prices are (enhancement 97). Each is judged on its own last tick, so
+ * How live gold and silver prices are. Each is judged on its own last tick, so
  * one contract that stops shows while the others go on. Display only.
  */
 
@@ -62,7 +62,7 @@ export function spotLive(
   return priceLive(ts, now, limits, old && spotShut(now))
 }
 
-/** A world future's price (enhancement 98): its market never shuts, so its age says it all. */
+/** A world future's price: its market never shuts, so its age says it all. */
 export function futureLive(ts: number | null | undefined, now: number): PriceLive | null {
   return priceLive(ts, now, FUTURE_LIMITS, false)
 }

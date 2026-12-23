@@ -14,7 +14,7 @@ from tradedisha.core.engine.signal_common import Gate, LiveLevels, Signal
 
 
 class TradeOut(BaseModel):
-    """What a bullion signal's paper trade would open now (E28): the full future or its
+    """What a bullion signal's paper trade would open now: the full future or its
     mini, with that contract's default lots."""
 
     contract: str  # GOLD, GOLDM, SILVER, SILVERM

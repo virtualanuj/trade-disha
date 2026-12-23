@@ -1,4 +1,4 @@
-"""The chart at other intervals over HTTP and the socket (E27)."""
+"""The chart at other intervals over HTTP and the socket."""
 
 from __future__ import annotations
 
@@ -69,7 +69,7 @@ def test_a_closed_bar_reaches_the_socket(client: TestClient) -> None:
 
 
 def test_the_forming_bars_reach_the_socket(client: TestClient) -> None:
-    """E59: the bars still open, every few seconds, so the chart's last bar moves."""
+    """The bars still open, every few seconds, so the chart's last bar moves."""
     td = _state(client)
     spot = nse_of(td.session).resolved["NIFTY"].spot.instrument_key
     later = (epoch_ms_now() // 60_000 + 3) * 60_000  # a minute ahead of the synthetic ticks

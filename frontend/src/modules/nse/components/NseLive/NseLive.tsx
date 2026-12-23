@@ -30,7 +30,7 @@ import { TabTickers } from '../../../../core/components/TabTickers/TabTickers'
 import { LiveIntervalChart, LiveMinuteChart } from '../../../../core/components/Live/Live'
 
 /*
- * The NSE module's live pieces (E77.9, `lib/modules/nse.ts`): what an index tab shows, each
+ * The NSE module's live pieces (`modules/nse/module.ts`): what an index tab shows, each
  * reading NSE's store itself so a frame re-renders only the piece that shows it.
  */
 
@@ -51,7 +51,7 @@ export function IndexTilesPanel({ frame, focus }: FocusProps) {
 
 /**
  * An index's price chart: its spot candles, with the near-month future's volume under them
- * (net volume), at 1 minute or another interval (E27).
+ * (net volume), at 1 minute or another interval.
  */
 export function NseChartPanel(props: ChartPanelProps) {
   const { frame, focus, theme, height, interval, biasBar, markers, intervals, biasToggle } = props
@@ -109,11 +109,11 @@ export function LiveFlowLine({ focus }: { focus: string }) {
 }
 
 /**
- * An index's option chain; an LTP click opens a ticket for a trade by hand (E23), in an
- * app with trades (E80). The
- * expiry dropdown (E68) shows the next expiry instead, from a socket of its own open only
+ * An index's option chain; an LTP click opens a ticket for a trade by hand, in an
+ * app with trades. The
+ * expiry dropdown shows the next expiry instead, from a socket of its own open only
  * while it is shown, with no trade buttons. It opens on the current expiry every time. The
- * chart button beside it opens the shown expiry's week (E89).
+ * chart button beside it opens the shown expiry's week.
  */
 export function ChainPanel({
   frame,
@@ -211,7 +211,7 @@ export function ChainPanel({
 }
 
 /**
- * An index tab's tickers in the top bar (E70): its spot and future, reading their own
+ * An index tab's tickers in the top bar: its spot and future, reading their own
  * prices so a tick re-renders them alone; the clock ticks each second for the day high and
  * low's hold.
  */
@@ -223,7 +223,7 @@ export function NseTickers({ focus }: { focus: string }) {
   return <TabTickers tickers={tickers} now={now} />
 }
 
-/** NIFTY and SENSEX on the rates strip (E26), reading their own prices. */
+/** NIFTY and SENSEX on the rates strip, reading their own prices. */
 export function NseRates({ tabs, hidden, onOpen }: RatesPartProps) {
   const nifty = useNseStore((s) => s.prices.NIFTY)
   const niftyStats = useNseStore((s) => s.stats.NIFTY)

@@ -1,4 +1,4 @@
-"""What to pull for each day, and the pull itself (E76).
+"""What to pull for each day, and the pull itself.
 
 Each NSE trading day needs NIFTY spot and India VIX, the near-month future the app would
 read that day, and the calls and puts of the nearest weekly expiry on every strike the
@@ -33,6 +33,8 @@ MASTER_LOOKBACK_DAYS = 10
 
 @dataclass(frozen=True)
 class DayPlan:
+    """The contracts to pull for one past day."""
+
     day: date
     data_dir: Path  # where the day's instrument file was kept for the rebuild's replay
     future: Instrument

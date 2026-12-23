@@ -18,13 +18,13 @@ export interface SpotRead {
   live: PriceLive | null
 }
 
-/** A contract's spot symbol (E65, the backend's `ctrader_symbols`): XAGUSD for SILVER and
- * SILVERM, XAUUSD for GOLD and GOLDM. Also the name of its spot chart (E67). */
+/** A contract's spot symbol (the backend's `ctrader_symbols`): XAGUSD for SILVER and
+ * SILVERM, XAUUSD for GOLD and GOLDM. Also the name of its spot chart. */
 export function spotSymbol(contract: string): string {
   return contract.startsWith('SILVER') ? 'XAGUSD' : 'XAUUSD'
 }
 
-/** A contract's spot price (E65, E66); null until it has one. */
+/** A contract's spot price; null until it has one. */
 export function spotRead(quotes: QuoteOut[], contract: string, nowMs: number): SpotRead | null {
   const symbol = spotSymbol(contract)
   const q = quotes.find((x) => x.name === symbol)
@@ -37,7 +37,7 @@ export function spotRead(quotes: QuoteOut[], contract: string, nowMs: number): S
   }
 }
 
-/** What the page calls a contract's world future (enhancement 98): XAUUSD-F, whichever month
+/** What the page calls a contract's world future: XAUUSD-F, whichever month
  * it is; the month's contract is in the hover and on the card. */
 export function futureLabel(contract: string): string {
   return `${spotSymbol(contract)}-F`
@@ -52,7 +52,7 @@ export function futureSymbol(
   return futures?.[familyOf(contract)]
 }
 
-/** A contract's world future (enhancement 98); null until it has a price. */
+/** A contract's world future; null until it has a price. */
 export function futureRead(
   quotes: QuoteOut[],
   futures: Record<string, string> | undefined,
@@ -69,9 +69,9 @@ const METAL_ORDER = ['GOLD', 'SILVER'] as const
 
 /**
  * Bullion's rates on the strip, by metal: GOLD, always (null while not known), opening its
- * MCX tab when `tabs` offers it (E32), then its world future (enhancement 98) and cTrader's
- * spot price (E65), each once priced and not clickable; then SILVER the same way. Each says
- * how live it is (enhancement 97).
+ * MCX tab when `tabs` offers it, then its world future and cTrader's
+ * spot price, each once priced and not clickable; then SILVER the same way. Each says
+ * how live it is.
  */
 export function bullionRates(
   bullion: BullionOut | null,

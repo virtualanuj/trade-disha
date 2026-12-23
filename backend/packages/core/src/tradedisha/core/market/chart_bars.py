@@ -1,14 +1,14 @@
-"""The chart's other intervals (E27): 10 s and 30 s bars built from ticks, 5 m bars from the
+"""The chart's other intervals: 10 s and 30 s bars built from ticks, 5 m bars from the
 1-minute candles, and the chart's lines over each. Display only: the bias, signals and
 paper trades read the 1-minute candles alone (spec §5.2).
 
 Each chart is a name (an index, a metal or a spot symbol) with a price key and a volume key:
 an index's spot and its near future (whose VWAP and net volume the chart shows), a metal's
-near future for both, cTrader's spot quote for both (E67; it has no volume). Only those keys
+near future for both, cTrader's spot quote for both (it has no volume). Only those keys
 are read, so side markets never reach the index candles. A spot chart's 1-minute closes are
 sent as bars too (`minute_frames`): an index's and a metal's come in frames of their own.
 
-The bars still open (E59) are read, not sent: `forming` gives each chart's bar in progress
+The bars still open are read, not sent: `forming` gives each chart's bar in progress
 at every interval, and the socket hub polls it on its own cadence. Nothing here is built
 for them; they are the builders' current candles (the 1-minute one from the index or
 metal builder through `current`), so a forming bar and the bar that closes are the same
@@ -48,7 +48,7 @@ class ChartBar:
 
 @dataclass(frozen=True)
 class FormingBar:
-    """A bar still open (E59): the chart draws it as the last bar until it closes."""
+    """A bar still open: the chart draws it as the last bar until it closes."""
 
     name: str
     interval: Interval
@@ -78,13 +78,13 @@ class ChartBars:
         """`minutes` and `current` read a key's 1-minute candles from the builder that owns
         it (the session sends a metal's to the bullion builder); `emit` gets each closed bar
         at 10 s, 30 s and 5 m (and 1 m for `minute_frames` charts), never one from `seed`."""
-        self._session = session  # each key's trading session (enhancement 45)
-        self._current = current  # a key's 1-minute candle in progress (E59)
+        self._session = session  # each key's trading session
+        self._current = current  # a key's 1-minute candle in progress
         self._minutes = minutes  # a key's closed 1-minute candles
         self._emit = emit
         self._charts: dict[str, _Chart] = {}
         self._roles: dict[str, list[tuple[str, Role]]] = {}
-        self._minute_keys: set[str] = set()  # keys whose 1 m closes are sent as bars (E67)
+        self._minute_keys: set[str] = set()  # keys whose 1 m closes are sent as bars
         self._builders: dict[Interval, CandleBuilder] = {
             "10s": self._builder("10s"),
             "30s": self._builder("30s"),
@@ -141,7 +141,7 @@ class ChartBars:
             self._send(interval, b.flush_stale(now_ms))
 
     def on_minute_close(self, c: Candle) -> None:
-        """A 1-minute candle closed: send it if its chart wants that (E67), then the
+        """A 1-minute candle closed: send it if its chart wants that, then the
         5-minute bar it completes, if it does."""
         if c.key not in self._roles:
             return
@@ -176,7 +176,7 @@ class ChartBars:
         return aggregate([m for m in minutes if m.minute_ts < end], FIVE_MIN)
 
     def forming(self, name: str) -> list[FormingBar]:
-        """The bars still open at each interval, price and volume (E59). The 5 m bar is
+        """The bars still open at each interval, price and volume. The 5 m bar is
         its block's closed minutes plus the minute in progress; with no minute in progress
         nothing is forming at 1 m or 5 m."""
         chart = self._charts[name]

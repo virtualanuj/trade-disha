@@ -1,4 +1,4 @@
-"""Each row of NIFTY's evidence says where its data comes from and what of it there was (E48)."""
+"""Each row of NIFTY's evidence says where its data comes from and what of it there was."""
 
 from __future__ import annotations
 

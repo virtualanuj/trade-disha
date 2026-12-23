@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { shownGroups, tabGroups } from '../../lib/tabs'
 import { IndexTabs } from './IndexTabs'
 
-describe('IndexTabs (E32)', () => {
+describe('IndexTabs', () => {
   const groups = tabGroups([
     { exchange: 'NSE', tabs: ['NIFTY', 'FINNIFTY'] },
     { exchange: 'MCX', tabs: ['GOLD', 'SILVER'] },
@@ -14,7 +14,7 @@ describe('IndexTabs (E32)', () => {
     expect(screen.getByRole('tablist')).toHaveTextContent('NSENIFTYFINNIFTYMCXGOLDSILVER')
     expect(screen.getByRole('tab', { name: 'MCX GOLD' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('tab', { name: 'NSE NIFTY' })).toHaveAttribute('aria-selected', 'false')
-    expect(screen.queryByRole('tab', { name: 'NSE BULLION' })).toBeNull() // removed (E62)
+    expect(screen.queryByRole('tab', { name: 'NSE BULLION' })).toBeNull() // removed
   })
 
   it('selects a tab by its id', () => {

@@ -144,7 +144,7 @@ through `useTrading()`), `connectors/<name>/`
 (each a `FrontendConnector` in `index.ts`) and `apps/<app>.ts` (an `AppDefinition`: the
 app's markets, features and connectors, checked against `backend/apps` by `apps/apps.test.ts`).
 `main.tsx` imports `@app/modules`, which `vite.config.ts` points at the app's file, so each
-app builds its own page; `flavourGuard` fails a build that holds a module or connector its
+app builds its own page; `appGuard` fails a build that holds a module or connector its
 app leaves out, and ESLint's `boundaries/folders` rule keeps core from importing a module.
 
 ---

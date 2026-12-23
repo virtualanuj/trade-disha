@@ -44,7 +44,7 @@ router = APIRouter()
 
 SLOW_CLIENT_LIMIT = 64  # queued frames before we drop the client
 OPEN_TRADES_PUSH_MS = 1000
-# The charts' bars still open (E59): the owner's choice of cadence. Wall clock, like the
+# The charts' bars still open: the owner's choice of cadence. Wall clock, like the
 # other throttles, so a replay run flat out still sends one every 5 s of real time.
 FORMING_PUSH_MS = 5_000
 
@@ -59,7 +59,7 @@ class WsHub:
         self.state = state
         self._clients: set[asyncio.Queue[str]] = set()
         self._quotes_dirty: int | None = None  # t_in of newest strip-quote tick
-        # the market a quote tick timed (spot, enhancement 43) and its newest t_in
+        # the market a quote tick timed (spot) and its newest t_in
         self._quotes_lat: tuple[str, int] | None = None
         self._last_quotes_push = 0.0
         self._health_dirty = False
@@ -93,14 +93,14 @@ class WsHub:
             src.attach(session)
 
     def _on_session_replaced(self, _: SessionReplaced) -> None:
-        """A new day's session (enhancement 45): follow it, and give every page a fresh
+        """A new day's session: follow it, and give every page a fresh
         `hello`, which replaces all its live state."""
         self._attach(self.state.session)
         self._drop_pending()
         self.broadcast(self.hello())
 
     def _on_candles_repaired(self, _: CandlesRepaired) -> None:
-        """A feed gap's carried-forward minutes were replaced (E69): every page reloads
+        """A feed gap's carried-forward minutes were replaced: every page reloads
         its candles and charts from a fresh `hello`."""
         self.broadcast(self.hello())
 
@@ -137,7 +137,7 @@ class WsHub:
         self._immediate.append(frame)
 
     def _on_chart_bar(self, bar: ChartBar) -> None:
-        """A 10 s, 30 s or 5 m bar closed (E27), or a spot chart's 1 m one (E67): every
+        """A 10 s, 30 s or 5 m bar closed, or a spot chart's 1 m one: every
         client gets it; a page keeps it only for a chart it has loaded."""
         payload = {
             "name": bar.name,
@@ -343,7 +343,7 @@ class WsHub:
             self.broadcast(self.frame("health", payload, t_src=None, t_in=None))
 
     def _push_forming(self) -> None:
-        """Every chart's bars still open (E59), when any has moved since the last frame.
+        """Every chart's bars still open, when any has moved since the last frame.
         The bar's close comes later in its own frame (`candle`, `bullion_candle` or
         `chart_bar`), which the page keeps in place of this one."""
         chart = self.state.session.chart

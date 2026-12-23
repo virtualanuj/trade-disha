@@ -6,7 +6,7 @@ export const COMPARE_MAX_AGE_MS = 180_000
 /** A rupee rate older than this says when it is from: currency trading stops at 17:00. */
 const RATE_OLD_MS = 300_000
 
-/** A contract against its metal's world price in rupees (enhancement 98), as its card says it. */
+/** A contract against its metal's world price in rupees, as its card says it. */
 export interface WorldRead {
   /** rupees in MCX's unit, duty paid; null while either price is old */
   rupees: string | null

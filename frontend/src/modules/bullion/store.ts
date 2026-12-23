@@ -4,7 +4,7 @@ import type { BullionCandlesOut, BullionChainOut, BullionHello, BullionOut } fro
 import type { CandleOut, OverlayOut } from '../../core/api/types'
 import { MAX_DAY_MINUTES, pushCapped } from '../../core/state/store'
 
-/** MCX's tabs, one per contract: each metal and its mini (E32, E29); the bullion markets of
+/** MCX's tabs, one per contract: each metal and its mini; the bullion markets of
  * `tradedisha.bullion` */
 export const METAL_TABS: readonly string[] = ['GOLD', 'GOLDM', 'SILVER', 'SILVERM']
 
@@ -12,16 +12,16 @@ export const METAL_TABS: readonly string[] = ['GOLD', 'GOLDM', 'SILVER', 'SILVER
 const NO_BULLION: BullionOut = { metals: [], ratio: null }
 
 /**
- * The bullion module's live state (E77.9): the four MCX contracts, their candles and lines,
+ * The bullion module's live state: the four MCX contracts, their candles and lines,
  * and the metals' MCX options. Fed by bullion's part of `hello` and its frames
- * (`lib/modules/bullion.ts`).
+ * (`modules/bullion/module.ts`).
  */
 export interface BullionStore {
   /** the contracts on their MCX tabs; null until the first hello */
   bullion: BullionOut | null
   bullionCandles: Record<string, CandleOut[]>
   bullionOverlays: Record<string, OverlayOut[]>
-  /** each metal's MCX options (E53), GOLD and SILVER; a mini's tab reads its metal's */
+  /** each metal's MCX options, GOLD and SILVER; a mini's tab reads its metal's */
   bullionChains: Record<string, BullionChainOut>
 
   /** bullion's part of a hello: replaces everything (an absent key reads as empty) */

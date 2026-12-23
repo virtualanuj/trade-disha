@@ -46,7 +46,7 @@ def test_a_bullion_signal_is_traded_and_closed_through_the_api(client: TestClien
     assert closed.status_code == 200, closed.text
     assert closed.json()["exit_reason"] == "MANUAL"
 
-    scopes = [s["scope"] for s in client.get("/api/journal/stats").json()["stats"]]
+    scopes = [s["scope"] for s in client.get("/api/paper-trades/summary").json()["stats"]]
     assert scopes[0] == "overall"
     assert scopes[-2:] == ["bullion", "GOLD"]
     assert all(r["index"] != "GOLD" for r in client.get("/api/signals/scorecard").json())

@@ -45,6 +45,7 @@ interface TileProps {
   stats: IndexStatsOut | undefined
 }
 
+/** An index's tile: spot and future, with the day's figures behind the details toggle. */
 const Tile = memo(function Tile({ meta, prices, stats }: TileProps) {
   const [open, setOpen] = usePref(DETAILS_KEY, asOpen)
   return (
@@ -135,7 +136,7 @@ function Breadth({ sectors }: { sectors: SectorOut[] }) {
 }
 
 /**
- * The sector indices behind this index (E11): a box per sector, in config order, with the
+ * The sector indices behind this index: a box per sector, in config order, with the
  * change green up and red down like the index's own. Opens and closes like Details, open
  * by default, remembered. Display only.
  */

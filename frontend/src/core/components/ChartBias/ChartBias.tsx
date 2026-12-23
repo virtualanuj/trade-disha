@@ -3,7 +3,7 @@ interface Props {
   onChange: (next: boolean) => void
 }
 
-/** Shows or hides the bias bar along the top of the price chart (E75), for the chart's side
+/** Shows or hides the bias bar along the top of the price chart, for the chart's side
  * column. */
 export function ChartBias({ value, onChange }: Props) {
   return (

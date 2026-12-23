@@ -1,4 +1,4 @@
-"""Every code path the living docs cite names a file that exists (enhancement 77).
+"""Every code path the living docs cite names a file that exists.
 
 The living docs are spec.md, signal.md, developer.md, dd.md, README.md, CLAUDE.md and the
 Open and Deferred items of enhancements.md. plan.md is the build history and cites the

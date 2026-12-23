@@ -98,7 +98,7 @@ def test_a_new_minutes_first_spot_tick_recentres_after_the_close() -> None:
 
 
 def _next_mgr(changes: list[SubscriptionChange]) -> ChainManager:
-    """E68: the next expiry's chain, view only: no store, no events."""
+    """The next expiry's chain, view only: no store, no events."""
     master = build_synthetic_master(TODAY)
     resolved = {
         "NIFTY": resolve_index(master, "NIFTY", TODAY, 25_000.0, strike_window=3, expiry_rank=1)

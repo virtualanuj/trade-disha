@@ -20,6 +20,9 @@ if TYPE_CHECKING:
 
 
 class TradeDesk:
+    """The session's paper trading (`core:engine/trading.py:Trading`): the one bank, and a book per
+    market that asks for one."""
+
     def __init__(self, session: Session) -> None:
         self.session = session
         self.listeners: list[Callable[[PaperTrade], None]] = []
@@ -33,7 +36,7 @@ class TradeDesk:
 
     @functools.cached_property
     def bank(self) -> PaperBank:
-        """One paper bank funds every market's trades; it needs no feed (E17, §8.5)."""
+        """One paper bank funds every market's trades; it needs no feed (§8.5)."""
         s = self.session
         # late-bound: main.py replaces `config_version` after the session is built
         return PaperBank(
@@ -44,6 +47,7 @@ class TradeDesk:
         )
 
     def open_book[P](self, spec: BookSpec[P]) -> TradeBook:
+        """A market's own trades, on its rules, prices and hours, all paid from the one bank."""
         s = self.session
         return PaperTradeManager(
             rules=spec.rules,

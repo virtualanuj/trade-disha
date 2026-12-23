@@ -13,6 +13,8 @@ from tradedisha.trade.trades import PaperTrade
 
 
 class TradeFrames(FrameSource):
+    """The trades' part of `/ws`: `paper_trade` at every change and `bank` when money may move."""
+
     _day: date | None = None  # the market day the pages' bank was worked out on
 
     def attach(self, session: Session) -> None:

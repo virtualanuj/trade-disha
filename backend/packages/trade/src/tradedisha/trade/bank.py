@@ -1,4 +1,4 @@
-"""The paper bank: the money behind paper trades (Milestone E17). Spec §8.5.
+"""The paper bank: the money behind paper trades. Spec §8.5.
 
 One account funds every market's paper trades (index options and bullion futures). Its money
 moves as at a broker (spec §8.9): an option is paid for when it is bought, a future holds its
@@ -20,7 +20,7 @@ is a row in `bank_ledger`, and P&L history keeps counting throughout. A withdraw
 capped by the free money, and a futures loss can be larger than the margin it blocked, so
 available (or the balance) can go negative; no new trade opens until it is positive again.
 
-The statement (E26) lists every cash move with the running figures after it: the ledger's
+The statement lists every cash move with the running figures after it: the ledger's
 rows, and for each funded trade a PREMIUM and a SALE (an option) or a MARGIN and a RELEASE (a
 future), then an ARRIVE on the day its money came in. A future carried overnight has a DAILY
 for each evening's settlement (spec §8.10), each with its own ARRIVE. A trade from before the

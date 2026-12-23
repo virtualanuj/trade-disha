@@ -1,13 +1,13 @@
-"""World spot gold and silver for bullion (E65, spec §24.2): XAUUSD and XAGUSD from cTrader.
+"""World spot gold and silver for bullion (spec §24.2): XAUUSD and XAGUSD from cTrader.
 
 The ticks come from the `spot_metals` connection (cTrader's `ctrader:feed/stream.py`) on the
 same tick bus under `CT|<symbol>` keys (`core:connections.py:spot_key`), so they
 are side markets like MCX: never the index candles, index or MCX liveness, or `ticks`;
 recorded in `bullion_ticks`, which is how a replay has them. The tracker keeps its own
 1-minute candles, the latest quote and the previous close, and gives each metal's series to
-the `world_metal` vote (`indicators/macro.py`).
+the `world_metal` vote (`indicators/metals.py`).
 
-The world's futures (E98, spec §24.4) are a second tracker of the same kind, on the
+The world's futures (spec §24.4) are a second tracker of the same kind, on the
 `metal_futures` connection's `CB|<contract>` keys (Coinbase's), beside the spot one.
 """
 
@@ -31,7 +31,7 @@ CANDLE_HISTORY = 1_440  # minutes of 1-minute candles kept: a whole spot day and
 WORLD_HOURS = "about 23 hours a day, Monday to Friday (a short break each evening, New York)"
 FUTURES_HOURS = "around the clock, thinner at the weekend"
 NAMES = ("gold", "silver")  # the name the bullion bias reads each symbol by
-# The spot day (E70): 18:00 to 17:00 the next day, New York time, so 04:30 to 03:30 IST
+# The spot day: 18:00 to 17:00 the next day, New York time, so 04:30 to 03:30 IST
 # while the US is on standard time and 03:30 to 02:30 IST on daylight time. Days open
 # Sunday to Thursday.
 NEW_YORK = ZoneInfo("America/New_York")
@@ -121,7 +121,7 @@ class WorldTracker:
 
     def day_range(self, name: str, start_ms: int, end_ms: int) -> tuple[float | None, float | None]:
         """The symbol's high and low over the minutes from `start_ms` to `end_ms`, the one in
-        progress included: the spot day's (`spot_day`, E70), which `CANDLE_HISTORY` covers."""
+        progress included: the spot day's (`spot_day`), which `CANDLE_HISTORY` covers."""
         key = self.key(name)
         if key is None:
             return None, None
@@ -132,7 +132,7 @@ class WorldTracker:
         return day_range(bars, None)
 
     def price_ago(self, name: str, now_ms: int) -> float | None:
-        """The symbol's price five minutes before `now_ms` (`quotes.price_ago`; E70)."""
+        """The symbol's price five minutes before `now_ms` (`quotes.price_ago`)."""
         key = self.key(name)
         return None if key is None else price_ago(self.candles.closed(key), now_ms)
 
@@ -143,7 +143,7 @@ class WorldTracker:
             self.candles.seed(key, candles)
 
     def fill(self, name: str, candles: list[Candle]) -> list[Candle]:
-        """The minutes a reconnect found missing (E69); see `CandleBuilder.fill`."""
+        """The minutes a reconnect found missing; see `CandleBuilder.fill`."""
         key = self.key(name)
         return [] if key is None else self.candles.fill(key, candles)
 
@@ -175,7 +175,7 @@ class WorldTracker:
         return out
 
     def info(self, name: str, *, upto_minute_ts: int) -> EvidenceInfo | None:
-        """Where the symbol's evidence comes from and what of it there is (E48)."""
+        """Where the symbol's evidence comes from and what of it there is."""
         key = self.key(name)
         if key is None:
             return None

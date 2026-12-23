@@ -8,7 +8,7 @@ import { nseRates } from '../modules/nse/rates'
 import { makeStats } from '../modules/nse/test/fixtures'
 import type { IndexPrices, IndexStatsOut } from '../modules/nse/types'
 
-/* The full app's rates strip (E77.9b: across its markets, so the full app's test) */
+/* The full app's rates strip (across its markets, so the full app's test) */
 
 const nifty: IndexPrices = {
   index: 'NIFTY',
@@ -74,7 +74,7 @@ describe('stripRates', () => {
   })
 })
 
-describe('spot prices (E65)', () => {
+describe('spot prices', () => {
   const NOW = 1_796_828_400_000
   const quote = (name: string, ltp: number | null, ageMs: number): QuoteOut =>
     makeQuote({
@@ -91,7 +91,7 @@ describe('spot prices (E65)', () => {
       sensex,
       quote('XAGUSD', 99, 600_000),
       quote('XAUUSD', 102, 1_000),
-      quote('GLD', 101, 1_000), // no longer shown (E66)
+      quote('OTHER', 101, 1_000), // a quote the strip does not show
     ]
     const got = stripRates(nifty, niftyStats, quotes, bullion, [], NOW)
     expect(got.slice(2)).toMatchObject([
@@ -102,7 +102,7 @@ describe('spot prices (E65)', () => {
     ])
   })
 
-  it('groups the prices by metal: MCX, future, spot (enhancement 98)', () => {
+  it('groups the prices by metal: MCX, future, spot', () => {
     const quotes = [
       quote('XAUUSD', 102, 1_000),
       quote('GOL-27JAN27', 103, 1_000),
@@ -139,7 +139,7 @@ describe('spot prices (E65)', () => {
     expect(futureRead(quotes, undefined, 'GOLD', NOW)).toBeNull()
   })
 
-  it('says how live each metal is on its own tick, and nothing for the indices (E97)', () => {
+  it('says how live each metal is on its own tick, and nothing for the indices', () => {
     const metals = [
       makeMetal({ metal: 'GOLD', updated_ts: NOW - 60_000 }),
       makeMetal({ metal: 'SILVER', updated_ts: NOW - 1_000 }),

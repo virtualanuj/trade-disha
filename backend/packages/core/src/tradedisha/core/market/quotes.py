@@ -14,7 +14,7 @@ from dataclasses import fields, replace
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.market.candles import MINUTE_MS, Candle
 
-# The top bar's fast move (E70): the price this long ago, and how stale that price may be.
+# The top bar's fast move: the price this long ago, and how stale that price may be.
 MOVE_WINDOW_MS = 5 * MINUTE_MS
 MOVE_SLACK_MS = 2 * MINUTE_MS
 
@@ -22,7 +22,7 @@ MOVE_SLACK_MS = 2 * MINUTE_MS
 def price_ago(
     candles: Sequence[Candle], now_ms: int, window_ms: int = MOVE_WINDOW_MS
 ) -> float | None:
-    """The price `window_ms` ago (E70): the close of the newest 1-minute candle that had
+    """The price `window_ms` ago: the close of the newest 1-minute candle that had
     ended by then. None without one, or when that minute ended more than `MOVE_SLACK_MS`
     before the window start, so a gap or a closed market never reads as a fast move.
     `candles` are in time order."""

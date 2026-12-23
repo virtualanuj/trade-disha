@@ -76,7 +76,7 @@ def test_flow_readings_are_served(client: TestClient) -> None:
 
 
 def test_an_index_signal_carries_both_market_keys(client: TestClient) -> None:
-    """Each market fills its own field (E77.1); every signal still carries both keys."""
+    """Each market fills its own field; every signal still carries both keys."""
     hold_option_prices(client)
     sid = fire_index_signal(client)
     got = client.get(f"/api/signals/{sid}").json()

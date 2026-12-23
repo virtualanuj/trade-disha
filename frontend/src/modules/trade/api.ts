@@ -11,7 +11,7 @@ import type {
   TradePathOut,
 } from './types'
 
-/** a paper trade on a signal, filled at the server's price now, at `lots` when given (E73),
+/** a paper trade on a signal, filled at the server's price now, at `lots` when given,
  * else the contract's default; a refusal (degraded mode, among others) throws `Refused` */
 export function openPaperTrade(
   signalId: string,
@@ -39,7 +39,7 @@ function ticketQuery(t: TicketTarget): string {
   return q.toString()
 }
 
-/** The ticket for a trade opened by hand (E23); a refusal comes back in `refusal`. */
+/** The ticket for a trade opened by hand; a refusal comes back in `refusal`. */
 export async function fetchTicket(t: TicketTarget, signal?: AbortSignal): Promise<TicketOut> {
   const res = await fetch(`/api/paper-trades/ticket?${ticketQuery(t)}`, signal ? { signal } : {})
   if (!res.ok) {
@@ -74,7 +74,7 @@ export function openManualTrade(
   })
 }
 
-/** Change an open trade's target and stop (E23). */
+/** Change an open trade's target and stop. */
 export function setTradeLevels(
   tradeId: string,
   target: number,
@@ -87,7 +87,7 @@ export function setTradeLevels(
   )
 }
 
-/** Switch an open trade between intraday and held overnight (E82). */
+/** Switch an open trade between intraday and held overnight. */
 export function setTradeProduct(tradeId: string, product: Product): Promise<PaperTradeOut> {
   return postJson<PaperTradeOut>(
     `/api/paper-trades/${encodeURIComponent(tradeId)}/product`,
@@ -96,7 +96,7 @@ export function setTradeProduct(tradeId: string, product: Product): Promise<Pape
   )
 }
 
-export interface JournalQuery {
+export interface TradeQuery {
   index?: string
   from?: string
   to?: string
@@ -105,7 +105,7 @@ export interface JournalQuery {
 }
 
 /** `?k=v` of the filters set; an empty or missing one is left out */
-function query(q: JournalQuery | StatementQuery): string {
+function query(q: TradeQuery | StatementQuery): string {
   const params = new URLSearchParams()
   for (const [k, v] of Object.entries(q)) {
     if (typeof v === 'string' && v) params.set(k, v)
@@ -115,7 +115,7 @@ function query(q: JournalQuery | StatementQuery): string {
 }
 
 /** the Trade page's rows, by index, ISO date range and status */
-export function fetchPaperTrades(q: JournalQuery, signal?: AbortSignal): Promise<PaperTradeOut[]> {
+export function fetchPaperTrades(q: TradeQuery, signal?: AbortSignal): Promise<PaperTradeOut[]> {
   return getJson<PaperTradeOut[]>(`/api/paper-trades${query(q)}`, signal)
 }
 
@@ -133,7 +133,7 @@ export function fetchPaperTradeDetail(
   return getJson<PaperTradeDetailOut>(`/api/paper-trades/${encodeURIComponent(tradeId)}`, signal)
 }
 
-/** a trade's chart (E74): its instrument's recorded price over the trade, and its underlying */
+/** a trade's chart: its instrument's recorded price over the trade, and its underlying */
 export function fetchTradePath(tradeId: string, signal?: AbortSignal): Promise<TradePathOut> {
   return getJson<TradePathOut>(`/api/paper-trades/${encodeURIComponent(tradeId)}/path`, signal)
 }

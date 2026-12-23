@@ -51,7 +51,7 @@ from tradedisha.nse.parameters import NseParams
 
 log = logging.getLogger(__name__)
 
-OPTION_TICK = 0.05  # NSE's price step for an index option (E92)
+OPTION_TICK = 0.05  # NSE's price step for an index option
 
 
 def expiry_close_ms(expiry_iso: str, market_close: time) -> int:
@@ -86,7 +86,7 @@ class SignalEngine:
         `enforce_hours` False drops the hours gate."""
         self._clock = clock
         self._params = params
-        self._spot_candles = spot_candles  # an index's closed 1-minute candles (E55 ATR)
+        self._spot_candles = spot_candles  # an index's closed 1-minute candles, for the ATR
         self._resolved = resolved
         self._chains = chains
         self.store = SignalStore(conn)
@@ -236,7 +236,7 @@ class SignalEngine:
         p: NseParams,
     ) -> Levels:
         """Target and stop for an option bought at `entry`: on expiry day the index's
-        points through the option's delta; else sized from the index's ATR (E55), or a
+        points through the option's delta; else sized from the index's ATR, or a
         percentage of it while there is no ATR. Signals and paper trades opened by hand both
         use this rule."""
         pts = p.signal.expiry_points.get(index) if self._resolved[index].is_expiry_day else None
@@ -281,7 +281,7 @@ class SignalEngine:
         stop_pts = dist / d
         return "atr", target, stop, sg.reward_risk * stop_pts, stop_pts, delta
 
-    # -- paper trades opened by hand (E23) --------------------------------------
+    # -- paper trades opened by hand --------------------------------------
 
     def manual_contract(
         self, index: str, direction: Direction, strike: float | None, contract: str | None = None

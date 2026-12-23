@@ -18,7 +18,7 @@ import {
 
 const S = 1_000
 
-describe('withLive (E74)', () => {
+describe('withLive', () => {
   const points = [
     { t: 10 * S, p: 100 },
     { t: 11 * S, p: 101 },
@@ -39,7 +39,7 @@ describe('withLive (E74)', () => {
   })
 })
 
-describe('gaps (E74)', () => {
+describe('gaps', () => {
   const points = [
     { t: 0, p: 1 },
     { t: 30 * S, p: 2 },
@@ -82,7 +82,7 @@ describe('gaps (E74)', () => {
   })
 })
 
-describe('trendOf (E74)', () => {
+describe('trendOf', () => {
   const at = (sec: number, p: number) => ({ t: sec * S, p })
 
   it('is the move over the last minute, the trade’s way or against it', () => {
@@ -103,7 +103,7 @@ describe('trendOf (E74)', () => {
   })
 })
 
-describe('atOrBefore (E74)', () => {
+describe('atOrBefore', () => {
   const points = [
     { t: 10, p: 1 },
     { t: 20, p: 2 },
@@ -119,7 +119,7 @@ describe('atOrBefore (E74)', () => {
   })
 })
 
-describe('hintChanges (E74)', () => {
+describe('hintChanges', () => {
   const h = (sec: number, hint: HintChangeOut['hint'], reason = 'r'): HintChangeOut => ({
     ts: sec * S,
     hint,
@@ -162,7 +162,7 @@ describe('hintChanges (E74)', () => {
   })
 })
 
-describe('stackPins (E74)', () => {
+describe('stackPins', () => {
   it('keeps pills apart: one row while they are far apart, another where they would overlap', () => {
     expect(stackPins([0, 100, 200])).toEqual([0, 0, 0])
     expect(stackPins([0, 40, 90, 130])).toEqual([0, 1, 0, 1])
@@ -175,7 +175,7 @@ describe('stackPins (E74)', () => {
   })
 })
 
-describe('the bias bar (E74)', () => {
+describe('the bias bar', () => {
   const M = 60 * S
   const pt = (t: number, bias: number, label: BiasPoint['label'] = 'Neutral'): BiasPoint => ({
     t,

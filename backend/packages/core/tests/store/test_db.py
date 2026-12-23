@@ -1,4 +1,4 @@
-"""Connection setup and the schema per package (docs/tdv2.md "Database", spec §9.1)."""
+"""Connection setup and the schema per package (spec §9.1)."""
 
 from __future__ import annotations
 
@@ -107,7 +107,7 @@ def test_a_legacy_file_off_the_last_version_is_refused(tmp_path: Path, version: 
     raw.commit()
     raw.close()
     bytes_before = db.read_bytes()
-    with pytest.raises(SchemaError, match=rf"schema {version}.*before E77\.7"):
+    with pytest.raises(SchemaError, match=rf"schema {version}.*git commit 4c562c5"):
         connect(db, [])
     # untouched to the byte: not even switched to WAL
     assert db.read_bytes() == bytes_before

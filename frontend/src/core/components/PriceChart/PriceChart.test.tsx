@@ -57,7 +57,7 @@ function hover(ms: number | undefined) {
   })
 }
 
-describe('PriceChart: the bias on hover (E63)', () => {
+describe('PriceChart: the bias on hover', () => {
   it('shows the hovered minute’s bias by the cursor, and nothing for a minute without one', () => {
     render(
       <PriceChart
@@ -90,7 +90,7 @@ describe('PriceChart: the bias on hover (E63)', () => {
   })
 })
 
-describe('PriceChart: the bias bar (E75)', () => {
+describe('PriceChart: the bias bar', () => {
   const S = 1_000
   const at = (t: number, bias: number, label: BiasPoint['label']): BiasPoint => ({
     t,

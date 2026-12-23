@@ -12,7 +12,7 @@ interface Props {
   subtitle?: ReactNode
   onClose: () => void
   children: ReactNode
-  /** `wide`: about three quarters of the window (76vw), for the trade chart (E74); the
+  /** `wide`: about three quarters of the window (76vw), for the trade chart; the
    * default is two thirds (66vw). Both at least 600px, at most the page. */
   width?: 'default' | 'wide'
 }

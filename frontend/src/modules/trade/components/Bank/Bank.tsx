@@ -46,7 +46,7 @@ export function Bank({ bank, openTrades }: Props) {
         </span>
       </span>
       <span>
-        <span className="text-fg-muted">Margin used </span>
+        <span className="text-fg-muted">Margin held </span>
         <span className="font-mono" data-testid="bank-blocked">
           {fmtRupees(bank.blocked)}
         </span>

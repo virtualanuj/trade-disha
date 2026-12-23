@@ -1,5 +1,5 @@
 /**
- * The Logs drawer's "All apps" switch (E77.9c): off, this app's entries; on, every app's
+ * The Logs drawer's "All apps" switch: off, this app's entries; on, every app's
  * in this home (its log files merged by time, and the whole `feed_events` table). One
  * switch for the drawer: each tab shows it, and the drawer holds it.
  */

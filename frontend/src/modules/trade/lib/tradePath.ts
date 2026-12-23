@@ -1,14 +1,14 @@
 import type { BiasPoint } from '../../../core/api/types'
 import type { HintChangeOut, PaperTradeOut, PathPointOut } from '../types'
 
-/** The trade chart's Underlying and Hints boxes (E74), remembered in this browser; both
+/** The trade chart's Underlying and Hints boxes, remembered in this browser; both
  * shown unless turned off. */
 export const SHOW_UNDERLYING_KEY = 'tradedisha.tradeChartUnderlying'
 export const SHOW_HINTS_KEY = 'tradedisha.tradeChartHints'
 export const asShown = (v: unknown): boolean => v !== false
 
 /** More than this with no tick (a strike gone from the chain's window, a feed gap) breaks a
- * trade chart's line rather than drawing across it (E74). */
+ * trade chart's line rather than drawing across it. */
 export const GAP_MS = 60_000
 
 /** The gap that breaks the line of points `stepMs` apart: each is its step's last tick, so two
@@ -81,7 +81,7 @@ export function withGapBreaks(points: PathPointOut[], gapMs = GAP_MS): PathSlot[
  * against it (towards the stop), or not yet known. */
 export type Trend = 'with' | 'against' | 'flat'
 
-/** Each point's trend over the `windowMs` before it (E74): `up` is the trade's way (+1 for
+/** Each point's trend over the `windowMs` before it: `up` is the trade's way (+1 for
  * a call or long future, the underlying rising; -1 for a put or short future). A point with
  * no earlier price in the window compares with the first; no change keeps the last trend,
  * and before any change it is `flat`. */
@@ -119,7 +119,7 @@ export function atOrBefore(points: PathPointOut[], t: number): PathPointOut | un
   return found
 }
 
-/** The hints to mark on a trade's chart (E74): each change of hint, a run of the same hint
+/** The hints to mark on a trade's chart: each change of hint, a run of the same hint
  * shown once (a new reason alone is not a change). */
 export function hintChanges(hints: HintChangeOut[]): HintChangeOut[] {
   return hints.filter((x, i) => x.hint !== hints[i - 1]?.hint)
@@ -141,7 +141,7 @@ export function withLiveHint(
   ]
 }
 
-/** The row each hint pill sits in above a trade's chart (E74), so none overlaps another:
+/** The row each hint pill sits in above a trade's chart, so none overlaps another:
  * by x from the left, each takes the first row whose last pill ends `minGap` px before it.
  * `xs` are the pills' centres, in any order; the rows come back in the same order. */
 export function stackPins(xs: number[], minGap = 84): number[] {
@@ -157,7 +157,7 @@ export function stackPins(xs: number[], minGap = 84): number[] {
   return rows
 }
 
-/** The trade chart's Bias box (E74), as the other two. */
+/** The trade chart's Bias box, as the other two. */
 export const SHOW_BIAS_KEY = 'tradedisha.tradeChartBias'
 
 const MINUTE_MS = 60_000
@@ -169,7 +169,7 @@ export interface BiasSegment {
   point: BiasPoint
 }
 
-/** The bias bar over a trade's chart (E74): each minute's bias in force from its close (`t` is
+/** The bias bar over a trade's chart: each minute's bias in force from its close (`t` is
  * the minute's start) to the next minute's close, at most `holdMs` (so a silent engine is not
  * painted across), cut to [from, to). `points` are oldest first. */
 export function biasSegments(

@@ -10,7 +10,7 @@ const APPS = ['full', 'nse', 'bullion'] as const
 const SRC = path.resolve(import.meta.dirname, 'src')
 
 /**
- * The app whose page this builds (E77.9b): `TRADEDISHA_APP` from the environment, else the
+ * The app whose page this builds: `TRADEDISHA_APP` from the environment, else the
  * repo's `.env` (as the backend reads it), else the full app.
  */
 function chosenApp(mode: string): string {
@@ -24,21 +24,21 @@ function chosenApp(mode: string): string {
 
 /**
  * Fails the build when a module or connector the app does not list is in the bundle
- * (tdv2 "Frontend"). The folders allowed are those `src/apps/<app>.ts` imports itself, so
+ * (spec §11.4). The folders allowed are those `src/apps/<app>.ts` imports itself, so
  * the app's list is written once.
  */
-function flavourGuard(appFile: string): Plugin {
+function appGuard(appFile: string): Plugin {
   const part = /\/src\/(modules|connectors)\/([^/]+)\//
   const folder = (id: string): string | null => {
     const m = part.exec(id.split(path.sep).join('/'))
     return m ? `${m[1] ?? ''}/${m[2] ?? ''}` : null
   }
   return {
-    name: 'flavour-guard',
+    name: 'app-guard',
     apply: 'build',
     generateBundle() {
       const app = this.getModuleInfo(appFile)
-      if (!app) this.error(`flavourGuard: ${appFile} is not in the bundle`)
+      if (!app) this.error(`appGuard: ${appFile} is not in the bundle`)
       const allowed = new Set(app.importedIds.map(folder).filter((f) => f !== null))
       const leaks = [...this.getModuleIds()].filter((id) => {
         const f = folder(id)
@@ -46,7 +46,7 @@ function flavourGuard(appFile: string): Plugin {
       })
       if (leaks.length > 0) {
         const files = leaks.map((id) => path.relative(SRC, id)).join(', ')
-        this.error(`flavourGuard: not part of ${path.basename(appFile)}: ${files}`)
+        this.error(`appGuard: not part of ${path.basename(appFile)}: ${files}`)
       }
     },
   }
@@ -55,7 +55,7 @@ function flavourGuard(appFile: string): Plugin {
 export default defineConfig(({ mode }) => {
   const appFile = path.join(SRC, 'apps', `${chosenApp(mode)}.ts`)
   return {
-    plugins: [react(), tailwindcss(), flavourGuard(appFile)],
+    plugins: [react(), tailwindcss(), appGuard(appFile)],
     resolve: { alias: { '@app/modules': appFile } },
     build: {
       rolldownOptions: {

@@ -12,8 +12,8 @@ import type {
 import { pushCapped } from '../../core/state/store'
 
 /**
- * The NSE module's live state (E77.9): the indices, their prices, chains, candles, order
- * flow and day statistics. Fed by NSE's part of `hello` and its frames (`lib/modules/nse.ts`).
+ * The NSE module's live state: the indices, their prices, chains, candles, order
+ * flow and day statistics. Fed by NSE's part of `hello` and its frames (`modules/nse/module.ts`).
  * Core's store keeps what every market shares (bias, signals, trades, charts).
  */
 export interface NseStore {

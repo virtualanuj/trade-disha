@@ -5,7 +5,7 @@ import { TopBar } from '../../../../core/components/TopBar/TopBar'
 import { makeHealth } from '../../../../core/test/fixtures'
 import { UpstoxAccount } from './UpstoxAccount'
 
-/* Upstox's account control in the top bar (E70; the connector's since E77.9b) */
+/* Upstox's account control in the top bar */
 
 const health = makeHealth()
 
@@ -56,7 +56,7 @@ describe('the Upstox login in the top bar', () => {
     expect(login.parentElement?.lastElementChild).toBe(login)
   })
 
-  it('shows a valid login as a green Logout instead of Login (E70)', () => {
+  it('shows a valid login as a green Logout instead of Login', () => {
     render(
       <Bar
         health={{ ...health, auth: 'valid' }}
@@ -144,7 +144,7 @@ describe('the Upstox login in the top bar', () => {
   })
 
   it.each(['valid', 'missing', 'expired'] as const)(
-    'offers neither on the Analytics Token, %s (E85)',
+    'offers neither on the Analytics Token, %s',
     (auth) => {
       render(
         <Bar

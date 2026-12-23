@@ -5,7 +5,7 @@ Rules (spec §17.2):
 - future: nearest monthly future with expiry >= today
 - options: nearest expiry >= today among that index's options (weekly or monthly, the data
   decides); same-day expiry is included. `expiry_rank` 1 takes the one after it (the next
-  expiry the option chain can show, E68)
+  expiry the option chain can show)
 - strikes: ATM ± window at that expiry, using the strike step inferred from the master
 """
 
@@ -93,7 +93,7 @@ def resolve_index(
     expiry_rank: int = 0,
 ) -> ResolvedIndex:
     """Select spot, future, expiry and the ATM ± window option pairs for an index; the
-    options at the nearest expiry, or with `expiry_rank` n the n-th after it (E68)."""
+    options at the nearest expiry, or with `expiry_rank` n the n-th after it."""
     spot = _find_spot(master, index)
     futures = [
         i for i in master if i.name == index and i.instrument_type == "FUT" and i.expiry is not None

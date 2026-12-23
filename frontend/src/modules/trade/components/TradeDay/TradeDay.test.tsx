@@ -56,7 +56,7 @@ beforeEach(() => {
   useTradeStore.setState({ chartTradeId: null })
 })
 
-describe('Today, at the head of the Analytics tab (enhancement 96)', () => {
+describe('Today, at the head of the Analytics tab', () => {
   it('adds the open trades to what the closed ones made', async () => {
     setup(makeDay())
     expect(await screen.findByRole('heading')).toHaveTextContent('Today 23/12/2026')

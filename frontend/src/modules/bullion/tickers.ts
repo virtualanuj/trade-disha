@@ -5,7 +5,7 @@ import { mcxLive } from './liveness'
 import { familyOf, futureLabel, futureRead, spotRead, type SpotRead } from './rates'
 
 /**
- * An MCX tab's tickers (E70): the contract, then its metal's world future (enhancement 98)
+ * An MCX tab's tickers: the contract, then its metal's world future
  * and its spot price from cTrader, each once there is one (a mini reads its metal's: GOLDM
  * with XAUUSD).
  */

@@ -58,7 +58,7 @@ describe('layout', () => {
     }
   })
 
-  it('gives a layout stored before E10 the default headlines height', () => {
+  it('gives a layout stored without a headlines height the default one', () => {
     expect(parseLayout({ chainWidth: 700, chartHeight: 400 })).toEqual({
       chainWidth: 700,
       chartHeight: 400,

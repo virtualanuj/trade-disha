@@ -9,12 +9,12 @@ import {
   TradesPeek,
 } from './components/TradeLive/TradeLive'
 import { TradePage } from './components/TradePage/TradePage'
-import { ANALYTICS_HASH, BANK_HASHES, VIEW_TITLES } from './lib/views'
+import { ANALYTICS_HASH, BANK_HASH, VIEW_TITLES } from './lib/views'
 import { useTradeStore } from './store'
 import type { BankFrame, PaperTradeFrame, TradeHello } from './types'
 
 /**
- * The trade module (E80; the backend's `tradedisha.trade`): paper trades and the paper
+ * The trade module (the backend's `tradedisha.trade`): paper trades and the paper
  * bank, for whichever markets the app has. No market itself: it adds its page, its panel
  * and its part of the signal card through `trading`, and an app that does not list it has
  * signals and no trades.
@@ -39,8 +39,8 @@ export const TRADE: FrontendModule = {
     pages: [
       {
         id: 'trades',
-        // the same page, on the analytics (E87) or the bank's statement (E81)
-        also: [ANALYTICS_HASH, ...BANK_HASHES],
+        // the same page, on the analytics or the bank's statement
+        also: [ANALYTICS_HASH, BANK_HASH],
         label: 'Trade',
         titles: VIEW_TITLES,
         Icon: TradesIcon,

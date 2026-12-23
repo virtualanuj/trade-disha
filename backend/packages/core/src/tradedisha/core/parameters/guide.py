@@ -1,5 +1,5 @@
 """Fuller help for the Config editor: what raising and lowering each parameter does, and where
-it is explained (enhancement 8c). The one-line help stays the field's `description`; this adds
+it is explained. The one-line help stays the field's `description`; this adds
 to it.
 
 Each module gives the guide for its own section (`ParamSection.guide`), keyed by the field's

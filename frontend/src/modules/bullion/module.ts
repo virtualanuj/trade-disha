@@ -14,7 +14,7 @@ import { reader } from '../../core/lib/reader'
 import { bullionBanner, bullionStatus } from './banner'
 import { newestBullionTs } from './views'
 
-/** the contracts with data: each one's MCX tab (E32, E29) */
+/** the contracts with data: each one's MCX tab */
 function setMetalTabs(metals: { metal: string }[], settle: boolean) {
   useMarketStore.getState().setTabs(
     'bullion',
@@ -31,7 +31,7 @@ const scope = (contract: string) => ({
 })
 
 /**
- * The bullion module (E77.9; the backend's `tradedisha.bullion`): one MCX tab per contract
+ * The bullion module (the backend's `tradedisha.bullion`): one MCX tab per contract
  * with data, its future's book and candles, the metals' MCX options, and what an MCX tab
  * shows, on MCX's hours.
  */

@@ -4,7 +4,7 @@ Hops (spec §13): src_to_in (exchange ts → ingest), in_to_out (ingest → WS f
 out_to_recv and recv_to_paint (reported by the browser), bullion_eval_lag (an MCX minute
 close to its bullion evaluation, the configured offset and any delay on top; not budgeted)
 and loop_lag (asyncio scheduling).
-The first four are kept per market (enhancement 43): NSE under the plain names, the others
+The first four are kept per market: NSE under the plain names, the others
 suffixed (`in_to_out_mcx`, `src_to_in_spot`), so the stored NSE history carries on. Each
 market and connector declares its own hops (`AppModule.latency_hops`,
 `ConnectorDeclaration.latency_hops`); the tracker keeps only the app's.

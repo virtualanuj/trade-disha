@@ -93,7 +93,7 @@ export type FocusBanner = (health: HealthResponse, server: Banner | null) => Ban
  * The single most important reason the screen is not live, or null.
  *
  * The backend connection first; then a server running another app than the page's
- * (`page`, the page's app name; E77.10: only in development, as a bundle serves its own
+ * (`page`, the page's app name; only in development, as a bundle serves its own
  * page); then the server's banner (login, the feed, the app's market session), unless the
  * tab in focus belongs to a market with its own (`focus`): bullion's tabs follow MCX hours.
  */

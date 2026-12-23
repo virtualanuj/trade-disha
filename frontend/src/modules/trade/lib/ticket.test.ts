@@ -17,7 +17,7 @@ describe('parseLots', () => {
   })
 })
 
-describe('the lots remembered for a market (E73)', () => {
+describe('the lots remembered for a market', () => {
   it('keeps the last lots each market opened with, until the page reloads', () => {
     expect(rememberedLots('NIFTY')).toBeUndefined()
     rememberLots('NIFTY', 3)

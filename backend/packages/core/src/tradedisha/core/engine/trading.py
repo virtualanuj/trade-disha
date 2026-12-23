@@ -85,14 +85,14 @@ class TradeRules[P]:
     closes: Callable[[str, date], time]
     lots: Callable[[P, ManualContract], int]  # the default for a contract
     charges: ChargeSchedule
-    tick: float  # the exchange's price step: targets and stops are rounded to it (E92)
+    tick: float  # the exchange's price step: targets and stops are rounded to it
     # the margin the bank holds while a trade is open: (params, index, the order's value).
     # None: the contract is paid for in full (an option)
     margin: Callable[[P, str, float], float] | None = None
-    # why no trade may be opened now, if anything: (now, params) -> reason (E18)
+    # why no trade may be opened now, if anything: (now, params) -> reason
     entry_block: Callable[[int, P], str | None] | None = None
     # the last time a trade may be opened by hand: (params, is expiry day) -> the signal
-    # cut-off (E23). Signal trades are not held to it.
+    # cut-off. Signal trades are not held to it.
     last_entry: Callable[[P, bool], time] | None = None
     # the last day a trade may be carried to: (params, the contract's expiry, the market's
     # clock) -> that day, at whose square-off it is closed, before any delivery. None: carried
@@ -182,7 +182,7 @@ class NoTrades:
 
 @dataclass(frozen=True)
 class TradeSource:
-    """Where a paper trade's chart reads its prices (E74): the traded instrument's tick
+    """Where a paper trade's chart reads its prices: the traded instrument's tick
     table, and its underlying (name, key, table), if known."""
 
     table: TickTable

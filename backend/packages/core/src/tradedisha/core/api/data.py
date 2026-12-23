@@ -79,6 +79,8 @@ class PruneRequest(BaseModel):
 
 
 class PruneOut(BaseModel):
+    """What deleting raw ticks up to `until_date` freed."""
+
     until_date: date
     stores: list[str]
     rows_deleted: int

@@ -28,7 +28,7 @@ describe('fmtSigned: a signed figure, with the minus sign the money figures use'
   })
 })
 
-describe('biasHoverText: a minute’s bias on the chart hover (E63)', () => {
+describe('biasHoverText: a minute’s bias on the chart hover', () => {
   it('reads signed to two places, with the label and strength', () => {
     expect(biasHoverText({ t: 0, bias: 0.4234, label: 'Bullish', strength: 42 })).toBe(
       'Bias +0.42 Bullish · 42',

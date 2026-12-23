@@ -21,7 +21,7 @@ describe('extendsSeries: whether a chart may update its last bar instead of redr
   })
 })
 
-describe('withForming: the bar still open after the closed ones (E59)', () => {
+describe('withForming: the bar still open after the closed ones', () => {
   const closed = [
     { t: 0, c: 1 },
     { t: 60, c: 2 },

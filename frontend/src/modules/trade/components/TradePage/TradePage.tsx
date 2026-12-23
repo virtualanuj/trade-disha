@@ -3,7 +3,7 @@ import type { ComponentType } from 'react'
 import { AnalyticsIcon, BankIcon, TradesIcon } from '../../../../core/components/Icons/Icons'
 import type { PageProps } from '../../../../core/lib/modules'
 import { useHash } from '../../../../core/lib/view'
-import { ANALYTICS_HASH, ANALYTICS_LABEL, BANK_HASHES, BANK_LABEL } from '../../lib/views'
+import { ANALYTICS_HASH, ANALYTICS_LABEL, BANK_HASH, BANK_LABEL } from '../../lib/views'
 import {
   LiveBank,
   LiveBankStatement,
@@ -12,13 +12,13 @@ import {
 } from '../TradeLive/TradeLive'
 
 /**
- * The Trade page (E81): the paper bank on top, then the trades, their analytics or the bank's
+ * The Trade page: the paper bank on top, then the trades, their analytics or the bank's
  * statement. Each view has its own hash (#trades, #analytics, #bank), so a reload, the back
  * button and a link keep it.
  */
 export function TradePage(props: PageProps) {
   const hash = useHash()
-  const onBank = BANK_HASHES.includes(hash)
+  const onBank = hash === BANK_HASH
   const onAnalytics = hash === ANALYTICS_HASH
   return (
     <div className="flex min-w-0 flex-1 flex-col text-xs" data-testid="trade-page">
@@ -39,7 +39,7 @@ export function TradePage(props: PageProps) {
             Icon={AnalyticsIcon}
             active={onAnalytics}
           />
-          <ViewLink href="#bank" label={BANK_LABEL} Icon={BankIcon} active={onBank} />
+          <ViewLink href={`#${BANK_HASH}`} label={BANK_LABEL} Icon={BankIcon} active={onBank} />
         </nav>
       </div>
       {onBank ? (

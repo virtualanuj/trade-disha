@@ -4,7 +4,7 @@ export interface Layout {
   chainWidth: number
   /** height of the price chart */
   chartHeight: number
-  /** height of the headlines under the option chain (E10) */
+  /** height of the headlines under the option chain */
   newsHeight: number
 }
 
@@ -44,8 +44,8 @@ function isSize(v: unknown): v is number {
 }
 
 /**
- * A stored layout, if it is one; anything else falls back to the default. A layout stored
- * before E10 has no headlines height and gets the default one.
+ * A stored layout, if it is one; anything else falls back to the default. One without a
+ * headlines height gets the default for it.
  */
 export function parseLayout(v: unknown): Layout {
   if (typeof v === 'object' && v !== null) {

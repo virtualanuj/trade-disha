@@ -4,8 +4,8 @@ import type { ClientLatencyIn, MarketLatencyIn } from '../api/types'
 /** frames waiting for one paint; far more than a paint ever has, so only a safety cap */
 const MAX_PENDING = 1000
 
-/** The markets whose prices are timed (enhancement 43): NSE's `tick` frames, MCX's
- * `bullion` frames and cTrader spot's `quotes` frames (E65, E66), each only when a tick of
+/** The markets whose prices are timed: NSE's `tick` frames, MCX's
+ * `bullion` frames and cTrader spot's `quotes` frames, each only when a tick of
  * theirs set it off. */
 export type LatMarket = 'nse' | 'mcx' | 'spot'
 export const LAT_MARKETS: readonly LatMarket[] = ['nse', 'mcx', 'spot']

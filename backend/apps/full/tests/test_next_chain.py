@@ -1,4 +1,4 @@
-"""The next expiry's option chain (E68): named on the current chain, watched over a socket
+"""The next expiry's option chain: named on the current chain, watched over a socket
 of its own, its strikes on the feed only while some page shows it."""
 
 from __future__ import annotations

@@ -1,4 +1,4 @@
-"""Trade hints: book profit, cut loss or hold an open paper trade (enhancement 64)."""
+"""Trade hints: book profit, cut loss or hold an open paper trade."""
 
 from __future__ import annotations
 

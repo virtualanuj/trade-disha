@@ -1,4 +1,4 @@
-"""GOLDM and SILVERM as markets of their own (E29): own candles, bias, signals and trades."""
+"""GOLDM and SILVERM as markets of their own: own candles, bias, signals and trades."""
 
 from pathlib import Path
 

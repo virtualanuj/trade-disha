@@ -147,7 +147,7 @@ TradeDisha/
 │                                # tests/ hold the tests that need the whole app
 ├── frontend/
 │   ├── package.json
-│   ├── vite.config.ts           # the app alias (@app/modules) and flavourGuard
+│   ├── vite.config.ts           # the app alias (@app/modules) and appGuard
 │   ├── eslint.config.js         # the boundary rule (boundaries/folders)
 │   └── src/
 │       ├── main.tsx             # the entry: renders the chosen app's page
@@ -1551,7 +1551,7 @@ active" check). The exceptions are `GET /data/usage`, which counts the ticks tab
 only SQLite, and `GET /auth/login`; a test lists them.
 
 The history routes (`/signals`, `/signals/{id}`, `/signals/scorecard`, `/paper-trades`,
-`/journal/stats`, `/bank`, `/bank/statement`) read the database and the paper bank, which
+`/paper-trades/summary`, `/bank`, `/bank/statement`) read the database and the paper bank, which
 needs no feed, so they answer before the feed has started: the day's and earlier days'
 signals and trades can be read before the daily login. Until it has started, the session
 has no index or metal yet: the routes for one (`/chain`, `/candles`, `/bias` and its
@@ -1589,7 +1589,7 @@ packages' routes.
 | GET | `/paper-trades/day?day=` | one day's trades and cash (§8.11); today when left out |
 | GET | `/paper-trades/{id}/path` | the trade's chart (§8.7): its instrument's last price per step from just before the entry to just after the exit (to now while open), the underlying over the same steps, the trade's hint changes and the market's bias at each minute close |
 | GET | `/paper-trades/{id}` | one trade (live P&L while open), the signal it was taken on with breakdown and outcome (none when opened by hand), every set of levels it has had, every hint (`hints`, §8.6), and every evening settlement (`marks`, §8.10) |
-| GET | `/journal/stats?from=&to=&index=` | summary stats: overall (index options), per index, `bullion` and per contract, from signal trades; `manual` for trades opened by hand |
+| GET | `/paper-trades/summary?from=&to=&index=` | the trades summary: overall (index options), per index, `bullion` and per contract, from signal trades; `manual` for trades opened by hand |
 | GET | `/bank` | the paper bank: cash, margin held, money arriving, money free, a margin call and the ledger (§8.5) |
 | GET | `/bank/statement?from=&to=&kind=&index=` | every cash move with the bank's figures after it: deposits, withdrawals, and what each trade paid, held and brought in (§8.5, §8.9) |
 | GET | `/parameters` | the config in force: version, tag, created_ts, the `ParameterSet` and `sections` (the app's, each with its name and label) |
@@ -1916,8 +1916,7 @@ NIFTY tab                           Headlines minimised
   label; signal with entry and time left; open trades with live P&L; last close; signals
   today; PCR and max pain), and the panels below move up. Contents are not rendered while
   minimised, except the price chart, which is kept in the page hidden so its zoom
-  survives. The state is remembered in `localStorage` (`tradedisha.panels`); an older key,
-  `tradedisha.chainOpen`, seeds the option chain's state the first time. There is no
+  survives. The state is remembered in `localStorage` (`tradedisha.panels`). There is no
   full-screen state (the owner's decision).
 
   The chart-height divider is rendered only while the chart is expanded. While any panel
@@ -1968,8 +1967,7 @@ NIFTY tab                           Headlines minimised
   needs the Upstox login", "Loading headlines", "No headlines in the last 7 days", and a
   muted error line under the last good list. The panel id is `news`; it does not move.
   Minimised, it waits in the right-hand strip under its name alone (no summary of new
-  headlines there). There is no hidden state of its
-  own: an older stored `tradedisha.newsHidden` is read once as minimised and removed.
+  headlines there). There is no hidden state of its own.
   Its height is `newsHeight` in the stored layout (default 280 px, 120–900, clamped
   like the others; a stored layout without it gets the default).
 - **BiasMeter**: horizontal gauge −100…+100 with label and strength; animates on update.
@@ -2110,8 +2108,7 @@ NIFTY tab                           Headlines minimised
   loaded.
 - **Trade page** (`TradePage`): the paper bank's strip (§8.5; with a notice during a margin
   call, §8.10) on top, which stays in view as the page scrolls, then three views as tabs:
-  **Trades** (`#trades`), **Analytics** (`#analytics`) and **Bank statement** (`#bank`; the old
-  `#journal` opens it too). Each has its own hash, so a reload, the back button and a link keep
+  **Trades** (`#trades`), **Analytics** (`#analytics`) and **Bank statement** (`#bank`). Each has its own hash, so a reload, the back button and a link keep
   the view. Trade in the top bar opens the first.
 - **Bank statement** (`#bank`, `BankStatement`): every cash move (§8.5), newest first by
   default: a "Newest first" / "Oldest first" button beside the filters, or the Date header (↓ /
@@ -2122,8 +2119,8 @@ NIFTY tab                           Headlines minimised
   the payments), the trade (linking to the Trades view; another app's market's trade, `own`
   false, as plain muted text whose title says its detail is on that app's Trade page), the
   change in cash, margin and money arriving and the charges in it ("This move"), then cash,
-  margin used, arriving and balance after it ("The bank after it"; the balance is what is free,
-  cash less the margin used, in red at or below zero).
+  margin held, arriving and balance after it ("The bank after it"; the balance is what is free,
+  cash less the margin held, in red at or below zero).
   It is filtered by market, kind and date range on the server, and refetched when a trade
   changes or the socket's bank shows a new cash move or money arrived.
 - **Trades view** (`#trades`, `TradeLog`): paper trades, index options and bullion, filtered by
@@ -2385,7 +2382,7 @@ NIFTY tab                           Headlines minimised
 - **One page per app.** `main.tsx` imports the app from `@app/modules`, which `vite.config.ts`
   points at `apps/<app>.ts` for `TRADEDISHA_APP` (else the repo `.env`'s, else full), and
   renders `App` with it; only what that file imports is bundled, so the bullion page carries no
-  NSE code and the NSE page no cTrader. `flavourGuard`, a plugin in the same file, fails the
+  NSE code and the NSE page no cTrader. `appGuard`, a plugin in the same file, fails the
   build when the bundle holds a module or connector the app file does not import. The boundaries
   are an ESLint rule of the project's own (`boundaries/folders` in `eslint.config.js`), checked
   on resolved paths, type imports included: core imports no module, connector or app (its tests
@@ -2419,8 +2416,7 @@ NIFTY tab                           Headlines minimised
   (`useShallow`); `useNow` is one shared clock per interval.
 - Per-browser preferences in `localStorage`, read through one small hook with a
   try/catch fallback to defaults: theme, `layout` (`{chainWidth, chartHeight, newsHeight}`),
-  `panels` (which panels are minimised; an older `chainOpen` key is read once to carry
-  the choice over), `panelOrder` (the order of the main column's units),
+  `panels` (which panels are minimised), `panelOrder` (the order of the main column's units),
   `detailsOpen`, `bullionDetailsOpen.<card>` (one per bullion card), `sectorsOpen`,
   `newsSeen`, `chartInterval`, `chartSessions`, `chartBias`, `chartSource`,
   `hiddenExchanges`, `tradeChartUnderlying`, `tradeChartHints`,
@@ -4080,7 +4076,7 @@ catch an import of a package its app leaves out:
    the app's modules, serves routes from its own packages only, names exactly those
    packages in the startup line, sends a `hello` and a market frame, and holds no left-out
    package in `sys.modules`.
-5. The app's page: `TRADEDISHA_APP=<app> vite build`, through `flavourGuard` (a module or
+5. The app's page: `TRADEDISHA_APP=<app> vite build`, through `appGuard` (a module or
    connector the app leaves out in the bundle fails it), then the page's tests
    (`src/apps/<app>.test.tsx`).
 

@@ -6,8 +6,8 @@ interface Props {
   onChange: (next: ChartInterval) => void
 }
 
-/** The chart's bar size (E27): display only; the view and signals stay on 1-minute closes.
- * Two buttons a row, for the chart's side column (E52). */
+/** The chart's bar size: display only; the view and signals stay on 1-minute closes.
+ * Two buttons a row, for the chart's side column. */
 export function ChartIntervals({ value, onChange }: Props) {
   return (
     <div

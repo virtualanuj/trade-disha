@@ -28,7 +28,7 @@ const EXTREME_RING: Record<Extreme, string> = {
 }
 
 /**
- * The open tab's tickers in the top bar (E70): each one's price and day change, marked
+ * The open tab's tickers in the top bar: each one's price and day change, marked
  * when it touches the day's high or low (held for `EXTREME_HOLD_MS`), with a chip while it
  * makes a fast move. `now` is the market clock.
  */
@@ -43,6 +43,7 @@ export function TabTickers({ tickers, now }: { tickers: Ticker[]; now: number })
   )
 }
 
+/** One ticker: its price, change, and its day-high, day-low and fast-move marks. */
 function TickerBlock({ t, now }: { t: Ticker; now: number }) {
   const touching = atExtreme(t)
   // the last touch, so the mark outlives a price that touches and falls back

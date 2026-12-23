@@ -29,7 +29,7 @@ export interface ConfigApi {
   save: (tag: string, params: ParamValues) => Promise<ParametersOut>
   versions: () => Promise<ConfigVersionOut[]>
   revert: (version: number, tag?: string, shared?: boolean) => Promise<ParametersOut>
-  /** one factor switch flipped: a new version with a fixed tag (E16) */
+  /** one factor switch flipped: a new version with a fixed tag */
   setFactor: (scope: string, name: string, enabled: boolean) => Promise<ParametersOut>
 }
 
@@ -72,7 +72,7 @@ function describe(e: unknown): ConfigError[] {
 
 /** The parameters, factor switches and versions, in a drawer opened from the Admin menu. */
 export function ConfigDrawer({ parameters, effectiveFrom, onSaved, onClose, api = API }: Props) {
-  /** the loaded markets' indices and metals with factor switches (E16, E77.9) */
+  /** the loaded markets' indices and metals with factor switches */
   const scopes = useFactorScopes()
   const [tab, setTab] = useState<Tab>('parameters')
   const [fields, setFields] = useState<ParameterField[] | null>(null)
@@ -386,7 +386,7 @@ function Editor({ parameters, fields, save, onSaved }: EditorProps) {
   )
 }
 
-/** Factor switches per index and metal (E16). Each flip is saved at once as its own version,
+/** Factor switches per index and metal. Each flip is saved at once as its own version,
  * tagged `Factor NIFTY.pcr: off`, and applies from the next minute close. */
 function FactorsTab({
   parameters,

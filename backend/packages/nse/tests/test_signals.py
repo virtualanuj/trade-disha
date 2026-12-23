@@ -426,7 +426,7 @@ def test_shadow_engine_runs_the_rule_that_is_not_live_and_marks_its_signals() ->
     assert (s2.entry_mode, s2.shadow) == ("minute_close", True)
 
 
-# -- ATR-sized target and stop (E55) -----------------------------------------------------
+# -- ATR-sized target and stop -----------------------------------------------------
 
 
 def _atr_signal(rng: float, **signal: object) -> Signal:

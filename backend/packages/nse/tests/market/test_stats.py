@@ -97,7 +97,7 @@ def _f(minute: int, o: float, h: float, low: float, c: float) -> Candle:
 
 
 def test_the_futures_day_range_change_and_five_minute_prices() -> None:
-    """E70: the top bar's future ticker has a day range and change of its own."""
+    """The top bar's future ticker has a day range and change of its own."""
     fut = FutDay(
         ltp=25_150.0,
         prev_close=25_000.0,
@@ -175,7 +175,7 @@ async def test_52_week_fetch_asks_for_the_year_up_to_yesterday() -> None:
     assert found == (26_010.0, 21_743.65)
 
 
-# -- sector indices (Milestone E11) -------------------------------------------------
+# -- sector indices -------------------------------------------------
 
 
 def test_sector_key_and_label() -> None:

@@ -8,7 +8,7 @@ const MIN = 60_000
 const read = (over: Partial<WorldOut> = {}, updated_ts: number | null = NOW, now = NOW) =>
   worldRead(makeMetal({ updated_ts, world: makeWorld(over) }), now)
 
-describe('worldRead (enhancement 98)', () => {
+describe('worldRead', () => {
   it('says the world price in rupees, how it is made up and how far MCX is from it', () => {
     expect(read()).toEqual({
       rupees: '₹1,34,300',

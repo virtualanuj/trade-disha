@@ -43,6 +43,8 @@ def _day(text: str | None) -> date | None:
 
 
 class OptionChartStore:
+    """The expiry week's chart in the database: the charts, their contracts and their candles."""
+
     def __init__(self, conn: sqlite3.Connection) -> None:
         self._conn = conn
 

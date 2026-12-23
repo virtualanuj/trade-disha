@@ -87,7 +87,7 @@ def _ncd_future(r: Mapping[str, Any]) -> Instrument:
 
 def _mcx(r: Mapping[str, Any]) -> Instrument:
     """An MCX future, or an option keeping the future it is written on (`underlying_key`):
-    a series can be on a later future than the near month (E53)."""
+    a series can be on a later future than the near month."""
     kind = r["instrument_type"]
     option = kind in ("CE", "PE")
     return Instrument(
@@ -155,7 +155,7 @@ def parse_commodities(
 def parse_commodity_options(
     records: Iterable[Mapping[str, Any]], names: Iterable[str]
 ) -> list[Instrument]:
-    """The MCX options on each wanted commodity's futures (E53)."""
+    """The MCX options on each wanted commodity's futures."""
     return parse_instruments(records, [options("MCX_FO", names)])
 
 

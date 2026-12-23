@@ -59,7 +59,7 @@ function useDebugFlag(): [boolean, () => void] {
 const LAYOUT_KEY = 'tradedisha.layout'
 const CHART_INTERVAL_KEY = 'tradedisha.chartInterval'
 const NO_PAGES: readonly PageEntry[] = []
-/** the panel an app without trades has not got (E80); its saved place and state are kept */
+/** the panel an app without trades has not got; its saved place and state are kept */
 const NO_TRADES: readonly PanelId[] = ['trades']
 const ALL_PANELS: readonly PanelId[] = []
 
@@ -108,24 +108,24 @@ function useView(pages: readonly PageEntry[]): [View, (view: View) => void] {
  * that show fast-moving data (prices, chains, bullion, flow, the clock) read it themselves
  * (`components/Live/`), so a frame re-renders the piece that shows it, not the whole page.
  *
- * It imports no market (E77.9): the app's modules (its `AppDefinition`, from `src/apps/`)
+ * It imports no market: the app's modules (its `AppDefinition`, from `src/apps/`)
  * give the tabs, and the open tab's market gives its panels; only the markets the backend
- * runs are shown. The trades and the bank are a module's too (E80): its pages, its panel and
+ * runs are shown. The trades and the bank are a module's too: its pages, its panel and
  * its part of the signal card are here only when the app has it.
  */
 export default function App({ app }: { app: AppDefinition }) {
   const { modules: all, connectors } = app
   const tools = useMemo(() => connectors.flatMap((c) => c.tools), [connectors])
-  /** the Logs drawer's package filter: core, the app's markets, its connectors (E77.9c) */
+  /** the Logs drawer's package filter: core, the app's markets, its connectors */
   const packages = useMemo(
     () => ['core', ...all.map((m) => m.name), ...connectors.map((c) => c.name)],
     [all, connectors],
   )
   const [layout, setLayout] = useLayout()
   const [theme, toggleTheme] = useTheme()
-  /** the chart's bar size, one choice for every tab (E27) */
+  /** the chart's bar size, one choice for every tab */
   const [chartInterval, setChartInterval] = usePref(CHART_INTERVAL_KEY, asInterval)
-  /** the bias bar along the top of the price chart (E75) */
+  /** the bias bar along the top of the price chart */
   const [showBias, setShowBias] = usePref(CHART_BIAS_KEY, asShowBias)
   const [debug, toggleDebug] = useDebugFlag()
 
@@ -134,7 +134,7 @@ export default function App({ app }: { app: AppDefinition }) {
   /** the modules the backend runs, in the app's order (all of them before it says) */
   const running = useMarketStore(useShallow((s) => s.health?.modules ?? []))
   const modules = useMemo(() => loadedModules(all, running), [all, running])
-  /** the trades' module, in an app that has one (E80) */
+  /** the trades' module, in an app that has one */
   const trading = tradingOf(modules)
   const pages = trading?.pages ?? NO_PAGES
   const [view, showView] = useView(pages)
@@ -180,7 +180,7 @@ export default function App({ app }: { app: AppDefinition }) {
   )
   const tabs = useMemo(() => tabIds(groups), [groups])
   usePageTitle({ drawer, page, hash, tab: tabs.includes(selected) ? selected : null })
-  /** exchanges whose tabs are hidden in the tab bar (enhancement 42): display only, remembered */
+  /** exchanges whose tabs are hidden in the tab bar: display only, remembered */
   const [hiddenEx, setHiddenEx] = usePref(HIDDEN_EXCHANGES_KEY, asHiddenExchanges)
   const shown = useMemo(() => shownGroups(groups, hiddenEx), [groups, hiddenEx])
   const toggleExchange = useCallback(
@@ -224,7 +224,7 @@ export default function App({ app }: { app: AppDefinition }) {
     [modules, ws, health],
   )
   const { open: openPanel } = panels
-  /** the panels minimised, by name, for the Dashboard tab's note (E71) */
+  /** the panels minimised, by name, for the Dashboard tab's note */
   const hiddenPanels = useMemo(() => panels.hidden.map((id) => PANEL_NAMES[id]), [panels.hidden])
   /** the props that give a panel its minimise control and, in the left column, its move buttons */
   const frame = (id: PanelId) => {
@@ -287,7 +287,7 @@ export default function App({ app }: { app: AppDefinition }) {
         blocked={tradeLive ? undefined : notLive}
       />
     ),
-    // the view and the evidence that produced it, in one full-width panel (E9)
+    // the view and the evidence that produced it, in one full-width panel
     bias: <BiasPanel frame={frame('bias')} focus={focus} market={market} />,
     chart: market ? (
       <>

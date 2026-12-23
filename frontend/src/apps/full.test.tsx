@@ -107,7 +107,7 @@ describe('App', () => {
     expect(document.title).toBe('TradeDisha · SILVER')
   })
 
-  it('opens the trade chart drawer for the trade a row asks for, and closes it (E74)', () => {
+  it('opens the trade chart drawer for the trade a row asks for, and closes it', () => {
     render(<App app={APP} />)
     expect(screen.queryByTestId('trade-chart-drawer')).toBeNull()
     act(() => {
@@ -119,7 +119,7 @@ describe('App', () => {
     expect(useTradeStore.getState().chartTradeId).toBeNull()
   })
 
-  it('does not re-render the page for a trade’s live price or the bank (E80)', () => {
+  it('does not re-render the page for a trade’s live price or the bank', () => {
     act(() => {
       load({ paper_trades: [trade], bank: makeBank() })
     })
@@ -135,9 +135,9 @@ describe('App', () => {
     expect(screen.getByTestId('open-trades')).toHaveTextContent('116.00')
   })
 
-  it('keeps the bank inside Trade: one button, its old hashes still open it (E81)', async () => {
+  it('keeps the bank inside Trade: one button, and #bank opens its statement', async () => {
     stubFetch(NEVER)
-    location.hash = 'journal'
+    location.hash = 'bank'
     try {
       render(<App app={APP} />)
       const pages = within(screen.getByRole('navigation', { name: 'Pages' }))
@@ -152,7 +152,7 @@ describe('App', () => {
     }
   })
 
-  it('has signals and nothing to trade them with when the backend has no trades (E80)', () => {
+  it('has signals and nothing to trade them with when the backend has no trades', () => {
     act(() => {
       resetStores()
       load({
@@ -206,7 +206,7 @@ describe('App', () => {
     expect(screen.getByTestId('panel-tiles')).toHaveTextContent('25,005.00')
   })
 
-  it('minimised headlines wait in the right-hand strip and count on the Dashboard tab (E72)', () => {
+  it('minimised headlines wait in the right-hand strip and count on the Dashboard tab', () => {
     localStorage.clear()
     render(<App app={APP} />)
     expect(screen.queryByRole('button', { name: 'Headlines' })).not.toBeInTheDocument()
@@ -222,7 +222,7 @@ describe('App', () => {
     expect(screen.queryByTestId('hidden-panels')).toBeNull()
   })
 
-  it('shows the open tab’s tickers in the top bar, which read their own prices (E70)', () => {
+  it('shows the open tab’s tickers in the top bar, which read their own prices', () => {
     act(() => {
       load({
         bullion: {
@@ -250,7 +250,7 @@ describe('App', () => {
     expect(within(metal).queryByTestId('ticker-NIFTY')).not.toBeInTheDocument()
   })
 
-  it('shows the rates strip, which reads its prices itself (E26)', () => {
+  it('shows the rates strip, which reads its prices itself', () => {
     render(<App app={APP} />)
     const before = chartRenders()
     act(() => {
@@ -274,7 +274,7 @@ describe('App', () => {
     expect(screen.getByTestId('rate-SENSEX')).toHaveTextContent('80,911.05+0.38%')
   })
 
-  it('groups the tabs by exchange; MCX GOLD shows its metal (E32)', () => {
+  it('groups the tabs by exchange; MCX GOLD shows its metal', () => {
     const gold = makeMetal()
     act(() => {
       load({
@@ -291,7 +291,7 @@ describe('App', () => {
     expect(screen.queryByRole('group', { name: 'Metal' })).not.toBeInTheDocument() // no switch
   })
 
-  it('offers the session bands on an MCX chart only, and remembers the choice (E57)', () => {
+  it('offers the session bands on an MCX chart only, and remembers the choice', () => {
     localStorage.removeItem('tradedisha.chartSessions')
     const gold = makeMetal()
     act(() => {
@@ -314,7 +314,7 @@ describe('App', () => {
     localStorage.removeItem('tradedisha.chartSessions')
   })
 
-  it('offers the bias bar on every chart, on by default and remembered (E75)', () => {
+  it('offers the bias bar on every chart, on by default and remembered', () => {
     localStorage.removeItem('tradedisha.chartBias')
     act(() => {
       load({
@@ -337,7 +337,7 @@ describe('App', () => {
     localStorage.removeItem('tradedisha.chartBias')
   })
 
-  it('marks gold and silver live, stopped or shut, on the strip and the top bar (E97)', () => {
+  it('marks gold and silver live, stopped or shut, on the strip and the top bar', () => {
     const at = (status: 'live' | 'closed') => {
       load({
         health: { ...makeHealth(), bullion: { status, since_ms: null } } as HealthResponse,
@@ -366,7 +366,7 @@ describe('App', () => {
     expect(dot('ticker-SILVER')).toHaveAccessibleName('closed')
   })
 
-  it('switches an MCX chart to cTrader’s spot price, for every metal tab (E67)', () => {
+  it('switches an MCX chart to cTrader’s spot price, for every metal tab', () => {
     localStorage.removeItem('tradedisha.chartSource')
     const metals = ['GOLD', 'GOLDM'].map((m) => makeMetal({ metal: m }))
     const quote = (ltp: number | null) => ({
@@ -426,7 +426,7 @@ describe('App', () => {
     localStorage.removeItem('tradedisha.chartSource')
   })
 
-  it('hides the NSE tabs from their label, moves to MCX, and remembers it (enhancement 42)', () => {
+  it('hides the NSE tabs from their label, moves to MCX, and remembers it', () => {
     localStorage.removeItem('tradedisha.hiddenExchanges')
     const gold = makeMetal()
     act(() => {
@@ -451,7 +451,7 @@ describe('App', () => {
     localStorage.removeItem('tradedisha.hiddenExchanges')
   })
 
-  it('switches the chart interval, remembers it, and a closed bar redraws only the chart (E27)', () => {
+  it('switches the chart interval, remembers it, and a closed bar redraws only the chart', () => {
     const bar = { t: 10_000, o: 1, h: 2, l: 1, c: 2, v: 0, synthetic: false, bv: null, sv: null }
     act(() => {
       useMarketStore.getState().loadChart({
@@ -498,7 +498,7 @@ describe('App', () => {
     expect(charts()).toEqual(['/api/chart/NIFTY?interval=10s'])
   })
 
-  it('an MCX tab shows its metal’s options in the right column, a mini its metal’s (E53)', () => {
+  it('an MCX tab shows its metal’s options in the right column, a mini its metal’s', () => {
     const metal = (name: string) => makeMetal({ metal: name, ltp: 1 })
     act(() => {
       load({
@@ -513,7 +513,7 @@ describe('App', () => {
     expect(screen.getByText('No option data for SILVER')).toBeInTheDocument()
   })
 
-  it('gives each mini its own MCX tab, with its own card and chart (E29)', () => {
+  it('gives each mini its own MCX tab, with its own card and chart', () => {
     const metal = (name: string) => makeMetal({ metal: name, ltp: 1 })
     act(() => {
       load({
@@ -534,7 +534,7 @@ describe('App', () => {
     expect(screen.getByTestId('price-chart')).toBeInTheDocument()
   })
 
-  it('opens a bullion-only app on its first metal, with no NSE tab, rate or chain (E77.9)', () => {
+  it('opens a bullion-only app on its first metal, with no NSE tab, rate or chain', () => {
     act(() => {
       resetStores()
       applyHello(

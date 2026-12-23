@@ -1,4 +1,4 @@
-/** The closed bars with the bar still open after them (E59); one that is not newer than
+/** The closed bars with the bar still open after them; one that is not newer than
  * the last closed bar (its close has come) is left out. */
 export function withForming<T extends { t: number }>(closed: T[], forming: T | undefined): T[] {
   if (!forming) return closed

@@ -24,7 +24,7 @@ describe('MarketSocket', () => {
     vi.useRealTimers()
   })
 
-  it('records every frame for the Data drawer (E56)', () => {
+  it('records every frame for the Data drawer', () => {
     socket.start()
     latest().open()
     latest().frame('pong')

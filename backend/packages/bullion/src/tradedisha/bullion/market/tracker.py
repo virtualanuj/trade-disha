@@ -3,9 +3,9 @@ Spec §23, §25.
 
 The tracker keeps the latest tick per contract, the day's range, the near contracts'
 1-minute candles in their own builder (the shared one drives the index bias engine) and,
-for the bullion bias, one open-interest and order-book reading per minute (Milestone E13).
+for the bullion bias, one open-interest and order-book reading per minute.
 GOLD, GOLDM, SILVER and SILVERM are all markets: each has its candles, book, bias and
-signals (E29). Their ticks go to `bullion_ticks`, never to `ticks`.
+signals. Their ticks go to `bullion_ticks`, never to `ticks`.
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ log = logging.getLogger(__name__)
 
 
 METALS: tuple[str, ...] = ("GOLD", "SILVER")
-# Each metal's mini (E28): the same quote in smaller lots, a market of its own (E29).
+# Each metal's mini: the same quote in smaller lots, a market of its own.
 MINIS: dict[str, str] = {"GOLD": "GOLDM", "SILVER": "SILVERM"}
 CONTRACTS: tuple[str, ...] = (*METALS, *MINIS.values())  # what the MCX file is read for
 # the markets in tab order: each metal, then its mini
@@ -176,7 +176,7 @@ def gold_silver_ratio(gold: float | None, silver: float | None) -> float | None:
 
 def _recent_run(ticks: list[Tick], before_ms: int, max_gap_ms: int) -> list[Tick]:
     """The ticks since the last silence longer than `max_gap_ms`, if they run to within
-    `max_gap_ms` of `before_ms`; otherwise none (E49)."""
+    `max_gap_ms` of `before_ms`; otherwise none."""
     if not ticks or before_ms - ticks[-1].ts > max_gap_ms:
         return []
     i = len(ticks) - 1
@@ -222,7 +222,7 @@ class BullionTracker:
 
     def instrument(self, name: str, contract: str | None = None) -> Instrument | None:
         """A market's tradable near future. `contract`, when given, must be the market
-        itself: a mini is its own market (E29)."""
+        itself: a mini is its own market."""
         c = self.contracts.get(name)
         if c is None or (contract is not None and contract != name):
             return None
@@ -267,7 +267,7 @@ class BullionTracker:
     ) -> int:
         """Today's recorded ticks before `before_ms` (the minute in progress at a restart),
         in time order: the near contracts' per-minute book as live built it, and the buy and
-        sell volume of the backfilled minutes they traded in (E49). Only the book and the
+        sell volume of the backfilled minutes they traded in. Only the book and the
         split are taken: the candles stay Upstox's, and the live state starts afresh.
 
         With `max_gap_ms`, each contract's recording counts only if it runs up to the

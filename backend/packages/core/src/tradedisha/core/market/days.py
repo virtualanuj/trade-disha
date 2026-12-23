@@ -91,6 +91,8 @@ class MarketDays:
         return calendar
 
     def _merged(self, exchange: str, file: Path) -> MarketCalendar:
+        """The exchange's own list with the trader's `file` on top: the file wins for every day it
+        names, and a day where the two disagree is logged."""
         shut: set[date] = set()
         opens: dict[date, time] = {}
         closes: dict[date, time] = {}

@@ -33,7 +33,7 @@ def test_load_news_stocks_reads_the_index_column(tmp_path: Path) -> None:
 
 def test_load_news_stocks_rejects_an_unknown_index_code(tmp_path: Path) -> None:
     f = tmp_path / "news.txt"
-    f.write_text("ITC NSE_EQ|I N\nPNB NSE_EQ|P B\n")  # BANK NIFTY is gone (E61)
+    f.write_text("ITC NSE_EQ|I N\nPNB NSE_EQ|P B\n")  # BANK NIFTY is gone
     with pytest.raises(ValueError, match="line 2"):
         load_news_stocks(f)
 

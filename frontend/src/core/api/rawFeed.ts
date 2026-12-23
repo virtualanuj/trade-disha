@@ -27,7 +27,7 @@ function rawUrl(): string {
 }
 
 /**
- * The Data drawer's socket to `/ws/raw` (enhancement 56): every broker tick, apart from
+ * The Data drawer's socket to `/ws/raw`: every broker tick, apart from
  * the main socket so its load cannot slow or drop the page's live frames. Open only while
  * the Broker ticks tab is on screen; reconnects with backoff until stopped.
  */

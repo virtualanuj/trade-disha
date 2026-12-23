@@ -11,9 +11,9 @@ interface Props {
   onChange: (next: Source) => void
 }
 
-/** The bullion chart's source (E67): the MCX future from Upstox, the metal's world future
- * from Coinbase (enhancement 98), or its spot price from cTrader. First in the chart's side
- * column (E52), on MCX tabs only. */
+/** The bullion chart's source: the MCX future from Upstox, the metal's world future
+ * from Coinbase, or its spot price from cTrader. First in the chart's side
+ * column, on MCX tabs only. */
 export function ChartSource({ value, spot, spotReady, futureReady, onChange }: Props) {
   const ready: Record<Source, boolean> = { mcx: true, spot: spotReady, future: futureReady }
   const shown = ready[value] ? value : 'mcx'

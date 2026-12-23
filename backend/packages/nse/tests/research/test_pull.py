@@ -1,4 +1,4 @@
-"""Which contracts each day needs, and the pull that fetches them once (E76)."""
+"""Which contracts each day needs, and the pull that fetches them once."""
 
 from __future__ import annotations
 

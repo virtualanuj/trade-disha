@@ -18,7 +18,7 @@ from tradedisha.core.instruments.models import Instrument, InstrumentType
 from tradedisha.core.instruments.synthetic import day_of_month_expiries, exchange_option
 from tradedisha.macro.instruments.synthetic_master import FUTURES, FutureSpec, synthetic_futures
 
-# The minis: each its metal's quote in a smaller lot (E28).
+# The minis: each its metal's quote in a smaller lot.
 MINI_FUTURES: dict[str, FutureSpec] = {
     "GOLDM": FutureSpec("MCX_FO", 5, None, 100, 10.0, 1.0, FUTURES["GOLD"].anchor, 500.0),
     "SILVERM": FutureSpec(
@@ -32,6 +32,8 @@ CARRY_PER_MONTH = 0.005  # a later future trades this much higher a month furthe
 
 @dataclass(frozen=True)
 class OptionSpec:
+    """How a metal's generated options are shaped: strike step, lot, rupees a point and tick."""
+
     step: float
     lot: int
     multiplier: float

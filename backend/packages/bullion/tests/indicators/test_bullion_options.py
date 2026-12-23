@@ -1,4 +1,4 @@
-"""The MCX options votes: PCR change, OI walls, call/put IV skew (E53)."""
+"""The MCX options votes: PCR change, OI walls, call/put IV skew."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""The chart at other intervals (E27): 5-minute bars from 1-minute candles, and the chart's
+"""The chart at other intervals: 5-minute bars from 1-minute candles, and the chart's
 lines worked out over a whole series of bars. Pure; display only, never the bias."""
 
 from __future__ import annotations

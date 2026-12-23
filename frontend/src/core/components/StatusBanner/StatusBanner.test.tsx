@@ -42,7 +42,7 @@ describe('StatusBanner', () => {
   it.each([
     ['token_missing', 'No Analytics Token is saved'],
     ['token_expired', 'Upstox no longer takes the Analytics Token'],
-  ] as const)('points %s to Admin, with no Login (E85)', (code, words) => {
+  ] as const)('points %s to Admin, with no Login', (code, words) => {
     const b = currentBanner(health({ code, level: 'error', since_ms: null }), 'open')
     render(<StatusBanner banner={b} />)
     expect(screen.getByRole('alert')).toHaveTextContent(words)
@@ -88,7 +88,7 @@ describe('StatusBanner', () => {
     expect(currentBanner(null, 'connecting')).toBeNull() // the first load: nothing shown yet
   })
 
-  it("says when the server runs another app than the page's (E77.10)", () => {
+  it("says when the server runs another app than the page's", () => {
     const login: BannerOut = { code: 'login_missing', level: 'error', since_ms: null }
     const b = currentBanner({ ...health(login), app: 'bullion' }, 'open', undefined, 'nse')
     expect(b?.level).toBe('error')

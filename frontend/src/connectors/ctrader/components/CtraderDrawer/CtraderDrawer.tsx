@@ -77,7 +77,7 @@ function streamText(s: CtraderStatusOut): { text: string; tone: string } {
 }
 
 /**
- * Admin -> cTrader (enhancement 65): the credentials for spot gold and silver (XAUUSD,
+ * Admin -> cTrader: the credentials for spot gold and silver (XAUUSD,
  * XAGUSD), pasted from cTrader's Playground, and how the stream is doing. A save reconnects
  * at once, with no restart; a blank field keeps what is saved. Secrets come back masked.
  * Read every 2 s while open, to show the reconnect; nothing reads it while closed.
@@ -253,6 +253,8 @@ export function CtraderDrawer({
   )
 }
 
+/** The top of the drawer: whether the credentials are good, how long the token lasts, and what
+ * the stream is doing. */
 function Status({ s, now }: { s: CtraderStatusOut; now: number }) {
   const stream = streamText(s)
   return (

@@ -1,4 +1,4 @@
-"""The spot day, and what the tracker of spot gold and silver keeps of it (E70)."""
+"""The spot day, and what the tracker of spot gold and silver keeps of it."""
 
 from __future__ import annotations
 

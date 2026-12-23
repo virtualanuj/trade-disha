@@ -1,5 +1,5 @@
 /*
- * The NSE module's API types (E77.9): its part of `hello`, its frames and what they carry.
+ * The NSE module's API types: its part of `hello`, its frames and what they carry.
  * Each mirrors `tradedisha.nse`'s schemas.
  */
 import type { BiasPoint, CandleOut, FrameBase, OverlayOut } from '../../core/api/types'
@@ -84,7 +84,7 @@ export interface ChainRowOut {
 export interface ChainOut {
   index: string
   expiry: string
-  /** the options expiry after this one, ISO, which the panel can show instead (E68); null on
+  /** the options expiry after this one, ISO, which the panel can show instead; null on
    * the next expiry's own chain and when there is none. Absent from older test fixtures. */
   next_expiry?: string | null
   step: number
@@ -112,7 +112,7 @@ export interface CandlesResponse {
   overlays: OverlayOut[]
   /** the near-month future's candles, for net volume under the index chart */
   fut_candles: CandleOut[]
-  /** today's bias per minute, for the 1-minute chart's hover (E63) */
+  /** today's bias per minute, for the 1-minute chart's hover */
   bias: BiasPoint[]
 }
 
@@ -139,9 +139,9 @@ export interface IndexStatsOut {
   vix: number | null
   vix_change_pct: number | null
   updated_ts: number | null
-  /** sector indices shown on the panel, in config order (E11); display only */
+  /** sector indices shown on the panel, in config order; display only */
   sectors: SectorOut[]
-  /** the top bar's tickers (E70): the future's own day, and each price five minutes ago */
+  /** the top bar's tickers: the future's own day, and each price five minutes ago */
   fut_day_high: number | null
   fut_day_low: number | null
   fut_change_pct: number | null
@@ -149,7 +149,7 @@ export interface IndexStatsOut {
   fut_ago_5m: number | null
 }
 
-/** A sector index beside the index it helps explain (E11). */
+/** A sector index beside the index it helps explain. */
 export interface SectorOut {
   /** Upstox NSE_INDEX name: "Nifty Fin Service" */
   name: string
@@ -167,13 +167,13 @@ export interface StatsFrame extends FrameBase {
   payload: IndexStatsOut
 }
 
-/** The frames of `/ws/next-chain/{index}`, the next expiry's chain (E68, spec §18.3).
+/** The frames of `/ws/next-chain/{index}`, the next expiry's chain (spec §18.3).
  * `retry`: the session is still starting, so the page tries again; otherwise final. */
 export type NextChainFrame =
   | { type: 'chain'; payload: ChainOut; t_out: number }
   | { type: 'unavailable'; reason: string; retry: boolean }
 
-/** NSE's keys in `hello` (E77.5a): absent from an app without NSE, read as empty. */
+/** NSE's keys in `hello`: absent from an app without NSE, read as empty. */
 export interface NseHello {
   instruments?: ResolvedIndexOut[]
   prices?: IndexPrices[]
@@ -185,7 +185,7 @@ export interface NseHello {
 
 export type OptionSide = 'CE' | 'PE'
 
-/** One strike's 1-minute candles over an expiry week, as columns (E89). */
+/** One strike's 1-minute candles over an expiry week, as columns. */
 export interface LineOut {
   /** the last fetch did not get this one: its candles are older than the others' */
   behind: boolean
@@ -202,7 +202,7 @@ export interface OptionLineOut extends LineOut {
   strike: number
 }
 
-/** The middle strikes of one expiry on one side, as stored on the server (E89). */
+/** The middle strikes of one expiry on one side, as stored on the server. */
 export interface OptionChartOut {
   index: string
   /** ISO */
@@ -217,6 +217,6 @@ export interface OptionChartOut {
   /** why Refresh can do nothing now; null: it can */
   refresh_block: string | null
   lines: OptionLineOut[]
-  /** the index over the same days; null: not fetched for this chart (E91) */
+  /** the index over the same days; null: not fetched for this chart */
   index_line: LineOut | null
 }

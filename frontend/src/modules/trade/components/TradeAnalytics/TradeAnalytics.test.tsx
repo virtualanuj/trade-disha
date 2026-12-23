@@ -36,7 +36,7 @@ const row = (id: string) => screen.getByTestId(`pattern-${id}`)
 
 beforeEach(resetStores)
 
-describe('the Analytics tab (enhancement 87)', () => {
+describe('the Analytics tab', () => {
   it('has the headline figures, open trades counted apart, and the by-market table', async () => {
     setup([friday, monday, gold, opened])
     expect(await screen.findByTestId('summary-net')).toHaveTextContent('+₹450')

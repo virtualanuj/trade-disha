@@ -1,4 +1,4 @@
-"""The connection hub (enhancement 77, E77.4): role binding, keys counted per connection,
+"""The connection hub: role binding, keys counted per connection,
 ticks onto the bus, restart and health."""
 
 from __future__ import annotations

@@ -22,7 +22,7 @@ export function pageTitle({ drawer, page, hash, tab }: Shown): string {
   return [APP_TITLE, ...view].filter(Boolean).join(' · ')
 }
 
-/** Names the browser's tab after what is on screen (enhancement 95). */
+/** Names the browser's tab after what is on screen. */
 export function usePageTitle(shown: Shown): void {
   const title = pageTitle(shown)
   useEffect(() => {

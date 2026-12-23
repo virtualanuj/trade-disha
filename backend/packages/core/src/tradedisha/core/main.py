@@ -258,7 +258,7 @@ def create_app(settings: CoreSettings | None = None) -> FastAPI:
     """Build the application. CoreSettings can be injected for tests.
 
     Run for real (no settings: `uvicorn` calls the factory, in the reload worker too), it
-    sets up the log: the terminal and the rotating file under `log_dir` (E60). Tests
+    sets up the log: the terminal and the rotating file under `log_dir`. Tests
     inject settings and leave the process's logging as it is.
     """
     own = settings is None
@@ -281,7 +281,7 @@ def create_app(settings: CoreSettings | None = None) -> FastAPI:
             log.info("%s", startup_summary(state))
         hub = WsHub(state)
         app.state.ws_hub = hub
-        tap = RawTap(state)  # the Data drawer's broker ticks (enhancement 56)
+        tap = RawTap(state)  # the Data drawer's broker ticks
         app.state.raw_tap = tap
         lag_task = asyncio.create_task(sample_loop_lag(state.latency), name="loop-lag")
         await state.refresh_market_days()  # first: the start settles trades by the calendar

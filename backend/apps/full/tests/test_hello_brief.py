@@ -1,4 +1,4 @@
-"""Today's signals in `hello` come without their evidence (enhancement 46).
+"""Today's signals in `hello` come without their evidence.
 
 The page reads a signal's evidence only for the one on offer (the signal card, from
 `signals_active`); the "Signals today" list and the chart markers never do. The evidence was

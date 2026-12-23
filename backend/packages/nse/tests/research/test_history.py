@@ -1,4 +1,4 @@
-"""The research's days, ranges and database (E76)."""
+"""The research's days, ranges and database."""
 
 from __future__ import annotations
 

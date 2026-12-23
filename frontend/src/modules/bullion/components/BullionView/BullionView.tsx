@@ -20,16 +20,16 @@ import { Fact, Group, Price, RangeBar } from '../../../../core/components/Facts/
 /** MCX quotes gold per 10 g and silver per kg. */
 const UNIT: Record<string, string> = { GOLD: '₹ / 10 g', SILVER: '₹ / kg' }
 const EMPTY: never[] = []
-/** each card's Details open or closed, remembered apart (E31): `<key>.GOLD`, `<key>.SILVER` */
+/** each card's Details open or closed, remembered apart: `<key>.GOLD`, `<key>.SILVER` */
 const DETAILS_KEY = 'tradedisha.bullionDetailsOpen'
 /** Details start closed: only a stored `true` opens them */
 const asOpen = (v: unknown): boolean => v === true
 
 /**
- * An MCX tab's tiles (E32): its contract's future, then the gold/silver ratio (spec §23.1,
- * §27.2). GOLDM and SILVERM are tabs of their own (E29). With `metal`, only that contract;
+ * An MCX tab's tiles: its contract's future, then the gold/silver ratio (spec §23.1,
+ * §27.2). GOLDM and SILVERM are tabs of their own. With `metal`, only that contract;
  * left out, every contract. With `onTrade` (stable), each card has Buy and Sell for a
- * paper trade by hand (E23).
+ * paper trade by hand.
  */
 export function BullionCards({
   bullion,
@@ -43,9 +43,9 @@ export function BullionCards({
   /** the metal tab; left out, every metal side by side */
   metal?: string
   onTrade?: (t: TicketTarget) => void
-  /** the focused metal's spot price (cTrader, E65), on its card; null without it */
+  /** the focused metal's spot price (cTrader), on its card; null without it */
   spot?: SpotRead | null
-  /** and its world future's (Coinbase, enhancement 98) */
+  /** and its world future's (Coinbase) */
   future?: SpotRead | null
   /** the market clock now: with it, the tab's card compares MCX with the world price */
   now?: number
@@ -61,7 +61,7 @@ export function BullionCards({
     )
   }
   const ratio = bullion?.ratio ?? null
-  // A tab's one contract takes the panel's width, with the ratio in its price row (E54);
+  // A tab's one contract takes the panel's width, with the ratio in its price row;
   // every contract at once sits two to a row, the ratio below.
   return (
     <div className="flex flex-col gap-3" data-testid="bullion-view">
@@ -128,7 +128,7 @@ function awayPct(price: number | null, ref: number | null): string {
 }
 
 /**
- * One contract's future: GOLD, GOLDM, SILVER or SILVERM, each a market of its own (E29).
+ * One contract's future: GOLD, GOLDM, SILVER or SILVERM, each a market of its own.
  * A mini is quoted like its metal (per 10 g, per kg) and trades as itself.
  */
 const MetalCard = memo(function MetalCard({
@@ -143,7 +143,7 @@ const MetalCard = memo(function MetalCard({
   onTrade: ((t: TicketTarget) => void) | undefined
   spot: SpotRead | null
   future: SpotRead | null
-  /** the gold/silver ratio, in the price row, on a tab's one card (E54) */
+  /** the gold/silver ratio, in the price row, on a tab's one card */
   ratio?: number | null | undefined
   now: number | undefined
 }) {
@@ -247,7 +247,7 @@ function WorldPrice({
   )
 }
 
-/** The world price in rupees and how far MCX is from it (enhancement 98); "—" while either
+/** The world price in rupees and how far MCX is from it; "—" while either
  * price is old. */
 function WorldLine({
   testId,
@@ -310,7 +310,7 @@ function TradeButtons({
   )
 }
 
-/** One card's Details, open or closed: only the card clicked changes (E31). */
+/** One card's Details, open or closed: only the card clicked changes. */
 function useDetails(card: string): [boolean, () => void] {
   const [open, setOpen] = usePref(`${DETAILS_KEY}.${card}`, asOpen)
   const toggle = useCallback(() => {
@@ -344,7 +344,7 @@ function MetalDetails({
 }: {
   m: BullionMetalOut
   yearPos: number | null
-  /** a tab's one card: the four groups in one row on a wide screen (E54) */
+  /** a tab's one card: the four groups in one row on a wide screen */
   wide: boolean
 }) {
   return (

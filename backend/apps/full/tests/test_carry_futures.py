@@ -1,4 +1,4 @@
-"""A gold or silver future carried overnight (enhancement 82, spec §8.10): settled in cash
+"""A gold or silver future carried overnight (spec §8.10): settled in cash
 every evening, its margin worked out again, called when the money runs short, and closed
 before the delivery period. The test clock's MCX closes at 23:30 and squares off at 23:00."""
 

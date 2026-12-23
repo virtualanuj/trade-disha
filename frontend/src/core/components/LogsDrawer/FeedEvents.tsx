@@ -34,12 +34,12 @@ function ignore(): void {
 }
 
 /**
- * The Logs drawer's Feed events tab (E60): `feed_events` in words, newest first. A gap's
+ * The Logs drawer's Feed events tab: `feed_events` in words, newest first. A gap's
  * start and end are one line with its length; a gap noted long after its last tick says
  * the app was not running then (the computer asleep). Problems (gaps and logouts) to
  * start with; All adds starts, stops, backfills, re-centres and prunes. What each kind is
  * called comes from the server: each package declares its own (`label`). This app's
- * packages' events; All apps shows the whole table, with the app that wrote each (E77.9c).
+ * packages' events; All apps shows the whole table, with the app that wrote each.
  */
 export function FeedEvents({ api = API, allApps = false, onAllApps = ignore }: Props) {
   const [problems, setProblems] = useState(true)
@@ -142,6 +142,7 @@ export function FeedEvents({ api = API, allApps = false, onAllApps = ignore }: P
   )
 }
 
+/** One feed event; a silence is one row, with its length. */
 function EventRow({ row, showApp }: { row: FeedEventOut; showApp: boolean }) {
   const gap = row.kind === 'gap'
   return (

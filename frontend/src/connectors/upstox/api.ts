@@ -6,7 +6,7 @@ export async function logout(): Promise<void> {
   await postJson<{ auth: string }>('/api/auth/logout')
 }
 
-/** Admin -> Upstox (E85): the login in force, and the saved Analytics Token masked */
+/** Admin -> Upstox: the login in force, and the saved Analytics Token masked */
 export function fetchUpstox(signal?: AbortSignal): Promise<UpstoxLoginOut> {
   return getJson<UpstoxLoginOut>('/api/upstox', signal)
 }

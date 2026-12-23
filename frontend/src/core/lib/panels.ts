@@ -5,18 +5,18 @@ import { usePref } from './usePref'
 /** The dashboard panels that can be minimised. */
 export const PANEL_IDS = [
   'tiles',
-  'bias', // "Market view": the meter with its evidence (one panel since E9)
+  'bias', // "Market view": the meter with its evidence
   'signal',
   'trades',
   'chart',
   'history',
   'chain',
-  'news', // "Headlines", under the option chain (E10)
+  'news', // "Headlines", under the option chain
 ] as const
 
 export type PanelId = (typeof PANEL_IDS)[number]
 
-/** Each panel's name, for the Dashboard tab's note of what is minimised or closed (E71). */
+/** Each panel's name, for the Dashboard tab's note of what is minimised or closed. */
 export const PANEL_NAMES: Record<PanelId, string> = {
   tiles: 'Index or metal',
   bias: 'Market view',
@@ -30,8 +30,6 @@ export const PANEL_NAMES: Record<PanelId, string> = {
 export type Minimised = Record<PanelId, boolean>
 
 export const PANELS_KEY = 'tradedisha.panels'
-/** E1's "option chain shown" choice, read once so a hidden chain stays hidden */
-const LEGACY_CHAIN_OPEN_KEY = 'tradedisha.chainOpen'
 
 export const NONE_MINIMISED: Minimised = {
   tiles: false,
@@ -45,9 +43,8 @@ export const NONE_MINIMISED: Minimised = {
 }
 
 /**
- * What moves up and down the left column: every panel on its own (since E9 the signal has
- * its own row and Market view holds the evidence). The option chain and the headlines share
- * the right-hand column and do not move.
+ * What moves up and down the left column: every panel on its own (Market view holds the
+ * evidence). The option chain and the headlines share the right-hand column and do not move.
  */
 export const UNIT_IDS = ['tiles', 'signal', 'bias', 'chart', 'trades', 'history'] as const
 
@@ -55,25 +52,12 @@ export type UnitId = (typeof UNIT_IDS)[number]
 export type Order = readonly UnitId[]
 
 export const ORDER_KEY = 'tradedisha.panelOrder'
-/** Headlines once taken out of the right-hand column (E10): read once as minimised (E72) */
-export const LEGACY_NEWS_HIDDEN_KEY = 'tradedisha.newsHidden'
 export const DEFAULT_ORDER: Order = UNIT_IDS
 const NONE_ABSENT: readonly PanelId[] = []
 
 /** The unit a panel moves with; null for a panel that does not move. */
 export function unitOf(id: PanelId): UnitId | null {
   return id === 'chain' || id === 'news' ? null : id
-}
-
-/**
- * Before E9 market view and signal were one unit, `view`, and evidence had its own: an
- * order stored then keeps the pair's place as signal then market view, and evidence (now
- * inside market view) is dropped.
- */
-function carryOver(stored: unknown[]): unknown[] {
-  return stored.flatMap((id) =>
-    id === 'view' ? ['signal', 'bias'] : id === 'evidence' ? [] : [id],
-  )
 }
 
 /**
@@ -84,7 +68,7 @@ export function parseOrder(v: unknown): Order {
   if (!Array.isArray(v)) return DEFAULT_ORDER
   const known = new Set<unknown>(UNIT_IDS)
   const out: UnitId[] = []
-  for (const id of [...carryOver(v as unknown[]), ...UNIT_IDS]) {
+  for (const id of [...(v as unknown[]), ...UNIT_IDS]) {
     if (known.has(id) && !out.includes(id as UnitId)) out.push(id as UnitId)
   }
   return out.every((id, i) => id === DEFAULT_ORDER[i]) ? DEFAULT_ORDER : out
@@ -112,54 +96,38 @@ export function moveUnit(
   return next.every((id, i) => id === DEFAULT_ORDER[i]) ? DEFAULT_ORDER : next
 }
 
-/**
- * Stored minimised flags, if that is what `v` is; otherwise nothing minimised, except
- * that the option chain stays hidden when E1 had it hidden (`legacyChainOpen === false`).
- */
-export function parsePanels(v: unknown, legacyChainOpen?: unknown): Minimised {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) {
-    return { ...NONE_MINIMISED, chain: legacyChainOpen === false }
-  }
+/** `usePref`'s parser: the stored minimised flags, if that is what `v` is; otherwise nothing
+ * minimised. */
+export function parsePanels(v: unknown): Minimised {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return NONE_MINIMISED
   const stored = v as Record<string, unknown>
   const out = { ...NONE_MINIMISED }
   for (const id of PANEL_IDS) out[id] = stored[id] === true
   return out
 }
 
-/** `usePref`'s parser: the stored flags, or, with none, the old chain-open key's (E1) choice */
-function parseStored(v: unknown): Minimised {
-  let legacy: unknown
-  try {
-    const raw = localStorage.getItem(LEGACY_CHAIN_OPEN_KEY)
-    legacy = raw == null ? undefined : (JSON.parse(raw) as unknown)
-  } catch {
-    legacy = undefined
-  }
-  return parsePanels(v, legacy)
-}
-
 export interface Panels {
   minimised: Minimised
   /** the left column's units, top to bottom */
   order: Order
-  /** the panels minimised, in panel order: what the Dashboard tab's indicator counts (E71) */
+  /** the panels minimised, in panel order: what the Dashboard tab's indicator counts */
   hidden: PanelId[]
   toggleMinimise: (id: PanelId) => void
   /** expand a minimised panel; does nothing to one that is already showing */
   open: (id: PanelId) => void
   /** whether a panel can go up (-1) or down (+1); never for one that does not move */
   canMove: (id: PanelId, dir: -1 | 1) => boolean
-  /** move a panel's unit one place; market view and signal go together */
+  /** move a panel one place */
   move: (id: PanelId, dir: -1 | 1) => void
 }
 
 /**
  * Which panels are minimised and what order they are in, remembered in this browser.
  * `absent` (a stable list): the panels this app's page has not got (the open trades, in one
- * without trades, E80). Their saved state is kept, but nothing counts or moves past them.
+ * without trades). Their saved state is kept, but nothing counts or moves past them.
  */
 export function usePanels(absent: readonly PanelId[] = NONE_ABSENT): Panels {
-  const [minimised, store] = usePref(PANELS_KEY, parseStored)
+  const [minimised, store] = usePref(PANELS_KEY, parsePanels)
   /** the flags as last written, so two changes in the same moment both land */
   const latest = useRef(minimised)
 
@@ -209,14 +177,6 @@ export function usePanels(absent: readonly PanelId[] = NONE_ABSENT): Panels {
     },
     [order, absent],
   )
-
-  // headlines taken off the page before E72 come back minimised, in the strip, once
-  useEffect(() => {
-    if (localStorage.getItem(LEGACY_NEWS_HIDDEN_KEY) === 'true') {
-      write((m) => (m.news ? m : { ...m, news: true }))
-    }
-    localStorage.removeItem(LEGACY_NEWS_HIDDEN_KEY)
-  }, [write])
 
   const hidden = useMemo(
     () => PANEL_IDS.filter((id) => minimised[id] && !absent.includes(id)),

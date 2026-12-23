@@ -16,6 +16,9 @@ APP_GROUP = "tradedisha.apps"
 
 @dataclass(frozen=True)
 class AppDeclaration:
+    """One app: the markets it runs, in order (the first gives its clock and banner), the
+    connectors it carries, its role bindings (`role` -> connector) and its features (`trade`)."""
+
     name: str
     markets: tuple[str, ...]
     connectors: tuple[str, ...]

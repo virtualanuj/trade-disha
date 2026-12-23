@@ -37,6 +37,8 @@ NEAR_LOOKBACK_DAYS = 10  # how far back research looks for an MCX file
 
 
 class BullionModule(AppModule):
+    """What bullion adds to an app: its market part, routes, frames, parameters and tick stores."""
+
     name = "bullion"
     requires = ("macro",)
     settings_model = BullionSettings
@@ -47,8 +49,8 @@ class BullionModule(AppModule):
         EventKind("bullion_gap_start", "MCX feed silent", market="MCX", edge="start"),
         EventKind("bullion_gap_end", "MCX feed back", market="MCX", edge="end"),
     )
-    # the MCX metals' futures and options, the spot prices (cTrader's; the Alpaca US ETFs on
-    # days recorded before E66) and Coinbase's futures, pruned separately
+    # the MCX metals' futures and options, the spot prices (cTrader's; `US|`: the US ETFs that
+    # older recorded days hold) and Coinbase's futures, pruned separately
     tick_stores = (
         TickStoreKind("bullion", "MCX bullion ticks", "bullion", "bullion_ticks", ("MCX_FO|",)),
         TickStoreKind("spot", "Spot ticks", "bullion", "bullion_ticks", ("CT|", "US|")),

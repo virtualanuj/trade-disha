@@ -54,10 +54,10 @@ function packageChoices(own: readonly string[], seen: readonly string[]): string
 }
 
 /**
- * The Logs drawer's App log tab (E60): the server's log file, newest first. Warnings and
+ * The Logs drawer's App log tab: the server's log file, newest first. Warnings and
  * errors to start with; a search on the message, module or traceback. Read when the tab
  * opens, when a choice changes and on ↻: the log is not pushed, and nothing here polls.
- * A package filter, and All apps for every app's file merged by time (E77.9c), which adds
+ * A package filter, and All apps for every app's file merged by time, which adds
  * the app column.
  */
 export function AppLog({

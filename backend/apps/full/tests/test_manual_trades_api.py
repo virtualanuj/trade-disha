@@ -62,7 +62,7 @@ def test_ticket_open_edit_and_close_by_hand_through_the_api(client: TestClient) 
 
     closed = client.post(f"/api/paper-trades/{trade['id']}/close")
     assert closed.json()["exit_reason"] == "MANUAL"
-    stats = {s["scope"]: s for s in client.get("/api/journal/stats").json()["stats"]}
+    stats = {s["scope"]: s for s in client.get("/api/paper-trades/summary").json()["stats"]}
     assert stats["manual"]["trades"] == 1
     assert stats["overall"]["trades"] == 0
 

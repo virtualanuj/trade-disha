@@ -1,4 +1,4 @@
-"""Pulled 1-minute candles as the ticks a live feed would have sent (E76 research).
+"""Pulled 1-minute candles as the ticks a live feed would have sent.
 
 Each candle becomes four ticks: the open, then the extreme it reached first, the other,
 and the close (a rising candle is taken to dip first). A `CandleBuilder` fed them builds

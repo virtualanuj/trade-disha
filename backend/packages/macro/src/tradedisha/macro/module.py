@@ -14,6 +14,8 @@ if TYPE_CHECKING:
 
 
 class MacroModule(AppModule):
+    """What macro adds to an app: its market part, settings and tick store."""
+
     name = "macro"
     settings_model = MacroSettings
     # the currency futures, MCX crude and the gold and silver near futures (shared with

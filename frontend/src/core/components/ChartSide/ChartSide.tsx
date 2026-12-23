@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-/** The column left of the chart: its controls, then the legend (E52), so neither takes a
+/** The column left of the chart: its controls, then the legend, so neither takes a
  * row above the chart. */
 export function ChartSide({ side, children }: { side?: ReactNode; children?: ReactNode }) {
   return (

@@ -1,4 +1,4 @@
-"""cTrader Open API market data: spot gold and silver (XAUUSD, XAGUSD) for bullion (E65).
+"""cTrader Open API market data: spot gold and silver (XAUUSD, XAGUSD) for bullion.
 
 **Market data only.** cTrader is a broker's platform, and its Open API can place orders;
 this module never does. It sends only the messages in `SENDABLE` (authentication, the
@@ -107,7 +107,7 @@ class CtSocket(Protocol):
 SocketFactory = Callable[[str], Awaitable[CtSocket]]
 
 
-async def _open_socket(url: str) -> CtSocket:
+async def open_socket(url: str) -> CtSocket:
     return await _ws_connect(url)
 
 
@@ -208,6 +208,9 @@ class SpotMaker:
         self._ask: dict[int, float] = {}
 
     def on_spot(self, p: Mapping[str, Any], now_ms: int) -> Tick | None:
+        """One spot event as a tick at the middle of bid and ask. An event may carry only the
+        side that moved, so the other is remembered. None for an unknown symbol or
+        before any price."""
         sid = _int(p.get("symbolId"))
         name = self._names.get(sid) if sid is not None else None
         if sid is None or name is None:
@@ -272,14 +275,14 @@ class CtraderStream:
         *,
         host: Host = "demo",
         on_history: OnHistory | None = None,
-        socket_factory: SocketFactory = _open_socket,
+        socket_factory: SocketFactory = open_socket,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         heartbeat_s: float = HEARTBEAT_S,
         now_ms: Callable[[], int] = epoch_ms_now,
     ) -> None:
         """`on_history` gets each symbol's backfill once, at the first connect; `on_gap`,
         set after, gets at each later connect the closed minutes since the symbol's last
-        tick (E69).
+        tick.
 
         `connected`, `rejected` (and `error`, the last error's text), `reconnects`, the
         account and the token's scope are read by the cTrader drawer."""
@@ -428,6 +431,9 @@ class CtraderStream:
         return ws, maker
 
     async def _handshake(self, ws: CtSocket) -> SpotMaker:
+        """Everything between the socket opening and the first price, in the order cTrader wants it:
+        the app's login, the account's, the symbols' ids, the missing bars (the day's on the first
+        connection, the gap's on a later one), then the subscription."""
         c = self._creds
         await self._request(
             ws,
@@ -553,6 +559,7 @@ class CtraderStream:
         *,
         count: int | None = None,
     ) -> list[Bar]:
+        """A symbol's bars of `period` from `from_ms` to now, at most `count`."""
         payload: dict[str, Any] = {
             "ctidTraderAccountId": account,
             "symbolId": symbol_id,
@@ -578,6 +585,8 @@ async def _close_quietly(ws: CtSocket) -> None:
 
 @dataclass(frozen=True)
 class TokenPair:
+    """A refreshed access token with its refresh token; never printed."""
+
     access_token: str
     refresh_token: str
     expires_in_s: int

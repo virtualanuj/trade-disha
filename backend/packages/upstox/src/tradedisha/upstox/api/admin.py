@@ -1,4 +1,4 @@
-"""Admin -> Upstox (enhancement 85, spec §14.4): the daily login or the Analytics Token. The
+"""Admin -> Upstox (spec §14.4): the daily login or the Analytics Token. The
 token goes in and never comes out: the page sees it masked."""
 
 from __future__ import annotations

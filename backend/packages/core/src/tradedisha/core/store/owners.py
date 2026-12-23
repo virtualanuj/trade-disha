@@ -86,6 +86,8 @@ class StorePlan:
 
 @dataclass
 class PrunePlan:
+    """What a prune would do: the rows it deletes and what each store keeps, and for whom."""
+
     groups: list[TickGroup]  # every group considered
     delete: list[TickGroup]
     marks: dict[str, date]  # every store's mark after the prune
@@ -292,6 +294,8 @@ class TickOwners:
         self._seen: set[str] = set()
 
     def note(self, key: str, ts_ms: int) -> None:
+        """Record which markets want `key` on the tick's day, once a day per key: raw ticks are kept
+        until every one of them has let go (spec §9.2)."""
         d = day_number(ts_ms)
         if d != self._day:
             self._day, self._seen = d, set()

@@ -5,7 +5,7 @@ const TWO = [
   { exchange: 'MCX', tabs: ['GOLD', 'SILVER'] },
 ] as const satisfies readonly { exchange: string; tabs: readonly string[] }[]
 
-describe('tabGroups (E32)', () => {
+describe('tabGroups', () => {
   it('puts the indices on NSE, and each metal on MCX', () => {
     const groups = tabGroups(TWO)
     expect(groups).toEqual([

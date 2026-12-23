@@ -59,7 +59,7 @@ describe('RightColumn', () => {
     expect(props.onOpen).toHaveBeenCalledWith('chain')
   })
 
-  it('headlines minimised (E72): the chain fills, the headlines wait in the strip', () => {
+  it('headlines minimised: the chain fills, the headlines wait in the strip', () => {
     const props = setup({ newsMinimised: true })
     expect(slot('chain')).toHaveAttribute('data-fill', 'true')
     expect(screen.queryByTestId('right-news')).toBeNull()

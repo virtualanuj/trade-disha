@@ -45,7 +45,7 @@ class SyntheticUniverse:
     @classmethod
     def from_master(cls, master: list[Instrument], r: ResolvedIndex) -> SyntheticUniverse:
         """Every listed CE and PE at the resolved options expiry and the one after it, so
-        re-centring and the next expiry's chain (E68) can subscribe."""
+        re-centring and the next expiry's chain can subscribe."""
         later = sorted(
             {
                 i.expiry

@@ -134,7 +134,7 @@ def test_a_factor_switched_off_in_config_weighs_nothing_and_is_marked() -> None:
 
 
 def test_redraw_recomputes_the_overlays_from_a_repaired_minute_on() -> None:
-    """E69: after a gap's carried-forward minutes are replaced, the lines from the gap on
+    """After a gap's carried-forward minutes are replaced, the lines from the gap on
     are drawn again from the real candles; each point keeps its VWAP."""
     master = build_synthetic_master(TODAY)
     r = resolve_index(master, "NIFTY", TODAY, 25_000.0, strike_window=3)

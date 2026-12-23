@@ -1,4 +1,4 @@
-"""A restart rebuilds today's per-minute book and buy/sell split from recorded ticks (E49)."""
+"""A restart rebuilds today's per-minute book and buy/sell split from recorded ticks."""
 
 from __future__ import annotations
 

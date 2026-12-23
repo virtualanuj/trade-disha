@@ -38,6 +38,8 @@ NOT_ON_THE_PAGE = {
     "ReloadError",
     "RevertIn",
     "ScoreRowOut",
+    "TradeStatsOut",
+    "TradeSummaryOut",
 }
 # what another module adds to a core type: HealthResponse carries bullion's own health
 ADDED_BY = {"HealthResponse": "BullionHealth"}

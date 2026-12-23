@@ -1,4 +1,4 @@
-"""cTrader as a connection (enhancement 77, E77.4): the spot gold and silver stream and its
+"""cTrader as a connection: the spot gold and silver stream and its
 credentials behind core's protocols, bound to the `spot_metals` role.
 
 The hub opens it when bullion wants spot keys and credentials exist. A refused token is
@@ -25,7 +25,14 @@ from tradedisha.core.feed.provider import FeedHealth, Tick
 from tradedisha.core.market.candles import Candle
 from tradedisha.ctrader.auth import CtraderCredentials
 from tradedisha.ctrader.config import CtraderSettings
-from tradedisha.ctrader.feed.stream import Bar, CtraderStream, History, Host, SocketFactory
+from tradedisha.ctrader.feed.stream import (
+    Bar,
+    CtraderStream,
+    History,
+    Host,
+    SocketFactory,
+    open_socket,
+)
 
 log = logging.getLogger(__name__)
 
@@ -55,7 +62,7 @@ class CtraderConnection:
         self.host = host
         self._events = events
         self._now_ms = now_ms
-        self.socket_factory: SocketFactory | None = None  # tests fake the socket
+        self.socket_factory: SocketFactory = open_socket  # tests fake the socket
         # set by the session before the stream opens (core:connections.py:SpotHistory)
         self.on_history: Callable[[str, list[Candle], float | None], None] | None = None
         self.on_gap: Callable[[str, list[Candle]], None] | None = None
@@ -162,20 +169,18 @@ class CtraderFeed:
         self._symbols = [s for s in self._symbols if s not in gone]
 
     def _new_stream(self) -> CtraderStream | None:
+        """A stream on the saved credentials, not yet connected; None without any."""
         c = self._conn
         creds = c.creds.stream_credentials()
         if creds is None:
             return None
-        if c.socket_factory is None:
-            stream = CtraderStream(creds, self._symbols, host=c.host, on_history=c.history_hook)
-        else:
-            stream = CtraderStream(
-                creds,
-                self._symbols,
-                host=c.host,
-                on_history=c.history_hook,
-                socket_factory=c.socket_factory,
-            )
+        stream = CtraderStream(
+            creds,
+            self._symbols,
+            host=c.host,
+            on_history=c.history_hook,
+            socket_factory=c.socket_factory,
+        )
         stream.on_gap = c.gap_hook
         return stream
 

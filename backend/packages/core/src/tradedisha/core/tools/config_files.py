@@ -1,4 +1,4 @@
-"""The default files an app reads from its home's `config/` (E77.10): its parameter
+"""The default files an app reads from its home's `config/`: its parameter
 sections' seeds and the files its settings name, as paths relative to the home.
 
     cd backend && uv run python -m tradedisha.core.tools.config_files bullion

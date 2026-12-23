@@ -115,7 +115,7 @@ class View implements IPrimitivePaneView {
   }
 }
 
-/** The chart's days (E90): every other one shaded, a line where each starts, its date on top
+/** The chart's days: every other one shaded, a line where each starts, its date on top
  * and, under it, the picked strike's open, close, high and low.
  * Drawn on the time scale as it stands. */
 export class DayBands implements ISeriesPrimitive {

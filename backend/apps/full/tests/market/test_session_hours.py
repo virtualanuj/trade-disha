@@ -1,4 +1,4 @@
-"""NSE work stops at the close (enhancement 45): no index candles, chart bars or bias for
+"""NSE work stops at the close: no index candles, chart bars or bias for
 minutes outside the session, whatever reaches the socket after 15:30. Replayed, so the
 market clock is the recorded day's, as it is live."""
 

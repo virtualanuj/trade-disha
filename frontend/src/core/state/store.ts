@@ -31,7 +31,7 @@ function gatesByIndex(gates: GateOut[]): Record<string, GateOut> {
   return out
 }
 
-/** a signal without its evidence, for the history (enhancement 46) */
+/** a signal without its evidence, for the history */
 function brief(sig: SignalOut): SignalBriefOut {
   const out: Partial<SignalOut> = { ...sig }
   delete out.breakdown
@@ -53,7 +53,7 @@ export function pushCapped<T extends { t: number }>(list: T[], item: T, max = MA
 /** 10 s bars over a full MCX day (09:00 to 23:30) */
 const MAX_CHART_BARS = 5_400
 
-/** a chart at one interval other than 1 m (E27): loaded on demand, then kept by frames */
+/** a chart at one interval other than 1 m: loaded on demand, then kept by frames */
 export interface ChartSeries {
   candles: CandleOut[]
   overlays: OverlayOut[]
@@ -83,7 +83,7 @@ function withBar(cur: ChartSeries, b: ChartBar): ChartSeries {
       }
 }
 
-/** a chart's bars still open (E59): its own, and the volume bar under it */
+/** a chart's bars still open: its own, and the volume bar under it */
 export interface FormingBars {
   price?: CandleOut
   vol?: CandleOut
@@ -105,23 +105,23 @@ interface MarketStore {
   health: HealthResponse | null
   overlays: Record<string, OverlayOut[]>
   bias: Record<string, BiasOut>
-  /** today's bias at each minute close, per index or metal: the 1-minute chart's hover (E63) */
+  /** today's bias at each minute close, per index or metal: the 1-minute chart's hover */
   biasPoints: Record<string, BiasPoint[]>
   parameters: ParametersOut | null
   parametersEffectiveFrom: number | null
   /** active signal per index */
   signals: Record<string, SignalOut>
   /**
-   * today's signals, newest first; the evidence is not kept here (enhancement 46): only the
+   * today's signals, newest first; the evidence is not kept here: only the
    * signal card reads it, from `signals`
    */
   signalHistory: SignalBriefOut[]
   gates: Record<string, GateOut>
-  /** the market-wide quotes: SENSEX for the rates strip, cTrader's spot prices (E65) */
+  /** the market-wide quotes: SENSEX for the rates strip, cTrader's spot prices */
   quotes: QuoteOut[]
   /** headlines (spec §12); null until the first hello */
   news: NewsOut | null
-  /** each loaded module's tabs (E77.9), in the order the modules first set them */
+  /** each loaded module's tabs, in the order the modules first set them */
   tabs: Record<string, string[]>
   /** the open tab: an index (NSE) or a metal (MCX); '' until a module has tabs */
   selectedIndex: string
@@ -130,7 +130,7 @@ interface MarketStore {
   /** core's part of a hello; each module applies its own (`lib/modules.ts`) */
   applyHello: (p: HelloPayload) => void
   /** a market's day so far from its hello: the lines at each minute, and the bias at each
-   * close (E63), by index or metal; the names not given keep theirs */
+   * close, by index or metal; the names not given keep theirs */
   applyDay: (
     overlays: Record<string, OverlayOut[]>,
     biasPoints: Record<string, BiasPoint[]>,
@@ -152,7 +152,7 @@ interface MarketStore {
   /** a fetched chart; with a token, only while that fetch is the chart's current one */
   loadChart: (c: ChartOut, token?: number) => void
   applyChartBar: (b: ChartBar) => void
-  /** every chart's open bars, by `chartKey` (E59); each frame replaces the last */
+  /** every chart's open bars, by `chartKey`; each frame replaces the last */
   forming: Record<string, FormingBars>
   applyForming: (bars: FormingBarOut[]) => void
   applyNews: (news: NewsOut) => void

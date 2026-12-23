@@ -40,6 +40,8 @@ if TYPE_CHECKING:
 
 
 class NseModule(AppModule):
+    """What NSE adds to an app: its market part, routes, frames, parameters and tick store."""
+
     name = "nse"
     requires = ("macro",)
     settings_model = NseSettings

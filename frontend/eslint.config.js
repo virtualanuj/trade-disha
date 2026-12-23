@@ -9,7 +9,7 @@ import tseslint from 'typescript-eslint'
 
 const SRC = path.resolve(import.meta.dirname, 'src')
 
-/** where a file sits (tdv2 "Frontend"): core, a module, a connector, an app, or the entry */
+/** where a file sits (spec §11.4): core, a module, a connector, an app, or the entry */
 function areaOf(file) {
   const rel = path.relative(SRC, file).split(path.sep)
   if (rel[0] === '..' || rel.length === 1) return { kind: 'entry', name: '' }
@@ -25,7 +25,7 @@ const isTest = (file) =>
   /\.test\.[jt]sx?$/.test(file) || path.relative(SRC, file).startsWith('core/test/')
 
 /**
- * Why `from` may not import `to`, or null (E77.9b). Core imports no module, connector or
+ * Why `from` may not import `to`, or null. Core imports no module, connector or
  * app; a module imports core, macro and itself; a connector core and itself; an app and the
  * entry anything. Only the entry names `@app/modules`. Core's tests, and those of a feature
  * (`trade`, no market itself, so its figures need some), may use the full app's list and its
@@ -56,7 +56,7 @@ function refusal(from, to, test) {
   return null
 }
 
-/** The frontend's boundaries (tdv2 "Frontend"; type imports included), resolved by path. */
+/** The frontend's boundaries (spec §11.4; type imports included), resolved by path. */
 const boundaries = {
   rules: {
     folders: {

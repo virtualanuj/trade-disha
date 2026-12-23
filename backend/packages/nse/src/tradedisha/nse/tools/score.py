@@ -97,7 +97,7 @@ def copy_day(src_path: Path, dst_path: Path, day: date) -> int:
 
 
 def copy_gift(src: sqlite3.Connection, dst: sqlite3.Connection, day: date) -> None:
-    """The day's GIFT Nifty reading, so NIFTY's gap vote replays (none before E14)."""
+    """The day's GIFT Nifty reading, so NIFTY's gap vote replays (older days have none)."""
     if not src.execute("SELECT 1 FROM sqlite_master WHERE name = 'gift_nifty'").fetchone():
         return
     cols = "day, ref_ts, ref_close, preopen_ts, preopen_price, fetched_at"
@@ -110,7 +110,7 @@ def copy_gift(src: sqlite3.Connection, dst: sqlite3.Connection, day: date) -> No
 
 def copy_institutions(src: sqlite3.Connection, dst: sqlite3.Connection, day: date) -> None:
     """The FII and DII figures of the days before `day`, so their votes replay: the DIIs' are
-    read against their average (none before E93)."""
+    read against their average (older days have none)."""
     if not src.execute("SELECT 1 FROM sqlite_master WHERE name = 'institution_days'").fetchone():
         return
     cols = "day, investor, segment, bought, sold, long, short, fetched_at"

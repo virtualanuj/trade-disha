@@ -24,14 +24,17 @@ HELLO_MINUTES = 900  # of each contract's candles in `hello`
 
 
 class BullionFrames(FrameSource):
+    """Bullion's part of `/ws`: the metals' cards (`bullion`), closed candles, the MCX options and,
+    through the hub, the world prices in `quotes`. Ticks only mark a frame due; `push` sends it."""
+
     def __init__(self, hub: WsHub) -> None:
         super().__init__(hub)
         self._dirty: int | None = None  # t_in of newest gold / silver tick
         self._last_push = 0.0
-        self._futures: frozenset[str] = frozenset()  # the world futures last sent (E98)
-        self._options_dirty: int | None = None  # t_in of newest MCX option tick (E53)
+        self._futures: frozenset[str] = frozenset()  # the world futures last sent
+        self._options_dirty: int | None = None  # t_in of newest MCX option tick
         self._last_options_push = 0.0
-        # newest MCX tick since the last push: what in_to_out times (enhancement 43)
+        # newest MCX tick since the last push: what in_to_out times
         self._mcx_t_in: int | None = None
 
     def _bullion(self) -> BullionMarket | None:
@@ -43,8 +46,8 @@ class BullionFrames(FrameSource):
             b.candle_listeners.append(self._on_candle)
 
     def on_tick(self, st: StampedTick) -> bool:
-        """An MCX option, or the future it is written on, makes the options panel due
-        (E53); a contract the `bullion` frame; a spot symbol or a world future the `quotes`
+        """An MCX option, or the future it is written on, makes the options panel due;
+        a contract the `bullion` frame; a spot symbol or a world future the `quotes`
         frame. A new day's futures make the `bullion` frame due too: it names them."""
         b = self._bullion()
         if b is None:
@@ -102,7 +105,7 @@ class BullionFrames(FrameSource):
             self.hub.state.latency.record(hop("in_to_out", "mcx"), epoch_ms_now() - mcx_t_in)
 
     def _push_options(self, now: float, interval_ms: float) -> None:
-        """Every metal's MCX options in one `bullion_chain` frame (E53), at most once a
+        """Every metal's MCX options in one `bullion_chain` frame, at most once a
         `ws_chain_hz` interval, like the option chain; display only."""
         t_in = self._options_dirty
         if t_in is None or now - self._last_options_push < interval_ms:

@@ -1,4 +1,4 @@
-"""A pulled day played through the real pipeline, as the app would have run it (E76)."""
+"""A pulled day played through the real pipeline, as the app would have run it."""
 
 from __future__ import annotations
 

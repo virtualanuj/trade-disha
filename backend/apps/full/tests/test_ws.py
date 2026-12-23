@@ -120,7 +120,7 @@ def test_every_frame_carries_the_market_clock(
 
 
 def test_the_pusher_survives_an_index_the_session_no_longer_has(client: TestClient) -> None:
-    """A price or chain queued by a session since replaced (enhancement 45) must not end
+    """A price or chain queued by a session since replaced must not end
     the pusher: it had no guard, so no page got another frame until a restart."""
     hub = ws_hub(client)
     assert client.portal is not None
@@ -153,7 +153,7 @@ def test_flow_queued_while_no_page_is_open_is_not_sent_later(client: TestClient)
 
 
 def test_repaired_candles_send_every_page_a_fresh_hello(client: TestClient) -> None:
-    """E69: a feed gap's minutes were put in; the page reloads its candles from a hello."""
+    """A feed gap's minutes were put in; the page reloads its candles from a hello."""
     td = app_state(client)
     assert client.portal is not None
     with client.websocket_connect("/ws") as ws:

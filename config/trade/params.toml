@@ -32,5 +32,5 @@ exercise_tax_pct = 0.15        # STT on an option held to expiry, % of what it p
 gst_pct = 18.0                 # % of the brokerage and the fees
 square_off_fee = 50.0          # rupees, when the app squares a trade off (GST on top)
 
-[bank]                         # the paper bank that funds paper trades (E17, spec §8.5)
+[bank]                         # the paper bank that funds paper trades (spec §8.5)
 opening_balance = 2500000.0    # rupees; more later is a deposit, less a withdrawal

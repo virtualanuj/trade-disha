@@ -1,4 +1,4 @@
-"""Every § citation names a section that exists (E77.11b).
+"""Every § citation names a section that exists.
 
 Code comments, tests, the page's sources, the build scripts and the living docs cite spec.md
 and signal.md by section number (`spec §8.5`, `signal.md §6.2`). A citation belongs to

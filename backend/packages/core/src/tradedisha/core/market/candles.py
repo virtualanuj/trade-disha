@@ -7,7 +7,7 @@ minute before them was closed by the next tick or by the flush (so a live day an
 replay close the same minutes), but only within one IST day and never from a seeded
 (backfilled) candle.
 
-A builder may be given the trading session (`session(key, bar_start_ms)`, enhancement 45):
+A builder may be given the trading session (`session(key, bar_start_ms)`):
 outside it no candle opens, none is carried forward and none is seeded, so the snapshot a
 reconnect brings after the close cannot fill the evening with copies of the last minute.
 A tick outside the session still closes the candle in progress, carries the last candle
@@ -15,15 +15,15 @@ over the quiet minutes left before the close (as an in-session tick would have) 
 moves the volume and quote state; the NSE builder is given NSE hours, the metals' builders
 keep their own.
 
-Net volume (Milestone E8): Upstox does not say which side started a trade, so each tick's
+Net volume: Upstox does not say which side started a trade, so each tick's
 volume is signed here. A print at or above the ask, as it stood before the tick, is a buy;
 at or below the bid, a sell; in between, the tick rule decides (`trade_side`). Candles keep
 `buy_volume` and `sell_volume`; `None` means no side information (an index has no volume,
 and backfilled minutes come without trades). After a silence of more than `SIDE_GAP_MS`
 the first tick's volume is every trade missed, so it is counted in the volume but has no
-side (Milestone E13).
+side.
 
-Other bar sizes (E27): a builder can make bars of `bar_ms` instead of a minute, for the
+Other bar sizes: a builder can make bars of `bar_ms` instead of a minute, for the
 chart's 10 s and 30 s intervals only. Everything above holds per bar; `Candle.minute_ts`
 is then the bar's start.
 """
@@ -288,7 +288,7 @@ class CandleBuilder:
                 s.v_sum += c.volume
 
     def fill(self, key: str, candles: list[Candle]) -> list[Candle]:
-        """Put fetched minutes in for those a feed gap missed (E69); no listener fires.
+        """Put fetched minutes in for those a feed gap missed; no listener fires.
 
         A fetched candle replaces a closed carried-forward (synthetic) one of its minute, or
         is added after the last closed candle when the gap's minutes were never made (the
@@ -329,7 +329,7 @@ class CandleBuilder:
 
     def set_sides(self, key: str, sides: Mapping[int, tuple[int, int]]) -> int:
         """Give closed candles their buy and sell volume, by minute, where they have none
-        (backfilled minutes, from recorded trades: E49). Returns how many were set."""
+        (backfilled minutes, from recorded trades). Returns how many were set."""
         s = self._series.get(key)
         if s is None:
             return 0

@@ -66,7 +66,7 @@ class AppState:
     async def start_session(self, since: datetime | None = None) -> None:
         """Start the feed, as the Upstox login callback does (spec §14.1).
 
-        A session started on an earlier IST day is replaced first (enhancement 45): left
+        A session started on an earlier IST day is replaced first: left
         running overnight it would open the next morning on yesterday's instruments and a
         candle window of last evening's minutes. The fresh session starts as a process
         restart would (today's instrument file, expiries and strikes, the day's candles
@@ -93,7 +93,7 @@ class AppState:
 
     async def renew_session(self) -> bool:
         """On a lasting token nobody logs in each morning, so the app starts the new day
-        itself (enhancement 85, spec §14.4): from 08:45, a session that is an earlier day's,
+        itself (spec §14.4): from 08:45, a session that is an earlier day's,
         or that has not started, is started for today. One started today before 08:45 (a
         restart just after midnight) is renewed only until the markets open. True when it
         started one; a start that fails raises, and the next call tries again."""
@@ -113,7 +113,7 @@ class AppState:
 
     async def refresh_market_days(self) -> None:
         """Keep the exchanges' holidays and special sessions current from the exchange feed's
-        broker (enhancement 88, spec §4.1), on the live feed. Every clock reads the new list at
+        broker (spec §4.1), on the live feed. Every clock reads the new list at
         once. A failure leaves the last list in place, and is tried again later."""
         now = _time.monotonic()
         source: object = self.connections.get(self.settings.exchange_feed)
@@ -148,6 +148,6 @@ class AppState:
         return c.auth_state() if c is not None else "missing"
 
     def spot_auth(self) -> AuthState:
-        """The spot connection's credentials (cTrader's, E65)."""
+        """The spot connection's credentials (cTrader's)."""
         c = self.connections.get(self.settings.spot_metals)
         return c.auth_state() if c is not None else "not_configured"

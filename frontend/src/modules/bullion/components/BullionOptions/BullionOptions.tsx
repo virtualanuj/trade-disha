@@ -40,6 +40,7 @@ function Side({ s, side, minutes }: { s: OptionSideOut; side: 'call' | 'put'; mi
   return <>{side === 'call' ? cells : cells.reverse()}</>
 }
 
+/** One strike, call and put either side of it; the ATM row and the two walls are marked. */
 const Row = memo(function Row({ row, chain }: { row: OptionRowOut; chain: BullionChainOut }) {
   const isAtm = row.strike === chain.atm
   const wall =
@@ -67,7 +68,7 @@ const Row = memo(function Row({ row, chain }: { row: OptionRowOut; chain: Bullio
 })
 
 /**
- * A metal's MCX options (E53): the series read, its strikes around the future's price with
+ * A metal's MCX options: the series read, its strikes around the future's price with
  * OI, its change over the votes' window, premium and IV, and the walls the votes read.
  * Display only: bullion signals stay on the future.
  */

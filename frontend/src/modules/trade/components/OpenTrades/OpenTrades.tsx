@@ -32,7 +32,7 @@ interface Props {
 
 const COLUMNS = 11
 
-/** Opened by hand, with no signal (E23). */
+/** Opened by hand, with no signal. */
 export function ManualBadge() {
   return (
     <span
@@ -227,7 +227,7 @@ export function OpenTrades({
 }
 
 /**
- * The Trade button's hover card (E27): every open trade, all markets, one line each with its
+ * The Trade button's hover card: every open trade, all markets, one line each with its
  * live net P&L, and the total. Read only: closing and levels stay on the panel and the page.
  */
 export function OpenTradesPeek({ trades }: { trades: PaperTradeOut[] }) {

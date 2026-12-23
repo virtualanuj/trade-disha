@@ -1,7 +1,7 @@
 import { loadedModules, marketsOf, moduleFor, tradingOf } from './modules'
 import { APP } from '../../apps/full'
 
-describe('the full app’s modules and connectors (E77.9)', () => {
+describe('the full app’s modules and connectors', () => {
   it('lists the markets, features and connectors in the backend’s order', () => {
     expect(APP.modules.map((m) => m.name)).toEqual(['nse', 'bullion', 'macro', 'trade'])
     expect(APP.connectors.map((c) => c.name)).toEqual(['upstox', 'ctrader', 'coinbase'])
@@ -24,7 +24,7 @@ describe('loadedModules', () => {
 })
 
 describe('tradingOf', () => {
-  it('is the trade module’s part of the page, or none in an app without it (E80)', () => {
+  it('is the trade module’s part of the page, or none in an app without it', () => {
     expect(tradingOf(APP.modules)?.pages.map((p) => p.id)).toEqual(['trades'])
     expect(tradingOf(loadedModules(APP.modules, ['nse', 'macro']))).toBeUndefined()
   })

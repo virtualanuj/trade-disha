@@ -101,7 +101,7 @@ def test_load_calendar_reads_closed_days_and_other_hours(tmp_path: Path) -> None
 
 
 def test_in_session_is_the_trading_session_alone() -> None:
-    """Enhancement 45: the NSE candles are built only inside the session."""
+    """The NSE candles are built only inside the session."""
     thu = date(2026, 11, 12)
     c = _clock(datetime.combine(thu, time(12, 0), tzinfo=IST), frozenset({date(2026, 11, 13)}))
 

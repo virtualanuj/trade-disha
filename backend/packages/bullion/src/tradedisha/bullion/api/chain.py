@@ -1,7 +1,7 @@
-"""The MCX options panel: a metal's chain as the `bullion_chain` frame (E53). Spec §10.2.
+"""The MCX options panel: a metal's chain as the `bullion_chain` frame. Spec §10.2.
 
 Display only. The PCR, walls and skew come from the same helpers the votes use
-(`indicators/bullion_options.py`), so the panel and the Evidence table agree.
+(`indicators/options.py`), so the panel and the Evidence table agree.
 """
 
 from __future__ import annotations

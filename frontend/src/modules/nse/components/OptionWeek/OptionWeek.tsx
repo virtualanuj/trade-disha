@@ -55,10 +55,10 @@ const textOf = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const when = (ms: number) => `${fmtDate(ms)} ${fmtIstTime(ms).slice(0, 5)}`
 
 /**
- * The ten middle strikes of an expiry over its week (E89), calls or puts, in a drawer: a line
- * each, or one strike's candles, over the week or one day of it (E90). The server stores what it
+ * The ten middle strikes of an expiry over its week, calls or puts, in a drawer: a line
+ * each, or one strike's candles, over the week or one day of it. The server stores what it
  * fetches, so opening the chart reads that; it fetches only the first time an expiry is opened
- * and on Refresh. The index can be drawn with them, on a scale of its own (E91). Display only.
+ * and on Refresh. The index can be drawn with them, on a scale of its own. Display only.
  */
 export function OptionWeek({
   index,

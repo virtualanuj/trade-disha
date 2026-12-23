@@ -98,6 +98,9 @@ def _spot_key(master: list[Instrument], index: str) -> str:
 
 
 class NseMarket(MarketPart):
+    """NIFTY in a session: its prices, option chain, bias, signals, order flow, scorecard and
+    paper trades. The pieces are None until `load()` has wired them."""
+
     name = "nse"
     owners = ("nse", "nse_next")
     table: TickTable | None = "ticks"
@@ -122,7 +125,7 @@ class NseMarket(MarketPart):
         self.last_index_tick_ts: int | None = None
         self.master: list[Instrument] = []
         self.resolved: dict[str, ResolvedIndex] = {}
-        # NSE candles only inside the NSE session (enhancement 45): no evening fillers
+        # NSE candles only inside the NSE session: no evening fillers
         self.candles = CandleBuilder(session=self._in_session)
         self.candle_listeners: list[Callable[[Candle], None]] = []
         self.flow_listeners: list[Callable[[FlowReading], None]] = []
@@ -147,7 +150,7 @@ class NseMarket(MarketPart):
         return part if isinstance(part, NseMarket) else None
 
     def _in_session(self, _key: str, minute_ts: int) -> bool:
-        """The NSE trading session, where market hours are enforced (enhancement 45)."""
+        """The NSE trading session, where market hours are enforced."""
         return not self.session.enforce_hours or self.clock.in_session(minute_ts)
 
     # -- start ------------------------------------------------------------------------
@@ -379,7 +382,7 @@ class NseMarket(MarketPart):
         self.session.chart.on_minute_close(c)
 
     def unrecorded(self, key: str) -> bool:
-        """A next expiry's option key (E68): for the page alone; never one before the
+        """A next expiry's option key: for the page alone; never one before the
         first watch."""
         nexts: NextExpiryChains | None = self.__dict__.get("next_expiry")
         return nexts is not None and nexts.owns(key)
@@ -439,7 +442,7 @@ class NseMarket(MarketPart):
         self.session.on_signal(sig)
 
     def spot_candles(self, index: str) -> list[Candle]:
-        """An index's closed 1-minute spot candles, for its ATR-sized levels (E55)."""
+        """An index's closed 1-minute spot candles, for its ATR-sized levels."""
         r = self.resolved.get(index)
         return self.candles.closed(r.spot.instrument_key) if r is not None else []
 
@@ -643,7 +646,7 @@ class NseMarket(MarketPart):
 
     async def _baseline_new_strikes(self, change: SubscriptionChange) -> None:
         """Strikes that entered the window on a re-centre need an opening OI too; so do the
-        next expiry's chain when it opens and its own re-centres (E68)."""
+        next expiry's chain when it opens and its own re-centres."""
         rest = self.session.rest()
         if rest is None or self.chains is None:
             return
@@ -734,13 +737,13 @@ class NseMarket(MarketPart):
         )
 
     def _trade_source(self, index: str) -> TradeSource:
-        """An option's chart: `ticks`, under its index spot (E74)."""
+        """An option's chart: `ticks`, under its index spot."""
         r = self.resolved.get(index)
         if r is None:
             return TradeSource("ticks", None)
         return TradeSource("ticks", (f"{index} spot", r.spot.instrument_key, "ticks"))
 
-    # -- the next expiry's chain (E68) --------------------------------------------------
+    # -- the next expiry's chain --------------------------------------------------
 
     @functools.cached_property
     def next_expiry(self) -> NextExpiryChains:

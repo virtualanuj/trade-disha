@@ -20,7 +20,7 @@ function heatStyle(leg: LegOut, maxAbs: number): React.CSSProperties {
   return { background: `color-mix(in srgb, ${colour} ${String(Math.round(h * 28))}%, transparent)` }
 }
 
-/** opens the ticket for a trade by hand on one leg (E23) */
+/** opens the ticket for a trade by hand on one leg */
 type OnTrade = (strike: number, side: 'ce' | 'pe') => void
 
 /**
@@ -119,9 +119,8 @@ const Row = memo(function Row({
 
 /**
  * The option chain. With `onTrade`, each LTP is a button that opens a paper-trade ticket
- * for that strike and side (E23); it must be stable, so the memoised rows do not redraw.
- * `expiry` takes the place of the expiry date beside the index name (the expiry dropdown,
- * E68).
+ * for that strike and side; it must be stable, so the memoised rows do not redraw.
+ * `expiry` takes the place of the expiry date beside the index name (the expiry dropdown).
  */
 export function OptionChain({
   chain,

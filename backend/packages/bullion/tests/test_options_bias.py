@@ -1,4 +1,4 @@
-"""The MCX options votes in the bullion bias, with their evidence info (E53)."""
+"""The MCX options votes in the bullion bias, with their evidence info."""
 
 from __future__ import annotations
 

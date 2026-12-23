@@ -45,7 +45,7 @@ describe('SignalCard', () => {
       'A paper trade opens at the live price with the live target and stop',
     )
     expect(screen.getByText('open')).toBeInTheDocument() // the trading module's part
-    // an app without trades says nothing of them (E80)
+    // an app without trades says nothing of them
     rerender(<SignalCard signal={waiting} gate={undefined} now={waiting.ts_fired} />)
     expect(screen.getByTestId('levels-live')).toHaveTextContent('160.00')
     expect(screen.getByTestId('signal-card')).not.toHaveTextContent('paper trade')
@@ -80,7 +80,7 @@ describe('SignalCard', () => {
     expect(screen.getByText('SELL SILVER FUT')).toHaveClass('text-bear')
   })
 
-  it('tags ATR levels on an option, in index points through delta (E55)', () => {
+  it('tags ATR levels on an option, in index points through delta', () => {
     const atr: SignalOut = {
       ...signal,
       target_basis: 'atr',
@@ -96,7 +96,7 @@ describe('SignalCard', () => {
     expect(card).toHaveTextContent('delta 0.52 used for point conversion')
   })
 
-  it('tags ATR levels on a future, in rupees from the entry (E55)', () => {
+  it('tags ATR levels on a future, in rupees from the entry', () => {
     const atr: SignalOut = {
       ...signal,
       index: 'SILVER',
@@ -151,7 +151,7 @@ describe('SignalCard', () => {
     expect(card).toHaveTextContent('127.50')
     expect(card).toHaveTextContent('4:20')
     expect(card).toHaveTextContent('EMA9 above EMA21 by 0.10%')
-    expect(screen.queryByRole('button', { name: 'Paper trade' })).toBeNull() // no trading (E80)
+    expect(screen.queryByRole('button', { name: 'Paper trade' })).toBeNull() // no trading
   })
 
   it('explains why nothing fired', () => {

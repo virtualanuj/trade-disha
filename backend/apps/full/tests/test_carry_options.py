@@ -1,4 +1,4 @@
-"""A NIFTY option carried overnight and to its expiry (enhancement 82, spec §8.10): paid for
+"""A NIFTY option carried overnight and to its expiry (spec §8.10): paid for
 when bought, so no evening settlement or margin call; settled in cash at expiry against the
 index's average over its last half hour."""
 

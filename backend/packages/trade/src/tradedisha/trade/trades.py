@@ -5,7 +5,7 @@ price) and closes at target, stop, the square-off time, or by hand. It buys at t
 and sells at the bid. Nothing here places a real order, and nothing here opens a trade on its
 own.
 
-The trader can also open a trade by hand, with no signal (E23): any option in the chain
+The trader can also open a trade by hand, with no signal: any option in the chain
 window, or a metal's near-month future either way. Its `signal_id` is `MANUAL_SIGNAL_ID`.
 It takes the signal rule's target and stop at the fill, or levels the trader typed, and is
 held to the same gates plus the signal cut-off. The target and stop of any open trade can
@@ -16,7 +16,7 @@ the target/stop checks take the trade's side. Each manager runs one market's rul
 clock, square-off, lots, charges) and owns only that market's trades, so the index manager and
 the bullion manager share the `paper_trades` table without touching each other's rows.
 
-A trade is intraday, squared off on its day, or carried (E82.4, §8.10): held overnight to its
+A trade is intraday, squared off on its day, or carried (§8.10): held overnight to its
 contract's last day. A carried future is settled in cash every evening and closed on a margin
 call not met; an option held to its expiry is settled against the index. What falls due while
 the app is off or asleep is done in order when it is back (`_settle_up`).
@@ -140,8 +140,8 @@ class PaperTrade:
     # the payments held its premium or margin plus its charges.
     blocked: float = 0.0
     banked: bool = False  # funded by the paper bank, so its money moves there
-    levels_edited: bool = False  # target or stop changed after it opened (E23)
-    # the hint in force (E64): Book profit, Cut loss or Hold, why, and since when; a closed
+    levels_edited: bool = False  # target or stop changed after it opened
+    # the hint in force: Book profit, Cut loss or Hold, why, and since when; a closed
     # trade keeps the one it closed under
     hint: HintKind | None = None
     hint_reason: str | None = None
@@ -170,7 +170,7 @@ class PaperTrade:
 
     @property
     def is_manual(self) -> bool:
-        """Opened by hand, with no signal (E23)."""
+        """Opened by hand, with no signal."""
         return self.signal_id == MANUAL_SIGNAL_ID
 
     @property
@@ -244,7 +244,7 @@ _DB_COLS = ["idx" if c == "index" else c for c in _COLS]
 
 @dataclass(frozen=True)
 class HintChange:
-    """A trade's hint changed (E64): a `paper_trade_hints` row."""
+    """A trade's hint changed: a `paper_trade_hints` row."""
 
     trade_id: str
     ts: int
@@ -525,7 +525,7 @@ class PaperTradeManager[P]:
         self, signal_id: str, *, lots: int | None = None, product: Product = "INTRADAY"
     ) -> PaperTrade:
         """Open a trade from an active signal at the current price. `lots` overrides the
-        contract's default (E73); outside 1 to 100 it is refused and the signal stays."""
+        contract's default; outside 1 to 100 it is refused and the signal stays."""
         bad_lots = _lots_refusal(lots)
         if bad_lots:
             raise PaperError(bad_lots)
@@ -541,7 +541,7 @@ class PaperTradeManager[P]:
                 raise PaperError("this is a shadow signal, recorded for comparison only")
             raise PaperError(f"signal is no longer active ({known.status})")
         p = self._params()
-        c = self._signals.trade_contract(signal)  # a metal's may be its mini (E28)
+        c = self._signals.trade_contract(signal)  # a metal's may be its mini
         if c is None:
             raise PaperError("the contract this signal trades is not loaded")
         refusal = self._entry_gate(now, p, c, cutoff=None) or self._product_refusal(product, c, now)
@@ -598,7 +598,7 @@ class PaperTradeManager[P]:
     ) -> ManualQuote:
         """The ticket for a trade opened by hand: the contract, its price, the signal
         rule's target and stop there, the money it would take, and any refusal. `contract`
-        picks a metal's mini; `lots` overrides the contract's default (E28)."""
+        picks a metal's mini; `lots` overrides the contract's default."""
         c = self._contract(index, direction, strike, contract)
         p = self._params()
         bad_lots = _lots_refusal(lots)
@@ -666,13 +666,13 @@ class PaperTradeManager[P]:
         lots: int | None = None,
         product: Product = "INTRADAY",
     ) -> PaperTrade:
-        """Open a trade by hand, with no signal, at the current price (E23).
+        """Open a trade by hand, with no signal, at the current price.
 
         A level left out is the signal rule's at the fill; a typed one is kept, rounded to
-        the exchange's tick like every level (E92). Both must stand at the fill
+        the exchange's tick like every level. Both must stand at the fill
         (`check_levels`). `quoted` is the price the ticket
         showed: the trade records how far the fill was from it. `contract` picks a metal's
-        mini and `lots` overrides the contract's default lots (E28).
+        mini and `lots` overrides the contract's default lots.
         """
         c = self._contract(index, direction, strike, contract)
         bad_lots = _lots_refusal(lots)
@@ -733,8 +733,8 @@ class PaperTradeManager[P]:
         return trade
 
     def set_levels(self, trade_id: str, *, target: float, stop: float) -> PaperTrade:
-        """Change an open trade's target and stop (E23), rounded to the
-        exchange's tick (E92). They must stand at the current price, so a live feed is
+        """Change an open trade's target and stop, rounded to the
+        exchange's tick. They must stand at the current price, so a live feed is
         needed. The next tick is checked against them."""
         trade = self._find_open(trade_id)
         if not self._feed_live():
@@ -1171,8 +1171,8 @@ class PaperTradeManager[P]:
         self._close(trade, last.to_close(trade.side), at_ms, reason, "stale", age)
 
     def _hint(self, trade: PaperTrade, now: int) -> None:
-        """Work out the trade's hint at its latest price; a change is recorded and published
-        (E64). Advice only: the trade is not touched otherwise."""
+        """Work out the trade's hint at its latest price; a change is recorded and published.
+        Advice only: the trade is not touched otherwise."""
         price = self._price(trade.instrument_key)
         if price is None:
             return
@@ -1341,11 +1341,11 @@ class PaperTradeManager[P]:
             self._on_trade(trade)
 
 
-# -- journal ----------------------------------------------------------------------
+# -- the trades summary -------------------------------------------------------------
 
 
 @dataclass(frozen=True)
-class JournalStats:
+class TradeStats:
     """The trades summary for one scope, over closed trades; money in rupees, net of cost."""
 
     scope: str  # "overall" (index options), an index, "bullion", a metal, or "manual"
@@ -1361,7 +1361,7 @@ class JournalStats:
     non_live_fills: int
 
 
-def _stats(scope: str, closed: list[PaperTrade]) -> JournalStats:
+def _stats(scope: str, closed: list[PaperTrade]) -> TradeStats:
     """A scope's figures over `closed`; a break-even trade counts as a loss. The averages
     and hit rate are None with no trades to average."""
     nets = [t.net or 0.0 for t in closed]
@@ -1373,7 +1373,7 @@ def _stats(scope: str, closed: list[PaperTrade]) -> JournalStats:
         key = t.exit_reason or "UNKNOWN"
         by_reason[key] = by_reason.get(key, 0) + 1
     n = len(closed)
-    return JournalStats(
+    return TradeStats(
         scope=scope,
         trades=n,
         hits=len(wins),
@@ -1388,11 +1388,11 @@ def _stats(scope: str, closed: list[PaperTrade]) -> JournalStats:
     )
 
 
-def journal_stats(trades: Iterable[PaperTrade]) -> list[JournalStats]:
+def trade_stats(trades: Iterable[PaperTrade]) -> list[TradeStats]:
     """Overall (index options only) first, then one entry per index; then, when there are
     bullion trades, a `bullion` total and one entry per metal; last, when there are any,
     `manual`: every trade opened by hand, kept out of the others so they measure the
-    signals alone (E23). Only closed trades count. An option or a future is told by its
+    signals alone. Only closed trades count. An option or a future is told by its
     direction, so the trades of a market this app does not load count where they belong."""
     closed = [t for t in trades if not t.is_open]
     manual = [t for t in closed if t.is_manual]

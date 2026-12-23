@@ -55,8 +55,8 @@ interface Props {
 }
 
 /**
- * The paper bank's statement (E26), a view of the Trade page (E81): every cash move with the
- * cash, the margin used, the money arriving and what is free after it (spec §8.9); newest first
+ * The paper bank's statement, a view of the Trade page: every cash move with the
+ * cash, the margin held, the money arriving and what is free after it (spec §8.9); newest first
  * unless the trader flips the order.
  */
 export function BankStatement({ markets, revision, cashMoves, load = fetchBankStatement }: Props) {
@@ -213,9 +213,9 @@ export function BankStatement({ markets, revision, cashMoves, load = fetchBankSt
                     Charges
                   </th>
                   <th className={`${FIGURE} pl-6`}>Cash</th>
-                  <th className={FIGURE}>Margin used</th>
+                  <th className={FIGURE}>Margin held</th>
                   <th className={FIGURE}>Arriving</th>
-                  <th className={FIGURE} title="Cash less the margin used">
+                  <th className={FIGURE} title="Cash less the margin held">
                     Balance
                   </th>
                 </tr>
@@ -255,8 +255,8 @@ function tradeText(r: StatementRowOut): string {
 const OTHER_APP = "Another app's market: its detail is on that app's Trade page"
 
 /**
- * One statement line. Another app's market's trade (`own` false; one account per database,
- * E77.9c) is a plain ledger line: its money as any other, so the balance adds up, but no
+ * One statement line. Another app's market's trade (`own` false; one account per
+ * database) is a plain ledger line: its money as any other, so the balance adds up, but no
  * link, since this app's Trade page does not hold it. A figure the move leaves alone is blank;
  * the opening deposit is shown unsigned, every other move signed. Money arrives on a day, so
  * that row shows no time.

@@ -15,13 +15,13 @@ from tradedisha.nse.config import NseSettings
 VIX_KEY = "NSE_INDEX|India VIX"
 SENSEX_KEY = "BSE_INDEX|SENSEX"
 SECTOR_PREFIX = "Nifty "
-# The rates strip's quotes that no other view carries (Milestone E22): name -> key.
+# The rates strip's quotes that no other view carries: name -> key.
 STRIP_QUOTES: tuple[tuple[str, str], ...] = (("SENSEX", SENSEX_KEY),)
 
 
 @dataclass(frozen=True)
 class SectorQuote:
-    """A sector index beside the index it helps explain (Milestone E11)."""
+    """A sector index beside the index it helps explain."""
 
     name: str  # Upstox NSE_INDEX name: "Nifty Fin Service"
     label: str  # shown: "Fin Service"
@@ -44,7 +44,7 @@ def sector_label(name: str) -> str:
 
 @dataclass(frozen=True)
 class MarketQuote:
-    """A market-wide rate on the rates strip, such as SENSEX (Milestone E22). Display only."""
+    """A market-wide rate on the rates strip, such as SENSEX. Display only."""
 
     name: str
     ltp: float | None
@@ -99,7 +99,7 @@ class IndexStats:
     vix_change_pct: float | None = None
     updated_ts: int | None = None
     sectors: tuple[SectorQuote, ...] = ()
-    # the top bar's tickers (E70): the future's own day, and each price five minutes ago
+    # the top bar's tickers: the future's own day, and each price five minutes ago
     fut_day_high: float | None = None
     fut_day_low: float | None = None
     fut_change_pct: float | None = None
@@ -109,7 +109,7 @@ class IndexStats:
 
 @dataclass(frozen=True)
 class FutDay:
-    """The near-month future's side of an index's day (E70): its latest price, previous
+    """The near-month future's side of an index's day: its latest price, previous
     close, today's candles (the forming one last) and its price five minutes ago."""
 
     ltp: float | None = None

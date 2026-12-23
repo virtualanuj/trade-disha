@@ -38,7 +38,7 @@ class CandleOut(BaseModel):
     c: float
     v: int
     synthetic: bool
-    # Buyer- and seller-initiated volume (Milestone E8); None where the candle has no side
+    # Buyer- and seller-initiated volume; None where the candle has no side
     # information: an index, or a minute backfilled from the candle API.
     bv: int | None = None
     sv: int | None = None
@@ -57,7 +57,7 @@ class OverlayOut(BaseModel):
 
 
 class ChartOut(BaseModel):
-    """A chart at one interval (E27): closed bars, the lines at each, and the volume bars
+    """A chart at one interval: closed bars, the lines at each, and the volume bars
     (an index's future, or the metal itself) for VWAP and net volume."""
 
     name: str
@@ -77,7 +77,7 @@ class BiasPoint(BaseModel):
 
 
 class EvidenceInfoOut(BaseModel):
-    """Where an evidence row's data comes from (E48); absent from biases stored before."""
+    """Where an evidence row's data comes from; absent from biases stored before."""
 
     source: str
     hours: str = ""
@@ -98,7 +98,7 @@ class IndicatorOut(BaseModel):
     value: dict[str, float]
     weight: float
     contribution: float
-    enabled: bool = True  # False: switched off in the Evidence panel (E15); absent before
+    enabled: bool = True  # False: switched off in the Evidence panel; absent before
     info: EvidenceInfoOut | None = None
 
 
@@ -206,7 +206,7 @@ def candle_out(c: Candle) -> CandleOut:
 
 
 def overlay_out(o: OverlayPoint | ChartPoint) -> OverlayOut:
-    """The bias engine's minute lines or a chart interval's (E27): the same shape."""
+    """The bias engine's minute lines or a chart interval's: the same shape."""
     return OverlayOut(
         t=o.minute_ts,
         ema_fast=o.ema_fast,
@@ -295,8 +295,8 @@ async def _announce(state: AppState) -> ParametersOut:
 async def chart(
     name: str, state: State, interval: Literal["10s", "30s", "1m", "5m"] = "1m"
 ) -> ChartOut:
-    """A chart's closed bars at one interval (E27): an index, a metal or a spot symbol
-    (XAUUSD, E67); 404 for a name the session has no chart for. The bar still forming
+    """A chart's closed bars at one interval: an index, a metal or a spot symbol
+    (XAUUSD); 404 for a name the session has no chart for. The bar still forming
     comes only over the socket."""
     try:
         price, vol, lines = state.session.chart.bars(name.upper(), interval)
@@ -371,7 +371,7 @@ async def revert_parameters(version: int, body: RevertIn, state: State) -> Param
     return await _announce(state)
 
 
-# -- factor switches (Milestone E16) ------------------------------------------------
+# -- factor switches ------------------------------------------------
 
 
 class FactorIn(BaseModel):

@@ -1,6 +1,6 @@
 import type { BullionChainOut, BullionMetalOut, WorldOut } from '../types'
 
-/* Bullion's test objects, whole and typed (E77.9b: with their module) */
+/* Bullion's test objects, whole and typed (with their module) */
 
 /** MCX GOLD's near future, as the bullion snapshot sends it. */
 export function makeMetal(over: Partial<BullionMetalOut> = {}): BullionMetalOut {
@@ -46,7 +46,7 @@ export function makeMetal(over: Partial<BullionMetalOut> = {}): BullionMetalOut 
   }
 }
 
-/** GOLD's world price in rupees (enhancement 98), at the metal's own time. */
+/** GOLD's world price in rupees, at the metal's own time. */
 export function makeWorld(over: Partial<WorldOut> = {}): WorldOut {
   return {
     symbol: 'XAUUSD',

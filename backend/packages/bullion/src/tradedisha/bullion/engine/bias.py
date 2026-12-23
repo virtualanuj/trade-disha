@@ -1,14 +1,14 @@
-"""Bullion bias on each MCX near-month future: GOLD, GOLDM, SILVER, SILVERM (E29). Spec §25.
+"""Bullion bias on each MCX near-month future: GOLD, GOLDM, SILVER, SILVERM. Spec §25.
 
 The evidence is the trend group (EMA cross, VWAP position, supertrend on the 1-minute
 candles), the future's open-interest build-up, order flow (net traded volume, the book's
 lean), other markets (the dollar, the other metal's trend) and the metal's MCX options (put/
-call ratio change, OI walls, IV skew; E53), each group with its `bullion.*_weight` share
-(Milestone E13). Each minute is worked out
-`bullion.eval_offset_seconds` after it closes rather than at the close itself, so bullion
-never competes with the index engines for the same instant: a close only queues the
-minute, and `run_due` (called from the session's housekeeping, on the market clock) runs
-what has come due. Replay therefore times it exactly as live did.
+call ratio change, OI walls, IV skew), each group with its `bullion.*_weight` share.
+
+Each minute is worked out `bullion.eval_offset_seconds` after it closes rather than at the
+close itself, so bullion never competes with the index engines for the same instant: a
+close only queues the minute, and `run_due` (called from the session's housekeeping, on
+the market clock) runs what has come due. Replay therefore times it exactly as live did.
 """
 
 from __future__ import annotations
@@ -79,10 +79,10 @@ class BullionBiasEngine:
         group with no live reading gives its weight back to the others. Nothing is queued
         until `attach`."""
         self._tracker = tracker
-        self._hours = hours  # MCX's session, shown with the evidence (E48)
+        self._hours = hours  # MCX's session, shown with the evidence
         self._macro = macro  # the dollar for a minute (spec §16.2); none without currency data
-        self._world = world  # a metal's spot price vote (E65); none without cTrader
-        self._options = options  # the metal's MCX options votes (E53); none without them
+        self._world = world  # a metal's spot price vote; none without cTrader
+        self._options = options  # the metal's MCX options votes; none without them
         self._params = params
         self._store = BiasStore(conn)
         self._on_bias = on_bias
@@ -152,7 +152,7 @@ class BullionBiasEngine:
             weights=bullion_weights(p),
             neutral_band=p.bullion.neutral_band,
             idle_groups=BULLION_IDLE,
-            off=p.factors.off_for(metal),  # switched off in Config (E16)
+            off=p.factors.off_for(metal),  # switched off in Config
         )
         vwap = vwap_series(candles)[-1] if candles else None
         overlay = compute_overlays(candles, vwap, p.trend)
@@ -172,7 +172,7 @@ class BullionBiasEngine:
 
     def _peers(self, name: str) -> list[str]:
         """The other metal's full future, for GOLD and GOLDM alike: it trades the most, and
-        never the market's own metal (E29)."""
+        never the market's own metal."""
         own = family(name)
         return [m for m in self._tracker.contracts if m in METALS and m != own]
 

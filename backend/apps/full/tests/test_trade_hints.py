@@ -1,4 +1,4 @@
-"""The paper manager keeps each open trade's hint and records every change (enhancement 64)."""
+"""The paper manager keeps each open trade's hint and records every change."""
 
 from __future__ import annotations
 

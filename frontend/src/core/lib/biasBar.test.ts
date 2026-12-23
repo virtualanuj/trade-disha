@@ -20,7 +20,7 @@ describe('biasAlpha', () => {
   })
 })
 
-describe('biasStamps (E74)', () => {
+describe('biasStamps', () => {
   it('stamps the first bias and then each that has moved 0.10 from the last stamped', () => {
     expect(biasStamps([0.3, 0.35, 0.4, 0.42, 0.29, 0.31, -0.2])).toEqual([
       true, // the first
@@ -43,7 +43,7 @@ describe('biasStamps (E74)', () => {
   })
 })
 
-describe('biasRuns (E75)', () => {
+describe('biasRuns', () => {
   const bias = [pt(0, 0.4), pt(M, -0.3), pt(3 * M, 0.1)]
   const runs = (times: number[], barMs: number) =>
     biasRuns(times, barMs, bias).map((r) => [r.first, r.last, r.point.t])

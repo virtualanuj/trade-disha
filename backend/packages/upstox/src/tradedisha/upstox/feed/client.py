@@ -50,7 +50,7 @@ class FeedSocket(Protocol):
 SocketFactory = Callable[[str], Awaitable[FeedSocket]]
 
 
-async def _open_socket(url: str) -> FeedSocket:
+async def open_socket(url: str) -> FeedSocket:
     return await _ws_connect(url, max_size=MAX_MESSAGE_BYTES)
 
 
@@ -326,7 +326,7 @@ class UpstoxProvider:
         token: Callable[[], str | None],
         on_unauthorized: Callable[[], Awaitable[None]] | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
-        socket_factory: SocketFactory = _open_socket,
+        socket_factory: SocketFactory = open_socket,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
         """`token` gives None while logged out; `on_unauthorized` is awaited when Upstox rejects

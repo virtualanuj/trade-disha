@@ -43,7 +43,7 @@ def test_bullion_ticks_are_tracked_and_stay_out_of_the_index_ticks(client: TestC
 
 
 def test_a_contracts_card_carries_its_price_five_minutes_ago(client: TestClient) -> None:
-    """E70: the top bar's fast move reads the contract's own minutes."""
+    """The top bar's fast move reads the contract's own minutes."""
     td, tracker = with_bullion(client)
     now = td.clock.now_ms()
     minute = now - now % MINUTE_MS
@@ -197,7 +197,7 @@ def test_health_carries_the_bullion_status(client: TestClient) -> None:
     assert set(body) == {"status", "since_ms"}
 
 
-# -- a restart (E49) ----------------------------------------------------------------------
+# -- a restart ----------------------------------------------------------------------
 
 
 def test_the_session_restores_from_the_bullion_ticks_table(client: TestClient) -> None:

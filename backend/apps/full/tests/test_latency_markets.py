@@ -1,4 +1,4 @@
-"""MCX and spot prices measured like NSE's (enhancement 43, spec §13): the same four hops,
+"""MCX and spot prices measured like NSE's (spec §13): the same four hops,
 suffixed by market, from the tick bus to the browser's paint."""
 
 from typing import Any

@@ -22,7 +22,7 @@ export function useHash(): string {
 }
 
 /**
- * "trades" → the trades page, if the app has it, and so is any other hash the page answers to
+ * "trades" → the Trade page, if the app has it, and so is any other hash the page answers to
  * (`also`: "bank"); anything else, a page of another app's among them, is the dashboard.
  */
 export function viewFromHash(hash: string, pages: readonly PageEntry[]): View {

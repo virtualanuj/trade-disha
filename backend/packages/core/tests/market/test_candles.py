@@ -148,7 +148,7 @@ def test_store_roundtrip() -> None:
     assert store.count() == 1
 
 
-# -- net volume: which side initiated each trade (Milestone E8) -------------------------------
+# -- net volume: which side initiated each trade -------------------------------
 
 
 @pytest.mark.parametrize(
@@ -229,7 +229,7 @@ def test_store_roundtrip_with_and_without_sides() -> None:
     assert [(c.buy_volume, c.sell_volume) for c in got] == [(60, 30), (None, None)]
 
 
-# -- other bar sizes, for the chart intervals (E27) ----------------------------------------
+# -- other bar sizes, for the chart intervals ----------------------------------------
 
 S10 = 10_000
 
@@ -279,7 +279,7 @@ def test_a_bar_size_that_does_not_divide_a_minute_is_refused() -> None:
         CandleBuilder(bar_ms=7_000)
 
 
-# -- the trading session (enhancement 45) ------------------------------------------------
+# -- the trading session ------------------------------------------------
 # Outside the session no candle opens and none is carried forward: after the close, a
 # snapshot from a reconnect must not fill the evening with copies of the last minute.
 
@@ -311,7 +311,7 @@ def test_after_the_closing_flush_a_later_tick_fills_nothing() -> None:
 def test_a_tick_after_the_close_carries_the_quiet_minutes_up_to_the_close() -> None:
     """Silent from the first minute (closed by the flush), the next tick comes after the
     close: the minutes left before the close are carried forward, as an in-session tick
-    would have done, so the day has no hole (review of enhancement 45)."""
+    would have done, so the day has no hole."""
     b = CandleBuilder(session=_session)
     b.apply(tick(T0 + 1_000, 100.0))
     assert [c.minute_ts for c in b.flush_stale(T0 + M + 2_000)] == [T0]
@@ -367,7 +367,7 @@ def test_seeded_candles_outside_the_session_are_left_out() -> None:
     assert [c.minute_ts for c in b.closed("F")] == [T0 + M]
 
 
-# -- fill: the minutes a feed gap missed (E69) ----------------------------------------
+# -- fill: the minutes a feed gap missed ----------------------------------------
 
 
 def real(minute: int, close: float, vol: int = 10) -> Candle:

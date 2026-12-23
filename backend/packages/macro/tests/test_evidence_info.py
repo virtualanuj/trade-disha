@@ -1,4 +1,4 @@
-"""Each macro row says which contract it reads, its hours and the minutes there were (E48)."""
+"""Each macro row says which contract it reads, its hours and the minutes there were."""
 
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ def test_macro_info_names_each_contract_and_the_minutes_it_has() -> None:
     assert usd.hours == CURRENCY_HOURS
     assert (usd.data_from, usd.data_to) == (T0, T0 + 2 * M)
     assert usd.last_tick_ts == tracker.last_tick_ts("usdinr")
-    assert "dollar" not in info  # retired (E50)
+    assert "dollar" not in info  # retired
     crude = info["crude"]  # loaded, never ticked: the source, no span
     assert crude.hours == "09:00 to 23:30 IST"
     assert (crude.data_from, crude.data_to, crude.last_tick_ts) == (None, None, None)

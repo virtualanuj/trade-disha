@@ -1,4 +1,4 @@
-"""One paper trade with the signal it came from (E19): the Trade page's detail."""
+"""One paper trade with the signal it came from: the Trade page's detail."""
 
 from __future__ import annotations
 
@@ -74,7 +74,7 @@ def test_a_bullion_trade_resolves_through_the_same_endpoint(client: TestClient) 
 
 
 def test_a_trade_carries_its_hint_and_the_detail_its_hint_history(client: TestClient) -> None:
-    """Enhancement 64: the hint in force, every change, and what the first Book profit or Cut
+    """The hint in force, every change, and what the first Book profit or Cut
     loss would have netted."""
     tid, _ = open_index_trade(client)
     paper = manager_of(nse_of(feed_session(client)).book)

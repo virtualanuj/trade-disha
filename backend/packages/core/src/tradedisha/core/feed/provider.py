@@ -48,6 +48,8 @@ class SubscriptionChange:
 
 @dataclass(frozen=True, slots=True)
 class FeedHealth:
+    """One stream's health, as the provider reports it."""
+
     state: FeedState
     last_tick_ts: int | None
     reconnects: int

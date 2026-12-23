@@ -1,5 +1,4 @@
-"""Connections: how core and the markets reach a broker (enhancement 77; docs/tdv2.md
-"Connections").
+"""Connections: how core and the markets reach a broker (spec §6.1).
 
 A connection is infrastructure, shared by whichever markets need it; a market owns the
 keys it asks for, never the connection. A connector package (`upstox`, `ctrader`, `coinbase`)
@@ -170,6 +169,8 @@ class InstrumentSource(Protocol):
 
 
 class CandleSource(Protocol):
+    """1-minute candles and daily ranges from a broker's history."""
+
     async def intraday(self, key: str, *, before_ms: int) -> list[Candle]:
         """Today's closed 1-minute candles before `before_ms`, oldest first."""
 
@@ -290,6 +291,8 @@ class Droppable(Protocol):
 
 @dataclass(frozen=True)
 class ConnectionHealth:
+    """One connection's state, as the health frame and the top bar read it."""
+
     state: str  # the stream's: connecting, connected, disconnected; "idle" without one
     last_tick_ts: int | None
     reconnects: int

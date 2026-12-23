@@ -1,4 +1,4 @@
-"""The bias research (E76): pull NIFTY's history from Upstox, rebuild each day's bias
+"""The bias research: pull NIFTY's history from Upstox, rebuild each day's bias
 through the real pipeline, and measure how well each factor predicts.
 
     uv run python -m tradedisha.nse.tools.research pull --from 2026-11-16 --to 2026-12-16
@@ -102,6 +102,7 @@ def rebuilt_days(settings: NseSettings) -> list[tuple[date, Path]]:
 
 
 def _pull(args: argparse.Namespace, settings: NseSettings) -> None:
+    """`pull`: fetch past days' candles from the broker into the research store."""
     out = research_dir(settings)
     out.mkdir(parents=True, exist_ok=True)
     with contextlib.closing(sqlite3.connect(f"file:{args.db}?mode=ro", uri=True)) as db:
@@ -150,6 +151,7 @@ def parse_overrides(items: Sequence[str]) -> dict[str, float | str]:
 
 
 def _rebuild(args: argparse.Namespace, settings: NseSettings) -> None:
+    """`rebuild`: replay the pulled days, with a challenger's weights beside the app's if given."""
     out = research_dir(settings)
     store = HistoryStore(sqlite3.connect(out / "research.sqlite"))
     challenger = load_challenger(args.challenger) if args.challenger else None
@@ -210,7 +212,7 @@ def _contract_module(index: str) -> AppModule | None:
 def _with_sources(
     minutes: list[Minute], files: InstrumentSource, module: AppModule, name: str
 ) -> list[Minute]:
-    """Minutes stored before the evidence named its source (E48) get the near future."""
+    """Minutes stored before the evidence named its source get the near future."""
     days = {ms_to_ist(m.ts).date() for m in minutes if not source_symbol(m)}
     near = {d: module.near_symbol(files, d, name) for d in days}
     return [
@@ -295,6 +297,7 @@ def _app_bias_params(settings: NseSettings) -> dict[str, Any]:
 
 
 def _fit(args: argparse.Namespace, settings: NseSettings) -> None:
+    """`fit`: work out a challenger's weights and thresholds from the training days."""
     minutes, move = rebuilt_minutes(settings, to=args.train_until)
     rows = ic_table(minutes, move, horizons=(args.horizon,))
     weights = fit(rows, horizon=args.horizon, min_t=args.min_t)
@@ -341,6 +344,7 @@ def format_scores(scores: Sequence[ModelScore]) -> str:
 
 
 def _score(args: argparse.Namespace, settings: NseSettings) -> None:
+    """`score`: the app's rule against the challenger's, net rupees per signal."""
     trades: list[Trade] = []
     for _, path in rebuilt_days(settings):
         with read_only(path) as conn:

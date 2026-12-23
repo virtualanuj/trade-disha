@@ -13,7 +13,7 @@ export interface NextChainView {
 const NONE: NextChainView = { chain: null, unavailable: null }
 
 /**
- * The next expiry's chain of `index` (E68), from a socket open only while `on`: turning it
+ * The next expiry's chain of `index`, from a socket open only while `on`: turning it
  * off, changing the index or unmounting closes the socket, and the server drops the
  * strikes once no page has it open.
  */

@@ -1,4 +1,4 @@
-"""cTrader's credentials (E65, spec §15.1): entered in the app, stored, kept fresh.
+"""cTrader's credentials (spec §15.1): entered in the app, stored, kept fresh.
 
 The owner takes an access token and a refresh token from cTrader's Playground and pastes
 them into Admin -> cTrader, with the application's client id and secret (which default to
@@ -72,6 +72,8 @@ class CtraderCredentials:
         self.transport = transport
 
     def current(self) -> CtraderSet:
+        """The credentials in force: the newest saved row, its blanks filled from the settings; the
+        settings' alone before anything is saved. Each secret is masked in the log from here on."""
         row = self._conn.execute(
             "SELECT * FROM ctrader_credentials ORDER BY id DESC LIMIT 1"
         ).fetchone()
@@ -191,6 +193,8 @@ class CtraderCredentials:
         await self._events.publish(CtraderChanged(self.state()))
 
     def _insert(self, c: CtraderSet, source: Source) -> None:
+        """Save `c` as the newest row. An id or secret that is the settings' own is stored blank,
+        so a later change of the settings still counts."""
         s = self._settings
         self._conn.execute(
             "INSERT INTO ctrader_credentials (client_id, client_secret, access_token,"

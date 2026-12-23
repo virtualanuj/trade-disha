@@ -13,7 +13,7 @@ const KNOB = 'absolute top-0.5 h-2.5 w-2.5 rounded-full bg-bg transition-[left]'
 const LABEL =
   'inline-flex w-7 shrink-0 cursor-default select-none justify-center rounded-sm border font-mono text-[9px] uppercase leading-[13px] tracking-wide'
 
-/** A factor's on/off switch: on means it counts in the bias (E15, in Config since E16). */
+/** A factor's on/off switch: on means it counts in the bias. */
 export function FactorSwitch({ on, label, onChange, busy = false, title }: Props) {
   if (!onChange) {
     // Read only: a flat ON/OFF label, not a track and knob, so it does not look clickable.

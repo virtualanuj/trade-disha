@@ -59,7 +59,7 @@ export function LiveTopBar({
 const NONE_HIDDEN: readonly string[] = []
 
 /**
- * The rates strip (E26): each market's entries in the app's order, each part reading its
+ * The rates strip: each market's entries in the app's order, each part reading its
  * own prices so their frames re-render only it.
  */
 export function LiveRatesStrip({
@@ -70,7 +70,7 @@ export function LiveRatesStrip({
 }: {
   markets: readonly { name: string; market: MarketContribution }[]
   tabs: readonly string[]
-  /** exchanges whose tabs are hidden: their rates leave the strip too (enhancement 42) */
+  /** exchanges whose tabs are hidden: their rates leave the strip too */
   hidden?: readonly string[]
   onOpen: (tab: string) => void
 }) {
@@ -88,7 +88,7 @@ export function LiveRatesStrip({
 
 /**
  * The focus's signal card, its border green or red with a live signal, dashed without.
- * The app's trading module adds its part below (E80); `blocked` (the focus's prices not live)
+ * The app's trading module adds its part below; `blocked` (the focus's prices not live)
  * is for it. The clock is for the countdown.
  */
 export function SignalPanel({
@@ -129,7 +129,7 @@ export function SignalPanel({
   )
 }
 
-/** The view and the evidence that produced it, in one full-width panel (E9). */
+/** The view and the evidence that produced it, in one full-width panel. */
 export function BiasPanel({
   frame,
   focus,
@@ -196,15 +196,15 @@ export function NewsPanel({
   )
 }
 
-/** a chart's bars still open (E59), from the `chart_forming` frames */
+/** a chart's bars still open, from the `chart_forming` frames */
 function useForming(name: string, interval: ChartInterval) {
   return useMarketStore((s) => s.forming[chartKey(name, interval)])
 }
 
 /**
- * The 1-minute chart with the minute in progress as its last bar (E59): it moves with each
+ * The 1-minute chart with the minute in progress as its last bar: it moves with each
  * `chart_forming` frame (every 5 s) and the minute's close replaces it. Read here, so those
- * frames re-render the chart alone. The bias per minute (E63) is read here too, for the hover.
+ * frames re-render the chart alone. The bias per minute is read here too, for the hover.
  */
 export function LiveMinuteChart({
   name,
@@ -213,7 +213,7 @@ export function LiveMinuteChart({
   ...rest
 }: ComponentProps<typeof PriceChart> & { name: string }) {
   const forming = useForming(name, '1m')
-  // the bias at each minute close: by the cursor (E63) and in the bias bar (E75)
+  // the bias at each minute close: by the cursor and in the bias bar
   const bias = useMarketStore((s) => s.biasPoints[name])
   const shown = useMemo(() => withForming(candles, forming?.price), [candles, forming])
   const vol = useMemo(
@@ -232,29 +232,29 @@ export function LiveMinuteChart({
 }
 
 interface IntervalChartProps {
-  /** the index or metal in focus, or a metal's spot symbol (E67) */
+  /** the index or metal in focus, or a metal's spot symbol */
   name: string
   /** 1 m only for a spot chart: an index's or metal's is `LiveMinuteChart` */
   interval: ChartInterval
   signals: SignalBriefOut[]
   theme: Theme
   height: number
-  /** the chart's controls, in its side column (E52) */
+  /** the chart's controls, in its side column */
   side?: ReactNode
-  /** shade the London and US sessions (E57) */
+  /** shade the London and US sessions */
   sessions?: boolean
-  /** draw the net-volume pane; false for a spot chart, which has no volume (E67) */
+  /** draw the net-volume pane; false for a spot chart, which has no volume */
   volume?: boolean
-  /** whose bias the chart shows: on hover at 1 m (E63) and in the bias bar (E75); a spot
-   * chart's metal (E67) */
+  /** whose bias the chart shows: on hover at 1 m and in the bias bar; a spot
+   * chart's metal */
   biasOf?: string
-  /** run the bias bar along the top (E75) */
+  /** run the bias bar along the top */
   biasBar?: boolean
   load?: typeof fetchChart
 }
 
 /**
- * The chart at 10 s, 30 s or 5 m (E27), or a spot chart at any interval (E67): loaded once
+ * The chart at 10 s, 30 s or 5 m, or a spot chart at any interval: loaded once
  * when it comes on screen (and again after a reconnect clears it), then kept by the
  * socket's `chart_bar` frames.
  */
@@ -273,7 +273,7 @@ export function LiveIntervalChart({
 }: IntervalChartProps) {
   const key = chartKey(name, interval)
   const series = useMarketStore((s) => s.chartBars[key])
-  // the bias per minute: the hover at 1 m (E63) and the bias bar at any interval (E75)
+  // the bias per minute: the hover at 1 m and the bias bar at any interval
   const bias = useMarketStore((s) => (biasOf !== undefined ? s.biasPoints[biasOf] : undefined))
   // before the early return below: hooks run on every render, loaded or not
   const forming = useForming(name, interval)

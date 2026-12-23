@@ -1,4 +1,4 @@
-"""Macro's own gold and silver legs (E77.1, spec §16.1): NIFTY's gold vote reads the same
+"""Macro's own gold and silver legs (spec §16.1): NIFTY's gold vote reads the same
 near future bullion trades, built from the same ticks, without the bullion tracker.
 
 These tests read both packages on purpose: they prove the two trackers agree.
@@ -80,7 +80,7 @@ def test_the_view_reads_gold_and_silver_from_the_macro_tracker() -> None:
 
 def test_a_late_tick_never_moves_gold_freshness_back() -> None:
     """Macro judges freshness by its newest tick; bullion by the last one received. They
-    part only when a tick older than the newest arrives last (a choice, stated in E77.1)."""
+    part only when a tick older than the newest arrives last (a choice)."""
     macro, _ = _gold_only()
     macro.on_tick(macro_tick(GOLD_KEY, 5, 1000.0))
     macro.on_tick(macro_tick(GOLD_KEY, 0, 999.0))  # late
@@ -113,7 +113,7 @@ def test_macro_gold_matches_what_bullion_would_have_given(
 ) -> None:
     """In-order ticks, with quiet minutes, a backfill seed and the session's half-second
     flush in between: macro's gold closes and freshness equal those read from bullion's
-    near contract before E77.1."""
+    near contract."""
     macro, bullion = _gold_only()
     backfill = [
         Candle(GOLD_KEY, T0 + m * MINUTE_MS, 990.0 + m, 991.0 + m, 989.0 + m, 990.5 + m, 10)

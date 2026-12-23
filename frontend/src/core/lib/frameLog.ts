@@ -19,7 +19,7 @@ export function utf8Bytes(text: string): number {
   return n
 }
 
-/** How many of the main socket's frames are kept for the Data drawer (enhancement 56). */
+/** How many of the main socket's frames are kept for the Data drawer. */
 export const FRAME_LOG_MAX = 500
 
 export interface LoggedFrame {
@@ -31,7 +31,7 @@ export interface LoggedFrame {
   /** the frame's size as sent, in UTF-8 bytes (`utf8Bytes`) */
   bytes: number
   frame: WireFrame
-  /** who reads it: 'core', or the module that owns its type (E77.9) */
+  /** who reads it: 'core', or the module that owns its type */
   owner: string
   /** the owner's line on what it carries; absent: core's */
   line?: FrameLine | undefined

@@ -3,7 +3,7 @@ export interface Tab {
   label: string
 }
 
-/** One exchange's tabs on the dashboard (E32): a market module's (NSE, MCX). */
+/** One exchange's tabs on the dashboard: a market module's (NSE, MCX). */
 export interface TabGroup {
   exchange: Exchange
   tabs: Tab[]

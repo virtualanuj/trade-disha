@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Literal
 
-# "flow" is bullion's order flow (Milestone E13); the index reads order flow at the trigger
+# "flow" is bullion's order flow; the index reads order flow at the trigger
 Group = Literal["trend", "oi", "premium", "flow", "macro", "options"]
 # "info": shown with the evidence, never weighted (silver in the macro group)
 Quality = Literal["ok", "warming", "partial", "info"]
@@ -13,7 +13,7 @@ Quality = Literal["ok", "warming", "partial", "info"]
 
 @dataclass(frozen=True)
 class EvidenceInfo:
-    """Where a reading's data comes from and what of it there is (E48), shown on hover.
+    """Where a reading's data comes from and what of it there is, shown on hover.
 
     `source` names the feed and the instrument, `hours` when that market trades. The span
     is the first and last minute of data the reading had (epoch ms, minute starts), and
@@ -39,7 +39,7 @@ class IndicatorResult:
     note: str
     quality: Quality = "ok"
     value: dict[str, float] = field(default_factory=dict)
-    info: EvidenceInfo | None = None  # filled in by the engines (E48)
+    info: EvidenceInfo | None = None  # filled in by the engines
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "score", max(-1.0, min(1.0, float(self.score))))

@@ -8,7 +8,7 @@ afterEach(() => {
   useTradeStore.setState({ chartTradeId: null })
 })
 
-describe('TradeChartButton (E74)', () => {
+describe('TradeChartButton', () => {
   it.each([
     ['an open trade', trade],
     ['a closed trade', closedTrade('c1', 120)],

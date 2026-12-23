@@ -41,7 +41,7 @@ export function instrumentName(x: {
 
 /**
  * "25300 CE", "25300 PE", "FUT long" or "FUT short"; a metal's mini names itself,
- * "GOLDM FUT long" (E28), when its symbol is not its metal's.
+ * "GOLDM FUT long", when its symbol is not its metal's.
  */
 export function instrumentLabel(x: {
   direction: SignalDirection

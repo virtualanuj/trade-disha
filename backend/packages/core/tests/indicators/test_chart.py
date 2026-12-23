@@ -1,4 +1,4 @@
-"""Chart bars and lines at other intervals (E27): pure maths over candle series."""
+"""Chart bars and lines at other intervals: pure maths over candle series."""
 
 from __future__ import annotations
 

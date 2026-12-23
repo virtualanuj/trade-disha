@@ -19,6 +19,8 @@ from tradedisha.core.parameters.model import Trend
 
 @dataclass(frozen=True)
 class BiasComputed:
+    """One minute's bias for one market, with the chart lines of the same minute."""
+
     index: str
     minute_ts: int
     bias: Bias

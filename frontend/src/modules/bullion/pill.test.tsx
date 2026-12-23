@@ -7,7 +7,7 @@ import { makeHealth } from '../../core/test/fixtures'
 import { BULLION } from './module'
 import type { BullionHealth } from './types'
 
-/* Bullion's market pill in the top bar: MCX keeps its own hours (E77.9b: the module's) */
+/* Bullion's market pill in the top bar: MCX keeps its own hours (the module's) */
 
 const health = makeHealth()
 

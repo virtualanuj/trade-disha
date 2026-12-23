@@ -181,7 +181,7 @@ def test_iter_day_holds_no_statement_open_between_minutes() -> None:
 
 def test_a_flush_is_one_commit() -> None:
     """The connection is in autocommit: without a BEGIN every row commits alone, and the
-    live app rewrote the same pages 43 times a second (enhancement 79.1)."""
+    live app rewrote the same pages 43 times a second."""
     conn = connect(":memory:")
     store = TickStore(conn)
     for i in range(5):

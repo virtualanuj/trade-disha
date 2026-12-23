@@ -15,7 +15,7 @@ export function parseLots(text: string): number | null {
   return Number.isInteger(v) && v >= 1 && v <= 100 ? v : null
 }
 
-/** The lots each market (NIFTY, GOLD, GOLDM, …) last opened a paper trade with (E73), so
+/** The lots each market (NIFTY, GOLD, GOLDM, …) last opened a paper trade with, so
  * the signal card and a ticket start from them; kept until the page reloads, never stored:
  * the default in Config is the lasting one. */
 const lastLots = new Map<string, number>()

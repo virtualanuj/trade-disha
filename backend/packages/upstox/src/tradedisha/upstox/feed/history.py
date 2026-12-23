@@ -1,4 +1,4 @@
-"""Upstox's minute history (E76): the `HistorySource` behind the bias research.
+"""Upstox's minute history: the `HistorySource` behind the bias research.
 
 Listed contracts come from the v3 historical candles; expired ones (last month's weekly
 options and futures) from the expired-instruments API, whose keys carry the expiry
@@ -35,12 +35,8 @@ MAX_RETRIES = 5
 FIRST_BACKOFF_S = 1.0
 
 
-def live_key(key: str) -> str:
-    """An expired key back to the live one: `NSE_FO|42755|08-12-2026` -> `NSE_FO|42755`."""
-    return "|".join(key.split("|")[:2])
-
-
 def expired_key(key: str, expiry: date) -> str:
+    """The key of a contract that has expired: `NSE_FO|42755` -> `NSE_FO|42755|08-12-2026`."""
     return f"{key}|{expiry:%d-%m-%Y}"
 
 
@@ -99,6 +95,7 @@ class UpstoxHistory:
         return parse_rows(key, (data or {}).get("candles") or [])
 
     def _get(self, url: str, key: str) -> Any:  # noqa: ANN401 - decoded JSON
+        """One GET, paced; waits and tries again while Upstox asks to slow down (429)."""
         backoff = FIRST_BACKOFF_S
         for _ in range(MAX_RETRIES):
             self._pace()

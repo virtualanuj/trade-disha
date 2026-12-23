@@ -1,4 +1,4 @@
-"""Coinbase's public REST (E98): which contract is read, and its recent minutes."""
+"""Coinbase's public REST: which contract is read, and its recent minutes."""
 
 from __future__ import annotations
 

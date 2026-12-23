@@ -1,5 +1,5 @@
 """What to do with an open paper trade now: book the profit, cut the loss, or hold
-(enhancement 64, spec §8.6). Advice only: nothing here closes or changes a trade.
+(spec §8.6). Advice only: nothing here closes or changes a trade.
 
 A pure function of the trade's prices, its market's latest bias label and the time left to
 square-off; `PaperTradeManager` feeds it and records each change.
@@ -19,6 +19,8 @@ _OPPOSITE: dict[bool, Label] = {True: "Bearish", False: "Bullish"}
 
 
 class HintInputs(NamedTuple):
+    """What an open trade's hint is worked out from."""
+
     side: int  # +1 bought (an option or a long future), -1 a short future
     bullish: bool  # the view the trade backs: a call or a long future; a put or short is not
     entry: float

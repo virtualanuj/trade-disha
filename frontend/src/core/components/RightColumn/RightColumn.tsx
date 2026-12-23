@@ -29,7 +29,7 @@ interface Props {
  * The right-hand column (spec §11.1 "Right column with headlines"): the option chain on
  * top, the headlines below. An expanded panel fills the column unless both are expanded,
  * when a divider sets the headlines' height. A minimised one leaves the column for the
- * narrow strip on the right edge (E72), whose button brings it back; with nothing
+ * narrow strip on the right edge, whose button brings it back; with nothing
  * expanded the strip is all there is.
  */
 export function RightColumn({

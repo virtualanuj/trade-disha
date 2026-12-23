@@ -13,7 +13,7 @@ interface Props {
   onChange: (next: ExpiryChoice) => void
 }
 
-/** The option chain's expiry (E68): the current and the next date, DD/MM/YYYY, where the
+/** The option chain's expiry: the current and the next date, DD/MM/YYYY, where the
  * chain's expiry date was shown. The next one is for viewing only. */
 export function ExpirySelect({ current, next, value, nextBlocked, onChange }: Props) {
   return (

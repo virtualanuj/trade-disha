@@ -1,5 +1,5 @@
 """Paper trades in tests (needs `tradedisha.trade`): a market's book as the manager it is, and
-a closed trade for the journal."""
+a closed trade for the summary."""
 
 from __future__ import annotations
 

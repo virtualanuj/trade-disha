@@ -1,4 +1,4 @@
-"""A chart of each trade (E74): the traded instrument's price over the trade, and its
+"""A chart of each trade: the traded instrument's price over the trade, and its
 underlying's, from the recorded ticks."""
 
 from __future__ import annotations

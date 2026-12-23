@@ -1,5 +1,5 @@
 """After a feed gap: the carried-forward minutes are fetched from the exchange feed's
-candles and put in (E69)."""
+candles and put in."""
 
 import asyncio
 from collections.abc import Callable

@@ -2,7 +2,7 @@ import type { IndexPrices, IndexStatsOut } from './types'
 import { pct } from '../../core/lib/rates'
 import type { Ticker } from '../../core/lib/tickers'
 
-/** An index tab's tickers (E70): its spot and its near-month future, each with its own day. */
+/** An index tab's tickers: its spot and its near-month future, each with its own day. */
 export function indexTickers(
   focus: string,
   prices: Record<string, IndexPrices>,

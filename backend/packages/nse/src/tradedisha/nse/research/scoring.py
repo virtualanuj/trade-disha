@@ -1,4 +1,4 @@
-"""Net rupees per signal, the yardstick the owner chose (E76 research).
+"""Net rupees per signal, the yardstick the owner chose.
 
 A rebuilt day's signals are bought at their entry price, one lot each, and closed at the
 target or the stop if the outcome tracker saw one touched first, else at the option's last
@@ -23,6 +23,8 @@ COST = 60.0  # rupees
 
 @dataclass(frozen=True)
 class Trade:
+    """One signal of a replay as a trade of one lot, with its net result."""
+
     day: date
     model: str  # "app" or "challenger"
     signal_id: str

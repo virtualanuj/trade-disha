@@ -3,7 +3,7 @@ interface Props {
   onChange: (next: boolean) => void
 }
 
-/** Shows or hides the London and US session bands on a bullion chart (E57), for the
+/** Shows or hides the London and US session bands on a bullion chart, for the
  * chart's side column. */
 export function ChartSessions({ value, onChange }: Props) {
   return (

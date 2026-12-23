@@ -1,4 +1,4 @@
-"""Coinbase as a connection (E98): no login, a stream on the wanted contracts, its first
+"""Coinbase as a connection: no login, a stream on the wanted contracts, its first
 backfill and a reconnect's missed minutes."""
 
 from __future__ import annotations

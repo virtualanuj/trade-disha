@@ -82,7 +82,7 @@ def test_flow_mix_weights_must_sum_to_one() -> None:
     assert e.value.errors[0]["field"] == "nse.flow"
 
 
-# -- macro (Milestone E12) ---------------------------------------------------------------
+# -- macro ---------------------------------------------------------------
 
 
 def test_macro_defaults_limits_and_help_text() -> None:
@@ -101,12 +101,12 @@ def test_macro_defaults_limits_and_help_text() -> None:
 
 def test_the_institution_votes_start_switched_off() -> None:
     """A version saved before them lacks the switches and takes these, so its signals stay
-    as they were (E93)."""
+    as they were."""
     f = NseParams.model_validate({"factors": {"gold": "on"}}).factors
     assert (f.fii_activity, f.dii_activity) == ("off", "off")
 
 
-# -- ATR-sized target and stop (E55) -------------------------------------------------------
+# -- ATR-sized target and stop -------------------------------------------------------
 
 
 def test_atr_levels_are_on_by_default_for_options() -> None:
@@ -124,7 +124,7 @@ def test_the_atr_stop_floor_cannot_pass_its_cap() -> None:
     "lacks",
     [
         pytest.param(["macro", "weights.macro"], id="macro"),
-        pytest.param(["factors"], id="factor switches (E16)"),
+        pytest.param(["factors"], id="factor switches"),
         pytest.param(
             [
                 "signal.levels",
@@ -134,7 +134,7 @@ def test_the_atr_stop_floor_cannot_pass_its_cap() -> None:
                 "signal.atr_min_stop_pct",
                 "signal.atr_max_stop_pct",
             ],
-            id="ATR levels (E55)",
+            id="ATR levels",
         ),
     ],
 )
@@ -150,7 +150,7 @@ def test_a_version_with_the_flat_cost_still_loads_without_it() -> None:
 
 
 def test_a_version_with_bank_niftys_expiry_points_loads_without_them() -> None:
-    """BANKNIFTY is no longer an index of the app (E61): its points go at the next save."""
+    """BANKNIFTY is no longer an index of the app: its points go at the next save."""
     stored = NseParams().model_dump(mode="json")
     stored["signal"]["expiry_points"]["BANKNIFTY"] = {"target": 100.0, "stop": 50.0}
     assert NseParams.model_validate(stored) == NseParams()

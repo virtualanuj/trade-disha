@@ -1,4 +1,4 @@
-"""The package boundaries (enhancement 77; docs/tdv2.md "Layering").
+"""The package boundaries (spec §2.1).
 
 core <- connectors (upstox, ctrader, coinbase), core <- trade, and core <- macro <- {nse, bullion}.
 Markets never import a connector, connectors never import a market, nse and bullion never
@@ -7,7 +7,7 @@ import each other, nothing imports trade (markets reach it through
 feed or store module and no connector.
 
 Core knows the markets only through the module seam (`core:modules.py`). `KNOWN` would
-list a crossing with the milestone that removes it; it is empty, and a crossing not on it
+list a crossing with what will remove it; it is empty, and a crossing not on it
 fails, as does an entry that no longer crosses.
 """
 
@@ -30,8 +30,8 @@ MAY_IMPORT: dict[str, frozenset[str]] = {
 }
 GENERATED = "upstox/feed/proto"
 
-# (importing module, imported package) -> the milestone that removes the crossing; empty
-# since E77.5a took the composition out of core. A new crossing fails.
+# (importing module, imported package) -> what will remove the crossing. Empty: a new
+# crossing fails.
 KNOWN: dict[tuple[str, str], str] = {}
 
 

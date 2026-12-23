@@ -19,7 +19,7 @@ const HOP_LABEL: Record<string, string> = {
   loop_lag: 'backend event-loop lag',
 }
 
-/** Where the source clock is: Upstox stamps its send time; cTrader its spot event (E43, E65). */
+/** Where the source clock is: Upstox stamps its send time; cTrader its spot event. */
 const SRC_LABEL: Record<LatMarket, string> = {
   nse: 'Upstox → app (not budgeted)',
   mcx: 'Upstox → app (not budgeted)',
@@ -119,7 +119,7 @@ function useMetrics(): MetricsResponse | null {
   return m
 }
 
-/** One section per market the app loads (enhancement 43), its four hops (MCX's then the
+/** One section per market the app loads, its four hops (MCX's then the
  * bullion evaluation lag); the shared loop lag last. */
 function OverlayBody({
   grid,

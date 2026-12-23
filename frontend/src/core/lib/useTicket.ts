@@ -4,7 +4,7 @@ import type { TicketTarget } from '../api/types'
 import { useTrading } from './modules'
 
 /**
- * A market's ticket for a trade by hand (E23): which contract it is for, and the app's
+ * A market's ticket for a trade by hand: which contract it is for, and the app's
  * trading module, which shows it. `openTicket` is undefined in an app without trades, so
  * a market draws no trade buttons; its identity is stable, for memoised rows.
  */

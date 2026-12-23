@@ -1,4 +1,4 @@
-"""Index options paper-traded by hand (enhancement 23). Spec §8.1, §8.3.
+"""Index options paper-traded by hand. Spec §8.1, §8.3.
 
 Any option in the chain window, with the signal formula's target and stop at the fill unless
 the trader typed their own, under the same gates as a signal trade plus the signal cut-off.

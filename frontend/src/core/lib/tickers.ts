@@ -1,9 +1,9 @@
 import type { PriceLive } from './liveness'
 
-/** What a ticker is priced like: the fast-move threshold depends on it (E70). */
+/** What a ticker is priced like: the fast-move threshold depends on it. */
 export type Family = 'index' | 'gold' | 'silver'
 
-/** One ticker in the top bar (E70): the open tab's own prices, from its market's module
+/** One ticker in the top bar: the open tab's own prices, from its market's module
  * (`MarketContribution.Tickers`). Display only. */
 export interface Ticker {
   /** NIFTY, NIFTY FUT, SILVER, XAGUSD */
@@ -18,12 +18,12 @@ export interface Ticker {
   /** the price five minutes ago (the backend's `price_ago`); null after a gap */
   ago5m: number | null
   family: Family
-  /** how live it is (enhancement 97: the metals and spot); null before its first price */
+  /** how live it is (the metals and spot); null before its first price */
   live?: PriceLive | null
 }
 
 /**
- * A fast move (E70): the price has moved at least this many percent in five minutes.
+ * A fast move: the price has moved at least this many percent in five minutes.
  * Twice it is a strong one. Display only, so a constant rather than a parameter.
  */
 export const FAST_MOVE_PCT: Record<Family, number> = { index: 0.2, gold: 0.25, silver: 0.4 }
@@ -46,7 +46,7 @@ export interface FastMove {
   threshold: number
 }
 
-/** The ticker's fast move (E70), or null while it moves less than its family's threshold. */
+/** The ticker's fast move, or null while it moves less than its family's threshold. */
 export function fastMove(t: Ticker): FastMove | null {
   if (t.ltp == null || !t.ago5m) return null
   const move = Math.round(((t.ltp - t.ago5m) / t.ago5m) * 10000) / 100
@@ -63,7 +63,7 @@ export function fastMove(t: Ticker): FastMove | null {
 export type Extreme = 'high' | 'low'
 
 /**
- * At the day's high or low (E70): the price touches or passes it. The price can be ahead
+ * At the day's high or low: the price touches or passes it. The price can be ahead
  * of the frame that carries the range, so past it counts. Nothing before the day has a range.
  */
 export function atExtreme(t: Ticker): Extreme | null {

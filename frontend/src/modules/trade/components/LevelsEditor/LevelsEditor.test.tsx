@@ -22,7 +22,7 @@ describe('LevelsEditor', () => {
     expect(onDone).toHaveBeenCalled()
   })
 
-  it('shows the net P&L at the levels as they are typed, from the fill (E58)', () => {
+  it('shows the net P&L at the levels as they are typed, from the fill', () => {
     render(<LevelsEditor trade={trade} onDone={vi.fn()} save={vi.fn()} />)
     const pnl = screen.getByTestId('level-pnl') // entry 101, 65 units, ₹60 cost
     expect(pnl).toHaveTextContent('At target +₹1,825')
@@ -70,7 +70,7 @@ it.each([
   ['an option', 0.05, '0.05'],
   ['an MCX future', 1, '1'],
   ['a market not loaded', null, 'any'],
-])('steps the boxes by the exchange’s tick: %s (E92)', (_, tick, step) => {
+])('steps the boxes by the exchange’s tick: %s', (_, tick, step) => {
   render(<LevelsEditor trade={{ ...trade, tick }} onDone={vi.fn()} save={vi.fn()} />)
   expect(box('Target')).toHaveAttribute('step', step)
   expect(box('Stop')).toHaveAttribute('step', step)

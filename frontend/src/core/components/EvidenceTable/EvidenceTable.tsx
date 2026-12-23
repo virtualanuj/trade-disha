@@ -53,7 +53,7 @@ function spanText(from: number, to: number, day: string): string {
   return `${when(from, dated)} to ${when(to, dated)} (${String(minutes)} min)`
 }
 
-/** The hover card of one evidence row (E48): source, hours, the data it had. */
+/** The hover card of one evidence row: source, hours, the data it had. */
 export function InfoCard({ info, minuteTs }: { info: EvidenceInfo; minuteTs: number }) {
   const day = fmtDate(minuteTs)
   const { data_from: from, data_to: to, last_tick_ts: tick } = info
@@ -82,7 +82,7 @@ export function InfoCard({ info, minuteTs }: { info: EvidenceInfo; minuteTs: num
 
 interface Props {
   bias: BiasOut | undefined
-  /** the switches in force for this index or metal (E16); each row shows its own, read only */
+  /** the switches in force for this index or metal; each row shows its own, read only */
   switches?: Switches | undefined
 }
 

@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 
-import type { JournalQuery } from '../api'
+import type { TradeQuery } from '../api'
 import { useTradeStore } from '../store'
 import type { PaperTradeOut } from '../types'
 
-export type LoadTrades = (q: JournalQuery, signal: AbortSignal) => Promise<PaperTradeOut[]>
+export type LoadTrades = (q: TradeQuery, signal: AbortSignal) => Promise<PaperTradeOut[]>
 
 export interface TradeRows {
   /** false until the first answer */

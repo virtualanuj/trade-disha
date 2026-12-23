@@ -1,5 +1,5 @@
-"""What a paper trade fills at, and when its market is still there to fill it (enhancement 82,
-spec §8.1): the bid and the ask, the latest square-off, and the contract kept on the feed."""
+"""What a paper trade fills at, and when its market is still there to fill it
+(spec §8.1): the bid and the ask, the latest square-off, and the contract kept on the feed."""
 
 from __future__ import annotations
 
@@ -194,7 +194,7 @@ def test_bullion_is_squared_off_before_mcx_closes(tmp_path: Path) -> None:
 
 
 def test_a_day_mcx_closes_early_squares_off_before_that_close(tmp_path: Path) -> None:
-    """1 January: the morning session alone, to 17:00 (enhancement 88)."""
+    """1 January: the morning session alone, to 17:00."""
     h = PaperHarness(tmp_path, now=mcx_at(16, 0), closes={MCX_DAY: time(17, 0)})
     trade = h.short_silver()
     h.paper.tick(mcx_at(16, 49, 59))

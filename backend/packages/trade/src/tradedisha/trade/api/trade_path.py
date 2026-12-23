@@ -1,4 +1,4 @@
-"""A chart of each trade (E74): the traded instrument's recorded price from just before the
+"""A chart of each trade: the traded instrument's recorded price from just before the
 entry to just after the exit (to now while open), its hints, its underlying and its market's
 bias at each minute close.
 Display only: nothing is stored and nothing here is read by the bias."""
@@ -47,6 +47,8 @@ class UnderlyingOut(BaseModel):
 
 
 class TradePathOut(BaseModel):
+    """A trade's chart: its price in steps, the underlying's, the hints and the market view."""
+
     trade: PaperTradeOut
     hints: list[HintChangeOut]  # every hint change, oldest first; the page drops repeats
     start_ms: int

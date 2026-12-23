@@ -31,7 +31,7 @@ class CandlesResponse(BaseModel):
     candles: list[CandleOut]
     overlays: list[OverlayOut]
     fut_candles: list[CandleOut] = []  # the near-month future's, for net volume
-    bias: list[BiasPoint] = []  # today's stored bias per minute, for the chart's hover (E63)
+    bias: list[BiasPoint] = []  # today's stored bias per minute, for the chart's hover
 
 
 def candles_response(state: AppState, nse: NseMarket, index: str, minutes: int) -> CandlesResponse:

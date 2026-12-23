@@ -1,4 +1,4 @@
-"""The default files a bundle carries in `config/` (E77.10): what the app reads from its
+"""The default files a bundle carries in `config/`: what the app reads from its
 home's `config/`, from its parameter sections and its settings, and nothing else."""
 
 from __future__ import annotations

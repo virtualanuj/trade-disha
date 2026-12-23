@@ -1,4 +1,4 @@
-"""MCX gold and silver against the world price (E98, spec §24.3).
+"""MCX gold and silver against the world price (spec §24.3).
 
 MCX quotes gold in rupees per 10 g and silver in rupees per kg; the world price is in dollars
 per troy ounce. In MCX's units with the import duty added, the two can be compared. Display

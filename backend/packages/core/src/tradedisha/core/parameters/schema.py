@@ -118,7 +118,7 @@ def _child(seed: object, name: str) -> object:
     return _MISSING
 
 
-# Not typed in the editor: flipped one at a time by a switch, each a version (E16).
+# Not typed in the editor: flipped one at a time by a switch, each a version.
 SWITCHED = frozenset({"factors"})
 
 

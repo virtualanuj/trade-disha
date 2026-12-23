@@ -28,7 +28,7 @@ describe('Drawer', () => {
     }
   })
 
-  it('is two thirds of the window by default, and three quarters when wide (E74)', () => {
+  it('is two thirds of the window by default, and three quarters when wide', () => {
     const { rerender } = render(
       <Drawer name="Data" onClose={vi.fn()}>
         <p>inside</p>

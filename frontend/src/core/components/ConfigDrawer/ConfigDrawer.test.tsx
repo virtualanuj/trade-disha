@@ -404,7 +404,7 @@ describe('ConfigDrawer', () => {
     })
   })
 
-  describe('factors (E16)', () => {
+  describe('factors', () => {
     async function openFactors() {
       fireEvent.click(await screen.findByRole('tab', { name: 'Factors · 1 off' }))
       return screen.getByTestId('factors-tab')
@@ -419,7 +419,7 @@ describe('ConfigDrawer', () => {
     it('lists each index and metal with its switches as in force', async () => {
       setup()
       const tab = await openFactors()
-      expect(within(tab).queryByText('BANK NIFTY')).toBeNull() // removed (E61)
+      expect(within(tab).queryByText('BANK NIFTY')).toBeNull() // removed
       expect(within(tab).getByRole('switch', { name: 'NIFTY: Put-call ratio' })).toHaveAttribute(
         'aria-checked',
         'false',

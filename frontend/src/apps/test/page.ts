@@ -2,7 +2,7 @@ import { fireEvent, screen, within } from '@testing-library/react'
 
 import { stubFetch } from '../../core/test/fetch'
 
-/* What an app's page tests ask of the page they rendered (E77.9b). */
+/* What an app's page tests ask of the page they rendered. */
 
 const names = (items: HTMLElement[]) => items.map((i) => i.textContent)
 
@@ -16,7 +16,7 @@ export function adminEntries() {
   return names(screen.getAllByRole('menuitem'))
 }
 
-/** what the Logs drawer's package filter offers (E77.9c), on a server whose log is empty */
+/** what the Logs drawer's package filter offers, on a server whose log is empty */
 export async function logPackages() {
   stubFetch({ path: '', entries: [], more: false })
   openAdmin()

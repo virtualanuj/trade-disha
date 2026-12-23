@@ -47,7 +47,7 @@ def macro_move(
 ) -> IndicatorResult:
     """`sign * clamp(move / full_pct)`; warming without data, history or a live price.
 
-    `info`, where the data comes from (E48), is passed through to the result as it is."""
+    `info`, where the data comes from, is passed through to the result as it is."""
     if series is None or not series.closes:
         return IndicatorResult(name, "macro", 0.0, f"{label}: no price", "warming", info=info)
     if not series.fresh:
@@ -73,7 +73,7 @@ def index_macro_indicators(
 ) -> list[IndicatorResult]:
     """For NIFTY: everything rising is bearish; silver is shown only.
 
-    `info` is keyed like `view` (E48)."""
+    `info` is keyed like `view`."""
     w = p.window_minutes
     info = info or {}
 

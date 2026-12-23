@@ -19,7 +19,7 @@ describe('direction', () => {
     expect(instrumentLabel({ direction: 'BUY_FUT', strike: 0 })).toBe('FUT long')
   })
 
-  it("names a metal's mini, and not the full contract (E28)", () => {
+  it("names a metal's mini, and not the full contract", () => {
     const fut = { direction: 'SELL_FUT' as const, strike: 0, index: 'GOLD' }
     expect(instrumentLabel({ ...fut, trading_symbol: 'GOLDM FUT 04 DEC 26' })).toBe(
       'GOLDM FUT short',

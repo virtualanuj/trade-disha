@@ -1,4 +1,4 @@
-"""Bullion positioning and order flow (Milestone E13): futures OI, net volume, the book."""
+"""Bullion positioning and order flow: futures OI, net volume, the book."""
 
 from __future__ import annotations
 

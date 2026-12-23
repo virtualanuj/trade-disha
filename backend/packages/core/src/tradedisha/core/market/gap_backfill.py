@@ -1,5 +1,5 @@
 """The minutes a feed gap missed, fetched from the exchange connection once the feed is
-back (E69, spec §5.3).
+back (spec §5.3).
 
 While the socket is down, each quiet minute becomes a carried-forward (synthetic) candle,
 or, for a key that has not ticked since, no candle yet. Once the feed is back this fetches

@@ -3,7 +3,7 @@ import type { OptionChartOut, OptionSide } from './types'
 
 const query = (expiry: string, side: OptionSide) => new URLSearchParams({ expiry, side }).toString()
 
-/** an expiry's stored chart (E89); the server never asks the broker for it */
+/** an expiry's stored chart; the server never asks the broker for it */
 export function fetchOptionChart(
   index: string,
   expiry: string,

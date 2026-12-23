@@ -18,7 +18,7 @@ import { defaultPaperLots } from './ticket'
 import { newestIndexTickTs } from './views'
 
 /**
- * The NSE module (E77.9; the backend's `tradedisha.nse`): the indices' tabs, their prices,
+ * The NSE module (the backend's `tradedisha.nse`): the indices' tabs, their prices,
  * chains, candles, order flow and day statistics, and what an index tab shows.
  */
 export const NSE: FrontendModule = {

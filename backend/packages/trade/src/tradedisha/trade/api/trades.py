@@ -1,6 +1,7 @@
-"""Paper trades and the journal. The only mutations in the app besides config reload.
+"""Paper trades, their summary and the paper bank. The only changes to what is
+stored that the page can make, besides the config and pruning ticks.
 
-A trade is opened from an active signal, or by hand from a ticket (E23); the target and
+A trade is opened from an active signal, or by hand from a ticket; the target and
 stop of any open trade can be changed."""
 
 from __future__ import annotations
@@ -22,14 +23,14 @@ from tradedisha.core.store.ticks import day_bounds_ms
 from tradedisha.trade.bank import StatementKind
 from tradedisha.trade.desk import TradeDesk
 from tradedisha.trade.trades import (
-    JournalStats,
     LevelChange,
     PaperError,
     PaperTrade,
     PaperTradeManager,
     PaperTradeStore,
     Product,
-    journal_stats,
+    TradeStats,
+    trade_stats,
 )
 
 router = APIRouter()
@@ -76,7 +77,7 @@ class PaperTradeOut(BaseModel):
     entry_charges: float
     exit_fixed: float
     exit_pct: float
-    # the exchange's price step, which new levels are rounded to (E92); None: market not loaded
+    # the exchange's price step, which new levels are rounded to; None: market not loaded
     tick: float | None
     status: str
     exit_price: float | None
@@ -100,9 +101,9 @@ class PaperTradeOut(BaseModel):
     call_due: int | None = None
     # opened on its contract's expiry day, or the market's last trading day before it (spec §8.3)
     expiry_when: ExpiryWhen | None = None
-    levels_edited: bool  # target or stop changed after it opened (E23)
-    manual: bool = False  # opened by hand, with no signal (E23)
-    # the hint (E64): Book profit, Cut loss or Hold and why; a closed trade's is the one it
+    levels_edited: bool  # target or stop changed after it opened
+    manual: bool = False  # opened by hand, with no signal
+    # the hint: Book profit, Cut loss or Hold and why; a closed trade's is the one it
     # closed under
     hint: str | None = None
     hint_reason: str | None = None
@@ -120,7 +121,7 @@ class PaperTradeOut(BaseModel):
     live_net: float | None = None
 
 
-class JournalStatsOut(BaseModel):
+class TradeStatsOut(BaseModel):
     """The trades summary for one scope over closed trades, net of cost: "overall" is index
     options only; bullion, each metal and "manual" have their own rows."""
 
@@ -137,8 +138,10 @@ class JournalStatsOut(BaseModel):
     non_live_fills: int
 
 
-class JournalOut(BaseModel):
-    stats: list[JournalStatsOut]
+class TradeSummaryOut(BaseModel):
+    """The closed trades' figures, one row a scope, and how many trades are open."""
+
+    stats: list[TradeStatsOut]
     open_trades: int
 
 
@@ -269,8 +272,7 @@ class MarkOut(BaseModel):
 
 class PaperTradeDetailOut(BaseModel):
     """One trade, the signal it was taken from (none when opened by hand), every set of
-    levels it has had, every hint and every evening settlement, for the Trades page (E19, E23,
-    E64, E82)."""
+    levels it has had, every hint and every evening settlement, for the Trade page."""
 
     trade: PaperTradeOut
     signal: SignalOut | None
@@ -282,14 +284,14 @@ class PaperTradeDetailOut(BaseModel):
 class OpenRequest(BaseModel):
     signal_id: str
     product: Product = "INTRADAY"
-    lots: int | None = None  # None: the contract's default; else 1 to 100 (E73)
+    lots: int | None = None  # None: the contract's default; else 1 to 100
 
 
 ManualDirection = Literal["BUY_CE", "BUY_PE", "BUY_FUT", "SELL_FUT"]
 
 
 class TicketOut(BaseModel):
-    """What a trade opened by hand would be, now (E23). Nothing is opened."""
+    """What a trade opened by hand would be, now. Nothing is opened."""
 
     index: str
     direction: str
@@ -327,7 +329,7 @@ class ManualOpenRequest(BaseModel):
     quoted: float | None = Field(None, gt=0)  # the price the ticket showed
     target: float | None = None
     stop: float | None = None
-    contract: str | None = None  # a metal's mini, GOLDM or SILVERM (E28); None: the full one
+    contract: str | None = None  # a metal's mini, GOLDM or SILVERM; None: the full one
     lots: int | None = None  # None: the contract's default; else 1 to 100
     product: Product = "INTRADAY"
 
@@ -460,7 +462,7 @@ async def ticket(
     contract: str | None = None,
     lots: int | None = None,
 ) -> TicketOut:
-    """What a trade opened by hand would be now (E23): price, levels, cost and why an open
+    """What a trade opened by hand would be now: price, levels, cost and why an open
     would be refused, in the ticket rather than as an error (an unknown contract is a 404).
     Nothing is opened or held."""
     try:
@@ -478,7 +480,7 @@ async def ticket(
 
 @router.post("/paper-trades/manual", response_model=PaperTradeOut, status_code=201)
 async def open_manual(body: ManualOpenRequest, state: State) -> PaperTradeOut:
-    """Open a trade by hand, with no signal, at the current price (E23); 409 when refused."""
+    """Open a trade by hand, with no signal, at the current price; 409 when refused."""
     index = body.index.upper()
     try:
         trade = _manager(state, index).open_manual(
@@ -499,7 +501,7 @@ async def open_manual(body: ManualOpenRequest, state: State) -> PaperTradeOut:
 
 @router.patch("/paper-trades/{trade_id}/levels", response_model=PaperTradeOut)
 async def set_levels(trade_id: str, body: LevelsRequest, state: State) -> PaperTradeOut:
-    """Change an open trade's target and stop (E23), rounded to the exchange's tick
+    """Change an open trade's target and stop, rounded to the exchange's tick
     and checked against the current price; refused while the feed is not live."""
     try:
         known = PaperTradeStore(state.conn).get(trade_id)
@@ -563,6 +565,21 @@ async def trade_day(state: State, day: date | None = None) -> TradeDayOut:
         today=day == today,
         trades=[trade_out(state, live.get(t.id, t)) for t in held],
         cash=DayCashOut(**asdict(cash)),
+    )
+
+
+@router.get("/paper-trades/summary", response_model=TradeSummaryOut)
+async def trade_summary(
+    state: State,
+    index: str | None = None,
+    start: Annotated[date | None, Query(alias="from")] = None,
+    end: Annotated[date | None, Query(alias="to")] = None,
+) -> TradeSummaryOut:
+    """The trades summary over trades entered in the range; open ones are only counted."""
+    trades = _read(state, start, end, index, None)
+    return TradeSummaryOut(
+        stats=[TradeStatsOut(**asdict(s)) for s in trade_stats(trades)],
+        open_trades=sum(1 for t in trades if t.is_open),
     )
 
 
@@ -632,23 +649,8 @@ async def bank_statement(
     )
 
 
-@router.get("/journal/stats", response_model=JournalOut)
-async def stats(
-    state: State,
-    index: str | None = None,
-    start: Annotated[date | None, Query(alias="from")] = None,
-    end: Annotated[date | None, Query(alias="to")] = None,
-) -> JournalOut:
-    """The trades summary over trades entered in the range; open ones are only counted."""
-    trades = _read(state, start, end, index, None)
-    return JournalOut(
-        stats=[JournalStatsOut(**asdict(s)) for s in journal_stats(trades)],
-        open_trades=sum(1 for t in trades if t.is_open),
-    )
-
-
 __all__ = [
-    "JournalStats",
+    "TradeStats",
     "bank_out",
     "find_trade",
     "open_trades",

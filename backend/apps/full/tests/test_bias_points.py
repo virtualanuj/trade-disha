@@ -1,4 +1,4 @@
-"""Each chart's per-minute bias, for the 1-minute chart's hover (enhancement 63)."""
+"""Each chart's per-minute bias, for the 1-minute chart's hover."""
 
 from __future__ import annotations
 

@@ -1,6 +1,6 @@
 """The morning login through the app, against a fake Upstox: the callback trades the code for
 a token and starts the live feed (NSE's instruments, prices and backfill), and the logout
-closes it. Then the Analytics Token in its place (Admin -> Upstox, enhancement 85). No
+closes it. Then the Analytics Token in its place (Admin -> Upstox). No
 network: every REST call goes to `FakeUpstox`, and the socket is held open.
 """
 
@@ -285,7 +285,7 @@ def test_a_logout_ends_the_login_at_upstox_and_closes_the_socket(
     assert len(upstox.sockets) == 1  # it waits for the next login
 
 
-# -- the Analytics Token (enhancement 85) ------------------------------------------------
+# -- the Analytics Token ------------------------------------------------
 
 YEARLY = "analytics-token-0123"
 NEXT_DAY = date(2026, 11, 16)  # the Monday after `DAY`
@@ -475,7 +475,7 @@ def test_a_test_with_no_token_is_refused(live_client: TestClient) -> None:
     assert (r.status_code, r.json()["detail"]) == (400, "There is no Analytics Token to test.")
 
 
-# -- the exchanges' holidays (enhancement 88) ---------------------------------------------
+# -- the exchanges' holidays ---------------------------------------------
 
 
 def _shut(day: date, *exchanges: str) -> dict[str, object]:

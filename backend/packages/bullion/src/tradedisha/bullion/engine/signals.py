@@ -1,12 +1,12 @@
 """Bullion signals: buy or sell an MCX near-month future (GOLD, GOLDM, SILVER or SILVERM,
-each a market of its own, E29). Spec §26.
+each a market of its own). Spec §26.
 
 The minute-close rule only: when a metal's trend bias reaches `bullion.entry_threshold`,
 a long (`BUY_FUT`) or short (`SELL_FUT`) signal fires at the future's latest price, with
 target and stop a percentage of that price either side. One active signal per metal; it
 lapses after its TTL, reverses when the bias flips sign or falls inside the neutral band,
 or ends when it is paper-traded. Gates: signals switched on, MCX open and inside the
-bullion signal hours, no US data release near (E18), and bullion prices live. The index
+bullion signal hours, no US data release near, and bullion prices live. The index
 engines and NSE hours play no part, and nothing here sends an order: paper only.
 
 Rows go to the shared `signals` table: `index` is the metal, `strike` 0, `expiry` the
@@ -45,7 +45,7 @@ from tradedisha.core.market.candles import Candle
 
 log = logging.getLogger(__name__)
 
-FUTURE_TICK = 1.0  # MCX's price step for gold and silver futures, minis included (E92)
+FUTURE_TICK = 1.0  # MCX's price step for gold and silver futures, minis included
 
 
 def future_level_set(
@@ -54,7 +54,7 @@ def future_level_set(
     """Target and stop for a future entered at `entry`, on MCX's tick: the stop
     `atr_stop_mult` ATRs of the contract's 1-minute `candles` against the trade, held
     between `atr_min_stop_pct` and `atr_max_stop_pct` of the price, and the target
-    `reward_risk` times that in its favour (E55); a percentage of the price either way
+    `reward_risk` times that in its favour; a percentage of the price either way
     with `levels = pct` or while there is no ATR. Signals and paper trades opened by hand
     use this rule."""
     b = p.bullion
@@ -97,7 +97,7 @@ class BullionSignalEngine:
         events: Sequence[UsEvent] = (),
     ) -> None:
         """`feed_live` is bullion liveness, not NSE's. `events` are the US data releases
-        that pause signals (E18). `enforce_hours` False drops the MCX hours gate."""
+        that pause signals. `enforce_hours` False drops the MCX hours gate."""
         self._tracker = tracker
         self._events = events
         self._clock = clock
@@ -159,7 +159,7 @@ class BullionSignalEngine:
         self, index: str, direction: Direction, strike: float | None, contract: str | None = None
     ) -> ManualContract | None:
         """A market's near-month future to paper-trade by hand; None if there is no such
-        market, or `contract` names another one (a mini is its own market, E29). `strike`
+        market, or `contract` names another one (a mini is its own market). `strike`
         plays no part."""
         inst = self._tracker.instrument(index, contract)
         if inst is None or direction not in FUTURE_DIRECTIONS:
@@ -177,7 +177,7 @@ class BullionSignalEngine:
         )
 
     def trade_contract(self, s: Signal) -> ManualContract | None:
-        """What a signal trade opens: the signal's own contract (E29); None if it is not
+        """What a signal trade opens: the signal's own contract; None if it is not
         loaded."""
         return self.manual_contract(s.index, s.direction, None)
 
@@ -205,7 +205,7 @@ class BullionSignalEngine:
         return self._direction(bias) != s.direction
 
     def paused_by(self, now: int, p: BullionParams) -> UsEvent | None:
-        """The US data release whose pause window holds `now`, if any (E18)."""
+        """The US data release whose pause window holds `now`, if any."""
         b = p.bullion
         return event_in_window(
             self._events, now, b.event_pause_before_minutes, b.event_pause_after_minutes

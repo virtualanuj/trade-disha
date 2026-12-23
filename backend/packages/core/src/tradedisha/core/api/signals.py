@@ -2,7 +2,7 @@
 not fire, and one signal. Spec §7.3.
 
 What only one market adds (the index's outcome, a bullion signal's contract) comes from
-that market's `SignalPart` (`api/nse_signals.py`, `api/bullion_signals.py`), listed in
+that market's `SignalPart` (`nse:api/signals.py`, `bullion:api/signals.py`), listed in
 `AppState.signal_parts` in the order their signals are shown.
 """
 
@@ -58,10 +58,10 @@ class LiveLevelsOut(BaseModel):
 
 class SignalBriefOut(BaseModel):
     """A signal without its evidence: today's list in `hello`, which the page shows only as
-    the "Signals today" rows and the chart markers (enhancement 46).
+    the "Signals today" rows and the chart markers.
 
     `outcome` (an index signal's, spec §21.3) and `trade` (an active bullion signal's
-    contract and lots, E28) are filled by the market that owns the signal, and are None
+    contract and lots) are filled by the market that owns the signal, and are None
     for the others: every signal carries both keys."""
 
     id: str
@@ -158,7 +158,7 @@ def gates(state: AppState) -> list[GateOut]:
 
 
 def today_signals(state: AppState, index: str | None = None) -> list[SignalBriefOut]:
-    """Today's signals for `hello`, without their evidence (enhancement 46): the page reads
+    """Today's signals for `hello`, without their evidence: the page reads
     evidence only from the signals on offer (`active_signals`)."""
     start, end = day_bounds_ms(state.clock.today())
     return [signal_brief(state, s) for s in SignalStore(state.conn).read(start, end, index)]

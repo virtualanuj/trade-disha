@@ -1,4 +1,4 @@
-"""A metal's evidence rows (E48): its candles and per-minute book, the other metal's
+"""A metal's evidence rows: its candles and per-minute book, the other metal's
 candles, and its MCX options. Spec §25."""
 
 from __future__ import annotations
@@ -51,7 +51,7 @@ def peer_info(symbol: str, candles: Sequence[Candle], hours: str) -> EvidenceInf
 
 
 def option_info(chain: MetalChain, upto_minute_ts: int, hours: str) -> EvidenceInfo:
-    """A metal's MCX options (E53): the series, the strikes read and the minutes kept."""
+    """A metal's MCX options: the series, the strikes read and the minutes kept."""
     series = chain.series
     if series is None:
         return EvidenceInfo(f"{chain.metal} options: no series loaded · {UPSTOX}", hours)

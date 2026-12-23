@@ -3,8 +3,8 @@ import {
   ConfigRejected,
   fetchChart,
   fetchFeedEvents,
-  fetchHealth,
   fetchLogs,
+  fetchMetrics,
   fetchUsage,
   getConfigVersion,
   postClientLatency,
@@ -27,11 +27,11 @@ const reason = (p: Promise<unknown>): Promise<unknown> =>
 
 describe('a read', () => {
   it('gives the answer, and an error naming the path and status when there is none', async () => {
-    const asked = stubFetch({ auth: 'valid' })
-    expect(await fetchHealth()).toEqual({ auth: 'valid' })
-    expect(asked).toEqual([{ method: 'GET', path: '/api/health' }])
+    const asked = stubFetch({ hops: {} })
+    expect(await fetchMetrics()).toEqual({ hops: {} })
+    expect(asked).toEqual([{ method: 'GET', path: '/api/metrics' }])
     stubFetch({}, 503)
-    await expect(fetchHealth()).rejects.toThrow('/api/health 503')
+    await expect(fetchMetrics()).rejects.toThrow('/api/metrics 503')
   })
 
   it('stops when its caller no longer wants it', async () => {
@@ -163,7 +163,7 @@ it("posts the page's latency samples, whatever the answer", async () => {
   expect(asked).toEqual([{ method: 'POST', path: '/api/metrics/client', body }])
 })
 
-describe('the logs queries (E77.9c)', () => {
+describe('the logs queries', () => {
   it("asks for this app's log unless All apps, and a package only when one is chosen", async () => {
     const asked = stubFetch({ path: '', entries: [], more: false })
     await fetchLogs({ level: 'WARNING', q: ' gap ', pkg: '', allApps: false })

@@ -10,7 +10,7 @@ function setup() {
   return { s: new NextChainSocket('NIFTY', handlers, factory), made, handlers }
 }
 
-describe('NextChainSocket (E68)', () => {
+describe('NextChainSocket', () => {
   beforeEach(() => {
     vi.useFakeTimers()
   })
