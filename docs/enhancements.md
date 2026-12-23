@@ -96,9 +96,14 @@ recorded both consents and filled in the terms' blanks. At most 10 people. Sessi
 links 48 hours. The server's Caddy password stays in front. A viewer is not shown the trades'
 parameters, as they hold the bank's opening balance.
 
-**Built:** part 1 (E94.1): accounts, registration, sign-in, the terms and viewers (spec §14.6).
-**Not built:** part 2 (E94.2): each trader's own trades and bank, so only viewers can be invited now.
-Until then a signal the owner takes shows as traded to viewers too.
+For the traders: every one starts with the same opening balance, default lots and charges, from the
+shared settings, and a changed opening balance is a deposit in every bank. Taking a signal ends it
+for that trader alone; the others can take it until it lapses, and no new signal fires on that market
+before then. Nobody sees another trader's trades in the app, the owner included. The open trades of
+someone removed run to their own exits.
+
+**Built:** accounts, registration, sign-in, the terms and viewers (E94.1, spec §14.6), and each
+trader's own trades and bank (E94.2, spec §8.11).
 
 ## Open
 

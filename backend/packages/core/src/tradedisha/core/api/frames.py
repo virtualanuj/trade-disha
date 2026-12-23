@@ -59,8 +59,8 @@ class FrameSource:
     def every_second(self) -> None:
         """The once-a-second frames (an index's details when they moved)."""
 
-    def hello(self) -> dict[str, object]:
-        """The market's keys of the `hello` snapshot."""
+    def hello(self, user: User) -> dict[str, object]:
+        """The source's keys of that user's `hello` snapshot."""
         return {}
 
     def latest_bias(self) -> list[BiasComputed]:

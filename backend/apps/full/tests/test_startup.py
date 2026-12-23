@@ -23,7 +23,7 @@ def test_the_summary_says_what_the_process_is(client: TestClient) -> None:
         assert part in line
     assert "roles=exchange_feed:synthetic feed=synthetic" in line
     assert " env=" in line
-    assert " schema=core:11,ctrader:1,nse:2,trade:1,upstox:2" in line
+    assert " schema=core:11,ctrader:1,nse:2,trade:2,upstox:2" in line
 
 
 @pytest.fixture
@@ -57,7 +57,7 @@ def test_a_real_start_logs_to_its_apps_file_with_one_summary_line(home: Path) ->
     assert "app=bullion packages=core=" in starts[0]
     assert f"home={home}" in starts[0]
     assert " env=.env " in starts[0]
-    assert starts[0].endswith(" schema=core:11,ctrader:1,trade:1,upstox:2")  # no nse tables
+    assert starts[0].endswith(" schema=core:11,ctrader:1,trade:2,upstox:2")  # no nse tables
     warnings = [g["msg"] for g in got if g["level"] == "WARNING"]
     assert any("nosuch" in w for w in warnings)  # a level for no package
     assert any("TRADEDISHA_STRKE_WINDOW" in w for w in warnings)  # a typo

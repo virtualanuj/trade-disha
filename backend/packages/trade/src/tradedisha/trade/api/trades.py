@@ -13,13 +13,14 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from tradedisha.core.api.deps import State, TraderOnly
+from tradedisha.core.api.deps import CurrentUser, State, TraderOnly
 from tradedisha.core.api.signals import SignalOut, signal_out
 from tradedisha.core.app_state import AppState
 from tradedisha.core.clock import ms_to_ist
 from tradedisha.core.engine.signal_common import SignalStore
 from tradedisha.core.store.ticks import day_bounds_ms
 from tradedisha.trade.bank import StatementKind
+from tradedisha.trade.book import TradersBook, as_seen
 from tradedisha.trade.desk import TradeDesk
 from tradedisha.trade.trades import (
     JournalStats,
@@ -218,8 +219,8 @@ class BankStatementOut(BaseModel):
     rows: list[StatementRowOut]
 
 
-def bank_out(state: AppState) -> BankOut:
-    return BankOut.model_validate(asdict(TradeDesk.of(state.session).bank.summary()))
+def bank_out(state: AppState, user_id: int) -> BankOut:
+    return BankOut.model_validate(asdict(TradeDesk.of(state.session).bank(user_id).summary()))
 
 
 class LevelChangeOut(BaseModel):
@@ -325,6 +326,7 @@ class ProductRequest(BaseModel):
 def trade_out(state: AppState, t: PaperTrade) -> PaperTradeOut:
     """A trade, with an open one's live P&L if it closed now, once its contract has a price."""
     entry_charges, exit_fixed, exit_pct = t.charge_terms()
+    managers = _managers(state, t.user_id)
     out = PaperTradeOut(
         **asdict(t),
         manual=t.is_manual,
@@ -332,13 +334,13 @@ def trade_out(state: AppState, t: PaperTrade) -> PaperTradeOut:
         entry_charges=entry_charges,
         exit_fixed=exit_fixed,
         exit_pct=exit_pct,
-        tick=next((m.rules.tick for m in _managers(state) if m.rules.owns(t.index)), None),
+        tick=next((m.rules.tick for m in managers if m.rules.owns(t.index)), None),
         expiry_when=_expiry_when(state, t),
     )
     if t.first_exit_hint_price is not None:
         out.first_exit_hint_net = t.pnl_at(t.first_exit_hint_price)[1]
     if t.is_open:
-        mgr = next((m for m in _managers(state) if t.id in m.open_trades), None)
+        mgr = next((m for m in managers if t.id in m.open_trades), None)
         out.last_day = mgr.last_day(t).isoformat() if mgr is not None else None
         price = state.session.price(t.instrument_key)
         if price is not None:
@@ -363,18 +365,18 @@ def _expiry_when(state: AppState, t: PaperTrade) -> ExpiryWhen | None:
     return None
 
 
-def _managers(state: AppState) -> list[PaperTradeManager[Any]]:
-    """Each loaded market's manager, in the app's order."""
-    return TradeDesk.of(state.session).managers()
+def _managers(state: AppState, user_id: int) -> list[PaperTradeManager[Any]]:
+    """The trader's manager in each loaded market, in the app's order."""
+    return TradeDesk.of(state.session).managers(user_id)
 
 
-def open_trades(state: AppState) -> list[PaperTradeOut]:
-    return [trade_out(state, t) for m in _managers(state) for t in m.open_trades.values()]
+def open_trades(state: AppState, user_id: int) -> list[PaperTradeOut]:
+    return [trade_out(state, t) for m in _managers(state, user_id) for t in m.open_trades.values()]
 
 
-def today_trades(state: AppState) -> list[PaperTradeOut]:
-    """Everything still open plus everything entered today, newest first."""
-    mgrs = _managers(state)
+def today_trades(state: AppState, user_id: int) -> list[PaperTradeOut]:
+    """Everything of the trader's still open plus everything entered today, newest first."""
+    mgrs = _managers(state, user_id)
     if not mgrs:
         return []
     start, end = day_bounds_ms(state.clock.today())
@@ -385,8 +387,8 @@ def today_trades(state: AppState) -> list[PaperTradeOut]:
     return [trade_out(state, t) for t in ordered]
 
 
-def _manager(state: AppState, index: str | None) -> PaperTradeManager[Any]:
-    """The manager of the market that trades `index`. An unknown signal or trade (no
+def _manager(state: AppState, user_id: int, index: str | None) -> PaperTradeManager[Any]:
+    """The trader's manager in the market that trades `index`. An unknown signal or trade (no
     index) goes to the app's first market, whose manager refuses it."""
     traders = [t for p in state.session.parts if (t := p.trading()) is not None]
     primary = state.session.primary()
@@ -394,9 +396,9 @@ def _manager(state: AppState, index: str | None) -> PaperTradeManager[Any]:
     trading = trading or (primary.trading() if primary is not None else None)
     if trading is None:
         raise HTTPException(status_code=409, detail="no market is loaded")
-    if not isinstance(trading.book, PaperTradeManager):
+    if not isinstance(trading.book, TradersBook):
         raise HTTPException(status_code=409, detail=trading.not_loaded)
-    return trading.book
+    return trading.book.of(user_id)
 
 
 def _fail(exc: PaperError) -> HTTPException:
@@ -410,24 +412,26 @@ def _range(start: date | None, end: date | None) -> tuple[int | None, int | None
 
 
 def _read(
-    state: AppState, start: date | None, end: date | None, index: str | None, status: str | None
+    store: PaperTradeStore,
+    start: date | None,
+    end: date | None,
+    index: str | None,
+    status: str | None,
 ) -> list[PaperTrade]:
     lo, hi = _range(start, end)
-    store = PaperTradeStore(state.conn)
     return store.read(start_ms=lo, end_ms=hi, index=index.upper() if index else None, status=status)
 
 
 @router.post("/paper-trades", response_model=PaperTradeOut, status_code=201)
-async def open_trade(body: OpenRequest, state: State) -> PaperTradeOut:
+async def open_trade(body: OpenRequest, state: State, user: CurrentUser) -> PaperTradeOut:
     """Open a trade from an active signal at the current price, at the lots sent or the
     contract's default; the signal's market picks the manager. 404 for an unknown signal,
     409 for any refusal."""
     try:
         known = SignalStore(state.conn).get(body.signal_id)
         index = known.index if known else None
-        return trade_out(
-            state, _manager(state, index).open(body.signal_id, lots=body.lots, product=body.product)
-        )
+        mgr = _manager(state, user.id, index)
+        return trade_out(state, mgr.open(body.signal_id, lots=body.lots, product=body.product))
     except PaperError as exc:
         raise _fail(exc) from exc
 
@@ -435,6 +439,7 @@ async def open_trade(body: OpenRequest, state: State) -> PaperTradeOut:
 @router.get("/paper-trades/ticket", response_model=TicketOut)
 async def ticket(
     state: State,
+    user: CurrentUser,
     index: str,
     direction: ManualDirection,
     strike: float | None = None,
@@ -445,7 +450,7 @@ async def ticket(
     would be refused, in the ticket rather than as an error (an unknown contract is a 404).
     Nothing is opened or held."""
     try:
-        quote = _manager(state, index.upper()).quote_manual(
+        quote = _manager(state, user.id, index.upper()).quote_manual(
             index.upper(),
             direction,
             strike,
@@ -458,11 +463,11 @@ async def ticket(
 
 
 @router.post("/paper-trades/manual", response_model=PaperTradeOut, status_code=201)
-async def open_manual(body: ManualOpenRequest, state: State) -> PaperTradeOut:
+async def open_manual(body: ManualOpenRequest, state: State, user: CurrentUser) -> PaperTradeOut:
     """Open a trade by hand, with no signal, at the current price (E23); 409 when refused."""
     index = body.index.upper()
     try:
-        trade = _manager(state, index).open_manual(
+        trade = _manager(state, user.id, index).open_manual(
             index,
             body.direction,
             body.strike,
@@ -479,39 +484,44 @@ async def open_manual(body: ManualOpenRequest, state: State) -> PaperTradeOut:
 
 
 @router.patch("/paper-trades/{trade_id}/levels", response_model=PaperTradeOut)
-async def set_levels(trade_id: str, body: LevelsRequest, state: State) -> PaperTradeOut:
+async def set_levels(
+    trade_id: str, body: LevelsRequest, state: State, user: CurrentUser
+) -> PaperTradeOut:
     """Change an open trade's target and stop (E23), rounded to the exchange's tick
     and checked against the current price; refused while the feed is not live."""
     try:
-        known = PaperTradeStore(state.conn).get(trade_id)
+        known = PaperTradeStore(state.conn, user.id).get(trade_id)
         if known is None:
             raise PaperError("unknown paper trade", not_found=True)
-        mgr = _manager(state, known.index)
+        mgr = _manager(state, user.id, known.index)
         return trade_out(state, mgr.set_levels(trade_id, target=body.target, stop=body.stop))
     except PaperError as exc:
         raise _fail(exc) from exc
 
 
 @router.patch("/paper-trades/{trade_id}/product", response_model=PaperTradeOut)
-async def set_product(trade_id: str, body: ProductRequest, state: State) -> PaperTradeOut:
+async def set_product(
+    trade_id: str, body: ProductRequest, state: State, user: CurrentUser
+) -> PaperTradeOut:
     """Switch an open trade between intraday and carried overnight (spec §8.10)."""
     try:
-        known = PaperTradeStore(state.conn).get(trade_id)
+        known = PaperTradeStore(state.conn, user.id).get(trade_id)
         if known is None:
             raise PaperError("unknown paper trade", not_found=True)
-        return trade_out(state, _manager(state, known.index).set_product(trade_id, body.product))
+        mgr = _manager(state, user.id, known.index)
+        return trade_out(state, mgr.set_product(trade_id, body.product))
     except PaperError as exc:
         raise _fail(exc) from exc
 
 
 @router.post("/paper-trades/{trade_id}/close", response_model=PaperTradeOut)
-async def close_trade(trade_id: str, state: State) -> PaperTradeOut:
+async def close_trade(trade_id: str, state: State, user: CurrentUser) -> PaperTradeOut:
     """Close an open trade by hand at the current price; refused while the feed is not
     live (spec §4)."""
     try:
-        known = PaperTradeStore(state.conn).get(trade_id)
+        known = PaperTradeStore(state.conn, user.id).get(trade_id)
         index = known.index if known else None
-        return trade_out(state, _manager(state, index).close_manual(trade_id))
+        return trade_out(state, _manager(state, user.id, index).close_manual(trade_id))
     except PaperError as exc:
         raise _fail(exc) from exc
 
@@ -519,28 +529,30 @@ async def close_trade(trade_id: str, state: State) -> PaperTradeOut:
 @router.get("/paper-trades", response_model=list[PaperTradeOut])
 async def list_trades(
     state: State,
+    user: CurrentUser,
     index: str | None = None,
     status: str | None = None,
     start: Annotated[date | None, Query(alias="from")] = None,
     end: Annotated[date | None, Query(alias="to")] = None,
 ) -> list[PaperTradeOut]:
-    """Trades from the store, index and bullion, newest first; `from` and `to` are IST
+    """The user's trades from the store, index and bullion, newest first; `from` and `to` are IST
     days of entry, inclusive."""
-    return [trade_out(state, t) for t in _read(state, start, end, index, status)]
+    store = PaperTradeStore(state.conn, user.id)
+    return [trade_out(state, t) for t in _read(store, start, end, index, status)]
 
 
 @router.get("/paper-trades/{trade_id}", response_model=PaperTradeDetailOut)
-async def get_trade(trade_id: str, state: State) -> PaperTradeDetailOut:
+async def get_trade(trade_id: str, state: State, user: CurrentUser) -> PaperTradeDetailOut:
     """An open trade comes from its manager (live P&L), a closed one from the store."""
-    t = find_trade(state, trade_id)
-    store = PaperTradeStore(state.conn)
+    t = find_trade(state, user.id, trade_id)
+    store = PaperTradeStore(state.conn, user.id)
     if t is None:
         raise HTTPException(status_code=404, detail="unknown trade")
     # one signals table serves index and bullion, and is there before the feed starts
     s = None if t.is_manual else SignalStore(state.conn).get(t.signal_id)
     return PaperTradeDetailOut(
         trade=trade_out(state, t),
-        signal=signal_out(state, s) if s is not None else None,
+        signal=signal_out(state, as_seen(store, s)) if s is not None else None,
         levels=[_level_out(c) for c in store.levels(t.id)],
         hints=[
             HintChangeOut(ts=c.ts, hint=c.hint, reason=c.reason, price=c.price)
@@ -550,12 +562,14 @@ async def get_trade(trade_id: str, state: State) -> PaperTradeDetailOut:
     )
 
 
-def find_trade(state: AppState, trade_id: str) -> PaperTrade | None:
-    """An open trade from its manager (it carries the live state), else from the store."""
+def find_trade(state: AppState, user_id: int, trade_id: str) -> PaperTrade | None:
+    """The user's trade; another's is not found. An open one comes from its manager (it carries
+    the live state), else from the store."""
     live = next(
-        (m.open_trades[trade_id] for m in _managers(state) if trade_id in m.open_trades), None
+        (m.open_trades[trade_id] for m in _managers(state, user_id) if trade_id in m.open_trades),
+        None,
     )
-    return live or PaperTradeStore(state.conn).get(trade_id)
+    return live or PaperTradeStore(state.conn, user_id).get(trade_id)
 
 
 def _level_out(c: LevelChange) -> LevelChangeOut:
@@ -563,13 +577,14 @@ def _level_out(c: LevelChange) -> LevelChangeOut:
 
 
 @router.get("/bank", response_model=BankOut)
-async def bank(state: State) -> BankOut:
-    return bank_out(state)
+async def bank(state: State, user: CurrentUser) -> BankOut:
+    return bank_out(state, user.id)
 
 
 @router.get("/bank/statement", response_model=BankStatementOut)
 async def bank_statement(
     state: State,
+    user: CurrentUser,
     index: str | None = None,
     kind: Annotated[list[StatementKind] | None, Query()] = None,
     start: Annotated[date | None, Query(alias="from")] = None,
@@ -578,8 +593,10 @@ async def bank_statement(
     """The bank statement, oldest first. The running figures are worked out over all
     history before the filters apply; a market filter keeps trade rows only."""
     lo, hi = _range(start, end)
-    rows = TradeDesk.of(state.session).bank.statement(
-        start_ms=lo, end_ms=hi, kinds=kind, index=index.upper() if index else None
+    rows = (
+        TradeDesk.of(state.session)
+        .bank(user.id)
+        .statement(start_ms=lo, end_ms=hi, kinds=kind, index=index.upper() if index else None)
     )
     traders = [t for p in state.session.parts if (t := p.trading()) is not None]
     return BankStatementOut(
@@ -598,12 +615,13 @@ async def bank_statement(
 @router.get("/journal/stats", response_model=JournalOut)
 async def stats(
     state: State,
+    user: CurrentUser,
     index: str | None = None,
     start: Annotated[date | None, Query(alias="from")] = None,
     end: Annotated[date | None, Query(alias="to")] = None,
 ) -> JournalOut:
     """The trades summary over trades entered in the range; open ones are only counted."""
-    trades = _read(state, start, end, index, None)
+    trades = _read(PaperTradeStore(state.conn, user.id), start, end, index, None)
     return JournalOut(
         stats=[JournalStatsOut(**asdict(s)) for s in journal_stats(trades)],
         open_trades=sum(1 for t in trades if t.is_open),

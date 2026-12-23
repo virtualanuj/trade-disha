@@ -15,7 +15,8 @@ import { ConfigVersionChip } from '../ConfigVersionChip/ConfigVersionChip'
 
 const REASON_TEXT: Record<NonNullable<GateOut['reason']>, string> = {
   below_threshold: 'bias below the entry threshold',
-  active_exists: 'a signal is already active',
+  // seen with no signal on the card only by a trader who took it (spec §8.11)
+  active_exists: 'the signal you took is still on offer to others',
   outside_hours: 'outside signal hours',
   feed_down: 'feed not live',
   no_price: 'no price to trade at yet',

@@ -14,7 +14,8 @@ be changed; every set of levels a trade has had is kept in `paper_trade_levels`.
 Index options are always bought. A bullion future (spec §26) is bought or sold, so P&L and
 the target/stop checks take the trade's side. Each manager runs one market's rules (its
 clock, square-off, lots, charges) and owns only that market's trades, so the index manager and
-the bullion manager share the `paper_trades` table without touching each other's rows.
+the bullion manager share the `paper_trades` table without touching each other's rows. Each
+trader has managers of their own (`trade:book.py`, §8.11).
 
 A trade is intraday, squared off on its day, or carried (E82.4, §8.10): held overnight to its
 contract's last day. A carried future is settled in cash every evening and closed on a margin
@@ -45,6 +46,7 @@ from tradedisha.core.engine.trading import Price, SignalSource, TradeRules
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import SubscriptionChange
 from tradedisha.core.store.db import transaction
+from tradedisha.core.store.users import OWNER_ID
 from tradedisha.trade.charges import (
     OrderCharges,
     Rates,
@@ -163,6 +165,7 @@ class PaperTrade:
     product: Product = "INTRADAY"
     square_off_day: str | None = None
     call_due: int | None = None
+    user_id: int = OWNER_ID  # whose it is (§8.11)
 
     @property
     def is_open(self) -> bool:
@@ -297,11 +300,27 @@ def _levels_refusal(
 
 
 class PaperTradeStore:
-    """`paper_trades`, `paper_trade_levels`, `paper_trade_hints` and `paper_trade_marks`, shared
-    by every market's manager."""
+    """One trader's `paper_trades`, over every market, with their `paper_trade_levels`,
+    `paper_trade_hints` and `paper_trade_marks`. Another trader's trade is not there; a trade's
+    levels and hints are read by the id of one that is."""
 
-    def __init__(self, conn: sqlite3.Connection) -> None:
+    def __init__(self, conn: sqlite3.Connection, user_id: int = OWNER_ID) -> None:
         self._conn = conn
+        self._user_id = user_id
+
+    @staticmethod
+    def holders(conn: sqlite3.Connection) -> list[tuple[int, str]]:
+        """(user, index) of everyone's open trades."""
+        rows = conn.execute("SELECT DISTINCT user_id, idx FROM paper_trades WHERE status = 'open'")
+        return [(int(u), str(i)) for u, i in rows]
+
+    def taken(self, signal_id: str) -> int | None:
+        """When the trader took this signal, if they did."""
+        r = self._conn.execute(
+            "SELECT MIN(entry_ts) FROM paper_trades WHERE user_id = ? AND signal_id = ?",
+            (self._user_id, signal_id),
+        ).fetchone()
+        return r[0] if r[0] is None else int(r[0])
 
     def upsert(self, t: PaperTrade) -> None:
         """Write the trade's whole row, replacing any earlier state of it."""
@@ -320,12 +339,12 @@ class PaperTradeStore:
             self._put(t)
 
     def marks(self, trade_id: str | None = None) -> list[Mark]:
-        """The evening settlements of a trade, or of every trade, oldest first."""
-        where, args = ("", ()) if trade_id is None else (" WHERE trade_id = ?", (trade_id,))
+        """The evening settlements of a trade, or of the trader's every one, oldest first."""
         rows = self._conn.execute(
-            "SELECT trade_id, day, ts, price, gross, cash, arriving, arrives_on, held"
-            f" FROM paper_trade_marks{where} ORDER BY day, trade_id",
-            args,
+            "SELECT m.trade_id, m.day, m.ts, m.price, m.gross, m.cash, m.arriving, m.arrives_on,"
+            " m.held FROM paper_trade_marks m JOIN paper_trades t ON t.id = m.trade_id"
+            " WHERE t.user_id = ? AND (? IS NULL OR m.trade_id = ?) ORDER BY m.day, m.trade_id",
+            (self._user_id, trade_id, trade_id),
         )
         return [Mark(*r) for r in rows]
 
@@ -338,7 +357,9 @@ class PaperTradeStore:
         )
 
     def get(self, trade_id: str) -> PaperTrade | None:
-        r = self._conn.execute("SELECT * FROM paper_trades WHERE id = ?", (trade_id,)).fetchone()
+        r = self._conn.execute(
+            "SELECT * FROM paper_trades WHERE id = ? AND user_id = ?", (trade_id, self._user_id)
+        ).fetchone()
         return self._row(r) if r else None
 
     def read(
@@ -350,8 +371,8 @@ class PaperTradeStore:
         status: str | None = None,
     ) -> list[PaperTrade]:
         """Trades by entry time, newest first."""
-        where: list[str] = []
-        args: list[object] = []
+        where = ["user_id = ?"]
+        args: list[object] = [self._user_id]
         for clause, value in (
             ("entry_ts >= ?", start_ms),
             ("entry_ts < ?", end_ms),
@@ -361,10 +382,7 @@ class PaperTradeStore:
             if value is not None:
                 where.append(clause)
                 args.append(value)
-        sql = "SELECT * FROM paper_trades"
-        if where:
-            sql += " WHERE " + " AND ".join(where)
-        sql += " ORDER BY entry_ts DESC"
+        sql = f"SELECT * FROM paper_trades WHERE {' AND '.join(where)} ORDER BY entry_ts DESC"
         return [self._row(r) for r in self._conn.execute(sql, args)]
 
     def add_levels(self, change: LevelChange) -> None:
@@ -458,8 +476,8 @@ class _Money:
 
 
 class PaperTradeManager[P]:
-    """One market's paper trades: opens them on the trader's request, closes them at target,
-    stop, square-off or by hand, and publishes every change through `on_trade`."""
+    """One trader's paper trades in one market: opens them on the trader's request, closes them
+    at target, stop, square-off or by hand, and publishes every change through `on_trade`."""
 
     def __init__(  # noqa: PLR0913 -- injected collaborators
         self,
@@ -478,9 +496,11 @@ class PaperTradeManager[P]:
         bank: PaperBank | None = None,
         hold: Callable[[SubscriptionChange], None] | None = None,
         carry: bool = True,
+        user_id: int = OWNER_ID,
     ) -> None:
-        """`price` is an instrument's latest tick; `last_recorded(key, ms)` its last stored
-        tick at or before `ms`, for squaring off a trade left open on an earlier day.
+        """`user_id` is the trader. `price` is an instrument's latest tick;
+        `last_recorded(key, ms)` its last stored tick at or before `ms`, for squaring off a
+        trade left open on an earlier day.
         `enforce_hours` False (the synthetic feed, by default) drops the market-hours entry
         checks and the square-off on time. No `bank`: trades are not funded and nothing is
         blocked. `hold` keeps an open trade's contract on the feed. `carry` False (a replay):
@@ -489,7 +509,8 @@ class PaperTradeManager[P]:
         self._clock = clock
         self._params = params
         self._trade_params = trade_params
-        self.store = PaperTradeStore(conn)
+        self.user_id = user_id
+        self.store = PaperTradeStore(conn, user_id)
         self._signals = signals
         self._price = price
         self._feed_live = feed_live
@@ -572,6 +593,7 @@ class PaperTradeManager[P]:
             banked=self.bank is not None,
             opening_cash=money.opening.cash if self.bank else None,
             product=product,
+            user_id=self.user_id,
         )
         self._signals.mark_traded(signal.id, now)
         self._opened(trade)
@@ -718,6 +740,7 @@ class PaperTradeManager[P]:
             banked=self.bank is not None,
             opening_cash=money.opening.cash if self.bank else None,
             product=product,
+            user_id=self.user_id,
         )
         self._opened(trade)
         return trade

@@ -9,7 +9,7 @@ order.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date, time
 from typing import TYPE_CHECKING, Literal, Protocol
@@ -63,8 +63,10 @@ def held_owner(market: str) -> str:
 class SignalSource(Protocol):
     """What a book needs from a market's signal engine."""
 
-    active: dict[str, Signal]
-    store: SignalStore
+    @property
+    def active(self) -> Mapping[str, Signal]: ...
+    @property
+    def store(self) -> SignalStore: ...
 
     def mark_traded(self, signal_id: str, now_ms: int) -> Signal | None: ...
     def levels_at(self, s: Signal, price: float) -> tuple[float, float]: ...
@@ -150,6 +152,10 @@ class Trading(Protocol):
 
     def open_book[P](self, spec: BookSpec[P]) -> TradeBook: ...
 
+    def seen(self, user_id: int, s: Signal) -> Signal:
+        """The signal as that user finds it: one they took is `traded`, to them (spec §8.11)."""
+        ...
+
 
 class NoBook:
     """The book of an app without trades: every call does nothing."""
@@ -178,6 +184,9 @@ class NoTrades:
 
     def open_book[P](self, spec: BookSpec[P]) -> TradeBook:
         return NoBook()
+
+    def seen(self, user_id: int, s: Signal) -> Signal:
+        return s
 
 
 @dataclass(frozen=True)

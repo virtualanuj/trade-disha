@@ -277,6 +277,11 @@ Things that are easy to get wrong, by package.
   A trade is `INTRADAY` or `CARRY` (spec §8.10). `PaperTradeManager._settle_up` does what falls
   due day by day, and start-up runs it for the days missed, so a new end-of-day step goes there
   and must do nothing the second time.
+- **Every trade and bank row has a trader** (`user_id`, spec §8.11). `PaperTradeStore`, `PaperTradeManager`
+  and `PaperBank` are each made for one user, and a market's one `TradeBook` is a `TradersBook`
+  (`trade:book.py`) over a manager per trader: a new query filters by the user, a new route takes
+  `CurrentUser`, and another's trade is a 404. With accounts on, taking a signal ends it for that
+  trader alone, so a signal sent to a page goes through `Trading.seen`.
 - **Schema.** Each package owns its tables (spec §9.1): `<package>:store/migrations/NNN_*.sql`,
   registered in the `tradedisha.schemas` entry points (core's always run first) and tracked
   per package in `schema_versions`. `core:store/db.py:connect` applies them; the app passes
@@ -298,7 +303,7 @@ Things that are easy to get wrong, by package.
   is named there; put what a viewer must not reach behind `TraderOnly` or `AdminOnly`, and class it in
   `apps/full/tests/test_accounts_api.py`. A frame with anyone's trades or money goes to the hub with
   `to=`. With them off everyone is `OWNER` (user 1): code asks `user.can_trade`, never whether
-  accounts are on. Never say in the app or terms that SEBI or Upstox approved it.
+  accounts are on. `testsupport:accounts.py` signs test users in. Never say in the app or terms that SEBI or Upstox approved it.
 - **One app per home at a time.** The apps on a machine share its home's database, one
   after another; nothing enforces it (owner's call). Two at once would record the shared
   macro ticks in `bullion_ticks` twice and could undo each other's parameter saves (a

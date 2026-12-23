@@ -39,7 +39,7 @@ const ASHA: UserOut = {
 const USERS: UsersOut = {
   users: [ANU, ASHA],
   max_users: 10,
-  roles: ['viewer'],
+  roles: ['viewer', 'trader'],
   sharing: {
     needed: false,
     closed_because: null,
@@ -264,6 +264,30 @@ it('the owner invites a person and is given their link once', async () => {
     phone: '9800000003',
     role: 'viewer',
   })
+})
+
+it('the owner invites a trader, and changes a person from one type to the other', async () => {
+  const trader: UserOut = { ...ASHA, role: 'trader' }
+  const calls = await openUsers({
+    'POST /api/users': { user_id: 3, token: 'tok_9', ends_at: 1_700_000_000_000 },
+    'PATCH /api/users/2': { ...USERS, users: [ANU, trader] },
+  })
+  const form = screen.getByRole('form', { name: 'Invite' })
+  fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'Ravi' } })
+  fireEvent.change(within(form).getByLabelText('Phone number'), { target: { value: '9800000003' } })
+  fireEvent.change(within(form).getByLabelText('Type'), { target: { value: 'trader' } })
+  fireEvent.click(within(form).getByRole('button', { name: 'Invite' }))
+  await screen.findByLabelText('Invitation link')
+  expect(calls.find((c) => c.route === 'POST /api/users')?.body).toMatchObject({ role: 'trader' })
+
+  const type = screen.getByLabelText('Type of Asha')
+  expect(type).toHaveValue('viewer')
+  fireEvent.change(type, { target: { value: 'trader' } })
+  await waitFor(() => {
+    expect(screen.getByLabelText('Type of Asha')).toHaveValue('trader')
+  })
+  expect(calls.find((c) => c.route === 'PATCH /api/users/2')?.body).toEqual({ role: 'trader' })
+  expect(screen.getByText(/nobody else sees, you included/)).toBeInTheDocument()
 })
 
 it('the owner removes a person after a second click, and cannot remove themselves', async () => {

@@ -3031,10 +3031,21 @@ People the owner invites can sign in to a server; the design as built is spec §
 
 Demo: on the synthetic feed, invite a viewer, register from a phone, and see the market with no trades.
 
-## Milestone E94.2 — Each trader's own trades and bank (planned, enhancement 94)
+## Milestone E94.2 — Each trader's own trades and bank (22/12/2026, enhancement 94)
 
-`user_id` on the trades and the bank ledger (existing rows stay the owner's), a paper-trade manager
-per trader behind the one book a market sees, and taking a signal ends it for that trader alone.
+The owner can invite traders as well as viewers; the design as built is spec §8.11.
+
+- trade: migration 002 (`user_id` on `paper_trades` and `bank_ledger`; what was there is the owner's),
+  `trade:book.py` (a manager per trader behind the one book a market drives), a store, a bank, routes
+  and frames for one trader each.
+- core: `Trading.seen` (a signal as one user finds it) in the signals' routes, `hello` and the `signal`
+  frame; `FrameSource.hello` is given the user; `INVITABLE` has the traders.
+- Page: the type can be chosen and changed in Admin → Users.
+- Tests: two traders on one signal, each other's trades not found, live pages that hear only of their
+  own, a contract two of them hold, a restart, a removal, separate banks.
+
+Demo: on the synthetic feed, invite a trader, take the same signal in both browsers, and see two
+separate trades and banks.
 
 ## Milestone E86 — A cloud server (planned)
 

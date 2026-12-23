@@ -1,4 +1,4 @@
-"""Paper trades in tests (needs `tradedisha.trade`): a market's book as the manager it is, and
+"""Paper trades in tests (needs `tradedisha.trade`): a trader's manager in a market's book, and
 a closed trade for the journal."""
 
 from __future__ import annotations
@@ -7,13 +7,16 @@ from dataclasses import replace
 from typing import Any
 
 from tradedisha.core.engine.trading import TradeBook
+from tradedisha.core.store.users import OWNER_ID
+from tradedisha.trade.book import TradersBook
 from tradedisha.trade.trades import PaperTrade, PaperTradeManager
 
 
-def manager_of(book: TradeBook | None) -> PaperTradeManager[Any]:
-    """A loaded market's paper-trade manager (`nse_of(session).book`, `desk.book`)."""
-    assert isinstance(book, PaperTradeManager), "the market has no paper trades loaded"
-    return book
+def manager_of(book: TradeBook | None, user_id: int = OWNER_ID) -> PaperTradeManager[Any]:
+    """The owner's paper trades, or another trader's, in a loaded market
+    (`nse_of(session).book`, `desk.book`)."""
+    assert isinstance(book, TradersBook), "the market has no paper trades loaded"
+    return book.of(user_id)
 
 
 def closed_trade(net: float, *, index: str = "NIFTY", minutes: int = 1, **over: Any) -> PaperTrade:  # noqa: ANN401

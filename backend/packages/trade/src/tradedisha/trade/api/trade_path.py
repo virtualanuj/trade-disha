@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from tradedisha.core.api.analysis import BiasPoint, bias_points
-from tradedisha.core.api.deps import State, TraderOnly
+from tradedisha.core.api.deps import CurrentUser, State, TraderOnly
 from tradedisha.core.app_state import AppState
 from tradedisha.core.engine.bias_common import BiasStore
 from tradedisha.core.engine.trading import TradeSource
@@ -74,10 +74,10 @@ def _points(rows: list[tuple[int, float]]) -> list[PathPointOut]:
 
 
 @router.get("/paper-trades/{trade_id}/path", response_model=TradePathOut)
-async def trade_path(trade_id: str, state: State) -> TradePathOut:
+async def trade_path(trade_id: str, state: State, user: CurrentUser) -> TradePathOut:
     """The trade's chart: its instrument's last price per step over the window, from `ticks`
     (an option) or `bullion_ticks` (a future); ticks still buffered are written first."""
-    t = find_trade(state, trade_id)
+    t = find_trade(state, user.id, trade_id)
     if t is None:
         raise HTTPException(status_code=404, detail="unknown trade")
     s = state.session
@@ -101,7 +101,7 @@ async def trade_path(trade_id: str, state: State) -> TradePathOut:
         trade=trade_out(state, t),
         hints=[
             HintChangeOut(ts=c.ts, hint=c.hint, reason=c.reason, price=c.price)
-            for c in PaperTradeStore(state.conn).hints(t.id)
+            for c in PaperTradeStore(state.conn, user.id).hints(t.id)
         ],
         start_ms=start,
         end_ms=end,

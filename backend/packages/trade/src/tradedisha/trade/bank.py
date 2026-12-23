@@ -1,6 +1,7 @@
 """The paper bank: the money behind paper trades (Milestone E17). Spec §8.5.
 
-One account funds every market's paper trades (index options and bullion futures). Its money
+Each trader has one account (spec §8.11), which funds their paper trades in every market (index
+options and bullion futures). Its money
 moves as at a broker (spec §8.9): an option is paid for when it is bought, a future holds its
 margin, losses and charges leave at once, and a gain arrives the next working day. Nothing is
 ever deleted, and no running balance is stored; it is worked out each time:
@@ -37,6 +38,7 @@ from typing import Literal
 
 from tradedisha.core.clock import IST, epoch_ms_now, ist_to_ms, ms_to_ist
 from tradedisha.core.engine.signal_common import OPTION_DIRECTIONS
+from tradedisha.core.store.users import OWNER_ID
 from tradedisha.trade.parameters import Bank
 from tradedisha.trade.settlement import Mark
 from tradedisha.trade.trades import PaperError, PaperTrade, PaperTradeStore
@@ -259,8 +261,8 @@ def rupees(amount: float) -> str:
 
 
 class PaperBank:
-    """The one account behind every market's paper trades. Holds no state of its own: each
-    read syncs the opening-balance parameter into `bank_ledger` and sums the trades."""
+    """A trader's one account behind their paper trades in every market. Holds no state of its
+    own: each read syncs the opening-balance parameter into `bank_ledger` and sums the trades."""
 
     def __init__(
         self,
@@ -268,11 +270,13 @@ class PaperBank:
         params: Callable[[], Bank],
         today: Callable[[], date],
         config_version: Callable[[], int | None] = lambda: None,
+        user_id: int = OWNER_ID,
     ) -> None:
         """`params` is the `bank` group in force; `today` the market clock's day, which decides
         what has arrived; `config_version` stamps each ledger row with the parameter version in
-        force."""
+        force; `user_id` is the trader."""
         self._conn = conn
+        self._user_id = user_id
         self._params = params
         self.today = today
         self._config_version = config_version
@@ -288,20 +292,24 @@ class PaperBank:
         ledger = self.ledger()
         today = self.today()
         realised = self._conn.execute(
-            "SELECT COALESCE(SUM(net), 0) FROM paper_trades WHERE banked = 1"
+            "SELECT COALESCE(SUM(net), 0) FROM paper_trades WHERE banked = 1 AND user_id = ?",
+            (self._user_id,),
         ).fetchone()[0]
         n_open, call_due = self._conn.execute(
             "SELECT COUNT(*), MIN(call_due) FROM paper_trades WHERE status = 'open'"
+            " AND user_id = ?",
+            (self._user_id,),
         ).fetchone()
         due: dict[str, float] = {}
         from_options = 0.0
         for day, direction, amount in self._conn.execute(
             "SELECT arrives_on, direction, SUM(arriving) FROM ("
             " SELECT arrives_on, direction, arriving FROM paper_trades WHERE banked = 1"
+            " AND user_id = :user"
             " UNION ALL SELECT m.arrives_on, t.direction, m.arriving FROM paper_trade_marks m"
-            " JOIN paper_trades t ON t.id = m.trade_id WHERE t.banked = 1"
-            ") WHERE arrives_on > ? GROUP BY arrives_on, direction ORDER BY arrives_on",
-            (today.isoformat(),),
+            " JOIN paper_trades t ON t.id = m.trade_id WHERE t.banked = 1 AND t.user_id = :user"
+            ") WHERE arrives_on > :today GROUP BY arrives_on, direction ORDER BY arrives_on",
+            {"user": self._user_id, "today": today.isoformat()},
         ):
             due[day] = due.get(day, 0.0) + amount
             if direction in OPTION_DIRECTIONS:
@@ -346,7 +354,7 @@ class PaperBank:
     ) -> list[StatementRow]:
         """The statement, narrowed after the running figures are worked out over the whole
         history. A market filter keeps trade rows only: cash moves belong to no market."""
-        store = PaperTradeStore(self._conn)
+        store = PaperTradeStore(self._conn, self._user_id)
         rows = build_statement(self.ledger(), store.read(), store.marks(), self.today())
         return [
             r
@@ -384,14 +392,14 @@ class PaperBank:
             " COALESCE(net, 0) ELSE opening_cash + COALESCE(closing_cash, 0)"
             " + CASE WHEN arrives_on <= ? THEN arriving ELSE 0 END END), 0),"
             " COALESCE(SUM(CASE WHEN status = 'open' THEN blocked ELSE 0 END), 0)"
-            " FROM paper_trades",
-            (by,),
+            " FROM paper_trades WHERE user_id = ?",
+            (by, self._user_id),
         ).fetchone()
         evenings = self._conn.execute(
             "SELECT COALESCE(SUM(m.cash + CASE WHEN m.arrives_on <= ? THEN m.arriving ELSE 0 END),"
             " 0) FROM paper_trade_marks m JOIN paper_trades t ON t.id = m.trade_id"
-            " WHERE t.banked = 1",
-            (by,),
+            " WHERE t.banked = 1 AND t.user_id = ?",
+            (by, self._user_id),
         ).fetchone()[0]
         return round(opening + moved + evenings, 2), round(float(blocked), 2)
 
@@ -399,7 +407,8 @@ class PaperBank:
         """The ledger as stored, oldest first, with no sync."""
         rows = self._conn.execute(
             "SELECT id, ts, kind, amount, opening_balance, config_version"
-            " FROM bank_ledger ORDER BY id"
+            " FROM bank_ledger WHERE user_id = ? ORDER BY id",
+            (self._user_id,),
         ).fetchall()
         return [
             LedgerEntry(int(r[0]), int(r[1]), r[2], float(r[3]), float(r[4]), r[5]) for r in rows
@@ -409,7 +418,8 @@ class PaperBank:
         """Record the opening deposit, or the deposit or withdrawal a changed balance means."""
         want = self._params().opening_balance
         last = self._conn.execute(
-            "SELECT opening_balance FROM bank_ledger ORDER BY id DESC LIMIT 1"
+            "SELECT opening_balance FROM bank_ledger WHERE user_id = ? ORDER BY id DESC LIMIT 1",
+            (self._user_id,),
         ).fetchone()
         if last is not None and float(last[0]) == want:
             return
@@ -421,7 +431,14 @@ class PaperBank:
             kind, amount = ("DEPOSIT", diff) if diff > 0 else ("WITHDRAW", -diff)
         with self._conn:
             self._conn.execute(
-                "INSERT INTO bank_ledger (ts, kind, amount, opening_balance, config_version)"
-                " VALUES (?, ?, ?, ?, ?)",
-                (epoch_ms_now(), kind, round(amount, 2), want, self._config_version()),
+                "INSERT INTO bank_ledger (ts, kind, amount, opening_balance, config_version,"
+                " user_id) VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    epoch_ms_now(),
+                    kind,
+                    round(amount, 2),
+                    want,
+                    self._config_version(),
+                    self._user_id,
+                ),
             )

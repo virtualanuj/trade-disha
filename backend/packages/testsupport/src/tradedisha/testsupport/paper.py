@@ -9,7 +9,7 @@ from tradedisha.core.clock import IST, MarketCalendar, MarketClock
 from tradedisha.core.engine.aggregator import Bias, Label
 from tradedisha.core.engine.bias_common import BiasComputed, OverlayPoint
 from tradedisha.core.engine.signal_common import Signal
-from tradedisha.core.engine.trading import Price
+from tradedisha.core.engine.trading import BookSpec, Price
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import SubscriptionChange, Tick
 from tradedisha.core.store.db import connect
@@ -22,6 +22,7 @@ from tradedisha.nse.parameters import NseParams
 from tradedisha.testsupport.clock import M, ist_ms
 from tradedisha.testsupport.nse_params import nse_params
 from tradedisha.trade.bank import PaperBank
+from tradedisha.trade.book import TradersBook
 from tradedisha.trade.parameters import TradeParams
 from tradedisha.trade.trades import PaperTrade, PaperTradeManager
 
@@ -172,3 +173,44 @@ class BankHarness(IndexPaperHarness):
         closed = self.paper.store.get(trade.id)
         assert closed is not None
         return closed
+
+
+class TradersHarness(IndexPaperHarness):
+    """The index harness with a book several traders share, each with a bank of their own.
+    `shared` False: accounts are off, so taking a signal ends it."""
+
+    def __init__(self, *, shared: bool = True, opening: float = 100_000.0) -> None:
+        super().__init__()
+        self.shared = shared
+        self.trade = with_opening(self.trade, opening)
+        self.taken: list[tuple[int, Signal]] = []
+        self.book = self.new_book()
+
+    def bank(self, user_id: int) -> PaperBank:
+        return PaperBank(self.conn, lambda: self.trade.bank, self.clock.today, user_id=user_id)
+
+    def new_book(self) -> TradersBook[NseParams]:
+        spec = BookSpec(
+            rules=index_rules(expiry_price=lambda index, day: self.expiry_prices.get((index, day))),
+            clock=self.clock,
+            params=lambda: self.params,
+            signals=self.signals,
+            price=self.prices.get,
+            feed_live=lambda: self.feed_live,
+            enforce_hours=self.enforce_hours,
+            last_recorded=lambda key, before: self.prices.get(key),
+            hold=self.holds.append,
+        )
+        return TradersBook(
+            spec,
+            conn=self.conn,
+            trade_params=lambda: self.trade,
+            bank=self.bank,
+            on_trade=self.updates.append,
+            on_taken=(lambda user_id, s: self.taken.append((user_id, s))) if self.shared else None,
+        )
+
+    def price(self, key: str, ltp: float) -> None:
+        """A tick reaches the chain, the price cache and the book."""
+        super().tick(key, ltp)
+        self.book.on_tick(StampedTick(Tick(key=key, ts=self.now, ltp=ltp), self.now))

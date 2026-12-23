@@ -32,7 +32,7 @@ log = logging.getLogger(__name__)
 SESSION_MS = 7 * 24 * 60 * 60_000
 INVITE_MS = 48 * 60 * 60_000
 MAX_USERS = 10  # besides the owner
-INVITABLE: tuple[Role, ...] = ("viewer",)
+INVITABLE: tuple[Role, ...] = ("viewer", "trader")
 # one address may be several people's (a home, a phone network), so it gets more tries
 ADDRESS_WRONG = 20
 ADDRESS_FORGET_MS = 60 * 60_000

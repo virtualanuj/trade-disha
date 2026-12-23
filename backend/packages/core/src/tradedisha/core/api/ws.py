@@ -185,11 +185,19 @@ class WsHub:
         )
 
     def _on_signal(self, s: Signal) -> None:
+        # for whoever has taken it, it has ended already (`send_signal`)
+        self.send_signal(s, lambda user: self.state.session.trading.seen(user.id, s) is s)
+
+    def send_signal(self, s: Signal, to: Audience) -> None:
+        """A signal fired or ended, for the users in `to`."""
         # A reversal is announced before the entry rule has run: gates are read on sending.
         payload: dict[str, object] = {"signal": signal_out(self.state, s).model_dump()}
         t_src = s.status_ts
         self.immediate(
-            lambda: self.frame("signal", payload | {"gates": self._gates()}, t_src=t_src, t_in=None)
+            lambda: self.frame(
+                "signal", payload | {"gates": self._gates()}, t_src=t_src, t_in=None
+            ),
+            to,
         )
 
     def _on_health(self, _: FeedHealthChanged | AuthChanged | CtraderChanged) -> None:
@@ -253,15 +261,15 @@ class WsHub:
             "health": build_health(s).model_dump(),
             "bias": [bias_out(b).model_dump() for b in latest],
             "parameters": parameters_out(s, user).model_dump(mode="json"),
-            "signals_active": [x.model_dump() for x in active_signals(s)],
-            "signals_today": [x.model_dump() for x in today_signals(s)],
+            "signals_active": [x.model_dump() for x in active_signals(s, user)],
+            "signals_today": [x.model_dump() for x in today_signals(s, user)],
             "gates": [g.model_dump() for g in gates(s)],
             "quotes": [x.model_dump() for x in all_quotes(s)],
             "news": news_out(s).model_dump(),
         }
         for src in self.sources:
             if src.for_user(user):
-                payload.update(src.hello())
+                payload.update(src.hello(user))
         return self.frame("hello", payload, t_src=None, t_in=None)
 
     def _broadcast_built(self, frame: Frame, to: Audience) -> None:
@@ -275,6 +283,10 @@ class WsHub:
             log.exception("building a websocket frame failed")
             return
         self.broadcast(built, to)
+
+    def users(self) -> list[User]:
+        """Whose pages are open, one for each page."""
+        return list(self._clients.values())
 
     def broadcast(self, frame: str, to: Audience = everyone) -> None:
         """Queue a frame for every page of the users in `to`. A page `SLOW_CLIENT_LIMIT` frames
@@ -299,7 +311,7 @@ class WsHub:
 
     def _push_every_second(self) -> None:
         """Live levels of waiting signals, then each source's own (open trades' P&L)."""
-        waiting = active_signals(self.state)
+        waiting = active_signals(self.state)  # to all: a page ignores one that ended for it
         if waiting:
             payload = {"signals": [s.model_dump() for s in waiting]}
             self.broadcast(self.frame("signal_live", payload, t_src=None, t_in=None))

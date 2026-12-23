@@ -17,6 +17,7 @@ from fastapi import APIRouter
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
+from tradedisha.core.store.users import OWNER_ID
 from tradedisha.testsupport.app import feed_session, wait_until
 from tradedisha.testsupport.nse import fire_index_signal, hold_option_prices, nse_of
 from tradedisha.testsupport.trade import manager_of
@@ -76,7 +77,7 @@ def test_two_clicks_on_one_signal_open_one_trade(client: TestClient) -> None:
     assert sorted(codes) == [201, 409]
     paper = manager_of(nse_of(s).book)
     assert len(paper.open_trades) == 1
-    assert TradeDesk.of(s).bank.summary().open_trades == 1
+    assert TradeDesk.of(s).bank(OWNER_ID).summary().open_trades == 1
 
 
 def test_a_failing_housekeeping_step_does_not_stop_the_others(

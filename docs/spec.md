@@ -946,7 +946,7 @@ stop} (§21.2).
 
 ## 8. Paper trading
 
-*Package:* `trade` (`trade:trades.py`, `trade:bank.py`, `trade:hints.py`), a feature an app
+*Package:* `trade` (`trade:trades.py`, `trade:book.py`, `trade:bank.py`, `trade:hints.py`), a feature an app
 lists (§2.2); its evening settlements are a table of its own and the rest are in core's schema
 (§9); on the page,
 `frontend/src/modules/trade/` (§11.4);
@@ -960,7 +960,8 @@ engines have had it, the half-second timer, and an outage. The contract of an op
 on the feed whatever else drops it: the book asks for it through `BookSpec.hold`, and the hub
 keeps it under an owner of its own (`nse_held`, `bullion_held`), so a chain that re-centres away
 from the strike does not end its prices. `TradeDesk` (`trade:desk.py`, one per session) opens
-the books as `PaperTradeManager`s and holds the one bank; in an app without the feature,
+the books and holds the banks. A book is a `PaperTradeManager` for each trader (§8.11), which on
+an app without accounts is the owner alone; in an app without the feature,
 `NoTrades` gives books that do nothing. A market tells the trade pages which names it trades and
 where their prices are with one `MarketTrading` (`MarketPart.trading`). Neither core nor a
 market imports `trade` (`core:tests/test_boundaries.py`), and `trade` imports no connector and
@@ -1118,9 +1119,9 @@ its own: the bias reversal is one of the trade's hint reasons (§8.6).
 
 ### 8.5 Paper bank
 
-A fake bank account funds paper trades. There is one account for every market: NIFTY,
+A fake bank account funds paper trades. A trader has one account for every market: NIFTY,
 GOLD, GOLDM, SILVER and SILVERM draw on the same money. Nothing is ever
-deleted.
+deleted. Where people sign in, each trader has their own (§8.11).
 
 ```
 balance           = opening balance + what every trade has paid in or out so far (the cash)
@@ -1169,7 +1170,7 @@ What each order moves, and when, is §8.9; what each evening moves for a future 
   (§8.9, §8.10). Each row has the change in the margin (`held`), in the cash (`cash`) and in what is
   arriving (`due`), the order's `charges` (already in those), the balance, blocked, arriving
   and available after it, and the trade (id, market, direction, strike, symbol) for trade rows.
-  There is one account per database, so every app lists every row and the balance adds up
+  A trader has one account per database, so every app lists every row and the balance adds up
   from the rows shown; `own` is false on a trade of a market the app does not load (no
   loaded part's `MarketTrading` owns it), which the page shows as a plain ledger row: its date,
   contract and side and its money as any other row, but no link to the Trade page, which
@@ -1390,6 +1391,35 @@ was off are not looked for: the first live tick is, and its fill is marked `afte
 
 **Replay.** A replay cannot carry a trade, and leaves the database's carried trades alone.
 
+### 8.11 Several traders
+
+Where people sign in (§14.6), each trader has paper trades and a bank of their own, and the prices,
+the bias and the signals are the same for all. Without accounts everything here is the owner's
+(user 1), and nothing in this section shows.
+
+- **Whose.** `paper_trades.user_id` and `bank_ledger.user_id` name the trader; a trade's levels, hints
+  and evening settlements follow it. Rows from before are the owner's. `PaperTradeStore` and
+  `PaperBank` are made for one trader and read only their rows, so another's trade is a 404,
+  the owner's requests included: nobody sees another trader's trades or money in the app.
+- **The book** (`trade:book.py:TradersBook`). A market drives one `TradeBook`, and it passes every tick,
+  bias, timer and outage to each trader's `PaperTradeManager`. A manager is made at start for the
+  owner and for everyone with an open trade, and for anyone else at their first request.
+- **Taking a signal** ends it for that trader alone. It stays on offer to the others until it lapses
+  or reverses, and that is what the `signals` table says of it. To the one who took it, it is
+  `traded` from then on: in `hello`, on the signals' routes and in a `signal` frame to their pages
+  only (`Trading.seen`; the trade itself is the record). While it is still on offer no new signal
+  fires on that market, for them either. Without accounts, taking a signal ends it at once and
+  frees the market for the next (§7.3).
+- **The contracts' prices.** A contract is asked for with the first trade in it and let go with the last,
+  whoever's they are.
+- **The settings are shared**: the opening balance, the default lots, the charges and the hints. A
+  changed opening balance is a deposit or a withdrawal in every trader's bank, written when it is
+  next read. A new trader's bank opens at the balance then in force.
+- **Live frames.** `paper_trade` and `bank` go to their trader's pages only.
+- **A trader who is removed, or made a viewer**, loses sight of their trades at once. Open ones run to
+  their own target, stop, square-off or expiry, and the rows are kept. Made a trader again, they
+  have them back; invited again after a removal, they are a new person with a new bank.
+
 ---
 
 ## 9. Persistence and cleanup
@@ -1442,11 +1472,11 @@ so a build from before the split sees a newer file as current.
 | `market_days` | core | exchange, day, opens, closes, note, fetched_at | the broker's list of holidays and special sessions (§4.1); both times empty = shut |
 | `signal_outcomes` | nse | signal_id, end_ts, result, result_ts, best/worst price and ts, px_1m/5m/15m, spot_at_fire, spot_pre_move, spot_best_move, final | what each index signal's option did next (§21.3) |
 | `config_versions` | core | version, tag, created_ts, source, reverted_from, params_json | every saved parameter set (§3.2) |
-| `paper_trades` | core | id, signal_id, idx, instrument_key, trading_symbol, direction, strike, expiry, lots, qty, signal_entry, entry_price, entry_ts, slippage, target_price, stop_price, cost, status, exit_price, exit_ts, exit_reason, exit_fill_quality, exit_price_age_ms, gross, net, warning, blocked, banked, levels_edited, hint, hint_reason, hint_ts, best_price, first_exit_hint, first_exit_hint_ts, first_exit_hint_price, rates, opening_cash, closing_cash, arriving, arrives_on, product, square_off_day, call_due | index and bullion paper trades; `blocked` and `banked` are the paper bank's (§8.5); `signal_id` is `manual` for a trade opened by hand, and `levels_edited` marks a target or stop changed after the fill (§8.1); the hint fields and `best_price` are §8.6's; `rates` is what its orders are charged (§8.8), NULL on a trade from before the charges; the next four are what it moved in the bank and when (§8.9), NULL on a trade from before the payments; `product` is `INTRADAY` or `CARRY`, `square_off_day` the day one made intraday again is squared off, and `call_due` when a margin call closes it (§8.10) |
+| `paper_trades` | core | id, signal_id, idx, instrument_key, trading_symbol, direction, strike, expiry, lots, qty, signal_entry, entry_price, entry_ts, slippage, target_price, stop_price, cost, status, exit_price, exit_ts, exit_reason, exit_fill_quality, exit_price_age_ms, gross, net, warning, blocked, banked, levels_edited, hint, hint_reason, hint_ts, best_price, first_exit_hint, first_exit_hint_ts, first_exit_hint_price, rates, opening_cash, closing_cash, arriving, arrives_on, product, square_off_day, call_due, user_id | index and bullion paper trades; `blocked` and `banked` are the paper bank's (§8.5); `signal_id` is `manual` for a trade opened by hand, and `levels_edited` marks a target or stop changed after the fill (§8.1); the hint fields and `best_price` are §8.6's; `rates` is what its orders are charged (§8.8), NULL on a trade from before the charges; the next four are what it moved in the bank and when (§8.9), NULL on a trade from before the payments; `product` is `INTRADAY` or `CARRY`, `square_off_day` the day one made intraday again is squared off, and `call_due` when a margin call closes it (§8.10); `user_id`, a column `trade` adds, is whose it is (§8.11) |
 | `paper_trade_marks` | trade | trade_id, day, ts, price, gross, cash, arriving, arrives_on, held | one evening's settlement of a future held overnight, one row per trade and day: the closing price, the whole P&L there, what was paid, what arrives and when, and the change in its margin (§8.10) |
 | `paper_trade_levels` | core | id, trade_id, ts, target, stop, ltp, source | every set of levels a paper trade has had: `entry`, then each `edit`, with the time and the price then (§8.1) |
 | `paper_trade_hints` | core | id, trade_id, ts, hint, reason, price | every change of a paper trade's hint, with the time and the price then (§8.6) |
-| `bank_ledger` | core | id, ts, kind, amount, opening_balance, config_version | one cash move in the paper bank: the opening deposit, then a deposit or withdrawal per change of the opening balance (§8.5) |
+| `bank_ledger` | core | id, ts, kind, amount, opening_balance, config_version, user_id | one cash move in a trader's paper bank (`user_id`, §8.11): the opening deposit, then a deposit or withdrawal per change of the opening balance (§8.5) |
 | `gift_nifty` | nse | day, ref_ts, ref_close, preopen_ts, preopen_price, fetched_at | GIFT Nifty's previous-close and pre-open prices per NSE day (§19.5); read by replay and `nse:tools/score.py` |
 | `option_contracts` | nse | id, idx, expiry, strike, side, key, done_to, fetched_at | the contracts of the expiry week's charts (§18.4), a row per chart for the index itself (side `IDX`), and the day each is stored whole to |
 | `option_candles` | nse | contract_id, minute_ts, o, h, l, c, v | their 1-minute candles, from the broker's history |
@@ -2822,8 +2852,7 @@ key, or with the lock switched off, there is no lock.
 lock, as on the owner's own machine. What follows is for an app with accounts on.
 
 - **Types.** A `viewer` sees prices, charts, chains, the bias and signals, and nobody's trades or
-  bank. A `trader` also has paper trades (not offered until each trader has their own book:
-  `core:accounts.py:INVITABLE`). The `admin` is the owner alone. At most 10 people besides the owner.
+  bank. A `trader` also has paper trades and a paper bank of their own (§8.11). The `admin` is the owner alone. At most 10 people besides the owner.
 - **Signing in** takes a phone number and a code from an authenticator app (`core:codes.py`, the
   TOTP of §14.5). The number is only a name: nothing is sent to it, and it goes to no other
   service. A session lasts 7 days in a cookie (`HttpOnly`, `SameSite=Strict`, `Secure` over HTTPS,

@@ -611,7 +611,7 @@ re-arm block for that side.
 
 | Status | When | Where |
 |---|---|---|
-| `traded` | the trader paper-trades it | `mark_traded` |
+| `traded` | the trader paper-trades it (where people sign in, for that trader alone: spec §8.11) | `mark_traded`, or `trade:book.py:OwnSignals` |
 | `lapsed` | `expires_at` passed (5 min) | `_expire_lapsed`, at each minute close and from housekeeping (`SignalEngine.tick`, every 0.5 s) |
 | `reversed` | bias inside the neutral band or on the other side | `on_bias` → `_reversed` |
 

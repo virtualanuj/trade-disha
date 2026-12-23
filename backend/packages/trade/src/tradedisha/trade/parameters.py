@@ -70,7 +70,8 @@ class Bank(BaseModel):
         gt=0,
         le=10_000_000_000,
         description=(
-            "Rupees put into the paper bank. A paper trade opens only if the bank has its "
+            "Rupees put into the paper bank, and into every trader's where people sign in. "
+            "A paper trade opens only if the bank has its "
             "money free (an option's premium, a future's margin, plus charges). Raising this "
             "deposits the difference, lowering it withdraws it; P&L made so far is kept."
         ),

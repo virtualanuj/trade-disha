@@ -93,7 +93,8 @@ that read it. What follows is the full app.
 - **Admin's lock:** once you add a phone, Admin opens only with the 6-digit code its
   authenticator app shows, and locks again after 15 minutes unused ("Lock Admin" below).
 - **Other users:** on a server, you can invite people to sign in with their phone number and an
-  authenticator code, once they accept the terms. For now they can only view ("Other users" below).
+  authenticator code, once they accept the terms. A trader has their own paper trades and bank; a
+  viewer sees prices and signals only ("Other users" below).
 - **Data:** Admin → Data shows what the database holds, deletes old raw ticks store by store
   (each app only its own markets'; a tick two markets share goes when the last lets go) and
   gives the space back to the disk. It also streams the raw data: every broker tick, and

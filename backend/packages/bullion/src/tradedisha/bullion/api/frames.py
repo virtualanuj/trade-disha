@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from tradedisha.core.feed.bus import StampedTick
     from tradedisha.core.market.candles import Candle
     from tradedisha.core.market.session import Session
+    from tradedisha.core.store.users import User
 
 HELLO_MINUTES = 900  # of each contract's candles in `hello`
 
@@ -108,7 +109,7 @@ class BullionFrames(FrameSource):
         t_src = max(stamps, default=None)
         self.hub.broadcast(self.hub.frame("bullion_chain", payload, t_src=t_src, t_in=t_in))
 
-    def hello(self) -> dict[str, object]:
+    def hello(self, user: User) -> dict[str, object]:
         s = self.hub.state
         return {
             "bullion": bullion_out(s).model_dump(mode="json"),

@@ -7,23 +7,25 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from pydantic import SecretStr
 from starlette.testclient import WebSocketTestSession
 from starlette.websockets import WebSocketDisconnect
 
 from tradedisha.core.accounts import AccountError
 from tradedisha.core.api.signed_in import OPEN_PATHS
-from tradedisha.core.clock import epoch_ms_now
-from tradedisha.core.codes import STEP_MS, totp
-from tradedisha.core.config import OwnerSeed
 from tradedisha.core.main import create_app
-from tradedisha.core.store.admin_keys import new_secret
+from tradedisha.testsupport.accounts import (
+    OWNER_KEY,
+    OWNER_PHONE,
+    browser,
+    code,
+    owner_of,
+    registered,
+    with_accounts,
+)
 from tradedisha.testsupport.app import next_frame, read_hello
 from tradedisha.testsupport.settings import FullSettings
 
-OWNER_PHONE = "9800000001"
 ASHA = "9800000002"
-OWNER_KEY = new_secret()
 TRADE_ROUTES = {
     "GET /api/bank",
     "GET /api/bank/statement",
@@ -90,51 +92,13 @@ OWNER_ROUTES = {
 
 @pytest.fixture
 def shared(settings: FullSettings, tmp_path: Path) -> FullSettings:
-    terms = tmp_path / "terms.md"
-    terms.write_text("Version: 1\nDate: 22/12/2026\n\nFor education only.\n")
-    owner = OwnerSeed(name="Anu", phone=OWNER_PHONE, key=SecretStr(OWNER_KEY))
-    change = {"accounts": True, "owner": owner, "terms_file": terms}
-    return settings.model_copy(update=change)
+    return with_accounts(settings, tmp_path)
 
 
 @pytest.fixture
 def app(shared: FullSettings) -> Iterator[TestClient]:
     with TestClient(create_app(shared)) as c:
         yield c
-
-
-def _browser(app: TestClient) -> TestClient:
-    """Another browser on the same running app."""
-    other = TestClient(app.app)
-    other.portal = app.portal
-    return other
-
-
-def _code(secret: str, steps: int = 0) -> str:
-    return totp(secret, epoch_ms_now() // STEP_MS + steps)
-
-
-def _owner(app: TestClient) -> TestClient:
-    b = _browser(app)
-    r = b.post("/api/session", json={"phone": OWNER_PHONE, "code": _code(OWNER_KEY)})
-    assert r.status_code == 204, r.text
-    return b
-
-
-def _viewer(app: TestClient, owner: TestClient) -> tuple[TestClient, int]:
-    """A registered viewer's browser, and their id."""
-    asha = {"name": "Asha", "phone": ASHA, "role": "viewer"}
-    invited = owner.post("/api/users", json=asha).json()
-    b, token = _browser(app), invited["token"]
-    said = b.post("/api/register/open", json={"token": token}).json()
-    assert said == {"name": "Asha", "role": "viewer", "terms_needed": True}
-    assert b.post("/api/register/accept", json={"token": token}).status_code == 409
-    pair = b.post("/api/register/accept", json={"token": token, "version": "1"}).json()
-    assert pair["qr"].startswith("data:image/png;base64,")
-    r = b.post("/api/register/confirm", json={"token": token, "code": _code(pair["secret"])})
-    assert r.status_code == 204, r.text
-    assert b.post("/api/register/open", json={"token": token}).status_code == 410
-    return b, invited["user_id"]
 
 
 def _read_on(ws: WebSocketTestSession) -> None:
@@ -151,6 +115,21 @@ def _call(b: TestClient, route: str) -> int:
     method, path = route.split(" ")
     path = path.replace("{", "").replace("}", "")
     return int(b.request(method, path, follow_redirects=False).status_code)
+
+
+def test_an_invitation_registers_once_and_only_with_the_terms_accepted(app: TestClient) -> None:
+    owner = owner_of(app)
+    asha = {"name": "Asha", "phone": ASHA, "role": "viewer"}
+    token = owner.post("/api/users", json=asha).json()["token"]
+    b = browser(app)
+    said = b.post("/api/register/open", json={"token": token}).json()
+    assert said == {"name": "Asha", "role": "viewer", "terms_needed": True}
+    assert b.post("/api/register/accept", json={"token": token}).status_code == 409
+    pair = b.post("/api/register/accept", json={"token": token, "version": "1"}).json()
+    assert pair["qr"].startswith("data:image/png;base64,")
+    r = b.post("/api/register/confirm", json={"token": token, "code": code(pair["secret"])})
+    assert r.status_code == 204, r.text
+    assert b.post("/api/register/open", json={"token": token}).status_code == 410
 
 
 def test_a_stranger_reaches_only_the_open_routes(app: TestClient, shared: FullSettings) -> None:
@@ -177,7 +156,7 @@ def test_a_viewer_sees_the_market_and_nothing_of_trades_or_admin(
     app: TestClient, shared: FullSettings
 ) -> None:
     """Every route is classed: a new one must be put in a list above, or be fit for a viewer."""
-    viewer, _ = _viewer(app, _owner(app))
+    viewer, _ = registered(app, owner_of(app), "viewer")
     for route in sorted(OWNER_ROUTES | TRADE_ROUTES):
         assert _call(viewer, route) == 403, route
     seen = _routes(shared) - OWNER_ROUTES - TRADE_ROUTES - OPEN_ROUTES
@@ -215,8 +194,8 @@ def test_a_viewer_sees_the_market_and_nothing_of_trades_or_admin(
 
 
 def test_a_viewers_live_page_has_no_trades(app: TestClient) -> None:
-    owner = _owner(app)
-    viewer, _ = _viewer(app, owner)
+    owner = owner_of(app)
+    viewer, _ = registered(app, owner, "viewer")
     with owner.websocket_connect("/ws") as ws:
         mine = read_hello(ws)["payload"]
     with viewer.websocket_connect("/ws") as ws:
@@ -233,8 +212,8 @@ def test_a_viewers_live_page_has_no_trades(app: TestClient) -> None:
 
 
 def test_a_removed_viewers_page_is_closed_at_once(app: TestClient) -> None:
-    owner = _owner(app)
-    viewer, user_id = _viewer(app, owner)
+    owner = owner_of(app)
+    viewer, user_id = registered(app, owner, "viewer")
     with viewer.websocket_connect("/ws") as ws:
         read_hello(ws)
         assert owner.delete(f"/api/users/{user_id}").status_code == 200
@@ -245,26 +224,26 @@ def test_a_removed_viewers_page_is_closed_at_once(app: TestClient) -> None:
 
 
 def test_admin_asks_the_owner_for_a_code_again_once_locked(app: TestClient) -> None:
-    owner = _owner(app)
+    owner = owner_of(app)
     assert owner.get("/api/logs").status_code == 200
     assert owner.post("/api/admin/lock").json()["unlocked"] is False
     assert owner.get("/api/logs").json() == {"detail": "admin_locked"}
     assert owner.get("/api/quotes").status_code == 200  # still signed in
-    r = owner.post("/api/admin/unlock", json={"code": _code(OWNER_KEY, 1)})
+    r = owner.post("/api/admin/unlock", json={"code": code(OWNER_KEY, 1)})
     assert r.json()["unlocked"], r.text
     assert owner.get("/api/logs").status_code == 200
 
 
 def test_the_cookie_and_signing_out(app: TestClient) -> None:
-    b = _browser(app)
+    b = browser(app)
     r = b.post(
-        "https://testserver/api/session", json={"phone": OWNER_PHONE, "code": _code(OWNER_KEY)}
+        "https://testserver/api/session", json={"phone": OWNER_PHONE, "code": code(OWNER_KEY)}
     )
     cookie = r.headers["set-cookie"]
     for part in ("HttpOnly", "SameSite=strict", "Secure", "Max-Age=604800"):
         assert part in cookie
-    owner = _browser(app)
-    owner.post("/api/session", json={"phone": OWNER_PHONE, "code": _code(OWNER_KEY, 1)})
+    owner = browser(app)
+    owner.post("/api/session", json={"phone": OWNER_PHONE, "code": code(OWNER_KEY, 1)})
     assert owner.get("/api/session").json()["user"] == {"name": "Anu", "role": "admin"}
     assert owner.delete("/api/session").status_code == 204
     assert owner.get("/api/session").json()["user"] is None
@@ -278,7 +257,7 @@ def test_wrong_codes_say_when_to_try_again(app: TestClient) -> None:
 
 
 def test_another_sites_page_is_refused(app: TestClient) -> None:
-    owner = _owner(app)
+    owner = owner_of(app)
     evil = {"origin": "https://evil.example"}
     assert owner.get("/api/quotes", headers=evil).status_code == 403
     assert owner.get("/api/quotes", headers={"origin": "http://testserver"}).status_code == 200
@@ -287,20 +266,19 @@ def test_another_sites_page_is_refused(app: TestClient) -> None:
 
 
 def test_the_users_list_shows_no_key(app: TestClient) -> None:
-    owner = _owner(app)
-    _viewer(app, owner)
+    owner = owner_of(app)
+    registered(app, owner, "viewer")
     r = owner.get("/api/users")
     anu, asha = r.json()["users"]
     assert (anu["role"], anu["phone"], len(anu["phones"])) == ("admin", "+919800000001", 1)
     assert (asha["registered"], asha["terms_version"], asha["link_ends_at"]) == (True, "1", None)
     assert OWNER_KEY not in r.text
     assert r.json()["sharing"]["needed"] is False
-    trader = {"name": "B", "phone": "9800000003", "role": "trader"}
-    assert owner.post("/api/users", json=trader).status_code == 409
+    assert r.json()["roles"] == ["viewer", "trader"]
 
 
 def test_the_consents_are_recorded_and_withdrawn(app: TestClient) -> None:
-    owner = _owner(app)
+    owner = owner_of(app)
     held = {"given_by": "Someone", "given_on": "2026-12-01", "reference": "letter 7"}
     blank = held | {"reference": "  "}
     ahead = held | {"given_on": "2099-01-01"}
@@ -313,7 +291,7 @@ def test_the_consents_are_recorded_and_withdrawn(app: TestClient) -> None:
 
 def test_new_terms_shut_the_page_until_accepted(shared: FullSettings) -> None:
     with TestClient(create_app(shared)) as c:
-        viewer, _ = _viewer(c, _owner(c))
+        viewer, _ = registered(c, owner_of(c), "viewer")
         cookies = dict(viewer.cookies)
     shared.terms_file.write_text("Version: 2\nDate: 23/12/2026\n\nNew.\n")
     with TestClient(create_app(shared), cookies=cookies) as c:

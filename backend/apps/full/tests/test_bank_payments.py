@@ -348,7 +348,7 @@ def test_the_bank_is_sent_again_when_the_day_changes(
 ) -> None:
     with client.websocket_connect("/ws") as ws:
         read_hello(ws)
-        bank = TradeDesk.of(app_state(client).session).bank
-        monkeypatch.setattr(bank, "today", lambda: date(2030, 1, 1))
+        desk = TradeDesk.of(app_state(client).session)
+        monkeypatch.setattr(desk, "today", lambda: date(2030, 1, 1))
         frame = next_frame(ws, "bank")
     assert frame["payload"]["arriving"] == 0.0

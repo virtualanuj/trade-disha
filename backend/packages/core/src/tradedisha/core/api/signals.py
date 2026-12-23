@@ -16,10 +16,11 @@ from typing import Any, Protocol
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from tradedisha.core.api.deps import State
+from tradedisha.core.api.deps import CurrentUser, State
 from tradedisha.core.app_state import AppState
 from tradedisha.core.engine.signal_common import Gate, LiveLevels, Signal, SignalStore
 from tradedisha.core.store.ticks import day_bounds_ms
+from tradedisha.core.store.users import User
 
 router = APIRouter()
 
@@ -148,38 +149,51 @@ def gate_out(g: Gate) -> GateOut:
     return GateOut(index=g.index, minute_ts=g.minute_ts, fired=g.fired, reason=g.reason)
 
 
-def active_signals(state: AppState) -> list[SignalOut]:
-    """Every market's signals that can still be paper-traded."""
-    return [signal_out(state, s) for p in state.signal_parts for s in p.active(state)]
+def seen_by(state: AppState, user: User, s: Signal) -> Signal:
+    """One the user has taken is `traded` to them (spec §8.11)."""
+    return state.session.trading.seen(user.id, s)
+
+
+def active_signals(state: AppState, user: User | None = None) -> list[SignalOut]:
+    """Every market's signals that can still be paper-traded: by `user`, or by anyone."""
+    active = [s for p in state.signal_parts for s in p.active(state)]
+    if user is not None:
+        active = [s for s in active if seen_by(state, user, s).is_active]
+    return [signal_out(state, s) for s in active]
 
 
 def gates(state: AppState) -> list[GateOut]:
     return [gate_out(g) for p in state.signal_parts for g in p.gates(state)]
 
 
-def today_signals(state: AppState, index: str | None = None) -> list[SignalBriefOut]:
+def today_signals(state: AppState, user: User, index: str | None = None) -> list[SignalBriefOut]:
     """Today's signals for `hello`, without their evidence (enhancement 46): the page reads
     evidence only from the signals on offer (`active_signals`)."""
     start, end = day_bounds_ms(state.clock.today())
-    return [signal_brief(state, s) for s in SignalStore(state.conn).read(start, end, index)]
+    stored = SignalStore(state.conn).read(start, end, index)
+    return [signal_brief(state, seen_by(state, user, s)) for s in stored]
 
 
 @router.get("/signals", response_model=list[SignalOut])
 async def list_signals(
-    state: State, index: str | None = None, status: str | None = None, day: date | None = None
+    state: State,
+    user: CurrentUser,
+    index: str | None = None,
+    status: str | None = None,
+    day: date | None = None,
 ) -> list[SignalOut]:
     """An IST day's signals (today by default), newest first, with their evidence: every
     market's alike, shadow ones included. Read from the table, so a day's signals are
     there before the feed starts too."""
     start, end = day_bounds_ms(day or state.clock.today())
     stored = SignalStore(state.conn).read(start, end, index.upper() if index else None)
-    out = [signal_out(state, s) for s in stored]
+    out = [signal_out(state, seen_by(state, user, s)) for s in stored]
     return [s for s in out if status is None or s.status == status]
 
 
 @router.get("/signals/active", response_model=list[SignalOut])
-async def list_active(state: State) -> list[SignalOut]:
-    return active_signals(state)
+async def list_active(state: State, user: CurrentUser) -> list[SignalOut]:
+    return active_signals(state, user)
 
 
 @router.get("/signals/gates", response_model=list[GateOut])
@@ -188,10 +202,10 @@ async def list_gates(state: State) -> list[GateOut]:
 
 
 @router.get("/signals/{signal_id}", response_model=SignalOut)
-async def get_signal(signal_id: str, state: State) -> SignalOut:
+async def get_signal(signal_id: str, state: State, user: CurrentUser) -> SignalOut:
     """One signal. Registered after every market's own `/signals/...` routes, so a fixed
     path such as `/signals/scorecard` is never read as an id."""
     s = SignalStore(state.conn).get(signal_id)
     if s is None:
         raise HTTPException(status_code=404, detail="unknown signal")
-    return signal_out(state, s)
+    return signal_out(state, seen_by(state, user, s))

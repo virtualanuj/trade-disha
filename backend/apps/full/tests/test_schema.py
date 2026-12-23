@@ -18,7 +18,9 @@ from tradedisha.core.store.db import (
     installed_schemas,
     schema_versions,
 )
+from tradedisha.core.store.users import OWNER_ID
 from tradedisha.testsupport.apps import declaration
+from tradedisha.trade.trades import PaperTradeStore
 
 LEGACY = Path(__file__).parent / "fixtures" / "legacy_018.sql"
 DROPPED = {"app_state", "instruments"}
@@ -124,6 +126,11 @@ def test_a_database_the_chain_built_is_adopted_with_nothing_lost(tmp_path: Path)
         INSERT INTO sessions (token, obtained_at, expires_at) VALUES ('tok', 1, 2);
         INSERT INTO ctrader_credentials (client_id, saved_at, source) VALUES ('id', 1, 'saved');
         INSERT INTO bank_ledger (ts, kind, amount, opening_balance) VALUES (1, 'OPEN', 1e5, 1e5);
+        INSERT INTO paper_trades (id, signal_id, idx, instrument_key, trading_symbol, direction,
+            strike, expiry, lots, qty, signal_entry, entry_price, entry_ts, slippage, target_price,
+            stop_price, cost, status, banked, blocked)
+        VALUES ('t1', 's1', 'NIFTY', 'NSE_FO|1', 'NIFTY CE', 'BUY_CE', 24000, '2026-12-24', 1, 75,
+            100, 101, 60002, 1, 130, 85, 60, 'open', 1, 7635);
         """
     )
     raw.commit()
@@ -136,14 +143,19 @@ def test_a_database_the_chain_built_is_adopted_with_nothing_lost(tmp_path: Path)
             "bullion_ticks",
             "sessions",
             "ctrader_credentials",
-            "bank_ledger",
         )
     }
     raw.close()
 
     conn = connect(db, _schemas_of("full"))
     assert {t: _rows(conn, t) for t in before} == before
-    assert schema_versions(conn) == {"core": 11, "ctrader": 1, "nse": 2, "trade": 1, "upstox": 2}
+    # what trades and money there were are the owner's
+    trade = PaperTradeStore(conn, OWNER_ID).get("t1")
+    assert trade is not None
+    assert (trade.qty, trade.blocked, trade.user_id) == (75, 7635.0, OWNER_ID)
+    assert PaperTradeStore(conn, 2).read() == []
+    assert _rows(conn, "bank_ledger") == [(1, 1, "OPEN", 1e5, 1e5, None, OWNER_ID)]
+    assert schema_versions(conn) == {"core": 11, "ctrader": 1, "nse": 2, "trade": 2, "upstox": 2}
     conn.row_factory = sqlite3.Row
     fresh = connect(tmp_path / "fresh.sqlite")
     assert _shape(conn, leave_out=set()) == _shape(fresh, leave_out=set())

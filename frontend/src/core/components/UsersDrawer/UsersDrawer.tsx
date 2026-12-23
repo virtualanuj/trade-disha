@@ -104,6 +104,11 @@ export function UsersDrawer({ onClose }: { onClose: () => void }) {
               </tbody>
             </table>
             <p className="text-fg-muted">
+              A trader has their own paper trades and paper bank, which nobody else sees, you
+              included. A viewer sees the prices and signals only. When a trader is removed or made
+              a viewer, their open trades run to their own exits.
+            </p>
+            <p className="text-fg-muted">
               Up to {data.max_users} people besides you. Removing someone signs them out at once.
               Someone who has lost their phone needs a new link; then remove the old phone.
             </p>

@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from tradedisha.core.engine.bias_common import BiasComputed
     from tradedisha.core.feed.bus import StampedTick
     from tradedisha.core.market.session import Session
+    from tradedisha.core.store.users import User
 
 HELLO_MINUTES = 400  # of each index's candles in `hello`
 STRIP_KEYS = frozenset(k for _, k in STRIP_QUOTES)  # SENSEX: the `quotes` frame
@@ -166,7 +167,7 @@ class NseFrames(FrameSource):
                 self._last_stats[st.index] = fingerprint
                 self.hub.broadcast(self.hub.frame("stats", body, t_src=None, t_in=None))
 
-    def hello(self) -> dict[str, object]:
+    def hello(self, user: User) -> dict[str, object]:
         s = self.hub.state
         nse = self._nse()
         resolved = nse.resolved if nse is not None else {}
