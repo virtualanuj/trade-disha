@@ -1,3 +1,5 @@
+import type { PriceLive } from './liveness'
+
 /** What a ticker is priced like: the fast-move threshold depends on it (E70). */
 export type Family = 'index' | 'gold' | 'silver'
 
@@ -16,8 +18,8 @@ export interface Ticker {
   /** the price five minutes ago (the backend's `price_ago`); null after a gap */
   ago5m: number | null
   family: Family
-  /** a spot price: false once its last tick is old (spot shut or quiet) */
-  live?: boolean
+  /** how live it is (enhancement 97: the metals and spot); null before its first price */
+  live?: PriceLive | null
 }
 
 /**

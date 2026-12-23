@@ -92,7 +92,7 @@ describe('tabTickers', () => {
     const quotes = [spot('XAUUSD', 0), spot('XAGUSD', 1_000)]
     const [c, x] = tabTickers('SILVER', true, prices, stats, bullion, quotes, NOW)
     expect(c).toMatchObject({ name: 'SILVER', ltp: 170_000, dayHigh: 171_000, family: 'silver' })
-    expect(x).toMatchObject({ name: 'XAGUSD', ltp: 31.2, ago5m: 31.1, live: true })
+    expect(x).toMatchObject({ name: 'XAGUSD', ltp: 31.2, ago5m: 31.1, live: { state: 'live' } })
     const mini = tabTickers('GOLDM', true, prices, stats, bullion, quotes, NOW)
     expect(mini.map((t) => [t.name, t.family])).toEqual([
       ['GOLDM', 'gold'],
@@ -104,7 +104,7 @@ describe('tabTickers', () => {
   it('leaves the spot price out until cTrader has one, and marks an old one', () => {
     expect(tabTickers('SILVER', true, prices, stats, bullion, [], NOW)).toHaveLength(1)
     const [, x] = tabTickers('SILVER', true, prices, stats, bullion, [spot('XAGUSD', 600_000)], NOW)
-    expect(x?.live).toBe(false)
+    expect(x?.live?.state).toBe('stale')
   })
 
   it('has empty tickers before any price', () => {

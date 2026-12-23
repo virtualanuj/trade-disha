@@ -1,6 +1,7 @@
 import type { BullionOut } from './types'
 import type { QuoteOut } from '../../core/api/types'
 import type { Family, Ticker } from '../../core/lib/tickers'
+import { mcxLive } from './liveness'
 import { spotRead } from './rates'
 
 function familyOf(contract: string): Family {
@@ -15,8 +16,10 @@ export function metalTickers(
   focus: string,
   bullion: BullionOut | null,
   quotes: QuoteOut[],
-  /** the market clock now, to judge whether a spot price is live */
+  /** the market clock now, to judge how live each price is */
   nowMs: number,
+  /** MCX is shut (`mcxShut`) */
+  shut = false,
 ): Ticker[] {
   const family = familyOf(focus)
   const m = bullion?.metals.find((x) => x.metal === focus)
@@ -30,6 +33,7 @@ export function metalTickers(
       dayLow: m?.day_low ?? null,
       ago5m: m?.ago_5m ?? null,
       family,
+      live: mcxLive(m?.updated_ts, nowMs, shut),
     },
   ]
   const read = spotRead(quotes, focus, nowMs)

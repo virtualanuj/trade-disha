@@ -1,7 +1,9 @@
 import { memo, type ReactNode } from 'react'
 
 import { fmtPrice, fmtSigned } from '../../lib/format'
+import { isOld } from '../../lib/liveness'
 import type { Rate } from '../../lib/rates'
+import { PriceDot } from '../PriceDot/PriceDot'
 
 /** Green up, red down, muted flat or unknown: by sign, since a small % still has a side. */
 function changeColour(v: number | null): string {
@@ -56,30 +58,30 @@ const RateEntry = memo(function RateEntry({
   r: Rate
   onOpen: (tab: string) => void
 }) {
+  const old = isOld(r.live)
+  /** where the price comes from and how live it is; nothing for a rate that does not say */
+  const about = r.live ? `${r.name}${r.source ? ` (${r.source})` : ''}: ${r.live.text}` : undefined
   const body = (
     <>
-      <span className="font-medium text-fg-muted">{r.name}</span>
-      <span className="font-mono tabular-nums text-fg">{fmtPrice(r.ltp)}</span>
-      <span className={`font-mono tabular-nums ${changeColour(r.changePct)}`}>
-        {r.changePct == null ? '' : `${fmtSigned(r.changePct, 2)}%`}
+      {r.live ? <PriceDot live={r.live} /> : null}
+      {/* the dot keeps its full colour: red has to stand out beside an old price */}
+      <span className={`flex items-baseline gap-1.5 ${old ? 'opacity-50' : ''}`}>
+        <span className="font-medium text-fg-muted">{r.name}</span>
+        <span className="font-mono tabular-nums text-fg">{fmtPrice(r.ltp)}</span>
+        <span className={`font-mono tabular-nums ${changeColour(r.changePct)}`}>
+          {r.changePct == null ? '' : `${fmtSigned(r.changePct, 2)}%`}
+        </span>
       </span>
     </>
   )
   const { tab } = r
   if (tab == null) {
-    const stale = r.live === false
     return (
       <span
-        className={`flex items-baseline gap-1.5 ${stale ? 'opacity-50' : ''}`}
+        className="flex items-baseline gap-1.5"
         data-testid={`rate-${r.name}`}
-        data-stale={stale ? 'true' : undefined}
-        title={
-          r.live === undefined
-            ? undefined
-            : stale
-              ? `${r.name} (spot, cTrader): no recent price; spot is shut or quiet`
-              : `${r.name} (spot, cTrader): live`
-        }
+        data-stale={old ? 'true' : undefined}
+        title={about}
       >
         {body}
       </span>
@@ -90,7 +92,8 @@ const RateEntry = memo(function RateEntry({
       type="button"
       className="flex items-baseline gap-1.5 rounded px-1 hover:bg-accent/10"
       data-testid={`rate-${r.name}`}
-      title={`Open ${tab}`}
+      data-stale={old ? 'true' : undefined}
+      title={about ? `${about}. Open ${tab}` : `Open ${tab}`}
       onClick={() => {
         onOpen(tab)
       }}

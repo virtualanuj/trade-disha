@@ -53,7 +53,7 @@ describe('stripRates', () => {
   it('lists the four rates in order, each opening its tab', () => {
     const tabs = ['NIFTY', 'FINNIFTY', 'GOLD', 'SILVER']
     const got = stripRates(nifty, niftyStats, [sensex], bullion, tabs)
-    expect(got).toEqual([
+    expect(got).toMatchObject([
       { name: 'NIFTY', ltp: 24_512.3, changePct: 0.42, tab: 'NIFTY', exchange: 'NSE' },
       { name: 'SENSEX', ltp: 80_911.05, changePct: 0.38, tab: null, exchange: 'NSE' },
       { name: 'GOLD', ltp: 134_914, changePct: -1.31, tab: 'GOLD', exchange: 'MCX' },
@@ -94,21 +94,33 @@ describe('spot prices (E65)', () => {
       quote('GLD', 101, 1_000), // no longer shown (E66)
     ]
     const got = stripRates(nifty, niftyStats, quotes, bullion, [], NOW)
-    expect(got.slice(4)).toEqual([
-      { name: 'XAUUSD', ltp: 102, changePct: 2, tab: null, live: true },
-      { name: 'XAGUSD', ltp: 99, changePct: -1, tab: null, live: false },
+    expect(got.slice(4)).toMatchObject([
+      { name: 'XAUUSD', ltp: 102, changePct: 2, tab: null, live: { state: 'live' } },
+      { name: 'XAGUSD', ltp: 99, changePct: -1, tab: null, live: { state: 'stale' } },
     ])
   })
 
+  it('says how live each metal is on its own tick, and nothing for the indices (E97)', () => {
+    const metals = [
+      makeMetal({ metal: 'GOLD', updated_ts: NOW - 60_000 }),
+      makeMetal({ metal: 'SILVER', updated_ts: NOW - 1_000 }),
+    ]
+    const states = (shut: boolean) =>
+      bullionRates({ metals, ratio: null }, [], [], NOW, shut).map((r) => r.live?.state)
+    expect(states(false)).toEqual(['stale', 'live'])
+    expect(states(true)).toEqual(['closed', 'closed'])
+    expect(nseRates(nifty, niftyStats, [sensex], []).every((r) => r.live === undefined)).toBe(true)
+  })
+
   it('reads a metal’s spot price for its card, minis too', () => {
-    const quotes = [quote('XAUUSD', 101, 5_000), quote('XAGUSD', 99, 600_000)]
+    const quotes = [quote('XAUUSD', 101, 2_000), quote('XAGUSD', 99, 600_000)]
     expect(spotRead(quotes, 'GOLDM', NOW)).toEqual({
       symbol: 'XAUUSD',
       ltp: 101,
       changePct: 1,
-      live: true,
+      live: { state: 'live', text: 'live' },
     })
-    expect(spotRead(quotes, 'SILVER', NOW)?.live).toBe(false)
+    expect(spotRead(quotes, 'SILVER', NOW)?.live?.state).toBe('stale')
     expect(spotRead([], 'GOLD', NOW)).toBeNull()
   })
 })

@@ -1,3 +1,5 @@
+import type { PriceLive } from './liveness'
+
 /** One entry on the rates strip (E26). `tab` is where a click goes; null: not clickable. Each
  * market module gives its own (`MarketContribution.RatesPart`). */
 export interface Rate {
@@ -7,8 +9,10 @@ export interface Rate {
   tab: string | null
   /** the exchange whose tabs it belongs with: hidden with them (enhancement 42); spot: none */
   exchange?: string
-  /** a spot price (E65): false when its last tick is old (spot shut or quiet) */
-  live?: boolean
+  /** where the price comes from, for the hover */
+  source?: string
+  /** how live it is (enhancement 97: the metals and spot); null before its first price */
+  live?: PriceLive | null
 }
 
 /** the change from `prev` in percent, to two places; null without a price or a previous close */

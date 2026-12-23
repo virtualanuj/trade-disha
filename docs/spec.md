@@ -1815,8 +1815,8 @@ NIFTY tab                           Headlines minimised
   tab the index spot and its near-month future (`NIFTY FUT`); on an MCX tab the contract
   and its metal's spot price once cTrader has one (XAGUSD for SILVER and SILVERM, XAUUSD
   for GOLD and GOLDM). Each shows its name, price (larger, flashing green or red on a
-  tick), and day change % by sign; a spot price with no recent tick is dimmed as on the
-  rates strip. Two highlights:
+  tick), and day change % by sign; the metals and spot have the liveness dot, and are dimmed,
+  as on the rates strip (below). Two highlights:
   - **Day high / low**: while the price is at or past the day's high (low), a green (red)
     ring and tint and a solid `DAY HIGH` (`DAY LOW`) badge; held 15 s of market time
     after the last touch, the badge outlined. None before the day has a range. Ranges:
@@ -1830,14 +1830,24 @@ NIFTY tab                           Headlines minimised
   market clock each second, so their frames re-render only it, never `App`.
 - **RatesStrip**: a thin strip under the top bar on every page: NIFTY and SENSEX (NSE), then
   GOLD and SILVER (MCX), always all four in that order, then spot XAUUSD and XAGUSD, each once
-  priced (cTrader's spot prices, §24.2; not clickable, dimmed with "no recent price" when the
-  last is older than 3 minutes), each with its price and day change % (green up, red down by
+  priced (cTrader's spot prices, §24.2; not clickable), each with its price and day change % (green up, red down by
   sign, muted flat). NIFTY is the live spot against the stats' previous close; SENSEX comes from
   `quotes`; the metals from `bullion`. A rate not known yet (synthetic has no SENSEX) shows "—".
   A click opens the entry's tab on the dashboard: NIFTY its tab, GOLD or SILVER its MCX tab;
   SENSEX has no tab and is not a button, nor is an entry whose tab is not there. Too narrow a
   window scrolls it sideways. `core/lib/rates.ts:stripRates` builds the entries;
   `LiveRatesStrip` reads the store, so its frames never re-render `App`.
+  - **Liveness dot** (`PriceDot`, `core/lib/liveness.ts`): before each gold and silver price,
+    MCX's and spot, on the strip and in the top bar's tickers, judged on that price's own last
+    tick on the market clock, once a second (`modules/bullion/liveness.ts`). Green, live; amber,
+    slow; red, not updating; a grey ring while its market is shut. Red and the ring also dim the
+    name and price beside them (never the dot), and the hover gives the state and the last price's time. The MCX contracts and spot
+    gold are slow after 3 s and not updating after 9 s; spot silver, quiet for more than 3 s about
+    half the time on a healthy feed, after 30 s and 90 s. Display only: trades on MCX stop at the
+    server's own limit, 15 s (§23.2), and the spot vote stops counting at 180 s. MCX is shut by the
+    server's status; spot from 17:00 to 18:00 New York time and over the weekend, five minutes
+    wider at each end. Spot's holidays are not known:
+    on one it reads as not updating. The dot says that prices arrive, not that they move.
 - **StatusBanner**: one band under the rates strip. Errors (login, feed gap, lost backend)
   are red with ⚠. A market's session state (closed, holiday, pre-open; NSE, or MCX on an
   MCX tab) is an amber band with ⏸ and a bold title such as "NSE MARKET CLOSED", so it is

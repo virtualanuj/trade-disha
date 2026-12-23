@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 
 import type { BullionOut } from '../../types'
 import type { TicketTarget } from '../../../../core/api/types'
+import { mcxShut } from '../../liveness'
 import { bullionRates, spotRead, spotSymbol } from '../../rates'
 import { bullionSummary } from '../../summary'
 import { metalTickers } from '../../tickers'
@@ -157,15 +158,16 @@ export function BullionOptionsPanel({ frame, focus }: FocusProps) {
 
 /**
  * An MCX tab's tickers in the top bar (E70): the contract, then its metal's spot price;
- * the clock ticks each second for the day high and low's hold and the spot price's age.
+ * the clock ticks each second for the day high and low's hold and the prices' ages.
  */
 export function BullionTickers({ focus }: { focus: string }) {
   const bullion = useBullionStore((s) => s.bullion)
   const quotes = useMarketStore((s) => s.quotes)
+  const shut = useMarketStore((s) => mcxShut(s.health))
   const now = useMarketNow(1_000)
   const tickers = useMemo(
-    () => metalTickers(focus, bullion, quotes, now),
-    [focus, bullion, quotes, now],
+    () => metalTickers(focus, bullion, quotes, now, shut),
+    [focus, bullion, quotes, now, shut],
   )
   return <TabTickers tickers={tickers} now={now} />
 }
@@ -174,9 +176,10 @@ export function BullionTickers({ focus }: { focus: string }) {
 export function BullionRates({ tabs, hidden, onOpen, now }: RatesPartProps) {
   const bullion = useBullionStore((s) => s.bullion)
   const quotes = useMarketStore((s) => s.quotes)
+  const shut = useMarketStore((s) => mcxShut(s.health))
   const rates = useMemo(
-    () => visibleRates(bullionRates(bullion, quotes, tabs, now), hidden),
-    [bullion, quotes, tabs, now, hidden],
+    () => visibleRates(bullionRates(bullion, quotes, tabs, now, shut), hidden),
+    [bullion, quotes, tabs, now, shut, hidden],
   )
   return <RateItems rates={rates} onOpen={onOpen} />
 }

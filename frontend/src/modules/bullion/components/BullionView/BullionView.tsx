@@ -11,6 +11,7 @@ import {
   fmtSigned,
   pnlColour,
 } from '../../../../core/lib/format'
+import { isOld, STATE_WORD } from '../../../../core/lib/liveness'
 import type { SpotRead } from '../../rates'
 import { usePref } from '../../../../core/lib/usePref'
 import { Fact, Group, Price, RangeBar } from '../../../../core/components/Facts/Facts'
@@ -165,7 +166,7 @@ const MetalCard = memo(function MetalCard({
       </div>
       {spot ? (
         <div
-          className={`text-xs ${spot.live ? 'text-fg-muted' : 'text-fg-muted/60'}`}
+          className={`text-xs ${isOld(spot.live) ? 'text-fg-muted/60' : 'text-fg-muted'}`}
           data-testid={`spot-${m.metal}`}
           title="The metal's world spot price (cTrader): a vote in this metal's bias"
         >
@@ -174,7 +175,7 @@ const MetalCard = memo(function MetalCard({
           <span className={`font-mono ${pnlColour(spot.changePct)}`}>
             {spot.changePct == null ? '' : `${fmtSigned(spot.changePct, 2)}%`}
           </span>{' '}
-          · {spot.live ? 'live' : 'closed'}
+          {spot.live ? `· ${STATE_WORD[spot.live.state]}` : null}
         </div>
       ) : null}
       <DetailsToggle open={open} onToggle={onToggle} />

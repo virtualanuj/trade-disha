@@ -66,8 +66,22 @@ describe('TabTickers', () => {
     expect(screen.queryByTestId('fast-move-SILVER')).not.toBeInTheDocument()
   })
 
-  it('dims a spot price that is not live', () => {
-    render(<TabTickers tickers={[t({ name: 'XAGUSD', live: false })]} now={NOW} />)
-    expect(screen.getByTestId('ticker-XAGUSD')).toHaveAttribute('data-stale', 'true')
+  it('marks how live each price is, and dims one that has stopped (enhancement 97)', () => {
+    const live = t({ live: { state: 'live', text: 'live' } })
+    const stopped = t({
+      name: 'XAGUSD',
+      live: { state: 'stale', text: 'not updating, last price 13:59:44' },
+    })
+    render(<TabTickers tickers={[live, stopped, t({ name: 'NIFTY' })]} now={NOW} />)
+    const block = (name: string) => screen.getByTestId(`ticker-${name}`)
+    expect(within(block('SILVER')).getByRole('img', { name: 'live' })).toBeInTheDocument()
+    expect(block('SILVER')).not.toHaveAttribute('data-stale')
+    expect(within(block('XAGUSD')).getByRole('img', { name: 'not updating' })).toBeInTheDocument()
+    expect(block('XAGUSD')).toHaveAttribute('data-stale', 'true')
+    const faded = block('XAGUSD').querySelector('.opacity-50')
+    expect(faded).toHaveTextContent('XAGUSD')
+    expect(faded?.querySelector('[role=img]')).toBeNull() // the dot keeps its colour
+    expect(block('XAGUSD').title).toContain('not updating, last price 13:59:44')
+    expect(within(block('NIFTY')).queryByRole('img')).toBeNull()
   })
 })

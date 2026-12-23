@@ -104,7 +104,7 @@ export interface RatesPartProps {
   /** exchanges whose tabs are hidden: their rates leave the strip too (enhancement 42) */
   hidden: readonly string[]
   onOpen: (tab: string) => void
-  /** the market clock, to judge whether a spot price is live */
+  /** the market clock, to judge whether a price is live */
   now: number
 }
 

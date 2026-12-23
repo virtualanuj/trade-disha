@@ -23,7 +23,7 @@ text, with the owner's decisions and the builder's calls, is in git:
 
 What each merge changed in the requirements is in plan.md ("Docs baseline", "Milestone
 E77.11a" and "Docs compaction"). The numbers carry on, so a reference to an earlier item
-(in the code, plan.md or a commit) still names one request. The next is **97**.
+(in the code, plan.md or a commit) still names one request. The next is **98**.
 
 ## Requests
 
@@ -108,6 +108,30 @@ own.
 
 **Found and fixed:** the bank statement filtered up to a day also listed the money that arrived at
 the next day's midnight.
+
+### 97. Whether gold and silver prices are live (23/12/2026)
+
+**Asked:** the liveness of the silver and gold prices on the top bar and the price strip.
+
+**Before:** nothing marked an MCX price that had stopped, and a spot price was only dimmed, after
+three minutes.
+
+**Decided (by the owner, 23/12/2026):** a price turns amber after 3 seconds (5 was too old), with
+the other limits brought down to match: red after 9; spot silver 30 and 90.
+
+**The builder's calls:**
+- A dot before each price: green live, amber slow, red not updating, a grey ring while its market
+  is shut. It is on GOLD, SILVER, XAUUSD and XAGUSD on the strip, and on an MCX tab's two tickers.
+- Each is judged on its own last price, so one that stops shows while the others go on.
+- Spot silver has limits of its own, from the ticks of 22 and 23/12/2026: it is quiet for more
+  than 3 s about half the time, where the MCX contracts and spot gold seldom are.
+- NIFTY and SENSEX have no dot: they were not asked for.
+
+**Built:** spec §11.2 (the liveness dot). The spot price on an MCX tab's card uses the same words;
+it used to say "closed" for any old price.
+
+**Checked:** end to end on a replay of 22/12/2026 with prices withheld one at a time, and with both
+markets shut. It also showed a real stop: no spot price from cTrader for 100 s from 14:06:29.
 
 ## Open
 

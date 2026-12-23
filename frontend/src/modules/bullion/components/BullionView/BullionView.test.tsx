@@ -196,7 +196,12 @@ describe('BullionCards: the spot price (E65)', () => {
       <BullionCards
         bullion={bullion}
         metal="GOLD"
-        spot={{ symbol: 'XAUUSD', ltp: 2600.1, changePct: 0.4, live: true }}
+        spot={{
+          symbol: 'XAUUSD',
+          ltp: 2600.1,
+          changePct: 0.4,
+          live: { state: 'live', text: 'live' },
+        }}
       />,
     )
     expect(screen.getByTestId('spot-GOLD')).toHaveTextContent(
@@ -206,7 +211,12 @@ describe('BullionCards: the spot price (E65)', () => {
       <BullionCards
         bullion={bullion}
         metal="GOLD"
-        spot={{ symbol: 'XAUUSD', ltp: 2600.1, changePct: 0.4, live: false }}
+        spot={{
+          symbol: 'XAUUSD',
+          ltp: 2600.1,
+          changePct: 0.4,
+          live: { state: 'closed', text: 'closed' },
+        }}
       />,
     )
     expect(screen.getByTestId('spot-GOLD')).toHaveTextContent('· closed')

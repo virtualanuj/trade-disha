@@ -82,7 +82,7 @@ function formatter(zone: string): Intl.DateTimeFormat {
 }
 
 /** The zone's wall clock at `ms`, read as if it were UTC (ms). */
-function wallClock(ms: number, zone: string): number {
+export function wallClock(ms: number, zone: string): number {
   const p: Record<string, number> = {}
   for (const part of formatter(zone).formatToParts(new Date(ms))) {
     if (part.type !== 'literal') p[part.type] = Number(part.value)

@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { HealthResponse } from '../core/api/types'
 import type { IndexPrices } from '../modules/nse/types'
 import { APP } from './full'
 import { useBullionStore } from '../modules/bullion/store'
@@ -334,6 +335,35 @@ describe('App', () => {
     expect(screen.getByRole('checkbox', { name: 'Bias' })).not.toBeChecked() // one choice
     expect(screen.getByTestId('price-chart')).toHaveAttribute('data-bias-bar', 'false')
     localStorage.removeItem('tradedisha.chartBias')
+  })
+
+  it('marks gold and silver live, stopped or shut, on the strip and the top bar (E97)', () => {
+    const at = (status: 'live' | 'closed') => {
+      load({
+        health: { ...makeHealth(), bullion: { status, since_ms: null } } as HealthResponse,
+        bullion: {
+          metals: [
+            makeMetal({ metal: 'GOLD', updated_ts: Date.now() }),
+            makeMetal({ metal: 'SILVER', updated_ts: Date.now() - 60_000 }),
+          ],
+          ratio: null,
+        },
+      })
+    }
+    const dot = (id: string) => within(screen.getByTestId(id)).getByRole('img')
+    act(() => {
+      at('live')
+    })
+    render(<App app={APP} />)
+    expect(dot('rate-GOLD')).toHaveAccessibleName('live')
+    expect(dot('rate-SILVER')).toHaveAccessibleName('not updating')
+    fireEvent.click(screen.getByRole('tab', { name: 'MCX SILVER' }))
+    expect(dot('ticker-SILVER')).toHaveAccessibleName('not updating')
+    act(() => {
+      at('closed')
+    })
+    expect(dot('rate-GOLD')).toHaveAccessibleName('closed')
+    expect(dot('ticker-SILVER')).toHaveAccessibleName('closed')
   })
 
   it('switches an MCX chart to cTrader’s spot price, for every metal tab (E67)', () => {

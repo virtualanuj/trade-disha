@@ -74,7 +74,7 @@ export function LiveRatesStrip({
   hidden?: readonly string[]
   onOpen: (tab: string) => void
 }) {
-  const now = useMarketNow(5_000) // a spot price turns stale with time, not only with frames
+  const now = useMarketNow(1_000) // a price turns stale with time, not only with frames
   return (
     <RatesStrip>
       {markets.map(({ name, market }) =>

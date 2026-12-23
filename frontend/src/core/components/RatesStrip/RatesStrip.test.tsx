@@ -41,23 +41,55 @@ describe('RatesStrip', () => {
   })
 })
 
-describe('RatesStrip spot prices (E65)', () => {
-  it('dims a spot price with no recent tick and says why', () => {
+describe('how live a price is (E65, enhancement 97)', () => {
+  it('puts a dot before the price, and dims one that has stopped or whose market is shut', () => {
     render(
       <Strip
         rates={[
-          { name: 'XAUUSD', ltp: 2600.1, changePct: 0.4, tab: null, live: true },
-          { name: 'XAGUSD', ltp: 29.9, changePct: -0.1, tab: null, live: false },
+          {
+            name: 'GOLD',
+            ltp: 134_914,
+            changePct: 0.4,
+            tab: 'GOLD',
+            source: 'MCX near-month future',
+            live: { state: 'stale', text: 'not updating, last price 13:59:44' },
+          },
+          {
+            name: 'XAUUSD',
+            ltp: 2600.1,
+            changePct: 0.4,
+            tab: null,
+            source: 'spot, cTrader',
+            live: { state: 'live', text: 'live' },
+          },
+          {
+            name: 'XAGUSD',
+            ltp: 29.9,
+            changePct: -0.1,
+            tab: null,
+            source: 'spot, cTrader',
+            live: { state: 'closed', text: 'closed, last price 03:27:01' },
+          },
         ]}
         onOpen={vi.fn()}
       />,
     )
-    expect(screen.getByTestId('rate-XAUUSD')).not.toHaveAttribute('data-stale')
-    expect(screen.getByTestId('rate-XAUUSD')).toHaveAttribute(
-      'title',
-      'XAUUSD (spot, cTrader): live',
+    expect(screen.getAllByRole('img').map((d) => d.getAttribute('aria-label'))).toEqual([
+      'not updating',
+      'live',
+      'closed',
+    ])
+    const gold = screen.getByTestId('rate-GOLD')
+    expect(gold).toHaveAttribute('data-stale', 'true')
+    expect(gold.title).toBe(
+      'GOLD (MCX near-month future): not updating, last price 13:59:44. Open GOLD',
     )
-    expect(screen.getByTestId('rate-XAGUSD')).toHaveAttribute('data-stale', 'true')
-    expect(screen.getByTestId('rate-XAGUSD')).toHaveClass('opacity-50')
+    expect(screen.getByTestId('rate-XAUUSD')).not.toHaveAttribute('data-stale')
+    expect(screen.getByTestId('rate-XAUUSD').title).toBe('XAUUSD (spot, cTrader): live')
+    const faded = (id: string) => screen.getByTestId(id).querySelector('.opacity-50')
+    expect(faded('rate-XAGUSD')).toHaveTextContent('XAGUSD29.90')
+    expect(faded('rate-GOLD')?.querySelector('[role=img]')).toBeNull() // the dot does not fade
+    expect(gold.closest('.opacity-50')).toBeNull()
+    expect(faded('rate-XAUUSD')).toBeNull()
   })
 })

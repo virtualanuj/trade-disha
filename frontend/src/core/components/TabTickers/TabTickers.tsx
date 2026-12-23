@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
 import { fmtPrice, fmtSigned } from '../../lib/format'
+import { isOld } from '../../lib/liveness'
 import {
   atExtreme,
   EXTREME_HOLD_MS,
@@ -13,6 +14,7 @@ import {
   type Touch,
 } from '../../lib/tickers'
 import { useFlash } from '../../lib/useFlash'
+import { PriceDot } from '../PriceDot/PriceDot'
 
 /** Green up, red down, muted flat or unknown. */
 function signColour(v: number | null): string {
@@ -52,7 +54,7 @@ function TickerBlock({ t, now }: { t: Ticker; now: number }) {
   const move = fastMove(t)
   const flash = useFlash(t.ltp)
   const priceColour = flash === 'up' ? 'text-bull' : flash === 'down' ? 'text-bear' : 'text-fg'
-  const stale = t.live === false
+  const stale = isOld(t.live)
   const range =
     t.dayHigh == null || t.dayLow == null
       ? ''
@@ -61,23 +63,27 @@ function TickerBlock({ t, now }: { t: Ticker; now: number }) {
     <span
       className={`flex items-center gap-1.5 rounded-md bg-bg px-2 py-0.5 whitespace-nowrap ring-1 transition-colors ${
         extreme ? EXTREME_RING[extreme] : 'ring-transparent'
-      } ${stale ? 'opacity-50' : ''}`}
+      }`}
       data-testid={`ticker-${t.name}`}
       data-extreme={extreme ?? undefined}
       data-stale={stale ? 'true' : undefined}
-      title={`${t.name} (${t.source})${range}${stale ? '; no recent price' : ''}`}
+      title={`${t.name} (${t.source})${range}${t.live ? `; ${t.live.text}` : ''}`}
     >
-      <span className="text-[11px] font-medium text-fg-muted">{t.name}</span>
-      <span
-        className={`font-mono text-sm font-semibold tabular-nums transition-colors duration-150 ${priceColour}`}
-      >
-        {fmtPrice(t.ltp)}
+      {t.live ? <PriceDot live={t.live} /> : null}
+      {/* the dot keeps its full colour: red has to stand out beside an old price */}
+      <span className={`flex items-center gap-1.5 ${stale ? 'opacity-50' : ''}`}>
+        <span className="text-[11px] font-medium text-fg-muted">{t.name}</span>
+        <span
+          className={`font-mono text-sm font-semibold tabular-nums transition-colors duration-150 ${priceColour}`}
+        >
+          {fmtPrice(t.ltp)}
+        </span>
+        <span className={`font-mono tabular-nums ${signColour(t.changePct)}`}>
+          {t.changePct == null ? '' : `${fmtSigned(t.changePct, 2)}%`}
+        </span>
+        {extreme ? <ExtremeBadge side={extreme} held={touching === null} /> : null}
+        {move ? <MoveChip name={t.name} move={move} family={t.family} /> : null}
       </span>
-      <span className={`font-mono tabular-nums ${signColour(t.changePct)}`}>
-        {t.changePct == null ? '' : `${fmtSigned(t.changePct, 2)}%`}
-      </span>
-      {extreme ? <ExtremeBadge side={extreme} held={touching === null} /> : null}
-      {move ? <MoveChip name={t.name} move={move} family={t.family} /> : null}
     </span>
   )
 }

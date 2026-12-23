@@ -2984,6 +2984,13 @@ they carry the whole macro share there; live, 2% each). Neither vote foretells t
 - Two small page changes: the bank statement's last column reads "Balance" (94), and the browser's
   tab names the view (95).
 
+## Milestone E97 — Whether gold and silver prices are live (23/12/2026, enhancement 97)
+
+**Goal:** a gold or silver price that has stopped is seen at once, wherever it is shown.
+
+**Built:** page only: `core/lib/liveness.ts` and `PriceDot`, bullion's limits and hours
+(`modules/bullion/liveness.ts`), on the rates strip and the top bar's tickers (spec §11.2).
+
 ## Docs compaction (22/12/2026)
 
 **Goal:** the enhancements built since the last merge become requirements, and every document
