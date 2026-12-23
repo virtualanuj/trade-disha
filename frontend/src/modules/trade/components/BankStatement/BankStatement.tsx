@@ -216,7 +216,7 @@ export function BankStatement({ markets, revision, cashMoves, load = fetchBankSt
                   <th className={FIGURE}>Margin used</th>
                   <th className={FIGURE}>Arriving</th>
                   <th className={FIGURE} title="Cash less the margin used">
-                    Free
+                    Balance
                   </th>
                 </tr>
               </thead>

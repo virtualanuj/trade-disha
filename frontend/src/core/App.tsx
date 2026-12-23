@@ -39,6 +39,7 @@ import type { Exchange } from './lib/tabs'
 import { useNewsSeen } from './lib/useNewsSeen'
 import { asInterval } from './lib/chartIntervals'
 import { CHART_BIAS_KEY, asShowBias } from './lib/biasBar'
+import { usePageTitle } from './lib/pageTitle'
 import { usePref } from './lib/usePref'
 import { DASHBOARD, hashFor, useHash, viewFromHash, type View } from './lib/view'
 import { useMarketStore } from './state/store'
@@ -138,6 +139,9 @@ export default function App({ app }: { app: AppDefinition }) {
   const pages = trading?.pages ?? NO_PAGES
   const [view, showView] = useView(pages)
   const page = pages.find((p) => p.id === view)
+  const hash = useHash()
+  /** the Admin drawer open, for the browser's tab */
+  const [drawer, setDrawer] = useState<string | null>(null)
   const panels = usePanels(trading ? ALL_PANELS : NO_TRADES)
   const markets = useMemo(
     () => modules.flatMap((m) => (m.market ? [{ name: m.name, market: m.market }] : [])),
@@ -175,6 +179,7 @@ export default function App({ app }: { app: AppDefinition }) {
     [markets, tabsBy],
   )
   const tabs = useMemo(() => tabIds(groups), [groups])
+  usePageTitle({ drawer, page, hash, tab: tabs.includes(selected) ? selected : null })
   /** exchanges whose tabs are hidden in the tab bar (enhancement 42): display only, remembered */
   const [hiddenEx, setHiddenEx] = usePref(HIDDEN_EXCHANGES_KEY, asHiddenExchanges)
   const shown = useMemo(() => shownGroups(groups, hiddenEx), [groups, hiddenEx])
@@ -348,6 +353,7 @@ export default function App({ app }: { app: AppDefinition }) {
               tools={tools}
               health={health}
               packages={packages}
+              onDrawer={setDrawer}
             />
           }
         />

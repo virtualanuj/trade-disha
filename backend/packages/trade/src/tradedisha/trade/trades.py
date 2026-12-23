@@ -367,6 +367,16 @@ class PaperTradeStore:
         sql += " ORDER BY entry_ts DESC"
         return [self._row(r) for r in self._conn.execute(sql, args)]
 
+    def held_between(self, start_ms: int, end_ms: int) -> list[PaperTrade]:
+        """Trades held at any time from `start_ms` until `end_ms` (left out), newest first: one
+        opened before and closed in between is there, which `read` by entry time leaves out."""
+        rows = self._conn.execute(
+            "SELECT * FROM paper_trades WHERE entry_ts < ? AND (exit_ts IS NULL OR exit_ts >= ?)"
+            " ORDER BY entry_ts DESC",
+            (end_ms, start_ms),
+        )
+        return [self._row(r) for r in rows]
+
     def add_levels(self, change: LevelChange) -> None:
         """Append a set of levels to the trade's history; rows are never changed."""
         with self._conn:

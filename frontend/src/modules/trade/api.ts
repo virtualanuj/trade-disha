@@ -7,6 +7,7 @@ import type {
   Product,
   StatementKind,
   TicketOut,
+  TradeDayOut,
   TradePathOut,
 } from './types'
 
@@ -116,6 +117,12 @@ function query(q: JournalQuery | StatementQuery): string {
 /** the Trade page's rows, by index, ISO date range and status */
 export function fetchPaperTrades(q: JournalQuery, signal?: AbortSignal): Promise<PaperTradeOut[]> {
   return getJson<PaperTradeOut[]>(`/api/paper-trades${query(q)}`, signal)
+}
+
+/** one IST day's trades and cash; today's, by the server's market clock, with no day */
+export function fetchTradeDay(day: string, signal?: AbortSignal): Promise<TradeDayOut> {
+  const q = day ? `?day=${encodeURIComponent(day)}` : ''
+  return getJson<TradeDayOut>(`/api/paper-trades/day${q}`, signal)
 }
 
 /** one trade with its signal (null when opened by hand) and every set of levels it has had */

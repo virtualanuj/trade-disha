@@ -174,7 +174,7 @@ TradeDisha/
 │       │   ├── macro/           # module.ts
 │       │   └── trade/           # a feature: module.ts, store, types, api.ts, lib/ (P&L,
 │       │                        # ticket, stats, trade path); components: TradeLive, Bank,
-│       │                        # TradePage, BankStatement, TradeLog, TradeAnalytics,
+│       │                        # TradePage, BankStatement, TradeLog, TradeAnalytics, TradeDay,
 │       │                        # TradeFilters, TradeSummary, OpenTrades, TradeChart,
 │       │                        # SignalActions, TradeTicket, LevelsEditor, …; fixtures
 │       ├── connectors/
@@ -1388,6 +1388,21 @@ was off are not looked for: the first live tick is, and its fill is marked `afte
 
 **Replay.** A replay cannot carry a trade, and leaves the database's carried trades alone.
 
+### 8.11 One day's trades and cash
+
+`GET /paper-trades/day?day=` (an IST day; the market clock's today when left out) gives what the
+Analytics tab shows first (§11.2): every market's trades and the bank's cash, for one day.
+
+- **Its trades** are those held at any time that day: opened on it, closed on it, or carried
+  through it. `GET /paper-trades` goes by the day of entry, so it misses one carried in and closed
+  that day. A trade counts on the day it closed, with its whole net. Today's open trades carry
+  their live P&L; no past day's is kept, so an earlier day shows them as held, with no figure.
+- **Its cash**, from the statement's rows (§8.5): at the start, paid in, paid out, at the end (so
+  far, today), and `arriving`, what that day's own moves bring in later. An option's sale money and
+  a future's gain come the next working day (§8.9), so a day's cash does not move by its profit.
+  The opening deposit counts as there before any day it was not made on: in a replay its wall
+  clock is later than the market's.
+
 ---
 
 ## 9. Persistence and cleanup
@@ -1561,6 +1576,7 @@ packages' routes.
 | PATCH | `/paper-trades/{id}/product` | body `{product}` → the open trade, now `INTRADAY` or `CARRY` (§8.10) |
 | POST | `/paper-trades/{id}/close` | manual close |
 | GET | `/paper-trades?index=&status=&from=&to=` | trades |
+| GET | `/paper-trades/day?day=` | one day's trades and cash (§8.11); today when left out |
 | GET | `/paper-trades/{id}/path` | the trade's chart (§8.7): its instrument's last price per step from just before the entry to just after the exit (to now while open), the underlying over the same steps, the trade's hint changes and the market's bias at each minute close |
 | GET | `/paper-trades/{id}` | one trade (live P&L while open), the signal it was taken on with breakdown and outcome (none when opened by hand), every set of levels it has had, every hint (`hints`, §8.6), and every evening settlement (`marks`, §8.10) |
 | GET | `/journal/stats?from=&to=&index=` | summary stats: overall (index options), per index, `bullion` and per contract, from signal trades; `manual` for trades opened by hand |
@@ -2054,6 +2070,11 @@ NIFTY tab                           Headlines minimised
   shown and Open is disabled. Open waits for the server (`POST /paper-trades/manual`), puts the
   trade in the store and closes; a refusal is shown under the boxes. Escape, Cancel or the
   backdrop close it.
+- **The browser's tab** (`core/lib/pageTitle.ts`) names what is on screen after the app:
+  "TradeDisha · NIFTY" (the dashboard's open tab), "TradeDisha · Trade", "· Trade · Analytics" or
+  "· Trade · Bank statement", and "TradeDisha · Admin · Config" while an Admin drawer is open over
+  either. A page names its views in `PageEntry.titles`. It is "TradeDisha" alone until a market has
+  loaded.
 - **Trade page** (`TradePage`): the paper bank's strip (§8.5; with a notice during a margin
   call, §8.10) on top, which stays in view as the page scrolls, then three views as tabs:
   **Trades** (`#trades`), **Analytics** (`#analytics`) and **Bank statement** (`#bank`; the old
@@ -2068,7 +2089,8 @@ NIFTY tab                           Headlines minimised
   the payments), the trade (linking to the Trades view; another app's market's trade, `own`
   false, as plain muted text whose title says its detail is on that app's Trade page), the
   change in cash, margin and money arriving and the charges in it ("This move"), then cash,
-  margin used, arriving and free after it ("The bank after it"; free at or below zero in red).
+  margin used, arriving and balance after it ("The bank after it"; the balance is what is free,
+  cash less the margin used, in red at or below zero).
   It is filtered by market, kind and date range on the server, and refetched when a trade
   changes or the socket's bank shows a new cash move or money arrived.
 - **Trades view** (`#trades`, `TradeLog`): paper trades, index options and bullion, filtered by
@@ -2100,9 +2122,14 @@ NIFTY tab                           Headlines minimised
   "Opened by hand: no signal is behind this trade" in place of the signal, outcome and evidence,
   and "Ticket → fill" for its slippage. A trade whose levels were changed lists each set of
   levels, when and at what price.
-- **Analytics view** (`#analytics`, `TradeAnalytics`): worked out on the page from the trades
-  the shared filters leave, exit reason and fill included. The summary (`TradeSummary`,
-  `modules/trade/lib/tradeStats.ts`) comes first. Headline figures for closed trades: net (with
+- **Analytics view** (`#analytics`, `TradeAnalytics`): first **Today** (`TradeDay`, §8.11), above
+  the filters and apart from them: the day's net, closed and open trades together and apart, hit
+  rate and charges; the cash at the start, in, out and now, and what arrives later; then each
+  trade, open ones first, with its times, prices, exit and net, its name opening its chart. It
+  ticks with the socket's trades and is refetched when a trade or the cash changes and when the
+  market's day turns. A date beside it shows an earlier day, and "Back to today" returns. The rest
+  is worked out on the page from the trades the shared filters leave, exit reason and fill
+  included. The summary (`TradeSummary`, `modules/trade/lib/tradeStats.ts`) comes first. Headline figures for closed trades: net (with
   gross and charges), hit rate (won and lost; a win is a positive net), profit factor (money won
   ÷ money lost), per trade (expectancy) and the average R (net over the money from fill to
   stop), average win and loss, best and worst trade, max drawdown (the deepest fall of the

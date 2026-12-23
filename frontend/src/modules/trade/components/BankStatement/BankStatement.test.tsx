@@ -117,7 +117,11 @@ describe('BankStatement: the paper bank’s cash moves', () => {
       row(i)
         .getAllByRole('cell')
         .map((c) => c.textContent)
-    // date, kind, trade; change in cash, margin, arriving; charges; cash, margin, arriving, free
+    expect(screen.getByRole('columnheader', { name: 'Balance' })).toHaveAttribute(
+      'title',
+      'Cash less the margin used',
+    )
+    // date, kind, trade; change in cash, margin, arriving; charges; cash, margin, arriving, balance
     const full = '₹25,00,000'
     expect(cells(0)).toEqual([
       '20/11/2026 09:30:00',

@@ -2972,6 +2972,18 @@ figures; switched on, the bias moves by up to 0.10 (a rebuild has no rupee, crud
 they carry the whole macro share there; live, 2% each). Neither vote foretells the next session
 (spec §20.5).
 
+## Milestone E96 — Today on the Analytics tab (23/12/2026, enhancements 94 to 96)
+
+**Goal:** today's trades, their profit or loss and the day's cash in one place.
+
+**Built:**
+- trade: `GET /paper-trades/day` (spec §8.11): `PaperTradeStore.held_between` and
+  `PaperBank.day_cash`. The statement's end is now left out, as the trades' is: a statement up to a
+  day used to list the next day's arrivals.
+- Page: `TradeDay` and `lib/tradeDay.ts`, first on the Analytics tab.
+- Two small page changes: the bank statement's last column reads "Balance" (94), and the browser's
+  tab names the view (95).
+
 ## Docs compaction (22/12/2026)
 
 **Goal:** the enhancements built since the last merge become requirements, and every document

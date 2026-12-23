@@ -71,6 +71,41 @@ describe('App', () => {
     expect(screen.getByTestId('atm-row')).toHaveTextContent('25000') // the panel has it
   })
 
+  it('names the browser’s tab after the view: the tab, the Trade page’s view, an Admin drawer', () => {
+    load({
+      parameters: { version: 1, tag: 'x', created_ts: 0, params: {}, sections: [] },
+      bullion: { metals: [makeMetal({ metal: 'SILVER' })], ratio: null },
+    })
+    render(<App app={APP} />)
+    expect(document.title).toBe('TradeDisha · NIFTY')
+    act(() => {
+      useMarketStore.getState().selectIndex('SILVER')
+    })
+    expect(document.title).toBe('TradeDisha · SILVER')
+
+    const go = (hash: string) => {
+      act(() => {
+        location.hash = hash
+        window.dispatchEvent(new HashChangeEvent('hashchange'))
+      })
+    }
+    go('trades')
+    expect(document.title).toBe('TradeDisha · Trade')
+    go('analytics')
+    expect(document.title).toBe('TradeDisha · Trade · Analytics')
+    go('bank')
+    expect(document.title).toBe('TradeDisha · Trade · Bank statement')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Admin' }))
+    expect(document.title).toBe('TradeDisha · Trade · Bank statement') // the menu is no view
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Logs' }))
+    expect(document.title).toBe('TradeDisha · Admin · Logs')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(document.title).toBe('TradeDisha · Trade · Bank statement')
+    go('')
+    expect(document.title).toBe('TradeDisha · SILVER')
+  })
+
   it('opens the trade chart drawer for the trade a row asks for, and closes it (E74)', () => {
     render(<App app={APP} />)
     expect(screen.queryByTestId('trade-chart-drawer')).toBeNull()

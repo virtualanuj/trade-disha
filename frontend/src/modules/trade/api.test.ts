@@ -4,6 +4,7 @@ import { stubFetch } from '../../core/test/fetch'
 import {
   closePaperTrade,
   fetchBankStatement,
+  fetchTradeDay,
   fetchPaperTradeDetail,
   fetchPaperTrades,
   fetchTicket,
@@ -156,6 +157,16 @@ describe('the Trade page', () => {
     expect(asked.map((a) => a.path)).toEqual([
       '/api/bank/statement',
       '/api/bank/statement?index=NIFTY&kind=SETTLE',
+    ])
+  })
+
+  it('reads today, or the day given', async () => {
+    const asked = stubFetch()
+    await fetchTradeDay('')
+    await fetchTradeDay('2026-12-22')
+    expect(asked.map((a) => a.path)).toEqual([
+      '/api/paper-trades/day',
+      '/api/paper-trades/day?day=2026-12-22',
     ])
   })
 

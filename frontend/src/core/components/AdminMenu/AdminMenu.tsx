@@ -11,6 +11,12 @@ import { LogsDrawer } from '../LogsDrawer/LogsDrawer'
 /** core's drawers, or a connector's entry by its id */
 type Open = string | null
 
+const CORE_NAMES: Readonly<Record<string, string>> = {
+  config: 'Config',
+  data: 'Data',
+  logs: 'Logs',
+}
+
 interface Props {
   parameters: ParametersOut | null
   effectiveFrom: number | null
@@ -25,6 +31,8 @@ interface Props {
   health?: HealthResponse | null
   /** the app's packages, for the Logs drawer's package filter (E77.9c) */
   packages?: readonly string[]
+  /** the drawer now open, by its name in the menu, or none: for the browser's tab */
+  onDrawer?: (name: string | null) => void
 }
 
 const NO_TOOLS: readonly ToolEntry[] = []
@@ -39,13 +47,18 @@ const ITEM =
  */
 export function AdminMenu(props: Props) {
   const { parameters, effectiveFrom, onSaved, latency, onToggleLatency } = props
-  const { tools = NO_TOOLS, health = null, packages } = props
+  const { tools = NO_TOOLS, health = null, packages, onDrawer } = props
   const [menu, setMenu] = useState(false)
   const [open, setOpen] = useState<Open>(null)
   const box = useRef<HTMLDivElement>(null)
   const close = useCallback(() => {
     setOpen(null)
   }, [])
+  const name =
+    open === null ? null : (CORE_NAMES[open] ?? tools.find((t) => t.id === open)?.label ?? null)
+  useEffect(() => {
+    onDrawer?.(name)
+  }, [name, onDrawer])
 
   useEffect(() => {
     if (!menu) return

@@ -218,6 +218,25 @@ class BankStatementOut(BaseModel):
     rows: list[StatementRowOut]
 
 
+class DayCashOut(BaseModel):
+    """What one day did to the bank's cash (§8.11)."""
+
+    start: float
+    paid_in: float
+    paid_out: float  # negative, or 0
+    end: float  # so far, on the day itself
+    arriving: float  # what the day's own moves bring in on a later day
+
+
+class TradeDayOut(BaseModel):
+    """One day's trades and cash, for every market (§8.11)."""
+
+    day: date
+    today: bool  # the market clock's day: its open trades carry their live P&L
+    trades: list[PaperTradeOut]  # held at any time that day, newest first
+    cash: DayCashOut
+
+
 def bank_out(state: AppState) -> BankOut:
     return BankOut.model_validate(asdict(TradeDesk.of(state.session).bank.summary()))
 
@@ -527,6 +546,24 @@ async def list_trades(
     """Trades from the store, index and bullion, newest first; `from` and `to` are IST
     days of entry, inclusive."""
     return [trade_out(state, t) for t in _read(state, start, end, index, status)]
+
+
+@router.get("/paper-trades/day", response_model=TradeDayOut)
+async def trade_day(state: State, day: date | None = None) -> TradeDayOut:
+    """The trades held on an IST day (today when left out), whichever day they were opened,
+    and what the day did to the bank's cash."""
+    today = state.clock.today()
+    day = day or today
+    start, end = day_bounds_ms(day)
+    held = PaperTradeStore(state.conn).held_between(start, end)
+    live = {t.id: t for m in _managers(state) for t in m.open_trades.values()}
+    cash = TradeDesk.of(state.session).bank.day_cash(start, end)
+    return TradeDayOut(
+        day=day,
+        today=day == today,
+        trades=[trade_out(state, live.get(t.id, t)) for t in held],
+        cash=DayCashOut(**asdict(cash)),
+    )
 
 
 @router.get("/paper-trades/{trade_id}", response_model=PaperTradeDetailOut)

@@ -120,7 +120,7 @@ export const TradeSummary = memo(function TradeSummary({ trades }: Props) {
 })
 
 /** one headline figure: label, value, a muted line under it; `help` is the hover title */
-function Figure({
+export function Figure({
   label,
   value,
   sub,

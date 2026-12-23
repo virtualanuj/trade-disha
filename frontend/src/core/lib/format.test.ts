@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { biasHoverText, fmtMoney, fmtSigned } from './format'
+import { biasHoverText, fmtMoney, fmtSigned, isoDay } from './format'
 
 describe('fmtSigned: a signed figure, with the minus sign the money figures use', () => {
   it.each([
@@ -39,5 +39,14 @@ describe('biasHoverText: a minute’s bias on the chart hover (E63)', () => {
     expect(biasHoverText({ t: 0, bias: 0, label: 'Neutral', strength: 0 })).toBe(
       'Bias 0.00 Neutral · 0',
     )
+  })
+})
+
+describe('isoDay: the IST day, as the API takes it', () => {
+  it.each([
+    ['2026-12-22T18:29:59Z', '2026-12-22'],
+    ['2026-12-22T18:30:00Z', '2026-12-23'],
+  ])('%s is %s', (at, day) => {
+    expect(isoDay(Date.parse(at))).toBe(day)
   })
 })

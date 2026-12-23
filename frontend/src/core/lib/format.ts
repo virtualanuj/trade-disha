@@ -136,6 +136,11 @@ export function fmtDate(v: string | number | null | undefined): string {
   return m ? `${m[3] ?? ''}/${m[2] ?? ''}/${m[1] ?? ''}` : v
 }
 
+/** The IST day of `ms` as the API takes it: YYYY-MM-DD. */
+export function isoDay(ms: number): string {
+  return fmtDate(ms).split('/').reverse().join('-')
+}
+
 /** Bytes as MB or GB, for storage figures. */
 export function fmtBytes(v: number | null | undefined): string {
   if (v == null) return '—'

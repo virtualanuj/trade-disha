@@ -1,6 +1,7 @@
 import { memo, useCallback, useMemo } from 'react'
 
 import { PanelFrame } from '../../../../core/components/PanelFrame/PanelFrame'
+import { isoDay } from '../../../../core/lib/format'
 import { useMarketNow } from '../../../../core/lib/marketClock'
 import type {
   OverlayProps,
@@ -19,6 +20,7 @@ import { BankStatement } from '../BankStatement/BankStatement'
 import { OpenTrades, OpenTradesPeek } from '../OpenTrades/OpenTrades'
 import { TradeAnalytics } from '../TradeAnalytics/TradeAnalytics'
 import { TradeChart } from '../TradeChart/TradeChart'
+import { TradeDay } from '../TradeDay/TradeDay'
 import { TradeLog } from '../TradeLog/TradeLog'
 import { TradeTicket } from '../TradeTicket/TradeTicket'
 
@@ -88,14 +90,18 @@ export function LiveBank() {
   return <Bank bank={bank} openTrades={open} />
 }
 
+/** Changes when cash moves: a deposit or withdrawal adds a ledger row, a new day brings in what
+ * was arriving, and an evening's settlement moves cash, margin or both. */
+function useCashMoves(): string {
+  return useTradeStore((s) =>
+    s.bank ? [s.bank.ledger.length, s.bank.arriving, s.bank.balance, s.bank.blocked].join(':') : '',
+  )
+}
+
 /** The bank's statement; it refetches when a trade opens or closes, or cash moves. */
 export function LiveBankStatement({ markets }: PageProps) {
   const revision = useTradeStore((s) => tradeRevision(s.trades))
-  /** a deposit or withdrawal adds a ledger row, a new day brings in what was arriving, and an
-   * evening's settlement moves cash, margin or both */
-  const cashMoves = useTradeStore((s) =>
-    s.bank ? [s.bank.ledger.length, s.bank.arriving, s.bank.balance, s.bank.blocked].join(':') : '',
-  )
+  const cashMoves = useCashMoves()
   return <BankStatement markets={markets} revision={revision} cashMoves={cashMoves} />
 }
 
@@ -116,10 +122,31 @@ export function LiveTradeLog({ markets, closeBlock }: PageProps) {
   )
 }
 
-/** The trades' analytics, an open trade's result so far among the headline figures. */
+/** Today's trades and cash; it refetches as the statement does, and when the market's day turns. */
+function LiveTradeDay() {
+  const trades = useTradeStore((s) => s.trades)
+  const cashMoves = useCashMoves()
+  const marketDay = isoDay(useMarketNow(1_000))
+  return (
+    <TradeDay
+      marketDay={marketDay}
+      revision={`${String(tradeRevision(trades))}/${cashMoves}`}
+      latest={trades}
+    />
+  )
+}
+
+/** The trades' analytics under today's, an open trade's result so far among the figures. */
 export function LiveTradeAnalytics({ markets }: PageProps) {
   const trades = useTradeStore((s) => s.trades)
-  return <TradeAnalytics markets={markets} revision={tradeRevision(trades)} latest={trades} />
+  return (
+    <TradeAnalytics
+      markets={markets}
+      revision={tradeRevision(trades)}
+      latest={trades}
+      today={<LiveTradeDay />}
+    />
+  )
 }
 
 /** The open-trade count on the Trade button; nothing with none open. */

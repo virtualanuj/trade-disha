@@ -133,6 +133,17 @@ class StatementRow:
 
 
 @dataclass(frozen=True)
+class DayCash:
+    """What one day did to the cash; rupees, to the paisa."""
+
+    start: float
+    paid_in: float
+    paid_out: float  # negative, or 0
+    end: float  # so far, on the day itself
+    arriving: float  # what the day's own moves bring in on a later day
+
+
+@dataclass(frozen=True)
 class _Move:
     """One event of the statement, before the running figures."""
 
@@ -344,18 +355,39 @@ class PaperBank:
         kinds: Collection[StatementKind] | None = None,
         index: str | None = None,
     ) -> list[StatementRow]:
-        """The statement, narrowed after the running figures are worked out over the whole
-        history. A market filter keeps trade rows only: cash moves belong to no market."""
+        """The statement from `start_ms` until `end_ms` (left out), narrowed after the running
+        figures are worked out over the whole history. A market filter keeps trade rows only:
+        cash moves belong to no market."""
         store = PaperTradeStore(self._conn)
         rows = build_statement(self.ledger(), store.read(), store.marks(), self.today())
         return [
             r
             for r in rows
             if (start_ms is None or r.ts >= start_ms)
-            and (end_ms is None or r.ts <= end_ms)
+            and (end_ms is None or r.ts < end_ms)
             and (not kinds or r.kind in kinds)
             and (index is None or r.index == index)
         ]
+
+    def day_cash(self, start_ms: int, end_ms: int) -> DayCash:
+        """The cash over one day, `end_ms` left out. The opening deposit counts as there before
+        any day it was not made on: in a replay its wall clock is later than the market's."""
+        start = paid_in = paid_out = arriving = 0.0
+        for r in self.statement():
+            if start_ms <= r.ts < end_ms:
+                paid_in += max(r.cash, 0.0)
+                paid_out += min(r.cash, 0.0)
+                if r.kind != "ARRIVE":  # that is an earlier day's money, now in `paid_in`
+                    arriving += r.due
+            elif r.ts < start_ms or r.kind == "OPEN":
+                start += r.cash
+        return DayCash(
+            start=round(start, 2),
+            paid_in=round(paid_in, 2),
+            paid_out=round(paid_out, 2),
+            end=round(start + paid_in + paid_out, 2),
+            arriving=round(arriving, 2),
+        )
 
     def reserve(self, amount: float, *, option: bool) -> None:
         """Refuse a trade the bank cannot pay for: `amount` must fit in what is free for that

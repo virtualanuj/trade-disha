@@ -21,15 +21,23 @@ interface Props {
   revision: number | string
   /** the socket's copies of open and today's trades, newer than the page's fetch */
   latest?: PaperTradeOut[]
+  /** today's section, first on the tab and apart from the filters (enhancement 96) */
+  today?: ReactNode
   load?: LoadTrades
 }
 
 /**
- * The Trade page's Analytics tab (enhancement 87): the headline figures, the best and worst
- * trades, and how the closed trades did by weekday, expiry, hour of entry and time held, all
+ * The Trade page's Analytics tab (enhancement 87): today, then the headline figures, the best
+ * and worst trades, and how the closed trades did by weekday, expiry, hour of entry and time held, all
  * for the trades that pass the filters it shares with the Trades tab.
  */
-export function TradeAnalytics({ markets, revision, latest = [], load = fetchPaperTrades }: Props) {
+export function TradeAnalytics({
+  markets,
+  revision,
+  latest = [],
+  today,
+  load = fetchPaperTrades,
+}: Props) {
   const { loaded, error, open, closed } = useTradeRows(load, revision, latest)
   const shown = useMemo(() => [...open, ...closed], [open, closed])
   return (
@@ -37,6 +45,7 @@ export function TradeAnalytics({ markets, revision, latest = [], load = fetchPap
       className="flex min-w-0 flex-1 flex-col gap-3 overflow-auto p-4 text-xs"
       data-testid="trade-analytics"
     >
+      {today}
       <TradeFilters markets={markets} />
       {error ? (
         <div className="text-bear" role="alert">

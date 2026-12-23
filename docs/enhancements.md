@@ -23,7 +23,7 @@ text, with the owner's decisions and the builder's calls, is in git:
 
 What each merge changed in the requirements is in plan.md ("Docs baseline", "Milestone
 E77.11a" and "Docs compaction"). The numbers carry on, so a reference to an earlier item
-(in the code, plan.md or a commit) still names one request. The next is **94**.
+(in the code, plan.md or a commit) still names one request. The next is **97**.
 
 ## Requests
 
@@ -69,6 +69,45 @@ the figures are out. So both are better left off until a longer record says othe
 
 **Built:** spec §19.6 (the figures) and §20.5 (the votes); signal.md §4.4. The days recorded before
 can be replayed with them. Left out: FII stock futures and options, a panel, and bullion.
+
+### 94. "Balance" on the bank statement (23/12/2026)
+
+**Asked:** the bank statement's heading "Free" to read "Balance".
+
+**Built:** the last column of the statement (`BankStatement.tsx`). The figure is the same: cash
+less the margin used. The strip above it keeps "Free" and "Free for options".
+
+### 95. The view's name in the browser's tab (23/12/2026)
+
+**Asked:** the browser's tab always says TradeDisha; show the current view with it (NIFTY, silver,
+gold, trade, admin and so on).
+
+**The builder's calls:** the app's name first, as asked, then the view: "TradeDisha · SILVER",
+"TradeDisha · Trade · Bank statement". An Admin drawer open over the page is named instead of it
+("TradeDisha · Admin · Logs"), and closing it brings the page's name back.
+
+**Built:** `core/lib/pageTitle.ts`, spec §11.2.
+
+### 96. Today, first on the Analytics tab (23/12/2026)
+
+**Asked:** where to see today's trades with each one's profit or loss, the day's total and its cash
+flow. No one place had them.
+
+**Decided (by the owner, 23/12/2026):** the first section of the Analytics tab, not a tab of its
+own.
+
+**The builder's calls:**
+- It is above the filters and takes no notice of them: their dates are of entry.
+- A trade counts on the day it closed, with its whole result, so one held overnight is on the right
+  day. The day's net is the closed trades' and the open ones' so far, each also shown alone.
+- The cash has "Arriving later" beside it: option sales and futures gains come the next working day,
+  so the cash does not move by the day's profit.
+- A date beside the heading shows an earlier day.
+
+**Built:** spec §8.11 (the figures) and §11.2 (the section).
+
+**Found and fixed:** the bank statement filtered up to a day also listed the money that arrived at
+the next day's midnight.
 
 ## Open
 

@@ -1,0 +1,31 @@
+import { useEffect } from 'react'
+
+import type { PageEntry } from './modules'
+
+const APP_TITLE = 'TradeDisha'
+
+/** What the browser's tab names, besides the app. */
+export interface Shown {
+  /** the Admin drawer open over the page, by its name in the menu; it wins */
+  drawer: string | null
+  /** the module's page shown, and the hash it was opened on; none on the dashboard */
+  page: PageEntry | undefined
+  hash: string
+  /** the dashboard's open tab; null while no market has one */
+  tab: string | null
+}
+
+/** "TradeDisha · NIFTY", "TradeDisha · Trade · Analytics", "TradeDisha · Admin · Config". */
+export function pageTitle({ drawer, page, hash, tab }: Shown): string {
+  const view =
+    drawer !== null ? ['Admin', drawer] : page ? [page.label, page.titles?.[hash]] : [tab]
+  return [APP_TITLE, ...view].filter(Boolean).join(' · ')
+}
+
+/** Names the browser's tab after what is on screen (enhancement 95). */
+export function usePageTitle(shown: Shown): void {
+  const title = pageTitle(shown)
+  useEffect(() => {
+    document.title = title
+  }, [title])
+}

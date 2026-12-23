@@ -54,6 +54,9 @@ describe('the Trade page: the trades and the bank together (E81)', () => {
     location.hash = 'analytics'
     page()
     expect(screen.getByTestId('trade-analytics')).toBeInTheDocument()
+    expect(screen.getByTestId('trade-analytics').firstElementChild).toBe(
+      screen.getByTestId('trade-day'),
+    )
     expect(screen.queryByTestId('trade-log')).toBeNull()
     expect(
       views()

@@ -96,6 +96,15 @@ describe('the Analytics tab (enhancement 87)', () => {
     expect(screen.queryByTestId('pattern-weekday')).toBeNull()
   })
 
+  it('has today first, above the filters, even when no trade matches them', async () => {
+    const load = vi.fn<LoadTrades>(() => Promise.resolve([]))
+    render(<TradeAnalytics markets={[]} revision={0} load={load} today={<p>the day</p>} />, {
+      wrapper: WithModules,
+    })
+    await screen.findByText('No paper trades match.')
+    expect(screen.getByTestId('trade-analytics').firstElementChild).toHaveTextContent('the day')
+  })
+
   it('says when nothing matches', async () => {
     setup([])
     expect(await screen.findByText('No paper trades match.')).toBeInTheDocument()

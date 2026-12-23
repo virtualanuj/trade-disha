@@ -68,9 +68,10 @@ that read it. What follows is the full app.
 - **The Trade page:** the bank's balance on top and three views.
   - Trades: open ones live, closed ones by day, each opening to its fills, charges, signal,
     outcome and evidence.
-  - Analytics: net, hit rate, profit factor, R and drawdown for the trades the filters leave,
-    the top gainers and losers, and results by weekday, expiry, entry time and time held.
-    Trades opened by hand are kept apart from the signals'.
+  - Analytics: today first, with its trades, profit or loss and cash in and out; then net, hit
+    rate, profit factor, R and drawdown for the trades the filters leave, the top gainers and
+    losers, and results by weekday, expiry, entry time and time held. Trades opened by hand are
+    kept apart from the signals'.
   - Bank statement: every movement of money, with the cash and the money free after it.
   - Every trade has a chart: its price from entry to exit with its levels and hints, the
     underlying alongside, and the market's bias along the top.

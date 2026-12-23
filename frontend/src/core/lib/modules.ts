@@ -173,6 +173,8 @@ export interface PageEntry {
    * `useHash`) */
   also?: readonly string[]
   label: string
+  /** what the browser's tab adds to `label` on one of those hashes: 'bank' → "Bank statement" */
+  titles?: Readonly<Record<string, string>>
   Icon: ComponentType
   Page: ComponentType<PageProps>
   /** a count on its button, while another page is open */

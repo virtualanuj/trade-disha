@@ -120,6 +120,29 @@ export interface BankStatementOut {
   rows: StatementRowOut[]
 }
 
+/** what one day did to the bank's cash (spec §8.11) */
+export interface DayCashOut {
+  start: number
+  paid_in: number
+  /** negative, or 0 */
+  paid_out: number
+  /** so far, on the day itself */
+  end: number
+  /** what the day's own moves bring in on a later day */
+  arriving: number
+}
+
+/** one day's trades and cash, for every market (spec §8.11) */
+export interface TradeDayOut {
+  /** ISO, IST */
+  day: string
+  /** the market clock's day: its open trades carry their live P&L */
+  today: boolean
+  /** held at any time that day, newest first */
+  trades: PaperTradeOut[]
+  cash: DayCashOut
+}
+
 export interface PaperTradeOut {
   id: string
   /** "manual" for a trade opened by hand; read `manual`, not this */

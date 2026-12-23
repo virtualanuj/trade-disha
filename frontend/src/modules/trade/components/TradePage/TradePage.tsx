@@ -3,7 +3,7 @@ import type { ComponentType } from 'react'
 import { AnalyticsIcon, BankIcon, TradesIcon } from '../../../../core/components/Icons/Icons'
 import type { PageProps } from '../../../../core/lib/modules'
 import { useHash } from '../../../../core/lib/view'
-import { ANALYTICS_HASH, BANK_HASHES } from '../../lib/views'
+import { ANALYTICS_HASH, ANALYTICS_LABEL, BANK_HASHES, BANK_LABEL } from '../../lib/views'
 import {
   LiveBank,
   LiveBankStatement,
@@ -35,11 +35,11 @@ export function TradePage(props: PageProps) {
           />
           <ViewLink
             href={`#${ANALYTICS_HASH}`}
-            label="Analytics"
+            label={ANALYTICS_LABEL}
             Icon={AnalyticsIcon}
             active={onAnalytics}
           />
-          <ViewLink href="#bank" label="Bank statement" Icon={BankIcon} active={onBank} />
+          <ViewLink href="#bank" label={BANK_LABEL} Icon={BankIcon} active={onBank} />
         </nav>
       </div>
       {onBank ? (
