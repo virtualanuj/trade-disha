@@ -70,6 +70,7 @@ describe('the bullion app’s page', () => {
       'trade',
       'upstox',
       'ctrader',
+      'coinbase',
     ])
   })
 })

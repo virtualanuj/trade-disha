@@ -38,14 +38,16 @@ def world_bullion_indicators(
     p: Bullion,
     *,
     info: EvidenceInfo | None = None,
+    kind: str = "Spot",
 ) -> list[IndicatorResult]:
     """The world spot price of a metal (E65): XAUUSD for gold, XAGUSD for silver, from
-    cTrader. Rising is bullish. Spot trades about 23 hours a day, so it has a say through
-    most of the MCX session. Measured over `world_window_minutes`."""
+    cTrader; or, when `bullion.world_price` says so, its world future (`kind`; E98). Rising
+    is bullish. Spot trades about 23 hours a day, so it has a say through most of the MCX
+    session. Measured over `world_window_minutes`."""
     return [
         macro_move(
             "world_metal",
-            f"Spot {symbol}",
+            f"{kind} {symbol}",
             metal,
             sign=1,
             full_pct=p.world_metal_full_pct,

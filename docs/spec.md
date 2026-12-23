@@ -26,6 +26,7 @@ it to this one.
  Upstox REST ──► Auth, instruments, quotes, candles (backfill)   (capabilities, §6.1)
  Upstox WS ────► exchange_feed ─┐   connection hub      (or one Replay / Synthetic stand-in)
  cTrader WS ───► spot_metals ───┤   (roles, counted keys)
+ Coinbase WS ──► metal_futures ─┤
                                 ▼
                            Tick bus (synchronous fan-out)
           ┌───────────────┬────┴──────────┬───────────────┬──────────────────┐
@@ -115,6 +116,8 @@ TradeDisha/
 │   │   │                        # the login choice)
 │   │   ├── ctrader/             # the cTrader connector: connection, connector, auth,
 │   │   │                        # feed/stream, api/routes, store/ (credentials)
+│   │   ├── coinbase/            # the Coinbase connector: connection, connector, rest,
+│   │   │                        # feed/stream (public futures quotes; no login or tables)
 │   │   ├── macro/               # module (MacroModule); market/ (part: MacroMarket, the MCX
 │   │   │                        # clock; tracker: MacroTracker), indicators/votes,
 │   │   │                        # instruments/synthetic_master (USD/INR, crude, gold, silver)
@@ -180,7 +183,8 @@ TradeDisha/
 │       ├── connectors/
 │       │   ├── upstox/          # index.ts, api.ts, types.ts, UpstoxAccount (Login/Logout),
 │       │   │                    # UpstoxDrawer (the choice of login, the token)
-│       │   └── ctrader/         # index.ts, api.ts, types.ts, CtraderDrawer
+│       │   ├── ctrader/         # index.ts, api.ts, types.ts, CtraderDrawer
+│       │   └── coinbase/        # index.ts (nothing in Admin)
 │       └── apps/                # full.ts, nse.ts, bullion.ts (each app's markets, features
 │                                # and connectors); tests across markets; test support
 ├── config/
@@ -303,7 +307,7 @@ so the bullion app has no NSE key. A package's code takes its settings as its ow
 |---|---|---|---|
 | `app` | core | `full` | the app this process runs, of those installed (§2.2) |
 | `feed_provider` | core | `synthetic` | `synthetic`, `replay` or `upstox` |
-| `exchange_feed`, `spot_metals` | core | `upstox`, `ctrader` | the connector each role is bound to on the live feed (§6.1); empty or not installed leaves the role unbound (without `spot_metals` only the `world_metal` vote is missing) |
+| `exchange_feed`, `spot_metals`, `metal_futures` | core | `upstox`, `ctrader`, `coinbase` | the connector each role is bound to on the live feed (§6.1); empty or not installed leaves the role unbound (without `spot_metals` only the `world_metal` vote is missing; without `metal_futures` only the world futures, §24.4) |
 | `db_path`, `data_dir` | core | `data/tradedisha.sqlite`, `data/` | live recordings usually use `data/live.sqlite` |
 | `log_dir` | core | `data/logs/` | the app's rotating log file, `tradedisha-<app>.log` (§13.1) |
 | `log_level`, `log_levels` | core | `INFO`, none | the least severe level logged, and a level per package over it as JSON (`{"upstox":"DEBUG"}`; a key that is not a package names a library's logger, `httpx`); a key naming neither is a warning at start (§13.1) |
@@ -329,6 +333,7 @@ so the bullion app has no NSE key. A package's code takes its settings as its ow
 | `us_events_file` | bullion | `config/bullion/us-events.txt` | `YYYY-MM-DD HH:MM label`, IST: US data releases that pause bullion signals (§26) |
 | `bullion_live_max_tick_age_ms` | bullion | 15000 | bullion liveness (§23.2) |
 | `ctrader_symbols` | bullion | gold XAUUSD, silver XAGUSD | the metal the `world_metal` vote reads → its spot symbol on the spot connection (§15.2); JSON in the environment; a change needs a restart |
+| `coinbase_codes` | bullion | gold GOL, silver SLR | the metal → the code of the contracts its world future is chosen from (§24.4); JSON in the environment; a change needs a restart |
 | `upstox_api_key`, `upstox_api_secret`, `upstox_redirect_uri` | upstox | —, —, `http://127.0.0.1:8000/api/auth/callback` | required for the live feed |
 | `ctrader_client_id`, `ctrader_client_secret` | ctrader | —, — | cTrader's application (§15.1); defaults for what is entered in the app, which wins; prices only |
 | `ctrader_host` | ctrader | `demo` | `demo` or `live`: which cTrader server the spot prices come from (§15.2) |
@@ -370,6 +375,8 @@ and its group's heading ("NIFTY · bias").
 | nse · macro | `fii_full_pct`, `fii_direction`, `dii_full_pct`, `dii_direction` | 7.0, `follow`, 18.0, `follow` (or `fade`; §20.5) |
 | bullion · bullion | `world_window_minutes` | 15 (the window of the spot vote, §25) |
 | bullion · bullion | `world_metal_full_pct` | 0.25 (% move of spot XAUUSD or XAGUSD, from cTrader, that counts as full strength) |
+| bullion · bullion | `world_price` | `spot` (what `world_metal` reads: `spot`, cTrader's, or `future`, Coinbase's, §24.4) |
+| bullion · bullion | `import_duty_pct` | 15 (India's duty on gold and silver, %, in the world price in rupees; shown only, §24.3) |
 | nse · bias | `entry_threshold` | 0.65 |
 | nse · bias | `neutral_band` | 0.20 |
 | nse · bias | `setup_threshold` | 0.35 (trigger rule; see §21.4) |
@@ -762,16 +769,18 @@ share; a market owns the keys it asks for, never the connection.
   leg), `NewsSource`, `InstitutionSource` (FII and DII figures, §19.6) and `LoginState`. `MarketDaySource` (the exchanges' holidays and special
   sessions, §4.1) needs no login. `ExchangeRest` is all of them. A spot connection
   may also be a `SpotHistory`: its first connect's minutes and previous close, and a
-  reconnect's missing minutes, as core `Candle`s.
+  reconnect's missing minutes, as core `Candle`s. A `FuturesSource` finds the contract to
+  read for each metal (`front_contracts`, §24.4).
 - Connectors declare themselves in the `tradedisha.connectors` entry-point group
   (`ConnectorDeclaration`: how to open one, its routers, and offline history and
   instrument sources for the tools). `build_state` opens the connection of each connector
   the app names; none touches the network until a session opens its stream.
-- Markets ask for a **role**: `exchange_feed` (NSE, MCX and NCD keys) or `spot_metals`
-  (XAUUSD, XAGUSD; optional). The settings bind each role to a connector
-  (`exchange_feed = "upstox"`, `spot_metals = "ctrader"`, §3.1).
+- Markets ask for a **role**: `exchange_feed` (NSE, MCX and NCD keys), `spot_metals`
+  (XAUUSD, XAGUSD; optional) or `metal_futures` (the world's gold and silver futures;
+  optional). The settings bind each role to a connector (`exchange_feed = "upstox"`,
+  `spot_metals = "ctrader"`, `metal_futures = "coinbase"`, §3.1).
 - `ConnectionHub` is the session's view of them. Each market's starting keys are wanted
-  under its name (`nse`, `bullion`, `bullion_options`, `macro`, `world`), counted
+  under its name (`nse`, `bullion`, `bullion_options`, `macro`, `world`, `world_futures`), counted
   per connection, so a key two markets want (the gold near future, in bullion and macro)
   is subscribed once and dropped only when neither wants it; later changes (a re-centre,
   the next expiry's watch) go through `change(owner, role, add, remove)`. `open()` opens
@@ -783,8 +792,9 @@ share; a market owns the keys it asks for, never the connection.
   its stream's state (`idle` while none is open), subscribed keys, reconnects, `limited`
   and its login.
 - Replay and synthetic are one `StandIn` stream bound to `exchange_feed` alone: it plays
-  once and needs no login (`not_required`). A replay plays the recorded spot ticks
-  (`CT|`, in `bullion_ticks`) on that one stream; the synthetic feed has no spot walk.
+  once and needs no login (`not_required`). A replay plays the recorded spot and world
+  futures ticks (`CT|`, `CB|`, in `bullion_ticks`) on that one stream; the synthetic feed
+  walks neither.
 
 ### 6.2 Synthetic provider
 
@@ -1473,14 +1483,14 @@ before `journal_mode = WAL`, since a file takes it only before its header is fir
 Raw ticks are held in **stores**: one market's share of a tick table, declared by its
 package (`AppModule.tick_stores`, `core:store/owners.py`). nse has "NSE ticks" (all of
 `ticks`); bullion has "MCX bullion ticks" (the `MCX_FO|` keys of `bullion_ticks`) and
-"Spot ticks" (`CT|`, and the `US|` keys of days before the US ETFs were removed); macro has
-"Macro ticks" (the `NCD_FO|` and `MCX_FO|` keys it reads). An app lists and prunes only its
+"Spot ticks" (`CT|`, and the `US|` keys of days before the US ETFs were removed) and "World
+futures ticks" (`CB|`, §24.4); macro has "Macro ticks" (the `NCD_FO|` and `MCX_FO|` keys it reads). An app lists and prunes only its
 own markets' stores, so on a database that several apps share, each cleans what is its own.
 
 A key in `bullion_ticks` may be needed by more than one market (the near gold and silver
 futures are read by macro and by bullion), so a row goes only when its **last owner lets
 go**. As a side-market tick is written, the markets whose hub owners want its key (each
-part's `owners`: `nse`, `nse_next`; `bullion`, `bullion_options`, `world`; `macro`) are
+part's `owners`: `nse`, `nse_next`; `bullion`, `bullion_options`, `world`, `world_futures`; `macro`) are
 recorded once per key and IST day in `tick_owners`. Ticks recorded before owners were have
 owners by segment alone, erring toward keeping: a currency future is macro's, a spot price
 bullion's, and every MCX key both macro's and bullion's. Rows in `ticks` have no owner rows:
@@ -1563,7 +1573,7 @@ packages' routes.
 | Method | Path | Returns |
 |---|---|---|
 | GET | `/health` | `app` (the app it runs: `full`, `nse` or `bullion`), auth state (the exchange feed's login) and `login`, the kind it is (`daily`, or `token` for one that lasts, §14.4), cTrader's credential state (`ctrader`, §15.1), feed health (with `limited`), `connections` (each bound connection: its roles, stream state, login, keys, reconnects and `limited`; empty before the session starts, §6.1), `modules` (the app's markets, in its order), the first market's status (NSE's, or MCX's in the bullion app), feed live, the banner, and the `bullion` status (§27.1) |
-| GET | `/quotes` | the rates strip's market-wide quotes: SENSEX (§19.3), then XAUUSD and XAGUSD with cTrader's spot prices (§24.2) |
+| GET | `/quotes` | the rates strip's market-wide quotes: SENSEX (§19.3), then XAUUSD and XAGUSD with cTrader's spot prices (§24.2), then the world futures by contract (§24.4) |
 | GET | `/chart/{name}?interval=10s\|30s\|1m\|5m` | a chart (an index, a metal or a spot symbol, `XAUUSD`) at one interval: closed bars, the lines at each, `vol_candles` for VWAP and net volume (§5.2); 404 for no such chart |
 | GET | `/signals?index=&status=&day=` | signals of a day (index and bullion) |
 | GET | `/signals/active` | signals that can still be paper-traded, with their `live` levels |
@@ -1625,7 +1635,7 @@ and frames out:
 | `bank` | after any paper-trade change, after a parameters change, and when the day changes | the paper bank, as `GET /bank` (§8.5) |
 | `health` | on change | feed/auth/market status, cTrader's credential state, banner, bullion status |
 | `bullion` | leading-edge throttle like `tick` | the GOLD, GOLDM, SILVER and SILVERM snapshot |
-| `quotes` | leading-edge throttle like `tick`, on a SENSEX or cTrader spot tick | the market-wide quotes (§19.3) |
+| `quotes` | leading-edge throttle like `tick`, on a SENSEX, cTrader spot or world futures tick | the market-wide quotes (§19.3) |
 | `bullion_candle` | per closed bullion minute | `{metal, candle, overlay}` |
 | `bullion_chain` | throttled like `chain`, on an MCX option tick or its future's | every metal's MCX options: series, expiry, the future and its price, ATM, step, PCR and its change, skew, the walls, and per strike the call and put LTP, OI, OI change over the window and IV (§24.1) |
 | `chart_bar` | per closed 10 s, 30 s or 5 m bar of each chart, and per closed 1 m bar of a spot chart | `{name, interval, role (price or vol), candle, overlay (price bars)}` (§5.2) |
@@ -1677,7 +1687,7 @@ in the hello, or in a later batch. A page more than 16 frames behind is dropped.
 groups are read when sending, not on each tick: the name is the trading symbol from the
 session's contracts (the instrument master, the indices' strikes, MCX futures and options,
 the macro contracts, SENSEX, the cTrader symbol), otherwise the key; the group
-is the index for its spot, future and option-chain keys, then MCX, Macro, cTrader, or
+is the index for its spot, future and option-chain keys, then MCX, Macro, cTrader, Coinbase, or
 Other.
 
 Server → client, `{type, t_out, t_mkt, payload}`:
@@ -1812,10 +1822,10 @@ NIFTY tab                           Headlines minimised
       card is wider than others (up to 42rem, `HoverCard wide`) so each trade stays on one
       line.
 - **TabTickers**: the open tab's prices in the top bar, after the status strip: on the NSE
-  tab the index spot and its near-month future (`NIFTY FUT`); on an MCX tab the contract
-  and its metal's spot price once cTrader has one (XAGUSD for SILVER and SILVERM, XAUUSD
-  for GOLD and GOLDM). Each shows its name, price (larger, flashing green or red on a
-  tick), and day change % by sign; the metals and spot have the liveness dot, and are dimmed,
+  tab the index spot and its near-month future (`NIFTY FUT`); on an MCX tab the contract,
+  then its metal's world future once priced (`XAGUSD-F` for SILVER and SILVERM, `XAUUSD-F`
+  for GOLD and GOLDM, §24.4), then its spot price once cTrader has one (XAGUSD, XAUUSD).
+  Each shows its name, price (larger, flashing green or red on a tick), and day change % by sign; the metals and spot have the liveness dot, and are dimmed,
   as on the rates strip (below). Two highlights:
   - **Day high / low**: while the price is at or past the day's high (low), a green (red)
     ring and tint and a solid `DAY HIGH` (`DAY LOW`) badge; held 15 s of market time
@@ -1829,9 +1839,21 @@ NIFTY tab                           Headlines minimised
   are constants); `LiveTabTickers` reads `prices`, `stats`, `bullion` and `quotes` and the
   market clock each second, so their frames re-render only it, never `App`.
 - **RatesStrip**: a thin strip under the top bar on every page: NIFTY and SENSEX (NSE), then
-  GOLD and SILVER (MCX), always all four in that order, then spot XAUUSD and XAGUSD, each once
-  priced (cTrader's spot prices, §24.2; not clickable), each with its price and day change % (green up, red down by
-  sign, muted flat). NIFTY is the live spot against the stats' previous close; SENSEX comes from
+  gold's prices together and silver's together, each metal in the order MCX, future, spot:
+  GOLD, XAUUSD-F, XAUUSD, SILVER, XAGUSD-F, XAGUSD. NIFTY, SENSEX, GOLD and SILVER are always
+  there; the world futures (Coinbase's, §24.4; the hover names the contract) and the spot
+  prices (cTrader's, §24.2) each once priced, and not clickable. Each has its price and day
+  change % (green up, red down by sign, muted flat).
+  - **Groups** (`RateGroup`): the indices, gold and silver each stand in a group of their own.
+    Gold's has a gold ground and outline and silver's a silver one, from theme colours set
+    apart for the dark and the light page (`--gold`, `--gold-tint`, `--silver`,
+    `--silver-tint`); the indices' is plain. The ▾ at a group's head hides its prices down to
+    its name and their count ("GOLD ▸ 3") and shows them again, so the strip fits without
+    scrolling; all three may be hidden. Remembered in the browser
+    (`tradedisha.ratesHidden.<index|gold|silver>`). Display only, and apart from the exchange
+    labels' switch below, which hides tabs too.
+
+  NIFTY is the live spot against the stats' previous close; SENSEX comes from
   `quotes`; the metals from `bullion`. A rate not known yet (synthetic has no SENSEX) shows "—".
   A click opens the entry's tab on the dashboard: NIFTY its tab, GOLD or SILVER its MCX tab;
   SENSEX has no tab and is not a button, nor is an entry whose tab is not there. Too narrow a
@@ -2007,8 +2029,9 @@ NIFTY tab                           Headlines minimised
   open runs on past the last bar. A **Sessions** checkbox under the interval switch, shown
   only on MCX tabs and on by default, hides them (`chartSessions`). Display only. On an
   MCX tab a **source** dropdown heads the side column (`ChartSource`): **MCX · Upstox**,
-  the contract's future as above, or **Spot XAUUSD · cTrader** (XAGUSD on the silver tabs;
-  GOLDM and SILVERM show their metal's), cTrader's spot price (§24.2). One choice for every
+  the contract's future as above, **Future XAUUSD-F · Coinbase** (XAGUSD-F on the silver tabs;
+  GOLDM and SILVERM show their metal's), its world future (§24.4), or **Spot XAUUSD ·
+  cTrader**, cTrader's spot price (§24.2). The future works as the spot one does. One choice for every
   metal tab, remembered as `tradedisha.chartSource`; the spot option is disabled until the
   symbol has a quote, and until then the MCX chart is shown. The spot chart is a
   `LiveIntervalChart` of the symbol at every interval, 1 m included (its 1 m bars come as
@@ -2233,7 +2256,7 @@ NIFTY tab                           Headlines minimised
     replay, whose exchange times are the recorded day's), the instrument's name, LTP,
     LTQ, volume, OI, bid × qty, ask × qty, IV, delta, ATP; a field the feed did not send
     is blank. A row opens to every field, the key and group among them. Group chips (All,
-    each index with its future and options, MCX, Macro, cTrader, Other) and a search on
+    each index with its future and options, MCX, Macro, cTrader, Coinbase, Other) and a search on
     name or key are sent to the server, which filters. Pause freezes the list and counts
     what arrives (the socket stays open); Clear empties it. A status line gives the
     provider, ticks a second over every instrument, the rows shown and any skipped.
@@ -2335,7 +2358,8 @@ NIFTY tab                           Headlines minimised
 - **Modules.** The page has the backend's seam (§2.2): each market is a `FrontendModule`
   (`core/lib/modules.ts`; `modules/nse/module.ts`, `modules/bullion/module.ts`,
   `modules/macro/module.ts`), so is each feature (`modules/trade/module.ts`), and each connector
-  a `FrontendConnector` (`connectors/upstox/index.ts`, `connectors/ctrader/index.ts`). Each
+  a `FrontendConnector` (`connectors/upstox/index.ts`, `connectors/ctrader/index.ts`,
+  `connectors/coinbase/index.ts`). Each
   app's page lists its markets, then its features, and its connectors in its backend app's order
   (`apps/full.ts`, `apps/nse.ts`, `apps/bullion.ts`; a test checks them against `backend/apps`).
   A module gives its part of `hello`, its frame handlers and their Sent-to-browser lines, and,
@@ -3729,6 +3753,67 @@ so the world vote reads as it did live. `"US|"` keys are side-market too: some r
 hold `US|` ticks in `bullion_ticks`, which a bullion replay plays and nothing reads. Every step
 fails soft. Bid and ask are a broker's CFD quotes, so only the price is used.
 
+### 24.3 MCX against the world price
+
+Each contract's snapshot carries `world` (`bullion:api/snapshot.py:WorldOut`): its metal's world
+price in MCX's own unit, with the import duty, and how far the contract is above (+) or below (−)
+it. The maths is `bullion:indicators/parity.py`:
+
+- world in rupees = $ per troy ounce × USD/INR ÷ 31.1034768 × 10 (gold, per 10 g) or × 1,000
+  (silver, per kg) × (1 + `bullion.import_duty_pct` / 100);
+- premium % = (the contract's price ÷ that − 1) × 100.
+
+What is left between them is the cost of carrying the future to its expiry, the local demand, and
+the small differences the sum leaves out (purity, and the rupee future against the spot rupee). It
+is display only: no vote or signal reads it.
+
+The rupee is the near USD/INR future's latest price (`macro:market/part.py:MacroMarket.usdinr`),
+which trades 09:00 to 17:00. Upstox sends the day's last rate again in the evening, stamped with the
+time it sent it, so a rate that comes outside the currency market's hours is dated its last close.
+`world` is null without a world price or a rupee rate. The page judges the ages
+(`modules/bullion/worldPrice.ts`): with the world or the MCX price over three minutes old it shows
+"—", and a rupee rate over five minutes old is shown with its time.
+
+`world_future` is the same against the metal's world future (§24.4), on a line of its own.
+
+### 24.4 World futures
+
+*Packages:* `coinbase` (`coinbase:connection.py`, `coinbase:rest.py`, `coinbase:feed/stream.py`),
+bound to the `metal_futures` role (§6.1); `bullion:market/part.py` reads them.
+
+Beside the spot prices, the live feed has the world's gold and silver **futures**, from Coinbase
+Derivatives' public market data. They need no login and no key, so there is nothing in Admin. They
+are Coinbase's own dated contracts, in dollars per troy ounce, not COMEX's.
+
+**Which contract.** `front_contracts` reads the public list of futures and takes, for each metal's
+code (`coinbase_codes`: GOL, SLR), the dated contract most traded over the last 24 hours, the
+nearer expiry when equal; perpetuals and contracts within a day of expiry are passed over.
+`BullionMarket.find_futures` asks in the background once the session runs, and again every minute
+until it has an answer, so Coinbase never delays the start. A new day's session (§14.4) asks anew,
+which is how the contract rolls. `GOL-27JAN27-CDE` is the symbol `GOL-27JAN27` and the key
+`CB|GOL-27JAN27`, so a recorded day says which contract it was.
+
+**The stream.** One WebSocket to `advanced-trade-ws.coinbase.com`, subscribed to `ticker` and
+`heartbeats`. A tick's price is the middle of the best bid and ask, as the last trade can be a
+minute old while the quotes move; with a one-sided, crossed or very wide quote (over 0.5%) it is
+the last trade. Heartbeats come every second, so 15 s of silence is a dead socket. A drop
+reconnects with backoff (1 s doubling to 60 s). The first connect fetches a day of 1-minute
+candles over REST, a reconnect the minutes missed; Coinbase leaves out a minute with no trade, and
+the last price is carried through it. The previous close is the contract's settlement price.
+
+**Prices only.** The client can subscribe to the two channels in `CHANNELS` and nothing else, sends
+no credentials, and names only the public REST products path and the public socket; tests check each.
+
+**In the app.** `"CB|"` is a side-market segment like `"CT|"`: never the index candles or
+liveness, recorded in `bullion_ticks` (a tick store of its own, `futures`, §9.2), and read by a
+second `WorldTracker` (`BullionMarket.futures`). Each contract has a quote, with the spot day's
+range (§24.2), and a chart named by its symbol; `BullionOut.futures` tells the page which contract
+is which metal's. A replay plays the day's recorded `CB|` ticks, for each metal the contract with
+the most. Their delay is not among the latency figures. The page counts a price quiet after 10 s
+and stale after 30 s, at any hour (`futureLive`).
+
+The bias reads them only with `bullion.world_price = "future"` (§25); by default it reads spot.
+
 ---
 
 ## 25. Bias
@@ -3759,8 +3844,10 @@ fails soft. Bid and ask are a broker's CFD quotes, so only the price is used.
     `peer_metal`, the other metal's trend (the mean of its `ok` trend votes); and, with
     cTrader's spot prices (§24.2), `world_metal`: spot XAUUSD for GOLD and GOLDM, XAGUSD for
     SILVER and SILVERM, rising is bullish, `clamp(move% / bullion.world_metal_full_pct)`
-    over `bullion.world_window_minutes`, live about 23 hours a day. The metal's card shows its
-    spot price and day change;
+    over `bullion.world_window_minutes`, live about 23 hours a day. With
+    `bullion.world_price = "future"` it reads the metal's world future instead (§24.4), and
+    warms up while that has no live price, never reading spot in its place. The metal's card
+    shows its spot price and day change;
   - *options* (`bullion:indicators/options.py`), each comparing the chain's latest closed
     minute with the last one `option_window_minutes` (30) before it, and warming until both
     exist: `option_pcr`, the change in put OI over call OI on the strikes within
@@ -3891,9 +3978,13 @@ and bullion liveness (§23.2).
   - A card per contract, headed by the contract, expiry, lot and rupees per point a lot:
     - LTP with its metal's unit (a mini is quoted like its metal: ₹ / 10 g, ₹ / kg),
       change and change % (always shown)
-    - on the tab's own card, once cTrader has a price, the metal's spot price (§24.2):
-      `Spot: XAUUSD $…` with its day change % and "live" or "closed", muted when it has no
-      recent quote
+    - on the tab's own card, under the MCX price, the metal's world future once it has a price
+      (§24.4), `Future: GOL-27JAN27 $…`, then its spot price once cTrader has one (§24.2),
+      `Spot: XAUUSD $…`; each with its day change % and "live" or "closed", muted when it has
+      no recent quote
+    - under them, once there is a rupee rate too, each world price in rupees and the contract
+      against it (§24.3), the future's first: `World future in ₹ / 10 g: … · GOLD vs future …`,
+      then `World in ₹ / 10 g: ₹1,23,299 (XAUUSD × ₹93.05 + 15% duty) · GOLD vs world +0.45%`
     - a **Details** toggle, like the index tile's, closed by default. Each card opens and
       closes on its own and is remembered on its own in `localStorage`
       (`tradedisha.bullionDetailsOpen.<card>`: `.GOLD`, `.GOLDM`, `.SILVER`, `.SILVERM`),
@@ -4008,7 +4099,8 @@ Live verification per milestone is described in plan.md.
 
 - Upstox credentials and tokens are read from `.env` and SQLite in `data/`, both
   gitignored. The Analytics Token (§14.4) is read-only, is never logged, and reaches the
-  page only masked. Nothing is sent anywhere except Upstox and, for spot prices, cTrader.
+  page only masked. Nothing is sent anywhere except Upstox and, for prices only,
+  cTrader and Coinbase.
 - The backend binds to `127.0.0.1` only.
 - There is no order-placement code. The Upstox client wrapper exposes only auth, market
   data, instrument, and candle endpoints; order endpoints are not implemented.
@@ -4016,6 +4108,8 @@ Live verification per milestone is described in plan.md.
   can send only the messages in `SENDABLE` (none of them a trading message) to the hosts in
   `DATA_HOSTS`, and tests check both. Its credentials live in `.env` and in SQLite
   (`ctrader_credentials`, §15.1), are never logged, and reach the page only masked.
+- Coinbase (world futures, §24.4) can trade too, but the app has no account there: it sends no
+  credentials, and can only subscribe to public prices. Tests check its channels and addresses.
 
 ---
 

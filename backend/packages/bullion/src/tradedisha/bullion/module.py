@@ -47,11 +47,12 @@ class BullionModule(AppModule):
         EventKind("bullion_gap_start", "MCX feed silent", market="MCX", edge="start"),
         EventKind("bullion_gap_end", "MCX feed back", market="MCX", edge="end"),
     )
-    # the MCX metals' futures and options, and the spot prices (cTrader's; the Alpaca US
-    # ETFs on days recorded before E66), pruned separately
+    # the MCX metals' futures and options, the spot prices (cTrader's; the Alpaca US ETFs on
+    # days recorded before E66) and Coinbase's futures, pruned separately
     tick_stores = (
         TickStoreKind("bullion", "MCX bullion ticks", "bullion", "bullion_ticks", ("MCX_FO|",)),
         TickStoreKind("spot", "Spot ticks", "bullion", "bullion_ticks", ("CT|", "US|")),
+        TickStoreKind("futures", "World futures ticks", "bullion", "bullion_ticks", ("CB|",)),
     )
     params = BULLION_SECTION
 

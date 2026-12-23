@@ -105,6 +105,26 @@ export interface BullionMetalOut {
   point_value: number
   /** the price five minutes ago, for the top bar's fast move (E70) */
   ago_5m: number | null
+  /** against the world price in rupees; null without one (enhancement 98) */
+  world: WorldOut | null
+  /** the same against the metal's world future; null without one */
+  world_future: WorldOut | null
+}
+
+/** A contract against its metal's world price in rupees, in MCX's unit with the import duty
+ * added (enhancement 98). Mirrors `api/snapshot.py:WorldOut`. */
+export interface WorldOut {
+  symbol: string
+  /** dollars per troy ounce */
+  usd: number
+  usd_ts: number
+  usdinr: number
+  /** when that rate was traded: the currency market closes at 17:00 */
+  usdinr_ts: number
+  duty_pct: number
+  rupees: number
+  /** the contract above (+) or below (-) it, in % */
+  premium_pct: number | null
 }
 
 export interface BullionOut {
@@ -112,6 +132,9 @@ export interface BullionOut {
   metals: BullionMetalOut[]
   /** kilograms of silver one kilogram of gold buys */
   ratio: number | null
+  /** each metal's world future (gold: GOL-27JAN27), the name of its quote and its chart; empty
+   * or absent without Coinbase (enhancement 98) */
+  futures?: Record<string, string>
 }
 
 export interface BullionCandlesOut {

@@ -1,0 +1,23 @@
+[project]
+name = "tradedisha-coinbase"
+version = "0.1.0"
+description = "The Coinbase connector: public gold and silver futures prices (no login, no order code)"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "tradedisha-core",
+    "httpx>=0.28.1",
+    "websockets>=17.4",
+]
+
+[project.entry-points."tradedisha.connectors"]
+coinbase = "tradedisha.coinbase.connector:CONNECTOR"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tradedisha"]
+
+[tool.uv.sources]
+tradedisha-core = { workspace = true }

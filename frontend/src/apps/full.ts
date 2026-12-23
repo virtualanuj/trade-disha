@@ -1,5 +1,6 @@
 import { UPSTOX } from '../connectors/upstox'
 import { CTRADER } from '../connectors/ctrader'
+import { COINBASE } from '../connectors/coinbase'
 import type { AppDefinition } from '../core/lib/modules'
 import { NSE } from '../modules/nse/module'
 import { BULLION } from '../modules/bullion/module'
@@ -15,5 +16,5 @@ import { TRADE } from '../modules/trade/module'
 export const APP: AppDefinition = {
   name: 'full',
   modules: [NSE, BULLION, MACRO, TRADE],
-  connectors: [UPSTOX, CTRADER],
+  connectors: [UPSTOX, CTRADER, COINBASE],
 }

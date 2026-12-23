@@ -124,9 +124,9 @@ browser --HTTPS--> Caddy :443 (password) --> TradeDisha 127.0.0.1:8000 (page, /a
 
 | App | Markets | Logins | Tick growth, a month (README's estimate) |
 |---|---|---|---|
-| `full` (default) | NIFTY, gold and silver | Upstox, cTrader | about 16 GB |
+| `full` (default) | NIFTY, gold and silver | Upstox, cTrader, Coinbase | about 16 GB |
 | `nse` | NIFTY | Upstox | about 7 GB |
-| `bullion` | gold and silver | Upstox, cTrader | about 9 GB |
+| `bullion` | gold and silver | Upstox, cTrader, Coinbase | about 9 GB |
 
 - **One app at a time.** The apps share the server's one database, so for both markets run `full`.
   Each deploy replaces the app that was running.

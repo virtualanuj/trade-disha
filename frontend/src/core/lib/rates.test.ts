@@ -2,6 +2,7 @@ import { visibleRates, type Rate } from './rates'
 
 const rate = (name: string, exchange?: string): Rate => ({
   name,
+  family: 'index',
   ltp: null,
   changePct: null,
   tab: null,

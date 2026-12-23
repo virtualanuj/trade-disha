@@ -21,7 +21,7 @@ from tradedisha.core.feed.provider import Tick
 from tradedisha.testsupport.app import app_state, next_frame, wait_until
 from tradedisha.testsupport.nse import nse_of
 
-GROUPS = ["NIFTY", "MCX", "Macro", "cTrader", "Other"]
+GROUPS = ["NIFTY", "MCX", "Macro", "cTrader", "Coinbase", "Other"]
 
 
 def _tap(client: TestClient) -> RawTap:

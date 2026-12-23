@@ -86,6 +86,9 @@ class CoreSettings(BaseSettings):
     spot_metals: str = "ctrader"
     """On the live feed, the connector bound to spot gold and silver; empty leaves it
     unbound."""
+    metal_futures: str = "coinbase"
+    """On the live feed, the connector bound to the world's gold and silver futures; empty
+    leaves it unbound."""
     enforce_signal_hours: bool | None = None
     """Whether market hours gate signals, paper trades and the banner; unset: yes, unless
     the feed is synthetic."""

@@ -108,7 +108,7 @@ because synthetic and live data use the same instrument keys. `data/` is gitigno
 
 The backend is a uv workspace of packages, each `packages/<name>/src/tradedisha/<name>/`
 (`tradedisha` is a PEP 420 namespace, with no `__init__.py` of its own) with its tests beside it in
-`packages/<name>/tests/`: `core`, the connectors `upstox` and `ctrader`, the markets
+`packages/<name>/tests/`: `core`, the connectors `upstox`, `ctrader` and `coinbase`, the markets
 `macro`, `nse` and `bullion`, the feature `trade` (paper trades, the bank, the hints), and
 `testsupport` (development only). `apps/full`, `apps/nse`
 and `apps/bullion` each hold one declaration (`core:apps.py:AppDeclaration`); tests that need
@@ -131,7 +131,7 @@ Where a new thing goes (docs/developer.md section 2 has the checklists):
   its `AppModule` entry point, added to the apps that carry it.
 - **macro**: data both markets' votes read (USD/INR, crude, the MCX gold and silver near
   futures, MCX's clock); a market may import macro, never the other market.
-- **A connector** (`upstox`, `ctrader`): everything that talks to a broker, served to the
+- **A connector** (`upstox`, `ctrader`, `coinbase`): everything that talks to a broker, served to the
   markets only as capabilities on a role. A new broker is a new connector package with a
   `ConnectorDeclaration`; it never gains an order, position or trade call.
 - **A feature** (`trade`): a module that is no market, listed in an app's `features` and
@@ -140,7 +140,7 @@ Where a new thing goes (docs/developer.md section 2 has the checklists):
   listing the same markets and connectors in the same order (a test checks).
 
 **Connections** (`core:connections.py`, spec §6.1): each connector package (`upstox`,
-`ctrader`) declares a `ConnectorDeclaration` in the `tradedisha.connectors` entry-point
+`ctrader`, `coinbase`) declares a `ConnectorDeclaration` in the `tradedisha.connectors` entry-point
 group, and `build_state` opens one connection per connector (`AppState.connections`).
 Markets never call a broker: they take capability objects (`InstrumentSource`,
 `CandleSource`, `QuoteSource`, `OptionChainSource`, `NewsSource`, `LoginState`,
@@ -208,8 +208,13 @@ come from cTrader's Open API on a socket of their own, the `spot_metals` connect
 (`core:connections.py:spot_key`), for the bullion `world_metal` vote; the credentials are
 entered in Admin → cTrader (`ctrader:auth.py`, `ctrader_credentials`) and
 `Session.restart_role(SPOT_METALS)` reopens the stream on them (`ConnectionHub.restart`)
-without a restart. A replay that plays `bullion_ticks` plays the recorded `CT|` ticks on
-its one stream, so the world vote reads as it did live. Every `MCX_FO|` / `NCD_FO|` / `CT|` key is a side market
+without a restart. The world's gold and silver futures (E98, spec §24.4) are a second `WorldTracker`
+(`BullionMarket.futures`) on Coinbase's public quotes (`coinbase:connection.py`, no login), the
+`metal_futures` connection, as `CB|<contract>` keys; `BullionMarket.find_futures` picks the most
+traded contracts in the background after the start, and `world_metal` reads them only with
+`bullion.world_price = "future"`. A replay that plays `bullion_ticks` plays the recorded `CT|` and
+`CB|` ticks on its one stream, so the world vote reads as it did live. Every `MCX_FO|` / `NCD_FO|` /
+`CT|` / `CB|` key is a side market
 (`Session.is_side_market`): never the index candles or liveness, recorded in
 `bullion_ticks`. (`US|` is too: the Alpaca US ETFs were removed in E66, but older recorded
 days still hold such ticks.)
@@ -345,7 +350,8 @@ Things that are easy to get wrong, by package.
   (`upstox:market/backfill.py:parse_range(..., traded_only=True)`). It stamps ticks with its
   send time (above), and its socket limit is two per account (`limited` health).
 - **Prices only.** cTrader's stream can send only the messages in `SENDABLE`
-  (`ctrader:feed/stream.py`), never a trading one, and `core:tests/test_no_orders.py` scans
+  (`ctrader:feed/stream.py`), never a trading one, Coinbase's only subscribe to the public
+  `CHANNELS` (`coinbase:feed/stream.py`), and `core:tests/test_no_orders.py` scans
   every installed connector.
 - **Generated code.** `upstox:feed/proto/` is protoc output and is excluded from ruff and
   mypy; do not edit it by hand.
@@ -357,7 +363,7 @@ Things that are easy to get wrong, by package.
   `modules/<market>/` (`nse`, `bullion`, `macro`: each a `FrontendModule` in `module.ts`,
   its own store, types, components and test fixtures), `modules/trade/` (the feature: paper
   trades and the bank, the same shape), `connectors/<name>/` (`upstox`,
-  `ctrader`: each a `FrontendConnector` in `index.ts`, its REST calls in `api.ts`), and
+  `ctrader`, `coinbase`: each a `FrontendConnector` in `index.ts`, its REST calls in `api.ts`), and
   `apps/<app>.ts` (`full`, `nse`, `bullion`: an `AppDefinition` listing the backend app's
   markets, features and connectors in its order; `apps/apps.test.ts` checks them against
   `backend/apps`). `main.tsx` alone imports `@app/modules` (`vite.config.ts` points it at

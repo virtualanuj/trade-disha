@@ -14,6 +14,9 @@ export const BUSY_LIMITS: AgeLimits = { quietMs: 3_000, staleMs: 9_000 }
 /** Spot silver is quiet for more than 3 s about half the time, on a healthy feed. */
 export const SPOT_SILVER_LIMITS: AgeLimits = { quietMs: 30_000, staleMs: 90_000 }
 
+/** The world futures' quotes change every second or two, less when their market is quiet. */
+export const FUTURE_LIMITS: AgeLimits = { quietMs: 10_000, staleMs: 30_000 }
+
 /** MCX is shut: its hours are over, or a holiday. False while that is not known. */
 export function mcxShut(health: HealthResponse | null): boolean {
   const status = bullionStatus(health)?.status
@@ -57,4 +60,9 @@ export function spotLive(
   const limits = symbol === 'XAGUSD' ? SPOT_SILVER_LIMITS : BUSY_LIMITS
   const old = ts != null && now - ts > limits.quietMs
   return priceLive(ts, now, limits, old && spotShut(now))
+}
+
+/** A world future's price (enhancement 98): its market never shuts, so its age says it all. */
+export function futureLive(ts: number | null | undefined, now: number): PriceLive | null {
+  return priceLive(ts, now, FUTURE_LIMITS, false)
 }

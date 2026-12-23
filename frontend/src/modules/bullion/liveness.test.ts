@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { makeHealth } from '../../core/test/fixtures'
-import { mcxLive, mcxShut, spotLive, spotShut } from './liveness'
+import { futureLive, mcxLive, mcxShut, spotLive, spotShut } from './liveness'
 import type { HealthResponse } from '../../core/api/types'
 import type { BullionHealth, BullionStatusOut } from './types'
 
@@ -40,6 +40,13 @@ describe('how live a metal’s price is', () => {
     expect(state(9_001)).toEqual(['stale', 'stale', 'live'])
     expect(state(30_001)).toEqual(['stale', 'stale', 'quiet'])
     expect(state(90_001)).toEqual(['stale', 'stale', 'stale'])
+  })
+
+  it('judges a world future on its last tick alone: it trades around the clock', () => {
+    const night = utc('2026-12-23T22:30')
+    const state = (age: number) => futureLive(night - age, night)?.state
+    expect([10_000, 10_001, 30_001].map(state)).toEqual(['live', 'quiet', 'stale'])
+    expect(futureLive(null, night)).toBeNull()
   })
 
   it('reads an old spot price as closed in the break, and one still ticking as live', () => {

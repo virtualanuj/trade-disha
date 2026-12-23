@@ -1,4 +1,4 @@
-import type { BullionChainOut, BullionMetalOut } from '../types'
+import type { BullionChainOut, BullionMetalOut, WorldOut } from '../types'
 
 /* Bullion's test objects, whole and typed (E77.9b: with their module) */
 
@@ -40,6 +40,23 @@ export function makeMetal(over: Partial<BullionMetalOut> = {}): BullionMetalOut 
     updated_ts: 1_794_820_957_000,
     point_value: 100,
     ago_5m: null,
+    world: null,
+    world_future: null,
+    ...over,
+  }
+}
+
+/** GOLD's world price in rupees (enhancement 98), at the metal's own time. */
+export function makeWorld(over: Partial<WorldOut> = {}): WorldOut {
+  return {
+    symbol: 'XAUUSD',
+    usd: 3903.72,
+    usd_ts: 1_794_820_957_000,
+    usdinr: 93.05,
+    usdinr_ts: 1_794_820_957_000,
+    duty_pct: 15,
+    rupees: 134_300.4,
+    premium_pct: 0.46,
     ...over,
   }
 }

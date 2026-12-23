@@ -16,7 +16,7 @@ SUPPORT = "packages/testsupport/src/tradedisha/testsupport"
 
 def test_each_lean_app_leaves_out_the_other_markets_packages() -> None:
     assert left_out("bullion") == {"nse"}
-    assert left_out("nse") == {"bullion", "ctrader"}
+    assert left_out("nse") == {"bullion", "ctrader", "coinbase"}
     assert left_out("full") == set()
 
 
@@ -49,7 +49,7 @@ def test_a_gate_checks_the_helpers_its_tests_reach_and_no_others() -> None:
     assert {"app.py", "bullion.py", "macro.py"} <= support("bullion")
     assert not {"nse.py", "paper.py", "signals.py", "settings.py"} & support("bullion")
     assert {"app.py", "nse.py"} <= support("nse")
-    assert not {"bullion.py", "ctrader.py", "settings.py"} & support("nse")
+    assert not {"bullion.py", "ctrader.py", "coinbase.py", "settings.py"} & support("nse")
 
 
 def test_make_check_runs_both_gates() -> None:

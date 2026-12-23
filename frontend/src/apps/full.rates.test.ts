@@ -1,7 +1,7 @@
 import type { QuoteOut } from '../core/api/types'
 import { visibleRates, type Rate } from '../core/lib/rates'
 import { makeQuote } from '../core/test/fixtures'
-import { bullionRates, spotRead } from '../modules/bullion/rates'
+import { bullionRates, futureRead, spotRead } from '../modules/bullion/rates'
 import { makeMetal } from '../modules/bullion/test/fixtures'
 import type { BullionOut } from '../modules/bullion/types'
 import { nseRates } from '../modules/nse/rates'
@@ -43,7 +43,7 @@ describe('visibleRates', () => {
   const rates = stripRates(undefined, undefined, [makeQuote({ name: 'XAUUSD', ltp: 1 })], null, [])
 
   it('drops a hidden exchange’s rates and keeps the spot prices', () => {
-    expect(visibleRates(rates, ['NSE']).map((r) => r.name)).toEqual(['GOLD', 'SILVER', 'XAUUSD'])
+    expect(visibleRates(rates, ['NSE']).map((r) => r.name)).toEqual(['GOLD', 'XAUUSD', 'SILVER'])
     expect(visibleRates(rates, ['MCX']).map((r) => r.name)).toEqual(['NIFTY', 'SENSEX', 'XAUUSD'])
     expect(visibleRates(rates, [])).toBe(rates)
   })
@@ -70,7 +70,7 @@ describe('stripRates', () => {
 
   it('has no NIFTY change before the previous close is known', () => {
     const [n] = stripRates(nifty, undefined, [], null, ['NIFTY'])
-    expect(n).toMatchObject({ ltp: 24_512.3, changePct: null })
+    expect(n).toMatchObject({ ltp: 24_512.3, changePct: null, family: 'index' })
   })
 })
 
@@ -86,7 +86,7 @@ describe('spot prices (E65)', () => {
       updated_ts: ltp == null ? null : NOW - ageMs,
     })
 
-  it('adds spot XAUUSD and XAGUSD after the MCX metals once priced, dimmed when not live', () => {
+  it('adds each metal’s spot price after its MCX future once priced, dimmed when not live', () => {
     const quotes = [
       sensex,
       quote('XAGUSD', 99, 600_000),
@@ -94,10 +94,49 @@ describe('spot prices (E65)', () => {
       quote('GLD', 101, 1_000), // no longer shown (E66)
     ]
     const got = stripRates(nifty, niftyStats, quotes, bullion, [], NOW)
-    expect(got.slice(4)).toMatchObject([
+    expect(got.slice(2)).toMatchObject([
+      { name: 'GOLD' },
       { name: 'XAUUSD', ltp: 102, changePct: 2, tab: null, live: { state: 'live' } },
+      { name: 'SILVER' },
       { name: 'XAGUSD', ltp: 99, changePct: -1, tab: null, live: { state: 'stale' } },
     ])
+  })
+
+  it('groups the prices by metal: MCX, future, spot (enhancement 98)', () => {
+    const quotes = [
+      quote('XAUUSD', 102, 1_000),
+      quote('GOL-27JAN27', 103, 1_000),
+      quote('XAGUSD', 99, 1_000),
+      quote('SLR-24FEB27', 98, 1_000),
+    ]
+    const futures = { gold: 'GOL-27JAN27', silver: 'SLR-24FEB27' }
+    const got = bullionRates({ metals: [], ratio: null, futures }, quotes, [], NOW)
+    expect(got.map((r) => r.name)).toEqual([
+      'GOLD',
+      'XAUUSD-F',
+      'XAUUSD',
+      'SILVER',
+      'XAGUSD-F',
+      'XAGUSD',
+    ])
+    expect(got.map((r) => r.family)).toEqual(['gold', 'gold', 'gold', 'silver', 'silver', 'silver'])
+    expect(got[1]).toMatchObject({
+      ltp: 103,
+      changePct: 3,
+      tab: null,
+      source: 'GOL-27JAN27 future, Coinbase',
+      live: { state: 'live' },
+    })
+  })
+
+  it('leaves a world future out until it has a price, a mini reading its metal’s', () => {
+    const quotes = [quote('GOL-27JAN27', 103, 1_000), quote('SLR-24FEB27', null, 0)]
+    const futures = { gold: 'GOL-27JAN27', silver: 'SLR-24FEB27' }
+    const got = bullionRates({ metals: [], ratio: null, futures }, quotes, [], NOW)
+    expect(got.map((r) => r.name)).toEqual(['GOLD', 'XAUUSD-F', 'SILVER'])
+    expect(futureRead(quotes, futures, 'GOLDM', NOW)?.symbol).toBe('GOL-27JAN27')
+    expect(futureRead(quotes, futures, 'SILVER', NOW)).toBeNull()
+    expect(futureRead(quotes, undefined, 'GOLD', NOW)).toBeNull()
   })
 
   it('says how live each metal is on its own tick, and nothing for the indices (E97)', () => {

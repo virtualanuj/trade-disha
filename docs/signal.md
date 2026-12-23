@@ -1034,7 +1034,10 @@ differ: here every trend input is the contract's own near-month future.
 
 `world_metal` comes only with cTrader's credentials, entered in Admin → cTrader (spec §15.1,
 §24.2). Spot trades about 23 hours a day, so it is live through most of the MCX session;
-it rests only in spot's short daily break and at weekends. There is no dollar vote in the
+it rests only in spot's short daily break and at weekends. `bullion.world_price = "future"` makes
+the vote read the metal's most traded future on Coinbase instead (spec §24.4), scored the same way;
+with no live price there it has no say, and never reads spot in its place. The contract is chosen
+once a day, so it never changes within a window. There is no dollar vote in the
 evening: once the NSE currency market shuts, the world price carries the move from abroad.
 
 **The metal's MCX options** (`options`; spec §24.1). GOLD and SILVER each have an option
@@ -1316,6 +1319,8 @@ All in the `bullion` section of the Config drawer's Parameters tab:
 | `bullion.gold_margin_pct` / `silver_margin_pct` | 10 / 12 | % of the future's value the paper bank holds as margin (spec §8.9) |
 | `bullion.macro_weight` | 0.10 | other markets' share: USD/INR, the other metal and the world spot price |
 | `bullion.world_window_minutes` / `world_metal_full_pct` | 15 / 0.25 | the spot vote: window, and the XAUUSD or XAGUSD move (%) at full strength |
+| `bullion.world_price` | `spot` | what `world_metal` reads: spot (cTrader) or the world future (Coinbase) |
+| `bullion.import_duty_pct` | 15 | the import duty in the card's world price in rupees (spec §24.3); no signal reads it |
 | `bullion.oi_weight` / `flow_weight` | 0.15 / 0.15 | the futures OI and order-flow shares; trend has what the four (with macro and options) leave, and they must leave it some |
 | `bullion.options_weight` | 0.15 | the MCX options' share (`option_pcr`, `option_walls`, `option_skew`) |
 | `bullion.option_roll_days` / `option_strike_window` / `option_recenter_strikes` | 2 / 10 / 3 | the series read (the nearest expiring more than this many days ahead), the strikes either side of ATM, and the move in strikes that re-centres them |

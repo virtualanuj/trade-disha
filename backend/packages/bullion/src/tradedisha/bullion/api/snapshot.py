@@ -8,9 +8,10 @@ from datetime import date
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from tradedisha.bullion.indicators.parity import premium_pct, world_in_rupees
 from tradedisha.bullion.market.part import BullionMarket
-from tradedisha.bullion.market.tracker import BullionTracker
-from tradedisha.bullion.market.world import spot_day
+from tradedisha.bullion.market.tracker import BullionTracker, family
+from tradedisha.bullion.market.world import WorldTracker, spot_day
 from tradedisha.core.api.analysis import BiasPoint, CandleOut, OverlayOut, bias_points, candle_out
 from tradedisha.core.api.deps import State
 from tradedisha.core.api.schemas import QuoteOut
@@ -19,8 +20,23 @@ from tradedisha.core.indicators.series import vwap_series
 from tradedisha.core.market.candles import Candle
 from tradedisha.core.market.quotes import price_ago
 from tradedisha.core.store.ticks import day_bounds_ms
+from tradedisha.macro.market.part import MacroMarket
 
 router = APIRouter()
+
+
+class WorldOut(BaseModel):
+    """A contract against its metal's world price in rupees (E98, spec §24.3), in MCX's unit
+    with the import duty added. Display only; the page judges how old each part is."""
+
+    symbol: str  # XAUUSD, or the world future's contract
+    usd: float  # $ per troy ounce
+    usd_ts: int
+    usdinr: float
+    usdinr_ts: int  # when that rate was traded: the currency market closes at 17:00
+    duty_pct: float
+    rupees: float
+    premium_pct: float | None  # the contract above (+) or below (-) it
 
 
 class BullionMetalOut(BaseModel):
@@ -63,11 +79,14 @@ class BullionMetalOut(BaseModel):
     updated_ts: int | None
     point_value: int = 0  # rupees per point per lot
     ago_5m: float | None = None  # the price five minutes ago, for the top bar (E70)
+    world: WorldOut | None = None  # None without a world price and a rupee rate (E98)
+    world_future: WorldOut | None = None  # the same against the world's future
 
 
 class BullionOut(BaseModel):
     metals: list[BullionMetalOut]
     ratio: float | None
+    futures: dict[str, str] = {}  # gold -> GOL-27JAN27: its row in the quotes, and its chart
 
 
 class BullionCandlesOut(BaseModel):
@@ -84,11 +103,15 @@ def _tracker(state: AppState) -> BullionTracker | None:
 
 def world_quotes(state: AppState) -> list[QuoteOut]:
     """Bullion's part of the rates strip: spot gold and silver (XAUUSD, XAGUSD) once
-    cTrader is loaded (E65), with the spot day's range (E70)."""
+    cTrader is loaded (E65), then their world futures once found (E98), with the spot day's
+    range (E70)."""
     b = BullionMarket.of(state.session)
-    world = b.world if b is not None else None
-    if world is None:
+    if b is None:
         return []
+    return [q for w in (b.world, b.futures) if w is not None for q in _quotes_of(state, w)]
+
+
+def _quotes_of(state: AppState, world: WorldTracker) -> list[QuoteOut]:
     now = state.session.clock.now_ms()
     day = spot_day(now)  # the spot day, 18:00 to 17:00 New York (E70)
     out: list[QuoteOut] = []
@@ -112,19 +135,53 @@ def world_quotes(state: AppState) -> list[QuoteOut]:
     return out
 
 
+def _world_out(
+    state: AppState, world: WorldTracker | None, contract: str, ltp: float | None
+) -> WorldOut | None:
+    b, macro = BullionMarket.of(state.session), MacroMarket.of(state.session)
+    if b is None or world is None or macro is None:
+        return None
+    name = family(contract).lower()
+    quote = next((q for q in world.quotes() if q.name == name), None)
+    rate = macro.usdinr()
+    if quote is None or quote.ltp is None or quote.ts is None or rate is None:
+        return None
+    usdinr, usdinr_ts = rate
+    duty = b.params().bullion.import_duty_pct
+    rupees = world_in_rupees(contract, quote.ltp, usdinr, duty)
+    premium = premium_pct(ltp, rupees)
+    return WorldOut(
+        symbol=quote.symbol,
+        usd=quote.ltp,
+        usd_ts=quote.ts,
+        usdinr=usdinr,
+        usdinr_ts=usdinr_ts,
+        duty_pct=duty,
+        rupees=round(rupees, 2),
+        premium_pct=None if premium is None else round(premium, 2),
+    )
+
+
 def bullion_out(state: AppState) -> BullionOut:
     """Every contract's card and the gold/silver ratio; empty without bullion loaded
     (live, synthetic MCX or a bullion replay)."""
-    tracker = _tracker(state)
-    if tracker is None:
+    b = BullionMarket.of(state.session)
+    tracker = b.tracker if b is not None else None
+    if b is None or tracker is None:
         return BullionOut(metals=[], ratio=None)
     snap = tracker.snapshot()
     now = state.clock.now_ms()
     metals = [
-        BullionMetalOut(**asdict(m), ago_5m=price_ago(tracker.closed_candles(m.metal), now))
+        BullionMetalOut(
+            **asdict(m),
+            ago_5m=price_ago(tracker.closed_candles(m.metal), now),
+            world=_world_out(state, b.world, m.metal, m.ltp),
+            world_future=_world_out(state, b.futures, m.metal, m.ltp),
+        )
         for m in snap.metals
     ]
-    return BullionOut(metals=metals, ratio=snap.ratio)
+    futures = dict(b.futures.symbols) if b.futures is not None else {}
+    return BullionOut(metals=metals, ratio=snap.ratio, futures=futures)
 
 
 def vwap_overlays(candles: list[Candle]) -> list[OverlayOut]:

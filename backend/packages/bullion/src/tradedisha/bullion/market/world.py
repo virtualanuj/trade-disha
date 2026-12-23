@@ -6,16 +6,19 @@ are side markets like MCX: never the index candles, index or MCX liveness, or `t
 recorded in `bullion_ticks`, which is how a replay has them. The tracker keeps its own
 1-minute candles, the latest quote and the previous close, and gives each metal's series to
 the `world_metal` vote (`indicators/macro.py`).
+
+The world's futures (E98, spec §24.4) are a second tracker of the same kind, on the
+`metal_futures` connection's `CB|<contract>` keys (Coinbase's), beside the spot one.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from tradedisha.core.connections import spot_key
+from tradedisha.core.connections import FUTURES_PREFIX, spot_key, world_future_key
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.indicators import EvidenceInfo
@@ -26,6 +29,7 @@ from tradedisha.macro.market.tracker import minute_closes, series_info
 
 CANDLE_HISTORY = 1_440  # minutes of 1-minute candles kept: a whole spot day and more
 WORLD_HOURS = "about 23 hours a day, Monday to Friday (a short break each evening, New York)"
+FUTURES_HOURS = "around the clock, thinner at the weekend"
 NAMES = ("gold", "silver")  # the name the bullion bias reads each symbol by
 # The spot day (E70): 18:00 to 17:00 the next day, New York time, so 04:30 to 03:30 IST
 # while the US is on standard time and 03:30 to 02:30 IST on daylight time. Days open
@@ -48,6 +52,14 @@ def spot_day(now_ms: int) -> tuple[int, int]:
     return int(start.timestamp() * 1000), int(end.timestamp() * 1000)
 
 
+def busiest_contracts(keys: Iterable[str], codes: Mapping[str, str]) -> dict[str, str]:
+    """A recorded day's futures: each metal's contract from the recorded `CB|` keys, the most
+    ticks first (a day a contract rolled has two)."""
+    symbols = [k.removeprefix(FUTURES_PREFIX) for k in keys]
+    found = {n: [s for s in symbols if s.partition("-")[0] == c] for n, c in codes.items()}
+    return {n: own[0] for n, own in found.items() if own}
+
+
 @dataclass(frozen=True)
 class SpotQuote:
     """One spot symbol as the page shows it."""
@@ -60,15 +72,25 @@ class SpotQuote:
 
 
 class WorldTracker:
-    """Latest tick, previous close and 1-minute candles of spot gold and silver."""
+    """Latest tick, previous close and 1-minute candles of spot gold and silver, or of
+    their world futures (`futures`)."""
 
-    def __init__(self, symbols: Mapping[str, str], source: str) -> None:
+    def __init__(
+        self,
+        symbols: Mapping[str, str],
+        source: str,
+        *,
+        key_of: Callable[[str], str] = spot_key,
+        kind: str = "spot",
+        hours: str = WORLD_HOURS,
+    ) -> None:
         """`symbols` is metal -> spot symbol, e.g. gold -> XAUUSD; a name not in `NAMES`,
         or with no symbol, is dropped. `source` names where the prices come from
-        ("cTrader (demo)"), for the evidence."""
+        ("cTrader (demo)"), for the evidence, with `kind` and `hours`."""
+        self._key_of, self.kind, self._hours = key_of, kind, hours
         self.source = source
         self.symbols = {n: s.upper() for n, s in symbols.items() if n in NAMES and s}
-        self._name_of = {spot_key(s): n for n, s in self.symbols.items()}
+        self._name_of = {key_of(s): n for n, s in self.symbols.items()}
         self.keys: frozenset[str] = frozenset(self._name_of)
         self.candles = CandleBuilder(max_history=CANDLE_HISTORY)
         self._last: dict[str, Tick] = {}
@@ -76,7 +98,12 @@ class WorldTracker:
 
     def key(self, name: str) -> str | None:
         symbol = self.symbols.get(name)
-        return None if symbol is None else spot_key(symbol)
+        return None if symbol is None else self._key_of(symbol)
+
+    @classmethod
+    def futures(cls, symbols: Mapping[str, str], source: str) -> WorldTracker:
+        """Of the contracts read for each metal, e.g. gold -> GOL-27JAN27."""
+        return cls(symbols, source, key_of=world_future_key, kind="future", hours=FUTURES_HOURS)
 
     def on_tick(self, st: StampedTick) -> None:
         """Any other key is ignored. An older tick never replaces the last one; a tick with
@@ -153,8 +180,8 @@ class WorldTracker:
         if key is None:
             return None
         return series_info(
-            f"{self.symbols[name]} spot · {self.source}",
-            WORLD_HOURS,
+            f"{self.symbols[name]} {self.kind} · {self.source}",
+            self._hours,
             minute_closes(self.candles, key, upto_minute_ts),
             self.last_tick_ts(name),
         )

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 
 import type { BullionMetalOut, BullionOut } from '../../types'
-import { makeMetal } from '../../test/fixtures'
+import { makeMetal, makeWorld } from '../../test/fixtures'
 import { BullionCards } from './BullionView'
 
 const gold = makeMetal()
@@ -225,5 +225,70 @@ describe('BullionCards: the spot price (E65)', () => {
   it('has no spot line without cTrader', () => {
     render(<BullionCards bullion={bullion} metal="GOLD" />)
     expect(screen.queryByTestId('spot-GOLD')).not.toBeInTheDocument()
+  })
+})
+
+describe('BullionCards: the world price in rupees (enhancement 98)', () => {
+  const now = 1_794_820_957_000
+  const priced: BullionOut = { ...bullion, metals: [makeMetal({ world: makeWorld() }), silver] }
+
+  it('is on its tab’s card, with how far the contract is from it', () => {
+    render(<BullionCards bullion={priced} metal="GOLD" now={now} />)
+    expect(screen.getByTestId('world-GOLD')).toHaveTextContent(
+      'World in ₹ / 10 g: ₹1,34,300 (XAUUSD × ₹93.05 + 15% duty) · GOLD vs world +0.46%',
+    )
+  })
+
+  it('reads — when the prices have stopped, never an old figure', () => {
+    render(<BullionCards bullion={priced} metal="GOLD" now={now + 600_000} />)
+    expect(screen.getByTestId('world-GOLD')).toHaveTextContent('World in ₹ / 10 g: — (')
+    expect(screen.getByTestId('world-GOLD')).toHaveTextContent('GOLD vs world —')
+  })
+
+  it('compares the world future beside the spot price', () => {
+    const world_future = makeWorld({ symbol: 'GOL-27JAN27', rupees: 134_900, premium_pct: 0.01 })
+    const metals = [makeMetal({ world: makeWorld(), world_future }), silver]
+    render(<BullionCards bullion={{ ...bullion, metals }} metal="GOLD" now={now} />)
+    expect(screen.getByTestId('world-GOLD')).toHaveTextContent('XAUUSD')
+    expect(screen.getByTestId('world-future-GOLD')).toHaveTextContent(
+      'World future in ₹ / 10 g: ₹1,34,900 (GOL-27JAN27 × ₹93.05 + 15% duty) · GOLD vs future +0.01%',
+    )
+  })
+
+  it('goes from the MCX price to the future to spot, the rupee lines the same way', () => {
+    const live = { state: 'live', text: 'live' } as const
+    const read = { symbol: 'XAUUSD', ltp: 2600.1, changePct: 0.4, live }
+    const metals = [makeMetal({ world: makeWorld(), world_future: makeWorld() }), silver]
+    render(
+      <BullionCards
+        bullion={{ ...bullion, metals }}
+        metal="GOLD"
+        now={now}
+        spot={read}
+        future={read}
+      />,
+    )
+    const text = screen.getByTestId('bullion-GOLD').textContent
+    const at = ['LTP', 'Future:', 'Spot:', 'World future in', 'World in'].map((t) =>
+      text.indexOf(t),
+    )
+    expect(at).not.toContain(-1)
+    expect(at).toEqual([...at].sort((a, b) => a - b))
+  })
+
+  it('shows the future’s own price beside the spot one (enhancement 98)', () => {
+    const live = { state: 'live', text: 'live' } as const
+    const spot = { symbol: 'XAUUSD', ltp: 2600.1, changePct: 0.4, live }
+    const future = { symbol: 'GOL-27JAN27', ltp: 2611.5, changePct: -0.1, live }
+    render(<BullionCards bullion={bullion} metal="GOLD" spot={spot} future={future} />)
+    expect(screen.getByTestId('spot-GOLD')).toHaveTextContent('Spot: XAUUSD $2,600.10')
+    expect(screen.getByTestId('future-GOLD')).toHaveTextContent(
+      'Future: GOL-27JAN27 $2,611.50 −0.10% · live',
+    )
+  })
+
+  it('is absent without a world price', () => {
+    render(<BullionCards bullion={bullion} metal="GOLD" now={now} />)
+    expect(screen.queryByTestId('world-GOLD')).not.toBeInTheDocument()
   })
 })

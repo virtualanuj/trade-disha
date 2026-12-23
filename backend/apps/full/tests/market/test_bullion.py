@@ -58,7 +58,7 @@ def test_a_contracts_card_carries_its_price_five_minutes_ago(client: TestClient)
 
 
 def test_without_mcx_there_is_no_bullion(client: TestClient) -> None:
-    assert client.get("/api/bullion").json() == {"metals": [], "ratio": None}
+    assert client.get("/api/bullion").json() == {"metals": [], "ratio": None, "futures": {}}
     assert client.get("/api/bullion/GOLD/candles").status_code == 404
 
 
@@ -77,6 +77,8 @@ def test_ws_hello_bullion_and_candle_frames(client: TestClient) -> None:
         seen: dict[str, dict[str, Any]] = {}
         for _ in range(600):
             frame = json.loads(ws.receive_text())
+            if frame["type"] == "bullion" and frame["payload"]["metals"][0]["ltp"] != 135100.0:
+                continue  # throttled: a frame sent between the ticks has an earlier price
             if frame["type"] in ("bullion", "bullion_candle"):
                 seen[frame["type"]] = frame
             if len(seen) == 2:

@@ -42,6 +42,7 @@ a namespace with no `__init__.py`) and its tests in `tests/`. Paths below are wr
 | `core` | the frame | the clock, settings, the session and the tick bus, candles and chart bars, the bias and signal foundations, the database, the API and the WebSocket hub, logs and latency | no other package of ours |
 | `upstox` | connector | the login (the Analytics Token or the daily one), the market-data socket, the REST calls as capabilities, the instrument files | core |
 | `ctrader` | connector | spot gold and silver on a socket of its own, its credentials | core |
+| `coinbase` | connector | the world's gold and silver futures, public prices with no login | core |
 | `macro` | market | USD/INR, crude and the MCX gold and silver near futures, for both biases' macro votes; MCX's clock | core |
 | `nse` | market | NIFTY: the option chain, bias, signals, order flow, outcomes, GIFT Nifty, FII and DII figures, the expiry week's chart | core, macro |
 | `bullion` | market | GOLD, GOLDM, SILVER, SILVERM: tracker, MCX options, spot prices, bias, the desk | core, macro |
@@ -326,6 +327,8 @@ Tests: `backend/apps/full/tests/market/test_session_order.py`,
      time rule behaves as it did live.
    - `ctrader:connection.py:CtraderFeed`: spot gold and silver on the live feed, beside
      Upstox's socket (`spot_metals`).
+   - `coinbase:connection.py:CoinbaseFeed`: gold and silver futures, the same way
+     (`metal_futures`); opened a moment later, once the day's contracts are found.
 3. **Onto the bus.** The hub's pump (`ConnectionHub._pump`) reads each stream's `ticks()`,
    stamps each with its
    arrival time (`StampedTick(tick, t_in)`) and calls `core:feed/bus.py:TickBus.publish`. That
@@ -723,14 +726,14 @@ Tests: `backend/packages/bullion/tests/test_bias.py`,
    `[project.entry-points."tradedisha.connectors"]`.
 2. **Settings and secrets.** A settings model; every credential it reads goes through
    `core:logs.py:hide_in_log`, so no log shows it.
-3. **Its role.** `exchange_feed` or `spot_metals` (a new role goes in `core:connections.py`),
+3. **Its role.** `exchange_feed`, `spot_metals` or `metal_futures` (a new role goes in `core:connections.py`),
    bound in each app's `bindings` and by the settings of the role's name. A new key segment
-   that is a side market is named in `core:connections.py` (`spot_key`).
+   that is a side market is named in `core:connections.py` (`spot_key`, `world_future_key`).
 4. **Its data and routes.** Tables in its `<name>:store/migrations/`, routes, event kinds, latency
    hops.
 5. **No trading.** `core:tests/test_no_orders.py` scans it. A broker whose API can trade
    gets an allow-list of the messages the client may send and of the hosts it may reach,
-   tested, as cTrader's `SENDABLE` and `DATA_HOSTS`.
+   tested, as cTrader's `SENDABLE` and `DATA_HOSTS` and Coinbase's `CHANNELS`.
 6. **The page.** `frontend/src/connectors/<name>/`: `index.ts` (a `FrontendConnector`) and
    `api.ts`, listed in the app files that use it.
 7. **Tests.** A fake of its REST or socket in `testsupport:<name>.py`.

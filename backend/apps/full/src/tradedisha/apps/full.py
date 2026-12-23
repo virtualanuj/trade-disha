@@ -15,6 +15,11 @@ APP = AppDeclaration(
     connectors=(
         "upstox",
         "ctrader",
+        "coinbase",
     ),
-    bindings={"exchange_feed": "upstox", "spot_metals": "ctrader"},
+    bindings={
+        "exchange_feed": "upstox",
+        "spot_metals": "ctrader",
+        "metal_futures": "coinbase",
+    },
 )

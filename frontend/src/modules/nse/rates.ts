@@ -18,6 +18,7 @@ export function nseRates(
   return [
     {
       name: 'NIFTY',
+      family: 'index',
       ltp,
       changePct: pct(ltp, niftyStats?.prev_close),
       tab: tabs.includes('NIFTY') ? 'NIFTY' : null,
@@ -25,6 +26,7 @@ export function nseRates(
     },
     {
       name: 'SENSEX',
+      family: 'index',
       ltp: sensex?.ltp ?? null,
       changePct: sensex?.change_pct ?? null,
       tab: null,

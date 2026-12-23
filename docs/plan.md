@@ -154,6 +154,10 @@ In the order they were built; the sections below follow the same order.
 | E89–E91 | The expiry week's chart, by day, with the index | 22/12/2026 | built; Refresh still to be seen live |
 | E92 | Targets and stops on the exchange's tick | 22/12/2026 | built |
 | E93 | FII and DII activity in NIFTY's macro group | 23/12/2026 | built |
+| E94–E96 | Today on the Analytics tab | 23/12/2026 | built |
+| E97 | Whether gold and silver prices are live | 23/12/2026 | built |
+| E98 | World gold and silver futures, and MCX against the world price | 23/12/2026 | built; the live start with all three connections still to be seen |
+| E99 | The rates strip in groups | 23/12/2026 | built |
 | — | Docs compaction | 22/12/2026 | done |
 | E86 | A cloud server | — | planned: [deploy.md](deploy.md), Part 3 |
 | S3 | Switch the trigger on, on evidence | — | planned: after five live sessions of shadow data |
@@ -3033,6 +3037,21 @@ says what the app is today, starting from the requirements.
 - `plan.md`: the table at its top brought up to date, enhancement 53's task list cut to an entry
   like the others, dates written one way.
 - `README.md`, `CLAUDE.md`, `tdv2.md`: point at [deploy.md](deploy.md), the server's plan.
+
+## Milestone E98 — World gold and silver futures, and MCX against the world price
+
+- `bullion:indicators/parity.py`, `WorldOut` on each contract's snapshot, `MacroMarket.usdinr`,
+  `bullion.import_duty_pct`, and the line on an MCX tab's card (`modules/bullion/worldPrice.ts`).
+  Spec §24.3.
+- The `coinbase` connector (public futures quotes, no login) on a new role, `metal_futures`, beside
+  cTrader's `spot_metals`; a second `WorldTracker` in bullion; the strip, the top bar, the chart
+  source and the card; `bullion.world_price`, spot at first. Spec §24.4.
+- Next: compare the vote on spot and on the futures over about five recorded days.
+
+## Milestone E99 — The rates strip in groups
+
+- `Rate.family` and `RateGroup` (`core/components/RatesStrip`): the indices, gold and silver, each
+  hidden or shown by its own switch; the gold and silver theme colours in `index.css`. Spec §11.2.
 
 ## Milestone E86 — A cloud server (planned)
 

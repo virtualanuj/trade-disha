@@ -155,6 +155,15 @@ class TickStore:
         times.close()
         return since
 
+    def busiest_keys(self, day: date, prefix: str) -> list[str]:
+        """The keys starting with `prefix` that ticked on an IST day, the most ticks first."""
+        rows = self._conn.execute(
+            f"SELECT key FROM {self._table} WHERE ts >= ? AND ts < ? AND substr(key, 1, ?) = ?"
+            " GROUP BY key ORDER BY COUNT(*) DESC, key",
+            (*day_bounds_ms(day), len(prefix), prefix),
+        )
+        return [str(r[0]) for r in rows]
+
     def first_tick(self, day: date, key: str, *, since_ms: int = 0) -> Tick | None:
         """The earliest recorded tick of one instrument on an IST calendar day, from
         `since_ms` on."""

@@ -2,19 +2,21 @@
 
 The tracker and its own candle builder, the MCX options chains, the trading desk (bias,
 signals, paper trades on `mcx_clock`), the US data releases and the spot metals
-(`WorldTracker`, fed by whatever `spot_metals` is bound to). Every load step fails soft, so
+(`WorldTracker`, fed by whatever `spot_metals` is bound to), with the world's futures
+beside them (`metal_futures`). Every load step fails soft, so
 the other markets always start.
 """
 
 from __future__ import annotations
 
+import asyncio
 import functools
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Coroutine, Mapping
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from tradedisha.bullion.config import BullionSettings
 from tradedisha.bullion.engine.desk import BullionDesk
@@ -26,14 +28,18 @@ from tradedisha.bullion.market import tracker as bullion_mod
 from tradedisha.bullion.market.chain import CHAIN_METALS, BullionChains, MetalChain
 from tradedisha.bullion.market.tracker import CONTRACTS, BullionTracker, family
 from tradedisha.bullion.market.us_events import UsEvent, load_us_events
-from tradedisha.bullion.market.world import WorldTracker
+from tradedisha.bullion.market.world import WorldTracker, busiest_contracts
 from tradedisha.bullion.parameters import BullionParams
 from tradedisha.core.clock import MarketStatus, epoch_ms_now
 from tradedisha.core.config import settings_as
 from tradedisha.core.connections import (
     EXCHANGE_FEED,
+    FUTURES_PREFIX,
+    METAL_FUTURES,
     SPOT_METALS,
     Connection,
+    FuturesContract,
+    FuturesSource,
     Role,
     SpotHistory,
     futures,
@@ -60,6 +66,8 @@ log = logging.getLogger(__name__)
 
 BullionState = Literal["live", "stale", "closed", "holiday"]
 GROUP_MCX = "MCX"  # the Data drawer's group (E56)
+FUTURES_RETRY_S = 60.0  # between two askings for the world futures' contracts
+_pause = asyncio.sleep
 
 
 def _load_us_events(path: Path) -> tuple[UsEvent, ...]:
@@ -85,7 +93,7 @@ def _near_price(tracker: BullionTracker, metal: str) -> float | None:
 
 class BullionMarket(MarketPart):
     name = "bullion"
-    owners = ("bullion", "bullion_options", "world")
+    owners = ("bullion", "bullion_options", "world", "world_futures")
     table: TickTable | None = "bullion_ticks"
 
     @property
@@ -111,6 +119,7 @@ class BullionMarket(MarketPart):
         self.desk: BullionDesk | None = None  # bullion bias, signals, paper (§26)
         self.chains: BullionChains | None = None  # GOLD and SILVER's MCX options (E53)
         self.world: WorldTracker | None = None  # spot gold and silver, `spot_metals` (E65)
+        self.futures: WorldTracker | None = None  # their world futures, `metal_futures` (E98)
         # the synthetic feed's generated MCX futures and options, when it plays bullion
         self._synthetic: tuple[list[Instrument], list[Instrument]] | None = None
 
@@ -142,6 +151,7 @@ class BullionMarket(MarketPart):
         world = self._load_world()
         if world is not None:
             self.attach_world(world)
+        self._load_recorded_futures()
         if self.chains is not None:  # the feed subscribes their windows next
             for chain in self.chains.chains.values():
                 chain.mark_subscribed()
@@ -360,8 +370,11 @@ class BullionMarket(MarketPart):
     def attach_world(self, tracker: WorldTracker) -> None:
         """Wire the spot tracker onto the tick bus, and give each symbol a chart (E67),
         named by the symbol (XAUUSD): its 1-minute closes are sent as `1m` bars."""
-        s = self.session
         self.world = tracker
+        self._wire_world(tracker)
+
+    def _wire_world(self, tracker: WorldTracker) -> None:
+        s = self.session
         s.tick_bus.subscribe(tracker.on_tick)
         for name in tracker.symbols:
             key = tracker.key(name)
@@ -369,30 +382,92 @@ class BullionMarket(MarketPart):
                 s.chart.add(tracker.symbols[name], key, key, trend=self._trend, minute_frames=True)
         tracker.candles.on_close(s.chart.on_minute_close)
 
+    # -- the world's gold and silver futures, `metal_futures` (E98, spec §24.4) --------
+
+    def tasks(self) -> list[Coroutine[Any, Any, None]]:
+        """Live: the futures' contracts are looked for once the feed runs, so a connection
+        that does not answer never holds up the start."""
+        conn = self.session.futures_connection()
+        source: object = conn
+        if conn is None or not isinstance(source, FuturesSource):
+            return []
+        return [self.find_futures(conn)]
+
+    async def find_futures(self, conn: Connection) -> None:
+        """Ask which contract each metal trades most, again every `FUTURES_RETRY_S` until
+        there is one, then stream them. A new day's session asks anew, which is the roll."""
+        source: object = conn
+        assert isinstance(source, FuturesSource)
+        while self.futures is None:
+            try:
+                contracts = await source.front_contracts(self.settings.coinbase_codes)
+            except Exception as exc:
+                log.warning("%s futures not found: %s", conn.name, type(exc).__name__)
+                contracts = {}
+            if contracts:
+                self.attach_futures(contracts, conn.label)
+            else:
+                await _pause(FUTURES_RETRY_S)
+        await self.session.restart_role(METAL_FUTURES)
+
+    def _load_recorded_futures(self) -> None:
+        """A replay's: the contracts recorded that day; no network."""
+        s = self.session
+        if not s.replays_side_markets():
+            return
+        keys = s.bullion_tick_store.busiest_keys(s.recorded_day(), FUTURES_PREFIX)
+        symbols = busiest_contracts(keys, self.settings.coinbase_codes)
+        if symbols:
+            self._wire_futures(WorldTracker.futures(symbols, "recorded futures prices"))
+
+    def attach_futures(self, contracts: Mapping[str, FuturesContract], source: str) -> None:
+        """The live contracts' tracker, after the start: their charts take the day's
+        recorded ticks now, as the others did at the start."""
+        tracker = WorldTracker.futures({n: c.symbol for n, c in contracts.items()}, source)
+        for name, c in contracts.items():
+            if c.prev_close is not None:
+                tracker.set_prev_close(name, c.prev_close)
+        self._wire_futures(tracker)
+        s = self.session
+        s.seed_chart(s.clock.today(), sorted(tracker.keys))
+        log.info("world futures from %s: %s", source, ", ".join(tracker.symbols.values()))
+
+    def _wire_futures(self, tracker: WorldTracker) -> None:
+        self.futures = tracker
+        self._wire_world(tracker)
+
+    def _tracker_of(self, key: str) -> WorldTracker | None:
+        """The spot or the futures tracker, whichever reads `key`."""
+        return next(
+            (t for t in (self.world, self.futures) if t is not None and key in t.keys), None
+        )
+
     def on_bind(self, role: Role, conn: Connection) -> None:
-        """The spot connection's backfill hooks onto the world tracker."""
+        """The spot and futures connections' backfill hooks onto their trackers."""
         hooks: object = conn
-        if role == SPOT_METALS and isinstance(hooks, SpotHistory):
+        if role in (SPOT_METALS, METAL_FUTURES) and isinstance(hooks, SpotHistory):
             hooks.on_history = self._world_history
             hooks.on_gap = self._world_gap
 
     def before_restart(self, role: Role) -> None:
         """New spot credentials: a session started before the spot connection was set up
         gains the tracker now, on the live feed; the tracker's keys are wanted again."""
+        hub = self.session.hub
+        if role == METAL_FUTURES and self.futures is not None and hub is not None:
+            hub.want("world_futures", METAL_FUTURES, sorted(self.futures.keys))
         if role != SPOT_METALS:
             return
         if self.world is None and self.session.spot_connection() is not None:
             tracker = self._new_world()
             if tracker is not None:
                 self.attach_world(tracker)
-        hub = self.session.hub
         if self.world is not None and hub is not None:
             hub.want("world", SPOT_METALS, sorted(self.world.keys))
 
     def _world_history(self, key: str, candles: list[Candle], prev_close: float | None) -> None:
         """The first connect's backfill: closed minutes (only into an empty series, so a
         reconnect never adds them twice) and the previous close."""
-        tracker = self.world
+        tracker = self._tracker_of(key)
         name = tracker.name_of_key(key) if tracker is not None else None
         if tracker is None or name is None:
             return
@@ -402,18 +477,18 @@ class BullionMarket(MarketPart):
             tracker.set_prev_close(name, prev_close)
 
     def _world_gap(self, key: str, candles: list[Candle]) -> None:
-        """A reconnect's minutes (E69): put in the spot minutes missed while the spot feed
-        was down, log `gap_backfill` and tell the pages."""
-        tracker = self.world
+        """A reconnect's minutes (E69): put in the spot (or futures) minutes missed while
+        that feed was down, log `gap_backfill` and tell the pages."""
+        tracker = self._tracker_of(key)
         name = tracker.name_of_key(key) if tracker is not None else None
         if tracker is None or name is None:
             return
         got = tracker.fill(name, candles)
-        detail = f"spot: {tracker.symbols[name]} minutes={len(got)}"
+        detail = f"{tracker.kind}: {tracker.symbols[name]} minutes={len(got)}"
         self.session.feed_log.write(epoch_ms_now(), "gap_backfill", detail, source="bullion")
         log.info("gap backfill %s", detail)
         if got:
-            self.session.announce_repair("spot")
+            self.session.announce_repair(tracker.kind)
 
     # -- the bias's evidence ----------------------------------------------------------
 
@@ -438,12 +513,17 @@ class BullionMarket(MarketPart):
         return bullion_macro_indicators(view, p, macro.info(minute_ts))
 
     def world_votes(self, metal: str, minute_ts: int) -> list[IndicatorResult]:
-        """The `world_metal` vote: XAUUSD for gold and its mini, XAGUSD for silver's."""
-        world = self.world
+        """The `world_metal` vote: XAUUSD for gold and its mini, XAGUSD for silver's; or
+        their world futures when `bullion.world_price` says so. With futures chosen and none
+        there the vote warms up, and never reads spot in their place."""
         name = family(metal).lower()
-        if world is None or name not in world.symbols:
-            return []
         p = self.params()
+        future = p.bullion.world_price == "future"
+        world = self.futures if future else self.world
+        if world is None or name not in world.symbols:
+            if not future:
+                return []
+            return world_bullion_indicators(None, f"{name} future", p.bullion, kind="World")
         series = world.series(
             name,
             upto_minute_ts=minute_ts,
@@ -451,7 +531,9 @@ class BullionMarket(MarketPart):
             max_age_ms=p.macro.max_age_seconds * 1000,
         )
         info = world.info(name, upto_minute_ts=minute_ts)
-        return world_bullion_indicators(series, world.symbols[name], p.bullion, info=info)
+        return world_bullion_indicators(
+            series, world.symbols[name], p.bullion, info=info, kind=world.kind.capitalize()
+        )
 
     # -- keys and ticks ---------------------------------------------------------------
 
@@ -468,6 +550,10 @@ class BullionMarket(MarketPart):
     def world_keys(self) -> frozenset[str]:
         return self.world.keys if self.world is not None else frozenset()
 
+    @property
+    def futures_keys(self) -> frozenset[str]:
+        return self.futures.keys if self.futures is not None else frozenset()
+
     def starting_keys(self) -> list[tuple[str, Role, list[str]]]:
         """A replay takes every strike of each options series: its window moves on ticks
         alone, faster than subscription changes are applied."""
@@ -478,19 +564,22 @@ class BullionMarket(MarketPart):
             ("bullion", EXCHANGE_FEED, sorted(self.keys)),
             ("bullion_options", EXCHANGE_FEED, sorted(opts - self.keys)),
         ]
-        # Live, the spot prices are the spot connection's. A replay plays the `CT|` ticks
-        # recorded in `bullion_ticks` on its one stream, so the world vote reads as it did.
+        # Live, the spot prices are the spot connection's (and the futures' are wanted once
+        # found). A replay plays the `CT|` and `CB|` ticks recorded in `bullion_ticks` on its
+        # one stream, so the world vote reads as it did.
         if self.settings.feed_provider == "upstox":
             out.append(("world", SPOT_METALS, sorted(self.world_keys)))
         elif self.settings.feed_provider == "replay":
             out.append(("world", EXCHANGE_FEED, sorted(self.world_keys)))
+            out.append(("world_futures", EXCHANGE_FEED, sorted(self.futures_keys)))
         return out
 
     def side_key(self, key: str) -> bool:
         return key in self.keys
 
     def latency_market(self, key: str) -> str | None:
-        """MCX bullion is timed as `mcx`, the spot metals as `spot` (enhancement 43)."""
+        """MCX bullion is timed as `mcx`, the spot metals as `spot` (enhancement 43);
+        the world's futures are not timed."""
         if key in self.keys:
             return "mcx"
         if key in self.world_keys:
@@ -498,7 +587,7 @@ class BullionMarket(MarketPart):
         return None
 
     def uses_side_ticks(self) -> bool:
-        return self.tracker is not None or self.world is not None
+        return any(t is not None for t in (self.tracker, self.world, self.futures))
 
     def universes(self, walked: set[str]) -> list[SyntheticUniverse]:
         """The metals with their minis, later months and options; their futures are this
@@ -512,21 +601,21 @@ class BullionMarket(MarketPart):
         return out
 
     def minute_builder(self, key: str) -> CandleBuilder | None:
-        """A metal's 1-minute candles are the tracker's, a spot symbol's the world
-        tracker's (E67)."""
+        """A metal's 1-minute candles are the tracker's, a spot symbol's or a world
+        future's its world tracker's (E67)."""
         if self.tracker is not None and self.tracker.metal_of(key) is not None:
             return self.tracker.candles
-        if self.world is not None and key in self.world.keys:
-            return self.world.candles
-        return None
+        world = self._tracker_of(key)
+        return world.candles if world is not None else None
 
     # -- housekeeping -----------------------------------------------------------------
 
     def close_minutes(self, now_ms: int) -> None:
         if self.tracker is not None:
             self.tracker.candles.flush_stale(now_ms)
-        if self.world is not None:
-            self.world.candles.flush_stale(now_ms)
+        for world in (self.world, self.futures):
+            if world is not None:
+                world.candles.flush_stale(now_ms)
 
     def timers(self, now_ms: int) -> None:
         """The options' minutes, then the desk's delayed evaluations (`bullion_eval_lag`)."""
@@ -662,7 +751,8 @@ class BullionMarket(MarketPart):
             for p in chain.series.pairs if chain.series is not None else ():
                 insts += [p.ce, p.pe]
         names = {i.instrument_key: i.trading_symbol for i in insts}
-        names.update((key, key.partition("|")[2] or key) for key in self.world_keys)  # CT|XAUUSD
+        world = self.world_keys | self.futures_keys  # CT|XAUUSD, CB|GOL-27JAN27
+        names.update((key, key.partition("|")[2] or key) for key in world)
         return names
 
     def instrument_groups(self) -> dict[str, str]:

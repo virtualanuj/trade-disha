@@ -13,7 +13,7 @@ from collections.abc import Callable
 from datetime import date, datetime, time
 from typing import TYPE_CHECKING
 
-from tradedisha.core.clock import MarketClock, load_calendar
+from tradedisha.core.clock import MarketClock, load_calendar, ms_to_ist
 from tradedisha.core.config import settings_as
 from tradedisha.core.connections import EXCHANGE_FEED, Role
 from tradedisha.core.feed.synthetic import SyntheticUniverse
@@ -193,6 +193,22 @@ class MacroMarket(MarketPart):
             now_ms=self.session.clock.now_ms(),
             max_age_ms=max_age_seconds * 1000,
         )
+
+    def usdinr(self) -> tuple[float, int] | None:
+        """USD/INR's latest rate and when it was traded, epoch ms. Upstox sends the day's
+        last rate again after the close, stamped with the time it sent it, so a rate that
+        came outside the currency market's hours is dated its last close."""
+        last = self.tracker.last_price("usdinr") if self.tracker is not None else None
+        if last is None or not self.session.enforce_hours:
+            return last
+        rate, ts = last
+        clock = self.currency_clock
+        if clock.in_session(ts):
+            return last
+        day = ms_to_ist(ts).date()
+        if not clock.is_trading_day(day) or ts < clock.session_bounds(day)[0]:
+            day = clock.trading_day_before(day)
+        return rate, clock.session_bounds(day)[1]
 
     # -- the Data drawer --------------------------------------------------------------
 

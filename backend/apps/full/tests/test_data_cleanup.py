@@ -100,7 +100,7 @@ def test_the_bullion_app_lists_and_prunes_only_its_own_stores(
 
     usage = bullion_client.get(f"/api/data/usage?until_date={OLD}&stores=bullion").json()
     by_id = {s["id"]: s for s in usage["stores"]}
-    assert set(by_id) == {"bullion", "spot", "macro"}  # no NSE ticks in this app
+    assert set(by_id) == {"bullion", "spot", "futures", "macro"}  # no NSE ticks in this app
     assert by_id["bullion"]["prune_rows"] == 2  # the option; the gold waits for macro
     assert by_id["bullion"]["kept"] == [{"market": "macro", "rows": 3}]
     assert by_id["macro"]["prune_rows"] == 0  # not ticked
@@ -143,7 +143,7 @@ def test_the_full_app_prunes_every_owner_at_once(client: TestClient) -> None:
     _record_old_day(conn, date(2026, 11, 11))
 
     usage = client.get(f"/api/data/usage?until_date={OLD}").json()
-    assert [s["id"] for s in usage["stores"]] == ["nse", "bullion", "spot", "macro"]
+    assert [s["id"] for s in usage["stores"]] == ["nse", "bullion", "spot", "futures", "macro"]
     assert usage["prune_rows"] == 1 + 3 + 2 + 4  # a shared row counted once
     assert all(s["kept"] == [] for s in usage["stores"])
 
@@ -221,6 +221,7 @@ def test_the_installed_stores_are_each_declared_once() -> None:
     got = [(k.id, k.market, k.table) for k in tick_stores()]
     assert sorted(got) == [
         ("bullion", "bullion", "bullion_ticks"),
+        ("futures", "bullion", "bullion_ticks"),
         ("macro", "macro", "bullion_ticks"),
         ("nse", "nse", "ticks"),
         ("spot", "bullion", "bullion_ticks"),

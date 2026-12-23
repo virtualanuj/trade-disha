@@ -101,6 +101,15 @@ describe('tabTickers', () => {
     expect(mini[0]?.ltp).toBeNull() // no GOLDM in the snapshot yet
   })
 
+  it('puts the metal’s world future between the contract and its spot price (enhancement 98)', () => {
+    const futures = { gold: 'GOL-27JAN27', silver: 'SLR-24FEB27' }
+    const quotes = [spot('XAGUSD', 0), spot('SLR-24FEB27', 1_000)]
+    const got = tabTickers('SILVERM', true, prices, stats, { ...bullion, futures }, quotes, NOW)
+    expect(got.map((t) => t.name)).toEqual(['SILVERM', 'XAGUSD-F', 'XAGUSD'])
+    expect(got[1]).toMatchObject({ ltp: 31.2, family: 'silver', live: { state: 'live' } })
+    expect(got[1]?.source).toContain('SLR-24FEB27')
+  })
+
   it('leaves the spot price out until cTrader has one, and marks an old one', () => {
     expect(tabTickers('SILVER', true, prices, stats, bullion, [], NOW)).toHaveLength(1)
     const [, x] = tabTickers('SILVER', true, prices, stats, bullion, [spot('XAGUSD', 600_000)], NOW)

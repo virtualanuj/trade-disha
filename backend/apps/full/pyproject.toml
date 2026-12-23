@@ -11,6 +11,7 @@ dependencies = [
     "tradedisha-trade",
     "tradedisha-upstox",
     "tradedisha-ctrader",
+    "tradedisha-coinbase",
 ]
 
 [project.entry-points."tradedisha.apps"]
@@ -31,3 +32,4 @@ tradedisha-bullion = { workspace = true }
 tradedisha-trade = { workspace = true }
 tradedisha-upstox = { workspace = true }
 tradedisha-ctrader = { workspace = true }
+tradedisha-coinbase = { workspace = true }

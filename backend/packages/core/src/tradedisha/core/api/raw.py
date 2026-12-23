@@ -24,7 +24,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from tradedisha.core.api.schemas import RawTickOut
 from tradedisha.core.app_state import AppState
 from tradedisha.core.clock import epoch_ms_now
-from tradedisha.core.connections import SPOT_PREFIX
+from tradedisha.core.connections import FUTURES_PREFIX, SPOT_PREFIX
 from tradedisha.core.events import SessionReplaced
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.market.session import Session
@@ -41,6 +41,7 @@ RATE_WINDOW_MS = 2000  # ticks per second is measured over this long
 NAMES_TTL_MS = 10_000  # how long the instrument names are kept before they are re-read
 
 GROUP_CTRADER = "cTrader"  # spot gold and silver (E65): the spot connection's keys
+GROUP_COINBASE = "Coinbase"  # the world's gold and silver futures (E98)
 GROUP_OTHER = "Other"
 
 
@@ -78,20 +79,21 @@ class _Client:
 
 
 def instrument_names(session: Session) -> dict[str, str]:
-    """Trading symbol per instrument key, from every contract the markets know; a spot
-    symbol (`CT|XAUUSD`) is named by its symbol."""
+    """Trading symbol per instrument key, from every contract the markets know; a world
+    price (`CT|XAUUSD`, `CB|GOL-27JAN27`) is named by its symbol."""
     names = session.instrument_names()
     for key in names:
-        if key.startswith(SPOT_PREFIX):
+        if key.startswith((SPOT_PREFIX, FUTURES_PREFIX)):
             names[key] = key.partition("|")[2] or key
     return names
 
 
 def instrument_groups(session: Session) -> dict[str, str]:
     """The drawer's group per key; a key not here is `Other`. Read on each send, since the
-    option windows move. A market's own group wins over cTrader's."""
+    option windows move. A market's own group wins over cTrader's and Coinbase's."""
     groups = session.instrument_groups()
-    out = {k: GROUP_CTRADER for k in session.instrument_names() if k.startswith(SPOT_PREFIX)}
+    world = {SPOT_PREFIX: GROUP_CTRADER, FUTURES_PREFIX: GROUP_COINBASE}
+    out = {k: g for k in session.instrument_names() for p, g in world.items() if k.startswith(p)}
     out.update(groups)
     return out
 
@@ -186,7 +188,7 @@ class RawTap:
 
     def groups(self) -> list[str]:
         """The drawer's filter chips: each index, then the side markets."""
-        return [*self._state.session.group_names(), GROUP_CTRADER, GROUP_OTHER]
+        return [*self._state.session.group_names(), GROUP_CTRADER, GROUP_COINBASE, GROUP_OTHER]
 
     def _frame(self, type_: str, payload: object) -> str:
         """The main socket's envelope less `t_src` and `t_in`: each tick row has its own."""

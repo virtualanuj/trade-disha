@@ -3,7 +3,14 @@ import { useMemo } from 'react'
 import type { BullionOut } from '../../types'
 import type { TicketTarget } from '../../../../core/api/types'
 import { mcxShut } from '../../liveness'
-import { bullionRates, spotRead, spotSymbol } from '../../rates'
+import {
+  bullionRates,
+  futureLabel,
+  futureRead,
+  futureSymbol,
+  spotRead,
+  spotSymbol,
+} from '../../rates'
 import { bullionSummary } from '../../summary'
 import { metalTickers } from '../../tickers'
 import { asChartSource } from '../../chartSource'
@@ -46,6 +53,7 @@ export function BullionTilesPanel({ frame, focus: metal }: FocusProps) {
   const quotes = useMarketStore((s) => s.quotes)
   const now = useMarketNow(5_000)
   const spot = spotRead(quotes, metal, now)
+  const future = futureRead(quotes, bullion?.futures, metal, now)
   const { trading, ticket, openTicket, close } = useTicket()
   const ltp = ticket ? ticketLtp(bullion, ticket) : null
   return (
@@ -55,6 +63,8 @@ export function BullionTilesPanel({ frame, focus: metal }: FocusProps) {
         metal={metal}
         {...(openTicket ? { onTrade: openTicket } : {})}
         spot={spot}
+        future={future}
+        now={now}
       />
       {ticket && trading ? <trading.Ticket target={ticket} ltp={ltp} onClose={close} /> : null}
     </PanelFrame>
@@ -63,7 +73,7 @@ export function BullionTilesPanel({ frame, focus: metal }: FocusProps) {
 
 /**
  * An MCX contract's price chart, with its own volume as net volume, the London and US
- * session bands (E57), and cTrader's spot price as its source when chosen (E67). The
+ * session bands (E57), and cTrader's spot price or Coinbase's future as its source when chosen (E67). The
  * source and the bands are one choice for every metal, remembered in this browser.
  */
 export function BullionChartPanel(props: ChartPanelProps) {
@@ -76,13 +86,25 @@ export function BullionChartPanel(props: ChartPanelProps) {
   const spotSym = spotSymbol(metal)
   /** whether it has a price: a boolean, so a quote frame does not re-render the chart */
   const spotReady = useMarketStore((s) => s.quotes.some((q) => q.name === spotSym && q.ltp != null))
-  const onSpot = chartSource === 'spot' && spotReady
+  /** its world future, the same way (enhancement 98) */
+  const futureSym = useBullionStore((s) => futureSymbol(s.bullion?.futures, metal))
+  const futureReady = useMarketStore((s) =>
+    s.quotes.some((q) => q.name === futureSym && q.ltp != null),
+  )
+  /** the world price drawn in the MCX contract's place, if one is chosen and priced */
+  const world =
+    chartSource === 'spot' && spotReady
+      ? { name: spotSym, summary: `${spotSym} · cTrader` }
+      : chartSource === 'future' && futureReady && futureSym !== undefined
+        ? { name: futureSym, summary: `${futureLabel(metal)} (${futureSym}) · Coinbase` }
+        : null
   const side = (
     <>
       <ChartSource
         value={chartSource}
         spot={spotSym}
         spotReady={spotReady}
+        futureReady={futureReady}
         onChange={setChartSource}
       />
       {props.intervals}
@@ -94,15 +116,15 @@ export function BullionChartPanel(props: ChartPanelProps) {
     <PanelFrame
       {...frame}
       title="Price chart"
-      summary={onSpot ? `${spotSym} · cTrader` : chartSummary(candles)}
+      summary={world ? world.summary : chartSummary(candles)}
       keepMounted
       bodyClassName=""
     >
-      {onSpot ? (
-        // cTrader's spot price at any interval, with the contract's bias on hover and no
+      {world ? (
+        // cTrader's spot price, or Coinbase's future, at any interval, with the contract's bias on hover and no
         // signal arrows or volume (E67)
         <LiveIntervalChart
-          name={spotSym}
+          name={world.name}
           interval={interval}
           signals={EMPTY}
           theme={theme}
@@ -157,7 +179,7 @@ export function BullionOptionsPanel({ frame, focus }: FocusProps) {
 }
 
 /**
- * An MCX tab's tickers in the top bar (E70): the contract, then its metal's spot price;
+ * An MCX tab's tickers in the top bar (E70): the contract, then its metal's world future and spot price;
  * the clock ticks each second for the day high and low's hold and the prices' ages.
  */
 export function BullionTickers({ focus }: { focus: string }) {
@@ -172,7 +194,8 @@ export function BullionTickers({ focus }: { focus: string }) {
   return <TabTickers tickers={tickers} now={now} />
 }
 
-/** GOLD, SILVER and the spot prices on the rates strip (E26, E65), reading their own. */
+/** Gold's prices, then silver's, on the rates strip (E26, E65, enhancement 98): each metal's MCX
+ * future, world future and spot price, reading their own. */
 export function BullionRates({ tabs, hidden, onOpen, now }: RatesPartProps) {
   const bullion = useBullionStore((s) => s.bullion)
   const quotes = useMarketStore((s) => s.quotes)

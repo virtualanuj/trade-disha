@@ -59,6 +59,8 @@ option_wall_full_strikes = 2   # average wall move, in strikes, for a full vote
 option_skew_full_pts = 1.5     # change in ATM call IV minus put IV, in points, for a full vote
 world_window_minutes = 15      # window of the spot XAUUSD / XAGUSD moves (cTrader)
 world_metal_full_pct = 0.25    # spot XAUUSD / XAGUSD (cTrader) move (%) at full strength; rising is bullish
+world_price = "spot"           # the world price the bias reads: spot (cTrader) or future (Coinbase) (E98)
+import_duty_pct = 15.0         # added to the world price to compare it with MCX in rupees; shown only (E98)
 
 [trend]
 ema_fast = 9

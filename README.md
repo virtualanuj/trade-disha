@@ -18,7 +18,7 @@ below):
 
 - **full**: NIFTY options and the four MCX contracts, side by side, everything below.
 - **nse**: NIFTY options alone: the index's market data, view, signals and scorecard; no MCX
-  tab, no cTrader.
+  tab, no cTrader or Coinbase.
 - **bullion**: GOLD, GOLDM, SILVER and SILVERM alone, with the world spot price from
   cTrader; no NSE tab.
 
@@ -31,7 +31,8 @@ that read it. What follows is the full app.
   - NSE: NIFTY's spot, future and option chain around ATM, India VIX, the sector indices,
     SENSEX as a rate, GIFT Nifty for the opening gap, and the day before's FII and DII figures.
   - MCX: the near-month futures of GOLD, SILVER and their minis (GOLDM, SILVERM), and the
-    options on GOLD and SILVER. The world spot prices come from cTrader.
+    options on GOLD and SILVER. The world spot prices come from cTrader and
+    the world futures from Coinbase.
   - The currency futures and crude behind the macro evidence, and headlines for the heaviest
     index stocks.
   - Ticks are recorded and can be replayed. Starting after the open backfills the day, and
@@ -89,6 +90,8 @@ that read it. What follows is the full app.
   - The price chart has 10 s, 30 s, 1 m or 5 m bars with their net volume, the bar in progress
     included, and the bias minute by minute along the top. On an MCX tab it shades the London
     and US sessions and can switch to the metal's spot price.
+  - An MCX tab's card compares its contract with the world spot price and the world
+    future in rupees, import duty included.
 - **Config:** every tunable value is edited in Admin → Config (Parameters, each explained
   with its effect, default and range; Factors; Versions) and saved as a numbered, tagged
   version you can revert to. Each signal records the version it fired under.
@@ -133,6 +136,7 @@ be traded (spec §31). Running an app on a cloud server is planned
 - Data: Upstox API (free with an Upstox account): Analytics Token or OAuth login, V3
   websocket market feed.
   Spot gold and silver from cTrader's Open API (market data only).
+  World gold and silver futures from Coinbase's public market data (no account needed).
 
 ## Setup
 
@@ -199,9 +203,9 @@ broker connections it needs:
 
 | App | Markets and tabs | Connections | Run it with |
 |---|---|---|---|
-| `full` (default) | NSE (NIFTY) and MCX (GOLD, GOLDM, SILVER, SILVERM), and the macro data both read | Upstox, cTrader | `make start` |
+| `full` (default) | NSE (NIFTY) and MCX (GOLD, GOLDM, SILVER, SILVERM), and the macro data both read | Upstox, cTrader, Coinbase | `make start` |
 | `nse` | NIFTY, with the macro data (USD/INR, crude, MCX gold and silver for its macro vote) | Upstox | `make start APP=nse` |
-| `bullion` | GOLD, GOLDM, SILVER, SILVERM, with the macro data | Upstox, cTrader (spot gold and silver) | `make start APP=bullion` |
+| `bullion` | GOLD, GOLDM, SILVER, SILVERM, with the macro data | Upstox, cTrader (spot gold and silver), Coinbase (their futures) | `make start APP=bullion` |
 
 **Build and run one** (after the setup above): `make start APP=<app>` builds that app's
 bundle (`dist/<app>/`, below) and runs it with the repository as its home folder, on
@@ -360,8 +364,8 @@ not the tests, so run `make check` before calling something done.
 ## Layout
 
 ```
-backend/packages/   core; the connectors upstox and ctrader; the markets macro, nse and
-                    bullion; trade (paper trades and the bank); testsupport. Each is
+backend/packages/   core; the connectors upstox, ctrader and coinbase; the markets macro,
+                    nse and bullion; trade (paper trades and the bank); testsupport. Each is
                     src/tradedisha/<name>/ with tests/ beside it
 backend/apps/       full, nse, bullion: one app declaration each (the full app's tests too)
 frontend/src/       core/ (the page's frame), modules/<market>/, modules/trade/ (paper trades

@@ -28,6 +28,7 @@ class BullionFrames(FrameSource):
         super().__init__(hub)
         self._dirty: int | None = None  # t_in of newest gold / silver tick
         self._last_push = 0.0
+        self._futures: frozenset[str] = frozenset()  # the world futures last sent (E98)
         self._options_dirty: int | None = None  # t_in of newest MCX option tick (E53)
         self._last_options_push = 0.0
         # newest MCX tick since the last push: what in_to_out times (enhancement 43)
@@ -43,7 +44,8 @@ class BullionFrames(FrameSource):
 
     def on_tick(self, st: StampedTick) -> bool:
         """An MCX option, or the future it is written on, makes the options panel due
-        (E53); a contract the `bullion` frame; a spot symbol the `quotes` frame."""
+        (E53); a contract the `bullion` frame; a spot symbol or a world future the `quotes`
+        frame. A new day's futures make the `bullion` frame due too: it names them."""
         b = self._bullion()
         if b is None:
             return False
@@ -55,6 +57,11 @@ class BullionFrames(FrameSource):
             return True
         if key in b.world_keys:
             self.hub.quotes_due(st.t_in, lat="spot")
+            return True
+        if key in b.futures_keys:
+            self.hub.quotes_due(st.t_in)
+            if b.futures_keys != self._futures:
+                self._futures, self._dirty = b.futures_keys, st.t_in
             return True
         return False
 

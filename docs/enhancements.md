@@ -23,7 +23,7 @@ text, with the owner's decisions and the builder's calls, is in git:
 
 What each merge changed in the requirements is in plan.md ("Docs baseline", "Milestone
 E77.11a" and "Docs compaction"). The numbers carry on, so a reference to an earlier item
-(in the code, plan.md or a commit) still names one request. The next is **98**.
+(in the code, plan.md or a commit) still names one request. The next is **99**.
 
 ## Requests
 
@@ -133,6 +133,60 @@ it used to say "closed" for any old price.
 **Checked:** end to end on a replay of 22/12/2026 with prices withheld one at a time, and with both
 markets shut. It also showed a real stop: no spot price from cTrader for 100 s from 14:06:29.
 
+### 98. World gold and silver futures, and MCX against the world price (23/12/2026)
+
+**Asked:** cTrader shows spot gold and silver; COMEX futures too, to match MCX's futures.
+
+**Decided (by the owner, 23/12/2026):**
+- For comparing price levels, for better signals and to see the contract itself; from a free source.
+- cTrader was the first choice, but the account (Spotware's demo) lists no gold or silver futures
+  (830 symbols, spot only). So the prices come from **Coinbase**, whose futures quotes are public.
+- Coinbase is **added beside cTrader**. Nothing that was there is removed or changed.
+- Each metal's prices stand together, in the order **MCX, future, spot**, on the rates strip and
+  on the card. (The top bar and the chart's source list follow the same order: the builder's call.)
+
+**Built: MCX against the world price in rupees.** An MCX tab's card says what the world price is in
+MCX's unit, with the rupee and the import duty, and how far the contract is above or below it.
+Spec §24.3.
+
+**Built: the world futures.** Gold and silver futures from Coinbase's public feed, with no login,
+beside the spot prices: `XAUUSD-F` and `XAGUSD-F` on the rates strip and in the top bar, a third
+source for an MCX tab's chart, and on the card the future's price and MCX against it in rupees.
+Spec §24.4.
+
+**The builder's calls:**
+- These are Coinbase Derivatives' own contracts, not COMEX's. On 23/12/2026 their trades matched
+  COMEX's prices (median difference 0.00%), where spot sat about 0.4% lower.
+- The most traded month is read, chosen again each day, so it rolls by itself. The page calls it
+  `XAUUSD-F` whichever month it is; the hover and the card name the contract.
+- The price is the middle of the best bid and ask, as for spot.
+- The comparisons are shown only: no signal reads them.
+- **The vote stays on spot.** `bullion.world_price` (`spot` or `future`) chooses what `world_metal`
+  reads. With `future` and no live price the vote has no say; it never falls back to spot unseen.
+- The duty is a parameter, `bullion.import_duty_pct`, 15% (10% customs duty and 5% AIDC, by press
+  reports since 13/05/2026; for the owner to confirm).
+- The rupee trades to 17:00. After that its last rate is used and the card says when it is from.
+- With either price over three minutes old the card shows "—", not an old figure.
+- Coinbase's data is for the owner's own use; showing it to others needs its permission. To check
+  before an app with it is opened to anyone else (item 86).
+
+**Left:** after about five recorded days, compare the vote on spot and on the futures, and decide
+`bullion.world_price`.
+
+### 99. The rates strip in groups (23/12/2026)
+
+**Asked:** a gold hue behind gold's prices on the strip and a silver one behind silver's, in
+colours that suit the dark and the light theme; and a way to show and hide the NIFTY and SENSEX,
+gold and silver groups, as with the futures the strip has to scroll.
+
+**Built:** three groups, each with a ▾ that hides it down to its name and count ("GOLD ▸ 3").
+Spec §11.2 (RatesStrip).
+
+**The builder's calls:**
+- Each theme has its own two grounds, picked so that the green, red and muted text stay readable.
+- The indices have no hue. All three groups may be hidden; the choice is kept in the browser.
+- This is apart from the NSE and MCX labels on the tabs, which hide an exchange's tabs as well.
+
 ## Open
 
 ### 8b. Chain parameters that are not read
@@ -197,7 +251,8 @@ on GOLD and SILVER were then built as item 53): daily candles with OI (multi-day
 levels, a volatility-sized target and stop); a volatility gauge from GLD and SLV options'
 implied volatility to size targets and stops, once bullion signals are scored (the free
 options feed is rough); FXE and FXY to widen the US-hours dollar; Alpaca news on the page;
-CPER for silver. COMEX futures are paid (CME) and not planned.
+CPER for silver. COMEX's own feed is
+paid (CME) and not planned; item 98 reads Coinbase's futures instead.
 
 ### Signal alternatives not chosen
 

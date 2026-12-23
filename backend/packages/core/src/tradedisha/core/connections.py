@@ -2,11 +2,11 @@
 "Connections").
 
 A connection is infrastructure, shared by whichever markets need it; a market owns the
-keys it asks for, never the connection. A connector package (`upstox`, `ctrader`)
+keys it asks for, never the connection. A connector package (`upstox`, `ctrader`, `coinbase`)
 implements `Connection` and the capabilities it can serve, and declares itself in the
 `tradedisha.connectors` entry-point group. A market asks for a role (`exchange_feed`,
-`spot_metals`), and the settings bind each role to a connector. Every type that crosses
-here is core's: no broker's JSON, URL or token.
+`spot_metals`, `metal_futures`), and the settings bind each role to a connector. Every type
+that crosses here is core's: no broker's JSON, URL or token.
 
 `ConnectionHub` opens the bound connections a session needs, counts the keys each market
 wants on each, and puts every connection's ticks on the one tick bus. Replay and synthetic
@@ -49,10 +49,11 @@ log = logging.getLogger(__name__)
 
 CONNECTOR_GROUP = "tradedisha.connectors"
 
-Role = Literal["exchange_feed", "spot_metals"]
+Role = Literal["exchange_feed", "spot_metals", "metal_futures"]
 EXCHANGE_FEED: Role = "exchange_feed"  # NSE, MCX and NCD keys; required
 SPOT_METALS: Role = "spot_metals"  # XAUUSD and XAGUSD; optional (only the world vote drops)
-ROLES: tuple[Role, ...] = (EXCHANGE_FEED, SPOT_METALS)
+METAL_FUTURES: Role = "metal_futures"  # the world's gold and silver futures; optional
+ROLES: tuple[Role, ...] = (EXCHANGE_FEED, SPOT_METALS, METAL_FUTURES)
 
 # a connection's login: "not_required" on a feed that needs none (synthetic, replay)
 AuthState = Literal["missing", "valid", "expired", "not_required", "not_configured"]
@@ -68,6 +69,15 @@ SPOT_PREFIX = "CT|"
 
 def spot_key(symbol: str) -> str:
     return f"{SPOT_PREFIX}{symbol}"
+
+
+# A world futures contract's key (GOL-27JAN27 -> CB|GOL-27JAN27), Coinbase's being the first:
+# the contract itself, so a recorded day says which one it was. A side market too.
+FUTURES_PREFIX = "CB|"
+
+
+def world_future_key(symbol: str) -> str:
+    return f"{FUTURES_PREFIX}{symbol}"
 
 
 class LoginNeededError(RuntimeError):
@@ -95,6 +105,15 @@ class OptionSnapshot:
     key: str
     oi: int | None
     prev_oi: int | None  # open interest at the previous close: today's baseline
+
+
+@dataclass(frozen=True, slots=True)
+class FuturesContract:
+    """The world futures contract read for one metal."""
+
+    symbol: str  # GOL-27JAN27
+    expiry: date
+    prev_close: float | None  # its last settlement price
 
 
 _ALL_KINDS = frozenset({"FUT", "CE", "PE"})
@@ -218,10 +237,17 @@ class ExchangeRest(
 
 
 @runtime_checkable
+class FuturesSource(Protocol):
+    async def front_contracts(self, codes: Mapping[str, str]) -> dict[str, FuturesContract]:
+        """Each metal's most traded dated contract now, for metal -> the contracts' root
+        code (gold -> GOL); a metal with none is missing. Raises when it cannot be asked."""
+
+
+@runtime_checkable
 class SpotHistory(Protocol):
-    """A spot connection's own backfill: what the first connect fetched (closed minutes
-    and the previous close) and the minutes a reconnect found missing. The session sets
-    the hooks before the stream opens."""
+    """A spot (or world futures) connection's own backfill: what the first connect fetched
+    (closed minutes and the previous close) and the minutes a reconnect found missing. The
+    session sets the hooks before the stream opens."""
 
     on_history: Callable[[str, list[Candle], float | None], None] | None
     on_gap: Callable[[str, list[Candle]], None] | None
@@ -318,6 +344,7 @@ def bindings(settings: CoreSettings, names: Sequence[str]) -> dict[Role, str]:
     wanted: dict[Role, str] = {
         EXCHANGE_FEED: settings.exchange_feed,
         SPOT_METALS: settings.spot_metals,
+        METAL_FUTURES: settings.metal_futures,
     }
     return {role: name for role, name in wanted.items() if name and name in names}
 

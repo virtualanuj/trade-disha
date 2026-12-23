@@ -1,9 +1,12 @@
 import type { PriceLive } from './liveness'
+import type { Family } from './tickers'
 
 /** One entry on the rates strip (E26). `tab` is where a click goes; null: not clickable. Each
  * market module gives its own (`MarketContribution.RatesPart`). */
 export interface Rate {
   name: string
+  /** the group it stands in on the strip (enhancement 99) */
+  family: Family
   ltp: number | null
   changePct: number | null
   tab: string | null

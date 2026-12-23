@@ -17,3 +17,6 @@ class BullionSettings(MacroSettings):
     against MCX hours."""
     ctrader_symbols: dict[str, str] = {"gold": "XAUUSD", "silver": "XAGUSD"}  # noqa: RUF012 -- a pydantic field
     """The spot symbol each metal's world vote reads, from the spot connection."""
+    coinbase_codes: dict[str, str] = {"gold": "GOL", "silver": "SLR"}  # noqa: RUF012 -- a pydantic field
+    """The contracts each metal's world future is chosen from (the most traded month), by
+    their code on the futures connection; a metal left out has none."""

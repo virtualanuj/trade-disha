@@ -1,6 +1,6 @@
 """The package boundaries (enhancement 77; docs/tdv2.md "Layering").
 
-core <- connectors (upstox, ctrader), core <- trade, and core <- macro <- {nse, bullion}.
+core <- connectors (upstox, ctrader, coinbase), core <- trade, and core <- macro <- {nse, bullion}.
 Markets never import a connector, connectors never import a market, nse and bullion never
 import each other, nothing imports trade (markets reach it through
 `core:engine/trading.py`), and core imports none of them. Indicators stay pure: no api,
@@ -17,11 +17,12 @@ import ast
 from pathlib import Path
 
 PACKAGES = Path(__file__).resolve().parents[2]
-CONNECTORS = frozenset({"upstox", "ctrader"})
+CONNECTORS = frozenset({"upstox", "ctrader", "coinbase"})
 MAY_IMPORT: dict[str, frozenset[str]] = {
     "core": frozenset(),
     "upstox": frozenset({"core"}),
     "ctrader": frozenset({"core"}),
+    "coinbase": frozenset({"core"}),
     "trade": frozenset({"core"}),
     "macro": frozenset({"core"}),
     "nse": frozenset({"core", "macro"}),

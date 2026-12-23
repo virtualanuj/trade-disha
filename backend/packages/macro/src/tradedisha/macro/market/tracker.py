@@ -61,6 +61,20 @@ class MacroTracker:
     def last_tick_ts(self, name: str) -> int | None:
         return self._last_ts.get(name)
 
+    def last_price(self, name: str) -> tuple[float, int] | None:
+        """The latest price and when it came, epoch ms: its last tick, or before the first
+        one the backfill's last minute."""
+        c = self.contracts.get(name)
+        if c is None:
+            return None
+        bar = self.candles.current(c.instrument_key)
+        if bar is None:
+            closed = self.candles.closed(c.instrument_key)
+            if not closed:
+                return None
+            bar = closed[-1]
+        return bar.close, self._last_ts.get(name, bar.minute_ts)
+
     def minute_closes(self, name: str, upto_minute_ts: int) -> list[tuple[int, float]]:
         c = self.contracts.get(name)
         return [] if c is None else minute_closes(self.candles, c.instrument_key, upto_minute_ts)

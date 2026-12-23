@@ -102,7 +102,7 @@ export const FACTOR_HELP: Record<string, string> = {
   book_imbalance: 'Which way the order book leans: more bids than offers is bullish.',
   peer_metal: 'The trend of the other metal (silver for gold, gold for silver), read as support.',
   world_metal:
-    'The metal’s world spot price (XAUUSD for gold, XAGUSD for silver, from cTrader) over 15 minutes, about 23 hours a day. Rising is bullish.',
+    'The metal’s world spot price (XAUUSD for gold, XAGUSD for silver, from cTrader) over 15 minutes, about 23 hours a day; or its world future from Coinbase when world_price in Config says so. Rising is bullish.',
   option_pcr:
     'The metal’s MCX options: put OI over call OI near the money, its change over 30 minutes. Puts written under the price (PCR rising) is bullish. GOLDM and SILVERM read their metal’s options.',
   option_walls:

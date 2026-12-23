@@ -8,8 +8,13 @@ from pathlib import Path
 import httpx
 import pytest
 
-from tradedisha.core.market.candles import MINUTE_MS
-from tradedisha.macro.market.tracker import build_view, load_macro_contracts, macro_contracts_from
+from tradedisha.core.market.candles import MINUTE_MS, Candle
+from tradedisha.macro.market.tracker import (
+    MacroTracker,
+    build_view,
+    load_macro_contracts,
+    macro_contracts_from,
+)
 from tradedisha.testsupport.macro import (
     NSE_RECORDS,
     T0,
@@ -56,6 +61,15 @@ def test_the_tracker_builds_minute_candles_for_its_keys_only() -> None:
     assert [c.close for c in tracker.candles.closed("MCX_FO|11")] == [70.0, 71.0]
     assert tracker.last_tick_ts("crude") == T0 + 2 * MINUTE_MS + 30_000
     assert tracker.last_tick_ts("usdinr") is None
+    assert tracker.last_price("crude") == (72.0, T0 + 2 * MINUTE_MS + 30_000)
+    assert tracker.last_price("usdinr") is None
+
+
+def test_the_last_price_before_a_tick_is_the_backfills() -> None:
+    tracker = MacroTracker(macro_contracts())
+    tracker.seed("usdinr", [Candle("NCD_FO|1", T0, 93.0, 93.2, 92.9, 93.1)])
+    assert tracker.last_price("usdinr") == (93.1, T0)
+    assert tracker.last_price("copper") is None
 
 
 def test_the_view_has_closes_up_to_the_minute_with_the_forming_one_and_freshness() -> None:

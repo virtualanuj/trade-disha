@@ -5,7 +5,8 @@ Every connector installed (`core:connections.py:installed_connectors`) is scanne
 identifier or string in its code names an order, position or trade call, and every Upstox
 URL it holds is a market-data or login one. Prose (docstrings, comments) may say there is
 no order path; code may not have one. cTrader's own check of the messages it may send is
-`ctrader/tests/feed/test_ctrader.py` (`SENDABLE`).
+`ctrader/tests/feed/test_ctrader.py` (`SENDABLE`), and Coinbase's of its addresses and
+channels `coinbase/tests/` (`CHANNELS`, public prices only).
 
 The `trade` package holds paper trades only: it is scanned for the same names, and imports
 no connector and nothing that can open a connection.
@@ -92,7 +93,7 @@ def _sources(root: Path) -> list[Path]:
 
 
 def test_every_connector_is_scanned() -> None:
-    assert {"upstox", "ctrader"} <= set(_package_dirs())
+    assert {"upstox", "ctrader", "coinbase"} <= set(_package_dirs())
 
 
 def test_no_connector_names_an_order_position_or_trade_call() -> None:

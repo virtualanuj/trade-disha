@@ -13,6 +13,7 @@ import {
 } from '../../../../core/lib/format'
 import { isOld, STATE_WORD } from '../../../../core/lib/liveness'
 import type { SpotRead } from '../../rates'
+import { worldRead, type WorldRead } from '../../worldPrice'
 import { usePref } from '../../../../core/lib/usePref'
 import { Fact, Group, Price, RangeBar } from '../../../../core/components/Facts/Facts'
 
@@ -35,6 +36,8 @@ export function BullionCards({
   metal,
   onTrade,
   spot = null,
+  future = null,
+  now,
 }: {
   bullion: BullionOut | null
   /** the metal tab; left out, every metal side by side */
@@ -42,6 +45,10 @@ export function BullionCards({
   onTrade?: (t: TicketTarget) => void
   /** the focused metal's spot price (cTrader, E65), on its card; null without it */
   spot?: SpotRead | null
+  /** and its world future's (Coinbase, enhancement 98) */
+  future?: SpotRead | null
+  /** the market clock now: with it, the tab's card compares MCX with the world price */
+  now?: number
 }) {
   const all = bullion?.metals ?? EMPTY
   const focused = metal === undefined ? undefined : all.find((m) => m.metal === metal)
@@ -68,7 +75,9 @@ export function BullionCards({
               m={m}
               onTrade={onTrade}
               spot={focused ? spot : null}
+              future={focused ? future : null}
               ratio={focused ? ratio : undefined}
+              now={focused ? now : undefined}
             />
           </Box>
         ))}
@@ -126,14 +135,20 @@ const MetalCard = memo(function MetalCard({
   m,
   onTrade,
   spot,
+  future,
   ratio,
+  now,
 }: {
   m: BullionMetalOut
   onTrade: ((t: TicketTarget) => void) | undefined
   spot: SpotRead | null
+  future: SpotRead | null
   /** the gold/silver ratio, in the price row, on a tab's one card (E54) */
   ratio?: number | null | undefined
+  now: number | undefined
 }) {
+  const world = now === undefined ? null : worldRead(m, now)
+  const worldFuture = now === undefined ? null : worldRead(m, now, m.world_future)
   const [open, onToggle] = useDetails(m.metal)
   const wide = ratio !== undefined
   const yearPos = rangePos(m.ltp, m.range_high, m.range_low)
@@ -164,25 +179,102 @@ const MetalCard = memo(function MetalCard({
           <TradeButtons contract={m.metal} onTrade={onTrade} />
         ) : null}
       </div>
+      {future ? (
+        <WorldPrice
+          testId={`future-${m.metal}`}
+          title="The metal's most traded world future (Coinbase). The bias reads it instead of spot only when Config's world_price says future"
+          label="Future"
+          read={future}
+        />
+      ) : null}
       {spot ? (
-        <div
-          className={`text-xs ${isOld(spot.live) ? 'text-fg-muted/60' : 'text-fg-muted'}`}
-          data-testid={`spot-${m.metal}`}
+        <WorldPrice
+          testId={`spot-${m.metal}`}
           title="The metal's world spot price (cTrader): a vote in this metal's bias"
-        >
-          Spot: <span className="font-medium">{spot.symbol}</span>{' '}
-          <span className="font-mono text-fg">${fmtPrice(spot.ltp)}</span>{' '}
-          <span className={`font-mono ${pnlColour(spot.changePct)}`}>
-            {spot.changePct == null ? '' : `${fmtSigned(spot.changePct, 2)}%`}
-          </span>{' '}
-          {spot.live ? `· ${STATE_WORD[spot.live.state]}` : null}
-        </div>
+          label="Spot"
+          read={spot}
+        />
+      ) : null}
+      {worldFuture ? (
+        <WorldLine
+          testId={`world-future-${m.metal}`}
+          contract={m.metal}
+          unit={UNIT[metal] ?? '₹'}
+          name="future"
+          world={worldFuture}
+        />
+      ) : null}
+      {world ? (
+        <WorldLine
+          testId={`world-${m.metal}`}
+          contract={m.metal}
+          unit={UNIT[metal] ?? '₹'}
+          name="world"
+          world={world}
+        />
       ) : null}
       <DetailsToggle open={open} onToggle={onToggle} />
       {open ? <MetalDetails m={m} yearPos={yearPos} wide={wide} /> : null}
     </div>
   )
 })
+
+/** A world price of the metal in dollars, spot's or its future's, and how live it is. */
+function WorldPrice({
+  testId,
+  title,
+  label,
+  read,
+}: {
+  testId: string
+  title: string
+  label: string
+  read: SpotRead
+}) {
+  return (
+    <div
+      className={`text-xs ${isOld(read.live) ? 'text-fg-muted/60' : 'text-fg-muted'}`}
+      data-testid={testId}
+      title={title}
+    >
+      {label}: <span className="font-medium">{read.symbol}</span>{' '}
+      <span className="font-mono text-fg">${fmtPrice(read.ltp)}</span>{' '}
+      <span className={`font-mono ${pnlColour(read.changePct)}`}>
+        {read.changePct == null ? '' : `${fmtSigned(read.changePct, 2)}%`}
+      </span>{' '}
+      {read.live ? `· ${STATE_WORD[read.live.state]}` : null}
+    </div>
+  )
+}
+
+/** The world price in rupees and how far MCX is from it (enhancement 98); "—" while either
+ * price is old. */
+function WorldLine({
+  testId,
+  contract,
+  unit,
+  name,
+  world,
+}: {
+  testId: string
+  contract: string
+  unit: string
+  /** what MCX is compared with: the spot price, or the future */
+  name: 'world' | 'future'
+  world: WorldRead
+}) {
+  return (
+    <div
+      className="text-xs text-fg-muted"
+      data-testid={testId}
+      title="The world price in MCX's unit, with the rupee and import duty (Config: import_duty_pct). No signal reads it."
+    >
+      {name === 'world' ? 'World' : 'World future'} in {unit}:{' '}
+      <span className="font-mono text-fg">{world.rupees ?? '—'}</span> ({world.basis}) · {contract}{' '}
+      vs {name} <span className="font-mono text-fg">{world.premium ?? '—'}</span>
+    </div>
+  )
+}
 
 /** Buy and Sell for a paper trade by hand in one contract, which is its own market. */
 function TradeButtons({

@@ -3,6 +3,8 @@ import { memo, type ReactNode } from 'react'
 import { fmtPrice, fmtSigned } from '../../lib/format'
 import { isOld } from '../../lib/liveness'
 import type { Rate } from '../../lib/rates'
+import type { Family } from '../../lib/tickers'
+import { usePref } from '../../lib/usePref'
 import { PriceDot } from '../PriceDot/PriceDot'
 
 /** Green up, red down, muted flat or unknown: by sign, since a small % still has a side. */
@@ -13,14 +15,14 @@ function changeColour(v: number | null): string {
 
 /**
  * The rates strip under the top bar (E26, spec §11.2): each market's entries, from its
- * module (`MarketContribution.RatesPart`, which draws them with `RateItems`): NIFTY,
- * SENSEX, the metals and the spot prices, each with its price and day change %.
+ * module (`MarketContribution.RatesPart`, which draws them with `RateItems`): the indices',
+ * gold's and silver's groups, each price with its day change %.
  */
 export function RatesStrip({ children }: { children: ReactNode }) {
   return (
     <div
-      className="flex items-center gap-x-1 overflow-x-auto whitespace-nowrap border-b border-border bg-bg-elev px-3 py-1 text-xs"
-      role="list"
+      className="flex items-center gap-x-2 overflow-x-auto whitespace-nowrap border-b border-border bg-bg-elev px-3 py-1 text-xs"
+      role="group"
       aria-label="Rates"
       data-testid="rates-strip"
     >
@@ -29,9 +31,28 @@ export function RatesStrip({ children }: { children: ReactNode }) {
   )
 }
 
+/** A group's look: its name when hidden, how it is spoken of, and its hue (none: plain). */
+const GROUPS: Record<Family, { label: string; spoken: string; text: string; ground: string }> = {
+  index: { label: 'INDICES', spoken: 'index', text: 'text-fg-muted', ground: '' },
+  gold: {
+    label: 'GOLD',
+    spoken: 'gold',
+    text: 'text-gold',
+    ground: 'bg-gold-tint ring-1 ring-inset ring-gold/30',
+  },
+  silver: {
+    label: 'SILVER',
+    spoken: 'silver',
+    text: 'text-silver',
+    ground: 'bg-silver-tint ring-1 ring-inset ring-silver/30',
+  },
+}
+
+const FAMILY_ORDER = ['index', 'gold', 'silver'] as const
+
 /**
- * One market's entries on the strip. An entry with a tab opens it. A rule goes before every
- * entry but the strip's first, whichever market's that is.
+ * One market's entries on the strip, a group per family (enhancement 99): the indices, gold
+ * and silver. An entry with a tab opens it.
  */
 export function RateItems({
   rates,
@@ -41,14 +62,64 @@ export function RateItems({
   /** stable: the tab to show */
   onOpen: (tab: string) => void
 }) {
-  return rates.map((r) => (
-    <span key={r.name} role="listitem" className="group/rate flex items-center">
-      <span aria-hidden="true" className="hidden px-2 text-border group-not-first/rate:inline">
-        │
-      </span>
-      <RateEntry r={r} onOpen={onOpen} />
+  return FAMILY_ORDER.map((family) => {
+    const own = rates.filter((r) => r.family === family)
+    return own.length > 0 ? (
+      <RateGroup key={family} family={family} rates={own} onOpen={onOpen} />
+    ) : null
+  })
+}
+
+/** A family's prices on its own ground, with a switch that hides them down to its name and
+ * their count ("GOLD ▸ 3") and shows them again; remembered in this browser. Display only. */
+function RateGroup({
+  family,
+  rates,
+  onOpen,
+}: {
+  family: Family
+  rates: Rate[]
+  onOpen: (tab: string) => void
+}) {
+  const [hidden, setHidden] = usePref(`tradedisha.ratesHidden.${family}`, (v) => v === true)
+  const { label, spoken, text, ground } = GROUPS[family]
+  const does = hidden ? `Show the ${spoken} prices` : `Hide the ${spoken} prices`
+  return (
+    <span
+      role="group"
+      aria-label={`${spoken.charAt(0).toUpperCase()}${spoken.slice(1)} prices`}
+      className={`flex shrink-0 items-center rounded px-1.5 py-0.5 ${ground}`}
+    >
+      <button
+        type="button"
+        className={`rounded px-1 font-semibold hover:bg-accent/10 ${text} ${
+          hidden ? 'text-[10px] tracking-wide' : 'mr-0.5 text-base leading-4'
+        }`}
+        aria-expanded={!hidden}
+        aria-label={hidden ? `${does} (${String(rates.length)})` : does}
+        title={does}
+        onClick={() => {
+          setHidden(!hidden)
+        }}
+      >
+        {hidden ? `${label} ▸ ${String(rates.length)}` : '▾'}
+      </button>
+      {hidden ? null : (
+        <span role="list" className="flex items-center">
+          {rates.map((r, i) => (
+            <span key={r.name} role="listitem" className="flex items-center">
+              {i > 0 ? (
+                <span aria-hidden="true" className="px-2 text-border">
+                  │
+                </span>
+              ) : null}
+              <RateEntry r={r} onOpen={onOpen} />
+            </span>
+          ))}
+        </span>
+      )}
     </span>
-  ))
+  )
 }
 
 const RateEntry = memo(function RateEntry({

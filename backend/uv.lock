@@ -8,6 +8,7 @@ members = [
     "tradedisha-app-full",
     "tradedisha-app-nse",
     "tradedisha-bullion",
+    "tradedisha-coinbase",
     "tradedisha-core",
     "tradedisha-ctrader",
     "tradedisha-macro",
@@ -708,6 +709,7 @@ version = "0.1.0"
 source = { editable = "apps/bullion" }
 dependencies = [
     { name = "tradedisha-bullion" },
+    { name = "tradedisha-coinbase" },
     { name = "tradedisha-core" },
     { name = "tradedisha-ctrader" },
     { name = "tradedisha-macro" },
@@ -727,6 +729,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "tradedisha-bullion", editable = "packages/bullion" },
+    { name = "tradedisha-coinbase", editable = "packages/coinbase" },
     { name = "tradedisha-core", editable = "packages/core" },
     { name = "tradedisha-ctrader", editable = "packages/ctrader" },
     { name = "tradedisha-macro", editable = "packages/macro" },
@@ -749,6 +752,7 @@ version = "0.1.0"
 source = { editable = "apps/full" }
 dependencies = [
     { name = "tradedisha-bullion" },
+    { name = "tradedisha-coinbase" },
     { name = "tradedisha-core" },
     { name = "tradedisha-ctrader" },
     { name = "tradedisha-macro" },
@@ -760,6 +764,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "tradedisha-bullion", editable = "packages/bullion" },
+    { name = "tradedisha-coinbase", editable = "packages/coinbase" },
     { name = "tradedisha-core", editable = "packages/core" },
     { name = "tradedisha-ctrader", editable = "packages/ctrader" },
     { name = "tradedisha-macro", editable = "packages/macro" },
@@ -826,6 +831,23 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.9" },
     { name = "tradedisha-core", editable = "packages/core" },
     { name = "tradedisha-macro", editable = "packages/macro" },
+]
+
+[[package]]
+name = "tradedisha-coinbase"
+version = "0.1.0"
+source = { editable = "packages/coinbase" }
+dependencies = [
+    { name = "httpx" },
+    { name = "tradedisha-core" },
+    { name = "websockets" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.28.1" },
+    { name = "tradedisha-core", editable = "packages/core" },
+    { name = "websockets", specifier = ">=17.4" },
 ]
 
 [[package]]

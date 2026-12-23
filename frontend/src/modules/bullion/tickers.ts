@@ -1,16 +1,13 @@
 import type { BullionOut } from './types'
 import type { QuoteOut } from '../../core/api/types'
-import type { Family, Ticker } from '../../core/lib/tickers'
+import type { Ticker } from '../../core/lib/tickers'
 import { mcxLive } from './liveness'
-import { spotRead } from './rates'
-
-function familyOf(contract: string): Family {
-  return contract.startsWith('SILVER') ? 'silver' : 'gold'
-}
+import { familyOf, futureLabel, futureRead, spotRead, type SpotRead } from './rates'
 
 /**
- * An MCX tab's tickers (E70): the contract, then its metal's spot price from cTrader once
- * there is one (a mini reads its metal's: GOLDM with XAUUSD).
+ * An MCX tab's tickers (E70): the contract, then its metal's world future (enhancement 98)
+ * and its spot price from cTrader, each once there is one (a mini reads its metal's: GOLDM
+ * with XAUUSD).
  */
 export function metalTickers(
   focus: string,
@@ -36,12 +33,12 @@ export function metalTickers(
       live: mcxLive(m?.updated_ts, nowMs, shut),
     },
   ]
-  const read = spotRead(quotes, focus, nowMs)
-  const q = read ? quotes.find((x) => x.name === read.symbol) : undefined
-  if (read && q) {
+  const world = (read: SpotRead | null, name: string, source: string) => {
+    const q = read ? quotes.find((x) => x.name === read.symbol) : undefined
+    if (!read || !q) return
     out.push({
-      name: read.symbol,
-      source: 'spot, cTrader; day 18:00 to 17:00 New York',
+      name,
+      source: `${source}; day 18:00 to 17:00 New York`,
       ltp: read.ltp,
       changePct: read.changePct,
       dayHigh: q.day_high,
@@ -51,5 +48,9 @@ export function metalTickers(
       live: read.live,
     })
   }
+  const future = futureRead(quotes, bullion?.futures, focus, nowMs)
+  world(future, futureLabel(focus), `${future?.symbol ?? ''} future, Coinbase`)
+  const spot = spotRead(quotes, focus, nowMs)
+  world(spot, spot?.symbol ?? '', 'spot, cTrader')
   return out
 }

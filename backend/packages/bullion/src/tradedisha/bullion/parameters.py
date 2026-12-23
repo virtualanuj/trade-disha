@@ -416,6 +416,23 @@ class Bullion(BaseModel):
             "price is bullish."
         ),
     )
+    world_price: Literal["spot", "future"] = Field(
+        "spot",
+        description=(
+            "The world price the bias reads for each metal: `spot` (XAUUSD, XAGUSD, from "
+            "cTrader) or `future` (the most traded gold or silver future on Coinbase). With "
+            "`future` and no live price the vote has no say; it never falls back to spot."
+        ),
+    )
+    import_duty_pct: float = Field(
+        15.0,
+        ge=0,
+        le=100,
+        description=(
+            "India's import duty on gold and silver (%), added to the world price when an "
+            "MCX card compares the two in rupees. Shown only: no signal reads it."
+        ),
+    )
 
     def margin_pct(self, name: str) -> float:
         """A contract's margin rate: its metal's, so GOLDM blocks at GOLD's rate."""
@@ -751,6 +768,12 @@ BULLION_GUIDE: dict[str, Guide] = {
     ),
     "bullion.world_window_minutes": g(WIN_UP, WIN_DOWN, f"{SIG}16"),
     "bullion.world_metal_full_pct": g(FULL_UP, FULL_DOWN, f"{SIG}16"),
+    "bullion.world_price": g(None, None, f"{SIG}16"),
+    "bullion.import_duty_pct": g(
+        "the world price in rupees reads higher, so MCX looks cheaper against it",
+        "it reads lower, so MCX looks dearer",
+        f"{SPEC}24.3",
+    ),
     **MACRO_GUIDE,
     **TREND_GUIDE,
 }

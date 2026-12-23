@@ -24,6 +24,8 @@ from tradedisha.core.clock import IST, DrivenClock, MarketClock, epoch_ms_now, i
 from tradedisha.core.config import CoreSettings, hours_enforced
 from tradedisha.core.connections import (
     EXCHANGE_FEED,
+    FUTURES_PREFIX,
+    METAL_FUTURES,
     SPOT_METALS,
     SPOT_PREFIX,
     Connection,
@@ -74,8 +76,10 @@ def chore(name: str) -> Iterator[None]:
 
 # Side markets with their own trackers and table (spec §23, §16.1): MCX and NSE currency.
 # "US|": the US ETFs once recorded from Alpaca (removed, E66): a bullion replay of such a day
-# still plays them, and they must stay out of the index pipeline. "CT|": the spot metals.
-SIDE_MARKET_SEGMENTS = ("MCX_FO|", "NCD_FO|", "US|", SPOT_PREFIX)
+# still plays them, and they must stay out of the index pipeline. "CT|": the spot metals;
+# "CB|": the world's gold and silver futures.
+SIDE_MARKET_SEGMENTS = ("MCX_FO|", "NCD_FO|", "US|", SPOT_PREFIX, FUTURES_PREFIX)
+SIDE_ROLES = (SPOT_METALS, METAL_FUTURES)  # bound with the markets' hooks onto them
 
 
 @dataclass
@@ -425,6 +429,12 @@ class Session:
         c = self.connections.get(self.settings.spot_metals)
         return c if c is not None and c.auth_state() != "not_configured" else None
 
+    def futures_connection(self) -> Connection | None:
+        """The live feed's world futures connection, when the settings bind one."""
+        if self.settings.feed_provider != "upstox":
+            return None
+        return self.connections.get(self.settings.metal_futures)
+
     def price(self, key: str) -> Price | None:
         return self.prices.last.get(key)
 
@@ -454,13 +464,14 @@ class Session:
             roles = bindings(s, list(self.connections))
             hub = ConnectionHub(
                 self.connections,
-                {r: n for r, n in roles.items() if r != SPOT_METALS},
+                {r: n for r, n in roles.items() if r not in SIDE_ROLES},
                 self.tick_bus,
                 on_end=self._stream_ended,
             )
-            spot = self.connections.get(roles.get(SPOT_METALS, ""))
-            if spot is not None:
-                self._bind(hub, SPOT_METALS, spot)
+            for role in SIDE_ROLES:
+                conn = self.connections.get(roles.get(role, ""))
+                if conn is not None:
+                    self._bind(hub, role, conn)
             return hub
         # A replay's spot ticks are in its own recording; the synthetic feed has none.
         stand_in = StandIn(self._stand_in_stream())
@@ -476,13 +487,16 @@ class Session:
         for part in self.parts:
             part.on_bind(role, conn)
 
-    def bind_spot(self, conn: Connection) -> None:
-        """Bind the spot role to `conn` on a started session; `restart_role` opens it.
-        The live start binds the settings' connection itself; tests bind cTrader beside
-        the synthetic feed, which has no spot walk."""
+    def bind(self, role: Role, conn: Connection) -> None:
+        """Bind a side role to `conn` on a started session; `restart_role` opens it. The
+        live start binds the settings' connections itself; tests bind cTrader and Coinbase
+        beside the synthetic feed, which walks neither."""
         if self.hub is None:
             raise RuntimeError("the session has not started")
-        self._bind(self.hub, SPOT_METALS, conn)
+        self._bind(self.hub, role, conn)
+
+    def bind_spot(self, conn: Connection) -> None:
+        self.bind(SPOT_METALS, conn)
 
     async def restart_role(self, role: Role) -> None:
         """New credentials for the connection bound to `role`: open it again with them, no
@@ -604,7 +618,10 @@ class Session:
     def _seed_chart(self, today: date) -> None:
         """Today's stored ticks through the chart's 10 s and 30 s builders, so a restart
         keeps the day's bars (E27); the side markets' (metals, spot) are in `bullion_ticks`."""
-        keys = sorted(self.chart.keys)
+        self.seed_chart(today, sorted(self.chart.keys))
+
+    def seed_chart(self, today: date, keys: Sequence[str]) -> None:
+        """`_seed_chart` for some keys: a chart added after the start brings its own."""
         # `ticks` is NSE's table: an app without NSE has none
         records_ticks = any(p.table == "ticks" for p in self.parts)
         stores = [self.tick_store] if records_ticks else []
