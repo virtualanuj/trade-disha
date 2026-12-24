@@ -22,6 +22,7 @@ def test_parameters_start_at_version_one(client: TestClient) -> None:
     assert body["sections"] == [
         {"name": "core", "label": "Shared", "shared": True},
         {"name": "nse", "label": "NIFTY", "shared": False},
+        {"name": "shares", "label": "Shares", "shared": False},
         {"name": "bullion", "label": "Bullion", "shared": False},
         {"name": "trade", "label": "Trades", "shared": True},
     ]
@@ -154,7 +155,7 @@ def test_each_version_lists_what_it_changed_and_a_revert_asks_for_the_shared_set
     values["trade"]["bank"].update({"opening_balance": 1_000_000})
     client.put("/api/parameters", json={"tag": "higher, richer", "params": values})
     names = {v["version"]: [c["name"] for c in v["changed"]] for v in _history(client)}
-    assert names == {2: ["nse", "trade"], 1: ["core", "nse", "bullion", "trade"]}
+    assert names == {2: ["nse", "trade"], 1: ["core", "nse", "shares", "bullion", "trade"]}
     assert _history(client)[0]["changed"] == [
         {"name": "nse", "label": "NIFTY", "shared": False},
         {"name": "trade", "label": "Trades", "shared": True},

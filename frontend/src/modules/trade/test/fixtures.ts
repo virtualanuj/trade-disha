@@ -1,5 +1,13 @@
 import { T0 } from '../../../core/test/fixtures'
-import type { BankOut, PaperTradeOut } from '../types'
+import type {
+  BankOut,
+  PaperTradeOut,
+  PositionOut,
+  ShareBookOut,
+  ShareLotOut,
+  ShareOrderOut,
+  ShareQuoteOut,
+} from '../types'
 
 const MIN = 60_000
 
@@ -106,11 +114,156 @@ export function makeBank(over: Partial<BankOut> = {}): BankOut {
     blocked: 0,
     available: 2_500_000,
     available_options: 2_500_000,
+    on_orders: 0,
+    shares_at_cost: 0,
     arriving: 0,
     arrivals: [],
     open_trades: 0,
     ledger: [],
     call: null,
+    ...over,
+  }
+}
+
+/** ten RELIANCE bought for delivery at 1,290, still held */
+export function makeLot(over: Partial<ShareLotOut> = {}): ShareLotOut {
+  return {
+    id: 'l1',
+    symbol: 'RELIANCE',
+    product: 'DELIVERY',
+    day: '2026-11-12',
+    settles_on: '2026-11-13',
+    ts: T0,
+    qty: 10,
+    price: 1290,
+    cost: 12_900,
+    charges: 38.92,
+    sold_day: null,
+    sold_ts: null,
+    sold_price: null,
+    reason: null,
+    intraday: false,
+    days_held: null,
+    gross: null,
+    net: null,
+    ...over,
+  }
+}
+
+/** the same ten sold by hand at 1,300, three days later */
+export function soldLot(over: Partial<ShareLotOut> = {}): ShareLotOut {
+  return makeLot({
+    charges: 95,
+    sold_day: '2026-11-15',
+    sold_ts: T0 + 3 * 1440 * MIN,
+    sold_price: 1300,
+    reason: 'hand',
+    days_held: 3,
+    gross: 100,
+    net: 5,
+    ...over,
+  })
+}
+
+/** ten RELIANCE held for delivery, bought at 1,290 and at 1,300 now */
+export function makePosition(over: Partial<PositionOut> = {}): PositionOut {
+  return {
+    symbol: 'RELIANCE',
+    name: 'RELIANCE INDUSTRIES LTD',
+    product: 'DELIVERY',
+    qty: 10,
+    settled: 10,
+    sellable: 10,
+    average: 1290,
+    cost: 12_900,
+    charges: 38.92,
+    margin: 0,
+    target: null,
+    stop: null,
+    lots: [makeLot()],
+    ltp: 1300,
+    ltp_ts: T0,
+    close_price: 1299.9,
+    value: 12_999,
+    gross: 99,
+    net: 4,
+    day_gross: 128.7,
+    ...over,
+  }
+}
+
+/** an order to buy ten RELIANCE at 1,280, waiting for a seller */
+export function makeShareOrder(over: Partial<ShareOrderOut> = {}): ShareOrderOut {
+  return {
+    id: 'o1',
+    symbol: 'RELIANCE',
+    side: 'BUY',
+    product: 'DELIVERY',
+    qty: 10,
+    limit: 1280,
+    reason: 'hand',
+    day: '2026-11-12',
+    placed_ts: T0,
+    state: 'open',
+    done_ts: null,
+    quality: 'live',
+    filled: 0,
+    average: null,
+    value: 0,
+    charged: 0,
+    charges: [],
+    reserved: 12_838.76,
+    target: null,
+    stop: null,
+    ...over,
+  }
+}
+
+/** a share book with nothing in it */
+export function makeBook(over: Partial<ShareBookOut> = {}): ShareBookOut {
+  return {
+    holdings: [],
+    positions: [],
+    orders: [],
+    closed: [],
+    default_qty: 1,
+    reason: null,
+    ...over,
+  }
+}
+
+/** buying one RELIANCE for delivery at the market */
+export function makeShareQuote(over: Partial<ShareQuoteOut> = {}): ShareQuoteOut {
+  return {
+    symbol: 'RELIANCE',
+    name: 'RELIANCE INDUSTRIES LTD',
+    side: 'BUY',
+    product: 'DELIVERY',
+    qty: 1,
+    limit: null,
+    tick: 0.1,
+    lot: 1,
+    ltp: 1300,
+    bid: 1299.9,
+    ask: 1300.1,
+    lower_circuit: 1158.4,
+    upper_circuit: 1415.8,
+    held: 0,
+    sellable: 0,
+    average: null,
+    margin_pct: 20,
+    no_intraday: null,
+    price: 1300.1,
+    value: 1300.1,
+    cost: 25.13,
+    charges: [
+      { name: 'Brokerage', amount: 20 },
+      { name: 'Transaction tax', amount: 1.3 },
+    ],
+    needed: 1325.23,
+    available: 2_500_000,
+    settles_on: '2026-11-13',
+    refusal: null,
     ...over,
   }
 }

@@ -5,6 +5,11 @@ import type {
   PaperTradeDetailOut,
   PaperTradeOut,
   Product,
+  ShareHistoryOut,
+  ShareOrderOut,
+  ShareProduct,
+  ShareQuoteOut,
+  ShareSide,
   StatementKind,
   TicketOut,
   TradeDayOut,
@@ -39,9 +44,9 @@ function ticketQuery(t: TicketTarget): string {
   return q.toString()
 }
 
-/** The ticket for a trade opened by hand; a refusal comes back in `refusal`. */
-export async function fetchTicket(t: TicketTarget, signal?: AbortSignal): Promise<TicketOut> {
-  const res = await fetch(`/api/paper-trades/ticket?${ticketQuery(t)}`, signal ? { signal } : {})
+/** a GET whose refusal is worth showing: the server's reason, thrown as `Refused` */
+async function getOrRefused<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const res = await fetch(path, signal ? { signal } : {})
   if (!res.ok) {
     let reason = `request failed (${String(res.status)})`
     try {
@@ -52,7 +57,12 @@ export async function fetchTicket(t: TicketTarget, signal?: AbortSignal): Promis
     }
     throw new Refused(reason)
   }
-  return (await res.json()) as TicketOut
+  return (await res.json()) as T
+}
+
+/** The ticket for a trade opened by hand; a refusal comes back in `refusal`. */
+export function fetchTicket(t: TicketTarget, signal?: AbortSignal): Promise<TicketOut> {
+  return getOrRefused<TicketOut>(`/api/paper-trades/ticket?${ticketQuery(t)}`, signal)
 }
 
 /** Open a trade by hand. A level left out is the signal rule's at the fill. */
@@ -105,7 +115,7 @@ export interface TradeQuery {
 }
 
 /** `?k=v` of the filters set; an empty or missing one is left out */
-function query(q: TradeQuery | StatementQuery): string {
+function query(q: TradeQuery | StatementQuery | ShareDays): string {
   const params = new URLSearchParams()
   for (const [k, v] of Object.entries(q)) {
     if (typeof v === 'string' && v) params.set(k, v)
@@ -151,4 +161,73 @@ export function fetchBankStatement(
   signal?: AbortSignal,
 ): Promise<BankStatementOut> {
   return getJson<BankStatementOut>(`/api/bank/statement${query(q)}`, signal)
+}
+
+/** An order for shares as the trader asks for it (spec §8.12). */
+export interface ShareOrderAsk {
+  symbol: string
+  side: ShareSide
+  product: ShareProduct
+  qty: number
+  /** null: at the market */
+  limit: number | null
+  /** set on the shares bought */
+  target: number | null
+  stop: number | null
+}
+
+/** What an order would be now; a refusal comes back in `refusal`. */
+export function fetchShareQuote(ask: ShareOrderAsk, signal?: AbortSignal): Promise<ShareQuoteOut> {
+  const q = new URLSearchParams()
+  for (const k of ['symbol', 'side', 'product', 'qty', 'limit', 'target', 'stop'] as const) {
+    if (ask[k] !== null) q.set(k, String(ask[k]))
+  }
+  return getOrRefused<ShareQuoteOut>(`/api/share-book/ticket?${q.toString()}`, signal)
+}
+
+/** place a paper order: it fills against the book at once, and what is left waits */
+export function submitShareOrder(ask: ShareOrderAsk): Promise<ShareOrderOut> {
+  return postJson<ShareOrderOut>('/api/share-book', ask)
+}
+
+const orderPath = (id: string) => `/api/share-book/${encodeURIComponent(id)}`
+
+/** change a waiting order: `qty` is all of it, what has filled included */
+export function changeShareOrder(
+  id: string,
+  qty: number,
+  limit: number | null,
+): Promise<ShareOrderOut> {
+  return postJson<ShareOrderOut>(orderPath(id), { qty, limit }, 'PATCH')
+}
+
+/** take a waiting order back; what has filled stays */
+export function withdrawShareOrder(id: string): Promise<ShareOrderOut> {
+  return postJson<ShareOrderOut>(orderPath(id), undefined, 'DELETE')
+}
+
+export interface ShareLevels {
+  target: number | null
+  stop: number | null
+}
+
+/** the target and the stop on shares held; null takes one off */
+export function setShareLevels(
+  symbol: string,
+  product: ShareProduct,
+  levels: ShareLevels,
+): Promise<ShareLevels> {
+  const path = `/api/share-book/levels/${product}/${encodeURIComponent(symbol)}`
+  return postJson<ShareLevels>(path, levels, 'PUT')
+}
+
+export interface ShareDays {
+  /** ISO days; '' for no bound */
+  from: string
+  to: string
+}
+
+/** the orders placed, and the shares sold, on some days */
+export function fetchShareHistory(days: ShareDays, signal?: AbortSignal): Promise<ShareHistoryOut> {
+  return getJson<ShareHistoryOut>(`/api/share-book/history${query(days)}`, signal)
 }

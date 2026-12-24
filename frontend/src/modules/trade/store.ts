@@ -1,6 +1,13 @@
 import { create } from 'zustand'
 
-import type { BankOut, ExitReason, FillQuality, PaperTradeOut, TradeHello } from './types'
+import type {
+  BankOut,
+  ExitReason,
+  FillQuality,
+  PaperTradeOut,
+  ShareBookOut,
+  TradeHello,
+} from './types'
 
 /** What the Trade page's Trades and Analytics tabs are narrowed to; '' is no filter. */
 export interface TradeFilters {
@@ -19,6 +26,8 @@ interface TradeStore {
   trades: PaperTradeOut[]
   /** the paper bank (spec §8.5); null until the first hello */
   bank: BankOut | null
+  /** the shares held and today's orders (spec §8.12); null until the first hello */
+  shareBook: ShareBookOut | null
   /** the trade whose chart drawer is open; null: none */
   chartTradeId: string | null
   /** shared by the two tabs, until the page is reloaded */
@@ -29,19 +38,22 @@ interface TradeStore {
   /** trades opened, closed or moved, over the ones held */
   applyTrades: (t: PaperTradeOut[]) => void
   applyBank: (bank: BankOut) => void
+  applyShareBook: (book: ShareBookOut) => void
   showTradeChart: (tradeId: string | null) => void
   setFilters: (change: Partial<TradeFilters>) => void
 }
 
-/** The trade module's live state: its part of hello, then the `paper_trade` and `bank` frames. */
+/** The trade module's live state: its part of hello, then the `paper_trade`, `share_book` and
+ * `bank` frames. */
 export const useTradeStore = create<TradeStore>((set) => ({
   trades: [],
   bank: null,
+  shareBook: null,
   chartTradeId: null,
   filters: NO_FILTERS,
 
   applyHello: (p) => {
-    set({ trades: p.paper_trades ?? [], bank: p.bank ?? null })
+    set({ trades: p.paper_trades ?? [], bank: p.bank ?? null, shareBook: p.share_book ?? null })
   },
   applyTrades: (incoming) => {
     set((s) => {
@@ -52,6 +64,9 @@ export const useTradeStore = create<TradeStore>((set) => ({
   },
   applyBank: (bank) => {
     set({ bank })
+  },
+  applyShareBook: (shareBook) => {
+    set({ shareBook })
   },
   showTradeChart: (chartTradeId) => {
     set({ chartTradeId })

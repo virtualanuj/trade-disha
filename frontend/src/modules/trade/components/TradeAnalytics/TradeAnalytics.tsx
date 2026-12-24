@@ -23,6 +23,8 @@ interface Props {
   latest?: PaperTradeOut[]
   /** today's section, first on the tab and apart from the filters */
   today?: ReactNode
+  /** the shares sold, after the trades: a group of their own */
+  shares?: ReactNode
   load?: LoadTrades
 }
 
@@ -36,6 +38,7 @@ export function TradeAnalytics({
   revision,
   latest = [],
   today,
+  shares,
   load = fetchPaperTrades,
 }: Props) {
   const { loaded, error, open, closed } = useTradeRows(load, revision, latest)
@@ -65,6 +68,7 @@ export function TradeAnalytics({
           <MarketBox trades={shown} />
         </>
       )}
+      {shares}
     </section>
   )
 }

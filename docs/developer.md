@@ -15,12 +15,12 @@ Companion documents:
   §23 to §27 bullion).
 - [dd.md](dd.md): the data dictionary.
 
-Paths are relative to `backend/packages/` unless they start with `frontend/`, `config/`
-or `docs/`. Numbers quoted are the defaults in the seed files (`config/nse/params.toml`
-for NIFTY, `config/bullion/params.toml` for the metals, `config/trade/params.toml` for the
-hints, settlement, the charges and the paper bank, `config/core/params.toml` for the
-headlines). Those only seed a new database, so the values in force are whatever the
-Config drawer last saved.
+Paths are relative to `backend/packages/` unless they start with `frontend/`, `config/` or
+`docs/`. Numbers quoted are the defaults in the seed files (`config/nse/params.toml` for NIFTY,
+`config/bullion/params.toml` for the metals, `config/shares/params.toml` for the shares' orders,
+`config/trade/params.toml` for the hints, settlement, the charges and the paper bank,
+`config/core/params.toml` for the headlines). Those only seed a new database, so the values in
+force are whatever the Config drawer last saved.
 
 ---
 
@@ -46,9 +46,9 @@ a namespace with no `__init__.py`) and its tests in `tests/`. Paths below are wr
 | `coinbase` | connector | the world's gold and silver futures, public prices with no login | core |
 | `macro` | market | USD/INR, crude and the MCX gold and silver near futures, for both biases' macro votes; MCX's clock | core |
 | `nse` | market | NIFTY: the option chain, bias, signals, order flow, outcomes, GIFT Nifty, FII and DII figures, the expiry week's chart | core, macro |
-| `shares` | market | NSE's shares: which there are, the trader's list, prices, circuit limits, the five-level book, minutes and days; no bias and no signals | core |
+| `shares` | market | NSE's shares: which there are, the trader's list, prices, circuit limits, the five-level book, minutes and days, and each share's terms for the orders; no bias and no signals | core |
 | `bullion` | market | GOLD, GOLDM, SILVER, SILVERM: tracker, MCX options, spot prices, bias, the desk | core, macro |
-| `trade` | feature | paper trades, the paper bank that funds them, their charges, payments and settlement, the hints on open trades, their routes and frames | core |
+| `trade` | feature | paper trades, the share book (orders, lots, holdings), the paper bank that funds both, their charges, payments and settlement, the hints on open trades, their routes and frames | core |
 | `testsupport` | tests only | the shared fixtures and helpers (a pytest plugin) | core |
 
 `core:tests/test_boundaries.py` keeps the layering: core imports no market or connector, no
@@ -109,7 +109,8 @@ A connector package declares a `ConnectorDeclaration` (`core:connections.py`) in
 A `Connection` has `auth_state()`, `login_kind()`, `open_stream()` (a `MarketDataProvider`, or
 None while it cannot open), `housekeeping(now_ms)` and `close()`, and serves **capabilities**:
 `InstrumentSource`, `CandleSource`, `DailyCandleSource`, `QuoteSource`, `OptionChainSource`,
-`NewsSource`, `LoginState`, `MarketDaySource` (holidays), and for a spot stream `SpotHistory`.
+`NewsSource`, `LoginState`, `MarketDaySource` (holidays), `IntradayMargins` (shares), and for
+a spot stream `SpotHistory`.
 They are protocols in core's types, so no broker JSON, URL or token reaches a market. Markets ask
 for a role, `exchange_feed` (NSE, MCX, NCD keys) or `spot_metals` (XAUUSD, XAGUSD), never a
 broker. The session's `ConnectionHub` binds each role to a connection, counts each market's keys
@@ -708,7 +709,9 @@ Tests: `backend/packages/bullion/tests/test_bias.py`,
    market is an app's first), `starting_keys` on a role under its owner names, the
    housekeeping phases, its gap builders and liveness, and a book of paper trades on its
    `TradeRules` (`session.trading.open_book`, called after its signals) if it
-   trades. Pure maths in `indicators/`, the engines in `engine/`.
+   trades, or, for something held with no end date, a share book
+   (`session.trading.open_share_book`, spec §8.12). Pure maths in `indicators/`, the
+   engines in `engine/`.
 6. **Its data.** Tables in `store/migrations/001_*.sql`, in
    `[project.entry-points."tradedisha.schemas"]`; its tick stores (`tick_stores`, with each
    owner name in its part's `owners`) and feed-event kinds.

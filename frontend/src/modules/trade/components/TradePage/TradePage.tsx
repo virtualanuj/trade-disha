@@ -3,23 +3,36 @@ import type { ComponentType } from 'react'
 import { AnalyticsIcon, BankIcon, TradesIcon } from '../../../../core/components/Icons/Icons'
 import type { PageProps } from '../../../../core/lib/modules'
 import { useHash } from '../../../../core/lib/view'
-import { ANALYTICS_HASH, ANALYTICS_LABEL, BANK_HASH, BANK_LABEL } from '../../lib/views'
+import {
+  ANALYTICS_HASH,
+  ANALYTICS_LABEL,
+  BANK_HASH,
+  BANK_LABEL,
+  SHARES_HASH,
+  SHARES_LABEL,
+} from '../../lib/views'
+import { useTradeStore } from '../../store'
 import {
   LiveBank,
   LiveBankStatement,
+  LiveShareBook,
   LiveTradeAnalytics,
   LiveTradeLog,
 } from '../TradeLive/TradeLive'
 
 /**
- * The Trade page: the paper bank on top, then the trades, their analytics or the bank's
- * statement. Each view has its own hash (#trades, #analytics, #bank), so a reload, the back
- * button and a link keep it.
+ * The Trade page: the paper bank on top, then the trades, the shares held, the analytics or
+ * the bank's statement. Each view has its own hash (#trades, #shares, #analytics, #bank), so a
+ * reload, the back button and a link keep it. An app with shares and no other market to trade
+ * opens on the shares, and has no list of other trades.
  */
 export function TradePage(props: PageProps) {
   const hash = useHash()
   const onBank = hash === BANK_HASH
   const onAnalytics = hash === ANALYTICS_HASH
+  const hasShares = useTradeStore((s) => s.shareBook?.reason === null)
+  const hasTrades = props.markets.length > 0 || !hasShares
+  const onShares = hasShares && !onBank && !onAnalytics && (hash === SHARES_HASH || !hasTrades)
   return (
     <div className="flex min-w-0 flex-1 flex-col text-xs" data-testid="trade-page">
       <div className="flex flex-col gap-2 px-4 pt-4">
@@ -27,12 +40,22 @@ export function TradePage(props: PageProps) {
           <LiveBank />
         </div>
         <nav className="flex border-b border-border" aria-label="Trades and bank">
-          <ViewLink
-            href="#trades"
-            label="Trades"
-            Icon={TradesIcon}
-            active={!onBank && !onAnalytics}
-          />
+          {hasTrades ? (
+            <ViewLink
+              href="#trades"
+              label="Trades"
+              Icon={TradesIcon}
+              active={!onBank && !onAnalytics && !onShares}
+            />
+          ) : null}
+          {hasShares ? (
+            <ViewLink
+              href={`#${SHARES_HASH}`}
+              label={SHARES_LABEL}
+              Icon={TradesIcon}
+              active={onShares}
+            />
+          ) : null}
           <ViewLink
             href={`#${ANALYTICS_HASH}`}
             label={ANALYTICS_LABEL}
@@ -46,6 +69,8 @@ export function TradePage(props: PageProps) {
         <LiveBankStatement {...props} />
       ) : onAnalytics ? (
         <LiveTradeAnalytics {...props} />
+      ) : onShares ? (
+        <LiveShareBook />
       ) : (
         <LiveTradeLog {...props} />
       )}

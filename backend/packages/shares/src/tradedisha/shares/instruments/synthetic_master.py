@@ -113,6 +113,17 @@ def quotes(shares: Iterable[Instrument]) -> dict[str, Quote]:
     return out
 
 
+def margins(shares: Iterable[Instrument]) -> dict[str, float]:
+    """Intraday margins as the broker's list gives them: a fifth of an order's value, half for
+    a few, and none for the trade-to-trade and small companies' series."""
+    half = {"TATAINVEST", "IDEAFORGE"}
+    return {
+        i.instrument_key: 50.0 if i.trading_symbol in half else 20.0
+        for i in shares
+        if i.series == "EQ" and i.trading_symbol != "STEELCITY"  # one the broker leaves out
+    }
+
+
 def universes(
     shares: Iterable[Instrument], is_open: Callable[[int], bool] | None
 ) -> list[SyntheticUniverse]:

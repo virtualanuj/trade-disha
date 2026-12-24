@@ -36,6 +36,7 @@ if TYPE_CHECKING:
     from tradedisha.core.api.ws import WsHub
     from tradedisha.core.app_state import AppState
     from tradedisha.core.clock import MarketClock
+    from tradedisha.core.engine.share_book import ShareBook
     from tradedisha.core.engine.trading import MarketTrading, Trading
     from tradedisha.core.feed.bus import StampedTick
     from tradedisha.core.feed.provider import SubscriptionChange
@@ -187,6 +188,10 @@ class MarketPart:
 
     def trading(self) -> MarketTrading | None:
         """What the market trades on paper, and its book once loaded; None: no trades."""
+        return None
+
+    def share_book(self) -> ShareBook | None:
+        """The shares' orders and holdings (spec §8.12), once loaded; None: not this market's."""
         return None
 
     # -- the Data drawer --------------------------------------------------------

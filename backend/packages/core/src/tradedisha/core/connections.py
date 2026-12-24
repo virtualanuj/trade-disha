@@ -225,11 +225,17 @@ class InstitutionSource(Protocol):
         order. A day not published yet is missing."""
 
 
+class IntradayMargins(Protocol):
+    async def intraday_margins(self, day: date) -> dict[str, float]:
+        """What an intraday order in each share holds, % of its value, by instrument key. A
+        share left out has no intraday. Needs no login."""
+
+
 @runtime_checkable
 class MarketDaySource(Protocol):
     async def market_days(self) -> list[MarketDay]:
-        """The days of this year that NSE and MCX are shut or keep other hours. Needs no
-        login."""
+        """The days of this year that NSE and MCX are shut or keep other hours, and those only
+        the banks are shut. Needs no login."""
 
 
 class QuotesAndCandles(QuoteSource, CandleSource, Protocol):
@@ -245,6 +251,7 @@ class ExchangeRest(
     OptionChainSource,
     NewsSource,
     InstitutionSource,
+    IntradayMargins,
     Protocol,
 ):
     """Everything the `exchange_feed` connection serves over REST."""

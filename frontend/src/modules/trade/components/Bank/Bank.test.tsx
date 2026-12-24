@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 
 import type { BankOut } from '../../types'
-import { makeBank, trade } from '../../test/fixtures'
+import { makeBank, makePosition, trade } from '../../test/fixtures'
 import { Bank } from './Bank'
 
 const opened = Date.UTC(2026, 10, 20, 4, 0) // 20/11/2026 09:30 IST
@@ -44,6 +44,21 @@ describe('Bank', () => {
     expect(notice).toHaveTextContent('Margin call: ₹18,658 short. From 23/11/2026 10:00')
     rerender(<Bank bank={bank} />)
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('shows the money in shares and on waiting orders, only when there is some', () => {
+    const { rerender } = render(<Bank bank={bank} />)
+    expect(screen.getByTestId('bank')).not.toHaveTextContent(/In shares|Kept for orders/)
+    rerender(
+      <Bank
+        bank={{ ...bank, shares_at_cost: 12_900, on_orders: 5_120 }}
+        openTrades={[trade]}
+        shares={[makePosition({ net: 400 })]}
+      />,
+    )
+    expect(screen.getByTestId('bank')).toHaveTextContent('In shares ₹12,900')
+    expect(screen.getByTestId('bank')).toHaveTextContent('Kept for orders ₹5,120')
+    expect(screen.getByTestId('bank-unrealised')).toHaveTextContent('+₹990')
   })
 
   it('shows the cash, the margin held, what is free and the P&L since the bank opened', () => {

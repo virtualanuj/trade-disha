@@ -161,7 +161,7 @@ In the order they were built; the sections below follow the same order.
 | E100 | Code clean-up and one vocabulary | 23/12/2026 | built |
 | E101 | NIFTY's IV in percent | 24/12/2026 | built |
 | E102 | The greeks | 24/12/2026 | built: recorded, shown, and in the signals (off) |
-| E103 | Paper trading NSE shares | 24/12/2026 | stages 1 and 2 of 7 built: app lists, seeing shares |
+| E103 | Paper trading NSE shares | 24/12/2026 | stages 1 to 3 of 7 built: app lists, seeing shares, buying and selling |
 | — | Docs compaction | 22/12/2026 | done |
 | E86 | A cloud server | — | planned: [deploy.md](deploy.md), Part 3 |
 | S3 | Switch the trigger on, on evidence | — | planned: after five live sessions of shadow data |
@@ -3104,9 +3104,16 @@ Seven stages, each with something to look at (enhancements.md, item 103, has the
     7 s and 16 s; memory 84 MB and 89 MB; about 200 bytes a tick on disk.
   - Not measured: a live day. The benchmark's recording (spec §13.6) has no shares, so the README's
     figures for `full` are from before them.
-- **Stage 3, buy and sell (planned).** A share book beside the trade manager (`trade:shares/`):
-  delivery and intraday buying, market and limit orders, part fills, charges, settlement, holdings,
-  positions, orders, analytics.
+- **Stage 3, buy and sell (built).** A share book beside the trade manager (`trade:shares/`, spec
+  §8.12): delivery and intraday buying, market and limit orders, part fills, averaging, part sales,
+  charges, settlement, target and stop, the square-off, holdings, positions, orders, analytics.
+  - Core gained the seam (`core:engine/share_book.py`, `Trading.open_share_book`), the settlement
+    day and the banks' holidays; `upstox` the day's intraday margins; `shares` its parameter
+    section. `trade` has five tables of its own (migration 002) and `trade.share_charges`.
+  - `PaperTradeManager` and `paper_trades` are as they were; the bank adds the shares' moves to
+    its balance, statement and day view.
+  - The page has the ticket, the buttons under a share, and the Trade page's Shares view.
+  - Not measured: fills and charges beside Upstox's own calculator on a live day.
 - **Stage 4, company events (planned).** Dividend, bonus and split on the ex-date.
 - **Stage 5, short selling (planned).** Intraday shorts and the auction.
 - **Stage 6, margin funding (planned).** The borrowed part, interest, pledge fees, margin calls.

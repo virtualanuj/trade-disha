@@ -223,6 +223,14 @@ export interface TicketProps {
   onClose: () => void
 }
 
+/** what the open share's buttons are given, by the market that shows the share */
+export interface ShareActionsProps {
+  /** the share open on the tab, by its NSE symbol */
+  symbol: string
+  /** its price now, from the socket */
+  ltp: number | null
+}
+
 /**
  * What the module that keeps the trades adds to the page (spec §11.4): the `trade`
  * module's paper trades and bank. Core and the markets reach it only through `useTrading`,
@@ -239,6 +247,8 @@ export interface TradingContribution {
   SignalActions: ComponentType<SignalActionsProps>
   /** a trade by hand */
   Ticket: ComponentType<TicketProps>
+  /** under the open share: buying and selling it, and what is held of it */
+  ShareActions: ComponentType<ShareActionsProps>
 }
 
 export interface FrontendModule {

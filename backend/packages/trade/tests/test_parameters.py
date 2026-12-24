@@ -15,3 +15,8 @@ def test_a_stored_version_without_a_bank_still_loads() -> None:
 def test_a_stored_version_without_the_charges_still_loads() -> None:
     p = TradeParams.model_validate(saved_without(TradeParams(), "charges"))
     assert p.charges.brokerage_per_order == 20.0
+
+
+def test_a_stored_version_without_the_share_charges_still_loads() -> None:
+    p = TradeParams.model_validate(saved_without(TradeParams(), "share_charges"))
+    assert p.share_charges.delivery_brokerage == 20.0

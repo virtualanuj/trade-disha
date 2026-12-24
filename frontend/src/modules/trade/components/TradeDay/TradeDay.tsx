@@ -15,6 +15,7 @@ import type { DayFigures } from '../../lib/tradeDay'
 import { REASON_TEXT, timeOn } from '../../lib/tradeText'
 import { useTradeStore } from '../../store'
 import type { DayCashOut, PaperTradeOut, TradeDayOut } from '../../types'
+import { SoldShares } from '../SoldShares/SoldShares'
 import { Figure } from '../TradeSummary/TradeSummary'
 
 export type LoadDay = (day: string, signal: AbortSignal) => Promise<TradeDayOut>
@@ -105,6 +106,7 @@ export function TradeDay({ marketDay, revision, latest = [], load = fetchTradeDa
           <Results f={figures} today={fetched.today} />
           <Cash cash={fetched.cash} today={fetched.today} />
           <DayTrades f={figures} day={fetched.day} today={fetched.today} />
+          {figures.sold ? <SoldShares lots={fetched.shares} /> : null}
         </>
       ) : error ? null : (
         <div className="text-fg-muted">Loading…</div>
@@ -119,13 +121,13 @@ const count = (n: number, what: string) => `${String(n)} ${what}`
 function Results({ f, today }: { f: DayFigures; today: boolean }) {
   const s = f.summary
   return (
-    <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-5">
+    <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-6">
       <Figure
         label="Net profit / loss"
         value={fmtMoney(f.net)}
         cls={pnlColour(f.net)}
         sub={today ? 'closed and open together' : 'trades closed that day'}
-        help="After charges. A trade held overnight counts whole on the day it closes."
+        help="After charges. A trade held overnight, or a share, counts whole on the day it is closed or sold; the shares still held are on the Shares view."
         id="day-net"
       />
       <Figure
@@ -147,6 +149,16 @@ function Results({ f, today }: { f: DayFigures; today: boolean }) {
         }
         id="day-open"
       />
+      {f.sold ? (
+        <Figure
+          label="Shares sold"
+          value={fmtMoney(f.sold.net)}
+          cls={pnlColour(f.sold.net)}
+          sub={`${count(f.sold.count, f.sold.count === 1 ? 'purchase' : 'purchases')} sold · charges ${fmtRupees(f.sold.charges)}`}
+          help="Net, after the charges of buying and selling"
+          id="day-shares"
+        />
+      ) : null}
       <Figure
         label="Hit rate"
         value={s.hitRate === null ? '—' : `${(s.hitRate * 100).toFixed(0)}%`}
@@ -180,7 +192,7 @@ function Cash({ cash, today }: { cash: DayCashOut; today: boolean }) {
         label="Cash out"
         value={fmtMoney(cash.paid_out)}
         cls={pnlColour(cash.paid_out)}
-        help="Option premiums, futures losses, charges and withdrawals"
+        help="Option premiums, shares bought, futures losses, charges and withdrawals"
         id="day-cash-out"
       />
       <Figure
@@ -194,7 +206,7 @@ function Cash({ cash, today }: { cash: DayCashOut; today: boolean }) {
         value={fmtMoney(cash.arriving)}
         cls={pnlColour(cash.arriving)}
         sub="not in the cash yet"
-        help="What the day's option sales and futures gains bring in the next working day. This is why the cash does not move by the day's profit."
+        help="What the day's sales of options and shares, and futures gains, bring in the next working day. This is why the cash does not move by the day's profit."
         id="day-cash-later"
       />
     </div>
@@ -205,6 +217,7 @@ function Cash({ cash, today }: { cash: DayCashOut; today: boolean }) {
 function DayTrades({ f, day, today }: { f: DayFigures; day: string; today: boolean }) {
   const trades = [...f.held, ...f.closed]
   if (trades.length === 0) {
+    if (f.sold) return null
     return (
       <div className="border-t border-border/60 pt-3 text-fg-muted">
         {today ? 'No trades today.' : 'No trades that day.'}

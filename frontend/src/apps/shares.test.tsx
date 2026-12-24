@@ -13,6 +13,8 @@ import {
   makeShares,
 } from '../modules/shares/test/fixtures'
 import { useSharesStore } from '../modules/shares/store'
+import { useTradeStore } from '../modules/trade/store'
+import { makeBook, makePosition } from '../modules/trade/test/fixtures'
 import type { SharesHealth } from '../modules/shares/types'
 import { APP } from './shares'
 import { resetStores } from './test/modules'
@@ -134,6 +136,23 @@ describe('the shares app’s page', () => {
     })
     expect(asked.map((a) => a.path)).toContain('/api/shares/RELIANCE/days')
     expect(lastChart()).toMatchObject({ barMs: 86_400_000, legend: false })
+  })
+
+  it('buys and sells the open share on paper, and opens the Trade page on the shares', async () => {
+    act(() => {
+      useTradeStore.setState({ shareBook: makeBook({ holdings: [makePosition()] }) })
+    })
+    render(<App app={APP} />)
+    const actions = within(screen.getByTestId('share-actions'))
+    expect(actions.getByTestId('share-held')).toHaveTextContent('10 held at 1,290.00')
+    fireEvent.click(actions.getByRole('button', { name: 'Sell' }))
+    expect(screen.getByRole('dialog', { name: 'Paper order RELIANCE' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Trade' }))
+    expect(await screen.findByTestId('held-RELIANCE')).toBeInTheDocument()
+    act(() => {
+      location.hash = ''
+      window.dispatchEvent(new HashChangeEvent('hashchange'))
+    })
   })
 
   it('has the open share on the top bar, at the tab’s market', () => {

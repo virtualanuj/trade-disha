@@ -12,6 +12,8 @@ const cashMove = {
   direction: null,
   strike: null,
   trading_symbol: null,
+  order_id: null,
+  qty: null,
   own: true,
 } as const
 
@@ -21,6 +23,8 @@ const NIFTY_TRADE = {
   direction: 'BUY_CE',
   strike: 25_000,
   trading_symbol: 'NIFTY 25000 CE',
+  order_id: null,
+  qty: null,
   own: true,
 } as const
 
@@ -268,6 +272,8 @@ describe('BankStatement: the paper bank’s cash moves', () => {
       direction: 'SELL_FUT',
       strike: 0,
       trading_symbol: 'GOLD FUT 05 FEB 27',
+      order_id: null,
+      qty: null,
       own: false,
     }
     setup({ rows: [...rows.slice(0, 1), other, ...rows.slice(1, 2)] })
@@ -300,5 +306,48 @@ describe('BankStatement: the paper bank’s cash moves', () => {
     const load = vi.fn().mockRejectedValue(new Error('boom'))
     render(<BankStatement markets={[]} revision={0} cashMoves="" load={load} />)
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the statement: boom')
+  })
+
+  it('names a share and how many, and links to the shares held', async () => {
+    const bought: StatementRowOut = {
+      ...cashMove,
+      ...still,
+      ts: T0 + 900_000,
+      kind: 'BUY',
+      cash: -12_939,
+      charges: 39,
+      index: 'SHARES',
+      trading_symbol: 'RELIANCE',
+      order_id: 'o1',
+      qty: 10,
+    }
+    setup({ rows: [bought, { ...bought, order_id: 'o2', kind: 'SELL', own: false }] })
+    const [sold, line] = await screen.findAllByTestId('statement-row')
+    if (!line || !sold) throw new Error('two rows')
+    expect(line).toHaveTextContent('Shares bought')
+    expect(within(line).getByRole('link', { name: 'RELIANCE ×10' })).toHaveAttribute(
+      'href',
+      '#shares',
+    )
+    expect(sold).toHaveTextContent('Shares sold')
+    expect(within(sold).queryByRole('link')).toBeNull()
+  })
+
+  it('filters by shares only where the app has them', async () => {
+    const load = vi.fn().mockResolvedValue({ rows })
+    const page = (shares: boolean) => (
+      <BankStatement markets={['NIFTY']} shares={shares} revision={0} cashMoves="" load={load} />
+    )
+    const { rerender } = render(page(false))
+    await screen.findAllByTestId('statement-row')
+    expect(screen.queryByRole('option', { name: 'Shares' })).toBeNull()
+    rerender(page(true))
+    fireEvent.change(screen.getByLabelText('Market'), { target: { value: 'SHARES' } })
+    await waitFor(() => {
+      expect(load).toHaveBeenLastCalledWith(
+        { index: 'SHARES', kind: '', from: '', to: '' },
+        expect.any(AbortSignal),
+      )
+    })
   })
 })

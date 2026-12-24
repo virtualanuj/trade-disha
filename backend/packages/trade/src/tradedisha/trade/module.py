@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from tradedisha.core.modules import AppModule
 from tradedisha.trade.api.frames import TradeFrames
+from tradedisha.trade.api.share_book import router as share_book_router
 from tradedisha.trade.api.trade_path import router as trade_path_router
 from tradedisha.trade.api.trades import router as trades_router
 from tradedisha.trade.desk import TradeDesk
@@ -29,7 +30,7 @@ class TradeModule(AppModule):
     params = TRADE_SECTION
 
     def routers(self) -> list[APIRouter]:
-        return [trades_router, trade_path_router]
+        return [trades_router, trade_path_router, share_book_router]
 
     def trading(self, session: Session) -> Trading | None:
         return TradeDesk(session)

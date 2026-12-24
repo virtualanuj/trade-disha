@@ -2,8 +2,11 @@ import { Refused } from '../../core/api/client'
 import type { TicketTarget } from '../../core/api/types'
 import { stubFetch } from '../../core/test/fetch'
 import {
+  changeShareOrder,
   closePaperTrade,
   fetchBankStatement,
+  fetchShareHistory,
+  fetchShareQuote,
   fetchTradeDay,
   fetchPaperTradeDetail,
   fetchPaperTrades,
@@ -11,10 +14,13 @@ import {
   fetchTradePath,
   openManualTrade,
   openPaperTrade,
+  setShareLevels,
   setTradeLevels,
   setTradeProduct,
+  submitShareOrder,
+  withdrawShareOrder,
 } from './api'
-import { trade } from './test/fixtures'
+import { makeShareOrder, trade } from './test/fixtures'
 
 const CALL: TicketTarget = { index: 'NIFTY', direction: 'BUY_CE', strike: 25_000 }
 const GOLD: TicketTarget = {
@@ -175,5 +181,57 @@ describe('the Trade page', () => {
     await fetchPaperTradeDetail('t1')
     await fetchTradePath('t1')
     expect(asked.map((a) => a.path)).toEqual(['/api/paper-trades/t1', '/api/paper-trades/t1/path'])
+  })
+})
+
+describe('share orders', () => {
+  const ORDER = {
+    symbol: 'M&M',
+    side: 'BUY',
+    product: 'DELIVERY',
+    qty: 10,
+    limit: null,
+    target: null,
+    stop: 1200,
+  } as const
+
+  it('asks what an order would be, leaving out what is not set', async () => {
+    const asked = stubFetch()
+    await fetchShareQuote(ORDER)
+    await fetchShareQuote({ ...ORDER, side: 'SELL', product: 'INTRADAY', limit: 0, stop: null })
+    expect(asked.map((a) => a.path)).toEqual([
+      '/api/share-book/ticket?symbol=M%26M&side=BUY&product=DELIVERY&qty=10&stop=1200',
+      '/api/share-book/ticket?symbol=M%26M&side=SELL&product=INTRADAY&qty=10&limit=0',
+    ])
+  })
+
+  it('places, changes and takes back an order, and sets the levels', async () => {
+    const asked = stubFetch(makeShareOrder())
+    expect(await submitShareOrder(ORDER)).toEqual(makeShareOrder())
+    await changeShareOrder('o1', 12, null)
+    await withdrawShareOrder('o1')
+    await setShareLevels('M&M', 'DELIVERY', { target: 1400, stop: null })
+    expect(asked).toEqual([
+      { method: 'POST', path: '/api/share-book', body: ORDER },
+      { method: 'PATCH', path: '/api/share-book/o1', body: { qty: 12, limit: null } },
+      { method: 'DELETE', path: '/api/share-book/o1' },
+      {
+        method: 'PUT',
+        path: '/api/share-book/levels/DELIVERY/M%26M',
+        body: { target: 1400, stop: null },
+      },
+    ])
+  })
+
+  it("says the server's reason when it refuses", async () => {
+    stubFetch({ detail: 'no M&M is held' }, 409)
+    await expect(submitShareOrder(ORDER)).rejects.toThrow('no M&M is held')
+    await expect(fetchShareQuote(ORDER)).rejects.toBeInstanceOf(Refused)
+  })
+
+  it('reads the past orders of the days given', async () => {
+    const asked = stubFetch()
+    await fetchShareHistory({ from: '2026-12-01', to: '' })
+    expect(asked.map((a) => a.path)).toEqual(['/api/share-book/history?from=2026-12-01'])
   })
 })

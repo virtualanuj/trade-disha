@@ -138,6 +138,22 @@ def test_the_next_trading_day_skips_weekends_and_holidays() -> None:
     assert closed.next_trading_day(thu) == date(2026, 11, 17)
 
 
+def test_shares_and_money_change_hands_only_when_the_banks_are_open() -> None:
+    cal = MarketCalendar(
+        holidays=frozenset({date(2026, 12, 25)}),
+        opens={date(2026, 11, 8): time(14, 20), date(2026, 11, 9): time(18, 0)},
+        closes={date(2026, 11, 8): time(15, 30), date(2026, 11, 9): time(19, 0)},
+        banks_shut=frozenset({date(2026, 8, 26)}),
+    )
+    c = _mcx(datetime(2026, 8, 25, 10, 0, tzinfo=IST), cal)
+    assert c.settlement_day(date(2026, 8, 24)) == date(2026, 8, 25)
+    assert c.settlement_day(date(2026, 8, 25)) == date(2026, 8, 27)  # it trades on the 26th
+    assert c.settlement_day(date(2026, 8, 26)) == date(2026, 8, 27)
+    assert c.settlement_day(date(2026, 12, 24)) == date(2026, 12, 28)  # Christmas, a weekend
+    # Diwali's sessions, on a Sunday and on a weekday evening, settle nothing
+    assert c.settlement_day(date(2026, 11, 6)) == date(2026, 11, 10)
+
+
 def test_a_late_open_is_a_trading_day() -> None:
     late = MarketCalendar(frozenset(), {date(2026, 11, 13): time(17, 0)})
     c = _mcx(datetime(2026, 11, 12, 23, 0, tzinfo=IST), late)

@@ -1,6 +1,6 @@
 /*
- * The trade module's types: a hand-written mirror of `trade:api/trades.py` and
- * `trade:api/trade_path.py`, and the frames it sends. Change both sides together.
+ * The trade module's types: a hand-written mirror of `trade:api/trades.py`,
+ * `trade:api/trade_path.py` and `trade:api/share_book.py`, and the frames it sends. Change both sides together.
  */
 import type { BiasPoint, FrameBase, SignalDirection, SignalOut } from '../../core/api/types'
 
@@ -64,6 +64,10 @@ export interface BankOut {
   available: number
   /** the same with what options were sold for, which buys options at once */
   available_options: number
+  /** kept for the share orders still waiting, already out of `available` */
+  on_orders: number
+  /** what the shares held were bought for, already out of `balance` */
+  shares_at_cost: number
   /** what closed trades bring in later, and by day, soonest first */
   arriving: number
   arrivals: ArrivalOut[]
@@ -83,6 +87,9 @@ export type StatementKind =
   | 'DAILY'
   | 'RELEASE'
   | 'ARRIVE'
+  // shares (spec §8.12)
+  | 'BUY'
+  | 'SELL'
   // trades opened before the payments (spec §8.9)
   | 'BLOCK'
   | 'SETTLE'
@@ -110,6 +117,9 @@ export interface StatementRowOut {
   direction: SignalDirection | null
   strike: number | null
   trading_symbol: string | null
+  /** the share order it belongs to, and its shares; null for any other row */
+  order_id: string | null
+  qty: number | null
   /** a cash move, or a trade of this app's markets; false: another app's market's trade,
    * shown as a plain ledger row without its detail (one account per database) */
   own: boolean
@@ -140,6 +150,8 @@ export interface TradeDayOut {
   today: boolean
   /** held at any time that day, newest first */
   trades: PaperTradeOut[]
+  /** the shares sold that day, newest first (spec §8.12) */
+  shares: ShareLotOut[]
   cash: DayCashOut
 }
 
@@ -360,9 +372,171 @@ export interface BankFrame extends FrameBase {
   payload: BankOut
 }
 
+export type ShareSide = 'BUY' | 'SELL'
+/** paid in full and kept, or bought on a margin and sold the same day (spec §8.12) */
+export type ShareProduct = 'DELIVERY' | 'INTRADAY'
+/** who sold shares: the trader, a level the trader set, or the app at the square-off */
+export type ShareReason = 'hand' | 'target' | 'stop' | 'square_off'
+export type ShareOrderState = 'open' | 'filled' | 'lapsed' | 'withdrawn'
+
+/** One fill of a share order. */
+export interface FillOut {
+  ts: number
+  price: number
+  qty: number
+}
+
+/** One paper order for shares. Mirrors trade:api/share_book.py. */
+export interface ShareOrderOut {
+  id: string
+  symbol: string
+  side: ShareSide
+  product: ShareProduct
+  qty: number
+  /** null: at the market */
+  limit: number | null
+  reason: ShareReason
+  /** ISO: it lapses when this day ends */
+  day: string
+  placed_ts: number
+  state: ShareOrderState
+  done_ts: number | null
+  quality: FillQuality
+  filled: number
+  /** what the filled part traded at */
+  average: number | null
+  value: number
+  charged: number
+  charges: ChargeOut[]
+  /** the money kept for the part still waiting */
+  reserved: number
+  target: number | null
+  stop: number | null
+}
+
+/** Shares bought at one price; sold ones carry the sale and the P&L. */
+export interface ShareLotOut {
+  id: string
+  symbol: string
+  product: ShareProduct
+  /** bought on, and in the account from, ISO */
+  day: string
+  settles_on: string
+  ts: number
+  qty: number
+  price: number
+  cost: number
+  /** the purchase's part, and the sale's */
+  charges: number
+  sold_day: string | null
+  sold_ts: number | null
+  sold_price: number | null
+  reason: ShareReason | null
+  /** charged as intraday: sold the day it was bought */
+  intraday: boolean
+  days_held: number | null
+  gross: number | null
+  net: number | null
+}
+
+/** A share held in one product; the live figures are at what a buyer offers now. */
+export interface PositionOut {
+  symbol: string
+  name: string
+  product: ShareProduct
+  qty: number
+  /** in the account; the rest arrive on their lots' `settles_on` */
+  settled: number
+  /** what a new sale may take */
+  sellable: number
+  average: number
+  cost: number
+  charges: number
+  /** held in the bank (intraday) */
+  margin: number
+  target: number | null
+  stop: number | null
+  /** first bought first */
+  lots: ShareLotOut[]
+  ltp: number | null
+  ltp_ts: number | null
+  /** null: nobody is buying */
+  close_price: number | null
+  value: number | null
+  gross: number | null
+  net: number | null
+  /** since yesterday's close, or since bought today */
+  day_gross: number | null
+}
+
+/** The shares held and today's orders (`GET /api/share-book`, and the `share_book` frame). */
+export interface ShareBookOut {
+  holdings: PositionOut[]
+  /** intraday */
+  positions: PositionOut[]
+  /** today's, newest first */
+  orders: ShareOrderOut[]
+  /** sold today, newest first */
+  closed: ShareLotOut[]
+  default_qty: number | null
+  /** why there is no book: this app has no shares, or they did not load */
+  reason: string | null
+}
+
+/** What an order for shares would be now (`GET /api/share-book/ticket`). */
+export interface ShareQuoteOut {
+  symbol: string
+  name: string
+  side: ShareSide
+  product: ShareProduct
+  qty: number
+  limit: number | null
+  tick: number
+  lot: number
+  ltp: number | null
+  bid: number | null
+  ask: number | null
+  lower_circuit: number | null
+  upper_circuit: number | null
+  /** of this product */
+  held: number
+  sellable: number
+  average: number | null
+  /** an intraday order's margin; null: the share has no intraday, `no_intraday` says why */
+  margin_pct: number | null
+  no_intraday: string | null
+  /** the average it would trade at */
+  price: number | null
+  value: number | null
+  cost: number | null
+  charges: ChargeOut[]
+  /** what must be free in the bank */
+  needed: number | null
+  available: number
+  /** ISO */
+  settles_on: string
+  /** why it would be refused now */
+  refusal: string | null
+}
+
+/** Some days' orders with their fills, and the shares sold on them, newest first. */
+export interface ShareHistoryOut {
+  orders: ShareOrderOut[]
+  /** by order id */
+  fills: Record<string, FillOut[]>
+  closed: ShareLotOut[]
+}
+
+/** Sent when an order or a holding changes, and once a second while shares are held. */
+export interface ShareBookFrame extends FrameBase {
+  type: 'share_book'
+  payload: ShareBookOut
+}
+
 /** The trades' keys in `hello`; an app without the trade module sends none. */
 export interface TradeHello {
   /** open trades plus today's */
   paper_trades: PaperTradeOut[]
   bank: BankOut
+  share_book: ShareBookOut
 }

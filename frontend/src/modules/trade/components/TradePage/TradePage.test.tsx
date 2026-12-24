@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 
 import { NEVER, stubFetch } from '../../../../core/test/fetch'
 import { NO_FILTERS, useTradeStore } from '../../store'
-import { makeBank, trade } from '../../test/fixtures'
+import { makeBank, makeBook, makePosition, trade } from '../../test/fixtures'
 import { TradePage } from './TradePage'
 
 const page = () => render(<TradePage markets={['NIFTY']} closeBlock={() => null} />)
@@ -19,6 +19,7 @@ beforeEach(() => {
   useTradeStore.setState({
     trades: [trade],
     bank: makeBank(),
+    shareBook: null,
     chartTradeId: null,
     filters: NO_FILTERS,
   })
@@ -83,6 +84,36 @@ describe('the Trade page: the trades and the bank together', () => {
     expect(screen.getByTestId('statement')).toBeInTheDocument()
     go('trades')
     expect(screen.getByTestId('trade-log')).toBeInTheDocument()
+  })
+
+  it('has the shares held as a view of their own, where the app has shares', () => {
+    useTradeStore.setState({ shareBook: makeBook({ holdings: [makePosition()] }) })
+    location.hash = 'shares'
+    page()
+    expect(screen.getByTestId('held-RELIANCE')).toBeInTheDocument()
+    expect(screen.queryByTestId('trade-log')).toBeNull()
+    expect(views().getByRole('link', { name: 'Shares' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('has no Shares view without a share book, and #shares opens the trades', () => {
+    useTradeStore.setState({ shareBook: makeBook({ reason: 'shares are not loaded' }) })
+    location.hash = 'shares'
+    page()
+    expect(views().queryByRole('link', { name: 'Shares' })).toBeNull()
+    expect(screen.getByTestId('trade-log')).toBeInTheDocument()
+  })
+
+  it('opens on the shares in an app where nothing else is traded', () => {
+    useTradeStore.setState({ shareBook: makeBook() })
+    location.hash = 'trades'
+    render(<TradePage markets={[]} closeBlock={() => null} />)
+    expect(screen.getByTestId('share-book')).toBeInTheDocument()
+    expect(
+      views()
+        .getAllByRole('link')
+        .map((a) => a.textContent),
+    ).toEqual(['Shares', 'Analytics', 'Bank statement'])
+    expect(views().getByRole('link', { name: 'Shares' })).toHaveAttribute('aria-current', 'page')
   })
 
   it('links each view by its own hash', () => {

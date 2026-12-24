@@ -7,6 +7,7 @@ import { TabTickers } from '../../../../core/components/TabTickers/TabTickers'
 import { fmtPrice, fmtSigned } from '../../../../core/lib/format'
 import { priceLive } from '../../../../core/lib/liveness'
 import { useMarketNow } from '../../../../core/lib/marketClock'
+import { useTrading } from '../../../../core/lib/modules'
 import type { ChartPanelProps, FocusProps } from '../../../../core/lib/modules'
 import { usePref } from '../../../../core/lib/usePref'
 import { useMarketStore } from '../../../../core/state/store'
@@ -52,15 +53,20 @@ function summary(live: ShareLiveOut | undefined): string {
   return `${live.symbol} ${fmtPrice(live.ltp)}${pct}`
 }
 
-/** The open share's price, day and circuit limits. */
+/** The open share's price, day and circuit limits, and in an app with trades the buttons that
+ * buy and sell it. */
 export function SharesTilesPanel({ frame }: FocusProps) {
   const open = useOpenShare()
   const detail = useSharesStore((s) => s.detail)
   const unavailable = useSharesStore((s) => s.unavailable)
+  const trading = useTrading()
   return (
     <PanelFrame {...frame} title="Share" summary={summary(open?.live)}>
       {open ? (
-        <ShareView {...open} detail={detail} unavailable={unavailable} />
+        <div className="flex flex-col gap-3">
+          <ShareView {...open} detail={detail} unavailable={unavailable} />
+          {trading ? <trading.ShareActions symbol={open.share.symbol} ltp={open.live.ltp} /> : null}
+        </div>
       ) : (
         <p className="text-fg-muted">No shares yet</p>
       )}

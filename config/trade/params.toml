@@ -32,5 +32,16 @@ exercise_tax_pct = 0.15        # STT on an option held to expiry, % of what it p
 gst_pct = 18.0                 # % of the brokerage and the fees
 square_off_fee = 50.0          # rupees, when the app squares a trade off (GST on top)
 
+[share_charges]                # what each order for shares pays (spec §8.12); SEBI, GST and square-off as above
+delivery_brokerage = 20.0      # rupees an order
+intraday_brokerage_pct = 0.1   # % of the order's value...
+intraday_brokerage_max = 20.0  # ...and at most this many rupees
+delivery_tax_pct = 0.1         # STT, % of the value, buying and selling
+intraday_sale_tax_pct = 0.025  # STT, % of the value sold the day it was bought
+exchange_pct = 0.00307         # % of the value
+delivery_stamp_pct = 0.015     # % of the value bought
+intraday_stamp_pct = 0.003     # % of the value bought
+dp_charge = 20.0               # rupees, for each share sold on a day out of the account
+
 [bank]                         # the paper bank that funds paper trades (spec §8.5)
 opening_balance = 2500000.0    # rupees; more later is a deposit, less a withdrawal

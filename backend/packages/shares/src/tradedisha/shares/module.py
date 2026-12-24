@@ -18,6 +18,7 @@ from tradedisha.shares.api import shares, watch
 from tradedisha.shares.api.frames import SharesFrames
 from tradedisha.shares.config import SharesSettings
 from tradedisha.shares.market.part import LATENCY, SharesMarket
+from tradedisha.shares.parameters import SHARES_SECTION
 
 if TYPE_CHECKING:
     from fastapi import APIRouter
@@ -32,6 +33,7 @@ class SharesModule(AppModule):
 
     name = "shares"
     settings_model = SharesSettings
+    params = SHARES_SECTION
     latency_hops = market_hops(LATENCY)
     event_kinds = (
         EventKind("share_gap_start", "Shares feed silent", market="Shares", edge="start"),

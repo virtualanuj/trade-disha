@@ -21,13 +21,15 @@ log = logging.getLogger(__name__)
 
 NSE = "NSE"
 MCX = "MCX"
+# the days the banks are shut while NSE and MCX trade: no shares or money change hands
+BANKS = "BANKS"
 
 
 @dataclass(frozen=True)
 class MarketDay:
     """One day an exchange is shut (no times), or trades between other times."""
 
-    exchange: str  # NSE, MCX
+    exchange: str  # NSE, MCX; BANKS for a day only the banks are shut
     day: date
     opens: time | None
     closes: time | None
@@ -97,7 +99,10 @@ class MarketDays:
         opens: dict[date, time] = {}
         closes: dict[date, time] = {}
         listed: dict[date, tuple[bool, time | None]] = {}
+        banks = set()
         for d in self.read():
+            if d.exchange == BANKS:
+                banks.add(d.day)
             if d.exchange != exchange:
                 continue
             listed[d.day] = (d.opens is None, d.opens)
@@ -122,7 +127,7 @@ class MarketDays:
                     exchange,
                     f"{day:%d/%m/%Y}",
                 )
-        return MarketCalendar(frozenset(shut), opens, closes)
+        return MarketCalendar(frozenset(shut), opens, closes, frozenset(banks))
 
 
 def _text(t: time | None) -> str | None:

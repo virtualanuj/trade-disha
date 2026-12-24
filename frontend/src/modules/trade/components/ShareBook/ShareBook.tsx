@@ -1,0 +1,468 @@
+import { Fragment, useCallback, useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
+
+import { fetchShareHistory, setShareLevels } from '../../api'
+import type { ShareDays, ShareLevels } from '../../api'
+import {
+  fmtCount,
+  fmtDate,
+  fmtMoney,
+  fmtPrice,
+  fmtRupees,
+  pnlColour,
+} from '../../../../core/lib/format'
+import { longTerm, totals } from '../../lib/shares'
+import { NOT_A_NUMBER, mistyped, parseLevel } from '../../lib/ticket'
+import type {
+  PositionOut,
+  ShareBookOut,
+  ShareHistoryOut,
+  ShareProduct,
+  ShareSide,
+} from '../../types'
+import { LevelInput } from '../LevelsEditor/LevelsEditor'
+import { FormButtons, ShareOrders } from '../ShareOrders/ShareOrders'
+import type { ChangeOrder } from '../ShareOrders/ShareOrders'
+import { ShareTicket } from '../ShareTicket/ShareTicket'
+import { SoldShares } from '../SoldShares/SoldShares'
+
+type SaveLevels = (symbol: string, product: ShareProduct, levels: ShareLevels) => Promise<unknown>
+
+interface Props {
+  book: ShareBookOut
+  /** the market's day, ISO */
+  today: string
+  change?: ChangeOrder
+  withdraw?: (id: string) => Promise<unknown>
+  saveLevels?: SaveLevels
+  loadDays?: (days: ShareDays, signal: AbortSignal) => Promise<ShareHistoryOut>
+}
+
+/**
+ * The Trade page's Shares view (spec §8.12): the shares held at the price now, those bought
+ * intraday apart, today's orders and sales, and any earlier days asked for.
+ */
+export function ShareBook({
+  book,
+  today,
+  change,
+  withdraw,
+  saveLevels = setShareLevels,
+  loadDays = fetchShareHistory,
+}: Props) {
+  const [ticket, setTicket] = useState<{ held: PositionOut; side: ShareSide } | null>(null)
+  const close = useCallback(() => {
+    setTicket(null)
+  }, [])
+  const trade = useCallback((held: PositionOut, side: ShareSide) => {
+    setTicket({ held, side })
+  }, [])
+  const all = [...book.holdings, ...book.positions]
+  const now = (product: ShareProduct) =>
+    all.find((p) => p.symbol === ticket?.held.symbol && p.product === product)
+  const table = { today, onTrade: trade, saveLevels }
+  return (
+    <section
+      className="flex min-w-0 flex-1 flex-col gap-3 overflow-auto p-4 text-xs"
+      data-testid="share-book"
+    >
+      {book.reason ? (
+        <p className="text-fg-muted">No share trades here: {book.reason}.</p>
+      ) : (
+        <>
+          <Box title="Holdings">
+            {book.holdings.length > 0 ? (
+              <Held rows={book.holdings} {...table} />
+            ) : (
+              <p className="text-fg-muted">No shares held.</p>
+            )}
+          </Box>
+          {book.positions.length > 0 ? (
+            <Box title="Intraday" note="sold at the square-off if you have not sold them">
+              <Held rows={book.positions} {...table} />
+            </Box>
+          ) : null}
+          <Box title="Orders today">
+            {book.orders.length > 0 ? (
+              <ShareOrders orders={book.orders} change={change} withdraw={withdraw} />
+            ) : (
+              <p className="text-fg-muted">No orders today.</p>
+            )}
+          </Box>
+          {book.closed.length > 0 ? (
+            <Box title="Sold today">
+              <SoldShares lots={book.closed} />
+            </Box>
+          ) : null}
+        </>
+      )}
+      <Earlier load={loadDays} />
+      {ticket ? (
+        <ShareTicket
+          symbol={ticket.held.symbol}
+          side={ticket.side}
+          product={ticket.held.product}
+          ltp={now(ticket.held.product)?.ltp ?? null}
+          sellable={{
+            DELIVERY: now('DELIVERY')?.sellable ?? 0,
+            INTRADAY: now('INTRADAY')?.sellable ?? 0,
+          }}
+          defaultQty={book.default_qty ?? 1}
+          onClose={close}
+        />
+      ) : null}
+    </section>
+  )
+}
+
+function Box({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+  return (
+    <section aria-label={title} className="min-w-0 rounded border border-border bg-bg-elev p-3">
+      <h3 className="mb-1 font-semibold">
+        {title}
+        {note ? <span className="ml-2 font-normal text-fg-muted">{note}</span> : null}
+      </h3>
+      {children}
+    </section>
+  )
+}
+
+const COLUMNS = 11
+const BUTTON = 'ml-1 rounded border border-border px-2 py-0.5 text-fg-muted hover:text-fg'
+
+/** Shares held in one product, and what they come to; a row opens into its purchases. */
+function Held({
+  rows,
+  today,
+  onTrade,
+  saveLevels,
+}: {
+  rows: PositionOut[]
+  today: string
+  onTrade: (held: PositionOut, side: ShareSide) => void
+  saveLevels: SaveLevels
+}) {
+  const [opened, setOpened] = useState<string | null>(null)
+  const [editing, setEditing] = useState<string | null>(null)
+  const all = totals(rows)
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full font-mono whitespace-nowrap [&_td+td]:pl-3 [&_th+th]:pl-3">
+        <thead className="text-fg-muted">
+          <tr className="h-6 font-sans">
+            <th className="text-left font-normal">Share</th>
+            <th className="text-right font-normal">Quantity</th>
+            <th className="text-right font-normal" title="What one share cost, before charges">
+              Average
+            </th>
+            <th className="text-right font-normal">Now</th>
+            <th className="text-right font-normal">Cost</th>
+            <th className="text-right font-normal" title="At what a buyer offers now">
+              Worth
+            </th>
+            <th
+              className="text-right font-normal"
+              title="Since yesterday’s close, or since bought today"
+            >
+              Today
+            </th>
+            <th
+              className="text-right font-normal"
+              title="What it would make if all of it were sold now, after charges"
+            >
+              Net P&amp;L
+            </th>
+            <th className="text-right font-normal">Target</th>
+            <th className="text-right font-normal">Stop</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((p) => (
+            <Fragment key={p.symbol}>
+              <tr className="h-7 border-t border-border/60" data-testid={`held-${p.symbol}`}>
+                <td>
+                  <button
+                    type="button"
+                    className="hover:underline"
+                    title={p.name}
+                    aria-label={`Purchases of ${p.symbol}`}
+                    aria-expanded={opened === p.symbol}
+                    onClick={() => {
+                      setOpened(opened === p.symbol ? null : p.symbol)
+                    }}
+                  >
+                    {p.symbol}
+                  </button>
+                  <Note p={p} />
+                </td>
+                <td className="text-right">{fmtCount(p.qty)}</td>
+                <td className="text-right">{fmtPrice(p.average)}</td>
+                <td className="text-right">{fmtPrice(p.ltp)}</td>
+                <td className="text-right">{fmtRupees(p.cost)}</td>
+                <td className="text-right">{fmtRupees(p.value)}</td>
+                <td className={`text-right ${pnlColour(p.day_gross)}`}>{fmtMoney(p.day_gross)}</td>
+                <td className={`text-right ${pnlColour(p.net)}`}>{fmtMoney(p.net)}</td>
+                <td className="text-right text-bull">{fmtPrice(p.target)}</td>
+                <td className="text-right text-bear">{fmtPrice(p.stop)}</td>
+                <td className="text-right font-sans">
+                  <button
+                    type="button"
+                    className={BUTTON}
+                    aria-label={`Buy ${p.symbol}`}
+                    onClick={() => {
+                      onTrade(p, 'BUY')
+                    }}
+                  >
+                    Buy
+                  </button>
+                  <button
+                    type="button"
+                    className={`${BUTTON} disabled:opacity-50`}
+                    aria-label={`Sell ${p.symbol}`}
+                    disabled={p.sellable === 0}
+                    title={p.sellable === 0 ? 'All of it is on a sale, or not settled yet' : ''}
+                    onClick={() => {
+                      onTrade(p, 'SELL')
+                    }}
+                  >
+                    Sell
+                  </button>
+                  <button
+                    type="button"
+                    className={BUTTON}
+                    aria-label={`Levels of ${p.symbol}`}
+                    aria-expanded={editing === p.symbol}
+                    title="Change the target and the stop"
+                    onClick={() => {
+                      setEditing(editing === p.symbol ? null : p.symbol)
+                    }}
+                  >
+                    Levels
+                  </button>
+                </td>
+              </tr>
+              {editing === p.symbol ? (
+                <tr>
+                  <td colSpan={COLUMNS}>
+                    <LevelsForm
+                      held={p}
+                      save={saveLevels}
+                      onDone={() => {
+                        setEditing(null)
+                      }}
+                    />
+                  </td>
+                </tr>
+              ) : null}
+              {opened === p.symbol ? (
+                <tr>
+                  <td colSpan={COLUMNS} className="pb-2 pl-4">
+                    <Lots held={p} today={today} />
+                  </td>
+                </tr>
+              ) : null}
+            </Fragment>
+          ))}
+          {rows.length > 1 ? (
+            <tr className="h-7 border-t border-border font-semibold" data-testid="held-total">
+              <td className="font-sans" colSpan={4}>
+                Together
+              </td>
+              <td className="text-right">{fmtRupees(all.cost)}</td>
+              <td className="text-right">{fmtRupees(all.value)}</td>
+              <td className={`text-right ${pnlColour(all.day)}`}>{fmtMoney(all.day)}</td>
+              <td className={`text-right ${pnlColour(all.net)}`}>{fmtMoney(all.net)}</td>
+              <td colSpan={3} />
+            </tr>
+          ) : null}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+/** beside a share: the margin an intraday one holds, or the shares still on their way */
+function Note({ p }: { p: PositionOut }) {
+  const coming = p.qty - p.settled
+  if (p.product === 'INTRADAY') {
+    return <span className="ml-2 font-sans text-fg-muted">margin {fmtRupees(p.margin)}</span>
+  }
+  return coming > 0 ? (
+    <span className="ml-2 font-sans text-fg-muted" title="Bought, and not in the account yet">
+      {fmtCount(coming)} on the way
+    </span>
+  ) : null
+}
+
+/** A share's purchases, the first bought first: the order a sale takes them in. */
+function Lots({ held, today }: { held: PositionOut; today: string }) {
+  return (
+    <table className="[&_td+td]:pl-4 [&_th+th]:pl-4">
+      <thead className="font-sans text-fg-muted">
+        <tr>
+          <th className="text-left font-normal">Bought on</th>
+          <th className="text-right font-normal">Quantity</th>
+          <th className="text-right font-normal">At</th>
+          <th className="text-right font-normal">Cost</th>
+          <th
+            className="text-left font-normal"
+            title="How its gain is taxed: long term after a year"
+          >
+            Held
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {held.lots.map((x) => (
+          <tr key={x.id} data-testid={`lot-${x.id}`}>
+            <td>{fmtDate(x.day)}</td>
+            <td className="text-right">{fmtCount(x.qty)}</td>
+            <td className="text-right">{fmtPrice(x.price)}</td>
+            <td className="text-right">{fmtRupees(x.cost)}</td>
+            <td className="font-sans text-fg-muted">
+              {held.product === 'INTRADAY'
+                ? 'today'
+                : x.settles_on > today
+                  ? `in the account on ${fmtDate(x.settles_on)}`
+                  : longTerm(x.day, today)
+                    ? 'long term'
+                    : 'short term'}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+/** The target and the stop on a share held; an empty box takes one off. */
+function LevelsForm({
+  held,
+  save,
+  onDone,
+}: {
+  held: PositionOut
+  save: SaveLevels
+  onDone: () => void
+}) {
+  const [target, setTarget] = useState(held.target === null ? '' : String(held.target))
+  const [stop, setStop] = useState(held.stop === null ? '' : String(held.stop))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const submit = () => {
+    setBusy(true)
+    setError(null)
+    save(held.symbol, held.product, { target: parseLevel(target), stop: parseLevel(stop) })
+      .then(onDone)
+      .catch((e: unknown) => {
+        setError(e instanceof Error ? e.message : 'could not change the levels')
+      })
+      .finally(() => {
+        setBusy(false)
+      })
+  }
+  return (
+    <form
+      noValidate
+      className="flex flex-wrap items-center gap-2 py-1 font-sans"
+      aria-label={`Levels for ${held.symbol}`}
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (mistyped(e.currentTarget)) setError(NOT_A_NUMBER)
+        else submit()
+      }}
+    >
+      <LevelInput
+        label="Target"
+        hint="Sells all of it at this price or above; empty for none"
+        value={target}
+        tick={null}
+        onChange={setTarget}
+        cls="text-bull"
+      />
+      <LevelInput
+        label="Stop"
+        hint="Sells all of it at this price or below; empty for none"
+        value={stop}
+        tick={null}
+        onChange={setStop}
+        cls="text-bear"
+      />
+      <FormButtons busy={busy} onCancel={onDone} />
+      {error ? (
+        <span className="text-bear" role="alert">
+          Not changed: {error}
+        </span>
+      ) : null}
+    </form>
+  )
+}
+
+/** The orders and sales of earlier days, once a day is picked. */
+function Earlier({ load }: { load: NonNullable<Props['loadDays']> }) {
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const [found, setFound] = useState<ShareHistoryOut | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const picked = from !== '' || to !== ''
+  useEffect(() => {
+    if (!picked) return
+    const ctl = new AbortController()
+    load({ from, to }, ctl.signal)
+      .then((h) => {
+        setFound(h)
+        setError(null)
+      })
+      .catch((e: unknown) => {
+        if (!ctl.signal.aborted) setError(e instanceof Error ? e.message : 'failed to load')
+      })
+    return () => {
+      ctl.abort()
+    }
+  }, [picked, from, to, load])
+  const field = 'rounded border border-border bg-bg px-2 py-0.5 text-fg'
+  return (
+    <Box title="Earlier days">
+      <div className="flex flex-wrap gap-3">
+        <label className="flex items-center gap-1 text-fg-muted">
+          From
+          <input
+            type="date"
+            className={field}
+            value={from}
+            onChange={(e) => {
+              setFrom(e.target.value)
+            }}
+          />
+        </label>
+        <label className="flex items-center gap-1 text-fg-muted">
+          To
+          <input
+            type="date"
+            className={field}
+            value={to}
+            onChange={(e) => {
+              setTo(e.target.value)
+            }}
+          />
+        </label>
+      </div>
+      {picked && error ? (
+        <p className="mt-2 text-bear" role="alert">
+          Could not load the orders: {error}
+        </p>
+      ) : null}
+      {picked && found ? (
+        <div className="mt-2 flex flex-col gap-3">
+          {found.orders.length > 0 ? (
+            <ShareOrders orders={found.orders} fills={found.fills} dated />
+          ) : (
+            <p className="text-fg-muted">No orders on those days.</p>
+          )}
+          {found.closed.length > 0 ? <SoldShares lots={found.closed} /> : null}
+        </div>
+      ) : null}
+    </Box>
+  )
+}

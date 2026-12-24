@@ -170,6 +170,61 @@ class Charges(BaseModel):
     )
 
 
+class ShareCharges(BaseModel):
+    """What each order for shares is charged (spec §8.12). The regulator's fee, the GST and the
+    square-off fee are those of `charges`. The defaults are a discount broker's published rates
+    on 24/12/2026; an order keeps the rates it was placed with."""
+
+    model_config = ConfigDict(extra="forbid")
+    delivery_brokerage: float = Field(
+        20.0, ge=0, le=1000, description="Rupees the broker charges for each delivery order."
+    )
+    intraday_brokerage_pct: float = Field(
+        0.1,
+        ge=0,
+        le=5,
+        description="The broker's charge for an intraday order, as % of its value.",
+    )
+    intraday_brokerage_max: float = Field(
+        20.0, ge=0, le=1000, description="The most an intraday order's brokerage can be, in rupees."
+    )
+    delivery_tax_pct: float = Field(
+        0.1,
+        ge=0,
+        le=5,
+        description=(
+            "Securities transaction tax on shares taken or given in delivery, as % of their "
+            "value, buying and selling."
+        ),
+    )
+    intraday_sale_tax_pct: float = Field(
+        0.025,
+        ge=0,
+        le=5,
+        description=(
+            "Securities transaction tax on shares sold the day they were bought, as % of the sale."
+        ),
+    )
+    exchange_pct: float = Field(
+        0.00307, ge=0, le=5, description="The exchange's fee on an order, as % of its value."
+    )
+    delivery_stamp_pct: float = Field(
+        0.015, ge=0, le=5, description="Stamp duty on a delivery purchase, as % of its value."
+    )
+    intraday_stamp_pct: float = Field(
+        0.003, ge=0, le=5, description="Stamp duty on an intraday purchase, as % of its value."
+    )
+    dp_charge: float = Field(
+        20.0,
+        ge=0,
+        le=1000,
+        description=(
+            "Rupees charged when shares leave the account: once a day for each share sold, "
+            "however many orders sold it."
+        ),
+    )
+
+
 class TradeParams(BaseModel):
     """The trade section: the hints on open trades, how trades settle and what they are charged,
     and the paper bank."""
@@ -178,6 +233,7 @@ class TradeParams(BaseModel):
     hints: Hints = Field(default_factory=Hints)
     settlement: Settlement = Field(default_factory=Settlement)
     charges: Charges = Field(default_factory=Charges)
+    share_charges: ShareCharges = Field(default_factory=ShareCharges)
     bank: Bank = Field(default_factory=Bank)
 
 
@@ -186,6 +242,8 @@ def trade_from_flat(flat: Mapping[str, Any]) -> dict[str, Any]:
     return {k: flat[k] for k in ("hints", "bank") if k in flat}
 
 
+ORDER_MORE = "share orders placed from now on are charged more"
+ORDER_LESS = "share orders placed from now on are charged less"
 CHARGED_MORE = "trades opened from now on are charged more"
 CHARGED_LESS = "trades opened from now on are charged less"
 
@@ -233,6 +291,16 @@ TRADE_GUIDE: dict[str, Guide] = {
     "charges.exercise_tax_pct": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}8.10"),
     "charges.gst_pct": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}8.8"),
     "charges.square_off_fee": g(CHARGED_MORE, CHARGED_LESS, f"{SPEC}8.8"),
+    # -- share charges (spec.md §8.12) -------------------------------------------------------
+    "share_charges.delivery_brokerage": g(ORDER_MORE, ORDER_LESS, f"{SPEC}8.12"),
+    "share_charges.intraday_brokerage_pct": g(ORDER_MORE, ORDER_LESS, f"{SPEC}8.12"),
+    "share_charges.intraday_brokerage_max": g(ORDER_MORE, ORDER_LESS, f"{SPEC}8.12"),
+    "share_charges.delivery_tax_pct": g(ORDER_MORE, ORDER_LESS, f"{SPEC}8.12"),
+    "share_charges.intraday_sale_tax_pct": g(ORDER_MORE, ORDER_LESS, f"{SPEC}8.12"),
+    "share_charges.exchange_pct": g(ORDER_MORE, ORDER_LESS, f"{SPEC}8.12"),
+    "share_charges.delivery_stamp_pct": g(ORDER_MORE, ORDER_LESS, f"{SPEC}8.12"),
+    "share_charges.intraday_stamp_pct": g(ORDER_MORE, ORDER_LESS, f"{SPEC}8.12"),
+    "share_charges.dp_charge": g(ORDER_MORE, ORDER_LESS, f"{SPEC}8.12"),
     "bank.opening_balance": g(
         "deposits the difference into the paper bank: room for more or bigger trades",
         "withdraws the difference: trades the bank cannot cover are refused",

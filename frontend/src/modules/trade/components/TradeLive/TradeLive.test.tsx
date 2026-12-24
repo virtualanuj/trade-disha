@@ -1,14 +1,14 @@
 import { act, render, screen } from '@testing-library/react'
 
 import { useTradeStore } from '../../store'
-import { makeBank, trade } from '../../test/fixtures'
-import { TradeOverlay, TradesBadge, TradesPanel, TradesPeek } from './TradeLive'
+import { makeBank, makeBook, makePosition, trade } from '../../test/fixtures'
+import { LiveShareActions, TradeOverlay, TradesBadge, TradesPanel, TradesPeek } from './TradeLive'
 
 const held = (n: number) =>
   Array.from({ length: n }, (_, i) => ({ ...trade, id: `t${String(i + 1)}` }))
 
 beforeEach(() => {
-  useTradeStore.setState({ trades: [], bank: makeBank(), chartTradeId: null })
+  useTradeStore.setState({ trades: [], bank: makeBank(), shareBook: null, chartTradeId: null })
 })
 
 describe('the Trade button’s count and hover card', () => {
@@ -29,6 +29,30 @@ describe('the Trade button’s count and hover card', () => {
     useTradeStore.setState({ trades: held(2) })
     render(<TradesPeek />)
     expect(screen.getByTestId('trades-peek')).toHaveTextContent('Open paper trades (2)')
+    expect(screen.queryByTestId('shares-peek')).toBeNull()
+  })
+
+  it('says what the shares held would make, under them', () => {
+    useTradeStore.setState({
+      shareBook: makeBook({ holdings: [makePosition()], positions: [makePosition({ net: 90 })] }),
+    })
+    render(<TradesPeek />)
+    expect(screen.getByTestId('shares-peek')).toHaveTextContent('Shares held (2) +₹94')
+  })
+})
+
+describe('buying and selling under the open share', () => {
+  it('is there only while the app has a share book', () => {
+    const { container } = render(<LiveShareActions symbol="RELIANCE" ltp={1300} />)
+    expect(container).toBeEmptyDOMElement()
+    act(() => {
+      useTradeStore.setState({ shareBook: makeBook({ reason: 'shares are not loaded' }) })
+    })
+    expect(container).toBeEmptyDOMElement()
+    act(() => {
+      useTradeStore.setState({ shareBook: makeBook() })
+    })
+    expect(screen.getByRole('button', { name: 'Buy' })).toBeEnabled()
   })
 })
 

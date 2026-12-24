@@ -41,6 +41,16 @@ def test_fetched_days_are_kept_per_exchange_and_survive_a_restart(tmp_path: Path
     assert MarketDays(conn).source("NSE", _file(tmp_path))().holidays == {GURPURB}
 
 
+def test_a_bank_holiday_shuts_no_exchange(tmp_path: Path) -> None:
+    days = MarketDays(connect(":memory:"))
+    eid = date(2026, 8, 26)
+    days.save([MarketDay("BANKS", eid, None, None, "Id-E-Milad")], 1)
+    for exchange in ("NSE", "MCX"):
+        cal = days.source(exchange, _file(tmp_path))()
+        assert not cal.holidays
+        assert cal.banks_shut == {eid}
+
+
 def test_a_save_reaches_a_calendar_already_handed_out(tmp_path: Path) -> None:
     days = MarketDays(connect(":memory:"))
     mcx = days.source("MCX", _file(tmp_path))

@@ -1,0 +1,154 @@
+"""Buying and selling shares on paper through the API, on the synthetic feed (spec §8.12)."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from tradedisha.core.main import create_app
+from tradedisha.testsupport.app import feed_session, next_frame, read_hello, wait_until
+from tradedisha.testsupport.apps import app_settings
+from tradedisha.testsupport.shares import shares_of, wait_for_books
+
+
+@pytest.fixture
+def client(tmp_path: Path) -> Iterator[TestClient]:
+    with TestClient(create_app(app_settings("shares", tmp_path, synthetic_shares=3))) as c:
+        wait_for_books(feed_session(c))
+        yield c
+
+
+def _order(client: TestClient, **kw: Any) -> dict[str, Any]:  # noqa: ANN401
+    body = {"symbol": "RELIANCE", "side": "BUY", "qty": 10, **kw}
+    r = client.post("/api/share-book", json=body)
+    assert r.status_code == 201, r.text
+    out: dict[str, Any] = r.json()
+    return out
+
+
+def _held(client: TestClient) -> dict[str, Any]:
+    book = client.get("/api/share-book").json()
+    return {p["symbol"]: p["qty"] for p in book["holdings"] + book["positions"]}
+
+
+def test_the_ticket_says_what_an_order_would_cost(client: TestClient) -> None:
+    q = {"symbol": "reliance", "side": "BUY", "qty": 10}
+    t = client.get("/api/share-book/ticket", params=q).json()
+    assert (t["symbol"], t["name"], t["tick"], t["lot"]) == (
+        "RELIANCE",
+        "Reliance Industries",
+        0.1,
+        1,
+    )
+    assert t["refusal"] is None
+    assert t["value"] == pytest.approx(t["price"] * 10, abs=0.2)
+    assert t["needed"] == pytest.approx(t["value"] + t["cost"], abs=0.02)
+    assert t["cost"] == pytest.approx(sum(c["amount"] for c in t["charges"]))
+    assert t["margin_pct"] == 20.0
+    intraday = client.get("/api/share-book/ticket", params={**q, "product": "INTRADAY"}).json()
+    assert intraday["needed"] < t["needed"] / 4
+    sale = client.get("/api/share-book/ticket", params={**q, "side": "SELL"}).json()
+    assert sale["refusal"] == "no RELIANCE is held"
+    assert client.get("/api/share-book/ticket", params={**q, "symbol": "NOPE"}).status_code == 404
+
+
+def test_a_purchase_and_its_sale_reach_every_page_and_the_bank(client: TestClient) -> None:
+    before = client.get("/api/bank").json()["balance"]
+    with client.websocket_connect("/ws") as ws:
+        hello = read_hello(ws)["payload"]
+        assert hello["share_book"]["holdings"] == []
+        o = _order(client)
+        assert (o["state"], o["filled"], o["average"]) == ("filled", 10, o["value"] / 10)
+        frame = next_frame(ws, "share_book", lambda p: bool(p["holdings"]))["payload"]
+        [held] = frame["holdings"]
+        assert (held["qty"], held["sellable"], held["cost"]) == (10, 10, o["value"])
+        assert held["net"] < held["gross"]
+        bank = next_frame(ws, "bank")["payload"]
+        assert bank["balance"] == pytest.approx(before - o["value"] - o["charged"])
+        assert bank["shares_at_cost"] == o["value"]
+    sale = _order(client, side="SELL")
+    assert _held(client) == {}
+    book = client.get("/api/share-book").json()
+    assert [(x["qty"], x["intraday"], x["days_held"]) for x in book["closed"]] == [(10, True, 0)]
+    history = client.get("/api/share-book/history").json()
+    assert [x["id"] for x in history["orders"]] == [sale["id"], o["id"]]
+    assert sum(f["qty"] for f in history["fills"][o["id"]]) == 10
+    assert history["closed"] == book["closed"]
+    day = client.get("/api/paper-trades/day").json()
+    assert day["shares"] == book["closed"]
+    rows = client.get("/api/bank/statement", params={"index": "SHARES"}).json()["rows"]
+    assert [(r["kind"], r["trading_symbol"], r["qty"], r["own"]) for r in rows] == [
+        ("BUY", "RELIANCE", 10, True),
+        ("SELL", "RELIANCE", 10, True),
+    ]
+    assert day["cash"]["end"] == rows[-1]["balance"]
+
+
+def test_a_limit_order_waits_is_changed_and_withdrawn(client: TestClient) -> None:
+    low = client.get(
+        "/api/share-book/ticket", params={"symbol": "RELIANCE", "side": "BUY", "qty": 1}
+    ).json()["lower_circuit"]
+    o = _order(client, limit=low)
+    assert (o["state"], o["filled"]) == ("open", 0)
+    bank = client.get("/api/bank").json()
+    assert bank["on_orders"] == o["reserved"] > 0
+    changed = client.patch(f"/api/share-book/{o['id']}", json={"qty": 5, "limit": low}).json()
+    assert (changed["qty"], changed["limit"]) == (5, low)
+    assert client.delete(f"/api/share-book/{o['id']}").json()["state"] == "withdrawn"
+    again = client.delete(f"/api/share-book/{o['id']}")
+    assert (again.status_code, again.json()["detail"]) == (409, "the order is not waiting any more")
+    assert client.delete("/api/share-book/nope").status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("symbol", "why"),
+    [
+        ("RELINFRA", "its series, BE, is traded for delivery only"),
+        ("STEELCITY", "the broker takes no intraday orders in it"),
+    ],
+)
+def test_a_share_without_intraday_says_why(client: TestClient, symbol: str, why: str) -> None:
+    client.post(f"/api/shares/{symbol}")
+    q = {"symbol": symbol, "side": "BUY", "qty": 1}
+    t = client.get("/api/share-book/ticket", params=q).json()
+    assert (t["margin_pct"], t["no_intraday"]) == (None, why)
+
+
+def test_a_refused_order_says_why(client: TestClient) -> None:
+    r = client.post("/api/share-book", json={"symbol": "RELIANCE", "side": "SELL", "qty": 1})
+    assert (r.status_code, r.json()["detail"]) == (409, "no RELIANCE is held")
+
+
+def test_levels_are_set_on_a_holding(client: TestClient) -> None:
+    o = _order(client)
+    far = round(o["average"] * 1.05, 1)
+    put = "/api/share-book/levels/DELIVERY/RELIANCE"
+    r = client.put(put, json={"target": far, "stop": None})
+    assert r.json() == {"target": far, "stop": None}
+    [held] = client.get("/api/share-book").json()["holdings"]
+    assert (held["target"], held["stop"]) == (far, None)
+    assert client.put(put, json={"target": 1.0}).status_code == 409
+
+
+def test_a_held_share_stays_on_the_list(client: TestClient) -> None:
+    client.post("/api/shares/TATAINVEST")
+    part = shares_of(feed_session(client))
+    wait_until(lambda: part.quote("NSE_EQ|TATAINVEST") is not None)
+    wait_for_books(feed_session(client))
+    _order(client, symbol="TATAINVEST", qty=1, product="INTRADAY")
+    r = client.delete("/api/shares/TATAINVEST")
+    assert r.status_code == 409
+    assert "is held" in r.json()["detail"]
+
+
+def test_what_is_held_survives_a_restart(client: TestClient, tmp_path: Path) -> None:
+    client.post("/api/shares/IDEAFORGE")
+    wait_for_books(feed_session(client))
+    _order(client, symbol="IDEAFORGE", qty=3)
+    client.__exit__()
+    with TestClient(create_app(app_settings("shares", tmp_path, synthetic_shares=3))) as again:
+        assert _held(again) == {"IDEAFORGE": 3}

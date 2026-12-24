@@ -23,7 +23,7 @@ It comes as four apps from one code base, each with its own page ("The apps" bel
   cTrader; no NSE tab.
 
 Paper trading, the bank, Config, Data and Logs are in all of them, each showing its own
-markets (shares cannot be traded yet); the macro data (USD/INR, crude, gold and silver) runs in
+markets; the macro data (USD/INR, crude, gold and silver) runs in
 each but shares, for the votes that read it. What follows is the full app.
 
 - **Market data:** the live Upstox feed, on its year-long read-only Analytics Token or a
@@ -68,9 +68,19 @@ each but shares, for the votes that read it. What follows is the full app.
     done when it next starts.
   - While open, its target and stop can be changed, and it carries a hint with its reason:
     Book profit, Cut loss or Hold. Hints are advice only, and every change is kept.
-- **The Trade page:** the bank's balance on top and three views.
+- **Paper trading shares:** bought and sold by hand from the open share, for delivery or intraday,
+  at the market or at a limit. There are no signals for shares, no short selling and no margin
+  funding yet, and dividends, bonuses and splits are not applied.
+  - An order trades only with the five best prices shown, so a large one can fill in parts, and one
+    at a circuit limit waits. A waiting order can be changed or withdrawn, and lapses with the day.
+  - Charges are a broker's, delivery and intraday apart. Shares and money settle on the next working
+    day of the exchange and the banks. The same paper bank pays.
+  - What you hold can have a target and a stop. Intraday shares are sold at 15:20.
+- **The Trade page:** the bank's balance on top and four views.
   - Trades: open ones live, closed ones by day, each opening to its fills, charges, signal,
     outcome and evidence.
+  - Shares: what you hold with its average and gain, the day's intraday shares and orders, and
+    earlier days.
   - Analytics: today first, with its trades, profit or loss and cash in and out; then net, hit
     rate, profit factor, R and drawdown for the trades the filters leave, the top gainers and
     losers, and results by weekday, expiry, entry time and time held. Trades opened by hand are
@@ -326,7 +336,7 @@ on the right that shows the version in force, with three tabs:
 - **Versions**: the versions that changed this app's settings (Show all lists every one),
   the one in force marked; any other can be reverted to, as a new version. A revert
   restores this app's markets, and the shared settings (news, hints, settlement,
-  charges, bank) only when you tick that box.
+  charges, the shares' too, and the bank) only when you tick that box.
 
 Each signal shows the config version it fired under; hover it for that version's values.
 Two parameters, `chain.strike_window` and `chain.recenter_strikes`, are not read yet: the
@@ -335,6 +345,7 @@ chain uses `TRADEDISHA_STRIKE_WINDOW` / `TRADEDISHA_RECENTER_STRIKES` (open item
 Versions are kept in the database, so the live and synthetic databases each have their own
 history. Each section's file (`config/core/params.toml`, the shared values;
 `config/nse/params.toml`, NIFTY's; `config/bullion/params.toml`, the metals';
+`config/shares/params.toml`, the shares' order times;
 `config/trade/params.toml`, the trades' hints, settlement, charges and bank) only supplies it
 for a new database, and an app edits only its own sections.
 

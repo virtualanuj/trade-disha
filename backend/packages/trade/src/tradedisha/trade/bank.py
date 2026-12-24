@@ -7,9 +7,11 @@ ever deleted, and no running balance is stored; it is worked out each time:
 
     balance   = opening balance + what every trade has paid in or out so far (the cash)
     blocked   = the margin the open futures hold
-    available = balance - blocked
-    arriving  = what closed trades and evening settlements bring in on a later day; what
-                options were sold for already buys other options
+    on orders = what the share orders still waiting would take
+    arriving  = what sales, closed trades and evening settlements bring in on a later day; what
+                options were sold for already buys other options, and what a holding of shares
+                was sold for already buys anything (the usable part)
+    available = balance - blocked - on orders + the usable part
 
 A trade from before the payments (no `opening_cash`) blocks its money while open and settles
 its net P&L when it closes.
@@ -24,14 +26,15 @@ The statement lists every cash move with the running figures after it: the ledge
 rows, and for each funded trade a PREMIUM and a SALE (an option) or a MARGIN and a RELEASE (a
 future), then an ARRIVE on the day its money came in. A future carried overnight has a DAILY
 for each evening's settlement (spec §8.10), each with its own ARRIVE. A trade from before the
-payments has a BLOCK and a SETTLE.
+payments has a BLOCK and a SETTLE. Shares have a BUY and a SELL, or a MARGIN and a RELEASE when
+bought intraday (spec §8.12): one row for an order's fills with nothing between them.
 """
 
 from __future__ import annotations
 
 import sqlite3
 from collections.abc import Callable, Collection, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, time
 from typing import Literal
 
@@ -39,6 +42,7 @@ from tradedisha.core.clock import IST, epoch_ms_now, ist_to_ms, ms_to_ist
 from tradedisha.core.engine.signal_common import OPTION_DIRECTIONS
 from tradedisha.trade.parameters import Bank
 from tradedisha.trade.settlement import Mark
+from tradedisha.trade.shares.store import BankMove, ShareStore
 from tradedisha.trade.trades import PaperError, PaperTrade, PaperTradeStore
 
 LedgerKind = Literal["OPEN", "DEPOSIT", "WITHDRAW"]
@@ -54,7 +58,10 @@ StatementKind = Literal[
     "ARRIVE",
     "BLOCK",
     "SETTLE",
+    "BUY",
+    "SELL",
 ]
+SHARES = "SHARES"  # the market the statement files a share's rows under
 
 
 @dataclass(frozen=True)
@@ -95,7 +102,7 @@ class BankSummary:
     opened_ts: int  # when the opening deposit was recorded
     deposited: float  # cash deposited after the opening
     withdrawn: float
-    realised: float  # net of every closed trade the bank funded
+    realised: float  # net of every closed trade the bank funded, and of every share sold
     balance: float  # the cash in the account now
     blocked: float  # margin held by open trades
     available: float
@@ -104,6 +111,8 @@ class BankSummary:
     arrivals: tuple[Arrival, ...]  # `arriving` by day, soonest first
     open_trades: int
     ledger: tuple[LedgerEntry, ...]
+    on_orders: float = 0.0  # kept for the share orders still waiting
+    shares_at_cost: float = 0.0  # what the shares held were bought for, already out of `balance`
     call: MarginCall | None = None
 
     def free_for(self, *, option: bool) -> float:
@@ -130,6 +139,8 @@ class StatementRow:
     direction: str | None = None
     strike: float | None = None
     trading_symbol: str | None = None
+    order_id: str | None = None  # a share order's row, with the shares it is for
+    qty: int | None = None
 
 
 @dataclass(frozen=True)
@@ -144,6 +155,17 @@ class DayCash:
 
 
 @dataclass(frozen=True)
+class _Shares:
+    """The share book's part of the bank's figures (spec §8.12)."""
+
+    due: tuple[tuple[str, float], ...]  # (ISO day, rupees), soonest first
+    usable: float  # the part of it that can be spent already
+    on_orders: float
+    realised: float
+    at_cost: float
+
+
+@dataclass(frozen=True)
 class _Move:
     """One event of the statement, before the running figures."""
 
@@ -154,6 +176,8 @@ class _Move:
     due: float = 0.0
     charges: float = 0.0
     trade: PaperTrade | None = None
+    usable: float = 0.0  # the part of `due` that can be spent before it arrives
+    share: BankMove | None = None  # the first of the fills it adds up
 
 
 def _day_start(day: str) -> int:
@@ -207,11 +231,74 @@ def _trade_moves(t: PaperTrade, marks: Iterable[Mark], today: date) -> list[_Mov
     return moves + _arrival(t, t.arrives_on, arriving, today)
 
 
+def _share_moves(shares: Iterable[BankMove], today: date) -> list[_Move]:
+    """What the share orders have done: a row a fill, and one an order for the money of its
+    that arrived on a day."""
+    moves: list[_Move] = []
+    arrived: dict[tuple[str, str], _Move] = {}
+    for m in shares:
+        moves.append(
+            _Move(
+                m.ts,
+                m.kind,
+                held=m.held,
+                cash=m.cash,
+                due=m.due,
+                charges=m.charges,
+                usable=m.usable,
+                share=m,
+            )
+        )
+        if m.due_on is None or m.due_on > today.isoformat():
+            continue
+        came = arrived.get((m.due_on, m.order_id)) or _Move(
+            _day_start(m.due_on), "ARRIVE", share=replace(m, qty=0)
+        )
+        arrived[m.due_on, m.order_id] = _joined(
+            came, _Move(m.ts, "ARRIVE", cash=m.due, due=-m.due, usable=-m.usable, share=m)
+        )
+    return moves + list(arrived.values())
+
+
+def _joined(a: _Move, b: _Move) -> _Move:
+    """Two moves of one share order as one row."""
+    if a.share is None or b.share is None:
+        return a
+    return replace(
+        a,
+        held=a.held + b.held,
+        cash=a.cash + b.cash,
+        due=a.due + b.due,
+        charges=a.charges + b.charges,
+        usable=a.usable + b.usable,
+        share=replace(a.share, qty=a.share.qty + b.share.qty),
+    )
+
+
+def _one_row(moves: list[_Move]) -> list[_Move]:
+    """A share order's fills with nothing between them, as one row."""
+    out: list[_Move] = []
+    for m in moves:
+        last = out[-1] if out else None
+        if (
+            last is not None
+            and last.share is not None
+            and m.share is not None
+            and (last.kind, last.share.order_id) == (m.kind, m.share.order_id)
+            and m.kind != "ARRIVE"
+        ):
+            out[-1] = _joined(last, m)
+        else:
+            out.append(m)
+    return out
+
+
 def build_statement(
     ledger: Iterable[LedgerEntry],
     trades: Iterable[PaperTrade],
     marks: Iterable[Mark],
     today: date,
+    shares: Iterable[BankMove] = (),
 ) -> list[StatementRow]:
     """Every cash move up to `today`, oldest first, with the running figures after each.
 
@@ -228,15 +315,17 @@ def build_statement(
     for t in sorted(trades, key=lambda t: t.exit_ts or t.entry_ts):
         if t.banked:
             moves += _trade_moves(t, evenings.get(t.id, []), today)
+    moves += _share_moves(shares, today)
     moves.sort(key=lambda move: (move.kind != "OPEN", move.ts))  # stable: a tie keeps its order
 
     rows: list[StatementRow] = []
-    balance = blocked = arriving = 0.0
-    for move in moves:
+    balance = blocked = arriving = usable = 0.0
+    for move in _one_row(moves):
         balance = round(balance + move.cash, 2)
         blocked = round(blocked + move.held, 2)
         arriving = round(arriving + move.due, 2)
-        trade = move.trade
+        usable = round(usable + move.usable, 2)
+        trade, share = move.trade, move.share
         rows.append(
             StatementRow(
                 ts=move.ts,
@@ -248,12 +337,14 @@ def build_statement(
                 balance=balance,
                 blocked=blocked,
                 arriving=arriving,
-                available=round(balance - blocked, 2),
+                available=round(balance - blocked + usable, 2),
                 trade_id=trade.id if trade else None,
-                index=trade.index if trade else None,
+                index=trade.index if trade else SHARES if share else None,
                 direction=trade.direction if trade else None,
                 strike=trade.strike if trade else None,
-                trading_symbol=trade.trading_symbol if trade else None,
+                trading_symbol=trade.trading_symbol if trade else share.symbol if share else None,
+                order_id=share.order_id if share else None,
+                qty=share.qty if share else None,
             )
         )
     return rows
@@ -317,10 +408,13 @@ class PaperBank:
             due[day] = due.get(day, 0.0) + amount
             if direction in OPTION_DIRECTIONS:
                 from_options += amount
+        shares = self._shares(today)
+        for day, amount in shares.due:
+            due[day] = due.get(day, 0.0) + amount
         # the last row carries the parameter in force; deposits and withdrawals are in it
         opening = ledger[-1].opening_balance
         balance, blocked = self._held_on(today, opening)
-        available = round(balance - blocked, 2)
+        available = round(balance - blocked - shares.on_orders + shares.usable, 2)
         call = None
         if call_due is not None:
             short = self.shortfall(max(today, ms_to_ist(call_due).date()))
@@ -330,23 +424,25 @@ class PaperBank:
             opened_ts=ledger[0].ts,
             deposited=round(sum(e.amount for e in ledger if e.kind == "DEPOSIT"), 2),
             withdrawn=round(sum(e.amount for e in ledger if e.kind == "WITHDRAW"), 2),
-            realised=round(realised, 2),
+            realised=round(realised + shares.realised, 2),
             balance=balance,
             blocked=blocked,
             available=available,
             available_options=round(available + from_options, 2),
             arriving=round(sum(due.values()), 2),
-            arrivals=tuple(Arrival(day, round(amount, 2)) for day, amount in due.items()),
+            arrivals=tuple(Arrival(day, round(amount, 2)) for day, amount in sorted(due.items())),
             open_trades=int(n_open),
             ledger=tuple(ledger),
+            on_orders=shares.on_orders,
+            shares_at_cost=shares.at_cost,
             call=call,
         )
 
     def shortfall(self, day: date) -> float:
         """What the bank is short of its open trades' margins once the money due by `day` is in;
-        0 when it covers them."""
+        0 when it covers them. What shares were sold for counts before it arrives."""
         balance, blocked = self._held_on(day, self.ledger()[-1].opening_balance)
-        return max(round(blocked - balance, 2), 0.0)
+        return max(round(blocked - balance - self._shares(day).usable, 2), 0.0)
 
     def statement(
         self,
@@ -359,7 +455,13 @@ class PaperBank:
         figures are worked out over the whole history. A market filter keeps trade rows only:
         cash moves belong to no market."""
         store = PaperTradeStore(self._conn)
-        rows = build_statement(self.ledger(), store.read(), store.marks(), self.today())
+        rows = build_statement(
+            self.ledger(),
+            store.read(),
+            store.marks(),
+            self.today(),
+            ShareStore(self._conn).moves(),
+        )
         return [
             r
             for r in rows
@@ -425,7 +527,36 @@ class PaperBank:
             " WHERE t.banked = 1",
             (by,),
         ).fetchone()[0]
-        return round(opening + moved + evenings, 2), round(float(blocked), 2)
+        shares, held = self._conn.execute(
+            "SELECT COALESCE(SUM(cash + CASE WHEN due_on <= ? THEN due ELSE 0 END), 0),"
+            " COALESCE(SUM(held), 0) FROM bank_moves",
+            (by,),
+        ).fetchone()
+        return round(opening + moved + evenings + shares, 2), round(blocked + held, 2) + 0.0
+
+    def _shares(self, day: date) -> _Shares:
+        """What the share book adds to the summary, with the money due by `day` in."""
+        due = self._conn.execute(
+            "SELECT due_on, SUM(due), SUM(usable) FROM bank_moves WHERE due_on > ?"
+            " GROUP BY due_on ORDER BY due_on",
+            (day.isoformat(),),
+        ).fetchall()
+        on_orders = self._conn.execute(
+            "SELECT COALESCE(SUM(reserved), 0) FROM paper_orders WHERE state = 'open'"
+        ).fetchone()[0]
+        realised, at_cost = self._conn.execute(
+            "SELECT COALESCE(SUM(CASE WHEN sale_id IS NOT NULL"
+            " THEN ROUND((sold_price - price) * qty, 2) - charges - sale_charges ELSE 0 END), 0),"
+            " COALESCE(SUM(CASE WHEN sale_id IS NULL AND product = 'DELIVERY'"
+            " THEN price * qty ELSE 0 END), 0) FROM share_lots"
+        ).fetchone()
+        return _Shares(
+            due=tuple((d, float(amount)) for d, amount, _ in due),
+            usable=round(sum(u for _, _, u in due), 2),
+            on_orders=round(on_orders, 2),
+            realised=round(realised, 2),
+            at_cost=round(at_cost, 2),
+        )
 
     def _entries(self) -> list[LedgerEntry]:
         """The ledger as stored, oldest first, with no sync."""

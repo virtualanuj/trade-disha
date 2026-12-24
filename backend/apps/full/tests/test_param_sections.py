@@ -39,7 +39,7 @@ def _fields(s: ParamSection) -> list[str]:
 
 
 def test_core_each_market_and_trade_have_a_section() -> None:
-    assert sorted(s.name for s in SECTIONS) == ["bullion", "core", "nse", "trade"]
+    assert sorted(s.name for s in SECTIONS) == ["bullion", "core", "nse", "shares", "trade"]
 
 
 @pytest.mark.parametrize("section", SECTIONS, ids=lambda s: s.name)
@@ -130,6 +130,7 @@ BOTH_MACROS = ("window_minutes", "max_age_seconds", "usdinr_full_pct")
 # added since the sections, so no flat version has them: they start at their defaults
 NEW = (
     *("trade.settlement.", "trade.charges.", "bullion.bullion.delivery_days"),
+    *("trade.share_charges.", "shares."),
     *("bullion.bullion.import_duty_pct", "bullion.bullion.world_price"),
     *("nse.macro.fii_", "nse.macro.dii_", "nse.factors.fii_", "nse.factors.dii_"),
     *("nse.signal.level_greeks", "nse.signal.max_decay_pct", "nse.signal.decay_minutes"),

@@ -1,0 +1,12 @@
+# TradeDisha starting parameters: the shares' section. A database with no saved config takes these
+# values as part of version 1 (or as a version of their own when this module first runs on
+# a database another app made); after that the config is edited and versioned in the app
+# (Admin → Config) and this file is not read again. Unknown keys are errors, so typos
+# surface immediately.
+#
+# Times are IST "HH:MM".
+
+[orders]                       # paper orders for shares (spec §8.12)
+default_quantity = 1           # shares a new ticket starts with
+last_intraday_entry = "15:15"  # no intraday purchase from then on
+square_off_time = "15:20"      # intraday shares still held are sold then

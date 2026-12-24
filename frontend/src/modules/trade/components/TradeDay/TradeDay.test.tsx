@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useTradeStore } from '../../store'
-import { closedTrade, trade } from '../../test/fixtures'
+import { closedTrade, soldLot, trade } from '../../test/fixtures'
 import type { PaperTradeOut, TradeDayOut } from '../../types'
 import type { LoadDay } from './TradeDay'
 import { TradeDay } from './TradeDay'
@@ -23,6 +23,7 @@ const makeDay = (over: Partial<TradeDayOut> = {}): TradeDayOut => ({
   day: TODAY,
   today: true,
   trades: [open, lost, won, carried],
+  shares: [],
   cash: {
     start: 2_492_398,
     paid_in: 18_400,
@@ -92,6 +93,20 @@ describe('Today, at the head of the Analytics tab', () => {
     expect(useTradeStore.getState().chartTradeId).toBe('w')
   })
 
+  it('adds the shares sold that day, apart from the trades', async () => {
+    setup(makeDay({ shares: [soldLot({ net: 260 }), soldLot({ id: 'l2', net: -100 })] }))
+    expect(await screen.findByTestId('summary-day-net')).toHaveTextContent('+₹3,900')
+    expect(figure('shares')).toHaveTextContent('+₹1602 purchases sold · charges ₹190')
+    expect(figure('closed')).toHaveTextContent('+₹3,1503 trades')
+    expect(screen.getByTestId('sold-l2')).toHaveTextContent('−₹100')
+  })
+
+  it('says nothing of trades on a day that only sold shares', async () => {
+    setup(makeDay({ trades: [], shares: [soldLot()] }))
+    expect(await screen.findByTestId('sold-l1')).toBeInTheDocument()
+    expect(screen.queryByText('No trades today.')).toBeNull()
+  })
+
   it("follows the socket's copy of an open trade", async () => {
     setup(makeDay({ trades: [open] }), [{ ...open, live_net: -1_200 }])
     expect(await screen.findByTestId('summary-day-net')).toHaveTextContent('−₹1,200')
@@ -107,6 +122,7 @@ describe('Today, at the head of the Analytics tab', () => {
     setup(makeDay({ trades: [] }))
     expect(await screen.findByText('No trades today.')).toBeInTheDocument()
     expect(figure('cash-end')).toHaveTextContent('₹24,95,548')
+    expect(screen.queryByTestId('summary-day-shares')).toBeNull()
   })
 
   it('refetches when a trade or the cash changes, and when the day turns', async () => {

@@ -182,8 +182,8 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | Term | Meaning |
 |---|---|
 | **Arriving** | What paper trades bring into the bank on a later day: an option's sale money less charges, or a future's profit (at its close, or of a day it was carried), the next working day of its market. An option's can buy other options before then (**free for options**). |
-| **Bank statement** | Every move of the paper bank's money, oldest first: the ledger's OPEN, DEPOSIT and WITHDRAW rows, and for each funded trade a PREMIUM and a SALE (option) or a MARGIN and a RELEASE (future), then an ARRIVE the day its money comes in (spec §8.9); and a DAILY for each evening a future was carried (spec §8.10). A trade from before the payments has a BLOCK and a SETTLE. Worked out each time from `bank_ledger`, `paper_trades` and `paper_trade_marks`, never stored. |
-| **Bank statement (view)** | The Trade page's third view (`#bank`): the paper bank's statement, newest or oldest first, each move with the cash, margin held, money arriving and money free after it. The trades are in its first view, Trades, and the statistics in its second, Analytics. |
+| **Bank statement** | Every move of the paper bank's money, oldest first: the ledger's OPEN, DEPOSIT and WITHDRAW rows, and for each funded trade a PREMIUM and a SALE (option) or a MARGIN and a RELEASE (future), then an ARRIVE the day its money comes in (spec §8.9); a DAILY for each evening a future was carried (spec §8.10); and for shares a BUY and a SELL (delivery) or a MARGIN and a RELEASE (intraday) for each fill (spec §8.12). A trade from before the payments has a BLOCK and a SETTLE. Worked out each time from `bank_ledger`, `paper_trades`, `paper_trade_marks` and `bank_moves`, never stored. |
+| **Bank statement (view)** | The Trade page's last view (`#bank`): the paper bank's statement, newest or oldest first, each move with the cash, margin held, money arriving and money free after it. The trades are in its Trades view, the shares in Shares and the statistics in Analytics. |
 | **Best price** | The most favourable price an open paper trade's instrument has traded at since entry (highest when long, lowest when short); the give-back hint is measured from it. |
 | **Charges** | What a paper trade's two orders would cost at a broker: brokerage, the transaction tax on the sale, the exchange's and SEBI's fees, stamp duty on the purchase, GST, and a fee when the app closes it for the trader; an option held to its expiry pays an exercise tax on what it is worth (spec §8.8). The rates are parameters (`trade.charges`), and a trade keeps the ones it opened with. Trades from before have one flat figure. |
 | **Evening settlement** | What a carried future's price change that day moves in the bank once MCX closes: a loss paid at once, a gain the next working day, and its margin worked out again. One `paper_trade_marks` row per trade and day. |
@@ -212,6 +212,25 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | **Trade hint** | Book profit, Cut loss or Hold on an open paper trade, with a one-line reason, from how far it has gone to its target or stop, how much of its best move it has given back, whether the bias still backs it, and how near the square-off (or a carried option's expiry) is (spec §8.6). Advice only; nothing is closed for it. Every change is kept in `paper_trade_hints`; a closed trade keeps the hint it closed under. |
 | **Trade page** | The page (`#trades`) listing every paper trade: open ones first at the live price with Close, closed ones by day; each opens to its levels, fills, signal, outcome and evidence. Its Analytics view (`#analytics`) starts with today (or a day picked): its trades, their net, and the bank's cash over the day; then the summary for the same filters as the trades: net, hit rate, profit factor, per trade and average R, average win and loss, best and worst, max drawdown and losing run, open P&L, and the same by market; then the top gainers and losers, and the closed trades by weekday, expiry, entry time and time held. |
 | **Warning (bias reversed)** | A flag on an open paper trade whose direction opposes the current bias label (a CE or long-future trade while Bearish, a PE or short-future trade while Bullish). Set and cleared every minute as the label changes. Informational; does not close the trade. Not shown as a flag of its own: it is one of the **Trade hint** reasons. |
+
+### Shares
+
+Shares are traded by orders and kept as lots, not as the trades above (spec §8.12).
+
+| Term | Meaning |
+|---|---|
+| **Average (of a holding)** | What the shares still held cost, over how many there are. Buying more moves it; selling takes whole lots out of it. |
+| **Delivery** | Shares paid for in full and kept as long as wanted. Shares and money change hands on the next settlement day. |
+| **Depository charge** | A flat fee for taking a share out of the account, once a day for each share sold (`trade.share_charges.dp_charge`). None on shares bought and sold the same day. |
+| **Holding** | What is held of a share for delivery: its open delivery lots added up. Never stored. |
+| **Intraday (shares)** | Shares bought on a margin, the broker's percentage for that share, and sold the same day; the app sells what is left at the square-off. Not every share has it. |
+| **Limit order** | An order with the worst price it accepts. It waits until the other side reaches that price, for the day it was placed. A **market order** takes the prices on offer. |
+| **Lot (of shares)** | Shares bought at one price by one order, one row of `share_lots`. A part sale splits it. Not the lot size of an F&O contract. |
+| **On orders** | The bank's money kept free for orders that wait. It has not left the bank, and is free again as an order fills or ends. |
+| **Part fill** | An order that found only some of its quantity on offer. The rest waits. |
+| **Position (shares)** | What is held of a share intraday: its open intraday lots added up. |
+| **Settlement day** | The next weekday on which NSE keeps its usual morning and the banks are open; the day shares and money of a delivery change hands. |
+| **Trade-to-trade share** | A share in series BE, BZ, SZ or ST: delivery only, and none is sold before it has settled. |
 
 ---
 
@@ -331,7 +350,7 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | **Rates strip** | The strip under the top bar on every page: NIFTY and SENSEX, then gold's prices and then silver's, each metal in the order MCX, future, spot (GOLD, Coinbase's XAUUSD-F, cTrader's XAUUSD), each with its price and day change %; the futures and spot prices show once priced. The metals and spot have a dot: green live, amber slow, red not updating, a grey ring while the market is shut. Clicking an Indian rate opens its tab; SENSEX and the spot prices have none. Gold's and silver's prices stand on a gold and a silver ground, and the ▾ at the head of each group (indices, gold, silver) hides it down to its name. Hiding an exchange's tabs takes its rates off the strip. |
 | **Repository (data access)** | A thin module that owns the SQL for one table or aggregate. |
 | **REST** | The HTTP request/response API (`/api/...`) used for snapshots, history, and all mutations. |
-| **Revert (config)** | Putting an old config version's values back in force by saving them as a new version: the app's own markets' sections, and the shared ones (news, hints, settlement, charges, bank) only when asked. |
+| **Revert (config)** | Putting an old config version's values back in force by saving them as a new version: the app's own markets' sections, and the shared ones (news, hints, settlement, the charges, the shares' too, and the bank) only when asked. |
 | **Role** | What a market asks a connection for: `exchange_feed` (NSE, MCX and NCD keys) or `spot_metals` (XAUUSD, XAGUSD). The settings `exchange_feed` and `spot_metals` name the connector each is bound to. |
 | **ruff** | Python linter and formatter. |
 | **Schema versions** | `schema_versions`: each package's applied migration number, so each package's SQL files are applied on their own and an app opens the database with only its packages' tables. |
@@ -375,13 +394,18 @@ has no NSE tables until the full or NSE app opens it).
 | `chain_minutes` | nse | one strike of one index at one minute close (CE and PE values; IV a fraction, as in `ticks`) |
 | `bias_minutes` | core | one index's or metal's bias and evidence at one minute close |
 | `signals` | core | one signal (index or bullion) with its evidence, final status and the config version it fired under |
-| `market_days` | core | one day one exchange (NSE or MCX) is shut or keeps other hours, as the broker lists it |
+| `market_days` | core | one day one exchange (NSE or MCX) is shut or keeps other hours, as the broker lists it; and, as `BANKS`, one day the banks are shut, which moves the shares' settlement |
 | `signal_outcomes` | nse | what one index signal's option did next: result, best/worst price, spot moves; and the option's IV and greeks as the signal fired |
 | `config_versions` | core | one saved set of tunable parameters, numbered and tagged |
 | `paper_trades` | core | one paper trade from open to close, including exit fill quality, the margin it holds, what it moved in the bank and when, whether the paper bank funded it, whether its levels were changed, its hint, best price and first exit hint, the charge rates it opened with (none on a trade from before them), and whether it is intraday or carried. A trade opened by hand has `signal_id = 'manual'`, and its `signal_entry` is the price the ticket showed |
 | `paper_trade_hints` | core | one change of a paper trade's hint: the time, Book profit / Cut loss / Hold, the reason and the price then |
 | `paper_trade_levels` | core | one set of target and stop a paper trade has had: the ones it opened with (`entry`), then each change (`edit`), with the time and the price then |
 | `paper_trade_marks` | trade | one evening's settlement of a carried future: the closing price, the P&L there, what was paid, what arrives and when, and the change in its margin |
+| `paper_orders` | trade | one paper order for shares: what it asks for, its state, what has filled, its charges so far, the money kept free for it and the rates it was placed with |
+| `paper_fills` | trade | one part of such an order that filled: when, at what price, how many |
+| `share_lots` | trade | shares bought at one price by one order, and, once sold, when, for how much and why; a part sale splits the row |
+| `share_levels` | trade | the target and the stop on what is held of one share in one product |
+| `bank_moves` | trade | what one fill for shares moved in the paper bank: cash at once, margin, and what arrives, when, and how much of it can be spent before |
 | `bank_ledger` | core | one paper bank cash move: the opening deposit, a deposit or a withdrawal |
 | `bullion_ticks` | core | one bullion (MCX) tick: the `ticks` columns plus the feed's day open, high and low; also the side markets' ticks (currency futures, MCX crude, and `CT|<symbol>`: each cTrader spot event, the mid of bid and ask; `CB|<contract>`: each Coinbase futures quote, the same; some recorded days also hold `US|<symbol>` ticks, which nothing reads) |
 | `share_ticks` | shares | one tick of one share on the list: price, volume, average price, pending quantities, and the five levels of its book packed in `depth`; the previous close and the day's open, high and low only when they change |

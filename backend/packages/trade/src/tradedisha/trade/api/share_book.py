@@ -1,0 +1,354 @@
+"""The share book's routes (spec §8.12): what an order would be, placing, changing and taking
+back a paper order, and what is held. Nothing here reaches a broker."""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import asdict
+from datetime import date
+from typing import Annotated
+
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, Field
+
+from tradedisha.core.api.deps import State
+from tradedisha.core.app_state import AppState
+from tradedisha.core.store.ticks import day_bounds_ms
+from tradedisha.trade.api.common import ChargeOut, charges_out, refused
+from tradedisha.trade.charges import OrderCharges, charge_lines
+from tradedisha.trade.desk import TradeDesk
+from tradedisha.trade.shares.book import OrderQuote, Position, ShareOrders
+from tradedisha.trade.shares.fills import Side
+from tradedisha.trade.shares.lots import Lot, Product, Reason
+from tradedisha.trade.shares.orders import Order, OrderRequest, OrderState, Quality
+from tradedisha.trade.shares.store import ShareStore
+from tradedisha.trade.trades import PaperError
+
+router = APIRouter()
+
+MOST_SHARES = 10_000_000  # in one order; the bank refuses long before
+
+
+class FillOut(BaseModel):
+    ts: int
+    price: float
+    qty: int
+
+
+class ShareOrderOut(BaseModel):
+    """One paper order for shares as it stands. `limit` None: at the market."""
+
+    id: str
+    symbol: str
+    side: Side
+    product: Product
+    qty: int
+    limit: float | None
+    reason: Reason
+    day: str  # ISO: it lapses when this day ends
+    placed_ts: int
+    state: OrderState
+    done_ts: int | None
+    quality: Quality
+    filled: int
+    average: float | None  # what the filled part traded at
+    value: float
+    charged: float
+    charges: list[ChargeOut]
+    reserved: float  # the money kept free for the part still waiting
+    target: float | None
+    stop: float | None
+
+
+class ShareLotOut(BaseModel):
+    """Shares bought at one price; sold ones carry the sale and the P&L."""
+
+    id: str
+    symbol: str
+    product: Product
+    day: str  # bought on, ISO
+    settles_on: str
+    ts: int
+    qty: int
+    price: float
+    cost: float
+    charges: float  # the purchase's part, and the sale's
+    sold_day: str | None
+    sold_ts: int | None
+    sold_price: float | None
+    reason: Reason | None
+    intraday: bool  # charged as intraday: sold the day it was bought
+    days_held: int | None
+    gross: float | None
+    net: float | None
+
+
+class PositionOut(BaseModel):
+    """A share held in one product. The live figures are None until it has a price; `gross`,
+    `net` and `value` are at what a buyer offers now."""
+
+    symbol: str
+    name: str
+    product: Product
+    qty: int
+    settled: int
+    sellable: int
+    average: float
+    cost: float
+    charges: float
+    margin: float
+    target: float | None
+    stop: float | None
+    lots: list[ShareLotOut]
+    ltp: float | None
+    ltp_ts: int | None
+    close_price: float | None
+    value: float | None
+    gross: float | None
+    net: float | None
+    day_gross: float | None
+
+
+class ShareBookOut(BaseModel):
+    """What is held and today's orders. `reason`: why there is no book now."""
+
+    holdings: list[PositionOut]
+    positions: list[PositionOut]  # intraday
+    orders: list[ShareOrderOut]  # today's, newest first
+    closed: list[ShareLotOut]  # sold today, newest first
+    default_qty: int | None = None
+    reason: str | None = None
+
+
+class ShareQuoteOut(BaseModel):
+    """What an order would be now. Nothing is placed."""
+
+    symbol: str
+    name: str
+    side: Side
+    product: Product
+    qty: int
+    limit: float | None
+    tick: float
+    lot: int
+    ltp: float | None
+    bid: float | None
+    ask: float | None
+    lower_circuit: float | None
+    upper_circuit: float | None
+    held: int
+    sellable: int
+    average: float | None
+    margin_pct: float | None
+    no_intraday: str | None
+    price: float | None
+    value: float | None
+    cost: float | None  # its charges, and line by line
+    charges: list[ChargeOut]
+    needed: float | None
+    available: float
+    settles_on: str
+    refusal: str | None
+
+
+class ShareOrderIn(BaseModel):
+    symbol: str
+    side: Side
+    product: Product = "DELIVERY"
+    qty: int = Field(ge=1, le=MOST_SHARES)
+    limit: float | None = None
+    target: float | None = None
+    stop: float | None = None
+
+
+class ShareOrderChange(BaseModel):
+    qty: int = Field(ge=1, le=MOST_SHARES)
+    limit: float | None = None
+
+
+class ShareLevelsIn(BaseModel):
+    """None takes the level off."""
+
+    target: float | None = None
+    stop: float | None = None
+
+
+class ShareHistoryOut(BaseModel):
+    """The orders of some days with their fills, and the shares sold on them, newest first."""
+
+    orders: list[ShareOrderOut]
+    fills: dict[str, list[FillOut]]  # by order
+    closed: list[ShareLotOut]
+
+
+def _lines(charged: OrderCharges) -> list[ChargeOut]:
+    return charges_out(charge_lines(charged))
+
+
+def order_out(o: Order) -> ShareOrderOut:
+    return ShareOrderOut(
+        **{k: v for k, v in vars(o).items() if k in ShareOrderOut.model_fields},
+        average=o.average,
+        charges=_lines(o.charges()),
+    )
+
+
+def lot_out(x: Lot) -> ShareLotOut:
+    done = x.sold_day is not None
+    held = (date.fromisoformat(x.sold_day) - date.fromisoformat(x.day)).days if x.sold_day else None
+    return ShareLotOut(
+        id=x.id,
+        symbol=x.symbol,
+        product=x.product,
+        day=x.day,
+        settles_on=x.settles_on,
+        ts=x.ts,
+        qty=x.qty,
+        price=x.price,
+        cost=x.cost,
+        charges=round(x.charges + x.sale_charges, 2),
+        sold_day=x.sold_day,
+        sold_ts=x.sold_ts,
+        sold_price=x.sold_price,
+        reason=x.reason,
+        intraday=x.intraday,
+        days_held=held,
+        gross=x.gross if done else None,
+        net=x.net if done else None,
+    )
+
+
+def _position_out(p: Position) -> PositionOut:
+    fields = {k: v for k, v in vars(p).items() if k in PositionOut.model_fields and k != "lots"}
+    return PositionOut(**fields, lots=[lot_out(x) for x in p.lots])
+
+
+def _quote_out(q: OrderQuote) -> ShareQuoteOut:
+    fields = {k: v for k, v in vars(q).items() if k in ShareQuoteOut.model_fields}
+    return ShareQuoteOut(
+        **{**fields, "charges": _lines(q.charges) if q.charges else []},
+        cost=q.charges.total if q.charges else None,
+    )
+
+
+def _newest_first(lots: Iterable[Lot]) -> list[ShareLotOut]:
+    return [lot_out(x) for x in sorted(lots, key=lambda x: x.sold_ts or 0, reverse=True)]
+
+
+def closed_lots(state: AppState, start: int | None, end: int | None) -> list[ShareLotOut]:
+    """The shares sold from `start` until `end` (epoch ms), newest first; in any app."""
+    return _newest_first(ShareStore(state.conn).closed_lots(start, end))
+
+
+def share_book_out(state: AppState) -> ShareBookOut:
+    book = TradeDesk.of(state.session).shares()
+    if book is None:
+        return ShareBookOut(
+            holdings=[], positions=[], orders=[], closed=[], reason="shares are not loaded"
+        )
+    today = book.today()
+    orders = book.store.orders(today, today)
+    start, end = day_bounds_ms(date.fromisoformat(today))
+    return ShareBookOut(
+        holdings=[_position_out(p) for p in book.positions("DELIVERY")],
+        positions=[_position_out(p) for p in book.positions("INTRADAY")],
+        orders=[order_out(o) for o in orders],
+        closed=closed_lots(state, start, end),
+        default_qty=book.default_qty(),
+    )
+
+
+def _book(state: AppState) -> ShareOrders:
+    book = TradeDesk.of(state.session).shares()
+    if book is None:
+        raise HTTPException(status_code=409, detail="shares are not loaded")
+    return book
+
+
+@router.get("/share-book", response_model=ShareBookOut)
+async def share_book(state: State) -> ShareBookOut:
+    return share_book_out(state)
+
+
+@router.get("/share-book/ticket", response_model=ShareQuoteOut)
+async def share_ticket(
+    state: State,
+    symbol: str,
+    side: Side,
+    qty: Annotated[int, Query(ge=0, le=MOST_SHARES)],
+    product: Product = "DELIVERY",
+    limit: float | None = None,
+    target: float | None = None,
+    stop: float | None = None,
+) -> ShareQuoteOut:
+    """What the order would be now: its price, charges, the money it needs, and why it would
+    be refused, in the ticket rather than as an error (an unknown share is a 404)."""
+    try:
+        return _quote_out(
+            _book(state).quote(OrderRequest(symbol, side, product, qty, limit, target, stop))
+        )
+    except PaperError as exc:
+        raise refused(exc) from exc
+
+
+@router.post("/share-book", response_model=ShareOrderOut, status_code=201)
+async def submit(body: ShareOrderIn, state: State) -> ShareOrderOut:
+    """Place a paper order; 409 with the reason when it is refused."""
+    try:
+        return order_out(_book(state).submit(OrderRequest(**body.model_dump())))
+    except PaperError as exc:
+        raise refused(exc) from exc
+
+
+@router.patch("/share-book/{order_id}", response_model=ShareOrderOut)
+async def change(order_id: str, body: ShareOrderChange, state: State) -> ShareOrderOut:
+    """Change a waiting order's quantity and limit; no limit makes it a market order."""
+    try:
+        return order_out(_book(state).change(order_id, qty=body.qty, limit=body.limit))
+    except PaperError as exc:
+        raise refused(exc) from exc
+
+
+@router.delete("/share-book/{order_id}", response_model=ShareOrderOut)
+async def withdraw(order_id: str, state: State) -> ShareOrderOut:
+    """Take a waiting order back; what has filled stays."""
+    try:
+        return order_out(_book(state).withdraw(order_id))
+    except PaperError as exc:
+        raise refused(exc) from exc
+
+
+@router.put("/share-book/levels/{product}/{symbol}", response_model=ShareLevelsIn)
+async def set_levels(
+    product: Product, symbol: str, body: ShareLevelsIn, state: State
+) -> ShareLevelsIn:
+    """The target and the stop on what is held, rounded to the share's price step."""
+    try:
+        levels = _book(state).set_levels(symbol, product, target=body.target, stop=body.stop)
+    except PaperError as exc:
+        raise refused(exc) from exc
+    return ShareLevelsIn(**asdict(levels))
+
+
+@router.get("/share-book/history", response_model=ShareHistoryOut)
+async def history(
+    state: State,
+    start: Annotated[date | None, Query(alias="from")] = None,
+    end: Annotated[date | None, Query(alias="to")] = None,
+) -> ShareHistoryOut:
+    """The orders placed, and the shares sold, on the IST days from `from` to `to`."""
+    store = ShareStore(state.conn)
+    orders = store.orders(start.isoformat() if start else None, end.isoformat() if end else None)
+    fills = store.fills_of([o.id for o in orders])
+    return ShareHistoryOut(
+        orders=[order_out(o) for o in orders],
+        fills={
+            i: [FillOut(ts=ts, price=f.price, qty=f.qty) for ts, f in got]
+            for i, got in fills.items()
+        },
+        closed=closed_lots(
+            state,
+            day_bounds_ms(start)[0] if start else None,
+            day_bounds_ms(end)[1] if end else None,
+        ),
+    )

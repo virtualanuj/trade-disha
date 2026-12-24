@@ -18,6 +18,8 @@ from typing import TYPE_CHECKING, Any, Literal
 from tradedisha.core.clock import MarketClock, epoch_ms_now
 from tradedisha.core.config import settings_as
 from tradedisha.core.connections import EXCHANGE_FEED, Role
+from tradedisha.core.engine.share_book import ShareBook, ShareBookSpec, ShareQuote, ShareTerms
+from tradedisha.core.engine.trading import Price
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import SubscriptionChange
 from tradedisha.core.feed.synthetic import SyntheticUniverse
@@ -30,6 +32,7 @@ from tradedisha.shares.config import SharesSettings
 from tradedisha.shares.instruments import synthetic_master
 from tradedisha.shares.instruments.universe import Universe, requests
 from tradedisha.shares.market.tracker import ShareTracker, merge_minutes
+from tradedisha.shares.parameters import SharesParams
 from tradedisha.shares.store.picks import Pick, PickStore
 
 if TYPE_CHECKING:
@@ -46,6 +49,8 @@ FETCH_AGAIN_MS = 60_000  # a share's minutes are asked for at most this often
 DAYS_SHOWN = 365  # of daily candles
 # The exchange feed takes 1,500 instruments on one login, which NIFTY and the metals share.
 MOST_LISTED = 1_200
+# Settled trade by trade: every purchase is delivered, and sold only once it has settled.
+TRADE_TO_TRADE = frozenset({"BE", "BZ", "SZ", "ST"})
 
 
 class ShareListError(ValueError):
@@ -82,6 +87,9 @@ class SharesMarket(MarketPart):
     def settings(self) -> SharesSettings:
         return settings_as(self.session.settings, SharesSettings)
 
+    def params(self) -> SharesParams:
+        return self.session.params().section(SharesParams)
+
     def __init__(self, session: Session) -> None:
         self.session = session
         # the app's first market gives it its clock, banner and status
@@ -103,7 +111,11 @@ class SharesMarket(MarketPart):
     def _clear(self) -> None:
         self.universe: Universe | None = None
         self.tracker: ShareTracker | None = None
-        self.keys: list[str] = []  # the list: those added by hand, then the F&O stocks
+        self.book: ShareBook | None = None  # the paper orders and holdings
+        # each share's intraday margin, % of an order's value; None: not read yet
+        self.margins: dict[str, float] | None = None
+        # the list: those added by hand, those held, then the F&O stocks
+        self.keys: list[str] = []
         self.reason: str | None = "shares have not started yet"
         self.last_tick_ts: int | None = None
         self.gap_since: int | None = None
@@ -141,7 +153,9 @@ class SharesMarket(MarketPart):
             return
         if instruments is None:
             return
-        self._wire(Universe.build(instruments), today)
+        universe = Universe.build(instruments)
+        await self._read_margins(universe, today)
+        self._wire(universe, today)
 
     async def _instruments(self, today: date) -> list[Instrument] | None:
         """The day's shares and stock futures; None, with the reason, where this feed has no
@@ -165,8 +179,36 @@ class SharesMarket(MarketPart):
             return None
         return synthetic_master.build_synthetic_shares(today, s.synthetic_shares)
 
+    async def _read_margins(self, universe: Universe, today: date) -> None:
+        """Which shares can be traded intraday, and on what margin: the broker's list of the
+        day, or made up where no broker is asked. Without it only delivery is traded, and it is
+        asked for again with the quotes."""
+        if self.settings.feed_provider != "upstox":
+            self.margins = synthetic_master.margins(universe.shares.values())
+            return
+        rest = self.session.rest()
+        if rest is None:
+            return
+        try:
+            self.margins = await rest.intraday_margins(today)
+        except Exception as exc:
+            log.warning("intraday margins not read: %s", type(exc).__name__)
+
     def _wire(self, universe: Universe, today: date) -> None:
         self.universe, self.reason = universe, None
+        self.book = self.session.trading.open_share_book(
+            ShareBookSpec(
+                clock=self.clock,
+                share=self.terms,
+                quote=self.quote,
+                feed_live=self.live,
+                enforce_hours=self.session.enforce_hours,
+                last_entry=lambda: self.params().orders.last_intraday_entry,
+                square_off=lambda: self.params().orders.square_off_time,
+                default_qty=lambda: self.params().orders.default_quantity,
+                last_recorded=self._last_recorded,
+            )
+        )
         self.keys = self._listed(universe)
         tracker = ShareTracker(self.keys, session=self._in_session)
         self.tracker = tracker
@@ -177,9 +219,9 @@ class SharesMarket(MarketPart):
         log.info("shares: %d on the list, %d on NSE", len(self.keys), len(universe.shares))
 
     def _listed(self, universe: Universe) -> list[str]:
-        """The shares added by hand, then the F&O stocks, each once. A share whose key
-        changed since (a split gives a new ISIN) is found by its symbol; one no longer
-        listed is left out."""
+        """The shares added by hand, those held or on order, then the F&O stocks, each once.
+        A share whose key changed since (a split gives a new ISIN) is found by its symbol; one
+        no longer listed is left out."""
         picked = []
         for p in self.picks.all():
             found = universe.shares.get(p.key) or universe.by_symbol(p.symbol)
@@ -187,6 +229,12 @@ class SharesMarket(MarketPart):
                 picked.append(found.instrument_key)
             else:
                 log.warning("%s, added to the shares, is not listed any more", p.symbol)
+        for symbol in self.book.held() if self.book is not None else []:
+            held = universe.by_symbol(symbol)
+            if held is not None:
+                picked.append(held.instrument_key)
+            else:
+                log.warning("%s, held on paper, is not listed any more", symbol)
         return list(dict.fromkeys([*picked, *universe.fno]))[:MOST_LISTED]
 
     def _read_back(self, tracker: ShareTracker, today: date) -> None:
@@ -236,6 +284,8 @@ class SharesMarket(MarketPart):
             return
         self.last_tick_ts = max(st.tick.ts, self.last_tick_ts or 0)
         self.tracker.on_tick(st)
+        if self.book is not None:
+            self.book.on_tick(st)
         for w in self._watches.get(key, ()):
             w.moved.set()
 
@@ -283,6 +333,10 @@ class SharesMarket(MarketPart):
             raise ShareListError(
                 f"{share.trading_symbol} has futures and options, so it is always on the list"
             )
+        if self.book is not None and share.trading_symbol in self.book.held():
+            raise ShareListError(
+                f"{share.trading_symbol} is held or has an order waiting, so it stays on the list"
+            )
         self.picks.remove_symbol(share.trading_symbol)
         self.keys.remove(key)
         tracker.drop(key)
@@ -297,6 +351,55 @@ class SharesMarket(MarketPart):
 
     async def on_subscription_change(self, owner: str, change: SubscriptionChange) -> str | None:
         return "share_list" if owner == OWNER else None
+
+    # -- paper orders -------------------------------------------------------------------
+
+    def share_book(self) -> ShareBook | None:
+        return self.book
+
+    def terms(self, symbol: str) -> ShareTerms | None:
+        """What an order needs to know of a share on the list."""
+        share = self.universe.by_symbol(symbol) if self.universe is not None else None
+        if share is None or (self.tracker is not None and share.instrument_key not in self.keys):
+            return None
+        delivery_only = share.series in TRADE_TO_TRADE
+        margin = None if delivery_only else (self.margins or {}).get(share.instrument_key)
+        why = None
+        if delivery_only:
+            why = f"its series, {share.series}, is traded for delivery only"
+        elif self.margins is None:
+            why = "the broker's list of intraday shares has not been read yet"
+        elif margin is None:
+            why = "the broker takes no intraday orders in it"
+        return ShareTerms(
+            key=share.instrument_key,
+            symbol=share.trading_symbol,
+            name=share.name,
+            tick=share.tick_size,
+            lot=share.lot_size,
+            delivery_only=delivery_only,
+            margin_pct=margin,
+            no_intraday=why,
+        )
+
+    def quote(self, key: str) -> ShareQuote | None:
+        """A share's price and book as they stand; None before its first tick."""
+        s = self.tracker.states.get(key) if self.tracker is not None else None
+        if s is None or s.ltp is None or s.ts is None:
+            return None
+        return ShareQuote(
+            ltp=s.ltp,
+            ts=s.ts,
+            depth=s.depth,
+            volume=s.volume,
+            prev_close=s.prev_close,
+            lower_circuit=s.lower_circuit,
+            upper_circuit=s.upper_circuit,
+        )
+
+    def _last_recorded(self, key: str, before_ms: int) -> Price | None:
+        t = self.session.share_tick_store.last_tick_before(key, before_ms)
+        return None if t is None else Price.of(t)
 
     # -- one share on a page ------------------------------------------------------------
 
@@ -372,6 +475,8 @@ class SharesMarket(MarketPart):
         if rest is None:
             return
         self.tracker.on_quotes(await rest.quotes(list(self.keys)))
+        if self.margins is None and self.universe is not None:
+            await self._read_margins(self.universe, self.clock.today())
 
     async def _quote_poll(self) -> None:
         """At the start, when a share is added, and every minute while the market is open."""
@@ -398,6 +503,8 @@ class SharesMarket(MarketPart):
 
     def timers(self, now_ms: int) -> None:
         self._write_minutes()
+        if self.book is not None:
+            self.book.tick(now_ms)
 
     def _write_minutes(self) -> None:
         """The minutes closed since the last pass, in one go: the whole list closes at once."""
@@ -447,6 +554,8 @@ class SharesMarket(MarketPart):
         elif state == "stale":
             if self.gap_since is None and self._was_live:
                 self.gap_since = self.last_tick_ts or now
+                if self.book is not None:
+                    self.book.mark_gap()
                 self._log("share_gap_start", f"last_tick_ts={self.last_tick_ts}")
         else:  # the market closed: an outage in progress ends with it
             if self.gap_since is not None:

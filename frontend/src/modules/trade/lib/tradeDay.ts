@@ -1,5 +1,7 @@
 import { fmtDate } from '../../../core/lib/format'
 import type { PaperTradeOut, TradeDayOut } from '../types'
+import { soldFigures } from './shares'
+import type { SoldFigures } from './shares'
 import { openPnl } from './summary'
 import { summarise } from './tradeStats'
 import type { TradeSummary } from './tradeStats'
@@ -13,7 +15,9 @@ export interface DayFigures {
   /** the held trades' result so far; null on a past day, which kept no such figure, and until
    * every one has a price */
   heldNet: number | null
-  /** the closed trades' net, with the held ones' so far when it is today; null while a held
+  /** the shares sold on the day; null with none */
+  sold: SoldFigures | null
+  /** the closed trades' and the sold shares' net, with the held ones' so far when it is today; null while a held
    * one has no price */
   net: number | null
 }
@@ -28,5 +32,7 @@ export function dayFigures(d: TradeDayOut): DayFigures {
   const summary = summarise(closed)
   const heldNet = d.today ? openPnl(held) : null
   const unpriced = d.today && held.length > 0 && heldNet === null
-  return { held, closed, summary, heldNet, net: unpriced ? null : summary.net + (heldNet ?? 0) }
+  const sold = d.shares.length > 0 ? soldFigures(d.shares) : null
+  const net = unpriced ? null : summary.net + (heldNet ?? 0) + (sold?.net ?? 0)
+  return { held, closed, summary, heldNet, sold, net }
 }

@@ -4,6 +4,14 @@ export function parseLevel(text: string): number | null {
   return text.trim() === '' || !Number.isFinite(v) ? null : v
 }
 
+export const NOT_A_NUMBER = 'one box is not a number'
+
+/** A box of the form holds something that is no number. Its value then reads as empty, which would
+ * pass for "none" or "at the market". */
+export function mistyped(form: HTMLFormElement): boolean {
+  return [...form.querySelectorAll('input')].some((i) => i.validity.badInput)
+}
+
 /** How a level is rounded, in words: "to the nearest ₹0.05" for an option, "₹1" for a future. */
 export function nearestTick(tick: number): string {
   return `to the nearest ₹${String(tick)}`

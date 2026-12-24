@@ -9,9 +9,8 @@ TradeDisha is a single-user, localhost trading assistant for NSE index options
 (NIFTY). It takes a live broker feed, computes a bullish/bearish bias at each
 1-minute close, raises buy-call / buy-put signals with the evidence shown, and tracks
 paper trades. It does the same for MCX gold and silver futures (buy or sell the near-month
-future, MCX tabs), and shows NSE's shares live on a tab of their own (prices only so far). One
-Python process (FastAPI + asyncio + one SQLite file) and one React
-page.
+future, MCX tabs), and shows NSE's shares live on a tab of their own, paper-traded by hand
+(no signals). One Python process (FastAPI + asyncio + one SQLite file) and one React page.
 
 **Hard rule: there is no real-order code path, and none is ever added, not even behind a
 flag.** The Upstox code covers auth, market data, instruments and candles only.
@@ -252,6 +251,7 @@ Things that are easy to get wrong, by package.
   parameter, in **sections**: core's (`core:parameters/model.py:CoreParams`: news)
   and each module's (`AppModule.params`, a `ParamSection`: `nse:parameters.py:NseParams`,
   `bullion:parameters.py:BullionParams`, each with its own `trend` and `macro` groups;
+  `shares:parameters.py:SharesParams`, the orders' times;
   `trade:parameters.py:TradeParams`, the hints, settlement, charges and the bank). The set in force is a `ParameterSet`, edited in the UI and
   stored as numbered, tagged versions in the `config_versions` table, every section by name;
   an app validates its own sections and keeps the others as stored. The highest version is
@@ -281,6 +281,11 @@ Things that are easy to get wrong, by package.
   A trade is `INTRADAY` or `CARRY` (spec §8.10). `PaperTradeManager._settle_up` does what falls
   due day by day, and start-up runs it for the days missed, so a new end-of-day step goes there
   and must do nothing the second time.
+- **Shares have a book of their own** (`trade:shares/`, spec §8.12), not `PaperTradeManager`: orders
+  that wait and fill in parts, and lots. The shares market opens it with
+  `session.trading.open_share_book(ShareBookSpec(...))` (`core:engine/share_book.py`). Holdings and
+  positions are the open lots added up, never stored, and each fill writes its order, lots and one
+  `bank_moves` row in one transaction. `PaperBank` adds those moves to the trades'.
 - **Schema.** Each package owns its tables (spec §9.1): `<package>:store/migrations/NNN_*.sql`,
   registered in the `tradedisha.schemas` entry points (core's always run first) and tracked
   per package in `schema_versions`. `core:store/db.py:connect` applies them; the app passes
@@ -346,10 +351,13 @@ Things that are easy to get wrong, by package.
 
 **Shares** (spec §32):
 
-- **Display only so far**: no bias, no signals, and nothing on the page trades. The list is every
-  F&O stock (the shares with a stock future in the day's NSE file) and those in `share_picks`; all
-  of it is streamed and recorded, the five book levels included (`Tick.depth`, packed into
-  `share_ticks.depth`; the best bid and ask are read back from it).
+- **Traded by hand**: no bias and no signals; the market gives the share book each share's terms and
+  price (`ShareBookSpec`, spec §32.5). An order fills against the five levels, or at its own limit
+  when others trade past it; never at the last price. No short selling, margin funding or company
+  events yet.
+- The list is every F&O stock (the shares with a stock future in the day's NSE file) and those in
+  `share_picks`; all of it is streamed and recorded, the five book levels included (`Tick.depth`,
+  packed into `share_ticks.depth`; the best bid and ask are read back from it).
 - **Two ways to the page.** The list's prices go once a second in the `shares` frame; the open
   share's every move goes on its own socket, `/ws/share/{symbol}` (`core:api/sockets.py`,
   `core/api/ownSocket.ts`, spec §10.4). Never put per-tick share frames on `/ws`.
@@ -402,20 +410,21 @@ Things that are easy to get wrong, by package.
   filtered at run time by `health.modules` (`useModules()`), so a page against a backend
   running fewer markets shows only those.
 - **Trades on the page** (spec §11.4): `modules/trade/module.ts` has a `TradingContribution`
-  (its page, the open trades panel, an overlay, `SignalActions` under a signal, the ticket).
+  (its page, the open trades panel, an overlay, `SignalActions` under a signal, `ShareActions`
+  under a share, the ticket).
   Core and the markets reach it only through `useTrading()` / `useTicket()`, and must work when
   it is absent: no trade buttons, panel or pages, and `#bank` / `#trades` open the dashboard.
   Market tests use the stub in `core/test/trading.tsx`.
 - `core/api/ws.ts:MarketSocket` keeps one WebSocket with exponential reconnect. One Zustand store
   per module: core's `core/state/store.ts` (bias, signals, charts, quotes, news, `selectedIndex`
   and each module's `tabs`), `modules/nse/store.ts`, `modules/shares/store.ts`,
-  `modules/bullion/store.ts` and `modules/trade/store.ts` (`trades`, `bank`, `chartTradeId`). The
-  `hello` frame replaces all live state (core's part, each module's, then `settleTab`: an open
+  `modules/bullion/store.ts` and `modules/trade/store.ts` (`trades`, `bank`, `shareBook`,
+  `chartTradeId`). The `hello` frame replaces all live state (core's part, each module's, then `settleTab`: an open
   tab no market offers moves to the first offered). Core's frames (`bias`, `signal`,
   `signal_live`, `chart_bar`, `chart_forming`, `quotes`, `health`, `parameters`, `news`) are
   handled in the client; a module's (`tick`, `chain`, `candle`, `stats`, `flow`; `bullion`,
-  `bullion_candle`, `bullion_chain`; `shares`, `share_list`; `paper_trade`, `bank`) go to the
-  module that declares them (`frameRoutes`). `pong` answers the client's ping. Live data is never
+  `bullion_candle`, `bullion_chain`; `shares`, `share_list`; `paper_trade`, `bank`,
+  `share_book`) go to the module that declares them (`frameRoutes`). `pong` answers the client's ping. Live data is never
   polled.
 - Admin → Logs reads the server's log, one file per app, `data/logs/tradedisha-<app>.log`
   (rotating JSON lines with `app` and `pkg`; the older `tradedisha.log` is the full app's
@@ -464,7 +473,8 @@ Things that are easy to get wrong, by package.
   `t_mkt`), so a replay reads as the recorded day. `useNow` is the wall clock, for
   headlines and latency only.
 - Routing is the URL hash (`core/lib/view.ts`): `#trades` is the Trade page, `#analytics`
-  its analytics, `#bank` the same page on its bank statement (`PageEntry.also`, `useHash`). Browser preferences
+  its analytics, `#shares` its shares, `#bank` the same page on its bank statement
+  (`PageEntry.also`, `useHash`). Browser preferences
   (panel sizes, minimised panels, details open) go through `core/lib/usePref.ts` to
   `localStorage`.
 - Dates are shown as DD/MM/YYYY; the API, config and file names stay ISO.

@@ -21,6 +21,11 @@ const TRADING: FrontendModule = {
         </button>
       </div>
     ),
+    ShareActions: ({ symbol, ltp }) => (
+      <div data-testid="share-actions">
+        {symbol} at {ltp}
+      </div>
+    ),
   },
 }
 

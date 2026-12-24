@@ -1,17 +1,19 @@
-import type { BankOut, PaperTradeOut } from '../../types'
+import type { BankOut, PaperTradeOut, PositionOut } from '../../types'
 import { fmtDate, fmtIstTime, fmtMoney, fmtRupees, pnlColour } from '../../../../core/lib/format'
 
 interface Props {
   bank: BankOut | null
   /** every open trade, any market: their live P&L is the unrealised figure */
   openTrades?: PaperTradeOut[]
+  /** every share held: what they would make now is in the unrealised figure too */
+  shares?: PositionOut[]
 }
 
 /**
  * The paper bank that funds paper trades (spec §8.5): one account for every market. Its
  * statement, every cash move, is on the Trade page.
  */
-export function Bank({ bank, openTrades }: Props) {
+export function Bank({ bank, openTrades = [], shares = [] }: Props) {
   if (bank === null) {
     return (
       <div className="text-xs text-fg-muted" data-testid="bank">
@@ -19,16 +21,15 @@ export function Bank({ bank, openTrades }: Props) {
       </div>
     )
   }
-  const unrealised = openTrades?.length
-    ? openTrades.reduce((n, t) => n + (t.live_net ?? 0), 0)
-    : null
+  const live = [...openTrades.map((t) => t.live_net), ...shares.map((p) => p.net)]
+  const unrealised = live.length > 0 ? live.reduce<number>((n, v) => n + (v ?? 0), 0) : null
   const empty = bank.available <= 0
   const emptyForOptions = bank.available_options <= 0
   return (
     <div
       className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs"
       data-testid="bank"
-      title={`Cash in: ${fmtRupees(bank.opening_balance)} (change it in Config: more is a deposit, less a withdrawal). An option is paid for when it is bought; a future holds its margin. Losses and charges leave at once, and what a trade brings in arrives the next working day.`}
+      title={`Cash in: ${fmtRupees(bank.opening_balance)} (change it in Config: more is a deposit, less a withdrawal). An option is paid for when it is bought; a future holds its margin; shares are paid for in full, or on a margin within the day. Losses and charges leave at once, and what a trade brings in arrives the next working day.`}
     >
       <span className="text-[10px] uppercase tracking-wide text-fg-muted">Paper bank</span>
       <span>
@@ -38,7 +39,7 @@ export function Bank({ bank, openTrades }: Props) {
           data-testid="bank-balance"
           title={
             bank.balance < 0 && bank.arriving > 0
-              ? 'Below zero: options were bought with money that is still on its way.'
+              ? 'Below zero: options or shares were bought with money that is still on its way.'
               : undefined
           }
         >
@@ -51,6 +52,18 @@ export function Bank({ bank, openTrades }: Props) {
           {fmtRupees(bank.blocked)}
         </span>
       </span>
+      {bank.shares_at_cost > 0 ? (
+        <span title="What the shares held were bought for, already out of the cash">
+          <span className="text-fg-muted">In shares </span>
+          <span className="font-mono">{fmtRupees(bank.shares_at_cost)}</span>
+        </span>
+      ) : null}
+      {bank.on_orders > 0 ? (
+        <span title="For the share orders still waiting; it is free again if they lapse">
+          <span className="text-fg-muted">Kept for orders </span>
+          <span className="font-mono">{fmtRupees(bank.on_orders)}</span>
+        </span>
+      ) : null}
       {bank.arrivals.map((a) => (
         <span key={a.day}>
           <span className="text-fg-muted">Arriving {fmtDate(a.day)} </span>

@@ -302,7 +302,8 @@ order-book depth as out of scope for paper trading; this item changes that.
 **The stages** (each is in plan.md, Milestone E103):
 1. **App lists (built).** `nse,bullion` runs as one app with one page, and is what `full` is.
 2. **See shares (built).** List, search, live prices, circuit limits, depth, charts, recording.
-3. Buy and sell: delivery and intraday buying, limit orders, charges, settlement, holdings.
+3. **Buy and sell (built).** Delivery and intraday buying, limit orders, charges, settlement,
+   holdings.
 4. Company events: dividend, bonus, split.
 5. Short selling, and the auction for a share that cannot be bought back.
 6. Margin funding.
@@ -328,8 +329,28 @@ order-book depth as out of scope for paper trading; this item changes that.
   A tick takes about 200 bytes: about 1.7 GB a day, 35 GB a month, if shares tick as often as NIFTY.
   How often they really do is not known until a live day is recorded.
 - The minutes before a late start are fetched only for a share that is opened.
-- The shares' own parameters (square-off, cut-off, default quantity) come with stage 3, and Upstox's
-  lists of intraday and MTF margins with the stages that charge by them: nothing reads them yet.
+
+**The builder's calls (stage 3, spec §8.12, §32.5):**
+- *Fills.* An order trades only with the five levels shown on the other side. What finds none waits,
+  market orders included. A waiting limit order fills at its own price, and also when others trade
+  at a worse price than its own; a trade at just its price does not count.
+- *Money.* What a waiting order would need is kept free for it. Money from shares that have settled
+  can be spent at once; from shares not yet settled, and an intraday profit, it arrives on the next
+  settlement day. Bank holidays are kept in `market_days` beside the exchanges' own.
+- *Charges.* Shares bought for delivery and sold the same day are charged again as intraday, as on a
+  contract note. The depository charge is once a day for each share. The square-off fee is the ₹50
+  the other trades pay; Upstox's page gives both ₹50 and ₹75.
+- *Selling the day after buying* is allowed. Sources disagree on whether Upstox does.
+- *Target and stop* are optional, and sell everything held at the market in place of a waiting sale.
+- *The square-off.* An intraday share nobody buys by the close becomes a delivery holding. One
+  missed while the app was off is sold at the last price recorded before 15:20, or delivered if
+  there is none. The intraday times (15:15 to buy, 15:20 to sell) are parameters.
+- *A share held or on order* stays on the list and cannot be taken off.
+- *Testing feeds.* The intraday margins are made up on the synthetic feed and in a replay, and a
+  replay trades intraday only.
+- *The page.* The Trade page has a Shares view, and an app of shares alone opens on it. Each
+  purchase counts by itself once sold, in a group of its own in Analytics. The buttons still open
+  the ticket when the market is closed, which then says why the order is refused.
 
 ## Open
 

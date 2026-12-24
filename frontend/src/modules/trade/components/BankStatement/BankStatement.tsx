@@ -4,7 +4,15 @@ import { fetchBankStatement } from '../../api'
 import type { StatementQuery } from '../../api'
 import type { BankStatementOut, StatementKind, StatementRowOut } from '../../types'
 import { instrumentLabel } from '../../../../core/lib/direction'
-import { fmtDate, fmtIstTime, fmtMoney, fmtRupees, pnlColour } from '../../../../core/lib/format'
+import {
+  fmtCount,
+  fmtDate,
+  fmtIstTime,
+  fmtMoney,
+  fmtRupees,
+  pnlColour,
+} from '../../../../core/lib/format'
+import { SHARES_HASH } from '../../lib/views'
 import { usePref } from '../../../../core/lib/usePref'
 
 /** The statement's date order, remembered in this browser. */
@@ -24,6 +32,8 @@ const KIND_TEXT: Record<StatementKind, string> = {
   DAILY: 'Evening settlement',
   RELEASE: 'Margin freed',
   ARRIVE: 'Money arrived',
+  BUY: 'Shares bought',
+  SELL: 'Shares sold',
   BLOCK: 'Blocked',
   SETTLE: 'Settled',
 }
@@ -34,12 +44,15 @@ const KIND_HELP: Record<StatementKind, string> = {
   WITHDRAW: 'The opening balance was lowered in Config: the difference is cash out.',
   PREMIUM: 'An option was bought: its premium and charges are paid at once.',
   SALE: 'An option was sold: the money, less charges, arrives the next working day.',
-  MARGIN: 'A future was opened: its margin is held, and its charges are paid.',
+  MARGIN:
+    'A future was opened, or shares were bought intraday: the margin is held, and the charges are paid.',
   DAILY:
     'A future held overnight: the day’s loss is paid at once, its gain arrives the next working day, and the margin follows the price.',
   RELEASE:
-    'A future was closed: its margin is free again. A loss and the charges are paid at once; a profit arrives the next working day.',
+    'A future was closed, or intraday shares were sold: the margin is free again. A loss and the charges are paid at once; a profit arrives the next working day.',
   ARRIVE: 'What a trade brought in reached the account.',
+  BUY: 'Shares were bought for delivery: their cost and charges are paid at once.',
+  SELL: 'Shares were sold: the money, less charges, arrives the next settlement day. From settled shares it can buy again before that.',
   BLOCK: 'A trade opened, when the bank still held premiums: its premium or margin, plus charges.',
   SETTLE: 'That trade closed: the held money was freed and its net P&L settled at once.',
 }
@@ -47,6 +60,8 @@ const KIND_HELP: Record<StatementKind, string> = {
 interface Props {
   /** the indices and metals to filter by */
   markets: string[]
+  /** the app trades shares: they are a market to filter by */
+  shares?: boolean
   /** bumps when a trade changes, so the statement refetches */
   revision: number
   /** changes when money moves with no trade (a deposit, or a new day's arrivals): refetches */
@@ -59,7 +74,13 @@ interface Props {
  * cash, the margin held, the money arriving and what is free after it (spec §8.9); newest first
  * unless the trader flips the order.
  */
-export function BankStatement({ markets, revision, cashMoves, load = fetchBankStatement }: Props) {
+export function BankStatement({
+  markets,
+  shares = false,
+  revision,
+  cashMoves,
+  load = fetchBankStatement,
+}: Props) {
   const [index, setIndex] = useState('')
   const [kind, setKind] = useState<StatementKind | ''>('')
   const [from, setFrom] = useState('')
@@ -111,6 +132,7 @@ export function BankStatement({ markets, revision, cashMoves, load = fetchBankSt
                 {m}
               </option>
             ))}
+            {shares ? <option value={SHARES}>Shares</option> : null}
           </select>
         </label>
         <label className="flex flex-col gap-1 text-fg-muted">
@@ -222,7 +244,10 @@ export function BankStatement({ markets, revision, cashMoves, load = fetchBankSt
               </thead>
               <tbody>
                 {rows.map((r, i) => (
-                  <Row key={`${r.kind}-${r.trade_id ?? ''}-${String(r.ts)}-${String(i)}`} r={r} />
+                  <Row
+                    key={`${r.kind}-${r.trade_id ?? r.order_id ?? ''}-${String(r.ts)}-${String(i)}`}
+                    r={r}
+                  />
                 ))}
               </tbody>
             </table>
@@ -239,8 +264,13 @@ const GROUP = 'text-right text-[10px] font-normal uppercase tracking-wide'
 /** a signed figure; blank when the move leaves it alone */
 const moved = (v: number) => (v === 0 ? '' : fmtMoney(v))
 
-/** the trade a row belongs to, e.g. `NIFTY 24500 CE`; empty for a cash move with no trade */
+/** the market the server files every share's rows under */
+const SHARES = 'SHARES'
+
+/** the trade a row belongs to, e.g. `NIFTY 24500 CE`, or the shares, `RELIANCE ×10`; empty
+ * for a cash move with neither */
 function tradeText(r: StatementRowOut): string {
+  if (r.index === SHARES) return `${r.trading_symbol ?? ''} ×${fmtCount(r.qty)}`
   if (r.direction === null || r.index === null) return ''
   const label = instrumentLabel({
     direction: r.direction,
@@ -274,7 +304,11 @@ function Row({ r }: { r: StatementRowOut }) {
       </td>
       <td className="pl-3 font-sans">
         {!trade ? null : r.own ? (
-          <a href="#trades" className="hover:underline" title="Show the trades">
+          <a
+            href={r.index === SHARES ? `#${SHARES_HASH}` : '#trades'}
+            className="hover:underline"
+            title={r.index === SHARES ? 'Show the shares' : 'Show the trades'}
+          >
             {trade}
           </a>
         ) : (

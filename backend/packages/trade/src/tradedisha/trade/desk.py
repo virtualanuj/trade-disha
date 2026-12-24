@@ -10,9 +10,11 @@ import functools
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
+from tradedisha.core.engine.share_book import ShareBook, ShareBookSpec
 from tradedisha.core.engine.trading import BookSpec, TradeBook
 from tradedisha.trade.bank import PaperBank
 from tradedisha.trade.parameters import TradeParams
+from tradedisha.trade.shares.book import ShareOrders
 from tradedisha.trade.trades import PaperTrade, PaperTradeManager
 
 if TYPE_CHECKING:
@@ -26,6 +28,7 @@ class TradeDesk:
     def __init__(self, session: Session) -> None:
         self.session = session
         self.listeners: list[Callable[[PaperTrade], None]] = []
+        self.share_listeners: list[Callable[[], None]] = []
 
     @classmethod
     def of(cls, session: Session) -> TradeDesk:
@@ -66,6 +69,27 @@ class TradeDesk:
             # a replay's days are in the past: the database's carried trades are not its own
             carry=s.settings.feed_provider != "replay",
         )
+
+    def open_share_book(self, spec: ShareBookSpec) -> ShareBook:
+        """The shares' orders and holdings, paid from the same bank (spec §8.12)."""
+        s = self.session
+        return ShareOrders(
+            spec,
+            conn=s.conn,
+            params=lambda: s.params().section(TradeParams),
+            bank=self.bank,
+            on_change=self.on_shares,
+            replay=s.settings.feed_provider == "replay",
+        )
+
+    def on_shares(self) -> None:
+        for fn in self.share_listeners:
+            fn()
+
+    def shares(self) -> ShareOrders | None:
+        """The share book; None in an app without shares, and before they have loaded."""
+        books = (p.share_book() for p in self.session.parts)
+        return next((b for b in books if isinstance(b, ShareOrders)), None)
 
     def on_trade(self, t: PaperTrade) -> None:
         for fn in self.listeners:

@@ -1,0 +1,198 @@
+"""The paper share book in tests (needs `tradedisha.trade`): a harness around it with prices,
+a clock and a bank the test sets."""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import date, datetime, time
+
+from tradedisha.core.clock import IST, MarketCalendar, MarketClock
+from tradedisha.core.engine.share_book import ShareBookSpec, ShareQuote, ShareTerms
+from tradedisha.core.engine.trading import Price
+from tradedisha.core.feed.bus import StampedTick
+from tradedisha.core.feed.provider import Level, Tick
+from tradedisha.core.store.db import connect
+from tradedisha.testsupport.clock import ist_ms
+from tradedisha.trade.bank import PaperBank
+from tradedisha.trade.parameters import TradeParams
+from tradedisha.trade.shares.book import ShareOrders
+from tradedisha.trade.shares.fills import Side
+from tradedisha.trade.shares.lots import Product
+from tradedisha.trade.shares.orders import Order, OrderRequest
+
+THURSDAY = date(2026, 12, 10)
+FRIDAY = date(2026, 12, 11)
+MONDAY = date(2026, 12, 14)
+TUESDAY = date(2026, 12, 15)
+
+RELIANCE = ShareTerms("NSE_EQ|INE1", "RELIANCE", "Reliance Industries", 0.1, 1, False, 20.0)
+INFY = ShareTerms("NSE_EQ|INE2", "INFY", "Infosys", 0.1, 1, False, 50.0)
+T2T = ShareTerms("NSE_EQ|INE3", "SLOW", "Slow Traders", 0.05, 1, True, None, "delivery only")
+SME = ShareTerms("NSE_EQ|INE4", "SMALL", "Small Enterprise", 0.05, 1200, False, None, "not listed")
+
+
+def book_of(bid: float, ask: float, size: int = 10_000, step: float = 0.1) -> tuple[Level, ...]:
+    """Five levels of `size` each side; a price of 0 leaves that side empty."""
+    return tuple(
+        (
+            round(bid - n * step, 2) if bid else 0.0,
+            size if bid else 0,
+            round(ask + n * step, 2) if ask else 0.0,
+            size if ask else 0,
+        )
+        for n in range(5)
+    )
+
+
+class ShareHarness:
+    """`now` is the market time, and a price is what the test last gave."""
+
+    def __init__(
+        self,
+        *,
+        conn: sqlite3.Connection | None = None,
+        enforce_hours: bool = True,
+        replay: bool = False,
+        calendar: MarketCalendar | None = None,
+        balance: float = 1_000_000.0,
+    ) -> None:
+        self.conn = conn or connect(":memory:")
+        self.enforce_hours = enforce_hours
+        self.replay = replay
+        self.now = ist_ms(THURSDAY, 10, 0)
+        self.feed_live = True
+        self.params = TradeParams()
+        self.params.bank.opening_balance = balance
+        self.terms = {t.symbol: t for t in (RELIANCE, INFY, T2T, SME)}
+        self.quotes: dict[str, ShareQuote] = {}
+        self.recorded: dict[str, Price] = {}
+        self.changes = 0
+        self.clock = MarketClock(
+            market_open=time(9, 15),
+            market_close=time(15, 30),
+            pre_open_start=time(9, 0),
+            calendar=calendar or MarketCalendar(),
+            source=lambda: datetime.fromtimestamp(self.now / 1000, tz=IST),
+        )
+        self.bank = PaperBank(self.conn, lambda: self.params.bank, self.clock.today)
+        self.restart()
+
+    def restart(self) -> None:
+        """A new session on the same database."""
+        self.book = ShareOrders(
+            ShareBookSpec(
+                clock=self.clock,
+                share=self.terms.get,
+                quote=self.quotes.get,
+                feed_live=lambda: self.feed_live,
+                enforce_hours=self.enforce_hours,
+                last_entry=lambda: time(15, 15),
+                square_off=lambda: time(15, 20),
+                default_qty=lambda: 1,
+                last_recorded=lambda key, _ms: self.recorded.get(key),
+            ),
+            conn=self.conn,
+            params=lambda: self.params,
+            bank=self.bank,
+            on_change=self._changed,
+            replay=self.replay,
+        )
+
+    def _changed(self) -> None:
+        self.changes += 1
+
+    def at(self, day: date, h: int, m: int, s: int = 0) -> None:
+        self.now = ist_ms(day, h, m, s)
+        self.book.tick(self.now)
+
+    def price(
+        self,
+        bid: float,
+        ask: float,
+        *,
+        ltp: float | None = None,
+        size: int = 10_000,
+        traded: int = 0,
+        terms: ShareTerms = RELIANCE,
+    ) -> None:
+        """A tick: the best bid and ask with four more levels behind them, and `traded` shares
+        since the last. Circuit limits stay at 10 % either side of the first price."""
+        was = self.quotes.get(terms.key)
+        last = ltp if ltp is not None else (bid or ask)
+        close = was.prev_close if was and was.prev_close else last
+        self.quotes[terms.key] = ShareQuote(
+            ltp=last,
+            ts=self.now,
+            depth=book_of(bid, ask, size, max(terms.tick, 0.1)),
+            volume=(was.volume or 0 if was else 0) + traded,
+            prev_close=close,
+            lower_circuit=round(close * 0.9, 1),
+            upper_circuit=round(close * 1.1, 1),
+        )
+        self.book.on_tick(StampedTick(Tick(key=terms.key, ltp=last, ts=self.now), self.now))
+
+    def buy(
+        self,
+        qty: int,
+        limit: float | None = None,
+        *,
+        product: Product = "DELIVERY",
+        symbol: str = "RELIANCE",
+        target: float | None = None,
+        stop: float | None = None,
+    ) -> Order:
+        return self.order("BUY", qty, limit, product, symbol, target, stop)
+
+    def sell(
+        self,
+        qty: int,
+        limit: float | None = None,
+        *,
+        product: Product = "DELIVERY",
+        symbol: str = "RELIANCE",
+    ) -> Order:
+        return self.order("SELL", qty, limit, product, symbol)
+
+    def order(
+        self,
+        side: Side,
+        qty: int,
+        limit: float | None = None,
+        product: Product = "DELIVERY",
+        symbol: str = "RELIANCE",
+        target: float | None = None,
+        stop: float | None = None,
+    ) -> Order:
+        request = OrderRequest(symbol, side, product, qty, limit, target, stop)
+        return self.book.submit(request)
+
+    def stored(self, order: Order) -> Order:
+        """The order as it stands now."""
+        now = self.book.store.order(order.id)
+        assert now is not None
+        return now
+
+    def stored_sale(self) -> Order:
+        """The latest sale."""
+        return next(o for o in self.book.store.orders() if o.side == "SELL")
+
+    def check(self) -> None:
+        """What must hold at any moment: the statement ends at the bank's figures, and every
+        rupee it moved is in a lot."""
+        s = self.bank.summary()
+        last = self.bank.statement()[-1]
+        assert (last.balance, last.blocked, last.arriving) == (s.balance, s.blocked, s.arriving)
+        assert round(last.available - s.on_orders, 2) == s.available
+        store = self.book.store
+        closed, held = store.closed_lots(), store.open_lots()
+        paid = sum(x.cost for x in held if x.product == "DELIVERY") + sum(x.charges for x in held)
+        assert s.realised == round(sum(x.net for x in closed), 2)
+        total = s.opening_balance + s.realised - paid
+        assert abs(s.balance + s.arriving - total) < 0.01
+        assert abs(s.blocked - sum(x.margin for x in held)) < 0.01
+        for o in store.orders():
+            mine = store.lots_of(o.id)
+            assert sum(x.qty for x in mine) == o.filled == sum(f.qty for _, f in store.fills(o.id))
+            part = sum(x.charges if o.side == "BUY" else x.sale_charges for x in mine)
+            assert abs(part - o.charged) < 0.01
+            assert abs(o.charged - o.charges().total) < 0.01

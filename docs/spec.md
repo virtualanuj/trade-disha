@@ -188,6 +188,7 @@ TradeDisha/
 │       │                        # ticket, stats, trade path); components: TradeLive, Bank,
 │       │                        # TradePage, BankStatement, TradeLog, TradeAnalytics, TradeDay,
 │       │                        # TradeFilters, TradeSummary, OpenTrades, TradeChart,
+│       │                        # ShareTicket, ShareActions, ShareBook, ShareAnalytics,
 │       │                        # SignalActions, TradeTicket, LevelsEditor, …; fixtures
 │       ├── connectors/
 │       │   ├── upstox/          # index.ts, api.ts, types.ts, UpstoxAccount (Login/Logout),
@@ -198,8 +199,9 @@ TradeDisha/
 │                                # and connectors); tests across markets; test support
 ├── config/
 │   ├── core/params.toml         # each section's starting parameters for a new database
-│   ├── nse/params.toml          #   (§3.2): core's, NIFTY's, the metals' and
-│   ├── bullion/params.toml      #   the trades'
+│   ├── nse/params.toml          #   (§3.2): core's, NIFTY's, the shares', the metals' and
+│   ├── shares/params.toml       #   the trades'
+│   ├── bullion/params.toml
 │   ├── trade/params.toml
 │   ├── nse/nse-holidays.txt     # NSE trading holidays (§4.1)
 │   ├── macro/mcx-holidays.txt   # MCX holidays and part days (§4.1)
@@ -370,15 +372,16 @@ UTC epoch milliseconds.
 
 ### 3.2 Tunable parameters (`ParameterSet`)
 
-The parameters come in **sections**: core's (`core:parameters/model.py:CoreParams`: what
-every app has, the headlines) and one per module that has tunables, which the module declares
-(`AppModule.params`, a `ParamSection`): NIFTY's (`nse:parameters.py:NseParams`) and the
-metals' (`bullion:parameters.py:BullionParams`), and the trades'
-(`trade:parameters.py:TradeParams`: the hints, settlement, the charges and the bank, which
-every market shares). Macro has no section of its own: its votes' settings are a `macro`
-group in each market's section (`macro:parameters.py`), so NIFTY and the metals tune them
-apart. An app reads core's section and its modules' (`ParameterSet`,
-which a component reads only through its own section, `params.section(NseParams)`).
+The parameters come in **sections**: core's (`core:parameters/model.py:CoreParams`: what every
+app has, the headlines) and one per module that has tunables, which the module declares
+(`AppModule.params`, a `ParamSection`): NIFTY's (`nse:parameters.py:NseParams`) and the metals'
+(`bullion:parameters.py:BullionParams`), the shares' (`shares:parameters.py:SharesParams`, their
+orders' times and default quantity), and the trades' (`trade:parameters.py:TradeParams`: the
+hints, settlement, the charges and the bank, which every market shares). Macro has no section of
+its own: its votes' settings are a `macro` group in each market's section
+(`macro:parameters.py`), so NIFTY and the metals tune them apart. An app reads core's section and
+its modules' (`ParameterSet`, which a component reads only through its own section,
+`params.section(NseParams)`).
 
 Each section is a pydantic model with validation (weights sum to 1, thresholds in range,
 fast EMA < slow EMA, …). Names below are paths in the section (`weights.trend`,
@@ -443,6 +446,11 @@ and its group's heading ("NIFTY · bias").
 | trade · charges | `option_sale_tax_pct`, `option_exchange_pct`, `option_stamp_pct` | 0.15, 0.03553, 0.003 (% of the premium) |
 | trade · charges | `exercise_tax_pct` | 0.15 (% of what an option held to its expiry pays; §8.10) |
 | trade · charges | `future_sale_tax_pct`, `future_exchange_pct`, `future_stamp_pct` | 0.01, 0.0021, 0.002 (% of the future's value) |
+| trade · share_charges | `delivery_brokerage`, `intraday_brokerage_pct`, `intraday_brokerage_max` | ₹20, 0.1 %, ₹20 (an order for shares; §8.12) |
+| trade · share_charges | `delivery_tax_pct`, `intraday_sale_tax_pct`, `exchange_pct` | 0.1, 0.025, 0.00307 (% of the order's value) |
+| trade · share_charges | `delivery_stamp_pct`, `intraday_stamp_pct`, `dp_charge` | 0.015, 0.003 (% of a purchase), ₹20 (each share sold from the account on a day) |
+| shares · orders | `default_quantity` | 1 (what a share's ticket starts with, in whole lots) |
+| shares · orders | `last_intraday_entry`, `square_off_time` | 15:15, 15:20 (§8.12) |
 | trade · bank | `opening_balance` | ₹25,00,000 (raising it deposits the difference, lowering it withdraws, §8.5) |
 | bullion · bullion | `signals` | `on` (`off` = no bullion signals) |
 | bullion · bullion | `entry_threshold`, `neutral_band`, `rearm_hysteresis` | 0.60, 0.20, 0 |
@@ -504,12 +512,12 @@ unchanged on each save, so a save in the bullion app never touches NIFTY's value
   the field errors (named from the section, `nse.bias`) and nothing changes. A save with
   no change or without a tag is refused the same way.
 - **Revert.** `POST /api/parameters/versions/{n}/revert` saves version n's values as a new
-  version (tag "Revert to vN" unless one is given), so history is only ever added to. It
-  restores the sections of the app's own markets; the shared ones (`ParamSection.shared`: core's
-  `news`, the trades' `hints`, `settlement`, `charges` and `bank`) only when the body's `shared`
-  is set ("also restore shared settings", off by default). The sections of a market the app does
-  not load, and a section version n lacks, keep their current values. A revert that would change
-  nothing is refused like a save.
+  version (tag "Revert to vN" unless one is given), so history is only ever added to. It restores
+  the sections of the app's own markets; the shared ones (`ParamSection.shared`: core's `news`,
+  the trades' `hints`, `settlement`, `charges`, `share_charges` and `bank`) only when the body's
+  `shared` is set ("also restore shared settings", off by default). The sections of a market the
+  app does not load, and a section version n lacks, keep their current values. A revert that
+  would change nothing is refused like a save.
 - **What a version changed.** Each version lists the sections whose values differ from
   the version before it (`ParameterService.changes`; the first version: every section it
   holds). A version saved before the sections is compared as converted, so the split
@@ -534,9 +542,10 @@ fetch falls due that long after the last one (at once, if that is past); a save 
 early.
 
 **Seed files.** The repository ships one file per section, `config/core/params.toml`,
-`config/nse/params.toml`, `config/bullion/params.toml` and `config/trade/params.toml`, with the
-defaults above, commented (a test checks each matches its model). They supply a new database's
-first version and are what the tests and the scoring tool start from.
+`config/nse/params.toml`, `config/shares/params.toml`, `config/bullion/params.toml` and
+`config/trade/params.toml`, with the defaults above, commented (a test checks each matches its
+model). They supply a new database's first version and are what the tests and the scoring tool
+start from.
 
 ---
 
@@ -591,16 +600,21 @@ Diwali's. Each clock reads its calendar every time it is asked, so a change coun
 
 A calendar is made of two lists (`core:market/days.py:MarketDays`):
 
-- **The broker's list**, in `market_days`. On the live feed the exchange feed's connection serves it
-  (`MarketDaySource`; Upstox's `/v2/market/holidays`, `upstox:market/holidays.py`), with no login.
-  `AppState.refresh_market_days` asks for it before the feed starts (for 5 seconds at most), then
-  hourly, or after 10 minutes when it failed. Upstox gives the current year alone, so a new list
-  replaces the stored days of its own years only. Its bank holidays, on which NSE and MCX trade as
-  usual, are left out.
+- **The broker's list**, in `market_days`. On the live feed the exchange feed's connection serves
+  it (`MarketDaySource`; Upstox's `/v2/market/holidays`, `upstox:market/holidays.py`), with no
+  login. `AppState.refresh_market_days` asks for it before the feed starts (for 5 seconds at
+  most), then hourly, or after 10 minutes when it failed. Upstox gives the current year alone, so
+  a new list replaces the stored days of its own years only. The days it lists as bank holidays,
+  on which NSE and MCX trade as usual, are kept under the exchange `BANKS`: nothing settles on
+  them (§8.12).
 - **The home's files**, `config/nse/nse-holidays.txt` and `config/macro/mcx-holidays.txt`, one
   day a line: `YYYY-MM-DD` (shut), `YYYY-MM-DD HH:MM` (opens then) or `YYYY-MM-DD HH:MM-HH:MM`.
   A line wins for its day, so it corrects the broker; one that disagrees is a warning in the
   log. The files serve alone where nothing was fetched.
+
+`MarketClock.next_trading_day` is the first day after another that the exchange trades at all.
+`settlement_day` is stricter, for shares: a weekday with the exchange's usual morning and the banks
+open.
 
 On a day with its own close, everything that follows the market's close follows that one: the
 candles, the status, and the end of a paper trade's contract (§8.1), so its square-off. NIFTY
@@ -802,7 +816,8 @@ share; a market owns the keys it asks for, never the connection.
   one-year range), `DailyCandleSource` (a span of days, a candle each), `QuoteSource` (`ltp`,
   full `Quote`), `OptionChainSource` (`OptionSnapshot` per leg), `NewsSource`,
   `InstitutionSource` (FII and DII figures, §19.6) and `LoginState`. `MarketDaySource` (the
-  exchanges' holidays and special sessions, §4.1) needs no login. `ExchangeRest` is all of them.
+  exchanges' holidays and special sessions, §4.1) and `IntradayMargins` (the margin of an intraday
+  order in each share, §32.5) need no login. `ExchangeRest` is all of them.
   A spot connection may also be a `SpotHistory`: its first connect's minutes and previous close,
   and a reconnect's missing minutes, as core `Candle`s. A `FuturesSource` finds the contract to
   read for each metal (`front_contracts`, §24.4).
@@ -993,8 +1008,8 @@ stop} (§21.2).
 ## 8. Paper trading
 
 *Package:* `trade` (`trade:trades.py`, `trade:bank.py`, `trade:hints.py`), a feature an app
-lists (§2.2); its evening settlements are a table of its own and the rest are in core's schema
-(§9); on the page,
+lists (§2.2); its evening settlements and the shares' orders and lots (§8.12) are tables of its own
+and the rest are in core's schema (§9); on the page,
 `frontend/src/modules/trade/` (§11.4);
 each market gives its rules (`TradeRules`: `nse:engine/trade_rules.py`,
 `bullion:engine/trade_rules.py`).
@@ -1164,20 +1179,21 @@ its own: the bias reversal is one of the trade's hint reasons (§8.6).
 
 ### 8.5 Paper bank
 
-A fake bank account funds paper trades. There is one account for every market: NIFTY,
+A fake bank account funds paper trades. There is one account for every market: NIFTY, the shares,
 GOLD, GOLDM, SILVER and SILVERM draw on the same money. Nothing is ever
 deleted.
 
 ```
 balance           = opening balance + what every trade has paid in or out so far (the cash)
-blocked           = Σ margin of the open futures
-available         = balance − blocked
-arriving          = what closed trades and evening settlements bring in on a later day
+blocked           = Σ margin of the open futures and the shares held intraday
+on_orders         = what the share orders still waiting would take
+arriving          = what sales, closed trades and evening settlements bring in on a later day
+available         = balance − blocked − on_orders + what settled shares were sold for, still arriving
 available_options = available + what options were sold for, still arriving
 ```
 
-What each order moves, and when, is §8.9; what each evening moves for a future held overnight,
-§8.10.
+What each order moves, and when, is §8.9, and §8.12 for shares; what each evening moves for a future
+held overnight, §8.10.
 
 - **Entry.** After the usual checks (§8.1), a trade opens only if the money it needs is free
   (`available_options` for an option, `available` for a future); otherwise 409 `not enough
@@ -1185,8 +1201,8 @@ What each order moves, and when, is §8.9; what each evening moves for a future 
   The signal is not marked traded, so it can still be taken once money frees up. The trade
   stores `banked = 1`.
 - **Below zero.** A futures loss can exceed its margin, so the balance can go negative; every
-  new trade is then refused. It also goes below zero when options are bought with sale money
-  that has not arrived.
+  new trade is then refused. It also goes below zero when options or shares are bought with sale
+  money that has not arrived.
 - **Parameters.** `bank.opening_balance` (default ₹25 lakh), `bullion.gold_margin_pct` (10)
   and `bullion.silver_margin_pct` (12), edited in Config → Parameters.
 - **Deposits and withdrawals.** The opening balance is the cash put in. Its first read
@@ -1198,23 +1214,27 @@ What each order moves, and when, is §8.9; what each evening moves for a future 
   the next read. Saving the same amount moves no cash. A withdrawal is not capped by the
   free money: it can leave available below zero, and then new trades are refused until
   trades close.
-- **Derived, not stored.** No running balance is kept: each read sums the funded trades
-  in `paper_trades` (`banked = 1`). A trade with `banked = 0` (recorded without the bank)
-  was not funded and never counts.
+- **Derived, not stored.** No running balance is kept: each read sums the funded trades in
+  `paper_trades` (`banked = 1`) and the shares' `bank_moves`. A trade with `banked = 0` (recorded
+  without the bank) was not funded and never counts.
 - **API.** `GET /api/bank` → opening balance, when the bank opened, deposited, withdrawn,
-  realised, balance, blocked, available, `available_options`, `arriving` and `arrivals` (by
-  day), `call` while there is a margin call (how much the bank is short, and when futures are
-  closed for it; §8.10), open trades and the ledger (oldest first). The same object is in
-  `hello` (`bank`) and in a `bank` frame after any paper-trade change, after a parameters
-  change, and when the market clock's day changes, since money then arrives. The page shows it
-  as a strip above the open trades and at the top of the Trade page, with unrealised P&L (the
-  open trades' live net) beside it. Each open trade shows the money in it: its premium or its
-  margin.
+  realised, balance, blocked, available, `available_options`, `on_orders`, `shares_at_cost` (what
+  the shares held for delivery were bought for, already out of the balance), `arriving` and
+  `arrivals` (by day), `call` while there is a margin call (how much the bank is short, and when
+  futures are closed for it; §8.10), open trades and the ledger (oldest first). The same object
+  is in `hello` (`bank`) and in a `bank` frame after any paper-trade change, after a parameters
+  change, and when the market clock's day changes, since money then arrives. The page shows it as
+  a strip above the open trades and at the top of the Trade page, with unrealised P&L (the live
+  net of the open trades and the shares held) beside it. Each open trade shows the money in it:
+  its premium or its margin.
 - **Statement.** `GET /api/bank/statement?from=&to=&kind=&index=` lists every cash move,
   oldest first: the ledger's rows (`OPEN`, `DEPOSIT`, `WITHDRAW`), and each funded trade's
   (§8.9, §8.10). Each row has the change in the margin (`held`), in the cash (`cash`) and in what is
   arriving (`due`), the order's `charges` (already in those), the balance, blocked, arriving
-  and available after it, and the trade (id, market, direction, strike, symbol) for trade rows.
+  and available after it, and the trade (id, market, direction, strike, symbol) for trade rows. A
+  share order's rows are under the market `SHARES`, with its `order_id`, symbol and `qty`: `BUY` and
+  `SELL` for delivery, `MARGIN` and `RELEASE` for intraday, and `ARRIVE`; fills of one order with
+  nothing between them are one row.
   There is one account per database, so every app lists every row and the balance adds up
   from the rows shown; `own` is false on a trade of a market the app does not load (no
   loaded part's `MarketTrading` owns it), which the page shows as a plain ledger row: its date,
@@ -1445,11 +1465,122 @@ Analytics tab shows first (§11.2): every market's trades and the bank's cash, f
   through it. `GET /paper-trades` goes by the day of entry, so it misses one carried in and closed
   that day. A trade counts on the day it closed, with its whole net. Today's open trades carry
   their live P&L; no past day's is kept, so an earlier day shows them as held, with no figure.
+- **Its shares** (`shares`) are the lots sold that day (§8.12), each with its whole net.
 - **Its cash**, from the statement's rows (§8.5): at the start, paid in, paid out, at the end (so
   far, today), and `arriving`, what that day's own moves bring in later. An option's sale money and
   a future's gain come the next working day (§8.9), so a day's cash does not move by its profit.
   The opening deposit counts as there before any day it was not made on: in a replay its wall
   clock is later than the market's.
+
+### 8.12 Shares
+
+*Package:* `trade` (`trade:shares/`); the shares market gives the prices and the rules of each share
+(§32.5).
+
+A share is not a trade with an end. It is bought and sold by orders that may wait or fill in parts,
+and what is held adds up over them. So shares have a book of their own beside the trades of §8.1,
+with the same seam: the market hands the session's `Trading` a `ShareBookSpec` and drives the
+`ShareBook` it gets (`core:engine/share_book.py`; `NoShareBook` in an app without trades). The one
+bank (§8.5) pays for both. Every order is a paper order: nothing here reaches a broker.
+
+**Orders** (`trade:shares/book.py:ShareOrders`). An order buys or sells a number of shares, for
+**delivery** (paid in full, kept as long as wanted) or **intraday** (on a margin, sold the same
+day), at the market or at a **limit**. It is good for its day. Its state is `open` while any of
+it waits, then `filled`, `lapsed` when the day closes, or `withdrawn`. A waiting order's quantity
+and limit can be changed. Selling shares that are not held is refused.
+
+**What an order meets** (`trade:shares/fills.py`):
+- It trades only with the five levels of the book on the other side, best price first, never at the
+  last price. A large order pays more, or fills in part and waits for the rest. At a circuit limit
+  one side is empty, so it waits.
+- What our own orders have taken from a level stays taken while the level is shown, so the next tick
+  does not sell the same shares to them again.
+- A market order fills at each level's price. A limit order does too when it is placed; once it is
+  waiting it fills at its own limit, as whoever comes to it takes its price.
+- A waiting limit order also fills when others trade at a worse price than its own, up to the volume
+  traded since the last tick. A trade at just its price does not count: its place in the queue is
+  not known.
+
+**Refused** (409 with the reason; the ticket shows it before the order is sent): the market is
+closed or its prices are not live; a quantity that is not in whole lots; a limit outside the
+day's circuit limits or off the share's price step; an intraday order in a share that has none,
+or a purchase after `shares.orders.last_intraday_entry`; more than is held and not already on a
+sale; a trade-to-trade share (series BE, BZ, SZ, ST) before it has settled; a target at or below
+the price, or a stop at or above it; not enough money.
+
+**Lots** (`trade:shares/lots.py`). Shares bought at one price by one order are a lot. A sale
+takes those bought today first, as only the day's difference settles, then the first bought; it
+takes whole lots and splits the last. Holdings and positions are the open lots added up and are
+never stored. The average is what the lots left cost.
+
+**Settlement.** Shares and money change hands on the next settlement day: a weekday on which NSE
+keeps its usual morning and the banks are open (`MarketClock.settlement_day`, §4.1).
+
+| Event | Cash | Margin | Arriving on the settlement day |
+|---|---|---|---|
+| Bought for delivery | − the cost − charges | | |
+| Sold, from settled shares | | | + the sale − charges; it can be spent at once |
+| Sold, from shares not yet settled | | | + the sale − charges; it waits |
+| Bought intraday | − charges | + the margin | |
+| Intraday shares sold at a profit | − charges | − the margin | + the profit |
+| Intraday shares sold at a loss | − charges − the loss | − the margin | |
+| Bought for delivery and sold the same day | + the cost, − any loss − charges | | + any profit |
+
+Each fill writes the order, its lots, their charges and one `bank_moves` row in one transaction, so
+what is stored always adds up. The money a waiting order would need is kept free for it
+(`paper_orders.reserved`; the bank's `on_orders`) and is free again as it fills or ends.
+
+**Charges** (`trade:shares/charges.py`, from `trade.share_charges`; the SEBI fee, GST and square-off
+fee are `trade.charges`', §8.8). Each line is rounded to the paisa:
+
+| Line | Delivery | Intraday |
+|---|---|---|
+| Brokerage, an order | ₹20 | 0.1 % of its value, at most ₹20 |
+| Transaction tax (STT) | 0.1 %, buying and selling | 0.025 %, selling |
+| Exchange fee | 0.00307 % | 0.00307 % |
+| Stamp duty, buying | 0.015 % | 0.003 % |
+| Depository charge, once a day for each share sold from the account | ₹20 | none |
+| Square-off fee, when the app sells at the square-off | none | ₹50 |
+
+- Shares bought for delivery and sold the same day are charged as intraday on both orders, as on a
+  contract note. The purchase's charges are worked out again when that happens, and the net shown
+  while they are held allows for it.
+- An order keeps the rates it was placed with (`paper_orders.rates`), and is charged once however
+  many parts it fills in. Its charges are shared over its lots, each with its own tax.
+
+**Target and stop.** Either may be set on what is held of a share in a product, with the purchase or
+later (`share_levels`). The target sells once a buyer pays it, the stop once the last price reaches
+it. Either sells everything at the market, in place of any sale waiting. They stay on overnight.
+
+**The square-off.** At `shares.orders.square_off_time`, or a minute before the close of a shorter
+session, waiting intraday purchases are withdrawn and what is held intraday is sold at the market.
+What nobody has bought by the close becomes a delivery holding, paid for in full, with delivery
+charges.
+
+**Days missed.** What falls due is worked out from what is stored, twice a second and at start-up:
+orders of an earlier day lapse, and intraday shares of an earlier day are sold at the last price
+recorded before their square-off (`stale`), or delivered when none was. Doing it twice changes
+nothing. Limits, targets and stops crossed while the app was off are not looked for; the first tick
+after an outage fills as `after_gap`.
+
+**Stand-in feeds.** The synthetic feed takes orders at any hour and squares nothing off until the
+day turns. A replay's day is over, so its shares are traded intraday only, and what the database
+holds from other days is left alone.
+
+**API.**
+
+| Method | Path | Returns |
+|---|---|---|
+| GET | `/share-book` | `holdings`, intraday `positions`, today's `orders` and what was sold today (`closed`), the default quantity; `reason` when the app has no share book |
+| GET | `/share-book/ticket?symbol=&side=&qty=&product=&limit=&target=&stop=` | what the order would be now: its average price, value, charges line by line, the money needed and free, the settlement day, what is held; a refusal is in its `refusal`; 404 for a share not on the list |
+| POST | `/share-book` | body `{symbol, side, product, qty, limit?, target?, stop?}` → the order as it stands |
+| PATCH | `/share-book/{id}` | body `{qty, limit?}` → the waiting order changed; no limit makes it a market order |
+| DELETE | `/share-book/{id}` | takes a waiting order back; what has filled stays |
+| PUT | `/share-book/levels/{product}/{symbol}` | body `{target?, stop?}`; one left out is taken off |
+| GET | `/share-book/history?from=&to=` | some days' orders with their fills, and the shares sold on them |
+
+The `share_book` frame carries the same object as `GET /share-book`: after every change, and once a
+second while shares are held. It is a key of `hello` too.
 
 ---
 
@@ -1492,11 +1623,16 @@ so a build from before the split sees a newer file as current.
 | `chain_minutes` | nse | idx, minute_ts, strike, ce_* / pe_* (ltp, oi, oi_chg_open, iv as a fraction, buildup, delta, gamma, theta, vega, rho), atm, pcr, max_pain | per-strike per-minute chain snapshot |
 | `bias_minutes` | core | idx, minute_ts, bias, label, strength, breakdown_json | evidence history (NIFTY and each bullion contract) |
 | `signals` | core | the `Signal` fields (§7.3), with `index` stored as `idx` | every signal, live and shadow, index and bullion |
-| `market_days` | core | exchange, day, opens, closes, note, fetched_at | the broker's list of holidays and special sessions (§4.1); both times empty = shut |
+| `market_days` | core | exchange, day, opens, closes, note, fetched_at | the broker's list of holidays and special sessions (§4.1); both times empty = shut; `BANKS` rows are days only the banks are shut |
 | `signal_outcomes` | nse | signal_id, end_ts, result, result_ts, best/worst price and ts, px_1m/5m/15m, spot_at_fire, spot_pre_move, spot_best_move, final, iv, delta, gamma, theta, vega, rho | what each index signal's option did next (§21.3) |
 | `config_versions` | core | version, tag, created_ts, source, reverted_from, params_json | every saved parameter set (§3.2) |
 | `paper_trades` | core | id, signal_id, idx, instrument_key, trading_symbol, direction, strike, expiry, lots, qty, signal_entry, entry_price, entry_ts, slippage, target_price, stop_price, cost, status, exit_price, exit_ts, exit_reason, exit_fill_quality, exit_price_age_ms, gross, net, warning, blocked, banked, levels_edited, hint, hint_reason, hint_ts, best_price, first_exit_hint, first_exit_hint_ts, first_exit_hint_price, rates, opening_cash, closing_cash, arriving, arrives_on, product, square_off_day, call_due | index and bullion paper trades; `blocked` and `banked` are the paper bank's (§8.5); `signal_id` is `manual` for a trade opened by hand, and `levels_edited` marks a target or stop changed after the fill (§8.1); the hint fields and `best_price` are §8.6's; `rates` is what its orders are charged (§8.8), NULL on a trade from before the charges; the next four are what it moved in the bank and when (§8.9), NULL on a trade from before the payments; `product` is `INTRADAY` or `CARRY`, `square_off_day` the day one made intraday again is squared off, and `call_due` when a margin call closes it (§8.10) |
 | `paper_trade_marks` | trade | trade_id, day, ts, price, gross, cash, arriving, arrives_on, held | one evening's settlement of a future held overnight, one row per trade and day: the closing price, the whole P&L there, what was paid, what arrives and when, and the change in its margin (§8.10) |
+| `paper_orders` | trade | id, symbol, key, side, product, qty, limit_price, reason, day, placed_ts, state, done_ts, quality, filled, value, netted, charged, dp, reserved, estimate, margin_pct, target, stop, rates | one paper order for shares (§8.12): what was asked, what has filled and its charges so far, the money kept for the rest, and the rates it is charged at |
+| `paper_fills` | trade | id, order_id, ts, price, qty | what filled an order, a row a price |
+| `share_lots` | trade | id, symbol, key, product, order_id, day, settles_on, ts, qty, price, charges, margin, sale_id, sold_day, sold_ts, sold_price, sale_charges, reason | shares bought at one price by one order; the sale's columns are NULL while they are held, and a sale of part splits the row |
+| `share_levels` | trade | symbol, product, target, stop | the target and the stop on shares held |
+| `bank_moves` | trade | id, ts, kind, order_id, symbol, qty, cash, held, due, usable, due_on, charges | what each fill did to the bank: cash at once, margin, what arrives and when, and the part of it that can be spent before |
 | `paper_trade_levels` | core | id, trade_id, ts, target, stop, ltp, source | every set of levels a paper trade has had: `entry`, then each `edit`, with the time and the price then (§8.1) |
 | `paper_trade_hints` | core | id, trade_id, ts, hint, reason, price | every change of a paper trade's hint, with the time and the price then (§8.6) |
 | `bank_ledger` | core | id, ts, kind, amount, opening_balance, config_version | one cash move in the paper bank: the opening deposit, then a deposit or withdrawal per change of the opening balance (§8.5) |
@@ -1608,8 +1744,8 @@ scorecard and flow routes (`nse:api/signals.py`), a bullion signal's `trade`
 market has none. The markets' fixed paths are registered before `/signals/{id}`.
 
 Core's routes are below. Upstox adds its logins (§14.3), cTrader its credentials (§15.3), NSE its
-index routes (§22.1), the shares their list (§32.3) and bullion its snapshot (§27.1); an app
-serves only its own packages' routes.
+index routes (§22.1), the shares their list (§32.3), the trades the share book's (§8.12) and
+bullion its snapshot (§27.1); an app serves only its own packages' routes.
 
 | Method | Path | Returns |
 |---|---|---|
@@ -1663,7 +1799,7 @@ their `hello` keys and frames out:
 
 | type | cadence | payload |
 |---|---|---|
-| `hello` | on connect | full snapshot: health, instruments, prices, chain per index, candles, bias (indices and metals), parameters, active signals, today's signals (without their evidence, `SignalBriefOut`: only the active signals' evidence is shown), gates, flow, today's trades, the paper bank, index stats, the list of shares, bullion snapshot and candles, news, quotes |
+| `hello` | on connect | full snapshot: health, instruments, prices, chain per index, candles, bias (indices and metals), parameters, active signals, today's signals (without their evidence, `SignalBriefOut`: only the active signals' evidence is shown), gates, flow, today's trades, the share book, the paper bank, index stats, the list of shares, bullion snapshot and candles, news, quotes |
 | `stats` | checked once a second, sent when it changed | `IndexStats` |
 | `tick` | leading-edge throttle, max 20/s per index | `{index, spot_ltp, spot_ts, fut_ltp, fut_ts}` |
 | `chain` | leading-edge throttle, max 2/s per index | full window (21 rows) + derived values, and `next_expiry` (the date the Option chain can show instead, §18.3); small enough that diffs are not worth it |
@@ -1673,7 +1809,8 @@ their `hello` keys and frames out:
 | `signal_live` | 1/s while any signal is active | the active signals with their `live` levels (§21.2) |
 | `flow` | about 1/s per index | order-flow score and its three parts (§19.4) |
 | `paper_trade` | on change, and 1/s while open | trade with live P&L |
-| `bank` | after any paper-trade change, after a parameters change, and when the day changes | the paper bank, as `GET /bank` (§8.5) |
+| `share_book` | on change, and 1/s while shares are held | the shares held, today's orders and what was sold today, as `GET /share-book` (§8.12) |
+| `bank` | after any paper-trade or share-order change, after a parameters change, and when the day changes | the paper bank, as `GET /bank` (§8.5) |
 | `health` | on change | feed/auth/market status, cTrader's credential state, banner, bullion status |
 | `bullion` | leading-edge throttle like `tick` | the GOLD, GOLDM, SILVER and SILVERM snapshot |
 | `quotes` | leading-edge throttle like `tick`, on a SENSEX, cTrader spot or world futures tick | the market-wide quotes (§19.3) |
@@ -2161,27 +2298,50 @@ NIFTY tab                           Headlines minimised
   trade in the store and closes; a refusal is shown under the boxes. Escape, Cancel or the
   backdrop close it.
 - **The browser's tab** (`core/lib/pageTitle.ts`) names what is on screen after the app:
-  "TradeDisha · NIFTY" (the dashboard's open tab), "TradeDisha · Trade", "· Trade · Analytics" or
-  "· Trade · Bank statement", and "TradeDisha · Admin · Config" while an Admin drawer is open over
-  either. A page names its views in `PageEntry.titles`. It is "TradeDisha" alone until a market has
-  loaded.
-- **Trade page** (`TradePage`): the paper bank's strip (§8.5; with a notice during a margin
-  call, §8.10) on top, which stays in view as the page scrolls, then three views as tabs:
-  **Trades** (`#trades`), **Analytics** (`#analytics`) and **Bank statement** (`#bank`). Each has its own hash, so a reload, the back button and a link keep
-  the view. Trade in the top bar opens the first.
-- **Bank statement** (`#bank`, `BankStatement`): every cash move (§8.5), newest first by
-  default: a "Newest first" / "Oldest first" button beside the filters, or the Date header (↓ /
-  ↑), flips the order, which is remembered in the browser; only the display flips, the rows keep
-  their figures and nothing is refetched. Each row: date and time (a day alone for money
-  arriving), kind (Opening deposit, Deposit, Withdrawal, Premium paid, Option sold, Margin held,
-  Margin freed, Evening settlement, Money arrived; Blocked and Settled for a trade from before
-  the payments), the trade (linking to the Trades view; another app's market's trade, `own`
-  false, as plain muted text whose title says its detail is on that app's Trade page), the
-  change in cash, margin and money arriving and the charges in it ("This move"), then cash,
-  margin held, arriving and balance after it ("The bank after it"; the balance is what is free,
-  cash less the margin held, in red at or below zero).
-  It is filtered by market, kind and date range on the server, and refetched when a trade
-  changes or the socket's bank shows a new cash move or money arrived.
+  "TradeDisha · NIFTY" (the dashboard's open tab), "TradeDisha · Trade", "· Trade · Shares", "·
+  Trade · Analytics" or "· Trade · Bank statement", and "TradeDisha · Admin · Config" while an
+  Admin drawer is open over either. A page names its views in `PageEntry.titles`. It is
+  "TradeDisha" alone until a market has loaded.
+- **Trade page** (`TradePage`): the paper bank's strip (§8.5; with a notice during a margin call,
+  §8.10; what is in shares and kept for waiting orders, when there is any) on top, which stays in
+  view as the page scrolls, then its views as tabs: **Trades** (`#trades`), **Shares**
+  (`#shares`, in an app with shares), **Analytics** (`#analytics`) and **Bank statement**
+  (`#bank`). Each has its own hash, so a reload, the back button and a link keep the view. Trade
+  in the top bar opens the first. An app where shares are all that is traded has no Trades view
+  and opens on Shares.
+- **Shares view** (`#shares`, `ShareBook`, §8.12): **Holdings**, each share with its quantity,
+  average, price now, cost, worth, the day's change, the net if it were sold now, target and
+  stop, and all of them together (no total while one has no price); a share's name opens its
+  purchases with their dates, when each settles, and whether a gain would be long term (held for
+  over a year). Buy and Sell open the ticket, Levels a small form. **Intraday** is the same for
+  shares bought intraday, with the margin each holds, and shows only while there are any.
+  **Orders today** (`ShareOrders`): time, side, quantity (3 of 10 while it is part filled),
+  limit, what it filled at, charges, state and product; a waiting one has Change and Withdraw.
+  **Sold today** (`SoldShares`): each purchase sold, with how it was charged and its net.
+  **Earlier days** brings back the orders, with their fills, and the sales of the dates picked.
+- **ShareTicket**: a paper order for a share, opened from the share on the Shares tab
+  (`ShareActions`) or from a holding. Buy or Sell, Delivery or Intraday, a quantity (the default in
+  whole lots; all that can be sold for a sale), Market or Limit, and a target and stop for a
+  purchase, both empty. Under them, from the server, the price now, what it would trade at over the
+  book's levels, what it comes to, the charges line by line, the money needed and free (or what a
+  sale brings), what is held and the settlement day. It is asked again when anything changes, and at
+  most once a second as the price moves. Sell is disabled with nothing to sell, and Intraday, with
+  the reason, for a share that has none. A refusal is shown and the order cannot be sent.
+  Here and in the forms that change an order or its levels, nothing is sent while a box holds
+  something that is no number, since an empty box means the market price or no level.
+- **Bank statement** (`#bank`, `BankStatement`): every cash move (§8.5), newest first by default:
+  a "Newest first" / "Oldest first" button beside the filters, or the Date header (↓ / ↑), flips
+  the order, which is remembered in the browser; only the display flips, the rows keep their
+  figures and nothing is refetched. Each row: date and time (a day alone for money arriving),
+  kind (Opening deposit, Deposit, Withdrawal, Premium paid, Option sold, Margin held, Margin
+  freed, Evening settlement, Money arrived; Blocked and Settled for a trade from before the
+  payments; Shares bought and Shares sold), the trade (linking to the Trades view, or a share and
+  its quantity, linking to the Shares view; another app's market's trade, `own` false, as plain
+  muted text whose title says its detail is on that app's Trade page), the change in cash, margin
+  and money arriving and the charges in it ("This move"), then cash, margin held, arriving and
+  balance after it ("The bank after it"; the balance is what is free, cash less the margin held,
+  in red at or below zero). It is filtered by market, kind and date range on the server, and
+  refetched when a trade changes or the socket's bank shows a new cash move or money arrived.
 - **Trades view** (`#trades`, `TradeLog`): paper trades, index options and bullion, filtered by
   market and dates on the server (the filters, `TradeFilters`, are kept in the trade store and
   shared with Analytics until the page is reloaded). Open trades come first under "Open now"
@@ -2216,26 +2376,30 @@ NIFTY tab                           Headlines minimised
   rate and charges; the cash at the start, in, out and now, and what arrives later; then each
   trade, open ones first, with its times, prices, exit and net, its name opening its chart. It
   ticks with the socket's trades and is refetched when a trade or the cash changes and when the
-  market's day turns. A date beside it shows an earlier day, and "Back to today" returns. The rest
-  is worked out on the page from the trades the shared filters leave, exit reason and fill
-  included. The summary (`TradeSummary`, `modules/trade/lib/tradeStats.ts`) comes first. Headline figures for closed trades: net (with
-  gross and charges), hit rate (won and lost; a win is a positive net), profit factor (money won
-  ÷ money lost), per trade (expectancy) and the average R (net over the money from fill to
-  stop), average win and loss, best and worst trade, max drawdown (the deepest fall of the
-  running net from a peak, in exit order) and the longest run of losses. Open trades are counted
-  apart with their live net. A footnote gives exits by reason, the average time held and exits
-  not on a live price. Then the patterns of the closed trades
-  (`modules/trade/lib/tradePatterns.ts`): the five **top gainers** and five **top losers** by
-  net, a name opening the trade's chart; and tables **by weekday**, **by expiry** (expiry day,
-  day before, other days, from `expiry_when`; with more than one market shown, a note that each
-  trade is held against its own contract's expiry), **by entry time** (each hour) and **by time
-  held** (under 5 min, 5–15, 15–30, 30–60 min, 1–3 hours, over 3 hours). Weekday, expiry and
-  hour are the entry's, in IST; a row with no trades is left out. Each row has its days, trades,
-  hit rate, net per trade and net, with a bar for the net, and its hover names its best and
-  worst day: a pattern resting on one day shows as such. Last, when the rows span more than one
-  market, a "by market" table gives the same figures per group: Index options, Bullion and
-  Opened by hand, each split into its markets when it has two or more. Signal trades and trades
-  opened by hand are kept apart, as in §8.3.
+  market's day turns. Shares sold that day are in its net, with a figure and a table of their
+  own; shares still held are not. A date beside it shows an earlier day, and "Back to today"
+  returns. The rest is worked out on the page from the trades the shared filters leave, exit
+  reason and fill included. The summary (`TradeSummary`, `modules/trade/lib/tradeStats.ts`) comes
+  first. Headline figures for closed trades: net (with gross and charges), hit rate (won and
+  lost; a win is a positive net), profit factor (money won ÷ money lost), per trade (expectancy)
+  and the average R (net over the money from fill to stop), average win and loss, best and worst
+  trade, max drawdown (the deepest fall of the running net from a peak, in exit order) and the
+  longest run of losses. Open trades are counted apart with their live net. A footnote gives
+  exits by reason, the average time held and exits not on a live price. Then the patterns of the
+  closed trades (`modules/trade/lib/tradePatterns.ts`): the five **top gainers** and five **top
+  losers** by net, a name opening the trade's chart; and tables **by weekday**, **by expiry**
+  (expiry day, day before, other days, from `expiry_when`; with more than one market shown, a
+  note that each trade is held against its own contract's expiry), **by entry time** (each hour)
+  and **by time held** (under 5 min, 5–15, 15–30, 30–60 min, 1–3 hours, over 3 hours). Weekday,
+  expiry and hour are the entry's, in IST; a row with no trades is left out. Each row has its
+  days, trades, hit rate, net per trade and net, with a bar for the net, and its hover names its
+  best and worst day: a pattern resting on one day shows as such. Last, when the rows span more
+  than one market, a "by market" table gives the same figures per group: Index options, Bullion
+  and Opened by hand, each split into its markets when it has two or more. Signal trades and
+  trades opened by hand are kept apart, as in §8.3. **Shares sold** (`ShareAnalytics`) come after
+  them as a group of their own: net, hit rate and charges, by how they were charged and by share,
+  each purchase sold counted once. The dates apply by the day sold; the group is left out while a
+  market, exit or fill is picked, which shares do not have.
 - **TradeChartButton**: a small line-chart icon ("Chart of this trade") on each trade row of
   the Trade page and the Open paper trades panel; it sets the trade store's `chartTradeId`,
   and the module's overlay (`TradeLive`) opens TradeChart for it. It works with the feed down.
@@ -2430,16 +2594,16 @@ NIFTY tab                           Headlines minimised
   in one order when the focus moves between markets. The list is filtered at run time by the
   health's `modules`, so a page against a lean app shows only that app's markets; before the
   first health every module counts.
-- **Trades on the page.** The `trade` module has a `TradingContribution` in place of a
-  market's: its page (Trade, with its open count and hover card), the open trades
-  panel, an overlay mounted on every page (the trade chart's drawer, and opening the panel on
-  a new trade), what goes under a signal (`SignalActions`) and the ticket. Core and the markets
-  reach it only through `useTrading()`, and no market imports it. A market says what one of its
-  trades takes by default (`MarketContribution.defaultLots`) and asks for the ticket with
-  `useTicket()`. Without the module (an app that leaves it out, or a backend whose
-  `health.modules` lacks it) the page has no trade buttons, ticket, open trades panel or
-  Trade page; `#bank` and `#trades` open the dashboard, and the panel keeps its place in the
-  saved order for an app that has it.
+- **Trades on the page.** The `trade` module has a `TradingContribution` in place of a market's:
+  its page (Trade, with its open count and hover card), the open trades panel, an overlay mounted
+  on every page (the trade chart's drawer, and opening the panel on a new trade), what goes under
+  a signal (`SignalActions`), what goes under the open share (`ShareActions`) and the ticket.
+  Core and the markets reach it only through `useTrading()`, and no market imports it. A market
+  says what one of its trades takes by default (`MarketContribution.defaultLots`) and asks for
+  the ticket with `useTicket()`. Without the module (an app that leaves it out, or a backend
+  whose `health.modules` lacks it) the page has no trade buttons, ticket, open trades panel or
+  Trade page; `#bank`, `#shares` and `#trades` open the dashboard, and the panel keeps its place
+  in the saved order for an app that has it.
 - **One page per app.** `main.tsx` imports the app from `@app/modules`, which `vite.config.ts`
   points at `apps/<app>.ts` for `TRADEDISHA_APP` (else the repo `.env`'s, else full), and
   renders `App` with it; only what that file imports is bundled, so the bullion page carries no
@@ -2471,8 +2635,8 @@ NIFTY tab                           Headlines minimised
     and `bullionChains`;
   - the shares' (`modules/shares/store.ts`): `shares`, their `live` prices, the open share's
     `detail` and `minutes`;
-  - the trades' (`modules/trade/store.ts`): `trades`, `bank` and `chartTradeId`, the trade
-    whose chart is open.
+  - the trades' (`modules/trade/store.ts`): `trades`, `shareBook`, `bank` and `chartTradeId`, the
+    trade whose chart is open.
 
   `selectedIndex` is any module's tab (an index or a metal contract). When the open tab
   is no longer offered, the first offered tab opens: a bullion-only app opens on its first
@@ -2486,8 +2650,9 @@ NIFTY tab                           Headlines minimised
   `newsSeen`, `chartInterval`, `chartSessions`, `chartBias`, `chartSource`,
   `hiddenExchanges`, `openShare`, `shareBars`, `tradeChartUnderlying`, `tradeChartHints`,
   `tradeChartBias` and `bankOrder`. All keys are prefixed `tradedisha.`.
-- REST via plain `fetch` (`core/api/client.ts`) for history and mutations; a module's own
-  calls are in its `api.ts` (`modules/trade/api.ts`: the bank statement, `/paper-trades`).
+- REST via plain `fetch` (`core/api/client.ts`) for history and mutations; a module's own calls
+  are in its `api.ts` (`modules/trade/api.ts`: the bank statement, `/paper-trades`,
+  `/share-book`).
 - Optimistic UI is not used for paper trades; the button shows a spinner until the server
   confirms, because the fill price comes from the server.
 
@@ -3057,6 +3222,9 @@ connector's (§14).
   day at startup into `data/instruments-YYYY-MM-DD.json.gz`, the MCX file into
   `data/mcx-instruments-YYYY-MM-DD.json.gz` (§23.1). Both are kept, so a recorded day
   replays against its own day's instruments.
+- Upstox's list of the shares it takes intraday, and the margin of each, is a second public file
+  (`NSE_MIS.json.gz`, `upstox:instruments/margins.py`), read once a day for the shares (§32.5) into
+  `data/intraday-margins-YYYY-MM-DD.json.gz`; earlier days' are deleted.
 - `parse_master` keeps, in memory, the spot index and the futures and options of each
   index in `indices`; nothing of the master is written to the database.
 - Fields used: `instrument_key`, `trading_symbol`, `exchange`, `segment`, `name`,
@@ -4267,10 +4435,10 @@ Live verification per milestone is described in plan.md.
 *Package:* `shares` (`backend/packages/shares/`, `frontend/src/modules/shares/`); the instrument
 rows, candles and quotes come from the exchange connection (§14).
 
-NSE's shares, on a tab of their own: a list with live prices, and one share open with its day, its
-circuit limits, its five best buyers and sellers and its chart. Shares have no bias and no signals,
-and nothing on this page trades. They are a side market (§5.1): no share's tick reaches NIFTY's
-candles, bias, liveness or `ticks`.
+NSE's shares, on a tab of their own: a list with live prices, and one share open with its day,
+its circuit limits, its five best buyers and sellers and its chart. In an app with the trades it
+can be bought and sold there on paper (§8.12). Shares have no bias and no signals. They are a
+side market (§5.1): no share's tick reaches NIFTY's candles, bias, liveness or `ticks`.
 
 ### 32.1 The list
 
@@ -4281,11 +4449,12 @@ candles, bias, liveness or `ticks`.
 - **The F&O stocks** are the shares that have a stock future that day, found by the futures'
   underlying symbols (`shares:instruments/universe.py:Universe`), so the list follows NSE's own
   changes with no file to keep.
-- **The list** is the shares the trader added, in the order added, then every F&O stock by
-  symbol. Any share on NSE can be added. An F&O stock cannot be taken off; an added share can,
-  and its recorded days stay. The added ones are in `share_picks`. A split gives a share a new
-  ISIN, and so a new key: one whose key is gone is found by its symbol. One no longer listed is
-  left out with a warning in the log.
+- **The list** is the shares the trader added, in the order added, any other share held or on
+  order on paper (§8.12), then every F&O stock by symbol. Any share on NSE can be added. An F&O
+  stock cannot be taken off, nor a share that is held or has an order waiting, whose price must
+  keep coming; any other added share can, and its recorded days stay. The added ones are in
+  `share_picks`. A split gives a share a new ISIN, and so a new key: one whose key is gone is
+  found by its symbol. One no longer listed is left out with a warning in the log.
 - **Its size** is at most 1,200 (`MOST_LISTED`): one Upstox login takes 1,500 instruments, which
   NIFTY and the metals share.
 - **The search** looks in every share's symbol and company, at most 20 found: the symbol itself,
@@ -4327,7 +4496,7 @@ candles, bias, liveness or `ticks`.
 | GET | `/shares` | the list, each share with its name, series, price step, lot, whether it was added, and its price as it stands; `reason` when there is none |
 | GET | `/shares/search?q=` | shares on NSE by symbol or company, each with `listed` |
 | POST | `/shares/{symbol}` | puts a share on the list and returns the list; 409 says why not |
-| DELETE | `/shares/{symbol}` | takes it off; 409 for an F&O stock or a share not on the list |
+| DELETE | `/shares/{symbol}` | takes it off; 409 for an F&O stock, a share held or on order, or one not on the list |
 | GET | `/shares/{symbol}/days` | its daily candles; 404 for no such share, 409 without a login, 502 when the broker did not answer |
 
 - **On `/ws`** (§10.2): the list in `hello`, `share_list` when it changes, and once a second
@@ -4341,7 +4510,8 @@ candles, bias, liveness or `ticks`.
   has the Share and Price chart panels only: Signal, Market view, Open paper trades and Signals
   today are absent there and keep their places for the other tabs.
   - **ShareView**: the open share's name and series, its price and move, its day, volume, average
-    price and circuit limits, and whether it is at one.
+    price and circuit limits, and whether it is at one. Under it, in an app with the trades, Buy and
+    Sell, what is held of it and its waiting orders (`ShareActions`, §8.12).
   - **Price chart**: today a minute a bar with net volume, or a year of days with today as the last
     (`shareBars`, remembered). No indicator lines.
   - **Right column**: the five best buyers and sellers (a side with nobody says what an order
@@ -4363,3 +4533,21 @@ candles, bias, liveness or `ticks`.
   1.7 GB a day for 218 shares if they tick as often as NIFTY does. Old days are pruned as the store
   "Share ticks" (§9.2).
 - **`share_picks`**, one row a share the trader added.
+
+### 32.5 For the orders
+
+What the market gives the share book (§8.12), through `ShareBookSpec` (`shares:market/part.py`):
+
+- **A share's terms** (`terms`): its price step and lot, whether it is trade-to-trade (series BE,
+  BZ, SZ and ST: every purchase is delivered, and nothing is sold before it has settled), and the
+  margin of an intraday order in it, or why it has none.
+- **Intraday margins** are the broker's list of the day (`IntradayMargins`, §17.1), a percentage of
+  the order's value; a share not on it has no intraday. While the list cannot be read only delivery
+  is traded, and it is asked for again every minute. The synthetic feed and a replay have made-up
+  ones.
+- **Its price as it stands** (`quote`): the last price, the five levels, the day's volume and the
+  circuit limits.
+- **The calls**: every tick of a share once its state has it, the half-second timer, and the end of
+  an outage.
+- **Parameters** (`shares:parameters.py`, §3.2): the default quantity, the last time for an intraday
+  purchase and the square-off time. A change applies at once.

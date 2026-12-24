@@ -1,0 +1,58 @@
+"""What buying and selling shares do to the bank (spec §8.12). Pure sums.
+
+Shares and money change hands on the next settlement day. Delivery is paid for in full when it
+is bought. What a sale brings arrives on the settlement day; from shares already in the account
+it can be used at once, and from shares still on their way it waits. Of shares bought and sold
+the same day only the difference settles: what they cost is free again at once, a loss is paid
+at once and a profit arrives. Charges come out of what a sale brings, or are paid at once.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import dataclass
+
+from tradedisha.trade.shares.lots import Lot, Product
+
+
+@dataclass(frozen=True)
+class Move:
+    """Changes to the bank, in rupees."""
+
+    cash: float = 0.0  # now
+    held: float = 0.0  # the margin kept aside
+    due: float = 0.0  # arrives on the settlement day, never below zero
+    usable: float = 0.0  # the part of `due` that can be spent already
+
+
+def bought(product: Product, value: float, margin: float, charges: float) -> Move:
+    if product == "INTRADAY":
+        return Move(cash=round(0.0 - charges, 2), held=round(margin, 2))
+    return Move(cash=round(-value - charges, 2))
+
+
+def sold(lots: Iterable[Lot], today: str, charges: float) -> Move:
+    """One sale's lots together. `charges` may be below zero: a purchase sold the same day is
+    charged less than it was."""
+    cash = held = usable = waits = profit = 0.0
+    for x in lots:
+        if x.intraday:
+            cash += min(x.gross, 0.0) + (x.cost if x.product == "DELIVERY" else 0.0)
+            held -= x.margin
+            profit += max(x.gross, 0.0)
+        elif x.settles_on <= today:
+            usable += x.proceeds
+        else:
+            waits += x.proceeds
+    if 0 < charges <= usable + waits:
+        from_waiting = min(charges, waits)
+        waits -= from_waiting
+        usable -= charges - from_waiting
+    else:
+        cash -= charges
+    return Move(
+        cash=round(cash, 2) + 0.0,  # never -0.0
+        held=round(held, 2) + 0.0,
+        due=round(usable + waits + profit, 2),
+        usable=round(usable, 2),
+    )

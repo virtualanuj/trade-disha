@@ -43,6 +43,7 @@ from tradedisha.upstox.feed.client import (
     open_socket,
     parse_news,
 )
+from tradedisha.upstox.instruments.margins import fetch_margins
 from tradedisha.upstox.instruments.master import UpstoxInstruments
 from tradedisha.upstox.market.backfill import (
     fetch_52w_range,
@@ -209,6 +210,9 @@ class UpstoxConnection:
 
     def forget(self, day: date, holding: Collection[Segment]) -> list[str]:
         return self.files.forget(day, holding)
+
+    async def intraday_margins(self, day: date) -> dict[str, float]:
+        return await fetch_margins(self.files.data_dir, day, self.transport)
 
     # -- candles, quotes, chains, news --------------------------------------------------
 

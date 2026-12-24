@@ -15,6 +15,7 @@ from datetime import date, time
 from typing import TYPE_CHECKING, Literal, Protocol
 
 from tradedisha.core.clock import MarketClock
+from tradedisha.core.engine.share_book import NoShareBook, ShareBook, ShareBookSpec
 from tradedisha.core.engine.signal_common import Direction, ManualContract, Signal, SignalStore
 
 if TYPE_CHECKING:
@@ -149,6 +150,8 @@ class Trading(Protocol):
     """Opens a market's book; one per session."""
 
     def open_book[P](self, spec: BookSpec[P]) -> TradeBook: ...
+    def open_share_book(self, spec: ShareBookSpec) -> ShareBook:
+        """The shares' own (`core:engine/share_book.py`, spec §8.12)."""
 
 
 class NoBook:
@@ -178,6 +181,9 @@ class NoTrades:
 
     def open_book[P](self, spec: BookSpec[P]) -> TradeBook:
         return NoBook()
+
+    def open_share_book(self, spec: ShareBookSpec) -> ShareBook:
+        return NoShareBook()
 
 
 @dataclass(frozen=True)

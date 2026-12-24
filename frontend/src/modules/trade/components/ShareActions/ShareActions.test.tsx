@@ -1,0 +1,69 @@
+import { act, fireEvent, render, screen } from '@testing-library/react'
+
+import { NEVER, stubFetch } from '../../../../core/test/fetch'
+import type { ShareBookOut } from '../../types'
+import { makeBook, makePosition, makeShareOrder } from '../../test/fixtures'
+import { ShareActions } from './ShareActions'
+
+const show = (book: Partial<ShareBookOut> = {}, withdraw?: () => Promise<unknown>) =>
+  render(
+    <ShareActions
+      symbol="RELIANCE"
+      ltp={1300}
+      book={makeBook(book)}
+      {...(withdraw ? { withdraw } : {})}
+    />,
+  )
+const button = (name: string) => screen.getByRole('button', { name })
+
+describe('ShareActions, under the open share', () => {
+  beforeEach(() => {
+    stubFetch(NEVER)
+  })
+
+  it('opens the ticket to buy, and has nothing to sell with none held', () => {
+    show({ holdings: [makePosition({ symbol: 'TCS' })] })
+    expect(button('Sell')).toBeDisabled()
+    expect(screen.queryByTestId('share-held')).not.toBeInTheDocument()
+    fireEvent.click(button('Buy'))
+    expect(screen.getByRole('dialog', { name: 'Paper order RELIANCE' })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Buy' })).toBeChecked()
+    fireEvent.click(button('Cancel'))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('shows what is held of this share, in each product, and sells it', () => {
+    show({
+      holdings: [makePosition()],
+      positions: [makePosition({ product: 'INTRADAY', qty: 5, sellable: 5, net: -20 })],
+    })
+    const held = screen.getAllByTestId('share-held').map((e) => e.textContent)
+    expect(held).toEqual(['10 held at 1,290.00 +₹4', '5 intraday at 1,290.00 −₹20'])
+    fireEvent.click(button('Sell'))
+    expect(screen.getByRole('radio', { name: 'Sell' })).toBeChecked()
+    expect(screen.getByRole('spinbutton', { name: 'Quantity' })).toHaveValue(10)
+  })
+
+  it('lists this share’s waiting orders, each with a way to take it back', async () => {
+    const withdraw = vi.fn().mockRejectedValue(new Error('the order is not waiting any more'))
+    show(
+      {
+        orders: [
+          makeShareOrder({ filled: 3 }),
+          makeShareOrder({ id: 'o2', state: 'filled' }),
+          makeShareOrder({ id: 'o3', symbol: 'TCS' }),
+        ],
+      },
+      withdraw,
+    )
+    expect(screen.getAllByTestId('share-waiting').map((e) => e.textContent)).toEqual([
+      'Buying 10 at 1,280.00, 3 filledWithdraw',
+    ])
+    await act(async () => {
+      fireEvent.click(button('Withdraw'))
+      await Promise.resolve()
+    })
+    expect(withdraw).toHaveBeenCalledWith('o1')
+    expect(screen.getByRole('alert')).toHaveTextContent('the order is not waiting any more')
+  })
+})

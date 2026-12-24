@@ -220,7 +220,7 @@ def read_commodities(path: Path, names: Iterable[str]) -> list[Instrument]:
     return read_instruments(path, [futures("MCX_FO", names)])
 
 
-async def _download_once(url: str, path: Path, transport: httpx.AsyncBaseTransport | None) -> None:
+async def download_once(url: str, path: Path, transport: httpx.AsyncBaseTransport | None) -> None:
     """Fetch `url` to `path` unless today's copy is already there."""
     if await asyncio.to_thread(path.exists):
         return
@@ -265,7 +265,7 @@ class UpstoxInstruments:
         out: list[Instrument] = []
         for file, qs in self._groups(requests).items():
             path = self._path(file, day)
-            await _download_once(
+            await download_once(
                 MASTER_URL if file == "nse" else MCX_MASTER_URL, path, self._transport
             )
             out += await asyncio.to_thread(read_instruments, path, qs)

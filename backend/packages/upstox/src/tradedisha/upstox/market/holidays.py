@@ -9,7 +9,7 @@ from typing import Any
 import httpx
 
 from tradedisha.core.clock import ms_to_ist
-from tradedisha.core.market.days import MCX, NSE, MarketDay
+from tradedisha.core.market.days import BANKS, MCX, NSE, MarketDay
 
 HOLIDAYS_URL = "https://api.upstox.com/v2/market/holidays"
 BANK_HOLIDAY = "SETTLEMENT_HOLIDAY"  # NSE and MCX trade as usual
@@ -32,11 +32,11 @@ def parse_market_days(body: Any) -> list[MarketDay]:  # noqa: ANN401 -- the brok
 
 def _days(row: dict[str, Any]) -> list[MarketDay]:
     """One row of Upstox's list as each exchange's day: shut, or open at other hours. A bank
-    holiday shuts neither."""
-    if row["holiday_type"] == BANK_HOLIDAY:
-        return []
+    holiday shuts neither, and only stops them settling."""
     day = date.fromisoformat(row["date"])
     note = str(row["description"])
+    if row["holiday_type"] == BANK_HOLIDAY:
+        return [MarketDay(BANKS, day, None, None, note)]
     hours = {o["exchange"]: o for o in row["open_exchanges"]}
     out = []
     for exchange in (NSE, MCX):

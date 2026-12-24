@@ -77,7 +77,8 @@ async def test_the_years_days_are_read_without_a_login() -> None:
         MarketDay("NSE", GURPURB, None, None, "Guru Nanak Jayanti"),
         MarketDay("MCX", GURPURB, time(17, 0), time(23, 55), "Guru Nanak Jayanti"),
         MarketDay("NSE", DIWALI, time(14, 20), time(15, 30), "Diwali Laxmi Pujan"),
-    ]  # a bank holiday, on which both trade as usual, is left out
+        MarketDay("BANKS", EID, None, None, "Id-E-Milad"),  # both trade as usual
+    ]
     assert seen[0].url.path == "/v2/market/holidays"
     assert "authorization" not in seen[0].headers
 

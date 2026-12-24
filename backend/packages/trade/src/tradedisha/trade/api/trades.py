@@ -6,7 +6,6 @@ stop of any open trade can be changed."""
 
 from __future__ import annotations
 
-from collections.abc import Iterable
 from dataclasses import asdict
 from datetime import date
 from typing import Annotated, Any, Literal
@@ -20,7 +19,9 @@ from tradedisha.core.app_state import AppState
 from tradedisha.core.clock import ms_to_ist
 from tradedisha.core.engine.signal_common import SignalStore
 from tradedisha.core.store.ticks import day_bounds_ms
-from tradedisha.trade.bank import StatementKind
+from tradedisha.trade.api.common import ChargeOut, charges_out, refused
+from tradedisha.trade.api.share_book import ShareLotOut, closed_lots
+from tradedisha.trade.bank import SHARES, StatementKind
 from tradedisha.trade.desk import TradeDesk
 from tradedisha.trade.trades import (
     LevelChange,
@@ -36,17 +37,6 @@ from tradedisha.trade.trades import (
 router = APIRouter()
 
 ExpiryWhen = Literal["expiry_day", "day_before"]
-
-
-class ChargeOut(BaseModel):
-    """One line of a trade's charges, both orders together (spec §8.8)."""
-
-    name: str  # "Brokerage", "Transaction tax", ...
-    amount: float
-
-
-def _charges_out(lines: Iterable[tuple[str, float]]) -> list[ChargeOut]:
-    return [ChargeOut(name=name, amount=amount) for name, amount in lines]
 
 
 class PaperTradeOut(BaseModel):
@@ -172,8 +162,8 @@ class MarginCallOut(BaseModel):
 
 
 class BankOut(BaseModel):
-    """The paper bank (spec §8.5, §8.9): the cash in it, the margin open trades hold, what is
-    on its way, and what is free."""
+    """The paper bank (spec §8.5, §8.9, §8.12): the cash in it, the margin open trades hold,
+    what is on its way, and what is free."""
 
     opening_balance: float
     opened_ts: int
@@ -184,6 +174,8 @@ class BankOut(BaseModel):
     blocked: float
     available: float
     available_options: float  # with what options were sold for, which buys options at once
+    on_orders: float  # kept for the share orders still waiting
+    shares_at_cost: float  # what the shares held were bought for, already out of `balance`
     arriving: float
     arrivals: list[ArrivalOut]  # `arriving` by day, soonest first
     open_trades: int
@@ -210,6 +202,8 @@ class StatementRowOut(BaseModel):
     direction: str | None
     strike: float | None
     trading_symbol: str | None
+    order_id: str | None = None  # a share order's row (spec §8.12), and its shares
+    qty: int | None = None
     # a cash move, or a trade of one of this app's markets; False: another app's market's
     # trade, a plain ledger row without its detail (one account per database)
     own: bool = True
@@ -237,6 +231,7 @@ class TradeDayOut(BaseModel):
     day: date
     today: bool  # the market clock's day: its open trades carry their live P&L
     trades: list[PaperTradeOut]  # held at any time that day, newest first
+    shares: list[ShareLotOut]  # sold that day, newest first (§8.12)
     cash: DayCashOut
 
 
@@ -349,7 +344,7 @@ def trade_out(state: AppState, t: PaperTrade) -> PaperTradeOut:
     out = PaperTradeOut(
         **asdict(t),
         manual=t.is_manual,
-        charges=_charges_out(t.charge_lines()),
+        charges=charges_out(t.charge_lines()),
         entry_charges=entry_charges,
         exit_fixed=exit_fixed,
         exit_pct=exit_pct,
@@ -367,7 +362,7 @@ def trade_out(state: AppState, t: PaperTrade) -> PaperTradeOut:
             out.close_price = price.to_close(t.side)
             out.live_gross, out.live_net = t.pnl_at(out.close_price)
             out.cost = t.cost_at(out.close_price)
-            out.charges = _charges_out(t.charge_lines(out.close_price))
+            out.charges = charges_out(t.charge_lines(out.close_price))
     return out
 
 
@@ -420,10 +415,6 @@ def _manager(state: AppState, index: str | None) -> PaperTradeManager[Any]:
     return trading.book
 
 
-def _fail(exc: PaperError) -> HTTPException:
-    return HTTPException(status_code=404 if exc.not_found else 409, detail=exc.reason)
-
-
 def _range(start: date | None, end: date | None) -> tuple[int | None, int | None]:
     lo = day_bounds_ms(start)[0] if start else None
     hi = day_bounds_ms(end)[1] if end else None
@@ -450,7 +441,7 @@ async def open_trade(body: OpenRequest, state: State) -> PaperTradeOut:
             state, _manager(state, index).open(body.signal_id, lots=body.lots, product=body.product)
         )
     except PaperError as exc:
-        raise _fail(exc) from exc
+        raise refused(exc) from exc
 
 
 @router.get("/paper-trades/ticket", response_model=TicketOut)
@@ -474,8 +465,8 @@ async def ticket(
             lots=lots,
         )
     except PaperError as exc:
-        raise _fail(exc) from exc
-    return TicketOut(**{**asdict(quote), "charges": _charges_out(quote.charges)})
+        raise refused(exc) from exc
+    return TicketOut(**{**asdict(quote), "charges": charges_out(quote.charges)})
 
 
 @router.post("/paper-trades/manual", response_model=PaperTradeOut, status_code=201)
@@ -495,7 +486,7 @@ async def open_manual(body: ManualOpenRequest, state: State) -> PaperTradeOut:
             product=body.product,
         )
     except PaperError as exc:
-        raise _fail(exc) from exc
+        raise refused(exc) from exc
     return trade_out(state, trade)
 
 
@@ -510,7 +501,7 @@ async def set_levels(trade_id: str, body: LevelsRequest, state: State) -> PaperT
         mgr = _manager(state, known.index)
         return trade_out(state, mgr.set_levels(trade_id, target=body.target, stop=body.stop))
     except PaperError as exc:
-        raise _fail(exc) from exc
+        raise refused(exc) from exc
 
 
 @router.patch("/paper-trades/{trade_id}/product", response_model=PaperTradeOut)
@@ -522,7 +513,7 @@ async def set_product(trade_id: str, body: ProductRequest, state: State) -> Pape
             raise PaperError("unknown paper trade", not_found=True)
         return trade_out(state, _manager(state, known.index).set_product(trade_id, body.product))
     except PaperError as exc:
-        raise _fail(exc) from exc
+        raise refused(exc) from exc
 
 
 @router.post("/paper-trades/{trade_id}/close", response_model=PaperTradeOut)
@@ -534,7 +525,7 @@ async def close_trade(trade_id: str, state: State) -> PaperTradeOut:
         index = known.index if known else None
         return trade_out(state, _manager(state, index).close_manual(trade_id))
     except PaperError as exc:
-        raise _fail(exc) from exc
+        raise refused(exc) from exc
 
 
 @router.get("/paper-trades", response_model=list[PaperTradeOut])
@@ -564,6 +555,7 @@ async def trade_day(state: State, day: date | None = None) -> TradeDayOut:
         day=day,
         today=day == today,
         trades=[trade_out(state, live.get(t.id, t)) for t in held],
+        shares=closed_lots(state, start, end),
         cash=DayCashOut(**asdict(cash)),
     )
 
@@ -636,12 +628,14 @@ async def bank_statement(
         start_ms=lo, end_ms=hi, kinds=kind, index=index.upper() if index else None
     )
     traders = [t for p in state.session.parts if (t := p.trading()) is not None]
+    shares = TradeDesk.of(state.session).shares() is not None
     return BankStatementOut(
         rows=[
             StatementRowOut.model_validate(
                 {
                     **asdict(r),
-                    "own": r.index is None or any(t.owns(r.index) for t in traders),
+                    "own": r.index is None
+                    or (shares if r.index == SHARES else any(t.owns(r.index) for t in traders)),
                 }
             )
             for r in rows

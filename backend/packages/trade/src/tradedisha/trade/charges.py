@@ -52,10 +52,11 @@ class OrderCharges:
     stamp: float
     gst: float
     square_off: float = 0.0
+    dp: float = 0.0  # the depository's, for shares leaving the account (spec §8.12)
 
     @property
     def total(self) -> float:
-        fees = self.brokerage + self.exchange + self.sebi + self.square_off
+        fees = self.brokerage + self.exchange + self.sebi + self.square_off + self.dp
         return round(fees + self.gst + self.tax + self.stamp, 2)
 
 
@@ -66,6 +67,7 @@ LINE_NAMES = {
     "sebi": "SEBI fee",
     "stamp": "Stamp duty",
     "square_off": "Square-off fee",
+    "dp": "Depository charge",
     "gst": "GST",
 }
 
@@ -118,6 +120,7 @@ def exit_terms(r: Rates, *, sale: bool) -> tuple[float, float]:
 
 
 def charge_lines(*orders: OrderCharges) -> list[tuple[str, float]]:
-    """The orders' charges added up line by line; the square-off fee only when there is one."""
+    """The orders' charges added up line by line; the square-off fee and the depository's
+    charge only when there is one."""
     sums = {k: round(sum(getattr(o, k) for o in orders), 2) for k in LINE_NAMES}
-    return [(LINE_NAMES[k], v) for k, v in sums.items() if v or k != "square_off"]
+    return [(LINE_NAMES[k], v) for k, v in sums.items() if v or k not in ("square_off", "dp")]

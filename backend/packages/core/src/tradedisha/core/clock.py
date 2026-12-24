@@ -44,6 +44,8 @@ class MarketCalendar:
     holidays: frozenset[date] = frozenset()
     opens: Mapping[date, time] = field(default_factory=dict)
     closes: Mapping[date, time] = field(default_factory=dict)
+    # days the banks are shut and the exchange is not: it trades, and nothing settles
+    banks_shut: frozenset[date] = frozenset()
 
 
 def load_calendar(path: Path) -> MarketCalendar:
@@ -70,6 +72,7 @@ def load_calendar(path: Path) -> MarketCalendar:
 
 
 _USUAL = MarketCalendar()
+_MORNING = time(9, 0)
 
 
 def _always(calendar: MarketCalendar) -> Callable[[], MarketCalendar]:
@@ -135,6 +138,21 @@ class MarketClock:
         """The first day after `after` that the market opens on."""
         day = after + timedelta(days=1)
         while not self.is_trading_day(day):
+            day += timedelta(days=1)
+        return day
+
+    def settlement_day(self, after: date) -> date:
+        """The first day after `after` on which shares and money change hands: a weekday the
+        exchange keeps its usual morning on, with the banks open. A holiday evening's special
+        session settles nothing."""
+        day = after + timedelta(days=1)
+        cal = self._calendar()
+        while (
+            day.weekday() > 4
+            or day in cal.banks_shut
+            or not self.is_trading_day(day)
+            or cal.opens.get(day, _MORNING) >= time(12, 0)
+        ):
             day += timedelta(days=1)
         return day
 
