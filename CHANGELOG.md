@@ -11,6 +11,137 @@ No release places a real order: there is no order code in TradeDisha.
 
 ## [Unreleased]
 
+## [2.0.3] - 2026-12-24
+
+Trade analytics, a chart of the expiry week, the option greeks, and world gold and silver
+futures. The new evidence and the new signal options start switched off, so signals are
+worked out as before, apart from finer target and stop prices (see Changed).
+
+### Added
+
+**Trades**
+
+- An Analytics tab on the Trade page: today first, with its trades, profit or loss and cash,
+  then the top gainers and losers, and results by weekday, expiry, entry time and time held.
+
+**NIFTY options**
+
+- A chart of the ten strikes nearest the index over the expiry week, or one day of it, with
+  NIFTY's own line if wanted. Its prices are fetched once and stored; Refresh fetches again.
+- Gamma, theta, vega and rho are recorded beside delta, for NIFTY's, gold's and silver's
+  options.
+- An OI / Greeks switch on the option chain, and the option's delta and daily time decay on
+  a waiting signal's card.
+- Two signal options in Config, both off: `signal.max_decay_pct` holds back a signal whose
+  option would lose too much to time, and `signal.level_greeks` works out target and stop
+  with gamma and time decay as well as delta.
+- What foreign and domestic institutions (FII and DII) did the day before, as two votes in
+  the macro group. Both are shown and start switched off.
+
+**Gold and silver**
+
+- World gold and silver futures from Coinbase's public prices, with no login: on the rates
+  strip, the top bar, the MCX card and as a chart source.
+- The MCX card compares its contract with each world price in rupees, import duty included.
+- `bullion.world_price` chooses whether the world-price vote reads spot (the default) or
+  the futures.
+- A dot beside each gold and silver price: live, slow, not updating, or market shut.
+
+**Screen and calendar**
+
+- The rates strip is in three groups (indices, gold, silver), each hidden or shown by its
+  own switch.
+- The browser's tab names the current view.
+- NSE's and MCX's holidays and special sessions are fetched from Upstox. A line in a holiday
+  file still wins for its day.
+
+### Changed
+
+- Targets and stops follow the exchange's smallest price step (₹0.05 for NIFTY options, ₹1
+  for MCX gold and silver) instead of the nearest rupee.
+- Trades square off at a short day's own close.
+- The bank statement's last column reads "Balance", and "Margin used" reads "Margin held".
+- `GET /api/paper-trades/summary` replaces `/api/journal/stats`, and `#bank` alone opens the
+  bank statement.
+
+### Removed
+
+- The old page address `#journal`.
+
+### Fixed
+
+- NIFTY's implied volatility was read in the wrong unit. The option chain showed 0.1 for
+  9.7 %, the `iv_change` factor (switched off) was about 100 times too weak, and a delta
+  worked out by the app came out near 0 or 1.
+- The bank statement up to a day also listed money arriving at the next midnight.
+- MCX's Christmas holiday covers the whole day.
+
+### Upgrading from 2.0.2
+
+- The database is brought up to date at the first start. Its recordings, signals and trades
+  are kept.
+- On the live feed the app now also connects to Coinbase. Set `TRADEDISHA_METAL_FUTURES=`
+  (empty) to leave it out.
+- A synthetic day recorded before this release holds NIFTY's implied volatility in the old
+  unit and replays it 100 times too high. Live recordings are not affected.
+
+## [2.0.2] - 2026-12-21
+
+### Added
+
+- A choice of Upstox login in Admin → Upstox: the year-long, read-only Analytics Token, or
+  the daily login. Switching needs no restart and keeps both. On the token the app starts
+  each new day itself from 08:45 IST.
+- A banner, and a chip beside Admin, when the token is missing or refused.
+
+### Changed
+
+- The Analytics Token is the default until a choice is made. To stay on the daily login,
+  choose it in Admin → Upstox.
+- A new database starts with the parameter values the live app runs. An existing database
+  keeps its own.
+
+### Removed
+
+- BANKNIFTY's expiry-day points, the last of its parameters.
+
+## [2.0.1] - 2026-12-20
+
+Paper trades are filled, charged and settled as at a broker.
+
+### Added
+
+- Charges on every paper order: brokerage, transaction tax, exchange and SEBI fees, stamp
+  duty and GST, listed line by line. The rates are parameters.
+- Paper trades can be carried overnight. A carried future is settled every evening, with a
+  margin call if the bank falls short, and an option can be held to its expiry. What fell due
+  while the app was off is done at the next start.
+- `make bench` compares what each app costs to run, and the README lists the system
+  requirements.
+
+### Changed
+
+- Paper trades buy at the ask and sell at the bid. Before, they filled at the last price.
+- An option is paid for when bought and a future holds its margin. Losses leave the bank at
+  once, and what a trade brings in arrives the next working day.
+- A trade is squared off at least ten minutes before its contract stops trading.
+- An open trade's contract stays on the feed when its strike leaves the option chain.
+- The bank is part of the Trade page, and the Tools menu is now Admin.
+- Paper trading is a package of its own (`trade`), with its own parameter section. Saved
+  parameters are converted once, with no value changed.
+- Trades opened before this release keep their flat cost and settle as they did.
+
+### Removed
+
+- The flat-cost parameters, replaced by the charges.
+
+### Fixed
+
+- Each batch of ticks is saved in one commit, which cuts disk writes by more than half.
+- A late restart reads only the option ticks it needs, so it is quicker and uses less memory.
+- The page no longer freezes or disconnects when prices return after a long silence.
+- The trade chart leaves a gap where there were no prices, instead of a line across it.
+
 ## [2.0.0] - 2026-12-18
 
 One codebase, three separately deployable apps. NIFTY and MCX bullion can now run together
@@ -319,7 +450,10 @@ As recorded at release:
 - Fetching the day's earlier data after a late start had not been checked against the live
   Upstox API.
 
-[Unreleased]: https://github.com/virtualanuj/trade-disha/compare/release-2.0.0...HEAD
+[Unreleased]: https://github.com/virtualanuj/trade-disha/compare/release-2.0.3...HEAD
+[2.0.3]: https://github.com/virtualanuj/trade-disha/compare/release-2.0.2...release-2.0.3
+[2.0.2]: https://github.com/virtualanuj/trade-disha/compare/release-2.0.1...release-2.0.2
+[2.0.1]: https://github.com/virtualanuj/trade-disha/compare/release-2.0.0...release-2.0.1
 [2.0.0]: https://github.com/virtualanuj/trade-disha/compare/release-1.2.0...release-2.0.0
 [1.2.0]: https://github.com/virtualanuj/trade-disha/compare/release-1.1.0...release-1.2.0
 [1.1.0]: https://github.com/virtualanuj/trade-disha/compare/release-1.0.0...release-1.1.0
