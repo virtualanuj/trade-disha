@@ -8,6 +8,12 @@ import math
 SECONDS_PER_YEAR = 365.0 * 24 * 3600
 
 
+def iv_percent(iv: float | None) -> float | None:
+    """The feed's IV in percent: Upstox sends it as a fraction (0.22 for 22 %). None when
+    it sent none (0 means none)."""
+    return iv * 100 if iv is not None and iv > 0 else None
+
+
 def norm_cdf(x: float) -> float:
     return 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
 

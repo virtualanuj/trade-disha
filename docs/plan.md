@@ -159,6 +159,7 @@ In the order they were built; the sections below follow the same order.
 | E98 | World gold and silver futures, and MCX against the world price | 23/12/2026 | built; the live start with all three connections still to be seen |
 | E99 | The rates strip in groups | 23/12/2026 | built |
 | E100 | Code clean-up and one vocabulary | 23/12/2026 | built |
+| E101 | NIFTY's IV in percent | 24/12/2026 | built |
 | — | Docs compaction | 22/12/2026 | done |
 | E86 | A cloud server | — | planned: [deploy.md](deploy.md), Part 3 |
 | S3 | Switch the trigger on, on evidence | — | planned: after five live sessions of shadow data |
@@ -3059,6 +3060,12 @@ says what the app is today, starting from the requirements.
 - The code speaks in intent.md's words: the trades summary (once the journal), margin held,
   `appGuard`. Comments cite the spec, not enhancement or milestone numbers.
 - Stale file references corrected, unused code removed. What the app works out is unchanged.
+
+## Milestone E101 — NIFTY's IV in percent
+
+- `core:indicators/greeks.py:iv_percent` and `LegState.iv_pct`: the ATM IV, the page's chain and the
+  Black-Scholes delta read percent; ticks and `chain_minutes` keep the feed's fraction. The
+  synthetic feed sends a fraction on every market. Spec §19.2.
 
 ## Milestone E86 — A cloud server (planned)
 

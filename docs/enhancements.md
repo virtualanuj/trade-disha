@@ -23,7 +23,7 @@ text, with the owner's decisions and the builder's calls, is in git:
 
 What each merge changed in the requirements is in plan.md ("Docs baseline", "Milestone
 E77.11a" and "Docs compaction"). The numbers carry on, so a reference to an earlier item
-(in plan.md or a commit) still names one request. The next is **101**.
+(in plan.md or a commit) still names one request. The next is **102**.
 
 ## Requests
 
@@ -208,6 +208,26 @@ Spec §11.2 (RatesStrip).
 
 **Left as they are:** signal and bias (intent.md gives both names beside recommendation and market
 view), and hint for the trade advice, whose name is in the database, the API and saved settings.
+
+### 101. NIFTY's IV in percent (24/12/2026)
+
+**Asked:** verify the IV feed.
+
+**Found:** the feed is sound. On 24/12/2026 every option of the NIFTY window sent IV, on 99 % of
+its ticks and changing every few seconds, within about a point of the IV worked out from the
+premiums. But Upstox sends a fraction (0.097 for 9.7 %) and NIFTY's code took it for percent:
+- the option chain's IV column read 0.1 on every row;
+- `iv_change` was about 100 times too weak (it is switched off, so no bias was affected);
+- a delta worked out here, when the feed sends IV but no delta, came out near 0 or 1.
+
+**Built:** ticks and recorded minutes stay as the feed sends them, and what reads NIFTY's IV takes
+it in percent, as gold's and silver's already did. The synthetic feed sends a fraction on every
+market. Spec §19.2.
+
+**The builder's calls:**
+- `iv_change` stays off: switching it on is for a replay with `score` to argue.
+- A synthetic day recorded before this holds NIFTY's IV in percent and replays 100 times too high;
+  the live recordings do not.
 
 ## Open
 

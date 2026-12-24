@@ -2,7 +2,10 @@
 
 from datetime import date
 
+import pytest
+
 from tradedisha.core.feed.provider import Tick
+from tradedisha.nse.api.chain import chain_out
 from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
 from tradedisha.nse.market.chain import ChainState, classify_buildup
@@ -77,6 +80,20 @@ def test_oi_change_since_open_and_since_prev_minute() -> None:
     assert [leg.buildup] == ["long_buildup"]
     assert len(c.history) == 2
     assert c.history[-1].minute_ts == 120_000
+
+
+def test_the_feeds_iv_reads_in_percent_in_the_minute_and_on_the_page() -> None:
+    """Upstox sends 0.10 for 10 %. ATM IV is the mean of the call's and the put's."""
+    c = _chain()
+    atm = c.rows[25_000]
+    c.apply(Tick(key=atm.ce.key, ts=1, ltp=100.0, iv=0.10))
+    c.apply(Tick(key=atm.pe.key, ts=1, ltp=100.0, iv=0.11))
+    assert c.close_minute(60_000).atm_iv == pytest.approx(10.5)
+
+    out = {r.strike: r for r in chain_out(c).rows}
+    assert out[25_000].ce.iv == pytest.approx(10.0)
+    assert out[25_000].pe.iv == pytest.approx(11.0)
+    assert out[25_050].ce.iv is None  # none sent
 
 
 def test_buildup_classification() -> None:

@@ -21,7 +21,7 @@ def _leg(leg: LegState) -> LegOut:
         oi=leg.oi,
         oi_chg_open=leg.oi_chg_open,
         oi_chg_min=leg.oi_chg_min,
-        iv=leg.iv,
+        iv=leg.iv_pct,
         buildup=leg.buildup,
     )
 

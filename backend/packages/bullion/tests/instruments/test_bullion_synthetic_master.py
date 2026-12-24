@@ -60,7 +60,6 @@ def test_one_walk_per_metal_carries_its_mini_and_later_months() -> None:
     assert gold.spot_key is None
     assert gold.fut_key == contracts["GOLD"].near.instrument_key
     assert gold.fut_oi
-    assert gold.iv_fraction  # as the live MCX feed sends it
     linked = dict(gold.linked)
     assert contracts["GOLDM"].near.instrument_key in linked
     assert contracts["GOLD"].next is not None

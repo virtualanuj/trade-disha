@@ -740,7 +740,7 @@ class Tick:
     oi: int | None
     bid: float | None
     ask: float | None
-    iv: float | None      # if the feed provides it
+    iv: float | None      # if the feed provides it; a fraction (0.22 is 22 %), as Upstox sends it
     delta: float | None   # if the feed provides it
     close_prev: float | None
     # order flow (§19.4)
@@ -798,24 +798,23 @@ share; a market owns the keys it asks for, never the connection.
 
 ### 6.2 Synthetic provider
 
-`core:feed/synthetic.py`: a seeded random walk for development
-and tests; nothing in it models the market. Each underlying is a `SyntheticUniverse`. An
-index has a spot that walks, a future at a small basis and the listed option chain, priced
-from intrinsic value plus a time value that shrinks with moneyness. A market with no spot
-(an MCX metal, a currency, crude) walks on its near future; its other futures (the next
-month, the mini) follow at a carry of 0.5 % a month, and for bullion the futures carry
-open interest and the options are attached, their IV sent as a fraction as the live MCX
-feed sends it. With `synthetic_mcx` the contracts are generated, not read from the MCX
-file: GOLD, SILVER, CRUDEOIL and USD/INR (`macro:instruments/synthetic_master.py`), GOLDM,
-SILVERM and the GOLD and SILVER options (`bullion:instruments/synthetic_master.py`), on
-MCX's expiry rules (gold and silver on the 5th of their listed months, crude on the 19th,
-the minis and the options on the month's last business day) with the same key shapes as
-the live file. A key held by two markets has one walk: each market adds its walks in the
-app's order and skips keys already walked, so the metals' near futures are bullion's walk
-in the full app and macro's in the nse app. Where hours are enforced
-the MCX keys tick only while MCX is open and USD/INR only 09:00–17:00 on NSE days;
-otherwise everything ticks at any hour. Synthetic bullion has no start quote and no
-one-year range, so those read "—".
+`core:feed/synthetic.py`: a seeded random walk for development and tests; nothing in it
+models the market. Each underlying is a `SyntheticUniverse`. An index has a spot that walks,
+a future at a small basis and the listed option chain, priced from intrinsic value plus a
+time value that shrinks with moneyness; its IV is a fraction, as the live feed sends it. A
+market with no spot (an MCX metal, a currency, crude) walks on its near future; its other
+futures (the next month, the mini) follow at a carry of 0.5 % a month, and for bullion the
+futures carry open interest and the options are attached. With `synthetic_mcx` the contracts
+are generated, not read from the MCX file: GOLD, SILVER, CRUDEOIL and USD/INR
+(`macro:instruments/synthetic_master.py`), GOLDM, SILVERM and the GOLD and SILVER options
+(`bullion:instruments/synthetic_master.py`), on MCX's expiry rules (gold and silver on the
+5th of their listed months, crude on the 19th, the minis and the options on the month's last
+business day) with the same key shapes as the live file. A key held by two markets has one
+walk: each market adds its walks in the app's order and skips keys already walked, so the
+metals' near futures are bullion's walk in the full app and macro's in the nse app. Where
+hours are enforced the MCX keys tick only while MCX is open and USD/INR only 09:00–17:00 on
+NSE days; otherwise everything ticks at any hour. Synthetic bullion has no start quote and
+no one-year range, so those read "—".
 
 ### 6.3 Replay provider
 
@@ -1449,7 +1448,7 @@ so a build from before the split sees a newer file as current.
 | `ticks` | nse | key, ts, ltp, volume, oi, bid, ask, iv, delta, close_prev, bid_qty, ask_qty, bid_qty5, ask_qty5, tbq, tsq, atp, ltq | raw NSE feed, replay source |
 | `bullion_ticks` | core | the `ticks` columns plus day_open, day_high, day_low | raw MCX bullion feed, kept apart so evening ticks never stretch an NSE replay |
 | `candles_1m` | core | key, minute_ts, o, h, l, c, v, synthetic, bv, sv | index and bullion candles, keyed by instrument; bv/sv = buyer-/seller-initiated volume, NULL with no side information |
-| `chain_minutes` | nse | idx, minute_ts, strike, ce_* / pe_* (ltp, oi, oi_chg_open, iv, buildup), atm, pcr, max_pain | per-strike per-minute chain snapshot |
+| `chain_minutes` | nse | idx, minute_ts, strike, ce_* / pe_* (ltp, oi, oi_chg_open, iv as a fraction, buildup), atm, pcr, max_pain | per-strike per-minute chain snapshot |
 | `bias_minutes` | core | idx, minute_ts, bias, label, strength, breakdown_json | evidence history (NIFTY and each bullion contract) |
 | `signals` | core | the `Signal` fields (§7.3), with `index` stored as `idx` | every signal, live and shadow, index and bullion |
 | `market_days` | core | exchange, day, opens, closes, note, fetched_at | the broker's list of holidays and special sessions (§4.1); both times empty = shut |
@@ -3137,6 +3136,11 @@ targets and for live levels; when the feed has none it is computed with Black-Sc
 (`core:indicators/greeks.py:bs_delta`) from spot, strike, time to the 15:30 close on expiry
 day, the option's IV from the feed (15 % if unknown) and `risk_free_rate` *(default
 6.5 %)*. IV itself is never solved for; the IV-change indicator uses the feed's IV only.
+
+The feed's IV is a fraction, and is kept so on the tick, on the leg (`LegState.iv`), in `ticks`
+and in `chain_minutes`. What reads it takes percent (`LegState.iv_pct`, through
+`core:indicators/greeks.py:iv_percent`): the ATM IV behind `iv_change`, the page's chain and
+the Black-Scholes delta.
 
 ### 19.3 Index day statistics
 

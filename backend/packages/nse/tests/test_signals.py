@@ -108,6 +108,20 @@ def test_expiry_day_uses_points_via_delta_and_13_00_cutoff() -> None:
     assert h.reason() == "outside_hours"
 
 
+def test_an_expiry_day_delta_worked_out_here_uses_the_feeds_iv() -> None:
+    """With no delta from the feed, its IV (0.28 for 28 %) goes into Black-Scholes. Spot is
+    50 points under the strike, where the delta depends on the volatility."""
+    h = IndexSignalHarness(day=EXPIRY)
+    h.price_atm(ce=150.0, pe=140.0, iv=0.28)
+    h.chain.set_spot(24_950)
+    h.minute(10, 0, 0.7, day=EXPIRY)
+    s = h.engine.active["NIFTY"]
+    t_years = 5.5 / 24 / 365  # 10:00 to the 15:30 close
+    assert s.delta_used == pytest.approx(
+        bs_delta(24_950, 25_000, t_years, 28.0, 0.065, call=True), abs=0.001
+    )
+
+
 def test_a_signal_trade_contract_says_whether_it_is_expiry_day() -> None:
     for day, expiry in ((TODAY, False), (EXPIRY, True)):
         h = IndexSignalHarness(day=day)

@@ -14,6 +14,7 @@ from typing import Literal
 
 from tradedisha.core.connections import OptionSnapshot
 from tradedisha.core.feed.provider import Tick
+from tradedisha.core.indicators.greeks import iv_percent
 from tradedisha.core.instruments.models import ResolvedIndex
 
 BuildUp = Literal["long_buildup", "short_buildup", "short_covering", "long_unwinding", "none"]
@@ -40,7 +41,7 @@ class LegState:
     oi_open: int | None = None  # first OI seen this session (or backfilled)
     oi_prev_min: int | None = None
     ltp_prev_min: float | None = None
-    iv: float | None = None
+    iv: float | None = None  # as the feed sends it, a fraction; read `iv_pct`
     delta: float | None = None
     volume: int | None = None
     bid: float | None = None
@@ -72,6 +73,10 @@ class LegState:
         if t.ask is not None:
             self.ask = t.ask
         self.last_ts = t.ts
+
+    @property
+    def iv_pct(self) -> float | None:
+        return iv_percent(self.iv)
 
     @property
     def spread_pct(self) -> float | None:
@@ -147,7 +152,7 @@ class ChainSnapshotMinute:
     spot: float | None = None
     atm_ce_ltp: float | None = None
     atm_pe_ltp: float | None = None
-    atm_iv: float | None = None  # mean of ATM CE and PE IV
+    atm_iv: float | None = None  # mean of ATM CE and PE IV, percent
 
 
 @dataclass
@@ -243,7 +248,8 @@ class ChainState:
             row.ce.close_minute()
             row.pe.close_minute()
         atm_row = self.rows.get(self.atm)
-        ivs = [v for v in ((atm_row.ce.iv, atm_row.pe.iv) if atm_row else ()) if v is not None]
+        sides = (atm_row.ce, atm_row.pe) if atm_row else ()
+        ivs = [leg.iv_pct for leg in sides if leg.iv_pct is not None]
         snap = ChainSnapshotMinute(
             minute_ts,
             self.atm,

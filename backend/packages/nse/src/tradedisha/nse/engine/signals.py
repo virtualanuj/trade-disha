@@ -221,7 +221,7 @@ class SignalEngine:
             chain.spot or strike,
             strike,
             t_years,
-            leg.iv or 15.0,
+            leg.iv_pct or 15.0,
             self._rate,
             call=direction == "BUY_CE",
         )

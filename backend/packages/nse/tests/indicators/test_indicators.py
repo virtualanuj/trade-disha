@@ -240,6 +240,21 @@ def test_iv_change_sign_follows_spot() -> None:
     assert r.score == -1.0  # IV +3 pts with spot falling -> fully bearish
 
 
+def test_iv_change_measures_the_feeds_iv_in_points() -> None:
+    """The feed's 0.12 rising to 0.13 is one point: half of the two that are a full vote."""
+    c = _chain()
+    atm = c.rows[25_000]
+    for i in range(16):
+        c.set_spot(25_000 - i * 5)
+        for leg in (atm.ce, atm.pe):
+            c.apply(Tick(key=leg.key, ts=i * M, ltp=100.0, iv=0.12 + i * 0.01 / 15))
+        c.close_minute(i * M)
+    r = iv_change(c, P.premium)
+    assert r.value["d_iv"] == pytest.approx(1.0)
+    assert r.score == pytest.approx(-0.5)
+    assert r.note.startswith("IV rising 1.0pts")
+
+
 # -- aggregation -------------------------------------------------------------
 
 

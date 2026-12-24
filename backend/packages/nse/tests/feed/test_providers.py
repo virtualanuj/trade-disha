@@ -66,7 +66,7 @@ async def test_synthetic_option_ticks_carry_oi_and_iv() -> None:
     assert first.oi is not None
     assert first.oi > 0
     assert first.iv is not None
-    assert first.iv > 0
+    assert 0 < first.iv < 1  # a fraction, as Upstox sends it
     assert first.ltp >= 0.05
 
 

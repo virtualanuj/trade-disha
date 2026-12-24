@@ -38,8 +38,6 @@ class SyntheticUniverse:
     # month, or a mini that trades at the same quote. Spotless universes only.
     linked: tuple[tuple[str, float], ...] = ()
     fut_oi: bool = False  # the futures carry open interest (bullion's OI vote reads it)
-    # The options' IV as a fraction (0.22 for 22 %), as Upstox sends it on MCX; else percent
-    iv_fraction: bool = False
     is_open: Callable[[int], bool] | None = None  # ticks only while this is true; None: always
 
     @classmethod
@@ -125,7 +123,6 @@ class SyntheticProvider:
         self._opt_meta: dict[str, tuple[float, str]] = {}  # key -> (strike, kind)
         self._premium: dict[str, float] = {}  # a spotless universe's future -> its premium
         self._fut_oi: set[str] = set()  # the universes whose futures carry OI
-        self._iv_fraction: set[str] = set()  # the universes whose IV is a fraction
         self._open: dict[str, Callable[[int], bool]] = {}  # index -> its hours, when given
         for u in universes:
             under = _Underlying(
@@ -145,8 +142,6 @@ class SyntheticProvider:
                     self._premium[key] = premium
             if u.fut_oi:
                 self._fut_oi.add(u.index)
-            if u.iv_fraction:
-                self._iv_fraction.add(u.index)
             if u.is_open is not None:
                 self._open[u.index] = u.is_open
             for key, strike, kind in u.options:
@@ -245,9 +240,8 @@ class SyntheticProvider:
         strike, kind = self._opt_meta[key]
         ltp = self._option_price(u.price, strike, kind, u.anchor)
         u.oi[key] = max(0, u.oi[key] + self._rng.randint(-2_000, 2_500))
-        iv = round(12 + 6 * abs(strike - u.price) / u.anchor * 100, 2)  # a smile around spot
-        if index in self._iv_fraction:
-            iv = round(iv / 100, 4)
+        # a smile around spot; a fraction (0.12 for 12 %), as Upstox sends it
+        iv = round(0.12 + 6 * abs(strike - u.price) / u.anchor, 4)
         return Tick(
             key=key,
             ts=ts,

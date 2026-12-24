@@ -230,7 +230,8 @@ index (E65) 2. Each minute is priced on the future it read.
 
 ## Faults found on the way
 
-1. **`iv_change` is about 100 times too weak.**
+1. **`iv_change` is about 100 times too weak.** *Fixed on 24/12/2026, the delta fallback with
+   it; the factor is still switched off.*
    - *The cause:* Upstox sends IV as a fraction (0.137), but `iv_full_change = 2.0` is in
      percentage points.
    - *The effect:* the factor's live scores reach at most 0.06, and their median is 0.
@@ -265,7 +266,7 @@ In order of value for effort. Each is its own decision for the owner; nothing is
      or by rerunning this study a month on.
    - *Trade-off:* about one signal in five of today's, each with a larger expected move.
 3. **Fix the three faults.** Each is small and stands alone:
-   - put `iv_change` on one scale;
+   - put `iv_change` on one scale (done, 24/12/2026);
    - stop NIFTY's bias at the close;
    - have the premium factors and the signal read the true ATM, not the window's centre.
 

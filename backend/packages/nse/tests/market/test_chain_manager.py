@@ -1,5 +1,6 @@
 """Re-centring and minute persistence through the ChainManager."""
 
+import sqlite3
 from datetime import date
 
 from tradedisha.core.events import EventBus
@@ -14,7 +15,7 @@ TODAY = date(2026, 11, 12)
 SPOT = "NSE_INDEX|Nifty 50"
 
 
-def _mgr(changes: list[SubscriptionChange]) -> ChainManager:
+def _mgr(changes: list[SubscriptionChange], conn: sqlite3.Connection | None = None) -> ChainManager:
     master = build_synthetic_master(TODAY)
     resolved = {"NIFTY": resolve_index(master, "NIFTY", TODAY, 25_000.0, strike_window=3)}
     return ChainManager(
@@ -23,7 +24,7 @@ def _mgr(changes: list[SubscriptionChange]) -> ChainManager:
         today=TODAY,
         strike_window=3,
         recenter_strikes=2,
-        conn=connect(":memory:"),
+        conn=conn or connect(":memory:"),
         events=EventBus(),
         on_subscription_change=changes.append,
     )
@@ -65,6 +66,17 @@ def test_minute_close_persists_rows() -> None:
     assert mgr.store is not None
     assert mgr.store.count("NIFTY") == 7
     assert len(chain.history) == 1
+
+
+def test_a_recorded_minute_keeps_the_iv_as_the_feed_sent_it() -> None:
+    """A fraction, in `chain_minutes` as in `ticks`; only what reads it turns it to percent."""
+    conn = connect(":memory:")
+    mgr = _mgr([], conn)
+    ce = mgr.chains["NIFTY"].rows[25_000].ce.key
+    mgr.on_tick(StampedTick(Tick(key=ce, ts=60_000, ltp=100.0, iv=0.0971), 60_000))
+    _tick(mgr, ce, 120_500, 102.0)  # closes 60_000
+    row = conn.execute("SELECT ce_iv FROM chain_minutes WHERE strike = 25000").fetchone()
+    assert row[0] == 0.0971
 
 
 def test_a_new_minutes_first_option_tick_is_not_in_the_minute_it_closes() -> None:

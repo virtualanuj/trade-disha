@@ -76,7 +76,7 @@ class IndexSignalHarness:
         )
         self.price_atm(ce=150.0, pe=140.0)
 
-    def price_atm(self, *, ce: float, pe: float, iv: float = 14.0) -> None:
+    def price_atm(self, *, ce: float, pe: float, iv: float = 0.14) -> None:
         row = self.chain.rows[self.chain.atm]
         self.chain.set_spot(self.chain.atm)
         self.chain.apply(Tick(key=row.ce.key, ts=1, ltp=ce, oi=1000, iv=iv))

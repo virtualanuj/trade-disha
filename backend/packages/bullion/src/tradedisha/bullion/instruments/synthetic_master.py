@@ -120,7 +120,6 @@ def universes(
                 options=legs,
                 linked=linked,
                 fut_oi=True,
-                iv_fraction=True,  # as the live MCX feed sends it
                 is_open=is_open,
             )
         )

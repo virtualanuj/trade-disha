@@ -4,9 +4,17 @@ from __future__ import annotations
 
 import pytest
 
-from tradedisha.core.indicators.greeks import black76_iv, black76_price
+from tradedisha.core.indicators.greeks import black76_iv, black76_price, iv_percent
 
 T = 20 / 365
+
+
+@pytest.mark.parametrize(("sent", "percent"), [(0.22, 22.0), (0.0, None), (None, None)])
+def test_the_feeds_iv_is_a_fraction_and_reads_in_percent(
+    sent: float | None, percent: float | None
+) -> None:
+    """0 is Upstox's "not sent"."""
+    assert iv_percent(sent) == (None if percent is None else pytest.approx(percent))
 
 
 @pytest.mark.parametrize(

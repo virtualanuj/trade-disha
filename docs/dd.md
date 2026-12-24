@@ -90,7 +90,7 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | **Expiry week chart** | The chart button on NIFTY's option chain: the ten strikes nearest the index over the week to an expiry, as lines, a colour each, or one strike's candles; the whole week or one day of it, with each day's open, high, low and close, and the index's line above them when switched on. Fetched from the broker once and stored; Refresh brings it up to date (spec §18.4). |
 | **Greeks** | Collective name for option sensitivities (delta, gamma, theta, vega). TradeDisha uses delta and IV only. |
 | **ITM / OTM (in / out of the money)** | A call is ITM if strike < spot, OTM if strike > spot; reversed for puts. Used only for display context. |
-| **IV (implied volatility)** | The volatility figure that makes the Black-Scholes price equal the traded premium, expressed as an annualised percentage. Rising IV means the market expects bigger moves. A premium-behaviour input. |
+| **IV (implied volatility)** | The volatility figure that makes the Black-Scholes price equal the traded premium, expressed as an annualised percentage. Upstox sends it as a fraction (0.22 for 22 %), and ticks and recorded minutes keep it so; the page and the votes read percent. Rising IV means the market expects bigger moves. A premium-behaviour input. |
 | **Max pain** | The strike at which option buyers, in aggregate, lose the most (equivalently, option writers gain the most) if the index expires there. Computed over the subscribed strike window. Its drift over time is an OI-structure input. |
 | **OI change** | Difference in OI vs a reference: "since open" (vs the first OI of the session) and "since previous minute". |
 | **OI (open interest)** | The number of outstanding contracts for one option. Rising OI means new positions being opened; falling means positions being closed. |
@@ -367,7 +367,7 @@ has no NSE tables until the full or NSE app opens it).
 | `ctrader_credentials` | ctrader | one save, refresh or forget of cTrader's credentials (client id and secret, blank when `.env`'s; access and refresh tokens; expiry; when; which); the latest is in force |
 | `ticks` | nse | one tick for one instrument |
 | `candles_1m` | core | one 1-minute candle for one instrument, with its buyer- and seller-initiated volume where known |
-| `chain_minutes` | nse | one strike of one index at one minute close (CE and PE values) |
+| `chain_minutes` | nse | one strike of one index at one minute close (CE and PE values; IV a fraction, as in `ticks`) |
 | `bias_minutes` | core | one index's or metal's bias and evidence at one minute close |
 | `signals` | core | one signal (index or bullion) with its evidence, final status and the config version it fired under |
 | `market_days` | core | one day one exchange (NSE or MCX) is shut or keeps other hours, as the broker lists it |

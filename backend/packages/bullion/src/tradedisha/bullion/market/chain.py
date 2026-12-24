@@ -25,7 +25,7 @@ from tradedisha.bullion.parameters import BullionParams
 from tradedisha.core.clock import IST, ms_to_ist
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import SubscriptionChange, Tick
-from tradedisha.core.indicators.greeks import black76_iv, years_between_ms
+from tradedisha.core.indicators.greeks import black76_iv, iv_percent, years_between_ms
 from tradedisha.core.instruments.models import Instrument, StrikePair
 from tradedisha.core.market.candles import MINUTE_MS
 from tradedisha.core.market.quotes import merge_tick
@@ -304,11 +304,8 @@ class MetalChain:
 
 
 def feed_iv_pct(t: Tick | None) -> float | None:
-    """The feed's IV in percent: Upstox sends it as a fraction (0.22 for 22%). None when
-    it sent none (0 means none)."""
-    if t is None or t.iv is None or t.iv <= 0:
-        return None
-    return t.iv * 100
+    """The IV the feed sent on this tick, in percent; None when it sent none."""
+    return iv_percent(t.iv) if t is not None else None
 
 
 def _iv(t: Tick | None, future: float, strike: float, years: float, *, call: bool) -> float | None:
