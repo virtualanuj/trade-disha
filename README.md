@@ -83,10 +83,10 @@ that read it. What follows is the full app.
     high or low and on a fast 5-minute move), Dashboard and Trade, the Admin menu (Config,
     Data, Logs, Upstox, cTrader, Latency) and, on the daily login, Login or Logout. A strip of
     rates runs under it, and a banner says why the screen isn't live.
-  - The option chain shows the current or the next expiry. Its chart button draws the ten
-    middle strikes over the expiry week, or one day of it, with NIFTY's own line if wanted;
-    fetched once and stored, with a Refresh button. An MCX tab has its metal's options beside
-    the chart, with the support and resistance walls marked.
+  - The option chain shows the current or the next expiry, with open interest or the greeks.
+    Its chart button draws the ten middle strikes over the expiry week, or one day of it,
+    with NIFTY's own line if wanted; fetched once and stored, with a Refresh button. An MCX
+    tab has its metal's options beside the chart, with the support and resistance walls marked.
   - The price chart has 10 s, 30 s, 1 m or 5 m bars with their net volume, the bar in progress
     included, and the bias minute by minute along the top. On an MCX tab it shades the London
     and US sessions and can switch to the metal's spot price.

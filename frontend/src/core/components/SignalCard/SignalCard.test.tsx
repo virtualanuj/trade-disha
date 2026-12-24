@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 
 import type { SignalOut } from '../../api/types'
 import { countdown } from '../../lib/format'
-import { makeSignal } from '../../test/fixtures'
+import { makeLiveLevels, makeSignal } from '../../test/fixtures'
 import { SignalCard } from './SignalCard'
 
 const signal = makeSignal({
@@ -26,7 +26,7 @@ const signal = makeSignal({
 
 describe('SignalCard', () => {
   it('shows the fired levels and the live ones while the signal waits', () => {
-    const waiting: SignalOut = { ...signal, live: { ltp: 160, target: 208, stop: 136 } }
+    const waiting: SignalOut = { ...signal, live: makeLiveLevels() }
     const { rerender } = render(
       <SignalCard signal={waiting} gate={undefined} now={waiting.ts_fired} actions={<i>open</i>} />,
     )
@@ -49,6 +49,32 @@ describe('SignalCard', () => {
     rerender(<SignalCard signal={waiting} gate={undefined} now={waiting.ts_fired} />)
     expect(screen.getByTestId('levels-live')).toHaveTextContent('160.00')
     expect(screen.getByTestId('signal-card')).not.toHaveTextContent('paper trade')
+  })
+
+  it("shows the option's delta and what a day costs it, for one unit and for the lot", () => {
+    const live = makeLiveLevels({ delta: -0.48, theta: -11.34 })
+    render(
+      <SignalCard
+        signal={{ ...signal, lot_size: 65, live }}
+        gate={undefined}
+        now={signal.ts_fired}
+      />,
+    )
+    expect(screen.getByTestId('greeks')).toHaveTextContent(
+      'Delta -0.48 · time decay ₹11.34 a day (₹737 a lot)',
+    )
+  })
+
+  it('has no such line until the feed sends the greeks, nor on a future', () => {
+    render(
+      <SignalCard
+        signal={{ ...signal, live: makeLiveLevels() }}
+        gate={undefined}
+        now={signal.ts_fired}
+      />,
+    )
+    expect(screen.getByTestId('levels-live')).toBeInTheDocument()
+    expect(screen.queryByTestId('greeks')).toBeNull()
   })
 
   it('shows only the fired levels until a live price arrives', () => {

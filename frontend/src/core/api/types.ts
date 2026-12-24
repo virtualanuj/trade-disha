@@ -377,6 +377,10 @@ export interface LiveLevelsOut {
   ltp: number
   target: number
   stop: number
+  /** the option's, from the feed; null on a future and until sent */
+  delta: number | null
+  /** what a calendar day costs one unit of the option, in ₹: negative */
+  theta: number | null
 }
 
 export type SignalStatus = 'active' | 'traded' | 'lapsed' | 'reversed'
@@ -674,6 +678,10 @@ export interface RawTickOut {
   atp: number | null
   iv: number | null
   delta: number | null
+  gamma: number | null
+  theta: number | null
+  vega: number | null
+  rho: number | null
   close_prev: number | null
   day_open: number | null
   day_high: number | null

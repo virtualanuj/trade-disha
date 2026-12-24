@@ -28,8 +28,8 @@ TABLE_COLS: dict[TickTable, tuple[str, ...]] = {
 }
 
 
-type Greeks = tuple[float | None, ...]  # in the order of GREEK_COLS
-NO_GREEKS: Greeks = (None,) * len(GREEK_COLS)
+type GreekValues = tuple[float | None, ...]  # in the order of GREEK_COLS
+NO_GREEKS: GreekValues = (None,) * len(GREEK_COLS)
 
 
 def day_bounds_ms(day: date) -> tuple[int, int]:
@@ -59,7 +59,7 @@ class TickStore:
         self._batch_size = batch_size
         self._buffer: list[tuple[object, ...]] = []
         self._close_prev: dict[str, float] = {}  # last previous-close stored per key
-        self._greeks: dict[str, Greeks] = {}  # last greeks stored per key
+        self._greeks: dict[str, GreekValues] = {}  # last greeks stored per key
         self.written = 0
 
     def add(self, tick: Tick) -> None:
@@ -78,11 +78,11 @@ class TickStore:
         if len(self._buffer) >= self._batch_size:
             self.flush()
 
-    def _new_greeks(self, t: Tick) -> Greeks:
+    def _new_greeks(self, t: Tick) -> GreekValues:
         """The tick's greeks when any has changed since the key's last stored ones, else
         none: the feed repeats them too. All four are stored together, so a strike that
         comes back into the window in a replay soon has every one of them."""
-        sent: Greeks = (t.gamma, t.theta, t.vega, t.rho)
+        sent: GreekValues = (t.gamma, t.theta, t.vega, t.rho)
         if sent == NO_GREEKS or self._greeks.get(t.key) == sent:
             return NO_GREEKS
         self._greeks[t.key] = sent

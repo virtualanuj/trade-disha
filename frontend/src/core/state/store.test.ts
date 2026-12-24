@@ -8,6 +8,7 @@ import {
   makeNews,
   makeOverlay,
   makeSignal,
+  makeLiveLevels,
 } from '../test/fixtures'
 import { resetStores } from '../../apps/test/modules'
 import { chartKey, useMarketStore } from './store'
@@ -46,11 +47,15 @@ describe('market store', () => {
     const { applySignal, applySignalLive } = useMarketStore.getState()
     applySignal(sig({ id: 'a', live: null }), [])
     applySignalLive([
-      sig({ id: 'a', live: { ltp: 160, target: 208, stop: 136 } }),
-      sig({ id: 'gone', index: 'FINNIFTY', live: { ltp: 1, target: 2, stop: 0.5 } }),
+      sig({ id: 'a', live: makeLiveLevels() }),
+      sig({
+        id: 'gone',
+        index: 'FINNIFTY',
+        live: makeLiveLevels({ ltp: 1, target: 2, stop: 0.5 }),
+      }),
     ])
     const s = useMarketStore.getState()
-    expect(s.signals.NIFTY?.live).toEqual({ ltp: 160, target: 208, stop: 136 })
+    expect(s.signals.NIFTY?.live).toEqual(makeLiveLevels())
     expect(s.signals.FINNIFTY).toBeUndefined() // never brings back a signal that has ended
     expect(s.signalHistory[0]?.live).toBeNull() // history keeps what it had
   })

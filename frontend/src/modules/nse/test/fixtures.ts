@@ -78,6 +78,11 @@ export function makeLeg(over: Partial<LegOut> = {}): LegOut {
     oi_chg_min: null,
     iv: null,
     buildup: 'none',
+    delta: null,
+    gamma: null,
+    theta: null,
+    vega: null,
+    rho: null,
     ...over,
   }
 }

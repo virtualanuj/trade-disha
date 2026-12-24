@@ -183,12 +183,13 @@ class SignalEngine:
         self._expire_lapsed(now_ms)
 
     def live(self, s: Signal) -> LiveLevels | None:
-        """The signal's option price now, and target and stop worked out from it."""
+        """The signal's option price now, target and stop worked out from it, and the feed's
+        delta and theta."""
         leg = self.leg_of(s)
         if leg is None or leg.ltp is None:
             return None
         target, stop = self.levels_at(s, leg.ltp)
-        return LiveLevels(leg.ltp, target, stop)
+        return LiveLevels(leg.ltp, target, stop, delta=leg.delta, theta=leg.theta)
 
     def levels_at(self, s: Signal, price: float) -> tuple[float, float]:
         """Target and stop if `s` were entered at `price` now (a paper trade's fill)."""

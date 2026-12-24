@@ -23,6 +23,11 @@ def _leg(leg: LegState) -> LegOut:
         oi_chg_min=leg.oi_chg_min,
         iv=leg.iv_pct,
         buildup=leg.buildup,
+        delta=leg.delta,
+        gamma=leg.gamma,
+        theta=leg.theta,
+        vega=leg.vega,
+        rho=leg.rho,
     )
 
 

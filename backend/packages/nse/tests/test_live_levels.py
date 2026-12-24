@@ -79,6 +79,21 @@ def test_an_expiry_day_live_level_uses_the_chain_delta_when_upstox_sends_one() -
     )
 
 
+def test_live_levels_carry_the_options_delta_and_decay() -> None:
+    """What the signal card's line shows: the feed's, None until it sends them."""
+    h = IndexSignalHarness()
+    h.minute(10, 0, 0.62)
+    s = h.engine.active["NIFTY"]
+    live = h.engine.live(s)
+    assert live is not None
+    assert (live.delta, live.theta) == (None, None)
+    row = h.chain.rows[h.chain.atm]
+    h.chain.apply(Tick(key=row.ce.key, ts=5, ltp=151.0, delta=0.48, theta=-11.34))
+    live = h.engine.live(s)
+    assert live is not None
+    assert (live.delta, live.theta) == (0.48, -11.34)
+
+
 def test_no_live_levels_without_a_price() -> None:
     h = IndexSignalHarness()
     h.minute(10, 0, 0.62)

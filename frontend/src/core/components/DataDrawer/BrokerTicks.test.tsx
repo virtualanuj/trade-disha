@@ -26,6 +26,10 @@ function tick(over: Partial<RawTickOut> = {}): RawTickOut {
     atp: 141.9,
     iv: 0.1234,
     delta: 0.512,
+    gamma: 0.0013,
+    theta: -11.3387,
+    vega: 12.0894,
+    rho: 1.7195,
     close_prev: 130,
     day_open: null,
     day_high: null,
@@ -91,6 +95,8 @@ describe('BrokerTicks', () => {
     expect(status).toHaveTextContent('showing 3')
     expect(rows[0]).toHaveTextContent('120') // lag: arrival minus exchange time
     expect(rows[0]).toHaveTextContent('142.30 × 150')
+    const greeks = within(nth(rows, 0)).getAllByRole('cell').slice(11, 16)
+    expect(greeks.map((c) => c.textContent)).toEqual(['0.512', '0.0013', '-11.34', '12.09', '1.72'])
 
     fireEvent.click(nth(rows, 0))
     const detail = screen.getByTestId('tick-detail')

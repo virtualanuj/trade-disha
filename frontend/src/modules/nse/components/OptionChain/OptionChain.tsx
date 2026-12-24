@@ -3,6 +3,25 @@ import { memo, type ReactNode } from 'react'
 import type { BuildUp, ChainOut, ChainRowOut, LegOut } from '../../types'
 import { oiHeat } from '../../chain'
 import { fmtDate, fmtIstTime, fmtOi, fmtPrice, fmtSigned } from '../../../../core/lib/format'
+import { usePref } from '../../../../core/lib/usePref'
+
+/** what the chain's columns show beside the price */
+type View = 'oi' | 'greeks'
+const VIEWS: readonly { id: View; label: string; title: string }[] = [
+  { id: 'oi', label: 'OI', title: 'Open interest, its change, IV and the price change' },
+  { id: 'greeks', label: 'Greeks', title: 'Delta, gamma, theta, vega and rho' },
+]
+const VIEW_KEY = 'tradedisha.chainView'
+const asView = (v: unknown): View => (v === 'greeks' ? 'greeks' : 'oi')
+
+/** the greeks view's columns, the calls' left to right; the puts' are mirrored */
+const GREEKS = [
+  { key: 'delta', label: 'Delta', digits: 2, title: 'Premium change per index point' },
+  { key: 'gamma', label: 'Gamma', digits: 4, title: 'Delta change per index point' },
+  { key: 'theta', label: 'Theta', digits: 1, title: '₹ a calendar day costs one unit' },
+  { key: 'vega', label: 'Vega', digits: 1, title: '₹ per point of IV, for one unit' },
+  { key: 'rho', label: 'Rho', digits: 1, title: '₹ per point of the interest rate, for one unit' },
+] as const
 
 const BUILDUP_LABEL: Record<BuildUp, string> = {
   long_buildup: 'Long build-up',
@@ -26,18 +45,21 @@ type OnTrade = (strike: number, side: 'ce' | 'pe') => void
 /**
  * One side of a strike, its cells mirrored for puts so the strike sits in the middle. With
  * `onTrade` the LTP is a button that opens the ticket; the build-up is the OI cells' title.
+ * `view` picks the cells beside the LTP.
  */
 function Leg({
   leg,
   side,
   strike,
   maxAbs,
+  view,
   onTrade,
 }: {
   leg: LegOut
   side: 'ce' | 'pe'
   strike: number
   maxAbs: number
+  view: View
   onTrade: OnTrade | undefined
 }) {
   const title = BUILDUP_LABEL[leg.buildup]
@@ -73,6 +95,24 @@ function Leg({
       )}
     </td>
   )
+  if (view === 'greeks') {
+    const cells = GREEKS.map((g) => (
+      <td key={g.key} className="px-1 text-right text-fg-muted">
+        {leg[g.key]?.toFixed(g.digits) ?? '—'}
+      </td>
+    ))
+    return side === 'ce' ? (
+      <>
+        {cells}
+        {ltpCell}
+      </>
+    ) : (
+      <>
+        {ltpCell}
+        {cells.reverse()}
+      </>
+    )
+  }
   const chgCell = <td className={`px-1 text-right ${chgCls}`}>{fmtSigned(leg.chg_pct)}</td>
   return side === 'ce' ? (
     <>
@@ -97,22 +137,25 @@ const Row = memo(function Row({
   row,
   atm,
   maxAbs,
+  view,
   onTrade,
 }: {
   row: ChainRowOut
   atm: number
   maxAbs: number
+  view: View
   onTrade: OnTrade | undefined
 }) {
   const isAtm = row.strike === atm
+  const common = { strike: row.strike, maxAbs, view, onTrade }
   return (
     <tr
       className={`h-7 border-b border-border/60 font-mono ${isAtm ? 'bg-accent/15 font-semibold' : 'odd:bg-bg-row/40'}`}
       data-testid={isAtm ? 'atm-row' : undefined}
     >
-      <Leg leg={row.ce} side="ce" strike={row.strike} maxAbs={maxAbs} onTrade={onTrade} />
+      <Leg {...common} leg={row.ce} side="ce" />
       <td className="px-2 text-center font-sans font-semibold">{row.strike}</td>
-      <Leg leg={row.pe} side="pe" strike={row.strike} maxAbs={maxAbs} onTrade={onTrade} />
+      <Leg {...common} leg={row.pe} side="pe" />
     </tr>
   )
 })
@@ -121,6 +164,7 @@ const Row = memo(function Row({
  * The option chain. With `onTrade`, each LTP is a button that opens a paper-trade ticket
  * for that strike and side; it must be stable, so the memoised rows do not redraw.
  * `expiry` takes the place of the expiry date beside the index name (the expiry dropdown).
+ * The OI / Greeks switch changes the columns and is remembered in this browser.
  */
 export function OptionChain({
   chain,
@@ -131,6 +175,7 @@ export function OptionChain({
   onTrade?: OnTrade
   expiry?: ReactNode
 }) {
+  const [view, setView] = usePref(VIEW_KEY, asView)
   if (!chain) {
     return <p className="text-fg-muted">Waiting for option chain…</p>
   }
@@ -141,8 +186,11 @@ export function OptionChain({
           {chain.index}{' '}
           {expiry ?? <span className="font-normal text-fg-muted">{fmtDate(chain.expiry)}</span>}
         </span>
-        <span className="font-mono text-fg-muted">
-          {chain.updated_ts ? fmtIstTime(chain.updated_ts) : '—'}
+        <span className="flex items-baseline gap-2">
+          <ViewSwitch view={view} onChange={setView} />
+          <span className="font-mono text-fg-muted">
+            {chain.updated_ts ? fmtIstTime(chain.updated_ts) : '—'}
+          </span>
         </span>
       </div>
       <div className="mb-2 grid grid-cols-3 gap-2" data-testid="chain-summary">
@@ -157,24 +205,36 @@ export function OptionChain({
         <table className="w-full border-collapse">
           <thead className="sticky top-0 bg-bg-elev text-fg-muted">
             <tr className="h-7">
-              <th className="px-1 text-right font-normal">OI</th>
-              <th className="px-1 text-right font-normal">ΔOI</th>
-              <th className="px-1 text-right font-normal">IV</th>
-              <th className="px-1 text-right font-normal">LTP</th>
-              <th className="px-1 text-right font-normal">chg%</th>
+              {view === 'greeks' ? (
+                <GreekHeadings side="ce" />
+              ) : (
+                <>
+                  <th className="px-1 text-right font-normal">OI</th>
+                  <th className="px-1 text-right font-normal">ΔOI</th>
+                  <th className="px-1 text-right font-normal">IV</th>
+                  <th className="px-1 text-right font-normal">LTP</th>
+                  <th className="px-1 text-right font-normal">chg%</th>
+                </>
+              )}
               <th className="px-2 text-center font-normal">Strike</th>
-              <th className="px-1 text-right font-normal">chg%</th>
-              <th className="px-1 text-right font-normal">LTP</th>
-              <th className="px-1 text-right font-normal">IV</th>
-              <th className="px-1 text-right font-normal">ΔOI</th>
-              <th className="px-1 text-right font-normal">OI</th>
+              {view === 'greeks' ? (
+                <GreekHeadings side="pe" />
+              ) : (
+                <>
+                  <th className="px-1 text-right font-normal">chg%</th>
+                  <th className="px-1 text-right font-normal">LTP</th>
+                  <th className="px-1 text-right font-normal">IV</th>
+                  <th className="px-1 text-right font-normal">ΔOI</th>
+                  <th className="px-1 text-right font-normal">OI</th>
+                </>
+              )}
             </tr>
             <tr className="h-5 text-[10px] uppercase tracking-wide">
-              <th colSpan={5} className="text-left font-normal text-bull">
+              <th colSpan={view === 'greeks' ? 6 : 5} className="text-left font-normal text-bull">
                 Calls · {fmtOi(chain.total_ce_oi)}
               </th>
               <th />
-              <th colSpan={5} className="text-right font-normal text-bear">
+              <th colSpan={view === 'greeks' ? 6 : 5} className="text-right font-normal text-bear">
                 {fmtOi(chain.total_pe_oi)} · Puts
               </th>
             </tr>
@@ -186,6 +246,7 @@ export function OptionChain({
                 row={r}
                 atm={chain.atm}
                 maxAbs={chain.max_abs_oi_chg}
+                view={view}
                 onTrade={onTrade}
               />
             ))}
@@ -194,6 +255,50 @@ export function OptionChain({
       </div>
     </div>
   )
+}
+
+/** which columns the chain shows */
+function ViewSwitch({ view, onChange }: { view: View; onChange: (next: View) => void }) {
+  return (
+    <span
+      role="radiogroup"
+      aria-label="Option chain columns"
+      className="inline-flex overflow-hidden rounded border border-border text-[11px]"
+    >
+      {VIEWS.map((v) => (
+        <button
+          key={v.id}
+          type="button"
+          role="radio"
+          aria-checked={v.id === view}
+          title={v.title}
+          className={`px-2 py-0.5 ${
+            v.id === view ? 'bg-accent/20 text-fg' : 'text-fg-muted hover:text-fg'
+          }`}
+          onClick={() => {
+            onChange(v.id)
+          }}
+        >
+          {v.label}
+        </button>
+      ))}
+    </span>
+  )
+}
+
+/** the greeks view's column headings for one side */
+function GreekHeadings({ side }: { side: 'ce' | 'pe' }) {
+  const greeks = GREEKS.map((g) => (
+    <th key={g.key} className="px-1 text-right font-normal" title={g.title}>
+      {g.label}
+    </th>
+  ))
+  const ltp = (
+    <th key="ltp" className="px-1 text-right font-normal">
+      LTP
+    </th>
+  )
+  return <>{side === 'ce' ? [...greeks, ltp] : [ltp, ...greeks.reverse()]}</>
 }
 
 /** a boxed figure in the chain's header */

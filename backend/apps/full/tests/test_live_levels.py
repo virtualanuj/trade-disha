@@ -61,7 +61,8 @@ def test_active_signals_carry_live_levels_and_are_pushed_each_second(client: Tes
 
     (gold,) = [s for s in client.get("/api/signals/active").json() if s["index"] == "GOLD"]
     assert (gold["entry_price"], gold["target_price"]) == (135_000.0, 136_350.0)  # as fired
-    assert gold["live"] == {"ltp": 136_000.0, "target": 137_360.0, "stop": 134_640.0}
+    levels = {"ltp": 136_000.0, "target": 137_360.0, "stop": 134_640.0}
+    assert gold["live"] == {**levels, "delta": None, "theta": None}  # a future has neither
 
     with client.websocket_connect("/ws") as ws:
         frame = next_frame(ws, "signal_live")

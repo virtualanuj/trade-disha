@@ -115,6 +115,10 @@ class LiveLevels:
     ltp: float
     target: float
     stop: float
+    # an option's delta, and what a calendar day costs one unit of it in ₹ (spec §19.2); None on
+    # a future and until the feed sends them
+    delta: float | None = None
+    theta: float | None = None
 
 
 STOP_FLOOR = 0.05  # an option's stop never goes below the smallest premium

@@ -4,6 +4,7 @@ for MCX options, which are written on a future."""
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 
 SECONDS_PER_YEAR = 365.0 * 24 * 3600
 
@@ -60,6 +61,38 @@ def black76_price(
     if call:
         return future * norm_cdf(d1) - strike * norm_cdf(d2)
     return strike * norm_cdf(-d2) - future * norm_cdf(-d1)
+
+
+@dataclass(frozen=True, slots=True)
+class Greeks:
+    """An option's sensitivities in the feed's units, for one unit of it (spec §19.2)."""
+
+    delta: float  # per point of the underlying
+    gamma: float  # delta's change per point
+    theta: float  # ₹ a calendar day
+    vega: float  # ₹ per point of IV
+    rho: float  # ₹ per percentage point of the interest rate
+
+
+def black76_greeks(
+    future: float, strike: float, t_years: float, iv_pct: float, *, call: bool
+) -> Greeks | None:
+    """The greeks of `black76_price`; None without a price, time or volatility. Rho is that of
+    an option on a spot at a rate of 0, as the feed has it on MCX's too."""
+    if future <= 0 or strike <= 0 or t_years <= 0 or iv_pct <= 0:
+        return None
+    root_t = math.sqrt(t_years)
+    sd = iv_pct / 100.0 * root_t
+    d1 = math.log(future / strike) / sd + 0.5 * sd
+    density = math.exp(-0.5 * d1 * d1) / math.sqrt(2.0 * math.pi)
+    sign = 1.0 if call else -1.0
+    return Greeks(
+        delta=sign * norm_cdf(sign * d1),
+        gamma=density / (future * sd),
+        theta=-future * density * iv_pct / 100.0 / (2.0 * root_t) / 365.0,
+        vega=future * density * root_t / 100.0,
+        rho=sign * strike * t_years * norm_cdf(sign * (d1 - sd)) / 100.0,
+    )
 
 
 def black76_iv(

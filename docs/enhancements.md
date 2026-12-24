@@ -241,9 +241,10 @@ rate. Gold's and silver's gamma is lost in Upstox's rounding to four decimals.
 **Stage 1, record them (built):** on the ticks, in the per-minute option chain, and with each NIFTY
 signal's outcome as the signal fired; NIFTY's, gold's and silver's options alike. Spec §19.2.
 
-**Stage 2, show them (planned):** an OI / Greeks switch on NIFTY's option chain, one line of delta
-and daily decay on the signal card, and the raw values in the Data drawer. Gold's and silver's
-are not shown, as their signals trade futures.
+**Stage 2, show them (built):** an OI / Greeks switch on NIFTY's option chain, remembered in the
+browser; one line of delta and daily decay on the signal card; and the raw values in the Data
+drawer. Gold's and silver's are not on their panel, as their signals trade futures. The synthetic
+feed sends greeks too. Spec §19.2.
 
 **Stage 3, use them (planned), both off at first:** a limit on how much of its price an option may
 lose to time in half an hour, past which no signal fires; and target and stop worked out with

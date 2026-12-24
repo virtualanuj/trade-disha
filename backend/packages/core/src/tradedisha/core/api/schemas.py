@@ -156,6 +156,12 @@ class LegOut(BaseModel):
     oi_chg_min: int | None
     iv: float | None
     buildup: str
+    # the feed's greeks, for one unit of the option (spec §19.2)
+    delta: float | None
+    gamma: float | None
+    theta: float | None
+    vega: float | None
+    rho: float | None
 
 
 class ChainRowOut(BaseModel):
@@ -233,6 +239,10 @@ class RawTickOut(BaseModel):
     atp: float | None
     iv: float | None
     delta: float | None
+    gamma: float | None
+    theta: float | None
+    vega: float | None
+    rho: float | None
     close_prev: float | None
     day_open: float | None
     day_high: float | None

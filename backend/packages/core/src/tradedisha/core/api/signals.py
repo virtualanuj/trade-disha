@@ -49,11 +49,14 @@ class SignalPart(Protocol):
 
 
 class LiveLevelsOut(BaseModel):
-    """An active signal's entry, target and stop at the current price (spec §7.3)."""
+    """An active signal's entry, target and stop at the current price (spec §7.3), and an
+    option's delta and daily decay (spec §19.2)."""
 
     ltp: float
     target: float
     stop: float
+    delta: float | None
+    theta: float | None
 
 
 class SignalBriefOut(BaseModel):

@@ -196,6 +196,10 @@ export function BrokerTicks({ socketFactory }: { socketFactory?: SocketFactory |
               <th className="pr-2 text-right font-normal">ask × qty</th>
               <th className="pr-2 text-right font-normal">iv</th>
               <th className="pr-2 text-right font-normal">delta</th>
+              <th className="pr-2 text-right font-normal">gamma</th>
+              <th className="pr-2 text-right font-normal">theta</th>
+              <th className="pr-2 text-right font-normal">vega</th>
+              <th className="pr-2 text-right font-normal">rho</th>
               <th className="text-right font-normal">atp</th>
             </tr>
           </thead>
@@ -225,7 +229,7 @@ function side(px: number | null, qty: number | null): string {
   return qty == null ? fmtPrice(px) : `${fmtPrice(px)} × ${fmtCount(qty)}`
 }
 
-const COLS_WITH_LAG = 13
+const COLS_WITH_LAG = 17
 
 const TickRow = memo(function TickRow({
   row,
@@ -261,6 +265,10 @@ const TickRow = memo(function TickRow({
         <td className="pr-2 text-right">{side(row.ask, row.ask_qty)}</td>
         <td className="pr-2 text-right">{n(row.iv, 2)}</td>
         <td className="pr-2 text-right">{n(row.delta, 3)}</td>
+        <td className="pr-2 text-right">{n(row.gamma, 4)}</td>
+        <td className="pr-2 text-right">{n(row.theta, 2)}</td>
+        <td className="pr-2 text-right">{n(row.vega, 2)}</td>
+        <td className="pr-2 text-right">{n(row.rho, 2)}</td>
         <td className="text-right">{row.atp == null ? '' : fmtPrice(row.atp)}</td>
       </tr>
       {open ? (

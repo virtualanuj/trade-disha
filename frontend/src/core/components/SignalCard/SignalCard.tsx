@@ -138,6 +138,7 @@ function ActiveSignal({
           delta {signal.delta_used.toFixed(2)} used for point conversion
         </div>
       ) : null}
+      <Greeks signal={signal} />
       <ul className="mt-3 list-disc pl-4 text-fg-muted">
         {topReasons(signal).map((r) => (
           <li key={r}>{r}</li>
@@ -194,6 +195,23 @@ function Levels({ signal }: { signal: SignalOut }) {
         </tr>
       </tbody>
     </table>
+  )
+}
+
+/** An option's delta now and what a day of waiting costs it; nothing until the feed sends them. */
+function Greeks({ signal }: { signal: SignalOut }) {
+  const { delta, theta } = signal.live ?? {}
+  if (delta == null || theta == null) return null
+  const decay = Math.abs(theta)
+  return (
+    <div
+      className="mt-1 text-[10px] text-fg-muted"
+      data-testid="greeks"
+      title="Theta: what the option loses in a calendar day if nothing else changes"
+    >
+      Delta {delta.toFixed(2)} · time decay ₹{decay.toFixed(2)} a day (₹
+      {fmtCount(Math.round(decay * signal.lot_size))} a lot)
+    </div>
   )
 }
 

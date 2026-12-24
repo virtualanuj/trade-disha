@@ -30,6 +30,10 @@ const chain = makeChain({
   ],
 })
 
+beforeEach(() => {
+  localStorage.clear()
+})
+
 describe('OptionChain', () => {
   it('shows PCR, max pain and highlights the ATM row', () => {
     render(<OptionChain chain={chain} />)
@@ -51,6 +55,47 @@ describe('OptionChain', () => {
     expect(oiHeat(100, 100)).toBe(1)
     expect(oiHeat(10, 100)).toBeGreaterThan(0.4)
     expect(oiHeat(-500, 100)).toBe(1)
+  })
+})
+
+describe('OptionChain greeks', () => {
+  const greeks = { delta: 0.478, gamma: 0.0013, theta: -11.339, vega: 12.089, rho: 1.72 }
+  const withGreeks = makeChain({
+    rows: [{ strike: 25000, ce: leg({ ltp: 108.7, ...greeks }), pe: leg() }],
+  })
+  const headings = () => screen.getAllByRole('columnheader').map((h) => h.textContent)
+
+  it('starts on open interest and switches to the greeks, mirrored round the strike', () => {
+    render(<OptionChain chain={withGreeks} />)
+    expect(screen.getByRole('radio', { name: 'OI' })).toBeChecked()
+    expect(headings()).toContain('ΔOI')
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Greeks' }))
+
+    expect(headings().slice(0, 13)).toEqual([
+      ...['Delta', 'Gamma', 'Theta', 'Vega', 'Rho', 'LTP'],
+      'Strike',
+      ...['LTP', 'Rho', 'Vega', 'Theta', 'Gamma', 'Delta'],
+    ])
+    const cells = Array.from(screen.getByTestId('atm-row').children, (c) => c.textContent)
+    expect(cells.slice(0, 7)).toEqual(['0.48', '0.0013', '-11.3', '12.1', '1.7', '108.70', '25000'])
+    expect(cells.slice(8)).toEqual(['—', '—', '—', '—', '—']) // a put with none sent
+  })
+
+  it('remembers the view in this browser', () => {
+    const { unmount } = render(<OptionChain chain={withGreeks} />)
+    fireEvent.click(screen.getByRole('radio', { name: 'Greeks' }))
+    unmount()
+    render(<OptionChain chain={withGreeks} />)
+    expect(screen.getByRole('radio', { name: 'Greeks' })).toBeChecked()
+  })
+
+  it('still opens a ticket from a price', () => {
+    const onTrade = vi.fn()
+    render(<OptionChain chain={withGreeks} onTrade={onTrade} />)
+    fireEvent.click(screen.getByRole('radio', { name: 'Greeks' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Paper trade 25000 PE' }))
+    expect(onTrade).toHaveBeenCalledWith(25000, 'pe')
   })
 })
 

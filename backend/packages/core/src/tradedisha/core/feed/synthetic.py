@@ -20,7 +20,11 @@ from dataclasses import dataclass, field
 
 from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.feed.provider import FeedHealth, FeedState, Tick
+from tradedisha.core.indicators.greeks import black76_greeks
 from tradedisha.core.instruments.models import Instrument, ResolvedIndex
+
+# the time to expiry the options' greeks are worked out at, whatever their expiry
+OPTION_YEARS = 5 / 365
 
 
 @dataclass(frozen=True)
@@ -242,6 +246,7 @@ class SyntheticProvider:
         u.oi[key] = max(0, u.oi[key] + self._rng.randint(-2_000, 2_500))
         # a smile around spot; a fraction (0.12 for 12 %), as Upstox sends it
         iv = round(0.12 + 6 * abs(strike - u.price) / u.anchor, 4)
+        g = black76_greeks(u.price, strike, OPTION_YEARS, iv * 100, call=kind == "CE")
         return Tick(
             key=key,
             ts=ts,
@@ -250,6 +255,11 @@ class SyntheticProvider:
             bid=round(ltp - 0.05, 2),
             ask=round(ltp + 0.05, 2),
             iv=iv,
+            delta=round(g.delta, 4) if g else None,
+            gamma=round(g.gamma, 4) if g else None,
+            theta=round(g.theta, 4) if g else None,
+            vega=round(g.vega, 4) if g else None,
+            rho=round(g.rho, 4) if g else None,
             ltq=self._rng.randint(1, 8) * 75,
             # a rising index tilts the call's book to the bid and the put's to the offer
             **self._book(u.lean if kind == "CE" else -u.lean, 5_000),

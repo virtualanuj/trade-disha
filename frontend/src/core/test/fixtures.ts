@@ -9,6 +9,7 @@ import type {
   HeadlineOut,
   HealthResponse,
   HelloPayload,
+  LiveLevelsOut,
   NewsOut,
   OutcomeOut,
   OverlayOut,
@@ -57,6 +58,11 @@ export function makeSignal(over: Partial<SignalOut> = {}): SignalOut {
     trade: null,
     ...over,
   }
+}
+
+/** A waiting option signal's levels at a price of 160, before the feed has sent its greeks. */
+export function makeLiveLevels(over: Partial<LiveLevelsOut> = {}): LiveLevelsOut {
+  return { ltp: 160, target: 208, stop: 136, delta: null, theta: null, ...over }
 }
 
 /** A signal's outcome still being watched: no move yet from `entry` at `fired`. */

@@ -96,6 +96,20 @@ def test_the_feeds_iv_reads_in_percent_in_the_minute_and_on_the_page() -> None:
     assert out[25_050].ce.iv is None  # none sent
 
 
+def test_the_page_gets_each_legs_greeks_as_the_feed_sent_them() -> None:
+    c = _chain()
+    key = c.rows[25_000].pe.key
+    c.apply(
+        Tick(
+            key=key, ts=1, ltp=139.0, delta=-0.52, gamma=0.0012, theta=-12.24, vega=12.09, rho=-1.9
+        )
+    )
+    row = next(r for r in chain_out(c).rows if r.strike == 25_000)
+    assert (row.pe.delta, row.pe.gamma, row.pe.theta) == (-0.52, 0.0012, -12.24)
+    assert (row.pe.vega, row.pe.rho) == (12.09, -1.9)
+    assert (row.ce.delta, row.ce.theta) == (None, None)
+
+
 def test_buildup_classification() -> None:
     assert classify_buildup(1, 1) == "long_buildup"
     assert classify_buildup(-1, 1) == "short_buildup"

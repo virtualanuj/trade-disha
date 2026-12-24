@@ -803,7 +803,8 @@ share; a market owns the keys it asks for, never the connection.
 `core:feed/synthetic.py`: a seeded random walk for development and tests; nothing in it
 models the market. Each underlying is a `SyntheticUniverse`. An index has a spot that walks,
 a future at a small basis and the listed option chain, priced from intrinsic value plus a
-time value that shrinks with moneyness; its IV is a fraction, as the live feed sends it. A
+time value that shrinks with moneyness; its IV is a fraction, as the live feed sends it, and
+its greeks (§19.2) are Black-76's at that IV with five days left, whatever the expiry. A
 market with no spot (an MCX metal, a currency, crude) walks on its near future; its other
 futures (the next month, the mini) follow at a carry of 0.5 % a month, and for bullion the
 futures carry open interest and the options are attached. With `synthetic_mcx` the contracts
@@ -2041,7 +2042,8 @@ NIFTY tab                           Headlines minimised
   from the MCX future.
 - **SignalCard**: direction, symbol, the Fired and Live rows of entry/target/stop (§21.2; points
   shown on expiry day; ATR levels tagged "ATR levels" with the stop and target distances, index
-  points for an option, rupees for a future; a future shows its rupees per point), countdown, an
+  points for an option, rupees for a future; a future shows its rupees per point), an option's
+  delta now and its time decay a day for one unit and for a lot (§19.2), countdown, an
   open-trades block when there are open trades on that index or metal (each with direction,
   entry, live P&L and minutes open; closing is done from the OpenTrades panel), Paper trade
   button (disabled with reason when market closed, feed not live, or signal not active), beside
@@ -2252,7 +2254,7 @@ NIFTY tab                           Headlines minimised
     is open only while this tab shows. Newest first, at most 1,000 rows. Columns: arrived
     (`t_in`) and exchange time to the millisecond, the lag between them (hidden in a
     replay, whose exchange times are the recorded day's), the instrument's name, LTP,
-    LTQ, volume, OI, bid × qty, ask × qty, IV, delta, ATP; a field the feed did not send
+    LTQ, volume, OI, bid × qty, ask × qty, IV, the five greeks, ATP; a field the feed did not send
     is blank. A row opens to every field, the key and group among them. Group chips (All,
     each index with its future and options, MCX, Macro, cTrader, Coinbase, Other) and a search on
     name or key are sent to the server, which filters. Pause freezes the list and counts
@@ -3161,7 +3163,11 @@ their other greeks are sound.
 They are kept in three places. On `ticks` and `bullion_ticks`, delta is on every tick and the
 other four are stored together, when one of them has changed (`TickStore`). `chain_minutes` has
 each leg's at the minute's close. `signal_outcomes` has the IV and greeks of the signal's option
-as it fired (§21.3). Delta alone is read by the signals; the others are recorded only.
+as it fired (§21.3). Delta alone is read by the signals; the others are
+recorded and shown: on NIFTY's option chain (its **OI / Greeks** switch, `tradedisha.chainView` in
+the browser: the greeks take the place of OI, ΔOI, IV and chg %), theta with delta on the
+signal card, and all five in the Data drawer. Gold's and silver's are not on their panel, as
+their signals trade futures.
 
 ### 19.3 Index day statistics
 
@@ -3447,7 +3453,8 @@ are added; a vote that holds all day has no within-day figure there.
   of the rounded fired levels, so they can differ from the percentages by up to half a
   tick over the entry); an ATR or
   expiry-day signal re-applies its index points through the option's **current** delta
-  (from the feed, else Black-Scholes). `SignalOut.live` = {ltp, target, stop}, `None` once
+  (from the feed, else Black-Scholes). `SignalOut.live` = {ltp, target, stop, delta, theta}
+  (the last two the option's from the feed, for the card alone; None on a future), `None` once
   the signal has ended; a `signal_live` frame carries every active signal once a second. The
   signal card shows the Fired and Live rows side by side.
 
@@ -3578,6 +3585,10 @@ the next evaluation; the other carries on in shadow, so the comparison never sto
   shading (log scale of ΔOI), build-up class badge on hover, header with expiry, PCR,
   max pain, last update time. Each call and put LTP is a button ("Paper trade 25000 CE")
   that opens the **TradeTicket** for that option.
+  An "OI | Greeks" switch beside the update time (`ViewSwitch`, remembered in the browser as
+  `tradedisha.chainView`) swaps the OI, ΔOI, IV and price change columns for the greeks,
+  mirrored about the strike: Delta, Gamma, Theta, Vega, Rho, LTP, then the same in reverse. A
+  greek the feed has not sent shows a dash.
   The expiry is a dropdown (`ExpirySelect`) of the current and the next expiry dates,
   DD/MM/YYYY. It opens on the current one every time (not remembered). The next one opens
   `/ws/next-chain/{index}` (§18.3, `modules/nse/useNextChain.ts`) for as long as it is shown and

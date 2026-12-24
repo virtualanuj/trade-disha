@@ -2,9 +2,16 @@
 
 from __future__ import annotations
 
+import math
+
 import pytest
 
-from tradedisha.core.indicators.greeks import black76_iv, black76_price, iv_percent
+from tradedisha.core.indicators.greeks import (
+    black76_greeks,
+    black76_iv,
+    black76_price,
+    iv_percent,
+)
 
 T = 20 / 365
 
@@ -70,3 +77,33 @@ def test_call_and_put_at_the_same_strike_give_the_same_iv() -> None:
     assert black76_iv(call, 100.0, 98.0, T, call=True) == pytest.approx(
         black76_iv(put, 100.0, 98.0, T, call=False), abs=0.02
     )
+
+
+@pytest.mark.parametrize("call", [True, False])
+@pytest.mark.parametrize("strike", [97.0, 100.0, 104.0])
+def test_the_greeks_are_the_slopes_of_the_price(strike: float, call: bool) -> None:
+    """Each against the price nudged by a little, in the feed's units (spec §19.2): per point
+    of the underlying, per calendar day, per point of IV and per point of the rate."""
+    f, vol, h = 100.0, 20.0, 1e-3
+
+    def price(*, df: float = 0, days: float = 0, dv: float = 0, r: float = 0) -> float:
+        t = T + days / 365
+        carried = (f + df) * math.exp(r * t)  # a rate lifts the forward and discounts
+        return math.exp(-r * t) * black76_price(carried, strike, t, vol + dv, call=call)
+
+    g = black76_greeks(f, strike, T, vol, call=call)
+    assert g is not None
+    assert g.delta == pytest.approx((price(df=h) - price(df=-h)) / (2 * h), abs=1e-5)
+    assert g.gamma == pytest.approx((price(df=h) - 2 * price() + price(df=-h)) / h**2, abs=1e-3)
+    assert g.theta == pytest.approx((price(days=-h) - price(days=h)) / (2 * h), abs=1e-5)
+    assert g.vega == pytest.approx((price(dv=h) - price(dv=-h)) / (2 * h), abs=1e-5)
+    assert g.rho == pytest.approx((price(r=1e-5) - price(r=-1e-5)) / 2e-5 / 100, abs=1e-5)
+
+
+@pytest.mark.parametrize(
+    ("future", "t", "vol"), [(0.0, T, 20.0), (100.0, 0.0, 20.0), (100.0, T, 0.0)]
+)
+def test_there_are_no_greeks_without_a_price_time_or_volatility(
+    future: float, t: float, vol: float
+) -> None:
+    assert black76_greeks(future, 100.0, t, vol, call=True) is None

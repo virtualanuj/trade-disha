@@ -73,6 +73,13 @@ export interface LegOut {
   oi_chg_min: number | null
   iv: number | null
   buildup: BuildUp
+  /** the feed's greeks, for one unit of the option: theta in ₹ a calendar day, vega in ₹ per
+   * point of IV, rho in ₹ per point of the interest rate */
+  delta: number | null
+  gamma: number | null
+  theta: number | null
+  vega: number | null
+  rho: number | null
 }
 
 export interface ChainRowOut {

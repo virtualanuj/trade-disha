@@ -9,7 +9,14 @@ import { useNseStore } from '../modules/nse/store'
 import { useTradeStore } from '../modules/trade/store'
 import { useMarketStore } from '../core/state/store'
 import { NEVER, stubFetch } from '../core/test/fetch'
-import { makeCandle, makeHealth, makeHello, makeOverlay, makeSignal } from '../core/test/fixtures'
+import {
+  makeCandle,
+  makeHealth,
+  makeHello,
+  makeLiveLevels,
+  makeOverlay,
+  makeSignal,
+} from '../core/test/fixtures'
 import { PriceChart } from '../core/test/PriceChart'
 import { makeBank, trade } from '../modules/trade/test/fixtures'
 import { makeBullionChain, makeMetal } from '../modules/bullion/test/fixtures'
@@ -159,7 +166,7 @@ describe('App', () => {
         health: makeHealth({ modules: ['nse', 'bullion', 'macro'] }),
         instruments: [makeIndex()],
         bullion: { metals: [makeMetal()], ratio: null },
-        signals_active: [makeSignal({ live: { ltp: 160, target: 208, stop: 136 } })],
+        signals_active: [makeSignal({ live: makeLiveLevels() })],
       })
     })
     location.hash = 'bank' // a bookmark from the app with trades
