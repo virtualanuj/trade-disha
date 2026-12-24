@@ -8,6 +8,9 @@ from typing import Literal, Protocol
 
 FeedState = Literal["connecting", "connected", "disconnected"]
 
+# One level of the order book: (bid, quantity bid, ask, quantity asked); 0 where a side is empty.
+type Level = tuple[float, int, float, int]
+
 
 @dataclass(frozen=True, slots=True)
 class Tick:
@@ -41,6 +44,7 @@ class Tick:
     theta: float | None = None
     vega: float | None = None
     rho: float | None = None
+    depth: tuple[Level, ...] | None = None  # the book's five levels, best first; shares only
 
 
 @dataclass(frozen=True)

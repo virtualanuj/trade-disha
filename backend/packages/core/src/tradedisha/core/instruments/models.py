@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Literal
 
-InstrumentType = Literal["INDEX", "FUT", "CE", "PE"]
+InstrumentType = Literal["INDEX", "FUT", "CE", "PE", "EQ"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -17,7 +17,7 @@ class Instrument:
     trading_symbol: str
     exchange: str
     segment: str
-    name: str  # underlying name, e.g. NIFTY
+    name: str  # underlying name, e.g. NIFTY; a share's company
     instrument_type: InstrumentType
     expiry: date | None
     strike: float | None
@@ -28,6 +28,8 @@ class Instrument:
     qty_multiplier: float = 1.0
     # The future an MCX option is written on; None for everything else.
     underlying_key: str | None = None
+    # A share's series on NSE (EQ, or BE and BZ, which settle trade by trade); else None.
+    series: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

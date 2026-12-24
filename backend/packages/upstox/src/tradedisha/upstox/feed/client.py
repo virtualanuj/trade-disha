@@ -11,7 +11,7 @@ import asyncio
 import json
 import logging
 import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping
 from dataclasses import replace
 from typing import Any, Protocol
 
@@ -19,7 +19,7 @@ import httpx
 from websockets.asyncio.client import connect as _ws_connect
 
 from tradedisha.core.connections import LoginNeededError, Quote
-from tradedisha.core.feed.provider import FeedHealth, FeedState, Tick
+from tradedisha.core.feed.provider import FeedHealth, FeedState, Level, Tick
 from tradedisha.core.market.news import Headline
 from tradedisha.upstox.feed.proto import MarketDataFeed_pb2 as pb
 
@@ -34,6 +34,8 @@ LTP_URLS = (
     "https://api.upstox.com/v2/market-quote/ltp",
 )
 MODE = "full"
+QUOTE_KEYS = 500  # the most keys one full-quote request takes
+SHARES = "NSE_EQ|"  # the segment whose book is kept level by level
 MAX_MESSAGE_BYTES = 16 * 1024 * 1024
 BACKOFF_START_S = 1.0
 BACKOFF_CAP_S = 30.0
@@ -68,6 +70,10 @@ def _nonzero(value: float) -> float | None:
 
 def _qty(value: float) -> int | None:
     return int(value) if value > 0 else None
+
+
+def _levels(book: Iterable[pb.Quote]) -> tuple[Level, ...] | None:
+    return tuple((q.bidP, int(q.bidQ), q.askP, int(q.askQ)) for q in book) or None
 
 
 def _tick(key: str, ts: int, feed: pb.Feed) -> Tick | None:
@@ -105,6 +111,7 @@ def _tick(key: str, ts: int, feed: pb.Feed) -> Tick | None:
         tbq=_qty(m.tbq),
         tsq=_qty(m.tsq),
         atp=_pos(m.atp),
+        depth=_levels(book) if key.startswith(SHARES) else None,
     )
 
 
@@ -235,7 +242,15 @@ def parse_full_quote(row: dict[str, Any]) -> Quote:
 
 
 async def fetch_quotes(client: httpx.AsyncClient, token: str, keys: list[str]) -> dict[str, Quote]:
-    """Full market quote per instrument key. Keys the API leaves out are missing."""
+    """Full market quote per instrument key, asked for `QUOTE_KEYS` at a time. Keys the API
+    leaves out are missing."""
+    out: dict[str, Quote] = {}
+    for i in range(0, len(keys), QUOTE_KEYS):
+        out |= await _fetch_quotes(client, token, keys[i : i + QUOTE_KEYS])
+    return out
+
+
+async def _fetch_quotes(client: httpx.AsyncClient, token: str, keys: list[str]) -> dict[str, Quote]:
     resp = await client.get(
         FULL_QUOTE_URL, params={"instrument_key": ",".join(keys)}, headers=_bearer(token)
     )

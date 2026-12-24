@@ -24,10 +24,8 @@ from tradedisha.core.clock import IST, DrivenClock, MarketClock, epoch_ms_now, i
 from tradedisha.core.config import CoreSettings, hours_enforced
 from tradedisha.core.connections import (
     EXCHANGE_FEED,
-    FUTURES_PREFIX,
     METAL_FUTURES,
     SPOT_METALS,
-    SPOT_PREFIX,
     Connection,
     ConnectionHub,
     Droppable,
@@ -56,7 +54,7 @@ from tradedisha.core.metrics.latency import LatencyTracker, hop
 from tradedisha.core.parameters.model import ParameterSet
 from tradedisha.core.store.feed_events import FeedEventLog
 from tradedisha.core.store.owners import TickOwners
-from tradedisha.core.store.ticks import TickStore, TickTable
+from tradedisha.core.store.ticks import SIDE_MARKET_SEGMENTS, TickStore, TickTable, table_for
 
 if TYPE_CHECKING:
     from tradedisha.core.modules import AppModule, MarketPart
@@ -74,11 +72,6 @@ def chore(name: str) -> Iterator[None]:
         log.exception("housekeeping: %s failed", name)
 
 
-# Side markets with their own trackers and table (spec §23, §16.1): MCX and NSE currency.
-# "US|": the US ETFs that older recorded days hold: a bullion replay of such a day still
-# plays them, and they must stay out of the index pipeline. "CT|": the spot metals;
-# "CB|": the world's gold and silver futures.
-SIDE_MARKET_SEGMENTS = ("MCX_FO|", "NCD_FO|", "US|", SPOT_PREFIX, FUTURES_PREFIX)
 SIDE_ROLES = (SPOT_METALS, METAL_FUTURES)  # bound with the markets' hooks onto them
 
 
@@ -337,8 +330,7 @@ class Session:
             await self.gap_repairs.stop()
         if self.hub is not None:
             await self.hub.close()
-        self.tick_store.flush()
-        self.bullion_tick_store.flush()
+        self.flush_ticks()
         for part in self.parts:
             part.stop()
         self.feed_log.write(
@@ -369,7 +361,8 @@ class Session:
 
     def recorded_day(self) -> date:
         """The day a replay plays: `replay_date` if set, else the latest recorded day in the
-        app's first market's table (NSE's `ticks`; `bullion_ticks` in the bullion app).
+        app's first market's table (NSE's `ticks`; `share_ticks` in the shares app,
+        `bullion_ticks` in the bullion app).
         Kept in `replay_day` once read."""
         if self.replay_day is None:
             if self.settings.replay_date:
@@ -439,7 +432,8 @@ class Session:
         return self.prices.last.get(key)
 
     def is_side_market(self, key: str) -> bool:
-        """MCX, currency and spot keys: never the index candles, index liveness or `ticks`.
+        """MCX, currency, spot and share keys: never the index candles, index liveness or
+        `ticks`.
 
         Judged by segment as well as by the markets' keys, so a replayed MCX or currency
         tick whose market did not load still stays out of the index pipeline.
@@ -519,7 +513,25 @@ class Session:
         return any(p.uses_side_ticks() for p in self.parts)
 
     def _store(self, table: TickTable) -> TickStore:
-        return self.tick_store if table == "ticks" else self.bullion_tick_store
+        return {
+            "ticks": self.tick_store,
+            "bullion_ticks": self.bullion_tick_store,
+            "share_ticks": self.share_tick_store,
+        }[table]
+
+    def flush_ticks(self) -> None:
+        """Every table's buffered ticks written."""
+        for store in (self.tick_store, self.bullion_tick_store, self.share_tick_store):
+            store.flush()
+
+    def _played(self) -> list[TickStore]:
+        """The stores a replay plays: those the markets loaded read, each once."""
+        tables: list[TickTable] = ["ticks"] if any(p.table == "ticks" for p in self.parts) else []
+        if self.uses_side_ticks():
+            tables.append("bullion_ticks")
+        if any(p.uses_share_ticks() for p in self.parts):
+            tables.append("share_ticks")
+        return [self._store(t) for t in tables]
 
     def replays_side_markets(self) -> bool:
         """A replay plays the side markets (`bullion_ticks`): with `replay_bullion`, or
@@ -531,7 +543,8 @@ class Session:
 
     def _stand_in_stream(self) -> MarketDataProvider:
         """Replay or synthetic, not yet connected. A replay plays the tables of the markets
-        loaded, merged by time: `ticks` for NSE, `bullion_ticks` when a market reads them.
+        loaded, merged by time: `ticks` for NSE, `bullion_ticks` and `share_ticks` when a
+        market reads them.
         The synthetic walks: one source per key, taken from the markets in the app's
         order."""
         s = self.settings
@@ -547,11 +560,8 @@ class Session:
             )
         if s.feed_provider == "replay":
             day = self.recorded_day()
-            stores = [self.tick_store] if any(p.table == "ticks" for p in self.parts) else []
-            if self.uses_side_ticks():
-                stores.append(self.bullion_tick_store)
             return ReplayProvider(
-                stores,
+                self._played(),
                 day,
                 speed=s.replay_speed,
                 clock=self._driven_clock,
@@ -563,14 +573,18 @@ class Session:
 
     def _on_tick(self, st: StampedTick) -> None:
         """Prices, recording, latency and each market's first look, for every tick. A
-        side market's tick goes to `bullion_ticks`. A replay records nothing: its ticks are
-        the recording. Nor is a tick a market keeps for the page alone."""
+        side market's tick goes to `bullion_ticks`, a share's to `share_ticks`. A replay
+        records nothing: its ticks are the recording. Nor is a tick a market keeps for the
+        page alone."""
         t = st.tick
-        if self.is_side_market(t.key):  # bullion and macro have their own candles (§23, §16.1)
+        if self.is_side_market(t.key):  # each has its own candles (§23, §16.1, §32)
             self.prices.update(t)
             if self.settings.feed_provider != "replay":
-                self.bullion_tick_store.add(t)  # its own table: never stretches an NSE replay
-                self.tick_owners.note(t.key, t.ts)
+                if table_for(t.key) == "share_ticks":
+                    self.share_tick_store.add(t)  # shares' alone: no owners to note
+                else:
+                    self.bullion_tick_store.add(t)  # its own: never stretches an NSE replay
+                    self.tick_owners.note(t.key, t.ts)
                 market = next((m for p in self.parts if (m := p.latency_market(t.key))), None)
                 if market is not None:  # the tickers only; currency and crude: not measured
                     self.latency.record(hop("src_to_in", market), st.t_in - t.ts, at_ms=st.t_in)
@@ -645,6 +659,10 @@ class Session:
     @functools.cached_property
     def bullion_tick_store(self) -> TickStore:
         return TickStore(self._conn, table="bullion_ticks")
+
+    @functools.cached_property
+    def share_tick_store(self) -> TickStore:
+        return TickStore(self._conn, table="share_ticks")
 
     @functools.cached_property
     def tick_owners(self) -> TickOwners:
@@ -752,8 +770,7 @@ class Session:
         while True:
             await asyncio.sleep(0.5)
             with chore("tick stores"):
-                self.tick_store.flush()
-                self.bullion_tick_store.flush()
+                self.flush_ticks()
             for part in self.parts:
                 with chore(f"{part.name} minutes"):
                     part.close_minutes(self.clock.now_ms())

@@ -25,6 +25,12 @@ from tradedisha.core.instruments.models import Instrument, InstrumentType
 MASTER_URL = "https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz"
 MCX_MASTER_URL = "https://assets.upstox.com/market-quote/instruments/exchange/MCX.json.gz"
 PAISE = 100.0  # the master quotes tick size in paise
+# The shares' series: EQ; BE, BZ and SZ, which settle trade by trade; SM and ST, the small
+# companies'. The other NSE_EQ rows are bonds and government paper.
+SHARE_SERIES = frozenset({"EQ", "BE", "BZ", "SM", "ST", "SZ"})
+# A company's ISIN (IN9: shares with other voting rights). A fund's (INF), listed in the
+# same series, is no share.
+SHARE_ISINS = ("INE", "IN9")
 
 
 def master_path(data_dir: Path, day: date) -> Path:
@@ -106,20 +112,53 @@ def _mcx(r: Mapping[str, Any]) -> Instrument:
     )
 
 
+def _share(r: Mapping[str, Any]) -> Instrument:
+    return Instrument(
+        instrument_key=str(r["instrument_key"]),
+        trading_symbol=str(r["trading_symbol"]),
+        exchange="NSE",
+        segment="NSE_EQ",
+        name=str(r.get("short_name") or r["name"]),
+        instrument_type="EQ",
+        expiry=None,
+        strike=None,
+        lot_size=int(r["lot_size"]),
+        tick_size=float(r.get("tick_size", 5.0)) / PAISE,
+        series=str(r["instrument_type"]),
+    )
+
+
+def _is_share(r: Mapping[str, Any], names: Collection[str]) -> bool:
+    return (
+        r.get("instrument_type") in SHARE_SERIES
+        and str(r.get("isin", "")).startswith(SHARE_ISINS)
+        and (not names or r.get("trading_symbol") in names)
+    )
+
+
 def _matches(r: Mapping[str, Any], q: InstrumentRequest) -> bool:
     """Upstox's rows, read as the request means them.
 
-    An index row is matched on its `name`; a derivative on `underlying_symbol` (an MCX
+    An index row is matched on its `name`; a share on its symbol, and a request that names
+    none takes every row of its kinds; a derivative on `underlying_symbol` (an MCX
     `name` is GOLD for every gold contract, minis and petals included). NCD and MCX rows
     marked `weekly` are left out: the weekly currency futures do not trade, and being
     nearer to expiry they would be picked as the near month; NIFTY's weekly options stay.
     """
     if r.get("segment") != q.segment:
         return False
-    kind = r.get("instrument_type")
     if q.segment == "NSE_INDEX":
-        return kind == "INDEX" and r.get("name") in q.names
-    wanted = kind in q.kinds and r.get("underlying_symbol") in q.names and bool(r.get("expiry"))
+        return r.get("instrument_type") == "INDEX" and r.get("name") in q.names
+    if q.segment == "NSE_EQ":
+        return _is_share(r, q.names)
+    return _is_contract(r, q)
+
+
+def _is_contract(r: Mapping[str, Any], q: InstrumentRequest) -> bool:
+    """A derivative's row that trades and that the request asks for."""
+    kind = r.get("instrument_type")
+    named = not q.names or r.get("underlying_symbol") in q.names
+    wanted = kind in q.kinds and named and bool(r.get("expiry"))
     if not wanted or q.segment == "NSE_FO":
         return wanted
     if r.get("weekly"):
@@ -129,7 +168,13 @@ def _matches(r: Mapping[str, Any], q: InstrumentRequest) -> bool:
     return kind == "FUT" or bool(r.get("strike_price") and r.get("underlying_key"))
 
 
-_BUILD = {"NSE_INDEX": _index, "NSE_FO": _nse_fo, "NCD_FO": _ncd_future, "MCX_FO": _mcx}
+_BUILD = {
+    "NSE_INDEX": _index,
+    "NSE_FO": _nse_fo,
+    "NCD_FO": _ncd_future,
+    "MCX_FO": _mcx,
+    "NSE_EQ": _share,
+}
 
 
 def parse_instruments(
@@ -190,7 +235,7 @@ async def _download_once(url: str, path: Path, transport: httpx.AsyncBaseTranspo
 
 def file_for(segment: Segment) -> Literal["nse", "mcx"]:
     """Which of the day's files lists a segment: the NSE file holds the currency
-    futures (`NCD_FO`) too."""
+    futures (`NCD_FO`) and the shares (`NSE_EQ`) too."""
     return "mcx" if segment == "MCX_FO" else "nse"
 
 
@@ -242,8 +287,8 @@ class UpstoxInstruments:
         return sorted(days)
 
     def forget(self, day: date, holding: Collection[Segment]) -> list[str]:
-        """The NSE file goes once none of its segments (the index's, and the currency
-        futures') hold ticks that day, the MCX file once MCX holds none."""
+        """The NSE file goes once none of its segments (the index's, the currency futures'
+        and the shares') hold ticks that day, the MCX file once MCX holds none."""
         kept = {file_for(s) for s in holding}
         gone = []
         for file in ("nse", "mcx"):

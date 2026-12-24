@@ -214,8 +214,7 @@ async def prune_ticks(body: PruneRequest, state: State) -> PruneOut:
     trades and the rest of history are kept."""
     session = state.session
     pruning = _chosen(state, body.stores)
-    for store in (session.tick_store, session.bullion_tick_store):
-        store.flush()  # buffered ticks first, so a pruned day leaves none behind
+    session.flush_ticks()  # buffered ticks first, so a pruned day leaves none behind
     before = db_bytes(state.conn)
     plan = await _plan(state, pruning, body.until_date)
     rows = await delete_groups(state.conn, plan.delete, every=plan.groups)

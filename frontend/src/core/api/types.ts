@@ -48,7 +48,7 @@ export type CtraderState = 'not_configured' | 'missing' | 'valid' | 'expired'
 
 export interface HealthResponse {
   status: string
-  /** the app the server runs (`full`, `nse`, `bullion`): a page for another says so */
+  /** the app the server runs (`full`, `nse`, `nse,shares`): a page for another says so */
   app: string
   version: string
   market_status: MarketStatus
@@ -67,7 +67,7 @@ export interface HealthResponse {
   /** why the screen is not live; null when all is well */
   banner: BannerOut | null
   serves_frontend: boolean
-  /** the app's markets in its order (`nse`, `bullion`, `macro`); the first sets the status */
+  /** the app's markets in its order (`nse`, `shares`, `bullion`, `macro`); the first sets the status */
   modules: string[]
 }
 
@@ -88,6 +88,7 @@ export interface MarketLatencyIn {
 
 /** The browser's per-minute post (`ClientLatencyIn`): NSE's at the top level. */
 export interface ClientLatencyIn extends MarketLatencyIn {
+  shares: MarketLatencyIn
   mcx: MarketLatencyIn
   spot: MarketLatencyIn
 }
@@ -104,9 +105,9 @@ export interface FrameBase {
   t_out: number
   /** the market clock when sent (in replay, the recorded day's); `ts` is the wall clock */
   t_mkt: number
-  /** on a `bullion` or `quotes` frame an MCX or cTrader spot tick set off: time it for that
-   * market; absent elsewhere */
-  lat?: 'mcx' | 'spot'
+  /** on a `share`, `bullion` or `quotes` frame a share's, MCX's or cTrader spot's tick set
+   * off: time it for that market; absent elsewhere */
+  lat?: 'shares' | 'mcx' | 'spot'
 }
 
 /**
@@ -662,7 +663,7 @@ export interface RawTickOut {
   key: string
   /** trading symbol, or the key when there is none */
   name: string
-  /** the index (spot, future and its options), MCX, Macro, cTrader or Other */
+  /** the index (spot, future and its options), Shares, MCX, Macro, cTrader or Other */
   group: string
   /** exchange time */
   ts: number
@@ -691,6 +692,8 @@ export interface RawTickOut {
   day_open: number | null
   day_high: number | null
   day_low: number | null
+  /** a share's book, best level first: bid, its quantity, ask, its quantity */
+  depth: [number, number, number, number][] | null
 }
 
 export interface RawTicksPayload {

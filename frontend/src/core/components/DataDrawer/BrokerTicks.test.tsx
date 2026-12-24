@@ -20,6 +20,7 @@ function tick(over: Partial<RawTickOut> = {}): RawTickOut {
     bid_qty: 150,
     ask_qty: 225,
     bid_qty5: null,
+    depth: null,
     ask_qty5: null,
     tbq: 9000,
     tsq: 8000,

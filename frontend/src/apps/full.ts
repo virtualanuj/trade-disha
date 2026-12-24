@@ -3,6 +3,7 @@ import { CTRADER } from '../connectors/ctrader'
 import { COINBASE } from '../connectors/coinbase'
 import type { AppDefinition } from '../core/lib/modules'
 import { NSE } from '../modules/nse/module'
+import { SHARES } from '../modules/shares/module'
 import { BULLION } from '../modules/bullion/module'
 import { MACRO } from '../modules/macro/module'
 import { TRADE } from '../modules/trade/module'
@@ -15,6 +16,6 @@ import { TRADE } from '../modules/trade/module'
  */
 export const APP: AppDefinition = {
   name: 'full',
-  modules: [NSE, BULLION, MACRO, TRADE],
+  modules: [NSE, SHARES, BULLION, MACRO, TRADE],
   connectors: [UPSTOX, CTRADER, COINBASE],
 }

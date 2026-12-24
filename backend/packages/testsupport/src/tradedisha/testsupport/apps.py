@@ -59,6 +59,7 @@ def settings_defaults(tmp_path: Path) -> dict[str, Any]:
         "synthetic_ticks_per_second": 200,
         "synthetic_seed": 7,
         "synthetic_mcx": False,  # NIFTY alone; the MCX tests turn it on
+        "synthetic_shares": 0,  # and the shares tests theirs
         "strike_window": 2,
         "ws_tick_hz": 50,
     }
@@ -81,6 +82,11 @@ def left_out(name: str) -> set[str]:
 def installed(package: str) -> bool:
     """Whether `tradedisha.<package>` can be imported here."""
     return find_spec(f"tradedisha.{package}") is not None
+
+
+def other_apps(name: str) -> set[str]:
+    """The app packages installed here beside the app's own, or a list's."""
+    return {ep.name for ep in entry_points(group=APP_GROUP)} - set(app_names(name))
 
 
 def route_packages(client: TestClient) -> set[str]:

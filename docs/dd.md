@@ -14,21 +14,26 @@ differs, its value follows or is in §1a.
 | Term | Meaning |
 |---|---|
 | **BSE** | Bombay Stock Exchange. TradeDisha reads one BSE value, SENSEX, for the rates strip; nothing on BSE is recommended or traded. |
+| **Circuit limits (shares)** | The highest and lowest prices a share may trade at that day, set by NSE as a percentage of its previous close. At the upper one there may be no seller left, at the lower one no buyer. An F&O stock's can be widened during the day. Read by quote every minute (spec §32.2), as the socket does not carry them. |
 | **DII** | Domestic Institutional Investors: Indian mutual funds, insurers, banks. What they bought and sold each day is published by NSE after the close. TradeDisha reads their dealing in shares, against its 20-day average, as a macro vote for NIFTY that starts switched off (see FII and DII activity). |
 | **FII / FPI** | Foreign Institutional (Portfolio) Investors. Their net daily buying/selling is a widely watched sentiment input. TradeDisha reads their dealing in index futures as a macro vote for NIFTY that starts switched off, and shows their dealing in shares (see FII and DII activity). |
 | **F&O** | Futures and Options segment of NSE. |
+| **F&O stock** | A share that has futures and options on NSE (218 on 24/12/2026). TradeDisha takes them from the day's instrument file, and all of them are on the list of shares. |
 | **Futures (current-month)** | A contract to buy or sell the index at a fixed price on expiry. TradeDisha subscribes to the nearest monthly future for each index and uses it (not spot) for VWAP, because spot has no traded volume. |
 | **GIFT Nifty** | NIFTY futures traded on NSE International Exchange (NSE IX) in GIFT City, Gujarat, from about 06:30 to 02:45 IST, so it moves while NSE is shut (formerly SGX Nifty). Upstox refreshes it every 120 s. TradeDisha uses only its overnight move, as an opening-gap vote in NIFTY's bias. |
 | **Holiday calendar** | NSE's trading holidays and special sessions, fetched from Upstox into `market_days`, with `config/nse/nse-holidays.txt` winning for the days it lists; drives the `holiday` market status. MCX keeps its own (see MCX holiday calendar). |
 | **Index / spot** | The live value of NIFTY 50 itself, computed by NSE from constituent stocks. "Spot" is this value, as opposed to futures or option prices. |
 | **IST** | Indian Standard Time (UTC+5:30). All user-facing times and all trading-hour rules are in IST. Stored timestamps are UTC epoch milliseconds. |
+| **ISIN** | The 12-character code of one security. A company's shares begin `INE` (`IN9` with other voting rights), a fund's `INF`. Upstox's key for a share is `NSE_EQ|<ISIN>`, so a split, which gives a new ISIN, changes the key. |
 | **Lot / lot size** | The minimum tradable quantity of an F&O contract, set by NSE (for example 75 for NIFTY; it changes). Read from the instrument master. Paper trades are one lot by default. |
+| **Market depth** | The five best prices on each side of the book with the quantity waiting at each. Kept for shares only (`Tick.depth`), as what an order would meet. |
 | **Market hours** | NSE: 09:15 to 15:30 IST on trading days. MCX bullion trades longer hours (§1a). |
 | **Market status** | One of `pre_open`, `live`, `closed`, `holiday`, derived from IST time and the holiday calendar. Means the NSE session unless stated; an MCX tab shows the MCX status instead. |
 | **NIFTY (NIFTY 50)** | NSE's benchmark index of 50 large-cap stocks. Strike step ₹50. Weekly expiries. |
 | **NSE** | National Stock Exchange of India, where NIFTY derivatives trade. |
 | **Pre-open** | 09:00 to 09:15 IST, when NSE runs its opening auction. TradeDisha shows status but does not evaluate signals. |
 | **SENSEX** | BSE's benchmark index of 30 large stocks (`BSE_INDEX|SENSEX`). Shown as a rate on the rates strip only: no tab, view, recommendation or trade. |
+| **Series** | The group NSE lists a share in: EQ (the usual one), BE, BZ and SZ (every trade is settled by delivery, so no intraday), SM and ST (small companies, bought in lots). |
 | **Square-off** | Closing an intraday position before the session ends. TradeDisha squares off open index paper trades at 15:45 IST and bullion ones at 23:58 (defaults), and at the latest ten minutes before the contract stops trading, unless the trader chose to carry them (see **Carry**). |
 | **Tick** | One price/volume/OI update for one instrument from the exchange feed. The smallest unit of market data in the system. (The exchange's price step is also called its tick: see **Tick size**.) |
 | **Tick size** | The smallest price step an exchange takes: ₹0.05 for an NSE index option, ₹1 for an MCX gold or silver future. Every target and stop, as fired, live, at a fill or typed, is rounded to the nearest one (half up); a level rounded onto the entry moves a tick further out, and an option's stop never goes below ₹0.05. |
@@ -224,7 +229,7 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | **Feed** | The continuous stream of ticks from the broker's websocket. |
 | **Feed health** | `connecting`, `connected`, or `disconnected`, plus last-tick timestamp, reconnect count, and subscribed instrument count. One socket carries both NSE and MCX keys; whether each is delivering is judged separately (index liveness, bullion status). |
 | **Full mode** | The Upstox websocket subscription level that includes depth, OI, and Greeks, as opposed to LTP-only. |
-| **Full quote** | Upstox's market-quote snapshot (`GET /v2/market-quote/quotes`): day OHLC, circuit limits, net change. Used once at start for bullion. Its `ohlc.close` is the live price, not yesterday's close. |
+| **Full quote** | Upstox's market-quote snapshot (`GET /v2/market-quote/quotes`): day OHLC, circuit limits, net change. Used once at start for bullion, and every minute for the shares' circuit limits. Its `ohlc.close` is the live price, not yesterday's close. |
 | **Headline (news)** | One story from Upstox's news API (`GET /v2/news`), shown in the Headlines panel. Upstox lists news per stock and attaches one story to several stocks; TradeDisha shows each story once with every listed stock as a chip. Index, F&O and MCX keys get no news. Display only. |
 | **Historical candle API** | Upstox's candle endpoints: intraday (`/v3/historical-candle/intraday/...`, today's 1-minute candles, used for backfill) and by date range (`/v3/historical-candle/{key}/days/1/...`, daily candles, used for 52-week and contract ranges). History is per contract; there is no continuous futures series. |
 | **Instrument key** | Upstox's unique identifier for one tradable instrument (for example `NSE_INDEX|Nifty 50`, `NSE_FO|12345`). Primary key for ticks and candles. |
@@ -344,8 +349,8 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | **Throttle (leading-edge)** | The minimum gap between pushes on one websocket channel per index (50 ms for ticks, 500 ms for chain). The first update after a quiet gap goes out immediately; later ones wait for the gap, and only the latest state is sent. |
 | **Tick bus** | `core:feed/bus.py:TickBus`: a synchronous fan-out that hands each tick to every subscriber in turn (session, chain, flow, outcomes, paper trades, bullion tracker and desk). Subscribers must not block. |
 | **Tick owner** | A market that needs a key's ticks on a day, recorded in `tick_owners` as a side-market tick is written (from the hub's owners of the key). A row goes only when every owner's store has let go of its day ("the last owner lets go"). Ticks recorded before owners were have owners by segment: every MCX key counts as both macro's and bullion's. |
-| **Tick store** | One market's share of a tick table, listed and pruned in the Data drawer (`AppModule.tick_stores`, `core:store/owners.py:TickStoreKind`): "NSE ticks" (nse, all of `ticks`), "MCX bullion ticks" and "Spot ticks" (bullion), "Macro ticks" (macro). An app lists only its own markets' stores. |
-| **`TickStore`** | The writer that batches ticks into SQLite (`core:store/ticks.py`): index ticks into `ticks`, bullion ticks into `bullion_ticks`. Flushed twice a second; not used in replay. |
+| **Tick store** | One market's share of a tick table, listed and pruned in the Data drawer (`AppModule.tick_stores`, `core:store/owners.py:TickStoreKind`): "NSE ticks" (nse, all of `ticks`), "MCX bullion ticks" and "Spot ticks" (bullion), "Macro ticks" (macro), "Share ticks" (shares, all of `share_ticks`). An app lists only its own markets' stores. |
+| **`TickStore`** | The writer that batches ticks into SQLite (`core:store/ticks.py`): index ticks into `ticks`, bullion ticks into `bullion_ticks`, the shares' into `share_ticks`. Flushed twice a second; not used in replay. |
 | **uv** | The Python package and environment manager used for the backend. No pip, poetry, or conda. |
 | **uvicorn / uvloop** | The ASGI server that runs FastAPI, and the faster event-loop implementation it is configured to use. |
 | **Vite** | The frontend build tool and dev server. |
@@ -361,7 +366,7 @@ has no NSE tables until the full or NSE app opens it).
 
 | Table | Owner | One row is |
 |---|---|---|
-| `schema_versions` | core | one package's applied migration number (`core`, `nse`, `upstox`, `ctrader`, `trade`); `PRAGMA user_version` stays at 18, the legacy chain's last |
+| `schema_versions` | core | one package's applied migration number (`core`, `nse`, `shares`, `upstox`, `ctrader`, `trade`); `PRAGMA user_version` stays at 18, the legacy chain's last |
 | `sessions` | upstox | one Upstox login (token, obtained, expires); a logout deletes every row |
 | `upstox_login` | upstox | the only row: the login chosen in Admin → Upstox (`daily` or `analytics`) and the Analytics Token saved there (when, to when, and whether Upstox refused it); no row means the Analytics Token, with none saved yet |
 | `ctrader_credentials` | ctrader | one save, refresh or forget of cTrader's credentials (client id and secret, blank when `.env`'s; access and refresh tokens; expiry; when; which); the latest is in force |
@@ -379,15 +384,17 @@ has no NSE tables until the full or NSE app opens it).
 | `paper_trade_marks` | trade | one evening's settlement of a carried future: the closing price, the P&L there, what was paid, what arrives and when, and the change in its margin |
 | `bank_ledger` | core | one paper bank cash move: the opening deposit, a deposit or a withdrawal |
 | `bullion_ticks` | core | one bullion (MCX) tick: the `ticks` columns plus the feed's day open, high and low; also the side markets' ticks (currency futures, MCX crude, and `CT|<symbol>`: each cTrader spot event, the mid of bid and ask; `CB|<contract>`: each Coinbase futures quote, the same; some recorded days also hold `US|<symbol>` ticks, which nothing reads) |
+| `share_ticks` | shares | one tick of one share on the list: price, volume, average price, pending quantities, and the five levels of its book packed in `depth`; the previous close and the day's open, high and low only when they change |
+| `share_picks` | shares | one share the trader added to the list: its key, symbol and when |
 | `gift_nifty` | nse | one NSE trading day's GIFT Nifty reading: its close before the previous 15:30 and before 09:15 |
 | `institution_days` | nse | what FIIs or DIIs bought and sold in one segment on one day: index futures in contracts, shares in ₹ crore |
 | `option_contracts` | nse | one option contract of an expiry week's chart, or the index on it (side `IDX`), and the day its candles are stored whole to |
 | `option_candles` | nse | one minute of one such contract: open, high, low, close, volume |
 | `option_charts` | nse | one expiry's chart: its first day, its ten strikes and when it was last fetched |
-| `tick_owners` | core | one market that needs a side-market key's ticks on an IST day (day, key, market); `bullion_ticks` only, since `ticks` is nse's alone |
+| `tick_owners` | core | one market that needs a side-market key's ticks on an IST day (day, key, market); `bullion_ticks` only, since `ticks` is nse's alone and `share_ticks` shares' |
 | `prune_marks` | core | how far one tick store's prune has let go (store id, until_day) |
 | `feed_events` | core | one operational event (session start, disconnect, gap, bullion gap, re-centre, backfill, ticks pruned), with the package that wrote it (`source`) and the app (NULL before the split) |
-| `latency_samples` | core | one hop's latency percentiles for one minute, with the app that measured it (NULL before the split); `hop` is `src_to_in`, `in_to_out`, `out_to_recv`, `recv_to_paint` (NSE), the same with `_mcx` or `_spot` for MCX and cTrader's spot prices (`_us` in rows from before the US ETFs were dropped), `bullion_eval_lag` (an MCX minute close to its bullion evaluation: the offset, about 10,000 ms, plus any delay; not budgeted), `loop_lag` |
+| `latency_samples` | core | one hop's latency percentiles for one minute, with the app that measured it (NULL before the split); `hop` is `src_to_in`, `in_to_out`, `out_to_recv`, `recv_to_paint` (NSE), the same with `_mcx`, `_spot` or `_shares` for MCX, cTrader's spot prices and the open share (`_us` in rows from before the US ETFs were dropped), `bullion_eval_lag` (an MCX minute close to its bullion evaluation: the offset, about 10,000 ms, plus any delay; not budgeted), `loop_lag` |
 
 ---
 

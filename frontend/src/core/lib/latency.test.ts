@@ -102,6 +102,7 @@ describe('ClientLatency', () => {
     expect(await flushed(l)).toEqual({
       out_to_recv_ms: [2],
       recv_to_paint_ms: [8],
+      shares: { out_to_recv_ms: [], recv_to_paint_ms: [] },
       mcx: { out_to_recv_ms: [4], recv_to_paint_ms: [8] },
       spot: { out_to_recv_ms: [9], recv_to_paint_ms: [3] },
     })

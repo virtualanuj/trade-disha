@@ -37,7 +37,7 @@ def test_the_fixture_holds_the_span_and_the_parameters_and_no_credentials(tmp_pa
     lo, hi = bench.window_ms(DAY, "10:00:00", "11:00:00")
     source = tmp_path / "live.sqlite"
     conn = connect(source)
-    tables: tuple[TickTable, ...] = ("ticks", "bullion_ticks")
+    tables: tuple[TickTable, ...] = ("ticks", "bullion_ticks", "share_ticks")
     for table in tables:
         store = TickStore(conn, table=table)
         for i, ts in enumerate((lo - 1, lo, hi - 1, hi)):
@@ -53,13 +53,19 @@ def test_the_fixture_holds_the_span_and_the_parameters_and_no_credentials(tmp_pa
 
     counts = bench.make_fixture(source, tmp_path / "out" / "bench.sqlite", (lo, hi))
 
-    assert counts == {"ticks": 2, "bullion_ticks": 2, "config_versions": 1}
+    assert counts == {"ticks": 2, "bullion_ticks": 2, "share_ticks": 2, "config_versions": 1}
     out = connect(tmp_path / "out" / "bench.sqlite")
     assert [t.key for t in TickStore(out).read_day(DAY)] == ["K1", "K2"]
     assert out.execute("SELECT version, tag FROM config_versions").fetchone()[0] == 7
     names = [r[0] for r in out.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
     filled = {n for n in names if out.execute(f"SELECT COUNT(*) FROM {n}").fetchone()[0]}
-    assert filled == {"ticks", "bullion_ticks", "config_versions", "schema_versions"}
+    assert filled == {
+        "ticks",
+        "bullion_ticks",
+        "share_ticks",
+        "config_versions",
+        "schema_versions",
+    }
     assert b"tok-9f3" not in (tmp_path / "out" / "bench.sqlite").read_bytes()
 
 

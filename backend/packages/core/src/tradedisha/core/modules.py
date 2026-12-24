@@ -69,7 +69,8 @@ class MarketPart:
     # side-market tick is recorded as needed by each market whose owner wants its key.
     owners: tuple[str, ...] = ()
     # The table the market's ticks are recorded in, and a replay plays: NSE's `ticks`,
-    # the side markets' `bullion_ticks` (spec §6.3). The first market's gives the replay day.
+    # the side markets' `bullion_ticks`, the shares' `share_ticks` (spec §6.3). The first
+    # market's gives the replay day.
     table: TickTable | None = None
 
     # -- start and stop ---------------------------------------------------------------
@@ -96,7 +97,8 @@ class MarketPart:
         return []
 
     def side_key(self, key: str) -> bool:
-        """A key of a side market: recorded in `bullion_ticks`, never the index pipeline."""
+        """A key of a side market: recorded in a table of its own (`core:store/ticks.py:table_for`),
+        never the index pipeline."""
         return False
 
     def unrecorded(self, key: str) -> bool:
@@ -112,6 +114,10 @@ class MarketPart:
 
     def uses_side_ticks(self) -> bool:
         """The market reads `bullion_ticks`: a replay plays them, a restart seeds from them."""
+        return False
+
+    def uses_share_ticks(self) -> bool:
+        """The market reads `share_ticks`: a replay plays them."""
         return False
 
     def universes(self, walked: set[str]) -> list[SyntheticUniverse]:

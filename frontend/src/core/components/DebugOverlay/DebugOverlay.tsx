@@ -8,7 +8,12 @@ import type { LatMarket } from '../../lib/latency'
 
 /** The hops kept per market, in the order a price travels; then the shared loop lag. */
 const MARKET_HOPS = ['src_to_in', 'in_to_out', 'out_to_recv', 'recv_to_paint'] as const
-const MARKET_NAME: Record<LatMarket, string> = { nse: 'NSE', mcx: 'MCX', spot: 'Spot' }
+const MARKET_NAME: Record<LatMarket, string> = {
+  nse: 'NSE',
+  shares: 'Shares',
+  mcx: 'MCX',
+  spot: 'Spot',
+}
 
 const HOP_LABEL: Record<string, string> = {
   src_to_in: 'source → app (not budgeted)',
@@ -22,6 +27,7 @@ const HOP_LABEL: Record<string, string> = {
 /** Where the source clock is: Upstox stamps its send time; cTrader its spot event. */
 const SRC_LABEL: Record<LatMarket, string> = {
   nse: 'Upstox → app (not budgeted)',
+  shares: 'Upstox → app (not budgeted)',
   mcx: 'Upstox → app (not budgeted)',
   spot: 'cTrader → app (not budgeted)',
 }

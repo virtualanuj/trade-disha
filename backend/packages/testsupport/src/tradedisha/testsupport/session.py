@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 from tradedisha.core.clock import DrivenClock, ms_to_ist
 from tradedisha.core.events import EventBus
@@ -16,7 +16,7 @@ from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import LatencyTracker
 from tradedisha.core.modules import app_modules, parameter_service, select_app
 from tradedisha.core.store.db import connect
-from tradedisha.core.store.ticks import TickStore
+from tradedisha.core.store.ticks import TickStore, TickTable
 from tradedisha.testsupport.settings import FullSettings
 
 
@@ -34,6 +34,7 @@ def make_session(
         "feed_provider": "synthetic",
         "replay_speed": 0,
         "indices": ["NIFTY"],
+        "synthetic_shares": 0,
         "strike_window": 2,
     }
     cfg = FullSettings(**defaults | settings)
@@ -57,9 +58,7 @@ def make_session(
     return session, driven
 
 
-def record(
-    session: Session, ticks: Iterable[Tick], *, table: Literal["ticks", "bullion_ticks"] = "ticks"
-) -> None:
+def record(session: Session, ticks: Iterable[Tick], *, table: TickTable = "ticks") -> None:
     """Write ticks to the session's database, as a live day would have, for a replay."""
     store = TickStore(session.conn, table=table)
     for t in ticks:

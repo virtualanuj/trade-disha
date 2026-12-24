@@ -59,7 +59,7 @@ AuthState = Literal["missing", "valid", "expired", "not_required", "not_configur
 # "daily": made by the trader in the browser, each trading day; "token": a lasting one saved
 # in Admin, so nothing but the app itself starts a new day (`AppState.renew_session`)
 LoginKind = Literal["daily", "token"]
-Segment = Literal["NSE_INDEX", "NSE_FO", "NCD_FO", "MCX_FO"]
+Segment = Literal["NSE_INDEX", "NSE_FO", "NCD_FO", "MCX_FO", "NSE_EQ"]
 
 # A world spot symbol's key (XAUUSD -> CT|XAUUSD): the stored ticks use it, so every spot
 # connector maps its symbols onto it (cTrader was the first). A side market (spec §15.2).
@@ -121,8 +121,9 @@ _ALL_KINDS = frozenset({"FUT", "CE", "PE"})
 @dataclass(frozen=True)
 class InstrumentRequest:
     """Which instruments of one segment: `names` are the underlying symbols (NIFTY, GOLD,
-    USDINR), or for `NSE_INDEX` the index rows' own names (Nifty 50). `kinds` filters the
-    instrument types (an index row is always INDEX)."""
+    USDINR), or for `NSE_INDEX` the index rows' own names (Nifty 50), or for `NSE_EQ` the
+    shares' symbols (RELIANCE); empty means every one. `kinds` filters the instrument types
+    (an index row is always INDEX, a share EQ)."""
 
     segment: Segment
     names: frozenset[str]
@@ -135,6 +136,11 @@ def futures(segment: Segment, names: Iterable[str]) -> InstrumentRequest:
 
 def options(segment: Segment, names: Iterable[str]) -> InstrumentRequest:
     return InstrumentRequest(segment, frozenset(names), frozenset({"CE", "PE"}))
+
+
+def all_shares() -> InstrumentRequest:
+    """Every share listed on NSE."""
+    return InstrumentRequest("NSE_EQ", frozenset(), frozenset({"EQ"}))
 
 
 # -- the capabilities -----------------------------------------------------------------
@@ -189,6 +195,12 @@ class CandleSource(Protocol):
         """(high, low) over the year to yesterday; `traded_only` skips days with no volume."""
 
 
+class DailyCandleSource(Protocol):
+    async def daily(self, key: str, first: date, last: date) -> list[Candle]:
+        """One candle per trading day from `first` to `last`, both past, oldest first; each
+        starts at its day's midnight (IST)."""
+
+
 class QuoteSource(Protocol):
     async def ltp(self, keys: list[str]) -> dict[str, float]:
         """Last price per key; raises unless every key has one."""
@@ -228,6 +240,7 @@ class ExchangeRest(
     LoginState,
     InstrumentSource,
     CandleSource,
+    DailyCandleSource,
     QuoteSource,
     OptionChainSource,
     NewsSource,

@@ -3,13 +3,13 @@
  */
 
 /** the apps that can run together, in the order of their backend declarations' `position` */
-export const LISTED: readonly string[] = ['nse', 'bullion']
+export const LISTED: readonly string[] = ['nse', 'shares', 'bullion']
 
 /** the app that holds every other one, so it is never in a list */
 const WHOLE = 'full'
 
 /**
- * The apps a `TRADEDISHA_APP` value names, one or a list with commas (`nse,bullion`), in their
+ * The apps a `TRADEDISHA_APP` value names, one or a list with commas (`nse,shares`), in their
  * one order whatever the order typed, as the backend reads it (`core:apps.py:find_app`).
  */
 export function chosenApps(value: string): string[] {

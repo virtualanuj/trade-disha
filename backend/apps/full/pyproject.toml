@@ -1,12 +1,13 @@
 [project]
 name = "tradedisha-app-full"
 version = "0.1.0"
-description = "The full app: NSE index options and MCX bullion"
+description = "The full app: NSE index options, NSE shares and MCX bullion"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "tradedisha-core",
     "tradedisha-macro",
     "tradedisha-nse",
+    "tradedisha-shares",
     "tradedisha-bullion",
     "tradedisha-trade",
     "tradedisha-upstox",
@@ -28,6 +29,7 @@ packages = ["src/tradedisha"]
 tradedisha-core = { workspace = true }
 tradedisha-macro = { workspace = true }
 tradedisha-nse = { workspace = true }
+tradedisha-shares = { workspace = true }
 tradedisha-bullion = { workspace = true }
 tradedisha-trade = { workspace = true }
 tradedisha-upstox = { workspace = true }

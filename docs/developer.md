@@ -26,10 +26,11 @@ Config drawer last saved.
 
 ## 0. How the suite is put together
 
-TradeDisha is a set of Python packages and one React page, put together into three
-**apps**: `full` (NIFTY options and MCX gold and silver), `nse` (NIFTY alone) and
-`bullion` (gold and silver alone). An app is one process (FastAPI, asyncio, one SQLite
-file) and its own page; the apps on one machine use one database, one at a time.
+TradeDisha is a set of Python packages and one React page, put together into four **apps**:
+`full` (NIFTY options, NSE's shares and MCX gold and silver), `nse` (NIFTY alone), `shares`
+(NSE's shares alone) and `bullion` (gold and silver alone). An app is one process (FastAPI,
+asyncio, one SQLite file) and its own page; the apps on one machine use one database, one at a
+time.
 
 ### The packages
 
@@ -45,23 +46,25 @@ a namespace with no `__init__.py`) and its tests in `tests/`. Paths below are wr
 | `coinbase` | connector | the world's gold and silver futures, public prices with no login | core |
 | `macro` | market | USD/INR, crude and the MCX gold and silver near futures, for both biases' macro votes; MCX's clock | core |
 | `nse` | market | NIFTY: the option chain, bias, signals, order flow, outcomes, GIFT Nifty, FII and DII figures, the expiry week's chart | core, macro |
+| `shares` | market | NSE's shares: which there are, the trader's list, prices, circuit limits, the five-level book, minutes and days; no bias and no signals | core |
 | `bullion` | market | GOLD, GOLDM, SILVER, SILVERM: tracker, MCX options, spot prices, bias, the desk | core, macro |
 | `trade` | feature | paper trades, the paper bank that funds them, their charges, payments and settlement, the hints on open trades, their routes and frames | core |
 | `testsupport` | tests only | the shared fixtures and helpers (a pytest plugin) | core |
 
-`core:tests/test_boundaries.py` keeps the layering: core imports no market or connector,
-no market imports a connector, and nse and bullion never import each other (each reaches
-macro's view through `MacroMarket.of(session)`). Nothing imports `trade`: a market reaches it
-through `core:engine/trading.py`. `core:tests/test_no_orders.py` scans every installed
+`core:tests/test_boundaries.py` keeps the layering: core imports no market or connector, no
+market imports a connector, and nse, shares and bullion never import each other (nse and bullion
+reach macro's view through `MacroMarket.of(session)`). Nothing imports `trade`: a market reaches
+it through `core:engine/trading.py`. `core:tests/test_no_orders.py` scans every installed
 connector, and `trade`, for an order, position or trade call.
 
 ### Apps
 
 An app is a package in `backend/apps/<app>/` holding one `AppDeclaration`
 (`core:apps.py`), registered in the `tradedisha.apps` entry points: its markets in the
-order the session drives them, its features (`trade`, the paper trades, in all three), its
+order the session drives them, its features (`trade`, the paper trades, in every one), its
 connectors, and which connector serves each **role**.
-`full` is nse, bullion, macro; `nse` is nse, macro; `bullion` is bullion, macro.
+`full` is nse, shares, bullion, macro; `nse` is nse, macro; `shares` is shares alone; `bullion`
+is bullion, macro.
 `TRADEDISHA_APP` picks one (`core:modules.py:select_app`), and an app whose markets are
 not installed, or miss one they require, refuses to start. It may also be a list (`nse,bullion`),
 which `core:apps.py:find_app` joins into one app in the order of each declaration's `position`
@@ -74,7 +77,7 @@ stores and latency hops.
 ### The module seam: what a market adds
 
 A market package declares an `AppModule` (`core:modules.py`) in the `tradedisha.modules`
-entry points (`nse:module.py`, `bullion:module.py`, `macro:module.py`):
+entry points (`nse:module.py`, `shares:module.py`, `bullion:module.py`, `macro:module.py`):
 
 - what it is: `name`, `requires`, `settings_model`, `params` (its `ParamSection`),
   `event_kinds`, `tick_stores`, `latency_hops`;
@@ -83,9 +86,10 @@ entry points (`nse:module.py`, `bullion:module.py`, `macro:module.py`):
   and its part of the `hello`, `core:api/frames.py:FrameSource`), `quotes()` (its rates);
 - what runs: `clock()` and `market(session)`, its `MarketPart`.
 
-The **market part** (`nse:market/part.py:NseMarket`, `bullion:market/part.py:BullionMarket`,
-`macro:market/part.py:MacroMarket`) is the market's runtime. `core:market/session.py:Session`
-builds one per market and drives them in the app's order:
+The **market part** (`nse:market/part.py:NseMarket`, `shares:market/part.py:SharesMarket`,
+`bullion:market/part.py:BullionMarket`, `macro:market/part.py:MacroMarket`) is the market's
+runtime. `core:market/session.py:Session` builds one per market and drives them in the app's
+order:
 
 - `load(today)` / `undo()` / `stop()`: its piece of the pipeline, wired once a day;
 - `starting_keys()`: the keys it wants, on which role, under its owner names;
@@ -104,12 +108,12 @@ A connector package declares a `ConnectorDeclaration` (`core:connections.py`) in
 
 A `Connection` has `auth_state()`, `login_kind()`, `open_stream()` (a `MarketDataProvider`, or
 None while it cannot open), `housekeeping(now_ms)` and `close()`, and serves **capabilities**:
-`InstrumentSource`, `CandleSource`, `QuoteSource`, `OptionChainSource`, `NewsSource`,
-`LoginState`, `MarketDaySource` (holidays), and for a spot stream `SpotHistory`. They are
-protocols in core's types, so no broker JSON, URL or token reaches a market. Markets ask for a
-role, `exchange_feed` (NSE, MCX, NCD keys) or `spot_metals` (XAUUSD, XAGUSD), never a broker.
-The session's `ConnectionHub` binds each role to a connection, counts each market's keys per
-connection (a key two markets want is subscribed once and dropped when neither does), pumps
+`InstrumentSource`, `CandleSource`, `DailyCandleSource`, `QuoteSource`, `OptionChainSource`,
+`NewsSource`, `LoginState`, `MarketDaySource` (holidays), and for a spot stream `SpotHistory`.
+They are protocols in core's types, so no broker JSON, URL or token reaches a market. Markets ask
+for a role, `exchange_feed` (NSE, MCX, NCD keys) or `spot_metals` (XAUUSD, XAGUSD), never a
+broker. The session's `ConnectionHub` binds each role to a connection, counts each market's keys
+per connection (a key two markets want is subscribed once and dropped when neither does), pumps
 every stream onto the one tick bus, and reports health per connection. Replay and synthetic are
 one `StandIn` stream on `exchange_feed`.
 
@@ -257,7 +261,7 @@ The session decides **what to listen to** before any data flows.
    instrument files, `ctrader:connection.py:CtraderConnection` the spot stream and its
    credentials). Nothing connects yet.
 2. `build_state` also picks the **app** (`TRADEDISHA_APP`, `core:modules.py:select_app`):
-   full, nse or bullion, each declared in `backend/apps/` as an ordered list of market
+   full, nse, shares or bullion, each declared in `backend/apps/` as an ordered list of market
    modules. Each market package declares an `AppModule` (`nse:module.py`,
    `bullion:module.py`, `macro:module.py`, in the `tradedisha.modules` entry-point group)
    that gives its routers, its frame source, its signal part and its **market part**. The

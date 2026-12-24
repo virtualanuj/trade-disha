@@ -52,6 +52,15 @@ class BullionStatusOut(BaseModel):
     since_ms: int | None = None  # when prices went stale
 
 
+class SharesStatusOut(BaseModel):
+    """The shares' own session: live, stale (open, no prices), closed or holiday; None, with
+    the reason, where they are not loaded."""
+
+    status: str | None
+    since_ms: int | None = None
+    reason: str | None = None
+
+
 class HealthResponse(BaseModel):
     """`/health`, the `health` frame and `hello`'s health. `market_status` and `now_ms` are
     the market clock's (in replay, the recorded day's); `feed_live` is NSE ticks arriving
@@ -74,6 +83,7 @@ class HealthResponse(BaseModel):
     feed_live: bool = False
     banner: BannerOut | None = None
     bullion: BullionStatusOut | None = None  # the bullion market's, where it is loaded
+    shares: SharesStatusOut | None = None  # the shares market's, in an app that has it
     serves_frontend: bool = False
     modules: list[str] = []  # the app's markets, in its order
 
@@ -112,7 +122,7 @@ class ResolvedIndexOut(BaseModel):
 
 class HopOut(BaseModel):
     """One latency hop's percentiles over a window, in ms; MCX and US hops are suffixed
-    `_mcx` / `_us`."""
+    `_mcx` / `_spot` / `_shares`."""
 
     hop: str
     n: int
@@ -141,6 +151,7 @@ class ClientLatencyIn(BaseModel):
     out_to_recv_ms: list[float]
     recv_to_paint_ms: list[float]
     mcx: MarketLatencyIn = MarketLatencyIn()
+    shares: MarketLatencyIn = MarketLatencyIn()
     spot: MarketLatencyIn = MarketLatencyIn()
 
 
@@ -247,6 +258,7 @@ class RawTickOut(BaseModel):
     day_open: float | None
     day_high: float | None
     day_low: float | None
+    depth: list[tuple[float, int, float, int]] | None  # a share's book: bid, qty, ask, qty
 
 
 class QuoteOut(BaseModel):

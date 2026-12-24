@@ -41,6 +41,8 @@ interface Drawn {
 }
 const NOTHING_DRAWN: Drawn = { candles: 0, overlays: 0, candleT: null, overlayT: null, key: '' }
 
+const DAY_MS = 86_400_000
+
 /** a theme colour from the page's CSS variables, read when the chart is built */
 function cssVar(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
@@ -78,6 +80,8 @@ interface Props {
   barMs?: number
   /** the empty text's bar, in words: "1-minute" */
   barText?: string
+  /** name the lines in the side column; false for a chart with none (a share's) */
+  legend?: boolean
   /** controls shown at the top of the side column, above the legend */
   side?: ReactNode
   /** shade the London and US sessions behind the bars; the bullion chart's */
@@ -151,6 +155,7 @@ export function PriceChart({
   netVolume,
   barMs = 60_000,
   barText = '1-minute',
+  legend = true,
   side,
   sessions = false,
   bias,
@@ -233,7 +238,7 @@ export function PriceChart({
       rightPriceScale: { borderColor: cssVar('--border') },
       timeScale: {
         borderColor: cssVar('--border'),
-        timeVisible: true,
+        timeVisible: barMs < DAY_MS, // days have no time of day
         secondsVisible: barMs < 60_000,
       },
       crosshair: { mode: CrosshairMode.Normal },
@@ -397,10 +402,14 @@ export function PriceChart({
   return (
     <div className="flex w-full shrink-0" style={{ height }}>
       <ChartSide side={side}>
-        <span style={{ color: '#f5b942' }}>EMA fast</span>
-        <span style={{ color: '#5b9cff' }}>EMA slow</span>
-        <span style={{ color: '#a78bfa' }}>VWAP</span>
-        <span>Supertrend</span>
+        {legend ? (
+          <>
+            <span style={{ color: '#f5b942' }}>EMA fast</span>
+            <span style={{ color: '#5b9cff' }}>EMA slow</span>
+            <span style={{ color: '#a78bfa' }}>VWAP</span>
+            <span>Supertrend</span>
+          </>
+        ) : null}
         {sessions && lastT !== undefined ? (
           <span data-testid="session-legend" className="mt-1 flex flex-col" title="IST">
             {sessionTimesText(lastT).map((x) => (

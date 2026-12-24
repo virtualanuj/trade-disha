@@ -1,4 +1,4 @@
-"""The full app: NSE index options and MCX bullion. The declaration only: which markets,
+"""The full app: NSE index options, NSE shares and MCX bullion. The declaration only: which markets,
 features and connectors the app is made of, and which connector serves each role. It holds
 every app, so it has no `position` in a list of them."""
 
@@ -9,6 +9,7 @@ APP = AppDeclaration(
     # the order the session drives them in; the first is the app's clock and status
     markets=(
         "nse",
+        "shares",
         "bullion",
         "macro",
     ),

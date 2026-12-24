@@ -1,8 +1,8 @@
 """The package boundaries (spec §2.1).
 
-core <- connectors (upstox, ctrader, coinbase), core <- trade, and core <- macro <- {nse, bullion}.
-Markets never import a connector, connectors never import a market, nse and bullion never
-import each other, nothing imports trade (markets reach it through
+core <- connectors (upstox, ctrader, coinbase), core <- trade, core <- shares, and core <- macro <-
+{nse, bullion}. Markets never import a connector, connectors never import a market, nse, shares
+and bullion never import each other, nothing imports trade (markets reach it through
 `core:engine/trading.py`), and core imports none of them. Indicators stay pure: no api,
 feed or store module and no connector.
 
@@ -27,6 +27,7 @@ MAY_IMPORT: dict[str, frozenset[str]] = {
     "macro": frozenset({"core"}),
     "nse": frozenset({"core", "macro"}),
     "bullion": frozenset({"core", "macro"}),
+    "shares": frozenset({"core"}),
 }
 GENERATED = "upstox/feed/proto"
 

@@ -26,7 +26,8 @@ class ReplayProvider:
         clock: DrivenClock | None = None,
         drop_ranges: list[tuple[int, int]] | None = None,
     ) -> None:
-        """`stores` are played together, merged by time (`ticks`, `bullion_ticks`);
+        """`stores` are played together, merged by time (`ticks`, `bullion_ticks`,
+        `share_ticks`);
         `clock` is moved to each tick's time; `drop_ranges` are epoch-ms [start, end)
         spans withheld for fault injection."""
         self._stores = stores

@@ -157,7 +157,12 @@ describe('the raw ticks', () => {
 it("posts the page's latency samples, whatever the answer", async () => {
   const samples = { out_to_recv_ms: [3], recv_to_paint_ms: [9] }
   const none = { out_to_recv_ms: [], recv_to_paint_ms: [] }
-  const body = { ...samples, mcx: none, spot: none }
+  const body = {
+    ...samples,
+    shares: { out_to_recv_ms: [], recv_to_paint_ms: [] },
+    mcx: none,
+    spot: none,
+  }
   const asked = stubFetch('', 500)
   await postClientLatency(body)
   expect(asked).toEqual([{ method: 'POST', path: '/api/metrics/client', body }])

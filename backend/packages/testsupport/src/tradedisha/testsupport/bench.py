@@ -1,7 +1,7 @@
 """What each app costs to run: CPU, memory, disk and latency, side by side (spec §13.6).
 
     uv run python -m tradedisha.testsupport.bench fixture          # once: copy the recording
-    uv run python -m tradedisha.testsupport.bench run              # the three apps, replayed
+    uv run python -m tradedisha.testsupport.bench run              # every app, replayed
     uv run python -m tradedisha.testsupport.bench attach           # an app already running
     uv run python -m tradedisha.testsupport.bench docker           # the smallest server
 
@@ -52,7 +52,7 @@ from tradedisha.testsupport.bench_usage import (
 REPO = PACKAGES.parents[1]
 BENCH = REPO / "data" / "bench"
 DIST = BENCH / "dist"
-APPS = ("full", "nse", "bullion")
+APPS = ("full", "nse", "shares", "bullion")
 PORT = 8011
 MB = 1_000_000
 
@@ -100,6 +100,8 @@ def make_fixture(source: Path, dest: Path, span: tuple[int, int]) -> dict[str, i
             # a database not opened since a newer column came simply lacks it
             have = {r[1] for r in src.execute(f"PRAGMA table_info({table})")}
             cols = tuple(c for c in wanted if c in have)
+            if not cols:  # recorded before the table was
+                continue
             rows = src.execute(
                 f"SELECT {', '.join(cols)} FROM {table} WHERE ts >= ? AND ts < ?"
                 " ORDER BY ts, rowid",
@@ -234,14 +236,15 @@ def make_home(bundle: Path, home: Path) -> None:
 
 
 def replay_env(app: str, speed: float, port: int) -> dict[str, str]:
-    """All the settings a run has: the NSE app plays the side markets too, for its macro
-    votes, as it reads them live."""
+    """All the settings a run has: the side markets are played too, as an app reads them
+    live (the NSE app for its macro votes)."""
     return {
         "TRADEDISHA_APP": app,
         "TRADEDISHA_FEED_PROVIDER": "replay",
         "TRADEDISHA_REPLAY_DATE": FIXTURE_DAY.isoformat(),
         "TRADEDISHA_REPLAY_SPEED": str(speed),
         "TRADEDISHA_REPLAY_BULLION": "true",
+        "TRADEDISHA_REPLAY_SHARES": "true",
         "TRADEDISHA_DB_PATH": "data/bench.sqlite",
         "TRADEDISHA_BIND_PORT": str(port),
         "TRADEDISHA_RELOAD": "false",

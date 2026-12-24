@@ -1,11 +1,11 @@
 # TradeDisha
 
-A personal trading assistant for NSE index options (NIFTY) and MCX gold and
-silver futures. It watches each market live through a broker data feed, forms a
-bullish/bearish view every minute, and recommends a specific trade (a call or put to buy on
-an index, a future to buy or sell on a metal) with every reason visible. Recommendations
-can be paper-traded with one click, funded by a paper bank; real orders are always placed
-by the trader in their broker's app. TradeDisha never places an order.
+A personal trading assistant for NSE index options (NIFTY) and MCX gold and silver futures, with
+live prices of NSE's shares beside them. It watches each market live through a broker data feed,
+forms a bullish/bearish view every minute, and recommends a specific trade (a call or put to buy
+on an index, a future to buy or sell on a metal) with every reason visible. Recommendations can
+be paper-traded with one click, funded by a paper bank; real orders are always placed by the
+trader in their broker's app. TradeDisha never places an order.
 
 ## What it does
 
@@ -13,23 +13,25 @@ The requirements are in [docs/intent.md](docs/intent.md), with enhancements not 
 into it in [docs/enhancements.md](docs/enhancements.md); how it was built, milestone by
 milestone, is in [docs/plan.md](docs/plan.md).
 
-It comes as three apps from one code base, each with its own page ("The three apps"
-below):
+It comes as four apps from one code base, each with its own page ("The apps" below):
 
-- **full**: NIFTY options and the four MCX contracts, side by side, everything below.
+- **full**: NIFTY options, NSE's shares and the four MCX contracts, everything below.
 - **nse**: NIFTY options alone: the index's market data, view, signals and scorecard; no MCX
   tab, no cTrader or Coinbase.
+- **shares**: NSE's shares alone; needs Upstox only.
 - **bullion**: GOLD, GOLDM, SILVER and SILVERM alone, with the world spot price from
   cTrader; no NSE tab.
 
-Paper trading, the bank, Config, Data and Logs are in all three, each showing its own
-markets; the macro data (USD/INR, crude, gold and silver) runs in each, for the votes
-that read it. What follows is the full app.
+Paper trading, the bank, Config, Data and Logs are in all of them, each showing its own
+markets (shares cannot be traded yet); the macro data (USD/INR, crude, gold and silver) runs in
+each but shares, for the votes that read it. What follows is the full app.
 
 - **Market data:** the live Upstox feed, on its year-long read-only Analytics Token or a
   daily login; synthetic and replay feeds for testing.
   - NSE: NIFTY's spot, future and option chain around ATM, India VIX, the sector indices,
     SENSEX as a rate, GIFT Nifty for the opening gap, and the day before's FII and DII figures.
+  - NSE shares: every F&O stock (218 today) and any other share you add, with live prices, the day's
+    circuit limits, the five best buyers and sellers, and a chart by the minute or by the day.
   - MCX: the near-month futures of GOLD, SILVER and their minis (GOLDM, SILVERM), and the
     options on GOLD and SILVER. The world spot prices come from cTrader and
     the world futures from Coinbase.
@@ -155,9 +157,12 @@ named in the log at start.
 
 ### System requirements
 
-Measured on 18/12/2026 (`make bench`, spec §13.6) on an M3 Pro, the three apps replaying
-the same recorded market with one page open. Memory is set by the start more than by the
-app chosen: it reads the instrument files, and a restart reads back recorded ticks.
+Measured on 18/12/2026 (`make bench`, spec §13.6) on an M3 Pro, the full, NSE and bullion apps
+replaying the same recorded market with one page open. **The figures are from before shares**,
+which no recording holds yet: on the synthetic feed 218 of them took the full app's CPU from 8 %
+to 17 % of a core (making up their prices included) and added 5 MB of memory. Memory is set by
+the start more than by the app chosen: it reads the instrument files, and a restart reads back
+recorded ticks.
 
 | | Full | NSE | Bullion |
 |---|---:|---:|---:|
@@ -175,7 +180,10 @@ app chosen: it reads the instrument files, and a restart reads back recorded tic
   over twice the live start's peak. The container's CPUs were the Mac's, and a cloud vCPU
   is usually slower, so 0.25 CPU is not a size to rent.
 - **Disk: 1 GB for the app, and the growth above** until old ticks are deleted (Admin →
-  Data). A month of sessions is about 16 GB for full, 7 GB for NSE and 9 GB for bullion.
+  Data). A month of sessions is about 16 GB for full without shares, 7 GB for NSE and 9 GB for
+  bullion. **Shares add far more**: every tick of every share is kept, about 1.7 GB a day or 35 GB a
+  month if they tick as often as NIFTY does. Watch the free space in the first weeks, and delete
+  old days of "Share ticks" as needed.
 - Python 3.12 (uv installs it) and, to build a bundle, Node as above.
 
 To measure again: `make bench-fixture` once, then `make bench` (about 35 minutes),
@@ -196,18 +204,19 @@ the backend:
 make start                 # then open http://127.0.0.1:8000
 ```
 
-### The three apps: full, NSE, bullion
+### The apps: full, NSE, shares, bullion
 
-The same code runs as one of three apps. Each loads only its own markets and opens only the
+The same code runs as one of four apps. Each loads only its own markets and opens only the
 broker connections it needs:
 
 | App | Markets and tabs | Connections | Run it with |
 |---|---|---|---|
-| `full` (default) | NSE (NIFTY) and MCX (GOLD, GOLDM, SILVER, SILVERM), and the macro data both read | Upstox, cTrader, Coinbase | `make start` |
+| `full` (default) | NSE (NIFTY), NSE shares and MCX (GOLD, GOLDM, SILVER, SILVERM), and the macro data NIFTY and MCX read | Upstox, cTrader, Coinbase | `make start` |
 | `nse` | NIFTY, with the macro data (USD/INR, crude, MCX gold and silver for its macro vote) | Upstox | `make start APP=nse` |
+| `shares` | NSE shares: the F&O stocks and those you add | Upstox | `make start APP=shares` |
 | `bullion` | GOLD, GOLDM, SILVER, SILVERM, with the macro data | Upstox, cTrader (spot gold and silver), Coinbase (their futures) | `make start APP=bullion` |
 
-**Two together**: name them with a comma. `make start APP=nse,bullion` runs both as one app with
+**Several together**: name them with commas. `make start APP=nse,shares` runs both as one app with
 one page. The order does not matter, and `full` is already every app, so it is refused in a list.
 
 **Build and run one** (after the setup above): `make start APP=<app>` builds that app's
@@ -218,17 +227,18 @@ http://localhost:5173, and `make backend APP=<app>` the backend alone. Leaving `
 runs the app named by `TRADEDISHA_APP` in `.env`, or the full app.
 
 ```bash
-make start                 # full app: NIFTY and the four MCX tabs
+make start                 # full app: NIFTY, NSE shares and the four MCX tabs
 make start APP=nse         # NIFTY only
+make start APP=shares      # NSE shares only
 make start APP=bullion     # MCX bullion only
-make start APP=nse,bullion # both, as one app
+make start APP=nse,shares  # both, as one app
 make dev APP=bullion       # bullion, with reload and the Vite dev page
 ```
 
-To make one app the default, set `TRADEDISHA_APP=nse` (or `bullion`) in `.env`. Settings
-for one app only go in `.env.nse` or `.env.bullion` beside `.env`, and win over it for
+To make one app the default, set `TRADEDISHA_APP=nse` (or `shares`, `bullion`) in `.env`. Settings
+for one app only go in `.env.nse` (`.env.shares`, `.env.bullion`) beside `.env`, and win over it for
 that app (a different database or port, say); a list has a file of its own, with a dash for the
-comma (`.env.nse-bullion`). The startup log names the app and its
+comma (`.env.nse-shares`). The startup log names the app and its
 markets (`app=bullion feed=upstox markets=bullion,macro`) and any setting it ignores.
 
 Things to know:
@@ -252,8 +262,9 @@ Things to know:
   (with the recorded spot prices) without `TRADEDISHA_REPLAY_BULLION`, taking the latest
   day recorded for its markets: for example
   `TRADEDISHA_FEED_PROVIDER=replay TRADEDISHA_REPLAY_SPEED=60 make start APP=bullion`.
-- **Synthetic.** The synthetic feed walks each app's own markets, so all three run without
-  a login.
+  The shares app replays the recorded shares; another app does with `TRADEDISHA_REPLAY_SHARES=true`.
+- **Synthetic.** The synthetic feed walks each app's own markets, so every app runs without a
+  login.
 - **Bundles.** `make build APP=<app>` writes `dist/<app>/`: the app's code only (its
   wheels and page), its default `config/` files and `.env.example`, a `pyproject.toml`
   pinning every library to `uv.lock`, `MANIFEST`, a README, and `dist/<app>/run.sh`. Copy
@@ -371,9 +382,9 @@ not the tests, so run `make check` before calling something done.
 
 ```
 backend/packages/   core; the connectors upstox, ctrader and coinbase; the markets macro,
-                    nse and bullion; trade (paper trades and the bank); testsupport. Each is
+                    nse, shares and bullion; trade (paper trades and the bank); testsupport. Each is
                     src/tradedisha/<name>/ with tests/ beside it
-backend/apps/       full, nse, bullion: one app declaration each (the full app's tests too)
+backend/apps/       full, nse, shares, bullion: one app declaration each (the full app's tests too)
 frontend/src/       core/ (the page's frame), modules/<market>/, modules/trade/ (paper trades
                     and the bank), connectors/<name>/, apps/<app>.ts (what each app's page loads)
 config/             each package's files: core/ (params.toml, news-stocks.txt), nse/

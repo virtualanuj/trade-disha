@@ -301,7 +301,7 @@ order-book depth as out of scope for paper trading; this item changes that.
 
 **The stages** (each is in plan.md, Milestone E103):
 1. **App lists (built).** `nse,bullion` runs as one app with one page, and is what `full` is.
-2. See shares: list, search, live prices, circuit limits, depth, charts, recording.
+2. **See shares (built).** List, search, live prices, circuit limits, depth, charts, recording.
 3. Buy and sell: delivery and intraday buying, limit orders, charges, settlement, holdings.
 4. Company events: dividend, bonus, split.
 5. Short selling, and the auction for a share that cannot be bought back.
@@ -314,6 +314,22 @@ order-book depth as out of scope for paper trading; this item changes that.
 - Files and folders have a dash for the comma: `dist/nse-bullion/`, `.env.nse-bullion`,
   `tradedisha-nse-bullion.log`. A list reads `.env` and its own file, not `.env.nse`.
 - `make check` has a gate for the list too, about ten seconds more.
+
+**The builder's calls (stage 2, spec §32):**
+- One tab, "NSE shares", holds every share: one open on the left, the list and its search on the
+  right. The tab has no Signal, Market view, Open paper trades or Signals today panel.
+- Shares listed as funds (ETFs, such as gold and Nifty ones: 370 on the day) are left out: they are
+  not shares of a company, and the rules on margin, tax and company events differ.
+- An F&O stock is always on the list. One the owner added can be taken off; its recorded days stay.
+- The list holds at most 1,200 shares, since one Upstox login takes 1,500 instruments.
+- The page gets the list's prices once a second, and every move only for the open share, on a socket
+  of its own, so 218 shares do not slow NIFTY's frames.
+- The five levels are stored packed, and the previous close and day's range only when they change.
+  A tick takes about 200 bytes: about 1.7 GB a day, 35 GB a month, if shares tick as often as NIFTY.
+  How often they really do is not known until a live day is recorded.
+- The minutes before a late start are fetched only for a share that is opened.
+- The shares' own parameters (square-off, cut-off, default quantity) come with stage 3, and Upstox's
+  lists of intraday and MTF margins with the stages that charge by them: nothing reads them yet.
 
 ## Open
 

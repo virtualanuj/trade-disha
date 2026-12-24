@@ -24,7 +24,14 @@ from typing import Any
 from tradedisha.core.apps import app_file_name, app_names
 from tradedisha.core.main import create_app
 from tradedisha.core.modules import select_app
-from tradedisha.testsupport.apps import PACKAGES, app_settings, depends_on, installed, left_out
+from tradedisha.testsupport.apps import (
+    PACKAGES,
+    app_settings,
+    depends_on,
+    installed,
+    left_out,
+    other_apps,
+)
 
 BACKEND = PACKAGES.parent
 SUPPORT = PACKAGES / "testsupport" / "src" / "tradedisha" / "testsupport"
@@ -131,6 +138,9 @@ def gate(app: str) -> bool:
     present = sorted(p for p in left_out(app) if installed(p))
     if present:
         say(f"app gate: left-out packages are installed: {', '.join(present)}")
+        return False
+    if apps := sorted(other_apps(app)):
+        say(f"app gate: other apps are installed: {', '.join(apps)}")
         return False
     say(f"left out (not installed): {', '.join(sorted(left_out(app)))}")
     with tempfile.NamedTemporaryFile("w", suffix=".ini", delete=False) as f:

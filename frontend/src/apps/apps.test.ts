@@ -4,19 +4,22 @@ import { LISTED } from './choose'
 import { APP as FULL } from './full'
 import { joinApps } from './join'
 import { APP as NSE } from './nse'
+import { APP as SHARES } from './shares'
 import BULLION_DECL from '../../../backend/apps/bullion/src/tradedisha/apps/bullion.py?raw'
 import FULL_DECL from '../../../backend/apps/full/src/tradedisha/apps/full.py?raw'
 import NSE_DECL from '../../../backend/apps/nse/src/tradedisha/apps/nse.py?raw'
+import SHARES_DECL from '../../../backend/apps/shares/src/tradedisha/apps/shares.py?raw'
 
 /*
  * Each page lists the markets, features and connectors of its backend app: the same names,
  * in the same order, as `backend/apps/<app>`'s declaration, read as text. Apps run together
- * (`nse,bullion`) are joined as the backend joins them.
+ * (`nse,shares`) are joined as the backend joins them.
  */
 
 const DECLARATION: Record<string, string> = {
   full: FULL_DECL,
   nse: NSE_DECL,
+  shares: SHARES_DECL,
   bullion: BULLION_DECL,
 }
 
@@ -27,7 +30,7 @@ function names(source: string, field: string): string[] {
   return [...(m[1] ?? '').matchAll(/"([^"]+)"/g)].map((n) => n[1] ?? '')
 }
 
-describe.each([FULL, NSE, BULLION])('the $name app', (app: AppDefinition) => {
+describe.each([FULL, NSE, SHARES, BULLION])('the $name app', (app: AppDefinition) => {
   const source = DECLARATION[app.name] ?? ''
 
   it('has the backend app’s markets, features and connectors, in its order', () => {
@@ -40,10 +43,10 @@ describe.each([FULL, NSE, BULLION])('the $name app', (app: AppDefinition) => {
 })
 
 describe('apps in a list', () => {
-  const joined = joinApps([NSE, BULLION])
+  const joined = joinApps([NSE, SHARES, BULLION])
 
   it('are what the full app is, under their own names', () => {
-    expect(joined.name).toBe('nse,bullion')
+    expect(joined.name).toBe('nse,shares,bullion')
     expect(joined.modules).toEqual(FULL.modules)
     expect(joined.connectors).toEqual(FULL.connectors)
   })

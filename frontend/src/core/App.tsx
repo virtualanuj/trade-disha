@@ -61,7 +61,7 @@ const CHART_INTERVAL_KEY = 'tradedisha.chartInterval'
 const NO_PAGES: readonly PageEntry[] = []
 /** the panel an app without trades has not got; its saved place and state are kept */
 const NO_TRADES: readonly PanelId[] = ['trades']
-const ALL_PANELS: readonly PanelId[] = []
+const NONE_ABSENT: readonly PanelId[] = []
 
 /** the window's inner width in px, following resizes: what the panel sizes are clamped to */
 function useWindowWidth(): number {
@@ -142,7 +142,6 @@ export default function App({ app }: { app: AppDefinition }) {
   const hash = useHash()
   /** the Admin drawer open, for the browser's tab */
   const [drawer, setDrawer] = useState<string | null>(null)
-  const panels = usePanels(trading ? ALL_PANELS : NO_TRADES)
   const markets = useMemo(
     () => modules.flatMap((m) => (m.market ? [{ name: m.name, market: m.market }] : [])),
     [modules],
@@ -156,16 +155,27 @@ export default function App({ app }: { app: AppDefinition }) {
   const parametersEffectiveFrom = useMarketStore((s) => s.parametersEffectiveFrom)
   const applyParameters = useMarketStore((s) => s.applyParameters)
   const news = useMarketStore((s) => s.news)
-  /** the headlines list is on screen: dots stay, and the newest is recorded as seen */
-  const newsVisible = view === DASHBOARD && !panels.minimised.news
-  const newsSeenTs = useNewsSeen(news, newsVisible)
   /** the open tab's market: its panels, prices and hours (an MCX tab's are MCX's, spec §23.2) */
   const focusModule = moduleFor(modules, selected)
   const market = focusModule?.market
-  /** what a page filters by: every tab, and a market's own even before it loads */
+  /** the panels not on the page: the trades in an app without them, and those the open
+   * tab's market has not got */
+  const absent = useMemo(
+    () => [...(trading ? NONE_ABSENT : NO_TRADES), ...(market?.absent ?? NONE_ABSENT)],
+    [trading, market],
+  )
+  const panels = usePanels(absent)
+  /** the headlines list is on screen: dots stay, and the newest is recorded as seen */
+  const newsVisible = view === DASHBOARD && !panels.minimised.news
+  const newsSeenTs = useNewsSeen(news, newsVisible)
+  /** what a page filters by: every tab with trades, and a market's own even before it loads */
   const pageMarkets = useMemo(
     () => [
-      ...new Set(markets.flatMap(({ name, market: m }) => [...(tabsBy[name] ?? []), ...m.markets])),
+      ...new Set(
+        markets.flatMap(({ name, market: m }) =>
+          m.tradeGroup ? [...(tabsBy[name] ?? []), ...m.markets] : [],
+        ),
+      ),
     ],
     [markets, tabsBy],
   )
@@ -174,7 +184,11 @@ export default function App({ app }: { app: AppDefinition }) {
   const groups = useMemo(
     () =>
       tabGroups(
-        markets.map(({ name, market: m }) => ({ exchange: m.exchange, tabs: tabsBy[name] ?? [] })),
+        markets.map(({ name, market: m }) => ({
+          exchange: m.exchange,
+          tabs: tabsBy[name] ?? [],
+          labels: m.tabLabels,
+        })),
       ),
     [markets, tabsBy],
   )
@@ -377,9 +391,9 @@ export default function App({ app }: { app: AppDefinition }) {
                   onSelect={selectIndex}
                   onToggle={toggleExchange}
                 />
-                {panels.order.map((unit) => (
-                  <Fragment key={unit}>{units[unit]}</Fragment>
-                ))}
+                {panels.order.map((unit) =>
+                  absent.includes(unit) ? null : <Fragment key={unit}>{units[unit]}</Fragment>,
+                )}
               </section>
               <RightColumn
                 chain={

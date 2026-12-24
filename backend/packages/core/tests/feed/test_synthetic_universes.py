@@ -109,3 +109,33 @@ async def test_hours_are_read_at_each_round() -> None:
     )
     ticks = await collect(p, [NEAR], 5)
     assert all(t.ts >= opens_at for t in ticks)
+
+
+async def test_a_share_walks_on_its_price_step_with_five_levels_of_book() -> None:
+    share = SyntheticUniverse("RELIANCE", None, "NSE_EQ|S1", 2_950.0, 30.0, tick_size=0.1)
+    p = SyntheticProvider([share], ticks_per_second=2_000, seed=3)
+    await p.connect()
+    await p.subscribe(["NSE_EQ|S1"])
+    got = []
+    async for t in p.ticks():
+        got.append(t)
+        if len(got) == 50:
+            break
+    await p.close()
+
+    for t in got:
+        assert t.depth is not None
+        assert len(t.depth) == 5
+        prices = [x for bid, _, ask, _ in t.depth for x in (bid, ask)]
+        assert all(abs(x / 0.1 - round(x / 0.1)) < 1e-6 for x in (t.ltp, *prices))
+        assert [b for b, *_ in t.depth] == sorted((b for b, *_ in t.depth), reverse=True)
+        assert (t.bid, t.bid_qty, t.ask, t.ask_qty) == t.depth[0]
+        assert t.bid is not None
+        assert t.ask is not None
+        assert t.bid < t.ask
+        assert t.bid_qty5 == sum(q for _, q, _, _ in t.depth)
+        assert t.close_prev == 2_950.0
+        assert t.day_low is not None
+        assert t.day_high is not None
+        assert t.day_low <= t.ltp <= t.day_high
+    assert got[-1].volume == sum(t.ltq or 0 for t in got)

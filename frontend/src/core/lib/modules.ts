@@ -18,6 +18,7 @@ import type { Banner } from '../components/StatusBanner/banner'
 import { useMarketStore } from '../state/store'
 import type { Theme } from '../theme/useTheme'
 import type { FactorScope } from './factors'
+import type { PanelId } from './panels'
 import type { Reader } from './reader'
 
 /*
@@ -113,18 +114,23 @@ export interface RatesPartProps {
 export interface MarketContribution {
   /** the exchange its tabs are grouped under ('NSE', 'MCX') */
   exchange: string
+  /** its tabs' names where they are not their ids */
+  tabLabels?: Readonly<Record<string, string>>
+  /** the left column's panels its tabs have not got (a market without signals); a constant */
+  absent?: readonly PanelId[]
   /** whether a tab, signal or trade name is this market's (GOLD is bullion's) */
   claims: (name: string) => boolean
   /** every name no other market claims is this one's: NSE's indices, past ones too */
   rest?: boolean
   /** the Trade page's filters: its markets beyond its tabs (a metal not loaded) */
   markets: readonly string[]
-  /** its group in the trade summary: 'Index options', 'Bullion' */
-  tradeGroup: { key: string; label: string }
+  /** its group in the trade summary: 'Index options', 'Bullion'; absent: nothing on it is
+   * traded, so the Trade page does not name it */
+  tradeGroup?: { key: string; label: string }
   /** its factor switches in Config */
   factorScopes: readonly FactorScope[]
-  /** where its `neutral_band` sits: [section, group] */
-  biasBand: readonly [string, string]
+  /** where its `neutral_band` sits: [section, group]; absent: it has no bias */
+  biasBand?: readonly [string, string]
   /** the lots Config gives its signals' paper trades, when the signal does not say its own
    * (a bullion signal's `trade` does); absent: it has no such setting */
   defaultLots?: (params: ParamValues | undefined) => number | undefined

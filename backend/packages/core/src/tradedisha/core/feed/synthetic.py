@@ -4,7 +4,8 @@ Spot indices follow a mean-reverting random walk; futures track spot plus a smal
 options are priced from intrinsic value plus a time-value term that shrinks with
 moneyness, so the chain looks plausible on screen. A universe with no spot (an MCX metal,
 a currency future) walks on its first future, and its other futures follow it with a
-carry. Nothing here is a model of the market.
+carry. A share walks alone, on its own price step and with five levels of book. Nothing
+here is a model of the market.
 
 The provider knows the whole listed chain at the resolved expiry (not just the subscribed
 window) so re-centring can subscribe strikes that were not in the initial window.
@@ -17,6 +18,7 @@ import math
 import random
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
+from typing import Any
 
 from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.feed.provider import FeedHealth, FeedState, Tick
@@ -43,6 +45,8 @@ class SyntheticUniverse:
     linked: tuple[tuple[str, float], ...] = ()
     fut_oi: bool = False  # the futures carry open interest (bullion's OI vote reads it)
     is_open: Callable[[int], bool] | None = None  # ticks only while this is true; None: always
+    # A share (its key as `fut_key`, `anchor` its previous close): its price step.
+    tick_size: float | None = None
 
     @classmethod
     def from_master(cls, master: list[Instrument], r: ResolvedIndex) -> SyntheticUniverse:
@@ -96,6 +100,7 @@ class _Underlying:
     turnover: dict[str, float] = field(default_factory=dict)  # traded value, for its average
     lean: float = 0.0  # smoothed recent move in units of per-tick volatility; tilts the books
     oi: dict[str, int] = field(default_factory=dict)
+    day: tuple[float, float, float] | None = None  # a share's open, high and low
 
 
 class SyntheticProvider:
@@ -127,6 +132,7 @@ class SyntheticProvider:
         self._opt_meta: dict[str, tuple[float, str]] = {}  # key -> (strike, kind)
         self._premium: dict[str, float] = {}  # a spotless universe's future -> its premium
         self._fut_oi: set[str] = set()  # the universes whose futures carry OI
+        self._steps: dict[str, float] = {}  # a share -> its price step
         self._open: dict[str, Callable[[int], bool]] = {}  # index -> its hours, when given
         for u in universes:
             under = _Underlying(
@@ -138,6 +144,9 @@ class SyntheticProvider:
             if u.spot_key is not None:
                 self._key_owner[u.spot_key] = (u.index, "spot")
                 self._key_owner[u.fut_key] = (u.index, "fut")
+            elif u.tick_size is not None:
+                self._key_owner[u.fut_key] = (u.index, "share")
+                self._steps[u.index] = u.tick_size
             else:  # the walk steps on the first future; the others follow it
                 self._key_owner[u.fut_key] = (u.index, "walk")
                 self._premium[u.fut_key] = 0.0
@@ -237,6 +246,9 @@ class SyntheticProvider:
                 ltq=ltq,
                 **self._book(u.lean, 2_000),
             )
+        if role == "share":
+            u.price = self._step(u)
+            return self._share_tick(u, key, ts, self._steps[index])
         if role in ("walk", "linked"):
             if role == "walk":
                 u.price = self._step(u)
@@ -298,7 +310,48 @@ class SyntheticProvider:
             **self._book(u.lean, 200),
         )
 
-    def _book(self, lean: float, depth: int) -> dict[str, int]:
+    def _share_tick(self, u: _Underlying, key: str, ts: int, step: float) -> Tick:
+        """A share's trade: the walk's price on the share's step, five levels either side of
+        it, and the day's candle so far."""
+
+        def at(steps: int) -> float:
+            return round(round(u.price / step) * step + steps * step, 2)
+
+        ltp = at(0)
+        o, h, low = u.day or (ltp, ltp, ltp)
+        u.day = (o, max(h, ltp), min(low, ltp))
+        ltq = self._rng.randint(1, 200)
+        volume, atp = self._trade(u, key, ltp, ltq)
+        tilt = 0.5 * math.tanh(u.lean)
+
+        def qty(side: float) -> int:
+            return max(1, int(400 * (1 + side * tilt) * self._rng.uniform(0.2, 1.8)))
+
+        book = tuple((at(-i), qty(1), at(i), qty(-1)) for i in range(1, 6))
+        bids, asks = sum(b[1] for b in book), sum(b[3] for b in book)
+        return Tick(
+            key=key,
+            ts=ts,
+            ltp=ltp,
+            volume=volume,
+            bid=book[0][0],
+            ask=book[0][2],
+            close_prev=u.anchor,
+            bid_qty=book[0][1],
+            ask_qty=book[0][3],
+            bid_qty5=bids,
+            ask_qty5=asks,
+            tbq=bids * 20,
+            tsq=asks * 20,
+            atp=atp,
+            ltq=ltq,
+            day_open=u.day[0],
+            day_high=u.day[1],
+            day_low=u.day[2],
+            depth=book,
+        )
+
+    def _book(self, lean: float, depth: int) -> dict[str, Any]:
         """Resting quantities, heavier on the bid when `lean` is positive."""
         tilt = 0.5 * math.tanh(lean)
 

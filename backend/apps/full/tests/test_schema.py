@@ -23,8 +23,8 @@ from tradedisha.testsupport.apps import declaration
 LEGACY = Path(__file__).parent / "fixtures" / "legacy_018.sql"
 DROPPED = {"app_state", "instruments"}
 # the files that stand for the legacy chain: each package's baseline, and core's drop of the
-# two unused tables (trade had none); every later file changes the schema on purpose
-BASELINE = {"core": 2, "trade": 0}
+# two unused tables (trade and shares had none); every later file changes the schema on purpose
+BASELINE = {"core": 2, "trade": 0, "shares": 0}
 NSE_TABLES = {"ticks", "chain_minutes", "signal_outcomes", "gift_nifty", "institution_days"}
 
 type Shape = dict[str, tuple[object, ...]]
@@ -147,7 +147,14 @@ def test_a_database_the_chain_built_is_adopted_with_nothing_lost(tmp_path: Path)
         after = _rows(conn, table)
         assert [r[:width] for r in after] == rows
         assert {v for r in after for v in r[width:]} <= {None}
-    assert schema_versions(conn) == {"core": 10, "ctrader": 1, "nse": 4, "trade": 1, "upstox": 2}
+    assert schema_versions(conn) == {
+        "core": 10,
+        "ctrader": 1,
+        "nse": 4,
+        "shares": 1,
+        "trade": 1,
+        "upstox": 2,
+    }
     conn.row_factory = sqlite3.Row
     fresh = connect(tmp_path / "fresh.sqlite")
     assert _shape(conn, leave_out=set()) == _shape(fresh, leave_out=set())

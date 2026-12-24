@@ -37,6 +37,7 @@ async def client_metrics(body: ClientLatencyIn, state: State) -> Response:
             ),
         ),
         ("mcx", body.mcx),
+        ("shares", body.shares),
         ("spot", body.spot),
     )
     for market, samples in markets:

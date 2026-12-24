@@ -6,7 +6,7 @@ const once = <T extends { name: string }>(all: readonly T[]): T[] => [
 ]
 
 /**
- * Apps run together (`TRADEDISHA_APP=nse,bullion`) as one page, in the order given
+ * Apps run together (`TRADEDISHA_APP=nse,shares`) as one page, in the order given
  * (`chosenApps`) and joined as the backend joins them (`core:apps.py:find_app`): each app's own
  * market (its first), then the markets they read (macro), then the features (the trades). The
  * build writes the module that calls this (`vite.config.ts`).

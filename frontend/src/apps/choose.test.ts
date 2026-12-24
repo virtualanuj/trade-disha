@@ -6,7 +6,8 @@ describe('chosenApps', () => {
   it.each([
     ['full', ['full']],
     ['nse', ['nse']],
-    ['nse,bullion', ['nse', 'bullion']],
+    ['nse,shares', ['nse', 'shares']],
+    ['bullion,shares,nse', ['nse', 'shares', 'bullion']],
     ['bullion,nse', ['nse', 'bullion']],
     [' bullion , nse, nse', ['nse', 'bullion']],
     ['bullion,', ['bullion']],
@@ -15,7 +16,7 @@ describe('chosenApps', () => {
   })
 
   it.each(['nope', 'nse,nope', '', ','])('refuses %j and names the apps there are', (typed) => {
-    expect(() => chosenApps(typed)).toThrow(/the page is built for full, nse, bullion/)
+    expect(() => chosenApps(typed)).toThrow(/the page is built for full, nse, shares, bullion/)
   })
 
   it.each(['full,nse', 'bullion,full'])('refuses full in a list (%j)', (typed) => {

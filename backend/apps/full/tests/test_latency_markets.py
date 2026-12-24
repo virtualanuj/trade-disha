@@ -22,6 +22,7 @@ def test_the_full_app_keeps_every_markets_hops(client: TestClient) -> None:
     markets' in the app's order, the connectors', then the shared loop lag."""
     assert app_state(client).latency.hops == (
         *market_hops("nse"),
+        *market_hops("shares"),
         *market_hops("mcx"),
         "bullion_eval_lag",
         *market_hops("spot"),

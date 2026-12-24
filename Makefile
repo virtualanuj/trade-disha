@@ -1,6 +1,6 @@
 .PHONY: bench bench-attach bench-docker bench-fixture check gate backend build compact env-example frontend dev setup start
 
-# APP=nse or APP=bullion runs that app (TRADEDISHA_APP), APP=nse,bullion both as one;
+# APP=nse, APP=shares or APP=bullion runs that app (TRADEDISHA_APP), APP=nse,shares both as one;
 # unset, the .env's or the full app
 APP ?=
 APP_ENV = $(if $(APP),TRADEDISHA_APP='$(APP)' ,)
@@ -13,8 +13,8 @@ setup:          ## install backend and frontend dependencies and git hooks
 check:          ## run every lint, type and test gate, the app gates included
 	./scripts/check.sh
 
-gate:           ## one app's gate in its own environment (APP=nse, APP=bullion or a list)
-	./scripts/app-gate.sh '$(or $(APP),$(error APP=nse, APP=bullion or APP=nse,bullion))'
+gate:           ## one app's gate in its own environment (APP=nse, shares, bullion or a list)
+	./scripts/app-gate.sh '$(or $(APP),$(error APP=nse, APP=shares, APP=bullion or APP=nse,shares))'
 
 backend:        ## run the API on http://127.0.0.1:8000 with reload
 	cd backend && $(APP_ENV)uv run tradedisha
@@ -34,7 +34,7 @@ start:          ## build the app's bundle and run it on http://127.0.0.1:8000, t
 compact:        ## give deleted ticks' space back to the disk (stop the app first)
 	cd backend && uv run python -m tradedisha.core.tools.compact
 
-# APPS="nse bullion" limits the apps compared; ARGS passes more (--help lists them)
+# APPS="nse shares" limits the apps compared; ARGS passes more (--help lists them)
 BENCH = cd backend && uv run python -m tradedisha.testsupport.bench
 BENCH_APPS = $(if $(APPS),--apps $(APPS))
 

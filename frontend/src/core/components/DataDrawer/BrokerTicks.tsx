@@ -229,6 +229,15 @@ function side(px: number | null, qty: number | null): string {
   return qty == null ? fmtPrice(px) : `${fmtPrice(px)} × ${fmtCount(qty)}`
 }
 
+/** any field of an opened tick; a share's book a level at a time, `bid × qty | ask × qty` */
+function fieldText(v: Row[keyof Row]): string {
+  if (v == null) return '—'
+  if (!Array.isArray(v)) return String(v)
+  return v
+    .map(([bid, bidQty, ask, askQty]) => `${side(bid, bidQty)} | ${side(ask, askQty)}`)
+    .join('; ')
+}
+
 const COLS_WITH_LAG = 17
 
 const TickRow = memo(function TickRow({
@@ -280,7 +289,7 @@ const TickRow = memo(function TickRow({
                 .map((k) => (
                   <div key={k} className="flex justify-between gap-2">
                     <dt className="font-sans text-fg-muted">{k}</dt>
-                    <dd className="text-fg">{row[k] == null ? '—' : String(row[k])}</dd>
+                    <dd className="text-fg">{fieldText(row[k])}</dd>
                   </div>
                 ))}
             </dl>

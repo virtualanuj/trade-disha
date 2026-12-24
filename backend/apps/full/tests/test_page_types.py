@@ -41,8 +41,8 @@ NOT_ON_THE_PAGE = {
     "TradeStatsOut",
     "TradeSummaryOut",
 }
-# what another module adds to a core type: HealthResponse carries bullion's own health
-ADDED_BY = {"HealthResponse": "BullionHealth"}
+# what other modules add to a core type: HealthResponse carries each market's own health
+ADDED_BY = {"HealthResponse": ("SharesHealth", "BullionHealth")}
 
 INTERFACE = re.compile(r"^export interface (\w+)(?: extends ([\w, ]+))? \{\n(.*?)^\}", re.M | re.S)
 FIELD = re.compile(r"^  (\w+)\??:(.*?)(?=^  \w|\Z)", re.M | re.S)
@@ -102,7 +102,9 @@ def test_every_model_has_its_type_on_the_page() -> None:
 
 @pytest.mark.parametrize("name", sorted(set(MODELS) - NOT_ON_THE_PAGE))
 def test_the_page_type_has_the_models_fields(name: str) -> None:
-    typed = PAGE[RENAMED.get(name, name)] | PAGE.get(ADDED_BY.get(name, ""), {})
+    typed = dict(PAGE[RENAMED.get(name, name)])
+    for extra in ADDED_BY.get(name, ()):
+        typed |= PAGE[extra]
     fields = MODELS[name].model_fields
     assert set(typed) == set(fields)
     if name.endswith("In"):

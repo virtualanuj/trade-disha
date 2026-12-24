@@ -11,14 +11,22 @@ export interface TabGroup {
 
 /**
  * Each market's tab ids under its exchange, in the app's order (NSE: the indices; MCX: one
- * tab per contract loaded). A group with no tabs is left out.
+ * tab per contract loaded; Shares: one tab for them all). A group with no tabs is left out.
  */
 export function tabGroups(
-  markets: readonly { exchange: Exchange; tabs: readonly string[] }[],
+  markets: readonly {
+    exchange: Exchange
+    tabs: readonly string[]
+    /** a tab's name where it is not its id (`MarketContribution.tabLabels`) */
+    labels?: Readonly<Record<string, string>> | undefined
+  }[],
 ): TabGroup[] {
   return markets
     .filter((m) => m.tabs.length > 0)
-    .map((m) => ({ exchange: m.exchange, tabs: m.tabs.map((id) => ({ id, label: id })) }))
+    .map((m) => ({
+      exchange: m.exchange,
+      tabs: m.tabs.map((id) => ({ id, label: m.labels?.[id] ?? id })),
+    }))
 }
 
 /** Every tab's id, in order: what the rates strip may open. */

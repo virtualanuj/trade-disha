@@ -1,6 +1,6 @@
 # The uv workspace: one package per part of the suite under packages/,
 # one package per deployable app under apps/. This root is virtual: a plain `uv sync`
-# installs its `dev` group, which names the three apps (so every member) and testsupport.
+# installs its `dev` group, which names the apps (so every member) and testsupport.
 
 [tool.uv.workspace]
 members = ["packages/*", "apps/*"]
@@ -8,6 +8,7 @@ members = ["packages/*", "apps/*"]
 [tool.uv.sources]
 tradedisha-app-full = { workspace = true }
 tradedisha-app-nse = { workspace = true }
+tradedisha-app-shares = { workspace = true }
 tradedisha-app-bullion = { workspace = true }
 tradedisha-testsupport = { workspace = true }
 
@@ -15,6 +16,7 @@ tradedisha-testsupport = { workspace = true }
 dev = [
     "tradedisha-app-full",
     "tradedisha-app-nse",
+    "tradedisha-app-shares",
     "tradedisha-app-bullion",
     "tradedisha-testsupport",
     "pytest>=8.3",
@@ -60,11 +62,13 @@ mypy_path = [
     "packages/coinbase/src",
     "packages/macro/src",
     "packages/nse/src",
+    "packages/shares/src",
     "packages/bullion/src",
     "packages/trade/src",
     "packages/testsupport/src",
     "apps/full/src",
     "apps/nse/src",
+    "apps/shares/src",
     "apps/bullion/src",
 ]
 files = ["packages", "apps"]

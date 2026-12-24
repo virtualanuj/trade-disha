@@ -41,6 +41,19 @@ def _message() -> pb.FeedResponse:
     return msg
 
 
+def test_a_share_keeps_the_books_levels() -> None:
+    msg = pb.FeedResponse(type=pb.live_feed, currentTs=NOW)
+    share = msg.feeds["NSE_EQ|INE002A01018"].fullFeed.marketFF
+    share.ltpc.CopyFrom(pb.LTPC(ltp=2_950.0, ltt=NOW, ltq=5, cp=2_940.0))
+    share.marketLevel.bidAskQuote.add(bidQ=120, bidP=2_949.9, askQ=80, askP=2_950.1)
+    share.marketLevel.bidAskQuote.add(bidQ=45, bidP=2_949.8)  # nobody offers a second level
+
+    (tick,) = decode(msg)
+
+    assert tick.depth == ((2_949.9, 120, 2_950.1, 80), (2_949.8, 45, 0.0, 0))
+    assert (tick.bid, tick.ask, tick.bid_qty5, tick.ask_qty5) == (2_949.9, 2_950.1, 165, 80)
+
+
 def test_decode_index_and_option() -> None:
     by_key = {t.key: t for t in decode(_message())}
 

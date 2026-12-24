@@ -5,7 +5,8 @@ A **store** is one market's share of a tick table, declared by its package
 in the shared `bullion_ticks`. A shared key (the near gold future, in macro and in bullion)
 has two owners, recorded per day in `tick_owners` as it is written. A store's prune records
 how far that store has let go (`prune_marks`); a key's day of ticks is deleted once every
-owner's store has let go of that day. Rows in `ticks` have no owner rows: nse's alone.
+owner's store has let go of that day. Rows in `ticks` and `share_ticks` have no owner rows:
+they are nse's and shares' alone.
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ from tradedisha.core.store.ticks import PRUNE_BATCH, TickTable, day_bounds_ms
 IST_OFFSET_MS = 19_800_000  # IST is UTC+5:30 all year
 DAY_MS = 86_400_000
 _EPOCH = date(1970, 1, 1)
-TICK_TABLES: tuple[TickTable, ...] = ("ticks", "bullion_ticks")
+TICK_TABLES: tuple[TickTable, ...] = ("ticks", "bullion_ticks", "share_ticks")
 OWNED_TABLE: TickTable = "bullion_ticks"  # the only table with owner rows
 
 
@@ -175,7 +176,7 @@ def read_groups(
     """Every key's ticks per IST day, with the owners recorded for them (through the
     `(key, ts)` index: no table rows are read)."""
     present = {str(r[0]) for r in conn.execute("SELECT name FROM sqlite_master")}
-    tables = [t for t in tables if t in present]  # `ticks` is NSE's: not in every file
+    tables = [t for t in tables if t in present]  # `ticks` is NSE's, `share_ticks` shares'
     owners: dict[tuple[str, str], set[str]] = {}
     if OWNED_TABLE in tables:
         for r in conn.execute("SELECT day, key, market FROM tick_owners"):

@@ -10,7 +10,7 @@ APP = AppDeclaration(
         "bullion",
         "macro",
     ),
-    position=2,  # its place in a list of apps (`nse,bullion`)
+    position=3,  # its place in a list of apps (`nse,bullion`)
     features=("trade",),
     connectors=(
         "upstox",

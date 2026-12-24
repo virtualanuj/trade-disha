@@ -142,7 +142,11 @@ describe('the open tab (each module gives its tabs)', () => {
 
   it('opens on the first market’s first tab, NSE’s in the full app', () => {
     hello({ instruments: [makeIndex()], bullion: { metals: [metal], ratio: null } })
-    expect(useMarketStore.getState().tabs).toEqual({ nse: ['NIFTY'], bullion: ['GOLD'] })
+    expect(useMarketStore.getState().tabs).toEqual({
+      nse: ['NIFTY'],
+      shares: [],
+      bullion: ['GOLD'],
+    })
     expect(useMarketStore.getState().selectedIndex).toBe('NIFTY')
   })
 

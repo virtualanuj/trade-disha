@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import sqlite3
+import struct
 from collections.abc import Iterator, Sequence
 from datetime import date, datetime, timedelta
-from typing import Literal
+from typing import Any, Literal
 
 from tradedisha.core.clock import IST, ist_to_ms, ms_to_ist
-from tradedisha.core.feed.provider import Tick
+from tradedisha.core.connections import FUTURES_PREFIX, SPOT_PREFIX
+from tradedisha.core.feed.provider import Level, Tick
 from tradedisha.core.store.db import transaction
 
 FLOW_COLS = ("bid_qty", "ask_qty", "bid_qty5", "ask_qty5", "tbq", "tsq", "atp", "ltq")
@@ -20,12 +22,75 @@ COLS = (
 )
 DAY_COLS = ("day_open", "day_high", "day_low")  # the feed's day candle, sent for MCX futures
 
-# NSE ticks, and MCX bullion ticks kept apart so evening trading never stretches a replay.
-TickTable = Literal["ticks", "bullion_ticks"]
+# A share's columns: no option's fields, and the best quote and the five-level sums only in
+# `depth`, which they are read back from.
+SHARE_COLS = (
+    *("key", "ts", "ltp", "volume", "ltq", "atp", "tbq", "tsq", "depth", "close_prev"),
+    *DAY_COLS,
+)
+# the fields the feed repeats on every tick: each is stored only when it changes for a key
+REPEATED = ("close_prev", *DAY_COLS)
+
+# NSE ticks; MCX bullion ticks, kept apart so evening trading never stretches a replay; and
+# the shares', many times the index's.
+TickTable = Literal["ticks", "bullion_ticks", "share_ticks"]
 TABLE_COLS: dict[TickTable, tuple[str, ...]] = {
     "ticks": COLS,
     "bullion_ticks": (*COLS, *DAY_COLS),
+    "share_ticks": SHARE_COLS,
 }
+
+SHARE_PREFIX = "NSE_EQ|"
+# Side markets with their own trackers and tables (spec §23, §16.1, §32): MCX, NSE currency
+# and shares. "US|": the US ETFs that older recorded days hold: a bullion replay of such a day
+# still plays them, and they must stay out of the index pipeline. "CT|": the spot metals;
+# "CB|": the world's gold and silver futures.
+SIDE_MARKET_SEGMENTS = ("MCX_FO|", "NCD_FO|", "US|", SPOT_PREFIX, FUTURES_PREFIX, SHARE_PREFIX)
+
+
+def table_for(key: str) -> TickTable:
+    """The table a key's ticks are recorded in, by its segment."""
+    if key.startswith(SHARE_PREFIX):
+        return "share_ticks"
+    return "bullion_ticks" if key.startswith(SIDE_MARKET_SEGMENTS) else "ticks"
+
+
+BOOK_LEVELS = 5
+_BOOK = struct.Struct("<" + "IIII" * BOOK_LEVELS)  # bid and ask in paise, with their quantities
+_MOST = 2**32 - 1
+
+
+def pack_book(book: Sequence[Level] | None) -> bytes | None:
+    """The five levels as the 80 bytes `share_ticks.depth` holds; an absent level is zeros."""
+    if not book:
+        return None
+    cells: list[int] = []
+    for bid, bid_qty, ask, ask_qty in book[:BOOK_LEVELS]:
+        cells += (round(bid * 100), min(bid_qty, _MOST), round(ask * 100), min(ask_qty, _MOST))
+    cells += [0] * (4 * BOOK_LEVELS - len(cells))
+    return _BOOK.pack(*cells)
+
+
+def unpack_book(raw: bytes | None) -> tuple[Level, ...] | None:
+    if raw is None:
+        return None
+    c = _BOOK.unpack(raw)
+    return tuple((c[i] / 100, c[i + 1], c[i + 2] / 100, c[i + 3]) for i in range(0, len(c), 4))
+
+
+def book_quote(book: Sequence[Level] | None) -> dict[str, Any]:
+    """A tick's best quote and five-level sums, out of its book; None where a side is empty."""
+    if not book:
+        return {}
+    bid, bid_qty, ask, ask_qty = book[0]
+    return {
+        "bid": bid or None,
+        "bid_qty": bid_qty or None,
+        "ask": ask or None,
+        "ask_qty": ask_qty or None,
+        "bid_qty5": sum(level[1] for level in book) or None,
+        "ask_qty5": sum(level[3] for level in book) or None,
+    }
 
 
 type GreekValues = tuple[float | None, ...]  # in the order of GREEK_COLS
@@ -48,7 +113,8 @@ class TickStore:
     def __init__(
         self, conn: sqlite3.Connection, *, batch_size: int = 500, table: TickTable = "ticks"
     ) -> None:
-        """`table` is NSE `ticks` or `bullion_ticks`, which adds the feed's day candle."""
+        """`table` is NSE `ticks`; `bullion_ticks`, which adds the feed's day candle; or
+        `share_ticks`, which adds that and the book."""
         self._conn = conn
         self._table = table
         self._cols = TABLE_COLS[table]
@@ -58,22 +124,29 @@ class TickStore:
         )
         self._batch_size = batch_size
         self._buffer: list[tuple[object, ...]] = []
-        self._close_prev: dict[str, float] = {}  # last previous-close stored per key
+        # what this table stores only on a change, and each key's last stored values
+        self._repeated = REPEATED if table == "share_ticks" else ("close_prev",)
+        self._stored: dict[str, dict[str, float]] = {}
         self._greeks: dict[str, GreekValues] = {}  # last greeks stored per key
         self.written = 0
 
     def add(self, tick: Tick) -> None:
         """Buffer a tick; the batch is written once `batch_size` are waiting."""
-        # The feed repeats the previous close on every tick; store it only when it changes.
-        close_prev = tick.close_prev
-        if close_prev is not None:
-            if self._close_prev.get(tick.key) == close_prev:
-                close_prev = None
-            else:
-                self._close_prev[tick.key] = close_prev
         row = {c: getattr(tick, c) for c in self._cols}
-        row["close_prev"] = close_prev
-        row.update(zip(GREEK_COLS, self._new_greeks(tick), strict=True))
+        # The feed repeats the previous close on every tick; store it only when it changes.
+        stored = self._stored.setdefault(tick.key, {})
+        for c in self._repeated:
+            value = row[c]
+            if value is None:
+                continue
+            if stored.get(c) == value:
+                row[c] = None
+            else:
+                stored[c] = value
+        if self._table == "share_ticks":
+            row["depth"] = pack_book(tick.depth)
+        else:
+            row.update(zip(GREEK_COLS, self._new_greeks(tick), strict=True))
         self._buffer.append(tuple(row.values()))
         if len(self._buffer) >= self._batch_size:
             self.flush()
@@ -240,7 +313,11 @@ class TickStore:
         return list(reversed(out))
 
     def _to_tick(self, r: sqlite3.Row) -> Tick:
-        return Tick(**{c: r[c] for c in self._cols})
+        row = {c: r[c] for c in self._cols}
+        if self._table == "share_ticks":
+            row["depth"] = unpack_book(row["depth"])
+            row.update(book_quote(row["depth"]))
+        return Tick(**row)
 
     def count(self) -> int:
         return int(self._conn.execute(f"SELECT COUNT(*) FROM {self._table}").fetchone()[0])

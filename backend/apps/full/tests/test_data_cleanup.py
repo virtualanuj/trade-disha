@@ -143,7 +143,14 @@ def test_the_full_app_prunes_every_owner_at_once(client: TestClient) -> None:
     _record_old_day(conn, date(2026, 11, 11))
 
     usage = client.get(f"/api/data/usage?until_date={OLD}").json()
-    assert [s["id"] for s in usage["stores"]] == ["nse", "bullion", "spot", "futures", "macro"]
+    assert [s["id"] for s in usage["stores"]] == [
+        "nse",
+        "shares",
+        "bullion",
+        "spot",
+        "futures",
+        "macro",
+    ]
     assert usage["prune_rows"] == 1 + 3 + 2 + 4  # a shared row counted once
     assert all(s["kept"] == [] for s in usage["stores"])
 
@@ -224,5 +231,6 @@ def test_the_installed_stores_are_each_declared_once() -> None:
         ("futures", "bullion", "bullion_ticks"),
         ("macro", "macro", "bullion_ticks"),
         ("nse", "nse", "ticks"),
+        ("shares", "shares", "share_ticks"),
         ("spot", "bullion", "bullion_ticks"),
     ]

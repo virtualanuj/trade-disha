@@ -9,7 +9,8 @@ TradeDisha is a single-user, localhost trading assistant for NSE index options
 (NIFTY). It takes a live broker feed, computes a bullish/bearish bias at each
 1-minute close, raises buy-call / buy-put signals with the evidence shown, and tracks
 paper trades. It does the same for MCX gold and silver futures (buy or sell the near-month
-future, MCX tabs). One Python process (FastAPI + asyncio + one SQLite file) and one React
+future, MCX tabs), and shows NSE's shares live on a tab of their own (prices only so far). One
+Python process (FastAPI + asyncio + one SQLite file) and one React
 page.
 
 **Hard rule: there is no real-order code path, and none is ever added, not even behind a
@@ -27,9 +28,9 @@ make backend    # API on http://127.0.0.1:8000, reload on change
 make frontend   # Vite on http://localhost:5173, proxies /api and /ws to the backend
 make dev        # both at once (backend in the background; Ctrl-C stops the frontend)
 make start      # build the app's bundle (dist/<app>/) and run it on :8000, the repo as home
-make start APP=nse      # the NSE-only app; APP=bullion the bullion-only one (also on
+make start APP=nse      # the NSE-only app; APP=shares, APP=bullion the other lean ones (also on
 make dev APP=bullion    # backend, build and dev); unset, TRADEDISHA_APP in .env, else full
-make start APP=nse,bullion  # apps in a list run as one (spec §2.2); full is never in a list
+make start APP=nse,shares   # apps in a list run as one (spec §2.2); full is never in a list
 make build APP=bullion  # the bundle alone: wheels, page, config, pinned pyproject, run.sh
 make env-example        # regenerate .env.example from the settings models
 make check      # every gate: ruff check, ruff format --check, mypy, pytest, the app gates,
@@ -71,29 +72,30 @@ A milestone is not done while `make check` is red. The pre-commit hook runs ruff
 
 `TRADEDISHA_FEED_PROVIDER` in `.env` selects the feed. Settings (spec §3.1) are per package:
 `core:config.py:CoreSettings` and a model on it in each package (`nse:config.py`,
-`macro:config.py`, `bullion:config.py`, `upstox:config.py`, `ctrader:config.py`), named by
-its module or connector (`settings_model`); the app's settings are one object of a class
-composed from its packages' models (`core:appsettings.py`), and a package reads its keys
-through `settings_as(settings, NseSettings)` (the parts' `settings` property does it).
-They come from the home folder's `.env`, then `.env.<app>`, then the real environment; the
-home folder is `TRADEDISHA_HOME` (real environment only; the repo by default) and relative
-paths are its. A new key goes in its package's model with a docstring (the help in
-`.env.example`), then `make env-example` (a test checks the file is current). Tests build
-the full app's settings with `testsupport:settings.py:FullSettings`, and a package's own
-tests its own model. The feeds:
+`shares:config.py`, `macro:config.py`, `bullion:config.py`, `upstox:config.py`,
+`ctrader:config.py`), named by its module or connector (`settings_model`); the app's settings are
+one object of a class composed from its packages' models (`core:appsettings.py`), and a package
+reads its keys through `settings_as(settings, NseSettings)` (the parts' `settings` property does
+it). They come from the home folder's `.env`, then `.env.<app>`, then the real environment; the
+home folder is `TRADEDISHA_HOME` (real environment only; the repo by default) and relative paths
+are its. A new key goes in its package's model with a docstring (the help in `.env.example`),
+then `make env-example` (a test checks the file is current). Tests build the full app's settings
+with `testsupport:settings.py:FullSettings`, and a package's own tests its own model. The feeds:
 
-- `synthetic` (default): random-walk market, ticks around the clock, ignores market hours.
-  NIFTY, and (`TRADEDISHA_SYNTHETIC_MCX`, on by default) MCX bullion and the macro
-  contracts from generated instruments (`macro:instruments/synthetic_master.py`,
-  `bullion:instruments/synthetic_master.py`); the test fixtures turn MCX off.
-  Tests use this through the `settings` / `client` fixtures in `testsupport:plugin.py`.
-- `replay`: replays a recorded day from SQLite and drives the app clock from tick
-  timestamps. `TRADEDISHA_REPLAY_SPEED=0` runs flat out; `TRADEDISHA_REPLAY_DROP` withholds
-  time ranges for fault injection; `TRADEDISHA_REPLAY_BULLION=true` also replays the day's
-  `bullion_ticks`, the recorded cTrader spot prices included (contracts from the cached
-  MCX file, no network). Each app replays its own markets' tables (`MarketPart.table`):
-  the bullion app plays `bullion_ticks` alone, without the flag, and takes the latest day
-  from them. Replay does not re-record ticks.
+- `synthetic` (default): random-walk market, ticks around the clock, ignores market hours. NIFTY,
+  `TRADEDISHA_SYNTHETIC_SHARES` F&O stocks (20; `shares:instruments/synthetic_master.py`), and
+  (`TRADEDISHA_SYNTHETIC_MCX`, on by default) MCX bullion and the macro contracts from generated
+  instruments (`macro:instruments/synthetic_master.py`,
+  `bullion:instruments/synthetic_master.py`); the test fixtures turn MCX off. Tests use this
+  through the `settings` / `client` fixtures in `testsupport:plugin.py`.
+- `replay`: replays a recorded day from SQLite and drives the app clock from tick timestamps.
+  `TRADEDISHA_REPLAY_SPEED=0` runs flat out; `TRADEDISHA_REPLAY_DROP` withholds time ranges for
+  fault injection; `TRADEDISHA_REPLAY_BULLION=true` also replays the day's `bullion_ticks`, the
+  recorded cTrader spot prices included (contracts from the cached MCX file, no network);
+  `TRADEDISHA_REPLAY_SHARES=true` replays its `share_ticks`. Each app replays its own markets'
+  tables (`MarketPart.table`): the bullion app plays `bullion_ticks` alone and the shares app
+  `share_ticks`, without the flag, and each takes the latest day from its own. Replay does not
+  re-record ticks.
 - `upstox`: live feed; on Upstox's year-long Analytics Token (the default, saved in Admin →
   Upstox, spec §14.4), or a daily login through the app, which needs the API key/secret. MCX hours
   are `TRADEDISHA_MCX_OPEN` / `TRADEDISHA_MCX_CLOSE` (23:30, or 23:55 while the US is on
@@ -108,18 +110,18 @@ because synthetic and live data use the same instrument keys. `data/` is gitigno
 ## Backend architecture (`backend/packages/`)
 
 The backend is a uv workspace of packages, each `packages/<name>/src/tradedisha/<name>/`
-(`tradedisha` is a PEP 420 namespace, with no `__init__.py` of its own) with its tests beside it in
-`packages/<name>/tests/`: `core`, the connectors `upstox`, `ctrader` and `coinbase`, the markets
-`macro`, `nse` and `bullion`, the feature `trade` (paper trades, the bank, the hints), and
-`testsupport` (development only). `apps/full`, `apps/nse`
-and `apps/bullion` each hold one declaration (`core:apps.py:AppDeclaration`); tests that need
-the whole app are in `backend/apps/full/tests/`. Paths below are written
-`<package>:<path in the package>`. The layering is checked by
-`backend/packages/core/tests/test_boundaries.py`: core ← connectors, core ← trade, core ← macro ←
-{nse, bullion}; markets never import a connector nor each other, nothing imports `trade`, and
-core imports no market (its list of known crossings is empty and stays so).
-`backend/packages/core/tests/test_no_orders.py` scans every installed connector, and `trade`,
-for an order, position or trade call; `trade` may import nothing that reaches a network.
+(`tradedisha` is a PEP 420 namespace, with no `__init__.py` of its own) with its tests beside it
+in `packages/<name>/tests/`: `core`, the connectors `upstox`, `ctrader` and `coinbase`, the
+markets `macro`, `nse`, `shares` and `bullion`, the feature `trade` (paper trades, the bank, the
+hints), and `testsupport` (development only). `apps/full`, `apps/nse`, `apps/shares` and
+`apps/bullion` each hold one declaration (`core:apps.py:AppDeclaration`); tests that need the
+whole app are in `backend/apps/full/tests/`. Paths below are written `<package>:<path in the
+package>`. The layering is checked by `backend/packages/core/tests/test_boundaries.py`: core ←
+connectors, core ← trade, core ← shares, core ← macro ← {nse, bullion}; markets never import a
+connector nor each other, nothing imports `trade`, and core imports no market (its list of known
+crossings is empty and stays so). `backend/packages/core/tests/test_no_orders.py` scans every
+installed connector, and `trade`, for an order, position or trade call; `trade` may import
+nothing that reaches a network.
 
 Where a new thing goes (docs/developer.md section 2 has the checklists):
 
@@ -127,7 +129,7 @@ Where a new thing goes (docs/developer.md section 2 has the checklists):
   the database, the API and WS frame, logs), never naming a market. A market
   reaches core only through the seams (`AppModule`, `MarketPart`, `FrameSource`,
   `ParamSection`, `EventKind`, `TickStoreKind`).
-- **A market package** (`nse`, `bullion`): its instruments, indicators, engines, tables,
+- **A market package** (`nse`, `shares`, `bullion`): its instruments, indicators, engines, tables,
   routes, frames, parameter section and page module. A new market is a new package with
   its `AppModule` entry point, added to the apps that carry it.
 - **macro**: data both markets' votes read (USD/INR, crude, the MCX gold and silver near
@@ -144,26 +146,26 @@ Where a new thing goes (docs/developer.md section 2 has the checklists):
 `ctrader`, `coinbase`) declares a `ConnectorDeclaration` in the `tradedisha.connectors` entry-point
 group, and `build_state` opens one connection per connector (`AppState.connections`).
 Markets never call a broker: they take capability objects (`InstrumentSource`,
-`CandleSource`, `QuoteSource`, `OptionChainSource`, `NewsSource`, `LoginState`,
+`CandleSource`, `DailyCandleSource`, `QuoteSource`, `OptionChainSource`, `NewsSource`, `LoginState`,
 `MarketDaySource`; core types only) from the session. The session's `ConnectionHub` binds roles to connections
 (`exchange_feed`, `spot_metals`, from the settings of those names; replay and synthetic
 are one `StandIn` on `exchange_feed`), counts each market's keys per connection (owners
-`nse`, `nse_next`, `bullion`, `bullion_options`, `macro`, `world`, and `nse_held` /
+`nse`, `nse_next`, `shares`, `bullion`, `bullion_options`, `macro`, `world`, and `nse_held` /
 `bullion_held` for open trades' contracts), pumps every
 stream onto the tick bus and reports health per connection (`limited`: Upstox's
 two-socket limit). Tests fake Upstox's REST with `testsupport:upstox.py:upstox_rest`.
 
-`core:main.py:build_state` constructs every long-lived object once and hangs it on
-`app.state.td` as an `AppState`; routers reach it through the `State` dependency in
-`core:api/deps.py`. `TRADEDISHA_APP` (`full`, `nse`, `bullion`, or a list: `nse,bullion`) picks the app
-(`core:modules.py:select_app`): an ordered list of market modules. Each market package
-declares an `AppModule` (`nse:module.py`, `bullion:module.py`, `macro:module.py`; the
+`core:main.py:build_state` constructs every long-lived object once and hangs it on `app.state.td`
+as an `AppState`; routers reach it through the `State` dependency in `core:api/deps.py`.
+`TRADEDISHA_APP` (`full`, `nse`, `shares`, `bullion`, or a list: `nse,shares`) picks the app
+(`core:modules.py:select_app`): an ordered list of market modules. Each market package declares
+an `AppModule` (`nse:module.py`, `shares:module.py`, `bullion:module.py`, `macro:module.py`; the
 `tradedisha.modules` entry-point group) giving its routers, its frame source
 (`core:api/frames.py:FrameSource`), its signal part, its quotes and its **market part**
-(`MarketPart`: `nse:market/part.py:NseMarket`, `bullion:market/part.py:BullionMarket`,
-`macro:market/part.py:MacroMarket`). The first market in the app gives its clock,
-liveness and banner (MCX's in the bullion app). The centre of the runtime is
-`core:market/session.py:Session`, which owns the connection hub, builds the parts and
+(`MarketPart`: `nse:market/part.py:NseMarket`, `shares:market/part.py:SharesMarket`,
+`bullion:market/part.py:BullionMarket`, `macro:market/part.py:MacroMarket`). The first market in
+the app gives its clock, liveness and banner (MCX's in the bullion app). The centre of the
+runtime is `core:market/session.py:Session`, which owns the connection hub, builds the parts and
 drives them in the app's order; each part's `load()` wires its piece of the pipeline:
 
 ```
@@ -185,6 +187,8 @@ ConnectionHub (core:connections.py): one pump per MarketDataProvider stream
        -> RawTap (core:api/raw.py; the Data drawer's /ws/raw: every tick, display only)
        -> ChartBars (core:market/chart_bars.py; the chart's 10 s / 30 s / 5 m bars and the bars
           still open, display only; never the bias)
+       -> ShareTracker (shares:market/tracker.py; every share on the list, own CandleBuilder)
+            -> share_tick_store (share_ticks; skipped in replay)
        -> BullionTracker (bullion:market/tracker.py; MCX gold/silver and their minis, own
           CandleBuilder)
             -> bullion_tick_store (bullion_ticks; skipped in replay)
@@ -196,33 +200,32 @@ ConnectionHub (core:connections.py): one pump per MarketDataProvider stream
        -> core:api/ws.py:WsHub + each module's FrameSource -> browser
 ```
 
-Bullion is loaded with the `upstox` provider, on the synthetic feed with `synthetic_mcx`,
-or in a replay that plays `bullion_ticks` (`replay_bullion`, or the bullion app).
-`macro:market/tracker.py:MacroTracker` is loaded the same way: NSE's USD/INR
-future, MCX crude and the MCX gold and silver near
-futures (its own copy, so NIFTY's gold vote never reads the bullion tracker; the shared
-key is subscribed once), read by the macro group of both biases (`macro:indicators/votes.py`;
-the metals' `peer_metal` and `world_metal` are in `bullion:indicators/metals.py`). Spot gold and silver (`bullion:market/world.py:WorldTracker`, E65)
-come from cTrader's Open API on a socket of their own, the `spot_metals` connection
-(`ctrader:connection.py`, `ctrader:feed/stream.py`; it can send only the messages in
-`SENDABLE`, never a trading one), published on the same tick bus as `CT|<symbol>` keys
-(`core:connections.py:spot_key`), for the bullion `world_metal` vote; the credentials are
-entered in Admin → cTrader (`ctrader:auth.py`, `ctrader_credentials`) and
-`Session.restart_role(SPOT_METALS)` reopens the stream on them (`ConnectionHub.restart`)
-without a restart. The world's gold and silver futures (E98, spec §24.4) are a second `WorldTracker`
+Bullion is loaded with the `upstox` provider, on the synthetic feed with `synthetic_mcx`, or in a
+replay that plays `bullion_ticks` (`replay_bullion`, or the bullion app).
+`macro:market/tracker.py:MacroTracker` is loaded the same way: NSE's USD/INR future, MCX crude
+and the MCX gold and silver near futures (its own copy, so NIFTY's gold vote never reads the
+bullion tracker; the shared key is subscribed once), read by the macro group of both biases
+(`macro:indicators/votes.py`; the metals' `peer_metal` and `world_metal` are in
+`bullion:indicators/metals.py`). Spot gold and silver (`bullion:market/world.py:WorldTracker`,
+E65) come from cTrader's Open API on a socket of their own, the `spot_metals` connection
+(`ctrader:connection.py`, `ctrader:feed/stream.py`; it can send only the messages in `SENDABLE`,
+never a trading one), published on the same tick bus as `CT|<symbol>` keys
+(`core:connections.py:spot_key`), for the bullion `world_metal` vote; the credentials are entered
+in Admin → cTrader (`ctrader:auth.py`, `ctrader_credentials`) and
+`Session.restart_role(SPOT_METALS)` reopens the stream on them (`ConnectionHub.restart`) without
+a restart. The world's gold and silver futures (E98, spec §24.4) are a second `WorldTracker`
 (`BullionMarket.futures`) on Coinbase's public quotes (`coinbase:connection.py`, no login), the
 `metal_futures` connection, as `CB|<contract>` keys; `BullionMarket.find_futures` picks the most
 traded contracts in the background after the start, and `world_metal` reads them only with
-`bullion.world_price = "future"`. A replay that plays `bullion_ticks` plays the recorded `CT|` and
-`CB|` ticks on its one stream, so the world vote reads as it did live. Every `MCX_FO|` / `NCD_FO|` /
-`CT|` / `CB|` key is a side market
-(`Session.is_side_market`): never the index candles or liveness, recorded in
-`bullion_ticks`. (`US|` is too: the Alpaca US ETFs were removed in E66, but older recorded
-days still hold such ticks.)
-`nse:market/gift.py:GiftNifty` is not on the socket: Upstox has GIFT Nifty only as
-`GLOBAL_INDEX|SGX NIFTY`, refreshed every 120 s, so it is fetched over REST once NSE is
-open, stored per day in `gift_nifty` (replay and `nse:tools/score.py` read that row) and used
-only as NIFTY's opening-gap vote in the macro group.
+`bullion.world_price = "future"`. A replay that plays `bullion_ticks` plays the recorded `CT|`
+and `CB|` ticks on its one stream, so the world vote reads as it did live. Every `MCX_FO|` /
+`NCD_FO|` / `CT|` / `CB|` key is a side market (`Session.is_side_market`): never the index
+candles or liveness, recorded in `bullion_ticks`. So is every `NSE_EQ|` key (a share), recorded
+in `share_ticks` (`core:store/ticks.py:table_for`). (`US|` is too: the Alpaca US ETFs were
+removed in E66, but older recorded days still hold such ticks.) `nse:market/gift.py:GiftNifty` is
+not on the socket: Upstox has GIFT Nifty only as `GLOBAL_INDEX|SGX NIFTY`, refreshed every 120 s,
+so it is fetched over REST once NSE is open, stored per day in `gift_nifty` (replay and
+`nse:tools/score.py` read that row) and used only as NIFTY's opening-gap vote in the macro group.
 
 Headlines (spec §12) sit outside this pipeline: `core:market/news.py:NewsService` hangs on
 `AppState.news`, polls the exchange connection's headlines (Upstox's news API) while the
@@ -341,6 +344,20 @@ Things that are easy to get wrong, by package.
   and unit (`family`), and each contract's peer is the other metal's full future. A
   bullion signal's paper trade opens its own contract with that contract's lots.
 
+**Shares** (spec §32):
+
+- **Display only so far**: no bias, no signals, and nothing on the page trades. The list is every
+  F&O stock (the shares with a stock future in the day's NSE file) and those in `share_picks`; all
+  of it is streamed and recorded, the five book levels included (`Tick.depth`, packed into
+  `share_ticks.depth`; the best bid and ask are read back from it).
+- **Two ways to the page.** The list's prices go once a second in the `shares` frame; the open
+  share's every move goes on its own socket, `/ws/share/{symbol}` (`core:api/sockets.py`,
+  `core/api/ownSocket.ts`, spec §10.4). Never put per-tick share frames on `/ws`.
+- **A share's key is its ISIN** (`NSE_EQ|INE...`), which a split changes: find a kept share by its
+  symbol when the key is gone. Funds (`INF`) are not shares and are left out.
+- **Circuit limits come by quote**, once a minute for the whole list; the socket has none.
+- Its load fails soft beside other markets and raises when shares are the app's first market.
+
 **Connectors:**
 
 - **Two Upstox logins** (`upstox:auth.py`, spec §14.4): the daily one and the Analytics
@@ -361,11 +378,11 @@ Things that are easy to get wrong, by package.
 
 - **Layout and boundaries** (spec §11.4): `core/` (the page's frame:
   `App.tsx`, the socket, client, core's store and shared components and lib),
-  `modules/<market>/` (`nse`, `bullion`, `macro`: each a `FrontendModule` in `module.ts`,
+  `modules/<market>/` (`nse`, `shares`, `bullion`, `macro`: each a `FrontendModule` in `module.ts`,
   its own store, types, components and test fixtures), `modules/trade/` (the feature: paper
   trades and the bank, the same shape), `connectors/<name>/` (`upstox`,
   `ctrader`, `coinbase`: each a `FrontendConnector` in `index.ts`, its REST calls in `api.ts`), and
-  `apps/<app>.ts` (`full`, `nse`, `bullion`: an `AppDefinition` listing the backend app's
+  `apps/<app>.ts` (`full`, `nse`, `shares`, `bullion`: an `AppDefinition` listing the backend app's
   markets, features and connectors in its order; `apps/apps.test.ts` checks them against
   `backend/apps`). `main.tsx` alone imports `@app/modules` (`vite.config.ts` points it at
   the app file `TRADEDISHA_APP` names, or a module that joins a list's files, else the `.env`'s,
@@ -389,16 +406,17 @@ Things that are easy to get wrong, by package.
   Core and the markets reach it only through `useTrading()` / `useTicket()`, and must work when
   it is absent: no trade buttons, panel or pages, and `#bank` / `#trades` open the dashboard.
   Market tests use the stub in `core/test/trading.tsx`.
-- `core/api/ws.ts:MarketSocket` keeps one WebSocket with exponential reconnect. One Zustand
-  store per module: core's `core/state/store.ts` (bias, signals, charts, quotes, news,
-  `selectedIndex` and each module's `tabs`), `modules/nse/store.ts`,
-  `modules/bullion/store.ts` and `modules/trade/store.ts` (`trades`, `bank`, `chartTradeId`). The `hello` frame replaces all live state (core's part, each
-  module's, then `settleTab`: an open tab no market offers moves to the first offered).
-  Core's frames (`bias`, `signal`, `signal_live`, `chart_bar`,
-  `chart_forming`, `quotes`, `health`, `parameters`, `news`) are handled in the client; a
-  module's (`tick`, `chain`, `candle`, `stats`, `flow`; `bullion`, `bullion_candle`,
-  `bullion_chain`; `paper_trade`, `bank`) go to the module that declares them (`frameRoutes`). `pong` answers the
-  client's ping. Live data is never polled.
+- `core/api/ws.ts:MarketSocket` keeps one WebSocket with exponential reconnect. One Zustand store
+  per module: core's `core/state/store.ts` (bias, signals, charts, quotes, news, `selectedIndex`
+  and each module's `tabs`), `modules/nse/store.ts`, `modules/shares/store.ts`,
+  `modules/bullion/store.ts` and `modules/trade/store.ts` (`trades`, `bank`, `chartTradeId`). The
+  `hello` frame replaces all live state (core's part, each module's, then `settleTab`: an open
+  tab no market offers moves to the first offered). Core's frames (`bias`, `signal`,
+  `signal_live`, `chart_bar`, `chart_forming`, `quotes`, `health`, `parameters`, `news`) are
+  handled in the client; a module's (`tick`, `chain`, `candle`, `stats`, `flow`; `bullion`,
+  `bullion_candle`, `bullion_chain`; `shares`, `share_list`; `paper_trade`, `bank`) go to the
+  module that declares them (`frameRoutes`). `pong` answers the client's ping. Live data is never
+  polled.
 - Admin → Logs reads the server's log, one file per app, `data/logs/tradedisha-<app>.log`
   (rotating JSON lines with `app` and `pkg`; the older `tradedisha.log` is the full app's
   history; `core:logs.py`, set up by `create_app` only when it builds its own settings, so
@@ -422,7 +440,9 @@ Things that are easy to get wrong, by package.
 - The tabs are grouped by exchange (`core/lib/tabs.ts`): NSE has the indices (NIFTY);
   MCX has one tab per contract (`GOLD`,
   `GOLDM`, `SILVER`, `SILVERM`, `METAL_TABS` in `modules/bullion/store.ts`). Each exchange's label
-  hides or shows its tabs (`tradedisha.hiddenExchanges`, display only). `selectedIndex`
+  hides or shows its tabs (`tradedisha.hiddenExchanges`, display only). Shares have one tab for them
+  all (`SHARES`, shown as "NSE shares": `tabLabels`), without the signal, bias, trades and history
+  panels (`MarketContribution.absent`). `selectedIndex`
   is any of those ids, and the metals are not in `instruments`; code keyed by the selected
   index must allow for it. A bullion tab shows only while its data exists. The main-column
   panels show the **focus** (`core/App.tsx`): the selected tab's index or metal; bias, signals
@@ -433,9 +453,9 @@ Things that are easy to get wrong, by package.
   calls are in `modules/trade/api.ts`.
   Paper-trade actions wait for the server (no optimistic UI) because the fill price comes
   from it.
-- `core/api/types.ts` (core's) and the `types.ts` of `modules/nse`, `modules/bullion` and
-  `modules/trade` are a hand-written mirror of `core:api/schemas.py` and the WS frames, split by the module that reads them.
-  Change both sides together.
+- `core/api/types.ts` (core's) and the `types.ts` of `modules/nse`, `modules/shares`,
+  `modules/bullion` and `modules/trade` are a hand-written mirror of `core:api/schemas.py` and
+  the WS frames, split by the module that reads them. Change both sides together.
 - Every frame carries `t_src`, `t_in`, `t_out`; `core/lib/latency.ts` adds receive and paint
   times and posts a per-minute summary. `?debug=1` shows the overlay. Budget: ingest to
   painted under 250 ms p95.
@@ -473,8 +493,8 @@ Things that are easy to get wrong, by package.
   enhancements.md together are the requirements. Only change intent.md when the owner
   asks for that.
 - spec.md describes the design as it is, as one design: no milestone tags, dates or
-  "added later" wording. It is in seven parts (the suite, core, connectors, macro, NSE,
-  bullion, quality; spec §1 to §31), each section opening with the package that owns
+  "added later" wording. It is in eight parts (the suite, core, connectors, macro, NSE,
+  bullion, quality, shares; spec §1 to §32), each section opening with the package that owns
   it. Its section numbers stay fixed (code and the docs cite them, `spec §19.4`): a new
   topic is a new subsection at the end of the section it belongs to, never a renumbering.
   `core:tests/test_spec_citations.py` checks that every `§` in code, tests, the page and
@@ -511,18 +531,16 @@ generation. Within a package the layering holds by convention: `api` depends on 
   only from `tradedisha.*`.
 - pytest runs with `asyncio_mode = "auto"`; async tests need no marker.
 - Helpers two test modules share live in `backend/packages/testsupport/` (imported as
-  `tradedisha.testsupport`), under public names; a
-  test module never imports from another. testsupport depends on core alone, so the app
-  gates can load it: `testsupport:app.py` (core only) gives the `client` fixture's typed
-  state (`app_state`, `feed_session`), `publish`, and `wait_until` / `eventually`:
-  wait for a condition, never sleep for a guess. A market's or connector's helpers go in
-  its own module, which imports it (`testsupport:nse.py`: `nse_of`, `wait_for_chain`,
-  `hold_option_prices`, ...; `bullion.py`: `bullion_of`; `macro.py`: `macro_of`), never in
-  `app.py`. `FullSettings` (`settings.py`, the `settings` fixture) is for the full app's
-  tests; a lean app's tests build theirs with `testsupport:apps.py:app_settings`.
-  A test that opens a paper trade on the
-  synthetic feed calls `hold_option_prices` first, or the random walk can hit its target
-  or stop mid-test.
+  `tradedisha.testsupport`), under public names; a test module never imports from another.
+  testsupport depends on core alone, so the app gates can load it: `testsupport:app.py` (core
+  only) gives the `client` fixture's typed state (`app_state`, `feed_session`), `publish`, and
+  `wait_until` / `eventually`: wait for a condition, never sleep for a guess. A market's or
+  connector's helpers go in its own module, which imports it (`testsupport:nse.py`: `nse_of`,
+  `wait_for_chain`, `hold_option_prices`, ...; `shares.py`: `shares_of`; `bullion.py`:
+  `bullion_of`; `macro.py`: `macro_of`), never in `app.py`. `FullSettings` (`settings.py`, the
+  `settings` fixture) is for the full app's tests; a lean app's tests build theirs with
+  `testsupport:apps.py:app_settings`. A test that opens a paper trade on the synthetic feed calls
+  `hold_option_prices` first, or the random walk can hit its target or stop mid-test.
 - Frontend tests build API objects with the fixtures, whole and typed, not partial `as
   unknown as` casts: core's in `src/core/test/fixtures.ts` (`makeSignal`,
   `makeHello`, ...), a module's in its own `modules/<name>/test/fixtures.ts` (`makeIndex`,

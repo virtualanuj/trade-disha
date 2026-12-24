@@ -12,11 +12,11 @@ engines.
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import json
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, WebSocket
 
+from tradedisha.core.api.sockets import SESSION_REPLACED, TRY_LATER, serve_while_open
 from tradedisha.core.app_state import AppState
 from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.market.session import Session
@@ -26,9 +26,6 @@ from tradedisha.nse.market.next_expiry import NOT_STARTED, NextChainUnavailableE
 from tradedisha.nse.market.part import NseMarket
 
 router = APIRouter()
-
-SESSION_REPLACED = 1012  # "service restart": the page reconnects
-TRY_LATER = 1013  # the session is still starting: the page reconnects
 
 
 def _frame(chain: ChainState) -> str:
@@ -58,12 +55,6 @@ async def _send_while_open(
             await ws.send_text(_frame(chain))
 
 
-async def _read_until_closed(ws: WebSocket) -> None:
-    """The page sends nothing; reading is how its going away is noticed."""
-    while True:
-        await ws.receive_text()
-
-
 @router.websocket("/ws/next-chain/{index}")
 async def next_chain_endpoint(ws: WebSocket, index: str) -> None:
     """The next expiry's chain, on a socket of its own: followed only while a page shows it
@@ -85,16 +76,7 @@ async def next_chain_endpoint(ws: WebSocket, index: str) -> None:
         await ws.send_text(json.dumps(frame))
         await ws.close(code=TRY_LATER if retry else 1000)
         return
-    tasks = [
-        asyncio.create_task(_send_while_open(ws, state, session, chain)),
-        asyncio.create_task(_read_until_closed(ws)),
-    ]
     try:
-        await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        await serve_while_open(ws, _send_while_open(ws, state, session, chain))
     finally:
-        for t in tasks:
-            t.cancel()
-        for t in tasks:
-            with contextlib.suppress(asyncio.CancelledError, WebSocketDisconnect, Exception):
-                await t
         nse.unwatch_next_chain(name)

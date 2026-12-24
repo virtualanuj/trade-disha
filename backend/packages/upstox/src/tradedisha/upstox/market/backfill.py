@@ -102,6 +102,15 @@ async def fetch_days_candles(
     return parse_candles(key, (data or {}).get("candles") or [], before_ms=2**62)
 
 
+async def fetch_daily_candles(
+    client: httpx.AsyncClient, token: str, key: str, first: date, last: date
+) -> list[Candle]:
+    """One candle per trading day, oldest first, each at its day's midnight (IST)."""
+    url = DAILY_URL.format(key=quote(key, safe=""), to=last.isoformat(), frm=first.isoformat())
+    data = _check(await client.get(url, headers=_bearer(token)), "daily candle request")
+    return parse_candles(key, (data or {}).get("candles") or [], before_ms=2**62)
+
+
 def parse_range(
     rows: Iterable[list[Any]], *, traded_only: bool = False
 ) -> tuple[float, float] | None:

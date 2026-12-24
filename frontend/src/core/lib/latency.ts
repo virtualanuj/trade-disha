@@ -4,17 +4,17 @@ import type { ClientLatencyIn, MarketLatencyIn } from '../api/types'
 /** frames waiting for one paint; far more than a paint ever has, so only a safety cap */
 const MAX_PENDING = 1000
 
-/** The markets whose prices are timed: NSE's `tick` frames, MCX's
- * `bullion` frames and cTrader spot's `quotes` frames, each only when a tick of
- * theirs set it off. */
-export type LatMarket = 'nse' | 'mcx' | 'spot'
-export const LAT_MARKETS: readonly LatMarket[] = ['nse', 'mcx', 'spot']
+/** The markets whose prices are timed: NSE's `tick` frames, an open share's `share` frames
+ * (on its own socket), MCX's `bullion` frames and cTrader spot's `quotes` frames, each only
+ * when a tick of theirs set it off. */
+export type LatMarket = 'nse' | 'shares' | 'mcx' | 'spot'
+export const LAT_MARKETS: readonly LatMarket[] = ['nse', 'shares', 'mcx', 'spot']
 
 /** A hop name from `/metrics` as its base and market: NSE's are unsuffixed, `in_to_out_mcx`
  * is MCX's `in_to_out`. The unsuffixed others read as NSE's too: `loop_lag` (shared) and
  * `bullion_eval_lag` (MCX's, which the overlay shows in the MCX section). */
 export function splitHop(hop: string): { base: string; market: LatMarket } {
-  for (const m of ['mcx', 'spot'] as const) {
+  for (const m of ['shares', 'mcx', 'spot'] as const) {
     if (hop.endsWith(`_${m}`)) return { base: hop.slice(0, -m.length - 1), market: m }
   }
   return { base: hop, market: 'nse' }
@@ -27,6 +27,12 @@ interface Latest {
 
 /** one market's sample lists, started afresh after each post */
 const emptySamples = (): MarketLatencyIn => ({ out_to_recv_ms: [], recv_to_paint_ms: [] })
+const emptyMarkets = (): Record<LatMarket, MarketLatencyIn> => ({
+  nse: emptySamples(),
+  shares: emptySamples(),
+  mcx: emptySamples(),
+  spot: emptySamples(),
+})
 
 /**
  * Collects browser-side latency samples per market and posts a summary once a minute.
@@ -38,11 +44,7 @@ const emptySamples = (): MarketLatencyIn => ({ out_to_recv_ms: [], recv_to_paint
  * in the background, then all run at once and each reports minutes of "paint" time.
  */
 export class ClientLatency {
-  private samples: Record<LatMarket, MarketLatencyIn> = {
-    nse: emptySamples(),
-    mcx: emptySamples(),
-    spot: emptySamples(),
-  }
+  private samples = emptyMarkets()
   /** receive times of frames not yet painted, with their market */
   private pending: { recv: number; market: LatMarket }[] = []
   private scheduled = false
@@ -51,6 +53,7 @@ export class ClientLatency {
   /** Latest per-hop samples per market for the debug overlay; null before the first. */
   latest: Record<LatMarket, Latest> = {
     nse: { out_to_recv: null, recv_to_paint: null },
+    shares: { out_to_recv: null, recv_to_paint: null },
     mcx: { out_to_recv: null, recv_to_paint: null },
     spot: { out_to_recv: null, recv_to_paint: null },
   }
@@ -109,8 +112,8 @@ export class ClientLatency {
       (m) => s[m].out_to_recv_ms.length > 0 || s[m].recv_to_paint_ms.length > 0,
     )
     if (!any) return
-    const body: ClientLatencyIn = { ...s.nse, mcx: s.mcx, spot: s.spot }
-    this.samples = { nse: emptySamples(), mcx: emptySamples(), spot: emptySamples() }
+    const body: ClientLatencyIn = { ...s.nse, shares: s.shares, mcx: s.mcx, spot: s.spot }
+    this.samples = emptyMarkets()
     try {
       await postClientLatency(body)
     } catch {

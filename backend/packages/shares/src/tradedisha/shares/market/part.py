@@ -1,0 +1,494 @@
+"""The shares market's part (spec §32): the list of shares, their prices and candles.
+
+The list is every F&O stock and the shares the trader added; all of it is streamed and
+recorded for as long as the app runs. Alone in an app, shares give it its clock and banner;
+beside other markets every step here fails soft, so those always start.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+from collections.abc import Callable, Coroutine
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+from typing import TYPE_CHECKING, Any, Literal
+
+from tradedisha.core.clock import MarketClock, epoch_ms_now
+from tradedisha.core.config import settings_as
+from tradedisha.core.connections import EXCHANGE_FEED, Role
+from tradedisha.core.feed.bus import StampedTick
+from tradedisha.core.feed.provider import SubscriptionChange
+from tradedisha.core.feed.synthetic import SyntheticUniverse
+from tradedisha.core.instruments.models import Instrument
+from tradedisha.core.market.candles import MINUTE_MS, Candle
+from tradedisha.core.market.days import NSE
+from tradedisha.core.modules import Banner, MarketPart
+from tradedisha.core.store.ticks import SHARE_PREFIX, TickTable
+from tradedisha.shares.config import SharesSettings
+from tradedisha.shares.instruments import synthetic_master
+from tradedisha.shares.instruments.universe import Universe, requests
+from tradedisha.shares.market.tracker import ShareTracker, merge_minutes
+from tradedisha.shares.store.picks import Pick, PickStore
+
+if TYPE_CHECKING:
+    from tradedisha.core.market.session import Session
+
+log = logging.getLogger(__name__)
+
+SharesState = Literal["live", "stale", "closed", "holiday"]
+GROUP_SHARES = "Shares"  # the Data drawer's group
+OWNER = "shares"  # the hub's name for the list's keys
+LATENCY = "shares"  # the market the shares' ticks are timed under
+QUOTE_EVERY_S = 60.0  # an F&O stock's circuit limits can move during the day
+FETCH_AGAIN_MS = 60_000  # a share's minutes are asked for at most this often
+DAYS_SHOWN = 365  # of daily candles
+# The exchange feed takes 1,500 instruments on one login, which NIFTY and the metals share.
+MOST_LISTED = 1_200
+
+
+class ShareListError(ValueError):
+    """Why a share cannot be added to the list, or taken off it."""
+
+
+@dataclass(eq=False)
+class Watch:
+    """One page showing one share: woken when the share moves."""
+
+    key: str
+    moved: asyncio.Event = field(default_factory=asyncio.Event)
+    _stale: bool = True
+
+    def mark_stale(self) -> None:
+        """Its earlier minutes have changed or are missing: ask for them again."""
+        self._stale = True
+        self.moved.set()
+
+    def take_stale(self) -> bool:
+        was, self._stale = self._stale, False
+        return was
+
+
+class SharesMarket(MarketPart):
+    """The shares in a session. `tracker` and `universe` are None until `load()`, and stay
+    so, with a `reason`, where shares are not loaded."""
+
+    name = "shares"
+    owners = (OWNER,)
+    table: TickTable | None = "share_ticks"
+
+    @property
+    def settings(self) -> SharesSettings:
+        return settings_as(self.session.settings, SharesSettings)
+
+    def __init__(self, session: Session) -> None:
+        self.session = session
+        # the app's first market gives it its clock, banner and status
+        self.first = bool(session.modules) and session.modules[0].name == self.name
+        self.clock = session.clock if self.first else self._own_clock()
+        self.picks = PickStore(session.conn)
+        self.list_listeners: list[Callable[[], None]] = []  # a share was added or removed
+        self._clear()
+
+    def _own_clock(self) -> MarketClock:
+        """The shares' hours on the session's time source, so a replay drives both."""
+        s = self.settings
+        return self.session.clock.with_hours(
+            market_open=s.shares_open,
+            market_close=s.shares_close,
+            calendar=self.session.market_days.source(NSE, s.shares_holidays_file),
+        )
+
+    def _clear(self) -> None:
+        self.universe: Universe | None = None
+        self.tracker: ShareTracker | None = None
+        self.keys: list[str] = []  # the list: those added by hand, then the F&O stocks
+        self.reason: str | None = "shares have not started yet"
+        self.last_tick_ts: int | None = None
+        self.gap_since: int | None = None
+        self._was_live = False
+        self._watches: dict[str, set[Watch]] = {}
+        self._fetched: dict[str, list[Candle]] = {}  # the broker's minutes of today, by key
+        self._fetched_at: dict[str, int] = {}
+        self._days: dict[str, list[Candle]] = {}
+        self._closed: list[Candle] = []  # closed minutes not yet written
+        self._ask_quotes = asyncio.Event()
+
+    @classmethod
+    def of(cls, session: Session) -> SharesMarket | None:
+        part = session.market(cls.name)
+        return part if isinstance(part, SharesMarket) else None
+
+    def _in_session(self, _key: str, minute_ts: int) -> bool:
+        return not self.session.enforce_hours or self.clock.in_session(minute_ts)
+
+    # -- start ------------------------------------------------------------------------
+
+    def plays(self) -> bool:
+        """A replay plays the shares: with `replay_shares`, or where they are the app's
+        first market, as their day is then the one played."""
+        return self.first or self.settings.replay_shares
+
+    async def load(self, today: date) -> None:
+        try:
+            instruments = await self._instruments(today)
+        except Exception as exc:
+            if self.first:
+                raise
+            log.warning("shares not loaded: %s", type(exc).__name__)
+            self.reason = "the list of shares could not be read"
+            return
+        if instruments is None:
+            return
+        self._wire(Universe.build(instruments), today)
+
+    async def _instruments(self, today: date) -> list[Instrument] | None:
+        """The day's shares and stock futures; None, with the reason, where this feed has no
+        shares."""
+        s = self.settings
+        if s.feed_provider == "upstox":
+            rest = self.session.rest()
+            if rest is None:
+                raise RuntimeError(f"{s.exchange_feed} login required before shares can start")
+            return await rest.instruments(today, requests())
+        if s.feed_provider == "replay":
+            if not self.plays():
+                self.reason = "shares are not played in this replay"
+                return None
+            day = self.session.recorded_day()
+            recorded = await self.session.recorded(day, requests())
+            if recorded:  # a recorded live session: that day's own shares
+                return recorded
+        elif not s.synthetic_shares:
+            self.reason = "the synthetic feed has no shares"
+            return None
+        return synthetic_master.build_synthetic_shares(today, s.synthetic_shares)
+
+    def _wire(self, universe: Universe, today: date) -> None:
+        self.universe, self.reason = universe, None
+        self.keys = self._listed(universe)
+        tracker = ShareTracker(self.keys, session=self._in_session)
+        self.tracker = tracker
+        if self.settings.feed_provider != "replay":
+            self._read_back(tracker, today)
+            tracker.candles.on_close(self._closed.append)
+        self.session.tick_bus.subscribe(self._on_tick)
+        log.info("shares: %d on the list, %d on NSE", len(self.keys), len(universe.shares))
+
+    def _listed(self, universe: Universe) -> list[str]:
+        """The shares added by hand, then the F&O stocks, each once. A share whose key
+        changed since (a split gives a new ISIN) is found by its symbol; one no longer
+        listed is left out."""
+        picked = []
+        for p in self.picks.all():
+            found = universe.shares.get(p.key) or universe.by_symbol(p.symbol)
+            if found is not None:
+                picked.append(found.instrument_key)
+            else:
+                log.warning("%s, added to the shares, is not listed any more", p.symbol)
+        return list(dict.fromkeys([*picked, *universe.fno]))[:MOST_LISTED]
+
+    def _read_back(self, tracker: ShareTracker, today: date) -> None:
+        """Today's minutes stored before a restart."""
+        start, _ = self.clock.session_bounds(today)
+        now = self.clock.now_ms()
+        for key in self.keys:
+            stored = self.session.candle_store.read(key, start, now - now % MINUTE_MS)
+            tracker.candles.seed(key, stored)
+
+    def undo(self) -> None:
+        self._clear()
+
+    def stop(self) -> None:
+        self._write_minutes()
+
+    def tasks(self) -> list[Coroutine[Any, Any, None]]:
+        if self.settings.feed_provider != "replay" and self.tracker is not None:
+            return [self._quote_poll()]
+        return []
+
+    # -- keys and ticks ---------------------------------------------------------------
+
+    def starting_keys(self) -> list[tuple[str, Role, list[str]]]:
+        return [(OWNER, EXCHANGE_FEED, list(self.keys))] if self.keys else []
+
+    def side_key(self, key: str) -> bool:
+        return key.startswith(SHARE_PREFIX)
+
+    def latency_market(self, key: str) -> str | None:
+        return LATENCY if key.startswith(SHARE_PREFIX) else None
+
+    def uses_share_ticks(self) -> bool:
+        return self.tracker is not None
+
+    def universes(self, walked: set[str]) -> list[SyntheticUniverse]:
+        """A walk for every made-up share, so one added by hand has prices at once."""
+        if self.universe is None:
+            return []
+        is_open = self.clock.in_session if self.session.enforce_hours else None
+        walked.update(self.universe.shares)
+        return synthetic_master.universes(self.universe.shares.values(), is_open)
+
+    def _on_tick(self, st: StampedTick) -> None:
+        key = st.tick.key
+        if self.tracker is None or key not in self.tracker.states:
+            return
+        self.last_tick_ts = max(st.tick.ts, self.last_tick_ts or 0)
+        self.tracker.on_tick(st)
+        for w in self._watches.get(key, ()):
+            w.moved.set()
+
+    # -- the list ---------------------------------------------------------------------
+
+    def share(self, key: str) -> Instrument | None:
+        return self.universe.shares.get(key) if self.universe is not None else None
+
+    def added(self, key: str) -> bool:
+        """On the list because the trader put it there."""
+        return self.universe is not None and key in self.keys and key not in self.universe.fno
+
+    def _loaded(self) -> tuple[Universe, ShareTracker]:
+        if self.universe is None or self.tracker is None:
+            raise ShareListError(self.reason or "shares have not started yet")
+        return self.universe, self.tracker
+
+    def add(self, symbol: str) -> Instrument:
+        """Put a share on the list: kept in the database, streamed and recorded at once."""
+        universe, tracker = self._loaded()
+        share = universe.by_symbol(symbol)
+        if share is None:
+            raise ShareListError(f"{symbol.strip().upper()} is not a share listed on NSE")
+        key = share.instrument_key
+        if key in self.keys:
+            return share
+        if len(self.keys) >= MOST_LISTED:
+            raise ShareListError(f"the list holds at most {MOST_LISTED} shares")
+        self.picks.add(Pick(key, share.trading_symbol), epoch_ms_now())
+        n = sum(1 for k in self.keys if self.added(k))
+        self.keys.insert(n, key)  # after the others added, before the F&O stocks
+        tracker.add(key)
+        self._change(SubscriptionChange(share.trading_symbol, [key], []))
+        self._ask_quotes.set()
+        return share
+
+    def remove(self, symbol: str) -> None:
+        """Take a share the trader added off the list; its recorded days stay."""
+        universe, tracker = self._loaded()
+        share = universe.by_symbol(symbol)
+        key = share.instrument_key if share is not None else ""
+        if share is None or key not in self.keys:
+            raise ShareListError(f"{symbol.strip().upper()} is not on the list")
+        if key in universe.fno:
+            raise ShareListError(
+                f"{share.trading_symbol} has futures and options, so it is always on the list"
+            )
+        self.picks.remove_symbol(share.trading_symbol)
+        self.keys.remove(key)
+        tracker.drop(key)
+        self._change(SubscriptionChange(share.trading_symbol, [], [key]))
+        for w in self._watches.get(key, ()):
+            w.moved.set()  # its page learns that it is gone
+
+    def _change(self, change: SubscriptionChange) -> None:
+        self.session.queue(OWNER)(change)
+        for fn in self.list_listeners:
+            fn()
+
+    async def on_subscription_change(self, owner: str, change: SubscriptionChange) -> str | None:
+        return "share_list" if owner == OWNER else None
+
+    # -- one share on a page ------------------------------------------------------------
+
+    def watch(self, key: str) -> Watch:
+        w = Watch(key)
+        self._watches.setdefault(key, set()).add(w)
+        return w
+
+    def unwatch(self, w: Watch) -> None:
+        held = self._watches.get(w.key, set())
+        held.discard(w)
+        if not held:
+            self._watches.pop(w.key, None)
+
+    def minutes(self, key: str) -> list[Candle]:
+        """The day's closed minutes: the broker's where they were fetched, else ours."""
+        built = self.tracker.candles.closed(key) if self.tracker is not None else []
+        return merge_minutes(self._fetched.get(key, []), built)
+
+    def forming(self, key: str) -> Candle | None:
+        return self.tracker.candles.current(key) if self.tracker is not None else None
+
+    async def fetch_minutes(self, key: str) -> bool:
+        """Ask the broker for a share's minutes of today: those before the app started, and
+        any an outage missed. Only a share someone looks at is asked for. True: they came."""
+        rest = self.session.rest()
+        now = epoch_ms_now()
+        if rest is None or now - self._fetched_at.get(key, 0) < FETCH_AGAIN_MS:
+            return False
+        self._fetched_at[key] = now
+        market = self.clock.now_ms()
+        try:
+            got = await rest.intraday(key, before_ms=market - market % MINUTE_MS)
+        except Exception as exc:
+            log.warning("minutes of %s not fetched: %s", key, type(exc).__name__)
+            self._fetched_at.pop(key, None)
+            return False
+        self._fetched[key] = [c for c in got if self._in_session(key, c.minute_ts)]
+        fetched = {c.minute_ts for c in self._fetched[key]}
+        self._write_minutes()  # ours first, or they would go over these
+        self.session.candle_store.write_many(
+            [c for c in self.minutes(key) if c.minute_ts in fetched]
+        )
+        return True
+
+    async def days(self, key: str) -> list[Candle]:
+        """A year of daily candles to yesterday, asked for once a session."""
+        if key in self._days:
+            return self._days[key]
+        today = self.clock.today()
+        share = self.share(key)
+        if self.settings.feed_provider == "synthetic" and share is not None:
+            self._days[key] = synthetic_master.daily_candles(share, today, 250)
+            return self._days[key]
+        rest = self.session.rest()
+        if rest is None:
+            return []
+        first, last = today - timedelta(days=DAYS_SHOWN), today - timedelta(days=1)
+        self._days[key] = await rest.daily(key, first, last)
+        return self._days[key]
+
+    # -- circuit limits ---------------------------------------------------------------
+
+    async def fetch_quotes(self) -> None:
+        """The whole list's circuit limits, which the socket does not carry, in one call."""
+        if self.tracker is None or not self.keys:
+            return
+        if self.settings.feed_provider == "synthetic":
+            listed = [i for k in self.keys if (i := self.share(k)) is not None]
+            self.tracker.on_quotes(synthetic_master.quotes(listed))
+            return
+        rest = self.session.rest()
+        if rest is None:
+            return
+        self.tracker.on_quotes(await rest.quotes(list(self.keys)))
+
+    async def _quote_poll(self) -> None:
+        """At the start, when a share is added, and every minute while the market is open."""
+        while True:
+            self._ask_quotes.clear()
+            try:
+                await self.fetch_quotes()
+            except Exception as exc:
+                log.warning("circuit limits not fetched: %s", type(exc).__name__)
+            while True:
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(self._ask_quotes.wait(), QUOTE_EVERY_S)
+                if self._ask_quotes.is_set() or self.clock.status() in ("pre_open", "live"):
+                    break
+
+    # -- housekeeping -------------------------------------------------------------------
+
+    def close_minutes(self, now_ms: int) -> None:
+        if self.tracker is None:
+            return
+        for c in self.tracker.candles.flush_stale(now_ms):
+            for w in self._watches.get(c.key, ()):
+                w.moved.set()
+
+    def timers(self, now_ms: int) -> None:
+        self._write_minutes()
+
+    def _write_minutes(self) -> None:
+        """The minutes closed since the last pass, in one go: the whole list closes at once."""
+        if self._closed:
+            self.session.candle_store.write_many(self._closed)
+            self._closed.clear()
+
+    # -- liveness ---------------------------------------------------------------------
+
+    def status(self) -> tuple[SharesState, int | None] | None:
+        """The shares' state, and since when their prices are stale; None: not loaded. With
+        hours not enforced (the synthetic feed) they are open whenever they tick."""
+        if self.tracker is None:
+            return None
+        if self.session.enforce_hours:
+            market = self.clock.status()
+            if market != "live":
+                return ("holiday" if market == "holiday" else "closed"), None
+        last = self.last_tick_ts
+        fresh = (
+            self.session.connected()
+            and last is not None
+            and self.clock.now_ms() - last <= self.settings.shares_live_max_tick_age_ms
+        )
+        return ("live", None) if fresh else ("stale", self.gap_since or last)
+
+    def live(self) -> bool:
+        status = self.status()
+        return status is not None and status[0] == "live"
+
+    def track_gaps(self) -> None:
+        """Log an outage's start and end; at its end, the shares on a page ask for the
+        minutes it missed."""
+        status = self.status()
+        if status is None:
+            return
+        state, now = status[0], self.clock.now_ms()
+        if state == "live":
+            self._was_live = True
+            if self.gap_since is not None:
+                self._log("share_gap_end", f"gap_ms={now - self.gap_since}")
+                self.gap_since = None
+                self._fetched_at.clear()
+                for held in self._watches.values():
+                    for w in held:
+                        w.mark_stale()
+        elif state == "stale":
+            if self.gap_since is None and self._was_live:
+                self.gap_since = self.last_tick_ts or now
+                self._log("share_gap_start", f"last_tick_ts={self.last_tick_ts}")
+        else:  # the market closed: an outage in progress ends with it
+            if self.gap_since is not None:
+                self._log("share_gap_end", "market_closed")
+            self.gap_since, self._was_live = None, False
+
+    def _log(self, kind: str, detail: str) -> None:
+        self.session.feed_log.write(epoch_ms_now(), kind, detail, source=self.name)
+
+    def banner(self, started: bool) -> Banner | None:
+        """The market's session first, then a start that has not happened, then a gap."""
+        if self.session.enforce_hours:
+            market = self.clock.status()
+            if market != "live":
+                return Banner("market_closed" if market == "closed" else market, "info")
+        if not started:
+            return Banner("feed_not_started", "error")
+        status = self.status()
+        if status is None or status[0] != "live":
+            return Banner("feed_gap", "error", status[1] if status else None)
+        return None
+
+    def health_key(self) -> tuple[object, ...]:
+        return (self.status(), self.reason)
+
+    def health_part(self) -> dict[str, object]:
+        st = self.status()
+        return {
+            "shares": {
+                "status": st[0] if st else None,
+                "since_ms": st[1] if st else None,
+                "reason": self.reason,
+            }
+        }
+
+    # -- the Data drawer --------------------------------------------------------------
+
+    def instrument_names(self) -> dict[str, str]:
+        return {k: i.trading_symbol for k in self.keys if (i := self.share(k)) is not None}
+
+    def instrument_groups(self) -> dict[str, str]:
+        return dict.fromkeys(self.keys, GROUP_SHARES)
+
+    def group_names(self) -> list[str]:
+        return [GROUP_SHARES]

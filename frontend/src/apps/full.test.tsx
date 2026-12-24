@@ -18,9 +18,12 @@ import {
   makeSignal,
 } from '../core/test/fixtures'
 import { PriceChart } from '../core/test/PriceChart'
+import { FakeSocket, latest } from '../core/test/socket'
 import { makeBank, trade } from '../modules/trade/test/fixtures'
 import { makeBullionChain, makeMetal } from '../modules/bullion/test/fixtures'
 import { makeChain, makeFlow, makeIndex } from '../modules/nse/test/fixtures'
+import { makeShareLive, makeShares } from '../modules/shares/test/fixtures'
+import { useSharesStore } from '../modules/shares/store'
 import { resetStores } from './test/modules'
 
 /* App renders the chart itself and the chart reads nothing from the store: so the chart
@@ -77,6 +80,28 @@ describe('App', () => {
     })
     expect(chartRenders()).toBe(before)
     expect(screen.getByTestId('atm-row')).toHaveTextContent('25000') // the panel has it
+  })
+
+  it('does not re-render the page for the shares’ prices, nor open one off their tab', () => {
+    FakeSocket.made = []
+    vi.stubGlobal('WebSocket', FakeSocket)
+    load({ shares: makeShares() })
+    render(<App app={APP} />)
+    const before = chartRenders()
+    act(() => {
+      for (let i = 1; i <= 5; i++) {
+        useSharesStore.getState().applyPrices([makeShareLive({ ltp: 1300 + i, ts: i })])
+      }
+    })
+    expect(chartRenders()).toBe(before)
+    expect(FakeSocket.made).toEqual([]) // NIFTY is open: no share has a socket
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Shares NSE shares' }))
+    expect(screen.queryByTestId('panel-signal')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'NSE NIFTY' }))
+    expect(latest().closed).toBe(true) // the share's went with its tab
+    expect(screen.getByTestId('panel-signal')).toBeInTheDocument()
+    vi.unstubAllGlobals()
   })
 
   it('names the browser’s tab after the view: the tab, the Trade page’s view, an Admin drawer', () => {

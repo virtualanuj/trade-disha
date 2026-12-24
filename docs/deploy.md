@@ -133,7 +133,7 @@ browser --HTTPS--> Caddy :443 (password) --> TradeDisha 127.0.0.1:8000 (page, /a
 - **Switching keeps everything:** trades, bank, parameters and history carry over. The market left
   out records nothing while it is off, and its open paper trades are not followed until it runs
   again, so close them first.
-- The server's size, disk, password and address are the same for all three. One Upstox API app
+- The server's size, disk, password and address are the same for every app. One Upstox API app
   serves them all, since the redirect address doesn't change.
 - The Mac's choice is separate (`make start APP=...`). Its replays use only days recorded on the Mac.
 
@@ -290,7 +290,7 @@ The owner is asked before `terraform apply`, before the end-to-end test, and bef
 7. Password guessing could have slowed the app: 2 OCPU and a CPU limit on Caddy.
 8. Nothing warned of a full disk.
 9. The idle-reclaim and Pay As You Go claims were too confident.
-10. Added at the owner's request: Part 1, Part 2, and any of the three apps on the server.
+10. Added at the owner's request: Part 1, Part 2, and any of the apps on the server.
 
 ## Sources
 

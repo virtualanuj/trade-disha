@@ -9,7 +9,7 @@ export function useTradeGroups(): TradeGroup[] {
   return useMemo(
     () =>
       modules.flatMap((m) =>
-        m.market
+        m.market?.tradeGroup
           ? [{ ...m.market.tradeGroup, owns: (name: string) => moduleFor(modules, name) === m }]
           : [],
       ),

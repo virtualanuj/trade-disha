@@ -38,4 +38,6 @@ def test_each_gap_edge_names_its_market() -> None:
         ("feed_gap_end", "NSE", "end"),
         ("bullion_gap_start", "MCX", "start"),
         ("bullion_gap_end", "MCX", "end"),
+        ("share_gap_start", "Shares", "start"),
+        ("share_gap_end", "Shares", "end"),
     }

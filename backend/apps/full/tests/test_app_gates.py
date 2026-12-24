@@ -8,19 +8,24 @@ import configparser
 import pytest
 
 from tradedisha.core.config import REPO_ROOT
-from tradedisha.testsupport.apps import depends_on, left_out
+from tradedisha.testsupport.apps import depends_on, left_out, other_apps
 from tradedisha.testsupport.gate import mypy_config, starts
 
 SUPPORT = "packages/testsupport/src/tradedisha/testsupport"
 
 
 def test_each_lean_app_leaves_out_the_other_markets_packages() -> None:
-    assert left_out("bullion") == {"nse"}
-    assert left_out("nse") == {"bullion", "ctrader", "coinbase"}
+    assert left_out("bullion") == {"nse", "shares"}
+    assert left_out("nse") == {"shares", "bullion", "ctrader", "coinbase"}
+    assert left_out("shares") == {"nse", "macro", "bullion", "ctrader", "coinbase"}
     assert left_out("full") == set()
 
 
-@pytest.mark.parametrize("app", ["nse", "bullion"])
+def test_a_gate_sees_the_other_apps_installed() -> None:
+    assert other_apps("nse,shares") == {"full", "bullion"}  # this environment has every app
+
+
+@pytest.mark.parametrize("app", ["nse", "shares", "bullion"])
 def test_a_gates_mypy_sees_only_the_apps_own_sources(app: str) -> None:
     ini = configparser.ConfigParser()
     ini.read_string(mypy_config(app, sorted(depends_on(app))))
@@ -50,6 +55,8 @@ def test_a_gate_checks_the_helpers_its_tests_reach_and_no_others() -> None:
     assert not {"nse.py", "paper.py", "signals.py", "settings.py"} & support("bullion")
     assert {"app.py", "nse.py"} <= support("nse")
     assert not {"bullion.py", "ctrader.py", "coinbase.py", "settings.py"} & support("nse")
+    assert {"app.py", "shares.py"} <= support("shares")
+    assert not {"nse.py", "macro.py", "bullion.py", "settings.py"} & support("shares")
 
 
 def test_the_gate_of_a_list_covers_every_app_in_it() -> None:
@@ -67,5 +74,5 @@ def test_a_list_starts_with_its_apps_packages() -> None:
 
 def test_make_check_runs_each_apps_gate_and_the_lists() -> None:
     check = (REPO_ROOT / "scripts" / "check.sh").read_text(encoding="utf-8")
-    assert "for app in nse bullion nse,bullion;" in check
+    assert "for app in nse shares bullion nse,shares;" in check
     assert "scripts/app-gate.sh" in check

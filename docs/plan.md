@@ -161,7 +161,7 @@ In the order they were built; the sections below follow the same order.
 | E100 | Code clean-up and one vocabulary | 23/12/2026 | built |
 | E101 | NIFTY's IV in percent | 24/12/2026 | built |
 | E102 | The greeks | 24/12/2026 | built: recorded, shown, and in the signals (off) |
-| E103 | Paper trading NSE shares | 24/12/2026 | stage 1 of 7 built: app lists |
+| E103 | Paper trading NSE shares | 24/12/2026 | stages 1 and 2 of 7 built: app lists, seeing shares |
 | — | Docs compaction | 22/12/2026 | done |
 | E86 | A cloud server | — | planned: [deploy.md](deploy.md), Part 3 |
 | S3 | Switch the trigger on, on evidence | — | planned: after five live sessions of shadow data |
@@ -3094,9 +3094,16 @@ Seven stages, each with something to look at (enhancements.md, item 103, has the
   `apps/choose.ts` do the same for the page, and `vite.config.ts` writes the module that joins them.
   Spec §2.2, §2.3, §11.4. Proved against `full`: the same modules, connectors, bindings, settings
   keys, routes, `hello` and page modules, and a bundle with the same files but for the app packages.
-- **Stage 2, see shares (planned).** The `shares` app and package: the list, search, adding a share,
-  live prices, circuit limits, five-level depth, 1-minute and daily charts, every tick recorded in
-  `share_ticks`. No trades.
+- **Stage 2, see shares (built).** The `shares` app and package (spec §32): the list, search,
+  adding a share, live prices, circuit limits, five-level depth, 1-minute and daily charts, every
+  tick recorded in `share_ticks`. No trades. In `full` too, and in a list (`nse,shares`).
+  - Core gained a third tick table, `Tick.depth`, daily candles, and one frame for a page's own
+    socket (spec §10.4), which the next expiry's chain now uses too.
+  - Measured on the synthetic feed with 218 shares, 100 seconds with and without them: NIFTY's
+    ingest to send p95 27 ms without, 29 ms with; event-loop lag p95 4 ms and 16 ms (budget 20); CPU
+    7 s and 16 s; memory 84 MB and 89 MB; about 200 bytes a tick on disk.
+  - Not measured: a live day. The benchmark's recording (spec §13.6) has no shares, so the README's
+    figures for `full` are from before them.
 - **Stage 3, buy and sell (planned).** A share book beside the trade manager (`trade:shares/`):
   delivery and intraday buying, market and limit orders, part fills, charges, settlement, holdings,
   positions, orders, analytics.

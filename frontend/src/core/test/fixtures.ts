@@ -193,7 +193,7 @@ export function makeHealth(over: Partial<HealthResponse> = {}): HealthResponse {
     feed_live: true,
     banner: null,
     serves_frontend: false,
-    modules: ['nse', 'bullion', 'macro', 'trade'],
+    modules: ['nse', 'shares', 'bullion', 'macro', 'trade'],
     ...over,
   }
 }

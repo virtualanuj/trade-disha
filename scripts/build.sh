@@ -2,8 +2,8 @@
 # Build one app's bundle (spec §2.3): dist/<app>/, code only, which runs from any
 # folder with `./run.sh` against a home folder that holds the machine's state.
 #
-#   scripts/build.sh [--run] [full|nse|bullion]    (make build APP=..., make start APP=...)
-#   scripts/build.sh [--run] nse,bullion           apps run together, in dist/nse-bullion/
+#   scripts/build.sh [--run] [full|nse|shares|bullion]    (make build APP=..., make start APP=...)
+#   scripts/build.sh [--run] nse,shares            apps run together, in dist/nse-shares/
 #
 # The app is the argument, else TRADEDISHA_APP, else the repo .env's, else full (as the
 # page's build chooses it). --run then runs the bundle with the repo as its home folder
@@ -28,7 +28,7 @@ if [[ -z "$app" && -f "$root/.env" ]]; then
     app="$(sed -n 's/^TRADEDISHA_APP=[[:space:]]*//p' "$root/.env" | tail -1 | tr -d "\"' ")"
 fi
 cd "$root/backend"
-# the app's name, a list in its one order, and its name in files: nse,bullion nse-bullion
+# the app's name, a list in its one order, and its name in files: nse,shares nse-shares
 resolved="$(uv run --quiet python -m tradedisha.core.tools.app_name "${app:-full}")"
 read -r app file <<<"$resolved"
 IFS=, read -ra apps <<<"$app"

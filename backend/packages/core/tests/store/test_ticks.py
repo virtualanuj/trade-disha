@@ -3,13 +3,14 @@
 import sqlite3
 from datetime import date, datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from tradedisha.core.clock import IST
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.store.db import connect, schema_versions
-from tradedisha.core.store.ticks import TickStore, TickTable
+from tradedisha.core.store.ticks import TickStore, TickTable, table_for
 from tradedisha.testsupport.clock import ist_ms
 
 
@@ -308,3 +309,62 @@ def test_bullion_paths_come_from_their_own_table(tmp_path: Path) -> None:
     mcx.flush()
     assert mcx.price_path("MCX_FO|1", 0, 2_000, 1_000) == [(1_000, 135_000.0)]
     assert nse.price_path("MCX_FO|1", 0, 2_000, 1_000) == []
+
+
+BOOK = (
+    (2_950.0, 120, 2_950.1, 80),
+    (2_949.9, 45, 2_950.2, 310),
+    (2_949.8, 900, 2_950.3, 1),
+    (2_949.7, 12, 2_950.4, 77),
+    (2_949.6, 5_000_000, 0.0, 0),  # nobody offers a fifth level
+)
+
+
+def _share_tick(ts: int, **kw: Any) -> Tick:  # noqa: ANN401
+    fields = {"close_prev": 2_940.0, "day_open": 2_945.0, "day_high": 2_961.0, "day_low": 2_938.5}
+    return Tick(
+        **{"key": "NSE_EQ|INE002A01018", "ts": ts, "ltp": 2_950.05, "depth": BOOK, **fields, **kw}
+    )
+
+
+def test_a_shares_five_levels_are_stored_and_give_its_best_bid_and_ask_back() -> None:
+    d = date(2026, 12, 24)
+    t = _share_tick(ist_ms(d, 10), volume=1_000, ltq=5, atp=2_949.0, tbq=9_000, tsq=8_000)
+    (got,) = _store_with("share_ticks", [t]).read_day(d)
+
+    assert got.depth == BOOK
+    assert (got.bid, got.bid_qty, got.ask, got.ask_qty) == BOOK[0]
+    assert (got.bid_qty5, got.ask_qty5) == (120 + 45 + 900 + 12 + 5_000_000, 80 + 310 + 1 + 77)
+    assert (got.volume, got.ltq, got.atp, got.tbq, got.tsq) == (1_000, 5, 2_949.0, 9_000, 8_000)
+
+
+def test_a_shares_day_candle_is_stored_when_it_changes() -> None:
+    """The feed repeats it on every tick; a tick that says nothing new stores nothing."""
+    d = date(2026, 12, 24)
+    t0 = ist_ms(d, 10)
+    ticks = [_share_tick(t0), _share_tick(t0 + 1), _share_tick(t0 + 2, day_high=2_970.0)]
+    got = _store_with("share_ticks", ticks).read_day(d)
+
+    assert [t.day_high for t in got] == [2_961.0, None, 2_970.0]
+    assert [t.day_low for t in got] == [2_938.5, None, None]
+    assert [t.close_prev for t in got] == [2_940.0, None, None]
+
+
+def test_a_share_with_no_book_reads_back_without_one() -> None:
+    d = date(2026, 12, 24)
+    (got,) = _store_with("share_ticks", [_share_tick(ist_ms(d, 10), depth=None)]).read_day(d)
+    assert (got.depth, got.bid, got.ask) == (None, None, None)
+
+
+@pytest.mark.parametrize(
+    ("key", "table"),
+    [
+        ("NSE_INDEX|Nifty 50", "ticks"),
+        ("NSE_FO|1", "ticks"),
+        ("NSE_EQ|INE002A01018", "share_ticks"),
+        ("MCX_FO|495213", "bullion_ticks"),
+        ("CT|XAUUSD", "bullion_ticks"),
+    ],
+)
+def test_each_segments_ticks_have_a_table(key: str, table: TickTable) -> None:
+    assert table_for(key) == table

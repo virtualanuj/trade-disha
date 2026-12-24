@@ -23,7 +23,7 @@ def test_the_summary_says_what_the_process_is(client: TestClient) -> None:
         assert part in line
     assert "roles=exchange_feed:synthetic feed=synthetic" in line
     assert " env=" in line
-    assert " schema=core:10,ctrader:1,nse:4,trade:1,upstox:2" in line
+    assert " schema=core:10,ctrader:1,nse:4,shares:1,trade:1,upstox:2" in line
 
 
 @pytest.fixture
