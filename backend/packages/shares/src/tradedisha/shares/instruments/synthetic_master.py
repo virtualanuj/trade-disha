@@ -127,6 +127,18 @@ def margins(shares: Iterable[Instrument]) -> dict[str, float]:
     }
 
 
+def funded_margins(shares: Iterable[Instrument]) -> dict[str, float]:
+    """The trader's part of a purchase with borrowed money, as the broker's list gives it: 35 %
+    of most, less of the largest, and none for the shares with no intraday or half of it."""
+    large = {"RELIANCE": 23.39, "HDFCBANK": 22.5, "INFY": 25.0, "TCS": 25.0}
+    intraday = margins(shares := list(shares))
+    return {
+        i.instrument_key: large.get(i.trading_symbol, 35.0)
+        for i in shares
+        if intraday.get(i.instrument_key) == 20.0
+    }
+
+
 def company_events(share: Instrument, today: date) -> list[CompanyEvent]:
     """This month's dividend and the next of the few that pay one; no splits or bonuses, as
     the walks' prices would not follow them."""

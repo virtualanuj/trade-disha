@@ -1,11 +1,20 @@
-import { makeLot, makePosition, makeShareEvent, soldLot } from '../test/fixtures'
+import {
+  makeBook,
+  makeFunded,
+  makeLot,
+  makePosition,
+  makeShareEvent,
+  soldLot,
+} from '../test/fixtures'
 import {
   eventFigures,
   eventResult,
   eventText,
+  heldIn,
   liveNet,
   longTerm,
   parseQty,
+  soldAs,
   soldFigures,
   startQty,
   totals,
@@ -32,6 +41,20 @@ describe('a quantity of shares', () => {
 })
 
 describe('the shares held, added up', () => {
+  it('takes those bought with borrowed money in', () => {
+    const book = makeBook({ holdings: [makePosition()], funded: [makeFunded()] })
+    expect(heldIn(book).map((p) => p.product)).toEqual(['DELIVERY', 'MTF'])
+  })
+
+  it.each([
+    [{}, 'Delivery'],
+    [{ product: 'MTF' as const }, 'MTF'],
+    [{ product: 'MTF' as const, intraday: true }, 'Intraday'],
+    [{ product: 'INTRADAY' as const, intraday: true, short: true }, 'Short sale'],
+  ])('says what a sale of %j was charged as', (over, name) => {
+    expect(soldAs(soldLot(over))).toBe(name)
+  })
+
   const tcs = makePosition({ symbol: 'TCS', cost: 30_000, value: 29_000, net: -1100, day_gross: 0 })
 
   it('adds the money in, the worth, the day and the net', () => {

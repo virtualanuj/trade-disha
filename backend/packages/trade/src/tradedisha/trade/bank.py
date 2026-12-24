@@ -27,7 +27,9 @@ rows, and for each funded trade a PREMIUM and a SALE (an option) or a MARGIN and
 future), then an ARRIVE on the day its money came in. A future carried overnight has a DAILY
 for each evening's settlement (spec §8.10), each with its own ARRIVE. A trade from before the
 payments has a BLOCK and a SETTLE. Shares have a BUY and a SELL, or a MARGIN and a RELEASE when
-bought intraday (spec §8.12): one row for an order's fills with nothing between them.
+bought intraday (spec §8.12): one row for an order's fills with nothing between them. Those bought
+with borrowed money have a FUNDED, a REPAID or a PAYOFF, an INTEREST each day and a TOPUP on the
+evenings their margin changed (spec §8.15).
 """
 
 from __future__ import annotations
@@ -62,6 +64,11 @@ StatementKind = Literal[
     "SELL",
     "SHORTAGE",
     "AUCTION",
+    "FUNDED",
+    "REPAID",
+    "INTEREST",
+    "TOPUP",
+    "PAYOFF",
     "DIVIDEND",
     "FRACTION",
     "CORRECTION",
@@ -119,6 +126,7 @@ class BankSummary:
     on_orders: float = 0.0  # kept for the share orders still waiting
     shares_at_cost: float = 0.0  # what the shares held were bought for, already out of `balance`
     call: MarginCall | None = None
+    borrowed: float = 0.0  # for the shares held on margin funding (spec §8.15)
 
     def free_for(self, *, option: bool) -> float:
         """What a new trade can draw on."""
@@ -168,6 +176,7 @@ class _Shares:
     on_orders: float
     realised: float
     at_cost: float
+    borrowed: float
 
 
 @dataclass(frozen=True)
@@ -440,6 +449,7 @@ class PaperBank:
             ledger=tuple(ledger),
             on_orders=shares.on_orders,
             shares_at_cost=shares.at_cost,
+            borrowed=shares.borrowed,
             call=call,
         )
 
@@ -549,12 +559,14 @@ class PaperBank:
         on_orders = self._conn.execute(
             "SELECT COALESCE(SUM(reserved), 0) FROM paper_orders WHERE state = 'open'"
         ).fetchone()[0]
-        realised, at_cost = self._conn.execute(
+        realised, at_cost, borrowed = self._conn.execute(
             "SELECT COALESCE(SUM(CASE WHEN sale_id IS NOT NULL"
             " THEN ROUND((sold_price - price) * qty * (1 - 2 * short), 2) - charges - sale_charges"
-            " ELSE 0 END), 0),"
+            " - interest ELSE 0 END), 0),"
             " COALESCE(SUM(CASE WHEN sale_id IS NULL AND product = 'DELIVERY'"
-            " THEN price * qty ELSE 0 END), 0) FROM share_lots"
+            " THEN price * qty ELSE 0 END), 0),"
+            " COALESCE(SUM(CASE WHEN sale_id IS NULL THEN borrowed ELSE 0 END), 0)"
+            " FROM share_lots"
         ).fetchone()
         realised += self._conn.execute(  # dividends, and the trader's corrections (spec §8.13)
             "SELECT COALESCE(SUM(gross - tax + cost), 0) FROM share_events WHERE state = 'applied'"
@@ -565,6 +577,7 @@ class PaperBank:
             on_orders=round(on_orders, 2),
             realised=round(realised, 2),
             at_cost=round(at_cost, 2),
+            borrowed=round(borrowed, 2),
         )
 
     def _entries(self) -> list[LedgerEntry]:

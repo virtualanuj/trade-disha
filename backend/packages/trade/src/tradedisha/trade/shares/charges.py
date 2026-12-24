@@ -36,6 +36,8 @@ class ShareRates:
     gst_pct: float  # on the brokerage and the fees, not on the tax or the stamp duty
     square_off_fee: float  # rupees, when the app sells for the trader
     auction_penalty_pct: float = 0.0  # on shares the exchange bought in; none in older orders
+    # rupees, once a day for each share bought with borrowed money, and again when sold
+    pledge_fee: float = 0.0
 
     def to_json(self) -> str:
         return json.dumps(asdict(self))
@@ -63,9 +65,11 @@ def order_charges(
     intraday: float = 0.0,
     dp: bool = False,
     squared_off: bool = False,
+    pledge: bool = False,
 ) -> OrderCharges:
     """What an order is charged for what has filled: `delivery` and `intraday` are the two parts
-    of its value. `dp` when it is the day's first to take this share out of the account."""
+    of its value. `dp` when it is the day's first to take this share out of the account, `pledge`
+    when it is the first to pledge it to the broker, or to free it."""
     value = delivery + intraday
     if value <= 0:
         return OrderCharges(brokerage=0.0, tax=0.0, exchange=0.0, sebi=0.0, stamp=0.0, gst=0.0)
@@ -78,7 +82,8 @@ def order_charges(
     sebi = round(r.sebi_per_crore * value / CRORE, 2)
     square_off = r.square_off_fee if squared_off else 0.0
     dp_charge = r.dp_charge if dp else 0.0
-    fees = brokerage + exchange + sebi + square_off + dp_charge
+    pledge_fee = r.pledge_fee if pledge and delivery > 0 else 0.0
+    fees = brokerage + exchange + sebi + square_off + dp_charge + pledge_fee
     tax, stamp = _tax(r, sale=sale, delivery=delivery, intraday=intraday)
     return OrderCharges(
         brokerage=brokerage,
@@ -89,6 +94,7 @@ def order_charges(
         gst=round(r.gst_pct / 100 * fees, 2),
         square_off=square_off,
         dp=dp_charge,
+        pledge=pledge_fee,
     )
 
 

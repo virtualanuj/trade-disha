@@ -10,6 +10,7 @@ import {
   TradesPeek,
 } from './components/TradeLive/TradeLive'
 import { TradePage } from './components/TradePage/TradePage'
+import { heldIn } from './lib/shares'
 import { ANALYTICS_HASH, BANK_HASH, SHARES_HASH, VIEW_TITLES } from './lib/views'
 import { useTradeStore } from './store'
 import type { BankFrame, PaperTradeFrame, ShareBookFrame, TradeHello } from './types'
@@ -39,8 +40,8 @@ export const TRADE: FrontendModule = {
   lines: {
     paper_trade: line((f: PaperTradeFrame) => `${String(f.payload.trades.length)} trades`),
     share_book: line((f: ShareBookFrame) => {
-      const { holdings, positions, orders } = f.payload
-      return `${String(holdings.length + positions.length)} held, ${String(orders.length)} orders today`
+      const { orders } = f.payload
+      return `${String(heldIn(f.payload).length)} held, ${String(orders.length)} orders today`
     }),
   },
   trading: {

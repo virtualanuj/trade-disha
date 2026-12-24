@@ -1,6 +1,6 @@
 """The share book's routes (spec §8.12): what an order would be, placing, changing and taking
-back a paper order, what is held or sold short (spec §8.14), and its company events (spec
-§8.13). Nothing here reaches a broker."""
+back a paper order, what is held, bought with borrowed money (spec §8.15) or sold short (spec
+§8.14), and its company events (spec §8.13). Nothing here reaches a broker."""
 
 from __future__ import annotations
 
@@ -80,7 +80,9 @@ class ShareLotOut(BaseModel):
     qty: int
     price: float
     cost: float
-    charges: float  # the purchase's part, and the sale's
+    charges: float  # the purchase's part, the sale's, and the interest
+    interest: float  # the part of `charges` that borrowing cost (§8.15)
+    borrowed: float  # the broker's part of the cost
     sold_day: str | None
     sold_ts: int | None
     sold_price: float | None
@@ -108,6 +110,10 @@ class PositionOut(BaseModel):
     cost: float
     charges: float
     margin: float
+    borrowed: float  # the broker's part of the cost (§8.15)
+    interest: float  # what borrowing has cost so far; not in `charges`
+    call_due: str | None  # sold on this day unless more margin is put in, ISO
+    call_short: float | None  # what is missing at the price now; None: no price
     target: float | None
     stop: float | None
     lots: list[ShareLotOut]
@@ -149,6 +155,8 @@ class ShareBookOut(BaseModel):
 
     holdings: list[PositionOut]
     positions: list[PositionOut]  # intraday
+    funded: list[PositionOut]  # bought with borrowed money (§8.15)
+    interest: float  # what all that is borrowed costs a day
     auctions: list[PositionOut]  # sold short and not bought back: the exchange will (§8.14)
     orders: list[ShareOrderOut]  # today's, newest first
     closed: list[ShareLotOut]  # sold today, newest first
@@ -180,6 +188,10 @@ class ShareQuoteOut(BaseModel):
     average: float | None
     margin_pct: float | None
     no_intraday: str | None
+    mtf_pct: float | None  # the trader's part with borrowed money (§8.15); None: it cannot be
+    no_mtf: str | None
+    borrowed: float | None  # by a purchase with borrowed money, and what that adds a day
+    interest: float | None
     price: float | None
     value: float | None
     cost: float | None  # its charges, and line by line
@@ -255,7 +267,9 @@ def lot_out(x: Lot) -> ShareLotOut:
         qty=x.qty,
         price=x.price,
         cost=x.cost,
-        charges=round(x.charges + x.sale_charges, 2),
+        charges=round(x.charges + x.sale_charges + x.interest, 2),
+        interest=x.interest,
+        borrowed=x.borrowed,
         sold_day=x.sold_day,
         sold_ts=x.sold_ts,
         sold_price=x.sold_price,
@@ -308,6 +322,8 @@ def share_book_out(state: AppState) -> ShareBookOut:
         return ShareBookOut(
             holdings=[],
             positions=[],
+            funded=[],
+            interest=0.0,
             auctions=[],
             orders=[],
             closed=[],
@@ -320,6 +336,8 @@ def share_book_out(state: AppState) -> ShareBookOut:
     return ShareBookOut(
         holdings=[_position_out(p) for p in book.positions("DELIVERY")],
         positions=[_position_out(p) for p in book.positions("INTRADAY")],
+        funded=[_position_out(p) for p in book.positions("MTF")],
+        interest=book.interest_a_day(),
         auctions=[_position_out(p) for p in book.positions("AUCTION")],
         orders=[order_out(o) for o in orders],
         closed=closed_lots(state, start, end),
@@ -405,6 +423,16 @@ async def correct(symbol: str, body: HoldingIn, state: State) -> ShareBookOut:
     """Set what is held of a share for delivery by hand (spec §8.13)."""
     try:
         _book(state).correct(symbol, qty=body.qty, average=body.average, cash=body.cash)
+    except PaperError as exc:
+        raise refused(exc) from exc
+    return share_book_out(state)
+
+
+@router.post("/share-book/payoff/{symbol}", response_model=ShareBookOut)
+async def pay_off(symbol: str, state: State) -> ShareBookOut:
+    """Repay the loan on a share from the paper bank; it is then held in full (spec §8.15)."""
+    try:
+        _book(state).pay_off(symbol)
     except PaperError as exc:
         raise refused(exc) from exc
     return share_book_out(state)

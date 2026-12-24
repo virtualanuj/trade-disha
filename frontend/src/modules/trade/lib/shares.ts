@@ -1,5 +1,6 @@
 import type {
   PositionOut,
+  ShareBookOut,
   ShareEventOut,
   ShareLotOut,
   ShareOrderOut,
@@ -17,6 +18,11 @@ const MOST_SHARES = 10_000_000
 
 export const PRODUCT_TEXT: Record<ShareProduct, { label: string; title: string }> = {
   DELIVERY: { label: 'Delivery', title: 'Paid for in full, and yours for as long as you like' },
+  MTF: {
+    label: 'MTF',
+    title:
+      'Margin trading facility: you pay a part and borrow the rest at interest, for as long as you like',
+  },
   INTRADAY: {
     label: 'Intraday',
     title:
@@ -67,6 +73,7 @@ export const REASON_NOTE: Record<ShareReason, string> = {
   stop: 'at the stop',
   square_off: 'at the square-off',
   auction: 'at the auction',
+  margin_call: 'for want of margin',
 }
 
 /** Shares typed on a ticket: a whole number from 1, or null when the box holds none. */
@@ -90,7 +97,12 @@ export function startQty({
 
 /** what shares sold count as: "Short sale", or how they were charged */
 export function soldAs(x: ShareLotOut): string {
-  return x.short ? 'Short sale' : PRODUCT_TEXT[x.intraday ? 'INTRADAY' : 'DELIVERY'].label
+  return x.short ? 'Short sale' : PRODUCT_TEXT[x.intraday ? 'INTRADAY' : x.product].label
+}
+
+/** every share held, or sold short, in each product */
+export function heldIn(book: ShareBookOut): PositionOut[] {
+  return [...book.holdings, ...book.funded, ...book.positions]
 }
 
 export interface Totals {

@@ -9,6 +9,7 @@ import {
   fetchBankStatement,
   fetchShareHistory,
   fetchShareQuote,
+  payOffLoan,
   fetchTradeDay,
   fetchPaperTradeDetail,
   fetchPaperTrades,
@@ -215,6 +216,7 @@ describe('share orders', () => {
     await setShareLevels('M&M', 'DELIVERY', { target: 1400, stop: null })
     await correctHolding('M&M', { qty: 25, average: 1300, cash: -500 })
     await dismissEvent(7)
+    await payOffLoan('M&M')
     expect(asked).toEqual([
       { method: 'POST', path: '/api/share-book', body: ORDER },
       { method: 'PATCH', path: '/api/share-book/o1', body: { qty: 12, limit: null } },
@@ -230,6 +232,7 @@ describe('share orders', () => {
         body: { qty: 25, average: 1300, cash: -500 },
       },
       { method: 'DELETE', path: '/api/share-book/events/7' },
+      { method: 'POST', path: '/api/share-book/payoff/M%26M' },
     ])
   })
 

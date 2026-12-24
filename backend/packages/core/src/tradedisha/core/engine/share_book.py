@@ -63,6 +63,10 @@ class ShareTerms:
     delivery_only: bool
     margin_pct: float | None  # what an intraday order holds, % of its value
     no_intraday: str | None = None  # why it has none, where `margin_pct` is None
+    # the trader's own part of shares bought with borrowed money, % of their value; None: the
+    # broker lends nothing on it, for the reason in `no_mtf`
+    mtf_pct: float | None = None
+    no_mtf: str | None = None
 
 
 @dataclass(frozen=True)

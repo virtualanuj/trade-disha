@@ -4,7 +4,13 @@ import type { Mock } from 'vitest'
 
 import type { submitShareOrder } from '../../api'
 import type { PositionOut, ShareQuoteOut } from '../../types'
-import { makePosition, makeShareOrder, makeShareQuote, makeShort } from '../../test/fixtures'
+import {
+  makeFunded,
+  makePosition,
+  makeShareOrder,
+  makeShareQuote,
+  makeShort,
+} from '../../test/fixtures'
 import { mistype } from '../../test/mistype'
 import { ShareTicket } from './ShareTicket'
 
@@ -259,5 +265,39 @@ describe('ShareTicket', () => {
     const { onClose } = await show()
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(onClose).toHaveBeenCalled()
+  })
+
+  it('buys with borrowed money: the part that is yours, the loan and what it costs a day', async () => {
+    const quote = {
+      product: 'MTF' as const,
+      qty: 100,
+      borrowed: 99_600.66,
+      interest: 60,
+      needed: 30_600,
+    }
+    const { submit } = await show({ quote })
+    await choose('MTF')
+    const ticket = screen.getByTestId('share-ticket')
+    expect(ticket).toHaveTextContent('Borrowed₹99,601')
+    expect(ticket).toHaveTextContent('Interest a day₹60')
+    expect(screen.getByText('Needed')).toHaveAttribute('title', expect.stringContaining('23.39%'))
+    await place()
+    expect(submit).toHaveBeenCalledWith({ ...BUY, product: 'MTF' })
+  })
+
+  it('says why the broker lends nothing on a share', async () => {
+    await show({ quote: { mtf_pct: null, no_mtf: 'the broker does not lend on it' } })
+    expect(screen.getByRole('radio', { name: 'MTF' })).toBeDisabled()
+    expect(screen.getByTestId('share-ticket')).toHaveTextContent(
+      'No margin funding: the broker does not lend on it',
+    )
+  })
+
+  it('sells what was bought with borrowed money when that is all there is', async () => {
+    await show({ side: 'SELL', held: [makeFunded({ sellable: 8 })] })
+    expect(screen.getByRole('radio', { name: 'MTF' })).toBeChecked()
+    expect(screen.getByRole('radio', { name: 'Delivery' })).toBeDisabled()
+    expect(box('Quantity')).toHaveValue(8)
+    expect(screen.getByRole('heading')).toHaveTextContent('Sell RELIANCE')
   })
 })

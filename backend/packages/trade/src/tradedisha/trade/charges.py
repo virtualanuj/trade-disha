@@ -54,11 +54,12 @@ class OrderCharges:
     square_off: float = 0.0
     dp: float = 0.0  # the depository's, for shares leaving the account (spec §8.12)
     penalty: float = 0.0  # the exchange's, for shares sold and not delivered (spec §8.14)
+    pledge: float = 0.0  # for pledging funded shares to the broker, or freeing them (spec §8.15)
 
     @property
     def total(self) -> float:
         fees = self.brokerage + self.exchange + self.sebi + self.square_off + self.dp
-        fees += self.penalty
+        fees += self.penalty + self.pledge
         return round(fees + self.gst + self.tax + self.stamp, 2)
 
 
@@ -70,6 +71,7 @@ LINE_NAMES = {
     "stamp": "Stamp duty",
     "square_off": "Square-off fee",
     "dp": "Depository charge",
+    "pledge": "Pledge fee",
     "penalty": "Auction penalty",
     "gst": "GST",
 }
@@ -123,9 +125,8 @@ def exit_terms(r: Rates, *, sale: bool) -> tuple[float, float]:
 
 
 def charge_lines(*orders: OrderCharges) -> list[tuple[str, float]]:
-    """The orders' charges added up line by line; the square-off fee, the depository's charge and
-    the auction's penalty only when there is one."""
+    """The orders' charges added up line by line; those that few orders have only when there is
+    one."""
+    rare = ("square_off", "dp", "penalty", "pledge")
     sums = {k: round(sum(getattr(o, k) for o in orders), 2) for k in LINE_NAMES}
-    return [
-        (LINE_NAMES[k], v) for k, v in sums.items() if v or k not in ("square_off", "dp", "penalty")
-    ]
+    return [(LINE_NAMES[k], v) for k, v in sums.items() if v or k not in rare]

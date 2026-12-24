@@ -5,6 +5,7 @@ import type { ShareBookOut } from '../../types'
 import {
   makeAuction,
   makeBook,
+  makeFunded,
   makeLot,
   makePosition,
   makeShareEvent,
@@ -300,5 +301,59 @@ describe('the Trade page’s Shares view', () => {
     expect(earlier.getByText('1,279.80')).toHaveAttribute('title', '4 at 1,279.50, 6 at 1,280.00')
     expect(earlier.getByTestId('sold-l1')).toBeInTheDocument()
     expect(earlier.getByTestId('event-1')).toBeInTheDocument()
+  })
+
+  it('shows the shares bought with borrowed money apart, with the loan and its interest', () => {
+    show({ funded: [makeFunded()], interest: 20 })
+    const box = screen.getByRole('region', { name: 'Bought with borrowed money' })
+    expect(box).toHaveTextContent('interest is ₹20 a day')
+    expect(within(box).getByTestId('held-RELIANCE')).toHaveTextContent(
+      'yours ₹3,017, borrowed ₹9,883, interest so far ₹40',
+    )
+    expect(within(box).queryByText(/Margin call/)).not.toBeInTheDocument()
+    fireEvent.click(within(box).getByRole('button', { name: 'Purchases of RELIANCE' }))
+    expect(within(box).queryByRole('button', { name: 'Correct by hand' })).not.toBeInTheDocument()
+  })
+
+  it('says what a margin call wants, and by when', () => {
+    show({ funded: [makeFunded({ call_due: '2026-11-19', call_short: 1250 })] })
+    expect(section('Bought with borrowed money').getByRole('status')).toHaveTextContent(
+      'Margin call on RELIANCE: ₹1,250 short. Sold on 19/11/2026 at the square-off',
+    )
+  })
+
+  it('pays a loan off once that is confirmed, and says why it cannot', async () => {
+    const payOff = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('not enough money'))
+      .mockResolvedValue({})
+    show({ funded: [makeFunded()] }, { payOff })
+    const click = (name: string) =>
+      settle(() => {
+        fireEvent.click(screen.getByRole('button', { name }))
+      })
+    await click('Pay off the loan on RELIANCE')
+    expect(payOff).not.toHaveBeenCalled()
+    expect(screen.getByTestId('pay-off')).toHaveTextContent('₹9,883')
+    await click('Pay it off')
+    expect(payOff).toHaveBeenCalledWith('RELIANCE')
+    expect(screen.getByRole('alert')).toHaveTextContent('Not paid off: not enough money')
+    await click('Pay it off')
+    expect(screen.queryByTestId('pay-off')).not.toBeInTheDocument()
+  })
+
+  it('sets the levels on them, and trades more of them', async () => {
+    const saveLevels = vi.fn().mockResolvedValue({})
+    show({ funded: [makeFunded()] }, { saveLevels })
+    fireEvent.click(screen.getByRole('button', { name: 'Levels of RELIANCE' }))
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Target' }), {
+      target: { value: '1400' },
+    })
+    await settle(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    })
+    expect(saveLevels).toHaveBeenCalledWith('RELIANCE', 'MTF', { target: 1400, stop: null })
+    fireEvent.click(screen.getByRole('button', { name: 'Sell RELIANCE' }))
+    expect(screen.getByRole('radio', { name: 'MTF' })).toBeChecked()
   })
 })

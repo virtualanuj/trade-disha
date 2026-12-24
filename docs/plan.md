@@ -161,7 +161,7 @@ In the order they were built; the sections below follow the same order.
 | E100 | Code clean-up and one vocabulary | 23/12/2026 | built |
 | E101 | NIFTY's IV in percent | 24/12/2026 | built |
 | E102 | The greeks | 24/12/2026 | built: recorded, shown, and in the signals (off) |
-| E103 | Paper trading NSE shares | 24/12/2026 | stages 1 to 5 of 7 built: app lists, seeing shares, buying and selling, company events, short selling |
+| E103 | Paper trading NSE shares | 24/12/2026 | stages 1 to 6 of 7 built: app lists, seeing shares, buying and selling, company events, short selling, margin funding |
 | — | Docs compaction | 22/12/2026 | done |
 | E86 | A cloud server | — | planned: [deploy.md](deploy.md), Part 3 |
 | S3 | Switch the trigger on, on evidence | — | planned: after five live sessions of shadow data |
@@ -3132,7 +3132,15 @@ Seven stages, each with something to look at (enhancements.md, item 103, has the
     the Shares view.
   - Not seen live: when Upstox lists a day's candle after the close, and a share locked at its
     limit.
-- **Stage 6, margin funding (planned).** The borrowed part, interest, pledge fees, margin calls.
+- **Stage 6, margin funding (built).** Shares bought to keep with a part of the price borrowed:
+  interest, pledge fees, the margin every evening, margin calls and the sale when one is not met,
+  and paying a loan off (spec §8.15).
+  - `trade:shares/` has the product `MTF`, `loans.py` and `funding.py` (trade migration 005);
+    parameters `trade.share_funding` and `trade.share_charges.pledge_fee`. `upstox` reads the day's
+    list of the shares it lends on, through `ShareMargins` (was `IntradayMargins`).
+  - The page has MTF on the ticket, the shares bought with borrowed money on the Shares view, and
+    what is borrowed in the bank's strip.
+  - Not seen live: the charges and the interest beside Upstox's own on a real contract note.
 - **Stage 7, auctions (planned).** The open, the closing auction, the post-close session.
 
 ## Milestone E86 — A cloud server (planned)

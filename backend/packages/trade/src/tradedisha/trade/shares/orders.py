@@ -57,6 +57,7 @@ class Order:
     dp: bool = False
     reserved: float = 0.0
     short: bool = False  # it sells shares short, or buys them back
+    pledge: bool = False  # it carries the day's fee for pledging the share, or freeing it
 
     @property
     def opens(self) -> bool:
@@ -91,15 +92,16 @@ class Order:
             delivery=round(delivery, 2),
             intraday=round(intraday, 2),
             dp=self.dp,
-            squared_off=self.reason == "square_off",
+            squared_off=self.reason in ("square_off", "margin_call"),
+            pledge=self.pledge,
         )
 
     def needed(self) -> float:
-        """The money the waiting part takes: a purchase's price, or an intraday order's margin,
-        and the charges."""
+        """The money the waiting part takes: a purchase's price, or the margin of an intraday or a
+        funded one, and the charges."""
         if not self.opens or self.left <= 0:
             return 0.0
         value = self.estimate * self.left
-        if self.product == "INTRADAY":
+        if self.product != "DELIVERY":
             value *= (self.margin_pct or 100.0) / 100
         return round(value + max(self.all_charges().total - self.charged, 0.0), 2)

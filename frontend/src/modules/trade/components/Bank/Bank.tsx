@@ -29,7 +29,7 @@ export function Bank({ bank, openTrades = [], shares = [] }: Props) {
     <div
       className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs"
       data-testid="bank"
-      title={`Cash in: ${fmtRupees(bank.opening_balance)} (change it in Config: more is a deposit, less a withdrawal). An option is paid for when it is bought; a future holds its margin; shares are paid for in full, or on a margin within the day. Losses and charges leave at once, and what a trade brings in arrives the next working day.`}
+      title={`Cash in: ${fmtRupees(bank.opening_balance)} (change it in Config: more is a deposit, less a withdrawal). An option is paid for when it is bought; a future holds its margin; shares are paid for in full, or in part with a loan, or on a margin within the day. Losses and charges leave at once, and what a trade brings in arrives the next working day.`}
     >
       <span className="text-[10px] uppercase tracking-wide text-fg-muted">Paper bank</span>
       <span>
@@ -56,6 +56,12 @@ export function Bank({ bank, openTrades = [], shares = [] }: Props) {
         <span title="What the shares held were bought for, already out of the cash">
           <span className="text-fg-muted">In shares </span>
           <span className="font-mono">{fmtRupees(bank.shares_at_cost)}</span>
+        </span>
+      ) : null}
+      {bank.borrowed > 0 ? (
+        <span title="From the broker, for shares bought with margin funding: never in the cash. Their sale repays it.">
+          <span className="text-fg-muted">Borrowed </span>
+          <span className="font-mono">{fmtRupees(bank.borrowed)}</span>
         </span>
       ) : null}
       {bank.on_orders > 0 ? (

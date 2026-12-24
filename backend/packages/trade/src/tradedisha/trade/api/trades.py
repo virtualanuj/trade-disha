@@ -181,6 +181,7 @@ class BankOut(BaseModel):
     available_options: float  # with what options were sold for, which buys options at once
     on_orders: float  # kept for the share orders still waiting
     shares_at_cost: float  # what the shares held were bought for, already out of `balance`
+    borrowed: float  # the broker's part of the shares bought with borrowed money (§8.15)
     arriving: float
     arrivals: list[ArrivalOut]  # `arriving` by day, soonest first
     open_trades: int

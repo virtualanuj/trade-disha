@@ -48,15 +48,16 @@ describe('Bank', () => {
 
   it('shows the money in shares and on waiting orders, only when there is some', () => {
     const { rerender } = render(<Bank bank={bank} />)
-    expect(screen.getByTestId('bank')).not.toHaveTextContent(/In shares|Kept for orders/)
+    expect(screen.getByTestId('bank')).not.toHaveTextContent(/In shares|Borrowed|Kept for orders/)
     rerender(
       <Bank
-        bank={{ ...bank, shares_at_cost: 12_900, on_orders: 5_120 }}
+        bank={{ ...bank, shares_at_cost: 12_900, borrowed: 9_882, on_orders: 5_120 }}
         openTrades={[trade]}
         shares={[makePosition({ net: 400 })]}
       />,
     )
     expect(screen.getByTestId('bank')).toHaveTextContent('In shares ₹12,900')
+    expect(screen.getByTestId('bank')).toHaveTextContent('Borrowed ₹9,882')
     expect(screen.getByTestId('bank')).toHaveTextContent('Kept for orders ₹5,120')
     expect(screen.getByTestId('bank-unrealised')).toHaveTextContent('+₹990')
   })

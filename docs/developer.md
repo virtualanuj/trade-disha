@@ -109,7 +109,7 @@ A connector package declares a `ConnectorDeclaration` (`core:connections.py`) in
 A `Connection` has `auth_state()`, `login_kind()`, `open_stream()` (a `MarketDataProvider`, or
 None while it cannot open), `housekeeping(now_ms)` and `close()`, and serves **capabilities**:
 `InstrumentSource`, `CandleSource`, `DailyCandleSource`, `QuoteSource`, `OptionChainSource`,
-`NewsSource`, `LoginState`, `MarketDaySource` (holidays), `IntradayMargins` (shares), and for
+`NewsSource`, `LoginState`, `MarketDaySource` (holidays), `ShareMargins` (shares), and for
 a spot stream `SpotHistory`.
 They are protocols in core's types, so no broker JSON, URL or token reaches a market. Markets ask
 for a role, `exchange_feed` (NSE, MCX, NCD keys) or `spot_metals` (XAUUSD, XAGUSD), never a

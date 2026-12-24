@@ -511,8 +511,17 @@ def test_shorts_and_auctions_always_add_up(run: list[Step]) -> None:
     _run(run)
 
 
-def _run(run: list[Step]) -> None:
-    h = ShareHarness(calendar=MarketCalendar(banks_shut=frozenset({FRIDAY})))
+@settings(max_examples=100, deadline=None)
+@given(
+    steps([*ALL, "fall", "pay_off"], ["MTF", "MTF", "DELIVERY"], least=8),
+    st.sampled_from([30_000.0, 60_000.0, 1_000_000.0]),
+)
+def test_loans_always_add_up(run: list[Step], balance: float) -> None:
+    _run(run, balance)
+
+
+def _run(run: list[Step], balance: float = 1_000_000.0) -> None:
+    h = ShareHarness(calendar=MarketCalendar(banks_shut=frozenset({FRIDAY})), balance=balance)
     mid, day = 1000.0, 0
     h.price(mid - 0.1, mid)
     for what, product, qty, away, size in run:
@@ -522,6 +531,8 @@ def _run(run: list[Step]) -> None:
                 h.order(what.upper(), qty, limit, product)  # type: ignore[arg-type]
             elif what == "withdraw" and h.book.orders:
                 h.book.withdraw(next(iter(h.book.orders)))
+            elif what == "pay_off":
+                h.book.pay_off("RELIANCE")
         except PaperError:
             pass
         if what in ("tick", "no_buyer", "no_seller"):
@@ -529,6 +540,9 @@ def _run(run: list[Step]) -> None:
             bid = 0.0 if what == "no_buyer" else mid - 0.1
             ask = 0.0 if what == "no_seller" else mid
             h.price(round(bid, 1), ask, ltp=mid, size=size, traded=qty)
+        elif what == "fall":
+            mid = round(max(mid * 0.94, 800.0), 1)
+            h.price(round(mid - 0.1, 1), mid, size=size)
         elif what == "day":
             day += 1
             h.at(THURSDAY, 15, 20) if day == 1 else None

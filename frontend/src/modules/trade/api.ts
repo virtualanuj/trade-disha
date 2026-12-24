@@ -235,6 +235,11 @@ export function correctHolding(symbol: string, held: HoldingAsGiven): Promise<Sh
   return postJson<ShareBookOut>(path, held, 'PUT')
 }
 
+/** repay the loan on a share from the bank: it is then held in full (spec §8.15) */
+export function payOffLoan(symbol: string): Promise<ShareBookOut> {
+  return postJson<ShareBookOut>(`/api/share-book/payoff/${encodeURIComponent(symbol)}`)
+}
+
 /** an event that waited has been seen to, or is nothing */
 export function dismissEvent(id: number): Promise<ShareBookOut> {
   return postJson<ShareBookOut>(`/api/share-book/events/${String(id)}`, undefined, 'DELETE')

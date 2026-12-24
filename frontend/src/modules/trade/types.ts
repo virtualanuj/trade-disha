@@ -68,6 +68,8 @@ export interface BankOut {
   on_orders: number
   /** what the shares held were bought for, already out of `balance` */
   shares_at_cost: number
+  /** the broker's part of the shares bought with borrowed money (spec §8.15) */
+  borrowed: number
   /** what closed trades bring in later, and by day, soonest first */
   arriving: number
   arrivals: ArrivalOut[]
@@ -96,6 +98,12 @@ export type StatementKind =
   | 'DIVIDEND'
   | 'FRACTION'
   | 'CORRECTION'
+  // those bought with borrowed money (spec §8.15)
+  | 'FUNDED'
+  | 'REPAID'
+  | 'INTEREST'
+  | 'TOPUP'
+  | 'PAYOFF'
   // trades opened before the payments (spec §8.9)
   | 'BLOCK'
   | 'SETTLE'
@@ -381,14 +389,14 @@ export interface BankFrame extends FrameBase {
 }
 
 export type ShareSide = 'BUY' | 'SELL'
-/** paid in full and kept, or bought on a margin and sold the same day (spec §8.12) */
 /** AUCTION: sold short and not bought back, so the exchange buys them in (spec §8.14) */
 export type ShareProduct = TradedProduct | 'AUCTION'
-/** what an order can ask for */
-export type TradedProduct = 'DELIVERY' | 'INTRADAY'
-/** who sold shares: the trader, a level the trader set, the app at the square-off, or the
- * exchange at its auction */
-export type ShareReason = 'hand' | 'target' | 'stop' | 'square_off' | 'auction'
+/** what an order can ask for: paid in full and kept, kept with a part of the price borrowed (margin
+ * funding, spec §8.15), or bought on a margin and sold the same day (spec §8.12) */
+export type TradedProduct = 'DELIVERY' | 'MTF' | 'INTRADAY'
+/** who sold shares: the trader, a level the trader set, the app at the square-off, the exchange
+ * at its auction, or the broker for want of margin */
+export type ShareReason = 'hand' | 'target' | 'stop' | 'square_off' | 'auction' | 'margin_call'
 export type ShareOrderState = 'open' | 'filled' | 'lapsed' | 'withdrawn'
 
 /** One fill of a share order. */
@@ -441,8 +449,12 @@ export interface ShareLotOut {
   qty: number
   price: number
   cost: number
-  /** the purchase's part, and the sale's */
+  /** the purchase's part, the sale's, and the interest */
   charges: number
+  /** the part of `charges` that borrowing cost (spec §8.15) */
+  interest: number
+  /** the broker's part of the cost */
+  borrowed: number
   sold_day: string | null
   sold_ts: number | null
   sold_price: number | null
@@ -472,8 +484,16 @@ export interface PositionOut {
   average: number
   cost: number
   charges: number
-  /** held in the bank (intraday) */
+  /** held in the bank (intraday, or behind a loan) */
   margin: number
+  /** the broker's part of the cost (spec §8.15) */
+  borrowed: number
+  /** what borrowing has cost so far; not in `charges` */
+  interest: number
+  /** sold on this day unless more margin is put in, ISO; null: no margin call */
+  call_due: string | null
+  /** what is missing at the price now; null: it has no price */
+  call_short: number | null
   target: number | null
   stop: number | null
   /** first bought first */
@@ -537,6 +557,10 @@ export interface ShareBookOut {
   holdings: PositionOut[]
   /** intraday */
   positions: PositionOut[]
+  /** bought with borrowed money (spec §8.15) */
+  funded: PositionOut[]
+  /** what all that is borrowed costs a day */
+  interest: number
   /** sold short and not bought back: the exchange will (spec §8.14) */
   auctions: PositionOut[]
   /** today's, newest first */
@@ -574,6 +598,12 @@ export interface ShareQuoteOut {
   /** an intraday order's margin; null: the share has no intraday, `no_intraday` says why */
   margin_pct: number | null
   no_intraday: string | null
+  /** the trader's part with borrowed money; null: the broker lends nothing, `no_mtf` says why */
+  mtf_pct: number | null
+  no_mtf: string | null
+  /** what a purchase with borrowed money borrows, and what that adds a day in interest */
+  borrowed: number | null
+  interest: number | null
   /** the average it would trade at */
   price: number | null
   value: number | null

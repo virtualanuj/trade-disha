@@ -223,6 +223,15 @@ class ShareCharges(BaseModel):
             "however many orders sold it."
         ),
     )
+    pledge_fee: float = Field(
+        20.0,
+        ge=0,
+        le=1000,
+        description=(
+            "Rupees charged for pledging shares bought with borrowed money to the broker, once a "
+            "day for each share, and again for freeing them when they are sold or paid off."
+        ),
+    )
     auction_penalty_pct: float = Field(
         0.05,
         ge=0,
@@ -245,6 +254,43 @@ class ShareAuction(BaseModel):
         description=(
             "Shares sold short and not bought back are bought in at this much above the auction "
             "day's close, as %, or at the highest price since the sale if that is more."
+        ),
+    )
+
+
+class ShareFunding(BaseModel):
+    """Shares bought with borrowed money (spec §8.15). The defaults are a discount broker's
+    published terms on 24/12/2026."""
+
+    model_config = ConfigDict(extra="forbid")
+    interest_per_day: float = Field(
+        20.0,
+        ge=0,
+        le=1000,
+        description="Rupees of interest a day for every slab borrowed, a part of one as a whole.",
+    )
+    interest_slab: float = Field(
+        40_000.0,
+        ge=1000,
+        le=10_000_000,
+        description="The size of a slab in rupees. All that is borrowed counts together.",
+    )
+    loss_limit_pct: float = Field(
+        70.0,
+        gt=0,
+        le=100,
+        description=(
+            "Shares bought with borrowed money are sold at once when their loss is more than this "
+            "% of the margin held for them."
+        ),
+    )
+    call_days: int = Field(
+        5,
+        ge=1,
+        le=5,
+        description=(
+            "Trading days to put in the margin missing after a close before the shares are sold. "
+            "The exchange's rules allow no more than 5, and a broker may give fewer."
         ),
     )
 
@@ -289,6 +335,7 @@ class TradeParams(BaseModel):
     charges: Charges = Field(default_factory=Charges)
     share_charges: ShareCharges = Field(default_factory=ShareCharges)
     share_auction: ShareAuction = Field(default_factory=ShareAuction)
+    share_funding: ShareFunding = Field(default_factory=ShareFunding)
     share_events: ShareEvents = Field(default_factory=ShareEvents)
     bank: Bank = Field(default_factory=Bank)
 
@@ -367,6 +414,28 @@ TRADE_GUIDE: dict[str, Guide] = {
         "a short sale that ends in the auction costs more, and more is kept aside for it",
         "a short sale that ends in the auction costs less, and less is kept aside for it",
         f"{SPEC}8.14",
+    ),
+    # -- shares bought with borrowed money (spec.md §8.15) -------------------------------------
+    "share_charges.pledge_fee": g(ORDER_MORE, ORDER_LESS, f"{SPEC}8.15"),
+    "share_funding.interest_per_day": g(
+        "borrowed money costs more from today on",
+        "borrowed money costs less from today on",
+        f"{SPEC}8.15",
+    ),
+    "share_funding.interest_slab": g(
+        "borrowed money costs less from today on",
+        "borrowed money costs more from today on",
+        f"{SPEC}8.15",
+    ),
+    "share_funding.loss_limit_pct": g(
+        "a falling share is held longer before it is sold for you",
+        "a falling share is sold for you sooner",
+        f"{SPEC}8.15",
+    ),
+    "share_funding.call_days": g(
+        "more days to put in missing margin",
+        "fewer days to put in missing margin before the shares are sold",
+        f"{SPEC}8.15",
     ),
     # -- company events (spec.md §8.13) -----------------------------------------------------
     "share_events.dividend_days": g(

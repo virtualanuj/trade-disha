@@ -226,10 +226,14 @@ class InstitutionSource(Protocol):
         order. A day not published yet is missing."""
 
 
-class IntradayMargins(Protocol):
+class ShareMargins(Protocol):
     async def intraday_margins(self, day: date) -> dict[str, float]:
         """What an intraday order in each share holds, % of its value, by instrument key. A
         share left out has no intraday. Needs no login."""
+
+    async def funded_margins(self, day: date) -> dict[str, float]:
+        """The trader's own part of a purchase with money borrowed from the broker, % of its
+        value, by instrument key. On a share left out it lends nothing. Needs no login."""
 
 
 class CompanyEventSource(Protocol):
@@ -258,7 +262,7 @@ class ExchangeRest(
     OptionChainSource,
     NewsSource,
     InstitutionSource,
-    IntradayMargins,
+    ShareMargins,
     CompanyEventSource,
     Protocol,
 ):

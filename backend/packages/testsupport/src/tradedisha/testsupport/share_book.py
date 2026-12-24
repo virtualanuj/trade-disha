@@ -25,8 +25,10 @@ FRIDAY = date(2026, 12, 11)
 MONDAY = date(2026, 12, 14)
 TUESDAY = date(2026, 12, 15)
 
-RELIANCE = ShareTerms("NSE_EQ|INE1", "RELIANCE", "Reliance Industries", 0.1, 1, False, 20.0)
-INFY = ShareTerms("NSE_EQ|INE2", "INFY", "Infosys", 0.1, 1, False, 50.0)
+RELIANCE = ShareTerms(
+    "NSE_EQ|INE1", "RELIANCE", "Reliance Industries", 0.1, 1, False, 20.0, None, 25.0
+)
+INFY = ShareTerms("NSE_EQ|INE2", "INFY", "Infosys", 0.1, 1, False, 50.0, no_mtf="not on the list")
 T2T = ShareTerms("NSE_EQ|INE3", "SLOW", "Slow Traders", 0.05, 1, True, None, "delivery only")
 SME = ShareTerms("NSE_EQ|INE4", "SMALL", "Small Enterprise", 0.05, 1200, False, None, "not listed")
 
@@ -166,8 +168,19 @@ class ShareHarness:
         target: float | None = None,
         stop: float | None = None,
     ) -> Order:
-        request = OrderRequest(symbol, side, product, qty, limit, target, stop)
-        return self.book.submit(request)
+        return self.book.submit(self.request(side, qty, limit, product, symbol, target, stop))
+
+    def request(
+        self,
+        side: Side,
+        qty: int,
+        limit: float | None = None,
+        product: Product = "DELIVERY",
+        symbol: str = "RELIANCE",
+        target: float | None = None,
+        stop: float | None = None,
+    ) -> OrderRequest:
+        return OrderRequest(symbol, side, product, qty, limit, target, stop)
 
     def stored(self, order: Order) -> Order:
         """The order as it stands now."""
@@ -188,7 +201,8 @@ class ShareHarness:
         assert round(last.available - s.on_orders, 2) == s.available
         store = self.book.store
         closed, held = store.closed_lots(), store.open_lots()
-        paid = sum(x.cost for x in held if x.product == "DELIVERY") + sum(x.charges for x in held)
+        paid = sum(x.cost for x in held if x.product == "DELIVERY")
+        paid += sum(x.charges + x.interest for x in held)
         done = store.events(("applied",))
         brought = sum(e.gross - e.tax + e.cost for e in done)
         assert abs(s.realised - sum(x.net for x in closed) - brought) < 0.01
@@ -196,6 +210,8 @@ class ShareHarness:
         # a split price has no end of decimals, so each part sold of one may be a paisa out
         assert abs(s.balance + s.arriving - total) < (0.05 if done else 0.01)
         assert abs(s.blocked - sum(x.margin for x in held)) < 0.01
+        assert abs(s.borrowed - sum(x.borrowed for x in held)) < 0.01
+        assert all((x.borrowed > 0) == (x.product == "MTF") for x in held)
         for o in store.orders():
             mine = store.lots_of(o.id)
             assert o.filled == sum(f.qty for _, f in store.fills(o.id))

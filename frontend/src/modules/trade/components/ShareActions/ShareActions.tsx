@@ -2,10 +2,10 @@ import { useCallback, useState } from 'react'
 
 import { withdrawShareOrder } from '../../api'
 import { fmtCount, fmtMoney, fmtPrice, pnlColour } from '../../../../core/lib/format'
-import { orderText, sideText } from '../../lib/shares'
+import { heldIn, orderText, sideText } from '../../lib/shares'
 import { useInFlight } from '../../lib/useInFlight'
 import { SHARES_HASH } from '../../lib/views'
-import type { ShareBookOut, ShareSide } from '../../types'
+import type { ShareBookOut, ShareProduct, ShareSide } from '../../types'
 import { ShareTicket } from '../ShareTicket/ShareTicket'
 
 interface Props {
@@ -13,6 +13,13 @@ interface Props {
   ltp: number | null
   book: ShareBookOut
   withdraw?: (id: string) => Promise<unknown>
+}
+
+const HELD_AS: Record<ShareProduct, string> = {
+  DELIVERY: 'held',
+  MTF: 'on a loan',
+  INTRADAY: 'intraday',
+  AUCTION: 'to the auction',
 }
 
 /**
@@ -25,7 +32,7 @@ export function ShareActions({ symbol, ltp, book, withdraw = withdrawShareOrder 
     setTicket(null)
   }, [])
   const { busy, errors, run } = useInFlight()
-  const held = [...book.holdings, ...book.positions].filter((p) => p.symbol === symbol)
+  const held = heldIn(book).filter((p) => p.symbol === symbol)
   const auctions = book.auctions.filter((p) => p.symbol === symbol)
   const waiting = book.orders.filter((o) => o.symbol === symbol && o.state === 'open')
   const refused = waiting.flatMap((o) => errors[o.id] ?? [])
@@ -67,7 +74,7 @@ export function ShareActions({ symbol, ltp, book, withdraw = withdrawShareOrder 
       {held.map((p) => (
         <span key={p.product} data-testid="share-held">
           <span className="font-mono">{fmtCount(p.qty)}</span>{' '}
-          {p.short ? 'sold short' : p.product === 'INTRADAY' ? 'intraday' : 'held'} at{' '}
+          {p.short ? 'sold short' : HELD_AS[p.product]} at{' '}
           <span className="font-mono">{fmtPrice(p.average)}</span>{' '}
           <span
             className={`font-mono ${pnlColour(p.net)}`}

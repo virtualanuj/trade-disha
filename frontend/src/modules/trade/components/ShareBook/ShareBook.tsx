@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 
-import { fetchShareHistory, setShareLevels } from '../../api'
+import { fetchShareHistory, payOffLoan, setShareLevels } from '../../api'
 import type { ShareDays, ShareLevels } from '../../api'
 import {
   fmtCount,
@@ -11,7 +11,7 @@ import {
   fmtRupees,
   pnlColour,
 } from '../../../../core/lib/format'
-import { levelHints, longTerm, totals } from '../../lib/shares'
+import { heldIn, levelHints, longTerm, totals } from '../../lib/shares'
 import { NOT_A_NUMBER, mistyped, parseLevel } from '../../lib/ticket'
 import type {
   PositionOut,
@@ -28,6 +28,7 @@ import type { ChangeOrder } from '../ShareOrders/ShareOrders'
 import { ShareTicket } from '../ShareTicket/ShareTicket'
 import { SoldShares } from '../SoldShares/SoldShares'
 
+type PayOff = (symbol: string) => Promise<unknown>
 type SaveLevels = (symbol: string, product: TradedProduct, levels: ShareLevels) => Promise<unknown>
 
 interface Props {
@@ -38,14 +39,16 @@ interface Props {
   withdraw?: (id: string) => Promise<unknown>
   saveLevels?: SaveLevels
   correct?: CorrectHolding
+  payOff?: PayOff
   dismiss?: (id: number) => Promise<unknown>
   loadDays?: (days: ShareDays, signal: AbortSignal) => Promise<ShareHistoryOut>
 }
 
 /**
- * The Trade page's Shares view (spec §8.12): the shares held at the price now, those traded
- * intraday apart, the ones sold short that wait for the auction (spec §8.14), the company events on them (spec §8.13), today's orders and sales, and any
- * earlier days asked for.
+ * The Trade page's Shares view (spec §8.12): the shares held at the price now, those bought with
+ * borrowed money (spec §8.15) and those traded intraday apart, the ones sold short that wait for
+ * the auction (spec §8.14), the company events on them (spec §8.13), today's orders and sales,
+ * and any earlier days asked for.
  */
 export function ShareBook({
   book,
@@ -54,6 +57,7 @@ export function ShareBook({
   withdraw,
   saveLevels = setShareLevels,
   correct,
+  payOff = payOffLoan,
   dismiss,
   loadDays = fetchShareHistory,
 }: Props) {
@@ -64,7 +68,7 @@ export function ShareBook({
   const trade = useCallback((held: PositionOut, side: ShareSide) => {
     setTicket({ held, side })
   }, [])
-  const held = [...book.holdings, ...book.positions].filter((p) => p.symbol === ticket?.held.symbol)
+  const held = heldIn(book).filter((p) => p.symbol === ticket?.held.symbol)
   const table = { today, onTrade: trade, saveLevels, correct }
   return (
     <section
@@ -82,6 +86,15 @@ export function ShareBook({
               <p className="text-fg-muted">No shares held.</p>
             )}
           </Box>
+          {book.funded.length > 0 ? (
+            <Box
+              title="Bought with borrowed money"
+              note={`interest is ${fmtRupees(book.interest)} a day`}
+            >
+              <MarginCalls rows={book.funded} />
+              <Held rows={book.funded} {...table} payOff={payOff} />
+            </Box>
+          ) : null}
           {book.positions.length > 0 ? (
             <Box title="Intraday" note="closed at the square-off if you have not closed them">
               <Held rows={book.positions} {...table} />
@@ -124,7 +137,7 @@ export function ShareBook({
         <ShareTicket
           symbol={ticket.held.symbol}
           side={ticket.side}
-          product={ticket.held.product === 'DELIVERY' ? 'DELIVERY' : 'INTRADAY'}
+          product={traded(ticket.held)}
           ltp={held[0]?.ltp ?? null}
           held={held}
           defaultQty={book.default_qty ?? 1}
@@ -147,6 +160,24 @@ function Box({ title, note, children }: { title: string; note?: string; children
   )
 }
 
+/** those waiting for the auction have no buttons, so an order is always of the other three */
+function traded(p: PositionOut): TradedProduct {
+  return p.product === 'AUCTION' ? 'INTRADAY' : p.product
+}
+
+/** the shares whose loan wants more margin than the bank had (spec §8.15) */
+function MarginCalls({ rows }: { rows: PositionOut[] }) {
+  return rows.map((p) =>
+    p.call_due === null ? null : (
+      <p key={p.symbol} className="my-1 rounded bg-warn/15 px-2 py-1 text-warn" role="status">
+        Margin call on {p.symbol}: {fmtRupees(p.call_short)} short. Sold on {fmtDate(p.call_due)} at
+        the square-off unless the bank has it by then: add money (Config, opening balance), sell
+        some, or pay the loan off.
+      </p>
+    ),
+  )
+}
+
 const COLUMNS = 11
 const BUTTON = 'ml-1 rounded border border-border px-2 py-0.5 text-fg-muted hover:text-fg'
 
@@ -157,14 +188,18 @@ function Held({
   onTrade,
   saveLevels,
   correct,
+  payOff,
 }: {
   rows: PositionOut[]
   today: string
   onTrade: (held: PositionOut, side: ShareSide) => void
   saveLevels: SaveLevels
   correct?: CorrectHolding | undefined
+  /** for those with a loan */
+  payOff?: PayOff
 }) {
   const [opened, setOpened] = useState<string | null>(null)
+  const [paying, setPaying] = useState<string | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
   const all = totals(rows)
   /** what some cost and others were sold for do not add up to anything */
@@ -252,8 +287,35 @@ function Held({
                   >
                     Levels
                   </button>
+                  {payOff ? (
+                    <button
+                      type="button"
+                      className={BUTTON}
+                      aria-label={`Pay off the loan on ${p.symbol}`}
+                      aria-expanded={paying === p.symbol}
+                      title="Repay what is borrowed from the bank, and hold the shares in full"
+                      onClick={() => {
+                        setPaying(paying === p.symbol ? null : p.symbol)
+                      }}
+                    >
+                      Pay off
+                    </button>
+                  ) : null}
                 </td>
               </tr>
+              {payOff && paying === p.symbol ? (
+                <tr>
+                  <td colSpan={COLUMNS}>
+                    <PayOffForm
+                      held={p}
+                      payOff={payOff}
+                      onDone={() => {
+                        setPaying(null)
+                      }}
+                    />
+                  </td>
+                </tr>
+              ) : null}
               {editing === p.symbol ? (
                 <tr>
                   <td colSpan={COLUMNS}>
@@ -368,8 +430,59 @@ function Auctions({ rows }: { rows: PositionOut[] }) {
   )
 }
 
-/** beside a share: that it was sold short, the margin an intraday one holds, the shares still on their way, the bonus
- * shares not on sale yet, or that it waits for news of a company event */
+/** Repaying the loan on a share: said once more, as it takes the money at once. */
+function PayOffForm({
+  held: p,
+  payOff,
+  onDone,
+}: {
+  held: PositionOut
+  payOff: PayOff
+  onDone: () => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const pay = () => {
+    setBusy(true)
+    setError(null)
+    payOff(p.symbol)
+      .then(onDone)
+      .catch((e: unknown) => {
+        setError(e instanceof Error ? e.message : 'could not reach the server')
+      })
+      .finally(() => {
+        setBusy(false)
+      })
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2 py-1 font-sans" data-testid="pay-off">
+      <span>
+        Repay {fmtRupees(p.cost - p.margin)} from the bank, and the fee to free the shares if they
+        are pledged. {p.symbol} is then a holding, with no more interest.
+      </span>
+      <button
+        type="button"
+        className="rounded border border-accent px-2 py-0.5 text-accent hover:bg-accent/10 disabled:opacity-50"
+        disabled={busy}
+        onClick={pay}
+      >
+        {busy ? 'Paying…' : 'Pay it off'}
+      </button>
+      <button type="button" className={BUTTON} onClick={onDone}>
+        Cancel
+      </button>
+      {error ? (
+        <span className="text-bear" role="alert">
+          Not paid off: {error}
+        </span>
+      ) : null}
+    </div>
+  )
+}
+
+/** beside a share: that it was sold short, the margin an intraday one holds, the loan on it, the
+ * shares still on their way, the bonus shares not on sale yet, or that it waits for news of a
+ * company event */
 function Note({ p }: { p: PositionOut }) {
   if (p.product === 'INTRADAY') {
     return (
@@ -387,6 +500,15 @@ function Note({ p }: { p: PositionOut }) {
     .at(-1)
   return (
     <>
+      {p.product === 'MTF' ? (
+        <span
+          className="ml-2 font-sans text-fg-muted"
+          title="What you have put in, what the broker lent, and what that has cost; it is in the net P&L"
+        >
+          yours {fmtRupees(p.margin)}, borrowed {fmtRupees(p.borrowed)}, interest so far{' '}
+          {fmtRupees(p.interest)}
+        </span>
+      ) : null}
       {p.paused !== null ? (
         <span className="ml-2 font-sans text-warn" title={p.paused}>
           paused
@@ -424,7 +546,7 @@ function Lots({
   return (
     <>
       <Purchases held={held} today={today} />
-      {held.product === 'INTRADAY' ? null : editing ? (
+      {held.product !== 'DELIVERY' ? null : editing ? (
         <CorrectForm symbol={held.symbol} held={held} save={correct} onDone={done} />
       ) : (
         <button
@@ -500,8 +622,7 @@ function LevelsForm({
   const submit = () => {
     setBusy(true)
     setError(null)
-    const product = held.product === 'DELIVERY' ? 'DELIVERY' : 'INTRADAY'
-    save(held.symbol, product, { target: parseLevel(target), stop: parseLevel(stop) })
+    save(held.symbol, traded(held), { target: parseLevel(target), stop: parseLevel(stop) })
       .then(onDone)
       .catch((e: unknown) => {
         setError(e instanceof Error ? e.message : 'could not change the levels')

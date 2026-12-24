@@ -17,14 +17,16 @@ from typing import Literal
 
 from tradedisha.trade.shares.charges import share_out
 
-# DELIVERY: paid in full and kept as long as wanted. INTRADAY: bought on a margin, and sold
-# the same day, or the other way round
-Traded = Literal["DELIVERY", "INTRADAY"]  # what an order can ask for
+# DELIVERY: paid in full and kept as long as wanted. MTF: kept too, with a part of the price
+# borrowed (margin trading facility, spec §8.15). INTRADAY: bought on a margin, and sold the
+# same day, or the other way round
+Traded = Literal["DELIVERY", "MTF", "INTRADAY"]  # what an order can ask for
 # AUCTION: sold intraday and not bought back; the exchange buys them in
-Product = Literal["DELIVERY", "INTRADAY", "AUCTION"]
+Product = Literal["DELIVERY", "MTF", "INTRADAY", "AUCTION"]
+KEPT: tuple[Product, ...] = ("DELIVERY", "MTF")  # those held from day to day
 # why shares were sold: by the trader, at the target or the stop, by the app at the square-off
-# time, or by the exchange, in the auction
-Reason = Literal["hand", "target", "stop", "square_off", "auction"]
+# time, by the exchange, in the auction, or by the broker, for want of margin
+Reason = Literal["hand", "target", "stop", "square_off", "auction", "margin_call"]
 
 
 @dataclass(frozen=True)
@@ -43,7 +45,7 @@ class Lot:
     qty: int
     price: float
     charges: float  # its part of the purchase's
-    margin: float = 0.0  # held in the bank while an intraday lot is open
+    margin: float = 0.0  # held in the bank while an intraday or a funded lot is open
     sale_id: str | None = None  # the order that sold it
     sold_day: str | None = None
     sold_ts: int | None = None
@@ -52,6 +54,10 @@ class Lot:
     reason: Reason | None = None
     event_id: int | None = None  # the bonus that gave them (spec §8.13)
     short: bool = False
+    borrowed: float = 0.0  # the broker's part of the cost (spec §8.15)
+    interest: float = 0.0  # what borrowing it has cost so far
+    marked: str | None = None  # the evening its margin was last worked out for, ISO
+    call_due: str | None = None  # the day it is sold unless more margin is put in, ISO
 
     def locked(self, today: str) -> bool:
         """Bonus shares are listed, and can be sold, only from the day they settle."""
@@ -73,7 +79,7 @@ class Lot:
 
     @property
     def net(self) -> float:
-        return round(self.gross - self.charges - self.sale_charges, 2)
+        return round(self.gross - self.charges - self.sale_charges - self.interest, 2)
 
     @property
     def intraday(self) -> bool:
@@ -102,13 +108,18 @@ def take(
 
 
 def split(lot: Lot, qty: int, new_id: str) -> tuple[Lot, Lot | None]:
-    """(`qty` shares of the lot, the rest), the charges and margin shared between them."""
+    """(`qty` shares of the lot, the rest), the charges, the margin and the loan shared between
+    them."""
     if qty == lot.qty:
         return lot, None
     by = (qty, lot.qty - qty)
     charges, margin = share_out(lot.charges, by), share_out(lot.margin, by)
-    part = replace(lot, id=new_id, qty=by[0], charges=charges[0], margin=margin[0])
-    return part, replace(lot, qty=by[1], charges=charges[1], margin=margin[1])
+    borrowed, interest = share_out(lot.borrowed, by), share_out(lot.interest, by)
+    part, rest = (
+        replace(lot, qty=q, charges=c, margin=m, borrowed=b, interest=i)
+        for q, c, m, b, i in zip(by, charges, margin, borrowed, interest, strict=True)
+    )
+    return replace(part, id=new_id), rest
 
 
 def close(lot: Lot, *, sale_id: str, day: str, ts: int, price: float, reason: Reason) -> Lot:

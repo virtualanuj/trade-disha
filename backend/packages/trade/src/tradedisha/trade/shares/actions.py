@@ -11,17 +11,15 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import replace
 from datetime import date
 
-from tradedisha.trade.shares.lots import Lot, split
+from tradedisha.trade.shares.lots import KEPT, Lot, split
 
 
 def entitled(lots: Iterable[Lot], ex_day: str) -> list[Lot]:
-    """The delivery lots held on the evening before `ex_day`."""
+    """The lots kept from day to day that were held on the evening before `ex_day`."""
     return [
         x
         for x in lots
-        if x.product == "DELIVERY"
-        and x.day < ex_day
-        and (x.sold_day is None or x.sold_day >= ex_day)
+        if x.product in KEPT and x.day < ex_day and (x.sold_day is None or x.sold_day >= ex_day)
     ]
 
 
@@ -38,7 +36,7 @@ def rescale(
 
     A bonus (`event_id`) keeps the shares held as they are and adds its own beside them, which
     can be sold from `unlocks_on`. Of a lot sold before the event was known, the shares it still
-    has coming are a lot of their own, held.
+    has coming are a lot of their own, held, and paid for: the sale repaid any loan on them.
     """
     out: list[Lot] = []
     held = given = 0
@@ -54,6 +52,9 @@ def rescale(
         extra, own = split(grown, more, new_id())
         if own is None:
             raise ValueError(f"{gives} for {per} leaves nothing of a lot")
+        if x.sale_id is not None:
+            own = replace(own, margin=x.margin, borrowed=x.borrowed, interest=x.interest)
+            extra = replace(extra, product="DELIVERY", margin=0.0, borrowed=0.0, interest=0.0)
         extra = replace(
             extra,
             sale_id=None,

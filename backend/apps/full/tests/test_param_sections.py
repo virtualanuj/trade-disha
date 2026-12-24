@@ -130,7 +130,8 @@ BOTH_MACROS = ("window_minutes", "max_age_seconds", "usdinr_full_pct")
 # added since the sections, so no flat version has them: they start at their defaults
 NEW = (
     *("trade.settlement.", "trade.charges.", "bullion.bullion.delivery_days"),
-    *("trade.share_charges.", "trade.share_auction.", "trade.share_events.", "shares."),
+    *("trade.share_charges.", "trade.share_auction.", "trade.share_events."),
+    *("trade.share_funding.", "shares."),
     *("bullion.bullion.import_duty_pct", "bullion.bullion.world_price"),
     *("nse.macro.fii_", "nse.macro.dii_", "nse.factors.fii_", "nse.factors.dii_"),
     *("nse.signal.level_greeks", "nse.signal.max_decay_pct", "nse.signal.decay_minutes"),

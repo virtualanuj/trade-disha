@@ -390,6 +390,24 @@ order-book depth as out of scope for paper trading; this item changes that.
   holding it sells that, and a short is chosen by picking Intraday.
 - *Left out:* a split or bonus between the sale and the auction.
 
+**The builder's calls (stage 6, spec §8.15, §32.5):**
+- *The terms* are Upstox's own, read on 24/12/2026: its MTF terms and conditions, its charges page
+  and its help pages. They give the interest (₹20 a day for each ₹40,000 begun, from the settlement
+  of the purchase to that of the sale), the pledge fees, the sale once a loss passes 70 % of the
+  margin, and that a sale's money can be used from the settlement day.
+- *Days to meet a call.* Upstox names no number of its own, only that shares are sold within five
+  working days of the call. The app gives all five; `trade.share_funding.call_days` can give fewer.
+- *The margin each evening* is the loss so far and the list's percentage of what the shares are
+  worth. The free money in the bank meets a shortfall by itself, as it does for futures.
+- *A gain frees nothing.* The margin never goes below the part first put in.
+- *The day's last price* is used, not the exchange's official closing price.
+- *Interest on all loans together.* Upstox does not say whether its slabs are counted for each share
+  or for the account. The app counts the account's.
+- *Sold the same day*, nothing was borrowed and nothing pledged, so it is charged as intraday.
+- *Its other plan* (Plus), with slabs of ₹50,000, is not modelled; both figures are parameters.
+- *Left out:* the ₹15 crore limit on a position, and a share that leaves the list, which a real
+  broker wants closed within days.
+
 ## Open
 
 ### 8b. Chain parameters that are not read

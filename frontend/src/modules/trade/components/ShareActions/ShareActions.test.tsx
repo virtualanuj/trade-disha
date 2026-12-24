@@ -2,7 +2,14 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 
 import { NEVER, stubFetch } from '../../../../core/test/fetch'
 import type { ShareBookOut } from '../../types'
-import { makeAuction, makeBook, makePosition, makeShareOrder, makeShort } from '../../test/fixtures'
+import {
+  makeAuction,
+  makeBook,
+  makeFunded,
+  makePosition,
+  makeShareOrder,
+  makeShort,
+} from '../../test/fixtures'
 import { ShareActions } from './ShareActions'
 
 const show = (book: Partial<ShareBookOut> = {}, withdraw?: () => Promise<unknown>) =>
@@ -83,5 +90,12 @@ describe('ShareActions, under the open share', () => {
     })
     expect(withdraw).toHaveBeenCalledWith('o1')
     expect(screen.getByRole('alert')).toHaveTextContent('the order is not waiting any more')
+  })
+
+  it('shows what was bought with borrowed money', () => {
+    show({ funded: [makeFunded()] })
+    expect(screen.getByTestId('share-held')).toHaveTextContent('10 on a loan at 1,290.00 −₹56')
+    fireEvent.click(button('Sell'))
+    expect(screen.getByRole('radio', { name: 'MTF' })).toBeChecked()
   })
 })

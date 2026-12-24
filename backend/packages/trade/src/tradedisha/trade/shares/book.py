@@ -12,6 +12,9 @@ twice changes nothing.
 Intraday, shares may be sold first and bought back (spec §8.14). A share is held one way at a
 time: an order adds to what is there or closes it. What nobody sells back is bought in at the
 exchange's auction.
+
+Shares can also be bought with borrowed money and kept (spec §8.15); `loans.py` looks after what
+is owed on them.
 """
 
 from __future__ import annotations
@@ -33,7 +36,8 @@ from tradedisha.trade.charges import OrderCharges
 from tradedisha.trade.shares.charges import lot_weights, order_charges, share_out, share_rates
 from tradedisha.trade.shares.events import SOLD_LATELY_DAYS, EventDesk
 from tradedisha.trade.shares.fills import Fill, Side, Taken, match, traded_through
-from tradedisha.trade.shares.lots import Lot, Product, Reason, close, split, take
+from tradedisha.trade.shares.loans import LoanDesk
+from tradedisha.trade.shares.lots import KEPT, Lot, Product, Reason, close, split, take
 from tradedisha.trade.shares.money import Move, bought, sold
 from tradedisha.trade.shares.orders import Order, OrderRequest, OrderState, Quality
 from tradedisha.trade.shares.store import (
@@ -78,7 +82,7 @@ class Position:
     average: float
     cost: float
     charges: float  # the purchases'
-    margin: float  # held in the bank (intraday)
+    margin: float  # held in the bank (intraday, or behind a loan)
     target: float | None
     stop: float | None
     lots: tuple[Lot, ...]  # first bought first
@@ -93,6 +97,10 @@ class Position:
     locked: int = 0  # bonus shares, not on sale yet
     paused: str | None = None  # why nothing is sold: a company event is suspected
     short: bool = False
+    borrowed: float = 0.0  # the broker's part of the cost (spec §8.15)
+    interest: float = 0.0  # what borrowing it has cost so far
+    call_due: str | None = None  # sold on this day unless more margin is put in, ISO
+    call_short: float | None = 0.0  # what is missing at the price now; None: it has none
 
 
 @dataclass(frozen=True)
@@ -120,6 +128,10 @@ class OrderQuote:
     average: float | None  # what those held cost
     margin_pct: float | None  # an intraday order's margin; None: it has no intraday
     no_intraday: str | None
+    mtf_pct: float | None  # the trader's part with borrowed money; None: it cannot be
+    no_mtf: str | None
+    borrowed: float | None  # by a purchase with borrowed money
+    interest: float | None  # what that adds a day to what is owed already
     price: float | None  # the average it would trade at
     value: float | None
     charges: OrderCharges | None
@@ -175,6 +187,15 @@ class ShareOrders:
         self._events = EventDesk(
             self.store, spec, params=lambda: self._params().share_events, reload=self._reload
         )
+        self._loans = LoanDesk(
+            self.store,
+            spec,
+            params=lambda: self._params().share_funding,
+            events=self._events,
+            held=lambda: self.lots,
+            free=lambda: self._bank.summary().available,
+            reload=self._reload,
+        )
         self._load()
         if not replay:
             self._events.start()
@@ -217,6 +238,11 @@ class ShareOrders:
             refusal = self._short_of_money(draft)
         held = self._held(terms.symbol, r.product)
         qty = sum(x.qty for x in held)
+        borrowed = interest = None
+        if r.product == "MTF" and r.side == "BUY" and value is not None and terms.mtf_pct:
+            borrowed = round(value - value * terms.mtf_pct / 100, 2)
+            owed = sum(x.borrowed for x in self.lots)
+            interest = round(self._loans.a_day(owed + borrowed) - self.interest_a_day(), 2)
         return OrderQuote(
             symbol=terms.symbol,
             key=terms.key,
@@ -238,6 +264,10 @@ class ShareOrders:
             average=round(sum(x.cost for x in held) / qty, 2) if qty else None,
             margin_pct=terms.margin_pct,
             no_intraday=terms.no_intraday,
+            mtf_pct=terms.mtf_pct,
+            no_mtf=terms.no_mtf,
+            borrowed=borrowed,
+            interest=interest,
             price=round(draft.estimate, 2) if draft else None,
             value=value,
             charges=self._quoted_charges(draft) if draft else None,
@@ -251,11 +281,14 @@ class ShareOrders:
         """A sale's depend on which shares it takes: those bought today are intraday."""
         if draft.side == "BUY" or draft.product == "INTRADAY":
             return draft.all_charges()
-        held = self._held(draft.symbol, "DELIVERY")
+        held = self._held(draft.symbol, draft.product)
         same_day = min(draft.qty, sum(x.qty for x in held if x.day == draft.day))
-        return self._sale_charges(draft.symbol, draft.estimate, draft.qty, same_day)
+        price, qty = draft.estimate, draft.qty
+        return self._sale_charges(draft.symbol, price, qty, same_day, draft.product)
 
-    def _sale_charges(self, symbol: str, price: float, qty: int, same_day: int) -> OrderCharges:
+    def _sale_charges(
+        self, symbol: str, price: float, qty: int, same_day: int, product: Product
+    ) -> OrderCharges:
         """Selling a holding now, `same_day` of it bought today."""
         p = self._params()
         out = qty - same_day
@@ -265,7 +298,12 @@ class ShareOrders:
             delivery=round(price * out, 2),
             intraday=round(price * same_day, 2),
             dp=out > 0 and not self.store.dp_charged(symbol, self.today()),
+            pledge=self._pledges(symbol, product, "SELL"),
         )
+
+    def _pledges(self, symbol: str, product: Product, side: Side) -> bool:
+        """Whether an order would carry the day's fee for pledging the share, or freeing it."""
+        return product == "MTF" and not self.store.pledge_charged(symbol, self.today(), side)
 
     def submit(self, r: OrderRequest) -> Order:
         """Place a paper order: it meets the book at once, and what does not fill waits. Raises
@@ -393,7 +431,7 @@ class ShareOrders:
         return None
 
     def _when_refusal(self, r: OrderRequest, now: int) -> str | None:
-        if self._replay and r.product == "DELIVERY":
+        if self._replay and r.product in KEPT:
             return "a replay's day is over: its shares can only be traded intraday"
         if not self._trading_at(now):
             return f"the market is closed: shares trade {self._clock.hours_text()}"
@@ -419,6 +457,10 @@ class ShareOrders:
     def _product_refusal(self, r: OrderRequest, terms: ShareTerms, now: int) -> str | None:
         if r.product == "DELIVERY":
             return None
+        if r.product == "MTF":
+            if terms.mtf_pct is not None:
+                return None
+            return f"no margin funding in {terms.symbol}: {terms.no_mtf or 'not on the list'}"
         if terms.margin_pct is None:
             return f"no intraday in {terms.symbol}: {terms.no_intraday or 'not on the list'}"
         last = self._spec.last_entry()
@@ -432,7 +474,7 @@ class ShareOrders:
         """A sale of what is held, or a purchase of what was sold short."""
         held = self._held(terms.symbol, r.product)
         qty = sum(x.qty for x in held)
-        paused = self._events.paused(terms.symbol) if r.product == "DELIVERY" else None
+        paused = self._events.paused(terms.symbol) if r.product in KEPT else None
         if paused is not None:
             return paused
         if not qty:
@@ -517,6 +559,9 @@ class ShareOrders:
     ) -> Order:
         p = self._params()
         levels = _rounded(r.target, r.stop, terms.tick)
+        margins = {"INTRADAY": terms.margin_pct, "MTF": terms.mtf_pct}
+        short = self._short(r, terms.symbol)
+        opens = (r.side == "BUY") != short
         order = Order(
             id=_new_id(),
             symbol=terms.symbol,
@@ -530,10 +575,11 @@ class ShareOrders:
             placed_ts=now,
             rates=share_rates(p.charges, p.share_charges),
             estimate=q.ltp,
-            margin_pct=terms.margin_pct if r.product == "INTRADAY" else None,
+            margin_pct=margins.get(r.product),
             target=levels.target,
             stop=levels.stop,
-            short=self._short(r, terms.symbol),
+            short=short,
+            pledge=opens and self._pledges(terms.symbol, r.product, "BUY"),
         )
         return replace(order, estimate=self._estimate(order, q))
 
@@ -634,14 +680,15 @@ class ShareOrders:
         """New lots for what was bought, or sold short, or more in the lot this order has at
         that price."""
         day = ms_to_ist(now).date()
-        intraday = order.product == "INTRADAY"
-        pct = (order.margin_pct or 100.0) / 100 if intraday else 0.0
+        intraday, funded = order.product == "INTRADAY", order.product == "MTF"
+        pct = (order.margin_pct or 100.0) / 100 if intraday or funded else 0.0
         held = {x.price: x for x in self.store.lots_of(order.id) if x.sale_id is None}
         value = margin = 0.0
         for f in fills:
             cost = round(f.price * f.qty, 2)
             holds = round(cost * pct, 2)
             value, margin = value + cost, margin + holds
+            borrowed = round(cost - holds, 2) if funded else 0.0
             lot = held.get(f.price)
             if lot is None:
                 lot = Lot(
@@ -658,11 +705,19 @@ class ShareOrders:
                     charges=0.0,
                     margin=holds,
                     short=order.short,
+                    borrowed=borrowed,
                 )
             else:
-                lot = replace(lot, qty=lot.qty + f.qty, margin=round(lot.margin + holds, 2))
+                lot = replace(
+                    lot,
+                    qty=lot.qty + f.qty,
+                    margin=round(lot.margin + holds, 2),
+                    borrowed=round(lot.borrowed + borrowed, 2),
+                )
             held[f.price] = lot
             self.store.put_lot(lot)
+        first = not self.store.pledge_charged(order.symbol, day.isoformat(), "BUY")
+        order = replace(order, pledge=funded and (first or (order.pledge and order.filled > 0)))
         order = self._traded(order, fills, value, netted=value if intraday else 0.0)
         order, charges = self._charge(order)
         if order.target is not None or order.stop is not None:
@@ -700,11 +755,12 @@ class ShareOrders:
             round(sum(x.proceeds for x in done), 2),
             netted=round(sum(x.proceeds for x in netted), 2),
         )
-        leaves = order.product == "DELIVERY" and len(netted) < len(done)
-        if leaves and not order.dp and not self.store.dp_charged(order.symbol, today):
-            order = replace(order, dp=True)
+        if order.product in KEPT and len(netted) < len(done):  # some leave the account
+            dp = order.dp or not self.store.dp_charged(order.symbol, today)
+            pledge = order.pledge or self._pledges(order.symbol, order.product, "SELL")
+            order = replace(order, dp=dp, pledge=pledge)
         order, charges = self._charge(order)
-        if order.product == "DELIVERY":
+        if order.product in KEPT:
             costs: dict[str, float] = {}
             for x in netted:
                 costs[x.order_id] = costs.get(x.order_id, 0.0) + x.cost
@@ -716,8 +772,22 @@ class ShareOrders:
                 if purchase.id in self.orders:
                     self.orders[purchase.id] = purchase
                 charges += less
+            if costs and self._pledges(order.symbol, order.product, "BUY"):
+                charges += self._pledge_another(order.symbol, today)
         charges = round(charges, 2)
         return order, sold(done, today, charges), charges
+
+    def _pledge_another(self, symbol: str, today: str) -> float:
+        """The purchase that carried the day's pledge fee is sold: one that is still held carries
+        it. Returns what its charges changed by."""
+        for x in self._open_lots():
+            if (x.symbol, x.product, x.day) == (symbol, "MTF", today):
+                order, more = self._charge(replace(self._as_stands(x.order_id), pledge=True))
+                self.store.put_order(order)
+                if order.id in self.orders:
+                    self.orders[order.id] = order
+                return more
+        return 0.0
 
     @staticmethod
     def _traded(order: Order, fills: Iterable[Fill], value: float, *, netted: float) -> Order:
@@ -749,6 +819,7 @@ class ShareOrders:
         kinds: dict[Product, tuple[MoveKind, MoveKind]] = {
             "DELIVERY": ("BUY", "SELL"),
             "INTRADAY": ("MARGIN", "RELEASE"),
+            "MTF": ("FUNDED", "REPAID"),
             "AUCTION": ("SHORTAGE", "AUCTION"),
         }
         due_on = self._clock.settlement_day(ms_to_ist(now).date()).isoformat()
@@ -789,7 +860,7 @@ class ShareOrders:
             held = self._held(symbol, product)
             if not held or held[0].key != key:
                 continue
-            if product == "DELIVERY" and self._events.waits(symbol, q):
+            if product in KEPT and self._events.waits(symbol, q):
                 continue
             reason = _reached(levels, q, short=held[0].short)
             closing = self._closing(symbol, product)
@@ -797,6 +868,24 @@ class ShareOrders:
                 continue
             did = self._close_all(symbol, product, reason, now, quality) or did
         return did
+
+    def _watch_loans(self, key: str, q: ShareQuote, now: int, quality: Quality) -> bool:
+        """Sell the shares whose loss has eaten too much of the margin behind their loan. True:
+        some were."""
+        did = False
+        for symbol in self._loans.lost_too_much(key, q):
+            if not self._events.waits(symbol, q):
+                did = self._sell_for_margin(symbol, now, quality) or did
+        return did
+
+    def _sell_for_margin(self, symbol: str, now: int, quality: Quality) -> bool:
+        """The broker sells what is held with its money, and buys no more of it."""
+        if any(o.reason != "hand" for o in self._closing(symbol, "MTF")):
+            return False  # waiting for someone to buy them
+        for o in list(self.orders.values()):
+            if o.symbol == symbol and o.product == "MTF" and o.opens:
+                self._end(o, "withdrawn", now)
+        return self._close_all(symbol, "MTF", "margin_call", now, quality)
 
     def _close_all(
         self, symbol: str, product: Product, reason: Reason, now: int, quality: Quality
@@ -838,19 +927,20 @@ class ShareOrders:
         quality: Quality = "after_gap" if key in self._gap else "live"
         self._gap.discard(key)
         doubts = self._events.doubts()
-        for symbol in {x.symbol for x in self.lots if x.key == key and x.product == "DELIVERY"}:
+        for symbol in {x.symbol for x in self.lots if x.key == key and x.product in KEPT}:
             self._events.waits(symbol, q)
         did = self._events.doubts() != doubts
         for order in [o for o in self.orders.values() if o.key == key]:
             if order.id in self.orders and order.day == self.today():
                 did = self._meet(order, now, quality) or did
         did = self._watch_levels(key, q, now, quality) or did
+        did = self._watch_loans(key, q, now, quality) or did
         self._volume[key] = q.volume or 0
         if did:
             self._on_change()
 
     def tick(self, now_ms: int) -> None:
-        if (self.orders or self.lots) and self._settle_up(now_ms):
+        if self._settle_up(now_ms):
             self._on_change()
 
     def mark_gap(self) -> None:
@@ -898,7 +988,53 @@ class ShareOrders:
                 did = True
             elif now >= self._square_off_ms(day):
                 did = self._square_off(symbol, now) or did
-        return (not self._replay and self._events.due()) or did
+        return (not self._replay and self._look_after(now)) or did
+
+    def _look_after(self, now: int) -> bool:
+        """What falls due on the shares kept from day to day: interest, the evening's margin,
+        company events, and the calls. The evening's closing price is of the shares as they were
+        before the next day's events. True: something changed."""
+        did = self._loans.charge(now)
+        did = self._loans.review(now, late=False) or did
+        did = self._events.due() or did
+        did = self._loans.review(now, late=True) or did
+        did = self._loans.meet(now) or did
+        for symbol, day in self._loans.called().items():
+            q = self._spec.quote(self._held(symbol, "MTF")[0].key)
+            if (
+                q is not None
+                and now >= self._square_off_ms(day)
+                and self._trading_at(now)
+                and self._spec.feed_live()
+                and ms_to_ist(q.ts).date() == ms_to_ist(now).date()
+                and not self._events.waits(symbol, q)
+            ):
+                did = self._sell_for_margin(symbol, now, "live") or did
+        return did
+
+    # -- loans ----------------------------------------------------------------------------------
+
+    def interest_a_day(self) -> float:
+        """What all that is borrowed now costs a day."""
+        return self._loans.a_day(sum(x.borrowed for x in self.lots))
+
+    def pay_off(self, symbol: str) -> None:
+        """Repay the loan on a share from the bank: it is then held in full."""
+        symbol, now = symbol.strip().upper(), self._clock.now_ms()
+        if not self._replay:
+            self._settle_up(now)
+        lots = self._held(symbol, "MTF")
+        if not lots:
+            raise PaperError(f"no {symbol} is held with borrowed money")
+        if any(o.symbol == symbol and o.product == "MTF" for o in self.orders.values()):
+            raise PaperError(f"withdraw the orders waiting in {symbol} first")
+        fee = 0.0
+        if any(x.day < self.today() for x in lots):  # else they are not pledged yet
+            p = self._params()
+            fee = round(p.share_charges.pledge_fee * (1 + p.charges.gst_pct / 100), 2)
+        self._reserve(round(sum(x.cost - x.margin for x in lots) + fee, 2))
+        self._loans.pay_off(symbol, lots, fee, now)
+        self._on_change()
 
     # -- company events -----------------------------------------------------------------------
 
@@ -908,7 +1044,7 @@ class ShareOrders:
         if self._replay:
             return []
         since = (self._clock.today() - timedelta(days=SOLD_LATELY_DAYS)).isoformat()
-        held = [x.symbol for x in self.lots if x.product == "DELIVERY"]
+        held = [x.symbol for x in self.lots if x.product in KEPT]
         return list(dict.fromkeys([*held, *self.store.sold_since(since)]))
 
     def in_doubt(self) -> list[str]:
@@ -934,6 +1070,8 @@ class ShareOrders:
         if self._replay:
             raise PaperError("a replay holds no shares of other days")
         symbol = symbol.strip().upper()
+        if self._held(symbol, "MTF"):
+            raise PaperError(f"pay off the loan on {symbol} first")
         held = self._held(symbol, "DELIVERY")
         key = held[0].key if held else self._terms(symbol).key
         if any(o.symbol == symbol and o.product == "DELIVERY" for o in self.orders.values()):
@@ -1113,12 +1251,17 @@ class ShareOrders:
             stop=levels.stop,
             lots=tuple(lots),
             locked=sum(x.qty for x in lots if x.locked(today)),
-            paused=self._events.paused(symbol) if product == "DELIVERY" else None,
+            paused=self._events.paused(symbol) if product in KEPT else None,
             short=lots[0].short,
+            borrowed=round(sum(x.borrowed for x in lots), 2),
+            interest=round(sum(x.interest for x in lots), 2),
+            call_due=min((x.call_due for x in lots if x.call_due), default=None),
         )
         q = self._spec.quote(key)
         if q is None:
-            return pos
+            return replace(pos, call_short=None) if pos.call_due else pos
+        if pos.call_due:
+            pos = replace(pos, call_short=self._loans.short(symbol, lots, q))
         if product == "AUCTION":
             return replace(pos, ltp=q.ltp, ltp_ts=q.ts)
         at = _closes_at(q, pos.short)
@@ -1131,7 +1274,8 @@ class ShareOrders:
             # trade-to-trade shares are never sold the day they are bought
             waits = terms is not None and terms.delivery_only
             new = [] if waits else [x for x in lots if x.day == today]
-            selling = self._sale_charges(symbol, at, qty, sum(x.qty for x in new)).total
+            today_s = sum(x.qty for x in new)
+            selling = self._sale_charges(symbol, at, qty, today_s, product).total
             selling -= self._given_back(new)
         way = -1 if pos.short else 1
         gross = round(way * (value - cost), 2) + 0.0  # never -0.0
@@ -1144,7 +1288,7 @@ class ShareOrders:
             close_price=q.ask if pos.short else q.bid,
             value=value,
             gross=gross,
-            net=round(gross - pos.charges - selling, 2),
+            net=round(gross - pos.charges - selling - pos.interest, 2),
             day_gross=round(way * sum((at - was) * n for was, n in since), 2) + 0.0,
         )
 
@@ -1165,7 +1309,10 @@ def _joined(store: ShareStore, order: Order) -> list[Lot]:
     many small parts at one price."""
     out: dict[tuple[object, ...], Lot] = {}
     for x in store.lots_of(order.id):
-        same = (x.order_id, x.sale_id, x.price, x.sold_price, x.product, x.day, x.sold_day)
+        same = (
+            *(x.order_id, x.sale_id, x.price, x.sold_price, x.product, x.day, x.sold_day),
+            *(x.marked, x.call_due),
+        )
         first = out.get(same)
         if first is None:
             out[same] = x
@@ -1176,6 +1323,8 @@ def _joined(store: ShareStore, order: Order) -> list[Lot]:
             charges=round(first.charges + x.charges, 2),
             sale_charges=round(first.sale_charges + x.sale_charges, 2),
             margin=round(first.margin + x.margin, 2),
+            borrowed=round(first.borrowed + x.borrowed, 2),
+            interest=round(first.interest + x.interest, 2),
         )
         store.drop_lot(x.id)
     return list(out.values())

@@ -111,17 +111,24 @@ def test_a_limit_order_waits_is_changed_and_withdrawn(client: TestClient) -> Non
 
 
 @pytest.mark.parametrize(
-    ("symbol", "why"),
+    ("symbol", "why", "no_mtf"),
     [
-        ("RELINFRA", "its series, BE, is traded for delivery only"),
-        ("STEELCITY", "the broker takes no intraday orders in it"),
+        ("RELINFRA", *["its series, BE, is traded for delivery only"] * 2),
+        (
+            "STEELCITY",
+            "the broker takes no intraday orders in it",
+            "the broker does not lend on it",
+        ),
     ],
 )
-def test_a_share_without_intraday_says_why(client: TestClient, symbol: str, why: str) -> None:
+def test_a_share_without_intraday_or_funding_says_why(
+    client: TestClient, symbol: str, why: str, no_mtf: str
+) -> None:
     client.post(f"/api/shares/{symbol}")
     q = {"symbol": symbol, "side": "BUY", "qty": 1}
     t = client.get("/api/share-book/ticket", params=q).json()
     assert (t["margin_pct"], t["no_intraday"]) == (None, why)
+    assert (t["mtf_pct"], t["no_mtf"]) == (None, no_mtf)
 
 
 def test_a_refused_order_says_why(client: TestClient) -> None:
@@ -215,3 +222,30 @@ def test_a_short_that_waits_for_the_auction_is_shown(tmp_path: Path) -> None:
         assert (pos["product"], pos["short"], pos["margin"]) == ("AUCTION", True, 6_000.0)
         assert (pos["sellable"], pos["gross"]) == (0, None)
         assert pos["ltp"] is not None
+
+
+def test_shares_bought_with_borrowed_money_and_the_loan_paid_off(client: TestClient) -> None:
+    q = {"symbol": "RELIANCE", "side": "BUY", "qty": 10, "product": "MTF"}
+    t = client.get("/api/share-book/ticket", params=q).json()
+    assert (t["mtf_pct"], t["no_mtf"], t["interest"]) == (23.39, None, 20.0)
+    assert t["borrowed"] == pytest.approx(t["value"] * 0.7661, abs=0.02)
+    o = _order(client, product="MTF")
+    assert "Pledge fee" in [c["name"] for c in o["charges"]]
+    book = client.get("/api/share-book").json()
+    [p] = book["funded"]
+    assert (p["qty"], p["call_due"], p["call_short"], book["interest"]) == (10, None, 0.0, 20.0)
+    assert p["margin"] + p["borrowed"] == pytest.approx(o["value"])
+    assert p["lots"][0]["borrowed"] == p["borrowed"]
+    bank = client.get("/api/bank").json()
+    assert (bank["borrowed"], bank["blocked"]) == (p["borrowed"], p["margin"])
+    paid = client.post("/api/share-book/payoff/RELIANCE")
+    assert paid.status_code == 200, paid.text
+    assert (paid.json()["funded"], paid.json()["interest"]) == ([], 0.0)
+    assert [(x["symbol"], x["borrowed"]) for x in paid.json()["holdings"]] == [("RELIANCE", 0.0)]
+    again = client.post("/api/share-book/payoff/RELIANCE")
+    assert (again.status_code, again.json()["detail"]) == (
+        409,
+        "no RELIANCE is held with borrowed money",
+    )
+    rows = client.get("/api/bank/statement", params={"index": "SHARES"}).json()["rows"]
+    assert [r["kind"] for r in rows] == ["FUNDED", "PAYOFF"]

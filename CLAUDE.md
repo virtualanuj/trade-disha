@@ -356,7 +356,7 @@ Things that are easy to get wrong, by package.
 
 - **Traded by hand**: no bias and no signals; the market gives the share book each share's terms and
   price (`ShareBookSpec`, spec §32.5). An order fills against the five levels, or at its own limit
-  when others trade past it; never at the last price. No margin funding yet.
+  when others trade past it; never at the last price.
 - The list is every F&O stock (the shares with a stock future in the day's NSE file) and those in
   `share_picks`; all of it is streamed and recorded, the five book levels included (`Tick.depth`,
   packed into `share_ticks.depth`; the best bid and ask are read back from it).
@@ -369,6 +369,11 @@ Things that are easy to get wrong, by package.
   `order_id` are the sale's and the `sold_`/`sale_` fields the purchase's. Ask `Order.opens`, never
   `side`, whether an order opens or closes. One nobody sells back gets the product `AUCTION`, which
   only the book gives, and waits for `SharesMarket.ask_auctions`.
+- **Margin funding** (spec §8.15) is the product `MTF`: a kept lot with `borrowed` and a
+  `margin`. Use `lots.py:KEPT` for what is held from day to day (`DELIVERY` and `MTF`), never
+  `DELIVERY` alone. `trade:shares/loans.py` does the interest, the evening's margin and the calls
+  from `ShareOrders._look_after`, before company events for a closing price and after them for a
+  late one.
 - **Company events** are asked for by `SharesMarket.ask_events`, for the shares held only; the book
   does them.
 - **Circuit limits come by quote**, once a minute for the whole list; the socket has none.

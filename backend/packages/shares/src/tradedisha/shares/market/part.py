@@ -124,6 +124,8 @@ class SharesMarket(MarketPart):
         self.book: ShareBook | None = None  # the paper orders and holdings
         # each share's intraday margin, % of an order's value; None: not read yet
         self.margins: dict[str, float] | None = None
+        # the trader's part of each share the broker lends on, the same way (spec §8.15)
+        self.funded: dict[str, float] | None = None
         # the list: those added by hand, those held, then the F&O stocks
         self.keys: list[str] = []
         self.reason: str | None = "shares have not started yet"
@@ -193,19 +195,26 @@ class SharesMarket(MarketPart):
         return synthetic_master.build_synthetic_shares(today, s.synthetic_shares)
 
     async def _read_margins(self, universe: Universe, today: date) -> None:
-        """Which shares can be traded intraday, and on what margin: the broker's list of the
-        day, or made up where no broker is asked. Without it only delivery is traded, and it is
-        asked for again with the quotes."""
+        """Which shares can be traded intraday, and which bought with borrowed money, and on what
+        margin: the broker's lists of the day, or made up where no broker is asked. Without one
+        its orders are refused, and it is asked for again with the quotes."""
         if self.settings.feed_provider != "upstox":
             self.margins = synthetic_master.margins(universe.shares.values())
+            self.funded = synthetic_master.funded_margins(universe.shares.values())
             return
         rest = self.session.rest()
         if rest is None:
             return
-        try:
-            self.margins = await rest.intraday_margins(today)
-        except Exception as exc:
-            log.warning("intraday margins not read: %s", type(exc).__name__)
+        if self.margins is None:
+            try:
+                self.margins = await rest.intraday_margins(today)
+            except Exception as exc:
+                log.warning("intraday margins not read: %s", type(exc).__name__)
+        if self.funded is None:
+            try:
+                self.funded = await rest.funded_margins(today)
+            except Exception as exc:
+                log.warning("the margin funding list was not read: %s", type(exc).__name__)
 
     def _wire(self, universe: Universe, today: date) -> None:
         self.universe, self.reason = universe, None
@@ -378,13 +387,18 @@ class SharesMarket(MarketPart):
             return None
         delivery_only = share.series in TRADE_TO_TRADE
         margin = None if delivery_only else (self.margins or {}).get(share.instrument_key)
-        why = None
+        funded = None if delivery_only else (self.funded or {}).get(share.instrument_key)
+        why = no_mtf = None
         if delivery_only:
-            why = f"its series, {share.series}, is traded for delivery only"
+            why = no_mtf = f"its series, {share.series}, is traded for delivery only"
         elif self.margins is None:
             why = "the broker's list of intraday shares has not been read yet"
         elif margin is None:
             why = "the broker takes no intraday orders in it"
+        if no_mtf is None and self.funded is None:
+            no_mtf = "the broker's list of shares it lends on has not been read yet"
+        elif no_mtf is None and funded is None:
+            no_mtf = "the broker does not lend on it"
         return ShareTerms(
             key=share.instrument_key,
             symbol=share.trading_symbol,
@@ -394,6 +408,8 @@ class SharesMarket(MarketPart):
             delivery_only=delivery_only,
             margin_pct=margin,
             no_intraday=why,
+            mtf_pct=funded,
+            no_mtf=no_mtf,
         )
 
     def _symbol_of(self, key: str) -> str | None:
@@ -493,7 +509,7 @@ class SharesMarket(MarketPart):
         if rest is None:
             return
         self.tracker.on_quotes(await rest.quotes(list(self.keys)))
-        if self.margins is None and self.universe is not None:
+        if (self.margins is None or self.funded is None) and self.universe is not None:
             await self._read_margins(self.universe, self.clock.today())
 
     async def _quote_poll(self) -> None:

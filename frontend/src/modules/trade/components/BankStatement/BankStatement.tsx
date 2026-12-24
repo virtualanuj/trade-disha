@@ -39,6 +39,11 @@ const KIND_TEXT: Record<StatementKind, string> = {
   DIVIDEND: 'Dividend',
   FRACTION: 'Part of a share',
   CORRECTION: 'Correction',
+  FUNDED: 'Shares bought on a loan',
+  REPAID: 'Shares sold, loan repaid',
+  INTEREST: 'Interest',
+  TOPUP: 'Margin changed',
+  PAYOFF: 'Loan paid off',
   BLOCK: 'Blocked',
   SETTLE: 'Settled',
 }
@@ -67,6 +72,14 @@ const KIND_HELP: Record<StatementKind, string> = {
   FRACTION:
     'A bonus or a split left a part of a share, which is paid in cash and arrives some weeks later.',
   CORRECTION: 'Cash that came or went with a holding the trader corrected by hand.',
+  FUNDED:
+    'Shares were bought with borrowed money: your part of the cost is held as margin, and the charges are paid.',
+  REPAID:
+    'They were sold: the loan is repaid, and your margin with what they made, less charges, arrives the next settlement day.',
+  INTEREST: 'A day’s interest on all that is borrowed.',
+  TOPUP:
+    'The evening’s closing price changed the margin that shares bought with borrowed money need: more is held, or some is free again.',
+  PAYOFF: 'The loan on a share was repaid from the cash: it is held in full from then on.',
   BLOCK: 'A trade opened, when the bank still held premiums: its premium or margin, plus charges.',
   SETTLE: 'That trade closed: the held money was freed and its net P&L settled at once.',
 }
@@ -284,7 +297,9 @@ const SHARES = 'SHARES'
 /** the trade a row belongs to, e.g. `NIFTY 24500 CE`, or the shares, `RELIANCE ×10`; empty
  * for a cash move with neither */
 function tradeText(r: StatementRowOut): string {
-  if (r.index === SHARES) return `${r.trading_symbol ?? ''} ×${fmtCount(r.qty)}`
+  if (r.index === SHARES) {
+    return r.qty ? `${r.trading_symbol ?? ''} ×${fmtCount(r.qty)}` : (r.trading_symbol ?? '')
+  }
   if (r.direction === null || r.index === null) return ''
   const label = instrumentLabel({
     direction: r.direction,

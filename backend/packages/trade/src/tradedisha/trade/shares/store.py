@@ -10,13 +10,15 @@ from dataclasses import asdict, astuple, dataclass, fields
 from typing import Literal
 
 from tradedisha.trade.shares.charges import ShareRates
-from tradedisha.trade.shares.fills import Fill
-from tradedisha.trade.shares.lots import Lot, Product
+from tradedisha.trade.shares.fills import Fill, Side
+from tradedisha.trade.shares.lots import KEPT, Lot, Product
 from tradedisha.trade.shares.money import Move
 from tradedisha.trade.shares.orders import Order
 
 # BUY and SELL are paid in full; MARGIN and RELEASE open and close intraday shares. SHORTAGE keeps
 # aside what the auction may cost, and AUCTION is what it did (spec §8.14)
+# FUNDED and REPAID open and close shares bought with borrowed money, INTEREST is a day's on all
+# that is borrowed, TOPUP an evening's change of their margin and PAYOFF a loan repaid (spec §8.15)
 # DIVIDEND, FRACTION (of a share, paid in cash) and CORRECTION are company events' (spec §8.13)
 MoveKind = Literal[
     "BUY",
@@ -25,6 +27,11 @@ MoveKind = Literal[
     "RELEASE",
     "SHORTAGE",
     "AUCTION",
+    "FUNDED",
+    "REPAID",
+    "INTEREST",
+    "TOPUP",
+    "PAYOFF",
     "DIVIDEND",
     "FRACTION",
     "CORRECTION",
@@ -91,9 +98,11 @@ class ShareEvent:
         return round(self.gross - self.tax + self.cost, 2)
 
 
+INTEREST_ID = "interest-"  # and the day, as an INTEREST move's order
 _EVENT = [f.name for f in fields(ShareEvent)]
 _LOT = [f.name for f in fields(Lot)]
 _MOVE = [f.name for f in fields(BankMove)]
+_FLAGS = ("dp", "short", "pledge")
 _ORDER = {f.name: "limit_price" if f.name == "limit" else f.name for f in fields(Order)}
 
 
@@ -106,7 +115,8 @@ class ShareStore:
     # -- orders -------------------------------------------------------------------------
 
     def put_order(self, o: Order) -> None:
-        row = {**asdict(o), "rates": o.rates.to_json(), "dp": int(o.dp), "short": int(o.short)}
+        flags = {name: int(getattr(o, name)) for name in _FLAGS}
+        row = {**asdict(o), "rates": o.rates.to_json(), **flags}
         self.conn.execute(
             f"INSERT OR REPLACE INTO paper_orders ({', '.join(_ORDER.values())})"
             f" VALUES ({','.join('?' * len(_ORDER))})",
@@ -138,6 +148,18 @@ class ShareStore:
             self.conn.execute(
                 "SELECT 1 FROM paper_orders WHERE day = ? AND symbol = ? AND dp = 1",
                 (day, symbol),
+            ).fetchone()
+            is not None
+        )
+
+    def pledge_charged(self, symbol: str, day: str, side: Side) -> bool:
+        """Whether an order of that day carries the fee for pledging the share (BUY), or for
+        freeing it (SELL). A purchase sold the same day pledged nothing."""
+        return (
+            self.conn.execute(
+                "SELECT 1 FROM paper_orders WHERE day = ? AND symbol = ? AND side = ?"
+                " AND pledge = 1 AND value > netted",
+                (day, symbol, side),
             ).fetchone()
             is not None
         )
@@ -195,14 +217,18 @@ class ShareStore:
         """The shares held, and those sold short, oldest first."""
         return self._lots("sale_id IS NULL")
 
-    def delivery_lots(self, symbol: str) -> list[Lot]:
-        """A share's delivery lots, held and sold."""
-        return self._lots("symbol = ? AND product = 'DELIVERY'", symbol)
+    def kept_lots(self, symbol: str) -> list[Lot]:
+        """A share's lots that were bought to keep, held and sold."""
+        return self._lots(f"symbol = ? AND product IN {KEPT}", symbol)
+
+    def funded_lots(self) -> list[Lot]:
+        """Every lot bought with borrowed money, held and sold; not those paid off."""
+        return self._lots("product = 'MTF'")
 
     def sold_since(self, day: str) -> list[str]:
         """The symbols of shares sold out of the account on that day (ISO) or later."""
         rows = self.conn.execute(
-            "SELECT DISTINCT symbol FROM share_lots WHERE product = 'DELIVERY'"
+            f"SELECT DISTINCT symbol FROM share_lots WHERE product IN {KEPT}"
             " AND sold_day >= ? AND day < sold_day ORDER BY symbol",
             (day,),
         )
@@ -237,7 +263,8 @@ class ShareStore:
             " ORDER BY ts, event_id IS NOT NULL, id",
             args,
         )
-        return [Lot(**{**dict(zip(_LOT, r, strict=True)), "short": bool(r[-1])}) for r in rows]
+        lots = [dict(zip(_LOT, r, strict=True)) for r in rows]
+        return [Lot(**{**x, "short": bool(x["short"])}) for x in lots]
 
     # -- targets and stops ----------------------------------------------------------------
 
@@ -318,6 +345,13 @@ class ShareStore:
             astuple(m),
         )
 
+    def last_interest(self) -> str | None:
+        """The last day whose interest was charged, ISO."""
+        row = self.conn.execute(
+            "SELECT MAX(order_id) FROM bank_moves WHERE kind = 'INTEREST'"
+        ).fetchone()
+        return None if row[0] is None else str(row[0]).removeprefix(INTEREST_ID)
+
     def moves(self) -> list[BankMove]:
         """Oldest first."""
         rows = self.conn.execute(f"SELECT {', '.join(_MOVE)} FROM bank_moves ORDER BY ts, id")
@@ -326,6 +360,6 @@ class ShareStore:
     @staticmethod
     def _order(r: sqlite3.Row) -> Order:
         row = {name: r[column] for name, column in _ORDER.items()}
-        row["dp"], row["short"] = bool(row["dp"]), bool(row["short"])
+        row.update({name: bool(row[name]) for name in _FLAGS})
         row["rates"] = ShareRates.from_json(row["rates"])
         return Order(**row)

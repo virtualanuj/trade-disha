@@ -32,14 +32,14 @@ interface Props {
   submit?: (ask: ShareOrderAsk) => Promise<ShareOrderOut>
 }
 
-const PRODUCTS: TradedProduct[] = ['DELIVERY', 'INTRADAY']
+const PRODUCTS: TradedProduct[] = ['DELIVERY', 'MTF', 'INTRADAY']
 
 /** a price box's number; an empty one is null, "none" */
 const price = (text: string) => parseLevel(text)
 
 /**
- * A paper order for shares (spec §8.12): buy or sell, for delivery or intraday, at the market
- * or at a limit. Intraday, a sale with nothing held sells short, and a purchase after it buys
+ * A paper order for shares (spec §8.12): buy or sell, for delivery, with borrowed money (spec
+ * §8.15) or intraday, at the market or at a limit. Intraday, a sale with nothing held sells short, and a purchase after it buys
  * back (spec §8.14). The server says what it would cost now and why it would refuse it; what does
  * not fill at once waits until the day ends.
  */
@@ -55,16 +55,18 @@ export function ShareTicket({
   submit = submitShareOrder,
 }: Props) {
   const [side, setSide] = useState(firstSide)
-  const { intraday, kept } = useMemo(
-    () => ({
+  const { intraday, kept } = useMemo(() => {
+    const free = (product: TradedProduct) => held.find((p) => p.product === product)?.sellable ?? 0
+    return {
       intraday: held.find((p) => p.product === 'INTRADAY'),
-      kept: held.find((p) => p.product === 'DELIVERY')?.sellable ?? 0,
-    }),
-    [held],
-  )
+      /** what can be sold of the shares held from day to day */
+      kept: { DELIVERY: free('DELIVERY'), MTF: free('MTF') },
+    }
+  }, [held])
+  /** what a sale closes when nothing else is chosen; with nothing kept it is intraday */
+  const toSell = kept.DELIVERY > 0 ? 'DELIVERY' : kept.MTF > 0 ? 'MTF' : 'INTRADAY'
   const [product, setProduct] = useState<TradedProduct>(
-    firstProduct ??
-      ((firstSide === 'SELL' ? kept === 0 : intraday?.short) ? 'INTRADAY' : 'DELIVERY'),
+    firstProduct ?? (firstSide === 'SELL' ? toSell : intraday?.short ? 'INTRADAY' : 'DELIVERY'),
   )
   /** the order sells short, or buys back; intraday it goes with what is there */
   const short = product === 'INTRADAY' && (intraday ? intraday.short : side === 'SELL')
@@ -82,7 +84,7 @@ export function ShareTicket({
   const names = useId()
 
   const lot = quote?.lot ?? 1
-  const closes = opens ? 0 : product === 'DELIVERY' ? kept : (intraday?.sellable ?? 0)
+  const closes = opens ? 0 : product === 'INTRADAY' ? (intraday?.sellable ?? 0) : kept[product]
   const starts = startQty({ defaultQty, lot, closes })
   const qty = qtyText === null ? starts : parseQty(qtyText)
   const limit = limitText === null ? null : price(limitText)
@@ -152,18 +154,21 @@ export function ShareTicket({
   const selling = side === 'SELL'
   const does = sideText(side, short)
   const hints = levelHints(short)
-  /** none of a share that has no intraday; and for delivery only what is held is sold */
-  const barred = (p: TradedProduct) =>
-    p === 'DELIVERY'
-      ? selling && kept === 0
-      : intraday === undefined && quote !== null && quote.margin_pct === null
+  /** none of a share that has no intraday, or that the broker does not lend on; and of those
+   * kept from day to day only what is held is sold */
+  const barred = (p: TradedProduct) => {
+    if (p === 'INTRADAY') {
+      return intraday === undefined && quote !== null && quote.margin_pct === null
+    }
+    if (selling) return kept[p] === 0
+    return p === 'MTF' && quote !== null && quote.mtf_pct === null
+  }
   const choose = (next: ShareSide) => {
     setSide(next)
     setQtyText(null)
     if (next !== 'SELL') return
     // a sale is of what is held; a short one is chosen, or there is nothing else to sell
-    if (product === 'DELIVERY' && kept === 0) setProduct('INTRADAY')
-    if (product === 'INTRADAY' && intraday === undefined && kept > 0) setProduct('DELIVERY')
+    if (product === 'INTRADAY' ? intraday === undefined : kept[product] === 0) setProduct(toSell)
   }
 
   return (
@@ -210,7 +215,7 @@ export function ShareTicket({
                 />
               ))}
             </Choice>
-            <Choice label="Delivery or intraday">
+            <Choice label="Delivery, MTF or intraday">
               {PRODUCTS.map((p) => (
                 <Option
                   key={p}
@@ -229,6 +234,9 @@ export function ShareTicket({
           </div>
           {opens && quote !== null && quote.margin_pct === null ? (
             <p className="text-fg-muted">No intraday: {quote.no_intraday ?? 'not on the list'}</p>
+          ) : null}
+          {opens && !selling && quote !== null && quote.mtf_pct === null ? (
+            <p className="text-fg-muted">No margin funding: {quote.no_mtf ?? 'not on the list'}</p>
           ) : null}
           {opens && short ? (
             <p className="text-fg-muted">
@@ -380,20 +388,38 @@ function Quote({
         <Line
           label="You get"
           title={
-            q.product === 'DELIVERY'
-              ? 'Less charges. It is in the bank the next settlement day; from settled shares it can buy again at once.'
-              : 'Less charges: the margin is freed, a loss is paid at once and a profit arrives the next settlement day.'
+            q.product === 'MTF'
+              ? 'Less charges. The loan is repaid out of it, and what is left arrives the next settlement day with your margin.'
+              : q.product === 'DELIVERY'
+                ? 'Less charges. It is in the bank the next settlement day; from settled shares it can buy again at once.'
+                : 'Less charges: the margin is freed, a loss is paid at once and a profit arrives the next settlement day.'
           }
           value={q.value === null || q.cost === null ? '—' : fmtRupees(q.value - q.cost)}
         />
       ) : (
         <>
+          {q.borrowed !== null ? (
+            <Line
+              label="Borrowed"
+              title="From the broker, until you sell the shares or pay it off. More is asked of you if the price falls, and the shares are sold if it is not there."
+              value={fmtRupees(q.borrowed)}
+            />
+          ) : null}
+          {q.interest !== null ? (
+            <Line
+              label="Interest a day"
+              title="What this adds to what you owe already, from the day the purchase settles; weekends and holidays count"
+              value={fmtRupees(q.interest)}
+            />
+          ) : null}
           <Line
             label="Needed"
             title={
-              q.product === 'INTRADAY'
-                ? `The margin, ${String(q.margin_pct ?? 0)}% of the value, and the charges`
-                : 'The whole value, and the charges'
+              q.product === 'MTF'
+                ? `Your part, ${String(q.mtf_pct ?? 0)}% of the value, and the charges`
+                : q.product === 'INTRADAY'
+                  ? `The margin, ${String(q.margin_pct ?? 0)}% of the value, and the charges`
+                  : 'The whole value, and the charges'
             }
             value={fmtRupees(q.needed)}
           />
@@ -406,7 +432,7 @@ function Quote({
           value={`${fmtCount(q.held)} at ${fmtPrice(q.average)}`}
         />
       ) : null}
-      {!selling && q.product === 'DELIVERY' ? (
+      {!selling && q.product !== 'INTRADAY' ? (
         <div className="col-span-2 text-fg-muted">in your account on {fmtDate(q.settles_on)}</div>
       ) : null}
     </dl>

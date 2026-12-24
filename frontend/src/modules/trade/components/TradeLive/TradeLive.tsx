@@ -12,7 +12,7 @@ import type {
 } from '../../../../core/lib/modules'
 import { useOpenOnNew } from '../../../../core/lib/panels'
 import { useShallow } from 'zustand/react/shallow'
-import { liveNet } from '../../lib/shares'
+import { heldIn, liveNet } from '../../lib/shares'
 import { openTradeCount, tradeRevision } from '../../lib/counts'
 import { tradesSummary } from '../../lib/summary'
 import { useTradeStore } from '../../store'
@@ -46,7 +46,7 @@ const NONE: PositionOut[] = []
 /** every share held, for delivery and intraday; a new list only when the book changes */
 function useSharesHeld(): PositionOut[] {
   const book = useTradeStore((s) => s.shareBook)
-  return useMemo(() => (book ? [...book.holdings, ...book.positions] : NONE), [book])
+  return useMemo(() => (book ? heldIn(book) : NONE), [book])
 }
 
 /** changes when shares are sold, so what counts them refetches */

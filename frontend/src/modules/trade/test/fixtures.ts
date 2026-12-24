@@ -117,6 +117,7 @@ export function makeBank(over: Partial<BankOut> = {}): BankOut {
     available_options: 2_500_000,
     on_orders: 0,
     shares_at_cost: 0,
+    borrowed: 0,
     arriving: 0,
     arrivals: [],
     open_trades: 0,
@@ -139,6 +140,8 @@ export function makeLot(over: Partial<ShareLotOut> = {}): ShareLotOut {
     price: 1290,
     cost: 12_900,
     charges: 38.92,
+    interest: 0,
+    borrowed: 0,
     sold_day: null,
     sold_ts: null,
     sold_price: null,
@@ -181,6 +184,10 @@ export function makePosition(over: Partial<PositionOut> = {}): PositionOut {
     cost: 12_900,
     charges: 38.92,
     margin: 0,
+    borrowed: 0,
+    interest: 0,
+    call_due: null,
+    call_short: 0,
     target: null,
     stop: null,
     lots: [makeLot()],
@@ -196,6 +203,18 @@ export function makePosition(over: Partial<PositionOut> = {}): PositionOut {
     short: false,
     ...over,
   }
+}
+
+/** the same ten with 9,882.69 of their cost borrowed, two days' interest on it so far */
+export function makeFunded(over: Partial<PositionOut> = {}): PositionOut {
+  const loan = { margin: 3017.31, borrowed: 9882.69, interest: 40 }
+  return makePosition({
+    product: 'MTF',
+    ...loan,
+    lots: [makeLot({ product: 'MTF', borrowed: loan.borrowed, interest: 40 })],
+    net: -56,
+    ...over,
+  })
 }
 
 /** ten RELIANCE sold short at 1,310 today, and at 1,300 now */
@@ -288,6 +307,8 @@ export function makeBook(over: Partial<ShareBookOut> = {}): ShareBookOut {
   return {
     holdings: [],
     positions: [],
+    funded: [],
+    interest: 0,
     auctions: [],
     orders: [],
     closed: [],
@@ -320,6 +341,10 @@ export function makeShareQuote(over: Partial<ShareQuoteOut> = {}): ShareQuoteOut
     average: null,
     margin_pct: 20,
     no_intraday: null,
+    mtf_pct: 23.39,
+    no_mtf: null,
+    borrowed: null,
+    interest: null,
     price: 1300.1,
     value: 1300.1,
     cost: 25.13,

@@ -1,4 +1,11 @@
-import { fmtCount, fmtDate, fmtMoney, fmtPrice, pnlColour } from '../../../../core/lib/format'
+import {
+  fmtCount,
+  fmtDate,
+  fmtMoney,
+  fmtPrice,
+  fmtRupees,
+  pnlColour,
+} from '../../../../core/lib/format'
 import { REASON_NOTE, soldAs } from '../../lib/shares'
 import type { ShareLotOut } from '../../types'
 
@@ -33,8 +40,8 @@ export function SoldShares({ lots }: { lots: ShareLotOut[] }) {
               <td
                 className="font-sans"
                 title={
-                  x.intraday && x.product === 'DELIVERY'
-                    ? 'Bought for delivery and sold the same day, so charged as intraday'
+                  x.intraday && x.product !== 'INTRADAY'
+                    ? 'Bought to keep and sold the same day, so charged as intraday'
                     : undefined
                 }
               >
@@ -43,7 +50,12 @@ export function SoldShares({ lots }: { lots: ShareLotOut[] }) {
                   <span className="text-fg-muted"> {REASON_NOTE[x.reason]}</span>
                 ) : null}
               </td>
-              <td className="text-right text-fg-muted">{fmtMoney(-x.charges)}</td>
+              <td
+                className="text-right text-fg-muted"
+                title={x.interest > 0 ? `with ${fmtRupees(x.interest)} of interest` : undefined}
+              >
+                {fmtMoney(-x.charges)}
+              </td>
               <td
                 className={`text-right ${pnlColour(x.net)}`}
                 title={`before charges ${fmtMoney(x.gross)}`}

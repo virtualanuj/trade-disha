@@ -26,7 +26,7 @@ from tradedisha.trade.shares.actions import (
     restate,
     year_start,
 )
-from tradedisha.trade.shares.lots import Lot
+from tradedisha.trade.shares.lots import KEPT, Lot
 from tradedisha.trade.shares.store import BankMove, Levels, ShareEvent, ShareStore
 
 if TYPE_CHECKING:
@@ -79,7 +79,7 @@ class EventDesk:
     def start(self) -> None:
         """Follow the shares held to their symbols and keys of today, and note the ones that
         changed."""
-        held = [x for x in self.store.open_lots() if x.product == "DELIVERY"]
+        held = [x for x in self.store.open_lots() if x.product in KEPT]
         today = self._today()
         for symbol in dict.fromkeys(x.symbol for x in held if x.day < today):
             self._days[symbol] = _Day(self._last_close(symbol, held))
@@ -139,7 +139,7 @@ class EventDesk:
         """Keep what matters of a share's list, forget what was called off, and do what is due.
         True: something changed."""
         today = self._clock.today()
-        lots = self.store.delivery_lots(symbol)
+        lots = self.store.kept_lots(symbol)
         was = self.store.events(symbol=symbol)
         with transaction(self.store.conn):
             listed = {(e.kind, e.ex_day.isoformat(), e.label) for e in events}
@@ -195,7 +195,7 @@ class EventDesk:
         return True
 
     def _apply(self, e: ShareEvent) -> None:
-        lots = entitled(self.store.delivery_lots(e.symbol), e.ex_day)
+        lots = entitled(self.store.kept_lots(e.symbol), e.ex_day)
         if not lots:
             self.store.drop_event(e.id)
             return
@@ -288,9 +288,7 @@ class EventDesk:
             self._days[e.symbol].looked = False
 
     def _scale_levels(self, e: ShareEvent) -> None:
-        was = self.store.levels().get((e.symbol, "DELIVERY"))
-        if was is None:
-            return
+        kept = self.store.levels()
         terms = self.spec.share(e.symbol)
 
         def scaled(level: float | None) -> float | None:
@@ -298,9 +296,11 @@ class EventDesk:
                 return None
             return round_to_tick(level * e.per / e.gives, terms.tick if terms else 0.05)
 
-        self.store.put_levels(
-            e.symbol, "DELIVERY", Levels(target=scaled(was.target), stop=scaled(was.stop))
-        )
+        for product in KEPT:
+            was = kept.get((e.symbol, product), Levels())
+            self.store.put_levels(
+                e.symbol, product, Levels(target=scaled(was.target), stop=scaled(was.stop))
+            )
 
     # -- a price that does not fit ----------------------------------------------------------------
 
@@ -354,6 +354,10 @@ class EventDesk:
                 self.store.put_event(replace(doubt, state="cleared"))
         self._read()
 
+    def expected(self, symbol: str, day: date) -> bool:
+        """Whether an event of that day or before is known and not done yet."""
+        return any(e.symbol == symbol and e.ex_day <= day.isoformat() for e in self._coming)
+
     def paused(self, symbol: str) -> str | None:
         """Why the shares held overnight are not sold now."""
         doubt = self._doubts.get(symbol)
@@ -393,8 +397,8 @@ class EventDesk:
         """Set what is held of a share as the trader gives it. `cash` came with it, or below zero
         was paid. What the holding cost changes with no sale, so the change is kept."""
         now, today = self._clock.now_ms(), self._today()
-        lots = [x for x in self.store.delivery_lots(symbol) if x.sale_id is None]
-        before = sum(x.cost + x.charges for x in lots)
+        lots = [x for x in self.store.kept_lots(symbol) if x.sale_id is None]
+        before = sum(x.cost + x.charges + x.interest for x in lots)
         with transaction(self.store.conn):
             event_id = self.store.add_event(
                 ShareEvent(
@@ -422,7 +426,7 @@ class EventDesk:
                 self.store.drop_lot(gone.id)
             for x in after:
                 self.store.put_lot(x)
-            change = sum(x.cost + x.charges for x in after) - before
+            change = sum(x.cost + x.charges + x.interest for x in after) - before
             self.store.put_event(
                 ShareEvent(
                     id=event_id,
