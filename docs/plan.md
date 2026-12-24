@@ -3154,6 +3154,10 @@ Seven stages, each with something to look at (enhancements.md, item 103, has the
     hours are enforced.
   - Not seen live: how Upstox's feed shows a share in the closing auction, and any share in the
     pre-open (NIFTY's future was used to learn it).
+- **Code review (built).** The seven stages read again, and the faults found put right, each with a
+  test that failed first: fills at midnight and from volume already gone, a purchase's charges lost
+  to a sale on the same tick, levels lost when buying more, the app's own orders open to change. A
+  property test now checks that waiting orders never get more than was there for them.
 
 ## Milestone E86 — A cloud server (planned)
 

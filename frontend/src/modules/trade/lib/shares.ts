@@ -77,6 +77,13 @@ export const REASON_NOTE: Record<ShareReason, string> = {
   margin_call: 'for want of margin',
 }
 
+/** Only the trader's own orders are changed; the app's are at the market. */
+export const canChange = (o: ShareOrderOut) => o.state === 'open' && o.reason === 'hand'
+
+/** The square-off and a sale for want of margin cannot be taken back. */
+export const canWithdraw = (o: ShareOrderOut) =>
+  o.state === 'open' && o.reason !== 'square_off' && o.reason !== 'margin_call'
+
 /** What becomes of an order in each session (spec §8.16); nothing in continuous trading. */
 export function sessionNote(phase: SharePhase, day: string): string | null {
   switch (phase) {

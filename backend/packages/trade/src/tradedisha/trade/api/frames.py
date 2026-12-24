@@ -53,6 +53,9 @@ class TradeFrames(FrameSource):
         and when a new day brings in the money that was on its way."""
         self.hub.immediate(self._bank_frame())
 
+    def drop_pending(self) -> None:
+        self._book_moved = False  # its frames went with the queue
+
     def on_params(self) -> None:
         self._push_bank()  # a new opening balance is a deposit or withdrawal: record it now
 

@@ -267,7 +267,7 @@ def test_each_evening_a_loss_asks_for_more_and_a_rise_frees_it(h: ShareHarness) 
 
 def test_an_evening_missed_is_done_at_its_closing_price(h: ShareHarness) -> None:
     h.buy(100, product="MTF")
-    h.recorded[RELIANCE.key] = Price(960.0, h.now, 959.9, 960.0)
+    h.recorded[RELIANCE.key] = [Price(960.0, h.now, 959.9, 960.0)]
     h.quotes.clear()
     h.now += 86_400_000
     h.restart()
@@ -372,6 +372,16 @@ def test_with_no_buyer_the_forced_sale_waits(h: ShareHarness) -> None:
     h.check()
 
 
+def test_the_forced_sale_is_not_the_traders_to_change(h: ShareHarness) -> None:
+    h.buy(100, product="MTF")
+    h.price(0.0, 820.0, ltp=820.0)
+    [o] = h.book.orders.values()
+    with pytest.raises(PaperError, match="margin-call order is the app's: it cannot be changed"):
+        h.book.change(o.id, qty=100, limit=1000.0)
+    with pytest.raises(PaperError, match="margin-call order is the app's: it cannot be taken back"):
+        h.book.withdraw(o.id)
+
+
 # -- paying the loan off ---------------------------------------------------------------------
 
 
@@ -433,7 +443,7 @@ def test_a_split_changes_neither_the_loan_nor_the_margin(h: ShareHarness) -> Non
 
 def test_a_fall_that_may_be_a_split_sells_nothing(h: ShareHarness) -> None:
     h.buy(100, product="MTF")
-    h.recorded[RELIANCE.key] = Price(1000.0, h.now, 999.9, 1000.0)
+    h.recorded[RELIANCE.key] = [Price(1000.0, h.now, 999.9, 1000.0)]
     h.at(FRIDAY, 9, 0)
     h.restart()
     h.quotes.clear()
@@ -476,7 +486,7 @@ def test_a_split_known_beforehand_waits_for_the_evening_before(h: ShareHarness) 
     h.buy(100, product="MTF")
     h.book.on_events("RELIANCE", [CompanyEvent("SPLIT", FRIDAY, "Split", "", gives=5, per=1)])
     h.price(959.9, 960.0, ltp=960.0)
-    h.recorded[RELIANCE.key] = Price(960.0, h.now, 959.9, 960.0)
+    h.recorded[RELIANCE.key] = [Price(960.0, h.now, 959.9, 960.0)]
     h.quotes.clear()
     h.now += 86_400_000
     h.restart()

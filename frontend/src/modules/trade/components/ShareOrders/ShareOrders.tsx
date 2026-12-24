@@ -2,7 +2,16 @@ import { Fragment, useState } from 'react'
 
 import { changeShareOrder, withdrawShareOrder } from '../../api'
 import { fmtCount, fmtDate, fmtIstTime, fmtPrice, fmtRupees } from '../../../../core/lib/format'
-import { PRODUCT_TEXT, REASON_NOTE, STATE_TEXT, forDay, parseQty, sideText } from '../../lib/shares'
+import {
+  PRODUCT_TEXT,
+  REASON_NOTE,
+  STATE_TEXT,
+  canChange,
+  canWithdraw,
+  forDay,
+  parseQty,
+  sideText,
+} from '../../lib/shares'
 import { NOT_A_NUMBER, mistyped, parseLevel } from '../../lib/ticket'
 import { QUALITY_TEXT } from '../../lib/tradeText'
 import { useInFlight } from '../../lib/useInFlight'
@@ -19,7 +28,8 @@ const BUTTON =
 const fillsText = (fills: FillOut[] | undefined) =>
   fills?.map((f) => `${fmtCount(f.qty)} at ${fmtPrice(f.price)}`).join(', ')
 
-/** Orders for shares, newest first; one still waiting can be changed or taken back. */
+/** Orders for shares, newest first; one of the trader's still waiting can be changed or taken
+ * back. */
 export function ShareOrders({
   orders,
   fills = {},
@@ -97,31 +107,31 @@ export function ShareOrders({
                     {o.product === 'AUCTION' ? null : ` ${REASON_NOTE[o.reason]}`}
                   </td>
                   <td className="text-right font-sans">
-                    {waiting ? (
-                      <>
-                        <button
-                          type="button"
-                          className={BUTTON}
-                          aria-label={`Change ${o.symbol} order`}
-                          aria-expanded={editing === o.id}
-                          onClick={() => {
-                            setEditing(editing === o.id ? null : o.id)
-                          }}
-                        >
-                          Change
-                        </button>
-                        <button
-                          type="button"
-                          className={BUTTON}
-                          aria-label={`Withdraw ${o.symbol} order`}
-                          disabled={busy.has(o.id)}
-                          onClick={() => {
-                            run(o.id, () => withdraw(o.id), 'could not take it back')
-                          }}
-                        >
-                          Withdraw
-                        </button>
-                      </>
+                    {canChange(o) ? (
+                      <button
+                        type="button"
+                        className={BUTTON}
+                        aria-label={`Change ${o.symbol} order`}
+                        aria-expanded={editing === o.id}
+                        onClick={() => {
+                          setEditing(editing === o.id ? null : o.id)
+                        }}
+                      >
+                        Change
+                      </button>
+                    ) : null}
+                    {canWithdraw(o) ? (
+                      <button
+                        type="button"
+                        className={BUTTON}
+                        aria-label={`Withdraw ${o.symbol} order`}
+                        disabled={busy.has(o.id)}
+                        onClick={() => {
+                          run(o.id, () => withdraw(o.id), 'could not take it back')
+                        }}
+                      >
+                        Withdraw
+                      </button>
                     ) : null}
                   </td>
                 </tr>

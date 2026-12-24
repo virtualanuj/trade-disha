@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from datetime import timedelta
 from pathlib import Path
@@ -13,7 +14,13 @@ from fastapi.testclient import TestClient
 from tradedisha.core.clock import epoch_ms_now, ms_to_ist
 from tradedisha.core.main import create_app
 from tradedisha.core.store.db import connect
-from tradedisha.testsupport.app import feed_session, next_frame, read_hello, wait_until
+from tradedisha.testsupport.app import (
+    feed_session,
+    next_frame,
+    read_hello,
+    wait_until,
+    ws_hub,
+)
 from tradedisha.testsupport.apps import app_settings
 from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.shares import shares_of, wait_for_books
@@ -108,6 +115,23 @@ def test_a_limit_order_waits_is_changed_and_withdrawn(client: TestClient) -> Non
     again = client.delete(f"/api/share-book/{o['id']}")
     assert (again.status_code, again.json()["detail"]) == (409, "the order is not waiting any more")
     assert client.delete("/api/share-book/nope").status_code == 404
+
+
+def test_an_order_placed_with_no_page_open_does_not_silence_the_next(client: TestClient) -> None:
+    low = client.get(
+        "/api/share-book/ticket", params={"symbol": "RELIANCE", "side": "BUY", "qty": 1}
+    ).json()["lower_circuit"]
+    hub = ws_hub(client)
+    first = _order(client, limit=low)
+    wait_until(lambda: not hub._immediate, what="its frames to be dropped")
+    with client.websocket_connect("/ws") as ws:
+        book = read_hello(ws)["payload"]["share_book"]
+        assert [o["id"] for o in book["orders"]] == [first["id"]]
+        second = _order(client, limit=low)
+        frames = (json.loads(ws.receive_text()) for _ in range(10))
+        book = next((f["payload"] for f in frames if f["type"] == "share_book"), None)
+        assert book is not None, "the page was not told of its order"
+        assert {o["id"] for o in book["orders"]} == {first["id"], second["id"]}
 
 
 @pytest.mark.parametrize(

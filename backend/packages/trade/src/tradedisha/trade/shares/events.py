@@ -64,6 +64,7 @@ class EventDesk:
     params: Callable[[], ShareEvents]
     reload: Callable[[], None]
     _days: dict[str, _Day] = field(default_factory=dict)
+    _day: str = ""  # the market day those are for
     _coming: list[ShareEvent] = field(default_factory=list)
     _doubts: dict[str, ShareEvent] = field(default_factory=dict)  # by symbol
 
@@ -79,15 +80,20 @@ class EventDesk:
     def start(self) -> None:
         """Follow the shares held to their symbols and keys of today, and note the ones that
         changed."""
-        held = [x for x in self.store.open_lots() if x.product in KEPT]
-        today = self._today()
-        for symbol in dict.fromkeys(x.symbol for x in held if x.day < today):
-            self._days[symbol] = _Day(self._last_close(symbol, held))
+        held = self._look_back()
         with transaction(self.store.conn):
             for symbol in dict.fromkeys(x.symbol for x in held):
                 self._follow(symbol, next(x.key for x in held if x.symbol == symbol))
         self._read()
         self.reload()
+
+    def _look_back(self) -> list[Lot]:
+        """Note what the shares held overnight last traded at. Returns every kept lot."""
+        held = [x for x in self.store.open_lots() if x.product in KEPT]
+        self._day = self._today()
+        for symbol in dict.fromkeys(x.symbol for x in held if x.day < self._day):
+            self._days[symbol] = _Day(self._last_close(symbol, held))
+        return held
 
     def _last_close(self, symbol: str, held: Sequence[Lot]) -> float | None:
         """The last price of the trading day before, under the key the share then had."""
@@ -188,6 +194,8 @@ class EventDesk:
         ready = [e for e in self._coming if e.ex_day <= today]
         if not ready:
             return False
+        if self._day != today:  # the app has run over midnight
+            self._look_back()
         for e in sorted(ready, key=lambda e: (e.ex_day, _ORDER.get(e.kind, 9), e.id)):
             with transaction(self.store.conn):
                 self._apply(e)

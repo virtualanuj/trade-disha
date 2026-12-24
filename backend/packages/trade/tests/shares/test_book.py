@@ -11,6 +11,7 @@ from hypothesis import strategies as st
 
 from tradedisha.core.clock import MarketCalendar
 from tradedisha.core.engine.trading import Price
+from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.share_book import (
     FRIDAY,
     INFY,
@@ -75,6 +76,43 @@ def test_a_trade_below_a_waiting_purchase_fills_it(h: ShareHarness) -> None:
     assert h.stored(o).filled == 0
     h.price(994.8, 995.1, ltp=994.9, traded=30)
     assert h.stored(o).filled == 30
+    h.check()
+
+
+def test_only_what_trades_after_an_order_is_placed_counts_for_it(h: ShareHarness) -> None:
+    """Nothing follows a share that is neither held nor on order, so its volume at the last
+    order is hours old."""
+    h.buy(50)
+    h.sell(50)
+    h.price(999.9, 1000.0, traded=5_000)
+    o = h.buy(500, 995.0)
+    h.price(994.8, 995.1, ltp=994.9, traded=50)
+    assert h.stored(o).filled == 50
+    h.check()
+
+
+def test_two_orders_share_what_trades_the_better_limit_first(h: ShareHarness) -> None:
+    first, better, later = h.buy(100, 995.0), h.buy(100, 995.5), h.buy(100, 995.0)
+    h.price(994.8, 995.6, ltp=994.9, traded=150)
+    assert [h.stored(o).filled for o in (first, better, later)] == [50, 100, 0]
+    h.price(994.8, 995.6, ltp=994.9, traded=80)
+    assert [h.stored(o).filled for o in (first, better, later)] == [100, 100, 30]
+    h.check()
+
+
+def test_a_sale_and_a_purchase_filled_by_one_price_keep_their_charges(h: ShareHarness) -> None:
+    """The sale takes shares the waiting purchase had bought, which makes that part of it an
+    intraday trade, and then the purchase gets the rest of its own."""
+    h.price(999.9, 1000.0, size=4)
+    h.buy(5, 1000.1)
+    bought = h.buy(10, 1000.0)
+    h.price(999.9, 1000.0, size=7)
+    assert h.stored(bought).filled == 3
+    h.price(0.0, 1000.1)
+    sold = h.sell(8)
+    h.price(999.9, 1000.0)
+    assert (h.stored(sold).filled, h.stored(bought).filled) == (8, 10)
+    assert h.stored(bought).netted == 3_000.0
     h.check()
 
 
@@ -144,6 +182,66 @@ def test_a_waiting_order_changed_meets_the_market_again(h: ShareHarness) -> None
     changed = h.book.change(o.id, qty=50, limit=1000.5)
     assert (changed.state, changed.filled, changed.average) == ("filled", 50, 1000.0)
     h.check()
+
+
+def test_a_limit_is_not_changed_past_the_orders_own_stop(h: ShareHarness) -> None:
+    o = h.buy(100, 995.0, stop=990.0)
+    with pytest.raises(PaperError, match="the stop ₹990 must be below the price ₹985"):
+        h.book.change(o.id, qty=100, limit=985.0)
+    assert h.stored(o).limit == 995.0
+    assert h.book.change(o.id, qty=100, limit=994.0).stop == 990.0
+
+
+def test_once_some_have_filled_the_holdings_levels_count(h: ShareHarness) -> None:
+    o = h.buy(100, 995.0, stop=990.0)
+    h.price(994.0, 994.5, size=8)
+    h.book.set_levels("RELIANCE", "DELIVERY", target=None, stop=980.0)
+    assert h.book.change(o.id, qty=100, limit=985.0).limit == 985.0
+
+
+@pytest.mark.parametrize(
+    ("target", "stop", "why"),
+    [
+        (None, 1005.0, "the stop ₹1,005 must be below the price ₹999.9"),
+        (1005.0, None, "the target ₹1,005 must be above the price ₹1,010"),
+    ],
+)
+def test_levels_are_checked_at_the_limit_and_at_the_price_it_would_get(
+    h: ShareHarness, target: float | None, stop: float | None, why: str
+) -> None:
+    """A limit over the sellers' price buys at theirs, below that stop."""
+    with pytest.raises(PaperError, match=why):
+        h.buy(10, 1010.0, target=target, stop=stop)
+
+
+def test_a_short_sales_levels_are_checked_the_other_way_round(h: ShareHarness) -> None:
+    with pytest.raises(PaperError, match=r"the stop ₹995 must be above the price ₹999\.9"):
+        h.order("SELL", 10, 990.0, "INTRADAY", stop=995.0)
+    assert h.order("SELL", 10, 990.0, "INTRADAY", stop=1005.0).state == "filled"
+
+
+def test_the_apps_square_off_order_is_not_the_traders_to_change(h: ShareHarness) -> None:
+    h.buy(100, product="INTRADAY")
+    h.price(0.0, 900.0)  # no buyers: it waits
+    h.at(THURSDAY, 15, 20)
+    [o] = h.book.orders.values()
+    assert o.reason == "square_off"
+    with pytest.raises(PaperError, match="square-off order is the app's: it cannot be changed"):
+        h.book.change(o.id, qty=100, limit=1090.0)
+    with pytest.raises(PaperError, match="square-off order is the app's: it cannot be taken back"):
+        h.book.withdraw(o.id)
+    h.price(901.0, 901.1)
+    assert h.book.positions("INTRADAY") == []
+
+
+def test_a_stops_order_can_be_taken_back_but_not_changed(h: ShareHarness) -> None:
+    h.buy(100, stop=990.0)
+    h.price(0.0, 980.0)
+    [o] = h.book.orders.values()
+    assert o.reason == "stop"
+    with pytest.raises(PaperError, match="stop order is the app's: it cannot be changed"):
+        h.book.change(o.id, qty=100, limit=1000.0)
+    assert h.book.withdraw(o.id).state == "withdrawn"
 
 
 def test_two_sales_cannot_sell_the_same_shares(h: ShareHarness) -> None:
@@ -331,7 +429,7 @@ def test_a_waiting_intraday_order_ends_at_the_square_off(h: ShareHarness) -> Non
 
 def test_intraday_shares_nobody_buys_are_delivered(h: ShareHarness) -> None:
     h.buy(100, product="INTRADAY")
-    h.recorded[RELIANCE.key] = Price(905.0, h.now, 904.9, 905.1)  # from before it locked
+    h.recorded[RELIANCE.key] = [Price(905.0, h.now, 904.9, 905.1)]  # from before it locked
     h.price(0.0, 900.0)  # locked at its lower circuit
     h.at(THURSDAY, 15, 20)
     assert h.book.positions("INTRADAY")[0].qty == 100
@@ -347,7 +445,7 @@ def test_intraday_shares_nobody_buys_are_delivered(h: ShareHarness) -> None:
 
 def test_a_square_off_missed_is_done_at_the_last_recorded_price(h: ShareHarness) -> None:
     h.buy(100, product="INTRADAY")
-    h.recorded[RELIANCE.key] = Price(980.0, h.now, 979.9, 980.1)
+    h.recorded[RELIANCE.key] = [Price(980.0, h.now, 979.9, 980.1)]
     h.now += 86_400_000 * 4  # the app was off until Monday
     h.restart()
     [sold] = h.book.store.closed_lots()
@@ -368,9 +466,25 @@ def test_a_square_off_missed_with_no_price_is_a_delivery(h: ShareHarness) -> Non
     h.check()
 
 
+def test_shares_bought_after_the_square_off_time_are_not_sold_at_an_older_price() -> None:
+    """On a feed that runs around the clock nothing is squared off until the day ends."""
+    h = ShareHarness(enforce_hours=False)
+    h.at(THURSDAY, 22, 0)
+    h.price(1249.9, 1250.0)
+    h.recorded[RELIANCE.key] = [
+        Price(1200.0, ist_ms(THURSDAY, 15, 19), 1199.9, 1200.0),
+        Price(1250.0, h.now, 1249.9, 1250.0),
+    ]
+    h.buy(10, product="INTRADAY")
+    h.at(FRIDAY, 0, 0, 1)
+    [sold] = h.book.store.closed_lots()
+    assert (sold.sold_price, sold.reason) == (1249.9, "square_off")
+    h.check()
+
+
 def test_with_the_feed_down_at_the_square_off_it_waits_for_the_close(h: ShareHarness) -> None:
     h.buy(100, product="INTRADAY")
-    h.recorded[RELIANCE.key] = Price(980.0, h.now, 979.9, 980.1)
+    h.recorded[RELIANCE.key] = [Price(980.0, h.now, 979.9, 980.1)]
     h.feed_live = False
     h.at(THURSDAY, 15, 20)
     assert h.book.positions("INTRADAY")
@@ -451,6 +565,42 @@ def test_levels_are_changed_on_what_is_held(h: ShareHarness) -> None:
     h.restart()
     h.price(1011.0, 1011.1)
     assert h.book.positions("DELIVERY") == []
+
+
+def test_buying_more_keeps_the_level_the_order_does_not_give(h: ShareHarness) -> None:
+    h.buy(100, stop=990.0)
+    h.buy(10, target=1010.0)
+    [held] = h.book.positions("DELIVERY")
+    assert (held.target, held.stop) == (1010.0, 990.0)
+    h.buy(10, stop=985.0)
+    [held] = h.book.positions("DELIVERY")
+    assert (held.target, held.stop) == (1010.0, 985.0)
+
+
+@pytest.mark.parametrize("moved", [992.0, None])
+def test_a_stop_moved_by_hand_stays_as_the_rest_of_the_order_fills(
+    h: ShareHarness, moved: float | None
+) -> None:
+    o = h.buy(100, 995.0, stop=990.0)
+    h.price(994.0, 994.5, size=8)
+    assert h.stored(o).filled == 40
+    assert h.book.positions("DELIVERY")[0].stop == 990.0
+    h.book.set_levels("RELIANCE", "DELIVERY", target=None, stop=moved)
+    h.price(994.0, 994.5, size=30)
+    assert h.stored(o).state == "filled"
+    assert h.book.positions("DELIVERY")[0].stop == moved
+
+
+def test_the_rest_of_an_order_has_its_stop_though_the_first_part_was_sold(
+    h: ShareHarness,
+) -> None:
+    o = h.buy(100, 995.0, stop=990.0)
+    h.price(994.0, 994.5, size=8)
+    h.sell(40)
+    assert h.book.positions("DELIVERY") == []
+    h.price(994.0, 994.5, size=30)
+    assert h.stored(o).state == "filled"
+    assert h.book.positions("DELIVERY")[0].stop == 990.0
 
 
 def test_the_first_price_after_an_outage_is_marked(h: ShareHarness) -> None:
@@ -554,4 +704,35 @@ def _run(run: list[Step], balance: float = 1_000_000.0) -> None:
                 h.book.buy_in(due, highest=mid + size, close=mid)
         elif what == "restart":
             h.restart()
+        h.check()
+
+
+@settings(max_examples=150, deadline=None)
+@given(steps(["buy", "sell", "tick", "tick", "withdraw"], ["DELIVERY"], least=10))
+def test_orders_never_get_more_than_was_there_for_them(run: list[Step]) -> None:
+    """At a tick: what the book shows on either side, and what traded since the last. As it is
+    placed, an order has the book alone."""
+    h = ShareHarness()
+    h.price(999.9, 1000.0, size=5)
+
+    def filled() -> int:
+        return sum(o.filled for o in h.book.store.orders())
+
+    h.buy(20)
+    mid, size = 1000.0, 5
+    for what, product, qty, away, traded in run:
+        before = filled()
+        limit = None if away is None else round(mid + away / 10, 1)
+        try:
+            if what in ("buy", "sell"):
+                h.order(what.upper(), qty, limit, product)  # type: ignore[arg-type]
+            elif what == "withdraw" and h.book.orders:
+                h.book.withdraw(next(iter(h.book.orders)))
+        except PaperError:
+            pass
+        assert filled() - before <= 5 * size
+        if what == "tick":
+            mid, size = round(1000.0 + (away or 0) / 10, 1), 1 + qty % 5
+            h.price(round(mid - 0.1, 1), mid, ltp=mid, size=size, traded=traded)
+            assert filled() - before <= 2 * 5 * size + traded
         h.check()

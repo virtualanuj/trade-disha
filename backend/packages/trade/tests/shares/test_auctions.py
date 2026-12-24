@@ -7,6 +7,7 @@ from dataclasses import replace
 
 import pytest
 
+from tradedisha.core.feed.provider import Tick
 from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.share_book import (
     FRIDAY,
@@ -17,7 +18,7 @@ from tradedisha.testsupport.share_book import (
     THURSDAY,
     ShareHarness,
 )
-from tradedisha.trade.shares.auctions import Matched, allot
+from tradedisha.trade.shares.auctions import AuctionWatch, Matched, allot
 from tradedisha.trade.shares.lots import Product
 from tradedisha.trade.trades import PaperError
 
@@ -59,6 +60,21 @@ def test_a_limit_at_just_the_auctions_price_gets_nothing(h: ShareHarness) -> Non
     """Its place in the queue is not known."""
     at, better = h.buy(50, 100.0), h.buy(50, 100.1)
     assert allot([at, better], Matched(100.0, 500)) == {better.id: 50}
+
+
+def test_an_auction_is_known_on_its_own_day_alone(h: ShareHarness) -> None:
+    watch = AuctionWatch()
+    last = Tick(key=RELIANCE.key, ltp=100.0, ts=h.now, iep=101.0, ieq=500, ref_price=100.0)
+    watch.see(THURSDAY, "opening", last)
+    watch.see(THURSDAY, "closing", last)
+    assert watch.opening(THURSDAY, RELIANCE.key, over=True) == Matched(101.0, 500)
+    assert watch.closing(THURSDAY, RELIANCE.key) == Matched(101.0, 500)
+    assert watch.reference(THURSDAY, RELIANCE.key) == 100.0
+    assert watch.opening(FRIDAY, RELIANCE.key, over=True) is None
+    assert watch.closing(FRIDAY, RELIANCE.key) is None
+    assert watch.reference(FRIDAY, RELIANCE.key) is None
+    assert not watch.saw_opening(FRIDAY, RELIANCE.key)
+    assert not watch.saw_closing(FRIDAY, RELIANCE.key)
 
 
 # -- overnight -------------------------------------------------------------------------------
@@ -125,6 +141,25 @@ def test_a_trade_to_trade_share_that_settles_tomorrow_can_be_sold_tonight(h: Sha
         h.sell(10, symbol="SLOW")
     h.at(THURSDAY, 21, 0)
     assert h.sell(10, symbol="SLOW").day == FRIDAY.isoformat()
+
+
+def test_a_night_order_waits_for_its_own_days_auction() -> None:
+    """The app has run since that morning, whose auction it saw."""
+    h = ShareHarness()
+    h.at(THURSDAY, 9, 1)
+    h.new_day()
+    h.gathers(103.0, 10)
+    h.at(THURSDAY, 9, 8, 30)
+    h.matches(103.0, 100_000)
+    h.at(THURSDAY, 21, 0)
+    o = h.buy(10)
+    h.at(FRIDAY, 0, 0, 1)
+    assert (h.stored(o).state, h.stored(o).filled) == ("open", 0)
+    morning(h)
+    assert h.stored(o).filled == 0
+    opens(h, 101.0)
+    assert (h.stored(o).state, h.stored(o).average) == ("filled", 101.0)
+    h.check()
 
 
 def test_a_replay_has_no_next_day() -> None:
@@ -402,6 +437,27 @@ def test_what_the_exchange_lets_nobody_change(h: ShareHarness) -> None:
     assert h.book.withdraw(limit.id).state == "withdrawn"
 
 
+@pytest.mark.parametrize("limit", [None, 102.0])
+def test_a_night_order_whose_stop_the_auction_opens_below_lapses(
+    h: ShareHarness, limit: float | None
+) -> None:
+    """Bought at 98 with a stop at 99, it would be sold at once."""
+    o = h.buy(10, limit, stop=99.0)
+    morning(h)
+    opens(h, 98.0)
+    got = h.stored(o)
+    assert (got.state, got.filled) == ("lapsed", 0)
+    assert got.note == "the stop ₹99 must be below the price ₹98"
+    assert h.bank.summary().on_orders == 0
+
+
+def test_a_night_limit_the_auction_did_not_reach_keeps_its_stop(h: ShareHarness) -> None:
+    o = h.buy(10, 100.0, stop=99.0)
+    morning(h)
+    opens(h, 105.0)
+    assert (h.stored(o).state, h.stored(o).stop) == ("open", 99.0)
+
+
 # -- the closing auction --------------------------------------------------------------------------
 
 
@@ -463,6 +519,30 @@ def test_orders_placed_in_the_closing_auction_trade_at_the_closing_price(
     )
     assert day.bank.summary().on_orders == 0
     day.check()
+
+
+def test_a_limit_changed_to_a_market_order_in_the_closing_auction_trades_in_it(
+    day: ShareHarness,
+) -> None:
+    o = day.buy(10, 99.0)
+    closing(day)
+    changed = day.book.change(o.id, qty=20, limit=None)
+    assert (changed.state, changed.limit) == ("open", None)
+    day.at(THURSDAY, 15, 33)
+    assert day.stored(o).state == "open"
+    closes(day, 101.0)
+    got = day.stored(o)
+    assert (got.state, got.filled, got.average) == ("filled", 20, 101.0)
+    day.check()
+
+
+def test_an_order_whose_stop_the_closing_auction_ends_below_lapses(day: ShareHarness) -> None:
+    o = day.buy(10, 99.0, stop=98.5)
+    closing(day)
+    closes(day, 98.0)
+    got = day.stored(o)
+    assert (got.state, got.filled) == ("lapsed", 0)
+    assert got.note == "the stop ₹98.5 must be below the price ₹98"
 
 
 def test_nothing_is_filled_before_the_closing_trades_are_confirmed(day: ShareHarness) -> None:

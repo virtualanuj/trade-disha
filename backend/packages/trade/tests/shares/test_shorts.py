@@ -221,7 +221,7 @@ def test_a_short_sale_waiting_at_the_square_off_is_withdrawn(h: ShareHarness) ->
 
 def test_a_square_off_missed_buys_back_at_the_last_recorded_price(h: ShareHarness) -> None:
     h.sell(100, product="INTRADAY")
-    h.recorded[RELIANCE.key] = Price(1020.0, h.now, 1019.9, 1020.1)
+    h.recorded[RELIANCE.key] = [Price(1020.0, h.now, 1019.9, 1020.1)]
     h.now += 86_400_000 * 4  # the app was off until Monday
     h.restart()
     [done] = h.book.store.closed_lots()
@@ -238,7 +238,7 @@ def stuck(h: ShareHarness) -> None:
     h.price(1099.9, 0.0)
     h.at(THURSDAY, 15, 20)
     assert h.book.positions("INTRADAY")[0].qty == 100  # nobody sells: it waits
-    h.recorded[RELIANCE.key] = Price(1099.9, h.now, 1099.9, None)
+    h.recorded[RELIANCE.key] = [Price(1099.9, h.now, 1099.9, None)]
     h.at(THURSDAY, 15, 30)
 
 
@@ -324,7 +324,7 @@ def test_only_the_part_not_bought_back_goes_to_the_auction(h: ShareHarness) -> N
 
 def test_the_app_off_while_a_share_was_locked(h: ShareHarness) -> None:
     h.sell(100, product="INTRADAY")
-    h.recorded[RELIANCE.key] = Price(1099.9, h.now, 1099.9, None)
+    h.recorded[RELIANCE.key] = [Price(1099.9, h.now, 1099.9, None)]
     h.now += 86_400_000 * 4
     h.restart()
     assert h.book.positions("AUCTION")[0].qty == 100

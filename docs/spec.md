@@ -1505,8 +1505,9 @@ the price borrowed, §8.15) or **intraday** (on a margin, sold the same day, or 
 bought back, §8.14), at the market or at a **limit**. It is good for its day; one placed at night is
 for the next trading day (§8.16). Its state is `open` while any of it waits, then `filled`,
 `lapsed` when its day is over, or `withdrawn`. A waiting
-order's quantity and limit can be changed. Selling shares that are not held is refused,
-except intraday.
+order's quantity and limit can be changed. An order the app placed (at a target, a stop, the
+square-off or for want of margin) is at the market and is not changed, and one of the last two is
+not taken back either. Selling shares that are not held is refused, except intraday.
 
 **What an order meets** in continuous trading (`trade:shares/fills.py`; the other sessions are in
 §8.16):
@@ -1518,8 +1519,10 @@ except intraday.
 - A market order fills at each level's price. A limit order does too when it is placed; once it is
   waiting it fills at its own limit, as whoever comes to it takes its price.
 - A waiting limit order also fills when others trade at a worse price than its own, up to the volume
-  traded since the last tick. A trade at just its price does not count: its place in the queue is
-  not known.
+  traded since the last tick, or since it was placed. A trade at just its price does not count: its
+  place in the queue is not known.
+- Orders waiting in one share are served in turn: those at the market, then the better limits, then
+  the earlier. What one of them gets of the volume traded, the next does not.
 
 **Refused** (409 with the reason; the ticket shows it before the order is sent): a session that
 does not take the order (§8.16), or prices that are not live; a quantity that is not in whole lots; a limit outside the
@@ -1527,7 +1530,10 @@ day's circuit limits or off the share's price step; an intraday order in a share
 or a new one after `shares.orders.last_intraday_entry`; a purchase with borrowed money of a share
 the broker does not lend on; more than is held and not already on a
 sale; a trade-to-trade share (series BE, BZ, SZ, ST) before it has settled; a target at or below
-the price, or a stop at or above it (a short sale's the other way round); not enough money.
+the price, or a stop at or above it (a short sale's the other way round); not enough money. The
+price is the order's limit, and also what it would get now: a limit above the sellers' price buys at
+theirs. A change of an order is refused for the same reasons, on its own target and stop until some
+of it has filled.
 
 **Lots** (`trade:shares/lots.py`). Shares bought at one price by one order are a lot. A sale
 takes those bought today first, as only the day's difference settles, then the first bought; it
@@ -1574,7 +1580,9 @@ Shares bought with borrowed money are charged as a delivery, and the fees of §8
   many parts it fills in. Its charges are shared over its lots, each with its own tax.
 
 **Target and stop.** Either may be set on what is held of a share in a product, with the purchase or
-later (`share_levels`). They are watched in continuous trading only. The target sells once a buyer pays it, the stop once the last price reaches
+later (`share_levels`). An order gives the holding its own with the first part that fills: one it
+does not have leaves the holding's as it was, and the parts after it change neither. They are watched
+in continuous trading only. The target sells once a buyer pays it, the stop once the last price reaches
 it. Either sells everything at the market, in place of any sale waiting. They stay on overnight.
 
 **The square-off.** At `shares.orders.square_off_time`, or a minute before the close of a shorter
@@ -1591,7 +1599,8 @@ nothing. Limits, targets and stops crossed while the app was off are not looked 
 after an outage fills as `after_gap`.
 
 **Stand-in feeds.** The synthetic feed takes orders at any hour and squares nothing off until the
-day turns. A replay's day is over, so its shares are traded intraday only, with nothing borrowed,
+day turns, then at the last price recorded before the square-off time or the last purchase, whichever
+is later. A replay's day is over, so its shares are traded intraday only, with nothing borrowed,
 and what the database holds from other days is left alone.
 
 **API.**
@@ -1631,8 +1640,8 @@ done once its ex-date comes, at the start of that day or as soon as it is known.
 | **Bonus** | New shares for so many held, each lot's cost spread over all of them, with the purchase date kept. The new ones are a lot of their own, which can be sold from the second trading day after the ex-date, when the exchange lists them. |
 
 - **On one day** a dividend is paid on the shares as they were, then a split is done, then a bonus.
-- **A part of a share** is not given: it is paid in cash at the last close, arriving as a dividend
-  does (statement kind `FRACTION`).
+- **A part of a share** is not given: it is paid in cash at the last close before the ex-date (at
+  what the shares cost if that was not recorded), arriving as a dividend does (statement kind `FRACTION`).
 - **The target and the stop** are divided as the price is, and rounded to its step.
 - **The tax held back** is `dividend_tax_pct` of all a company has paid in the financial year (from
   1 April) once that passes `dividend_tax_above`; the dividend that passes it bears the tax of the
@@ -1801,7 +1810,7 @@ limit is not held against the day's circuit limits, as the next day's are not kn
 auction has its result each is looked at again, on that day's limits, margins and holdings. One that
 would be refused now lapses, with the reason in its `note`: a limit outside the day's limits, a
 share that lost its intraday margin or has a new ISIN, more on sale than is held after a company
-event, not enough money. Of several sales the latest gives way first.
+event, a target or a stop the auction's price has passed, not enough money. Of several sales the latest gives way first.
 
 **The money kept free** for a market order that waits for an auction is the most it can cost: the
 day's upper circuit limit, or at the close the auction's own. At night it is the last price raised as
@@ -1811,9 +1820,11 @@ amount.
 **What an auction gives** (`auctions.py:allot`). Everyone it reaches trades at its one price. Of our
 orders on one side the market orders come first, then limits better than the price, the best first,
 and earlier before later. Together they get at most what the auction traded. A limit at just the
-price gets nothing: its place in the queue is not known.
+price gets nothing: its place in the queue is not known. So does an order whose own target or stop
+the price has passed: what it bought would be sold again at once. It lapses, with the reason.
 
-**How it ended** is read from the ticks of every share (`AuctionWatch`):
+**How it ended** is read from the ticks of every share (`AuctionWatch`), and is known for that day
+alone: an app that runs through the night does not fill the next day's orders from it.
 - While an auction gathers orders the feed gives the price it would trade at (`iep`) and how many
   shares (`ieq`), and the last price stays as it was.
 - In the morning the day's volume is then only what would trade. It has traded once the day's average
@@ -1831,7 +1842,8 @@ price, marked `after_gap`.
 (`Instrument.closing_auction`). It may trade `closing_band_pct` (3 %) either side of its reference
 price, the average of the last fifteen minutes, which the feed gives (`ref_price`).
 - At the close every waiting order lapses but the trader's own limit orders for shares to keep. Those
-  inside the limits go into the auction, and the others lapse.
+  inside the limits go into the auction, and the others lapse. One changed during the auction counts
+  as placed in it, so it can become a market order.
 - When it is over its orders get theirs, and the rest lapse.
 - With the app off at its end they all lapse, as nothing says what it traded.
 

@@ -432,6 +432,24 @@ order-book depth as out of scope for paper trading; this item changes that.
 - *Left out:* stop orders in an auction (the exchange takes none), and an order's place in the
   queue.
 
+**Put right after a code review (25/12/2026, spec §8.12, §8.13, §8.16):**
+- *Fills that were not real.* A night order filled at midnight at the last morning's auction price,
+  in an app left running. A limit order filled from volume traded before it was placed, and two
+  orders each filled from the same volume.
+- *Charges.* When one price filled both a sale and a waiting purchase whose first shares it sold, the
+  purchase lost the charges that sale had changed.
+- *Target and stop.* Buying more took off the level the new order did not give, and each part filled
+  put back a stop moved by hand. Now an order's first part sets only what it gives.
+- *A stop past the price paid.* The levels are checked at the limit and at the price the order would
+  get, when it is placed and when it is changed. The builder's call: an order whose stop or target an
+  auction's price has passed lapses with the reason, rather than being bought and sold at once.
+- *The app's own orders.* The square-off and a sale for want of margin can be neither changed nor
+  withdrawn; an order at a target or a stop can only be withdrawn.
+- *The closing auction* takes a limit order changed to a market order.
+- *Smaller:* the page heard of no order after one was placed with no page open; a part of a share was
+  paid at an older close in an app left running over midnight; on the synthetic feed, shares bought
+  after 15:20 were sold at a price from before they were bought.
+
 ## Open
 
 ### 8b. Chain parameters that are not read

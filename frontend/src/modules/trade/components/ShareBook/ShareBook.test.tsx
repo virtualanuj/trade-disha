@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 
 import { NEVER, stubFetch } from '../../../../core/test/fetch'
-import type { ShareBookOut } from '../../types'
+import type { ShareBookOut, ShareReason } from '../../types'
 import {
   makeAuction,
   makeBook,
@@ -244,6 +244,23 @@ describe('the Trade page’s Shares view', () => {
     expect(screen.getByTestId('order-o2')).toHaveTextContent('at the stop')
     expect(screen.getByTestId('order-o3')).toHaveTextContent('Lapsed')
     expect(screen.getAllByRole('button', { name: /^Withdraw/ })).toHaveLength(1)
+  })
+
+  it('leaves the orders the app placed to the app', () => {
+    const waiting = (reason: ShareReason, symbol: string) =>
+      makeShareOrder({ id: symbol, symbol, reason, state: 'open', filled: 0, side: 'SELL' })
+    show({
+      orders: [
+        waiting('hand', 'TCS'),
+        waiting('stop', 'INFY'),
+        waiting('square_off', 'SBIN'),
+        waiting('margin_call', 'ITC'),
+      ],
+    })
+    const names = (what: string) =>
+      screen.queryAllByRole('button', { name: new RegExp(`^${what} `) }).map((b) => b.ariaLabel)
+    expect(names('Change')).toEqual(['Change TCS order'])
+    expect(names('Withdraw')).toEqual(['Withdraw TCS order', 'Withdraw INFY order'])
   })
 
   it('changes a waiting order, and keeps the form with the reason when refused', async () => {

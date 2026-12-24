@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 
+from tradedisha.core.clock import IST, DrivenClock, MarketClock
 from tradedisha.core.connections import CandleSource
 from tradedisha.core.market.candles import MINUTE_MS, Candle
 from tradedisha.nse.market.option_chart import LIVE_ONLY, OptionCharts
@@ -40,11 +41,21 @@ def path(client: TestClient) -> str:
 
 
 def _fetches_from(client: TestClient, rest: CandleSource | None) -> None:
-    """The live feed's charts on the synthetic session's instruments."""
+    """The live feed's charts on the synthetic session's instruments, at 11:00 on a trading day:
+    today's candles count from the open alone, and the test may run at night."""
     part = nse(client)
+    day, hours = part.clock.today(), part.settings
+    if not part.clock.is_trading_day(day):
+        day = part.clock.next_trading_day(day)
+    clock = MarketClock(
+        market_open=hours.market_open,
+        market_close=hours.market_close,
+        pre_open_start=hours.pre_open_start,
+        source=DrivenClock(datetime.combine(day, time(11), tzinfo=IST)),
+    )
     part.__dict__["option_charts"] = OptionCharts(
         conn=part.session.conn,
-        clock=part.clock,
+        clock=clock,
         closes=part.settings.derivatives_close,
         rest=lambda: rest,
         master=lambda: part.master,

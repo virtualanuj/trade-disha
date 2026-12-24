@@ -46,7 +46,7 @@ def next_day(h: ShareHarness, day: date = WEDNESDAY, *, hour: int = 9, minute: i
     """A new session, with yesterday's last price recorded and none yet today."""
     was = h.clock.today()
     for key, q in h.quotes.items():
-        h.recorded[key] = Price(q.ltp, ist_ms(was, 15, 29), q.bid, q.ask)
+        h.recorded[key] = [Price(q.ltp, ist_ms(was, 15, 29), q.bid, q.ask)]
     h.quotes.clear()
     h.now = ist_ms(day, hour, minute)
     h.restart()
@@ -232,6 +232,31 @@ def test_a_fraction_of_a_share_is_paid_in_cash(h: ShareHarness) -> None:
     assert held.qty == 7
     [e] = [e for e in h.book.events() if e.symbol == "RELIANCE"]
     assert (e.added, e.gross) == (2, 333.3)  # half a share at 999.9 / 1.5
+    h.check()
+
+
+@pytest.mark.parametrize("bought", [TUESDAY, WEDNESDAY])
+def test_with_the_app_on_over_midnight_the_fraction_is_paid_at_the_last_close(
+    bought: date,
+) -> None:
+    """The session began on Wednesday, when the last close was Tuesday's."""
+    h = ShareHarness()
+    h.recorded[RELIANCE.key] = [
+        Price(1000.0, ist_ms(TUESDAY, 15, 29)),
+        Price(1100.0, ist_ms(WEDNESDAY, 15, 29)),
+    ]
+    for day in (TUESDAY, WEDNESDAY):
+        h.now = ist_ms(day, 8, 45)
+        h.restart()
+        h.at(day, 11, 0)
+        h.price(999.9, 1000.0, ltp=1000.0)
+        if day == bought:
+            h.buy(5)
+    split = CompanyEvent("SPLIT", THURSDAY, "Split", "3 for 2", gives=3, per=2)
+    h.book.on_events("RELIANCE", [split])
+    h.at(THURSDAY, 0, 0, 1)
+    [e] = h.book.events()
+    assert (e.state, e.added, e.gross) == ("applied", 2, 366.67)  # half a share at 1,100 / 1.5
     h.check()
 
 

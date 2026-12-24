@@ -84,7 +84,8 @@ class _Seen:
 
 @dataclass
 class AuctionWatch:
-    """The auctions of a day, share by share, from every tick of every share."""
+    """The auctions of a day, share by share, from every tick of every share. Whoever asks says
+    for which day: until its first tick, the ones known are still the last day's."""
 
     _day: date | None = None
     _opening: dict[str, _Seen] = field(default_factory=dict)
@@ -114,29 +115,32 @@ class AuctionWatch:
             if traded > 0:
                 self._closing[t.key].matched = Matched(t.ltp, traded)
 
-    def saw_opening(self, key: str) -> bool:
-        return key in self._opening
+    def _of(self, day: date, seen: dict[str, _Seen], key: str) -> _Seen | None:
+        return seen.get(key) if day == self._day else None
 
-    def saw_closing(self, key: str) -> bool:
-        return key in self._closing
+    def saw_opening(self, day: date, key: str) -> bool:
+        return self._of(day, self._opening, key) is not None
 
-    def reference(self, key: str) -> float | None:
+    def saw_closing(self, day: date, key: str) -> bool:
+        return self._of(day, self._closing, key) is not None
+
+    def reference(self, day: date, key: str) -> float | None:
         """What the closing auction's price limits are reckoned from, once the feed says."""
-        seen = self._closing.get(key)
+        seen = self._of(day, self._closing, key)
         return seen.ref if seen is not None else None
 
-    def opening(self, key: str, *, over: bool) -> Matched | None:
+    def opening(self, day: date, key: str, *, over: bool) -> Matched | None:
         """What the opening auction traded. None: nothing, or it is not known yet; once
         trading has started (`over`) its last indicative price stands for a result that the feed
         did not send."""
-        seen = self._opening.get(key)
+        seen = self._of(day, self._opening, key)
         if seen is None:
             return None
         return seen.matched or (seen.last() if over else None)
 
-    def closing(self, key: str) -> Matched | None:
+    def closing(self, day: date, key: str) -> Matched | None:
         """What the closing auction traded, asked once its trades are confirmed."""
-        seen = self._closing.get(key)
+        seen = self._of(day, self._closing, key)
         return (seen.matched or seen.last()) if seen is not None else None
 
 

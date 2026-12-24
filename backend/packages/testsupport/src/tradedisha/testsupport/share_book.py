@@ -89,7 +89,7 @@ class ShareHarness:
         self.params.bank.opening_balance = balance
         self.terms = {t.symbol: t for t in (RELIANCE, INFY, T2T, SME)}
         self.quotes: dict[str, ShareQuote] = {}
-        self.recorded: dict[str, Price] = {}
+        self.recorded: dict[str, list[Price]] = {}  # oldest first
         self.changes = 0
         self.clock = MarketClock(
             market_open=time(9, 15),
@@ -101,8 +101,9 @@ class ShareHarness:
         self.bank = PaperBank(self.conn, lambda: self.params.bank, self.clock.today)
         self.restart()
 
-    def last_recorded(self, key: str, _before_ms: int) -> Price | None:
-        return self.recorded.get(key)
+    def last_recorded(self, key: str, before_ms: int) -> Price | None:
+        until = [p for p in self.recorded.get(key, ()) if p.ts <= before_ms]
+        return until[-1] if until else None
 
     def restart(self) -> None:
         """A new session on the same database."""
