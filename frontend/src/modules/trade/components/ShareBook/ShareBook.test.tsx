@@ -34,7 +34,7 @@ describe('the Trade page’s Shares view', () => {
   it('says so when nothing is held and nothing was ordered', () => {
     show()
     expect(section('Holdings').getByText('No shares held.')).toBeInTheDocument()
-    expect(section('Orders today').getByText('No orders today.')).toBeInTheDocument()
+    expect(section('Orders').getByText('No orders today.')).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Intraday' })).not.toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Sold today' })).not.toBeInTheDocument()
   })
@@ -297,7 +297,7 @@ describe('the Trade page’s Shares view', () => {
     })
     expect(loadDays).toHaveBeenCalledWith({ from: '2026-11-01', to: '' }, expect.any(AbortSignal))
     const earlier = section('Earlier days')
-    expect(earlier.getByTestId('order-old')).toHaveTextContent('15/11/2023')
+    expect(earlier.getByTestId('order-old')).toHaveTextContent('12/11/2026')
     expect(earlier.getByText('1,279.80')).toHaveAttribute('title', '4 at 1,279.50, 6 at 1,280.00')
     expect(earlier.getByTestId('sold-l1')).toBeInTheDocument()
     expect(earlier.getByTestId('event-1')).toBeInTheDocument()
@@ -355,5 +355,18 @@ describe('the Trade page’s Shares view', () => {
     expect(saveLevels).toHaveBeenCalledWith('RELIANCE', 'MTF', { target: 1400, stop: null })
     fireEvent.click(screen.getByRole('button', { name: 'Sell RELIANCE' }))
     expect(screen.getByRole('radio', { name: 'MTF' })).toBeChecked()
+  })
+})
+
+describe('orders for another day', () => {
+  it('shows the day an order placed at night is for', () => {
+    show({ orders: [makeShareOrder({ day: '2026-11-13' })] })
+    expect(screen.getByTestId('order-o1')).toHaveTextContent('Waiting for 13/11/2026')
+  })
+
+  it('says why an order lapsed', () => {
+    const note = 'the closing auction did not reach it'
+    show({ orders: [makeShareOrder({ state: 'lapsed', note })] })
+    expect(screen.getByText(`Lapsed: ${note}`)).toBeInTheDocument()
   })
 })

@@ -1,4 +1,4 @@
-import type { BannerCode, HealthResponse } from '../../core/api/types'
+import type { BannerCode, HealthResponse, SharePhase } from '../../core/api/types'
 import type { Banner } from '../../core/components/StatusBanner/banner'
 import { fmtIstTime } from '../../core/lib/format'
 import type { AgeLimits } from '../../core/lib/liveness'
@@ -39,6 +39,34 @@ const NO_FEED: ReadonlySet<BannerCode> = new Set([
   'feed_not_started',
 ])
 
+/** the sessions around the day's trading (spec §8.16), and what a paper order does in each */
+const SESSION: Partial<Record<SharePhase, { title: string; text: string }>> = {
+  opening: {
+    title: 'Opening auction',
+    text: 'It gathers orders, and then everyone trades at one price. Trading starts at the open.',
+  },
+  closing: {
+    title: 'Closing auction',
+    text: 'It gathers orders, and then everyone trades at one price: the closing price.',
+  },
+  post_close: {
+    title: 'After the close',
+    text: 'Shares trade at the closing price only, for delivery.',
+  },
+}
+const SAME: Partial<Record<SharePhase, SharePhase>> = {
+  opening_limits: 'opening',
+  opening_match: 'opening',
+  closing_pause: 'closing',
+  closing_limits: 'closing',
+  closing_match: 'closing',
+}
+
+function sessionBanner(phase: SharePhase | null): Banner | null {
+  const session = phase === null ? undefined : SESSION[SAME[phase] ?? phase]
+  return session ? { level: 'info', ...session, stale: false, login: false } : null
+}
+
 function own(s: SharesStatusOut): Banner | null {
   switch (s.status) {
     case 'live':
@@ -54,13 +82,15 @@ function own(s: SharesStatusOut): Banner | null {
       }
     }
     case 'closed':
-      return {
-        level: 'info',
-        title: 'NSE closed',
-        text: 'Shares trade from 09:15 to 15:30 IST. Showing the last known prices.',
-        stale: false,
-        login: false,
-      }
+      return (
+        sessionBanner(s.session) ?? {
+          level: 'info',
+          title: 'NSE closed',
+          text: 'Shares trade from 09:15 to 15:30 IST. Showing the last known prices.',
+          stale: false,
+          login: false,
+        }
+      )
     case 'holiday':
       return {
         level: 'info',

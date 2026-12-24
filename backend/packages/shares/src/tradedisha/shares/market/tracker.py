@@ -35,6 +35,10 @@ class ShareState:
     depth: tuple[Level, ...] | None = None
     lower_circuit: float | None = None
     upper_circuit: float | None = None
+    # its opening or closing auction as the orders stand (spec §8.16); None: there is none on
+    iep: float | None = None
+    ieq: int | None = None
+    ref_price: float | None = None
 
     def apply(self, t: Tick, t_in: int) -> None:
         for name in _KEPT:
@@ -44,6 +48,9 @@ class ShareState:
         if t.close_prev is not None:
             self.prev_close = t.close_prev
         self.ltp, self.ts, self.t_in = t.ltp, t.ts, t_in
+        self.iep, self.ieq, self.ref_price = t.iep, t.ieq, t.ref_price
+        if t.iep is not None:  # an auction gathers orders: the last price is no trade of now
+            return
         # a feed that sends no day candle, or one a trade behind its price
         self.day_open = t.ltp if self.day_open is None else self.day_open
         self.day_high = t.ltp if self.day_high is None else max(self.day_high, t.ltp)

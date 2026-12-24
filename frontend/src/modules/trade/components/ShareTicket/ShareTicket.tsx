@@ -3,9 +3,17 @@ import { useEffect, useId, useMemo, useState } from 'react'
 import { fetchShareQuote, submitShareOrder } from '../../api'
 import type { ShareOrderAsk } from '../../api'
 import { fmtCount, fmtDate, fmtPrice, fmtRupees } from '../../../../core/lib/format'
-import { PRODUCT_TEXT, SIDE_TEXT, levelHints, parseQty, sideText, startQty } from '../../lib/shares'
+import { useNow } from '../../../../core/lib/useNow'
+import {
+  PRODUCT_TEXT,
+  SIDE_TEXT,
+  levelHints,
+  parseQty,
+  sessionNote,
+  sideText,
+  startQty,
+} from '../../lib/shares'
 import { NOT_A_NUMBER, mistyped, parseLevel } from '../../lib/ticket'
-import { useEverySecond } from '../../lib/useEverySecond'
 import type {
   PositionOut,
   ShareOrderOut,
@@ -41,7 +49,8 @@ const price = (text: string) => parseLevel(text)
  * A paper order for shares (spec §8.12): buy or sell, for delivery, with borrowed money (spec
  * §8.15) or intraday, at the market or at a limit. Intraday, a sale with nothing held sells short, and a purchase after it buys
  * back (spec §8.14). The server says what it would cost now and why it would refuse it; what does
- * not fill at once waits until the day ends.
+ * not fill at once waits until the day ends. Outside continuous trading (spec §8.16) it says what
+ * the order would wait for.
  */
 export function ShareTicket({
   symbol,
@@ -103,8 +112,9 @@ export function ShareTicket({
     [missing, symbol, side, product, qty, limit, target, stop],
   )
 
-  /** the quote is worked out again as the price moves */
-  const priced = useEverySecond(ltp)
+  /** the quote is worked out again every second, not only when the price moves: in an auction
+   * the last price stands still while the session and the auction's own price change */
+  const second = useNow(1_000)
   useEffect(() => {
     if (asked === null) return // not an order yet: keep the last quote
     const ctl = new AbortController()
@@ -121,7 +131,7 @@ export function ShareTicket({
     return () => {
       ctl.abort()
     }
-  }, [load, asked, priced])
+  }, [load, asked, second])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -154,6 +164,9 @@ export function ShareTicket({
   const selling = side === 'SELL'
   const does = sideText(side, short)
   const hints = levelHints(short)
+  const phase = quote?.phase ?? 'open'
+  const note = quote ? sessionNote(phase, quote.day) : null
+  const limitsOnly = phase === 'opening_limits' || phase === 'closing_limits'
   /** none of a share that has no intraday, or that the broker does not lend on; and of those
    * kept from day to day only what is held is sold */
   const barred = (p: TradedProduct) => {
@@ -262,8 +275,15 @@ export function ShareTicket({
               <Option
                 group={`${names}-kind`}
                 label="Market"
-                title="At what the other side asks now"
+                title={
+                  limitsOnly
+                    ? 'The auction takes limit orders only by now'
+                    : phase === 'open'
+                      ? 'At what the other side asks now'
+                      : 'At whatever everyone trades at'
+                }
                 checked={limitText === null}
+                disabled={limitsOnly && limitText !== null}
                 onChoose={() => {
                   setLimitText(null)
                 }}
@@ -273,6 +293,7 @@ export function ShareTicket({
                 label="Limit"
                 title={`At your price or better: it waits until ${selling ? 'a buyer pays' : 'a seller takes'} it, or the day ends`}
                 checked={limitText !== null}
+                disabled={phase === 'post_close' && limitText === null}
                 onChoose={() => {
                   setLimitText(now === null ? '' : String(now))
                 }}
@@ -282,7 +303,10 @@ export function ShareTicket({
               <LevelInput
                 label="Limit price"
                 hint={
-                  quote?.lower_circuit != null && quote.upper_circuit != null
+                  // at night the limits of its day are not known, and an auction has its own
+                  (phase === 'open' || phase.startsWith('opening')) &&
+                  quote?.lower_circuit != null &&
+                  quote.upper_circuit != null
                     ? `${fmtPrice(quote.lower_circuit)} to ${fmtPrice(quote.upper_circuit)} today`
                     : ''
                 }
@@ -313,6 +337,11 @@ export function ShareTicket({
               />
             </div>
           )}
+          {note ? (
+            <p className="text-fg-muted" data-testid="ticket-session">
+              {note}
+            </p>
+          ) : null}
           {quote ? <Quote quote={quote} now={now} opens={opens} /> : null}
           {quote === null && failed === null ? <p className="text-fg-muted">Loading…</p> : null}
           {failed ? (
@@ -364,15 +393,26 @@ function Quote({
   opens: boolean
 }) {
   const selling = q.side === 'SELL'
+  /** at the market with no market open: the price is not known yet */
+  const waits = q.phase !== 'open' && q.limit === null
   return (
     <dl className="grid grid-cols-2 gap-x-4 gap-y-1">
       <Line label="Price now" value={fmtPrice(now)} />
+      {q.iep !== null ? (
+        <Line
+          label="The auction's price"
+          title="What it would trade at as its orders stand now"
+          value={`${fmtPrice(q.iep)}, ${fmtCount(q.ieq)} shares`}
+        />
+      ) : null}
       <Line
-        label={selling ? 'You sell at' : 'You buy at'}
+        label={`${selling ? 'You sell at' : 'You buy at'}${waits ? ' about' : ''}`}
         title={
-          q.limit === null
-            ? `The average over the ${selling ? 'buyers' : 'sellers'} the book shows for this quantity`
-            : 'Your limit; it may fill at a better price'
+          waits
+            ? 'Everyone trades at one price, which is not known yet'
+            : q.limit === null
+              ? `The average over the ${selling ? 'buyers' : 'sellers'} the book shows for this quantity`
+              : 'Your limit; it may fill at a better price'
         }
         value={fmtPrice(q.price)}
       />
@@ -415,11 +455,13 @@ function Quote({
           <Line
             label="Needed"
             title={
-              q.product === 'MTF'
-                ? `Your part, ${String(q.mtf_pct ?? 0)}% of the value, and the charges`
-                : q.product === 'INTRADAY'
-                  ? `The margin, ${String(q.margin_pct ?? 0)}% of the value, and the charges`
-                  : 'The whole value, and the charges'
+              waits
+                ? 'Kept free at the most it can cost; what it does not take is free again when it trades'
+                : q.product === 'MTF'
+                  ? `Your part, ${String(q.mtf_pct ?? 0)}% of the value, and the charges`
+                  : q.product === 'INTRADAY'
+                    ? `The margin, ${String(q.margin_pct ?? 0)}% of the value, and the charges`
+                    : 'The whole value, and the charges'
             }
             value={fmtRupees(q.needed)}
           />

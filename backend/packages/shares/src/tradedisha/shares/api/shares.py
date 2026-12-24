@@ -78,6 +78,9 @@ def detail_out(part: SharesMarket, share: Instrument, s: ShareState, since: int)
         ltq=s.ltq,
         tbq=s.tbq,
         tsq=s.tsq,
+        iep=s.iep,
+        ieq=s.ieq,
+        ref_price=s.ref_price,
         depth=[
             LevelOut(bid=b or None, bid_qty=bq or None, ask=a or None, ask_qty=aq or None)
             for b, bq, a, aq in s.depth or ()

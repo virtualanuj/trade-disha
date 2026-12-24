@@ -36,7 +36,7 @@ const { default: App } = await import('../core/App')
 const { applyHello } = await import('../core/api/ws')
 
 const status = (s: 'live' | 'stale' | 'closed'): SharesHealth => ({
-  shares: { status: s, since_ms: null, reason: null },
+  shares: { status: s, since_ms: null, reason: null, session: null },
 })
 
 const LIST = makeShares([makeOwnShare(), makeShare()])

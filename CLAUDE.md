@@ -374,6 +374,12 @@ Things that are easy to get wrong, by package.
   `DELIVERY` alone. `trade:shares/loans.py` does the interest, the evening's margin and the calls
   from `ShareOrders._look_after`, before company events for a closing price and after them for a
   late one.
+- **Sessions** (spec §8.16): ask `ShareDay.phase` (`core:engine/share_sessions.py`) what a share is
+  doing, never `in_session` alone: orders are placed at night for `order_day`, wait in the opening
+  and closing auctions (`Order.entered` False until the opening one is over) and trade at the closing
+  price until 16:00. While an auction gathers orders the last price is old and the morning's volume
+  is only what would trade; `trade:shares/auctions.py:AuctionWatch` reads how it ended. The day's
+  evening work is due at `ShareDay.over`, not at the close.
 - **Company events** are asked for by `SharesMarket.ask_events`, for the shares held only; the book
   does them.
 - **Circuit limits come by quote**, once a minute for the whole list; the socket has none.

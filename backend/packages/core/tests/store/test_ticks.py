@@ -350,6 +350,17 @@ def test_a_shares_day_candle_is_stored_when_it_changes() -> None:
     assert [t.close_prev for t in got] == [2_940.0, None, None]
 
 
+def test_a_shares_auction_is_stored_as_it_was_sent() -> None:
+    d = date(2026, 12, 24)
+    t0 = ist_ms(d, 9, 5)
+    ticks = [_share_tick(t0, iep=2_952.0, ieq=1_250, ref_price=2_940.0), _share_tick(t0 + 1)]
+    got = _store_with("share_ticks", ticks).read_day(d)
+    assert [(t.iep, t.ieq, t.ref_price) for t in got] == [
+        (2_952.0, 1_250, 2_940.0),
+        (None, None, None),
+    ]
+
+
 def test_a_share_with_no_book_reads_back_without_one() -> None:
     d = date(2026, 12, 24)
     (got,) = _store_with("share_ticks", [_share_tick(ist_ms(d, 10), depth=None)]).read_day(d)

@@ -45,6 +45,11 @@ class Tick:
     vega: float | None = None
     rho: float | None = None
     depth: tuple[Level, ...] | None = None  # the book's five levels, best first; shares only
+    # A share's opening or closing auction (spec §8.16). The feed sends them while one is on, so
+    # here None means there is none, not "unchanged".
+    iep: float | None = None  # the price it would trade at now, as the orders stand
+    ieq: int | None = None  # and how many shares
+    ref_price: float | None = None  # what its price limits are reckoned from
 
 
 @dataclass(frozen=True)

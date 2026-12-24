@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Literal, Protocol
 from tradedisha.core.clock import MarketClock
 
 if TYPE_CHECKING:
+    from tradedisha.core.engine.share_sessions import ShareDay
     from tradedisha.core.engine.trading import Price
     from tradedisha.core.feed.bus import StampedTick
     from tradedisha.core.feed.provider import Level
@@ -67,6 +68,7 @@ class ShareTerms:
     # broker lends nothing on it, for the reason in `no_mtf`
     mtf_pct: float | None = None
     no_mtf: str | None = None
+    closing_auction: bool = False  # its closing price is found in one (spec §8.16)
 
 
 @dataclass(frozen=True)
@@ -80,6 +82,11 @@ class ShareQuote:
     prev_close: float | None = None
     lower_circuit: float | None = None
     upper_circuit: float | None = None
+    # while an auction is on (spec §8.16): the price it would trade at as its orders stand, how
+    # many shares, and what its price limits are reckoned from
+    iep: float | None = None
+    ieq: int | None = None
+    ref_price: float | None = None
 
     @property
     def bid(self) -> float | None:
@@ -99,7 +106,7 @@ class ShareBookSpec:
     share: Callable[[str], ShareTerms | None]  # by symbol
     symbol_of: Callable[[str], str | None]  # by key: a company may take a new symbol
     quote: Callable[[str], ShareQuote | None]  # by key; None: no price yet
-    feed_live: Callable[[], bool]
+    feed_live: Callable[[], bool]  # in continuous trading
     # False (the synthetic feed, by default): orders at any hour, and no square-off on time
     enforce_hours: bool
     last_entry: Callable[[], time]  # no new intraday order after it
@@ -107,6 +114,10 @@ class ShareBookSpec:
     default_qty: Callable[[], int]  # what a new ticket starts with
     # the last stored tick at or before a moment, for a square-off missed
     last_recorded: Callable[[str, int], Price | None]
+    day: ShareDay  # its sessions, the auctions included (spec §8.16)
+    connected: Callable[[], bool]  # the feed's socket is up, whatever the hour
+    # by key: its last price, or its previous close, where `quote` has none yet; `ts` is then 0
+    known: Callable[[str], ShareQuote | None]
 
 
 class ShareBook(Protocol):

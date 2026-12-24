@@ -118,7 +118,7 @@ export function ShareBook({
               />
             </Box>
           ) : null}
-          <Box title="Orders today">
+          <Box title="Orders">
             {book.orders.length > 0 ? (
               <ShareOrders orders={book.orders} change={change} withdraw={withdraw} />
             ) : (

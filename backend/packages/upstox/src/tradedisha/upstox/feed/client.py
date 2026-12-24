@@ -111,8 +111,19 @@ def _tick(key: str, ts: int, feed: pb.Feed) -> Tick | None:
         tbq=_qty(m.tbq),
         tsq=_qty(m.tsq),
         atp=_pos(m.atp),
-        depth=_levels(book) if key.startswith(SHARES) else None,
+        **(_of_a_share(m) if key.startswith(SHARES) else {}),
     )
+
+
+def _of_a_share(m: pb.MarketFullFeed) -> dict[str, Any]:
+    """The five levels of its book, and its opening or closing auction while one is on."""
+    iep = _pos(m.iep) or _pos(m.ltpc.iep.value)
+    return {
+        "depth": _levels(m.marketLevel.bidAskQuote),
+        "iep": iep,
+        "ieq": _qty(m.ieq) if iep else None,
+        "ref_price": _pos(m.rp) if iep else None,
+    }
 
 
 def _from_market(

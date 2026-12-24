@@ -161,7 +161,7 @@ In the order they were built; the sections below follow the same order.
 | E100 | Code clean-up and one vocabulary | 23/12/2026 | built |
 | E101 | NIFTY's IV in percent | 24/12/2026 | built |
 | E102 | The greeks | 24/12/2026 | built: recorded, shown, and in the signals (off) |
-| E103 | Paper trading NSE shares | 24/12/2026 | stages 1 to 6 of 7 built: app lists, seeing shares, buying and selling, company events, short selling, margin funding |
+| E103 | Paper trading NSE shares | 24/12/2026 | built: app lists, seeing shares, buying and selling, company events, short selling, margin funding, auctions |
 | — | Docs compaction | 22/12/2026 | done |
 | E86 | A cloud server | — | planned: [deploy.md](deploy.md), Part 3 |
 | S3 | Switch the trigger on, on evidence | — | planned: after five live sessions of shadow data |
@@ -3141,7 +3141,19 @@ Seven stages, each with something to look at (enhancements.md, item 103, has the
   - The page has MTF on the ticket, the shares bought with borrowed money on the Shares view, and
     what is borrowed in the bank's strip.
   - Not seen live: the charges and the interest beside Upstox's own on a real contract note.
-- **Stage 7, auctions (planned).** The open, the closing auction, the post-close session.
+- **Stage 7, auctions (built).** Orders placed at night for the next day, the opening auction, the
+  closing auction of the F&O stocks, and the session at the closing price (spec §8.16).
+  - `core:engine/share_sessions.py` says which session a moment is in; `trade:shares/auctions.py`
+    reads how an auction ended and shares it out (trade migration 006: `note`, `entered`). The feed's
+    auction figures are recorded (shares migration 002). Parameters `shares.sessions`.
+  - The evening's margin on borrowed money moved from the close to the end of the last session, so
+    it uses the closing price. Yesterday's close is now looked for before the pre-open, whose auction
+    already trades at today's prices.
+  - The page's ticket says what an order would wait for, the share shows what an auction would trade,
+    and orders show their day and why they lapsed. The synthetic feed acts the auctions out when its
+    hours are enforced.
+  - Not seen live: how Upstox's feed shows a share in the closing auction, and any share in the
+    pre-open (NIFTY's future was used to learn it).
 
 ## Milestone E86 — A cloud server (planned)
 

@@ -26,6 +26,7 @@ from tradedisha.core.engine.share_book import (
     ShareQuote,
     ShareTerms,
 )
+from tradedisha.core.engine.share_sessions import Phase, SessionRules, ShareDay
 from tradedisha.core.engine.trading import Price
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import SubscriptionChange
@@ -105,6 +106,12 @@ class SharesMarket(MarketPart):
         # the app's first market gives it its clock, banner and status
         self.first = bool(session.modules) and session.modules[0].name == self.name
         self.clock = session.clock if self.first else self._own_clock()
+        # its sessions, the auctions included (spec §8.16)
+        self.day = ShareDay(
+            self.clock,
+            lambda: SessionRules(**self.params().sessions.model_dump()),
+            enforced=session.enforce_hours,
+        )
         self.picks = PickStore(session.conn)
         self.list_listeners: list[Callable[[], None]] = []  # a share was added or removed
         self._clear()
@@ -115,6 +122,7 @@ class SharesMarket(MarketPart):
         return self.session.clock.with_hours(
             market_open=s.shares_open,
             market_close=s.shares_close,
+            pre_open_start=s.shares_pre_open,
             calendar=self.session.market_days.source(NSE, s.shares_holidays_file),
         )
 
@@ -230,6 +238,9 @@ class SharesMarket(MarketPart):
                 square_off=lambda: self.params().orders.square_off_time,
                 default_qty=lambda: self.params().orders.default_quantity,
                 last_recorded=self._last_recorded,
+                day=self.day,
+                connected=self.session.connected,
+                known=self.known,
             )
         )
         self.keys = self._listed(universe)
@@ -297,9 +308,8 @@ class SharesMarket(MarketPart):
         """A walk for every made-up share, so one added by hand has prices at once."""
         if self.universe is None:
             return []
-        is_open = self.clock.in_session if self.session.enforce_hours else None
         walked.update(self.universe.shares)
-        return synthetic_master.universes(self.universe.shares.values(), is_open)
+        return synthetic_master.universes(self.universe.shares.values(), self.day)
 
     def _on_tick(self, st: StampedTick) -> None:
         key = st.tick.key
@@ -410,6 +420,7 @@ class SharesMarket(MarketPart):
             no_intraday=why,
             mtf_pct=funded,
             no_mtf=no_mtf,
+            closing_auction=share.closing_auction,
         )
 
     def _symbol_of(self, key: str) -> str | None:
@@ -426,6 +437,24 @@ class SharesMarket(MarketPart):
             ts=s.ts,
             depth=s.depth,
             volume=s.volume,
+            prev_close=s.prev_close,
+            lower_circuit=s.lower_circuit,
+            upper_circuit=s.upper_circuit,
+            iep=s.iep,
+            ieq=s.ieq,
+            ref_price=s.ref_price,
+        )
+
+    def known(self, key: str) -> ShareQuote | None:
+        """The same before its first tick, from the broker's quote: its last price, or else
+        its previous close."""
+        s = self.tracker.states.get(key) if self.tracker is not None else None
+        price = (s.ltp or s.prev_close) if s is not None else None
+        if s is None or price is None:
+            return None
+        return ShareQuote(
+            ltp=price,
+            ts=s.ts or 0,
             prev_close=s.prev_close,
             lower_circuit=s.lower_circuit,
             upper_circuit=s.upper_circuit,
@@ -639,6 +668,12 @@ class SharesMarket(MarketPart):
         )
         return ("live", None) if fresh else ("stale", self.gap_since or last)
 
+    def phase(self) -> Phase | None:
+        """The session of the shares with a closing auction (spec §8.16); None: not loaded."""
+        if self.tracker is None:
+            return None
+        return self.day.phase(self.clock.now_ms(), auctioned=True)
+
     def live(self) -> bool:
         status = self.status()
         return status is not None and status[0] == "live"
@@ -687,7 +722,7 @@ class SharesMarket(MarketPart):
         return None
 
     def health_key(self) -> tuple[object, ...]:
-        return (self.status(), self.reason)
+        return (self.status(), self.reason, self.phase())
 
     def health_part(self) -> dict[str, object]:
         st = self.status()
@@ -696,6 +731,7 @@ class SharesMarket(MarketPart):
                 "status": st[0] if st else None,
                 "since_ms": st[1] if st else None,
                 "reason": self.reason,
+                "session": self.phase(),
             }
         }
 

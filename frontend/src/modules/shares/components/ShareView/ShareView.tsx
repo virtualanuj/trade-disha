@@ -66,6 +66,16 @@ export function ShareView({
           {unavailable}
         </p>
       ) : null}
+      {detail?.iep != null ? (
+        <p className="text-xs" data-testid="share-auction">
+          <span className="text-fg-muted">The auction would trade</span>{' '}
+          <span className="font-mono">{fmtCount(detail.ieq)}</span> at{' '}
+          <span className="font-mono">{fmtPrice(detail.iep)}</span>
+          <span className="text-fg-muted">
+            {live.ltp ? ` (${away(live.ltp, detail.iep)})` : ''} as its orders stand now
+          </span>
+        </p>
+      ) : null}
       <div className="grid gap-x-6 gap-y-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
         <Group title="Today">
           <Fact label="Open" value={fmtPrice(detail?.day_open)} />

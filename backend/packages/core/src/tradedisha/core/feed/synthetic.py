@@ -4,8 +4,8 @@ Spot indices follow a mean-reverting random walk; futures track spot plus a smal
 options are priced from intrinsic value plus a time-value term that shrinks with
 moneyness, so the chain looks plausible on screen. A universe with no spot (an MCX metal,
 a currency future) walks on its first future, and its other futures follow it with a
-carry. A share walks alone, on its own price step and with five levels of book. Nothing
-here is a model of the market.
+carry. A share walks alone, on its own price step and with five levels of book, and acts out
+its auctions where its sessions are given. Nothing here is a model of the market.
 
 The provider knows the whole listed chain at the resolved expiry (not just the subscribed
 window) so re-centring can subscribe strikes that were not in the initial window.
@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from tradedisha.core.clock import epoch_ms_now
+from tradedisha.core.engine.share_sessions import Phase
 from tradedisha.core.feed.provider import FeedHealth, FeedState, Tick
 from tradedisha.core.indicators.greeks import black76_greeks
 from tradedisha.core.instruments.models import Instrument, ResolvedIndex
@@ -47,6 +48,8 @@ class SyntheticUniverse:
     is_open: Callable[[int], bool] | None = None  # ticks only while this is true; None: always
     # A share (its key as `fut_key`, `anchor` its previous close): its price step.
     tick_size: float | None = None
+    # A share's session at a moment (spec §8.16), in place of `is_open`; None: always trading.
+    session: Callable[[int], Phase] | None = None
 
     @classmethod
     def from_master(cls, master: list[Instrument], r: ResolvedIndex) -> SyntheticUniverse:
@@ -101,6 +104,13 @@ class _Underlying:
     lean: float = 0.0  # smoothed recent move in units of per-tick volatility; tilts the books
     oi: dict[str, int] = field(default_factory=dict)
     day: tuple[float, float, float] | None = None  # a share's open, high and low
+    auction: tuple[float, int] | None = None  # what a share's would trade now: price, shares
+    last: float | None = None  # a share's last trade
+
+
+def _ticking(session: Callable[[int], Phase]) -> Callable[[int], bool]:
+    """Whether a share has anything to say in its session."""
+    return lambda ts: session(ts) not in ("overnight", "closed")
 
 
 class SyntheticProvider:
@@ -134,6 +144,7 @@ class SyntheticProvider:
         self._fut_oi: set[str] = set()  # the universes whose futures carry OI
         self._steps: dict[str, float] = {}  # a share -> its price step
         self._open: dict[str, Callable[[int], bool]] = {}  # index -> its hours, when given
+        self._sessions: dict[str, Callable[[int], Phase]] = {}  # a share -> its sessions
         for u in universes:
             under = _Underlying(
                 price=u.anchor,
@@ -157,6 +168,9 @@ class SyntheticProvider:
                 self._fut_oi.add(u.index)
             if u.is_open is not None:
                 self._open[u.index] = u.is_open
+            if u.session is not None:
+                self._sessions[u.index] = u.session
+                self._open[u.index] = _ticking(u.session)
             for key, strike, kind in u.options:
                 self._key_owner[key] = (u.index, "opt")
                 self._opt_meta[key] = (strike, kind)
@@ -247,7 +261,11 @@ class SyntheticProvider:
                 **self._book(u.lean, 2_000),
             )
         if role == "share":
-            u.price = self._step(u)
+            session = self._sessions.get(index)
+            phase = session(ts) if session is not None else "open"
+            if phase != "open":
+                return self._auction_tick(u, key, ts, self._steps[index], phase)
+            u.price, u.auction = self._step(u), None
             return self._share_tick(u, key, ts, self._steps[index])
         if role in ("walk", "linked"):
             if role == "walk":
@@ -317,9 +335,8 @@ class SyntheticProvider:
         def at(steps: int) -> float:
             return round(round(u.price / step) * step + steps * step, 2)
 
-        ltp = at(0)
-        o, h, low = u.day or (ltp, ltp, ltp)
-        u.day = (o, max(h, ltp), min(low, ltp))
+        ltp = u.last = at(0)
+        u.day = _day_with(u.day, ltp)
         ltq = self._rng.randint(1, 200)
         volume, atp = self._trade(u, key, ltp, ltq)
         tilt = 0.5 * math.tanh(u.lean)
@@ -351,6 +368,50 @@ class SyntheticProvider:
             depth=book,
         )
 
+    def _auction_tick(self, u: _Underlying, key: str, ts: int, step: float, phase: Phase) -> Tick:
+        """A share outside continuous trading. While an auction gathers orders, its price walks
+        near the last one, which stays, and before the open the volume is what it would trade.
+        Then all of that trades at once, and after the close more does at the same price."""
+        early = phase.startswith("opening")
+        last = u.last or u.anchor
+        if phase in ("opening", "opening_limits", "closing", "closing_limits"):
+            moved = last * (1 + 0.02 * math.tanh(self._rng.gauss(0, 0.3)))
+            price = round(round(moved / step) * step, 2)
+            shares = (u.auction[1] if u.auction else 0) + self._rng.randint(100, 2_000)
+            u.auction = (price, shares)
+            return Tick(
+                key=key,
+                ts=ts,
+                ltp=last,
+                volume=shares if early else u.volume.get(key),
+                close_prev=u.anchor,
+                iep=price,
+                ieq=shares,
+                ref_price=None if early else last,
+            )
+        atp = None
+        if phase in ("opening_match", "closing_match") and u.auction is not None:
+            (last, shares), u.auction = u.auction, None
+            u.price = u.last = last
+            u.day = _day_with(u.day, last)  # the day opens at the opening auction's price
+            _, atp = self._trade(u, key, last, shares)
+        elif phase == "post_close":
+            _, atp = self._trade(u, key, last, self._rng.randint(1, 200))
+        elif key in u.volume:
+            atp = round(u.turnover[key] / u.volume[key], 2)
+        o, h, low = u.day or (None, None, None)
+        return Tick(
+            key=key,
+            ts=ts,
+            ltp=last,
+            volume=u.volume.get(key),
+            close_prev=u.anchor,
+            atp=atp,
+            day_open=o,
+            day_high=h,
+            day_low=low,
+        )
+
     def _book(self, lean: float, depth: int) -> dict[str, Any]:
         """Resting quantities, heavier on the bid when `lean` is positive."""
         tilt = 0.5 * math.tanh(lean)
@@ -380,3 +441,9 @@ class SyntheticProvider:
         time_value = anchor * 0.006 * math.exp(-((dist * 100) ** 2) / 2)
         noise = self._rng.uniform(-0.5, 0.5)
         return round(max(0.05, intrinsic + time_value + noise) * 20) / 20
+
+
+def _day_with(day: tuple[float, float, float] | None, price: float) -> tuple[float, float, float]:
+    """A share's open, high and low once it has traded at this price."""
+    o, h, low = day or (price, price, price)
+    return o, max(h, price), min(low, price)

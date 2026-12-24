@@ -72,6 +72,9 @@ each but shares, for the votes that read it. What follows is the full app.
   at the market or at a limit. There are no signals for shares yet.
   - An order trades only with the five best prices shown, so a large one can fill in parts, and one
     at a circuit limit waits. A waiting order can be changed or withdrawn, and lapses with the day.
+  - An order can be placed at any hour. At night it waits for the next day's opening auction, and the
+    F&O stocks have the closing auction too, where everyone trades at one price. Until 16:00 shares
+    to keep can be bought and sold at the closing price.
   - Charges are a broker's, delivery and intraday apart. Shares and money settle on the next working
     day of the exchange and the banks. The same paper bank pays.
   - What you hold can have a target and a stop. Intraday shares are sold at 15:20.
@@ -79,7 +82,7 @@ each but shares, for the votes that read it. What follows is the full app.
     nobody sells back, as at the upper circuit, goes to the exchange's auction at up to 20 % over
     the price.
   - With margin funding (MTF) you pay a part of the price and borrow the rest at interest, for the
-    shares on Upstox's list. The margin follows each evening's price. If the bank cannot give what
+    shares on Upstox's list. The margin follows each day's closing price. If the bank cannot give what
     is missing within five trading days, or the loss gets too large, the shares are sold. A loan
     can be paid off at any time.
   - Dividends, bonuses and splits are applied on their day. A price that looks like a split nobody

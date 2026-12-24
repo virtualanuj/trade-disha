@@ -72,6 +72,11 @@ class ShareDetailOut(BaseModel):
     ltq: int | None
     tbq: int | None
     tsq: int | None
+    # while an auction is on (spec §8.16): the price it would trade at now, how many shares, and
+    # what its price limits are reckoned from
+    iep: float | None
+    ieq: int | None
+    ref_price: float | None
     depth: list[LevelOut]
     bars: list[CandleOut]
 

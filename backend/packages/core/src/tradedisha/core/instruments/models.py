@@ -30,6 +30,8 @@ class Instrument:
     underlying_key: str | None = None
     # A share's series on NSE (EQ, or BE and BZ, which settle trade by trade); else None.
     series: str | None = None
+    # A share whose closing price is found in the exchange's closing auction (spec §8.16).
+    closing_auction: bool = False
 
 
 @dataclass(frozen=True, slots=True)

@@ -1,3 +1,17 @@
+/** The session a share is in (spec §8.16): mirrors `core:engine/share_sessions.py:Phase`. */
+export type SharePhase =
+  | 'overnight'
+  | 'opening'
+  | 'opening_limits'
+  | 'opening_match'
+  | 'open'
+  | 'closing_pause'
+  | 'closing'
+  | 'closing_limits'
+  | 'closing_match'
+  | 'closed'
+  | 'post_close'
+
 export interface FeedHealth {
   state: 'connecting' | 'connected' | 'disconnected'
   last_tick_ts: number | null

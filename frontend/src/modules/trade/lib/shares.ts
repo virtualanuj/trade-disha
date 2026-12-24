@@ -1,3 +1,4 @@
+import type { SharePhase } from '../../../core/api/types'
 import type {
   PositionOut,
   ShareBookOut,
@@ -9,7 +10,7 @@ import type {
   ShareReason,
   ShareSide,
 } from '../types'
-import { fmtCount, fmtDate, fmtPrice, fmtRupees } from '../../../core/lib/format'
+import { fmtCount, fmtDate, fmtPrice, fmtRupees, isoDay } from '../../../core/lib/format'
 
 /* The share book's words and sums (spec §8.12). */
 
@@ -74,6 +75,33 @@ export const REASON_NOTE: Record<ShareReason, string> = {
   square_off: 'at the square-off',
   auction: 'at the auction',
   margin_call: 'for want of margin',
+}
+
+/** What becomes of an order in each session (spec §8.16); nothing in continuous trading. */
+export function sessionNote(phase: SharePhase, day: string): string | null {
+  switch (phase) {
+    case 'open':
+      return null
+    case 'overnight':
+      return `The market is closed. The order waits for the opening auction on ${fmtDate(day)}, and what that does not take goes on to the market.`
+    case 'opening':
+    case 'opening_limits':
+    case 'opening_match':
+      return 'The opening auction: everyone it reaches trades at one price when it ends, and the rest go on to the market.'
+    case 'closing_pause':
+    case 'closing':
+    case 'closing_limits':
+    case 'closing_match':
+      return 'The closing auction: everyone it reaches trades at one price when it ends, and the rest lapse.'
+    case 'closed':
+    case 'post_close':
+      return 'After the close: an order trades at the closing price, as others do, until the session ends.'
+  }
+}
+
+/** " for 13/11/2026" on an order placed for another day than the one it was placed on */
+export function forDay(o: ShareOrderOut): string {
+  return o.day > isoDay(o.placed_ts) ? ` for ${fmtDate(o.day)}` : ''
 }
 
 /** Shares typed on a ticket: a whole number from 1, or null when the box holds none. */

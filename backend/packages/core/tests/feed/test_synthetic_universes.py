@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import pytest
 
+from tradedisha.core.engine.share_sessions import Phase
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.feed.synthetic import SyntheticProvider, SyntheticUniverse
 
@@ -139,3 +140,45 @@ async def test_a_share_walks_on_its_price_step_with_five_levels_of_book() -> Non
         assert t.day_high is not None
         assert t.day_low <= t.ltp <= t.day_high
     assert got[-1].volume == sum(t.ltq or 0 for t in got)
+
+
+# -- a share's auctions (spec §8.16) ---------------------------------------------------------
+
+
+async def test_a_share_acts_out_its_auctions() -> None:
+    """As the exchange's feed shows them: while one gathers orders the last price stays and
+    `iep` moves; then everyone has traded at one price."""
+    phase: list[Phase] = ["opening"]
+    share = SyntheticUniverse(
+        "S", None, "NSE_EQ|S", 100.0, 5.0, tick_size=0.05, session=lambda _ts: phase[0]
+    )
+    p = SyntheticProvider([share], ticks_per_second=1000, seed=3)
+    await p.subscribe(["NSE_EQ|S"])
+    stream = p.ticks()
+
+    async def sees(now: Phase, n: int = 5) -> list[Tick]:
+        phase[0] = now
+        return [await anext(stream) for _ in range(n)]
+
+    early = await sees("opening")
+    assert {(t.ltp, t.atp) for t in early} == {(100.0, None)}
+    assert all(t.iep and t.ieq and t.volume == t.ieq for t in early)
+    met = (await sees("opening_match"))[-1]
+    assert (met.ltp, met.atp, met.iep, met.volume) == (early[-1].iep, met.ltp, None, early[-1].ieq)
+
+    day = await sees("open")
+    assert day[0].volume is not None
+    assert met.volume is not None
+    assert day[0].volume > met.volume
+    assert (met.day_open, day[0].day_open) == (met.ltp, met.ltp)  # the day opens at that price
+    last = day[-1]
+    late = await sees("closing")
+    assert {(t.ltp, t.volume, t.ref_price) for t in late} == {(last.ltp, last.volume, last.ltp)}
+    assert all(t.iep and abs(t.iep / last.ltp - 1) <= 0.03 for t in late)
+    done = (await sees("closing_match"))[-1]
+    assert (done.ltp, done.iep) == (late[-1].iep, None)
+    assert (done.volume or 0) - (last.volume or 0) == late[-1].ieq
+    after = await sees("post_close")
+    assert {t.ltp for t in after} == {done.ltp}
+    assert (after[-1].volume or 0) > (done.volume or 0)
+    await p.close()

@@ -118,7 +118,7 @@ def test_nothing_is_ordered_without_a_market_or_a_price(h: ShareHarness) -> None
     with pytest.raises(PaperError, match="no price"):
         h.buy(10, symbol="INFY")
     h.at(THURSDAY, 15, 30)
-    with pytest.raises(PaperError, match="09:15 to 15:30"):
+    with pytest.raises(PaperError, match="the closing auction takes orders from 15:31"):
         h.buy(10)
     h.at(THURSDAY, 15, 15)
     h.price(999.9, 1000.0)
@@ -384,7 +384,8 @@ def test_with_the_feed_down_at_the_square_off_it_waits_for_the_close(h: ShareHar
 
 
 def test_a_waiting_order_lapses_when_its_day_ends(h: ShareHarness) -> None:
-    today = h.buy(10, 995.0)
+    h.price(99.0, 100.0, terms=T2T)  # it has no closing auction
+    today = h.buy(10, 98.0, symbol="SLOW")
     h.at(THURSDAY, 15, 30)
     assert h.stored(today).state == "lapsed"
     assert h.bank.summary().on_orders == 0.0

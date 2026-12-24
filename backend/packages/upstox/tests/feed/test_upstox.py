@@ -54,6 +54,23 @@ def test_a_share_keeps_the_books_levels() -> None:
     assert (tick.bid, tick.ask, tick.bid_qty5, tick.ask_qty5) == (2_949.9, 2_950.1, 165, 80)
 
 
+def test_a_share_in_an_auction_has_the_price_it_would_trade_at() -> None:
+    """The feed gives the indicative price in either of two places, and none once it is over."""
+    msg = pb.FeedResponse(type=pb.live_feed, currentTs=NOW)
+    first, second, over = (msg.feeds[f"NSE_EQ|INE{n}"].fullFeed.marketFF for n in "123")
+    first.CopyFrom(pb.MarketFullFeed(iep=2_452.0, ieq=125_000, rp=2_440.0))
+    second.CopyFrom(pb.MarketFullFeed(ieq=0))
+    second.ltpc.iep.value = 101.5
+    for m in (first, second, over):
+        m.ltpc.ltp = 2_450.5
+    got = {t.key[-1]: (t.ltp, t.iep, t.ieq, t.ref_price) for t in decode(msg)}
+    assert got == {
+        "1": (2_450.5, 2_452.0, 125_000, 2_440.0),
+        "2": (2_450.5, 101.5, None, None),
+        "3": (2_450.5, None, None, None),
+    }
+
+
 def test_decode_index_and_option() -> None:
     by_key = {t.key: t for t in decode(_message())}
 

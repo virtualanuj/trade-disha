@@ -4,10 +4,12 @@ a clock and a bank the test sets."""
 from __future__ import annotations
 
 import sqlite3
+from dataclasses import replace
 from datetime import date, datetime, time
 
 from tradedisha.core.clock import IST, MarketCalendar, MarketClock
 from tradedisha.core.engine.share_book import ShareBookSpec, ShareQuote, ShareTerms
+from tradedisha.core.engine.share_sessions import SessionRules, ShareDay
 from tradedisha.core.engine.trading import Price
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Level, Tick
@@ -26,9 +28,28 @@ MONDAY = date(2026, 12, 14)
 TUESDAY = date(2026, 12, 15)
 
 RELIANCE = ShareTerms(
-    "NSE_EQ|INE1", "RELIANCE", "Reliance Industries", 0.1, 1, False, 20.0, None, 25.0
+    "NSE_EQ|INE1",
+    "RELIANCE",
+    "Reliance Industries",
+    0.1,
+    1,
+    False,
+    20.0,
+    None,
+    25.0,
+    closing_auction=True,
 )
-INFY = ShareTerms("NSE_EQ|INE2", "INFY", "Infosys", 0.1, 1, False, 50.0, no_mtf="not on the list")
+INFY = ShareTerms(
+    "NSE_EQ|INE2",
+    "INFY",
+    "Infosys",
+    0.1,
+    1,
+    False,
+    50.0,
+    no_mtf="not on the list",
+    closing_auction=True,
+)
 T2T = ShareTerms("NSE_EQ|INE3", "SLOW", "Slow Traders", 0.05, 1, True, None, "delivery only")
 SME = ShareTerms("NSE_EQ|INE4", "SMALL", "Small Enterprise", 0.05, 1200, False, None, "not listed")
 
@@ -63,6 +84,7 @@ class ShareHarness:
         self.replay = replay
         self.now = ist_ms(THURSDAY, 10, 0)
         self.feed_live = True
+        self.connected = True
         self.params = TradeParams()
         self.params.bank.opening_balance = balance
         self.terms = {t.symbol: t for t in (RELIANCE, INFY, T2T, SME)}
@@ -79,6 +101,9 @@ class ShareHarness:
         self.bank = PaperBank(self.conn, lambda: self.params.bank, self.clock.today)
         self.restart()
 
+    def last_recorded(self, key: str, _before_ms: int) -> Price | None:
+        return self.recorded.get(key)
+
     def restart(self) -> None:
         """A new session on the same database."""
         self.book = ShareOrders(
@@ -94,7 +119,10 @@ class ShareHarness:
                 last_entry=lambda: time(15, 15),
                 square_off=lambda: time(15, 20),
                 default_qty=lambda: 1,
-                last_recorded=lambda key, _ms: self.recorded.get(key),
+                last_recorded=self.last_recorded,
+                day=ShareDay(self.clock, SessionRules, enforced=self.enforce_hours),
+                connected=lambda: self.connected,
+                known=self.quotes.get,
             ),
             conn=self.conn,
             params=lambda: self.params,
@@ -134,7 +162,66 @@ class ShareHarness:
             lower_circuit=round(close * 0.9, 1),
             upper_circuit=round(close * 1.1, 1),
         )
-        self.book.on_tick(StampedTick(Tick(key=terms.key, ltp=last, ts=self.now), self.now))
+        self._tick(terms, last, volume=self.quotes[terms.key].volume, atp=last)
+
+    def _tick(
+        self,
+        terms: ShareTerms,
+        ltp: float,
+        *,
+        volume: int | None = None,
+        atp: float | None = None,
+        iep: float | None = None,
+        ieq: int | None = None,
+        ref: float | None = None,
+    ) -> None:
+        t = Tick(
+            key=terms.key,
+            ltp=ltp,
+            ts=self.now,
+            volume=volume or None,
+            atp=atp,
+            iep=iep,
+            ieq=ieq,
+            ref_price=ref,
+        )
+        self.book.on_tick(StampedTick(t, self.now))
+
+    def new_day(self, close: float = 100.0, *, terms: ShareTerms = RELIANCE) -> None:
+        """The day's limits are out, reckoned from yesterday's close, and nothing has traded."""
+        self.quotes[terms.key] = ShareQuote(
+            ltp=close,
+            ts=self.now,
+            prev_close=close,
+            lower_circuit=round(close * 0.9, 1),
+            upper_circuit=round(close * 1.1, 1),
+        )
+
+    def gathers(
+        self,
+        iep: float | None,
+        ieq: int = 0,
+        *,
+        ref: float | None = None,
+        terms: ShareTerms = RELIANCE,
+    ) -> None:
+        """A tick while an auction takes orders: the last price stays, `iep` is what it would
+        trade at now, and in the morning the volume is only what would trade."""
+        was = self.quotes[terms.key]
+        self.quotes[terms.key] = replace(was, ts=self.now, iep=iep, ieq=ieq or None, ref_price=ref)
+        morning = self.clock.status() == "pre_open"
+        volume = ieq if morning else was.volume
+        self._tick(terms, was.ltp, volume=volume, iep=iep, ieq=ieq or None, ref=ref)
+
+    def matches(self, price: float, traded: int, *, terms: ShareTerms = RELIANCE) -> None:
+        """The tick with which an auction ends: everyone traded at one price."""
+        was = self.quotes[terms.key]
+        morning = self.clock.status() == "pre_open"
+        volume = traded if morning else (was.volume or 0) + traded
+        self.quotes[terms.key] = replace(
+            was, ltp=price, ts=self.now, volume=volume, iep=None, ieq=None, ref_price=None
+        )
+        self._tick(terms, price, volume=volume, atp=price)
 
     def buy(
         self,

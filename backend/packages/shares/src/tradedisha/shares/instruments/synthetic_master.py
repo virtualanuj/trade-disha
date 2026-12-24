@@ -6,10 +6,12 @@ import random
 from calendar import monthrange
 from collections.abc import Callable, Iterable
 from datetime import date, datetime, timedelta
+from functools import partial
 
 from tradedisha.core.clock import IST, ist_to_ms
 from tradedisha.core.connections import Quote
 from tradedisha.core.engine.share_book import CompanyEvent
+from tradedisha.core.engine.share_sessions import Phase, ShareDay
 from tradedisha.core.engine.signal_common import round_to_tick
 from tradedisha.core.feed.synthetic import SyntheticUniverse
 from tradedisha.core.instruments.models import Instrument
@@ -52,7 +54,9 @@ MADE_UP = (500.0, 0.05)  # price and step of a share past the named ones
 DIVIDENDS = {"HDFCBANK": (10, 19.5), "TCS": (20, 30.0)}
 
 
-def _share(symbol: str, name: str, step: float, series: str) -> Instrument:
+def _share(
+    symbol: str, name: str, step: float, series: str, *, closing_auction: bool = False
+) -> Instrument:
     return Instrument(
         instrument_key=f"NSE_EQ|{symbol}",
         trading_symbol=symbol,
@@ -65,6 +69,7 @@ def _share(symbol: str, name: str, step: float, series: str) -> Instrument:
         lot_size=LOTS.get(series, 1),
         tick_size=step,
         series=series,
+        closing_auction=closing_auction,
     )
 
 
@@ -76,7 +81,7 @@ def build_synthetic_shares(today: date, fno: int) -> list[Instrument]:
     expiry = date(today.year, today.month, monthrange(today.year, today.month)[1])
     out: list[Instrument] = []
     for symbol, name, step in [*named, *made]:
-        out.append(_share(symbol, name, step, "EQ"))
+        out.append(_share(symbol, name, step, "EQ", closing_auction=True))
         out.append(
             Instrument(
                 instrument_key=f"NSE_FO|{symbol} FUT",
@@ -159,10 +164,13 @@ def _weekday(day: date) -> date:
     return day + timedelta(days=7 - day.weekday()) if day.weekday() > 4 else day
 
 
-def universes(
-    shares: Iterable[Instrument], is_open: Callable[[int], bool] | None
-) -> list[SyntheticUniverse]:
-    """One walk per share, from its previous close; a day moves about a percent."""
+def universes(shares: Iterable[Instrument], day: ShareDay) -> list[SyntheticUniverse]:
+    """One walk per share, from its previous close; a day moves about a percent. Where the hours
+    are kept, each goes through its sessions."""
+
+    def session(i: Instrument) -> Callable[[int], Phase] | None:
+        return partial(day.phase, auctioned=i.closing_auction) if day.enforced else None
+
     return [
         SyntheticUniverse(
             index=f"NSE_EQ {i.trading_symbol}",
@@ -171,7 +179,7 @@ def universes(
             anchor=previous_close(i.trading_symbol),
             step=previous_close(i.trading_symbol) * 0.05,
             tick_size=i.tick_size,
-            is_open=is_open,
+            session=session(i),
         )
         for i in shares
     ]

@@ -9,9 +9,10 @@ import type { SharesHealth, SharesStatusOut } from './types'
 const health = (
   status: SharesStatusOut['status'],
   over: Partial<HealthResponse> = {},
+  session: SharesStatusOut['session'] = null,
 ): HealthResponse & SharesHealth => ({
   ...makeHealth(over),
-  shares: { status, since_ms: null, reason: null },
+  shares: { status, since_ms: null, reason: null, session },
 })
 const SERVER: Banner = { level: 'error', text: 'the server’s', stale: true, login: false }
 
@@ -48,5 +49,15 @@ describe('sharesBanner', () => {
   it('dims the prices of an open market gone quiet, not of a closed one', () => {
     expect(sharesBanner(health('stale'), null)).toMatchObject({ level: 'error', stale: true })
     expect(sharesBanner(health('closed'), null)).toMatchObject({ level: 'info', stale: false })
+  })
+
+  it.each([
+    ['opening_limits', 'Opening auction'],
+    ['closing', 'Closing auction'],
+    ['closing_match', 'Closing auction'],
+    ['post_close', 'After the close'],
+    ['overnight', 'NSE closed'],
+  ] as const)('names the session around the day’s trading: %s', (session, title) => {
+    expect(sharesBanner(health('closed', {}, session), null)).toMatchObject({ title })
   })
 })

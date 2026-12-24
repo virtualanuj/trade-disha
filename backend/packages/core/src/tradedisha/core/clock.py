@@ -107,12 +107,14 @@ class MarketClock:
         market_open: time,
         market_close: time,
         calendar: MarketCalendar | Callable[[], MarketCalendar],
+        pre_open_start: time | None = None,
     ) -> MarketClock:
-        """Another exchange's hours on the same time source (so replay drives both)."""
+        """Another exchange's hours on the same time source (so replay drives both). Without a
+        `pre_open_start` it has no pre-open."""
         return MarketClock(
             market_open=market_open,
             market_close=market_close,
-            pre_open_start=market_open,  # no pre-open window
+            pre_open_start=pre_open_start or market_open,
             calendar=calendar,
             source=self._source,
         )
@@ -179,12 +181,21 @@ class MarketClock:
             return "holiday"
         t = now.time()
         opens = self.open_time(now.date())
-        # a late-open day has no pre-open: it reads "closed" until the late open
-        if self._pre_open <= t < opens and opens == self._open:
+        if self._has_pre_open(now.date()) and self._pre_open <= t < opens:
             return "pre_open"
         if opens <= t < (self.other_close(now.date()) or self._close):
             return "live"
         return "closed"
+
+    def _has_pre_open(self, day: date) -> bool:
+        """A late-open day has none: it reads "closed" until the late open."""
+        return self._pre_open < self.open_time(day) == self._open
+
+    def pre_open_ms(self, day: date) -> int | None:
+        """When a day's pre-open starts, epoch ms; None where it has none."""
+        if not self._has_pre_open(day):
+            return None
+        return ist_to_ms(datetime.combine(day, self._pre_open, tzinfo=IST))
 
     @property
     def close_time(self) -> time:

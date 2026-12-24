@@ -223,18 +223,22 @@ Shares are traded by orders and kept as lots, not as the trades above (spec §8.
 | **Bonus shares** | New shares a company gives for so many held, at no cost. The holding costs what it did, over more shares. |
 | **Company event** | A dividend, a bonus, a split, or another thing a company does to whoever holds its share on the evening before the ex-date (spec §8.13). Coming, done, or waiting for the trader. |
 | **Auction** | How the exchange buys in shares that were sold and not delivered, on the settlement day and at the seller's cost. A short sale that nobody sold back by the close ends there, at the higher of the highest price since the sale, or 20 % above that day's close, with a penalty (spec §8.14). |
+| **Auction (opening, closing)** | A few minutes in which the exchange gathers orders and then trades all it can at one price: before the open for every share, and after the close for those with futures and options, whose closing price it gives (spec §8.16). Not the auction above. |
+| **Closing price (shares)** | What the closing auction traded at, or without one the average of the last half hour. For ten minutes after it shares trade at that price only. |
 | **Correction** | A holding set by hand: how many shares, what each cost and the cash that came with it, after an event the app cannot work out. |
 | **Delivery** | Shares paid for in full and kept as long as wanted. Shares and money change hands on the next settlement day. |
 | **Depository charge** | A flat fee for taking a share out of the account, once a day for each share sold (`trade.share_charges.dp_charge`). None on shares bought and sold the same day. |
 | **Dividend** | Rupees a share a company pays its shareholders. Tax is held back once it has paid one more than ₹10,000 in a financial year. |
 | **Ex-date** | The first day a share trades without its event: whoever held it the evening before is entitled. |
 | **Holding** | What is held of a share for delivery: its open delivery lots added up. Never stored. |
+| **Indicative price** | What an auction would trade at as its orders stand now (`iep`), and how many shares (`ieq`). Nothing has traded at it yet. |
 | **In doubt** | A share held overnight whose price does not fit its last close, or whose ISIN changed, with no event known. Its target, stop and sales wait. |
 | **Intraday (shares)** | Shares bought on a margin, the broker's percentage for that share, and sold the same day, or sold short and bought back; the app closes what is left at the square-off. Not every share has it. |
-| **Limit order** | An order with the worst price it accepts. It waits until the other side reaches that price, for the day it was placed. A **market order** takes the prices on offer. |
+| **Limit order** | An order with the worst price it accepts. It waits until the other side reaches that price, for the day it is for. A **market order** takes the prices on offer. |
 | **Lot (of shares)** | Shares bought at one price by one order, one row of `share_lots`. A part sale splits it. Not the lot size of an F&O contract. |
 | **Margin call (shares)** | An evening's closing price asks for more margin behind a loan than the bank had free. The shares are sold if it is not there within five trading days (spec §8.15). |
 | **Margin funding (MTF)** | Buying shares to keep with a part of the price borrowed from the broker, at interest. The trader's own part is held in the bank as a margin (spec §8.15). |
+| **Overnight order** | An order for shares placed after 16:00 or on a day off. It is for the next trading day, and goes into its opening auction (spec §8.16). |
 | **On orders** | The bank's money kept free for orders that wait. It has not left the bank, and is free again as an order fills or ends. |
 | **Part fill** | An order that found only some of its quantity on offer. The rest waits. |
 | **Pay off** | Repaying the loan on a share from the bank. The shares are then a holding, paid for in full. |
@@ -414,7 +418,7 @@ has no NSE tables until the full or NSE app opens it).
 | `paper_trade_hints` | core | one change of a paper trade's hint: the time, Book profit / Cut loss / Hold, the reason and the price then |
 | `paper_trade_levels` | core | one set of target and stop a paper trade has had: the ones it opened with (`entry`), then each change (`edit`), with the time and the price then |
 | `paper_trade_marks` | trade | one evening's settlement of a carried future: the closing price, the P&L there, what was paid, what arrives and when, and the change in its margin |
-| `paper_orders` | trade | one paper order for shares: what it asks for, its state, what has filled, its charges so far, the money kept free for it and the rates it was placed with; `short` when it opens or closes a short sale, `pledge` when it carries the day's pledge fee |
+| `paper_orders` | trade | one paper order for shares: what it asks for, its state, what has filled, its charges so far, the money kept free for it and the rates it was placed with; `short` when it opens or closes a short sale, `pledge` when it carries the day's pledge fee, `entered` 0 while it waits for its day's opening auction, and why it lapsed (`note`) |
 | `paper_fills` | trade | one part of such an order that filled: when, at what price, how many |
 | `share_lots` | trade | shares bought at one price by one order, and, once sold, when, for how much and why; a part sale splits the row; `event_id` is the bonus that gave them; of a `short` one the sale comes first; one with a loan has what is `borrowed`, the `interest` so far, the evening its margin was last worked out (`marked`) and the day a margin call must be met by (`call_due`) |
 | `share_levels` | trade | the target and the stop on what is held of one share in one product |
@@ -422,7 +426,7 @@ has no NSE tables until the full or NSE app opens it).
 | `bank_moves` | trade | what one fill for shares, one company event, or a day, an evening or the end of a loan moved in the paper bank: cash at once, margin, and what arrives, when, and how much of it can be spent before |
 | `bank_ledger` | core | one paper bank cash move: the opening deposit, a deposit or a withdrawal |
 | `bullion_ticks` | core | one bullion (MCX) tick: the `ticks` columns plus the feed's day open, high and low; also the side markets' ticks (currency futures, MCX crude, and `CT|<symbol>`: each cTrader spot event, the mid of bid and ask; `CB|<contract>`: each Coinbase futures quote, the same; some recorded days also hold `US|<symbol>` ticks, which nothing reads) |
-| `share_ticks` | shares | one tick of one share on the list: price, volume, average price, pending quantities, and the five levels of its book packed in `depth`; the previous close and the day's open, high and low only when they change |
+| `share_ticks` | shares | one tick of one share on the list: price, volume, average price, pending quantities, and the five levels of its book packed in `depth`; the previous close and the day's open, high and low only when they change; during an auction what it would trade (`iep`, `ieq`) and its reference price (`ref_price`) |
 | `share_picks` | shares | one share the trader added to the list: its key, symbol and when |
 | `gift_nifty` | nse | one NSE trading day's GIFT Nifty reading: its close before the previous 15:30 and before 09:15 |
 | `institution_days` | nse | what FIIs or DIIs bought and sold in one segment on one day: index futures in contracts, shares in ₹ crore |

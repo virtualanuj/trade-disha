@@ -2,7 +2,7 @@ import { Fragment, useState } from 'react'
 
 import { changeShareOrder, withdrawShareOrder } from '../../api'
 import { fmtCount, fmtDate, fmtIstTime, fmtPrice, fmtRupees } from '../../../../core/lib/format'
-import { PRODUCT_TEXT, REASON_NOTE, STATE_TEXT, parseQty, sideText } from '../../lib/shares'
+import { PRODUCT_TEXT, REASON_NOTE, STATE_TEXT, forDay, parseQty, sideText } from '../../lib/shares'
 import { NOT_A_NUMBER, mistyped, parseLevel } from '../../lib/ticket'
 import { QUALITY_TEXT } from '../../lib/tradeText'
 import { useInFlight } from '../../lib/useInFlight'
@@ -84,6 +84,7 @@ export function ShareOrders({
                   <td className="font-sans" title={STATE_TEXT[o.state].title}>
                     <span className={waiting ? 'text-accent' : ''}>
                       {STATE_TEXT[o.state].label}
+                      {forDay(o)}
                     </span>
                     {o.quality === 'live' ? null : (
                       <span className="ml-2 text-warn" title={QUALITY_TEXT[o.quality].title}>
@@ -124,6 +125,13 @@ export function ShareOrders({
                     ) : null}
                   </td>
                 </tr>
+                {o.note !== null ? (
+                  <tr>
+                    <td colSpan={COLUMNS} className="font-sans text-fg-muted">
+                      {STATE_TEXT[o.state].label}: {o.note}
+                    </td>
+                  </tr>
+                ) : null}
                 {waiting && errors[o.id] !== undefined ? (
                   <tr>
                     <td colSpan={COLUMNS} className="font-sans text-bear">

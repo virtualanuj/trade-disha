@@ -233,7 +233,7 @@ describe('ShareTicket', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
-  it('works the order out again as the price moves, once a second at most', async () => {
+  it('works the order out again every second, however often the price moves', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {
       const { load, price } = await show()
@@ -249,7 +249,7 @@ describe('ShareTicket', () => {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(3_000)
       })
-      expect(load).toHaveBeenCalledTimes(1) // the price has not moved since
+      expect(load).toHaveBeenCalledTimes(4) // the sellers or the bank may have changed
     } finally {
       vi.useRealTimers()
     }
@@ -299,5 +299,57 @@ describe('ShareTicket', () => {
     expect(screen.getByRole('radio', { name: 'Delivery' })).toBeDisabled()
     expect(box('Quantity')).toHaveValue(8)
     expect(screen.getByRole('heading')).toHaveTextContent('Sell RELIANCE')
+  })
+})
+
+describe('outside continuous trading', () => {
+  it('says that an order at night waits for the next day’s opening auction', async () => {
+    await show({ quote: { phase: 'overnight', day: '2026-11-13', needed: 1430 } })
+    expect(screen.getByTestId('ticket-session')).toHaveTextContent(
+      /waits for the opening auction on 13\/11\/2026/,
+    )
+    expect(screen.getByText('You buy at about')).toBeInTheDocument()
+    expect(screen.getByText('Needed')).toHaveAttribute('title', expect.stringMatching(/the most/))
+  })
+
+  it('follows the session when trading stops, though the price then stands still', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const { load } = await show()
+      expect(screen.queryByTestId('ticket-session')).not.toBeInTheDocument()
+      load.mockResolvedValue(
+        makeShareQuote({
+          phase: 'closing_pause',
+          refusal: 'the closing auction takes orders from 15:31',
+        }),
+      )
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_000)
+      })
+      expect(ticket()).toHaveTextContent('the closing auction takes orders from 15:31')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('shows what the auction would trade at now', async () => {
+    await show({ quote: { phase: 'closing', iep: 1305.5, ieq: 12_000 } })
+    expect(screen.getByText('1,305.50, 12,000 shares')).toBeInTheDocument()
+  })
+
+  it('takes a limit only in an auction’s last minutes, and none after the close', async () => {
+    await show({ quote: { phase: 'closing_limits' } })
+    fireEvent.click(screen.getByLabelText('Limit'))
+    expect(screen.getByLabelText('Market')).toBeDisabled()
+  })
+
+  it('takes no limit after the close', async () => {
+    await show({ quote: { phase: 'post_close' } })
+    expect(screen.getByLabelText('Limit')).toBeDisabled()
+  })
+
+  it('says nothing of it while the market is open', async () => {
+    await show()
+    expect(screen.queryByTestId('ticket-session')).toBeNull()
   })
 })

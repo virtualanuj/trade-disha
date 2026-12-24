@@ -10,3 +10,14 @@
 default_quantity = 1           # shares a new ticket starts with
 last_intraday_entry = "15:15"  # no intraday purchase from then on
 square_off_time = "15:20"      # intraday shares still held are sold then
+
+[sessions]                     # the auctions and the session after them (spec §8.16)
+opening_market = 5             # minutes from the pre-open's start (09:00) for market orders
+opening_entry = 8              # ...and for any order; the exchange ends it at random until 10
+closing_from = 1               # minutes after the close until the closing auction takes orders
+closing_market = 6             # ...until it takes no more market orders
+closing_entry = 8              # ...until it takes no more orders
+closing_matched = 15           # ...until its trades are confirmed
+post_close_from = 20           # ...until the session at the closing price starts
+post_close_until = 30          # ...and ends; later orders are for the next trading day
+closing_band_pct = 3.0         # how far from its reference price the closing auction may trade

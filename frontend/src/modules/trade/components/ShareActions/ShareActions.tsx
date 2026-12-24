@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 
 import { withdrawShareOrder } from '../../api'
 import { fmtCount, fmtMoney, fmtPrice, pnlColour } from '../../../../core/lib/format'
-import { heldIn, orderText, sideText } from '../../lib/shares'
+import { forDay, heldIn, orderText, sideText } from '../../lib/shares'
 import { useInFlight } from '../../lib/useInFlight'
 import { SHARES_HASH } from '../../lib/views'
 import type { ShareBookOut, ShareProduct, ShareSide } from '../../types'
@@ -103,6 +103,7 @@ export function ShareActions({ symbol, ltp, book, withdraw = withdrawShareOrder 
         >
           <span>
             {sideText(o.side, o.short).doing} {orderText(o)}
+            {forDay(o)}
             {o.filled > 0 ? `, ${fmtCount(o.filled)} filled` : ''}
           </span>
           <button

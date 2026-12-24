@@ -262,7 +262,7 @@ export function makeShareOrder(over: Partial<ShareOrderOut> = {}): ShareOrderOut
     limit: 1280,
     reason: 'hand',
     day: '2026-11-12',
-    placed_ts: T0,
+    placed_ts: Date.parse('2026-11-12T10:00:00+05:30'),
     state: 'open',
     done_ts: null,
     quality: 'live',
@@ -275,6 +275,7 @@ export function makeShareOrder(over: Partial<ShareOrderOut> = {}): ShareOrderOut
     target: null,
     stop: null,
     short: false,
+    note: null,
     ...over,
   }
 }
@@ -355,6 +356,10 @@ export function makeShareQuote(over: Partial<ShareQuoteOut> = {}): ShareQuoteOut
     needed: 1325.23,
     available: 2_500_000,
     settles_on: '2026-11-13',
+    phase: 'open',
+    day: '2026-11-12',
+    iep: null,
+    ieq: null,
     refusal: null,
     ...over,
   }

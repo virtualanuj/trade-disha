@@ -2,7 +2,13 @@
  * The trade module's types: a hand-written mirror of `trade:api/trades.py`,
  * `trade:api/trade_path.py` and `trade:api/share_book.py`, and the frames it sends. Change both sides together.
  */
-import type { BiasPoint, FrameBase, SignalDirection, SignalOut } from '../../core/api/types'
+import type {
+  BiasPoint,
+  FrameBase,
+  SharePhase,
+  SignalDirection,
+  SignalOut,
+} from '../../core/api/types'
 
 export type ExitReason =
   | 'TARGET'
@@ -416,7 +422,7 @@ export interface ShareOrderOut {
   /** null: at the market */
   limit: number | null
   reason: ShareReason
-  /** ISO: it lapses when this day ends */
+  /** ISO: it is for this day, and lapses when it ends */
   day: string
   placed_ts: number
   state: ShareOrderState
@@ -434,6 +440,8 @@ export interface ShareOrderOut {
   stop: number | null
   /** it sells shares short, or buys them back (spec §8.14) */
   short: boolean
+  /** why it lapsed, where that is not just the end of its day (spec §8.16) */
+  note: string | null
 }
 
 /** Shares bought at one price; sold ones carry the sale and the P&L. Of a `short` one, `day`,
@@ -614,6 +622,12 @@ export interface ShareQuoteOut {
   available: number
   /** ISO */
   settles_on: string
+  /** the session it would go into (spec §8.16), and its day, ISO */
+  phase: SharePhase
+  day: string
+  /** what the auction that is on would trade at now, and how many shares */
+  iep: number | null
+  ieq: number | null
   /** why it would be refused now */
   refusal: string | null
 }

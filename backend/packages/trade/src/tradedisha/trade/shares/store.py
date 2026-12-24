@@ -102,7 +102,7 @@ INTEREST_ID = "interest-"  # and the day, as an INTEREST move's order
 _EVENT = [f.name for f in fields(ShareEvent)]
 _LOT = [f.name for f in fields(Lot)]
 _MOVE = [f.name for f in fields(BankMove)]
-_FLAGS = ("dp", "short", "pledge")
+_FLAGS = ("dp", "short", "pledge", "entered")
 _ORDER = {f.name: "limit_price" if f.name == "limit" else f.name for f in fields(Order)}
 
 

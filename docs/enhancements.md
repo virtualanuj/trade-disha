@@ -306,8 +306,9 @@ order-book depth as out of scope for paper trading; this item changes that.
    holdings.
 4. **Company events (built).** Dividend, bonus and split; the rest wait for the owner.
 5. **Short selling (built),** and the auction for a share that cannot be bought back.
-6. Margin funding.
-7. The opening and closing auctions, and the post-close session.
+6. **Margin funding (built).** Interest, pledge fees, margin calls, paying a loan off.
+7. **Auctions (built).** Orders at night, the opening and closing auctions, and the session at the
+   closing price.
 
 **The builder's calls (stage 1):**
 - The order typed does not matter: `bullion,nse` is `nse,bullion`, so its files and its log are the
@@ -400,13 +401,36 @@ order-book depth as out of scope for paper trading; this item changes that.
 - *The margin each evening* is the loss so far and the list's percentage of what the shares are
   worth. The free money in the bank meets a shortfall by itself, as it does for futures.
 - *A gain frees nothing.* The margin never goes below the part first put in.
-- *The day's last price* is used, not the exchange's official closing price.
+- *The day's last price* is used once the last session is over (stage 7). For a share with a closing
+  auction that is the exchange's closing price; for another it is the last trade.
 - *Interest on all loans together.* Upstox does not say whether its slabs are counted for each share
   or for the account. The app counts the account's.
 - *Sold the same day*, nothing was borrowed and nothing pledged, so it is charged as intraday.
 - *Its other plan* (Plus), with slabs of ₹50,000, is not modelled; both figures are parameters.
 - *Left out:* the ₹15 crore limit on a position, and a share that leaves the list, which a real
   broker wants closed within days.
+
+**The builder's calls (stage 7, spec §8.16, §32.5):**
+- *The times and the rules* are the exchange's, read on 24/12/2026: SEBI's circular of 16/01/2026 on
+  the closing auction, NSE's questions and answers on it (in force since 07/12/2026), and the changes
+  to the pre-open of 07/09/2026. All of them are parameters (`shares.sessions`).
+- *The random end* of an auction's order entry is taken at its earliest moment, so the app never
+  takes an order that the exchange might not.
+- *A share of the auction.* Market orders and limits better than the price are filled, up to what the
+  auction traded. A limit at just the price is not, as its place in the queue is not known. So the
+  app fills at most what a real order would have.
+- *A market order the opening auction did not fill* becomes a limit at the auction's price, as the
+  exchange does, and may then not fill that day.
+- *Overnight orders* are taken from 16:00 to 09:00. No current page of Upstox gives its own window;
+  older ones say 16:05 to 08:57.
+- *A market order that waits* keeps the most it can cost free, as a broker does, so at night a
+  purchase needs up to a tenth more than its likely price, or a fifth for a share with wider limits.
+- *After the close* only market orders, and only shares to keep, as Zerodha describes it.
+- *Checked again in the morning.* What the new day no longer allows lapses with its reason.
+- *The feed's own figures* for the closing auction are used as Upstox documents them. The app had
+  recorded no share in one when this was built.
+- *Left out:* stop orders in an auction (the exchange takes none), and an order's place in the
+  queue.
 
 ## Open
 

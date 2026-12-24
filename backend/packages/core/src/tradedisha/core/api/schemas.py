@@ -59,6 +59,7 @@ class SharesStatusOut(BaseModel):
     status: str | None
     since_ms: int | None = None
     reason: str | None = None
+    session: str | None = None  # of the shares with a closing auction (spec §8.16)
 
 
 class HealthResponse(BaseModel):

@@ -55,6 +55,9 @@ export function makeDetail(over: Partial<ShareDetailOut> = {}): ShareDetailOut {
     ltq: 25,
     tbq: 320_000,
     tsq: 410_000,
+    iep: null,
+    ieq: null,
+    ref_price: null,
     depth: [
       { bid: 1299.9, bid_qty: 120, ask: 1300, ask_qty: 80 },
       { bid: 1299.8, bid_qty: 300, ask: 1300.1, ask_qty: 240 },

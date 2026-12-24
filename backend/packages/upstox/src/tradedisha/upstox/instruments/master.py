@@ -125,6 +125,7 @@ def _share(r: Mapping[str, Any]) -> Instrument:
         lot_size=int(r["lot_size"]),
         tick_size=float(r.get("tick_size", 5.0)) / PAISE,
         series=str(r["instrument_type"]),
+        closing_auction=bool(r.get("cas_eligible")),
     )
 
 

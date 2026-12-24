@@ -457,6 +457,9 @@ and its group's heading ("NIFTY · bias").
 | trade · share_events | `dividend_days`, `dividend_tax_pct`, `dividend_tax_above` | 30, 10 %, ₹10,000 (when a dividend arrives, and the tax held back; §8.13) |
 | shares · orders | `default_quantity` | 1 (what a share's ticket starts with, in whole lots) |
 | shares · orders | `last_intraday_entry`, `square_off_time` | 15:15, 15:20 (§8.12) |
+| shares · sessions | `opening_market`, `opening_entry` | 5, 8 minutes from the start of the pre-open (§8.16) |
+| shares · sessions | `closing_from`, `closing_market`, `closing_entry`, `closing_matched`, `post_close_from`, `post_close_until` | 1, 6, 8, 15, 20, 30 minutes from the close (§8.16) |
+| shares · sessions | `closing_band_pct` | 3 % either side of the reference price |
 | trade · bank | `opening_balance` | ₹25,00,000 (raising it deposits the difference, lowering it withdraws, §8.5) |
 | bullion · bullion | `signals` | `on` (`off` = no bullion signals) |
 | bullion · bullion | `entry_threshold`, `neutral_band`, `rearm_hysteresis` | 0.60, 0.20, 0 |
@@ -1499,12 +1502,14 @@ bank (§8.5) pays for both. Every order is a paper order: nothing here reaches a
 **Orders** (`trade:shares/book.py:ShareOrders`). An order buys or sells a number of shares, for
 **delivery** (paid in full, kept as long as wanted), with **margin funding** (kept too, a part of
 the price borrowed, §8.15) or **intraday** (on a margin, sold the same day, or sold first and
-bought back, §8.14), at the market or at a **limit**. It is good for its day. Its state is `open`
-while any of it waits, then `filled`, `lapsed` when the day closes, or `withdrawn`. A waiting
+bought back, §8.14), at the market or at a **limit**. It is good for its day; one placed at night is
+for the next trading day (§8.16). Its state is `open` while any of it waits, then `filled`,
+`lapsed` when its day is over, or `withdrawn`. A waiting
 order's quantity and limit can be changed. Selling shares that are not held is refused,
 except intraday.
 
-**What an order meets** (`trade:shares/fills.py`):
+**What an order meets** in continuous trading (`trade:shares/fills.py`; the other sessions are in
+§8.16):
 - It trades only with the five levels of the book on the other side, best price first, never at the
   last price. A large order pays more, or fills in part and waits for the rest. At a circuit limit
   one side is empty, so it waits.
@@ -1516,8 +1521,8 @@ except intraday.
   traded since the last tick. A trade at just its price does not count: its place in the queue is
   not known.
 
-**Refused** (409 with the reason; the ticket shows it before the order is sent): the market is
-closed or its prices are not live; a quantity that is not in whole lots; a limit outside the
+**Refused** (409 with the reason; the ticket shows it before the order is sent): a session that
+does not take the order (§8.16), or prices that are not live; a quantity that is not in whole lots; a limit outside the
 day's circuit limits or off the share's price step; an intraday order in a share that has none,
 or a new one after `shares.orders.last_intraday_entry`; a purchase with borrowed money of a share
 the broker does not lend on; more than is held and not already on a
@@ -1569,7 +1574,7 @@ Shares bought with borrowed money are charged as a delivery, and the fees of §8
   many parts it fills in. Its charges are shared over its lots, each with its own tax.
 
 **Target and stop.** Either may be set on what is held of a share in a product, with the purchase or
-later (`share_levels`). The target sells once a buyer pays it, the stop once the last price reaches
+later (`share_levels`). They are watched in continuous trading only. The target sells once a buyer pays it, the stop once the last price reaches
 it. Either sells everything at the market, in place of any sale waiting. They stay on overnight.
 
 **The square-off.** At `shares.orders.square_off_time`, or a minute before the close of a shorter
@@ -1593,8 +1598,8 @@ and what the database holds from other days is left alone.
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | `/share-book` | `holdings`, those bought with borrowed money (`funded`) and what all of it costs a day (`interest`, §8.15), intraday `positions`, those that wait for the auction (`auctions`, §8.14), today's `orders`, what was sold today (`closed`), the company `events` (§8.13), the default quantity; `reason` when the app has no share book |
-| GET | `/share-book/ticket?symbol=&side=&qty=&product=&limit=&target=&stop=` | what the order would be now: its average price, value, charges line by line, the money needed and free, the settlement day, what is held, whether it is part of a short sale (`short`, §8.14), and with margin funding what is `borrowed` and what that adds a day (`interest`, §8.15); a refusal is in its `refusal`; 404 for a share not on the list |
+| GET | `/share-book` | `holdings`, those bought with borrowed money (`funded`) and what all of it costs a day (`interest`, §8.15), intraday `positions`, those that wait for the auction (`auctions`, §8.14), today's `orders` and those for the next day, what was sold today (`closed`), the company `events` (§8.13), the default quantity; `reason` when the app has no share book |
+| GET | `/share-book/ticket?symbol=&side=&qty=&product=&limit=&target=&stop=` | what the order would be now: its average price, value, charges line by line, the money needed and free, the settlement day, what is held, whether it is part of a short sale (`short`, §8.14), and with margin funding what is `borrowed` and what that adds a day (`interest`, §8.15); the session it would go into and its day (`phase`, `day`, §8.16), and what an auction that is on would trade at (`iep`, `ieq`); a refusal is in its `refusal`; 404 for a share not on the list |
 | POST | `/share-book` | body `{symbol, side, product, qty, limit?, target?, stop?}` → the order as it stands |
 | PATCH | `/share-book/{id}` | body `{qty, limit?}` → the waiting order changed; no limit makes it a market order |
 | DELETE | `/share-book/{id}` | takes a waiting order back; what has filled stays |
@@ -1735,7 +1740,8 @@ bought and sold the same day borrowed nothing: they are charged and settled as i
 - **Charges** are those of a delivery (§8.12), and `trade.share_charges.pledge_fee` (₹20, and GST)
   for pledging the shares to the broker: once a day for each share bought, and once a day for each
   sold or paid off. A sale by the broker has the square-off fee too.
-- **Every evening** the margin is worked out again at the day's last price: the loss so far, and the
+- **Every evening**, once the last session is over (§8.16), the margin is worked out again at the
+  closing price: the loss so far, and the
   list's percentage of what the shares are worth. It is never less than the part the trader put in,
   so a gain frees nothing. What is missing is taken from what is free in the bank, and is free again
   when the price recovers. An evening the app was off is done at the next start, for the last day
@@ -1757,6 +1763,92 @@ bought and sold the same day borrowed nothing: they are charged and settled as i
 - **Left out:** a limit on how much is lent in all, and the broker taking a share off its list,
   after which a real one asks for the loan back; here its margin stays at the percentage it was
   bought at.
+
+### 8.16 Auctions and the hours around them
+
+*Package:* the sessions are in `core:engine/share_sessions.py:ShareDay`; the auctions in `trade`
+(`trade:shares/auctions.py`, `trade:shares/book.py`); the shares market gives the times and the
+share's own (§32.5).
+
+Shares trade in more than the continuous session of §8.12. An **auction** gathers orders for some
+minutes and then trades all it can at one price. The opening one finds the day's first price, and
+for the shares with futures and options a closing one finds the closing price. After it shares
+trade for ten minutes at that price.
+
+| Session (`Phase`) | Usual time | What it takes |
+|---|---|---|
+| `overnight` | 16:00 to 09:00, and days off | any order, for the next trading day |
+| `opening` | 09:00 to 09:05 | market and limit orders, for the opening auction |
+| `opening_limits` | 09:05 to 09:08 | limit orders; market orders can no longer be changed or taken back |
+| `opening_match` | 09:08 to 09:15 | nothing: the auction is worked out |
+| `open` | 09:15 to 15:30 | everything (§8.12) |
+| `closing_pause` | 15:30 to 15:31 | nothing: the closing auction's reference price is worked out |
+| `closing` | 15:31 to 15:36 | market and limit orders of shares to keep, for the closing auction |
+| `closing_limits` | 15:36 to 15:38 | limit orders, as in the morning |
+| `closing_match` | 15:38 to 15:45 | nothing |
+| `closed` | 15:45 to 15:50 | nothing; for a share with no closing auction, from 15:30 |
+| `post_close` | 15:50 to 16:00 | market orders of shares to keep, at the closing price |
+
+- **The times** are `shares.sessions` (§3.2), in minutes from the start of the pre-open
+  (`shares_pre_open`) and from the close, so a special session keeps them. The exchange stops taking
+  an auction's orders at a random moment of its last two minutes; the app always stops at the first.
+- A day that opens late has no pre-open, and its waiting orders go straight to the market.
+- **Shares to keep** are those for delivery and with margin funding. Intraday nothing new opens
+  after `last_intraday_entry`, so no such order reaches the closing auction.
+
+**Orders placed at night.** They need no live prices, and wait for the next day's opening auction. A
+limit is not held against the day's circuit limits, as the next day's are not known. As soon as the
+auction has its result each is looked at again, on that day's limits, margins and holdings. One that
+would be refused now lapses, with the reason in its `note`: a limit outside the day's limits, a
+share that lost its intraday margin or has a new ISIN, more on sale than is held after a company
+event, not enough money. Of several sales the latest gives way first.
+
+**The money kept free** for a market order that waits for an auction is the most it can cost: the
+day's upper circuit limit, or at the close the auction's own. At night it is the last price raised as
+far as today's upper limit is above yesterday's close. The ticket shows the likely price and this
+amount.
+
+**What an auction gives** (`auctions.py:allot`). Everyone it reaches trades at its one price. Of our
+orders on one side the market orders come first, then limits better than the price, the best first,
+and earlier before later. Together they get at most what the auction traded. A limit at just the
+price gets nothing: its place in the queue is not known.
+
+**How it ended** is read from the ticks of every share (`AuctionWatch`):
+- While an auction gathers orders the feed gives the price it would trade at (`iep`) and how many
+  shares (`ieq`), and the last price stays as it was.
+- In the morning the day's volume is then only what would trade. It has traded once the day's average
+  price appears: the last price is then the auction's, and the volume what it traded.
+- At the close it is what the day's volume grew by, at the last price, looked at when the trades
+  are confirmed (`closing_matched`, 15:45).
+- A result the feed did not send is taken from the last `iep` and `ieq`.
+
+**After the opening auction** what it did not take goes on to the market. A limit order waits at its
+limit. A market order becomes a limit order at the auction's price, or at yesterday's close when
+nothing traded. Orders whose auction the app did not see, as when it was off, meet the first live
+price, marked `after_gap`.
+
+**The closing auction** is for the shares with futures and options
+(`Instrument.closing_auction`). It may trade `closing_band_pct` (3 %) either side of its reference
+price, the average of the last fifteen minutes, which the feed gives (`ref_price`).
+- At the close every waiting order lapses but the trader's own limit orders for shares to keep. Those
+  inside the limits go into the auction, and the others lapse.
+- When it is over its orders get theirs, and the rest lapse.
+- With the app off at its end they all lapse, as nothing says what it traded.
+
+**At the closing price.** An order placed after the close trades as others do: it gets the volume
+that trades while it waits, and lapses at 16:00.
+
+**What is held is worth** what buyers pay (§8.12) only in continuous trading. In every other session it
+is valued at the last price, which after the close is the closing price: the buyers and sellers last
+seen are from before trading stopped.
+
+**What the day's end is.** The evening's margin (§8.15) is worked out at 16:00, on the closing price
+and with what was bought in the last sessions. An interest day and the settlement of what was
+squared off (§8.12) still end with continuous trading.
+
+**Stand-in feeds.** With its hours not enforced the synthetic feed has no auctions: a share trades at
+any hour. With them enforced it acts them out. A replay has them where they were recorded, and takes
+no order for a next day.
 
 ---
 
@@ -1793,7 +1885,7 @@ so a build from before the split sees a newer file as current.
 | `ctrader_credentials` | ctrader | id, client_id, client_secret, access_token, refresh_token, expires_at, saved_at, source | cTrader's credentials as entered in the app (§15.1); each save, refresh or forget a new row, the latest in force; a blank client id or secret means `.env`'s |
 | `ticks` | nse | key, ts, ltp, volume, oi, bid, ask, iv, delta, close_prev, bid_qty, ask_qty, bid_qty5, ask_qty5, tbq, tsq, atp, ltq, gamma, theta, vega, rho | raw NSE feed, replay source |
 | `bullion_ticks` | core | the `ticks` columns plus day_open, day_high, day_low | raw MCX bullion feed, kept apart so evening ticks never stretch an NSE replay |
-| `share_ticks` | shares | key, ts, ltp, volume, ltq, atp, tbq, tsq, depth, close_prev, day_open, day_high, day_low | raw feed of every share on the list, replay source (§32.4) |
+| `share_ticks` | shares | key, ts, ltp, volume, ltq, atp, tbq, tsq, depth, close_prev, day_open, day_high, day_low, iep, ieq, ref_price | raw feed of every share on the list, replay source (§32.4) |
 | `share_picks` | shares | key, symbol, added_ts | the shares the trader added to the list (§32.1) |
 | `candles_1m` | core | key, minute_ts, o, h, l, c, v, synthetic, bv, sv | index, share and bullion candles, keyed by instrument; bv/sv = buyer-/seller-initiated volume, NULL with no side information |
 | `chain_minutes` | nse | idx, minute_ts, strike, ce_* / pe_* (ltp, oi, oi_chg_open, iv as a fraction, buildup, delta, gamma, theta, vega, rho), atm, pcr, max_pain | per-strike per-minute chain snapshot |
@@ -1804,7 +1896,7 @@ so a build from before the split sees a newer file as current.
 | `config_versions` | core | version, tag, created_ts, source, reverted_from, params_json | every saved parameter set (§3.2) |
 | `paper_trades` | core | id, signal_id, idx, instrument_key, trading_symbol, direction, strike, expiry, lots, qty, signal_entry, entry_price, entry_ts, slippage, target_price, stop_price, cost, status, exit_price, exit_ts, exit_reason, exit_fill_quality, exit_price_age_ms, gross, net, warning, blocked, banked, levels_edited, hint, hint_reason, hint_ts, best_price, first_exit_hint, first_exit_hint_ts, first_exit_hint_price, rates, opening_cash, closing_cash, arriving, arrives_on, product, square_off_day, call_due | index and bullion paper trades; `blocked` and `banked` are the paper bank's (§8.5); `signal_id` is `manual` for a trade opened by hand, and `levels_edited` marks a target or stop changed after the fill (§8.1); the hint fields and `best_price` are §8.6's; `rates` is what its orders are charged (§8.8), NULL on a trade from before the charges; the next four are what it moved in the bank and when (§8.9), NULL on a trade from before the payments; `product` is `INTRADAY` or `CARRY`, `square_off_day` the day one made intraday again is squared off, and `call_due` when a margin call closes it (§8.10) |
 | `paper_trade_marks` | trade | trade_id, day, ts, price, gross, cash, arriving, arrives_on, held | one evening's settlement of a future held overnight, one row per trade and day: the closing price, the whole P&L there, what was paid, what arrives and when, and the change in its margin (§8.10) |
-| `paper_orders` | trade | id, symbol, key, side, product, qty, limit_price, reason, day, placed_ts, state, done_ts, quality, filled, value, netted, charged, dp, reserved, estimate, margin_pct, target, stop, rates, short, pledge | one paper order for shares (§8.12): what was asked, what has filled and its charges so far, the money kept for the rest, and the rates it is charged at; `short` when it opens or closes a short sale (§8.14); `pledge` when it carries the day's fee for pledging the share, or freeing it (§8.15) |
+| `paper_orders` | trade | id, symbol, key, side, product, qty, limit_price, reason, day, placed_ts, state, done_ts, quality, filled, value, netted, charged, dp, reserved, estimate, margin_pct, target, stop, rates, short, pledge, note, entered | one paper order for shares (§8.12): what was asked, what has filled and its charges so far, the money kept for the rest, and the rates it is charged at; `short` when it opens or closes a short sale (§8.14); `pledge` when it carries the day's fee for pledging the share, or freeing it (§8.15); `entered` 0 while it waits for its day's opening auction, and `note` why it lapsed (§8.16) |
 | `paper_fills` | trade | id, order_id, ts, price, qty | what filled an order, a row a price |
 | `share_lots` | trade | id, symbol, key, product, order_id, day, settles_on, ts, qty, price, charges, margin, sale_id, sold_day, sold_ts, sold_price, sale_charges, reason, event_id, short, borrowed, interest, marked, call_due | shares bought at one price by one order; the sale's columns are NULL while they are held, and a sale of part splits the row; `event_id` is the bonus that gave them (§8.13); in a `short` one the sale opens the row and the purchase closes it (§8.14); the last four are of one with a loan: the broker's part, the interest so far, the evening its margin was last worked out, and the day a margin call must be met by (§8.15) |
 | `share_levels` | trade | symbol, product, target, stop | the target and the stop on shares held |
@@ -2501,8 +2593,9 @@ NIFTY tab                           Headlines minimised
   trader first, with Correct and Dismiss, then what is coming and what was done in the last 30
   days, each with its ex-date and what it did to the shares held. A holding says how many bonus
   shares are not on sale yet, and "paused", with the reason, while it is in doubt; its opened
-  purchases have Correct by hand, for an event the broker never listed. **Orders today**
-  (`ShareOrders`): time, side (or Sell short and Buy back), quantity (3 of 10 while it is part
+  purchases have Correct by hand, for an event the broker never listed. **Orders**
+  (`ShareOrders`), today's and those placed for the next day, which say so, and why one lapsed
+  (§8.16): time, side (or Sell short and Buy back), quantity (3 of 10 while it is part
   filled), limit, what it filled at, charges, state and product; a waiting one has Change and
   Withdraw. **Sold today** (`SoldShares`): each purchase sold, with how it was charged and its
   net. **Earlier days** brings back the orders, with their fills, the sales and the company
@@ -2515,10 +2608,13 @@ NIFTY tab                           Headlines minimised
   holding to Delivery, and with only shares on a loan to MTF. Under them, from the server, the
   price now, what it would trade at over the book's levels, what it comes to, the charges line by
   line, the money needed and free (or what a sale brings), what is held and the settlement day.
-  It is asked again when anything changes, and at most once a second as the price moves. With MTF
+  It is asked again when anything changes, and every second: in an auction the last price stands
+  still while the session and the auction's own price change. With MTF
   it shows what is borrowed and the interest that adds a day. Delivery and MTF are disabled for a
   sale with nothing held in them, and Intraday, or MTF for a purchase, with the reason, for a
-  share that has none. A refusal is shown and the order cannot be sent. Here and in the forms
+  share that has none. Outside continuous trading (§8.16) it says what the order would wait for and
+  what an auction would trade at now; Market is disabled where only limits are taken, and Limit
+  after the close. A refusal is shown and the order cannot be sent. Here and in the forms
   that change an order or its levels, nothing is sent while a box holds something that is no
   number, since an empty box means the market price or no level.
 - **Bank statement** (`#bank`, `BankStatement`): every cash move (§8.5), newest first by default:
@@ -3167,7 +3263,8 @@ exchange average traded price (`atp`) and the last traded quantity (`ltq`). They
 recorded with every tick so the order-flow trigger (§21.4) can be studied and replayed; a
 day recorded without them reads back as `None`. The synthetic provider generates the
 same fields, with the books leaning the way its market is drifting. For a share (`NSE_EQ|`) the five
-levels themselves are kept too (`Tick.depth`).
+levels themselves are kept too (`Tick.depth`), and while an auction is on what it would trade
+(`iep`, `ieq`) and its reference price (`ref_price`, §8.16).
 
 ### 14.3 Routes
 
@@ -4672,7 +4769,9 @@ side market (§5.1): no share's tick reaches NIFTY's candles, bias, liveness or 
   (owner `shares` on `exchange_feed`, §6.1). A share added is subscribed at once.
 - **One share's state** (`shares:market/tracker.py:ShareState`) is its last price, previous close,
   day's open, high, low, volume and average price, the pending buy and sell quantities, the five
-  levels of the book, and the circuit limits. A field the feed leaves out keeps its last value.
+  levels of the book, and the circuit limits. A field the feed leaves out keeps its last value, but
+  for an auction's figures (`iep`, `ieq`, `ref_price`, §8.16), which the feed sends only while one
+  is on.
 - **Circuit limits** are not on the socket. One quote request for the whole list (500 keys a
   request) brings them at the start, when a share is added, and every minute while the market is
   open or in its pre-open, since an F&O stock's limits can move during the day. The quote also
@@ -4684,7 +4783,9 @@ side market (§5.1): no share's tick reaches NIFTY's candles, bias, liveness or 
   outage once it has ended.
 - **Days**: a year of daily candles to yesterday, asked for the first time a share's daily chart is
   opened and kept for the session. A replay has none.
-- **Hours** are the cash market's (`shares_open`, `shares_close`) on NSE's holidays (§4.1).
+- **Hours** are the cash market's (`shares_pre_open`, `shares_open`, `shares_close`) on NSE's
+  holidays (§4.1). Outside continuous trading the state is `closed`; the health's `session` says which
+  of the sessions of §8.16 it is, for a share with a closing auction, and the banner names it.
 - **Liveness** is the shares' own: a tick of any share on the list within
   `shares_live_max_tick_age_ms`, while connected. The state is `live`, `stale`, `closed` or
   `holiday`, in the health's `shares` with the time the prices went stale, or the reason shares are
@@ -4714,7 +4815,8 @@ side market (§5.1): no share's tick reaches NIFTY's candles, bias, liveness or 
   has the Share and Price chart panels only: Signal, Market view, Open paper trades and Signals
   today are absent there and keep their places for the other tabs.
   - **ShareView**: the open share's name and series, its price and move, its day, volume, average
-    price and circuit limits, and whether it is at one. Under it, in an app with the trades, Buy and
+    price and circuit limits, whether it is at one, and while an auction is on what it would trade.
+    Under it, in an app with the trades, Buy and
     Sell, what is held of it and its waiting orders (`ShareActions`, §8.12).
   - **Price chart**: today a minute a bar with net volume, or a year of days with today as the last
     (`shareBars`, remembered). No indicator lines.
@@ -4726,7 +4828,7 @@ side market (§5.1): no share's tick reaches NIFTY's candles, bias, liveness or 
 
 ### 32.4 Tables
 
-`shares:store/migrations/001_baseline.sql`.
+`shares:store/migrations/001_baseline.sql`; the auctions' columns are in `002_auction_ticks.sql`.
 
 - **`share_ticks`**, one row a tick, apart from `ticks` because it grows many times as fast. An
   option's columns are left out. `depth` is the five levels packed into 80 bytes (prices in paise
@@ -4744,14 +4846,17 @@ What the market gives the share book (§8.12), through `ShareBookSpec` (`shares:
 
 - **A share's terms** (`terms`): its price step and lot, whether it is trade-to-trade (series BE,
   BZ, SZ and ST: every purchase is delivered, and nothing is sold before it has settled), and the
-  margin of an intraday order in it and of a purchase with borrowed money, or why it has none.
+  margin of an intraday order in it and of a purchase with borrowed money, or why it has none; and
+  whether it has a closing auction (§8.16), which the broker's file says for each share.
 - **The margins** are the broker's two lists of the day (`ShareMargins`, §17.1), a percentage of the
   order's value: a share not on the first has no intraday, and one not on the second no margin
   funding (§8.15). While a list cannot be read its orders are refused, and it is asked for again
   every minute. The synthetic feed and a replay have made-up
   ones.
 - **Its price as it stands** (`quote`): the last price, the five levels, the day's volume and the
-  circuit limits.
+  circuit limits, and what an auction would trade. Before its first tick `known` gives the price of
+  the broker's quote, for an order at night.
+- **Its sessions** (`day`, §8.16): the market's clock with the times of `shares.sessions`.
 - **The calls**: every tick of a share once its state has it, the half-second timer, the end of an
   outage, the broker's company events and the auctions' prices.
 - **Company events** (`ask_events`, §8.13) are asked for, a share at a time, for those held
@@ -4765,4 +4870,4 @@ What the market gives the share book (§8.12), through `ShareBookSpec` (`shares:
   an hour after that day's close, and every 15 minutes until the broker has them. The synthetic feed
   makes them up; a replay has no auctions.
 - **Parameters** (`shares:parameters.py`, §3.2): the default quantity, the last time for a new
-  intraday order and the square-off time. A change applies at once.
+  intraday order, the square-off time and the sessions' times. A change applies at once.

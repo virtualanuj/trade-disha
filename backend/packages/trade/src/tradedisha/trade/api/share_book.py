@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 
 from tradedisha.core.api.deps import State
 from tradedisha.core.app_state import AppState
+from tradedisha.core.engine.share_sessions import Phase
 from tradedisha.core.store.ticks import day_bounds_ms
 from tradedisha.trade.api.common import ChargeOut, charges_out, refused
 from tradedisha.trade.charges import OrderCharges, charge_lines
@@ -51,7 +52,7 @@ class ShareOrderOut(BaseModel):
     qty: int
     limit: float | None
     reason: Reason
-    day: str  # ISO: it lapses when this day ends
+    day: str  # ISO: it is for this day, and lapses when it ends
     placed_ts: int
     state: OrderState
     done_ts: int | None
@@ -65,6 +66,7 @@ class ShareOrderOut(BaseModel):
     target: float | None
     stop: float | None
     short: bool  # it sells shares short, or buys them back (§8.14)
+    note: str | None  # why it lapsed, where that is not just the end of its day (§8.16)
 
 
 class ShareLotOut(BaseModel):
@@ -151,14 +153,14 @@ class ShareEventOut(BaseModel):
 
 
 class ShareBookOut(BaseModel):
-    """What is held and today's orders. `reason`: why there is no book now."""
+    """What is held and the day's orders. `reason`: why there is no book now."""
 
     holdings: list[PositionOut]
     positions: list[PositionOut]  # intraday
     funded: list[PositionOut]  # bought with borrowed money (§8.15)
     interest: float  # what all that is borrowed costs a day
     auctions: list[PositionOut]  # sold short and not bought back: the exchange will (§8.14)
-    orders: list[ShareOrderOut]  # today's, newest first
+    orders: list[ShareOrderOut]  # today's and those for the next day, newest first
     closed: list[ShareLotOut]  # sold today, newest first
     # what waits for the trader, what is coming and what was done lately, latest ex-date first
     events: list[ShareEventOut]
@@ -199,6 +201,10 @@ class ShareQuoteOut(BaseModel):
     needed: float | None
     available: float
     settles_on: str
+    phase: Phase  # the session it would go into, and its day, ISO (§8.16)
+    day: str
+    iep: float | None  # what the auction that is on would trade at now, and how many shares
+    ieq: int | None
     refusal: str | None
 
 
@@ -331,7 +337,6 @@ def share_book_out(state: AppState) -> ShareBookOut:
             reason="shares are not loaded",
         )
     today = book.today()
-    orders = book.store.orders(today, today)
     start, end = day_bounds_ms(date.fromisoformat(today))
     return ShareBookOut(
         holdings=[_position_out(p) for p in book.positions("DELIVERY")],
@@ -339,7 +344,7 @@ def share_book_out(state: AppState) -> ShareBookOut:
         funded=[_position_out(p) for p in book.positions("MTF")],
         interest=book.interest_a_day(),
         auctions=[_position_out(p) for p in book.positions("AUCTION")],
-        orders=[order_out(o) for o in orders],
+        orders=[order_out(o) for o in book.shown_orders()],
         closed=closed_lots(state, start, end),
         events=[event_out(e) for e in book.events()],
         default_qty=book.default_qty(),

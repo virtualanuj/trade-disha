@@ -57,6 +57,8 @@ class Order:
     dp: bool = False
     reserved: float = 0.0
     short: bool = False  # it sells shares short, or buys them back
+    note: str | None = None  # why it lapsed, where that is not just the end of its day
+    entered: bool = True  # False: it waits for its day's opening auction (spec §8.16)
     pledge: bool = False  # it carries the day's fee for pledging the share, or freeing it
 
     @property

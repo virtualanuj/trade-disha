@@ -1,4 +1,4 @@
-import type { CandleOut, FrameBase } from '../../core/api/types'
+import type { CandleOut, FrameBase, SharePhase } from '../../core/api/types'
 
 /* The shares module's API and frame types: mirrors `shares:api/schemas.py`. */
 
@@ -65,6 +65,11 @@ export interface ShareDetailOut {
   ltq: number | null
   tbq: number | null
   tsq: number | null
+  /** while an auction is on: the price it would trade at now, how many shares, and what its price
+   * limits are reckoned from (spec §8.16) */
+  iep: number | null
+  ieq: number | null
+  ref_price: number | null
   /** best level first; empty before the first tick */
   depth: LevelOut[]
   bars: CandleOut[]
@@ -103,6 +108,8 @@ export interface SharesStatusOut {
   status: 'live' | 'stale' | 'closed' | 'holiday' | null
   since_ms: number | null
   reason: string | null
+  /** the session of the shares with a closing auction; null: not loaded */
+  session: SharePhase | null
 }
 
 /** The shares' part of the health body; absent or null without shares. */

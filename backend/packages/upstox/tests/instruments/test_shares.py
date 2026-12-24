@@ -34,7 +34,9 @@ def _row(symbol: str, isin: str, series: str, **kw: Any) -> dict[str, Any]:  # n
 
 
 def test_a_share_is_read_with_its_series_price_step_and_lot() -> None:
+    """And whether the exchange finds its closing price in an auction."""
     sme = _row("KCK", "INE0J1D01014", "SM", lot_size=400, tick_size=5.0)
+    del sme["cas_eligible"]  # as the file leaves it out
     assert parse_instruments([RELIANCE, sme], [all_shares()]) == [
         Instrument(
             instrument_key="NSE_EQ|INE002A01018",
@@ -48,6 +50,7 @@ def test_a_share_is_read_with_its_series_price_step_and_lot() -> None:
             lot_size=1,
             tick_size=0.1,
             series="EQ",
+            closing_auction=True,
         ),
         Instrument(
             instrument_key="NSE_EQ|INE0J1D01014",

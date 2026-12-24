@@ -93,7 +93,8 @@ class EventDesk:
         """The last price of the trading day before, under the key the share then had."""
         today = self._clock.today()
         key = next(x.key for x in held if x.symbol == symbol)
-        price = self.spec.last_recorded(key, self._clock.session_bounds(today)[0] - 1)
+        # before the pre-open, whose auction already trades at today's prices
+        price = self.spec.last_recorded(key, self.spec.day.starts(today) - 1)
         if price is None:
             return None
         on_time = ms_to_ist(price.ts).date() == self._clock.trading_day_before(today)

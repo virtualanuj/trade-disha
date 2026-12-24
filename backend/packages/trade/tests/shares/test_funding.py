@@ -246,21 +246,21 @@ def test_days_the_app_was_off_are_charged_once(h: ShareHarness) -> None:
 def test_each_evening_a_loss_asks_for_more_and_a_rise_frees_it(h: ShareHarness) -> None:
     h.buy(100, product="MTF")
     h.price(949.9, 950.0, ltp=950.0)
-    h.at(THURSDAY, 15, 29)
+    h.at(THURSDAY, 15, 59)
     assert funded(h).margin == 25_000.0
-    h.at(THURSDAY, 15, 30)
+    h.at(THURSDAY, 16, 0)
     assert funded(h).margin == 28_750.0  # the loss of 5,000, and a quarter of 95,000
     assert kinds(h)[-1] == "TOPUP"
     h.check()
     h.at(FRIDAY, 10, 0)
     h.price(979.9, 980.0, ltp=980.0)
-    h.at(FRIDAY, 15, 30)
+    h.at(FRIDAY, 16, 0)
     assert funded(h).margin == 26_500.0
     h.at(MONDAY, 10, 0)
     h.price(1049.9, 1050.0, ltp=1050.0)
-    h.at(MONDAY, 15, 30)
+    h.at(MONDAY, 16, 0)
     assert funded(h).margin == 25_000.0  # never less than what was put in
-    h.at(MONDAY, 15, 31)
+    h.at(MONDAY, 16, 1)
     assert kinds(h).count("TOPUP") == 3
     h.check()
 
@@ -298,7 +298,7 @@ def poor() -> ShareHarness:
     h.price(999.9, 1000.0, ltp=1000.0)
     h.buy(100, product="MTF")
     h.price(949.9, 950.0, ltp=950.0)
-    h.at(THURSDAY, 15, 30)
+    h.at(THURSDAY, 16, 0)
     return h
 
 
@@ -328,7 +328,7 @@ def test_a_price_that_recovers_ends_the_call(poor: ShareHarness) -> None:
 
 def test_a_call_not_met_sells_them_on_its_last_day(poor: ShareHarness) -> None:
     for day in (FRIDAY, MONDAY, TUESDAY, date(2026, 12, 16)):
-        poor.at(day, 15, 30)
+        poor.at(day, 16, 0)
         assert funded(poor).call_due == "2026-12-17"  # a later evening gives no more time
     poor.at(NEXT_THURSDAY, 15, 19)
     poor.price(949.9, 950.0, ltp=950.0)
@@ -496,6 +496,6 @@ def test_shares_bought_after_the_close_wait_for_the_next(h: ShareHarness) -> Non
     assert funded(h).margin == 25_000.0
     h.at(FRIDAY, 10, 0)
     h.price(949.9, 950.0, ltp=950.0)
-    h.at(FRIDAY, 15, 30)
+    h.at(FRIDAY, 16, 0)
     assert funded(h).margin == 28_750.0
     h.check()

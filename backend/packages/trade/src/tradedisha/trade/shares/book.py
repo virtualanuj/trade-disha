@@ -13,6 +13,9 @@ Intraday, shares may be sold first and bought back (spec §8.14). A share is hel
 time: an order adds to what is there or closes it. What nobody sells back is bought in at the
 exchange's auction.
 
+Outside continuous trading (spec §8.16) an order waits: at night for its day, in an auction for
+the one price everyone gets, and after the close for others to trade at the closing price.
+
 Shares can also be bought with borrowed money and kept (spec §8.15); `loans.py` looks after what
 is owed on them.
 """
@@ -33,6 +36,18 @@ from tradedisha.core.engine.signal_common import round_to_tick
 from tradedisha.core.store.db import transaction
 from tradedisha.trade.bank import PaperBank
 from tradedisha.trade.charges import OrderCharges
+from tradedisha.trade.shares.auctions import (
+    BEFORE_OPEN,
+    CLOSING,
+    LIMITS_ONLY,
+    AuctionWatch,
+    Matched,
+    allot,
+    closing_band,
+    dearest,
+    no_orders,
+    not_this_kind,
+)
 from tradedisha.trade.shares.charges import lot_weights, order_charges, share_out, share_rates
 from tradedisha.trade.shares.events import SOLD_LATELY_DAYS, EventDesk
 from tradedisha.trade.shares.fills import Fill, Side, Taken, match, traded_through
@@ -56,6 +71,7 @@ if TYPE_CHECKING:
         ShareQuote,
         ShareTerms,
     )
+    from tradedisha.core.engine.share_sessions import Phase
     from tradedisha.core.feed.bus import StampedTick
     from tradedisha.trade.parameters import TradeParams
 
@@ -63,6 +79,7 @@ log = logging.getLogger(__name__)
 
 # after the auction day's close, before its closing prices are asked for
 CLOSING_PRICES_MS = 30 * 60_000
+MINUTE_MS = 60_000
 
 
 @dataclass(frozen=True)
@@ -138,6 +155,10 @@ class OrderQuote:
     needed: float | None  # what must be free in the bank
     available: float
     settles_on: str  # the day a delivery is in the account, ISO
+    phase: Phase  # the session it would go into (spec §8.16)
+    day: str  # and its day, ISO
+    iep: float | None  # what the auction that is on would trade at now, and how many shares
+    ieq: int | None
     refusal: str | None
 
 
@@ -184,6 +205,7 @@ class ShareOrders:
         self._taken: dict[tuple[str, Side], Taken] = {}
         self._volume: dict[str, int] = {}  # each share's volume at its last tick
         self._gap: set[str] = set()  # keys whose next tick is the first after an outage
+        self._auctions = AuctionWatch()
         self._events = EventDesk(
             self.store, spec, params=lambda: self._params().share_events, reload=self._reload
         )
@@ -219,6 +241,18 @@ class ShareOrders:
         """The market's day, ISO."""
         return self._clock.today().isoformat()
 
+    def _phase(self, terms: ShareTerms | None, now: int) -> Phase:
+        """The session a share is in."""
+        return self._spec.day.phase(now, auctioned=terms is not None and terms.closing_auction)
+
+    def _order_day(self, now: int) -> str:
+        """The day an order placed now is for, ISO."""
+        return self._spec.day.order_day(now).isoformat()
+
+    def _price_of(self, key: str, phase: Phase) -> ShareQuote | None:
+        """A share's price now; before the market opens yesterday's will do."""
+        return self._spec.quote(key) or (None if phase == "open" else self._spec.known(key))
+
     def default_qty(self) -> int:
         return self._spec.default_qty()
 
@@ -227,13 +261,16 @@ class ShareOrders:
     def quote(self, r: OrderRequest) -> OrderQuote:
         """What the order would be now, and why it would be refused, if it would."""
         terms = self._terms(r.symbol)
-        q = self._spec.quote(terms.key)
         now = self._clock.now_ms()
+        phase, day = self._phase(terms, now), self._order_day(now)
+        q = self._price_of(terms.key, phase)
         refusal = self._refusal(r, terms, q, now)
-        draft = value = None
+        draft = value = likely = None
         if r.qty > 0 and q is not None:
-            draft = self._draft(r, terms, q, now)
-            value = round(draft.estimate * r.qty, 2)
+            draft = likely = self._draft(r, terms, q, now)
+            if phase != "open" and r.limit is None:  # it is reckoned at the most it can cost
+                likely = replace(draft, estimate=q.iep or q.ltp)
+            value = round(likely.estimate * r.qty, 2)
         if draft is not None and refusal is None:
             refusal = self._short_of_money(draft)
         held = self._held(terms.symbol, r.product)
@@ -268,12 +305,16 @@ class ShareOrders:
             no_mtf=terms.no_mtf,
             borrowed=borrowed,
             interest=interest,
-            price=round(draft.estimate, 2) if draft else None,
+            price=round(likely.estimate, 2) if likely else None,
             value=value,
-            charges=self._quoted_charges(draft) if draft else None,
+            charges=self._quoted_charges(likely) if likely else None,
             needed=draft.needed() if draft else None,
             available=self._bank.summary().available,
-            settles_on=self._clock.settlement_day(self._clock.today()).isoformat(),
+            settles_on=self._clock.settlement_day(date.fromisoformat(day)).isoformat(),
+            phase=phase,
+            day=day,
+            iep=q.iep if q else None,
+            ieq=q.ieq if q else None,
             refusal=refusal,
         )
 
@@ -284,12 +325,12 @@ class ShareOrders:
         held = self._held(draft.symbol, draft.product)
         same_day = min(draft.qty, sum(x.qty for x in held if x.day == draft.day))
         price, qty = draft.estimate, draft.qty
-        return self._sale_charges(draft.symbol, price, qty, same_day, draft.product)
+        return self._sale_charges(draft.symbol, price, qty, same_day, draft.product, draft.day)
 
     def _sale_charges(
-        self, symbol: str, price: float, qty: int, same_day: int, product: Product
+        self, symbol: str, price: float, qty: int, same_day: int, product: Product, day: str
     ) -> OrderCharges:
-        """Selling a holding now, `same_day` of it bought today."""
+        """Selling a holding on a day, `same_day` of it bought on that day."""
         p = self._params()
         out = qty - same_day
         return order_charges(
@@ -297,20 +338,20 @@ class ShareOrders:
             sale=True,
             delivery=round(price * out, 2),
             intraday=round(price * same_day, 2),
-            dp=out > 0 and not self.store.dp_charged(symbol, self.today()),
-            pledge=self._pledges(symbol, product, "SELL"),
+            dp=out > 0 and not self.store.dp_charged(symbol, day),
+            pledge=self._pledges(symbol, product, "SELL", day),
         )
 
-    def _pledges(self, symbol: str, product: Product, side: Side) -> bool:
+    def _pledges(self, symbol: str, product: Product, side: Side, day: str) -> bool:
         """Whether an order would carry the day's fee for pledging the share, or freeing it."""
-        return product == "MTF" and not self.store.pledge_charged(symbol, self.today(), side)
+        return product == "MTF" and not self.store.pledge_charged(symbol, day, side)
 
     def submit(self, r: OrderRequest) -> Order:
-        """Place a paper order: it meets the book at once, and what does not fill waits. Raises
-        `PaperError` with the reason when it is refused."""
+        """Place a paper order: in continuous trading it meets the book at once, and what does
+        not fill waits. Raises `PaperError` with the reason when it is refused."""
         terms = self._terms(r.symbol)
-        q = self._spec.quote(terms.key)
         now = self._clock.now_ms()
+        q = self._price_of(terms.key, self._phase(terms, now))
         refusal = self._refusal(r, terms, q, now)
         if refusal is None and q is None:
             refusal = f"no price for {terms.symbol} yet"
@@ -325,8 +366,10 @@ class ShareOrders:
         """Change a waiting order's quantity (all of it, what has filled included) and limit."""
         order = self._waiting(order_id)
         terms = self._terms(order.symbol)
-        q = self._spec.quote(order.key)
         now = self._clock.now_ms()
+        phase = self._phase(terms, now)
+        q = self._price_of(order.key, phase)
+        self._must_be_free(order, phase, now)
         if qty <= order.filled:
             raise PaperError(f"{order.filled} have filled already: the quantity must be more")
         r = OrderRequest(order.symbol, order.side, order.product, qty, limit)
@@ -336,14 +379,16 @@ class ShareOrders:
         if refusal is not None or q is None:
             raise PaperError(refusal or "")
         changed = replace(order, qty=qty, limit=limit)
-        changed = replace(changed, estimate=self._estimate(changed, q))
+        changed = replace(changed, estimate=self._estimate(changed, q, phase, terms.tick))
         self._reserve(changed.needed() - order.reserved)
         self._enter(changed, now)
         return self._as_stands(order.id)
 
     def withdraw(self, order_id: str) -> Order:
         """Take a waiting order back; what has filled stays."""
-        done = self._end(self._waiting(order_id), "withdrawn", self._clock.now_ms())
+        order, now = self._waiting(order_id), self._clock.now_ms()
+        self._must_be_free(order, self._phase(self._spec.share(order.symbol), now), now)
+        done = self._end(order, "withdrawn", now)
         self._on_change()
         return done
 
@@ -388,6 +433,16 @@ class ShareOrders:
             raise PaperError("the order is not waiting any more")
         return order
 
+    def _must_be_free(self, order: Order, phase: Phase, now: int) -> None:
+        """The exchange lets nobody touch an order while an auction is worked out, nor a market
+        order in its last minutes."""
+        day = self._spec.day
+        why = no_orders(phase, day, day.order_day(now))
+        if why is None and phase in LIMITS_ONLY and order.limit is None:
+            why = "market orders cannot be changed or taken back now"
+        if why is not None:
+            raise PaperError(why)
+
     def _trading_at(self, now: int) -> bool:
         return not self._spec.enforce_hours or self._clock.in_session(now)
 
@@ -402,16 +457,17 @@ class ShareOrders:
     ) -> str | None:
         """Why the order cannot be placed, the bank aside. `instead_of`: it changes that one,
         so the shares it is closing already are its own."""
-        refusal = self._when_refusal(r, now) or self._size_refusal(r, terms, q)
+        phase = self._phase(terms, now)
+        refusal = self._when_refusal(r, phase, now) or self._size_refusal(r, terms, q, phase)
         if refusal is not None:
             return refusal
         short = instead_of.short if instead_of else self._short(r, terms.symbol)
         if (r.side == "BUY") == short:
-            return self._closing_refusal(r, terms, instead_of, short=short)
+            return self._closing_refusal(r, terms, instead_of, short=short, now=now)
         return (
             self._product_refusal(r, terms, now)
             or self._other_way_refusal(r, terms.symbol, short=short)
-            or self._entry_levels_refusal(r, terms, q, short=short)
+            or self._entry_levels_refusal(r, terms, q, phase, short=short)
         )
 
     def _short(self, r: OrderRequest, symbol: str) -> bool:
@@ -430,26 +486,38 @@ class ShareOrders:
                 return f"withdraw the {what} of {symbol} waiting first"
         return None
 
-    def _when_refusal(self, r: OrderRequest, now: int) -> str | None:
+    def _when_refusal(self, r: OrderRequest, phase: Phase, now: int) -> str | None:
         if self._replay and r.product in KEPT:
             return "a replay's day is over: its shares can only be traded intraday"
-        if not self._trading_at(now):
-            return f"the market is closed: shares trade {self._clock.hours_text()}"
-        if not self._spec.feed_live():
-            return "feed is not live"
-        return None
+        if phase == "overnight":
+            return "a replay has no next day to place an order for" if self._replay else None
+        day = self._spec.day
+        on = day.order_day(now)
+        refusal = no_orders(phase, day, on) or not_this_kind(phase, r.limit, day, on)
+        if refusal is not None:
+            return refusal
+        live = self._spec.feed_live if phase == "open" else self._spec.connected
+        return None if live() else "feed is not live"
 
-    def _size_refusal(self, r: OrderRequest, terms: ShareTerms, q: ShareQuote | None) -> str | None:
+    def _size_refusal(
+        self, r: OrderRequest, terms: ShareTerms, q: ShareQuote | None, phase: Phase
+    ) -> str | None:
         if r.qty < 1:
             return "the quantity must be at least 1"
         if r.qty % terms.lot:
             return f"{terms.symbol} trades in multiples of {terms.lot:,}"
         if r.limit is None:
             return None
+        whose = "today's"
         low, high = (q.lower_circuit, q.upper_circuit) if q else (None, None)
+        if phase == "overnight":  # the limits of its day are not known yet
+            low = high = None
+        elif phase in CLOSING and q is not None:
+            whose = "the closing auction's"
+            low, high = closing_band(q, terms.tick, self._spec.day.rules().closing_band_pct)
         if r.limit <= 0 or (low and r.limit < low) or (high and r.limit > high):
             band = f", {_price(low)} to {_price(high)}" if low and high else ""
-            return f"{_price(r.limit)} is outside today's limits{band}"
+            return f"{_price(r.limit)} is outside {whose} limits{band}"
         if abs(round_to_tick(r.limit, terms.tick) - r.limit) > 1e-6:
             return f"{terms.symbol}'s prices move in steps of {_price(terms.tick)}"
         return None
@@ -463,13 +531,19 @@ class ShareOrders:
             return f"no margin funding in {terms.symbol}: {terms.no_mtf or 'not on the list'}"
         if terms.margin_pct is None:
             return f"no intraday in {terms.symbol}: {terms.no_intraday or 'not on the list'}"
-        last = self._spec.last_entry()
-        if self._spec.enforce_hours and ms_to_ist(now).time() >= last:
+        last, tonight = self._spec.last_entry(), self._phase(terms, now) == "overnight"
+        if self._spec.enforce_hours and not tonight and ms_to_ist(now).time() >= last:
             return f"no new intraday order after {last:%H:%M}"
         return None
 
     def _closing_refusal(
-        self, r: OrderRequest, terms: ShareTerms, instead_of: Order | None, *, short: bool
+        self,
+        r: OrderRequest,
+        terms: ShareTerms,
+        instead_of: Order | None,
+        *,
+        short: bool,
+        now: int,
     ) -> str | None:
         """A sale of what is held, or a purchase of what was sold short."""
         held = self._held(terms.symbol, r.product)
@@ -479,21 +553,21 @@ class ShareOrders:
             return paused
         if not qty:
             return f"no {terms.symbol} is held"
-        free = self._sellable(terms, r.product) + (instead_of.left if instead_of else 0)
+        free = self._not_on_sale(terms, r.product) + (instead_of.left if instead_of else 0)
         wanted = r.qty - (instead_of.filled if instead_of else 0)
         if wanted <= free:
             return None
         if short:
             return _bought_back_refusal(terms.symbol, qty, free)
-        today = self.today()
-        coming = [x for x in held if x.settles_on > today]
+        day = self._order_day(now)
+        coming = [x for x in held if x.settles_on > day]
         if terms.delivery_only and coming:
             n = sum(x.qty for x in coming)
             return (
                 f"{terms.symbol} is delivery only: {n:,} of the {qty:,} held settle on"
                 f" {_dmy(coming[-1].settles_on)} and cannot be sold before"
             )
-        locked = [x for x in held if x.locked(today)]
+        locked = [x for x in held if x.locked(day)]
         why = f"only {qty:,} {terms.symbol} are held"
         if locked:
             n = sum(x.qty for x in locked)
@@ -506,13 +580,21 @@ class ShareOrders:
         return why
 
     def _entry_levels_refusal(
-        self, r: OrderRequest, terms: ShareTerms, q: ShareQuote | None, *, short: bool
+        self,
+        r: OrderRequest,
+        terms: ShareTerms,
+        q: ShareQuote | None,
+        phase: Phase,
+        *,
+        short: bool,
     ) -> str | None:
         levels = _rounded(r.target, r.stop, terms.tick)
         if q is None or levels == Levels():
             return None
         if r.limit is not None:
             return _levels_refusal(levels, r.limit, r.limit, short=short)
+        if phase != "open":
+            return _levels_refusal(levels, q.iep or q.ltp, q.iep or q.ltp, short=short)
         at = (q.bid if short else q.ask) or q.ltp
         last = max(at, q.ltp) if short else min(at, q.ltp)
         return _levels_refusal(levels, at, last, short=short)
@@ -535,14 +617,18 @@ class ShareOrders:
         """The shares held that a new sale may take: not those on another sale already, nor,
         for a trade-to-trade share, those not settled, nor bonus shares not listed yet. Of
         those sold short, the ones a new purchase may buy back."""
-        today = self.today()
+        return max(self._not_on_sale(terms, product), 0)
+
+    def _not_on_sale(self, terms: ShareTerms, product: Product) -> int:
+        """The same; below 0 where a company event left fewer than are on sale."""
+        day = self._order_day(self._clock.now_ms())  # tonight's sale is tomorrow's
         free = sum(
             x.qty
             for x in self._held(terms.symbol, product)
-            if not x.locked(today) and (not terms.delivery_only or x.settles_on <= today)
+            if not x.locked(day) and (not terms.delivery_only or x.settles_on <= day)
         )
         on_sale = sum(o.left for o in self._closing(terms.symbol, product))
-        return max(free - on_sale, 0)
+        return free - on_sale
 
     def _closing(self, symbol: str, product: Product) -> list[Order]:
         """The orders waiting to sell what is held, or to buy back what was sold short."""
@@ -562,6 +648,7 @@ class ShareOrders:
         margins = {"INTRADAY": terms.margin_pct, "MTF": terms.mtf_pct}
         short = self._short(r, terms.symbol)
         opens = (r.side == "BUY") != short
+        phase, day = self._phase(terms, now), self._order_day(now)
         order = Order(
             id=_new_id(),
             symbol=terms.symbol,
@@ -571,7 +658,7 @@ class ShareOrders:
             qty=r.qty,
             limit=r.limit,
             reason=reason,
-            day=ms_to_ist(now).date().isoformat(),
+            day=day,
             placed_ts=now,
             rates=share_rates(p.charges, p.share_charges),
             estimate=q.ltp,
@@ -579,15 +666,19 @@ class ShareOrders:
             target=levels.target,
             stop=levels.stop,
             short=short,
-            pledge=opens and self._pledges(terms.symbol, r.product, "BUY"),
+            pledge=opens and self._pledges(terms.symbol, r.product, "BUY", day),
+            entered=phase not in BEFORE_OPEN,
         )
-        return replace(order, estimate=self._estimate(order, q))
+        return replace(order, estimate=self._estimate(order, q, phase, terms.tick))
 
-    def _estimate(self, order: Order, q: ShareQuote) -> float:
+    def _estimate(self, order: Order, q: ShareQuote, phase: Phase, tick: float) -> float:
         """The price its waiting part is reckoned at: the limit, or what the book shows for it,
-        with anything past the fifth level at that level's price."""
+        with anything past the fifth level at that level's price; where it waits for an auction,
+        the most it can cost."""
         if order.limit is not None:
             return order.limit
+        if phase != "open":
+            return dearest(phase, q, tick, self._spec.day.rules().closing_band_pct)
         seen = self._taken.get((order.key, order.side), Taken())
         fills = match(order.side, order.left, None, q.depth, Taken(dict(seen.at)))
         if not fills:
@@ -596,17 +687,28 @@ class ShareOrders:
         return (sum(f.price * f.qty for f in fills) + short * fills[-1].price) / order.left
 
     def _enter(self, order: Order, now: int) -> None:
-        """Put an order in the book, new or changed, and see what it meets."""
+        """Put an order in the book, new or changed, and in continuous trading see what it
+        meets."""
+        phase = self._phase(self._spec.share(order.symbol), now)
+        order = replace(order, entered=phase not in BEFORE_OPEN)
+        self._keep(order)
+        if phase == "open":
+            self._new.add(order.id)
+            self._meet(self.orders[order.id], now, "live")
+        elif phase == "post_close":  # it gets what trades from now on
+            q = self._spec.quote(order.key)
+            self._volume[order.key] = (q.volume if q else None) or 0
+        self._on_change()
+
+    def _keep(self, order: Order) -> None:
+        """Store an order that waits, with the money it needs now."""
         order = replace(order, reserved=order.needed())
         with transaction(self.store.conn):
             self.store.put_order(order)
         self.orders[order.id] = order
-        self._new.add(order.id)
-        self._meet(order, now, "live")
-        self._on_change()
 
-    def _end(self, order: Order, state: OrderState, now: int) -> Order:
-        done = replace(order, state=state, done_ts=now, reserved=0.0)
+    def _end(self, order: Order, state: OrderState, now: int, note: str | None = None) -> Order:
+        done = replace(order, state=state, done_ts=now, reserved=0.0, note=note)
         with transaction(self.store.conn):
             self.store.put_order(done)
         self.orders.pop(order.id, None)
@@ -636,6 +738,153 @@ class ShareOrders:
         if not fills:
             return False
         self._fill(replace(order, quality=quality), fills, now)
+        return True
+
+    # -- the auctions and the last session (spec §8.16) -------------------------------------
+
+    def _run_sessions(self, now: int, key: str | None = None) -> bool:
+        """Give the orders of a share (every share's without a `key`) what its auctions came to,
+        once that is known. With a `key` a price of its came just now. True: an order changed."""
+        if not self._spec.day.enforced:
+            return False
+        did, today = False, ms_to_ist(now).date()
+        waiting = [
+            o
+            for o in self.orders.values()
+            if o.day == today.isoformat() and (key is None or o.key == key)
+        ]
+        for k in dict.fromkeys(o.key for o in waiting):
+            mine = [o for o in waiting if o.key == k]
+            early = [o for o in mine if not o.entered]
+            did = (bool(early) and self._open_up(k, early, now, priced=key is not None)) or did
+            last = [o for o in mine if o.entered and self._for_the_close(o, today)]
+            did = (bool(last) and self._close_down(k, last, today, now)) or did
+        return did
+
+    def _open_up(self, key: str, early: list[Order], now: int, *, priced: bool) -> bool:
+        """The opening auction is over: its orders trade at its price, and the rest go on to the
+        market, a market order as a limit at that price, or at yesterday's close where nothing
+        traded. An auction the app did not see is made up for by the first price after it."""
+        phase = self._spec.day.phase(now, auctioned=False)
+        got = self._auctions.opening(key, over=phase not in BEFORE_OPEN)
+        seen = self._auctions.saw_opening(key)
+        if phase in BEFORE_OPEN and got is None:
+            return False
+        q = self._price_of(key, phase)
+        if q is None or not (got or seen or priced):
+            return False
+        for symbol in {x.symbol for x in self.lots if x.key == key and x.product in KEPT}:
+            self._events.waits(symbol, q)
+        # the latest is looked at first: where fewer are held than are on sale, it gives way
+        good = [o for o in reversed(early) if self._still_good(o, q, got, now)][::-1]
+        if not seen:
+            self._new.update(o.id for o in good)
+            self._gap.add(key)
+            return True
+        self._share_out(good, got, now)
+        price = got.price if got else q.prev_close or q.ltp
+        for o in good:
+            left = self.orders.get(o.id)
+            if left is not None and left.limit is None:
+                self._keep(replace(left, limit=price, estimate=price))
+        self._volume[key] = got.traded if got else 0
+        return True
+
+    def _still_good(self, order: Order, q: ShareQuote, got: Matched | None, now: int) -> bool:
+        """Look again at an order placed before its day began, on the day's own limits, margin
+        and holdings. One that would be refused now lapses, with the reason."""
+        terms = self._spec.share(order.symbol)
+        r = OrderRequest(order.symbol, order.side, order.product, order.qty, order.limit)
+        why: str | None
+        if terms is None:
+            why = f"{order.symbol} is not on the list of shares any more"
+        elif terms.key != order.key:
+            why = f"{order.symbol} has a new ISIN since it was placed"
+        else:
+            why = self._size_refusal(r, terms, q, "opening") or (
+                self._product_refusal(r, terms, now)
+                if order.opens
+                else self._closing_refusal(r, terms, order, short=order.short, now=now)
+            )
+        if why is None and terms is not None:
+            margins = {"INTRADAY": terms.margin_pct, "MTF": terms.mtf_pct}
+            order = replace(
+                order,
+                entered=True,
+                margin_pct=margins.get(order.product),
+                estimate=order.limit or (got.price if got else q.ltp),
+            )
+            try:
+                self._reserve(order.needed() - order.reserved)
+            except PaperError as exc:
+                why = exc.reason
+        if why is not None:
+            self._end(order, "lapsed", now, why)
+            return False
+        self._keep(order)
+        return True
+
+    def _for_the_close(self, order: Order, day: date) -> bool:
+        """Whether an order goes into the closing auction: those placed in it, and of those that
+        waited before it the limit orders for shares that are kept."""
+        times, terms = self._spec.day, self._spec.share(order.symbol)
+        return (
+            (terms is not None and terms.closing_auction)
+            and order.product in KEPT
+            and order.reason == "hand"
+            and (order.limit is not None or order.placed_ts >= times.closes(day))
+            and order.placed_ts < times.moment(day, "post_close_from")
+        )
+
+    def _close_down(self, key: str, last: list[Order], day: date, now: int) -> bool:
+        """The closing auction: limits too far from its reference price are not taken into it,
+        and once its trades are confirmed its orders get theirs and the rest lapse."""
+        times, seen = self._spec.day, self._auctions
+        if now < times.moment(day, "closing_from"):
+            return False
+        if now >= times.moment(day, "closing_matched"):
+            self._share_out(last, seen.closing(key), now)
+            note = "the closing auction did not reach it"
+            if not seen.saw_closing(key):
+                note = "the app did not see the closing auction"
+            for o in last:
+                if o.id in self.orders:
+                    self._end(self.orders[o.id], "lapsed", now, note)
+            return True
+        q, did = self._spec.quote(key), False
+        ref = seen.reference(key)
+        if q is None or (ref is None and now < times.moment(day, "closing_entry")):
+            return False  # its reference price comes with its first tick
+        for o in last:
+            terms = self._spec.share(o.symbol)
+            if o.placed_ts >= times.closes(day) or terms is None:
+                continue
+            r = OrderRequest(o.symbol, o.side, o.product, o.qty, o.limit)
+            why = self._size_refusal(r, terms, replace(q, ref_price=ref), "closing")
+            if why is not None:
+                self._end(o, "lapsed", now, why)
+                did = True
+        return did
+
+    def _share_out(self, orders: Sequence[Order], got: Matched | None, now: int) -> None:
+        """Our orders' part of what traded at one price, a side at a time."""
+        if got is None:
+            return
+        sides: tuple[Side, ...] = ("BUY", "SELL")
+        for side in sides:
+            mine = [self.orders[o.id] for o in orders if o.side == side and o.id in self.orders]
+            for order_id, qty in allot(mine, got).items():
+                order = replace(self.orders[order_id], quality="live")
+                self._fill(order, [Fill(got.price, qty)], now)
+
+    def _meet_at_close(self, key: str, q: ShareQuote, now: int) -> bool:
+        """After the close, orders get what others trade at the closing price while they wait."""
+        traded = (q.volume or 0) - self._volume.get(key, q.volume or 0)
+        self._volume[key] = q.volume or 0
+        orders = [o for o in self.orders.values() if o.key == key and o.day == self.today()]
+        if traded <= 0 or not orders:
+            return False
+        self._share_out(orders, Matched(q.ltp, traded), now)
         return True
 
     # -- a fill ---------------------------------------------------------------------------
@@ -757,7 +1006,7 @@ class ShareOrders:
         )
         if order.product in KEPT and len(netted) < len(done):  # some leave the account
             dp = order.dp or not self.store.dp_charged(order.symbol, today)
-            pledge = order.pledge or self._pledges(order.symbol, order.product, "SELL")
+            pledge = order.pledge or self._pledges(order.symbol, order.product, "SELL", today)
             order = replace(order, dp=dp, pledge=pledge)
         order, charges = self._charge(order)
         if order.product in KEPT:
@@ -772,7 +1021,7 @@ class ShareOrders:
                 if purchase.id in self.orders:
                     self.orders[purchase.id] = purchase
                 charges += less
-            if costs and self._pledges(order.symbol, order.product, "BUY"):
+            if costs and self._pledges(order.symbol, order.product, "BUY", today):
                 charges += self._pledge_another(order.symbol, today)
         charges = round(charges, 2)
         return order, sold(done, today, charges), charges
@@ -915,15 +1164,31 @@ class ShareOrders:
     # -- the market's calls -------------------------------------------------------------------
 
     def on_tick(self, st: StampedTick) -> None:
-        """A share's orders meet its new book, then its target and stop are looked at."""
-        key, now = st.tick.key, st.tick.ts
+        """A share's orders meet its new book, then its target and stop are looked at. Outside
+        continuous trading its auctions are followed instead."""
+        key, now, market = st.tick.key, st.tick.ts, self._clock.now_ms()
+        times = self._spec.day
+        phase = times.phase(now, auctioned=True)
+        if times.enforced and market - now < MINUTE_MS:  # not what a feed repeats of last night
+            self._auctions.see(ms_to_ist(now).date(), phase, st.tick)
         if not any(o.key == key for o in self.orders.values()) and not any(
             x.key == key for x in self.lots
         ):
             return
         q = self._spec.quote(key)
-        if q is None or not self._trading_at(now) or not self._trading_at(self._clock.now_ms()):
+        if q is None:
             return
+        did = self._run_sessions(market, key)
+        if phase == times.phase(market, auctioned=True):
+            if phase == "open":
+                did = self._trade(key, q, now) or did
+            elif phase == "post_close":
+                did = self._meet_at_close(key, q, now) or did
+        if did:
+            self._on_change()
+
+    def _trade(self, key: str, q: ShareQuote, now: int) -> bool:
+        """A price in continuous trading. True: something changed."""
         quality: Quality = "after_gap" if key in self._gap else "live"
         self._gap.discard(key)
         doubts = self._events.doubts()
@@ -936,8 +1201,7 @@ class ShareOrders:
         did = self._watch_levels(key, q, now, quality) or did
         did = self._watch_loans(key, q, now, quality) or did
         self._volume[key] = q.volume or 0
-        if did:
-            self._on_change()
+        return did
 
     def tick(self, now_ms: int) -> None:
         if self._settle_up(now_ms):
@@ -957,17 +1221,20 @@ class ShareOrders:
     # -- what falls due -----------------------------------------------------------------------
 
     def _settle_up(self, now: int) -> bool:
-        """End what has run its day: orders lapse when it closes. At the square-off time those
+        """End what has run its day: orders lapse when it closes, but for those the closing
+        auction or the session after it takes. At the square-off time those
         waiting to open intraday shares are withdrawn, and intraday shares are sold or bought
         back: once that is missed, at the last price recorded before it. True: something
         changed."""
-        did = False
-        today = ms_to_ist(now).date()
+        did = self._run_sessions(now)
+        today, times = ms_to_ist(now).date(), self._spec.day
         for order in list(self.orders.values()):
             day = date.fromisoformat(order.day)
-            closes = self._clock.session_bounds(day)[1]
-            if day < today or (self._spec.enforce_hours and now >= closes):
-                self._end(order, "lapsed", min(now, closes))
+            closes = times.closes(day)
+            late = order.placed_ts >= closes or self._for_the_close(order, day)
+            ends = times.over(day) if late else closes
+            if day < today or (self._spec.enforce_hours and now >= ends):
+                self._end(order, "lapsed", min(now, ends))
                 did = True
             elif (
                 self._spec.enforce_hours
@@ -1219,6 +1486,11 @@ class ShareOrders:
         self._fill(order, [Fill(price, qty)], at)
         self._on_change()
 
+    def shown_orders(self) -> list[Order]:
+        """Today's orders and those placed for the next day, newest first."""
+        today = self.today()
+        return self.store.orders(today, today if self._replay else None)
+
     # -- what is held ---------------------------------------------------------------------------
 
     def positions(self, product: Product) -> list[Position]:
@@ -1264,7 +1536,9 @@ class ShareOrders:
             pos = replace(pos, call_short=self._loans.short(symbol, lots, q))
         if product == "AUCTION":
             return replace(pos, ltp=q.ltp, ltp_ts=q.ts)
-        at = _closes_at(q, pos.short)
+        # outside trading the buyers and sellers last seen are from before it stopped
+        trading = self._phase(terms, self._clock.now_ms()) == "open"
+        at = _closes_at(q, pos.short) if trading else q.ltp
         value = round(at * qty, 2)
         if product == "INTRADAY":
             p = self._params()
@@ -1275,7 +1549,7 @@ class ShareOrders:
             waits = terms is not None and terms.delivery_only
             new = [] if waits else [x for x in lots if x.day == today]
             today_s = sum(x.qty for x in new)
-            selling = self._sale_charges(symbol, at, qty, today_s, product).total
+            selling = self._sale_charges(symbol, at, qty, today_s, product, today).total
             selling -= self._given_back(new)
         way = -1 if pos.short else 1
         gross = round(way * (value - cost), 2) + 0.0  # never -0.0
@@ -1285,7 +1559,7 @@ class ShareOrders:
             pos,
             ltp=q.ltp,
             ltp_ts=q.ts,
-            close_price=q.ask if pos.short else q.bid,
+            close_price=(q.ask if pos.short else q.bid) if trading else q.ltp,
             value=value,
             gross=gross,
             net=round(gross - pos.charges - selling - pos.interest, 2),

@@ -44,6 +44,15 @@ def test_a_price_past_the_days_candle_it_came_with_widens_it() -> None:
     assert t.states[KEY].day_high == 105.0
 
 
+def test_an_auction_is_over_once_the_feed_stops_sending_it() -> None:
+    t = ShareTracker([KEY])
+    t.on_tick(tick(9, 5, 0, 98.0, iep=101.5, ieq=400, ref_price=98.0))
+    s = t.states[KEY]
+    assert (s.ltp, s.iep, s.ieq, s.ref_price) == (98.0, 101.5, 400, 98.0)
+    t.on_tick(tick(9, 9, 0, 101.5, volume=400))
+    assert (s.ltp, s.iep, s.ieq, s.ref_price) == (101.5, None, None, None)
+
+
 def test_another_shares_tick_is_left_alone() -> None:
     t = ShareTracker(["NSE_EQ|OTHER"])
     t.on_tick(tick(10, 0, 0, 100.0))

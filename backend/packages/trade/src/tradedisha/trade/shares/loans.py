@@ -59,7 +59,11 @@ class LoanDesk:
         return out
 
     def _closes(self, day: date) -> int:
-        return self.spec.clock.session_bounds(day)[1]
+        return self.spec.day.closes(day)
+
+    def _over(self, day: date) -> int:
+        """When the closing price is out, and nothing more is bought at it (spec §8.16)."""
+        return self.spec.day.over(day)
 
     # -- interest ---------------------------------------------------------------------------
 
@@ -121,17 +125,17 @@ class LoanDesk:
 
     def review(self, now: int, *, late: bool) -> bool:
         """Work out the margin of each share again, once for the last trading day that is over,
-        at its closing price. `late`: company events have been done since, so also those that
-        waited for one, and at the first price after it those whose closing price is not known.
-        True: a margin or a call changed."""
+        its last session included, at its closing price. `late`: company events have been done
+        since, so also those that waited for one, and at the first price after it those whose
+        closing price is not known. True: a margin or a call changed."""
         clock = self.spec.clock
         day = ms_to_ist(now).date()
-        if not clock.is_trading_day(day) or now < self._closes(day):
+        if not clock.is_trading_day(day) or now < self._over(day):
             day = clock.trading_day_before(day)
         did = False
         for symbol, lots in self._loans().items():
             if not any(
-                x.ts <= self._closes(day) and (x.marked or "") < day.isoformat() for x in lots
+                x.ts <= self._over(day) and (x.marked or "") < day.isoformat() for x in lots
             ):
                 continue
             if self.events.expected(symbol, day) or self.events.paused(symbol):
@@ -150,12 +154,12 @@ class LoanDesk:
         if (key, day) in self._asked:
             return None
         self._asked.add((key, day))
-        price = self.spec.last_recorded(key, self._closes(day))
+        price = self.spec.last_recorded(key, self._over(day))
         return price.ltp if price is not None and ms_to_ist(price.ts).date() == day else None
 
     def _price_after(self, symbol: str, key: str, day: date) -> float | None:
         q = self.spec.quote(key)
-        if q is None or q.ts <= self._closes(day) or self.events.waits(symbol, q):
+        if q is None or q.ts <= self._over(day) or self.events.waits(symbol, q):
             return None
         if self.spec.enforce_hours and not self.spec.clock.in_session(q.ts):
             return None

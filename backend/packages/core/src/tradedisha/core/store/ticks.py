@@ -27,6 +27,7 @@ DAY_COLS = ("day_open", "day_high", "day_low")  # the feed's day candle, sent fo
 SHARE_COLS = (
     *("key", "ts", "ltp", "volume", "ltq", "atp", "tbq", "tsq", "depth", "close_prev"),
     *DAY_COLS,
+    *("iep", "ieq", "ref_price"),  # while an auction is on
 )
 # the fields the feed repeats on every tick: each is stored only when it changes for a key
 REPEATED = ("close_prev", *DAY_COLS)
