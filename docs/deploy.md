@@ -23,6 +23,16 @@ app"). It is now wanted on OCI, in `ap-mumbai-1`.
   Token.
 - **The Mac's current parameters become the defaults** for every new install.
 
+**Since this plan was written (25/12/2026), to settle before Part 3 is built:**
+- There is a fourth app, `shares` (E103), and apps run together from a list (`nse,shares`). `full`
+  now has shares too. `make deploy` and `scripts/deploy.sh` below take `full`, `nse` or `bullion`
+  only.
+- **The data disk is too small for shares.** The README's estimate for their ticks is about 35 GB a
+  month, on top of the 16 GB of the rest of `full`. 100 GB would fill in about two months, so the
+  choice is a bigger disk, deleting old share ticks sooner, or a server without shares.
+- Coinbase's market data is for the owner's own use. A page behind the owner's password keeps to
+  that; one shown to others would not (enhancements.md, item 86).
+
 **Outcome:** `https://<domain>` opens the live app from anywhere after the password, and
 `make deploy` ships a new version from the Mac.
 
@@ -88,10 +98,10 @@ token nothing would, so core gains a check from 08:45 IST: when the session is f
 day and the login is valid, it calls the existing `AppState.start_session()`, and tries again if
 that fails. With the daily login it does nothing, because the old token ended at 03:30.
 
-**Test** tries a price request and the live price stream. One user
-[reports a 403](https://community.upstox.com/t/market-data-feed-v3-http-403-forbidden-during-websocket-handshake-despite-successful-authorisation/18828)
-on the stream with this token. The app reads a 403 as "too many connections", so that message
-must also name the token as a possible cause.
+**Test** tries a price request and the live price stream. One user [reports a
+403](https://community.upstox.com/t/market-data-feed-v3-http-403-forbidden-during-websocket-handshake-despite-successful-authorisation/18828)
+on the stream with this token. The app reads a 403 as "too many connections", so that message must
+also name the token as a possible cause.
 
 **Code:** in the `upstox` package, a new migration, `upstox:auth.py` (`valid_token` included, which
 the history tool uses), `upstox:connection.py` and new routes; in core, the day check, the kind of
@@ -294,9 +304,11 @@ The owner is asked before `terraform apply`, before the end-to-end test, and bef
 
 ## Sources
 
-[Oracle: Always Free limits and idle policy](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm) ·
-[InfoQ: the 2026 Arm cut](https://www.infoq.com/news/2026/07/oracle-cloud-free-tier-limits/) ·
-[Oracle: compute metrics](https://docs.oracle.com/en-us/iaas/Content/Compute/References/computemetrics.htm) ·
+[Oracle: Always Free limits and idle
+policy](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm)
+· [InfoQ: the 2026 Arm cut](https://www.infoq.com/news/2026/07/oracle-cloud-free-tier-limits/) ·
+[Oracle: compute
+metrics](https://docs.oracle.com/en-us/iaas/Content/Compute/References/computemetrics.htm) ·
 [Upstox: Analytics Token](https://upstox.com/developer/api-documentation/analytics-token/) ·
-[WebKit bug 80362](https://bugs.webkit.org/show_bug.cgi?id=80362) ·
-[WebKit bug 298616 (iOS 26)](https://bugs.webkit.org/show_bug.cgi?id=298616)
+[WebKit bug 80362](https://bugs.webkit.org/show_bug.cgi?id=80362) · [WebKit bug 298616 (iOS
+26)](https://bugs.webkit.org/show_bug.cgi?id=298616)

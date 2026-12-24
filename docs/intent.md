@@ -2,21 +2,25 @@
 
 ## Purpose
 
-TradeDisha is a personal trading assistant for NSE index options (NIFTY) and for MCX gold
-and silver futures. While each market is open it watches it continuously, forms a view on
-whether it is turning bullish or bearish, and when that view is strong enough it
+TradeDisha is a personal trading assistant for NSE index options (NIFTY), MCX gold and
+silver futures, and the shares listed on NSE.
+
+While the index and the metals are open it watches them continuously, forms a view on
+whether each is turning bullish or bearish, and when that view is strong enough it
 recommends a specific trade: an option to buy on the index, or a future to buy or sell on
 a metal. Every recommendation comes with the reasons behind it, so the trader can judge it
-rather than follow it blindly.
+rather than follow it blindly. Shares have no recommendations yet: the trader watches them
+live, and buys and sells them on paper by their own choice.
 
 The trader places real orders themselves in their broker's app. TradeDisha never places a
 real order. It offers paper trading instead, funded by a paper bank account, so the trader
-can test the recommendations with virtual money and build a track record of how well they
-work.
+can test the recommendations, and ideas of their own, with virtual money and build a track
+record of how well they work.
 
 The markets are kept apart, so that each can be run as an app of its own: the full suite,
-the NSE index options alone, or gold and silver alone, on the trader's own computer (see
-"The apps"; a cloud server of their own is planned).
+the NSE index options alone, NSE's shares alone, gold and silver alone, or several of them
+together, on the trader's own computer (see "The apps"; a cloud server of their own is
+planned).
 
 ## Who it is for
 
@@ -36,12 +40,14 @@ anyone else.
   choose, and later open it again to see why it was taken, how it played out on a chart,
   and how it stands beside every other paper trade, with hit rate and profit or loss, and
   every movement of the bank balance.
+- The trader can buy and sell NSE's shares on paper under the prices, hours, charges and
+  rules that hold in real life, and see at any time what they hold and what it has made.
 - Over weeks of use, the paper trades (filled, charged and paid as a broker would) and the
   scores kept for every recommendation give an honest answer to the question "are these
   signals worth real money?", and show on which days and at which hours they do well.
-- The trader can run the index app or the gold and silver app on its own, each using only
-  what its markets need, and switch between them on the same computer with the whole
-  history kept.
+- The trader can run one market's app on its own, or a few together, each using only what
+  its markets need, and switch between them on the same computer with the whole history
+  kept.
 
 ## What would make it a failure
 
@@ -49,7 +55,8 @@ anyone else.
 - Market data that is stale, delayed, scraped, or otherwise not trustworthy, shown as if
   it were live.
 - Paper trades that open on their own. A paper trade must only ever start because the
-  trader clicked.
+  trader clicked. (An order for shares may fill later than the click, but it is one the
+  trader placed.)
 - Any path by which the application places a real order, in any app, through any data
   provider.
 
@@ -66,8 +73,8 @@ These apply to the whole product, not to one feature.
    a second of it reaching the application, and a new recommendation should appear within
    a tenth of a second of the app seeing the minute close. The delay between each data
    provider and the application is outside the app's control, but it is measured and
-   shown for each market the app runs (NSE, MCX, the spot prices), so the trader always
-   knows how fresh the data is. The app must stay this responsive for a full trading day
+   shown for each market the app runs (NSE, shares, MCX, the spot prices), so the trader
+   always knows how fresh the data is. The app must stay this responsive for a full trading day
    without slowing down, including after hours in a browser tab left in the background, and
    must be acting on live prices within a couple of seconds of the computer waking from
    hours of sleep.
@@ -95,17 +102,17 @@ These apply to the whole product, not to one feature.
 
 ### 1. The apps
 
-- The suite is built as one codebase, from which one build makes an **app**: the full
-  suite (NSE index options and gold and silver), NSE index options only, or gold and
-  silver only. An app is any combination of markets.
-- An app contains only the code of its own markets and of the parts every market uses.
-  The gold and silver app carries no index-options code and never runs any; the index
-  app carries no gold and silver code. Each app uses only the data connections, files and
-  resources its markets need.
+- The suite is built as one codebase, from which one build makes an **app**. There are
+  four: the full suite, NSE index options only, NSE shares only, and gold and silver only.
+- Any of the last three can be run together as one app with one page, by naming them in a
+  list (`nse,shares`). The order typed does not matter. The full suite is every market, so
+  it is never in a list.
+- An app contains only the code of its own markets and of the parts every market uses: the
+  gold and silver app carries no index-options code and never runs any. Each app uses only
+  the data connections, files and resources its markets need.
 - Paper trading (the trades, their bank and the advice on them) is a part of its own, which
-  an app can leave out: it then has recommendations and no trades. All three apps have it.
-- Any app (the full suite, or any combination of markets, as built) runs on the trader's
-  own computer and is opened there in the browser.
+  an app can leave out: it then has recommendations and no trades. All four apps have it.
+- An app runs on the trader's own computer and is opened there in the browser.
 - Running an app on a cloud server of the trader's own, opened from anywhere over the
   public internet after one username and password, is planned and not built yet
   (enhancement 86 in [enhancements.md](enhancements.md); the plan is
@@ -144,12 +151,14 @@ These apply to the whole product, not to one feature.
   use with a broker account.
 - No scraping of websites, no unofficial feeds, no delayed data presented as live.
 - Spot gold and silver come from a second official source, a broker's market-data
-  connection (cTrader), used for prices only. The app can only ever ask it for market
-  data, never trade through it.
+  connection (cTrader), and the world's gold and silver futures from a third, an exchange's
+  public prices (Coinbase), which need no account. Both are used for prices only. The app
+  can only ever ask them for market data, never trade through them.
 - Market data, the app's own calculations, recommendations, paper trades and the paper
   bank's history are all kept on the machine the app runs on, so past days can be
-  reviewed, and replayed, later. MCX and spot prices are recorded apart from the NSE
-  market, so the evening session never stretches a replay of the NSE day.
+  reviewed, and replayed, later. MCX and world prices, and the shares', are each recorded
+  apart from the NSE index, so neither the evening session nor hundreds of shares weigh on
+  a replay of the NSE day.
 - When the app starts after a market has opened, it fills in the day's data so that its
   view is valid at once rather than after a warm-up. When the feed drops and comes back,
   the minutes it missed are fetched from the provider and put in place of the flat
@@ -171,7 +180,7 @@ These apply to the whole product, not to one feature.
 #### Market view (bias)
 
 - For each index and each metal contract, the app maintains a continuously updated view:
-  bullish, neutral, or bearish, with a strength.
+  bullish, neutral, or bearish, with a strength. Shares have none yet.
 - The view is refreshed every minute while that market is open.
 - Each kind of evidence contributes a vote and a weight. The trader can see every vote.
   A reading that is not live (a market that is closed, a price that has gone stale)
@@ -183,7 +192,8 @@ These apply to the whole product, not to one feature.
   still shown, but carries no weight, from the next minute.
 - Each market's view is built only from that market's own evidence.
 - The model must be able to take on further kinds of evidence later, in particular news
-  flow and FII/DII buying and selling.
+  flow. A new kind of evidence whose worth is not known starts switched off: it is shown
+  and its votes are kept, so that it can be measured before it carries any weight.
 - How well each piece of evidence predicts can be measured on past data pulled from the
   broker, through the app's own calculations, before any weight is changed on that
   evidence.
@@ -224,7 +234,9 @@ These apply to the whole product, not to one feature.
 #### Paper trading
 
 Paper trades behave as real ones would at a broker: the prices they fill at, the hours
-they keep, what they are charged and when their money moves.
+they keep, what they are charged and when their money moves. What follows is for options and
+futures. Shares, which are held rather than traded to an end, have rules of their own
+("NSE shares", below); the paper bank and the Trade page are the same.
 
 *Opening*
 
@@ -321,13 +333,17 @@ they keep, what they are charged and when their money moves.
 *The Trade page*
 
 - One page holds the trades and the bank. The paper bank's figures (its cash, the margin
-  held, the money arriving and the money free, and any margin call) stay in view on top.
-  Under them are three tabs: Trades, Analytics and Bank statement.
+  held, the money arriving and the money free, and any margin call; with shares, also what is
+  in them, what is borrowed and what is kept for waiting orders) stay in view on top. Under
+  them are four tabs: Trades, Shares (in an app with shares, see "NSE shares"), Analytics and
+  Bank statement. The app of shares alone has no Trades tab.
 - **Bank statement** lists every movement of money: the opening deposit, each payment in and
-  out, and for each trade what it paid, what was held and freed, each evening's settlement
-  and what arrived, each with the bank's figures after it. It can be narrowed by dates, kind
-  of movement and market, which still shows each row's figures as the bank stood then. It
-  reads newest first, or oldest first at a click, and the app remembers the choice.
+  out, for each trade what it paid, what was held and freed, each evening's settlement and
+  what arrived, and for shares what was bought, sold, paid out by a company and borrowed, each
+  with the bank's figures after it: cash, margin held, money arriving, and the balance, which
+  is the cash less the margin. It can be narrowed by dates, kind of movement and market, which
+  still shows each row's figures as the bank stood then. It reads newest first, or oldest
+  first at a click, and the app remembers the choice.
 - **Trades** lists every paper trade. Open trades come first, at the current price, each
   with its profit or loss so far, the time held, its advice and a Close action; they stand
   out from the closed ones, in the accent colour with a live marker.
@@ -340,15 +356,19 @@ they keep, what they are charged and when their money moves.
   evening settlements, its advice and the history of it, the recommendation it was taken on
   (or that it was opened by hand), what the contract did afterwards, and the evidence as it
   stood at that minute.
-- **Analytics** is worked out from the trades the same filters leave, which hold across the two
-  tabs until the page is reloaded. It opens with a summary: net and gross result, charges, hit
-  rate, average win and loss, profit factor, the average result per trade and in multiples of
-  the risk taken, the best and worst trade, the largest drawdown, the longest run of losses, how
-  trades closed, the average time held and how many exits were not on a live price; open trades'
-  live result is counted apart. A table breaks it down by market, in three groups: index
-  options, gold and silver, and trades opened by hand. Trades opened by hand are kept out of the
-  other two, so those still measure the recommendations; the bank counts them like any other
-  trade.
+- **Analytics** opens with **Today**: every trade held that day and the shares sold in it, each
+  with its profit or loss, the day's net from closed and open trades, and the day's cash: at
+  the start, in, out, now, and what arrives later. A trade counts on the day it closed, with its
+  whole result. A date beside the heading shows an earlier day.
+- The rest of Analytics is worked out from the trades the same filters leave, which hold
+  across the two tabs until the page is reloaded. A summary comes first: net and gross result,
+  charges, hit rate, average win and loss, profit factor, the average result per trade and in
+  multiples of the risk taken, the best and worst trade, the largest drawdown, the longest run
+  of losses, how trades closed, the average time held and how many exits were not on a live
+  price; open trades' live result is counted apart. A table breaks it down by market, in three
+  groups: index options, gold and silver, and trades opened by hand. Trades opened by hand are
+  kept out of the other two, so those still measure the recommendations; the bank counts them
+  like any other trade. Shares sold are a group of their own.
 - Analytics then shows the patterns in the closed trades: the five best and the five worst,
   each opening its chart, and how trades did by weekday, by nearness to their contract's
   expiry (the day itself, the trading day before, other days), by the hour they were opened
@@ -374,11 +394,12 @@ they keep, what they are charged and when their money moves.
   - the app's name, which takes the trader back to the dashboard;
   - a status strip: whether the market on screen is open, with the time, and whether the
     live data feed is healthy and how fresh it is;
-  - the open tab's two **tickers**, shown prominently (on the index, its spot level and
-    its future; on a metal, the contract and the metal's spot price), each with its
-    change. A ticker is marked while it is at the day's high or low, held for a few
-    seconds after a touch so it never flickers, and shows a fast move when the price has
-    moved a set share in the last five minutes, stronger at twice that share;
+  - the open tab's **tickers**, shown prominently (on the index, its spot level and its
+    future; on a metal, the contract, the metal's world future and its spot price; on the
+    shares, the one that is open), each with its change. A ticker is marked while it is at
+    the day's high or low, held for a few seconds after a touch so it never flickers, and,
+    but for a share's, shows a fast move when the price has moved a set share in the last
+    five minutes, stronger at twice that share;
   - on the right, the two pages (Dashboard, Trade): Trade with the count of open trades
     and, on hover, every open trade with its live profit or loss and their total; Dashboard
     with a small count of the panels minimised, named on hover;
@@ -390,17 +411,24 @@ they keep, what they are charged and when their money moves.
   - last, on its own, the only sign of the daily broker login: a green Logout while the
     login is valid, Login while it is missing or expired, and nothing on the yearly token
     or when the data needs no login.
-- **Rates strip**, under the top bar on every page: NIFTY and SENSEX, then gold and silver
-  (MCX), each with its price and change on the day, then spot gold and silver once they
-  have a price, dimmed when they have had no recent quote. Clicking NIFTY or a metal opens
-  its tab; SENSEX and the spot prices have none.
-- **Dashboard**, with its tabs grouped by exchange: NSE — NIFTY; MCX — GOLD, GOLDM, SILVER
-  and SILVERM, where the same panels follow that contract. A tab shows only while its
-  data is available. Each exchange's label shows or hides its tabs, and its rates on the
-  strip with them (the spot prices always stay); the app remembers the choice. Hiding is
-  for the screen only: the hidden exchange's data, recommendations and trades carry on.
-  The last exchange showing cannot be hidden, and hiding the one on screen moves to the
-  first tab still shown. The dashboard shows, for the tab's market:
+- **Rates strip**, under the top bar on every page, in three groups: NIFTY and SENSEX; gold;
+  silver. Each metal's prices stand together, in the order MCX contract, world future, spot,
+  the last two once they have a price, on a ground of the metal's own colour. Each has its
+  price and change on the day. Each group can be hidden down to its name and count, so the
+  strip fits without scrolling, and the app remembers the choice. Clicking NIFTY or an MCX
+  price opens its tab; SENSEX and the world prices have none.
+- **Whether a gold or silver price is live** is marked by a dot before it, on the strip and in
+  the top bar: green while it arrives, amber when it is slow, red when it has stopped, a grey
+  ring while its market is shut. Each price is judged on its own, so one that stops shows
+  while the others go on.
+- **Dashboard**, with its tabs grouped by exchange: NSE — NIFTY; Shares — one tab for all of
+  them; MCX — GOLD, GOLDM, SILVER and SILVERM, where the same panels follow that contract. A
+  tab shows only while its data is available. Each exchange's label shows or hides its tabs,
+  and its rates on the strip with them (the world prices always stay); the app remembers the
+  choice. Hiding is for the screen only: the hidden exchange's data, recommendations and
+  trades carry on. The last exchange showing cannot be hidden, and hiding the one on screen
+  moves to the first tab still shown. The dashboard shows, for the tab's market (the shares'
+  tab has panels of its own, see "NSE shares"):
   - its summary (see each market's section);
   - the active recommendation, if any, with its details, live levels, the lots box, the
     choice of Intraday or Carry and the Paper trade action;
@@ -421,11 +449,13 @@ they keep, what they are charged and when their money moves.
     always on the page, saying so when none are open; each trade's target and stop can be
     changed from here, the trade switched between Intraday and Carry, and its chart opened;
   - the day's recommendations, with how each one turned out.
-- **Right-hand column**: the market's live panel (the option chain on NIFTY, the MCX
-  options on a metal), and below it the latest headlines. A panel minimised there goes to
-  a narrow strip on the right edge, with its name written down it, and expands from
+- **Right-hand column**: the market's live panel (the option chain on NIFTY, the MCX options
+  on a metal, the list of shares), and below it the latest headlines. A panel minimised there
+  goes to a narrow strip on the right edge, with its name written down it, and expands from
   there.
 - **Trade** page, as described under "Paper trading".
+- **The browser's own tab** names the app and what is on screen: the open tab, the page, or the
+  Admin drawer that is open.
 - **Data**: the stored figures, one set for each market the app runs, and an action to
   delete the chosen markets' raw tick data up to and including a chosen date, which first
   shows how many days and how much space will be freed, and what is kept for another
@@ -498,14 +528,15 @@ they keep, what they are charged and when their money moves.
 
 #### Operating hours and the broker login
 
-- The app follows NSE trading hours and holidays for the index, and MCX's hours (to
-  23:30, later in winter) and holidays for gold and silver. Each market is judged by its
+- The app follows NSE trading hours and holidays for the index and the shares, and MCX's hours
+  (to 23:30, later in winter) and holidays for gold and silver. Each market is judged by its
   own hours: a market that has closed is not treated as a broken feed, and one market's
   ticks never make the other look live. The top bar and the banner follow the market on
   screen.
 - The app fetches both exchanges' holidays from the broker and keeps them, with the days
   that have other hours: an evening or a morning alone, or a special session such as
-  Diwali's. On such a day everything that follows the market's close follows that day's. A
+  Diwali's. On such a day everything that follows the market's close follows that day's. The
+  days on which only the banks are shut are kept too, as nothing settles on them. A
   list the trader edits by hand stands in when none could be fetched, and wins for the days
   it names; the app says when the two disagree.
 - Outside a market's hours the app shows its last known state and makes clear,
@@ -548,8 +579,10 @@ they keep, what they are charged and when their money moves.
 
 #### Data
 
-- The index, its near-month future, the option chain, India VIX and NIFTY's sector
-  indices, from the broker's feed.
+- The index, its near-month future, the option chain with each option's greeks, India VIX and
+  NIFTY's sector indices, from the broker's feed.
+- What foreign and domestic institutions bought and sold each day, from the broker, fetched each
+  morning until the day before's figures are in.
 - GIFT Nifty is available from the broker only with a two-minute delay, so it is used for
   the overnight gap at the open, not during the session.
 
@@ -566,6 +599,10 @@ they keep, what they are charged and when their money moves.
   4. **Other markets**, with a small weight — the rupee, crude oil and gold, and GIFT
      Nifty's overnight move, which counts at the open and fades out over the first half
      hour.
+  5. **Foreign and domestic institutions** (FII and DII), among the other markets — what each
+     bought and sold the trading day before, as the exchange publishes it in the evening:
+     foreign ones by their index futures, domestic ones by their shares against their own
+     usual. Both start switched off: over the days measured, neither foretold the next.
 - Below the view, a live reading of order flow: the buying and selling pressure in the
   future's order book and trades and in the at-the-money options.
 
@@ -577,6 +614,10 @@ they keep, what they are charged and when their money moves.
   buying options only: no selling, no spreads, no multi-leg strategies.
 - The target and stop are worked out on the index's own range and carried to the option
   through how much the option moves with the index; on expiry day they are index points.
+- What time costs an option can be brought in, by two choices in the configuration, both off
+  until live expiry days show they help: no recommendation of an option that would lose more
+  than a set share of its price to time in the next half hour, and a target and stop that
+  allow for that loss and for how the option's sensitivity changes along the way.
 - Recommendations must come early and seldom be wrong. To know, the app keeps score:
   every index recommendation, taken or not, is followed to see whether its option reached
   the target or the stop first, and how much of the move was already over when it
@@ -602,11 +643,14 @@ they keep, what they are charged and when their money moves.
   Pharma, Metal, Energy, Realty, Media, Financial Services and PSU Bank), each with its
   level and change, in a block that can be closed.
 - The **option chain** in the right-hand column, showing for each strike the call and put
-  price, change, open interest, change in open interest, and implied volatility. The
+  price, change, open interest, change in open interest, and implied volatility in percent, or
+  at a switch the greeks (delta, gamma, theta, vega and rho) in their place. The
   at-the-money strike is highlighted and heavy open-interest build-up is visually
   emphasised. The put-call ratio and max-pain level are shown at the top. In place of the
   expiry date, a choice of the current and the next expiry. Each call and put price of
   the current expiry opens a ticket for a paper trade by hand.
+- A recommendation also shows how much its option moves with the index, and what it loses to
+  time in a day.
 - **The expiry week's chart**, opened from the option chain: the ten strikes nearest the
   index, calls or puts, minute by minute from the first trading day after the expiry before.
   - Its data comes from the broker's history, so the days the app was off are there. The
@@ -645,6 +689,9 @@ they keep, what they are charged and when their money moves.
   expire, read around the price of the future it is written on.
 - Spot gold and silver (XAUUSD and XAGUSD) from the spot-price provider: the middle of its
   bid and ask, with no volume.
+- The world's gold and silver futures, in dollars, from Coinbase's public prices: for each metal
+  the contract traded most, chosen again each day so that it moves to the next month by itself.
+  They are Coinbase's own contracts, not COMEX's, and follow COMEX's price closely.
 - After a restart during MCX hours, the day's recorded ticks rebuild the open-interest,
   order-flow and options readings at once, provided the recording runs up to the restart;
   after a longer stop they warm up afresh.
@@ -656,7 +703,8 @@ they keep, what they are charged and when their money moves.
   its metal's options (how the balance of puts and calls is changing, where the heaviest
   call and put open interest sits and whether it moves, and whether calls are being bid
   up against puts), and, with a small weight, other markets: the rupee, the other metal's
-  trend (read from its full future) and the metal's spot price.
+  trend (read from its full future) and the metal's world price. That is the spot price; the
+  trader can choose the world future instead, and one never stands in for the other unseen.
 - The view is worked out a few seconds after each minute, so it never competes with the
   index's work.
 
@@ -686,11 +734,13 @@ they keep, what they are charged and when their money moves.
 
 #### On screen
 
-- The contract's **card** across the panel: its price and change on the day, Buy and Sell
-  for a trade by hand, the gold/silver ratio of the two full futures, and the metal's
-  spot price with its change; behind its details toggle, the day's range, trading
-  activity, the contract's range and price limits, and the next month's price and the
-  gap to it.
+- The contract's **card** across the panel: its price and change on the day, Buy and Sell for
+  a trade by hand, the gold/silver ratio of the two full futures, and the metal's world future
+  and spot price, each with its change, and each also in rupees in the contract's own unit,
+  with the import duty, and how far the contract is above or below it. The comparison is for
+  reading only, and shows nothing while either price is old. Behind its details toggle, the
+  day's range, trading activity, the contract's range and price limits, and the next month's
+  price and the gap to it.
 - The **MCX options** panel in the right-hand column: the series in use and its expiry,
   the future it is written on and its price, and for each strike the call and put open
   interest, its change over the votes' window, price and implied volatility, with the
@@ -700,28 +750,169 @@ they keep, what they are charged and when their money moves.
   - the London and US trading sessions, as faint labelled bands behind the bars, with the
     London gold-price auctions marked; worked out in each city's own time, so clock
     changes need no edits; shown or hidden by a box, remembered;
-  - a choice of source, the same for every metal tab and remembered: the MCX contract, or
-    the metal's spot price. The spot chart has no volume, VWAP or recommendation markers,
-    and keeps the sessions and the view bar.
+  - a choice of source, the same for every metal tab and remembered: the MCX contract, the
+    metal's world future, or its spot price. The last two have no volume, VWAP or
+    recommendation markers, and keep the sessions and the view bar.
 - The volume under the chart is the contract's own.
+
+### 5. NSE shares
+
+#### The market
+
+- The shares of companies listed on NSE, on a list that starts with every one that has futures
+  and options (some 220) and to which the trader can add any other. An added share can be
+  taken off again; one with futures and options cannot, nor one that is held or on order. The
+  list follows the exchange's own changes by itself.
+- ETFs and other funds are not on it: they are not shares of a company, and their margins, tax
+  and company events differ.
+- Shares are traded by hand. The app has no market view and no recommendations for them;
+  those are to come later, as work of their own.
+
+#### Data
+
+- For every share on the list, all the time the app runs: its price, the day's range, volume
+  and average price, and the five best buyers and sellers, from the broker's feed. All of it is
+  recorded as it arrives, and is by far the most of what the app records.
+- The day's circuit limits, the highest and lowest prices a share may trade at, asked for every
+  minute, as they can change during the day.
+- The broker's own lists of the day: which shares can be traded intraday, which it lends money
+  on, and the trader's part of the price in each. What a list does not allow is refused.
+- A year of daily prices, for the share that is open.
+
+#### Orders
+
+- A share is bought and sold by orders for a number of shares, in one of three ways:
+  - **Delivery**: paid in full and kept for as long as the trader wants;
+  - **Intraday**: on a margin, bought and sold the same day, or sold first and bought back;
+  - **Margin funding** (MTF): kept like a delivery, with a part of the price borrowed.
+- An order is at the market or at a limit, and is good for its day. While it waits it can be
+  changed or withdrawn, and the money it would need is kept free for it.
+- An order trades as a real one would: only with the five best prices shown on the other side,
+  never at the last price. A large order pays more, or fills in part and waits for the rest. At
+  a circuit limit, where one side is empty, it waits.
+- A waiting limit order fills at its own price when someone comes to it, or when others trade at
+  a worse price than its own. A trade at just its price does not count, as its place in the
+  queue is not known. What one of the trader's orders has taken, another does not get.
+- An order that cannot be taken is refused with the reason, before it is sent: a price outside
+  the day's circuit limits or off the share's price step, more shares than are held (but for a
+  short sale), a share that has no intraday trading or lending, too little money, prices that
+  are not live, a target or a stop on the wrong side of the price. Shares the exchange settles
+  trade by trade cannot be sold before they have arrived.
+- What is held of a share can have a target and a stop, either or both, given with the
+  purchase or later. The target sells once a buyer pays it, and the stop once the last price
+  reaches it, each everything at the market. They stay on overnight. Buying more leaves them
+  as they are, unless the new order has its own.
+- Intraday shares are closed by the app before the market closes, at a time the trader sets.
+  Those nobody buys become a delivery holding, paid for in full.
+- Shares carry no advice.
+
+#### Selling short
+
+- Intraday, shares can be sold first and bought back the same day, to earn when the price falls.
+  Intraday a share is held or short, never both; a delivery holding is apart and is not touched.
+- A short sale that nobody sells back, as at the upper circuit limit, goes to the exchange's
+  auction on the next settlement day at the trader's cost. No feed gives what an auction pays,
+  so the app takes the exchange's own price for shares its auction cannot find, as a rule the
+  most it can cost, with the exchange's penalty. The money is kept aside until then.
+
+#### Borrowing to buy
+
+- With margin funding the trader pays the broker's percentage of the price, held as a margin, and
+  borrows the rest at the broker's interest, charged every day until the shares are sold or the
+  loan is paid off. Pledging the shares has its fee.
+- Every evening the margin is worked out again at the closing price. What is missing is taken
+  from the free money in the bank, and is free again when the price recovers; a gain frees
+  nothing.
+- When the bank cannot give it there is a **margin call**, with some days to put the money in.
+  If it is not met the shares are sold; so they are at once when the loss has eaten too much
+  of the margin.
+- The trader can pay off the loan on a share at any time. The shares are then a delivery holding.
+
+#### The hours
+
+- Orders are taken at any hour, but for the minutes in which an auction is worked out and just
+  after the close. One placed at night or on a holiday waits for the next trading day's opening
+  auction, and is looked at again then: what the new day does not allow lapses, with its reason.
+- In the **opening auction**, and for shares with futures and options the **closing auction**,
+  everyone trades at one price. Market orders and limits better than that price are filled, up to
+  what the auction traded. A limit at just the price is not, as its place in the queue is not
+  known. The app stops taking an auction's orders at the earliest moment the exchange might.
+- After the close shares to keep can be bought and sold for a few minutes at the closing price.
+- What an order did not get in the opening auction goes on to the market. An order still waiting
+  at the close lapses, but for a limit order that the closing auction takes.
+
+#### Company events
+
+- A dividend, a split or a bonus is applied on its day to the shares held the evening before.
+  A split or bonus spreads what the shares cost over all of them and keeps the purchase date;
+  the target and stop are divided as the price is. A dividend arrives in the bank some weeks
+  later, less the tax held back. A part of a share is paid in money.
+- Rights, mergers, demergers and whatever else the app does not understand change nothing by
+  themselves. They wait for the trader, who corrects the holding (how many shares, what each
+  cost, the money that came with it) or dismisses the event.
+- News of an event can be late. When a share's price does not fit its last close, or its listing
+  has changed, and no event says why, its target, stop and sales wait until the event is known or
+  the trader says what happened.
+- What company events made is counted as profit, apart from what the trades made.
+
+#### Charges and money
+
+- Each order pays what a broker and the exchange would charge, delivery and intraday apart,
+  line by line, with the depository's charge once a day for each share sold from the account.
+  Shares bought for delivery and sold the same day are charged as intraday, as on a contract
+  note.
+- Shares and money change hands on the next day that the exchange and the banks are both open.
+  Money from selling shares that have settled can be spent at once. From shares not yet settled
+  or bought with borrowed money, and an intraday profit, it arrives on that day.
+- The same paper bank pays for shares, options and futures.
+- What fell due while the app was off is done at the next start, dated as of its own day. Limits,
+  targets and stops crossed meanwhile are not looked for.
+- A replay of a recorded day trades shares intraday only, with nothing borrowed, and leaves
+  what is held alone.
+
+#### On screen
+
+- **One tab for them all**, with one share open. On the left, the share: its price, change and
+  day's range, volume, average price and circuit limits, whether it is at one, and during an
+  auction the price it would trade at; Buy and Sell; what is held of it and its waiting
+  orders; and its chart, today by the minute or a year by the day. On the right, the five best
+  buyers and sellers, a search over every share on NSE, and the list. The app remembers the
+  share that was open. The recommendation, market view, open trades and day's recommendations
+  panels are not on this tab.
+- **The ticket** shows, as the trader fills it in, what the order would trade at now, the charges
+  line by line, the money needed and free, what is held, when it settles, what would be
+  borrowed and what that costs a day, and outside the market's hours what the order would wait
+  for.
+- **Shares**, on the Trade page: what is held, each share with its quantity, average, price
+  now, the day's change and the profit or loss if it were sold now, opening to its purchases
+  with their dates; and, while there are any, the shares bought with borrowed money, those of
+  the day, those that wait for an auction, and the company events. Then the orders of today
+  and for the next day, what was sold today, and any earlier days the trader picks.
+- **In Analytics** each purchase counts once it is sold, by how it was charged and by share.
 
 ## Out of scope
 
 - Real order placement, including one-click or automatic ordering, in any app or through
   any provider.
 - Option selling, spreads, and multi-leg strategies.
-- In paper trading: physical delivery, the depth of the order book, margin calls within the
-  day, and income tax.
-- BANK NIFTY, stock options, and recommendations or trades on other indices (FINNIFTY,
-  MIDCPNIFTY, SENSEX, BANKEX). The app is built so another index could be added. SENSEX
-  is shown as a rate only.
+- In paper trading options and futures: physical delivery, the depth of the order book, and
+  margin calls within the day. In all paper trading: income tax, but for the tax a company
+  holds back from a dividend.
+- For shares: recommendations and a market view (to come later); ETFs and other funds; stop
+  orders in an auction; an order's place in the queue; a split or bonus between a short sale
+  and its auction; the broker's limit on what it lends in all, and a share leaving its lending
+  list.
+- BANK NIFTY, stock futures and options, and recommendations or trades on other indices
+  (FINNIFTY, MIDCPNIFTY, SENSEX, BANKEX). The app is built so another index could be added.
+  SENSEX is shown as a rate only.
 - Recommendations or trades on the MCX options, which are shown for reading and as
   evidence.
 - The NSE gold and silver ETFs (they could come back as a rate to read).
 - US exchange prices (the US gold and silver ETFs, the US dollar, real yields, the
-  miners). The spot prices cover the world price of the metals.
-- News and FII/DII buying and selling as inputs to the market view (the model allows for
-  them later; headlines are shown, but only for reading).
+  miners) and COMEX's own feed, which is paid for. The spot prices and Coinbase's futures cover
+  the world price of the metals.
+- News as an input to the market view (the model allows for it later; headlines are shown, but
+  only for reading), and the institutions' dealing in anything but index futures and shares.
 - Multiple users, logins for others, a service hosted for anyone else, and mobile apps.
 - A sign-in in the app itself. (On a server, the password is asked in front of it.)
 - Scripting the broker's daily login.
@@ -733,14 +924,13 @@ they keep, what they are charged and when their money moves.
   evidence on pulled history (data is stored so this becomes possible).
 
 Considered and left for later: zoom buttons on the charts; showing one panel full screen;
-dragging panels to re-order them; recommending options a few strikes in or out of the
-money instead of at the money (analysed in
-[strike_ladder_analysis.md](strike_ladder_analysis.md)); more evidence for gold and silver
-(multi-day levels from daily candles with open interest, a volatility gauge to size
-targets and stops, the US gold and silver futures, which are not free); a stop confirmed
-over a few seconds with a hard stop further out, a pause after a stop, and break-even or
-trailing stops; a re-weighted index view, which the measurement did not support. Notes on
-some of them are under "Deferred" in [enhancements.md](enhancements.md).
+dragging panels to re-order them; recommending options a few strikes in or out of the money
+instead of at the money (analysed in [strike_ladder_analysis.md](strike_ladder_analysis.md));
+more evidence for gold and silver (multi-day levels from daily candles with open interest, a
+volatility gauge to size targets and stops); a stop confirmed over a few seconds with a hard
+stop further out, a pause after a stop, and break-even or trailing stops; a re-weighted index
+view, which the measurement did not support. Notes on some of them are under "Deferred" in
+[enhancements.md](enhancements.md).
 
 ## Assumptions and defaults chosen during planning
 
@@ -757,7 +947,7 @@ are those the trader ran with on 20/12/2026, and a new installation starts on th
   tax on the sale, 0.15 % of an option's premium or 0.01 % of a future's value; the exchange's
   and the regulator's fees; stamp duty on the purchase; ₹50 when the app closes the trade for
   the trader; and 18 % GST on the brokerage and the fees. An option held to its expiry pays
-  0.15 % of what it is worth.
+  0.15 % of what it is worth. The shares' charges are below.
 - The paper bank opens with ₹25 lakh. A gold future, full or mini, holds a margin of 10 %
   of its value; a silver one 12 %.
 - A trade is squared off at least 10 minutes before its contract stops trading. A margin
@@ -775,6 +965,8 @@ are those the trader ran with on 20/12/2026, and a new installation starts on th
 - The yearly token is taken to last a year from when it was saved, as the broker does not
   say when it was made. On it, a new day starts from 08:45.
 - The holiday lists are asked for before the feed starts, then hourly.
+- A gold or silver price is marked slow after 3 seconds without a new one and stopped after 9.
+  Spot silver, quieter by nature, has 30 and 90 seconds, and the world futures 10 and 30.
 - A hover preview opens after about a quarter of a second, so passing the mouse across
   the top bar opens none.
 - After a feed gap, the missed minutes are asked for a few seconds after the feed returns,
@@ -785,9 +977,10 @@ are those the trader ran with on 20/12/2026, and a new installation starts on th
   closed, and the sectors block open. The chart starts at 1-minute bars with its
   view bar shown, from the MCX contract with the sessions shown on a metal; a trade's
   chart starts with the underlying, the advice and the view bar shown; the expiry week's
-  chart starts with the index's line shown, and the Bank statement newest first. These
-  choices, the panel sizes, the order, what is minimised and which exchanges' tabs are
-  hidden are remembered on the trader's computer.
+  chart starts with the index's line shown, the option chain with open interest, the rates
+  strip with all three groups, and the Bank statement newest first. These choices, the panel
+  sizes, the order, what is minimised and which exchanges' tabs are hidden are remembered on the
+  trader's computer.
 - The 52-week high and low are worked out from a year of daily prices from the broker and
   include today.
 
@@ -796,7 +989,10 @@ are those the trader ran with on 20/12/2026, and a new installation starts on th
 - A recommendation needs a view of 0.65; below 0.20 the view is neutral.
 - Price trend carries 50 % of the view, open interest 30 % and premium behaviour 20 %,
   sharing what other markets leave; on expiry day open interest counts half. The change in
-  implied volatility starts switched off.
+  implied volatility and the institutions' dealing start switched off.
+- Net buying by the institutions reads as bullish, and either can be turned round. Domestic ones
+  are read against their average over 20 trading days.
+- The two choices about what time costs an option are off. Both count 30 minutes.
 - Target and stop: the stop 3 times the index's one-minute average true range (over 25
   minutes), carried to the option through how much it moves with the index; the target 1.5
   times the stop; the stop held between 8 % and 25 % of the premium. With fixed
@@ -831,7 +1027,11 @@ are those the trader ran with on 20/12/2026, and a new installation starts on th
 - The options: the series rolls two days before it expires; ten strikes either side of
   the price, re-centred when the price moves three strikes; their readings compare now
   with 30 minutes before.
-- The spot price's move is measured over 15 minutes and counts in full at 0.25 %.
+- The view reads the spot price, not the world future. Its move is measured over 15 minutes and
+  counts in full at 0.25 %.
+- The import duty in the comparison with the world price is 15 % (10 % customs duty and 5 %
+  cess), for the trader to correct. Neither price may be over 3 minutes old. After 17:00, when
+  the currency market is shut, the last rupee rate is used and its time is shown.
 - After a restart, recorded ticks are used only if the recording ran to within 5 minutes
   of the restart.
 - US data releases pause metal recommendations from 15 minutes before to 15 minutes
@@ -841,6 +1041,31 @@ are those the trader ran with on 20/12/2026, and a new installation starts on th
 - The spot day for the tickers' high and low is the spot market's own: 18:00 to 17:00 New
   York time.
 
+**NSE shares**
+- The rules and rates are Upstox's and the exchange's as read on 24/12/2026. Most of the figures
+  here are settings.
+- The list holds at most 1,200 shares, what one broker login can carry beside the other markets.
+- A ticket starts at one share, or one lot for a small company's.
+- No new intraday order from 15:15; the square-off is at 15:20.
+- Charges: brokerage of ₹20 an order for delivery, and 0.1 % of the value, at most ₹20, for
+  intraday; transaction tax of 0.1 % on a delivery's purchase and sale, and 0.025 % on an
+  intraday sale; stamp duty of 0.015 % and 0.003 % on the purchase; ₹20 a day to the depository
+  for each share sold; the exchange's and regulator's fees and GST; and ₹50 when the app squares
+  off.
+- Orders for the opening auction are taken from 09:00 to 09:08, at the market until 09:05; for
+  the closing one from 15:31 to 15:38, at the market until 15:36. The session at the closing
+  price is from 15:50 to 16:00, and orders after it are for the next trading day. The closing
+  auction trades within 3 % of its reference price.
+- A short sale nobody sells back costs the auction day's closing price and 20 %, or the highest
+  price since the sale if that is more, and a penalty of 0.05 %.
+- Margin funding: interest of ₹20 a day for every ₹40,000 borrowed, a part of one as a whole; ₹20
+  for pledging the shares, and again for freeing them; five trading days to meet a margin call;
+  sold at once past a loss of 70 % of the margin.
+- A dividend arrives 30 days after its day, as no payment date is published. 10 % tax is held
+  back once a company has paid more than ₹10,000 in the tax year. Bonus shares can be sold
+  from the second trading day after theirs, split shares at once.
+- A price more than 8 % from its last close, with no event to say why, does not fit.
+
 ## Before it can run live
 
 - The trader opens a broker account with a free, official data API (Upstox is the chosen
@@ -848,7 +1073,8 @@ are those the trader ran with on 20/12/2026, and a new installation starts on th
   registers an API application to obtain credentials.
 - For spot gold and silver, an account with a cTrader broker (a demo account is enough)
   and an application registered for its market-data API, whose token the trader pastes
-  into the app. Without it the app runs as before, and the spot votes carry no weight.
+  into the app. Without it the app runs as before, and the spot votes carry no weight. The
+  world futures need no account.
 - When an app runs on a server (planned): a domain name pointing at it, so the app is
   served over HTTPS, and a broker account of the server's own, so each machine has its own
   login.

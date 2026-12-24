@@ -153,16 +153,17 @@ In the order they were built; the sections below follow the same order.
 | E88 | The holiday lists, fetched and kept | 22/12/2026 | built; the hourly refresh still to be seen live |
 | E89–E91 | The expiry week's chart, by day, with the index | 22/12/2026 | built; Refresh still to be seen live |
 | E92 | Targets and stops on the exchange's tick | 22/12/2026 | built |
+| — | Docs compaction | 22/12/2026 | done |
 | E93 | FII and DII activity in NIFTY's macro group | 23/12/2026 | built |
-| E94–E96 | Today on the Analytics tab | 23/12/2026 | built |
+| E94–E96 | Today on the Analytics tab, "Balance" on the statement, the view in the browser's tab | 23/12/2026 | built |
 | E97 | Whether gold and silver prices are live | 23/12/2026 | built |
 | E98 | World gold and silver futures, and MCX against the world price | 23/12/2026 | built; the live start with all three connections still to be seen |
 | E99 | The rates strip in groups | 23/12/2026 | built |
 | E100 | Code clean-up and one vocabulary | 23/12/2026 | built |
 | E101 | NIFTY's IV in percent | 24/12/2026 | built |
 | E102 | The greeks | 24/12/2026 | built: recorded, shown, and in the signals (off) |
-| E103 | Paper trading NSE shares | 24/12/2026 | built: app lists, seeing shares, buying and selling, company events, short selling, margin funding, auctions |
-| — | Docs compaction | 22/12/2026 | done |
+| E103 | Paper trading NSE shares: app lists, seeing shares, buying and selling, company events, short selling, margin funding, auctions | 24/12/2026, code review 25/12/2026 | built; the auctions, the charges and the disk's growth still to be seen live |
+| — | Docs compaction | 25/12/2026 | done |
 | E86 | A cloud server | — | planned: [deploy.md](deploy.md), Part 3 |
 | S3 | Switch the trigger on, on evidence | — | planned: after five live sessions of shadow data |
 
@@ -2959,46 +2960,6 @@ day.
 typed, stepped, changed and refused, a gold future kept in whole rupees, a signal's fired and
 live levels and the trade from it, and a target on the trade's chart.
 
-## Milestone E93 — FII and DII activity (23/12/2026, enhancement 93)
-
-**Goal:** what foreign and domestic institutions did the day before, in NIFTY's macro group.
-
-**Built:**
-- core: `InstitutionDay` (`market/institutions.py`) and the `InstitutionSource` capability.
-- upstox: `/v2/market/fii` and `/v2/market/dii` (`market/institutions.py`), read back from the
-  latest day; Upstox's page describes `from` and the amounts wrongly (spec §19.6).
-- nse: the table `institution_days` (`003_institutions.sql`), the morning's fetch
-  (`market/institutions.py`), the votes `fii_activity` and `dii_activity`
-  (`indicators/institutions.py`), their switches (off at first) and four parameters. The replay
-  tools copy the figures.
-- The research tool lists a factor that holds one value all day, which it used to leave out.
-- Page: the two factors' names and explanations.
-
-**Checked:** the real fetch into a scratch database (181 days, 01/04 to 22/12/2026). Two pulled
-days rebuilt with the votes off give every bias minute and signal exactly as without the
-figures; switched on, the bias moves by up to 0.10 (a rebuild has no rupee, crude or gold, so
-they carry the whole macro share there; live, 2% each). Neither vote foretells the next session
-(spec §20.5).
-
-## Milestone E96 — Today on the Analytics tab (23/12/2026, enhancements 94 to 96)
-
-**Goal:** today's trades, their profit or loss and the day's cash in one place.
-
-**Built:**
-- trade: `GET /paper-trades/day` (spec §8.11): `PaperTradeStore.held_between` and
-  `PaperBank.day_cash`. The statement's end is now left out, as the trades' is: a statement up to a
-  day used to list the next day's arrivals.
-- Page: `TradeDay` and `lib/tradeDay.ts`, first on the Analytics tab.
-- Two small page changes: the bank statement's last column reads "Balance" (94), and the browser's
-  tab names the view (95).
-
-## Milestone E97 — Whether gold and silver prices are live (23/12/2026, enhancement 97)
-
-**Goal:** a gold or silver price that has stopped is seen at once, wherever it is shown.
-
-**Built:** page only: `core/lib/liveness.ts` and `PriceDot`, bullion's limits and hours
-(`modules/bullion/liveness.ts`), on the rates strip and the top bar's tickers (spec §11.2).
-
 ## Docs compaction (22/12/2026)
 
 **Goal:** the enhancements built since the last merge become requirements, and every document
@@ -3042,7 +3003,47 @@ says what the app is today, starting from the requirements.
   like the others, dates written one way.
 - `README.md`, `CLAUDE.md`, `tdv2.md`: point at [deploy.md](deploy.md), the server's plan.
 
-## Milestone E98 — World gold and silver futures, and MCX against the world price
+## Milestone E93 — FII and DII activity (23/12/2026, enhancement 93)
+
+**Goal:** what foreign and domestic institutions did the day before, in NIFTY's macro group.
+
+**Built:**
+- core: `InstitutionDay` (`market/institutions.py`) and the `InstitutionSource` capability.
+- upstox: `/v2/market/fii` and `/v2/market/dii` (`market/institutions.py`), read back from the
+  latest day; Upstox's page describes `from` and the amounts wrongly (spec §19.6).
+- nse: the table `institution_days` (`003_institutions.sql`), the morning's fetch
+  (`market/institutions.py`), the votes `fii_activity` and `dii_activity`
+  (`indicators/institutions.py`), their switches (off at first) and four parameters. The replay
+  tools copy the figures.
+- The research tool lists a factor that holds one value all day, which it used to leave out.
+- Page: the two factors' names and explanations.
+
+**Checked:** the real fetch into a scratch database (181 days, 01/04 to 22/12/2026). Two pulled
+days rebuilt with the votes off give every bias minute and signal exactly as without the
+figures; switched on, the bias moves by up to 0.10 (a rebuild has no rupee, crude or gold, so
+they carry the whole macro share there; live, 2% each). Neither vote foretells the next session
+(spec §20.5).
+
+## Milestone E96 — Today on the Analytics tab (23/12/2026, enhancements 94 to 96)
+
+**Goal:** today's trades, their profit or loss and the day's cash in one place.
+
+**Built:**
+- trade: `GET /paper-trades/day` (spec §8.11): `PaperTradeStore.held_between` and
+  `PaperBank.day_cash`. The statement's end is now left out, as the trades' is: a statement up to a
+  day used to list the next day's arrivals.
+- Page: `TradeDay` and `lib/tradeDay.ts`, first on the Analytics tab.
+- Two small page changes: the bank statement's last column reads "Balance" (94), and the browser's
+  tab names the view (95).
+
+## Milestone E97 — Whether gold and silver prices are live (23/12/2026, enhancement 97)
+
+**Goal:** a gold or silver price that has stopped is seen at once, wherever it is shown.
+
+**Built:** page only: `core/lib/liveness.ts` and `PriceDot`, bullion's limits and hours
+(`modules/bullion/liveness.ts`), on the rates strip and the top bar's tickers (spec §11.2).
+
+## Milestone E98 — World gold and silver futures, and MCX against the world price (23/12/2026, enhancement 98)
 
 - `bullion:indicators/parity.py`, `WorldOut` on each contract's snapshot, `MacroMarket.usdinr`,
   `bullion.import_duty_pct`, and the line on an MCX tab's card (`modules/bullion/worldPrice.ts`).
@@ -3052,41 +3053,65 @@ says what the app is today, starting from the requirements.
   source and the card; `bullion.world_price`, spot at first. Spec §24.4.
 - Next: compare the vote on spot and on the futures over about five recorded days.
 
-## Milestone E99 — The rates strip in groups
+## Milestone E99 — The rates strip in groups (23/12/2026, enhancement 99)
 
 - `Rate.family` and `RateGroup` (`core/components/RatesStrip`): the indices, gold and silver, each
   hidden or shown by its own switch; the gold and silver theme colours in `index.css`. Spec §11.2.
 
-## Milestone E100 — Code clean-up and one vocabulary
+## Milestone E100 — Code clean-up and one vocabulary (23/12/2026, enhancement 100)
 
 - The code speaks in intent.md's words: the trades summary (once the journal), margin held,
   `appGuard`. Comments cite the spec, not enhancement or milestone numbers.
 - Stale file references corrected, unused code removed. What the app works out is unchanged.
 
-## Milestone E101 — NIFTY's IV in percent
+## Milestone E101 — NIFTY's IV in percent (24/12/2026, enhancement 101)
 
 - `core:indicators/greeks.py:iv_percent` and `LegState.iv_pct`: the ATM IV, the page's chain and the
   Black-Scholes delta read percent; ticks and `chain_minutes` keep the feed's fraction. The
   synthetic feed sends a fraction on every market. Spec §19.2.
 
-## Milestone E102 — The greeks
+## Milestone E102 — The greeks (24/12/2026, enhancement 102)
 
-- **Stage 1, recorded (built).** `gamma`, `theta`, `vega` and `rho` on `Tick` and `LegState`; columns on
-  `ticks`, `chain_minutes` and `signal_outcomes` (nse migration 004) and `bullion_ticks` (core 009).
-  Spec §19.2.
+- **Stage 1, recorded (built).** `gamma`, `theta`, `vega` and `rho` on `Tick` and `LegState`;
+  columns on `ticks`, `chain_minutes` and `signal_outcomes` (nse migration 004) and `bullion_ticks`
+  (core 009). Spec §19.2.
 - **Stage 2, shown (built).** The OI / Greeks switch on the option chain, the signal card's line
   (`delta` and `theta` on `LiveLevels`), the Data drawer; `core:indicators/greeks.py:black76_greeks`,
   which the synthetic feed sends. Spec §19.2.
 - **Stage 3, in the signals (built), off.** `max_decay_pct` with the no-fire reason `decay_fast`;
   `level_greeks = all` for target and stop from delta, gamma and decay; `decay_minutes`; the greeks
   worked out where the feed sends none; `gamma_used` and `decay_used` on `signals` (core
-  migration 010). Spec §21.5. Judged over 26 replayed days: neither switched on (the figures are
-  in enhancements.md, item 102). `research rebuild --set` takes a parameter newer than the app's
+  migration 010). Spec §21.5. `research rebuild --set` takes a parameter newer than the app's
   last saved version.
 
-## Milestone E103 — Paper trading NSE shares
+**Tried by replay (24/12/2026):** NIFTY's live rule over 26 days, one lot a signal, net of ₹60 a
+trade: the 22 rebuilt days of 16/11 to 16/12 and the recorded 18, 21, 22 and 23/12.
 
-Seven stages, each with something to look at (enhancements.md, item 103, has the decisions).
+| | Signals | To 05/12 | After 05/12 | All |
+|---|---|---|---|---|
+| Both off | 134 | −₹3,749 | +₹8,017 | +₹4,268 |
+| Decay limit 1 % | 62 | +₹7,030 | +₹6,414 | +₹13,443 |
+| Decay limit 3 % | 75 | +₹6,047 | +₹2,232 | +₹8,279 |
+| Decay limit 5 % | 93 | +₹2,670 | +₹1,227 | +₹3,897 |
+| Levels with all the greeks | 134 | +₹2,160 | +₹9,157 | +₹11,317 |
+
+- *The decay limit* does better in the first half and worse in the second. It is close to "no
+  signals on expiry day": 1 % and 3 % gain on five of the six expiry days (all rebuilt), and are
+  ₹7,000 to ₹7,800 worse on the sixth, 22/12, the only one recorded live.
+- *The levels* are ahead in both halves, but one day (23/11) gives ₹7,514 of the ₹7,049 gained; the
+  other 25 days lose ₹465 between them. On the four recorded days they are ₹696 behind, and ₹2,298
+  behind on the shadow rule's 68 signals.
+- A rebuilt day's prices inside a minute are a guess, which matters most to a near target or stop.
+- Of 83 NIFTY signals on record (10 live, 73 shadow), the 38 on expiry days, where decay is
+  fastest, did better (24 targets, 10 stops) than the 45 others (8 and 24): a decay limit would have
+  cut the better ones. The sample is small.
+
+So both stay off, to be tried again once more expiry days have been recorded live.
+
+## Milestone E103 — Paper trading NSE shares (24/12/2026, enhancement 103)
+
+Seven stages, each with something to look at. The owner's decisions, the builder's calls and the
+sources of each rule are in item 103 (`git show 6181b43:docs/enhancements.md`).
 
 - **Stage 1, app lists (built).** `APP=nse,bullion` for the backend, page, bundle and gate:
   `core:apps.py:find_app` joins the declarations in the order of their `position`,
@@ -3154,10 +3179,54 @@ Seven stages, each with something to look at (enhancements.md, item 103, has the
     hours are enforced.
   - Not seen live: how Upstox's feed shows a share in the closing auction, and any share in the
     pre-open (NIFTY's future was used to learn it).
-- **Code review (built).** The seven stages read again, and the faults found put right, each with a
-  test that failed first: fills at midnight and from volume already gone, a purchase's charges lost
-  to a sale on the same tick, levels lost when buying more, the app's own orders open to change. A
-  property test now checks that waiting orders never get more than was there for them.
+- **Code review (built, 25/12/2026).** The seven stages read again, and the faults found put right,
+  each with a test that failed first: fills at midnight and from volume already gone, a purchase's
+  charges lost to a sale on the same tick, levels lost when buying more, the app's own orders open
+  to change. A property test now checks that waiting orders never get more than was there for them.
+
+## Docs compaction (25/12/2026)
+
+**Goal:** enhancements 93 to 103 become requirements, and every document says what the app is
+today, starting from the requirements.
+
+**Changed in intent.md** (before → after), with the enhancement each comes from:
+- **A third market, NSE shares** (103), with a section of its own ("5. NSE shares"): bought and
+  sold on paper by hand, for delivery, intraday, short or with borrowed money, with the exchange's
+  auctions, company events, charges and settlement. Delivery and the depth of the order book in
+  paper trading: out of scope → still so for options and futures, but part of it for shares.
+- **Four apps, and lists of them** (103): the full suite, the index or the metals → those and
+  shares, and any of the three together (`nse,shares`).
+- **What institutions did the day before** (93): FII and DII dealing out of scope → evidence in
+  NIFTY's view, switched off at first. New: evidence of unknown worth starts switched off.
+- **The world's gold and silver futures** (98): the spot price alone → futures from a third source
+  beside it, on the strip, the card and the chart; the contract against the world price in
+  rupees; a choice of which one the metals' view reads.
+- **Whether a gold or silver price is live** (97): dimmed when old → a dot of its own on each.
+- **The rates strip in three groups** (99), each metal's prices together, each group hidden at a
+  click; before, one row with the spot prices last.
+- **Today first on Analytics** (96), "Balance" on the bank statement (94), and the view's name in
+  the browser's tab (95).
+- **The greeks** (102) on the option chain and the recommendation, and two choices that bring time's
+  cost into NIFTY's recommendations, both off. Implied volatility is in percent (101).
+- **Defaults**: those of shares, the prices' liveness, the import duty and the institutions' votes.
+
+**Also done**, documents and comments only, no code changed:
+- `enhancements.md`: items 93 to 103 taken out as merged (their text is in `6181b43`). What they
+  left to decide or to see live is under "Open". Numbering carries on from 104.
+- `plan.md`: the 22/12/2026 compaction put in its place before E93, the headings of E98 to E103
+  dated with their enhancement, and the figures of the replay behind E102 brought in from item 102.
+- `spec.md`: the layout (§2.1) has the share book, the upstox package's newer files and the gate's
+  scripts; macro is in every app but `shares` (§16); the largest modules (§28), the share orders'
+  tests (§29) and five open items (§31).
+- `dd.md`: the entries from before shares and Coinbase (apps, roles, connections, tabs, tickers,
+  clocks, the instrument file), three abbreviations, and the terms put back in order.
+- `signal.md`: says that shares have no signals, and that `world_metal` can read either world price.
+- `developer.md`: shares, Coinbase and the newer capabilities in the opening sections.
+- `deploy.md`: a note on what came after it: the `shares` app, app lists, and that 100 GB is too
+  small a disk for `full` with the shares' ticks. Its plan and decisions are as they were.
+- `README.md`: shares in the introduction, the tabs and the layout; what is still open as a list.
+- `CHANGELOG.md`: "Unreleased" says what E103 brings, for the next release.
+- `CLAUDE.md`: the owner name of the world futures' keys.
 
 ## Milestone E86 — A cloud server (planned)
 
@@ -3181,13 +3250,16 @@ The plan, the owner's decisions and the steps are in [deploy.md](deploy.md), Par
 Not planned in detail; listed so the design keeps room for them. Ideas looked at and left
 for later are under "Deferred" in [enhancements.md](enhancements.md).
 
-1. **News and FII/DII inputs** as additional evidence groups with their own slower pollers.
+1. **News** as an additional evidence group with its own slower poller. (FII and DII activity is
+   in NIFTY's macro group since E93, switched off.)
 2. **Replay and tuning tools**: step through a past day, change weights, see how signals
    would have changed. (Partly there: `nse:tools/score.py` replays recorded days with trial
    parameters and prints the scorecard.)
 3. **Back-testing** over the stored history.
-4. **Further instruments**: FINNIFTY, MIDCPNIFTY, SENSEX, BANKEX, then stock options. (MCX
-   gold, silver and their minis are markets of their own, E4 to E29. SENSEX is a rate only.)
+4. **Signals for shares**, which are traded by hand (E103) and recorded meanwhile.
+5. **Further instruments**: FINNIFTY, MIDCPNIFTY, SENSEX, BANKEX, then stock options. (MCX
+   gold, silver and their minis are markets of their own, E4 to E29, and so are NSE's shares.
+   SENSEX is a rate only.)
 
 ## Working agreements
 

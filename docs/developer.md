@@ -12,7 +12,7 @@ Companion documents:
 - [signal.md](signal.md): every vote, rule and parameter explained in depth for a
   non-developer.
 - [spec.md](spec.md): the design, in parts (spec §5 to §13 core, spec §17 to §22 NSE, spec
-  §23 to §27 bullion).
+  §23 to §27 bullion, spec §32 shares; the paper trades and the share book are in spec §8).
 - [dd.md](dd.md): the data dictionary.
 
 Paths are relative to `backend/packages/` unless they start with `frontend/`, `config/` or
@@ -102,21 +102,23 @@ order:
 ### Connections and roles: what a connector adds
 
 A connector package declares a `ConnectorDeclaration` (`core:connections.py`) in the
-`tradedisha.connectors` entry points (`upstox:connector.py`, `ctrader:connector.py`): its
-`name`, `open(ConnectorContext)` returning its `Connection`, `settings_model`, `routers`,
-`event_kinds`, `latency_hops`, and offline `history` and `instruments` for the tools.
+`tradedisha.connectors` entry points (`upstox:connector.py`, `ctrader:connector.py`,
+`coinbase:connector.py`): its `name`, `open(ConnectorContext)` returning its `Connection`,
+`settings_model`, `routers`, `event_kinds`, `latency_hops`, and offline `history` and `instruments`
+for the tools.
 
-A `Connection` has `auth_state()`, `login_kind()`, `open_stream()` (a `MarketDataProvider`, or
-None while it cannot open), `housekeeping(now_ms)` and `close()`, and serves **capabilities**:
+A `Connection` has `auth_state()`, `login_kind()`, `open_stream()` (a `MarketDataProvider`, or None
+while it cannot open), `housekeeping(now_ms)` and `close()`, and serves **capabilities**:
 `InstrumentSource`, `CandleSource`, `DailyCandleSource`, `QuoteSource`, `OptionChainSource`,
-`NewsSource`, `LoginState`, `MarketDaySource` (holidays), `ShareMargins` (shares), and for
-a spot stream `SpotHistory`.
-They are protocols in core's types, so no broker JSON, URL or token reaches a market. Markets ask
-for a role, `exchange_feed` (NSE, MCX, NCD keys) or `spot_metals` (XAUUSD, XAGUSD), never a
-broker. The session's `ConnectionHub` binds each role to a connection, counts each market's keys
-per connection (a key two markets want is subscribed once and dropped when neither does), pumps
-every stream onto the one tick bus, and reports health per connection. Replay and synthetic are
-one `StandIn` stream on `exchange_feed`.
+`NewsSource`, `LoginState`, `MarketDaySource` (holidays), `InstitutionSource` (FIIs and DIIs),
+`ShareMargins` and `CompanyEventSource` (shares), and for a world price's stream `SpotHistory` and
+`FuturesSource`. They are protocols in core's types, so no broker JSON, URL or token reaches a
+market. Markets ask for a role, `exchange_feed` (NSE, MCX, NCD keys), `spot_metals` (XAUUSD,
+XAGUSD) or `metal_futures` (the world's gold and silver futures), never a broker. The session's
+`ConnectionHub` binds each role to a connection, counts each market's keys per connection (a key
+two markets want is subscribed once and dropped when neither does), pumps every stream onto the one
+tick bus, and reports health per connection. Replay and synthetic are one `StandIn` stream on
+`exchange_feed`.
 
 ### Start-up, in order
 
@@ -260,19 +262,20 @@ The session decides **what to listen to** before any data flows.
    (`core:connections.py`: `installed_connectors()` reads the `tradedisha.connectors` entry
    points; `upstox:connection.py:UpstoxConnection` holds the login, socket, REST calls and
    instrument files, `ctrader:connection.py:CtraderConnection` the spot stream and its
-   credentials). Nothing connects yet.
+   credentials, `coinbase:connection.py:CoinbaseConnection` the world futures' public
+   prices). Nothing connects yet.
 2. `build_state` also picks the **app** (`TRADEDISHA_APP`, `core:modules.py:select_app`):
    full, nse, shares or bullion, each declared in `backend/apps/` as an ordered list of market
-   modules. Each market package declares an `AppModule` (`nse:module.py`,
+   modules. Each market package declares an `AppModule` (`nse:module.py`, `shares:module.py`,
    `bullion:module.py`, `macro:module.py`, in the `tradedisha.modules` entry-point group)
    that gives its routers, its frame source, its signal part and its **market part**. The
    first market in the app gives the app its clock, liveness and status banner.
 3. `core:market/session.py:Session` builds each module's part (`nse:market/part.py:NseMarket`,
-   `bullion:market/part.py:BullionMarket`, `macro:market/part.py:MacroMarket`) and drives
-   them in the app's order. `Session.start` runs `_start` once per day. The Upstox login
-   callback calls it (`upstox:api/auth.py`, through `AppState.start_session`); on the
-   Analytics Token `core:main.py:watch_new_day` does, each morning (spec §14.4). The
-   synthetic and replay feeds start at once.
+   `shares:market/part.py:SharesMarket`, `bullion:market/part.py:BullionMarket`,
+   `macro:market/part.py:MacroMarket`) and drives them in the app's order. `Session.start` runs
+   `_start` once per day. The Upstox login callback calls it (`upstox:api/auth.py`, through
+   `AppState.start_session`); on the Analytics Token `core:main.py:watch_new_day` does, each
+   morning (spec §14.4). The synthetic and replay feeds start at once.
 4. `Session._start` calls each part's `load(today)`, in order. `NseMarket.load`:
    - `_load_instruments`: the day's instrument master and each index's spot price, from
      the `exchange_feed` connection's capabilities (`instruments`, `ltp`); a replay
@@ -294,16 +297,17 @@ The session decides **what to listen to** before any data flows.
      restart. Markets call capabilities (`CandleSource.intraday`, `QuoteSource.quotes`,
      ...), never a broker's URL or token.
 
-   NSE's load raises if it fails, before anything is wired. Bullion's and macro's fail
-   soft, so the index feed always starts. Then the session:
-   - `_build_hub`: a `ConnectionHub` with each role bound as the settings say
-     (`exchange_feed` → Upstox, `spot_metals` → cTrader), or one replay or synthetic
-     stand-in for the exchange feed. `_want_keys` puts each part's `starting_keys` on it
-     under the market's name (a key two markets want is subscribed once), and
-     `hub.open()` connects, subscribes and starts one pump per stream. Then the background
-     tasks: `_housekeeping` (every 0.5 s: every part's `close_minutes`, the chart bars,
-     every part's `timers`, then `track_gaps`, each connection's upkeep and health), the
-     resubscribe queue (`hub.change(owner, ...)`), and each part's `tasks()`.
+   NSE's load raises if it fails, before anything is wired. The shares', bullion's and
+   macro's fail soft, so the index feed always starts (the shares' raises when they are the
+   app's first market). Then the session:
+   - `_build_hub`: a `ConnectionHub` with each role bound as the settings say (`exchange_feed` →
+     Upstox, `spot_metals` → cTrader, `metal_futures` → Coinbase), or one replay or synthetic
+     stand-in for the exchange feed. `_want_keys` puts each part's `starting_keys` on it under the
+     market's name (a key two markets want is subscribed once), and `hub.open()` connects,
+     subscribes and starts one pump per stream. Then the background tasks: `_housekeeping` (every
+     0.5 s: every part's `close_minutes`, the chart bars, every part's `timers`, then `track_gaps`,
+     each connection's upkeep and health), the resubscribe queue (`hub.change(owner, ...)`), and
+     each part's `tasks()`.
 5. A start that fails after the wiring is undone by `_undo_start`, so a retried login
    wires everything once.
 
@@ -477,8 +481,8 @@ Tests: `backend/packages/nse/tests/indicators/test_indicators.py`,
 
 #### Step 6: the votes become one bias
 
-`core:engine/aggregator.py:aggregate(results, weights=..., neutral_band=..., is_expiry_day=..., off=...)`,
-with NIFTY's weights and band from its section:
+`core:engine/aggregator.py:aggregate(results, weights=..., neutral_band=..., is_expiry_day=...,
+off=...)`, with NIFTY's weights and band from its section:
 
 1. **Group weights** (`nse:parameters.py:effective_group_weights`): macro takes `weights.macro`
    (0.10) and the others keep their proportions in the rest, giving trend 0.45, OI 0.27, premium
@@ -735,9 +739,10 @@ Tests: `backend/packages/bullion/tests/test_bias.py`,
    `[project.entry-points."tradedisha.connectors"]`.
 2. **Settings and secrets.** A settings model; every credential it reads goes through
    `core:logs.py:hide_in_log`, so no log shows it.
-3. **Its role.** `exchange_feed`, `spot_metals` or `metal_futures` (a new role goes in `core:connections.py`),
-   bound in each app's `bindings` and by the settings of the role's name. A new key segment
-   that is a side market is named in `core:connections.py` (`spot_key`, `world_future_key`).
+3. **Its role.** `exchange_feed`, `spot_metals` or `metal_futures` (a new role goes in
+   `core:connections.py`), bound in each app's `bindings` and by the settings of the role's name. A
+   new key segment that is a side market is named in `core:connections.py` (`spot_key`,
+   `world_future_key`).
 4. **Its data and routes.** Tables in its `<name>:store/migrations/`, routes, event kinds, latency
    hops.
 5. **No trading.** `core:tests/test_no_orders.py` scans it. A broker whose API can trade

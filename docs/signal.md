@@ -5,7 +5,8 @@ put" signal: what data goes in, how it becomes a single bias number each minute,
 entry rules, how targets and stops are set, how a signal ends, and how every signal is
 scored afterwards. Section 1 sets out what every market shares; Part A (sections 2 to 13)
 is NIFTY's engine, which buys a call or a put, and Part B (sections 14 to 24) the engine
-for gold and silver, which buys or sells a future.
+for gold and silver, which buys or sells a future. NSE's shares have no bias and no signals:
+they are traded by hand (spec §32), so they are not in this document.
 
 It describes the code as it stands. The design reference is spec.md: spec §7 (what the
 markets share), spec §20 and §21 (NIFTY), and spec §25 and §26 (gold and silver). Most
@@ -376,9 +377,9 @@ day before, and the reading holds all day. It can lean a day one way; it cannot 
   only buying more than usual says anything.
 - **Sign:** `macro.fii_direction` and `macro.dii_direction`: `follow` (net buying is bullish)
   or `fade`.
-- **Both start switched off,** as they have not been found to foretell the next day (spec §20.5). They are
-  shown, and scored in the stored evidence, without weight. With both on, and the rupee, crude
-  and gold live, each of the five macro votes carries 2% of the bias.
+- **Both start switched off,** as they have not been found to foretell the next day (spec §20.5).
+  They are shown, and scored in the stored evidence, without weight. With both on, and the rupee,
+  crude and gold live, each of the five macro votes carries 2% of the bias.
 
 **Worked example:** on 22/12/2026 FIIs bought 13,283 index futures and sold 17,864, holding
 196,944: −4,581 / 196,944 = −2.3%, which scores −2.3 / 7 = **−0.33** on 23/12/2026.
@@ -671,9 +672,9 @@ moves above stay the same, but what they are worth in premium also counts:
 - **decay**: `signal.decay_minutes` (30) of it comes off both levels.
 
 Example: a call at ₹150, delta 0.5, gamma 0.004, theta −96, expiry day's 40 and 20 points. The
-target is 150 + 20 + ½ × 0.004 × 40² − 2 = ₹171.20 (₹170 on delta alone), the stop 150 − 10 +
-½ × 0.004 × 20² − 2 = ₹138.80 (₹140). An ATR stop is still held between 8 % and 25 %. If decay
-would bring the target nearer than the stop, as it can late on expiry day, delta alone is used. When the
+target is 150 + 20 + ½ × 0.004 × 40² − 2 = ₹171.20 (₹170 on delta alone), the stop 150 − 10 + ½ ×
+0.004 × 20² − 2 = ₹138.80 (₹140). An ATR stop is still held between 8 % and 25 %. If decay would
+bring the target nearer than the stop, as it can late on expiry day, delta alone is used. When the
 feed sends no gamma or theta, they are worked out from the option's IV (spec §21.5).
 
 **The exchange's tick.** Target and stop are then rounded to the nearest price the exchange
@@ -809,10 +810,9 @@ Where to see it:
 
 - in the app, the Outcome column and count line in "Signals today";
 - `GET /api/signals/scorecard`;
-- offline, over recorded days:
-  `cd backend && uv run python -m tradedisha.nse.tools.score --db ../data/live.sqlite [--params trial.toml]`.
-  This replays the days in a scratch copy, so trying different parameters never touches the
-  recording.
+- offline, over recorded days: `cd backend && uv run python -m tradedisha.nse.tools.score --db
+  ../data/live.sqlite [--params trial.toml]`. This replays the days in a scratch copy, so trying
+  different parameters never touches the recording.
 
 ---
 
@@ -975,7 +975,7 @@ MCX GOLD, GOLDM, SILVER, SILVERM ticks ─> BullionTracker (its own 1-minute can
 | | Index (NIFTY) | Bullion (GOLD, GOLDM, SILVER, SILVERM) |
 |---|---|---|
 | What a signal trades | buy the ATM call or put | buy or sell the near-month future |
-| Evidence | 9 indicators: trend, OI, premium; plus macro (USD/INR, crude, gold; silver shown as info; NIFTY also the GIFT Nifty gap, FIIs and DIIs) | 3 trend votes; the future's OI build-up; order flow (net volume, the book's lean); USD/INR, the other metal's trend and the metal's spot price; the metal's MCX options (PCR change, OI walls, IV skew) |
+| Evidence | 9 indicators: trend, OI, premium; plus macro (USD/INR, crude, gold; silver shown as info; NIFTY also the GIFT Nifty gap, FIIs and DIIs) | 3 trend votes; the future's OI build-up; order flow (net volume, the book's lean); USD/INR, the other metal's trend and the metal's world price; the metal's MCX options (PCR change, OI walls, IV skew) |
 | Candles the trend reads | spot (EMAs, supertrend), future (VWAP) | the near-month future for all three |
 | Order flow | read at the trigger (section 6), not in the bias | two votes in the bias, the `flow` group |
 | When it is worked out | at the minute close | 10 s after the minute close |
@@ -1004,7 +1004,7 @@ For each contract, from the MCX instrument file of the day:
 | The other metal's candles | its full near-month future (GOLD or SILVER), up to the same minute | `peer_metal` |
 | Next-month price | the next contract | display only (calendar spread) |
 | USD/INR | NSE currency future, as for the indices (section 4.4) | the macro group |
-| Spot price | cTrader's XAUUSD or XAGUSD, 1-minute candles of the mid price | `world_metal` |
+| World price | cTrader's XAUUSD or XAGUSD, or the metal's future on Coinbase with `bullion.world_price = "future"`; 1-minute candles of the mid price | `world_metal` |
 | MCX options | the metal's option chain at each minute's end: OI, IV and premiums per strike, and the future it is written on (a mini reads its metal's) | the options group |
 
 At start the live feed backfills today's 1-minute candles from 09:00, so the indicators
@@ -1056,7 +1056,7 @@ differ: here every trend input is the contract's own near-month future.
 | Indicator | What it measures | Score |
 |---|---|---|
 | `peer_metal` | The other metal's trend, from its full future: SILVER's for GOLD and GOLDM, GOLD's for SILVER and SILVERM | the mean of its `ok` trend votes, up to the same minute. Its trend, not its bias, so neither metal reads itself. |
-| `world_metal` | The metal's world spot price over the last 15 minutes (`bullion.world_window_minutes`): XAUUSD for GOLD and GOLDM, XAGUSD for SILVER and SILVERM, from cTrader | `+clamp(move% / 0.25)` (`bullion.world_metal_full_pct`): spot rising is bullish. MCX bullion is the world price in rupees, so this is the most direct world read. |
+| `world_metal` | The metal's world price, spot by default, over the last 15 minutes (`bullion.world_window_minutes`): XAUUSD for GOLD and GOLDM, XAGUSD for SILVER and SILVERM, from cTrader (or the world future, below) | `+clamp(move% / 0.25)` (`bullion.world_metal_full_pct`): a rising world price is bullish. MCX bullion is the world price in rupees, so this is the most direct world read. |
 
 `world_metal` comes only with cTrader's credentials, entered in Admin → cTrader (spec §15.1,
 §24.2). Spot trades about 23 hours a day, so it is live through most of the MCX session;
@@ -1343,8 +1343,8 @@ All in the `bullion` section of the Config drawer's Parameters tab:
 | `bullion.event_end_waiting` | `off` | `on` ends a signal still waiting when a pause starts |
 | `bullion.event_block_trades` | `off` | `on` refuses opening a bullion paper trade during a pause |
 | `bullion.gold_margin_pct` / `silver_margin_pct` | 10 / 12 | % of the future's value the paper bank holds as margin (spec §8.9) |
-| `bullion.macro_weight` | 0.10 | other markets' share: USD/INR, the other metal and the world spot price |
-| `bullion.world_window_minutes` / `world_metal_full_pct` | 15 / 0.25 | the spot vote: window, and the XAUUSD or XAGUSD move (%) at full strength |
+| `bullion.macro_weight` | 0.10 | other markets' share: USD/INR, the other metal and the world price |
+| `bullion.world_window_minutes` / `world_metal_full_pct` | 15 / 0.25 | the `world_metal` vote: window, and the world price's move (%) at full strength |
 | `bullion.world_price` | `spot` | what `world_metal` reads: spot (cTrader) or the world future (Coinbase) |
 | `bullion.import_duty_pct` | 15 | the import duty in the card's world price in rupees (spec §24.3); no signal reads it |
 | `bullion.oi_weight` / `flow_weight` | 0.15 / 0.15 | the futures OI and order-flow shares; trend has what the four (with macro and options) leave, and they must leave it some |

@@ -147,12 +147,11 @@ group, and `build_state` opens one connection per connector (`AppState.connectio
 Markets never call a broker: they take capability objects (`InstrumentSource`,
 `CandleSource`, `DailyCandleSource`, `QuoteSource`, `OptionChainSource`, `NewsSource`, `LoginState`,
 `MarketDaySource`; core types only) from the session. The session's `ConnectionHub` binds roles to connections
-(`exchange_feed`, `spot_metals`, from the settings of those names; replay and synthetic
-are one `StandIn` on `exchange_feed`), counts each market's keys per connection (owners
-`nse`, `nse_next`, `shares`, `bullion`, `bullion_options`, `macro`, `world`, and `nse_held` /
-`bullion_held` for open trades' contracts), pumps every
-stream onto the tick bus and reports health per connection (`limited`: Upstox's
-two-socket limit). Tests fake Upstox's REST with `testsupport:upstox.py:upstox_rest`.
+(`exchange_feed`, `spot_metals`, `metal_futures`, from the settings of those names; replay and
+synthetic are one `StandIn` on `exchange_feed`), counts each market's keys per connection (owners
+`nse`, `nse_next`, `shares`, `bullion`, `bullion_options`, `macro`, `world`, `world_futures`, and
+`nse_held` / `bullion_held` for open trades' contracts), pumps every stream onto the tick bus and
+reports health per connection (`limited`: Upstox's two-socket limit). Tests fake Upstox's REST with `testsupport:upstox.py:upstox_rest`.
 
 `core:main.py:build_state` constructs every long-lived object once and hangs it on `app.state.td`
 as an `AppState`; routers reach it through the `State` dependency in `core:api/deps.py`.

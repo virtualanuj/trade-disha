@@ -11,6 +11,44 @@ No release places a real order: there is no order code in TradeDisha.
 
 ## [Unreleased]
 
+NSE's shares: live prices, and buying and selling them on paper. Shares are traded by hand;
+they have no signals. NIFTY's and the metals' signals are worked out as before.
+
+### Added
+
+**NSE shares**
+
+- A Shares tab with every F&O stock and any other share you add: live prices, the day's circuit
+  limits, the five best buyers and sellers, and a chart by the minute or by the day.
+- Paper orders at the market or at a limit, for delivery or intraday. An order fills against the
+  five prices shown, so a large one can fill in parts, and it can be changed or withdrawn while it
+  waits.
+- Holdings and positions with their average price, a target and a stop. Intraday shares are closed
+  at 15:20.
+- Short selling within the day, bought back at 15:20. What nobody sells back goes to the
+  exchange's auction.
+- Margin funding (MTF): shares bought with a part of the price borrowed, with daily interest, a
+  margin worked out every evening, margin calls, and paying the loan off.
+- Dividends, bonuses and splits on their day. Rights and mergers are put right by hand.
+- Orders at any hour: at night for the next day's opening auction, in the closing auction for the
+  F&O stocks, and at the closing price until 16:00.
+- A broker's charges for shares, and settlement on the exchange's and the banks' next working day,
+  from the same paper bank.
+- A Shares view on the Trade page, and shares in Analytics and the bank statement.
+
+**Apps**
+
+- A fourth app, `shares`, for NSE's shares alone. The full app has them too.
+- Several apps run as one from a list with commas: `make start APP=nse,shares`. `full` is already
+  every app, so it is refused in a list.
+
+### Upgrading from 2.0.3
+
+- The database is brought up to date at the first start. Its recordings, signals and trades
+  are kept.
+- Every tick of every share is recorded in the full app: an estimated 1.7 GB a day, 35 GB a month.
+  Watch the free space, and delete old "Share ticks" in Admin → Data.
+
 ## [2.0.3] - 2026-12-24
 
 Trade analytics, a chart of the expiry week, the option greeks, and world gold and silver
