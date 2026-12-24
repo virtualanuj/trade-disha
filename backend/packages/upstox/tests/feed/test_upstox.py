@@ -29,7 +29,9 @@ def _message() -> pb.FeedResponse:
     opt.ltpc.CopyFrom(pb.LTPC(ltp=120.5, ltt=NOW - 90_000, ltq=75, cp=131.0))
     opt.marketLevel.bidAskQuote.add(bidQ=65, bidP=120.4, askQ=130, askP=120.6)
     opt.marketLevel.bidAskQuote.add(bidQ=65, bidP=120.3, askQ=130, askP=120.7)
-    opt.optionGreeks.delta = -0.42
+    opt.optionGreeks.CopyFrom(
+        pb.OptionGreeks(delta=-0.42, gamma=0.0013, theta=-11.34, vega=12.09, rho=-1.91)
+    )
     opt.vtt = 9_000
     opt.oi = 1_234_500.0
     opt.iv = 0.1375
@@ -55,6 +57,10 @@ def test_decode_index_and_option() -> None:
         ask=120.6,
         iv=0.1375,
         delta=-0.42,
+        gamma=0.0013,
+        theta=-11.34,
+        vega=12.09,
+        rho=-1.91,
         close_prev=131.0,
         bid_qty=65,
         ask_qty=130,
@@ -100,6 +106,18 @@ def test_decode_treats_proto_zeros_as_unchanged_and_skips_priceless_feeds() -> N
     ticks = decode(msg)
 
     assert ticks == [Tick(key="NSE_FO|1", ts=NOW, ltp=10.0)]
+
+
+def test_a_greek_rounded_to_zero_is_a_value_when_the_others_are_sent() -> None:
+    """Upstox rounds to four decimals, so a silver option's gamma can be 0.0: not "unchanged"."""
+    msg = pb.FeedResponse(type=pb.live_feed, currentTs=NOW)
+    m = msg.feeds["MCX_FO|590695"].fullFeed.marketFF
+    m.ltpc.ltp = 213.5
+    m.optionGreeks.CopyFrom(pb.OptionGreeks(delta=0.0945, theta=-90.0788, vega=28.1363, rho=1.74))
+
+    (tick,) = decode(msg)
+
+    assert (tick.gamma, tick.theta, tick.vega, tick.rho) == (0.0, -90.0788, 28.1363, 1.74)
 
 
 def test_decode_ignores_market_status_messages() -> None:

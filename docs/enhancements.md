@@ -23,7 +23,7 @@ text, with the owner's decisions and the builder's calls, is in git:
 
 What each merge changed in the requirements is in plan.md ("Docs baseline", "Milestone
 E77.11a" and "Docs compaction"). The numbers carry on, so a reference to an earlier item
-(in plan.md or a commit) still names one request. The next is **102**.
+(in plan.md or a commit) still names one request. The next is **103**.
 
 ## Requests
 
@@ -228,6 +228,34 @@ market. Spec §19.2.
 - `iv_change` stays off: switching it on is for a replay with `score` to argue.
 - A synthetic day recorded before this holds NIFTY's IV in percent and replays 100 times too high;
   the live recordings do not.
+
+### 102. The greeks: recorded, shown and tried in the signals (24/12/2026)
+
+**Asked:** whether the app gets gamma, theta and vega besides delta; then all three steps:
+show them, save them, and use them in the signals. Rho too.
+
+**Found:** Upstox sends all five on every option tick, and the app kept delta only. Checked on the
+live socket: theta is ₹ a calendar day, vega ₹ per point of IV, rho ₹ per point of the interest
+rate. Gold's and silver's gamma is lost in Upstox's rounding to four decimals.
+
+**Stage 1, record them (built):** on the ticks, in the per-minute option chain, and with each NIFTY
+signal's outcome as the signal fired; NIFTY's, gold's and silver's options alike. Spec §19.2.
+
+**Stage 2, show them (planned):** an OI / Greeks switch on NIFTY's option chain, one line of delta
+and daily decay on the signal card, and the raw values in the Data drawer. Gold's and silver's
+are not shown, as their signals trade futures.
+
+**Stage 3, use them (planned), both off at first:** a limit on how much of its price an option may
+lose to time in half an hour, past which no signal fires; and target and stop worked out with
+gamma and decay as well as delta. Each is tried by replay, on and off, before it is switched on.
+
+**What the record says so far:** of 83 NIFTY signals (10 live, 73 shadow), the 38 on expiry days,
+where decay is fastest, did better (24 targets, 10 stops) than the 45 others (8 and 24). A decay
+limit would have cut the better ones. The sample is small.
+
+**The builder's calls:**
+- The four are stored on a tick only when one of them changes: about 55 MB a day, which goes when
+  the ticks are pruned.
 
 ## Open
 

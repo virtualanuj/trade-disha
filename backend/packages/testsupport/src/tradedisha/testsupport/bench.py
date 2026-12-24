@@ -96,7 +96,10 @@ def make_fixture(source: Path, dest: Path, span: tuple[int, int]) -> dict[str, i
     out = connect(dest)
     counts: dict[str, int] = {}
     try:
-        for table, cols in TABLE_COLS.items():
+        for table, wanted in TABLE_COLS.items():
+            # a database not opened since a newer column came simply lacks it
+            have = {r[1] for r in src.execute(f"PRAGMA table_info({table})")}
+            cols = tuple(c for c in wanted if c in have)
             rows = src.execute(
                 f"SELECT {', '.join(cols)} FROM {table} WHERE ts >= ? AND ts < ?"
                 " ORDER BY ts, rowid",

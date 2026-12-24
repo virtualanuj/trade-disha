@@ -160,6 +160,7 @@ In the order they were built; the sections below follow the same order.
 | E99 | The rates strip in groups | 23/12/2026 | built |
 | E100 | Code clean-up and one vocabulary | 23/12/2026 | built |
 | E101 | NIFTY's IV in percent | 24/12/2026 | built |
+| E102 | The greeks | 24/12/2026 | stage 1 (recorded) built; 2 (shown) and 3 (in the signals) planned |
 | — | Docs compaction | 22/12/2026 | done |
 | E86 | A cloud server | — | planned: [deploy.md](deploy.md), Part 3 |
 | S3 | Switch the trigger on, on evidence | — | planned: after five live sessions of shadow data |
@@ -3066,6 +3067,17 @@ says what the app is today, starting from the requirements.
 - `core:indicators/greeks.py:iv_percent` and `LegState.iv_pct`: the ATM IV, the page's chain and the
   Black-Scholes delta read percent; ticks and `chain_minutes` keep the feed's fraction. The
   synthetic feed sends a fraction on every market. Spec §19.2.
+
+## Milestone E102 — The greeks
+
+- **Stage 1, recorded (built).** `gamma`, `theta`, `vega` and `rho` on `Tick` and `LegState`; columns on
+  `ticks`, `chain_minutes` and `signal_outcomes` (nse migration 004) and `bullion_ticks` (core 009).
+  Spec §19.2.
+- **Stage 2, shown (planned).** The OI / Greeks switch on the option chain, the signal card's line,
+  the Data drawer; greeks on the synthetic feed.
+- **Stage 3, in the signals (planned), off at first.** A decay limit as a new no-fire reason;
+  target and stop from delta, gamma and decay; the greeks worked out where the feed sends none.
+  Judged with `score` on the rebuilt month and the recorded days, on both halves of the period.
 
 ## Milestone E86 — A cloud server (planned)
 

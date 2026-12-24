@@ -75,6 +75,29 @@ def test_previous_close_is_stored_once_per_key_and_replayed() -> None:
     assert [t.close_prev for t in replayed] == [100.0, None, 50.0]
 
 
+@pytest.mark.parametrize("table", ["ticks", "bullion_ticks"])
+def test_the_greeks_are_stored_together_when_one_of_them_changes(table: TickTable) -> None:
+    """The feed repeats them on every tick. One changed value stores all four, so a strike
+    that comes back into the window has them all again soon."""
+    store = TickStore(connect(":memory:"), table=table)
+    d = date(2026, 12, 24)
+    t0 = ist_ms(d, 9, 15)
+    for i, (key, theta) in enumerate([("A", -11.3), ("A", -11.3), ("A", -11.4), ("B", -11.4)]):
+        store.add(
+            Tick(key=key, ts=t0 + i, ltp=100.0, gamma=0.0013, theta=theta, vega=12.1, rho=1.7)
+        )
+    store.add(Tick(key="A", ts=t0 + 9, ltp=101.0))  # none sent: unchanged
+    store.flush()
+
+    assert [(t.gamma, t.theta, t.vega, t.rho) for t in store.read_day(d)] == [
+        (0.0013, -11.3, 12.1, 1.7),
+        (None, None, None, None),
+        (0.0013, -11.4, 12.1, 1.7),
+        (0.0013, -11.4, 12.1, 1.7),
+        (None, None, None, None),
+    ]
+
+
 def test_order_flow_fields_round_trip_and_old_rows_read_as_none() -> None:
     conn = connect(":memory:")
     store = TickStore(conn)

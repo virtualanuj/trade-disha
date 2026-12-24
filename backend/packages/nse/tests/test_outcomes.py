@@ -11,6 +11,7 @@ from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.store.db import connect
 from tradedisha.nse.engine.outcomes import Outcome, OutcomeTracker, scorecard
+from tradedisha.nse.market.chain import LegState
 from tradedisha.testsupport.nse_params import nse_params
 from tradedisha.testsupport.outcomes import OPT, at, make_signal
 
@@ -23,6 +24,7 @@ class Harness:
         self.params = nse_params()
         self.spot_history: dict[int, float] = {}
         self.events: list[Outcome] = []
+        self.leg: LegState | None = None  # the signal's option in the chain
         self.tracker = self._tracker()
 
     def _tracker(self) -> OutcomeTracker:
@@ -32,6 +34,7 @@ class Harness:
             spot_keys={"NIFTY": SPOT},
             spot_before=lambda _index, ms: self.spot_history.get(ms),
             on_outcome=self.events.append,
+            leg=lambda _signal: self.leg,
         )
 
     def restart(self) -> None:
@@ -64,6 +67,27 @@ def test_a_new_signal_is_open_until_something_happens() -> None:
     assert o.final is False
     assert o.end_ts == at(10, 30)  # the default 30-minute horizon
     assert (o.best_price, o.worst_price) == (100.0, 100.0)
+
+
+def test_an_outcome_keeps_the_options_iv_and_greeks_as_the_signal_fired() -> None:
+    h = Harness()
+    h.leg = LegState(OPT, iv=0.098, delta=0.48, gamma=0.0013, theta=-11.3, vega=12.1, rho=1.7)
+    h.fire(make_signal())
+    h.leg.theta = -20.0  # later ones do not matter
+    h.opt(at(10, 1), 105.0)
+    h.tracker.flush()
+
+    o = h.tracker.store.get("s1")
+
+    assert o is not None
+    assert (o.iv, o.delta, o.gamma) == (0.098, 0.48, 0.0013)
+    assert (o.theta, o.vega, o.rho) == (-11.3, 12.1, 1.7)
+
+
+def test_an_outcome_without_greeks_from_the_feed_keeps_none() -> None:
+    h = Harness()
+    h.fire(make_signal())
+    assert (h.get().iv, h.get().theta) == (None, None)
 
 
 @pytest.mark.parametrize("direction", ["BUY_FUT", "SELL_FUT"])

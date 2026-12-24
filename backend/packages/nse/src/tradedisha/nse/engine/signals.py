@@ -184,7 +184,7 @@ class SignalEngine:
 
     def live(self, s: Signal) -> LiveLevels | None:
         """The signal's option price now, and target and stop worked out from it."""
-        leg = self._leg(s)
+        leg = self.leg_of(s)
         if leg is None or leg.ltp is None:
             return None
         target, stop = self.levels_at(s, leg.ltp)
@@ -195,7 +195,8 @@ class SignalEngine:
         delta = self._live_delta(s) if s.target_basis == "points" else None
         return rescale_levels(s, price, delta, OPTION_TICK)
 
-    def _leg(self, s: Signal) -> LegState | None:
+    def leg_of(self, s: Signal) -> LegState | None:
+        """The signal's option in the chain; None once its strike has left the window."""
         chain = self._chains.get(s.index)
         row = chain.rows.get(s.strike) if chain else None
         if row is None:

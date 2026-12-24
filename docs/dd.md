@@ -88,7 +88,7 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | **Expiry** | The date an option contract ceases to exist. NIFTY: weekly (NSE's weekly expiry weekday has changed before and may again; the app reads actual expiry dates from the instrument master and never assumes a weekday). TradeDisha trades the nearest expiry, including the expiring contract on expiry day itself. |
 | **Expiry day** | A trading day on which the subscribed options expire. Premiums decay fast and OI readings distort. TradeDisha switches to expiry-day mode (points-based targets, a signal cut-off of its own, halved OI weight). |
 | **Expiry week chart** | The chart button on NIFTY's option chain: the ten strikes nearest the index over the week to an expiry, as lines, a colour each, or one strike's candles; the whole week or one day of it, with each day's open, high, low and close, and the index's line above them when switched on. Fetched from the broker once and stored; Refresh brings it up to date (spec §18.4). |
-| **Greeks** | Collective name for option sensitivities (delta, gamma, theta, vega). TradeDisha uses delta and IV only. |
+| **Greeks** | Collective name for option sensitivities (delta, gamma, theta, vega, rho). TradeDisha uses delta and IV, and records the others: theta in ₹ a calendar day, vega in ₹ per point of IV, rho in ₹ per point of the interest rate. |
 | **ITM / OTM (in / out of the money)** | A call is ITM if strike < spot, OTM if strike > spot; reversed for puts. Used only for display context. |
 | **IV (implied volatility)** | The volatility figure that makes the Black-Scholes price equal the traded premium, expressed as an annualised percentage. Upstox sends it as a fraction (0.22 for 22 %), and ticks and recorded minutes keep it so; the page and the votes read percent. Rising IV means the market expects bigger moves. A premium-behaviour input. |
 | **Max pain** | The strike at which option buyers, in aggregate, lose the most (equivalently, option writers gain the most) if the index expires there. Computed over the subscribed strike window. Its drift over time is an OI-structure input. |
@@ -371,7 +371,7 @@ has no NSE tables until the full or NSE app opens it).
 | `bias_minutes` | core | one index's or metal's bias and evidence at one minute close |
 | `signals` | core | one signal (index or bullion) with its evidence, final status and the config version it fired under |
 | `market_days` | core | one day one exchange (NSE or MCX) is shut or keeps other hours, as the broker lists it |
-| `signal_outcomes` | nse | what one index signal's option did next: result, best/worst price, spot moves |
+| `signal_outcomes` | nse | what one index signal's option did next: result, best/worst price, spot moves; and the option's IV and greeks as the signal fired |
 | `config_versions` | core | one saved set of tunable parameters, numbered and tagged |
 | `paper_trades` | core | one paper trade from open to close, including exit fill quality, the margin it holds, what it moved in the bank and when, whether the paper bank funded it, whether its levels were changed, its hint, best price and first exit hint, the charge rates it opened with (none on a trade from before them), and whether it is intraday or carried. A trade opened by hand has `signal_id = 'manual'`, and its `signal_entry` is the price the ticket showed |
 | `paper_trade_hints` | core | one change of a paper trade's hint: the time, Book profit / Cut loss / Hold, the reason and the price then |

@@ -12,7 +12,12 @@ from tradedisha.core.feed.provider import Tick
 from tradedisha.core.store.db import transaction
 
 FLOW_COLS = ("bid_qty", "ask_qty", "bid_qty5", "ask_qty5", "tbq", "tsq", "atp", "ltq")
-COLS = ("key", "ts", "ltp", "volume", "oi", "bid", "ask", "iv", "delta", "close_prev", *FLOW_COLS)
+GREEK_COLS = ("gamma", "theta", "vega", "rho")  # delta came first, and is on every tick
+COLS = (
+    *("key", "ts", "ltp", "volume", "oi", "bid", "ask", "iv", "delta", "close_prev"),
+    *FLOW_COLS,
+    *GREEK_COLS,
+)
 DAY_COLS = ("day_open", "day_high", "day_low")  # the feed's day candle, sent for MCX futures
 
 # NSE ticks, and MCX bullion ticks kept apart so evening trading never stretches a replay.
@@ -23,8 +28,8 @@ TABLE_COLS: dict[TickTable, tuple[str, ...]] = {
 }
 
 
-def _row(t: Tick, close_prev: float | None, cols: tuple[str, ...]) -> tuple[object, ...]:
-    return tuple(close_prev if c == "close_prev" else getattr(t, c) for c in cols)
+type Greeks = tuple[float | None, ...]  # in the order of GREEK_COLS
+NO_GREEKS: Greeks = (None,) * len(GREEK_COLS)
 
 
 def day_bounds_ms(day: date) -> tuple[int, int]:
@@ -54,6 +59,7 @@ class TickStore:
         self._batch_size = batch_size
         self._buffer: list[tuple[object, ...]] = []
         self._close_prev: dict[str, float] = {}  # last previous-close stored per key
+        self._greeks: dict[str, Greeks] = {}  # last greeks stored per key
         self.written = 0
 
     def add(self, tick: Tick) -> None:
@@ -65,9 +71,22 @@ class TickStore:
                 close_prev = None
             else:
                 self._close_prev[tick.key] = close_prev
-        self._buffer.append(_row(tick, close_prev, self._cols))
+        row = {c: getattr(tick, c) for c in self._cols}
+        row["close_prev"] = close_prev
+        row.update(zip(GREEK_COLS, self._new_greeks(tick), strict=True))
+        self._buffer.append(tuple(row.values()))
         if len(self._buffer) >= self._batch_size:
             self.flush()
+
+    def _new_greeks(self, t: Tick) -> Greeks:
+        """The tick's greeks when any has changed since the key's last stored ones, else
+        none: the feed repeats them too. All four are stored together, so a strike that
+        comes back into the window in a replay soon has every one of them."""
+        sent: Greeks = (t.gamma, t.theta, t.vega, t.rho)
+        if sent == NO_GREEKS or self._greeks.get(t.key) == sent:
+            return NO_GREEKS
+        self._greeks[t.key] = sent
+        return sent
 
     def flush(self) -> int:
         """Write every buffered tick in one transaction; returns how many."""

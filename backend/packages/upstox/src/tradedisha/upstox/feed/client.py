@@ -120,9 +120,11 @@ def _from_market(
 ) -> Tick | None:
     """A traded instrument's tick from its best quote, greeks, volume and OI; None until it has
     a last price. Fields sent as 0 become None, and `ts` 0 falls back to the last trade time.
+    Greeks are rounded to four decimals, so a 0 among them is a value when any is sent.
     """
     if ltpc.ltp <= 0:
         return None
+    greeks_sent = any((greeks.delta, greeks.gamma, greeks.theta, greeks.vega, greeks.rho))
     return Tick(
         key=key,
         ts=ts or ltpc.ltt,
@@ -137,6 +139,10 @@ def _from_market(
         bid_qty=_qty(best.bidQ) if best is not None else None,
         ask_qty=_qty(best.askQ) if best is not None else None,
         ltq=_qty(ltpc.ltq),
+        gamma=greeks.gamma if greeks_sent else None,
+        theta=greeks.theta if greeks_sent else None,
+        vega=greeks.vega if greeks_sent else None,
+        rho=greeks.rho if greeks_sent else None,
     )
 
 

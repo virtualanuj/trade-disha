@@ -746,6 +746,8 @@ class Tick:
     # order flow (§19.4)
     bid_qty, ask_qty, bid_qty5, ask_qty5, tbq, tsq: int | None
     atp: float | None; ltq: int | None
+    # an option's other greeks (§19.2)
+    gamma, theta, vega, rho: float | None
     # the feed's day candle, sent for MCX futures (§23.1)
     day_open, day_high, day_low: float | None
 ```
@@ -1445,14 +1447,14 @@ so a build from before the split sees a newer file as current.
 | `sessions` | upstox | id, token, obtained_at, expires_at | daily auth |
 | `upstox_login` | upstox | id (always 1), method, token, saved_at, expires_at, refused | the login chosen in Admin → Upstox and the Analytics Token saved there (§14.4); one row changed in place, so a forgotten token is gone; no row means the Analytics Token, with none saved yet |
 | `ctrader_credentials` | ctrader | id, client_id, client_secret, access_token, refresh_token, expires_at, saved_at, source | cTrader's credentials as entered in the app (§15.1); each save, refresh or forget a new row, the latest in force; a blank client id or secret means `.env`'s |
-| `ticks` | nse | key, ts, ltp, volume, oi, bid, ask, iv, delta, close_prev, bid_qty, ask_qty, bid_qty5, ask_qty5, tbq, tsq, atp, ltq | raw NSE feed, replay source |
+| `ticks` | nse | key, ts, ltp, volume, oi, bid, ask, iv, delta, close_prev, bid_qty, ask_qty, bid_qty5, ask_qty5, tbq, tsq, atp, ltq, gamma, theta, vega, rho | raw NSE feed, replay source |
 | `bullion_ticks` | core | the `ticks` columns plus day_open, day_high, day_low | raw MCX bullion feed, kept apart so evening ticks never stretch an NSE replay |
 | `candles_1m` | core | key, minute_ts, o, h, l, c, v, synthetic, bv, sv | index and bullion candles, keyed by instrument; bv/sv = buyer-/seller-initiated volume, NULL with no side information |
-| `chain_minutes` | nse | idx, minute_ts, strike, ce_* / pe_* (ltp, oi, oi_chg_open, iv as a fraction, buildup), atm, pcr, max_pain | per-strike per-minute chain snapshot |
+| `chain_minutes` | nse | idx, minute_ts, strike, ce_* / pe_* (ltp, oi, oi_chg_open, iv as a fraction, buildup, delta, gamma, theta, vega, rho), atm, pcr, max_pain | per-strike per-minute chain snapshot |
 | `bias_minutes` | core | idx, minute_ts, bias, label, strength, breakdown_json | evidence history (NIFTY and each bullion contract) |
 | `signals` | core | the `Signal` fields (§7.3), with `index` stored as `idx` | every signal, live and shadow, index and bullion |
 | `market_days` | core | exchange, day, opens, closes, note, fetched_at | the broker's list of holidays and special sessions (§4.1); both times empty = shut |
-| `signal_outcomes` | nse | signal_id, end_ts, result, result_ts, best/worst price and ts, px_1m/5m/15m, spot_at_fire, spot_pre_move, spot_best_move, final | what each index signal's option did next (§21.3) |
+| `signal_outcomes` | nse | signal_id, end_ts, result, result_ts, best/worst price and ts, px_1m/5m/15m, spot_at_fire, spot_pre_move, spot_best_move, final, iv, delta, gamma, theta, vega, rho | what each index signal's option did next (§21.3) |
 | `config_versions` | core | version, tag, created_ts, source, reverted_from, params_json | every saved parameter set (§3.2) |
 | `paper_trades` | core | id, signal_id, idx, instrument_key, trading_symbol, direction, strike, expiry, lots, qty, signal_entry, entry_price, entry_ts, slippage, target_price, stop_price, cost, status, exit_price, exit_ts, exit_reason, exit_fill_quality, exit_price_age_ms, gross, net, warning, blocked, banked, levels_edited, hint, hint_reason, hint_ts, best_price, first_exit_hint, first_exit_hint_ts, first_exit_hint_price, rates, opening_cash, closing_cash, arriving, arrives_on, product, square_off_day, call_due | index and bullion paper trades; `blocked` and `banked` are the paper bank's (§8.5); `signal_id` is `manual` for a trade opened by hand, and `levels_edited` marks a target or stop changed after the fill (§8.1); the hint fields and `best_price` are §8.6's; `rates` is what its orders are charged (§8.8), NULL on a trade from before the charges; the next four are what it moved in the bank and when (§8.9), NULL on a trade from before the payments; `product` is `INTRADAY` or `CARRY`, `square_off_day` the day one made intraday again is squared off, and `call_due` when a margin call closes it (§8.10) |
 | `paper_trade_marks` | trade | trade_id, day, ts, price, gross, cash, arriving, arrives_on, held | one evening's settlement of a future held overnight, one row per trade and day: the closing price, the whole P&L there, what was paid, what arrives and when, and the change in its margin (§8.10) |
@@ -3141,6 +3143,25 @@ The feed's IV is a fraction, and is kept so on the tick, on the leg (`LegState.i
 and in `chain_minutes`. What reads it takes percent (`LegState.iv_pct`, through
 `core:indicators/greeks.py:iv_percent`): the ATM IV behind `iv_change`, the page's chain and
 the Black-Scholes delta.
+
+**The greeks** are the feed's, each for one unit of the option:
+
+| Greek | Unit |
+|---|---|
+| delta | the premium's change per point of the underlying |
+| gamma | delta's change per point |
+| theta | ₹ a calendar day |
+| vega | ₹ per point of IV |
+| rho | ₹ per percentage point of the interest rate |
+
+Upstox rounds them to four decimals, so a 0 among them is a value when any is sent
+(`upstox:feed/client.py`). Gold's and silver's gamma, near 0.00005, is lost in that rounding;
+their other greeks are sound.
+
+They are kept in three places. On `ticks` and `bullion_ticks`, delta is on every tick and the
+other four are stored together, when one of them has changed (`TickStore`). `chain_minutes` has
+each leg's at the minute's close. `signal_outcomes` has the IV and greeks of the signal's option
+as it fired (§21.3). Delta alone is read by the signals; the others are recorded only.
 
 ### 19.3 Index day statistics
 

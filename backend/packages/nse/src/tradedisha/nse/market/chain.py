@@ -17,6 +17,8 @@ from tradedisha.core.feed.provider import Tick
 from tradedisha.core.indicators.greeks import iv_percent
 from tradedisha.core.instruments.models import ResolvedIndex
 
+GREEKS = ("delta", "gamma", "theta", "vega", "rho")
+
 BuildUp = Literal["long_buildup", "short_buildup", "short_covering", "long_unwinding", "none"]
 
 
@@ -43,6 +45,11 @@ class LegState:
     ltp_prev_min: float | None = None
     iv: float | None = None  # as the feed sends it, a fraction; read `iv_pct`
     delta: float | None = None
+    # for one unit of the option (spec §19.2); ₹ a calendar day, per IV point, per rate point
+    gamma: float | None = None
+    theta: float | None = None
+    vega: float | None = None
+    rho: float | None = None
     volume: int | None = None
     bid: float | None = None
     ask: float | None = None
@@ -64,8 +71,9 @@ class LegState:
                 self.oi_open = t.oi
         if t.iv is not None:
             self.iv = t.iv
-        if t.delta is not None:
-            self.delta = t.delta
+        for greek in GREEKS:
+            if (value := getattr(t, greek)) is not None:
+                setattr(self, greek, value)
         if t.volume is not None:
             self.volume = t.volume
         if t.bid is not None:

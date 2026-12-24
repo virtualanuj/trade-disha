@@ -79,6 +79,25 @@ def test_a_recorded_minute_keeps_the_iv_as_the_feed_sent_it() -> None:
     assert row[0] == 0.0971
 
 
+def test_a_recorded_minute_keeps_each_sides_greeks() -> None:
+    """The last sent of each: a tick that leaves them out has not changed them."""
+    conn = connect(":memory:")
+    mgr = _mgr([], conn)
+    row = mgr.chains["NIFTY"].rows[25_000]
+    greeks = Tick(
+        key=row.pe.key, ts=60_000, ltp=100.0,
+        delta=-0.52, gamma=0.0012, theta=-12.24, vega=12.09, rho=-1.91,
+    )  # fmt: skip
+    mgr.on_tick(StampedTick(greeks, 60_000))
+    _tick(mgr, row.pe.key, 61_000, 101.0)
+    _tick(mgr, row.pe.key, 120_500, 102.0)  # closes 60_000
+    stored = conn.execute(
+        "SELECT pe_delta, pe_gamma, pe_theta, pe_vega, pe_rho, ce_delta, ce_theta"
+        " FROM chain_minutes WHERE strike = 25000"
+    ).fetchone()
+    assert tuple(stored) == (-0.52, 0.0012, -12.24, 12.09, -1.91, None, None)
+
+
 def test_a_new_minutes_first_option_tick_is_not_in_the_minute_it_closes() -> None:
     mgr = _mgr([])
     chain = mgr.chains["NIFTY"]

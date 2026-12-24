@@ -5,12 +5,18 @@ from __future__ import annotations
 import sqlite3
 
 from tradedisha.core.store.db import transaction
-from tradedisha.nse.market.chain import ChainSnapshotMinute, ChainState
+from tradedisha.nse.market.chain import GREEKS, ChainSnapshotMinute, ChainState
 
+# a leg's fields, stored for the call as `ce_*` and for the put as `pe_*`
+LEG = ("ltp", "oi", "oi_chg_open", "iv", "buildup", *GREEKS)
+COLS = (
+    *("idx", "minute_ts", "strike"),
+    *(f"{side}_{f}" for side in ("ce", "pe") for f in LEG),
+    *("atm", "pcr", "max_pain"),
+)
 INSERT = (
-    "INSERT OR REPLACE INTO chain_minutes (idx, minute_ts, strike, ce_ltp, ce_oi, ce_oi_chg_open,"
-    " ce_iv, ce_buildup, pe_ltp, pe_oi, pe_oi_chg_open, pe_iv, pe_buildup, atm, pcr, max_pain)"
-    " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+    f"INSERT OR REPLACE INTO chain_minutes ({', '.join(COLS)})"
+    f" VALUES ({', '.join('?' * len(COLS))})"
 )
 
 
@@ -28,16 +34,7 @@ class ChainMinuteStore:
                 chain.index,
                 snap.minute_ts,
                 r.strike,
-                r.ce.ltp,
-                r.ce.oi,
-                r.ce.oi_chg_open,
-                r.ce.iv,
-                r.ce.buildup,
-                r.pe.ltp,
-                r.pe.oi,
-                r.pe.oi_chg_open,
-                r.pe.iv,
-                r.pe.buildup,
+                *(getattr(leg, f) for leg in (r.ce, r.pe) for f in LEG),
                 snap.atm,
                 snap.pcr,
                 snap.max_pain,

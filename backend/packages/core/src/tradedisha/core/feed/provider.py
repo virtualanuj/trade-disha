@@ -34,6 +34,13 @@ class Tick:
     day_open: float | None = None  # the feed's day candle; sent for MCX futures (spec §23.1)
     day_high: float | None = None
     day_low: float | None = None
+    # An option's other greeks, each for one unit of the option: delta's change per point of the
+    # underlying, ₹ a calendar day, ₹ per point of IV and ₹ per point of the interest rate
+    # (spec §19.2). The feed sends the four together.
+    gamma: float | None = None
+    theta: float | None = None
+    vega: float | None = None
+    rho: float | None = None
 
 
 @dataclass(frozen=True)

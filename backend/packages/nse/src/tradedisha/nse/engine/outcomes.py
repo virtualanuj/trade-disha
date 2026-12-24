@@ -21,6 +21,7 @@ from typing import Any, Literal
 from tradedisha.core.clock import IST, ist_to_ms, ms_to_ist
 from tradedisha.core.engine.signal_common import Signal, SignalStore
 from tradedisha.core.feed.bus import StampedTick
+from tradedisha.nse.market.chain import LegState
 from tradedisha.nse.parameters import NseParams
 
 Result = Literal["open", "target", "stop", "neither"]
@@ -51,6 +52,14 @@ class Outcome:
     spot_pre_move: float | None = None
     spot_best_move: float | None = None
     final: bool = False
+    # the option as the signal fired, as the feed sends it: IV a fraction, and the greeks
+    # (spec §19.2); None where it sent none
+    iv: float | None = None
+    delta: float | None = None
+    gamma: float | None = None
+    theta: float | None = None
+    vega: float | None = None
+    rho: float | None = None
 
     @property
     def late_share(self) -> float | None:
@@ -123,16 +132,19 @@ class OutcomeTracker:
         conn: sqlite3.Connection,
         spot_keys: dict[str, str],
         spot_before: Callable[[str, int], float | None],
+        leg: Callable[[Signal], LegState | None],
         on_outcome: Callable[[Outcome], None] | None = None,
     ) -> None:
         """`spot_keys` maps each index to its spot instrument key; `spot_before(index, ms)`
-        is the spot at the last minute close by `ms`. Outcomes left unfinished by a restart
+        is the spot at the last minute close by `ms`; `leg` is a signal's option in the chain
+        now. Outcomes left unfinished by a restart
         are picked up again."""
         self._params = params
         self.store = OutcomeStore(conn)
         self._spot_keys = spot_keys
         self._index_of_spot = {key: index for index, key in spot_keys.items()}
         self._spot_before = spot_before
+        self._leg = leg
         self._on_outcome = on_outcome
         self._spot: dict[str, float] = {}  # index -> last spot seen
         self._open: dict[str, _Tracked] = {}
@@ -156,6 +168,7 @@ class OutcomeTracker:
         spot = self._spot.get(s.index)
         before = self._spot_before(s.index, s.ts_fired - PRE_MOVE_MINUTES * MINUTE_MS)
         sign = _sign(s)
+        leg = self._leg(s)
         o = Outcome(
             signal_id=s.id,
             end_ts=self._end_ts(s),
@@ -172,6 +185,12 @@ class OutcomeTracker:
                 else None
             ),
             spot_best_move=0.0 if spot is not None else None,
+            iv=leg.iv if leg else None,
+            delta=leg.delta if leg else None,
+            gamma=leg.gamma if leg else None,
+            theta=leg.theta if leg else None,
+            vega=leg.vega if leg else None,
+            rho=leg.rho if leg else None,
         )
         self._open[s.id] = _Tracked(s, o, s.entry_price)
         self._publish(self._open[s.id])

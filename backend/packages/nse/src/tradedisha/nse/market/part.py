@@ -209,6 +209,7 @@ class NseMarket(MarketPart):
             conn=s.conn,
             spot_keys={i: r.spot.instrument_key for i, r in self.resolved.items()},
             spot_before=self._spot_before,
+            leg=self.signals.leg_of,
             on_outcome=self._on_outcome,
         )
         s.tick_bus.subscribe(self.outcomes.on_tick)
