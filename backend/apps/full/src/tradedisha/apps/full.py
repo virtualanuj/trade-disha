@@ -1,5 +1,6 @@
 """The full app: NSE index options and MCX bullion. The declaration only: which markets,
-features and connectors the app is made of, and which connector serves each role."""
+features and connectors the app is made of, and which connector serves each role. It holds
+every app, so it has no `position` in a list of them."""
 
 from tradedisha.core.apps import AppDeclaration
 

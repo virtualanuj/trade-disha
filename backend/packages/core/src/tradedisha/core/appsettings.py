@@ -1,9 +1,10 @@
 """The app's settings: one class composed from the models of the packages it loads.
 
-`load_settings` reads the home folder's `.env`, then `.env.<app>` over it, then the real
-environment over both. A key that no loaded package reads is reported by `unread_keys`
-(the log names them at start; it never refuses to start). `env_example` writes an app's
-`.env.example` from the models, each field's docstring as its comment.
+`load_settings` reads the home folder's `.env`, then `.env.<app>` over it (`.env.nse-bullion`
+for the apps `nse,bullion`), then the real environment over both. A key that no loaded
+package reads is reported by `unread_keys` (the log names them at start; it never refuses to
+start). `env_example` writes an app's `.env.example` from the models, each field's docstring
+as its comment.
 """
 
 from __future__ import annotations
@@ -11,13 +12,14 @@ from __future__ import annotations
 import functools
 import json
 import os
+import re
 from datetime import time
 from enum import Enum
 from pathlib import Path
 
 from dotenv import dotenv_values
 
-from tradedisha.core.apps import installed_apps
+from tradedisha.core.apps import app_file_name, installed_apps
 from tradedisha.core.config import ENV_PREFIX, CoreSettings, home_dir, own_fields
 from tradedisha.core.connections import installed_connectors
 from tradedisha.core.modules import app_modules, select_app
@@ -47,7 +49,7 @@ def settings_class(app: str) -> type[CoreSettings]:
         return CoreSettings
     if len(bases) == 1:
         return bases[0]
-    name = "".join(part.capitalize() for part in app.split("_")) + "AppSettings"
+    name = "".join(part.capitalize() for part in re.split("[_,]", app)) + "AppSettings"
     return type(name, bases, {"__module__": __name__, "__doc__": f"The {app} app's settings."})
 
 
@@ -60,17 +62,18 @@ def as_app(settings: CoreSettings, app: str) -> CoreSettings:
 
 def env_files(home: Path, app: str) -> tuple[Path, ...]:
     """`.env`, then the app's own over it."""
-    return (home / ".env", home / f".env.{app}")
+    return (home / ".env", home / f".env.{app_file_name(app)}")
 
 
 def load_settings(app: str | None = None) -> CoreSettings:
     """The process settings, read once at start. `app` None: the `TRADEDISHA_APP` the
-    environment and `.env` give (full by default)."""
+    environment and `.env` give (full by default). `app` in the settings is its one name: a
+    list typed in another order (`bullion,nse`) is the same app."""
     home = home_dir()
     if app is None:
         app = CoreSettings(_env_file=home / ".env").app
-    cls = settings_class(app)
-    return cls(_env_file=env_files(home, app))
+    app = select_app(app).name
+    return settings_class(app)(_env_file=env_files(home, app), app=app)
 
 
 def _given_keys(home: Path, app: str) -> set[str]:

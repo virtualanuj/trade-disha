@@ -1,8 +1,9 @@
 .PHONY: bench bench-attach bench-docker bench-fixture check gate backend build compact env-example frontend dev setup start
 
-# APP=nse or APP=bullion runs that app (TRADEDISHA_APP); unset, the .env's or the full app
+# APP=nse or APP=bullion runs that app (TRADEDISHA_APP), APP=nse,bullion both as one;
+# unset, the .env's or the full app
 APP ?=
-APP_ENV = $(if $(APP),TRADEDISHA_APP=$(APP) ,)
+APP_ENV = $(if $(APP),TRADEDISHA_APP='$(APP)' ,)
 
 setup:          ## install backend and frontend dependencies and git hooks
 	cd backend && uv sync
@@ -12,8 +13,8 @@ setup:          ## install backend and frontend dependencies and git hooks
 check:          ## run every lint, type and test gate, the app gates included
 	./scripts/check.sh
 
-gate:           ## one app's gate in its own environment (APP=nse or APP=bullion)
-	./scripts/app-gate.sh $(or $(APP),$(error APP=nse or APP=bullion))
+gate:           ## one app's gate in its own environment (APP=nse, APP=bullion or a list)
+	./scripts/app-gate.sh '$(or $(APP),$(error APP=nse, APP=bullion or APP=nse,bullion))'
 
 backend:        ## run the API on http://127.0.0.1:8000 with reload
 	cd backend && $(APP_ENV)uv run tradedisha
@@ -25,10 +26,10 @@ dev:            ## run both (backend in background; Ctrl-C stops the frontend)
 	$(MAKE) backend & $(MAKE) frontend
 
 build:          ## build an app's bundle in dist/<app>/ (wheels, page, config, run.sh)
-	./scripts/build.sh $(APP)
+	./scripts/build.sh '$(APP)'
 
 start:          ## build the app's bundle and run it on http://127.0.0.1:8000, the repo as its home
-	./scripts/build.sh --run $(APP)
+	./scripts/build.sh --run '$(APP)'
 
 compact:        ## give deleted ticks' space back to the disk (stop the app first)
 	cd backend && uv run python -m tradedisha.core.tools.compact

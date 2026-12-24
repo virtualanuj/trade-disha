@@ -18,7 +18,7 @@ from importlib.metadata import entry_points
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
-from tradedisha.core.apps import AppDeclaration, installed_apps
+from tradedisha.core.apps import AppDeclaration, UnknownAppError, find_app, installed_apps
 from tradedisha.core.config import CoreSettings
 from tradedisha.core.connections import Connection, InstrumentSource, Role, installed_connectors
 from tradedisha.core.parameters.model import CORE_SECTION, ParamSection
@@ -307,26 +307,22 @@ def tick_stores() -> list[TickStoreKind]:
     return list(out.values())
 
 
-class UnknownAppError(RuntimeError):
-    pass
-
-
 def select_app(name: str) -> AppDeclaration:
-    """The installed app called `name` (`TRADEDISHA_APP`); refuses an unknown one, and one
-    whose markets or features are not installed or miss a market they require."""
-    apps = installed_apps()
-    app = apps.get(name)
-    if app is None:
-        raise UnknownAppError(f"no app {name!r}; installed: {', '.join(sorted(apps)) or 'none'}")
+    """The installed app `name` (`TRADEDISHA_APP`), or the installed apps of a list
+    (`nse,bullion`) joined into one; refuses an unknown one, and one whose markets or
+    features are not installed or miss a market they require."""
+    app = find_app(name, installed_apps())
     modules = installed_modules()
     for kind, names in (("markets", app.markets), ("features", app.features)):
         missing = [m for m in names if m not in modules]
         if missing:
-            raise UnknownAppError(f"app {name!r} needs {kind} not installed: {', '.join(missing)}")
+            raise UnknownAppError(
+                f"app {app.name!r} needs {kind} not installed: {', '.join(missing)}"
+            )
     for m in app.markets:
         absent = [r for r in modules[m].requires if r not in app.markets]
         if absent:
-            raise UnknownAppError(f"market {m!r} requires {', '.join(absent)} in app {name!r}")
+            raise UnknownAppError(f"market {m!r} requires {', '.join(absent)} in app {app.name!r}")
     return app
 
 

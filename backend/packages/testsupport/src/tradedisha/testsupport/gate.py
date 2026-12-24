@@ -5,6 +5,9 @@ The full test suite has already run in the full environment, so a gate runs only
 catch a package the app leaves out: that it is not installed, mypy over the app's packages,
 collecting their tests, and the app's own tests (its smoke test included). An import of a
 left-out package fails one of these.
+
+`<app>` may be a list (`nse,bullion`, spec §2.2): its environment holds every listed app's
+packages, and the gate also starts the list, which no single app's tests do.
 """
 
 from __future__ import annotations
@@ -18,7 +21,10 @@ from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
-from tradedisha.testsupport.apps import PACKAGES, depends_on, installed, left_out
+from tradedisha.core.apps import app_file_name, app_names
+from tradedisha.core.main import create_app
+from tradedisha.core.modules import select_app
+from tradedisha.testsupport.apps import PACKAGES, app_settings, depends_on, installed, left_out
 
 BACKEND = PACKAGES.parent
 SUPPORT = PACKAGES / "testsupport" / "src" / "tradedisha" / "testsupport"
@@ -68,11 +74,12 @@ def mypy_config(app: str, packages: Sequence[str]) -> str:
         base: dict[str, Any] = tomllib.load(f)["tool"]["mypy"]
     srcs = [f"packages/{p}/src" for p in packages]
     tests = [f"packages/{p}/tests" for p in packages if (PACKAGES / p / "tests").is_dir()]
-    roots = [*tests, f"apps/{app}"]
+    apps = [f"apps/{a}" for a in app_names(app)]
+    roots = [*tests, *apps]
     base |= {
         "files": [*srcs, *roots, *support_used(roots)],
-        "mypy_path": [*srcs, f"apps/{app}/src", "packages/testsupport/src"],
-        "cache_dir": f".mypy_cache-{app}",
+        "mypy_path": [*srcs, *(f"{a}/src" for a in apps), "packages/testsupport/src"],
+        "cache_dir": f".mypy_cache-{app_file_name(app)}",
     }
     lines = ["[mypy]"]
     for key, value in base.items():
@@ -103,6 +110,21 @@ def run(step: str, args: Sequence[str], *, brief: bool = False) -> bool:
     return done.returncode == 0
 
 
+def starts(app: str) -> bool:
+    """The app starts on the synthetic feed with the modules it declares."""
+    from fastapi.testclient import TestClient  # noqa: PLC0415 - a single app's gate needs none
+
+    say(f"-- start {app}")
+    declared = list(select_app(app).modules)
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        TestClient(create_app(app_settings(app, Path(tmp)))) as client,
+    ):
+        health = client.get("/api/health").json()
+    say(f"runs {health['app']}: {', '.join(health['modules'])}")
+    return bool(health["app"] == app and health["modules"] == declared)
+
+
 def gate(app: str) -> bool:
     packages = sorted(depends_on(app))
     say(f"packages: {', '.join(packages)}")
@@ -122,7 +144,11 @@ def gate(app: str) -> bool:
     tests = [f"packages/{p}/tests" for p in packages if (PACKAGES / p / "tests").is_dir()]
     if not run("collect", ["pytest", "--collect-only", "-q", *tests], brief=True):
         return False
-    return run("app tests", ["pytest", "-q", "--no-header", f"apps/{app}/tests"])
+    names = app_names(app)
+    if len(names) > 1 and not starts(app):
+        say(f"app gate: {app} did not start as one app")
+        return False
+    return run("app tests", ["pytest", "-q", "--no-header", *(f"apps/{a}/tests" for a in names)])
 
 
 def main(argv: Sequence[str]) -> int:

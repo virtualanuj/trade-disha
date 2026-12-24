@@ -161,6 +161,7 @@ In the order they were built; the sections below follow the same order.
 | E100 | Code clean-up and one vocabulary | 23/12/2026 | built |
 | E101 | NIFTY's IV in percent | 24/12/2026 | built |
 | E102 | The greeks | 24/12/2026 | built: recorded, shown, and in the signals (off) |
+| E103 | Paper trading NSE shares | 24/12/2026 | stage 1 of 7 built: app lists |
 | — | Docs compaction | 22/12/2026 | done |
 | E86 | A cloud server | — | planned: [deploy.md](deploy.md), Part 3 |
 | S3 | Switch the trigger on, on evidence | — | planned: after five live sessions of shadow data |
@@ -3082,6 +3083,27 @@ says what the app is today, starting from the requirements.
   migration 010). Spec §21.5. Judged over 26 replayed days: neither switched on (the figures are
   in enhancements.md, item 102). `research rebuild --set` takes a parameter newer than the app's
   last saved version.
+
+## Milestone E103 — Paper trading NSE shares
+
+Seven stages, each with something to look at (enhancements.md, item 103, has the decisions).
+
+- **Stage 1, app lists (built).** `APP=nse,bullion` for the backend, page, bundle and gate:
+  `core:apps.py:find_app` joins the declarations in the order of their `position`,
+  `core:tools/app_name.py` gives the scripts the name and its file name, `apps/join.ts` and
+  `apps/choose.ts` do the same for the page, and `vite.config.ts` writes the module that joins them.
+  Spec §2.2, §2.3, §11.4. Proved against `full`: the same modules, connectors, bindings, settings
+  keys, routes, `hello` and page modules, and a bundle with the same files but for the app packages.
+- **Stage 2, see shares (planned).** The `shares` app and package: the list, search, adding a share,
+  live prices, circuit limits, five-level depth, 1-minute and daily charts, every tick recorded in
+  `share_ticks`. No trades.
+- **Stage 3, buy and sell (planned).** A share book beside the trade manager (`trade:shares/`):
+  delivery and intraday buying, market and limit orders, part fills, charges, settlement, holdings,
+  positions, orders, analytics.
+- **Stage 4, company events (planned).** Dividend, bonus and split on the ex-date.
+- **Stage 5, short selling (planned).** Intraday shorts and the auction.
+- **Stage 6, margin funding (planned).** The borrowed part, interest, pledge fees, margin calls.
+- **Stage 7, auctions (planned).** The open, the closing auction, the post-close session.
 
 ## Milestone E86 — A cloud server (planned)
 

@@ -9,7 +9,7 @@ import pytest
 
 from tradedisha.core.config import REPO_ROOT
 from tradedisha.testsupport.apps import depends_on, left_out
-from tradedisha.testsupport.gate import mypy_config
+from tradedisha.testsupport.gate import mypy_config, starts
 
 SUPPORT = "packages/testsupport/src/tradedisha/testsupport"
 
@@ -52,7 +52,20 @@ def test_a_gate_checks_the_helpers_its_tests_reach_and_no_others() -> None:
     assert not {"bullion.py", "ctrader.py", "coinbase.py", "settings.py"} & support("nse")
 
 
-def test_make_check_runs_both_gates() -> None:
+def test_the_gate_of_a_list_covers_every_app_in_it() -> None:
+    ini = configparser.ConfigParser()
+    ini.read_string(mypy_config("nse,bullion", sorted(depends_on("nse,bullion"))))
+    mypy = ini["mypy"]
+    assert {"apps/nse", "apps/bullion"} <= set(mypy["files"].split(","))
+    assert {"apps/nse/src", "apps/bullion/src"} <= set(mypy["mypy_path"].split(","))
+    assert mypy["cache_dir"] == ".mypy_cache-nse-bullion"
+
+
+def test_a_list_starts_with_its_apps_packages() -> None:
+    assert starts("nse,bullion")
+
+
+def test_make_check_runs_each_apps_gate_and_the_lists() -> None:
     check = (REPO_ROOT / "scripts" / "check.sh").read_text(encoding="utf-8")
-    assert "for app in nse bullion" in check
+    assert "for app in nse bullion nse,bullion;" in check
     assert "scripts/app-gate.sh" in check

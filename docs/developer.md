@@ -63,7 +63,9 @@ order the session drives them, its features (`trade`, the paper trades, in all t
 connectors, and which connector serves each **role**.
 `full` is nse, bullion, macro; `nse` is nse, macro; `bullion` is bullion, macro.
 `TRADEDISHA_APP` picks one (`core:modules.py:select_app`), and an app whose markets are
-not installed, or miss one they require, refuses to start. The first market is the app's:
+not installed, or miss one they require, refuses to start. It may also be a list (`nse,bullion`),
+which `core:apps.py:find_app` joins into one app in the order of each declaration's `position`
+(spec §2.2). The first market is the app's:
 its clock, liveness and status banner. Everything else an app has comes from its
 packages alone: its settings class (`core:appsettings.py:settings_class`, composed from
 each package's model), its tables, routes, parameter sections, feed-event kinds, tick

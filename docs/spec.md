@@ -54,7 +54,8 @@ it to this one.
 Single process, single user, runs on the trader's Mac. All state is in memory during the
 session and persisted to one SQLite file. The frontend never talks to Upstox directly.
 
-The process runs one **app** (`TRADEDISHA_APP`): `full` (NSE and MCX), `nse` or `bullion`.
+The process runs one **app** (`TRADEDISHA_APP`): `full` (NSE and MCX), `nse` or `bullion`, or
+several as one (`nse,bullion`).
 An app names its markets, its features and its connectors (§2.2); the drawing above is the
 full app. The NSE
 part (chain, candle builder, bias and signal engines, flow, outcomes) and the bullion part
@@ -220,6 +221,16 @@ Core knows the markets only through this seam, `core:modules.py`.
   `nse` is nse, macro; `bullion` is bullion, macro. `TRADEDISHA_APP` picks it, `full` by
   default; an unknown app, or one whose markets are not installed or miss one they
   require, refuses to start and names the installed apps.
+- **Apps in a list.** `TRADEDISHA_APP` may name several with commas (`nse,bullion`), which run as
+  one app: one process, one page, one connection per connector, one database.
+  `core:apps.py:find_app` joins their declarations in the order of their `position`, whatever
+  the order typed: each app's own market (its first), then the markets they read (macro), then
+  features, connectors and role bindings, each once. The settings hold the name in that order,
+  so `bullion,nse` is `nse,bullion` in the health response, the log and the events. In file and
+  folder names its commas are dashes (`app_file_name`): `.env.nse-bullion`,
+  `tradedisha-nse-bullion.log`. A list reads `.env` and its own file, not its apps' ones.
+  `full` has no `position`: it holds every app, so a list with it is refused, as are two apps
+  that bind a role to different connectors.
 - A **feature** is a module that is no market: it has no clock, part or hours. An app lists
   its features apart from its markets (`AppDeclaration.features`), and they come after the
   markets in the app's modules, so their frames follow the markets'. `trade`, the paper
@@ -253,7 +264,8 @@ Core knows the markets only through this seam, `core:modules.py`.
   pins every library to the repository's `uv.lock`, `MANIFEST` and a README. Its `dist/<app>/run.sh`
   takes `TRADEDISHA_HOME`, else `~/tradedisha`, copies each default config file the home
   lacks (never one already there), installs with `uv sync`, and runs the app on its own
-  page with `TRADEDISHA_APP` set to the bundle's. Upgrading is replacing the bundle
+  page with `TRADEDISHA_APP` set to the bundle's. A list of apps (§2.2) is one bundle with all
+  their packages, in `dist/nse-bullion/` for `nse,bullion`. Upgrading is replacing the bundle
   folder: the home keeps the data and config edits. `make start APP=…` builds the
   bundle and runs it with the repository as its home.
 - **One app per host at a time.** Every app on a machine uses its home's one database,
@@ -2388,8 +2400,10 @@ NIFTY tab                           Headlines minimised
 - **One page per app.** `main.tsx` imports the app from `@app/modules`, which `vite.config.ts`
   points at `apps/<app>.ts` for `TRADEDISHA_APP` (else the repo `.env`'s, else full), and
   renders `App` with it; only what that file imports is bundled, so the bullion page carries no
-  NSE code and the NSE page no cTrader. `appGuard`, a plugin in the same file, fails the
-  build when the bundle holds a module or connector the app file does not import. The boundaries
+  NSE code and the NSE page no cTrader. For a list of apps (§2.2) it is a module the build writes,
+  which joins their files with `apps/join.ts`, in the backend's order (`apps/choose.ts`).
+  `appGuard`, a plugin in the same file, fails the
+  build when the bundle holds a module or connector none of its app files imports. The boundaries
   are an ESLint rule of the project's own (`boundaries/folders` in `eslint.config.js`), checked
   on resolved paths, type imports included: core imports no module, connector or app (its tests
   may use the full app's list and `apps/test`, as may a feature's); a module imports core, macro
@@ -4128,9 +4142,11 @@ and bullion liveness (§23.2).
 | App gates | each lean app (`nse`, `bullion`) in an environment of its own packages only (below) |
 
 The full suite runs once, in the full environment, where every package is installed. Then
-`make check` runs an **app gate** for `nse` and for `bullion` (`scripts/app-gate.sh`,
-`tradedisha.testsupport.gate`; `make gate APP=…` runs one). Each gate runs only what can
-catch an import of a package its app leaves out:
+`make check` runs an **app gate** for `nse`, for `bullion` and for the two as a list
+(`scripts/app-gate.sh`, `tradedisha.testsupport.gate`; `make gate APP=…` runs one). Each gate
+runs only what can catch an import of a package its app leaves out (a list's, in
+`backend/.venv-nse-bullion`, covers all its apps' packages and also starts the list, with the
+`full` app not installed):
 
 1. `uv sync --package tradedisha-app-<app>` into `backend/.venv-<app>`, with that app's dev
    group (testsupport, pytest, mypy, hypothesis). A left-out package installed there fails

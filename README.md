@@ -207,6 +207,9 @@ broker connections it needs:
 | `nse` | NIFTY, with the macro data (USD/INR, crude, MCX gold and silver for its macro vote) | Upstox | `make start APP=nse` |
 | `bullion` | GOLD, GOLDM, SILVER, SILVERM, with the macro data | Upstox, cTrader (spot gold and silver), Coinbase (their futures) | `make start APP=bullion` |
 
+**Two together**: name them with a comma. `make start APP=nse,bullion` runs both as one app with
+one page. The order does not matter, and `full` is already every app, so it is refused in a list.
+
 **Build and run one** (after the setup above): `make start APP=<app>` builds that app's
 bundle (`dist/<app>/`, below) and runs it with the repository as its home folder, on
 http://127.0.0.1:8000. In development,
@@ -218,12 +221,14 @@ runs the app named by `TRADEDISHA_APP` in `.env`, or the full app.
 make start                 # full app: NIFTY and the four MCX tabs
 make start APP=nse         # NIFTY only
 make start APP=bullion     # MCX bullion only
+make start APP=nse,bullion # both, as one app
 make dev APP=bullion       # bullion, with reload and the Vite dev page
 ```
 
 To make one app the default, set `TRADEDISHA_APP=nse` (or `bullion`) in `.env`. Settings
 for one app only go in `.env.nse` or `.env.bullion` beside `.env`, and win over it for
-that app (a different database or port, say). The startup log names the app and its
+that app (a different database or port, say); a list has a file of its own, with a dash for the
+comma (`.env.nse-bullion`). The startup log names the app and its
 markets (`app=bullion feed=upstox markets=bullion,macro`) and any setting it ignores.
 
 Things to know:
@@ -355,6 +360,7 @@ has beaten the live one over several sessions.
 ```bash
 make check                 # ruff check, ruff format --check, mypy, pytest, the app gates, tsc, eslint, prettier, vitest
 make gate APP=bullion      # one app gate: that app's packages alone in backend/.venv-bullion
+                           # (APP=nse,bullion: the packages of both)
 ```
 
 A milestone is not done while `make check` is red. The pre-commit hook runs the lint,

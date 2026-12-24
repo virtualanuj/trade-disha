@@ -47,7 +47,8 @@ class CoreSettings(BaseSettings):
 
     app: str = "full"
     """The app this process runs (full, nse or bullion, of those installed): the markets
-    loaded and the connections opened."""
+    loaded and the connections opened. Several run together as a list with commas
+    (nse,bullion); full is every app, so it is never in a list."""
 
     bind_host: str = "127.0.0.1"
     """The address the server listens on."""

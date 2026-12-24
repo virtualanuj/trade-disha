@@ -6,28 +6,45 @@ import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
 import type { Plugin } from 'vite'
 
-const APPS = ['full', 'nse', 'bullion'] as const
+import { chosenApps } from './src/apps/choose.ts'
+
 const SRC = path.resolve(import.meta.dirname, 'src')
+const LIST_ID = 'virtual:app-list'
 
 /**
- * The app whose page this builds: `TRADEDISHA_APP` from the environment, else the
- * repo's `.env` (as the backend reads it), else the full app.
+ * The files of the apps whose page this builds, one or a list (`nse,bullion`):
+ * `TRADEDISHA_APP` from the environment, else the repo's `.env` (as the backend reads it),
+ * else the full app.
  */
-function chosenApp(mode: string): string {
+function appFiles(mode: string): string[] {
   const fromEnv = loadEnv(mode, path.resolve(import.meta.dirname, '..'), 'TRADEDISHA_')
   const app = process.env.TRADEDISHA_APP ?? fromEnv.TRADEDISHA_APP ?? 'full'
-  if (!(APPS as readonly string[]).includes(app)) {
-    throw new Error(`TRADEDISHA_APP=${app}: the page is built for ${APPS.join(', ')}`)
+  return chosenApps(app).map((name) => path.join(SRC, 'apps', `${name}.ts`))
+}
+
+/** What `@app/modules` is for a list of apps: a module that joins theirs (`src/apps/join.ts`). */
+function appList(files: readonly string[]): Plugin {
+  const resolved = `\0${LIST_ID}`
+  return {
+    name: 'app-list',
+    resolveId: (id) => (id === LIST_ID ? resolved : null),
+    load(id) {
+      if (id !== resolved) return null
+      return [
+        `import { joinApps } from ${JSON.stringify(path.join(SRC, 'apps', 'join.ts'))}`,
+        ...files.map((f, i) => `import { APP as A${String(i)} } from ${JSON.stringify(f)}`),
+        `export const APP = joinApps([${files.map((_, i) => `A${String(i)}`).join(', ')}])`,
+      ].join('\n')
+    },
   }
-  return app
 }
 
 /**
  * Fails the build when a module or connector the app does not list is in the bundle
- * (spec §11.4). The folders allowed are those `src/apps/<app>.ts` imports itself, so
- * the app's list is written once.
+ * (spec §11.4). The folders allowed are those `src/apps/<app>.ts` imports itself (each
+ * listed app's), so an app's list is written once.
  */
-function appGuard(appFile: string): Plugin {
+function appGuard(files: readonly string[]): Plugin {
   const part = /\/src\/(modules|connectors)\/([^/]+)\//
   const folder = (id: string): string | null => {
     const m = part.exec(id.split(path.sep).join('/'))
@@ -37,26 +54,30 @@ function appGuard(appFile: string): Plugin {
     name: 'app-guard',
     apply: 'build',
     generateBundle() {
-      const app = this.getModuleInfo(appFile)
-      if (!app) this.error(`appGuard: ${appFile} is not in the bundle`)
-      const allowed = new Set(app.importedIds.map(folder).filter((f) => f !== null))
+      const imported = files.flatMap((file) => {
+        const app = this.getModuleInfo(file)
+        if (!app) this.error(`appGuard: ${file} is not in the bundle`)
+        return app.importedIds
+      })
+      const allowed = new Set(imported.map(folder).filter((f) => f !== null))
       const leaks = [...this.getModuleIds()].filter((id) => {
         const f = folder(id)
         return f !== null && !allowed.has(f)
       })
       if (leaks.length > 0) {
-        const files = leaks.map((id) => path.relative(SRC, id)).join(', ')
-        this.error(`appGuard: not part of ${path.basename(appFile)}: ${files}`)
+        const leaked = leaks.map((id) => path.relative(SRC, id)).join(', ')
+        const apps = files.map((f) => path.basename(f)).join(', ')
+        this.error(`appGuard: not part of ${apps}: ${leaked}`)
       }
     },
   }
 }
 
 export default defineConfig(({ mode }) => {
-  const appFile = path.join(SRC, 'apps', `${chosenApp(mode)}.ts`)
+  const files = appFiles(mode)
   return {
-    plugins: [react(), tailwindcss(), appGuard(appFile)],
-    resolve: { alias: { '@app/modules': appFile } },
+    plugins: [react(), tailwindcss(), appList(files), appGuard(files)],
+    resolve: { alias: { '@app/modules': files.length === 1 ? (files[0] ?? '') : LIST_ID } },
     build: {
       rolldownOptions: {
         output: {

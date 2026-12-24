@@ -29,6 +29,8 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import TextIO
 
+from tradedisha.core.apps import app_file_name
+
 LEGACY_FILE = "tradedisha.log"  # the one file every app wrote before there was one per app
 LEGACY_APP = "full"  # whose history it is
 MAX_BYTES = 10 * 1024 * 1024
@@ -39,8 +41,8 @@ MASK = "***"
 
 
 def log_file(app: str) -> str:
-    """The app's current log file's name."""
-    return f"tradedisha-{app}.log"
+    """The app's current log file's name (`tradedisha-nse-bullion.log` for `nse,bullion`)."""
+    return f"tradedisha-{app_file_name(app)}.log"
 
 
 def package_of(logger: str) -> str:
@@ -249,7 +251,7 @@ def log_files(log_dir: Path, app: str) -> list[Path]:
 
 
 def log_apps(log_dir: Path) -> list[str]:
-    """The apps with a log file in `log_dir`, by name."""
+    """The apps with a log file in `log_dir`, by their name in its file name."""
     if not log_dir.is_dir():
         return []
     apps = {

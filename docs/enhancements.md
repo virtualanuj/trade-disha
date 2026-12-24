@@ -23,7 +23,7 @@ text, with the owner's decisions and the builder's calls, is in git:
 
 What each merge changed in the requirements is in plan.md ("Docs baseline", "Milestone
 E77.11a" and "Docs compaction"). The numbers carry on, so a reference to an earlier item
-(in plan.md or a commit) still names one request. The next is **103**.
+(in plan.md or a commit) still names one request. The next is **104**.
 
 ## Requests
 
@@ -282,6 +282,38 @@ limit would have cut the better ones. The sample is small.
 - Gamma and decay change what the index points are worth, never the points themselves.
 - Where decay would bring the target nearer than the stop, delta's levels stay. The first replay
   had such levels late on expiry day: a target ₹3.85 away with its stop ₹30.20 away.
+
+### 103. Paper trading NSE shares, as an app of its own (24/12/2026)
+
+**Asked:** to trade shares listed on NSE under the rules that apply in real life.
+
+**Decided (by the owner, 24/12/2026):**
+- Trades by hand first. Signals for shares come later, as work of their own.
+- The F&O stocks (218 on the day) from the start, and any NSE share the owner adds.
+- Delivery, intraday buying, intraday short selling and margin funding (MTF); market and limit
+  orders.
+- Shares is an app of its own, like NIFTY and bullion, and runs with any other: `APP=` takes a list
+  with commas (`APP=nse,shares`). `full` is every app, so it is never in a list.
+- Every share's data is stored as it arrives. Disk space is dealt with when it runs short.
+
+Every share trade is a paper trade: the rule against real orders stays. intent.md lists delivery and
+order-book depth as out of scope for paper trading; this item changes that.
+
+**The stages** (each is in plan.md, Milestone E103):
+1. **App lists (built).** `nse,bullion` runs as one app with one page, and is what `full` is.
+2. See shares: list, search, live prices, circuit limits, depth, charts, recording.
+3. Buy and sell: delivery and intraday buying, limit orders, charges, settlement, holdings.
+4. Company events: dividend, bonus, split.
+5. Short selling, and the auction for a share that cannot be bought back.
+6. Margin funding.
+7. The opening and closing auctions, and the post-close session.
+
+**The builder's calls (stage 1):**
+- The order typed does not matter: `bullion,nse` is `nse,bullion`, so its files and its log are the
+  same ones.
+- Files and folders have a dash for the comma: `dist/nse-bullion/`, `.env.nse-bullion`,
+  `tradedisha-nse-bullion.log`. A list reads `.env` and its own file, not `.env.nse`.
+- `make check` has a gate for the list too, about ten seconds more.
 
 ## Open
 

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from tradedisha.core.apps import AppDeclaration
+from tradedisha.core.apps import AppDeclaration, UnknownAppError
 from tradedisha.core.clock import IST, MarketClock
 from tradedisha.core.config import CoreSettings
 from tradedisha.core.engine.trading import NoTrades
@@ -19,7 +19,6 @@ from tradedisha.core.metrics.latency import LatencyTracker
 from tradedisha.core.modules import (
     AppModule,
     MarketPart,
-    UnknownAppError,
     app_modules,
     parameter_service,
     select_app,

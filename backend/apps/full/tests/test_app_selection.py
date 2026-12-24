@@ -5,8 +5,8 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
+from tradedisha.core.apps import UnknownAppError
 from tradedisha.core.main import create_app
-from tradedisha.core.modules import UnknownAppError
 from tradedisha.testsupport.app import feed_session
 from tradedisha.testsupport.settings import FullSettings
 

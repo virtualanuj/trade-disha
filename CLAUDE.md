@@ -29,6 +29,7 @@ make dev        # both at once (backend in the background; Ctrl-C stops the fron
 make start      # build the app's bundle (dist/<app>/) and run it on :8000, the repo as home
 make start APP=nse      # the NSE-only app; APP=bullion the bullion-only one (also on
 make dev APP=bullion    # backend, build and dev); unset, TRADEDISHA_APP in .env, else full
+make start APP=nse,bullion  # apps in a list run as one (spec §2.2); full is never in a list
 make build APP=bullion  # the bundle alone: wheels, page, config, pinned pyproject, run.sh
 make env-example        # regenerate .env.example from the settings models
 make check      # every gate: ruff check, ruff format --check, mypy, pytest, the app gates,
@@ -154,7 +155,7 @@ two-socket limit). Tests fake Upstox's REST with `testsupport:upstox.py:upstox_r
 
 `core:main.py:build_state` constructs every long-lived object once and hangs it on
 `app.state.td` as an `AppState`; routers reach it through the `State` dependency in
-`core:api/deps.py`. `TRADEDISHA_APP` (`full`, `nse` or `bullion`) picks the app
+`core:api/deps.py`. `TRADEDISHA_APP` (`full`, `nse`, `bullion`, or a list: `nse,bullion`) picks the app
 (`core:modules.py:select_app`): an ordered list of market modules. Each market package
 declares an `AppModule` (`nse:module.py`, `bullion:module.py`, `macro:module.py`; the
 `tradedisha.modules` entry-point group) giving its routers, its frame source
@@ -367,7 +368,8 @@ Things that are easy to get wrong, by package.
   `apps/<app>.ts` (`full`, `nse`, `bullion`: an `AppDefinition` listing the backend app's
   markets, features and connectors in its order; `apps/apps.test.ts` checks them against
   `backend/apps`). `main.tsx` alone imports `@app/modules` (`vite.config.ts` points it at
-  the app file `TRADEDISHA_APP` names, else the `.env`'s, else full) and renders `<App app={APP}/>`,
+  the app file `TRADEDISHA_APP` names, or a module that joins a list's files, else the `.env`'s,
+  else full) and renders `<App app={APP}/>`,
   so `make dev APP=bullion` serves the bullion page. ESLint's local `boundaries/folders`
   rule (`eslint.config.js`, by resolved path, type imports included): core imports no
   module, connector or app (its tests, and a feature's, may use `apps/full` and

@@ -10,6 +10,7 @@ APP = AppDeclaration(
         "nse",
         "macro",
     ),
+    position=1,  # its place in a list of apps (`nse,bullion`)
     features=("trade",),
     connectors=("upstox",),
     bindings={"exchange_feed": "upstox"},

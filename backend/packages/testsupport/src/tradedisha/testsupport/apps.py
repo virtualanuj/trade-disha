@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 from fastapi.routing import APIRoute, APIWebSocketRoute
 from packaging.requirements import Requirement
 
-from tradedisha.core.apps import APP_GROUP, AppDeclaration
+from tradedisha.core.apps import APP_GROUP, AppDeclaration, app_names
 from tradedisha.core.appsettings import settings_class
 from tradedisha.core.config import REPO_ROOT, CoreSettings
 from tradedisha.testsupport.app import next_frame, read_hello
@@ -32,8 +32,10 @@ def declaration(name: str) -> AppDeclaration:
 
 
 def depends_on(name: str) -> set[str]:
-    """The suite packages the app package depends on, by short name (`nse`, `upstox`)."""
-    names = {Requirement(r).name for r in requires(f"tradedisha-app-{name}") or []}
+    """The suite packages the app's package, or each of a list's (`nse,bullion`), depends on,
+    by short name (`nse`, `upstox`)."""
+    needs = [r for app in app_names(name) for r in requires(f"tradedisha-app-{app}") or []]
+    names = {Requirement(r).name for r in needs}
     return {n.removeprefix(_PREFIX) for n in names if n.startswith(_PREFIX)}
 
 
