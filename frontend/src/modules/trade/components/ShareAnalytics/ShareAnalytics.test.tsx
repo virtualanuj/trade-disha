@@ -1,7 +1,8 @@
 import { act, render, screen } from '@testing-library/react'
 
 import { NO_FILTERS, useTradeStore } from '../../store'
-import { soldLot } from '../../test/fixtures'
+import { makeShareEvent, soldLot } from '../../test/fixtures'
+import type { ShareEventOut } from '../../types'
 import { ShareAnalytics } from './ShareAnalytics'
 
 const LOTS = [
@@ -10,8 +11,8 @@ const LOTS = [
   soldLot({ id: 'l3', symbol: 'TCS', net: 300 }),
 ]
 
-function setup(closed = LOTS) {
-  const load = vi.fn().mockResolvedValue({ orders: [], fills: {}, closed })
+function setup(closed = LOTS, events: ShareEventOut[] = []) {
+  const load = vi.fn().mockResolvedValue({ orders: [], fills: {}, closed, events })
   const { container } = render(<ShareAnalytics revision={0} load={load} />)
   return { load, container }
 }
@@ -32,6 +33,14 @@ describe('the shares sold, a group of their own on the Analytics tab', () => {
       'sold-in-RELIANCE',
       'sold-in-TCS',
     ])
+  })
+
+  it('has what company events made apart, with the shares sold or without', async () => {
+    const { container } = setup([], [makeShareEvent({ gross: 12_000, tax: 1_200, net: 10_800 })])
+    expect(await screen.findByTestId('summary-shares-events')).toHaveTextContent(
+      '+₹10,800after ₹1,200 tax',
+    )
+    expect(container).not.toHaveTextContent('Hit rate')
   })
 
   it('takes the dates of the page’s filters, by the day sold', async () => {

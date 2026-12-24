@@ -21,6 +21,8 @@ import type {
   ShareSide,
 } from '../../types'
 import { LevelInput } from '../LevelsEditor/LevelsEditor'
+import { CorrectForm, ShareEvents } from '../ShareEvents/ShareEvents'
+import type { CorrectHolding } from '../ShareEvents/ShareEvents'
 import { FormButtons, ShareOrders } from '../ShareOrders/ShareOrders'
 import type { ChangeOrder } from '../ShareOrders/ShareOrders'
 import { ShareTicket } from '../ShareTicket/ShareTicket'
@@ -35,12 +37,15 @@ interface Props {
   change?: ChangeOrder
   withdraw?: (id: string) => Promise<unknown>
   saveLevels?: SaveLevels
+  correct?: CorrectHolding
+  dismiss?: (id: number) => Promise<unknown>
   loadDays?: (days: ShareDays, signal: AbortSignal) => Promise<ShareHistoryOut>
 }
 
 /**
  * The Trade page's Shares view (spec §8.12): the shares held at the price now, those bought
- * intraday apart, today's orders and sales, and any earlier days asked for.
+ * intraday apart, the company events on them (spec §8.13), today's orders and sales, and any
+ * earlier days asked for.
  */
 export function ShareBook({
   book,
@@ -48,6 +53,8 @@ export function ShareBook({
   change,
   withdraw,
   saveLevels = setShareLevels,
+  correct,
+  dismiss,
   loadDays = fetchShareHistory,
 }: Props) {
   const [ticket, setTicket] = useState<{ held: PositionOut; side: ShareSide } | null>(null)
@@ -60,7 +67,7 @@ export function ShareBook({
   const all = [...book.holdings, ...book.positions]
   const now = (product: ShareProduct) =>
     all.find((p) => p.symbol === ticket?.held.symbol && p.product === product)
-  const table = { today, onTrade: trade, saveLevels }
+  const table = { today, onTrade: trade, saveLevels, correct }
   return (
     <section
       className="flex min-w-0 flex-1 flex-col gap-3 overflow-auto p-4 text-xs"
@@ -80,6 +87,16 @@ export function ShareBook({
           {book.positions.length > 0 ? (
             <Box title="Intraday" note="sold at the square-off if you have not sold them">
               <Held rows={book.positions} {...table} />
+            </Box>
+          ) : null}
+          {book.events.length > 0 ? (
+            <Box title="Company events" note="dividends, bonuses and splits on what you hold">
+              <ShareEvents
+                events={book.events}
+                holdings={book.holdings}
+                correct={correct}
+                dismiss={dismiss}
+              />
             </Box>
           ) : null}
           <Box title="Orders today">
@@ -136,11 +153,13 @@ function Held({
   today,
   onTrade,
   saveLevels,
+  correct,
 }: {
   rows: PositionOut[]
   today: string
   onTrade: (held: PositionOut, side: ShareSide) => void
   saveLevels: SaveLevels
+  correct?: CorrectHolding | undefined
 }) {
   const [opened, setOpened] = useState<string | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
@@ -220,8 +239,11 @@ function Held({
                     type="button"
                     className={`${BUTTON} disabled:opacity-50`}
                     aria-label={`Sell ${p.symbol}`}
-                    disabled={p.sellable === 0}
-                    title={p.sellable === 0 ? 'All of it is on a sale, or not settled yet' : ''}
+                    disabled={p.sellable === 0 || p.paused !== null}
+                    title={
+                      p.paused ??
+                      (p.sellable === 0 ? 'All of it is on a sale, or not settled yet' : '')
+                    }
                     onClick={() => {
                       onTrade(p, 'SELL')
                     }}
@@ -258,7 +280,7 @@ function Held({
               {opened === p.symbol ? (
                 <tr>
                   <td colSpan={COLUMNS} className="pb-2 pl-4">
-                    <Lots held={p} today={today} />
+                    <Lots held={p} today={today} correct={correct} />
                   </td>
                 </tr>
               ) : null}
@@ -282,21 +304,76 @@ function Held({
   )
 }
 
-/** beside a share: the margin an intraday one holds, or the shares still on their way */
+/** beside a share: the margin an intraday one holds, the shares still on their way, the bonus
+ * shares not on sale yet, or that it waits for news of a company event */
 function Note({ p }: { p: PositionOut }) {
-  const coming = p.qty - p.settled
   if (p.product === 'INTRADAY') {
     return <span className="ml-2 font-sans text-fg-muted">margin {fmtRupees(p.margin)}</span>
   }
-  return coming > 0 ? (
-    <span className="ml-2 font-sans text-fg-muted" title="Bought, and not in the account yet">
-      {fmtCount(coming)} on the way
-    </span>
-  ) : null
+  const coming = p.qty - p.settled - p.locked
+  const listed = p.lots
+    .filter((x) => x.bonus)
+    .map((x) => x.settles_on)
+    .sort()
+    .at(-1)
+  return (
+    <>
+      {p.paused !== null ? (
+        <span className="ml-2 font-sans text-warn" title={p.paused}>
+          paused
+        </span>
+      ) : null}
+      {coming > 0 ? (
+        <span className="ml-2 font-sans text-fg-muted" title="Bought, and not in the account yet">
+          {fmtCount(coming)} on the way
+        </span>
+      ) : null}
+      {p.locked > 0 ? (
+        <span className="ml-2 font-sans text-fg-muted" title="Bonus shares are listed a day later">
+          {fmtCount(p.locked)} on sale from {fmtDate(listed)}
+        </span>
+      ) : null}
+    </>
+  )
 }
 
-/** A share's purchases, the first bought first: the order a sale takes them in. */
-function Lots({ held, today }: { held: PositionOut; today: string }) {
+/** A share's purchases, the first bought first: the order a sale takes them in. What is held for
+ * delivery can be set by hand, for an event the broker never listed. */
+function Lots({
+  held,
+  today,
+  correct,
+}: {
+  held: PositionOut
+  today: string
+  correct?: CorrectHolding | undefined
+}) {
+  const [editing, setEditing] = useState(false)
+  const done = () => {
+    setEditing(false)
+  }
+  return (
+    <>
+      <Purchases held={held} today={today} />
+      {held.product === 'INTRADAY' ? null : editing ? (
+        <CorrectForm symbol={held.symbol} held={held} save={correct} onDone={done} />
+      ) : (
+        <button
+          type="button"
+          className="mt-1 font-sans text-accent hover:underline"
+          title="Set what you hold, after a company event the app does not know of"
+          onClick={() => {
+            setEditing(true)
+          }}
+        >
+          Correct by hand
+        </button>
+      )}
+    </>
+  )
+}
+
+function Purchases({ held, today }: { held: PositionOut; today: string }) {
   return (
     <table className="[&_td+td]:pl-4 [&_th+th]:pl-4">
       <thead className="font-sans text-fg-muted">
@@ -324,8 +401,8 @@ function Lots({ held, today }: { held: PositionOut; today: string }) {
               {held.product === 'INTRADAY'
                 ? 'today'
                 : x.settles_on > today
-                  ? `in the account on ${fmtDate(x.settles_on)}`
-                  : longTerm(x.day, today)
+                  ? `${x.bonus ? 'bonus, on sale from' : 'in the account on'} ${fmtDate(x.settles_on)}`
+                  : longTerm(x.bonus ? x.settles_on : x.day, today)
                     ? 'long term'
                     : 'short term'}
             </td>
@@ -461,6 +538,7 @@ function Earlier({ load }: { load: NonNullable<Props['loadDays']> }) {
             <p className="text-fg-muted">No orders on those days.</p>
           )}
           {found.closed.length > 0 ? <SoldShares lots={found.closed} /> : null}
+          {found.events.length > 0 ? <ShareEvents events={found.events} holdings={[]} /> : null}
         </div>
       ) : null}
     </Box>

@@ -90,6 +90,10 @@ export type StatementKind =
   // shares (spec §8.12)
   | 'BUY'
   | 'SELL'
+  // company events on them (spec §8.13)
+  | 'DIVIDEND'
+  | 'FRACTION'
+  | 'CORRECTION'
   // trades opened before the payments (spec §8.9)
   | 'BLOCK'
   | 'SETTLE'
@@ -152,6 +156,8 @@ export interface TradeDayOut {
   trades: PaperTradeOut[]
   /** the shares sold that day, newest first (spec §8.12) */
   shares: ShareLotOut[]
+  /** the company events done that day, by ex-date (spec §8.13) */
+  share_events: ShareEventOut[]
   cash: DayCashOut
 }
 
@@ -435,6 +441,8 @@ export interface ShareLotOut {
   /** charged as intraday: sold the day it was bought */
   intraday: boolean
   days_held: number | null
+  /** given by a bonus: on sale only from `settles_on` */
+  bonus: boolean
   gross: number | null
   net: number | null
 }
@@ -467,6 +475,47 @@ export interface PositionOut {
   net: number | null
   /** since yesterday's close, or since bought today */
   day_gross: number | null
+  /** bonus shares, not on sale yet */
+  locked: number
+  /** why its target, stop and sales wait: a company event is suspected; null: they do not */
+  paused: string | null
+}
+
+/** OTHER: rights, a merger, or anything not understood; SUSPECT: the price or the ISIN changed as
+ * an event would; HAND: the trader's correction (spec §8.13) */
+export type ShareEventKind = 'DIVIDEND' | 'BONUS' | 'SPLIT' | 'OTHER' | 'SUSPECT' | 'HAND'
+/** by_hand: waits for the trader */
+export type ShareEventState =
+  'coming' | 'applied' | 'by_hand' | 'cleared' | 'corrected' | 'dismissed'
+
+/** A company event on a share held. Mirrors trade:api/share_book.py. */
+export interface ShareEventOut {
+  id: number
+  symbol: string
+  kind: ShareEventKind
+  /** ISO: whoever held the share on the evening before is entitled */
+  ex_day: string
+  /** the dividend's type, or the event's name */
+  label: string
+  /** the broker's words, or what was seen */
+  note: string
+  state: ShareEventState
+  /** a dividend's rupees a share */
+  amount: number
+  /** shares after it for every `per` before */
+  gives: number
+  per: number
+  /** held on the evening before */
+  qty: number
+  /** shares it brought */
+  added: number
+  gross: number
+  /** held back from a dividend */
+  tax: number
+  /** what it made: its money less the tax, and what a correction did to the cost */
+  net: number
+  /** the day its money arrives, ISO */
+  pays_on: string | null
 }
 
 /** The shares held and today's orders (`GET /api/share-book`, and the `share_book` frame). */
@@ -478,6 +527,8 @@ export interface ShareBookOut {
   orders: ShareOrderOut[]
   /** sold today, newest first */
   closed: ShareLotOut[]
+  /** waiting for the trader, coming, or done lately; the latest ex-date first */
+  events: ShareEventOut[]
   default_qty: number | null
   /** why there is no book: this app has no shares, or they did not load */
   reason: string | null
@@ -519,12 +570,14 @@ export interface ShareQuoteOut {
   refusal: string | null
 }
 
-/** Some days' orders with their fills, and the shares sold on them, newest first. */
+/** Some days' orders with their fills, and the shares sold and the company events done on them,
+ * newest first. */
 export interface ShareHistoryOut {
   orders: ShareOrderOut[]
   /** by order id */
   fills: Record<string, FillOut[]>
   closed: ShareLotOut[]
+  events: ShareEventOut[]
 }
 
 /** Sent when an order or a holding changes, and once a second while shares are held. */

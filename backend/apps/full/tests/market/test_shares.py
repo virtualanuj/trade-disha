@@ -28,6 +28,8 @@ from tradedisha.testsupport.nse import nse_of
 from tradedisha.testsupport.session import make_session, play_out, record
 from tradedisha.testsupport.shares import shares_of
 from tradedisha.testsupport.upstox import upstox_rest
+from tradedisha.trade.shares.lots import Lot
+from tradedisha.trade.shares.store import ShareStore
 from tradedisha.upstox.instruments.master import master_path
 
 DAY = date(2026, 12, 24)
@@ -300,3 +302,139 @@ async def test_beside_nifty_shares_are_replayed_only_when_asked(tmp_path: Path) 
     assert session._played() == [session.tick_store]
     await shares_of(session).load(DAY)
     assert shares_of(session).reason == "shares are not played in this replay"
+
+
+DIVIDEND = {
+    "name": "Dividend",
+    "expiry_date": "24 Dec 2026",
+    "amount": 5.5,
+    "ratio": None,
+    "event_details": [{"name": "Dividend type", "value": "Interim"}],
+}
+
+
+def _events_broker(
+    asked: list[str], answers: dict[str, httpx.Response]
+) -> Callable[[httpx.Request], httpx.Response]:
+    """The broker, with its answer on the company events of an ISIN; 500 for any other."""
+    other = _broker(asked)
+
+    def handle(req: httpx.Request) -> httpx.Response:
+        if "/fundamentals/" not in req.url.path:
+            return other(req)
+        isin = req.url.path.split("/")[-2]
+        asked.append(f"events {isin}")
+        return answers.get(isin, httpx.Response(500))
+
+    return handle
+
+
+def _listed(*rows: dict[str, Any]) -> httpx.Response:
+    return httpx.Response(200, json={"status": "success", "data": list(rows)})
+
+
+def _hold(session: Session, symbol: str, key: str, bought: str = "2026-12-22") -> None:
+    ShareStore(session.conn).put_lot(
+        Lot(
+            id=symbol,
+            symbol=symbol,
+            key=key,
+            product="DELIVERY",
+            order_id=f"o-{symbol}",
+            day=bought,
+            settles_on="2026-12-23",
+            ts=ist_ms(date.fromisoformat(bought), 10),
+            qty=10,
+            price=2_900.0,
+            charges=40.0,
+        )
+    )
+
+
+async def test_the_events_of_the_shares_held_are_asked_for(tmp_path: Path) -> None:
+    session, driven, _ = _live(tmp_path)
+    asked: list[str] = []
+    answers = {"INE002A01018": _listed(DIVIDEND)}
+    broker = _events_broker(asked, answers)
+    session.connections = {"upstox": upstox_rest(broker, tmp_path)}
+    _hold(session, "RELIANCE", "NSE_EQ|INE002A01000")  # its ISIN of the day it was bought
+    _hold(session, "TCS", TCS)
+    part = shares_of(session)
+    await part.load(DAY)
+
+    def events() -> list[str]:
+        out = [a for a in asked if a.startswith("events ")]
+        asked.clear()
+        return out
+
+    events()
+    await part.ask_events()
+    assert events() == ["events INE002A01018", "events INE467B01029"]
+    [paid] = ShareStore(session.conn).events(("applied",))
+    assert (paid.symbol, paid.label, paid.qty, paid.gross) == ("RELIANCE", "Interim", 10, 55.0)
+
+    # a minute later only the share in doubt (its ISIN changed) and the one not answered
+    driven.set_ms(at(10, 1, 30))
+    await part.ask_events()
+    assert events() == ["events INE002A01018", "events INE467B01029"]
+    answers["INE467B01029"] = _listed()
+    [doubt] = ShareStore(session.conn).events(("by_hand",))
+    assert part.book is not None
+    assert part.book.in_doubt() == [doubt.symbol] == ["RELIANCE"]
+    driven.set_ms(at(10, 2, 30))
+    await part.ask_events()
+    driven.set_ms(at(10, 3, 30))
+    await part.ask_events()
+    assert events() == ["events INE002A01018", "events INE467B01029", "events INE002A01018"]
+
+    # all of them again an hour after the first time, and none once the market is closed
+    driven.set_ms(at(11, 0, 31))
+    await part.ask_events()
+    assert events() == ["events INE002A01018", "events INE467B01029"]
+    driven.set_ms(at(16, 0))
+    await part.ask_events()
+    assert events() == []
+
+
+async def test_a_share_not_answered_is_logged_once(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    session, _, _ = _live(tmp_path)
+    session.connections = {"upstox": upstox_rest(_events_broker([], {}), tmp_path)}
+    _hold(session, "TCS", TCS)
+    part = shares_of(session)
+    await part.load(DAY)
+    for _ in range(3):
+        await part.ask_events()
+    assert caplog.text.count("company events not read for TCS") == 1
+
+
+async def test_a_holding_whose_share_took_a_new_symbol_is_followed(tmp_path: Path) -> None:
+    session, _, _ = _live(tmp_path)
+    _hold(session, "TCSOLD", TCS)
+    part = shares_of(session)
+    await part.load(DAY)
+    assert part.book is not None
+    assert part.book.held() == ["TCS"]
+    assert part.keys == [TCS, RELIANCE]
+
+
+async def test_a_replay_asks_for_no_events(tmp_path: Path) -> None:
+    session = _recorded(tmp_path, "shares")
+    await shares_of(session).load(DAY)
+    assert shares_of(session).tasks() == []
+
+
+async def test_the_synthetic_feed_makes_up_dividends(tmp_path: Path) -> None:
+    session, _ = make_session(tmp_path, at(10), app="shares", synthetic_shares=3)
+    part = shares_of(session)
+    await part.load(DAY)
+    assert part.universe is not None
+    share = part.universe.by_symbol("HDFCBANK")
+    assert share is not None
+    _hold(session, "HDFCBANK", share.instrument_key)
+    part = shares_of(session.fresh())
+    await part.load(DAY)
+    await part.ask_events()
+    [coming] = ShareStore(session.conn).events(("coming",))
+    assert (coming.kind, coming.ex_day) == ("DIVIDEND", "2027-01-11")  # the 10th is a Sunday

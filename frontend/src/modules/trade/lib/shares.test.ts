@@ -1,5 +1,15 @@
-import { makeLot, makePosition, soldLot } from '../test/fixtures'
-import { liveNet, longTerm, parseQty, soldFigures, startQty, totals } from './shares'
+import { makeLot, makePosition, makeShareEvent, soldLot } from '../test/fixtures'
+import {
+  eventFigures,
+  eventResult,
+  eventText,
+  liveNet,
+  longTerm,
+  parseQty,
+  soldFigures,
+  startQty,
+  totals,
+} from './shares'
 
 describe('a quantity of shares', () => {
   it.each([
@@ -66,4 +76,51 @@ it('calls a gain long term once the share is held for more than a year', () => {
   expect(longTerm('2025-12-23', '2026-12-24')).toBe(true)
   expect(longTerm('2024-02-29', '2025-02-28')).toBe(false)
   expect(longTerm('2024-02-29', '2025-03-02')).toBe(true)
+})
+
+describe('a company event in words', () => {
+  const split = makeShareEvent({
+    kind: 'SPLIT',
+    label: 'Split',
+    gives: 5,
+    added: 40,
+    gross: 0,
+    net: 0,
+    pays_on: null,
+  })
+
+  it('says what the company does', () => {
+    expect(eventText(makeShareEvent())).toBe('Final dividend of ₹27.00 a share')
+    expect(eventText(makeShareEvent({ label: 'Dividend' }))).toBe('Dividend of ₹27.00 a share')
+    expect(eventText(split)).toBe('Split: 5 shares for every 1')
+    expect(eventText(makeShareEvent({ kind: 'BONUS', label: 'Bonus', gives: 3, per: 2 }))).toBe(
+      'Bonus: 3 shares for every 2',
+    )
+    expect(eventText(makeShareEvent({ kind: 'OTHER', label: 'Rights' }))).toBe('Rights')
+    expect(eventText(makeShareEvent({ kind: 'SUSPECT', label: 'price' }))).toBe('Split or bonus?')
+    expect(eventText(makeShareEvent({ kind: 'HAND', label: '1' }))).toBe('Corrected by hand')
+  })
+
+  it('says what it did to what was held', () => {
+    expect(eventResult(makeShareEvent())).toBe('₹270 on 14/12/2026')
+    expect(eventResult(makeShareEvent({ gross: 12_000, tax: 1_200 }))).toBe(
+      '₹10,800 on 14/12/2026, after ₹1,200 tax',
+    )
+    expect(eventResult(split)).toBe('10 became 50')
+    expect(eventResult({ ...split, gross: 260, pays_on: '2026-12-14' })).toBe(
+      '10 became 50, and ₹260 on 14/12/2026 for a part of one',
+    )
+    const hand = makeShareEvent({ kind: 'HAND', note: '25 at 1,300.00', pays_on: null })
+    expect(eventResult(hand)).toBe('25 at 1,300.00')
+    expect(eventResult(makeShareEvent({ state: 'coming' }))).toBe('')
+    expect(eventResult(makeShareEvent({ state: 'by_hand', note: 'as announced' }))).toBe(
+      'as announced',
+    )
+  })
+
+  it('adds up what the events made', () => {
+    const taxed = makeShareEvent({ id: 2, gross: 12_000, tax: 1_200, net: 10_800 })
+    expect(eventFigures([makeShareEvent(), taxed, split])).toEqual({ net: 11_070, tax: 1_200 })
+    expect(eventFigures([split])).toBeNull()
+  })
 })

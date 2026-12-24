@@ -17,7 +17,7 @@ import sqlite3
 import uuid
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from tradedisha.core.clock import IST, ist_to_ms, ms_to_ist
@@ -26,15 +26,27 @@ from tradedisha.core.store.db import transaction
 from tradedisha.trade.bank import PaperBank
 from tradedisha.trade.charges import OrderCharges
 from tradedisha.trade.shares.charges import lot_weights, order_charges, share_out, share_rates
+from tradedisha.trade.shares.events import SOLD_LATELY_DAYS, EventDesk
 from tradedisha.trade.shares.fills import Fill, Side, Taken, match, traded_through
 from tradedisha.trade.shares.lots import Lot, Product, Reason, close, split, take
 from tradedisha.trade.shares.money import Move, bought, sold
 from tradedisha.trade.shares.orders import Order, OrderRequest, OrderState, Quality
-from tradedisha.trade.shares.store import BankMove, Levels, MoveKind, ShareStore
+from tradedisha.trade.shares.store import (
+    BankMove,
+    Levels,
+    MoveKind,
+    ShareEvent,
+    ShareStore,
+)
 from tradedisha.trade.trades import PaperError
 
 if TYPE_CHECKING:
-    from tradedisha.core.engine.share_book import ShareBookSpec, ShareQuote, ShareTerms
+    from tradedisha.core.engine.share_book import (
+        CompanyEvent,
+        ShareBookSpec,
+        ShareQuote,
+        ShareTerms,
+    )
     from tradedisha.core.feed.bus import StampedTick
     from tradedisha.trade.parameters import TradeParams
 
@@ -67,6 +79,8 @@ class Position:
     gross: float | None = None
     net: float | None = None  # had it all been sold now
     day_gross: float | None = None  # since yesterday's close, or since bought today
+    locked: int = 0  # bonus shares, not on sale yet
+    paused: str | None = None  # why nothing is sold: a company event is suspected
 
 
 @dataclass(frozen=True)
@@ -145,7 +159,12 @@ class ShareOrders:
         self._taken: dict[tuple[str, Side], Taken] = {}
         self._volume: dict[str, int] = {}  # each share's volume at its last tick
         self._gap: set[str] = set()  # keys whose next tick is the first after an outage
+        self._events = EventDesk(
+            self.store, spec, params=lambda: self._params().share_events, reload=self._reload
+        )
         self._load()
+        if not replay:
+            self._events.start()
         self._settle_up(self._clock.now_ms())
 
     def _load(self) -> None:
@@ -158,6 +177,9 @@ class ShareOrders:
         self.orders = {o.id: o for o in orders}
         self.lots = lots
         self.levels = self.store.levels()
+
+    def _reload(self) -> None:
+        self.lots, self.levels = self._open_lots(), self.store.levels()
 
     def today(self) -> str:
         """The market's day, ISO."""
@@ -376,6 +398,9 @@ class ShareOrders:
     ) -> str | None:
         held = self._held(terms.symbol, r.product)
         qty = sum(x.qty for x in held)
+        paused = self._events.paused(terms.symbol) if r.product == "DELIVERY" else None
+        if paused is not None:
+            return paused
         if not qty:
             how = "is held" if r.product == "DELIVERY" else "was bought intraday"
             return f"no {terms.symbol} {how}"
@@ -391,9 +416,17 @@ class ShareOrders:
                 f"{terms.symbol} is delivery only: {n:,} of the {qty:,} held settle on"
                 f" {_dmy(coming[-1].settles_on)} and cannot be sold before"
             )
-        if free < qty:
-            return f"{qty - free:,} of the {qty:,} {terms.symbol} held are already on a sale"
-        return f"only {qty:,} {terms.symbol} are held"
+        locked = [x for x in held if x.locked(today)]
+        why = f"only {qty:,} {terms.symbol} are held"
+        if locked:
+            n = sum(x.qty for x in locked)
+            why = (
+                f"of the {qty:,} {terms.symbol} held {n:,} are bonus shares, on sale from"
+                f" {_dmy(locked[-1].settles_on)}"
+            )
+        elif free < qty:
+            why = f"{qty - free:,} of the {qty:,} {terms.symbol} held are already on a sale"
+        return why
 
     def _entry_levels_refusal(
         self, r: OrderRequest, terms: ShareTerms, q: ShareQuote | None
@@ -420,12 +453,12 @@ class ShareOrders:
 
     def _sellable(self, terms: ShareTerms, product: Product) -> int:
         """The shares held that a new sale may take: not those on another sale already, nor,
-        for a trade-to-trade share, those not settled."""
+        for a trade-to-trade share, those not settled, nor bonus shares not listed yet."""
         today = self.today()
         free = sum(
             x.qty
             for x in self._held(terms.symbol, product)
-            if not terms.delivery_only or x.settles_on <= today
+            if not x.locked(today) and (not terms.delivery_only or x.settles_on <= today)
         )
         on_sale = sum(o.left for o in self._sales(terms.symbol, product))
         return max(free - on_sale, 0)
@@ -711,6 +744,8 @@ class ShareOrders:
             held = self._held(symbol, product)
             if not held or held[0].key != key:
                 continue
+            if product == "DELIVERY" and self._events.waits(symbol, q):
+                continue
             reason: Reason | None = None
             if levels.target is not None and q.bid is not None and q.bid >= levels.target:
                 reason = "target"
@@ -759,7 +794,10 @@ class ShareOrders:
             return
         quality: Quality = "after_gap" if key in self._gap else "live"
         self._gap.discard(key)
-        did = False
+        doubts = self._events.doubts()
+        for symbol in {x.symbol for x in self.lots if x.key == key and x.product == "DELIVERY"}:
+            self._events.waits(symbol, q)
+        did = self._events.doubts() != doubts
         for order in [o for o in self.orders.values() if o.key == key]:
             if order.id in self.orders and order.day == self.today():
                 did = self._meet(order, now, quality) or did
@@ -808,7 +846,51 @@ class ShareOrders:
                 did = True
             elif now >= self._square_off_ms(day):
                 did = self._square_off(symbol, now) or did
-        return did
+        return (not self._replay and self._events.due()) or did
+
+    # -- company events -----------------------------------------------------------------------
+
+    def to_ask(self) -> list[str]:
+        """The shares whose events matter: those held, and those of another day sold in the
+        last week, which are still entitled if they were sold on the ex-date or later."""
+        if self._replay:
+            return []
+        since = (self._clock.today() - timedelta(days=SOLD_LATELY_DAYS)).isoformat()
+        held = [x.symbol for x in self.lots if x.product == "DELIVERY"]
+        return list(dict.fromkeys([*held, *self.store.sold_since(since)]))
+
+    def in_doubt(self) -> list[str]:
+        return [] if self._replay else self._events.doubts()
+
+    def on_events(self, symbol: str, events: Sequence[CompanyEvent]) -> None:
+        if not self._replay and self._events.take(symbol, events):
+            self._on_change()
+
+    def events(self) -> list[ShareEvent]:
+        """What waits for the trader, what is coming and what was done lately."""
+        return [] if self._replay else self._events.shown()
+
+    def dismiss(self, event_id: int) -> None:
+        """The trader has dealt with an event, or says that it is nothing."""
+        if self._replay or not self._events.dismiss(event_id):
+            raise PaperError("no such event waits for you", not_found=True)
+        self._on_change()
+
+    def correct(self, symbol: str, *, qty: int, average: float, cash: float = 0.0) -> None:
+        """Set the delivery holding of a share by hand, as an event left it that the app cannot
+        work out. `cash` came with it, or below zero was paid. Its target and stop are taken off."""
+        if self._replay:
+            raise PaperError("a replay holds no shares of other days")
+        symbol = symbol.strip().upper()
+        held = self._held(symbol, "DELIVERY")
+        key = held[0].key if held else self._terms(symbol).key
+        if any(o.symbol == symbol and o.product == "DELIVERY" for o in self.orders.values()):
+            raise PaperError(f"withdraw the orders waiting in {symbol} first")
+        if qty and average <= 0:
+            raise PaperError("give what the shares cost each")
+        self._reserve(-cash)
+        self._events.correct(symbol, key, qty=qty, average=average, cash=cash)
+        self._on_change()
 
     def _square_off_ms(self, day: date) -> int:
         """The square-off time that day, and never after its close (a short session)."""
@@ -917,6 +999,8 @@ class ShareOrders:
             target=levels.target,
             stop=levels.stop,
             lots=tuple(lots),
+            locked=sum(x.qty for x in lots if x.locked(today)),
+            paused=self._events.paused(symbol) if product == "DELIVERY" else None,
         )
         q = self._spec.quote(key)
         if q is None:
@@ -934,7 +1018,8 @@ class ShareOrders:
             selling = self._sale_charges(symbol, at, qty, sum(x.qty for x in new)).total
             selling -= self._given_back(new)
         gross = round(value - cost, 2)
-        since = [(x.price if x.day == today else q.prev_close or x.price, x.qty) for x in lots]
+        close = self._events.previous_close(symbol, q)
+        since = [(x.price if x.day == today else close or x.price, x.qty) for x in lots]
         return replace(
             pos,
             ltp=q.ltp,

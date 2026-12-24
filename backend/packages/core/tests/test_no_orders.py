@@ -40,6 +40,7 @@ UPSTOX_ALLOWED = (
     "https://api.upstox.com/v2/market/holidays",
     "https://api.upstox.com/v2/market/fii",
     "https://api.upstox.com/v2/market/dii",
+    "https://api.upstox.com/v2/fundamentals/",
     "https://api.upstox.com/v3/historical-candle/",
     "https://api.upstox.com/v2/expired-instruments/historical-candle/",
     "https://api.upstox.com/v3/feed/market-data-feed/authorize",

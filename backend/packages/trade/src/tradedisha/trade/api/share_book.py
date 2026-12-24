@@ -1,5 +1,6 @@
 """The share book's routes (spec §8.12): what an order would be, placing, changing and taking
-back a paper order, and what is held. Nothing here reaches a broker."""
+back a paper order, what is held, and its company events (spec §8.13). Nothing here reaches a
+broker."""
 
 from __future__ import annotations
 
@@ -21,7 +22,12 @@ from tradedisha.trade.shares.book import OrderQuote, Position, ShareOrders
 from tradedisha.trade.shares.fills import Side
 from tradedisha.trade.shares.lots import Lot, Product, Reason
 from tradedisha.trade.shares.orders import Order, OrderRequest, OrderState, Quality
-from tradedisha.trade.shares.store import ShareStore
+from tradedisha.trade.shares.store import (
+    ShareEvent,
+    ShareEventKind,
+    ShareEventState,
+    ShareStore,
+)
 from tradedisha.trade.trades import PaperError
 
 router = APIRouter()
@@ -79,6 +85,7 @@ class ShareLotOut(BaseModel):
     reason: Reason | None
     intraday: bool  # charged as intraday: sold the day it was bought
     days_held: int | None
+    bonus: bool  # given by a bonus: on sale only from `settles_on` (§8.13)
     gross: float | None
     net: float | None
 
@@ -107,6 +114,29 @@ class PositionOut(BaseModel):
     gross: float | None
     net: float | None
     day_gross: float | None
+    locked: int  # bonus shares not on sale yet
+    paused: str | None  # why its target, stop and sales wait: an event is suspected (§8.13)
+
+
+class ShareEventOut(BaseModel):
+    """A company event on a share held (spec §8.13): coming, waiting for the trader, or done."""
+
+    id: int
+    symbol: str
+    kind: ShareEventKind
+    ex_day: str  # ISO
+    label: str
+    note: str
+    state: ShareEventState
+    amount: float  # a dividend's rupees a share
+    gives: int  # shares after it for every `per` before
+    per: int
+    qty: int  # held on the evening before
+    added: int  # shares it brought
+    gross: float
+    tax: float  # held back from a dividend
+    net: float  # what it made: the money less the tax, and what a correction did to the cost
+    pays_on: str | None  # the day its money arrives, ISO
 
 
 class ShareBookOut(BaseModel):
@@ -116,6 +146,8 @@ class ShareBookOut(BaseModel):
     positions: list[PositionOut]  # intraday
     orders: list[ShareOrderOut]  # today's, newest first
     closed: list[ShareLotOut]  # sold today, newest first
+    # what waits for the trader, what is coming and what was done lately, latest ex-date first
+    events: list[ShareEventOut]
     default_qty: int | None = None
     reason: str | None = None
 
@@ -173,12 +205,22 @@ class ShareLevelsIn(BaseModel):
     stop: float | None = None
 
 
+class HoldingIn(BaseModel):
+    """A delivery holding as the trader gives it, after an event the app cannot work out."""
+
+    qty: int = Field(ge=0, le=MOST_SHARES)
+    average: float = Field(ge=0)
+    cash: float = 0.0  # what came with it; below zero: what was paid
+
+
 class ShareHistoryOut(BaseModel):
-    """The orders of some days with their fills, and the shares sold on them, newest first."""
+    """The orders of some days with their fills, and the shares sold and the company events
+    done on them, newest first."""
 
     orders: list[ShareOrderOut]
     fills: dict[str, list[FillOut]]  # by order
     closed: list[ShareLotOut]
+    events: list[ShareEventOut]
 
 
 def _lines(charged: OrderCharges) -> list[ChargeOut]:
@@ -213,9 +255,21 @@ def lot_out(x: Lot) -> ShareLotOut:
         reason=x.reason,
         intraday=x.intraday,
         days_held=held,
+        bonus=x.event_id is not None,
         gross=x.gross if done else None,
         net=x.net if done else None,
     )
+
+
+def event_out(e: ShareEvent) -> ShareEventOut:
+    fields = {k: v for k, v in vars(e).items() if k in ShareEventOut.model_fields}
+    return ShareEventOut(**fields, net=e.net)
+
+
+def events_done(state: AppState, first: date | None, last: date | None) -> list[ShareEventOut]:
+    """The company events done from `first` to `last`, by ex-date; in any app."""
+    days = [d.isoformat() if d else None for d in (first, last)]
+    return [event_out(e) for e in ShareStore(state.conn).events_done(*days)]
 
 
 def _position_out(p: Position) -> PositionOut:
@@ -244,7 +298,12 @@ def share_book_out(state: AppState) -> ShareBookOut:
     book = TradeDesk.of(state.session).shares()
     if book is None:
         return ShareBookOut(
-            holdings=[], positions=[], orders=[], closed=[], reason="shares are not loaded"
+            holdings=[],
+            positions=[],
+            orders=[],
+            closed=[],
+            events=[],
+            reason="shares are not loaded",
         )
     today = book.today()
     orders = book.store.orders(today, today)
@@ -254,6 +313,7 @@ def share_book_out(state: AppState) -> ShareBookOut:
         positions=[_position_out(p) for p in book.positions("INTRADAY")],
         orders=[order_out(o) for o in orders],
         closed=closed_lots(state, start, end),
+        events=[event_out(e) for e in book.events()],
         default_qty=book.default_qty(),
     )
 
@@ -330,6 +390,26 @@ async def set_levels(
     return ShareLevelsIn(**asdict(levels))
 
 
+@router.put("/share-book/holdings/{symbol}", response_model=ShareBookOut)
+async def correct(symbol: str, body: HoldingIn, state: State) -> ShareBookOut:
+    """Set what is held of a share for delivery by hand (spec §8.13)."""
+    try:
+        _book(state).correct(symbol, qty=body.qty, average=body.average, cash=body.cash)
+    except PaperError as exc:
+        raise refused(exc) from exc
+    return share_book_out(state)
+
+
+@router.delete("/share-book/events/{event_id}", response_model=ShareBookOut)
+async def dismiss(event_id: int, state: State) -> ShareBookOut:
+    """The trader has seen to an event that waited for them, or it is nothing."""
+    try:
+        _book(state).dismiss(event_id)
+    except PaperError as exc:
+        raise refused(exc) from exc
+    return share_book_out(state)
+
+
 @router.get("/share-book/history", response_model=ShareHistoryOut)
 async def history(
     state: State,
@@ -351,4 +431,5 @@ async def history(
             day_bounds_ms(start)[0] if start else None,
             day_bounds_ms(end)[1] if end else None,
         ),
+        events=events_done(state, start, end),
     )

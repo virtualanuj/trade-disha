@@ -1,6 +1,6 @@
 import { fmtDate } from '../../../core/lib/format'
 import type { PaperTradeOut, TradeDayOut } from '../types'
-import { soldFigures } from './shares'
+import { eventFigures, soldFigures } from './shares'
 import type { SoldFigures } from './shares'
 import { openPnl } from './summary'
 import { summarise } from './tradeStats'
@@ -17,8 +17,10 @@ export interface DayFigures {
   heldNet: number | null
   /** the shares sold on the day; null with none */
   sold: SoldFigures | null
-  /** the closed trades' and the sold shares' net, with the held ones' so far when it is today; null while a held
-   * one has no price */
+  /** what company events on shares made that day, less tax; null when none did */
+  events: { net: number; tax: number } | null
+  /** the closed trades' and the sold shares' net and the events', with the held trades' so far
+   * when it is today; null while a held one has no price */
   net: number | null
 }
 
@@ -33,6 +35,7 @@ export function dayFigures(d: TradeDayOut): DayFigures {
   const heldNet = d.today ? openPnl(held) : null
   const unpriced = d.today && held.length > 0 && heldNet === null
   const sold = d.shares.length > 0 ? soldFigures(d.shares) : null
-  const net = unpriced ? null : summary.net + (heldNet ?? 0) + (sold?.net ?? 0)
-  return { held, closed, summary, heldNet, sold, net }
+  const events = eventFigures(d.share_events)
+  const net = unpriced ? null : summary.net + (heldNet ?? 0) + (sold?.net ?? 0) + (events?.net ?? 0)
+  return { held, closed, summary, heldNet, sold, events, net }
 }

@@ -4,6 +4,7 @@ import type {
   PaperTradeOut,
   PositionOut,
   ShareBookOut,
+  ShareEventOut,
   ShareLotOut,
   ShareOrderOut,
   ShareQuoteOut,
@@ -144,6 +145,7 @@ export function makeLot(over: Partial<ShareLotOut> = {}): ShareLotOut {
     reason: null,
     intraday: false,
     days_held: null,
+    bonus: false,
     gross: null,
     net: null,
     ...over,
@@ -188,6 +190,8 @@ export function makePosition(over: Partial<PositionOut> = {}): PositionOut {
     gross: 99,
     net: 4,
     day_gross: 128.7,
+    locked: 0,
+    paused: null,
     ...over,
   }
 }
@@ -219,6 +223,29 @@ export function makeShareOrder(over: Partial<ShareOrderOut> = {}): ShareOrderOut
   }
 }
 
+/** ten RELIANCE paid ₹27 each, on its way */
+export function makeShareEvent(over: Partial<ShareEventOut> = {}): ShareEventOut {
+  return {
+    id: 1,
+    symbol: 'RELIANCE',
+    kind: 'DIVIDEND',
+    ex_day: '2026-11-12',
+    label: 'Final',
+    note: 'Rs.27 per share Final Dividend',
+    state: 'applied',
+    amount: 27,
+    gives: 1,
+    per: 1,
+    qty: 10,
+    added: 0,
+    gross: 270,
+    tax: 0,
+    net: 270,
+    pays_on: '2026-12-14',
+    ...over,
+  }
+}
+
 /** a share book with nothing in it */
 export function makeBook(over: Partial<ShareBookOut> = {}): ShareBookOut {
   return {
@@ -226,6 +253,7 @@ export function makeBook(over: Partial<ShareBookOut> = {}): ShareBookOut {
     positions: [],
     orders: [],
     closed: [],
+    events: [],
     default_qty: 1,
     reason: null,
     ...over,

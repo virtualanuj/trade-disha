@@ -225,6 +225,36 @@ class ShareCharges(BaseModel):
     )
 
 
+class ShareEvents(BaseModel):
+    """What a company's dividend on shares held brings (spec §8.13)."""
+
+    model_config = ConfigDict(extra="forbid")
+    dividend_days: int = Field(
+        30,
+        ge=1,
+        le=90,
+        description=(
+            "Days from a dividend's ex-date to the day its money arrives. Companies pay within "
+            "30 days of declaring it, and the broker does not say when."
+        ),
+    )
+    dividend_tax_pct: float = Field(
+        10.0,
+        ge=0,
+        le=50,
+        description="Income tax a company holds back from its dividends, as % of them.",
+    )
+    dividend_tax_above: float = Field(
+        10_000.0,
+        ge=0,
+        le=10_000_000,
+        description=(
+            "Rupees one company may pay in a tax year (April to March) before tax is held back; "
+            "past it, all it paid in the year is taxed."
+        ),
+    )
+
+
 class TradeParams(BaseModel):
     """The trade section: the hints on open trades, how trades settle and what they are charged,
     and the paper bank."""
@@ -234,6 +264,7 @@ class TradeParams(BaseModel):
     settlement: Settlement = Field(default_factory=Settlement)
     charges: Charges = Field(default_factory=Charges)
     share_charges: ShareCharges = Field(default_factory=ShareCharges)
+    share_events: ShareEvents = Field(default_factory=ShareEvents)
     bank: Bank = Field(default_factory=Bank)
 
 
@@ -301,6 +332,16 @@ TRADE_GUIDE: dict[str, Guide] = {
     "share_charges.delivery_stamp_pct": g(ORDER_MORE, ORDER_LESS, f"{SPEC}8.12"),
     "share_charges.intraday_stamp_pct": g(ORDER_MORE, ORDER_LESS, f"{SPEC}8.12"),
     "share_charges.dp_charge": g(ORDER_MORE, ORDER_LESS, f"{SPEC}8.12"),
+    # -- company events (spec.md §8.13) -----------------------------------------------------
+    "share_events.dividend_days": g(
+        "a dividend's money arrives later", "a dividend's money arrives sooner", f"{SPEC}8.13"
+    ),
+    "share_events.dividend_tax_pct": g(
+        "more is held back from a dividend", "less is held back from a dividend", f"{SPEC}8.13"
+    ),
+    "share_events.dividend_tax_above": g(
+        "fewer dividends are taxed", "more dividends are taxed", f"{SPEC}8.13"
+    ),
     "bank.opening_balance": g(
         "deposits the difference into the paper bank: room for more or bigger trades",
         "withdraws the difference: trades the bank cannot cover are refused",

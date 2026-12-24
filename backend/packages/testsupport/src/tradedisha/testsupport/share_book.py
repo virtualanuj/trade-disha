@@ -83,6 +83,9 @@ class ShareHarness:
             ShareBookSpec(
                 clock=self.clock,
                 share=self.terms.get,
+                symbol_of=lambda key: next(
+                    (t.symbol for t in self.terms.values() if t.key == key), None
+                ),
                 quote=self.quotes.get,
                 feed_live=lambda: self.feed_live,
                 enforce_hours=self.enforce_hours,
@@ -186,13 +189,21 @@ class ShareHarness:
         store = self.book.store
         closed, held = store.closed_lots(), store.open_lots()
         paid = sum(x.cost for x in held if x.product == "DELIVERY") + sum(x.charges for x in held)
-        assert s.realised == round(sum(x.net for x in closed), 2)
+        done = store.events(("applied",))
+        brought = sum(e.gross - e.tax + e.cost for e in done)
+        assert abs(s.realised - sum(x.net for x in closed) - brought) < 0.01
         total = s.opening_balance + s.realised - paid
-        assert abs(s.balance + s.arriving - total) < 0.01
+        # a split price has no end of decimals, so each part sold of one may be a paisa out
+        assert abs(s.balance + s.arriving - total) < (0.05 if done else 0.01)
         assert abs(s.blocked - sum(x.margin for x in held)) < 0.01
         for o in store.orders():
             mine = store.lots_of(o.id)
-            assert sum(x.qty for x in mine) == o.filled == sum(f.qty for _, f in store.fills(o.id))
+            assert o.filled == sum(f.qty for _, f in store.fills(o.id))
+            changed = {e.symbol: e.kind for e in done}
+            if changed.get(o.symbol) == "HAND":
+                continue  # its lots are what the trader says
+            if o.symbol not in changed or o.side == "SELL":
+                assert sum(x.qty for x in mine) == o.filled
             part = sum(x.charges if o.side == "BUY" else x.sale_charges for x in mine)
             assert abs(part - o.charged) < 0.01
             assert abs(o.charged - o.charges().total) < 0.01

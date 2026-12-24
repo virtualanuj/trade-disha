@@ -3,6 +3,8 @@ import type { TicketTarget } from '../../core/api/types'
 import { stubFetch } from '../../core/test/fetch'
 import {
   changeShareOrder,
+  correctHolding,
+  dismissEvent,
   closePaperTrade,
   fetchBankStatement,
   fetchShareHistory,
@@ -211,6 +213,8 @@ describe('share orders', () => {
     await changeShareOrder('o1', 12, null)
     await withdrawShareOrder('o1')
     await setShareLevels('M&M', 'DELIVERY', { target: 1400, stop: null })
+    await correctHolding('M&M', { qty: 25, average: 1300, cash: -500 })
+    await dismissEvent(7)
     expect(asked).toEqual([
       { method: 'POST', path: '/api/share-book', body: ORDER },
       { method: 'PATCH', path: '/api/share-book/o1', body: { qty: 12, limit: null } },
@@ -220,6 +224,12 @@ describe('share orders', () => {
         path: '/api/share-book/levels/DELIVERY/M%26M',
         body: { target: 1400, stop: null },
       },
+      {
+        method: 'PUT',
+        path: '/api/share-book/holdings/M%26M',
+        body: { qty: 25, average: 1300, cash: -500 },
+      },
+      { method: 'DELETE', path: '/api/share-book/events/7' },
     ])
   })
 

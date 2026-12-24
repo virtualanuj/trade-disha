@@ -60,6 +60,9 @@ StatementKind = Literal[
     "SETTLE",
     "BUY",
     "SELL",
+    "DIVIDEND",
+    "FRACTION",
+    "CORRECTION",
 ]
 SHARES = "SHARES"  # the market the statement files a share's rows under
 
@@ -550,6 +553,9 @@ class PaperBank:
             " COALESCE(SUM(CASE WHEN sale_id IS NULL AND product = 'DELIVERY'"
             " THEN price * qty ELSE 0 END), 0) FROM share_lots"
         ).fetchone()
+        realised += self._conn.execute(  # dividends, and the trader's corrections (spec §8.13)
+            "SELECT COALESCE(SUM(gross - tax + cost), 0) FROM share_events WHERE state = 'applied'"
+        ).fetchone()[0]
         return _Shares(
             due=tuple((d, float(amount)) for d, amount, _ in due),
             usable=round(sum(u for _, _, u in due), 2),

@@ -43,5 +43,10 @@ delivery_stamp_pct = 0.015     # % of the value bought
 intraday_stamp_pct = 0.003     # % of the value bought
 dp_charge = 20.0               # rupees, for each share sold on a day out of the account
 
+[share_events]                 # dividends on shares held (spec §8.13)
+dividend_days = 30             # from the ex-date to the money
+dividend_tax_pct = 10.0        # % held back...
+dividend_tax_above = 10000.0   # ...once a company has paid more than this in a tax year
+
 [bank]                         # the paper bank that funds paper trades (spec §8.5)
 opening_balance = 2500000.0    # rupees; more later is a deposit, less a withdrawal

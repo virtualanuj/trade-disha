@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useTradeStore } from '../../store'
-import { closedTrade, soldLot, trade } from '../../test/fixtures'
+import { closedTrade, makeShareEvent, soldLot, trade } from '../../test/fixtures'
 import type { PaperTradeOut, TradeDayOut } from '../../types'
 import type { LoadDay } from './TradeDay'
 import { TradeDay } from './TradeDay'
@@ -24,6 +24,7 @@ const makeDay = (over: Partial<TradeDayOut> = {}): TradeDayOut => ({
   today: true,
   trades: [open, lost, won, carried],
   shares: [],
+  share_events: [],
   cash: {
     start: 2_492_398,
     paid_in: 18_400,
@@ -99,6 +100,15 @@ describe('Today, at the head of the Analytics tab', () => {
     expect(figure('shares')).toHaveTextContent('+₹1602 purchases sold · charges ₹190')
     expect(figure('closed')).toHaveTextContent('+₹3,1503 trades')
     expect(screen.getByTestId('sold-l2')).toHaveTextContent('−₹100')
+  })
+
+  it('adds what company events made on the shares held', async () => {
+    const taxed = makeShareEvent({ id: 2, gross: 12_000, tax: 1_200, net: 10_800 })
+    setup(makeDay({ trades: [], share_events: [makeShareEvent(), taxed] }))
+    expect(await screen.findByTestId('summary-day-net')).toHaveTextContent('+₹11,070')
+    expect(figure('events')).toHaveTextContent('+₹11,070after ₹1,200 tax')
+    expect(screen.getByTestId('event-2')).toHaveTextContent('₹10,800 on 14/12/2026')
+    expect(screen.queryByText('No trades today.')).toBeNull()
   })
 
   it('says nothing of trades on a day that only sold shares', async () => {

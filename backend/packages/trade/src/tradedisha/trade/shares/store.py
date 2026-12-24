@@ -1,6 +1,6 @@
 """The share book's tables (spec §8.12): `paper_orders`, `paper_fills`, `share_lots`,
-`share_levels` and `bank_moves`. Nothing here commits: a fill changes several of them at once,
-so the book writes inside one transaction."""
+`share_levels`, `bank_moves` and `share_events` (spec §8.13). Nothing here commits: a fill
+changes several of them at once, so the book writes inside one transaction."""
 
 from __future__ import annotations
 
@@ -16,7 +16,11 @@ from tradedisha.trade.shares.money import Move
 from tradedisha.trade.shares.orders import Order
 
 # BUY and SELL are paid in full; MARGIN and RELEASE are an intraday purchase and its sale
-MoveKind = Literal["BUY", "SELL", "MARGIN", "RELEASE"]
+# DIVIDEND, FRACTION (of a share, paid in cash) and CORRECTION are company events' (spec §8.13)
+MoveKind = Literal["BUY", "SELL", "MARGIN", "RELEASE", "DIVIDEND", "FRACTION", "CORRECTION"]
+# SUSPECT: a price or an ISIN that does not fit yesterday's. HAND: the trader's correction
+ShareEventKind = Literal["DIVIDEND", "BONUS", "SPLIT", "OTHER", "SUSPECT", "HAND"]
+ShareEventState = Literal["coming", "applied", "by_hand", "cleared", "corrected", "dismissed"]
 
 
 @dataclass(frozen=True)
@@ -48,6 +52,35 @@ class Levels:
     stop: float | None = None
 
 
+@dataclass(frozen=True)
+class ShareEvent:
+    """A `share_events` row. `id` 0: not stored yet."""
+
+    symbol: str
+    kind: ShareEventKind
+    ex_day: str
+    label: str
+    note: str
+    state: ShareEventState
+    seen_ts: int
+    id: int = 0
+    amount: float = 0.0
+    gives: int = 1
+    per: int = 1
+    qty: int = 0
+    added: int = 0
+    gross: float = 0.0
+    tax: float = 0.0
+    cost: float = 0.0
+    pays_on: str | None = None
+
+    @property
+    def net(self) -> float:
+        """What it made: its money less the tax, and what a correction did to the cost."""
+        return round(self.gross - self.tax + self.cost, 2)
+
+
+_EVENT = [f.name for f in fields(ShareEvent)]
 _LOT = [f.name for f in fields(Lot)]
 _MOVE = [f.name for f in fields(BankMove)]
 _ORDER = {f.name: "limit_price" if f.name == "limit" else f.name for f in fields(Order)}
@@ -151,6 +184,30 @@ class ShareStore:
         """The shares held, first bought first."""
         return self._lots("sale_id IS NULL")
 
+    def delivery_lots(self, symbol: str) -> list[Lot]:
+        """A share's delivery lots, held and sold."""
+        return self._lots("symbol = ? AND product = 'DELIVERY'", symbol)
+
+    def sold_since(self, day: str) -> list[str]:
+        """The symbols of shares sold out of the account on that day (ISO) or later."""
+        rows = self.conn.execute(
+            "SELECT DISTINCT symbol FROM share_lots WHERE product = 'DELIVERY'"
+            " AND sold_day >= ? AND day < sold_day ORDER BY symbol",
+            (day,),
+        )
+        return [r[0] for r in rows]
+
+    def rekey(self, symbol: str, key: str) -> None:
+        """The shares held have a new instrument key: a split gives a new ISIN."""
+        self.conn.execute(
+            "UPDATE share_lots SET key = ? WHERE symbol = ? AND sale_id IS NULL", (key, symbol)
+        )
+
+    def rename(self, symbol: str, new: str) -> None:
+        """The company has a new symbol: what is held of it, and its events, follow."""
+        for table in ("share_lots", "share_levels", "share_events"):
+            self.conn.execute(f"UPDATE {table} SET symbol = ? WHERE symbol = ?", (new, symbol))
+
     def lots_of(self, order_id: str) -> list[Lot]:
         """Every lot an order bought, or sold."""
         return self._lots("order_id = ? OR sale_id = ?", order_id, order_id)
@@ -165,7 +222,9 @@ class ShareStore:
 
     def _lots(self, where: str, *args: object) -> list[Lot]:
         rows = self.conn.execute(
-            f"SELECT {', '.join(_LOT)} FROM share_lots WHERE {where} ORDER BY ts, id", args
+            f"SELECT {', '.join(_LOT)} FROM share_lots WHERE {where}"
+            " ORDER BY ts, event_id IS NOT NULL, id",
+            args,
         )
         return [Lot(*r) for r in rows]
 
@@ -184,6 +243,61 @@ class ShareStore:
                 "INSERT INTO share_levels (symbol, product, target, stop) VALUES (?, ?, ?, ?)",
                 (symbol, product, levels.target, levels.stop),
             )
+
+    # -- company events ---------------------------------------------------------------------
+
+    def add_event(self, e: ShareEvent) -> int:
+        """Its id; one kept already stays as it is."""
+        names = [n for n in _EVENT if n != "id"]
+        self.conn.execute(
+            f"INSERT OR IGNORE INTO share_events ({', '.join(names)})"
+            f" VALUES ({','.join('?' * len(names))})",
+            [getattr(e, n) for n in names],
+        )
+        row = self.conn.execute(
+            "SELECT id FROM share_events WHERE symbol = ? AND kind = ? AND ex_day = ?"
+            " AND label = ?",
+            (e.symbol, e.kind, e.ex_day, e.label),
+        ).fetchone()
+        return int(row[0])
+
+    def put_event(self, e: ShareEvent) -> None:
+        """Change a stored one."""
+        self.conn.execute(
+            f"UPDATE share_events SET {', '.join(f'{n} = ?' for n in _EVENT)} WHERE id = ?",
+            [*(getattr(e, n) for n in _EVENT), e.id],
+        )
+
+    def drop_event(self, event_id: int) -> None:
+        self.conn.execute("DELETE FROM share_events WHERE id = ?", (event_id,))
+
+    def has_event(self, symbol: str, label: str) -> bool:
+        return (
+            self.conn.execute(
+                "SELECT 1 FROM share_events WHERE symbol = ? AND label = ?", (symbol, label)
+            ).fetchone()
+            is not None
+        )
+
+    def events(
+        self, states: Sequence[ShareEventState] = (), *, symbol: str | None = None
+    ) -> list[ShareEvent]:
+        """Those in these states (any, without), of one share or all; the latest ex-date first."""
+        rows = self.conn.execute(
+            f"SELECT {', '.join(_EVENT)} FROM share_events"
+            f" WHERE (? OR state IN ({','.join('?' * len(states))}))"
+            " AND (? IS NULL OR symbol = ?) ORDER BY ex_day DESC, id DESC",
+            (not states, *states, symbol, symbol),
+        )
+        return [ShareEvent(*r) for r in rows]
+
+    def events_done(self, first: str | None, last: str | None) -> list[ShareEvent]:
+        """Those done whose ex-date is from `first` to `last` (ISO), the latest first."""
+        return [
+            e
+            for e in self.events(("applied",))
+            if (first is None or e.ex_day >= first) and (last is None or e.ex_day <= last)
+        ]
 
     # -- money ----------------------------------------------------------------------------
 

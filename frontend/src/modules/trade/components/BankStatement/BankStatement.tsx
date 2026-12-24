@@ -34,6 +34,9 @@ const KIND_TEXT: Record<StatementKind, string> = {
   ARRIVE: 'Money arrived',
   BUY: 'Shares bought',
   SELL: 'Shares sold',
+  DIVIDEND: 'Dividend',
+  FRACTION: 'Part of a share',
+  CORRECTION: 'Correction',
   BLOCK: 'Blocked',
   SETTLE: 'Settled',
 }
@@ -53,6 +56,11 @@ const KIND_HELP: Record<StatementKind, string> = {
   ARRIVE: 'What a trade brought in reached the account.',
   BUY: 'Shares were bought for delivery: their cost and charges are paid at once.',
   SELL: 'Shares were sold: the money, less charges, arrives the next settlement day. From settled shares it can buy again before that.',
+  DIVIDEND:
+    'A share held went ex-dividend: the money, less the tax held back, arrives some weeks later.',
+  FRACTION:
+    'A bonus or a split left a part of a share, which is paid in cash and arrives some weeks later.',
+  CORRECTION: 'Cash that came or went with a holding the trader corrected by hand.',
   BLOCK: 'A trade opened, when the bank still held premiums: its premium or margin, plus charges.',
   SETTLE: 'That trade closed: the held money was freed and its net P&L settled at once.',
 }

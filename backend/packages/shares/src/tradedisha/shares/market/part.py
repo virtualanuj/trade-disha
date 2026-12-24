@@ -18,7 +18,13 @@ from typing import TYPE_CHECKING, Any, Literal
 from tradedisha.core.clock import MarketClock, epoch_ms_now
 from tradedisha.core.config import settings_as
 from tradedisha.core.connections import EXCHANGE_FEED, Role
-from tradedisha.core.engine.share_book import ShareBook, ShareBookSpec, ShareQuote, ShareTerms
+from tradedisha.core.engine.share_book import (
+    CompanyEvent,
+    ShareBook,
+    ShareBookSpec,
+    ShareQuote,
+    ShareTerms,
+)
 from tradedisha.core.engine.trading import Price
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import SubscriptionChange
@@ -45,6 +51,8 @@ GROUP_SHARES = "Shares"  # the Data drawer's group
 OWNER = "shares"  # the hub's name for the list's keys
 LATENCY = "shares"  # the market the shares' ticks are timed under
 QUOTE_EVERY_S = 60.0  # an F&O stock's circuit limits can move during the day
+EVENTS_CHECK_S = 60.0  # a share in doubt, or not answered for, is asked about this often
+EVENTS_EVERY_MS = 3_600_000  # and every share held this often
 FETCH_AGAIN_MS = 60_000  # a share's minutes are asked for at most this often
 DAYS_SHOWN = 365  # of daily candles
 # The exchange feed takes 1,500 instruments on one login, which NIFTY and the metals share.
@@ -126,6 +134,8 @@ class SharesMarket(MarketPart):
         self._days: dict[str, list[Candle]] = {}
         self._closed: list[Candle] = []  # closed minutes not yet written
         self._ask_quotes = asyncio.Event()
+        self._events_at: int | None = None  # when every share held was last asked about
+        self._unanswered: list[str] = []  # the symbols whose company events were not read
 
     @classmethod
     def of(cls, session: Session) -> SharesMarket | None:
@@ -200,6 +210,7 @@ class SharesMarket(MarketPart):
             ShareBookSpec(
                 clock=self.clock,
                 share=self.terms,
+                symbol_of=self._symbol_of,
                 quote=self.quote,
                 feed_live=self.live,
                 enforce_hours=self.session.enforce_hours,
@@ -253,7 +264,7 @@ class SharesMarket(MarketPart):
 
     def tasks(self) -> list[Coroutine[Any, Any, None]]:
         if self.settings.feed_provider != "replay" and self.tracker is not None:
-            return [self._quote_poll()]
+            return [self._quote_poll(), self._events_poll()]
         return []
 
     # -- keys and ticks ---------------------------------------------------------------
@@ -382,6 +393,10 @@ class SharesMarket(MarketPart):
             no_intraday=why,
         )
 
+    def _symbol_of(self, key: str) -> str | None:
+        share = self.share(key)
+        return share.trading_symbol if share is not None else None
+
     def quote(self, key: str) -> ShareQuote | None:
         """A share's price and book as they stand; None before its first tick."""
         s = self.tracker.states.get(key) if self.tracker is not None else None
@@ -491,6 +506,47 @@ class SharesMarket(MarketPart):
                     await asyncio.wait_for(self._ask_quotes.wait(), QUOTE_EVERY_S)
                 if self._ask_quotes.is_set() or self.clock.status() in ("pre_open", "live"):
                     break
+
+    # -- company events ---------------------------------------------------------------
+
+    async def ask_events(self) -> None:
+        """Give the book the company events of the shares held (spec §32.5): all of them at the
+        start and every hour while the market is open, and between those the shares in doubt and
+        the ones the broker did not answer for."""
+        if self.book is None or self.universe is None:
+            return
+        now, is_open = self.clock.now_ms(), self.clock.status() in ("pre_open", "live")
+        if self._events_at is None or (is_open and now - self._events_at >= EVENTS_EVERY_MS):
+            self._events_at = now
+            symbols = self.book.to_ask()
+        else:
+            symbols = [*(self.book.in_doubt() if is_open else []), *self._unanswered]
+        missed, why = [], ""
+        for symbol in dict.fromkeys(symbols):
+            share = self.universe.by_symbol(symbol)
+            if share is None:
+                continue  # not listed any more: the trader is told by the book
+            try:
+                self.book.on_events(symbol, await self._events_of(share))
+            except Exception as exc:
+                missed.append(symbol)
+                why = type(exc).__name__
+        if missed and missed != self._unanswered:
+            log.warning("company events not read for %s: %s", ", ".join(missed), why)
+        self._unanswered = missed
+
+    async def _events_of(self, share: Instrument) -> list[CompanyEvent]:
+        if self.settings.feed_provider == "synthetic":
+            return synthetic_master.company_events(share, self.clock.today())
+        rest = self.session.rest()
+        if rest is None:
+            raise RuntimeError("login required")
+        return await rest.company_events(share.instrument_key)
+
+    async def _events_poll(self) -> None:
+        while True:
+            await self.ask_events()
+            await asyncio.sleep(EVENTS_CHECK_S)
 
     # -- housekeeping -------------------------------------------------------------------
 

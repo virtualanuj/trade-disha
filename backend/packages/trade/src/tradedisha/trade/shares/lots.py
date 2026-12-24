@@ -43,6 +43,11 @@ class Lot:
     sold_price: float | None = None
     sale_charges: float = 0.0
     reason: Reason | None = None
+    event_id: int | None = None  # the bonus that gave them (spec §8.13)
+
+    def locked(self, today: str) -> bool:
+        """Bonus shares are listed, and can be sold, only from the day they settle."""
+        return self.event_id is not None and self.settles_on > today
 
     @property
     def cost(self) -> float:
@@ -72,8 +77,8 @@ def take(
 ) -> list[tuple[Lot, int]]:
     """The open lots a sale of `qty` is filled from, and how many of each: those bought today,
     as a contract note nets them, then the first bought. `settled_only` leaves out shares not
-    in the account yet (a trade-to-trade share)."""
-    pool = [x for x in lots if not settled_only or x.settles_on <= today]
+    in the account yet (a trade-to-trade share); bonus shares not listed yet always wait."""
+    pool = [x for x in lots if not x.locked(today) and (not settled_only or x.settles_on <= today)]
     pool.sort(key=lambda x: (x.day != today, x.day, x.ts))
     out, left = [], qty
     for x in pool:

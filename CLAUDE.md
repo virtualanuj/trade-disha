@@ -285,7 +285,10 @@ Things that are easy to get wrong, by package.
   that wait and fill in parts, and lots. The shares market opens it with
   `session.trading.open_share_book(ShareBookSpec(...))` (`core:engine/share_book.py`). Holdings and
   positions are the open lots added up, never stored, and each fill writes its order, lots and one
-  `bank_moves` row in one transaction. `PaperBank` adds those moves to the trades'.
+  `bank_moves` row in one transaction. `PaperBank` adds those moves to the trades'. Company events
+  (`trade:shares/events.py`, `share_events`, spec §8.13) change the lots on the ex-date; a share in
+  doubt sells nothing. Upstox lists a changed share's events under its new ISIN alone, and not
+  always beforehand.
 - **Schema.** Each package owns its tables (spec §9.1): `<package>:store/migrations/NNN_*.sql`,
   registered in the `tradedisha.schemas` entry points (core's always run first) and tracked
   per package in `schema_versions`. `core:store/db.py:connect` applies them; the app passes
@@ -353,8 +356,8 @@ Things that are easy to get wrong, by package.
 
 - **Traded by hand**: no bias and no signals; the market gives the share book each share's terms and
   price (`ShareBookSpec`, spec §32.5). An order fills against the five levels, or at its own limit
-  when others trade past it; never at the last price. No short selling, margin funding or company
-  events yet.
+  when others trade past it; never at the last price. No short selling or margin funding
+  yet.
 - The list is every F&O stock (the shares with a stock future in the day's NSE file) and those in
   `share_picks`; all of it is streamed and recorded, the five book levels included (`Tick.depth`,
   packed into `share_ticks.depth`; the best bid and ask are read back from it).
@@ -363,6 +366,8 @@ Things that are easy to get wrong, by package.
   `core/api/ownSocket.ts`, spec §10.4). Never put per-tick share frames on `/ws`.
 - **A share's key is its ISIN** (`NSE_EQ|INE...`), which a split changes: find a kept share by its
   symbol when the key is gone. Funds (`INF`) are not shares and are left out.
+- **Company events** are asked for by `SharesMarket.ask_events`, for the shares held only; the book
+  does them.
 - **Circuit limits come by quote**, once a minute for the whole list; the socket has none.
 - Its load fails soft beside other markets and raises when shares are the app's first market.
 

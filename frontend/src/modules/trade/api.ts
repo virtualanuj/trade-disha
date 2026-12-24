@@ -5,6 +5,7 @@ import type {
   PaperTradeDetailOut,
   PaperTradeOut,
   Product,
+  ShareBookOut,
   ShareHistoryOut,
   ShareOrderOut,
   ShareProduct,
@@ -219,6 +220,24 @@ export function setShareLevels(
 ): Promise<ShareLevels> {
   const path = `/api/share-book/levels/${product}/${encodeURIComponent(symbol)}`
   return postJson<ShareLevels>(path, levels, 'PUT')
+}
+
+/** a delivery holding as the trader gives it; `cash` came with it, or below zero was paid */
+export interface HoldingAsGiven {
+  qty: number
+  average: number
+  cash: number
+}
+
+/** set what is held of a share by hand, after an event the app cannot work out (spec §8.13) */
+export function correctHolding(symbol: string, held: HoldingAsGiven): Promise<ShareBookOut> {
+  const path = `/api/share-book/holdings/${encodeURIComponent(symbol)}`
+  return postJson<ShareBookOut>(path, held, 'PUT')
+}
+
+/** an event that waited has been seen to, or is nothing */
+export function dismissEvent(id: number): Promise<ShareBookOut> {
+  return postJson<ShareBookOut>(`/api/share-book/events/${String(id)}`, undefined, 'DELETE')
 }
 
 export interface ShareDays {

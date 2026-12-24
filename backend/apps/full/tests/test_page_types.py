@@ -29,6 +29,7 @@ RENAMED = {
 # models with no type on the page: requests it builds in place, and what it does not read
 NOT_ON_THE_PAGE = {
     "FactorIn",
+    "HoldingIn",
     "LevelsRequest",
     "ManualOpenRequest",
     "OpenRequest",

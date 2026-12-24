@@ -304,7 +304,7 @@ order-book depth as out of scope for paper trading; this item changes that.
 2. **See shares (built).** List, search, live prices, circuit limits, depth, charts, recording.
 3. **Buy and sell (built).** Delivery and intraday buying, limit orders, charges, settlement,
    holdings.
-4. Company events: dividend, bonus, split.
+4. **Company events (built).** Dividend, bonus and split; the rest wait for the owner.
 5. Short selling, and the auction for a share that cannot be bought back.
 6. Margin funding.
 7. The opening and closing auctions, and the post-close session.
@@ -351,6 +351,27 @@ order-book depth as out of scope for paper trading; this item changes that.
 - *The page.* The Trade page has a Shares view, and an app of shares alone opens on it. Each
   purchase counts by itself once sold, in a group of its own in Analytics. The buttons still open
   the ticket when the market is closed, which then says why the order is refused.
+
+**The builder's calls (stage 4, spec §8.13, §32.5):**
+- *What Upstox gives.* Asked on 24/12/2026 for four ISINs: about a year of events, Bosch's split and
+  bonus of 23/12 among them, under its new ISIN alone. A split due on 08/01/2027 was not listed, so
+  an event cannot be counted on beforehand; the shares held are asked about every hour.
+- *Money.* A dividend arrives 30 days after the ex-date, since Upstox gives no payment date, and
+  cannot be spent before. The 10 % tax is on the whole year's (April to March) once a company has
+  paid more than ₹10,000. A part of a share is paid in cash at the last close.
+- *Cost.* A split or bonus spreads what the shares cost over all of them, and keeps the purchase
+  date. Income tax counts bonus shares as bought for nothing on the day they are given, so only
+  their long or short term is counted from then.
+- *Bonus shares* can be sold from the second trading day after the ex-date, split shares at once.
+- *News that is late.* A share whose price is more than 8 % off its last close, or whose ISIN
+  changed, with no event known, waits: no target, stop or sale until the event is known or the owner
+  says what happened. The alternative was a stop sold on every split.
+- *By hand.* Rights, mergers, demergers, consolidations and whatever is not understood wait for the
+  owner, who corrects the holding (shares, cost, cash) or dismisses it. A correction can name
+  another share, for one split off, and takes the target and stop off. A split Upstox lists only
+  after a correction is not done by itself, as it may be counted in already: it waits for the owner.
+- *Profit.* Dividends are a figure apart, "Company events", in the day view and in Analytics, and
+  count in the bank's realised profit by their ex-date.
 
 ## Open
 

@@ -1,5 +1,6 @@
 import type {
   PositionOut,
+  ShareEventOut,
   ShareLotOut,
   ShareOrderOut,
   ShareOrderState,
@@ -7,7 +8,7 @@ import type {
   ShareReason,
   ShareSide,
 } from '../types'
-import { fmtCount, fmtPrice } from '../../../core/lib/format'
+import { fmtCount, fmtDate, fmtPrice, fmtRupees } from '../../../core/lib/format'
 
 /* The share book's words and sums (spec §8.12). */
 
@@ -118,4 +119,47 @@ export function longTerm(day: string, today: string): boolean {
 /** "10 at 1,280.00", or "10 at the market" */
 export function orderText(o: ShareOrderOut): string {
   return `${fmtCount(o.qty)} at ${o.limit === null ? 'the market' : fmtPrice(o.limit)}`
+}
+
+/* Company events (spec §8.13). */
+
+/** What the company does: "Final dividend of ₹27.00 a share", "Split: 5 shares for every 1". */
+export function eventText(e: ShareEventOut): string {
+  switch (e.kind) {
+    case 'DIVIDEND': {
+      const name = e.label === 'Dividend' ? e.label : `${e.label} dividend`
+      return `${name} of ₹${fmtPrice(e.amount)} a share`
+    }
+    case 'BONUS':
+    case 'SPLIT':
+      return `${e.label}: ${fmtCount(e.gives)} shares for every ${fmtCount(e.per)}`
+    case 'SUSPECT':
+      return 'Split or bonus?'
+    case 'HAND':
+      return 'Corrected by hand'
+    case 'OTHER':
+      return e.label
+  }
+}
+
+/** What it did to the shares held; for one that waits, what is known of it. */
+export function eventResult(e: ShareEventOut): string {
+  if (e.state === 'coming') return ''
+  if (e.state !== 'applied' || e.kind === 'HAND') return e.note
+  const money = `${fmtRupees(e.gross - e.tax)} on ${fmtDate(e.pays_on)}`
+  if (e.kind === 'DIVIDEND') return e.tax > 0 ? `${money}, after ${fmtRupees(e.tax)} tax` : money
+  const became = `${fmtCount(e.qty)} became ${fmtCount(e.qty + e.added)}`
+  return e.gross > 0 ? `${became}, and ${money} for a part of one` : became
+}
+
+/** What the events done made, and the tax held back; null when they moved no money. */
+export function eventFigures(events: ShareEventOut[]): { net: number; tax: number } | null {
+  const paid = events.filter((e) => e.net !== 0)
+  if (paid.length === 0) return null
+  return { net: sum(paid.map((e) => e.net)) ?? 0, tax: sum(paid.map((e) => e.tax)) ?? 0 }
+}
+
+/** Shares held as typed: a whole number, 0 for none of them; null when the box holds neither. */
+export function parseHeld(text: string): number | null {
+  return text.trim() === '0' ? 0 : parseQty(text)
 }

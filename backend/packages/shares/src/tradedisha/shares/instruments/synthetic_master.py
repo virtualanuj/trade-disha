@@ -9,6 +9,7 @@ from datetime import date, datetime, timedelta
 
 from tradedisha.core.clock import IST, ist_to_ms
 from tradedisha.core.connections import Quote
+from tradedisha.core.engine.share_book import CompanyEvent
 from tradedisha.core.engine.signal_common import round_to_tick
 from tradedisha.core.feed.synthetic import SyntheticUniverse
 from tradedisha.core.instruments.models import Instrument
@@ -47,6 +48,8 @@ OTHERS: tuple[tuple[str, str, float, float, str], ...] = (
 _ALL = {**{s: (p, t) for s, _, p, t in FNO}, **{s: (p, t) for s, _, p, t, _ in OTHERS}}
 LOTS = {"SM": 3000}
 MADE_UP = (500.0, 0.05)  # price and step of a share past the named ones
+# the day of the month the share goes ex-dividend, and the rupees a share
+DIVIDENDS = {"HDFCBANK": (10, 19.5), "TCS": (20, 30.0)}
 
 
 def _share(symbol: str, name: str, step: float, series: str) -> Instrument:
@@ -122,6 +125,26 @@ def margins(shares: Iterable[Instrument]) -> dict[str, float]:
         for i in shares
         if i.series == "EQ" and i.trading_symbol != "STEELCITY"  # one the broker leaves out
     }
+
+
+def company_events(share: Instrument, today: date) -> list[CompanyEvent]:
+    """This month's dividend and the next of the few that pay one; no splits or bonuses, as
+    the walks' prices would not follow them."""
+    pays = DIVIDENDS.get(share.trading_symbol)
+    if pays is None:
+        return []
+    day_of_month, amount = pays
+    this = today.replace(day=day_of_month)
+    following = (today.replace(day=28) + timedelta(days=4)).replace(day=day_of_month)
+    note = f"Rs.{amount:g} per share Interim Dividend"
+    return [
+        CompanyEvent("DIVIDEND", _weekday(d), "Interim", note, amount=amount)
+        for d in (this, following)
+    ]
+
+
+def _weekday(day: date) -> date:
+    return day + timedelta(days=7 - day.weekday()) if day.weekday() > 4 else day
 
 
 def universes(

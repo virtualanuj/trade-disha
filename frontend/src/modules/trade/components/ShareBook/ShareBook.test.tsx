@@ -2,7 +2,14 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 
 import { NEVER, stubFetch } from '../../../../core/test/fetch'
 import type { ShareBookOut } from '../../types'
-import { makeBook, makeLot, makePosition, makeShareOrder, soldLot } from '../../test/fixtures'
+import {
+  makeBook,
+  makeLot,
+  makePosition,
+  makeShareEvent,
+  makeShareOrder,
+  soldLot,
+} from '../../test/fixtures'
 import { mistype } from '../../test/mistype'
 import { ShareBook } from './ShareBook'
 
@@ -67,6 +74,58 @@ describe('the Trade page’s Shares view', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Purchases of RELIANCE' }))
     expect(screen.getByTestId('lot-l1')).toHaveTextContent('01/10/2025101,290.00₹12,900long term')
     expect(screen.getByTestId('lot-l2')).toHaveTextContent('in the account on 13/11/2026')
+  })
+
+  it('says which bonus shares are not on sale yet', () => {
+    const lots = [makeLot(), makeLot({ id: 'b', qty: 30, bonus: true, settles_on: '2026-11-16' })]
+    show({ holdings: [makePosition({ qty: 40, settled: 10, locked: 30, lots })] })
+    const held = screen.getByTestId('held-RELIANCE')
+    expect(held).toHaveTextContent('30 on sale from 16/11/2026')
+    expect(held).not.toHaveTextContent('on the way')
+    fireEvent.click(screen.getByRole('button', { name: 'Purchases of RELIANCE' }))
+    expect(screen.getByTestId('lot-b')).toHaveTextContent('bonus, on sale from 16/11/2026')
+  })
+
+  it('counts a bonus share’s tax term from when it was listed, not from the purchase', () => {
+    const lots = [
+      makeLot({ day: '2025-10-01', settles_on: '2025-10-03' }),
+      makeLot({ id: 'b', day: '2025-10-01', settles_on: '2026-03-02', bonus: true }),
+    ]
+    show({ holdings: [makePosition({ lots })] })
+    fireEvent.click(screen.getByRole('button', { name: 'Purchases of RELIANCE' }))
+    expect(screen.getByTestId('lot-l1')).toHaveTextContent('long term')
+    expect(screen.getByTestId('lot-b')).toHaveTextContent('short term')
+  })
+
+  it('sells nothing of a share that waits for news of a split, and says why', () => {
+    show({ holdings: [makePosition({ paused: 'a split may have changed it' })] })
+    expect(screen.getByText('paused')).toHaveAttribute('title', 'a split may have changed it')
+    const sell = screen.getByRole('button', { name: 'Sell RELIANCE' })
+    expect(sell).toBeDisabled()
+    expect(sell).toHaveAttribute('title', 'a split may have changed it')
+  })
+
+  it('has a box for the company events, with none it is left out', () => {
+    const { unmount } = show()
+    expect(screen.queryByRole('region', { name: 'Company events' })).not.toBeInTheDocument()
+    unmount()
+    show({ events: [makeShareEvent()] })
+    expect(section('Company events').getByTestId('event-1')).toBeInTheDocument()
+  })
+
+  it('corrects a holding whose event the broker never listed', async () => {
+    const correct = vi.fn().mockResolvedValue({})
+    show({ holdings: [makePosition()] }, { correct })
+    fireEvent.click(screen.getByRole('button', { name: 'Purchases of RELIANCE' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Correct by hand' }))
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Shares held' }), {
+      target: { value: '20' },
+    })
+    await settle(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    })
+    expect(correct).toHaveBeenCalledWith('RELIANCE', { qty: 20, average: 1290, cash: 0 })
+    expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument()
   })
 
   it('sells a holding from its row', () => {
@@ -188,6 +247,7 @@ describe('the Trade page’s Shares view', () => {
         ],
       },
       closed: [soldLot()],
+      events: [makeShareEvent()],
     })
     show({}, { loadDays })
     expect(loadDays).not.toHaveBeenCalled()
@@ -199,5 +259,6 @@ describe('the Trade page’s Shares view', () => {
     expect(earlier.getByTestId('order-old')).toHaveTextContent('15/11/2023')
     expect(earlier.getByText('1,279.80')).toHaveAttribute('title', '4 at 1,279.50, 6 at 1,280.00')
     expect(earlier.getByTestId('sold-l1')).toBeInTheDocument()
+    expect(earlier.getByTestId('event-1')).toBeInTheDocument()
   })
 })

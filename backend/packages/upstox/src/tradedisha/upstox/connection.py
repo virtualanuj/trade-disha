@@ -27,6 +27,7 @@ from tradedisha.core.connections import (
     Quote,
     Segment,
 )
+from tradedisha.core.engine.share_book import CompanyEvent
 from tradedisha.core.instruments.models import Instrument
 from tradedisha.core.market.candles import Candle
 from tradedisha.core.market.days import MarketDay
@@ -53,6 +54,7 @@ from tradedisha.upstox.market.backfill import (
     fetch_intraday_candles,
     fetch_option_chain,
 )
+from tradedisha.upstox.market.company import fetch_company_events
 from tradedisha.upstox.market.holidays import fetch_market_days
 from tradedisha.upstox.market.institutions import fetch_institution_days
 
@@ -261,6 +263,12 @@ class UpstoxConnection:
     async def institution_days(self, first: date, last: date) -> list[InstitutionDay]:
         client, token = self._rest()
         return await fetch_institution_days(client, token, first, last)
+
+    # -- company events -----------------------------------------------------------------
+
+    async def company_events(self, key: str) -> list[CompanyEvent]:
+        client, token = self._rest()
+        return await fetch_company_events(client, token, key.partition("|")[2])
 
     # -- holidays -----------------------------------------------------------------------
 

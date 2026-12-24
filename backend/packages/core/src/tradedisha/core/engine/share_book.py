@@ -9,10 +9,10 @@ parts, and what is held adds up over them. So shares have a book of their own be
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import time
-from typing import TYPE_CHECKING, Protocol
+from datetime import date, time
+from typing import TYPE_CHECKING, Literal, Protocol
 
 from tradedisha.core.clock import MarketClock
 
@@ -20,6 +20,23 @@ if TYPE_CHECKING:
     from tradedisha.core.engine.trading import Price
     from tradedisha.core.feed.bus import StampedTick
     from tradedisha.core.feed.provider import Level
+
+
+# OTHER: rights, a merger, a demerger, and anything that is not understood
+EventKind = Literal["DIVIDEND", "BONUS", "SPLIT", "OTHER"]
+
+
+@dataclass(frozen=True)
+class CompanyEvent:
+    """Something a company does to whoever holds its share on the evening before `ex_day`."""
+
+    kind: EventKind
+    ex_day: date
+    label: str  # the dividend's type, or the event's name
+    note: str  # the broker's words
+    amount: float = 0.0  # a dividend's rupees a share
+    gives: int = 1  # `gives` shares after it for every `per` before: a 3:1 bonus is 4 for 1
+    per: int = 1
 
 
 @dataclass(frozen=True)
@@ -65,6 +82,7 @@ class ShareBookSpec:
 
     clock: MarketClock
     share: Callable[[str], ShareTerms | None]  # by symbol
+    symbol_of: Callable[[str], str | None]  # by key: a company may take a new symbol
     quote: Callable[[str], ShareQuote | None]  # by key; None: no price yet
     feed_live: Callable[[], bool]
     # False (the synthetic feed, by default): orders at any hour, and no square-off on time
@@ -91,6 +109,15 @@ class ShareBook(Protocol):
     def held(self) -> list[str]:
         """The symbols held or with an order waiting: their prices must keep coming."""
 
+    def to_ask(self) -> list[str]:
+        """The symbols whose company events matter: those held, and those just sold."""
+
+    def in_doubt(self) -> list[str]:
+        """Those of them whose price or ISIN changed as an event would, with none known."""
+
+    def on_events(self, symbol: str, events: Sequence[CompanyEvent]) -> None:
+        """All the broker lists for a share, each time it is asked."""
+
 
 class NoShareBook:
     """The share book of an app without trades: it holds nothing."""
@@ -106,3 +133,12 @@ class NoShareBook:
 
     def held(self) -> list[str]:
         return []
+
+    def to_ask(self) -> list[str]:
+        return []
+
+    def in_doubt(self) -> list[str]:
+        return []
+
+    def on_events(self, symbol: str, events: Sequence[CompanyEvent]) -> None:
+        return

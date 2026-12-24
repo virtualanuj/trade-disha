@@ -1,0 +1,98 @@
+"""What a company event does to the shares held (spec §8.13). Pure sums.
+
+Who holds a share on the evening before the ex-date is entitled, a share sold on the ex-date
+or later included. A split or a bonus changes how many shares there are and what each cost, never
+what they cost together.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import replace
+from datetime import date
+
+from tradedisha.trade.shares.lots import Lot, split
+
+
+def entitled(lots: Iterable[Lot], ex_day: str) -> list[Lot]:
+    """The delivery lots held on the evening before `ex_day`."""
+    return [
+        x
+        for x in lots
+        if x.product == "DELIVERY"
+        and x.day < ex_day
+        and (x.sold_day is None or x.sold_day >= ex_day)
+    ]
+
+
+def rescale(
+    lots: Sequence[Lot],
+    gives: int,
+    per: int,
+    *,
+    new_id: Callable[[], str],
+    event_id: int | None = None,
+    unlocks_on: str | None = None,
+) -> tuple[list[Lot], float]:
+    """(the lots with `gives` shares for every `per`, the fraction of a share left over).
+
+    A bonus (`event_id`) keeps the shares held as they are and adds its own beside them, which
+    can be sold from `unlocks_on`. Of a lot sold before the event was known, the shares it still
+    has coming are a lot of their own, held.
+    """
+    out: list[Lot] = []
+    held = given = 0
+    for x in lots:
+        held += x.qty
+        qty = held * gives // per - given
+        given += qty
+        grown = replace(x, qty=qty, price=x.cost / qty)
+        more = qty - x.qty
+        if more == 0 or (event_id is None and x.sale_id is None):
+            out.append(grown)
+            continue
+        extra, own = split(grown, more, new_id())
+        if own is None:
+            raise ValueError(f"{gives} for {per} leaves nothing of a lot")
+        extra = replace(
+            extra,
+            sale_id=None,
+            sold_day=None,
+            sold_ts=None,
+            sold_price=None,
+            sale_charges=0.0,
+            reason=None,
+        )
+        if event_id is not None and unlocks_on is not None:
+            extra = replace(extra, event_id=event_id, settles_on=unlocks_on)
+        out += [own, extra]
+    return out, (held * gives % per) / per
+
+
+def restate(lots: Sequence[Lot], qty: int, average: float) -> list[Lot]:
+    """The lots as the trader says they are: `qty` shares at `average`, shared over them as they
+    were. One left with nothing goes."""
+    total, held, given = sum(x.qty for x in lots), 0, 0
+    out = []
+    for x in lots:
+        held += x.qty
+        n = held * qty // total - given
+        given += n
+        if n:
+            out.append(replace(x, qty=n, price=average))
+    return out
+
+
+def dividend_tax(before: float, taxed: float, gross: float, *, pct: float, above: float) -> float:
+    """What is held back from a dividend. Once a company has paid more than `above` in a tax
+    year, all it paid in the year is taxed: `before` it had paid, `taxed` of it held back."""
+    total = before + gross
+    if total <= above:
+        return 0.0
+    return max(round(total * pct / 100 - taxed, 2), 0.0)
+
+
+def year_start(day: str) -> str:
+    """The first day of the tax year a day is in, ISO."""
+    d = date.fromisoformat(day)
+    return date(d.year if d.month > 3 else d.year - 1, 4, 1).isoformat()

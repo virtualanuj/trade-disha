@@ -20,7 +20,12 @@ from tradedisha.core.clock import ms_to_ist
 from tradedisha.core.engine.signal_common import SignalStore
 from tradedisha.core.store.ticks import day_bounds_ms
 from tradedisha.trade.api.common import ChargeOut, charges_out, refused
-from tradedisha.trade.api.share_book import ShareLotOut, closed_lots
+from tradedisha.trade.api.share_book import (
+    ShareEventOut,
+    ShareLotOut,
+    closed_lots,
+    events_done,
+)
 from tradedisha.trade.bank import SHARES, StatementKind
 from tradedisha.trade.desk import TradeDesk
 from tradedisha.trade.trades import (
@@ -232,6 +237,7 @@ class TradeDayOut(BaseModel):
     today: bool  # the market clock's day: its open trades carry their live P&L
     trades: list[PaperTradeOut]  # held at any time that day, newest first
     shares: list[ShareLotOut]  # sold that day, newest first (§8.12)
+    share_events: list[ShareEventOut]  # done that day, by ex-date (§8.13)
     cash: DayCashOut
 
 
@@ -556,6 +562,7 @@ async def trade_day(state: State, day: date | None = None) -> TradeDayOut:
         today=day == today,
         trades=[trade_out(state, live.get(t.id, t)) for t in held],
         shares=closed_lots(state, start, end),
+        share_events=events_done(state, day, day),
         cash=DayCashOut(**asdict(cash)),
     )
 

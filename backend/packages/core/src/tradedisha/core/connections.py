@@ -36,6 +36,7 @@ if TYPE_CHECKING:
     import httpx
     from fastapi import APIRouter
 
+    from tradedisha.core.engine.share_book import CompanyEvent
     from tradedisha.core.events import EventBus
     from tradedisha.core.feed.history import HistorySource
     from tradedisha.core.instruments.models import Instrument
@@ -231,6 +232,12 @@ class IntradayMargins(Protocol):
         share left out has no intraday. Needs no login."""
 
 
+class CompanyEventSource(Protocol):
+    async def company_events(self, key: str) -> list[CompanyEvent]:
+        """The dividends, bonuses, splits and other events the broker lists for a share, past
+        and to come, in any order. Raises when it cannot be asked: none is an empty list."""
+
+
 @runtime_checkable
 class MarketDaySource(Protocol):
     async def market_days(self) -> list[MarketDay]:
@@ -252,6 +259,7 @@ class ExchangeRest(
     NewsSource,
     InstitutionSource,
     IntradayMargins,
+    CompanyEventSource,
     Protocol,
 ):
     """Everything the `exchange_feed` connection serves over REST."""

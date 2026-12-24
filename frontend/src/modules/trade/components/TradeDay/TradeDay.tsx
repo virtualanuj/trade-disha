@@ -15,6 +15,7 @@ import type { DayFigures } from '../../lib/tradeDay'
 import { REASON_TEXT, timeOn } from '../../lib/tradeText'
 import { useTradeStore } from '../../store'
 import type { DayCashOut, PaperTradeOut, TradeDayOut } from '../../types'
+import { ShareEvents } from '../ShareEvents/ShareEvents'
 import { SoldShares } from '../SoldShares/SoldShares'
 import { Figure } from '../TradeSummary/TradeSummary'
 
@@ -107,6 +108,9 @@ export function TradeDay({ marketDay, revision, latest = [], load = fetchTradeDa
           <Cash cash={fetched.cash} today={fetched.today} />
           <DayTrades f={figures} day={fetched.day} today={fetched.today} />
           {figures.sold ? <SoldShares lots={fetched.shares} /> : null}
+          {fetched.share_events.length > 0 ? (
+            <ShareEvents events={fetched.share_events} holdings={[]} />
+          ) : null}
         </>
       ) : error ? null : (
         <div className="text-fg-muted">Loading…</div>
@@ -157,6 +161,16 @@ function Results({ f, today }: { f: DayFigures; today: boolean }) {
           sub={`${count(f.sold.count, f.sold.count === 1 ? 'purchase' : 'purchases')} sold · charges ${fmtRupees(f.sold.charges)}`}
           help="Net, after the charges of buying and selling"
           id="day-shares"
+        />
+      ) : null}
+      {f.events ? (
+        <Figure
+          label="Company events"
+          value={fmtMoney(f.events.net)}
+          cls={pnlColour(f.events.net)}
+          sub={f.events.tax > 0 ? `after ${fmtRupees(f.events.tax)} tax` : 'on shares held'}
+          help="Dividends and other events on the shares held, on their ex-date; the money comes later"
+          id="day-events"
         />
       ) : null}
       <Figure
@@ -217,7 +231,7 @@ function Cash({ cash, today }: { cash: DayCashOut; today: boolean }) {
 function DayTrades({ f, day, today }: { f: DayFigures; day: string; today: boolean }) {
   const trades = [...f.held, ...f.closed]
   if (trades.length === 0) {
-    if (f.sold) return null
+    if (f.sold ?? f.events) return null
     return (
       <div className="border-t border-border/60 pt-3 text-fg-muted">
         {today ? 'No trades today.' : 'No trades that day.'}

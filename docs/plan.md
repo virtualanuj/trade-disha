@@ -161,7 +161,7 @@ In the order they were built; the sections below follow the same order.
 | E100 | Code clean-up and one vocabulary | 23/12/2026 | built |
 | E101 | NIFTY's IV in percent | 24/12/2026 | built |
 | E102 | The greeks | 24/12/2026 | built: recorded, shown, and in the signals (off) |
-| E103 | Paper trading NSE shares | 24/12/2026 | stages 1 to 3 of 7 built: app lists, seeing shares, buying and selling |
+| E103 | Paper trading NSE shares | 24/12/2026 | stages 1 to 4 of 7 built: app lists, seeing shares, buying and selling, company events |
 | — | Docs compaction | 22/12/2026 | done |
 | E86 | A cloud server | — | planned: [deploy.md](deploy.md), Part 3 |
 | S3 | Switch the trigger on, on evidence | — | planned: after five live sessions of shadow data |
@@ -3114,7 +3114,14 @@ Seven stages, each with something to look at (enhancements.md, item 103, has the
     its balance, statement and day view.
   - The page has the ticket, the buttons under a share, and the Trade page's Shares view.
   - Not measured: fills and charges beside Upstox's own calculator on a live day.
-- **Stage 4, company events (planned).** Dividend, bonus and split on the ex-date.
+- **Stage 4, company events (built).** Dividends, bonuses and splits on the ex-date, for whoever
+  held the evening before; the rest waits for the trader, who can correct a holding (spec §8.13).
+  - `upstox` reads them (`market/company.py`, tested on real answers), `shares` asks for the shares
+    held (§32.5), and `trade:shares/events.py` does them. Table `share_events` and
+    `share_lots.event_id` (trade migration 003), parameters `trade.share_events`.
+  - The page has the Company events box on the Shares view, and the events in the day view,
+    Analytics and the statement.
+  - Not seen live: an event on a share held on its ex-date.
 - **Stage 5, short selling (planned).** Intraday shorts and the auction.
 - **Stage 6, margin funding (planned).** The borrowed part, interest, pledge fees, margin calls.
 - **Stage 7, auctions (planned).** The open, the closing auction, the post-close session.

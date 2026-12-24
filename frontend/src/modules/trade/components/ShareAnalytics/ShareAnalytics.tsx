@@ -2,16 +2,17 @@ import { useEffect, useMemo, useState } from 'react'
 
 import { fetchShareHistory } from '../../api'
 import type { ShareDays } from '../../api'
-import { fmtMoney, pnlColour } from '../../../../core/lib/format'
-import { PRODUCT_TEXT, soldFigures } from '../../lib/shares'
+import { fmtMoney, fmtRupees, pnlColour } from '../../../../core/lib/format'
+import { PRODUCT_TEXT, eventFigures, soldFigures } from '../../lib/shares'
 import { useTradeStore } from '../../store'
-import type { ShareHistoryOut, ShareLotOut } from '../../types'
+import type { ShareEventOut, ShareHistoryOut, ShareLotOut } from '../../types'
 import { Figure } from '../TradeSummary/TradeSummary'
 
 /**
  * The shares sold, on the Analytics tab as a group of their own (spec §8.11, §8.12): each
  * purchase sold counts once. The tab's dates apply, by the day sold; a share has no market,
- * exit or fill to filter by, so the group is left out while one of those is picked.
+ * exit or fill to filter by, so the group is left out while one of those is picked. What company
+ * events made is a figure apart (spec §8.13).
  */
 export function ShareAnalytics({
   revision,
@@ -23,14 +24,14 @@ export function ShareAnalytics({
 }) {
   const { market, from, to, reason, quality } = useTradeStore((s) => s.filters)
   const shown = market === '' && reason === '' && quality === ''
-  const [lots, setLots] = useState<ShareLotOut[]>([])
+  const [found, setFound] = useState<Pick<ShareHistoryOut, 'closed' | 'events'>>(NOTHING)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
     if (!shown) return
     const ctl = new AbortController()
     load({ from, to }, ctl.signal)
       .then((h) => {
-        setLots(h.closed)
+        setFound(h)
         setError(null)
       })
       .catch((e: unknown) => {
@@ -48,20 +49,45 @@ export function ShareAnalytics({
       </p>
     )
   }
-  return lots.length > 0 ? <Sold lots={lots} /> : null
+  const { closed, events } = found
+  if (closed.length === 0 && eventFigures(events) === null) return null
+  return (
+    <section
+      aria-label="Shares"
+      className="flex min-w-0 flex-col gap-3 rounded border border-border bg-bg-elev p-3"
+    >
+      <h3 className="text-sm font-semibold">Shares</h3>
+      {closed.length > 0 ? <Sold lots={closed} /> : null}
+      <Events events={events} />
+    </section>
+  )
+}
+
+const NOTHING = { closed: [], events: [] }
+
+/** dividends, and the other events that moved money, on the shares held */
+function Events({ events }: { events: ShareEventOut[] }) {
+  const all = eventFigures(events)
+  if (all === null) return null
+  return (
+    <Figure
+      label="Company events"
+      value={fmtMoney(all.net)}
+      cls={pnlColour(all.net)}
+      sub={all.tax > 0 ? `after ${fmtRupees(all.tax)} tax` : 'on the shares held'}
+      help="Dividends and other events, by their ex-date; not in the net of the shares sold"
+      id="shares-events"
+    />
+  )
 }
 
 function Sold({ lots }: { lots: ShareLotOut[] }) {
   const all = useMemo(() => soldFigures(lots), [lots])
   return (
-    <section
-      aria-label="Shares sold"
-      className="flex min-w-0 flex-col gap-3 rounded border border-border bg-bg-elev p-3"
-    >
-      <h3 className="text-sm font-semibold">Shares sold</h3>
+    <>
       <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
         <Figure
-          label="Net result"
+          label="Net of those sold"
           value={fmtMoney(all.net)}
           cls={pnlColour(all.net)}
           sub={`gross ${fmtMoney(all.gross)}`}
@@ -92,7 +118,7 @@ function Sold({ lots }: { lots: ShareLotOut[] }) {
         />
         <Groups id="in" head="Share" lots={lots} group={(x) => x.symbol} />
       </div>
-    </section>
+    </>
   )
 }
 
