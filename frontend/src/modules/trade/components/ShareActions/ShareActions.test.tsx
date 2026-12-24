@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 
 import { NEVER, stubFetch } from '../../../../core/test/fetch'
 import type { ShareBookOut } from '../../types'
-import { makeBook, makePosition, makeShareOrder } from '../../test/fixtures'
+import { makeAuction, makeBook, makePosition, makeShareOrder, makeShort } from '../../test/fixtures'
 import { ShareActions } from './ShareActions'
 
 const show = (book: Partial<ShareBookOut> = {}, withdraw?: () => Promise<unknown>) =>
@@ -21,9 +21,12 @@ describe('ShareActions, under the open share', () => {
     stubFetch(NEVER)
   })
 
-  it('opens the ticket to buy, and has nothing to sell with none held', () => {
+  it('opens the ticket to buy, or to sell short with none held', () => {
     show({ holdings: [makePosition({ symbol: 'TCS' })] })
-    expect(button('Sell')).toBeDisabled()
+    expect(button('Sell')).toHaveAttribute('title', expect.stringContaining('short'))
+    fireEvent.click(button('Sell'))
+    expect(screen.getByRole('heading')).toHaveTextContent('Sell short RELIANCE')
+    fireEvent.click(button('Cancel'))
     expect(screen.queryByTestId('share-held')).not.toBeInTheDocument()
     fireEvent.click(button('Buy'))
     expect(screen.getByRole('dialog', { name: 'Paper order RELIANCE' })).toBeInTheDocument()
@@ -42,6 +45,21 @@ describe('ShareActions, under the open share', () => {
     fireEvent.click(button('Sell'))
     expect(screen.getByRole('radio', { name: 'Sell' })).toBeChecked()
     expect(screen.getByRole('spinbutton', { name: 'Quantity' })).toHaveValue(10)
+  })
+
+  it('shows what was sold short, and buys it back', () => {
+    show({
+      positions: [makeShort()],
+      auctions: [makeAuction({ qty: 5 })],
+      orders: [makeShareOrder({ product: 'INTRADAY', short: true })],
+    })
+    expect(screen.getAllByTestId('share-held').map((e) => e.textContent)).toEqual([
+      '10 sold short at 1,310.00 +₹4',
+      '5 to the auction, sold at 1,310.00',
+    ])
+    expect(screen.getByTestId('share-waiting')).toHaveTextContent('Buying back 10 at 1,280.00')
+    fireEvent.click(button('Buy'))
+    expect(screen.getByRole('heading')).toHaveTextContent('Buy back RELIANCE')
   })
 
   it('lists this share’s waiting orders, each with a way to take it back', async () => {

@@ -3,14 +3,14 @@ import { useEffect, useMemo, useState } from 'react'
 import { fetchShareHistory } from '../../api'
 import type { ShareDays } from '../../api'
 import { fmtMoney, fmtRupees, pnlColour } from '../../../../core/lib/format'
-import { PRODUCT_TEXT, eventFigures, soldFigures } from '../../lib/shares'
+import { eventFigures, soldAs, soldFigures } from '../../lib/shares'
 import { useTradeStore } from '../../store'
 import type { ShareEventOut, ShareHistoryOut, ShareLotOut } from '../../types'
 import { Figure } from '../TradeSummary/TradeSummary'
 
 /**
  * The shares sold, on the Analytics tab as a group of their own (spec §8.11, §8.12): each
- * purchase sold counts once. The tab's dates apply, by the day sold; a share has no market,
+ * purchase sold, or short sale closed, counts once. The tab's dates apply, by the day sold; a share has no market,
  * exit or fill to filter by, so the group is left out while one of those is picked. What company
  * events made is a figure apart (spec §8.13).
  */
@@ -110,12 +110,7 @@ function Sold({ lots }: { lots: ShareLotOut[] }) {
         />
       </div>
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        <Groups
-          id="by"
-          head="Charged as"
-          lots={lots}
-          group={(x) => PRODUCT_TEXT[x.intraday ? 'INTRADAY' : 'DELIVERY'].label}
-        />
+        <Groups id="by" head="Charged as" lots={lots} group={soldAs} />
         <Groups id="in" head="Share" lots={lots} group={(x) => x.symbol} />
       </div>
     </>

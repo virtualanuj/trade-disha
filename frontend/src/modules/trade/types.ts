@@ -90,6 +90,8 @@ export type StatementKind =
   // shares (spec §8.12)
   | 'BUY'
   | 'SELL'
+  | 'SHORTAGE'
+  | 'AUCTION'
   // company events on them (spec §8.13)
   | 'DIVIDEND'
   | 'FRACTION'
@@ -380,9 +382,13 @@ export interface BankFrame extends FrameBase {
 
 export type ShareSide = 'BUY' | 'SELL'
 /** paid in full and kept, or bought on a margin and sold the same day (spec §8.12) */
-export type ShareProduct = 'DELIVERY' | 'INTRADAY'
-/** who sold shares: the trader, a level the trader set, or the app at the square-off */
-export type ShareReason = 'hand' | 'target' | 'stop' | 'square_off'
+/** AUCTION: sold short and not bought back, so the exchange buys them in (spec §8.14) */
+export type ShareProduct = TradedProduct | 'AUCTION'
+/** what an order can ask for */
+export type TradedProduct = 'DELIVERY' | 'INTRADAY'
+/** who sold shares: the trader, a level the trader set, the app at the square-off, or the
+ * exchange at its auction */
+export type ShareReason = 'hand' | 'target' | 'stop' | 'square_off' | 'auction'
 export type ShareOrderState = 'open' | 'filled' | 'lapsed' | 'withdrawn'
 
 /** One fill of a share order. */
@@ -418,9 +424,12 @@ export interface ShareOrderOut {
   reserved: number
   target: number | null
   stop: number | null
+  /** it sells shares short, or buys them back (spec §8.14) */
+  short: boolean
 }
 
-/** Shares bought at one price; sold ones carry the sale and the P&L. */
+/** Shares bought at one price; sold ones carry the sale and the P&L. Of a `short` one, `day`,
+ * `ts`, `price` and `cost` are its sale's and the `sold_` fields its purchase's. */
 export interface ShareLotOut {
   id: string
   symbol: string
@@ -443,11 +452,14 @@ export interface ShareLotOut {
   days_held: number | null
   /** given by a bonus: on sale only from `settles_on` */
   bonus: boolean
+  /** sold first (spec §8.14) */
+  short: boolean
   gross: number | null
   net: number | null
 }
 
-/** A share held in one product; the live figures are at what a buyer offers now. */
+/** A share held in one product; the live figures are at what a buyer offers now. Of a `short`
+ * one, `average` and `cost` are what it was sold for, and they are at what a seller asks. */
 export interface PositionOut {
   symbol: string
   name: string
@@ -468,7 +480,7 @@ export interface PositionOut {
   lots: ShareLotOut[]
   ltp: number | null
   ltp_ts: number | null
-  /** null: nobody is buying */
+  /** null: nobody is there to trade with */
   close_price: number | null
   value: number | null
   gross: number | null
@@ -479,6 +491,8 @@ export interface PositionOut {
   locked: number
   /** why its target, stop and sales wait: a company event is suspected; null: they do not */
   paused: string | null
+  /** sold first, to be bought back (spec §8.14) */
+  short: boolean
 }
 
 /** OTHER: rights, a merger, or anything not understood; SUSPECT: the price or the ISIN changed as
@@ -523,6 +537,8 @@ export interface ShareBookOut {
   holdings: PositionOut[]
   /** intraday */
   positions: PositionOut[]
+  /** sold short and not bought back: the exchange will (spec §8.14) */
+  auctions: PositionOut[]
   /** today's, newest first */
   orders: ShareOrderOut[]
   /** sold today, newest first */
@@ -539,7 +555,7 @@ export interface ShareQuoteOut {
   symbol: string
   name: string
   side: ShareSide
-  product: ShareProduct
+  product: TradedProduct
   qty: number
   limit: number | null
   tick: number
@@ -549,7 +565,9 @@ export interface ShareQuoteOut {
   ask: number | null
   lower_circuit: number | null
   upper_circuit: number | null
-  /** of this product */
+  /** it sells shares short, or buys them back (spec §8.14) */
+  short: boolean
+  /** of this product; sold short, if `short` */
   held: number
   sellable: number
   average: number | null

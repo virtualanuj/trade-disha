@@ -1,8 +1,9 @@
 import { fmtCount, fmtDate, fmtMoney, fmtPrice, pnlColour } from '../../../../core/lib/format'
-import { PRODUCT_TEXT, REASON_NOTE } from '../../lib/shares'
+import { REASON_NOTE, soldAs } from '../../lib/shares'
 import type { ShareLotOut } from '../../types'
 
-/** Shares sold, a line for each purchase they came from, with what each made (spec §8.12). */
+/** Shares sold, a line for each purchase they came from, with what each made (spec §8.12). Those
+ * sold short were bought after (spec §8.14). */
 export function SoldShares({ lots }: { lots: ShareLotOut[] }) {
   return (
     <div className="overflow-x-auto">
@@ -25,10 +26,10 @@ export function SoldShares({ lots }: { lots: ShareLotOut[] }) {
             <tr key={x.id} className="h-6 border-t border-border/60" data-testid={`sold-${x.id}`}>
               <td>{x.symbol}</td>
               <td className="text-right">{fmtCount(x.qty)}</td>
-              <td className="text-right">{fmtDate(x.day)}</td>
-              <td className="text-right">{fmtDate(x.sold_day)}</td>
-              <td className="text-right">{fmtPrice(x.price)}</td>
-              <td className="text-right">{fmtPrice(x.sold_price)}</td>
+              <td className="text-right">{fmtDate(x.short ? x.sold_day : x.day)}</td>
+              <td className="text-right">{fmtDate(x.short ? x.day : x.sold_day)}</td>
+              <td className="text-right">{fmtPrice(x.short ? x.sold_price : x.price)}</td>
+              <td className="text-right">{fmtPrice(x.short ? x.price : x.sold_price)}</td>
               <td
                 className="font-sans"
                 title={
@@ -37,7 +38,7 @@ export function SoldShares({ lots }: { lots: ShareLotOut[] }) {
                     : undefined
                 }
               >
-                {PRODUCT_TEXT[x.intraday ? 'INTRADAY' : 'DELIVERY'].label}
+                {soldAs(x)}
                 {x.reason !== null && x.reason !== 'hand' ? (
                   <span className="text-fg-muted"> {REASON_NOTE[x.reason]}</span>
                 ) : null}

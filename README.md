@@ -69,13 +69,15 @@ each but shares, for the votes that read it. What follows is the full app.
   - While open, its target and stop can be changed, and it carries a hint with its reason:
     Book profit, Cut loss or Hold. Hints are advice only, and every change is kept.
 - **Paper trading shares:** bought and sold by hand from the open share, for delivery or intraday,
-  at the market or at a limit. There are no signals for shares, no short selling and no margin
-  funding yet.
+  at the market or at a limit. There are no signals for shares and no margin funding yet.
   - An order trades only with the five best prices shown, so a large one can fill in parts, and one
     at a circuit limit waits. A waiting order can be changed or withdrawn, and lapses with the day.
   - Charges are a broker's, delivery and intraday apart. Shares and money settle on the next working
     day of the exchange and the banks. The same paper bank pays.
   - What you hold can have a target and a stop. Intraday shares are sold at 15:20.
+  - Intraday, a share can be sold first and bought back. The app buys it back at 15:20; one
+    nobody sells back, as at the upper circuit, goes to the exchange's auction at up to 20 % over
+    the price.
   - Dividends, bonuses and splits are applied on their day. A price that looks like a split nobody
     has announced pauses the share's stop and sales; rights and mergers you put right by hand.
 - **The Trade page:** the bank's balance on top and four views.

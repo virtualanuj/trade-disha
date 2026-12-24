@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 
 import { withdrawShareOrder } from '../../api'
 import { fmtCount, fmtMoney, fmtPrice, pnlColour } from '../../../../core/lib/format'
-import { orderText } from '../../lib/shares'
+import { orderText, sideText } from '../../lib/shares'
 import { useInFlight } from '../../lib/useInFlight'
 import { SHARES_HASH } from '../../lib/views'
 import type { ShareBookOut, ShareSide } from '../../types'
@@ -16,8 +16,8 @@ interface Props {
 }
 
 /**
- * Under the open share: buy or sell it on paper, what is held of it, and its orders still
- * waiting (spec §8.12). Everything held is on the Trade page's Shares view.
+ * Under the open share: buy or sell it on paper, what is held of it or sold short (spec §8.14),
+ * and its orders still waiting (spec §8.12). Everything held is on the Trade page's Shares view.
  */
 export function ShareActions({ symbol, ltp, book, withdraw = withdrawShareOrder }: Props) {
   const [ticket, setTicket] = useState<ShareSide | null>(null)
@@ -26,10 +26,11 @@ export function ShareActions({ symbol, ltp, book, withdraw = withdrawShareOrder 
   }, [])
   const { busy, errors, run } = useInFlight()
   const held = [...book.holdings, ...book.positions].filter((p) => p.symbol === symbol)
+  const auctions = book.auctions.filter((p) => p.symbol === symbol)
   const waiting = book.orders.filter((o) => o.symbol === symbol && o.state === 'open')
   const refused = waiting.flatMap((o) => errors[o.id] ?? [])
-  const sellable = (product: string) => held.find((p) => p.product === product)?.sellable ?? 0
-  const canSell = held.some((p) => p.sellable > 0)
+  const short = held.some((p) => p.short)
+  const canSell = held.some((p) => !p.short && p.sellable > 0)
   return (
     <div
       className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-3 text-xs"
@@ -39,7 +40,9 @@ export function ShareActions({ symbol, ltp, book, withdraw = withdrawShareOrder 
         <button
           type="button"
           className="rounded border border-bull/60 px-4 py-1 font-medium text-bull hover:bg-bull/10"
-          title={`Buy ${symbol} on paper`}
+          title={
+            short ? `Buy ${symbol} back, or buy more to keep, on paper` : `Buy ${symbol} on paper`
+          }
           onClick={() => {
             setTicket('BUY')
           }}
@@ -48,9 +51,12 @@ export function ShareActions({ symbol, ltp, book, withdraw = withdrawShareOrder 
         </button>
         <button
           type="button"
-          className="rounded border border-bear/60 px-4 py-1 font-medium text-bear hover:bg-bear/10 disabled:opacity-40"
-          title={canSell ? `Sell ${symbol} on paper` : `No ${symbol} to sell`}
-          disabled={!canSell}
+          className="rounded border border-bear/60 px-4 py-1 font-medium text-bear hover:bg-bear/10"
+          title={
+            canSell
+              ? `Sell ${symbol} on paper`
+              : `Sell ${symbol} short on paper: sold first, and bought back the same day`
+          }
           onClick={() => {
             setTicket('SELL')
           }}
@@ -61,14 +67,25 @@ export function ShareActions({ symbol, ltp, book, withdraw = withdrawShareOrder 
       {held.map((p) => (
         <span key={p.product} data-testid="share-held">
           <span className="font-mono">{fmtCount(p.qty)}</span>{' '}
-          {p.product === 'INTRADAY' ? 'intraday' : 'held'} at{' '}
+          {p.short ? 'sold short' : p.product === 'INTRADAY' ? 'intraday' : 'held'} at{' '}
           <span className="font-mono">{fmtPrice(p.average)}</span>{' '}
           <span
             className={`font-mono ${pnlColour(p.net)}`}
-            title="What it would make if sold now, after charges"
+            title={`What it would make if ${p.short ? 'bought back' : 'sold'} now, after charges`}
           >
             {fmtMoney(p.net)}
           </span>
+        </span>
+      ))}
+      {auctions.map((p) => (
+        <span
+          key="auction"
+          className="text-warn"
+          title="Nobody sold them back before the close, so the exchange buys them in"
+          data-testid="share-held"
+        >
+          <span className="font-mono">{fmtCount(p.qty)}</span> to the auction, sold at{' '}
+          <span className="font-mono">{fmtPrice(p.average)}</span>
         </span>
       ))}
       {waiting.map((o) => (
@@ -78,7 +95,7 @@ export function ShareActions({ symbol, ltp, book, withdraw = withdrawShareOrder 
           data-testid="share-waiting"
         >
           <span>
-            {o.side === 'BUY' ? 'Buying' : 'Selling'} {orderText(o)}
+            {sideText(o.side, o.short).doing} {orderText(o)}
             {o.filled > 0 ? `, ${fmtCount(o.filled)} filled` : ''}
           </span>
           <button
@@ -93,7 +110,7 @@ export function ShareActions({ symbol, ltp, book, withdraw = withdrawShareOrder 
           </button>
         </span>
       ))}
-      {held.length > 0 || waiting.length > 0 ? (
+      {held.length > 0 || waiting.length > 0 || auctions.length > 0 ? (
         <a href={`#${SHARES_HASH}`} className="text-accent hover:underline">
           All shares
         </a>
@@ -108,7 +125,7 @@ export function ShareActions({ symbol, ltp, book, withdraw = withdrawShareOrder 
           symbol={symbol}
           side={ticket}
           ltp={ltp}
-          sellable={{ DELIVERY: sellable('DELIVERY'), INTRADAY: sellable('INTRADAY') }}
+          held={held}
           defaultQty={book.default_qty ?? 1}
           onClose={close}
         />

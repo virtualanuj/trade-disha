@@ -223,6 +223,30 @@ class ShareCharges(BaseModel):
             "however many orders sold it."
         ),
     )
+    auction_penalty_pct: float = Field(
+        0.05,
+        ge=0,
+        le=5,
+        description=(
+            "The exchange's penalty on shares sold short and bought in at its auction, as % of "
+            "what they cost there."
+        ),
+    )
+
+
+class ShareAuction(BaseModel):
+    """Shares sold short that nobody sold back (spec §8.14)."""
+
+    model_config = ConfigDict(extra="forbid")
+    over_close_pct: float = Field(
+        20.0,
+        ge=0,
+        le=100,
+        description=(
+            "Shares sold short and not bought back are bought in at this much above the auction "
+            "day's close, as %, or at the highest price since the sale if that is more."
+        ),
+    )
 
 
 class ShareEvents(BaseModel):
@@ -264,6 +288,7 @@ class TradeParams(BaseModel):
     settlement: Settlement = Field(default_factory=Settlement)
     charges: Charges = Field(default_factory=Charges)
     share_charges: ShareCharges = Field(default_factory=ShareCharges)
+    share_auction: ShareAuction = Field(default_factory=ShareAuction)
     share_events: ShareEvents = Field(default_factory=ShareEvents)
     bank: Bank = Field(default_factory=Bank)
 
@@ -332,6 +357,17 @@ TRADE_GUIDE: dict[str, Guide] = {
     "share_charges.delivery_stamp_pct": g(ORDER_MORE, ORDER_LESS, f"{SPEC}8.12"),
     "share_charges.intraday_stamp_pct": g(ORDER_MORE, ORDER_LESS, f"{SPEC}8.12"),
     "share_charges.dp_charge": g(ORDER_MORE, ORDER_LESS, f"{SPEC}8.12"),
+    # -- short sales (spec.md §8.14) ---------------------------------------------------------
+    "share_charges.auction_penalty_pct": g(
+        "a short sale that ends in the auction costs more",
+        "a short sale that ends in the auction costs less",
+        f"{SPEC}8.14",
+    ),
+    "share_auction.over_close_pct": g(
+        "a short sale that ends in the auction costs more, and more is kept aside for it",
+        "a short sale that ends in the auction costs less, and less is kept aside for it",
+        f"{SPEC}8.14",
+    ),
     # -- company events (spec.md §8.13) -----------------------------------------------------
     "share_events.dividend_days": g(
         "a dividend's money arrives later", "a dividend's money arrives sooner", f"{SPEC}8.13"

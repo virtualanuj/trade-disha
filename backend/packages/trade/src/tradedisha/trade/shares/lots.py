@@ -3,6 +3,10 @@
 Each purchase is a lot at its price. A sale takes whole lots or splits one, so the profit, the
 tax and the date a share was bought are always known. Holdings and positions are the open lots
 added up; they are never stored.
+
+Intraday, shares may be sold first and bought after (spec §8.14). Such a lot is `short`: the sale
+opens it and the purchase closes it, so what is said of buying and selling here is the other way
+round.
 """
 
 from __future__ import annotations
@@ -14,16 +18,19 @@ from typing import Literal
 from tradedisha.trade.shares.charges import share_out
 
 # DELIVERY: paid in full and kept as long as wanted. INTRADAY: bought on a margin, and sold
-# the same day
-Product = Literal["DELIVERY", "INTRADAY"]
-# why shares were sold: by the trader, at the target or the stop, or by the app at the
-# square-off time
-Reason = Literal["hand", "target", "stop", "square_off"]
+# the same day, or the other way round
+Traded = Literal["DELIVERY", "INTRADAY"]  # what an order can ask for
+# AUCTION: sold intraday and not bought back; the exchange buys them in
+Product = Literal["DELIVERY", "INTRADAY", "AUCTION"]
+# why shares were sold: by the trader, at the target or the stop, by the app at the square-off
+# time, or by the exchange, in the auction
+Reason = Literal["hand", "target", "stop", "square_off", "auction"]
 
 
 @dataclass(frozen=True)
 class Lot:
-    """Shares bought at one price by one order; the sale's fields are None while it is open."""
+    """Shares bought at one price by one order; the sale's fields are None while it is open. Of a
+    `short` lot the first are the sale's, and the others the purchase's."""
 
     id: str
     symbol: str
@@ -31,7 +38,7 @@ class Lot:
     product: Product
     order_id: str
     day: str  # the day it was bought, ISO
-    settles_on: str  # the day the shares are in the account, ISO
+    settles_on: str  # the day the shares are in the account, or a short's are due, ISO
     ts: int
     qty: int
     price: float
@@ -44,6 +51,7 @@ class Lot:
     sale_charges: float = 0.0
     reason: Reason | None = None
     event_id: int | None = None  # the bonus that gave them (spec §8.13)
+    short: bool = False
 
     def locked(self, today: str) -> bool:
         """Bonus shares are listed, and can be sold, only from the day they settle."""
@@ -59,8 +67,9 @@ class Lot:
 
     @property
     def gross(self) -> float:
-        """The profit or loss on a sold lot, before charges."""
-        return round(self.proceeds - self.cost, 2)
+        """The profit or loss on a closed lot, before charges."""
+        made = self.proceeds - self.cost
+        return round(-made if self.short else made, 2) + 0.0  # never -0.0
 
     @property
     def net(self) -> float:

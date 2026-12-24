@@ -1,6 +1,6 @@
 """The share book's routes (spec §8.12): what an order would be, placing, changing and taking
-back a paper order, what is held, and its company events (spec §8.13). Nothing here reaches a
-broker."""
+back a paper order, what is held or sold short (spec §8.14), and its company events (spec
+§8.13). Nothing here reaches a broker."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from tradedisha.trade.charges import OrderCharges, charge_lines
 from tradedisha.trade.desk import TradeDesk
 from tradedisha.trade.shares.book import OrderQuote, Position, ShareOrders
 from tradedisha.trade.shares.fills import Side
-from tradedisha.trade.shares.lots import Lot, Product, Reason
+from tradedisha.trade.shares.lots import Lot, Product, Reason, Traded
 from tradedisha.trade.shares.orders import Order, OrderRequest, OrderState, Quality
 from tradedisha.trade.shares.store import (
     ShareEvent,
@@ -64,10 +64,12 @@ class ShareOrderOut(BaseModel):
     reserved: float  # the money kept free for the part still waiting
     target: float | None
     stop: float | None
+    short: bool  # it sells shares short, or buys them back (§8.14)
 
 
 class ShareLotOut(BaseModel):
-    """Shares bought at one price; sold ones carry the sale and the P&L."""
+    """Shares bought at one price; sold ones carry the sale and the P&L. Of a `short` one,
+    `day`, `ts`, `price` and `cost` are its sale's and the `sold_` fields its purchase's."""
 
     id: str
     symbol: str
@@ -86,13 +88,15 @@ class ShareLotOut(BaseModel):
     intraday: bool  # charged as intraday: sold the day it was bought
     days_held: int | None
     bonus: bool  # given by a bonus: on sale only from `settles_on` (§8.13)
+    short: bool  # sold first (§8.14)
     gross: float | None
     net: float | None
 
 
 class PositionOut(BaseModel):
     """A share held in one product. The live figures are None until it has a price; `gross`,
-    `net` and `value` are at what a buyer offers now."""
+    `net` and `value` are at what a buyer offers now. Of a `short` one, `average` and `cost` are
+    what it was sold for, and the others are at what a seller asks."""
 
     symbol: str
     name: str
@@ -116,6 +120,7 @@ class PositionOut(BaseModel):
     day_gross: float | None
     locked: int  # bonus shares not on sale yet
     paused: str | None  # why its target, stop and sales wait: an event is suspected (§8.13)
+    short: bool  # sold first, to be bought back (§8.14)
 
 
 class ShareEventOut(BaseModel):
@@ -144,6 +149,7 @@ class ShareBookOut(BaseModel):
 
     holdings: list[PositionOut]
     positions: list[PositionOut]  # intraday
+    auctions: list[PositionOut]  # sold short and not bought back: the exchange will (§8.14)
     orders: list[ShareOrderOut]  # today's, newest first
     closed: list[ShareLotOut]  # sold today, newest first
     # what waits for the trader, what is coming and what was done lately, latest ex-date first
@@ -168,7 +174,8 @@ class ShareQuoteOut(BaseModel):
     ask: float | None
     lower_circuit: float | None
     upper_circuit: float | None
-    held: int
+    short: bool  # it sells shares short, or buys them back (§8.14)
+    held: int  # of this product; sold short, if `short`
     sellable: int
     average: float | None
     margin_pct: float | None
@@ -186,7 +193,7 @@ class ShareQuoteOut(BaseModel):
 class ShareOrderIn(BaseModel):
     symbol: str
     side: Side
-    product: Product = "DELIVERY"
+    product: Traded = "DELIVERY"
     qty: int = Field(ge=1, le=MOST_SHARES)
     limit: float | None = None
     target: float | None = None
@@ -256,6 +263,7 @@ def lot_out(x: Lot) -> ShareLotOut:
         intraday=x.intraday,
         days_held=held,
         bonus=x.event_id is not None,
+        short=x.short,
         gross=x.gross if done else None,
         net=x.net if done else None,
     )
@@ -300,6 +308,7 @@ def share_book_out(state: AppState) -> ShareBookOut:
         return ShareBookOut(
             holdings=[],
             positions=[],
+            auctions=[],
             orders=[],
             closed=[],
             events=[],
@@ -311,6 +320,7 @@ def share_book_out(state: AppState) -> ShareBookOut:
     return ShareBookOut(
         holdings=[_position_out(p) for p in book.positions("DELIVERY")],
         positions=[_position_out(p) for p in book.positions("INTRADAY")],
+        auctions=[_position_out(p) for p in book.positions("AUCTION")],
         orders=[order_out(o) for o in orders],
         closed=closed_lots(state, start, end),
         events=[event_out(e) for e in book.events()],
@@ -336,7 +346,7 @@ async def share_ticket(
     symbol: str,
     side: Side,
     qty: Annotated[int, Query(ge=0, le=MOST_SHARES)],
-    product: Product = "DELIVERY",
+    product: Traded = "DELIVERY",
     limit: float | None = None,
     target: float | None = None,
     stop: float | None = None,
@@ -380,7 +390,7 @@ async def withdraw(order_id: str, state: State) -> ShareOrderOut:
 
 @router.put("/share-book/levels/{product}/{symbol}", response_model=ShareLevelsIn)
 async def set_levels(
-    product: Product, symbol: str, body: ShareLevelsIn, state: State
+    product: Traded, symbol: str, body: ShareLevelsIn, state: State
 ) -> ShareLevelsIn:
     """The target and the stop on what is held, rounded to the share's price step."""
     try:

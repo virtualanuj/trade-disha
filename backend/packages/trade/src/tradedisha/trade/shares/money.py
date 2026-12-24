@@ -5,6 +5,9 @@ is bought. What a sale brings arrives on the settlement day; from shares already
 it can be used at once, and from shares still on their way it waits. Of shares bought and sold
 the same day only the difference settles: what they cost is free again at once, a loss is paid
 at once and a profit arrives. Charges come out of what a sale brings, or are paid at once.
+
+Shares sold short (spec §8.14) are the same the other way round: the sale holds a margin, and the
+purchase frees it and settles the difference.
 """
 
 from __future__ import annotations
@@ -36,7 +39,7 @@ def sold(lots: Iterable[Lot], today: str, charges: float) -> Move:
     charged less than it was."""
     cash = held = usable = waits = profit = 0.0
     for x in lots:
-        if x.intraday:
+        if x.intraday or x.short:
             cash += min(x.gross, 0.0) + (x.cost if x.product == "DELIVERY" else 0.0)
             held -= x.margin
             profit += max(x.gross, 0.0)

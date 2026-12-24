@@ -24,11 +24,10 @@ describe('a quantity of shares', () => {
     expect(parseQty(text)).toBe(qty)
   })
 
-  it('starts a purchase at the default, in whole lots, and a sale at all that can be sold', () => {
-    expect(startQty('BUY', { defaultQty: 1, lot: 1, sellable: 0 })).toBe(1)
-    expect(startQty('BUY', { defaultQty: 30, lot: 25, sellable: 0 })).toBe(50)
-    expect(startQty('SELL', { defaultQty: 1, lot: 1, sellable: 40 })).toBe(40)
-    expect(startQty('SELL', { defaultQty: 1, lot: 1, sellable: 0 })).toBe(1)
+  it('starts at the default, in whole lots, or at all there is to close', () => {
+    expect(startQty({ defaultQty: 1, lot: 1, closes: 0 })).toBe(1)
+    expect(startQty({ defaultQty: 30, lot: 25, closes: 0 })).toBe(50)
+    expect(startQty({ defaultQty: 1, lot: 1, closes: 40 })).toBe(40)
   })
 })
 

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from tradedisha.trade.charges import OrderCharges
-from tradedisha.trade.shares.charges import ShareRates, order_charges
+from tradedisha.trade.shares.charges import ShareRates, auction_charges, order_charges
 from tradedisha.trade.shares.fills import Side
 from tradedisha.trade.shares.lots import Product, Reason
 
@@ -17,7 +17,7 @@ Quality = Literal["live", "after_gap", "stale"]
 @dataclass(frozen=True)
 class OrderRequest:
     """What the trader asks for. `limit` None is a market order; the target and the stop are
-    set on the shares bought."""
+    set on the shares bought, or sold short."""
 
     symbol: str
     side: Side
@@ -56,6 +56,12 @@ class Order:
     charged: float = 0.0
     dp: bool = False
     reserved: float = 0.0
+    short: bool = False  # it sells shares short, or buys them back
+
+    @property
+    def opens(self) -> bool:
+        """It adds to what is held, or to what is sold short; else it closes it."""
+        return (self.side == "BUY") != self.short
 
     @property
     def left(self) -> int:
@@ -77,6 +83,8 @@ class Order:
         return self._charges(self.value - self.netted + waiting, self.netted)
 
     def _charges(self, delivery: float, intraday: float) -> OrderCharges:
+        if self.reason == "auction":
+            return auction_charges(self.rates, round(delivery + intraday, 2))
         return order_charges(
             self.rates,
             sale=self.side == "SELL",
@@ -87,8 +95,9 @@ class Order:
         )
 
     def needed(self) -> float:
-        """The money the waiting part takes: a purchase's price, or its margin, and charges."""
-        if self.side == "SELL" or self.left <= 0:
+        """The money the waiting part takes: a purchase's price, or an intraday order's margin,
+        and the charges."""
+        if not self.opens or self.left <= 0:
             return 0.0
         value = self.estimate * self.left
         if self.product == "INTRADAY":

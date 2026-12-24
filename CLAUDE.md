@@ -356,8 +356,7 @@ Things that are easy to get wrong, by package.
 
 - **Traded by hand**: no bias and no signals; the market gives the share book each share's terms and
   price (`ShareBookSpec`, spec §32.5). An order fills against the five levels, or at its own limit
-  when others trade past it; never at the last price. No short selling or margin funding
-  yet.
+  when others trade past it; never at the last price. No margin funding yet.
 - The list is every F&O stock (the shares with a stock future in the day's NSE file) and those in
   `share_picks`; all of it is streamed and recorded, the five book levels included (`Tick.depth`,
   packed into `share_ticks.depth`; the best bid and ask are read back from it).
@@ -366,6 +365,10 @@ Things that are easy to get wrong, by package.
   `core/api/ownSocket.ts`, spec §10.4). Never put per-tick share frames on `/ws`.
 - **A share's key is its ISIN** (`NSE_EQ|INE...`), which a split changes: find a kept share by its
   symbol when the key is gone. Funds (`INF`) are not shares and are left out.
+- **A short sale** (spec §8.14) is a lot with `short` set: its sale opens it, so `day`, `price` and
+  `order_id` are the sale's and the `sold_`/`sale_` fields the purchase's. Ask `Order.opens`, never
+  `side`, whether an order opens or closes. One nobody sells back gets the product `AUCTION`, which
+  only the book gives, and waits for `SharesMarket.ask_auctions`.
 - **Company events** are asked for by `SharesMarket.ask_events`, for the shares held only; the book
   does them.
 - **Circuit limits come by quote**, once a minute for the whole list; the socket has none.

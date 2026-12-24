@@ -8,7 +8,7 @@ import type {
   ShareBookOut,
   ShareHistoryOut,
   ShareOrderOut,
-  ShareProduct,
+  TradedProduct,
   ShareQuoteOut,
   ShareSide,
   StatementKind,
@@ -168,7 +168,7 @@ export function fetchBankStatement(
 export interface ShareOrderAsk {
   symbol: string
   side: ShareSide
-  product: ShareProduct
+  product: TradedProduct
   qty: number
   /** null: at the market */
   limit: number | null
@@ -215,7 +215,7 @@ export interface ShareLevels {
 /** the target and the stop on shares held; null takes one off */
 export function setShareLevels(
   symbol: string,
-  product: ShareProduct,
+  product: TradedProduct,
   levels: ShareLevels,
 ): Promise<ShareLevels> {
   const path = `/api/share-book/levels/${product}/${encodeURIComponent(symbol)}`

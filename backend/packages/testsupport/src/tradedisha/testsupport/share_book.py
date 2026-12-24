@@ -204,6 +204,6 @@ class ShareHarness:
                 continue  # its lots are what the trader says
             if o.symbol not in changed or o.side == "SELL":
                 assert sum(x.qty for x in mine) == o.filled
-            part = sum(x.charges if o.side == "BUY" else x.sale_charges for x in mine)
+            part = sum(x.charges if o.opens else x.sale_charges for x in mine)
             assert abs(part - o.charged) < 0.01
             assert abs(o.charged - o.charges().total) < 0.01

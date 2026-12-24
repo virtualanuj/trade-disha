@@ -3,20 +3,20 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import type { Mock } from 'vitest'
 
 import type { submitShareOrder } from '../../api'
-import type { ShareQuoteOut } from '../../types'
-import { makeShareOrder, makeShareQuote } from '../../test/fixtures'
+import type { PositionOut, ShareQuoteOut } from '../../types'
+import { makePosition, makeShareOrder, makeShareQuote, makeShort } from '../../test/fixtures'
 import { mistype } from '../../test/mistype'
 import { ShareTicket } from './ShareTicket'
 
 async function show({
   quote = {},
   side = 'BUY' as const,
-  sellable = { DELIVERY: 0, INTRADAY: 0 },
+  held = [],
   submit = vi.fn<typeof submitShareOrder>().mockResolvedValue(makeShareOrder()),
 }: {
   quote?: Partial<ShareQuoteOut>
   side?: 'BUY' | 'SELL'
-  sellable?: { DELIVERY: number; INTRADAY: number }
+  held?: PositionOut[]
   submit?: Mock<typeof submitShareOrder>
 } = {}) {
   const load = vi.fn().mockResolvedValue(makeShareQuote(quote))
@@ -26,7 +26,7 @@ async function show({
       symbol="RELIANCE"
       side={side}
       ltp={ltp}
-      sellable={sellable}
+      held={held}
       defaultQty={1}
       onClose={onClose}
       load={load}
@@ -120,7 +120,7 @@ describe('ShareTicket', () => {
   it('sells everything that can be sold unless told less, and asks for no levels', async () => {
     const { submit } = await show({
       side: 'SELL',
-      sellable: { DELIVERY: 40, INTRADAY: 0 },
+      held: [makePosition({ qty: 40, sellable: 40 })],
       quote: { side: 'SELL', qty: 40, value: 51_996, cost: 90, needed: 0 },
     })
     expect(box('Quantity')).toHaveValue(40)
@@ -132,7 +132,8 @@ describe('ShareTicket', () => {
   })
 
   it('starts a sale on the product that has shares', async () => {
-    const { load } = await show({ side: 'SELL', sellable: { DELIVERY: 0, INTRADAY: 5 } })
+    const held = [makePosition({ product: 'INTRADAY', qty: 5, sellable: 5 })]
+    const { load } = await show({ side: 'SELL', held })
     expect(screen.getByRole('radio', { name: 'Intraday' })).toBeChecked()
     expect(screen.getByRole('radio', { name: 'Delivery' })).toBeDisabled()
     expect(load).toHaveBeenCalledWith(
@@ -141,9 +142,51 @@ describe('ShareTicket', () => {
     )
   })
 
-  it('offers no sale with nothing held', async () => {
-    await show()
-    expect(screen.getByRole('radio', { name: 'Sell' })).toBeDisabled()
+  it('sells short with nothing held, with its levels the other way round', async () => {
+    const { submit } = await show({ quote: { needed: 285 } })
+    await choose('Sell')
+    expect(screen.getByRole('heading')).toHaveTextContent('Sell short RELIANCE')
+    expect(screen.getByRole('radio', { name: 'Intraday' })).toBeChecked()
+    expect(screen.getByRole('radio', { name: 'Delivery' })).toBeDisabled()
+    expect(box('Quantity')).toHaveValue(1)
+    expect(ticket()).toHaveTextContent('bought back at the square-off if you have not')
+    expect(ticket()).toHaveTextContent('Needed₹285')
+    expect(
+      screen.getByTitle('Buys it all back at this price or below; empty for none'),
+    ).toHaveTextContent('Target')
+    await type('Target', '1250')
+    await place()
+    expect(submit).toHaveBeenCalledWith({
+      ...BUY,
+      side: 'SELL',
+      product: 'INTRADAY',
+      target: 1250,
+    })
+  })
+
+  it('buys back what was sold short, all of it unless told less', async () => {
+    const { submit } = await show({
+      held: [makeShort()],
+      quote: { side: 'BUY', product: 'INTRADAY', short: true, held: 10, average: 1310 },
+    })
+    await choose('Intraday')
+    expect(screen.getByRole('heading')).toHaveTextContent('Buy back RELIANCE')
+    expect(box('Quantity')).toHaveValue(10)
+    expect(screen.queryByRole('spinbutton', { name: 'Target' })).not.toBeInTheDocument()
+    expect(ticket()).toHaveTextContent('You pay₹1,325')
+    expect(ticket()).toHaveTextContent('You sold10 at 1,310.00')
+    await place()
+    expect(submit).toHaveBeenCalledWith({ ...BUY, product: 'INTRADAY', qty: 10 })
+  })
+
+  it('sells a holding, not short, when the ticket turns to a sale', async () => {
+    await show({ held: [makePosition()] })
+    await choose('Intraday')
+    await choose('Sell')
+    expect(screen.getByRole('radio', { name: 'Delivery' })).toBeChecked()
+    expect(screen.getByRole('heading')).toHaveTextContent('Sell RELIANCE')
+    await choose('Intraday') // the holding stays, and as many are sold short
+    expect(screen.getByRole('heading')).toHaveTextContent('Sell short RELIANCE')
   })
 
   it('offers no intraday in a share that has none, and says why', async () => {

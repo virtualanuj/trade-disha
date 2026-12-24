@@ -3,16 +3,22 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
+from tradedisha.core.clock import epoch_ms_now, ms_to_ist
 from tradedisha.core.main import create_app
+from tradedisha.core.store.db import connect
 from tradedisha.testsupport.app import feed_session, next_frame, read_hello, wait_until
 from tradedisha.testsupport.apps import app_settings
+from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.shares import shares_of, wait_for_books
+from tradedisha.trade.shares.lots import Lot
+from tradedisha.trade.shares.store import ShareStore
 
 
 @pytest.fixture
@@ -152,3 +158,60 @@ def test_what_is_held_survives_a_restart(client: TestClient, tmp_path: Path) -> 
     client.__exit__()
     with TestClient(create_app(app_settings("shares", tmp_path, synthetic_shares=3))) as again:
         assert _held(again) == {"IDEAFORGE": 3}
+
+
+def test_a_short_sale_and_its_purchase_reach_the_page(client: TestClient) -> None:
+    q = {"symbol": "RELIANCE", "side": "SELL", "qty": 10, "product": "INTRADAY"}
+    t = client.get("/api/share-book/ticket", params=q).json()
+    assert (t["short"], t["held"], t["refusal"]) == (True, 0, None)
+    assert t["needed"] == pytest.approx(t["value"] * 0.2 + t["cost"], abs=0.02)
+    o = _order(client, side="SELL", product="INTRADAY")
+    assert (o["short"], o["state"]) == (True, "filled")
+    [pos] = client.get("/api/share-book").json()["positions"]
+    assert (pos["short"], pos["qty"], pos["cost"]) == (True, 10, o["value"])
+    t = client.get("/api/share-book/ticket", params={**q, "side": "BUY"}).json()
+    assert (t["short"], t["held"], t["sellable"], t["needed"]) == (True, 10, 10, 0)
+    _order(client, product="INTRADAY")
+    book = client.get("/api/share-book").json()
+    assert (book["positions"], book["auctions"]) == ([], [])
+    [done] = book["closed"]
+    assert (done["short"], done["intraday"], done["price"]) == (True, True, o["average"])
+    kinds = [r["kind"] for r in client.get("/api/bank/statement").json()["rows"]]
+    assert kinds.count("MARGIN") == kinds.count("RELEASE") == 1
+
+
+def test_nobody_asks_for_an_auction(client: TestClient) -> None:
+    body = {"symbol": "RELIANCE", "side": "BUY", "qty": 1, "product": "AUCTION"}
+    assert client.post("/api/share-book", json=body).status_code == 422
+    assert client.put("/api/share-book/levels/AUCTION/RELIANCE", json={}).status_code == 422
+
+
+def test_a_short_that_waits_for_the_auction_is_shown(tmp_path: Path) -> None:
+    """Sold today, for an auction the prices of which are not out."""
+    settings = app_settings("shares", tmp_path, synthetic_shares=3)
+    today = ms_to_ist(epoch_ms_now()).date()
+    conn = connect(settings.db_path)
+    ShareStore(conn).put_lot(
+        Lot(
+            id="s",
+            symbol="RELIANCE",
+            key="NSE_EQ|RELIANCE",
+            product="AUCTION",
+            order_id="o",
+            day=today.isoformat(),
+            settles_on=(today + timedelta(days=4)).isoformat(),
+            ts=ist_ms(today, 10),
+            qty=10,
+            price=2_900.0,
+            charges=40.0,
+            margin=6_000.0,
+            short=True,
+        )
+    )
+    conn.close()
+    with TestClient(create_app(settings)) as client:
+        wait_for_books(feed_session(client))
+        [pos] = client.get("/api/share-book").json()["auctions"]
+        assert (pos["product"], pos["short"], pos["margin"]) == ("AUCTION", True, 6_000.0)
+        assert (pos["sellable"], pos["gross"]) == (0, None)
+        assert pos["ltp"] is not None

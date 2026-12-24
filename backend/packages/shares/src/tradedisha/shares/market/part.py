@@ -15,10 +15,11 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import TYPE_CHECKING, Any, Literal
 
-from tradedisha.core.clock import MarketClock, epoch_ms_now
+from tradedisha.core.clock import MarketClock, epoch_ms_now, ms_to_ist
 from tradedisha.core.config import settings_as
 from tradedisha.core.connections import EXCHANGE_FEED, Role
 from tradedisha.core.engine.share_book import (
+    BuyIn,
     CompanyEvent,
     ShareBook,
     ShareBookSpec,
@@ -53,6 +54,7 @@ LATENCY = "shares"  # the market the shares' ticks are timed under
 QUOTE_EVERY_S = 60.0  # an F&O stock's circuit limits can move during the day
 EVENTS_CHECK_S = 60.0  # a share in doubt, or not answered for, is asked about this often
 EVENTS_EVERY_MS = 3_600_000  # and every share held this often
+AUCTIONS_EVERY_MS = 900_000  # the auction day's prices, until the broker has them
 FETCH_AGAIN_MS = 60_000  # a share's minutes are asked for at most this often
 DAYS_SHOWN = 365  # of daily candles
 # The exchange feed takes 1,500 instruments on one login, which NIFTY and the metals share.
@@ -136,6 +138,7 @@ class SharesMarket(MarketPart):
         self._ask_quotes = asyncio.Event()
         self._events_at: int | None = None  # when every share held was last asked about
         self._unanswered: list[str] = []  # the symbols whose company events were not read
+        self._auctions_at: int | None = None  # when an auction's prices were last asked for
 
     @classmethod
     def of(cls, session: Session) -> SharesMarket | None:
@@ -546,7 +549,40 @@ class SharesMarket(MarketPart):
     async def _events_poll(self) -> None:
         while True:
             await self.ask_events()
+            await self.ask_auctions()
             await asyncio.sleep(EVENTS_CHECK_S)
+
+    # -- the auction ------------------------------------------------------------------
+
+    async def ask_auctions(self) -> None:
+        """Give the book what shares sold short and not bought back cost at the auction (spec
+        §32.5), once the broker has that day's candle."""
+        now, last = self.clock.now_ms(), self._auctions_at
+        if self.book is None or (last is not None and now - last < AUCTIONS_EVERY_MS):
+            return
+        for due in self.book.to_buy_in():
+            self._auctions_at = now
+            try:
+                days = await self._days_of(due)
+                if days and ms_to_ist(days[-1].minute_ts).date() == due.on:
+                    self.book.buy_in(due, highest=max(c.high for c in days), close=days[-1].close)
+            except Exception as exc:
+                log.warning("auction prices not read for %s: %s", due.symbol, type(exc).__name__)
+
+    async def _days_of(self, due: BuyIn) -> list[Candle]:
+        """The share's daily candles from its sale to the auction."""
+        share = self.universe.by_symbol(due.symbol) if self.universe is not None else None
+        if self.settings.feed_provider == "synthetic":
+            if share is None:
+                return []
+            today = self.clock.today()
+            made_up = synthetic_master.daily_candles(share, today, (today - due.sold_on).days)
+            return [c for c in made_up if due.sold_on <= ms_to_ist(c.minute_ts).date() <= due.on]
+        rest = self.session.rest()
+        if rest is None:
+            raise RuntimeError("login required")
+        key = share.instrument_key if share is not None else due.key
+        return await rest.daily(key, due.sold_on, due.on)
 
     # -- housekeeping -------------------------------------------------------------------
 

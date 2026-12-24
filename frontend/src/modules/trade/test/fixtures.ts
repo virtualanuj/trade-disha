@@ -146,6 +146,7 @@ export function makeLot(over: Partial<ShareLotOut> = {}): ShareLotOut {
     intraday: false,
     days_held: null,
     bonus: false,
+    short: false,
     gross: null,
     net: null,
     ...over,
@@ -192,8 +193,43 @@ export function makePosition(over: Partial<PositionOut> = {}): PositionOut {
     day_gross: 128.7,
     locked: 0,
     paused: null,
+    short: false,
     ...over,
   }
+}
+
+/** ten RELIANCE sold short at 1,310 today, and at 1,300 now */
+export function makeShort(over: Partial<PositionOut> = {}): PositionOut {
+  const lot = { product: 'INTRADAY', price: 1310, cost: 13_100, short: true } as const
+  return makePosition({
+    product: 'INTRADAY',
+    short: true,
+    settled: 0,
+    average: 1310,
+    cost: 13_100,
+    margin: 2620,
+    lots: [makeLot(lot)],
+    close_price: 1300.1,
+    value: 13_001,
+    ...over,
+  })
+}
+
+/** the same ten, that nobody sold back before the close */
+export function makeAuction(over: Partial<PositionOut> = {}): PositionOut {
+  const lot = { product: 'AUCTION', price: 1310, cost: 13_100, short: true } as const
+  return makeShort({
+    product: 'AUCTION',
+    sellable: 0,
+    margin: 4600,
+    lots: [makeLot(lot)],
+    close_price: null,
+    value: null,
+    gross: null,
+    net: null,
+    day_gross: null,
+    ...over,
+  })
 }
 
 /** an order to buy ten RELIANCE at 1,280, waiting for a seller */
@@ -219,6 +255,7 @@ export function makeShareOrder(over: Partial<ShareOrderOut> = {}): ShareOrderOut
     reserved: 12_838.76,
     target: null,
     stop: null,
+    short: false,
     ...over,
   }
 }
@@ -251,6 +288,7 @@ export function makeBook(over: Partial<ShareBookOut> = {}): ShareBookOut {
   return {
     holdings: [],
     positions: [],
+    auctions: [],
     orders: [],
     closed: [],
     events: [],
@@ -276,6 +314,7 @@ export function makeShareQuote(over: Partial<ShareQuoteOut> = {}): ShareQuoteOut
     ask: 1300.1,
     lower_circuit: 1158.4,
     upper_circuit: 1415.8,
+    short: false,
     held: 0,
     sellable: 0,
     average: null,

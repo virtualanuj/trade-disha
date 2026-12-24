@@ -19,13 +19,38 @@ export const PRODUCT_TEXT: Record<ShareProduct, { label: string; title: string }
   DELIVERY: { label: 'Delivery', title: 'Paid for in full, and yours for as long as you like' },
   INTRADAY: {
     label: 'Intraday',
-    title: 'Bought on a margin, and sold the same day if you have not sold it yourself',
+    title:
+      'On a margin, and closed the same day at the square-off if you have not done it yourself',
   },
+  AUCTION: { label: 'Auction', title: 'Bought in by the exchange, as nobody sold them back' },
 }
 
 export const SIDE_TEXT: Record<ShareSide, { label: string; cls: string }> = {
   BUY: { label: 'Buy', cls: 'text-bull' },
   SELL: { label: 'Sell', cls: 'text-bear' },
+}
+
+/** what an order does: "Buy", "Sell short", "Buy back" */
+export function sideText(
+  side: ShareSide,
+  short: boolean,
+): { label: string; doing: string; cls: string } {
+  const { label, cls } = SIDE_TEXT[side]
+  if (short) {
+    return side === 'SELL'
+      ? { label: 'Sell short', doing: 'Selling short', cls }
+      : { label: 'Buy back', doing: 'Buying back', cls }
+  }
+  return { label, doing: side === 'BUY' ? 'Buying' : 'Selling', cls }
+}
+
+/** what the target and the stop do, to be read on their boxes */
+export function levelHints(short: boolean): { target: string; stop: string } {
+  const does = short ? 'Buys it all back' : 'Sells it all'
+  const at = (way: string) => `${does} at this price or ${way}; empty for none`
+  return short
+    ? { target: at('below'), stop: at('above') }
+    : { target: at('above'), stop: at('below') }
 }
 
 export const STATE_TEXT: Record<ShareOrderState, { label: string; title: string }> = {
@@ -41,6 +66,7 @@ export const REASON_NOTE: Record<ShareReason, string> = {
   target: 'at the target',
   stop: 'at the stop',
   square_off: 'at the square-off',
+  auction: 'at the auction',
 }
 
 /** Shares typed on a ticket: a whole number from 1, or null when the box holds none. */
@@ -49,13 +75,22 @@ export function parseQty(text: string): number | null {
   return text.trim() !== '' && Number.isInteger(v) && v >= 1 && v <= MOST_SHARES ? v : null
 }
 
-/** What a ticket starts with: the default in whole lots to buy, all that can be sold to sell. */
-export function startQty(
-  side: ShareSide,
-  { defaultQty, lot, sellable }: { defaultQty: number; lot: number; sellable: number },
-): number {
-  if (side === 'SELL' && sellable > 0) return sellable
-  return Math.ceil(defaultQty / lot) * lot
+/** What a ticket starts with: all there is to close, or the default in whole lots. */
+export function startQty({
+  defaultQty,
+  lot,
+  closes,
+}: {
+  defaultQty: number
+  lot: number
+  closes: number
+}): number {
+  return closes > 0 ? closes : Math.ceil(defaultQty / lot) * lot
+}
+
+/** what shares sold count as: "Short sale", or how they were charged */
+export function soldAs(x: ShareLotOut): string {
+  return x.short ? 'Short sale' : PRODUCT_TEXT[x.intraday ? 'INTRADAY' : 'DELIVERY'].label
 }
 
 export interface Totals {
@@ -90,7 +125,7 @@ export function liveNet(held: PositionOut[]): number | null {
 }
 
 export interface SoldFigures {
-  /** purchases sold: a sale of shares bought twice counts two */
+  /** purchases sold: a sale of shares bought twice counts two; so do short sales closed */
   count: number
   won: number
   lost: number

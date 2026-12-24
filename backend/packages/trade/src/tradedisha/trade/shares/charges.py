@@ -35,6 +35,7 @@ class ShareRates:
     sebi_per_crore: float
     gst_pct: float  # on the brokerage and the fees, not on the tax or the stamp duty
     square_off_fee: float  # rupees, when the app sells for the trader
+    auction_penalty_pct: float = 0.0  # on shares the exchange bought in; none in older orders
 
     def to_json(self) -> str:
         return json.dumps(asdict(self))
@@ -88,6 +89,16 @@ def order_charges(
         gst=round(r.gst_pct / 100 * fees, 2),
         square_off=square_off,
         dp=dp_charge,
+    )
+
+
+def auction_charges(r: ShareRates, value: float) -> OrderCharges:
+    """What shares bought in at the auction are charged (spec §8.14): no order was placed, so
+    the exchange's penalty and its GST."""
+    penalty = round(r.auction_penalty_pct / 100 * value, 2)
+    gst = round(r.gst_pct / 100 * penalty, 2)
+    return OrderCharges(
+        brokerage=0.0, tax=0.0, exchange=0.0, sebi=0.0, stamp=0.0, gst=gst, penalty=penalty
     )
 
 

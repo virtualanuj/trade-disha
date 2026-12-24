@@ -40,6 +40,17 @@ class CompanyEvent:
 
 
 @dataclass(frozen=True)
+class BuyIn:
+    """Shares sold short on `sold_on` that nobody sold back: the exchange buys them in at its
+    auction on `on` (spec §8.14)."""
+
+    symbol: str
+    key: str  # the instrument's, when they were sold
+    sold_on: date
+    on: date
+
+
+@dataclass(frozen=True)
 class ShareTerms:
     """A share as an order needs it."""
 
@@ -87,8 +98,8 @@ class ShareBookSpec:
     feed_live: Callable[[], bool]
     # False (the synthetic feed, by default): orders at any hour, and no square-off on time
     enforce_hours: bool
-    last_entry: Callable[[], time]  # no intraday purchase after it
-    square_off: Callable[[], time]  # intraday shares are sold then
+    last_entry: Callable[[], time]  # no new intraday order after it
+    square_off: Callable[[], time]  # intraday shares are sold, or bought back, then
     default_qty: Callable[[], int]  # what a new ticket starts with
     # the last stored tick at or before a moment, for a square-off missed
     last_recorded: Callable[[str, int], Price | None]
@@ -118,6 +129,12 @@ class ShareBook(Protocol):
     def on_events(self, symbol: str, events: Sequence[CompanyEvent]) -> None:
         """All the broker lists for a share, each time it is asked."""
 
+    def to_buy_in(self) -> list[BuyIn]:
+        """The auctions that are over and whose cost is not known yet."""
+
+    def buy_in(self, due: BuyIn, *, highest: float, close: float) -> None:
+        """The share's highest price from the sale to the auction's day, and that day's close."""
+
 
 class NoShareBook:
     """The share book of an app without trades: it holds nothing."""
@@ -141,4 +158,10 @@ class NoShareBook:
         return []
 
     def on_events(self, symbol: str, events: Sequence[CompanyEvent]) -> None:
+        return
+
+    def to_buy_in(self) -> list[BuyIn]:
+        return []
+
+    def buy_in(self, due: BuyIn, *, highest: float, close: float) -> None:
         return

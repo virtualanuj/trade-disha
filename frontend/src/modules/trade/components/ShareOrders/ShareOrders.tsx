@@ -2,7 +2,7 @@ import { Fragment, useState } from 'react'
 
 import { changeShareOrder, withdrawShareOrder } from '../../api'
 import { fmtCount, fmtDate, fmtIstTime, fmtPrice, fmtRupees } from '../../../../core/lib/format'
-import { PRODUCT_TEXT, REASON_NOTE, SIDE_TEXT, STATE_TEXT, parseQty } from '../../lib/shares'
+import { PRODUCT_TEXT, REASON_NOTE, STATE_TEXT, parseQty, sideText } from '../../lib/shares'
 import { NOT_A_NUMBER, mistyped, parseLevel } from '../../lib/ticket'
 import { QUALITY_TEXT } from '../../lib/tradeText'
 import { useInFlight } from '../../lib/useInFlight'
@@ -58,6 +58,7 @@ export function ShareOrders({
           {orders.map((o) => {
             const waiting = o.state === 'open'
             const partly = o.filled > 0 && o.filled < o.qty
+            const does = sideText(o.side, o.short)
             return (
               <Fragment key={o.id}>
                 <tr className="h-7 border-t border-border/60" data-testid={`order-${o.id}`}>
@@ -67,7 +68,7 @@ export function ShareOrders({
                   </td>
                   <td>{o.symbol}</td>
                   <td className="font-sans">
-                    <span className={SIDE_TEXT[o.side].cls}>{SIDE_TEXT[o.side].label}</span>
+                    <span className={does.cls}>{does.label}</span>
                   </td>
                   <td className="text-right">
                     {partly ? `${fmtCount(o.filled)} of ` : ''}
@@ -91,7 +92,8 @@ export function ShareOrders({
                     )}
                   </td>
                   <td className="font-sans text-fg-muted">
-                    {PRODUCT_TEXT[o.product].label} {REASON_NOTE[o.reason]}
+                    {PRODUCT_TEXT[o.product].label}
+                    {o.product === 'AUCTION' ? null : ` ${REASON_NOTE[o.reason]}`}
                   </td>
                   <td className="text-right font-sans">
                     {waiting ? (

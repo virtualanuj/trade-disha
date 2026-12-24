@@ -11,14 +11,14 @@ import {
   fmtRupees,
   pnlColour,
 } from '../../../../core/lib/format'
-import { longTerm, totals } from '../../lib/shares'
+import { levelHints, longTerm, totals } from '../../lib/shares'
 import { NOT_A_NUMBER, mistyped, parseLevel } from '../../lib/ticket'
 import type {
   PositionOut,
   ShareBookOut,
   ShareHistoryOut,
-  ShareProduct,
   ShareSide,
+  TradedProduct,
 } from '../../types'
 import { LevelInput } from '../LevelsEditor/LevelsEditor'
 import { CorrectForm, ShareEvents } from '../ShareEvents/ShareEvents'
@@ -28,7 +28,7 @@ import type { ChangeOrder } from '../ShareOrders/ShareOrders'
 import { ShareTicket } from '../ShareTicket/ShareTicket'
 import { SoldShares } from '../SoldShares/SoldShares'
 
-type SaveLevels = (symbol: string, product: ShareProduct, levels: ShareLevels) => Promise<unknown>
+type SaveLevels = (symbol: string, product: TradedProduct, levels: ShareLevels) => Promise<unknown>
 
 interface Props {
   book: ShareBookOut
@@ -43,8 +43,8 @@ interface Props {
 }
 
 /**
- * The Trade page's Shares view (spec §8.12): the shares held at the price now, those bought
- * intraday apart, the company events on them (spec §8.13), today's orders and sales, and any
+ * The Trade page's Shares view (spec §8.12): the shares held at the price now, those traded
+ * intraday apart, the ones sold short that wait for the auction (spec §8.14), the company events on them (spec §8.13), today's orders and sales, and any
  * earlier days asked for.
  */
 export function ShareBook({
@@ -64,9 +64,7 @@ export function ShareBook({
   const trade = useCallback((held: PositionOut, side: ShareSide) => {
     setTicket({ held, side })
   }, [])
-  const all = [...book.holdings, ...book.positions]
-  const now = (product: ShareProduct) =>
-    all.find((p) => p.symbol === ticket?.held.symbol && p.product === product)
+  const held = [...book.holdings, ...book.positions].filter((p) => p.symbol === ticket?.held.symbol)
   const table = { today, onTrade: trade, saveLevels, correct }
   return (
     <section
@@ -85,8 +83,16 @@ export function ShareBook({
             )}
           </Box>
           {book.positions.length > 0 ? (
-            <Box title="Intraday" note="sold at the square-off if you have not sold them">
+            <Box title="Intraday" note="closed at the square-off if you have not closed them">
               <Held rows={book.positions} {...table} />
+            </Box>
+          ) : null}
+          {book.auctions.length > 0 ? (
+            <Box
+              title="Waiting for the auction"
+              note="sold short, and nobody sold them back: the exchange buys them in"
+            >
+              <Auctions rows={book.auctions} />
             </Box>
           ) : null}
           {book.events.length > 0 ? (
@@ -118,12 +124,9 @@ export function ShareBook({
         <ShareTicket
           symbol={ticket.held.symbol}
           side={ticket.side}
-          product={ticket.held.product}
-          ltp={now(ticket.held.product)?.ltp ?? null}
-          sellable={{
-            DELIVERY: now('DELIVERY')?.sellable ?? 0,
-            INTRADAY: now('INTRADAY')?.sellable ?? 0,
-          }}
+          product={ticket.held.product === 'DELIVERY' ? 'DELIVERY' : 'INTRADAY'}
+          ltp={held[0]?.ltp ?? null}
+          held={held}
           defaultQty={book.default_qty ?? 1}
           onClose={close}
         />
@@ -164,6 +167,8 @@ function Held({
   const [opened, setOpened] = useState<string | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
   const all = totals(rows)
+  /** what some cost and others were sold for do not add up to anything */
+  const mixed = rows.some((p) => p.short)
   return (
     <div className="overflow-x-auto">
       <table className="w-full font-mono whitespace-nowrap [&_td+td]:pl-3 [&_th+th]:pl-3">
@@ -175,8 +180,16 @@ function Held({
               Average
             </th>
             <th className="text-right font-normal">Now</th>
-            <th className="text-right font-normal">Cost</th>
-            <th className="text-right font-normal" title="At what a buyer offers now">
+            <th
+              className="text-right font-normal"
+              title="What they were bought for; sold short, what they were sold for"
+            >
+              Cost
+            </th>
+            <th
+              className="text-right font-normal"
+              title="At what a buyer offers now; sold short, at what a seller asks"
+            >
               Worth
             </th>
             <th
@@ -187,7 +200,7 @@ function Held({
             </th>
             <th
               className="text-right font-normal"
-              title="What it would make if all of it were sold now, after charges"
+              title="What it would make if all of it were sold, or bought back, now, after charges"
             >
               Net P&amp;L
             </th>
@@ -205,7 +218,7 @@ function Held({
                     type="button"
                     className="hover:underline"
                     title={p.name}
-                    aria-label={`Purchases of ${p.symbol}`}
+                    aria-label={`${p.short ? 'Sales' : 'Purchases'} of ${p.symbol}`}
                     aria-expanded={opened === p.symbol}
                     onClick={() => {
                       setOpened(opened === p.symbol ? null : p.symbol)
@@ -225,31 +238,8 @@ function Held({
                 <td className="text-right text-bull">{fmtPrice(p.target)}</td>
                 <td className="text-right text-bear">{fmtPrice(p.stop)}</td>
                 <td className="text-right font-sans">
-                  <button
-                    type="button"
-                    className={BUTTON}
-                    aria-label={`Buy ${p.symbol}`}
-                    onClick={() => {
-                      onTrade(p, 'BUY')
-                    }}
-                  >
-                    Buy
-                  </button>
-                  <button
-                    type="button"
-                    className={`${BUTTON} disabled:opacity-50`}
-                    aria-label={`Sell ${p.symbol}`}
-                    disabled={p.sellable === 0 || p.paused !== null}
-                    title={
-                      p.paused ??
-                      (p.sellable === 0 ? 'All of it is on a sale, or not settled yet' : '')
-                    }
-                    onClick={() => {
-                      onTrade(p, 'SELL')
-                    }}
-                  >
-                    Sell
-                  </button>
+                  <TradeButton held={p} side="BUY" onTrade={onTrade} />
+                  <TradeButton held={p} side="SELL" onTrade={onTrade} />
                   <button
                     type="button"
                     className={BUTTON}
@@ -291,8 +281,8 @@ function Held({
               <td className="font-sans" colSpan={4}>
                 Together
               </td>
-              <td className="text-right">{fmtRupees(all.cost)}</td>
-              <td className="text-right">{fmtRupees(all.value)}</td>
+              <td className="text-right">{mixed ? '—' : fmtRupees(all.cost)}</td>
+              <td className="text-right">{mixed ? '—' : fmtRupees(all.value)}</td>
               <td className={`text-right ${pnlColour(all.day)}`}>{fmtMoney(all.day)}</td>
               <td className={`text-right ${pnlColour(all.net)}`}>{fmtMoney(all.net)}</td>
               <td colSpan={3} />
@@ -304,11 +294,90 @@ function Held({
   )
 }
 
-/** beside a share: the margin an intraday one holds, the shares still on their way, the bonus
+/** Buy or sell from a row. The one that closes it needs shares that are not on an order yet. */
+function TradeButton({
+  held: p,
+  side,
+  onTrade,
+}: {
+  held: PositionOut
+  side: ShareSide
+  onTrade: (held: PositionOut, side: ShareSide) => void
+}) {
+  const closes = (side === 'BUY') === p.short
+  const label = side === 'SELL' ? 'Sell' : p.short ? 'Buy back' : 'Buy'
+  const none = p.short
+    ? 'A purchase of all of it is waiting'
+    : 'All of it is on a sale, or not settled yet'
+  return (
+    <button
+      type="button"
+      className={`${BUTTON} disabled:opacity-50`}
+      aria-label={`${label} ${p.symbol}`}
+      disabled={closes && (p.sellable === 0 || p.paused !== null)}
+      title={closes ? (p.paused ?? (p.sellable === 0 ? none : '')) : ''}
+      onClick={() => {
+        onTrade(p, side)
+      }}
+    >
+      {label}
+    </button>
+  )
+}
+
+/** Shares sold short that nobody sold back before the close (spec §8.14). */
+function Auctions({ rows }: { rows: PositionOut[] }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full font-mono whitespace-nowrap [&_td+td]:pl-3 [&_th+th]:pl-3">
+        <thead className="text-fg-muted">
+          <tr className="h-6 font-sans">
+            <th className="text-left font-normal">Share</th>
+            <th className="text-right font-normal">Quantity</th>
+            <th className="text-right font-normal">Sold at</th>
+            <th className="text-right font-normal">Now</th>
+            <th className="text-right font-normal">Sold on</th>
+            <th className="text-right font-normal">Auction on</th>
+            <th
+              className="text-right font-normal"
+              title="What the auction may cost, less what they were sold for. The price is known once that day’s closing prices are out."
+            >
+              Kept aside
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((p) => (
+            <tr
+              key={p.symbol}
+              className="h-7 border-t border-border/60"
+              data-testid={`auction-${p.symbol}`}
+            >
+              <td title={p.name}>{p.symbol}</td>
+              <td className="text-right">{fmtCount(p.qty)}</td>
+              <td className="text-right">{fmtPrice(p.average)}</td>
+              <td className="text-right">{fmtPrice(p.ltp)}</td>
+              <td className="text-right">{fmtDate(p.lots[0]?.day)}</td>
+              <td className="text-right">{fmtDate(p.lots[0]?.settles_on)}</td>
+              <td className="text-right">{fmtRupees(p.margin)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+/** beside a share: that it was sold short, the margin an intraday one holds, the shares still on their way, the bonus
  * shares not on sale yet, or that it waits for news of a company event */
 function Note({ p }: { p: PositionOut }) {
   if (p.product === 'INTRADAY') {
-    return <span className="ml-2 font-sans text-fg-muted">margin {fmtRupees(p.margin)}</span>
+    return (
+      <span className="ml-2 font-sans text-fg-muted">
+        {p.short ? <span className="text-bear">sold short</span> : null}
+        {p.short ? ', ' : null}margin {fmtRupees(p.margin)}
+      </span>
+    )
   }
   const coming = p.qty - p.settled - p.locked
   const listed = p.lots
@@ -378,10 +447,10 @@ function Purchases({ held, today }: { held: PositionOut; today: string }) {
     <table className="[&_td+td]:pl-4 [&_th+th]:pl-4">
       <thead className="font-sans text-fg-muted">
         <tr>
-          <th className="text-left font-normal">Bought on</th>
+          <th className="text-left font-normal">{held.short ? 'Sold on' : 'Bought on'}</th>
           <th className="text-right font-normal">Quantity</th>
           <th className="text-right font-normal">At</th>
-          <th className="text-right font-normal">Cost</th>
+          <th className="text-right font-normal">{held.short ? 'For' : 'Cost'}</th>
           <th
             className="text-left font-normal"
             title="How its gain is taxed: long term after a year"
@@ -423,6 +492,7 @@ function LevelsForm({
   save: SaveLevels
   onDone: () => void
 }) {
+  const hints = levelHints(held.short)
   const [target, setTarget] = useState(held.target === null ? '' : String(held.target))
   const [stop, setStop] = useState(held.stop === null ? '' : String(held.stop))
   const [busy, setBusy] = useState(false)
@@ -430,7 +500,8 @@ function LevelsForm({
   const submit = () => {
     setBusy(true)
     setError(null)
-    save(held.symbol, held.product, { target: parseLevel(target), stop: parseLevel(stop) })
+    const product = held.product === 'DELIVERY' ? 'DELIVERY' : 'INTRADAY'
+    save(held.symbol, product, { target: parseLevel(target), stop: parseLevel(stop) })
       .then(onDone)
       .catch((e: unknown) => {
         setError(e instanceof Error ? e.message : 'could not change the levels')
@@ -452,7 +523,7 @@ function LevelsForm({
     >
       <LevelInput
         label="Target"
-        hint="Sells all of it at this price or above; empty for none"
+        hint={hints.target}
         value={target}
         tick={null}
         onChange={setTarget}
@@ -460,7 +531,7 @@ function LevelsForm({
       />
       <LevelInput
         label="Stop"
-        hint="Sells all of it at this price or below; empty for none"
+        hint={hints.stop}
         value={stop}
         tick={null}
         onChange={setStop}

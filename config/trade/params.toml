@@ -42,6 +42,10 @@ exchange_pct = 0.00307         # % of the value
 delivery_stamp_pct = 0.015     # % of the value bought
 intraday_stamp_pct = 0.003     # % of the value bought
 dp_charge = 20.0               # rupees, for each share sold on a day out of the account
+auction_penalty_pct = 0.05     # % of what a short sale's shares cost at the auction (§8.14)
+
+[share_auction]                # a short sale nobody sold back (spec §8.14)
+over_close_pct = 20.0          # it costs the auction day's close and this %, or the highest price since
 
 [share_events]                 # dividends on shares held (spec §8.13)
 dividend_days = 30             # from the ex-date to the money

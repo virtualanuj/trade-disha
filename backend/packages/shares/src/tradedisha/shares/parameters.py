@@ -23,13 +23,13 @@ class Orders(BaseModel):
     )
     last_intraday_entry: time = Field(
         time(15, 15),
-        description="No share is bought intraday from this time on (IST, HH:MM).",
+        description=("No share is bought intraday, or sold short, from this time on (IST, HH:MM)."),
     )
     square_off_time: time = Field(
         time(15, 20),
         description=(
-            "Shares bought intraday and still held are sold at this time (IST, HH:MM), for the "
-            "square-off fee."
+            "Shares bought intraday and still held are sold at this time (IST, HH:MM), and those "
+            "sold short are bought back, for the square-off fee."
         ),
     )
 
@@ -57,13 +57,14 @@ SHARES_GUIDE: dict[str, Guide] = {
         "a new ticket starts with more shares", "a new ticket starts with fewer", f"{SPEC}8.12"
     ),
     "orders.last_intraday_entry": g(
-        "shares can be bought intraday later, with less time to sell them",
-        "intraday purchases stop earlier",
+        "shares can be bought intraday, or sold short, later: less time to close them",
+        "new intraday orders stop earlier",
         f"{SPEC}8.12",
     ),
     "orders.square_off_time": g(
-        "intraday shares are held longer, nearer the 15:30 close: less time to find a buyer",
-        "intraday shares are sold earlier",
+        "intraday shares are held longer, nearer the 15:30 close: less time to find a buyer, or"
+        " a seller for those sold short",
+        "intraday shares are closed earlier",
         f"{SPEC}8.12",
     ),
 }

@@ -438,3 +438,101 @@ async def test_the_synthetic_feed_makes_up_dividends(tmp_path: Path) -> None:
     await part.ask_events()
     [coming] = ShareStore(session.conn).events(("coming",))
     assert (coming.kind, coming.ex_day) == ("DIVIDEND", "2027-01-11")  # the 10th is a Sunday
+
+
+def _days_broker(
+    asked: list[str], days: dict[str, tuple[float, float]]
+) -> Callable[[httpx.Request], httpx.Response]:
+    """The broker, with daily candles: a day's highest price and its close."""
+    other = _broker(asked)
+
+    def handle(req: httpx.Request) -> httpx.Response:
+        path = unquote(str(req.url))
+        if "/days/1/" not in path:
+            return other(req)
+        asked.append(path.split("/v3/historical-candle/")[1])
+        rows = [
+            [f"{day}T00:00:00+05:30", 2_900.0, high, 2_890.0, close, 7, 0]
+            for day, (high, close) in sorted(days.items(), reverse=True)
+        ]
+        return httpx.Response(200, json={"data": {"candles": rows}})
+
+    return handle
+
+
+def _short(session: Session) -> None:
+    """Ten Reliance sold short on the 22nd, for the auction of the 23rd."""
+    ShareStore(session.conn).put_lot(
+        Lot(
+            id="short",
+            symbol="RELIANCE",
+            key=RELIANCE,
+            product="AUCTION",
+            order_id="o-short",
+            day="2026-12-22",
+            settles_on="2026-12-23",
+            ts=ist_ms(date(2026, 12, 22), 10),
+            qty=10,
+            price=2_900.0,
+            charges=40.0,
+            margin=6_000.0,
+            short=True,
+        )
+    )
+
+
+async def test_the_auctions_prices_are_asked_for_until_they_come(tmp_path: Path) -> None:
+    session, driven, _ = _live(tmp_path)
+    asked: list[str] = []
+    days = {"2026-12-22": (3_100.0, 3_100.0)}  # the auction day's candle is not out yet
+    session.connections = {"upstox": upstox_rest(_days_broker(asked, days), tmp_path)}
+    _short(session)
+    part = shares_of(session)
+    await part.load(DAY)
+
+    def daily() -> list[str]:
+        out = [a for a in asked if "/days/1/" in a]
+        asked.clear()
+        return out
+
+    await part.ask_auctions()
+    assert daily() == [f"{RELIANCE}/days/1/2026-12-23/2026-12-22"]
+    store = ShareStore(session.conn)
+    assert store.closed_lots() == []
+
+    days["2026-12-23"] = (3_050.0, 2_500.0)
+    driven.set_ms(at(10, 10))
+    await part.ask_auctions()
+    assert daily() == []  # not every minute
+    driven.set_ms(at(10, 16))
+    await part.ask_auctions()
+    assert len(daily()) == 1
+    [done] = store.closed_lots()
+    # the highest since the sale; 20 % above the close is 3,000
+    assert (done.reason, done.sold_day, done.sold_price) == ("auction", "2026-12-23", 3_100.0)
+    driven.set_ms(at(10, 40))
+    await part.ask_auctions()
+    assert daily() == []
+
+
+async def test_a_broker_that_does_not_answer_leaves_the_auction_waiting(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    session, _, _ = _live(tmp_path)
+    _short(session)
+    part = shares_of(session)
+    await part.load(DAY)
+    session.connections = {"upstox": upstox_rest(lambda _: httpx.Response(500), tmp_path)}
+    await part.ask_auctions()
+    assert "auction prices not read for RELIANCE" in caplog.text
+    assert len(ShareStore(session.conn).open_lots()) == 1
+
+
+async def test_the_synthetic_feed_has_the_auctions_prices(tmp_path: Path) -> None:
+    session, _ = make_session(tmp_path, at(10), app="shares", synthetic_shares=3)
+    _short(session)
+    part = shares_of(session)
+    await part.load(DAY)
+    await part.ask_auctions()
+    [done] = ShareStore(session.conn).closed_lots()
+    assert done.reason == "auction"

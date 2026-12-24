@@ -161,7 +161,7 @@ In the order they were built; the sections below follow the same order.
 | E100 | Code clean-up and one vocabulary | 23/12/2026 | built |
 | E101 | NIFTY's IV in percent | 24/12/2026 | built |
 | E102 | The greeks | 24/12/2026 | built: recorded, shown, and in the signals (off) |
-| E103 | Paper trading NSE shares | 24/12/2026 | stages 1 to 4 of 7 built: app lists, seeing shares, buying and selling, company events |
+| E103 | Paper trading NSE shares | 24/12/2026 | stages 1 to 5 of 7 built: app lists, seeing shares, buying and selling, company events, short selling |
 | — | Docs compaction | 22/12/2026 | done |
 | E86 | A cloud server | — | planned: [deploy.md](deploy.md), Part 3 |
 | S3 | Switch the trigger on, on evidence | — | planned: after five live sessions of shadow data |
@@ -3122,7 +3122,16 @@ Seven stages, each with something to look at (enhancements.md, item 103, has the
   - The page has the Company events box on the Shares view, and the events in the day view,
     Analytics and the statement.
   - Not seen live: an event on a share held on its ex-date.
-- **Stage 5, short selling (planned).** Intraday shorts and the auction.
+- **Stage 5, short selling (built).** Intraday, sold first and bought back; the auction for what
+  nobody sells back (spec §8.14).
+  - `trade:shares/` has a short as a lot with `short` set (trade migration 004), with the product
+    `AUCTION` for one that waits; parameters `trade.share_auction` and
+    `trade.share_charges.auction_penalty_pct`. Core's seam gained `BuyIn`, and `shares` asks for
+    the auction day's prices (§32.5).
+  - The page has Sell short and Buy back on the ticket, and the shares that wait for the auction on
+    the Shares view.
+  - Not seen live: when Upstox lists a day's candle after the close, and a share locked at its
+    limit.
 - **Stage 6, margin funding (planned).** The borrowed part, interest, pledge fees, margin calls.
 - **Stage 7, auctions (planned).** The open, the closing auction, the post-close session.
 

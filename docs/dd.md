@@ -182,7 +182,7 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | Term | Meaning |
 |---|---|
 | **Arriving** | What paper trades bring into the bank on a later day: an option's sale money less charges, or a future's profit (at its close, or of a day it was carried), the next working day of its market. An option's can buy other options before then (**free for options**). |
-| **Bank statement** | Every move of the paper bank's money, oldest first: the ledger's OPEN, DEPOSIT and WITHDRAW rows, and for each funded trade a PREMIUM and a SALE (option) or a MARGIN and a RELEASE (future), then an ARRIVE the day its money comes in (spec §8.9); a DAILY for each evening a future was carried (spec §8.10); and for shares a BUY and a SELL (delivery) or a MARGIN and a RELEASE (intraday) for each fill (spec §8.12), and a DIVIDEND, a FRACTION or a CORRECTION for a company event (spec §8.13). A trade from before the payments has a BLOCK and a SETTLE. Worked out each time from `bank_ledger`, `paper_trades`, `paper_trade_marks` and `bank_moves`, never stored. |
+| **Bank statement** | Every move of the paper bank's money, oldest first: the ledger's OPEN, DEPOSIT and WITHDRAW rows, and for each funded trade a PREMIUM and a SALE (option) or a MARGIN and a RELEASE (future), then an ARRIVE the day its money comes in (spec §8.9); a DAILY for each evening a future was carried (spec §8.10); and for shares a BUY and a SELL (delivery) or a MARGIN and a RELEASE (intraday) for each fill (spec §8.12), a SHORTAGE and an AUCTION for a short sale nobody sold back (spec §8.14), and a DIVIDEND, a FRACTION or a CORRECTION for a company event (spec §8.13). A trade from before the payments has a BLOCK and a SETTLE. Worked out each time from `bank_ledger`, `paper_trades`, `paper_trade_marks` and `bank_moves`, never stored. |
 | **Bank statement (view)** | The Trade page's last view (`#bank`): the paper bank's statement, newest or oldest first, each move with the cash, margin held, money arriving and money free after it. The trades are in its Trades view, the shares in Shares and the statistics in Analytics. |
 | **Best price** | The most favourable price an open paper trade's instrument has traded at since entry (highest when long, lowest when short); the give-back hint is measured from it. |
 | **Charges** | What a paper trade's two orders would cost at a broker: brokerage, the transaction tax on the sale, the exchange's and SEBI's fees, stamp duty on the purchase, GST, and a fee when the app closes it for the trader; an option held to its expiry pays an exercise tax on what it is worth (spec §8.8). The rates are parameters (`trade.charges`), and a trade keeps the ones it opened with. Trades from before have one flat figure. |
@@ -222,6 +222,7 @@ Shares are traded by orders and kept as lots, not as the trades above (spec §8.
 | **Average (of a holding)** | What the shares still held cost, over how many there are. Buying more moves it; selling takes whole lots out of it. |
 | **Bonus shares** | New shares a company gives for so many held, at no cost. The holding costs what it did, over more shares. |
 | **Company event** | A dividend, a bonus, a split, or another thing a company does to whoever holds its share on the evening before the ex-date (spec §8.13). Coming, done, or waiting for the trader. |
+| **Auction** | How the exchange buys in shares that were sold and not delivered, on the settlement day and at the seller's cost. A short sale that nobody sold back by the close ends there, at the higher of the highest price since the sale, or 20 % above that day's close, with a penalty (spec §8.14). |
 | **Correction** | A holding set by hand: how many shares, what each cost and the cash that came with it, after an event the app cannot work out. |
 | **Delivery** | Shares paid for in full and kept as long as wanted. Shares and money change hands on the next settlement day. |
 | **Depository charge** | A flat fee for taking a share out of the account, once a day for each share sold (`trade.share_charges.dp_charge`). None on shares bought and sold the same day. |
@@ -229,13 +230,14 @@ Shares are traded by orders and kept as lots, not as the trades above (spec §8.
 | **Ex-date** | The first day a share trades without its event: whoever held it the evening before is entitled. |
 | **Holding** | What is held of a share for delivery: its open delivery lots added up. Never stored. |
 | **In doubt** | A share held overnight whose price does not fit its last close, or whose ISIN changed, with no event known. Its target, stop and sales wait. |
-| **Intraday (shares)** | Shares bought on a margin, the broker's percentage for that share, and sold the same day; the app sells what is left at the square-off. Not every share has it. |
+| **Intraday (shares)** | Shares bought on a margin, the broker's percentage for that share, and sold the same day, or sold short and bought back; the app closes what is left at the square-off. Not every share has it. |
 | **Limit order** | An order with the worst price it accepts. It waits until the other side reaches that price, for the day it was placed. A **market order** takes the prices on offer. |
 | **Lot (of shares)** | Shares bought at one price by one order, one row of `share_lots`. A part sale splits it. Not the lot size of an F&O contract. |
 | **On orders** | The bank's money kept free for orders that wait. It has not left the bank, and is free again as an order fills or ends. |
 | **Part fill** | An order that found only some of its quantity on offer. The rest waits. |
 | **Position (shares)** | What is held of a share intraday: its open intraday lots added up. |
 | **Settlement day** | The next weekday on which NSE keeps its usual morning and the banks are open; the day shares and money of a delivery change hands. |
+| **Short sale (shares)** | Shares sold intraday before they are bought, to be bought back the same day. It earns when the price falls (spec §8.14). |
 | **Split** | Each share made into several of a lower face value, with a new ISIN. The holding costs what it did. |
 | **Trade-to-trade share** | A share in series BE, BZ, SZ or ST: delivery only, and none is sold before it has settled. |
 
@@ -408,9 +410,9 @@ has no NSE tables until the full or NSE app opens it).
 | `paper_trade_hints` | core | one change of a paper trade's hint: the time, Book profit / Cut loss / Hold, the reason and the price then |
 | `paper_trade_levels` | core | one set of target and stop a paper trade has had: the ones it opened with (`entry`), then each change (`edit`), with the time and the price then |
 | `paper_trade_marks` | trade | one evening's settlement of a carried future: the closing price, the P&L there, what was paid, what arrives and when, and the change in its margin |
-| `paper_orders` | trade | one paper order for shares: what it asks for, its state, what has filled, its charges so far, the money kept free for it and the rates it was placed with |
+| `paper_orders` | trade | one paper order for shares: what it asks for, its state, what has filled, its charges so far, the money kept free for it and the rates it was placed with; `short` when it opens or closes a short sale |
 | `paper_fills` | trade | one part of such an order that filled: when, at what price, how many |
-| `share_lots` | trade | shares bought at one price by one order, and, once sold, when, for how much and why; a part sale splits the row; `event_id` is the bonus that gave them |
+| `share_lots` | trade | shares bought at one price by one order, and, once sold, when, for how much and why; a part sale splits the row; `event_id` is the bonus that gave them; of a `short` one the sale comes first |
 | `share_levels` | trade | the target and the stop on what is held of one share in one product |
 | `share_events` | trade | one company event on a share held, or a correction by hand: its ex-date, what it does, whether it is coming, done or waits for the trader, the shares and money it brought and the tax held back |
 | `bank_moves` | trade | what one fill for shares, or one company event, moved in the paper bank: cash at once, margin, and what arrives, when, and how much of it can be spent before |

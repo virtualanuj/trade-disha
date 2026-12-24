@@ -3,11 +3,13 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { NEVER, stubFetch } from '../../../../core/test/fetch'
 import type { ShareBookOut } from '../../types'
 import {
+  makeAuction,
   makeBook,
   makeLot,
   makePosition,
   makeShareEvent,
   makeShareOrder,
+  makeShort,
   soldLot,
 } from '../../test/fixtures'
 import { mistype } from '../../test/mistype'
@@ -178,6 +180,44 @@ describe('the Trade page’s Shares view', () => {
       positions: [makePosition({ product: 'INTRADAY', margin: 2580 })],
     })
     expect(section('Intraday').getByTestId('held-RELIANCE')).toHaveTextContent('margin ₹2,580')
+  })
+
+  it('shows a short beside the rest, to be bought back', () => {
+    show({ positions: [makeShort({ sellable: 0 }), makePosition({ symbol: 'TCS' })] })
+    const row = section('Intraday').getByTestId('held-RELIANCE')
+    expect(row).toHaveTextContent('sold short, margin ₹2,620')
+    expect(within(row).getByRole('button', { name: 'Buy back RELIANCE' })).toBeDisabled()
+    expect(within(row).getByRole('button', { name: 'Sell RELIANCE' })).toBeEnabled()
+    // what one was sold for and what the other cost are not one sum
+    expect(screen.getByTestId('held-total')).toHaveTextContent('Together——+₹257+₹8')
+    fireEvent.click(screen.getByRole('button', { name: 'Sales of RELIANCE' }))
+    expect(screen.getByRole('columnheader', { name: 'Sold on' })).toBeInTheDocument()
+  })
+
+  it('has a box for the shares that wait for the auction', () => {
+    show({ auctions: [makeAuction()] })
+    const row = section('Waiting for the auction').getByTestId('auction-RELIANCE')
+    expect(row).toHaveTextContent('RELIANCE101,310.001,300.0012/11/202613/11/2026₹4,600')
+  })
+
+  it('names the orders of a short sale, and what the auction did', () => {
+    const over = { state: 'filled', filled: 10, limit: null, short: true } as const
+    const sold = { product: 'AUCTION', reason: 'auction', short: true } as const
+    show({
+      orders: [
+        makeShareOrder({ ...over, side: 'SELL', product: 'INTRADAY' }),
+        makeShareOrder({ ...over, id: 'o2', product: 'INTRADAY' }),
+        makeShareOrder({ ...over, id: 'o3', product: 'AUCTION', reason: 'auction' }),
+      ],
+      closed: [soldLot({ ...sold, price: 1310, sold_price: 1572 })],
+    })
+    expect(screen.getByTestId('order-o1')).toHaveTextContent('Sell short')
+    expect(screen.getByTestId('order-o2')).toHaveTextContent('Buy back')
+    expect(screen.getByTestId('order-o3')).toHaveTextContent(/Auction$/)
+    const row = screen.getByTestId('sold-l1')
+    // bought on, sold on, bought at, sold for
+    expect(row).toHaveTextContent('15/11/202612/11/20261,572.001,310.00')
+    expect(row).toHaveTextContent('Short sale at the auction')
   })
 
   it('lists today’s orders: what filled, what waits, what lapsed', () => {

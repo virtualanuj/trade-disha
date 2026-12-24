@@ -60,6 +60,8 @@ StatementKind = Literal[
     "SETTLE",
     "BUY",
     "SELL",
+    "SHORTAGE",
+    "AUCTION",
     "DIVIDEND",
     "FRACTION",
     "CORRECTION",
@@ -549,7 +551,8 @@ class PaperBank:
         ).fetchone()[0]
         realised, at_cost = self._conn.execute(
             "SELECT COALESCE(SUM(CASE WHEN sale_id IS NOT NULL"
-            " THEN ROUND((sold_price - price) * qty, 2) - charges - sale_charges ELSE 0 END), 0),"
+            " THEN ROUND((sold_price - price) * qty * (1 - 2 * short), 2) - charges - sale_charges"
+            " ELSE 0 END), 0),"
             " COALESCE(SUM(CASE WHEN sale_id IS NULL AND product = 'DELIVERY'"
             " THEN price * qty ELSE 0 END), 0) FROM share_lots"
         ).fetchone()

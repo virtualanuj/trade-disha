@@ -3,39 +3,44 @@ import { useEffect, useId, useMemo, useState } from 'react'
 import { fetchShareQuote, submitShareOrder } from '../../api'
 import type { ShareOrderAsk } from '../../api'
 import { fmtCount, fmtDate, fmtPrice, fmtRupees } from '../../../../core/lib/format'
-import { PRODUCT_TEXT, SIDE_TEXT, parseQty, startQty } from '../../lib/shares'
+import { PRODUCT_TEXT, SIDE_TEXT, levelHints, parseQty, sideText, startQty } from '../../lib/shares'
 import { NOT_A_NUMBER, mistyped, parseLevel } from '../../lib/ticket'
 import { useEverySecond } from '../../lib/useEverySecond'
-import type { ShareOrderOut, ShareProduct, ShareQuoteOut, ShareSide } from '../../types'
+import type {
+  PositionOut,
+  ShareOrderOut,
+  ShareQuoteOut,
+  ShareSide,
+  TradedProduct,
+} from '../../types'
 import { Charges } from '../Charges/Charges'
 import { LevelInput } from '../LevelsEditor/LevelsEditor'
 
-/** what can be sold of a share, by product */
-export type Sellable = Record<ShareProduct, number>
-
 interface Props {
   symbol: string
-  /** what it opens on; both can be changed on the ticket, and a sale without a product opens
-   * on the one with shares to sell */
+  /** what it opens on; both can be changed on the ticket. Without a product it opens on the one
+   * with something to close, and a sale with nothing held is a short one, intraday */
   side: ShareSide
-  product?: ShareProduct
+  product?: TradedProduct
   /** the share's price now, from the socket; the quote's until it has one */
   ltp: number | null
-  sellable: Sellable
+  /** what is held of this share, or sold short */
+  held: PositionOut[]
   defaultQty: number
   onClose: () => void
   load?: (ask: ShareOrderAsk, signal: AbortSignal) => Promise<ShareQuoteOut>
   submit?: (ask: ShareOrderAsk) => Promise<ShareOrderOut>
 }
 
-const PRODUCTS: ShareProduct[] = ['DELIVERY', 'INTRADAY']
+const PRODUCTS: TradedProduct[] = ['DELIVERY', 'INTRADAY']
 
 /** a price box's number; an empty one is null, "none" */
 const price = (text: string) => parseLevel(text)
 
 /**
  * A paper order for shares (spec §8.12): buy or sell, for delivery or intraday, at the market
- * or at a limit. The server says what it would cost now and why it would refuse it; what does
+ * or at a limit. Intraday, a sale with nothing held sells short, and a purchase after it buys
+ * back (spec §8.14). The server says what it would cost now and why it would refuse it; what does
  * not fill at once waits until the day ends.
  */
 export function ShareTicket({
@@ -43,19 +48,27 @@ export function ShareTicket({
   side: firstSide,
   product: firstProduct,
   ltp,
-  sellable,
+  held,
   defaultQty,
   onClose,
   load = fetchShareQuote,
   submit = submitShareOrder,
 }: Props) {
   const [side, setSide] = useState(firstSide)
-  const [product, setProduct] = useState<ShareProduct>(
-    firstProduct ??
-      (firstSide === 'SELL' && sellable.DELIVERY === 0 && sellable.INTRADAY > 0
-        ? 'INTRADAY'
-        : 'DELIVERY'),
+  const { intraday, kept } = useMemo(
+    () => ({
+      intraday: held.find((p) => p.product === 'INTRADAY'),
+      kept: held.find((p) => p.product === 'DELIVERY')?.sellable ?? 0,
+    }),
+    [held],
   )
+  const [product, setProduct] = useState<TradedProduct>(
+    firstProduct ??
+      ((firstSide === 'SELL' ? kept === 0 : intraday?.short) ? 'INTRADAY' : 'DELIVERY'),
+  )
+  /** the order sells short, or buys back; intraday it goes with what is there */
+  const short = product === 'INTRADAY' && (intraday ? intraday.short : side === 'SELL')
+  const opens = (side === 'BUY') !== short
   /** as typed; null: what the ticket starts with */
   const [qtyText, setQtyText] = useState<string | null>(null)
   /** null: at the market */
@@ -69,7 +82,8 @@ export function ShareTicket({
   const names = useId()
 
   const lot = quote?.lot ?? 1
-  const starts = startQty(side, { defaultQty, lot, sellable: sellable[product] })
+  const closes = opens ? 0 : product === 'DELIVERY' ? kept : (intraday?.sellable ?? 0)
+  const starts = startQty({ defaultQty, lot, closes })
   const qty = qtyText === null ? starts : parseQty(qtyText)
   const limit = limitText === null ? null : price(limitText)
   /** what is missing before there is an order to ask about */
@@ -79,8 +93,8 @@ export function ShareTicket({
       : limitText !== null && limit === null
         ? 'enter a limit price, or choose Market'
         : null
-  const target = side === 'BUY' ? price(targetText) : null
-  const stop = side === 'BUY' ? price(stopText) : null
+  const target = opens ? price(targetText) : null
+  const stop = opens ? price(stopText) : null
   const asked = useMemo(
     () =>
       missing === null && qty !== null ? { symbol, side, product, qty, limit, target, stop } : null,
@@ -136,16 +150,20 @@ export function ShareTicket({
 
   const now = ltp ?? quote?.ltp ?? null
   const selling = side === 'SELL'
-  const canSell = sellable.DELIVERY > 0 || sellable.INTRADAY > 0
-  /** a sale is of shares held in the product; a purchase needs the share to have intraday */
-  const barred = (p: ShareProduct) =>
-    selling ? sellable[p] === 0 : p === 'INTRADAY' && quote !== null && quote.margin_pct === null
+  const does = sideText(side, short)
+  const hints = levelHints(short)
+  /** none of a share that has no intraday; and for delivery only what is held is sold */
+  const barred = (p: TradedProduct) =>
+    p === 'DELIVERY'
+      ? selling && kept === 0
+      : intraday === undefined && quote !== null && quote.margin_pct === null
   const choose = (next: ShareSide) => {
     setSide(next)
     setQtyText(null)
-    if (next === 'SELL' && sellable[product] === 0) {
-      setProduct(product === 'DELIVERY' ? 'INTRADAY' : 'DELIVERY')
-    }
+    if (next !== 'SELL') return
+    // a sale is of what is held; a short one is chosen, or there is nothing else to sell
+    if (product === 'DELIVERY' && kept === 0) setProduct('INTRADAY')
+    if (product === 'INTRADAY' && intraday === undefined && kept > 0) setProduct('DELIVERY')
   }
 
   return (
@@ -164,7 +182,7 @@ export function ShareTicket({
       >
         <div className="mb-3 flex items-baseline justify-between gap-2">
           <h2 className="text-sm font-semibold">
-            <span className={SIDE_TEXT[side].cls}>{SIDE_TEXT[side].label}</span> {symbol}
+            <span className={does.cls}>{does.label}</span> {symbol}
           </h2>
           <span className="truncate text-fg-muted">{quote?.name}</span>
         </div>
@@ -184,9 +202,8 @@ export function ShareTicket({
                   key={s}
                   group={`${names}-side`}
                   label={SIDE_TEXT[s].label}
-                  title={s === 'SELL' && !canSell ? `No ${symbol} to sell` : ''}
+                  title=""
                   checked={side === s}
-                  disabled={s === 'SELL' && !canSell}
                   onChoose={() => {
                     choose(s)
                   }}
@@ -210,8 +227,13 @@ export function ShareTicket({
               ))}
             </Choice>
           </div>
-          {!selling && quote !== null && quote.margin_pct === null ? (
+          {opens && quote !== null && quote.margin_pct === null ? (
             <p className="text-fg-muted">No intraday: {quote.no_intraday ?? 'not on the list'}</p>
+          ) : null}
+          {opens && short ? (
+            <p className="text-fg-muted">
+              Sold first, and bought back at the square-off if you have not by then.
+            </p>
           ) : null}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <label className="flex items-center gap-1">
@@ -263,11 +285,11 @@ export function ShareTicket({
               />
             ) : null}
           </div>
-          {selling ? null : (
+          {!opens ? null : (
             <div className="flex flex-wrap gap-3">
               <LevelInput
                 label="Target"
-                hint="Sells it all at this price or above; empty for none"
+                hint={hints.target}
                 value={targetText}
                 tick={quote?.tick ?? null}
                 onChange={setTargetText}
@@ -275,7 +297,7 @@ export function ShareTicket({
               />
               <LevelInput
                 label="Stop"
-                hint="Sells it all at this price or below; empty for none"
+                hint={hints.stop}
                 value={stopText}
                 tick={quote?.tick ?? null}
                 onChange={setStopText}
@@ -283,7 +305,7 @@ export function ShareTicket({
               />
             </div>
           )}
-          {quote ? <Quote quote={quote} now={now} /> : null}
+          {quote ? <Quote quote={quote} now={now} opens={opens} /> : null}
           {quote === null && failed === null ? <p className="text-fg-muted">Loading…</p> : null}
           {failed ? (
             <p className="text-bear" role="alert">
@@ -323,7 +345,16 @@ export function ShareTicket({
 }
 
 /** What the order comes to at the prices the book shows. */
-function Quote({ quote: q, now }: { quote: ShareQuoteOut; now: number | null }) {
+function Quote({
+  quote: q,
+  now,
+  opens,
+}: {
+  quote: ShareQuoteOut
+  now: number | null
+  /** it adds to what is held or sold short, so it needs money; else it closes it */
+  opens: boolean
+}) {
   const selling = q.side === 'SELL'
   return (
     <dl className="grid grid-cols-2 gap-x-4 gap-y-1">
@@ -339,7 +370,13 @@ function Quote({ quote: q, now }: { quote: ShareQuoteOut; now: number | null }) 
       />
       <Line label="Comes to" value={fmtRupees(q.value)} />
       <Charges label="Charges" charges={q.charges} total={q.cost} className="col-span-2" />
-      {selling ? (
+      {!opens && !selling ? (
+        <Line
+          label="You pay"
+          title="With charges: the margin is freed, and the difference from what they were sold for is paid at once if it is a loss, or arrives the next settlement day."
+          value={q.value === null || q.cost === null ? '—' : fmtRupees(q.value + q.cost)}
+        />
+      ) : !opens ? (
         <Line
           label="You get"
           title={
@@ -364,7 +401,10 @@ function Quote({ quote: q, now }: { quote: ShareQuoteOut; now: number | null }) 
         </>
       )}
       {q.held > 0 ? (
-        <Line label="You hold" value={`${fmtCount(q.held)} at ${fmtPrice(q.average)}`} />
+        <Line
+          label={q.short ? 'You sold' : 'You hold'}
+          value={`${fmtCount(q.held)} at ${fmtPrice(q.average)}`}
+        />
       ) : null}
       {!selling && q.product === 'DELIVERY' ? (
         <div className="col-span-2 text-fg-muted">in your account on {fmtDate(q.settles_on)}</div>

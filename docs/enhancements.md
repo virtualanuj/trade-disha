@@ -305,7 +305,7 @@ order-book depth as out of scope for paper trading; this item changes that.
 3. **Buy and sell (built).** Delivery and intraday buying, limit orders, charges, settlement,
    holdings.
 4. **Company events (built).** Dividend, bonus and split; the rest wait for the owner.
-5. Short selling, and the auction for a share that cannot be bought back.
+5. **Short selling (built),** and the auction for a share that cannot be bought back.
 6. Margin funding.
 7. The opening and closing auctions, and the post-close session.
 
@@ -372,6 +372,23 @@ order-book depth as out of scope for paper trading; this item changes that.
   after a correction is not done by itself, as it may be counted in already: it waits for the owner.
 - *Profit.* Dividends are a figure apart, "Company events", in the day view and in Analytics, and
   count in the bank's realised profit by their ex-date.
+
+**The builder's calls (stage 5, spec §8.14, §32.5):**
+- *The auction's rule.* NSE's and NSE Clearing's own pages did not open on 24/12/2026, so it is from
+  others: a search engine's reading of NSE Clearing's page and Kotak's agree on the close-out price
+  (the highest price from the sale to the auction, or 20 % above the auction day's settlement
+  price), and Zerodha gives the auction on the next trading day and the penalty of 0.05 % and GST.
+  Both figures are parameters. Still to be checked against NSE's own text.
+- *The price paid* is that close-out price, as a rule the most it can cost: what an auction
+  really finds is in no feed the app has. Upstox may add a fee of its own; none was found, so
+  none is charged.
+- *Kept aside* until then: the last price and 20 %, less what the shares were sold for.
+- *One way at a time.* Intraday a share is held or short, never both, as at a broker. A sale of more
+  than is held is refused rather than turned into a short one.
+- *A holding is not used* to deliver a short nobody sold back, though a broker might.
+- *On the page* a sale with nothing held opens as a short one, and says so in its heading; with a
+  holding it sells that, and a short is chosen by picking Intraday.
+- *Left out:* a split or bonus between the sale and the auction.
 
 ## Open
 

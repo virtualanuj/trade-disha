@@ -34,6 +34,8 @@ const KIND_TEXT: Record<StatementKind, string> = {
   ARRIVE: 'Money arrived',
   BUY: 'Shares bought',
   SELL: 'Shares sold',
+  SHORTAGE: 'Kept for the auction',
+  AUCTION: 'Bought at the auction',
   DIVIDEND: 'Dividend',
   FRACTION: 'Part of a share',
   CORRECTION: 'Correction',
@@ -48,14 +50,18 @@ const KIND_HELP: Record<StatementKind, string> = {
   PREMIUM: 'An option was bought: its premium and charges are paid at once.',
   SALE: 'An option was sold: the money, less charges, arrives the next working day.',
   MARGIN:
-    'A future was opened, or shares were bought intraday: the margin is held, and the charges are paid.',
+    'A future was opened, or shares were bought or sold short intraday: the margin is held, and the charges are paid.',
   DAILY:
     'A future held overnight: the day’s loss is paid at once, its gain arrives the next working day, and the margin follows the price.',
   RELEASE:
-    'A future was closed, or intraday shares were sold: the margin is free again. A loss and the charges are paid at once; a profit arrives the next working day.',
+    'A future was closed, or intraday shares were sold or bought back: the margin is free again. A loss and the charges are paid at once; a profit arrives the next working day.',
   ARRIVE: 'What a trade brought in reached the account.',
   BUY: 'Shares were bought for delivery: their cost and charges are paid at once.',
   SELL: 'Shares were sold: the money, less charges, arrives the next settlement day. From settled shares it can buy again before that.',
+  SHORTAGE:
+    'Shares sold short were not bought back by the close: what the auction may cost, less what they were sold for, is kept aside.',
+  AUCTION:
+    'The exchange bought in shares that were sold short: what they cost above the sale is paid with its penalty, and what was kept aside is free again.',
   DIVIDEND:
     'A share held went ex-dividend: the money, less the tax held back, arrives some weeks later.',
   FRACTION:

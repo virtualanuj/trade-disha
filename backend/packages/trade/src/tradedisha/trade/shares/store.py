@@ -15,9 +15,20 @@ from tradedisha.trade.shares.lots import Lot, Product
 from tradedisha.trade.shares.money import Move
 from tradedisha.trade.shares.orders import Order
 
-# BUY and SELL are paid in full; MARGIN and RELEASE are an intraday purchase and its sale
+# BUY and SELL are paid in full; MARGIN and RELEASE open and close intraday shares. SHORTAGE keeps
+# aside what the auction may cost, and AUCTION is what it did (spec §8.14)
 # DIVIDEND, FRACTION (of a share, paid in cash) and CORRECTION are company events' (spec §8.13)
-MoveKind = Literal["BUY", "SELL", "MARGIN", "RELEASE", "DIVIDEND", "FRACTION", "CORRECTION"]
+MoveKind = Literal[
+    "BUY",
+    "SELL",
+    "MARGIN",
+    "RELEASE",
+    "SHORTAGE",
+    "AUCTION",
+    "DIVIDEND",
+    "FRACTION",
+    "CORRECTION",
+]
 # SUSPECT: a price or an ISIN that does not fit yesterday's. HAND: the trader's correction
 ShareEventKind = Literal["DIVIDEND", "BONUS", "SPLIT", "OTHER", "SUSPECT", "HAND"]
 ShareEventState = Literal["coming", "applied", "by_hand", "cleared", "corrected", "dismissed"]
@@ -95,7 +106,7 @@ class ShareStore:
     # -- orders -------------------------------------------------------------------------
 
     def put_order(self, o: Order) -> None:
-        row = {**asdict(o), "rates": o.rates.to_json(), "dp": int(o.dp)}
+        row = {**asdict(o), "rates": o.rates.to_json(), "dp": int(o.dp), "short": int(o.short)}
         self.conn.execute(
             f"INSERT OR REPLACE INTO paper_orders ({', '.join(_ORDER.values())})"
             f" VALUES ({','.join('?' * len(_ORDER))})",
@@ -181,7 +192,7 @@ class ShareStore:
         self.conn.execute("DELETE FROM share_lots WHERE id = ?", (lot_id,))
 
     def open_lots(self) -> list[Lot]:
-        """The shares held, first bought first."""
+        """The shares held, and those sold short, oldest first."""
         return self._lots("sale_id IS NULL")
 
     def delivery_lots(self, symbol: str) -> list[Lot]:
@@ -226,7 +237,7 @@ class ShareStore:
             " ORDER BY ts, event_id IS NOT NULL, id",
             args,
         )
-        return [Lot(*r) for r in rows]
+        return [Lot(**{**dict(zip(_LOT, r, strict=True)), "short": bool(r[-1])}) for r in rows]
 
     # -- targets and stops ----------------------------------------------------------------
 
@@ -315,6 +326,6 @@ class ShareStore:
     @staticmethod
     def _order(r: sqlite3.Row) -> Order:
         row = {name: r[column] for name, column in _ORDER.items()}
-        row["dp"] = bool(row["dp"])
+        row["dp"], row["short"] = bool(row["dp"]), bool(row["short"])
         row["rates"] = ShareRates.from_json(row["rates"])
         return Order(**row)

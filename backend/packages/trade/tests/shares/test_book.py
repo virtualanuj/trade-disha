@@ -97,7 +97,6 @@ def test_at_the_upper_circuit_a_purchase_waits_for_a_seller(h: ShareHarness) -> 
         ({"qty": 10, "target": 990.0}, "target"),
         ({"qty": 10, "stop": 1010.0}, "stop"),
         ({"side": "SELL", "qty": 10}, "no RELIANCE is held"),
-        ({"side": "SELL", "qty": 10, "product": "INTRADAY"}, "no RELIANCE was bought intraday"),
         ({"symbol": "SMALL", "qty": 100}, "multiples of 1,200"),
         ({"symbol": "SLOW", "qty": 10, "product": "INTRADAY"}, "delivery only"),
         ({"symbol": "NOPE", "qty": 10}, "NOPE is not on the list of shares"),
@@ -314,6 +313,22 @@ def test_intraday_holds_a_margin_and_is_squared_off_with_a_fee(h: ShareHarness) 
     h.check()
 
 
+def test_a_waiting_intraday_order_ends_at_the_square_off(h: ShareHarness) -> None:
+    """With nothing held of the share too, or it would open minutes before the close."""
+    buying = h.buy(10, 990.0, product="INTRADAY")
+    kept = h.buy(10, 991.0)
+    h.at(THURSDAY, 15, 19, 59)
+    assert h.stored(buying).state == "open"
+    h.feed_live = False  # nor may it fill when the prices come back
+    h.at(THURSDAY, 15, 20)
+    assert (h.stored(buying).state, h.stored(kept).state) == ("withdrawn", "open")
+    h.feed_live = True
+    h.price(985.0, 985.1)
+    assert h.book.positions("INTRADAY") == []
+    assert h.stored(kept).state == "filled"
+    h.check()
+
+
 def test_intraday_shares_nobody_buys_are_delivered(h: ShareHarness) -> None:
     h.buy(100, product="INTRADAY")
     h.recorded[RELIANCE.key] = Price(905.0, h.now, 904.9, 905.1)  # from before it locked
@@ -464,21 +479,39 @@ def test_a_replay_trades_intraday_alone_and_leaves_what_is_held(h: ShareHarness)
 
 # -- what must always hold ----------------------------------------------------------------
 
-steps = st.lists(
-    st.tuples(
-        st.sampled_from(["buy", "sell", "tick", "quiet", "day", "withdraw", "restart"]),
-        st.sampled_from(["DELIVERY", "INTRADAY"]),
-        st.integers(1, 120),
-        st.none() | st.integers(-30, 30),
-        st.integers(1, 60),
-    ),
-    max_size=25,
-)
+Step = tuple[str, str, int, int | None, int]
+
+
+def steps(whats: list[str], products: list[str], least: int = 0) -> st.SearchStrategy[list[Step]]:
+    return st.lists(
+        st.tuples(
+            st.sampled_from(whats),
+            st.sampled_from(products),
+            st.integers(1, 120),
+            st.none() | st.integers(-30, 30),
+            st.integers(1, 60),
+        ),
+        min_size=least,
+        max_size=25,
+    )
+
+
+ALL = ["buy", "sell", "tick", "no_buyer", "no_seller", "day", "withdraw", "restart"]
 
 
 @settings(max_examples=60, deadline=None)
-@given(steps)
-def test_shares_and_money_always_add_up(run: list[tuple[str, str, int, int | None, int]]) -> None:
+@given(steps(ALL, ["DELIVERY", "INTRADAY"]))
+def test_shares_and_money_always_add_up(run: list[Step]) -> None:
+    _run(run)
+
+
+@settings(max_examples=60, deadline=None)
+@given(steps(["sell", "no_seller", "day"], ["INTRADAY"], least=12))
+def test_shorts_and_auctions_always_add_up(run: list[Step]) -> None:
+    _run(run)
+
+
+def _run(run: list[Step]) -> None:
     h = ShareHarness(calendar=MarketCalendar(banks_shut=frozenset({FRIDAY})))
     mid, day = 1000.0, 0
     h.price(mid - 0.1, mid)
@@ -491,16 +524,19 @@ def test_shares_and_money_always_add_up(run: list[tuple[str, str, int, int | Non
                 h.book.withdraw(next(iter(h.book.orders)))
         except PaperError:
             pass
-        if what in ("tick", "quiet"):
+        if what in ("tick", "no_buyer", "no_seller"):
             mid = round(min(max(mid + (away or 0) / 10, 950.0), 1050.0), 1)
-            bid = 0.0 if what == "quiet" else mid - 0.1
-            h.price(round(bid, 1), mid, size=size, traded=qty)
+            bid = 0.0 if what == "no_buyer" else mid - 0.1
+            ask = 0.0 if what == "no_seller" else mid
+            h.price(round(bid, 1), ask, ltp=mid, size=size, traded=qty)
         elif what == "day":
             day += 1
             h.at(THURSDAY, 15, 20) if day == 1 else None
             h.now += 86_400_000
             h.book.tick(h.now)
             h.price(mid - 0.1, mid)
+            for due in h.book.to_buy_in():
+                h.book.buy_in(due, highest=mid + size, close=mid)
         elif what == "restart":
             h.restart()
         h.check()
