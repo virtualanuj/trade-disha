@@ -145,6 +145,9 @@ def test_a_trial_change_must_name_a_parameter() -> None:
     }
     with pytest.raises(ValueError, match=r"no parameter bias\.entry_treshold"):
         with_overrides(raw, {"bias.entry_treshold": 0.6})
+    # a parameter newer than the stored version is one all the same
+    newer = json.loads(with_overrides(raw, {"signal.max_decay_pct": 2.0}))
+    assert newer["nse"]["signal"] == {"max_decay_pct": 2.0}
     # a version saved before the sections is read by section first
     flat = json.dumps({"bias": {"entry_threshold": 0.5}, "bank": {"opening_balance": 1.0}})
     split = json.loads(with_overrides(flat, {"bias.entry_threshold": 0.6}))

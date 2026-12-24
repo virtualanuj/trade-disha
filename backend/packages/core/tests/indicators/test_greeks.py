@@ -5,12 +5,16 @@ from __future__ import annotations
 import math
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from tradedisha.core.indicators.greeks import (
     black76_greeks,
     black76_iv,
     black76_price,
     iv_percent,
+    premium_move,
+    time_decay,
 )
 
 T = 20 / 365
@@ -107,3 +111,47 @@ def test_there_are_no_greeks_without_a_price_time_or_volatility(
     future: float, t: float, vol: float
 ) -> None:
     assert black76_greeks(future, 100.0, t, vol, call=True) is None
+
+
+# -- a move of the underlying, and time, as premium ------------------------------------
+
+
+def test_a_move_is_worth_delta_and_half_gamma_times_its_square() -> None:
+    assert premium_move(0.5, 0.002, 40) == pytest.approx(0.5 * 40 + 0.5 * 0.002 * 1600)
+    assert premium_move(0.5, 0.002, -20) == pytest.approx(-(0.5 * 20 - 0.5 * 0.002 * 400))
+    assert premium_move(-0.5, 0.002, 40) == premium_move(0.5, 0.002, 40)  # a put's delta
+
+
+def test_without_gamma_a_move_is_worth_delta_alone() -> None:
+    assert premium_move(0.4, 0.0, 50) == pytest.approx(20)
+    assert premium_move(0.4, 0.0, -50) == pytest.approx(-20)
+
+
+def test_delta_grows_to_one_and_shrinks_to_nothing_and_no_further() -> None:
+    # gamma 0.02: delta 0.5 is 1 after 25 points and 0 after 25 the other way
+    assert premium_move(0.5, 0.02, 40) == pytest.approx(0.75 * 25 + 15)
+    assert premium_move(0.5, 0.02, -40) == pytest.approx(-0.25 * 25)
+
+
+@given(
+    delta=st.floats(-1, 1),
+    gamma=st.floats(0, 0.1),
+    points=st.floats(0, 500),
+    more=st.floats(0, 100),
+)
+def test_a_move_is_worth_between_nothing_and_itself(
+    delta: float, gamma: float, points: float, more: float
+) -> None:
+    up, down = premium_move(delta, gamma, points), premium_move(delta, gamma, -points)
+    slack = 1e-6
+    assert -slack <= up <= points + slack
+    assert -points - slack <= down <= slack
+    assert up >= -down - slack  # gamma is on the holder's side both ways
+    assert premium_move(delta, gamma, points + more) >= up - slack
+    assert premium_move(delta, gamma, -points - more) <= down + slack
+
+
+def test_decay_is_thetas_share_of_the_day() -> None:
+    assert time_decay(-14.4, 30) == pytest.approx(0.3)
+    assert time_decay(-14.4, 0) == 0
+    assert time_decay(0.2, 30) == 0  # nothing is lost

@@ -160,7 +160,7 @@ In the order they were built; the sections below follow the same order.
 | E99 | The rates strip in groups | 23/12/2026 | built |
 | E100 | Code clean-up and one vocabulary | 23/12/2026 | built |
 | E101 | NIFTY's IV in percent | 24/12/2026 | built |
-| E102 | The greeks | 24/12/2026 | stages 1 (recorded) and 2 (shown) built; 3 (in the signals) planned |
+| E102 | The greeks | 24/12/2026 | built: recorded, shown, and in the signals (off) |
 | — | Docs compaction | 22/12/2026 | done |
 | E86 | A cloud server | — | planned: [deploy.md](deploy.md), Part 3 |
 | S3 | Switch the trigger on, on evidence | — | planned: after five live sessions of shadow data |
@@ -3076,9 +3076,12 @@ says what the app is today, starting from the requirements.
 - **Stage 2, shown (built).** The OI / Greeks switch on the option chain, the signal card's line
   (`delta` and `theta` on `LiveLevels`), the Data drawer; `core:indicators/greeks.py:black76_greeks`,
   which the synthetic feed sends. Spec §19.2.
-- **Stage 3, in the signals (planned), off at first.** A decay limit as a new no-fire reason;
-  target and stop from delta, gamma and decay; the greeks worked out where the feed sends none.
-  Judged with `score` on the rebuilt month and the recorded days, on both halves of the period.
+- **Stage 3, in the signals (built), off.** `max_decay_pct` with the no-fire reason `decay_fast`;
+  `level_greeks = all` for target and stop from delta, gamma and decay; `decay_minutes`; the greeks
+  worked out where the feed sends none; `gamma_used` and `decay_used` on `signals` (core
+  migration 010). Spec §21.5. Judged over 26 replayed days: neither switched on (the figures are
+  in enhancements.md, item 102). `research rebuild --set` takes a parameter newer than the app's
+  last saved version.
 
 ## Milestone E86 — A cloud server (planned)
 

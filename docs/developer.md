@@ -541,7 +541,7 @@ it shares with bullion are in `core:engine/signal_common.py`). Each engine runs 
    - `active_exists`;
    - then `_common_gate`: `rearm`, `outside_hours` (`within_hours`: from the market open to
      `last_signal_time`, or `last_signal_time_expiry` on expiry day, both 15:30; trading days
-     only), and `feed_down` (`feed_live()`).
+     only), `feed_down` (`feed_live()`) and, with a decay limit set, `decay_fast`.
 5. **Trigger rule:** `_set_up` keeps the bias as the setup when |bias| ≥ 0.35, otherwise
    drops it (`no_setup`).
 

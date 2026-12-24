@@ -246,9 +246,31 @@ browser; one line of delta and daily decay on the signal card; and the raw value
 drawer. Gold's and silver's are not on their panel, as their signals trade futures. The synthetic
 feed sends greeks too. Spec §19.2.
 
-**Stage 3, use them (planned), both off at first:** a limit on how much of its price an option may
-lose to time in half an hour, past which no signal fires; and target and stop worked out with
-gamma and decay as well as delta. Each is tried by replay, on and off, before it is switched on.
+**Stage 3, use them (built), both off:** `signal.max_decay_pct`, a limit on how much of its price an
+option may stand to lose to time in half an hour, past which no signal fires; and
+`signal.level_greeks`, which works target and stop out with gamma and decay as well as delta.
+Both are in Config. Spec §21.5.
+
+**Tried by replay (24/12/2026):** NIFTY's live rule over 26 days, one lot a signal, net of ₹60 a
+trade: the 22 rebuilt days of 16/11 to 16/12 and the recorded 18, 21, 22 and 23/12.
+
+| | Signals | To 05/12 | After 05/12 | All |
+|---|---|---|---|---|
+| Both off | 134 | −₹3,749 | +₹8,017 | +₹4,268 |
+| Decay limit 1 % | 62 | +₹7,030 | +₹6,414 | +₹13,443 |
+| Decay limit 3 % | 75 | +₹6,047 | +₹2,232 | +₹8,279 |
+| Decay limit 5 % | 93 | +₹2,670 | +₹1,227 | +₹3,897 |
+| Levels with all the greeks | 134 | +₹2,160 | +₹9,157 | +₹11,317 |
+
+- *The decay limit* does better in the first half and worse in the second. It is close to "no
+  signals on expiry day": 1 % and 3 % gain on five of the six expiry days (all
+  rebuilt), and are ₹7,000 to ₹7,800 worse on the sixth, 22/12, the only one recorded live.
+- *The levels* are ahead in both halves, but one day (23/11) gives ₹7,514 of the ₹7,049 gained;
+  the other 25 days lose ₹465 between them. On the four recorded days they are ₹696 behind, and
+  ₹2,298 behind on the shadow rule's 68 signals.
+- A rebuilt day's prices inside a minute are a guess, which matters most to a near target or stop.
+
+**So both stay off**, to be tried again once more expiry days have been recorded live.
 
 **What the record says so far:** of 83 NIFTY signals (10 live, 73 shadow), the 38 on expiry days,
 where decay is fastest, did better (24 targets, 10 stops) than the 45 others (8 and 24). A decay
@@ -257,6 +279,9 @@ limit would have cut the better ones. The sample is small.
 **The builder's calls:**
 - The four are stored on a tick only when one of them changes: about 55 MB a day, which goes when
   the ticks are pruned.
+- Gamma and decay change what the index points are worth, never the points themselves.
+- Where decay would bring the target nearer than the stop, delta's levels stay. The first replay
+  had such levels late on expiry day: a target ₹3.85 away with its stop ₹30.20 away.
 
 ## Open
 
@@ -330,8 +355,7 @@ paid (CME) and not planned; item 98 reads Coinbase's futures instead.
 From item 6 (13/11/2026), kept for when the shadow scorecard is read: order flow as a
 fourth evidence group in the bias (it would still fire only at the minute close, and
 averaging dilutes it); tuning persistence and thresholds on the existing inputs (fewer
-false signals only by making them later). Also left out then: targets and stops sized
-from theta, gamma and vega, and the 30-level order book.
+false signals only by making them later). Also left out then: the 30-level order book.
 
 ### NSE gold and silver ETFs
 

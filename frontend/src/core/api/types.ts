@@ -423,6 +423,10 @@ export interface SignalBriefOut {
   flow_score: number | null
   /** the config version in force when it fired; null for signals from before versions */
   config_version: number | null
+  /** what target and stop counted beside delta: gamma, and ₹ of time decay a unit; null when
+   * they came from delta alone, a percentage or a future's ATR */
+  gamma_used: number | null
+  decay_used: number | null
   /** null for signals fired before outcomes were scored */
   outcome: OutcomeOut | null
   /** while active: the entry, target and stop at the current price; a paper trade takes these */
@@ -476,6 +480,7 @@ export type GateReason =
   | 'no_setup'
   | 'flow_not_confirmed'
   | 'spread_wide'
+  | 'decay_fast'
   | 'disabled'
   | 'event_pause'
 

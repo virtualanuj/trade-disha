@@ -339,6 +339,31 @@ class Signal(BaseModel):
             "may fire."
         ),
     )
+    level_greeks: Literal["delta", "all"] = Field(
+        "delta",
+        description=(
+            "What turns the index points of target and stop into premium: delta alone, or "
+            "all: delta, gamma and the time decay of decay_minutes. Percentage levels use none."
+        ),
+    )
+    max_decay_pct: float = Field(
+        0.0,
+        ge=0,
+        le=100,
+        description=(
+            "No signal fires on an option that would lose more than this % of its price to "
+            "time in decay_minutes; 0 = no limit."
+        ),
+    )
+    decay_minutes: int = Field(
+        30,
+        ge=1,
+        le=375,
+        description=(
+            "Minutes of time decay counted by max_decay_pct and level_greeks: about how "
+            "long a trade is held."
+        ),
+    )
     last_signal_time: time = Field(
         time(15, 30), description="No signal fires at or after this time (IST, HH:MM)."
     )
@@ -701,6 +726,17 @@ NSE_GUIDE: dict[str, Guide] = {
         "trigger signals may fire into wider spreads, which cost more to enter",
         "only tight spreads: fewer trigger signals, cheaper entries",
         f"{SIG}7.3",
+    ),
+    "signal.level_greeks": g(None, None, f"{SIG}8"),
+    "signal.max_decay_pct": g(
+        "options that lose value faster may still fire",
+        "only slower-decaying options fire: fewer signals, least of all on expiry day",
+        f"{SIG}7.7",
+    ),
+    "signal.decay_minutes": g(
+        "more decay is counted: fewer signals under the limit, a nearer target and a wider stop",
+        "less decay is counted: more signals under the limit, a further target, a tighter stop",
+        f"{SIG}8",
     ),
     "signal.last_signal_time": g(
         "signals fire later into the afternoon, with less time before square-off",

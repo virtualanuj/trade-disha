@@ -7,6 +7,7 @@ import math
 from dataclasses import dataclass
 
 SECONDS_PER_YEAR = 365.0 * 24 * 3600
+MINUTES_PER_DAY = 24 * 60
 
 
 def iv_percent(iv: float | None) -> float | None:
@@ -37,6 +38,28 @@ def bs_delta(
 
 def years_between_ms(now_ms: int, expiry_ms: int) -> float:
     return max(0.0, (expiry_ms - now_ms) / 1000.0 / SECONDS_PER_YEAR)
+
+
+# -- a move of the underlying, and time, as premium (spec §21.5) ----------------
+
+
+def premium_move(delta: float, gamma: float, points: float) -> float:
+    """What a bought option gains when its underlying moves `points` its way, or loses (a
+    negative answer) when it moves against it: |delta| a point, itself changing by `gamma` a
+    point, but never past 1 or below 0."""
+    d, g = min(abs(delta), 1.0), max(gamma, 0.0)
+    if g == 0:
+        return d * points
+    if points >= 0:
+        bending = min(points, (1.0 - d) / g)  # past this delta is 1, a rupee a point
+        return d * bending + 0.5 * g * bending * bending + (points - bending)
+    bending = min(-points, d / g)  # past this delta is 0 and nothing more is lost
+    return -(d * bending - 0.5 * g * bending * bending)
+
+
+def time_decay(theta: float, minutes: float) -> float:
+    """The rupees a unit loses to time in `minutes`; `theta` is ₹ a calendar day, negative."""
+    return max(-theta, 0.0) * minutes / MINUTES_PER_DAY
 
 
 # -- Black-76: options on a future (MCX) ---------------------------------------

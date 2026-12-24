@@ -30,6 +30,7 @@ from tradedisha.core.parameters.service import is_flat
 from tradedisha.core.store.db import connect
 from tradedisha.nse.config import NseSettings
 from tradedisha.nse.engine.signals import expiry_close_ms
+from tradedisha.nse.parameters import NseParams
 from tradedisha.nse.research.candle_ticks import OptionLeg, key_ticks, merge_keys
 from tradedisha.nse.research.challenger import CHALLENGER_SQL, Challenger, ChallengerHook
 from tradedisha.nse.research.history import HistoryStore
@@ -102,14 +103,15 @@ def by_section(raw: object) -> dict[str, Any]:
 def with_overrides(params_json: str, overrides: Mapping[str, float | str]) -> str:
     """`params_json` (by section) with each of NIFTY's `group.name` set: a trial change on
     the app's parameters. A name the parameters do not have is refused, so a typo is never
-    silently ignored."""
+    silently ignored; one added since the version was saved is taken."""
     params = by_section(json.loads(params_json))
     nse = params.setdefault("nse", {})
     for path, value in overrides.items():
         group, _, name = path.partition(".")
-        if name not in nse.get(group, {}):
+        field = NseParams.model_fields.get(group)
+        if field is None or name not in getattr(field.annotation, "model_fields", {}):
             raise ValueError(f"no parameter {path}")
-        nse[group][name] = value
+        nse.setdefault(group, {})[name] = value
     return json.dumps(params)
 
 

@@ -120,6 +120,23 @@ describe('SignalCard', () => {
     expect(card).not.toHaveTextContent('expiry day')
     expect(card).toHaveTextContent('Stop 31.2 pts, target 62.4 pts on the index, sized by its ATR.')
     expect(card).toHaveTextContent('delta 0.52 used for point conversion')
+    expect(card).not.toHaveTextContent('gamma')
+  })
+
+  it('says when gamma and time decay are in the target and stop too', () => {
+    const all: SignalOut = {
+      ...signal,
+      target_basis: 'atr',
+      target_points: 62.4,
+      stop_points: 31.2,
+      delta_used: 0.52,
+      gamma_used: 0.0011,
+      decay_used: 0.314,
+    }
+    render(<SignalCard signal={all} gate={undefined} now={all.ts_fired} />)
+    expect(screen.getByTestId('signal-card')).toHaveTextContent(
+      'delta 0.52, gamma 0.0011 and ₹0.31 of time decay used for point conversion',
+    )
   })
 
   it('tags ATR levels on a future, in rupees from the entry', () => {
@@ -210,6 +227,10 @@ describe('SignalCard with the order-flow trigger', () => {
     expect(screen.getByTestId('signal-card')).toHaveTextContent('bid-ask spread too wide')
     rerender(<SignalCard signal={undefined} gate={{ ...gate, reason: 'no_setup' }} now={0} />)
     expect(screen.getByTestId('signal-card')).toHaveTextContent('bias too weak for a setup')
+    rerender(<SignalCard signal={undefined} gate={{ ...gate, reason: 'decay_fast' }} now={0} />)
+    expect(screen.getByTestId('signal-card')).toHaveTextContent(
+      'the option would lose too much of its price to time',
+    )
   })
 
   it('says a trigger signal is priced at the ask, with the spread', () => {

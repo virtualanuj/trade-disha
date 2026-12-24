@@ -9,7 +9,9 @@ from __future__ import annotations
 import math
 import sqlite3
 from dataclasses import astuple, dataclass, fields
-from typing import Literal
+from typing import Literal, NamedTuple
+
+from tradedisha.core.indicators.greeks import premium_move
 
 # Index options are bought; a bullion future (spec §26) is bought or sold.
 Direction = Literal["BUY_CE", "BUY_PE", "BUY_FUT", "SELL_FUT"]
@@ -25,6 +27,7 @@ NoFireReason = Literal[
     "no_setup",
     "flow_not_confirmed",
     "spread_wide",
+    "decay_fast",
     "disabled",
     "event_pause",
 ]
@@ -66,6 +69,10 @@ class Signal:
     shadow: bool = False  # fired by the rule that is not live: scored, never offered
     flow_score: float | None = None  # order-flow score when a trigger signal fired
     config_version: int | None = None  # the parameters in force when it fired
+    # what target and stop counted beside delta (spec §21.5): gamma, and ₹ of time decay; None
+    # when they came from delta alone, a percentage or a future's ATR
+    gamma_used: float | None = None
+    decay_used: float | None = None
 
     @property
     def is_active(self) -> bool:
@@ -82,11 +89,24 @@ class Gate:
     reason: NoFireReason | None
 
 
-# (basis, target, stop, target points, stop points, delta used)
 # pct: % of the entry; points: index points through delta (expiry day); atr: the stop sized
 # from the 1-minute ATR, kept as points (index points with delta, or a future's rupees)
 Basis = Literal["pct", "points", "atr"]
-Levels = tuple[Basis, float, float, float | None, float | None, float | None]
+
+
+class Levels(NamedTuple):
+    """A target and stop, and how they were reached: the points behind them and, for an
+    option, the delta (and gamma and decay, spec §21.5) that made those points premium."""
+
+    basis: Basis
+    target: float
+    stop: float
+    target_points: float | None = None
+    stop_points: float | None = None
+    delta: float | None = None
+    gamma: float | None = None
+    decay: float | None = None
+
 
 OPTION_DIRECTIONS: frozenset[str] = frozenset({"BUY_CE", "BUY_PE"})
 FUTURE_DIRECTIONS: frozenset[str] = frozenset({"BUY_FUT", "SELL_FUT"})
@@ -174,16 +194,22 @@ def rescale_levels(
     A percentage signal keeps its target/entry and stop/entry ratios, so a config change
     after it fired does not move it. An expiry-day or ATR signal re-applies its points: an
     option's through `delta` (its current one; the delta it fired with if none is known), a
-    future's as rupees on its side.
+    future's as rupees on its side. One whose levels counted gamma and decay (spec §21.5)
+    keeps both as it fired; its ATR levels keep their distances from the entry, the stop's
+    floor and cap being in them.
     """
     points = s.target_basis in ("points", "atr")
-    if points and s.target_points is not None and s.stop_points is not None:
+    if s.target_basis == "atr" and s.decay_used is not None:
+        target = price + (s.target_price - s.entry_price)
+        stop = price + (s.stop_price - s.entry_price)
+    elif points and s.target_points is not None and s.stop_points is not None:
         if s.direction in FUTURE_DIRECTIONS:
             side, d = (-1 if s.direction == "SELL_FUT" else 1), 1.0
         else:
             side, d = 1, abs(delta if delta is not None else (s.delta_used or 0.0))
-        target = price + side * d * s.target_points
-        stop = price - side * d * s.stop_points
+        gamma, decay = s.gamma_used or 0.0, s.decay_used or 0.0
+        target = price + side * (premium_move(d, gamma, s.target_points) - decay)
+        stop = price + side * (premium_move(d, gamma, -s.stop_points) - decay)
     elif s.entry_price > 0:
         target = price * s.target_price / s.entry_price
         stop = price * s.stop_price / s.entry_price

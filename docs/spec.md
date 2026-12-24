@@ -401,6 +401,8 @@ and its group's heading ("NIFTY · bias").
 | nse · signal | `outcome_horizon_minutes` | 30 (see §21.3) |
 | nse · signal | `entry_mode` | `minute_close` (or `trigger`; see §21.4) |
 | nse · signal | `max_spread_pct` | 1.0 (trigger rule) |
+| nse · signal | `level_greeks` | delta (`all`: gamma and time decay too, §21.5) |
+| nse · signal | `max_decay_pct`, `decay_minutes` | 0 (off), 30 (§21.5) |
 | nse · signal | `last_signal_time`, `last_signal_time_expiry` | 15:30, 15:30 |
 | nse · chain | `strike_window`, `recenter_strikes` | 8, 2 (**not read**: the chain uses the process settings `TRADEDISHA_STRIKE_WINDOW` / `TRADEDISHA_RECENTER_STRIKES`, §3.1; open item, §31) |
 | nse · paper | `square_off_time` | 15:45 (a trade closes at the latest `square_off_before_close` minutes before its option stops trading, so 15:35, or 15:20 on its expiry day) |
@@ -947,6 +949,7 @@ class Signal:                       # core:engine/signal_common.py; table `signa
     entry_ask, spread_pct           # the quote at firing
     entry_mode: minute_close | trigger; shadow: bool; flow_score
     config_version                  # parameters in force when it fired
+    gamma_used, decay_used          # counted in target and stop beside delta (§21.5), else None
 ```
 
 The API adds `outcome` (§21.3) and, while the signal is active, `live` = {ltp, target,
@@ -3163,8 +3166,8 @@ their other greeks are sound.
 They are kept in three places. On `ticks` and `bullion_ticks`, delta is on every tick and the
 other four are stored together, when one of them has changed (`TickStore`). `chain_minutes` has
 each leg's at the minute's close. `signal_outcomes` has the IV and greeks of the signal's option
-as it fired (§21.3). Delta alone is read by the signals; the others are
-recorded and shown: on NIFTY's option chain (its **OI / Greeks** switch, `tradedisha.chainView` in
+as it fired (§21.3). The signals read delta, and gamma and theta where §21.5 is switched on. They
+are shown on NIFTY's option chain (its **OI / Greeks** switch, `tradedisha.chainView` in
 the browser: the greeks take the place of OI, ΔOI, IV and chg %), theta with delta on the
 signal card, and all five in the Data drawer. Gold's and silver's are not on their panel, as
 their signals trade futures.
@@ -3416,7 +3419,8 @@ are added; a vote that holds all day has no within-day figure there.
   engine still computes bias (greyed) but fires nothing.
 - Each evaluation records a `Gate` per index (fired or the reason it did not:
   `below_threshold`, `active_exists`, `rearm`, `outside_hours`, `feed_down`, `no_price`; in
-  trigger mode also `no_setup`, `flow_not_confirmed`, `spread_wide`; for bullion also
+  trigger mode also `no_setup`, `flow_not_confirmed`, `spread_wide`; with a decay limit
+  `decay_fast` (§21.5); for bullion also
   `disabled`) so the signal card can explain an empty state.
 
 ### 21.2 Target and stop
@@ -3539,6 +3543,35 @@ same bias and flow. Its signals are stored with `shadow = 1` and scored (§21.3)
 the screen for the "Signals today" list only, never become the active signal, and cannot
 be paper-traded (409). Changing `entry_mode` and reloading swaps which rule is live from
 the next evaluation; the other carries on in shadow, so the comparison never stops.
+
+### 21.5 The greeks in the signals
+
+Two switches bring gamma and theta (§19.2) into the rules above. Both are off by default, and
+with them off nothing here is worked out. They hold for the live and the shadow engine.
+
+- **Decay.** What a unit loses to time in `signal.decay_minutes` (30, about how long a trade is
+  held): |theta| × minutes ÷ 1,440, theta being ₹ a calendar day, the minutes ending at the
+  option's expiry (`core:indicators/greeks.py:time_decay`).
+- **The decay limit**, `signal.max_decay_pct` (0 = off): no signal fires while the ATM option on
+  the bias's side would lose more than this % of its last price in those minutes. The gate
+  reason is `decay_fast`, checked after re-arm, hours and the feed, for both entry rules.
+- **Target and stop**, `signal.level_greeks` (`delta` or `all`). The index points stay those of
+  §21.2 (expiry day's, or the ATR's); `all` changes what they are worth in premium:
+
+      rise(points) = |delta| × points + ½ × gamma × points²     (premium_move)
+      target = entry + rise(target_points) − decay
+      stop   = entry − (|delta| × stop_points − ½ × gamma × stop_points²) − decay
+
+  Delta never leaves 0 to 1 along the way: past 1 a point is worth a rupee, past 0 nothing more
+  is lost. An ATR stop is held between its floor and cap again afterwards. Percentage levels
+  have no points and do not change. Where decay would bring the target nearer than the stop, as it
+  does late on expiry day, the levels stay those of delta alone.
+- **Where the feed sends no gamma or theta**, both are Black-76's at the option's IV (15 % if
+  unknown), the spot and the time left. Days recorded before the greeks replay this way.
+- **Stored.** `gamma_used` and `decay_used` (₹) on the signal, None when delta alone was used.
+  The live levels and a paper trade's fill keep the rule and both figures it fired with
+  (`rescale_levels`): an expiry-day signal re-applies its points through the current delta, an
+  ATR one keeps its distances from the entry. A trade opened by hand takes the rule in force.
 
 ---
 

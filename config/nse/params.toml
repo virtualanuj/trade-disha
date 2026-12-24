@@ -65,6 +65,9 @@ atr_stop_mult = 3.0            # stop distance in index ATRs
 reward_risk = 1.5              # target distance as a multiple of the stop's
 atr_min_stop_pct = 8.0         # the stop is held between these, as % of the premium
 atr_max_stop_pct = 25.0
+level_greeks = "delta"         # "delta" = index points become premium through delta alone; "all" = delta, gamma and time decay
+max_decay_pct = 0.0            # no signal on an option that would lose more than this % of its price to time in decay_minutes; 0 = off
+decay_minutes = 30             # minutes of time decay the two above count
 outcome_horizon_minutes = 30   # how long each signal's option is followed to score it
 last_signal_time = "15:30"
 last_signal_time_expiry = "15:30"

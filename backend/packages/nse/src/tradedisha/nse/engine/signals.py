@@ -42,7 +42,14 @@ from tradedisha.core.engine.signal_common import (
     rescale_levels,
     round_levels,
 )
-from tradedisha.core.indicators.greeks import bs_delta, years_between_ms
+from tradedisha.core.indicators.greeks import (
+    MINUTES_PER_DAY,
+    black76_greeks,
+    bs_delta,
+    premium_move,
+    time_decay,
+    years_between_ms,
+)
 from tradedisha.core.indicators.levels import atr_levels, atr_now, clamp_distance
 from tradedisha.core.instruments.models import ResolvedIndex
 from tradedisha.core.market.candles import Candle
@@ -52,6 +59,7 @@ from tradedisha.nse.parameters import NseParams
 log = logging.getLogger(__name__)
 
 OPTION_TICK = 0.05  # NSE's price step for an index option
+FALLBACK_IV_PCT = 15.0  # an option's IV where the feed sends none
 
 
 def expiry_close_ms(expiry_iso: str, market_close: time) -> int:
@@ -217,16 +225,45 @@ class SignalEngine:
         leg = row.ce if direction == "BUY_CE" else row.pe
         if leg.delta is not None:
             return leg.delta
-        r = self._resolved[index]
-        t_years = years_between_ms(now, expiry_close_ms(r.options_expiry.isoformat(), self._close))
         return bs_delta(
             chain.spot or strike,
             strike,
-            t_years,
-            leg.iv_pct or 15.0,
+            self._years_left(index, now),
+            leg.iv_pct or FALLBACK_IV_PCT,
             self._rate,
             call=direction == "BUY_CE",
         )
+
+    def _years_left(self, index: str, now: int) -> float:
+        """From `now` to the close on the options' expiry day."""
+        expiry = self._resolved[index].options_expiry.isoformat()
+        return years_between_ms(now, expiry_close_ms(expiry, self._close))
+
+    def _gamma_and_decay(
+        self, index: str, strike: float, direction: Direction, now: int, minutes: int
+    ) -> tuple[float, float] | None:
+        """An option's gamma, and the rupees a unit loses to time in `minutes` or by its
+        expiry if sooner (spec §21.5). The feed's greeks, else Black-76's; None for a strike
+        outside the chain and once the option has expired."""
+        chain = self._chains.get(index)
+        row = chain.rows.get(strike) if chain else None
+        t_years = self._years_left(index, now)
+        if chain is None or row is None or t_years <= 0:
+            return None
+        leg = row.ce if direction == "BUY_CE" else row.pe
+        gamma, theta = leg.gamma, leg.theta
+        if gamma is None or theta is None:
+            worked = black76_greeks(
+                chain.spot or strike,
+                strike,
+                t_years,
+                leg.iv_pct or FALLBACK_IV_PCT,
+                call=direction == "BUY_CE",
+            )
+            if worked is None:
+                return None
+            gamma, theta = worked.gamma, worked.theta
+        return gamma, time_decay(theta, min(minutes, t_years * 365 * MINUTES_PER_DAY))
 
     def levels_for(
         self,
@@ -239,8 +276,24 @@ class SignalEngine:
     ) -> Levels:
         """Target and stop for an option bought at `entry`: on expiry day the index's
         points through the option's delta; else sized from the index's ATR, or a
-        percentage of it while there is no ATR. Signals and paper trades opened by hand both
-        use this rule."""
+        percentage of it while there is no ATR. With `level_greeks = all` the same index
+        points count gamma and decay too. Signals and paper trades opened by hand both use
+        this rule."""
+        levels = self._delta_levels(index, strike, direction, entry, now, p)
+        if p.signal.level_greeks == "delta":
+            return levels
+        return self._greek_levels(levels, index, strike, direction, entry, now, p)
+
+    def _delta_levels(
+        self,
+        index: str,
+        strike: float,
+        direction: Direction,
+        entry: float,
+        now: int,
+        p: NseParams,
+    ) -> Levels:
+        """The expiry-day, ATR or percentage levels, with delta alone."""
         pts = p.signal.expiry_points.get(index) if self._resolved[index].is_expiry_day else None
         if pts is None:
             atr = self._atr_levels(index, strike, direction, entry, now, p)
@@ -250,7 +303,36 @@ class SignalEngine:
         target, stop = round_levels(
             direction, entry, entry + d * pts.target, entry - d * pts.stop, OPTION_TICK
         )
-        return "points", target, stop, pts.target, pts.stop, delta
+        return Levels("points", target, stop, pts.target, pts.stop, delta)
+
+    def _greek_levels(
+        self,
+        levels: Levels,
+        index: str,
+        strike: float,
+        direction: Direction,
+        entry: float,
+        now: int,
+        p: NseParams,
+    ) -> Levels:
+        """`levels` with their index points made premium by delta, gamma and the decay of
+        `decay_minutes` (spec §21.5); an ATR stop stays between its floor and cap. Unchanged
+        when they have no points or delta, or when decay would bring the target nearer than
+        the stop (late on expiry day it can take most of the premium)."""
+        tp, sp, delta = levels.target_points, levels.stop_points, levels.delta
+        sg = p.signal
+        greeks = self._gamma_and_decay(index, strike, direction, now, sg.decay_minutes)
+        if tp is None or sp is None or delta is None or greeks is None:
+            return levels
+        gamma, decay = greeks
+        rise = premium_move(delta, gamma, tp) - decay
+        fall = decay - premium_move(delta, gamma, -sp)
+        if levels.basis == "atr":
+            fall = clamp_distance(fall, entry, sg.atr_min_stop_pct, sg.atr_max_stop_pct)
+        if rise <= 0 or (rise < fall and tp >= sp):
+            return levels  # more to lose than to gain, which the points never meant
+        target, stop = round_levels(direction, entry, entry + rise, entry - fall, OPTION_TICK)
+        return levels._replace(target=target, stop=stop, gamma=gamma, decay=decay)
 
     def _atr_levels(
         self,
@@ -281,7 +363,7 @@ class SignalEngine:
             direction, entry, *atr_levels(1, entry, dist, sg.reward_risk), OPTION_TICK
         )
         stop_pts = dist / d
-        return "atr", target, stop, sg.reward_risk * stop_pts, stop_pts, delta
+        return Levels("atr", target, stop, sg.reward_risk * stop_pts, stop_pts, delta)
 
     # -- paper trades opened by hand --------------------------------------
 
@@ -328,10 +410,10 @@ class SignalEngine:
 
     def default_levels(self, c: ManualContract, price: float) -> tuple[float, float]:
         """The signal rule's target and stop for `c` bought at `price` now."""
-        _, target, stop, *_ = self.levels_for(
+        levels = self.levels_for(
             c.index, c.strike, c.direction, price, self._clock.now_ms(), self._params()
         )
-        return target, stop
+        return levels.target, levels.stop
 
     def mark_traded(self, signal_id: str, now_ms: int) -> Signal | None:
         """End an active signal as paper-traded; None if it is no longer active."""
@@ -384,7 +466,7 @@ class SignalEngine:
         return self._common_gate(index, bias, p, now)
 
     def _common_gate(self, index: str, bias: Bias, p: NseParams, now: int) -> NoFireReason | None:
-        """The gates both entry rules share: re-arm, signal hours, a live feed."""
+        """The gates both entry rules share: re-arm, signal hours, a live feed, time decay."""
         direction: Direction = "BUY_CE" if bias.bias > 0 else "BUY_PE"
         if self._rearm_block.get(index) == direction and p.bias.rearm_hysteresis > 0:
             return "rearm"
@@ -392,7 +474,23 @@ class SignalEngine:
             return "outside_hours"
         if not self._feed_live():
             return "feed_down"
+        if self._decays_fast(index, direction, p, now):
+            return "decay_fast"
         return None
+
+    def _decays_fast(self, index: str, direction: Direction, p: NseParams, now: int) -> bool:
+        """Whether the ATM option would lose more than `max_decay_pct` of its price to time in
+        `decay_minutes` (spec §21.5). False with the limit off or no price to judge by."""
+        limit = p.signal.max_decay_pct
+        chain = self._chains[index]
+        row = chain.rows.get(chain.atm)
+        if limit == 0 or row is None:
+            return False
+        ltp = (row.ce if direction == "BUY_CE" else row.pe).ltp
+        greeks = self._gamma_and_decay(index, row.strike, direction, now, p.signal.decay_minutes)
+        if not ltp or greeks is None:
+            return False
+        return 100 * greeks[1] / ltp > limit
 
     def _quote_gate(self, setup: BiasComputed, p: NseParams) -> NoFireReason | None:
         """A trigger signal buys at the ask, so it needs a two-sided, tight quote."""
@@ -430,9 +528,7 @@ class SignalEngine:
         # a trigger signal with no ask quoted falls back to the last price
         entry = leg.ask if at_ask and leg.ask is not None else leg.ltp
 
-        basis, target, stop, tp, sp, delta = self.levels_for(
-            index, row.strike, direction, entry, now, p
-        )
+        levels = self.levels_for(index, row.strike, direction, entry, now, p)
         s = Signal(
             id=uuid.uuid4().hex[:12],
             index=index,
@@ -445,12 +541,12 @@ class SignalEngine:
             expiry=r.options_expiry.isoformat(),
             lot_size=r.lot_size,
             entry_price=entry,
-            target_price=target,
-            stop_price=stop,
-            target_basis=basis,
-            target_points=tp,
-            stop_points=sp,
-            delta_used=delta,
+            target_price=levels.target,
+            stop_price=levels.stop,
+            target_basis=levels.basis,
+            target_points=levels.target_points,
+            stop_points=levels.stop_points,
+            delta_used=levels.delta,
             bias=b.bias.bias,
             strength=b.bias.strength,
             breakdown_json=breakdown_json(b.bias),
@@ -463,6 +559,8 @@ class SignalEngine:
             shadow=self.shadow,
             flow_score=flow_score,
             config_version=self._config_version() if self._config_version else None,
+            gamma_used=levels.gamma,
+            decay_used=levels.decay,
         )
         self.active[index] = s
         self.store.upsert(s)
@@ -473,8 +571,8 @@ class SignalEngine:
             index,
             direction,
             entry,
-            target,
-            stop,
+            levels.target,
+            levels.stop,
         )
         if self._on_signal:
             self._on_signal(s)
@@ -492,7 +590,7 @@ class SignalEngine:
             entry * (1 + p.signal.stop_pct / 100),
             OPTION_TICK,
         )
-        return "pct", target, stop, None, None, None
+        return Levels("pct", target, stop)
 
     def _expire_lapsed(self, now: int) -> None:
         for index, s in list(self.active.items()):

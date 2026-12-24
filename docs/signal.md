@@ -586,6 +586,16 @@ bias stops opposing it. Nothing is closed automatically for that reason. On the 
 flag is one of the trade's hint reasons: each open trade is hinted Book profit, Cut loss or
 Hold (spec §8.6), advice only.
 
+### 7.7 The decay limit (optional, off by default)
+
+> **Note:** **time decay** (theta) is what an option loses each day just because expiry is
+> nearer. It is fastest on expiry day.
+
+With `signal.max_decay_pct` above 0, no signal fires while the option it would buy stands to lose
+more than that % of its price in `signal.decay_minutes` (30). The gate reads `decay_fast`. It
+is checked last of the shared gates, for both rules. Example: a ₹150 call with a theta of −₹96 a
+day loses 96 × 30 ÷ 1,440 = ₹2 in 30 minutes, 1.3 %.
+
 ---
 
 ## 8. Step 5: building the signal
@@ -653,6 +663,19 @@ the risk-free rate. If `signal.expiry_points` has no entry for the index, the no
 percentages are used on expiry day too. Example: NIFTY call at ₹60 with delta 0.5 gives
 target 60 + 0.5 × 40 = ₹80 and stop 60 − 0.5 × 20 = ₹50.
 
+**Gamma and time decay (optional, off by default).** With `signal.level_greeks = all` the index
+moves above stay the same, but what they are worth in premium also counts:
+
+- **gamma**, how fast delta itself changes: a move your way gains a little more than delta says,
+  and one against you loses a little less;
+- **decay**: `signal.decay_minutes` (30) of it comes off both levels.
+
+Example: a call at ₹150, delta 0.5, gamma 0.004, theta −96, expiry day's 40 and 20 points. The
+target is 150 + 20 + ½ × 0.004 × 40² − 2 = ₹171.20 (₹170 on delta alone), the stop 150 − 10 +
+½ × 0.004 × 20² − 2 = ₹138.80 (₹140). An ATR stop is still held between 8 % and 25 %. If decay
+would bring the target nearer than the stop, as it can late on expiry day, delta alone is used. When the
+feed sends no gamma or theta, they are worked out from the option's IV (spec §21.5).
+
 **The exchange's tick.** Target and stop are then rounded to the nearest price the exchange
 takes, half a step up (`round_levels` in `core:engine/signal_common.py`): ₹0.05 for a NIFTY
 option, ₹1 for a gold or silver future. This holds everywhere: as fired, live, at a paper
@@ -668,7 +691,7 @@ the stop moves out to ₹0.05.
 |---|---|
 | `direction`, `trading_symbol`, `strike`, `expiry`, `lot_size` | what to buy |
 | `entry_price`, `target_price`, `stop_price` | the three prices |
-| `target_basis` | `pct`, `atr` or `points` (expiry day); with atr or points, `target_points`, `stop_points` (index points) and `delta_used` |
+| `target_basis` | `pct`, `atr` or `points` (expiry day); with atr or points, `target_points`, `stop_points` (index points) and `delta_used`; `gamma_used` and `decay_used` when they were counted |
 | `bias`, `strength`, `breakdown_json` | the bias that produced it, with every indicator's vote |
 | `minute_ts`, `ts_fired` | the minute evaluated and the moment it fired |
 | `expires_at` | `ts_fired` + TTL (300 s) |
@@ -843,6 +866,9 @@ values and highlights the ones that differ from the current config.
 | `flow.w_fut_book` / `w_fut_trades` / `w_options` | 0.4 / 0.3 / 0.3 | mix of the flow score; must sum to 1 |
 | `signal.entry_mode` | `minute_close` | the live rule; the other runs in shadow |
 | `signal.max_spread_pct` | 1.0 | widest spread a trigger signal accepts |
+| `signal.level_greeks` | delta | `all` counts gamma and time decay in target and stop too |
+| `signal.max_decay_pct` | 0 (off) | most of its price, in %, an option may stand to lose to time |
+| `signal.decay_minutes` | 30 | minutes of time decay the two above count |
 | `signal.signal_ttl_seconds` | 300 | time before an untraded signal lapses |
 | `signal.levels` | `atr` | `atr`: stop from the index's 1-minute ATR through delta, target a multiple of it; `pct`: the two below |
 | `signal.atr_period` / `atr_stop_mult` / `reward_risk` | 25 / 3 / 1.5 | the ATR's candles, the stop in index ATRs, the target in stops |

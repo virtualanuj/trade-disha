@@ -23,6 +23,7 @@ const REASON_TEXT: Record<NonNullable<GateOut['reason']>, string> = {
   no_setup: 'bias too weak for a setup',
   flow_not_confirmed: 'setup in place, waiting for order flow to agree',
   spread_wide: 'setup and order flow agree, but bid-ask spread too wide',
+  decay_fast: 'the option would lose too much of its price to time',
   disabled: 'bullion signals are switched off in the config',
   event_pause: 'paused around a US data release',
 }
@@ -135,7 +136,11 @@ function ActiveSignal({
       </div>
       {signal.delta_used != null ? (
         <div className="mt-1 text-[10px] text-fg-muted">
-          delta {signal.delta_used.toFixed(2)} used for point conversion
+          delta {signal.delta_used.toFixed(2)}
+          {signal.gamma_used != null && signal.decay_used != null
+            ? `, gamma ${signal.gamma_used.toFixed(4)} and ₹${signal.decay_used.toFixed(2)} of time decay`
+            : ''}{' '}
+          used for point conversion
         </div>
       ) : null}
       <Greeks signal={signal} />

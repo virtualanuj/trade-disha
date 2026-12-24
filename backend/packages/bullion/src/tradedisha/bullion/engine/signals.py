@@ -65,18 +65,18 @@ def future_level_set(
         target, stop = round_levels(
             direction, entry, *atr_levels(side, entry, dist, b.reward_risk), FUTURE_TICK
         )
-        return "atr", target, stop, b.reward_risk * dist, dist, None
+        return Levels("atr", target, stop, b.reward_risk * dist, dist)
     target = entry * (1 + side * b.target_pct / 100)
     stop = entry * (1 - side * b.stop_pct / 100)
-    return "pct", *round_levels(direction, entry, target, stop, FUTURE_TICK), None, None, None
+    return Levels("pct", *round_levels(direction, entry, target, stop, FUTURE_TICK))
 
 
 def future_levels(
     direction: Direction, entry: float, p: BullionParams, candles: Sequence[Candle] = ()
 ) -> tuple[float, float]:
     """(target, stop) of `future_level_set`."""
-    _, target, stop, *_ = future_level_set(direction, entry, p, candles)
-    return target, stop
+    levels = future_level_set(direction, entry, p, candles)
+    return levels.target, levels.stop
 
 
 class BullionSignalEngine:
@@ -254,7 +254,7 @@ class BullionSignalEngine:
         near = self._tracker.contracts[metal].near
         direction = self._direction(b.bias.bias)
         entry = tick.ltp
-        basis, target, stop, target_pts, stop_pts, _ = future_level_set(
+        basis, target, stop, target_pts, stop_pts, *_ = future_level_set(
             direction, entry, p, self._tracker.closed_candles(metal)
         )
         spread = (
