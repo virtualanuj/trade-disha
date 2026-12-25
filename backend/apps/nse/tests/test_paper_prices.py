@@ -8,13 +8,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tradedisha.core.connections import EXCHANGE_FEED
+from tradedisha.core.connections.connector import EXCHANGE_FEED
 from tradedisha.core.engine.trading import Price
 from tradedisha.core.feed.provider import Tick
 from tradedisha.testsupport.app import app_state, publish, wait_until
 from tradedisha.testsupport.nse import fire_index_signal, hold_option_prices, nse
 from tradedisha.testsupport.paper import IndexPaperHarness, at
-from tradedisha.trade.trades import PaperError, PaperTrade
+from tradedisha.trade.paper_trade import PaperError, PaperTrade
 
 if TYPE_CHECKING:
     from fastapi.testclient import TestClient

@@ -8,7 +8,7 @@ from typing import Any
 import httpx
 import pytest
 
-from tradedisha.core.connections import MarketDaySource
+from tradedisha.core.connections.sources import MarketDaySource
 from tradedisha.core.market.days import MarketDay
 from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.upstox import upstox_rest

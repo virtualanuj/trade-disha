@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from tradedisha.core.clock import MarketClock, epoch_ms_now, ms_to_ist
 from tradedisha.core.config import settings_as
-from tradedisha.core.connections import EXCHANGE_FEED, Role
+from tradedisha.core.connections.connector import EXCHANGE_FEED, Role
 from tradedisha.core.engine.share_book import (
     BuyIn,
     CompanyEvent,

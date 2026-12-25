@@ -12,7 +12,7 @@ from tradedisha.core.market.days import MarketDay
 from tradedisha.testsupport.app import app_state, on_loop
 from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.trade import closed_trade
-from tradedisha.trade.trades import PaperTradeStore
+from tradedisha.trade.trade_store import PaperTradeStore
 
 EXPIRY = date(2026, 11, 17)  # a Tuesday
 MONDAY = date(2026, 11, 16)

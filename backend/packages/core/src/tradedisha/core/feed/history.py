@@ -1,5 +1,5 @@
 """Minute history of a contract, for research: the candle, the error a source raises
-(besides `core:connections.py:LoginNeededError`), and the `HistorySource` a connector
+(besides `core:connections/sources.py:LoginNeededError`), and the `HistorySource` a connector
 implements (Upstox's is `upstox:feed/history.py`).
 
 Research reads history only through this interface: never a broker's URL or its token.

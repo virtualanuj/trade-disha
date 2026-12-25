@@ -15,7 +15,7 @@ import logging
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
 
-from tradedisha.core.connections import CandleSource
+from tradedisha.core.connections.sources import CandleSource
 from tradedisha.core.market.candles import MINUTE_MS, Candle, CandleBuilder
 
 log = logging.getLogger(__name__)

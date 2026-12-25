@@ -23,7 +23,7 @@ class FeedHealthOut(BaseModel):
 
 
 class ConnectionOut(BaseModel):
-    """A connection a role is bound to (`core:connections.py`): its stream's state
+    """A connection a role is bound to (`core:connections/connector.py`): its stream's state
     (connecting, connected, disconnected; idle while none is open) and its login."""
 
     name: str

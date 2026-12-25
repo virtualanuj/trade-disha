@@ -8,7 +8,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from tradedisha.core.connections import options
+from tradedisha.core.connections.sources import options
 from tradedisha.upstox.instruments.master import parse_commodity_options, read_instruments
 
 EXPIRY_MS = 1_798_482_599_000  # 28/12/2026 23:59:59 IST

@@ -13,9 +13,10 @@ from typing import TYPE_CHECKING, Any
 from tradedisha.core.engine.share_book import ShareBook, ShareBookSpec
 from tradedisha.core.engine.trading import BookSpec, TradeBook
 from tradedisha.trade.bank import PaperBank
+from tradedisha.trade.paper_trade import PaperTrade
 from tradedisha.trade.parameters import TradeParams
 from tradedisha.trade.shares.book import ShareOrders
-from tradedisha.trade.trades import PaperTrade, PaperTradeManager
+from tradedisha.trade.trades import PaperTradeManager
 
 if TYPE_CHECKING:
     from tradedisha.core.market.session import Session

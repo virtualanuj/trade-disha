@@ -30,7 +30,7 @@ import httpx
 from websockets.asyncio.client import connect as _ws_connect
 
 from tradedisha.core.clock import epoch_ms_now
-from tradedisha.core.connections import SPOT_PREFIX, spot_key
+from tradedisha.core.connections.sources import SPOT_PREFIX, spot_key
 from tradedisha.core.feed.provider import Tick
 
 log = logging.getLogger(__name__)

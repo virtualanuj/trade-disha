@@ -15,7 +15,7 @@ from urllib.parse import quote
 
 import httpx
 
-from tradedisha.core.connections import LoginNeededError, OptionSnapshot
+from tradedisha.core.connections.sources import LoginNeededError, OptionSnapshot
 from tradedisha.core.market.candles import MINUTE_MS, Candle
 from tradedisha.upstox.feed.history import EXPIRED_MINUTES, expired_key
 

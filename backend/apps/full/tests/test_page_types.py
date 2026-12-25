@@ -12,7 +12,7 @@ import pytest
 from pydantic import BaseModel
 
 from tradedisha.core.config import REPO_ROOT
-from tradedisha.core.connections import installed_connectors
+from tradedisha.core.connections.connector import installed_connectors
 from tradedisha.core.modules import select_app
 from tradedisha.testsupport.apps import declaration
 

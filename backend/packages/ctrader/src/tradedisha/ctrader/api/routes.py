@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from tradedisha.core.api.deps import State
 from tradedisha.core.app_state import AppState
 from tradedisha.core.config import settings_as
-from tradedisha.core.connections import SPOT_METALS
+from tradedisha.core.connections.connector import SPOT_METALS
 from tradedisha.core.logs import masked
 from tradedisha.ctrader.auth import CtraderError
 from tradedisha.ctrader.config import CtraderSettings

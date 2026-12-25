@@ -18,7 +18,8 @@ from tradedisha.bullion.market.world import WorldTracker
 from tradedisha.bullion.parameters import BullionParams
 from tradedisha.coinbase.connection import CoinbaseConnection
 from tradedisha.coinbase.rest import CoinbaseRest
-from tradedisha.core.connections import METAL_FUTURES, FuturesContract, bindings
+from tradedisha.core.connections.connector import METAL_FUTURES, bindings
+from tradedisha.core.connections.sources import FuturesContract
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.market.candles import MINUTE_MS, Candle
 from tradedisha.core.market.session import Session

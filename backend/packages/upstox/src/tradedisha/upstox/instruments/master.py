@@ -19,7 +19,7 @@ from typing import Any, Literal, cast
 import httpx
 
 from tradedisha.core.clock import ms_to_ist
-from tradedisha.core.connections import InstrumentRequest, Segment, futures, options
+from tradedisha.core.connections.sources import InstrumentRequest, Segment, futures, options
 from tradedisha.core.instruments.models import Instrument, InstrumentType
 
 MASTER_URL = "https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz"

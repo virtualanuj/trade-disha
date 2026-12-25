@@ -14,7 +14,7 @@ from tradedisha.testsupport.nse import hold_option_prices, open_index_trade
 from tradedisha.testsupport.paper import BankHarness, at
 from tradedisha.testsupport.trade import closed_trade
 from tradedisha.trade.bank import DayCash
-from tradedisha.trade.trades import PaperTradeStore
+from tradedisha.trade.trade_store import PaperTradeStore
 
 if TYPE_CHECKING:
     from fastapi.testclient import TestClient

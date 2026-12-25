@@ -21,7 +21,7 @@ from dotenv import dotenv_values
 
 from tradedisha.core.apps import app_file_name, installed_apps
 from tradedisha.core.config import ENV_PREFIX, CoreSettings, home_dir, own_fields
-from tradedisha.core.connections import installed_connectors
+from tradedisha.core.connections.connector import installed_connectors
 from tradedisha.core.modules import app_modules, select_app
 
 

@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 
 from tradedisha.core.clock import IST, MarketClock, ist_to_ms, ms_to_ist
-from tradedisha.core.connections import CandleSource, LoginNeededError
+from tradedisha.core.connections.sources import CandleSource, LoginNeededError
 from tradedisha.core.instruments.models import Instrument, StrikePair
 from tradedisha.core.market.candles import MINUTE_MS, Candle
 from tradedisha.nse.instruments.resolve import option_expiries

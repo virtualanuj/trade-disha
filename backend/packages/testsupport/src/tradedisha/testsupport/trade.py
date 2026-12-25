@@ -7,7 +7,8 @@ from dataclasses import replace
 from typing import Any
 
 from tradedisha.core.engine.trading import TradeBook
-from tradedisha.trade.trades import PaperTrade, PaperTradeManager
+from tradedisha.trade.paper_trade import PaperTrade
+from tradedisha.trade.trades import PaperTradeManager
 
 
 def manager_of(book: TradeBook | None) -> PaperTradeManager[Any]:

@@ -10,7 +10,7 @@ from datetime import date, datetime, time, timedelta
 import pytest
 
 from tradedisha.core.clock import IST, MarketCalendar, MarketClock, ist_to_ms, ms_to_ist
-from tradedisha.core.connections import LoginNeededError
+from tradedisha.core.connections.sources import LoginNeededError
 from tradedisha.core.instruments.models import Instrument
 from tradedisha.core.market.candles import Candle
 from tradedisha.core.store.db import connect

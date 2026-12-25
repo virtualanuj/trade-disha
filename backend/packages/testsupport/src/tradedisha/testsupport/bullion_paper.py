@@ -16,8 +16,9 @@ from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.testsupport.bullion import SILVER_KEY, SignalHarness, at
 from tradedisha.trade.bank import PaperBank
+from tradedisha.trade.paper_trade import PaperTrade
 from tradedisha.trade.parameters import TradeParams
-from tradedisha.trade.trades import PaperTrade, PaperTradeManager
+from tradedisha.trade.trades import PaperTradeManager
 
 
 class PaperHarness(SignalHarness):

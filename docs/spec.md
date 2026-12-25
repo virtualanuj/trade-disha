@@ -99,7 +99,7 @@ TradeDisha/
 │   ├── packages/                # each: pyproject.toml, src/tradedisha/<package>/, tests/
 │   │   ├── core/                # clock, config (CoreSettings), events, logs, app_state and
 │   │   │                        # main (build_state), apps (AppDeclaration), modules (the
-│   │   │                        # seam: AppModule, MarketPart), connections
+│   │   │                        # seam: AppModule, MarketPart); connections/
 │   │   │                        # (the protocols, the hub, the connector registry);
 │   │   │                        # feed/ (provider interface, tick bus, replay, synthetic,
 │   │   │                        # the history interface); instruments/ (models, months,
@@ -145,15 +145,18 @@ TradeDisha/
 │   │   │                        # (part: SharesMarket; tracker), store/ (the shares added by
 │   │   │                        # hand); api/ (the list, one share's socket, frames)
 │   │   ├── trade/               # module (TradeModule, a feature: no market); desk (opens each
-│   │   │                        # market's book), trades, charges, payments, settlement, bank,
-│   │   │                        # hints, parameters; shares/ (the share book: orders, fills,
-│   │   │                        # lots, charges, company events, auctions, loans); store/
-│   │   │                        # (its tables); api/ (trades, share book, trade path, frames)
+│   │   │                        # market's book), trades (the manager), paper_trade (a trade),
+│   │   │                        # trade_store, trade_stats, charges, payments, settlement, bank,
+│   │   │                        # statement, hints, parameters; shares/ (the share book: orders,
+│   │   │                        # refusals, positions, fills, lots, charges, company events,
+│   │   │                        # auctions, loans); store/ (its tables); api/ (trades, share
+│   │   │                        # book, trade path, frames)
 │   │   └── testsupport/         # test helpers and fixtures (a pytest plugin); development only
 │   └── apps/                    # full, nse, shares, bullion: each a declaration (markets in the
 │                                # order the session drives them, features, connectors,
 │                                # role bindings) as a `tradedisha.apps` entry point; full's
-│                                # tests/ hold the tests that need the whole app
+│                                # tests/ hold the tests that need two markets
+│                                # at once or every package (§29.2)
 ├── frontend/
 │   ├── package.json
 │   ├── vite.config.ts           # the app alias (@app/modules) and appGuard
@@ -775,7 +778,7 @@ either repairs the currency and crude contracts, which share the socket.
 
 ## 6. Connections and stand-in feeds
 
-*Package:* `core` (`core:connections.py`, `core:feed/`); each connector implements a
+*Package:* `core` (`core:connections/`, `core:feed/`); each connector implements a
 connection (§14, §15).
 
 ### 6.1 Provider interface and connections
@@ -818,7 +821,8 @@ class Tick:
 `reconnects`, `subscribed`, `provider` and `limited` (the broker refused the socket: too
 many open, its connection limit). Each provider also has a `name`.
 
-**Connections** (`core:connections.py`). A connection is infrastructure that markets
+**Connections** (`core:connections/`: `sources.py` what a market may ask for, `connector.py` what a
+connector declares, `hub.py`, `stand_in.py`). A connection is infrastructure that markets
 share; a market owns the keys it asks for, never the connection.
 
 - A connector package implements `Connection`: a `name`, `auth_state()`, `login_kind()` (`daily`,
@@ -1022,7 +1026,8 @@ stop} (§21.2).
 
 ## 8. Paper trading
 
-*Package:* `trade` (`trade:trades.py`, `trade:bank.py`, `trade:hints.py`), a feature an app
+*Package:* `trade` (`trade:trades.py`, `trade:paper_trade.py`, `trade:bank.py`, `trade:statement.py`,
+`trade:hints.py`), a feature an app
 lists (§2.2); its evening settlements and the shares' orders and lots (§8.12) are tables of its own
 and the rest are in core's schema (§9); on the page,
 `frontend/src/modules/trade/` (§11.4);
@@ -1069,7 +1074,7 @@ refused with a 409, and the signal stays active.
 **Opened by hand.** The trader can also open a paper trade with no signal behind it: any
 option in the chain window (the chain's expiry), or a bullion contract's near-month future
 (GOLD, GOLDM, SILVER or SILVERM), bought or sold. It is stored like any other trade, with
-`signal_id = 'manual'` (`trade:trades.py:MANUAL_SIGNAL_ID`; a signal id is twelve hex
+`signal_id = 'manual'` (`trade:paper_trade.py:MANUAL_SIGNAL_ID`; a signal id is twelve hex
 digits, so none can clash).
 
 ```
@@ -3239,7 +3244,7 @@ Analytics Token (§14.4).
   and the Upstox socket is closed (`Session.drop_feed()` → `UpstoxProvider.drop()`).
   The login belongs to the Upstox connection (`upstox:connection.py:UpstoxConnection`):
   its state is the exchange feed's `auth` in the health response, and its REST calls
-  raise `LoginNeededError` (`core:connections.py`) without a token or on a 401.
+  raise `LoginNeededError` (`core:connections/sources.py`) without a token or on a 401.
   Nothing else is torn down: the feed reads as down (degraded mode, §4) and the provider
   keeps polling once a second for a token, so the next login reconnects and re-subscribes
   without a restart. 400 when the feed needs no login. The top bar's rightmost control is
@@ -3396,7 +3401,7 @@ US hours. They come from the `spot_metals` connection (§6.1): cTrader's Open AP
 over one WebSocket to `demo.ctraderapi.com:5036` (`TRADEDISHA_CTRADER_HOST=live` for the
 live server), on the live feed when cTrader is set up (§15.1); the hub opens it once
 credentials exist. Symbols are bullion's `ctrader_symbols` (gold XAUUSD, silver XAGUSD),
-the keys core's spot keys (`core:connections.py:spot_key`).
+the keys core's spot keys (`core:connections/sources.py:spot_key`).
 
 **Market data only.** cTrader's API can trade; this client cannot. It sends only the
 messages in `SENDABLE`: application auth (2100), the accounts for the token (2149),
@@ -4634,8 +4639,8 @@ and bullion liveness (§23.2).
   package and the tests, no `Any` in public signatures, pydantic models at the API and
   settings boundaries, pure functions for all trading maths, docstrings on public
   functions stating units and conventions (IST vs UTC, % vs fraction). Modules are aimed at
-  ~300 lines; the largest are candidates to split: `trade:shares/book.py` (~1,700) and
-  `trade:trades.py` (~1,400), then `nse:market/part.py` and `core:market/session.py` (~870
+  ~300 lines; the largest are candidates to split: `trade:shares/book.py` (~1,500) and
+  `trade:trades.py` (~1,000), then `nse:market/part.py` and `core:market/session.py` (~870
   each).
 - **TypeScript**: `strict: true`, ESLint (typescript-eslint strict + react-hooks +
   jsx-a11y) with zero warnings, Prettier, no `any`. API types are a hand-written mirror of

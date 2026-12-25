@@ -20,9 +20,9 @@ from tradedisha.testsupport.share_book import (
     TUESDAY,
     ShareHarness,
 )
-from tradedisha.trade.shares.book import Position
+from tradedisha.trade.paper_trade import PaperError
 from tradedisha.trade.shares.funding import interest_for, margin_for, too_far
-from tradedisha.trade.trades import PaperError
+from tradedisha.trade.shares.positions import Position
 
 NEXT_THURSDAY = date(2026, 12, 17)
 

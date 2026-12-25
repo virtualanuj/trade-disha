@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from tradedisha.core.api.deps import State
 from tradedisha.core.app_state import AppState
 from tradedisha.core.clock import epoch_ms_now
-from tradedisha.core.connections import Segment
+from tradedisha.core.connections.sources import Segment
 from tradedisha.core.modules import tick_stores
 from tradedisha.core.store.owners import (
     PrunePlan,

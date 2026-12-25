@@ -26,18 +26,12 @@ from tradedisha.trade.api.share_book import (
     closed_lots,
     events_done,
 )
-from tradedisha.trade.bank import SHARES, StatementKind
 from tradedisha.trade.desk import TradeDesk
-from tradedisha.trade.trades import (
-    LevelChange,
-    PaperError,
-    PaperTrade,
-    PaperTradeManager,
-    PaperTradeStore,
-    Product,
-    TradeStats,
-    trade_stats,
-)
+from tradedisha.trade.paper_trade import LevelChange, PaperError, PaperTrade, Product
+from tradedisha.trade.statement import SHARES, StatementKind
+from tradedisha.trade.trade_stats import TradeStats, trade_stats
+from tradedisha.trade.trade_store import PaperTradeStore
+from tradedisha.trade.trades import PaperTradeManager
 
 router = APIRouter()
 

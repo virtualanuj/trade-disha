@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta
 from functools import partial
 
 from tradedisha.core.clock import IST, ist_to_ms
-from tradedisha.core.connections import Quote
+from tradedisha.core.connections.sources import Quote
 from tradedisha.core.engine.share_book import CompanyEvent
 from tradedisha.core.engine.share_sessions import Phase, ShareDay
 from tradedisha.core.engine.signal_common import round_to_tick

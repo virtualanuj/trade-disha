@@ -15,7 +15,7 @@ from tradedisha.testsupport.app import app_state, next_frame, read_hello
 from tradedisha.testsupport.paper import BankHarness, at
 from tradedisha.trade.bank import Arrival
 from tradedisha.trade.desk import TradeDesk
-from tradedisha.trade.trades import PaperError, PaperTrade
+from tradedisha.trade.paper_trade import PaperError, PaperTrade
 
 if TYPE_CHECKING:
     from fastapi.testclient import TestClient

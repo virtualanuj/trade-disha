@@ -16,7 +16,7 @@ from tradedisha.testsupport.bullion import (
     gold_signal,
 )
 from tradedisha.testsupport.bullion_paper import banked
-from tradedisha.trade.trades import PaperError
+from tradedisha.trade.paper_trade import PaperError
 
 # a GOLD lot at ₹1,35,000: its 10 % margin, and its charges going in
 GOLD_MARGIN = 1_350_000.0

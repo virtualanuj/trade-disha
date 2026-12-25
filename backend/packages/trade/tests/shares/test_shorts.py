@@ -18,9 +18,9 @@ from tradedisha.testsupport.share_book import (
     TUESDAY,
     ShareHarness,
 )
+from tradedisha.trade.paper_trade import PaperError
 from tradedisha.trade.shares.lots import Lot, close
 from tradedisha.trade.shares.money import Move, sold
-from tradedisha.trade.trades import PaperError
 
 DAY = "2026-12-10"
 

@@ -19,7 +19,7 @@ from typing import Literal, Protocol
 import httpx
 
 from tradedisha.core.clock import epoch_ms_now
-from tradedisha.core.connections import LoginNeededError, LoginState, NewsSource
+from tradedisha.core.connections.sources import LoginNeededError, LoginState, NewsSource
 from tradedisha.core.events import AuthChanged, EventBus, NewsChanged, ParametersChanged
 
 log = logging.getLogger(__name__)

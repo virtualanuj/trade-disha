@@ -6,7 +6,7 @@ from __future__ import annotations
 import pytest
 
 from tradedisha.testsupport.paper import IndexPaperHarness
-from tradedisha.trade.trades import PaperError
+from tradedisha.trade.paper_trade import PaperError
 
 
 def test_a_signal_trade_gets_new_levels_and_the_next_tick_uses_them() -> None:

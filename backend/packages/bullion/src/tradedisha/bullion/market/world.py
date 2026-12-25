@@ -1,7 +1,7 @@
 """World spot gold and silver for bullion (spec §24.2): XAUUSD and XAGUSD from cTrader.
 
 The ticks come from the `spot_metals` connection (cTrader's `ctrader:feed/stream.py`) on the
-same tick bus under `CT|<symbol>` keys (`core:connections.py:spot_key`), so they
+same tick bus under `CT|<symbol>` keys (`core:connections/sources.py:spot_key`), so they
 are side markets like MCX: never the index candles, index or MCX liveness, or `ticks`;
 recorded in `bullion_ticks`, which is how a replay has them. The tracker keeps its own
 1-minute candles, the latest quote and the previous close, and gives each metal's series to
@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from tradedisha.core.connections import FUTURES_PREFIX, spot_key, world_future_key
+from tradedisha.core.connections.sources import FUTURES_PREFIX, spot_key, world_future_key
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.indicators import EvidenceInfo

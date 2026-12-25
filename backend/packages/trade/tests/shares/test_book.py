@@ -23,8 +23,8 @@ from tradedisha.testsupport.share_book import (
     TUESDAY,
     ShareHarness,
 )
+from tradedisha.trade.paper_trade import PaperError
 from tradedisha.trade.shares.lots import Product
-from tradedisha.trade.trades import PaperError
 
 
 @pytest.fixture

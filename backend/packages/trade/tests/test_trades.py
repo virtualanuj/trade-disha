@@ -10,7 +10,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from tradedisha.core.engine.signal_common import Direction, round_levels
-from tradedisha.trade.trades import MANUAL_SIGNAL_ID, check_levels
+from tradedisha.trade.paper_trade import MANUAL_SIGNAL_ID, check_levels
 
 
 def test_the_manual_id_can_never_be_a_signal_id() -> None:

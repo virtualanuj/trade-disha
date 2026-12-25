@@ -16,7 +16,7 @@ from dataclasses import dataclass, replace
 from datetime import date
 
 from tradedisha.bullion.indicators.futures import MinuteBook
-from tradedisha.core.connections import (
+from tradedisha.core.connections.sources import (
     CandleSource,
     InstrumentSource,
     Quote,

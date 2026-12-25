@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from tradedisha.core import main
 from tradedisha.core.config import CoreSettings
-from tradedisha.core.connections import ConnectorContext
+from tradedisha.core.connections.connector import ConnectorContext
 from tradedisha.core.main import create_app
 from tradedisha.testsupport.app import read_hello
 from tradedisha.testsupport.apps import app_settings

@@ -11,7 +11,7 @@ import pytest
 from tradedisha.core.engine.signal_common import rescale_levels
 from tradedisha.nse.engine.signals import OPTION_TICK
 from tradedisha.testsupport.paper import IndexPaperHarness
-from tradedisha.trade.trades import PaperError
+from tradedisha.trade.paper_trade import PaperError
 
 EXPIRY = date(2026, 11, 17)
 

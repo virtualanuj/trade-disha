@@ -121,7 +121,7 @@ close" (or "on from the next minute close" when a factor is switched back on).
 | The stored bias and the chart's lines | `core:engine/bias_common.py` |
 | The signal, its table, rounding to the tick and live levels | `core:engine/signal_common.py` |
 | ATR-sized target and stop | `core:indicators/levels.py` |
-| Paper trades and their exits, hints, the paper bank | `trade:trades.py`, `trade:hints.py`, `trade:bank.py` |
+| Paper trades and their exits, hints, the paper bank | `trade:trades.py`, `trade:paper_trade.py`, `trade:hints.py`, `trade:bank.py` |
 | Parameter versions and factor switches | `core:parameters/service.py` (`set_factor`), `core:parameters/model.py` |
 
 ---

@@ -13,13 +13,8 @@ import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 
 from tradedisha.core.config import settings_as
-from tradedisha.core.connections import (
-    SPOT_PREFIX,
-    AuthState,
-    ConnectorContext,
-    LoginKind,
-    spot_key,
-)
+from tradedisha.core.connections.connector import AuthState, ConnectorContext, LoginKind
+from tradedisha.core.connections.sources import SPOT_PREFIX, spot_key
 from tradedisha.core.events import CtraderChanged, EventBus
 from tradedisha.core.feed.provider import FeedHealth, Tick
 from tradedisha.core.market.candles import Candle
@@ -63,7 +58,7 @@ class CtraderConnection:
         self._events = events
         self._now_ms = now_ms
         self.socket_factory: SocketFactory = open_socket  # tests fake the socket
-        # set by the session before the stream opens (core:connections.py:SpotHistory)
+        # set by the session before the stream opens (core:connections/sources.py:SpotHistory)
         self.on_history: Callable[[str, list[Candle], float | None], None] | None = None
         self.on_gap: Callable[[str, list[Candle]], None] | None = None
         self._checked_ms = 0

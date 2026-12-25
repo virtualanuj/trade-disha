@@ -13,7 +13,7 @@ from datetime import date
 from statistics import fmean
 
 from tradedisha.core.clock import MarketClock, epoch_ms_now, ms_to_ist
-from tradedisha.core.connections import InstitutionSource
+from tradedisha.core.connections.sources import InstitutionSource
 from tradedisha.core.market.institutions import InstitutionDay
 from tradedisha.nse.indicators.institutions import InstitutionSnapshot
 from tradedisha.nse.store.institutions import InstitutionStore

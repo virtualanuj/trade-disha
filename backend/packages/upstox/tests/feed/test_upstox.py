@@ -7,7 +7,7 @@ from collections.abc import AsyncIterator
 import httpx
 import pytest
 
-from tradedisha.core.connections import LoginNeededError
+from tradedisha.core.connections.sources import LoginNeededError
 from tradedisha.core.feed.provider import Tick
 from tradedisha.upstox.feed.client import (
     UpstoxProvider,

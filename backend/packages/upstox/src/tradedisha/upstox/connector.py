@@ -1,10 +1,10 @@
-"""Upstox's entry in `tradedisha.connectors` (core:connections.py): how to open it, its
+"""Upstox's entry in `tradedisha.connectors` (core:connections/connector.py): how to open it, its
 routes (the login, Admin -> Upstox) and the research tool's offline sources (minute
 history, kept files)."""
 
 from pathlib import Path
 
-from tradedisha.core.connections import ConnectorDeclaration
+from tradedisha.core.connections.connector import ConnectorDeclaration
 from tradedisha.core.feed.history import HistorySource
 from tradedisha.core.store.feed_events import EventKind
 from tradedisha.upstox.api.admin import router as admin_router

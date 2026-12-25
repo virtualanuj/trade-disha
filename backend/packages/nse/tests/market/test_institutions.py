@@ -9,7 +9,7 @@ from datetime import date, datetime, time, timedelta
 import pytest
 
 from tradedisha.core.clock import IST, MarketCalendar, MarketClock, ist_to_ms
-from tradedisha.core.connections import LoginNeededError
+from tradedisha.core.connections.sources import LoginNeededError
 from tradedisha.core.market.institutions import InstitutionDay
 from tradedisha.core.store.db import connect
 from tradedisha.nse.market.institutions import HISTORY_FROM, RETRY_MS, USUAL_DAYS, Institutions

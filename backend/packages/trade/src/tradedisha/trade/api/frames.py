@@ -11,7 +11,7 @@ from tradedisha.core.market.session import Session
 from tradedisha.trade.api.share_book import share_book_out
 from tradedisha.trade.api.trades import bank_out, open_trades, today_trades, trade_out
 from tradedisha.trade.desk import TradeDesk
-from tradedisha.trade.trades import PaperTrade
+from tradedisha.trade.paper_trade import PaperTrade
 
 
 class TradeFrames(FrameSource):

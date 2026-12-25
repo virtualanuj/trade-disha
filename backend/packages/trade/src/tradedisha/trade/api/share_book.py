@@ -19,17 +19,18 @@ from tradedisha.core.store.ticks import day_bounds_ms
 from tradedisha.trade.api.common import ChargeOut, charges_out, refused
 from tradedisha.trade.charges import OrderCharges, charge_lines
 from tradedisha.trade.desk import TradeDesk
-from tradedisha.trade.shares.book import OrderQuote, Position, ShareOrders
+from tradedisha.trade.paper_trade import PaperError
+from tradedisha.trade.shares.book import OrderQuote, ShareOrders
 from tradedisha.trade.shares.fills import Side
 from tradedisha.trade.shares.lots import Lot, Product, Reason, Traded
 from tradedisha.trade.shares.orders import Order, OrderRequest, OrderState, Quality
+from tradedisha.trade.shares.positions import Position
 from tradedisha.trade.shares.store import (
     ShareEvent,
     ShareEventKind,
     ShareEventState,
     ShareStore,
 )
-from tradedisha.trade.trades import PaperError
 
 router = APIRouter()
 

@@ -16,7 +16,7 @@ from tradedisha.testsupport.bullion import GOLD_KEY, SILVER_KEY, at, bullion_bia
 from tradedisha.testsupport.bullion_paper import PaperHarness
 from tradedisha.testsupport.clock import M
 from tradedisha.trade.bank import Arrival
-from tradedisha.trade.trades import PaperError, PaperTrade
+from tradedisha.trade.paper_trade import PaperError, PaperTrade
 
 MONDAY = date(2026, 11, 16)
 TUESDAY = date(2026, 11, 17)

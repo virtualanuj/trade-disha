@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from tradedisha.bullion.market.world import WorldTracker
 from tradedisha.core.clock import epoch_ms_now
-from tradedisha.core.connections import FuturesContract
+from tradedisha.core.connections.sources import FuturesContract
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.market.session import Session

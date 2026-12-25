@@ -12,7 +12,7 @@ from hypothesis import strategies as st
 
 from tradedisha.testsupport.paper import BankHarness, IndexPaperHarness, at
 from tradedisha.trade.bank import PaperBank
-from tradedisha.trade.trades import PaperError
+from tradedisha.trade.paper_trade import PaperError
 
 NEXT_DAY = date(2026, 11, 13)  # after the harness's Thursday
 

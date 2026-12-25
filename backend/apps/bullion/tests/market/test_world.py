@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from tradedisha.bullion.api import snapshot as snapshot_api
 from tradedisha.bullion.market.world import WorldTracker
 from tradedisha.core.config import CoreSettings
-from tradedisha.core.connections import SPOT_METALS, Connection
+from tradedisha.core.connections.connector import SPOT_METALS, Connection
 from tradedisha.core.events import CandlesRepaired
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.main import create_app

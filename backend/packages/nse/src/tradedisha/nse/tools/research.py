@@ -33,12 +33,8 @@ from typing import Any
 from tradedisha.core.appsettings import load_settings
 from tradedisha.core.clock import ms_to_ist
 from tradedisha.core.config import settings_as
-from tradedisha.core.connections import (
-    ConnectorDeclaration,
-    InstrumentSource,
-    LoginNeededError,
-    installed_connectors,
-)
+from tradedisha.core.connections.connector import ConnectorDeclaration, installed_connectors
+from tradedisha.core.connections.sources import InstrumentSource, LoginNeededError
 from tradedisha.core.market.days import NSE, MarketDays
 from tradedisha.core.modules import AppModule, installed_modules
 from tradedisha.nse.config import NseSettings

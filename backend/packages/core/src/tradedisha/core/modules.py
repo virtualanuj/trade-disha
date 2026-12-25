@@ -20,7 +20,8 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from tradedisha.core.apps import AppDeclaration, UnknownAppError, find_app, installed_apps
 from tradedisha.core.config import CoreSettings
-from tradedisha.core.connections import Connection, InstrumentSource, Role, installed_connectors
+from tradedisha.core.connections.connector import Connection, Role, installed_connectors
+from tradedisha.core.connections.sources import InstrumentSource
 from tradedisha.core.parameters.model import CORE_SECTION, ParamSection
 from tradedisha.core.parameters.service import ParameterService
 from tradedisha.core.store.feed_events import CORE_EVENT_KINDS, EventKind

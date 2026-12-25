@@ -12,7 +12,7 @@ import pytest
 
 from tradedisha.testsupport.bullion import SILVER_KEY, attach_desk, gold_minute
 from tradedisha.testsupport.bullion_paper import banked
-from tradedisha.trade.trades import PaperError, PaperTrade
+from tradedisha.trade.paper_trade import PaperError, PaperTrade
 
 if TYPE_CHECKING:
     from fastapi.testclient import TestClient

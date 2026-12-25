@@ -27,59 +27,46 @@ from __future__ import annotations
 import logging
 import sqlite3
 import uuid
-from collections.abc import Callable, Iterable
-from dataclasses import asdict, astuple, dataclass, fields, replace
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
-from typing import TYPE_CHECKING, Literal
 
 from tradedisha.core.clock import IST, MarketClock, ist_to_ms, ms_to_ist
 from tradedisha.core.engine.aggregator import Label
 from tradedisha.core.engine.bias_common import BiasComputed
-from tradedisha.core.engine.signal_common import (
-    OPTION_DIRECTIONS,
-    Direction,
-    ManualContract,
-    round_to_tick,
-)
+from tradedisha.core.engine.signal_common import Direction, ManualContract, round_to_tick
 from tradedisha.core.engine.trading import Price, SignalSource, TradeRules
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import SubscriptionChange
-from tradedisha.core.store.db import transaction
+from tradedisha.trade.bank import PaperBank
 from tradedisha.trade.charges import (
     OrderCharges,
     Rates,
     charge_lines,
-    exercise_charges,
     exit_terms,
     order_charges,
     rates_for,
 )
-from tradedisha.trade.hints import HintInputs, HintKind, trade_hint
+from tradedisha.trade.hints import HintInputs, trade_hint
+from tradedisha.trade.paper_trade import (
+    MANUAL_SIGNAL_ID,
+    ExitReason,
+    FillQuality,
+    HintChange,
+    LevelChange,
+    PaperError,
+    PaperTrade,
+    Product,
+    Warning,
+    check_levels,
+    side_of,
+)
 from tradedisha.trade.parameters import TradeParams
 from tradedisha.trade.payments import Opening, closing, opening
 from tradedisha.trade.settlement import Mark, evening, payoff
-
-if TYPE_CHECKING:
-    from tradedisha.trade.bank import PaperBank
+from tradedisha.trade.trade_store import PaperTradeStore
 
 log = logging.getLogger(__name__)
-
-TradeStatus = Literal["open", "closed"]
-ExitReason = Literal["TARGET", "STOP", "SQUARE_OFF", "MANUAL", "EXPIRY", "DELIVERY", "MARGIN_CALL"]
-# closed by the app because the trader had not: the broker charges for it
-CLOSED_FOR_TRADER: frozenset[ExitReason | None] = frozenset(
-    {"SQUARE_OFF", "DELIVERY", "MARGIN_CALL"}
-)
-Product = Literal["INTRADAY", "CARRY"]
-FillQuality = Literal["live", "after_gap", "stale"]
-Warning = Literal["bias_reversed"]
-
-LevelSource = Literal["entry", "edit"]
-
-# The `signal_id` of every trade opened by hand. Signal ids are twelve hex digits, so no
-# signal can ever have this one.
-MANUAL_SIGNAL_ID = "manual"
-
 
 MAX_LOTS = 100
 
@@ -94,198 +81,6 @@ def _lots_refusal(lots: int | None) -> str | None:
     return None if lots is None or 1 <= lots <= MAX_LOTS else f"lots must be 1 to {MAX_LOTS}"
 
 
-class PaperError(Exception):
-    """The request cannot be honoured right now; `reason` is shown to the trader."""
-
-    def __init__(self, reason: str, *, not_found: bool = False) -> None:
-        super().__init__(reason)
-        self.reason = reason
-        self.not_found = not_found
-
-
-@dataclass(frozen=True)
-class PaperTrade:
-    """One paper trade, open or closed: a `paper_trades` row. Prices are the traded
-    instrument's (option premium or future), in rupees; times are epoch ms."""
-
-    id: str
-    signal_id: str
-    index: str
-    instrument_key: str
-    trading_symbol: str
-    direction: Direction
-    strike: float
-    expiry: str
-    lots: int
-    qty: int
-    signal_entry: float  # the signal's entry price; by hand, the price the ticket showed
-    entry_price: float
-    entry_ts: int
-    slippage: float  # fill minus `signal_entry`
-    target_price: float
-    stop_price: float
-    # the round trip's charges (spec §8.8): while open, as if it closed at its entry price;
-    # closed, what it paid. A trade from before the charges has one flat figure.
-    cost: float
-    status: TradeStatus = "open"
-    exit_price: float | None = None
-    exit_ts: int | None = None
-    exit_reason: ExitReason | None = None
-    exit_fill_quality: FillQuality | None = None
-    exit_price_age_ms: int | None = None
-    gross: float | None = None
-    net: float | None = None
-    warning: Warning | None = None
-    # the margin held in the paper bank while open, 0 for an option (§8.9). A trade from before
-    # the payments held its premium or margin plus its charges.
-    blocked: float = 0.0
-    banked: bool = False  # funded by the paper bank, so its money moves there
-    levels_edited: bool = False  # target or stop changed after it opened
-    # the hint in force: Book profit, Cut loss or Hold, why, and since when; a closed
-    # trade keeps the one it closed under
-    hint: HintKind | None = None
-    hint_reason: str | None = None
-    hint_ts: int | None = None
-    best_price: float | None = None  # the most favourable price since entry
-    # the first Book profit or Cut loss, and the price then: what following it would have made
-    first_exit_hint: HintKind | None = None
-    first_exit_hint_ts: int | None = None
-    first_exit_hint_price: float | None = None
-    rates: Rates | None = None  # what its orders are charged; None before the charges
-    # what opening and closing it moved in the bank at once, what its close brings in later and
-    # the ISO day that arrives (§8.9); all None before the payments, or with no bank
-    opening_cash: float | None = None
-    closing_cash: float | None = None
-    arriving: float | None = None
-    arrives_on: str | None = None
-    # held overnight or not (§8.10); the ISO day a trade switched back from CARRY is squared off
-    # (None: its entry day); and when a margin call closes it unless the bank is funded
-    product: Product = "INTRADAY"
-    square_off_day: str | None = None
-    call_due: int | None = None
-
-    @property
-    def is_open(self) -> bool:
-        return self.status == "open"
-
-    @property
-    def is_manual(self) -> bool:
-        """Opened by hand, with no signal."""
-        return self.signal_id == MANUAL_SIGNAL_ID
-
-    @property
-    def is_option(self) -> bool:
-        return self.direction in OPTION_DIRECTIONS
-
-    @property
-    def bullish(self) -> bool:
-        """Backs a rise: a call or a long future (a bought put backs a fall)."""
-        return self.direction in ("BUY_CE", "BUY_FUT")
-
-    @property
-    def side(self) -> int:
-        """+1 for a bought option or future, -1 for a sold (short) future."""
-        return side_of(self.direction)
-
-    def _orders(
-        self, rates: Rates, price: float, reason: ExitReason | None
-    ) -> tuple[OrderCharges, OrderCharges]:
-        """The charges of the order that opened it, and of closing it at `price` for `reason`:
-        by an order, or at an option's expiry without one."""
-        bought = self.side > 0
-        value = price * self.qty
-        return (
-            order_charges(rates, self.entry_price * self.qty, sale=not bought),
-            exercise_charges(rates, value)
-            if reason == "EXPIRY"
-            else order_charges(rates, value, sale=bought, squared_off=reason in CLOSED_FOR_TRADER),
-        )
-
-    def cost_at(self, price: float, reason: ExitReason | None = None) -> float:
-        """The round trip's charges if the trade closed at `price`; `reason` when the app closes
-        it, None for an order of the trader's."""
-        if self.rates is None:
-            return self.cost
-        return round(sum(o.total for o in self._orders(self.rates, price, reason)), 2)
-
-    def charge_lines(self, price: float | None = None) -> list[tuple[str, float]]:
-        """The charges by name: what a closed trade paid; an open one's if it closed at
-        `price`, or at its entry price when there is none."""
-        if self.rates is None:
-            return [("Flat cost", self.cost)]
-        at = self.exit_price if self.exit_price is not None else price
-        return charge_lines(
-            *self._orders(self.rates, self.entry_price if at is None else at, self.exit_reason)
-        )
-
-    def charge_terms(self) -> tuple[float, float, float]:
-        """(what opening it cost, the closing order's flat part, its % of the value): the page
-        works out the net at any price from these."""
-        if self.rates is None:
-            return self.cost, 0.0, 0.0
-        opening, _ = self._orders(self.rates, self.entry_price, None)
-        return opening.total, *exit_terms(self.rates, sale=self.side > 0)
-
-    def pnl_at(self, price: float) -> tuple[float, float]:
-        """(gross, net) if the trade were closed at `price`."""
-        gross = round(self.side * (price - self.entry_price) * self.qty, 2)
-        return gross, round(gross - self.cost_at(price), 2)
-
-    def hit_target(self, price: float) -> bool:
-        return self.side * (price - self.target_price) >= 0
-
-    def hit_stop(self, price: float) -> bool:
-        return self.side * (price - self.stop_price) <= 0
-
-
-_COLS = [f.name for f in fields(PaperTrade)]
-_DB_COLS = ["idx" if c == "index" else c for c in _COLS]
-
-
-@dataclass(frozen=True)
-class HintChange:
-    """A trade's hint changed: a `paper_trade_hints` row."""
-
-    trade_id: str
-    ts: int
-    hint: HintKind
-    reason: str
-    price: float
-
-
-@dataclass(frozen=True)
-class LevelChange:
-    """One set of levels a trade has had: at entry, then after each edit."""
-
-    trade_id: str
-    ts: int
-    target: float
-    stop: float
-    ltp: float  # the price when they were set
-    source: LevelSource
-
-
-def side_of(direction: Direction) -> int:
-    """+1 for a bought option or future, -1 for a sold (short) future."""
-    return -1 if direction == "SELL_FUT" else 1
-
-
-def check_levels(direction: Direction, price: float, target: float, stop: float) -> str | None:
-    """Why `target` and `stop` cannot stand at `price`, if they cannot: the target must be
-    on the trade's side of the price and the stop on the other (mirrored for a short)."""
-    if target <= 0 or stop <= 0:
-        return "target and stop must be above zero"
-    side = side_of(direction)
-    short = side < 0
-    if side * (target - price) <= 0:
-        where = "below" if short else "above"
-        return f"the target {target:g} must be {where} the price {price:g}"
-    if side * (price - stop) <= 0:
-        where = "above" if short else "below"
-        return f"the stop {stop:g} must be {where} the price {price:g}"
-    return None
-
-
 def _levels_refusal(
     direction: Direction, price: Price, at: float, target: float, stop: float
 ) -> str | None:
@@ -294,132 +89,6 @@ def _levels_refusal(
     return check_levels(direction, at, target, stop) or check_levels(
         direction, price.ltp, target, stop
     )
-
-
-class PaperTradeStore:
-    """`paper_trades`, `paper_trade_levels`, `paper_trade_hints` and `paper_trade_marks`, shared
-    by every market's manager."""
-
-    def __init__(self, conn: sqlite3.Connection) -> None:
-        self._conn = conn
-
-    def upsert(self, t: PaperTrade) -> None:
-        """Write the trade's whole row, replacing any earlier state of it."""
-        with self._conn:
-            self._put(t)
-
-    def settle_evening(self, mark: Mark, t: PaperTrade) -> None:
-        """Record an evening's settlement with the trade as it left it, both or neither."""
-        with transaction(self._conn):
-            self._conn.execute(
-                "INSERT INTO paper_trade_marks"
-                " (trade_id, day, ts, price, gross, cash, arriving, arrives_on, held)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                astuple(mark),
-            )
-            self._put(t)
-
-    def marks(self, trade_id: str | None = None) -> list[Mark]:
-        """The evening settlements of a trade, or of every trade, oldest first."""
-        where, args = ("", ()) if trade_id is None else (" WHERE trade_id = ?", (trade_id,))
-        rows = self._conn.execute(
-            "SELECT trade_id, day, ts, price, gross, cash, arriving, arrives_on, held"
-            f" FROM paper_trade_marks{where} ORDER BY day, trade_id",
-            args,
-        )
-        return [Mark(*r) for r in rows]
-
-    def _put(self, t: PaperTrade) -> None:
-        row = {**asdict(t), "rates": t.rates.to_json() if t.rates else None}
-        self._conn.execute(
-            f"INSERT OR REPLACE INTO paper_trades ({', '.join(_DB_COLS)})"
-            f" VALUES ({','.join('?' * len(_COLS))})",
-            [row[c] for c in _COLS],
-        )
-
-    def get(self, trade_id: str) -> PaperTrade | None:
-        r = self._conn.execute("SELECT * FROM paper_trades WHERE id = ?", (trade_id,)).fetchone()
-        return self._row(r) if r else None
-
-    def read(
-        self,
-        *,
-        start_ms: int | None = None,
-        end_ms: int | None = None,
-        index: str | None = None,
-        status: str | None = None,
-    ) -> list[PaperTrade]:
-        """Trades by entry time, newest first."""
-        where: list[str] = []
-        args: list[object] = []
-        for clause, value in (
-            ("entry_ts >= ?", start_ms),
-            ("entry_ts < ?", end_ms),
-            ("idx = ?", index),
-            ("status = ?", status),
-        ):
-            if value is not None:
-                where.append(clause)
-                args.append(value)
-        sql = "SELECT * FROM paper_trades"
-        if where:
-            sql += " WHERE " + " AND ".join(where)
-        sql += " ORDER BY entry_ts DESC"
-        return [self._row(r) for r in self._conn.execute(sql, args)]
-
-    def held_between(self, start_ms: int, end_ms: int) -> list[PaperTrade]:
-        """Trades held at any time from `start_ms` until `end_ms` (left out), newest first: one
-        opened before and closed in between is there, which `read` by entry time leaves out."""
-        rows = self._conn.execute(
-            "SELECT * FROM paper_trades WHERE entry_ts < ? AND (exit_ts IS NULL OR exit_ts >= ?)"
-            " ORDER BY entry_ts DESC",
-            (end_ms, start_ms),
-        )
-        return [self._row(r) for r in rows]
-
-    def add_levels(self, change: LevelChange) -> None:
-        """Append a set of levels to the trade's history; rows are never changed."""
-        with self._conn:
-            self._conn.execute(
-                "INSERT INTO paper_trade_levels (trade_id, ts, target, stop, ltp, source)"
-                " VALUES (?, ?, ?, ?, ?, ?)",
-                astuple(change),
-            )
-
-    def levels(self, trade_id: str) -> list[LevelChange]:
-        """Every set of levels the trade has had, oldest first."""
-        rows = self._conn.execute(
-            "SELECT trade_id, ts, target, stop, ltp, source FROM paper_trade_levels"
-            " WHERE trade_id = ? ORDER BY id",
-            (trade_id,),
-        )
-        return [LevelChange(*r) for r in rows]
-
-    def add_hint(self, change: HintChange) -> None:
-        """Append a hint change to the trade's history; rows are never changed."""
-        with self._conn:
-            self._conn.execute(
-                "INSERT INTO paper_trade_hints (trade_id, ts, hint, reason, price)"
-                " VALUES (?, ?, ?, ?, ?)",
-                astuple(change),
-            )
-
-    def hints(self, trade_id: str) -> list[HintChange]:
-        """Every hint the trade has had, oldest first."""
-        rows = self._conn.execute(
-            "SELECT trade_id, ts, hint, reason, price FROM paper_trade_hints"
-            " WHERE trade_id = ? ORDER BY id",
-            (trade_id,),
-        )
-        return [HintChange(*r) for r in rows]
-
-    @staticmethod
-    def _row(r: sqlite3.Row) -> PaperTrade:
-        row = {c: r[d] for c, d in zip(_COLS, _DB_COLS, strict=True)}
-        row["banked"] = bool(row["banked"])
-        row["levels_edited"] = bool(row["levels_edited"])
-        row["rates"] = Rates.from_json(row["rates"]) if row["rates"] else None
-        return PaperTrade(**row)
 
 
 @dataclass(frozen=True)
@@ -1339,73 +1008,3 @@ class PaperTradeManager[P]:
     def _publish(self, trade: PaperTrade) -> None:
         if self._on_trade:
             self._on_trade(trade)
-
-
-# -- the trades summary -------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class TradeStats:
-    """The trades summary for one scope, over closed trades; money in rupees, net of cost."""
-
-    scope: str  # "overall" (index options), an index, "bullion", a metal, or "manual"
-    trades: int
-    hits: int
-    hit_rate: float | None  # share of closed trades with net > 0
-    avg_win: float | None
-    avg_loss: float | None
-    net_total: float
-    gross_total: float
-    avg_duration_s: float | None
-    by_reason: dict[str, int]
-    non_live_fills: int
-
-
-def _stats(scope: str, closed: list[PaperTrade]) -> TradeStats:
-    """A scope's figures over `closed`; a break-even trade counts as a loss. The averages
-    and hit rate are None with no trades to average."""
-    nets = [t.net or 0.0 for t in closed]
-    wins = [n for n in nets if n > 0]
-    losses = [n for n in nets if n <= 0]
-    durations = [(t.exit_ts or t.entry_ts) - t.entry_ts for t in closed]
-    by_reason: dict[str, int] = {}
-    for t in closed:
-        key = t.exit_reason or "UNKNOWN"
-        by_reason[key] = by_reason.get(key, 0) + 1
-    n = len(closed)
-    return TradeStats(
-        scope=scope,
-        trades=n,
-        hits=len(wins),
-        hit_rate=round(len(wins) / n, 4) if n else None,
-        avg_win=round(sum(wins) / len(wins), 2) if wins else None,
-        avg_loss=round(sum(losses) / len(losses), 2) if losses else None,
-        net_total=round(sum(nets), 2),
-        gross_total=round(sum(t.gross or 0.0 for t in closed), 2),
-        avg_duration_s=round(sum(durations) / n / 1000, 1) if n else None,
-        by_reason=by_reason,
-        non_live_fills=sum(1 for t in closed if t.exit_fill_quality != "live"),
-    )
-
-
-def trade_stats(trades: Iterable[PaperTrade]) -> list[TradeStats]:
-    """Overall (index options only) first, then one entry per index; then, when there are
-    bullion trades, a `bullion` total and one entry per metal; last, when there are any,
-    `manual`: every trade opened by hand, kept out of the others so they measure the
-    signals alone. Only closed trades count. An option or a future is told by its
-    direction, so the trades of a market this app does not load count where they belong."""
-    closed = [t for t in trades if not t.is_open]
-    manual = [t for t in closed if t.is_manual]
-    signalled = [t for t in closed if not t.is_manual]
-    options = [t for t in signalled if t.direction in OPTION_DIRECTIONS]
-    bullion = [t for t in signalled if t.direction not in OPTION_DIRECTIONS]
-    out = [_stats("overall", options)]
-    for index in sorted({t.index for t in options}):
-        out.append(_stats(index, [t for t in options if t.index == index]))
-    if bullion:
-        out.append(_stats("bullion", bullion))
-        for metal in sorted({t.index for t in bullion}):
-            out.append(_stats(metal, [t for t in bullion if t.index == metal]))
-    if manual:
-        out.append(_stats("manual", manual))
-    return out

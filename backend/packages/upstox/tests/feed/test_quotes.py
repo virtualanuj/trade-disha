@@ -2,7 +2,7 @@
 
 import httpx
 
-from tradedisha.core.connections import Quote
+from tradedisha.core.connections.sources import Quote
 from tradedisha.testsupport.mcx_files import REAL_QUOTE
 from tradedisha.upstox.feed.client import fetch_quotes, parse_full_quote
 

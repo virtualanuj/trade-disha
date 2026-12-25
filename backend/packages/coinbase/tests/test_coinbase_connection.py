@@ -11,13 +11,8 @@ import tradedisha.coinbase
 from tradedisha.coinbase.connection import CoinbaseConnection
 from tradedisha.coinbase.connector import CONNECTOR
 from tradedisha.core.config import CoreSettings
-from tradedisha.core.connections import (
-    Connection,
-    ConnectorContext,
-    FuturesSource,
-    SpotHistory,
-    installed_connectors,
-)
+from tradedisha.core.connections.connector import Connection, ConnectorContext, installed_connectors
+from tradedisha.core.connections.sources import FuturesSource, SpotHistory
 from tradedisha.core.events import EventBus
 from tradedisha.core.market.candles import MINUTE_MS, Candle
 from tradedisha.testsupport.coinbase import MINUTE, NOW, FakeSocket, Rest, candle, ticker

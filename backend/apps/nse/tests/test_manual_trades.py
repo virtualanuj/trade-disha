@@ -16,7 +16,7 @@ from hypothesis import strategies as st
 from tradedisha.core.engine.signal_common import Direction
 from tradedisha.nse.parameters import NseParams
 from tradedisha.testsupport.paper import BankHarness, IndexPaperHarness, at
-from tradedisha.trade.trades import MANUAL_SIGNAL_ID, PaperError, check_levels
+from tradedisha.trade.paper_trade import MANUAL_SIGNAL_ID, PaperError, check_levels
 
 EXPIRY = date(2026, 11, 17)  # a NIFTY weekly expiry in the synthetic master
 

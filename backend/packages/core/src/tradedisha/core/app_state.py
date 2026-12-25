@@ -13,7 +13,8 @@ from typing import TYPE_CHECKING
 from tradedisha.core.apps import AppDeclaration
 from tradedisha.core.clock import IST, MarketClock, epoch_ms_now
 from tradedisha.core.config import CoreSettings
-from tradedisha.core.connections import AuthState, Connection, LoginKind, MarketDaySource
+from tradedisha.core.connections.connector import AuthState, Connection, LoginKind
+from tradedisha.core.connections.sources import MarketDaySource
 from tradedisha.core.events import EventBus, SessionReplaced
 from tradedisha.core.market.news import NewsService
 from tradedisha.core.market.session import Session
@@ -49,7 +50,7 @@ class AppState:
     clock: MarketClock
     events: EventBus
     latency: LatencyTracker
-    # every connector installed, by name (core:connections.py); each session binds the
+    # every connector installed, by name (core:connections/connector.py); each session binds the
     # roles it needs to them
     connections: dict[str, Connection]
     session: Session

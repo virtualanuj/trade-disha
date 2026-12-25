@@ -1,7 +1,7 @@
-"""cTrader's entry in `tradedisha.connectors` (core:connections.py): how to open it and
+"""cTrader's entry in `tradedisha.connectors` (core:connections/connector.py): how to open it and
 its routes (the cTrader drawer's credentials)."""
 
-from tradedisha.core.connections import ConnectorDeclaration
+from tradedisha.core.connections.connector import ConnectorDeclaration
 from tradedisha.core.metrics.latency import market_hops
 from tradedisha.ctrader.api.routes import router
 from tradedisha.ctrader.config import CtraderSettings

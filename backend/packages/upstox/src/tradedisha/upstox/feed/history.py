@@ -21,7 +21,7 @@ from urllib.parse import quote
 import httpx
 
 from tradedisha.core.clock import epoch_ms_now
-from tradedisha.core.connections import LoginNeededError
+from tradedisha.core.connections.sources import LoginNeededError
 from tradedisha.core.feed.history import HistCandle, HistoryError
 from tradedisha.upstox.auth import valid_token
 

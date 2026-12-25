@@ -24,7 +24,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from tradedisha.core.api.schemas import RawTickOut
 from tradedisha.core.app_state import AppState
 from tradedisha.core.clock import epoch_ms_now
-from tradedisha.core.connections import FUTURES_PREFIX, SPOT_PREFIX
+from tradedisha.core.connections.sources import FUTURES_PREFIX, SPOT_PREFIX
 from tradedisha.core.events import SessionReplaced
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.market.session import Session

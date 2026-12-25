@@ -7,7 +7,7 @@ from collections.abc import Iterable
 from fastapi import HTTPException
 from pydantic import BaseModel
 
-from tradedisha.trade.trades import PaperError
+from tradedisha.trade.paper_trade import PaperError
 
 
 class ChargeOut(BaseModel):

@@ -32,7 +32,7 @@ from tradedisha.core.apps import AppDeclaration
 from tradedisha.core.appsettings import env_files, load_settings, unread_keys
 from tradedisha.core.clock import IST, DrivenClock, MarketClock
 from tradedisha.core.config import CoreSettings
-from tradedisha.core.connections import (
+from tradedisha.core.connections.connector import (
     EXCHANGE_FEED,
     Connection,
     ConnectorContext,

@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tradedisha.core.clock import IST, DrivenClock, MarketClock
-from tradedisha.core.connections import CandleSource
+from tradedisha.core.connections.sources import CandleSource
 from tradedisha.core.market.candles import MINUTE_MS, Candle
 from tradedisha.nse.market.option_chart import LIVE_ONLY, OptionCharts
 from tradedisha.testsupport.nse import nse, wait_for_chain

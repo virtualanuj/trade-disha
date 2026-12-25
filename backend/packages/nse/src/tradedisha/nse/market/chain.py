@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Literal
 
-from tradedisha.core.connections import OptionSnapshot
+from tradedisha.core.connections.sources import OptionSnapshot
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.indicators.greeks import iv_percent
 from tradedisha.core.instruments.models import ResolvedIndex

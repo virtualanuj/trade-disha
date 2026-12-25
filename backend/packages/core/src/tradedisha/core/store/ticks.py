@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta
 from typing import Any, Literal
 
 from tradedisha.core.clock import IST, ist_to_ms, ms_to_ist
-from tradedisha.core.connections import FUTURES_PREFIX, SPOT_PREFIX
+from tradedisha.core.connections.sources import FUTURES_PREFIX, SPOT_PREFIX
 from tradedisha.core.feed.provider import Level, Tick
 from tradedisha.core.store.db import transaction
 

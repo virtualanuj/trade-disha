@@ -6,7 +6,7 @@ from functools import partial
 import httpx
 import pytest
 
-from tradedisha.core.connections import LoginNeededError, OptionSnapshot
+from tradedisha.core.connections.sources import LoginNeededError, OptionSnapshot
 from tradedisha.core.feed.provider import Tick
 from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master

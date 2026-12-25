@@ -22,8 +22,9 @@ from tradedisha.testsupport.bias import computed
 from tradedisha.testsupport.clock import M, ist_ms
 from tradedisha.testsupport.nse_params import nse_params
 from tradedisha.trade.bank import PaperBank
+from tradedisha.trade.paper_trade import PaperTrade
 from tradedisha.trade.parameters import TradeParams
-from tradedisha.trade.trades import PaperTrade, PaperTradeManager
+from tradedisha.trade.trades import PaperTradeManager
 
 TODAY = date(2026, 11, 12)  # a Thursday, not an expiry day
 

@@ -10,7 +10,8 @@ import pytest
 from tradedisha.nse.parameters import NseParams
 from tradedisha.testsupport.clock import M
 from tradedisha.testsupport.paper import TODAY, IndexPaperHarness, at, nifty_bias
-from tradedisha.trade.trades import PaperError, PaperTradeStore
+from tradedisha.trade.paper_trade import PaperError
+from tradedisha.trade.trade_store import PaperTradeStore
 
 EXPIRY_DAY = date(2026, 11, 17)  # NIFTY's weekly expiry in the synthetic master
 

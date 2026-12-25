@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from tradedisha.bullion.market.tracker import BullionContract, BullionTracker
 from tradedisha.core.app_state import AppState
 from tradedisha.core.clock import DrivenClock
-from tradedisha.core.connections import Quote
+from tradedisha.core.connections.sources import Quote
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import FeedHealth, Tick
 from tradedisha.core.instruments.months import resolve_commodity_months

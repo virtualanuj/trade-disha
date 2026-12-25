@@ -13,7 +13,7 @@ from tradedisha.core.engine.share_book import CompanyEvent, ShareTerms
 from tradedisha.core.engine.trading import Price
 from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.share_book import RELIANCE, ShareHarness
-from tradedisha.trade.trades import PaperError
+from tradedisha.trade.paper_trade import PaperError
 
 TUESDAY = date(2026, 12, 22)
 WEDNESDAY = date(2026, 12, 23)  # the ex-date

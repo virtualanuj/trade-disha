@@ -11,7 +11,8 @@ from pydantic import BaseModel
 from tradedisha.core.api.deps import State
 from tradedisha.core.app_state import AppState
 from tradedisha.core.clock import epoch_ms_now
-from tradedisha.core.connections import EXCHANGE_FEED, LoginNeededError
+from tradedisha.core.connections.connector import EXCHANGE_FEED
+from tradedisha.core.connections.sources import LoginNeededError
 from tradedisha.core.logs import masked
 from tradedisha.upstox.auth import AuthError, LoginMethod
 from tradedisha.upstox.connection import TOKEN_REFUSED, UpstoxConnection

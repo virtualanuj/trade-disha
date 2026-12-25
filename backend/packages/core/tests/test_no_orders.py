@@ -1,6 +1,6 @@
 """No real-order code path, in any connector or in the paper trades (CLAUDE.md's hard rule).
 
-Every connector installed (`core:connections.py:installed_connectors`) is scanned: no
+Every connector installed (`core:connections/connector.py:installed_connectors`) is scanned: no
 identifier or string in its code names an order, position or trade call, and every Upstox
 URL it holds is a market-data or login one. Prose (docstrings, comments) may say there is
 no order path; code may not have one. cTrader's own check of the messages it may send is
@@ -19,7 +19,7 @@ import re
 from functools import cache
 from pathlib import Path
 
-from tradedisha.core.connections import installed_connectors
+from tradedisha.core.connections.connector import installed_connectors
 from tradedisha.testsupport.imports import imported
 
 GENERATED = "/feed/proto/"  # protoc output: the market-data feed's messages only
@@ -130,7 +130,7 @@ def test_paper_trades_reach_no_connector_and_no_network() -> None:
         for n in imported(f)
         if n.split(".")[0] in NETWORK
         or n.startswith(connectors)
-        or n == "tradedisha.core.connections"
+        or n.startswith("tradedisha.core.connections")
     ]
     assert bad == []
 

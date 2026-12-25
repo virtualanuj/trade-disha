@@ -6,7 +6,7 @@ from __future__ import annotations
 from datetime import time
 from typing import TYPE_CHECKING
 
-from tradedisha.core.connections import EXCHANGE_FEED
+from tradedisha.core.connections.connector import EXCHANGE_FEED
 from tradedisha.testsupport.app import app_state
 from tradedisha.testsupport.bullion import DAY as MCX_DAY
 from tradedisha.testsupport.bullion import GOLD_KEY, SILVER_KEY

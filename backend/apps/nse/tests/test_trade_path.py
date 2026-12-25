@@ -15,7 +15,8 @@ from tradedisha.testsupport.clock import M
 from tradedisha.testsupport.nse import nse_of, open_index_trade
 from tradedisha.testsupport.trade import manager_of
 from tradedisha.trade.api.trade_path import PATH_PAD_MS
-from tradedisha.trade.trades import HintChange, PaperTradeStore
+from tradedisha.trade.paper_trade import HintChange
+from tradedisha.trade.trade_store import PaperTradeStore
 
 
 def test_an_open_trades_path_runs_to_now_with_the_index_spot(client: TestClient) -> None:

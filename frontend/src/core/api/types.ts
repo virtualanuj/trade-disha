@@ -23,7 +23,7 @@ export interface FeedHealth {
   limited: boolean
 }
 
-/** A connection a role is bound to (`core:connections.py`); `state` is `idle` while none
+/** A connection a role is bound to (`core:connections/hub.py`); `state` is `idle` while none
  * is open. */
 export interface ConnectionHealth {
   name: string

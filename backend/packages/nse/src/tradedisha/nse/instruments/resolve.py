@@ -17,7 +17,7 @@ from collections.abc import Iterable
 from datetime import date
 from itertools import pairwise
 
-from tradedisha.core.connections import InstrumentRequest
+from tradedisha.core.connections.sources import InstrumentRequest
 from tradedisha.core.instruments.models import Instrument, ResolvedIndex, StrikePair
 
 INDEX_SPOT_NAMES: dict[str, str] = {"NIFTY": "Nifty 50"}

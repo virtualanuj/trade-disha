@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 
 from tradedisha.core.clock import MarketClock, load_calendar, ms_to_ist
 from tradedisha.core.config import settings_as
-from tradedisha.core.connections import EXCHANGE_FEED, Role
+from tradedisha.core.connections.connector import EXCHANGE_FEED, Role
 from tradedisha.core.feed.synthetic import SyntheticUniverse
 from tradedisha.core.indicators import EvidenceInfo
 from tradedisha.core.market.days import MCX, MarketDays

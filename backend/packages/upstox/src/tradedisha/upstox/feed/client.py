@@ -18,7 +18,7 @@ from typing import Any, Protocol
 import httpx
 from websockets.asyncio.client import connect as _ws_connect
 
-from tradedisha.core.connections import LoginNeededError, Quote
+from tradedisha.core.connections.sources import LoginNeededError, Quote
 from tradedisha.core.feed.provider import FeedHealth, FeedState, Level, Tick
 from tradedisha.core.market.news import Headline
 from tradedisha.upstox.feed.proto import MarketDataFeed_pb2 as pb

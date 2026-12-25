@@ -14,14 +14,8 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 
 from tradedisha.coinbase.feed.stream import CoinbaseStream, SocketFactory, open_socket
 from tradedisha.coinbase.rest import CoinbaseRest
-from tradedisha.core.connections import (
-    FUTURES_PREFIX,
-    AuthState,
-    ConnectorContext,
-    FuturesContract,
-    LoginKind,
-    world_future_key,
-)
+from tradedisha.core.connections.connector import AuthState, ConnectorContext, LoginKind
+from tradedisha.core.connections.sources import FUTURES_PREFIX, FuturesContract, world_future_key
 from tradedisha.core.feed.provider import FeedHealth, Tick
 from tradedisha.core.market.candles import MINUTE_MS, Candle
 
@@ -41,7 +35,7 @@ class CoinbaseConnection:
         self.now_ms = now_ms
         self.socket_factory: SocketFactory = open_socket  # tests fake the socket
         self.sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
-        # set by the session before the stream opens (core:connections.py:SpotHistory)
+        # set by the session before the stream opens (core:connections/sources.py:SpotHistory)
         self.on_history: Callable[[str, list[Candle], float | None], None] | None = None
         self.on_gap: Callable[[str, list[Candle]], None] | None = None
 

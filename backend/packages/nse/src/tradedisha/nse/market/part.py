@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any
 
 from tradedisha.core.clock import IST, MarketClock, epoch_ms_now, ist_to_ms, ms_to_ist
 from tradedisha.core.config import settings_as
-from tradedisha.core.connections import EXCHANGE_FEED, Role
+from tradedisha.core.connections.connector import EXCHANGE_FEED, Role
 from tradedisha.core.engine.signal_common import Signal
 from tradedisha.core.engine.trading import (
     BookSpec,

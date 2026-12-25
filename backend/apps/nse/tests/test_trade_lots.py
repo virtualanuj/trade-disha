@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from tradedisha.testsupport.nse import fire_index_signal, hold_option_prices
 from tradedisha.testsupport.paper import BankHarness, IndexPaperHarness
-from tradedisha.trade.trades import PaperError
+from tradedisha.trade.paper_trade import PaperError
 
 # -- index options ---------------------------------------------------------------------------
 

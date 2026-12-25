@@ -19,7 +19,7 @@ from tradedisha.testsupport.bullion import (
     bullion_of,
 )
 from tradedisha.testsupport.bullion_paper import PaperHarness
-from tradedisha.trade.trades import PaperError
+from tradedisha.trade.paper_trade import PaperError
 
 
 def _tracker(*, minis: bool = True) -> BullionTracker:

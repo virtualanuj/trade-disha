@@ -14,7 +14,7 @@ from tradedisha.bullion.parameters import BullionParams
 from tradedisha.core.engine.signal_common import Direction
 from tradedisha.testsupport.bullion import CPI, GOLD_KEY, SILVER_KEY, at, bullion_bias
 from tradedisha.testsupport.bullion_paper import PaperHarness
-from tradedisha.trade.trades import PaperError, check_levels
+from tradedisha.trade.paper_trade import PaperError, check_levels
 
 
 def test_a_short_future_profits_when_the_price_falls(tmp_path: Path) -> None:

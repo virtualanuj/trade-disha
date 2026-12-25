@@ -1,5 +1,5 @@
 """Upstox's connection over a fake REST: the markets' loaders take it as their capability
-objects (`core:connections.py`), so a test drives them through Upstox's real parsing."""
+objects (`core:connections/sources.py`), so a test drives them through Upstox's real parsing."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from typing import cast
 
 import httpx
 
-from tradedisha.core.connections import AuthState
+from tradedisha.core.connections.connector import AuthState
 from tradedisha.upstox.auth import AuthService
 from tradedisha.upstox.connection import UpstoxConnection
 

@@ -14,7 +14,7 @@ import logging
 from datetime import date, timedelta
 
 from tradedisha.core.clock import MarketClock, epoch_ms_now, ms_to_ist
-from tradedisha.core.connections import CandleSource
+from tradedisha.core.connections.sources import CandleSource
 from tradedisha.core.market.candles import MINUTE_MS
 from tradedisha.nse.indicators.gift import GiftSnapshot, snapshot_from
 from tradedisha.nse.store.gift import GiftStore

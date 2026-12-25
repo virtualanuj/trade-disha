@@ -143,7 +143,7 @@ Where a new thing goes (docs/developer.md section 2 has the checklists):
 - **An app**: `backend/apps/<app>` (its `AppDeclaration`) and `frontend/src/apps/<app>.ts`,
   listing the same markets and connectors in the same order (a test checks).
 
-**Connections** (`core:connections.py`, spec §6.1): each connector package (`upstox`,
+**Connections** (`core:connections/`, spec §6.1): each connector package (`upstox`,
 `ctrader`, `coinbase`) declares a `ConnectorDeclaration` in the `tradedisha.connectors` entry-point
 group, and `build_state` opens one connection per connector (`AppState.connections`).
 Markets never call a broker: they take capability objects (`InstrumentSource`,
@@ -169,7 +169,7 @@ runtime is `core:market/session.py:Session`, which owns the connection hub, buil
 drives them in the app's order; each part's `load()` wires its piece of the pipeline:
 
 ```
-ConnectionHub (core:connections.py): one pump per MarketDataProvider stream
+ConnectionHub (core:connections/hub.py): one pump per MarketDataProvider stream
   (core:feed/synthetic | core:feed/replay | upstox:feed/client; ctrader:connection on spot_metals)
   -> TickBus (core:feed/bus.py, sync fan-out of StampedTick)
        -> TickStore (batched SQLite writes; skipped in replay)
@@ -210,7 +210,7 @@ bullion tracker; the shared key is subscribed once), read by the macro group of 
 E65) come from cTrader's Open API on a socket of their own, the `spot_metals` connection
 (`ctrader:connection.py`, `ctrader:feed/stream.py`; it can send only the messages in `SENDABLE`,
 never a trading one), published on the same tick bus as `CT|<symbol>` keys
-(`core:connections.py:spot_key`), for the bullion `world_metal` vote; the credentials are entered
+(`core:connections/sources.py:spot_key`), for the bullion `world_metal` vote; the credentials are entered
 in Admin → cTrader (`ctrader:auth.py`, `ctrader_credentials`) and
 `Session.restart_role(SPOT_METALS)` reopens the stream on them (`ConnectionHub.restart`) without
 a restart. The world's gold and silver futures (E98, spec §24.4) are a second `WorldTracker`

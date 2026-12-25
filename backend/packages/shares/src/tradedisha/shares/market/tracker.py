@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 
-from tradedisha.core.connections import Quote
+from tradedisha.core.connections.sources import Quote
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Level, Tick
 from tradedisha.core.market.candles import Candle, CandleBuilder, SessionTest

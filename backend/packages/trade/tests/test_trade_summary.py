@@ -6,7 +6,8 @@ from __future__ import annotations
 from dataclasses import replace
 
 from tradedisha.testsupport.trade import closed_trade
-from tradedisha.trade.trades import MANUAL_SIGNAL_ID, trade_stats
+from tradedisha.trade.paper_trade import MANUAL_SIGNAL_ID
+from tradedisha.trade.trade_stats import trade_stats
 
 
 def test_trade_stats_overall_and_per_index() -> None:

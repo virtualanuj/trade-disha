@@ -21,7 +21,7 @@ from fastapi.testclient import TestClient
 
 from tradedisha.core import main
 from tradedisha.core.clock import IST, DrivenClock
-from tradedisha.core.connections import ConnectorContext
+from tradedisha.core.connections.connector import ConnectorContext
 from tradedisha.testsupport.app import app_state, wait_until
 from tradedisha.testsupport.apps import app_settings
 from tradedisha.testsupport.clock import ist_ms

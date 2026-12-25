@@ -1,5 +1,5 @@
 """Upstox as a connection: the login, the market-data socket, the
-REST calls and the instrument files behind core's protocols (`core:connections.py`).
+REST calls and the instrument files behind core's protocols (`core:connections/sources.py`).
 
 Upstox's quirks stay here: tick sizes in paise, weekly rows that do not trade, the live
 price in a full quote's `ohlc.close`, placeholder prices on untraded days, a 401 read as
@@ -17,11 +17,9 @@ from pathlib import Path
 import httpx
 
 from tradedisha.core.config import settings_as
-from tradedisha.core.connections import (
-    AuthState,
-    ConnectorContext,
+from tradedisha.core.connections.connector import AuthState, ConnectorContext, LoginKind
+from tradedisha.core.connections.sources import (
     InstrumentRequest,
-    LoginKind,
     LoginNeededError,
     OptionSnapshot,
     Quote,

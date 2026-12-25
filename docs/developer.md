@@ -101,7 +101,7 @@ order:
 
 ### Connections and roles: what a connector adds
 
-A connector package declares a `ConnectorDeclaration` (`core:connections.py`) in the
+A connector package declares a `ConnectorDeclaration` (`core:connections/connector.py`) in the
 `tradedisha.connectors` entry points (`upstox:connector.py`, `ctrader:connector.py`,
 `coinbase:connector.py`): its `name`, `open(ConnectorContext)` returning its `Connection`,
 `settings_model`, `routers`, `event_kinds`, `latency_hops`, and offline `history` and `instruments`
@@ -259,7 +259,7 @@ The session decides **what to listen to** before any data flows.
 
 1. `core:main.py:build_state` builds every long-lived object once and hangs it on
    `app.state.td` (an `AppState`). That includes one connection per installed connector
-   (`core:connections.py`: `installed_connectors()` reads the `tradedisha.connectors` entry
+   (`core:connections/connector.py`: `installed_connectors()` reads the `tradedisha.connectors` entry
    points; `upstox:connection.py:UpstoxConnection` holds the login, socket, REST calls and
    instrument files, `ctrader:connection.py:CtraderConnection` the spot stream and its
    credentials, `coinbase:connection.py:CoinbaseConnection` the world futures' public
@@ -741,8 +741,8 @@ Tests: `backend/packages/bullion/tests/test_bias.py`,
 2. **Settings and secrets.** A settings model; every credential it reads goes through
    `core:logs.py:hide_in_log`, so no log shows it.
 3. **Its role.** `exchange_feed`, `spot_metals` or `metal_futures` (a new role goes in
-   `core:connections.py`), bound in each app's `bindings` and by the settings of the role's name. A
-   new key segment that is a side market is named in `core:connections.py` (`spot_key`,
+   `core:connections/connector.py`), bound in each app's `bindings` and by the settings of the role's name. A
+   new key segment that is a side market is named in `core:connections/sources.py` (`spot_key`,
    `world_future_key`).
 4. **Its data and routes.** Tables in its `<name>:store/migrations/`, routes, event kinds, latency
    hops.

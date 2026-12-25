@@ -8,15 +8,15 @@ from collections.abc import AsyncIterator, Awaitable
 from pathlib import Path
 
 from tradedisha.core.config import CoreSettings
-from tradedisha.core.connections import (
+from tradedisha.core.connections.connector import (
     EXCHANGE_FEED,
     SPOT_METALS,
     AuthState,
-    ConnectionHub,
     LoginKind,
-    StandIn,
     bindings,
 )
+from tradedisha.core.connections.hub import ConnectionHub
+from tradedisha.core.connections.stand_in import StandIn
 from tradedisha.core.feed.bus import StampedTick, TickBus
 from tradedisha.core.feed.provider import FeedHealth, FeedState, Tick
 

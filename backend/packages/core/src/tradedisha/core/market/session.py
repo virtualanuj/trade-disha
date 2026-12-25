@@ -22,21 +22,19 @@ from typing import TYPE_CHECKING, cast
 
 from tradedisha.core.clock import IST, DrivenClock, MarketClock, epoch_ms_now, ist_to_ms
 from tradedisha.core.config import CoreSettings, hours_enforced
-from tradedisha.core.connections import (
+from tradedisha.core.connections.connector import (
     EXCHANGE_FEED,
     METAL_FUTURES,
     SPOT_METALS,
     Connection,
-    ConnectionHub,
     Droppable,
-    ExchangeRest,
-    InstrumentRequest,
-    InstrumentSource,
     Role,
-    StandIn,
     bindings,
     installed_connectors,
 )
+from tradedisha.core.connections.hub import ConnectionHub
+from tradedisha.core.connections.sources import ExchangeRest, InstrumentRequest, InstrumentSource
+from tradedisha.core.connections.stand_in import StandIn
 from tradedisha.core.engine.bias_common import BiasComputed
 from tradedisha.core.engine.signal_common import Signal
 from tradedisha.core.engine.trading import NoTrades, Price, Trading, held_owner
@@ -139,7 +137,7 @@ class Session:
         # markets load in `_start`. `_on_tick` is the bus's first consumer, so liveness
         # and prices are current before anything reads them.
         self.settings = settings
-        # the app's connections by name (`core:connections.py`); the live feed binds them
+        # the app's connections by name (`core:connections/connector.py`); the live feed binds them
         # to roles, replay and synthetic stand in for them but read their recorded files
         self.connections: dict[str, Connection] = dict(connections or {})
         self.started = False

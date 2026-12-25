@@ -9,7 +9,7 @@ from typing import Any
 import httpx
 import pytest
 
-from tradedisha.core.connections import LoginNeededError
+from tradedisha.core.connections.sources import LoginNeededError
 from tradedisha.core.engine.share_book import CompanyEvent
 from tradedisha.testsupport.upstox import upstox_rest
 from tradedisha.upstox.market.company import parse_company_events

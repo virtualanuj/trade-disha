@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from tradedisha.core.connections import all_shares, futures
+from tradedisha.core.connections.sources import all_shares, futures
 from tradedisha.core.instruments.models import Instrument
 from tradedisha.upstox.instruments.master import file_for, parse_instruments
 

@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from tradedisha.testsupport.app import feed_session
 from tradedisha.testsupport.nse import fire_index_signal, hold_option_prices, nse_of
-from tradedisha.trade.trades import MANUAL_SIGNAL_ID
+from tradedisha.trade.paper_trade import MANUAL_SIGNAL_ID
 
 
 def _priced_strike(client: TestClient) -> float:

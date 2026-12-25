@@ -18,9 +18,9 @@ from tradedisha.testsupport.share_book import (
     THURSDAY,
     ShareHarness,
 )
+from tradedisha.trade.paper_trade import PaperError
 from tradedisha.trade.shares.auctions import AuctionWatch, Matched, allot
 from tradedisha.trade.shares.lots import Product
-from tradedisha.trade.trades import PaperError
 
 
 @pytest.fixture

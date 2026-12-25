@@ -17,7 +17,7 @@ import logging
 from collections.abc import Iterable
 from datetime import date
 
-from tradedisha.core.connections import CandleSource, InstrumentSource, futures
+from tradedisha.core.connections.sources import CandleSource, InstrumentSource, futures
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.indicators import EvidenceInfo
 from tradedisha.core.instruments.models import Instrument

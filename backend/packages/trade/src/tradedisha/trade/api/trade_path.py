@@ -15,7 +15,8 @@ from tradedisha.core.engine.bias_common import BiasStore
 from tradedisha.core.engine.trading import TradeSource
 from tradedisha.core.store.ticks import TickStore
 from tradedisha.trade.api.trades import HintChangeOut, PaperTradeOut, find_trade, trade_out
-from tradedisha.trade.trades import PaperTrade, PaperTradeStore
+from tradedisha.trade.paper_trade import PaperTrade
+from tradedisha.trade.trade_store import PaperTradeStore
 
 router = APIRouter()
 

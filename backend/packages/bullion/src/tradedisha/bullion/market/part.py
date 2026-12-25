@@ -32,15 +32,17 @@ from tradedisha.bullion.market.world import WorldTracker, busiest_contracts
 from tradedisha.bullion.parameters import BullionParams
 from tradedisha.core.clock import MarketStatus, epoch_ms_now
 from tradedisha.core.config import settings_as
-from tradedisha.core.connections import (
+from tradedisha.core.connections.connector import (
     EXCHANGE_FEED,
-    FUTURES_PREFIX,
     METAL_FUTURES,
     SPOT_METALS,
     Connection,
+    Role,
+)
+from tradedisha.core.connections.sources import (
+    FUTURES_PREFIX,
     FuturesContract,
     FuturesSource,
-    Role,
     SpotHistory,
     futures,
     options,

@@ -10,7 +10,7 @@ from fastapi import APIRouter, HTTPException, Query
 from tradedisha.core.api.analysis import CandleOut, candle_out
 from tradedisha.core.api.deps import State
 from tradedisha.core.app_state import AppState
-from tradedisha.core.connections import LoginNeededError
+from tradedisha.core.connections.sources import LoginNeededError
 from tradedisha.core.instruments.models import Instrument
 from tradedisha.shares.api.schemas import (
     LevelOut,

@@ -173,6 +173,60 @@ installed, and an app imports each one before it keeps its own. The run was red 
 145 picked tests failing. Another market's app can only suffer from a market that does not load or
 that clashes with another, and both fail that market's own tests or the full app's.
 
+### 2.3 The costly files split
+
+Four files held several things that change for different reasons, so a change to one ran the tests of
+them all. Nothing the app does changed, and no old name was left behind to import from.
+
+| File | Lines | Now |
+|---|---|---|
+| `core:connections.py` | 617 | a package: `sources.py` (what a market may ask for), `connector.py` (what a connector declares), `stand_in.py`, `hub.py` |
+| `trade:trades.py` | 1,411 → 1,010 | the manager; the trade is in `paper_trade.py`, its tables in `trade_store.py`, the summary in `trade_stats.py` |
+| `trade:bank.py` | 612 → 362 | the bank; the statement is in `statement.py` |
+| `trade:shares/book.py` | 1,704 → 1,517 | the orders; why one is refused is in `refusals.py`, what is held in `positions.py` |
+
+Tests that `make test` runs, before and after:
+
+| The part changed | A function added to it | A constant or a default of it changed |
+|---|---|---|
+| What a market may ask for | 494 → 184 | 1,652 → 1,652 |
+| What a connector declares | 494 → 401 | 1,652 → 1,062 |
+| The connection hub | 496 → 355 | 1,652 → 964 |
+| The trades' summary | 661 → 40 | 1,196 → 800 |
+| The trades' manager | 661 → 500 | 1,196 → 944 |
+| The trades' tables | 661 → 607 | 1,196 → 1,188 |
+| The bank statement | 716 → 156 | 1,182 → 1,188 |
+| The bank | 716 → 716 | 1,182 → 1,188 |
+| Shares: what is held | 302 → 112 | 1,032 → 1,032 |
+| Shares: the checks | 302 → 262 | 1,032 → 1,032 |
+| Shares: the orders | 302 → 302 | 1,032 → 1,032 |
+
+The gain is in adding functions. A constant or a default is followed by imports, and the running app
+still imports all of these files.
+
+A split does nothing for a change inside a function: those were picked by the function already.
+
+**Is the choice still safe?** The same trial with new breakages: 88 changes tried, 45 broke at least
+one test. For 44 every failing test was picked; the last was again a market that could not be
+imported (§2.2).
+
+**A check that would have gone quiet.** `core:tests/test_no_orders.py` forbids the paper trades to
+import the connections, and knew the module by its exact name. It covers the whole package now. A
+check that names a module does not fail when the module moves: look for those when moving one.
+
+### 2.4 What was not split, and why
+
+- **`core:market/session.py` (862 lines) and the markets' `market/part.py` (747 to 878).** Each is one
+  class that every test of a running app goes through from start to end, so its parts would be
+  run by the same tests.
+- **`nse:parameters.py` and `bullion:parameters.py` (790 and 788).** One section each, read as a whole:
+  a changed default can reach any signal.
+- **What is left of `trade:shares/book.py` and `trade:trades.py`** is one class each, whose methods
+  share the open orders and trades.
+- **Candidates for another day**, by size and with less to gain: `trade:api/trades.py` (656),
+  `ctrader:feed/stream.py` (628), `nse:engine/signals.py` (615), `core:modules.py` and
+  `core:store/ticks.py` (both run by most tests).
+
 ## 3. Rules for a test that stays cheap
 
 1. **Test at the lowest place that can run it**: a pure function in its package; a market's behaviour

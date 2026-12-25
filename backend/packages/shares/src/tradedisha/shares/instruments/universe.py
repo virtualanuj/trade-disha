@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 
-from tradedisha.core.connections import InstrumentRequest, all_shares, futures
+from tradedisha.core.connections.sources import InstrumentRequest, all_shares, futures
 from tradedisha.core.instruments.models import Instrument
 
 SEARCH_LIMIT = 20

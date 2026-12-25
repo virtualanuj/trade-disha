@@ -13,7 +13,7 @@ from datetime import datetime
 
 import httpx
 
-from tradedisha.core.connections import FuturesContract
+from tradedisha.core.connections.sources import FuturesContract
 from tradedisha.core.market.candles import MINUTE_MS, Candle
 
 BASE_URL = "https://api.coinbase.com"

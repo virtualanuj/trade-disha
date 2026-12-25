@@ -21,7 +21,7 @@ from typing import Protocol
 from websockets.asyncio.client import connect as _ws_connect
 
 from tradedisha.coinbase.rest import VENUE_SUFFIX, number, product_id, utc_ms
-from tradedisha.core.connections import world_future_key
+from tradedisha.core.connections.sources import world_future_key
 from tradedisha.core.feed.provider import Tick
 
 log = logging.getLogger(__name__)

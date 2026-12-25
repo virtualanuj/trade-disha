@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
 
-from tradedisha.core.connections import InstrumentSource
+from tradedisha.core.connections.sources import InstrumentSource
 from tradedisha.core.feed.history import HistorySource
 from tradedisha.core.instruments.models import Instrument
 from tradedisha.nse.instruments.resolve import index_requests, resolve_index

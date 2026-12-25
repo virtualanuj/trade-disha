@@ -15,7 +15,7 @@ from tradedisha.testsupport.app import app_state, on_loop
 from tradedisha.testsupport.clock import M
 from tradedisha.testsupport.nse import hold_option_prices, nse_of
 from tradedisha.testsupport.paper import BankHarness, at
-from tradedisha.trade.trades import PaperError, PaperTrade
+from tradedisha.trade.paper_trade import PaperError, PaperTrade
 
 if TYPE_CHECKING:
     from fastapi.testclient import TestClient

@@ -12,7 +12,7 @@ from tradedisha.testsupport.app import app_state
 from tradedisha.testsupport.nse import fire_index_signal, hold_option_prices, nse
 from tradedisha.testsupport.paper import IndexPaperHarness, at
 from tradedisha.trade.charges import order_charges
-from tradedisha.trade.trades import PaperTradeStore
+from tradedisha.trade.trade_store import PaperTradeStore
 
 if TYPE_CHECKING:
     from fastapi.testclient import TestClient
