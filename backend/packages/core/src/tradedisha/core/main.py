@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import sqlite3
 from collections.abc import AsyncIterator, Coroutine, Mapping
 from datetime import datetime
 from importlib.metadata import PackageNotFoundError, version
@@ -26,7 +27,9 @@ from tradedisha.core.api.metrics import router as metrics_router
 from tradedisha.core.api.quotes import router as quotes_router
 from tradedisha.core.api.raw import RawTap
 from tradedisha.core.api.raw import router as raw_router
+from tradedisha.core.api.session import router as session_router
 from tradedisha.core.api.signals import router as signals_router
+from tradedisha.core.api.signed_in import SignedIn
 from tradedisha.core.api.ws import WsHub
 from tradedisha.core.api.ws import router as ws_router
 from tradedisha.core.app_state import AppState
@@ -52,6 +55,7 @@ from tradedisha.core.metrics.latency import CORE_HOPS, LatencyTracker, sample_lo
 from tradedisha.core.modules import AppModule, app_modules, parameter_service, select_app
 from tradedisha.core.parameters import ParameterService
 from tradedisha.core.store.db import connect, installed_schemas, schema_versions
+from tradedisha.core.users import UserError, Users
 
 log = logging.getLogger(__name__)
 
@@ -88,6 +92,7 @@ def build_state(settings: CoreSettings) -> AppState:
         driven = DrivenClock(datetime.now(tz=IST))
     # the app's own packages' tables alone: a file the bullion app made has no NSE tables
     conn = connect(settings.db_path, installed_schemas(["core", *app.connectors, *app.modules]))
+    users = open_users(settings, conn)
     days = MarketDays(conn)
     clock = app_clock(settings, modules, driven, days)
     events = EventBus()
@@ -129,9 +134,30 @@ def build_state(settings: CoreSettings) -> AppState:
         params=params,
         news=build_news(settings, connections, events, params),
         disclaimer=Disclaimer(conn, settings.app),
+        users=users,
         signal_parts=[p for m in modules if (p := m.signal_part()) is not None],
         app=app,
     )
+
+
+def open_users(settings: CoreSettings, conn: sqlite3.Connection) -> Users | None:
+    """Who may sign in, with those the settings add (spec §10.6); None with `sign_in` off. On
+    with nobody to sign in, the app does not start: it must never come up open instead."""
+    if not settings.sign_in:
+        return None
+    users = Users(conn)
+    try:
+        users.seed({name: key.get_secret_value() for name, key in settings.users.items()})
+        if not users.all():
+            raise UserError(
+                "TRADEDISHA_SIGN_IN is on and there is no user: add one with"
+                " `make user-add NAME=...` (in a bundle, `./run.sh user add NAME`)"
+            )
+    except UserError as exc:
+        log.critical("not started: %s", exc)
+        conn.close()
+        raise
+    return users
 
 
 def app_connectors(app: AppDeclaration) -> dict[str, ConnectorDeclaration]:
@@ -258,6 +284,16 @@ def report_unread_keys(settings: CoreSettings) -> None:
         log.info("settings for the other apps, ignored by %s: %s", settings.app, ", ".join(others))
 
 
+def close_to_strangers(
+    app: FastAPI, cfg: CoreSettings, connectors: Mapping[str, ConnectorDeclaration]
+) -> None:
+    """With `sign_in` on, close every /api route and every socket to a browser not signed in,
+    but for signing in and what a connector declares (spec §10.6)."""
+    if cfg.sign_in:
+        paths = [p for d in connectors.values() for p in d.open_paths]
+        app.add_middleware(SignedIn, open_paths=paths, origins=cfg.cors_origins)
+
+
 def create_app(settings: CoreSettings | None = None) -> FastAPI:
     """Build the application. CoreSettings can be injected for tests.
 
@@ -303,17 +339,24 @@ def create_app(settings: CoreSettings | None = None) -> FastAPI:
                 await lag_task
             state.conn.close()
 
-    app = FastAPI(title="TradeDisha", lifespan=lifespan)
+    declared = select_app(cfg.app)
+    connectors = app_connectors(declared)
+    app = FastAPI(
+        title="TradeDisha",
+        lifespan=lifespan,
+        # the API's own description is for the owner's machine, not for strangers
+        openapi_url=None if cfg.sign_in else "/openapi.json",
+    )
+    close_to_strangers(app, cfg, connectors)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cfg.cors_origins,
         allow_methods=["*"],
         allow_headers=["*"],
     )
-    declared = select_app(cfg.app)
     modules = app_modules(declared)
     # each connector's own routes (its login, its settings drawer)
-    connector_routers = [r for d in app_connectors(declared).values() for r in d.routers]
+    connector_routers = [r for d in connectors.values() for r in d.routers]
     rest = (
         health_router,
         *connector_routers,
@@ -327,8 +370,8 @@ def create_app(settings: CoreSettings | None = None) -> FastAPI:
     )
     for r in rest:  # no change before the day's disclaimer is accepted (spec §10.5)
         app.include_router(r, prefix="/api", dependencies=[Depends(require_disclaimer)])
-    # but accepting it, and the page's own timings, which change nothing of the user's
-    for r in (disclaimer_router, metrics_router):
+    # but accepting it, signing in, and the page's own timings, which change nothing of the user's
+    for r in (disclaimer_router, session_router, metrics_router):
         app.include_router(r, prefix="/api")
     sockets = (ws_router, raw_router, *(r for m in modules for r in m.ws_routers()))
     for r in sockets:  # at the root

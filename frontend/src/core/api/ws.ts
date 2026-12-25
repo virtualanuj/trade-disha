@@ -2,6 +2,7 @@ import { frameLog, utf8Bytes } from '../lib/frameLog'
 import { clientLatency } from '../lib/latency'
 import { syncMarketClock } from '../lib/marketClock'
 import type { FrameHandler, FrameLine, FrameModule } from '../lib/modules'
+import { recheckSession } from '../lib/session'
 import { useMarketStore } from '../state/store'
 import type { Frame, HelloPayload, WireFrame } from './types'
 
@@ -132,9 +133,11 @@ export class MarketSocket {
     }
   }
 
-  /** the socket is gone, closed or dropped by the watchdog: 'closed' state, then a reconnect */
+  /** the socket is gone, closed or dropped by the watchdog: 'closed' state, then a reconnect.
+   * The server closes it when the sign-in ends, so that is asked too */
   private closed() {
     this.stopWatchdog()
+    recheckSession()
     useMarketStore.getState().setWs('closed')
     this.scheduleReconnect()
   }

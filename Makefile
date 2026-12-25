@@ -1,4 +1,4 @@
-.PHONY: accept bench bench-attach bench-docker bench-fixture check gate backend build compact env-example frontend dev setup start test
+.PHONY: accept bench bench-attach bench-docker bench-fixture check gate backend build compact env-example frontend dev setup start test user-add user-list user-new user-remove user-reset
 
 # APP=nse, APP=shares or APP=bullion runs that app (TRADEDISHA_APP), APP=nse,shares both as one;
 # unset, the .env's or the full app
@@ -35,8 +35,31 @@ build:          ## build an app's bundle in dist/<app>/ (wheels, page, config, r
 start:          ## build the app's bundle and run it on http://127.0.0.1:8000, the repo as its home
 	./scripts/build.sh --run '$(APP)'
 
-accept:         ## accept today's disclaimer without the page (YES=1: without asking, for scripts)
-	@cd backend && $(APP_ENV)uv run --quiet python -m tradedisha.core.tools.accept_disclaimer$(if $(YES), --yes)
+accept:         ## accept today's disclaimer without the page (YES=1: without asking, for scripts;
+                ## NAME=... says who, where people sign in)
+	@cd backend && $(APP_ENV)uv run --quiet python -m tradedisha.core.tools.accept_disclaimer$(if $(YES), --yes)$(if $(NAME), --name "$$NAME")
+
+# The people who sign in where TRADEDISHA_SIGN_IN is on (spec §10.6). QR=file.png saves the QR
+# code as a picture too; NOCHECK=1 asks for no code from the phone, for a picture sent to someone
+USERS = cd backend && $(APP_ENV)uv run --quiet python -m tradedisha.core.tools.users
+KEY_ARGS = $(if $(QR), --qr "$(abspath $(QR))")$(if $(NOCHECK), --no-check)
+named = $(if $(NAME),,$(error NAME="the user's name"))
+export NAME
+
+user-new:       ## a user for a server not started yet: into deploy/home.env, which git ignores
+	@$(named)$(USERS) new --env "$(CURDIR)/deploy/home.env"$(KEY_ARGS)$(if $(YES), --yes) "$$NAME"
+
+user-add:       ## add a user to this home's database, with a QR code to scan (NAME=...)
+	@$(named)$(USERS) add$(KEY_ARGS) "$$NAME"
+
+user-list:      ## the users, and when each last signed in
+	@$(USERS) list
+
+user-reset:     ## a new key for a user who lost their phone; the old one ends (NAME=...)
+	@$(named)$(USERS) reset$(KEY_ARGS) "$$NAME"
+
+user-remove:    ## end a user's access, at once (NAME=...; YES=1: without asking)
+	@$(named)$(USERS) remove$(if $(YES), --yes) "$$NAME"
 
 compact:        ## give deleted ticks' space back to the disk (stop the app first)
 	cd backend && uv run python -m tradedisha.core.tools.compact

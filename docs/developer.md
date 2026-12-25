@@ -104,7 +104,7 @@ order:
 A connector package declares a `ConnectorDeclaration` (`core:connections/connector.py`) in the
 `tradedisha.connectors` entry points (`upstox:connector.py`, `ctrader:connector.py`,
 `coinbase:connector.py`): its `name`, `open(ConnectorContext)` returning its `Connection`,
-`settings_model`, `routers`, `event_kinds`, `latency_hops`, and offline `history` and `instruments`
+`settings_model`, `routers`, `open_paths`, `event_kinds`, `latency_hops`, and offline `history` and `instruments`
 for the tools.
 
 A `Connection` has `auth_state()`, `login_kind()`, `open_stream()` (a `MarketDataProvider`, or None
@@ -745,7 +745,8 @@ Tests: `backend/packages/bullion/tests/test_bias.py`,
    new key segment that is a side market is named in `core:connections/sources.py` (`spot_key`,
    `world_future_key`).
 4. **Its data and routes.** Tables in its `<name>:store/migrations/`, routes, event kinds, latency
-   hops.
+   hops. Its routes need a sign-in where that is on; only a login's way back from the broker goes in
+   `open_paths` (spec §10.6).
 5. **No trading.** `core:tests/test_no_orders.py` scans it. A broker whose API can trade
    gets an allow-list of the messages the client may send and of the hosts it may reach,
    tested, as cTrader's `SENDABLE` and `DATA_HOSTS` and Coinbase's `CHANNELS`.

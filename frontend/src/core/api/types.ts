@@ -158,6 +158,12 @@ export interface DisclaimerOut {
   accepted: boolean
 }
 
+/** Whether people sign in here (spec §10.6), and whose browser this is. */
+export interface SessionOut {
+  sign_in: boolean
+  name: string | null
+}
+
 export interface DisclaimerFrame extends FrameBase {
   type: 'disclaimer'
   payload: DisclaimerOut

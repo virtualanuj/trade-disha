@@ -42,9 +42,11 @@ NOT_ON_THE_PAGE = {
     "ShareLevelsIn",
     "ShareOrderChange",
     "ShareOrderIn",
+    "SignInIn",
     "ScoreRowOut",
     "TradeStatsOut",
     "TradeSummaryOut",
+    "UpOut",
 }
 # what other modules add to a core type: HealthResponse carries each market's own health
 ADDED_BY = {"HealthResponse": ("SharesHealth", "BullionHealth")}

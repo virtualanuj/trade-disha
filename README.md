@@ -122,6 +122,9 @@ that read it. What follows is the full app.
   investment advice and that its author is not liable for your losses. Until then the page
   shows behind it but cannot be used, and the server refuses changes; recording, signals and open
   paper trades carry on. If you do not accept, a button closes the page.
+- **Signing in:** off on your own machine. For a server, a setting makes the page ask for a name and
+  the 6-digit code of an authenticator app, once a day. Users are made on the command line, by
+  scanning a QR code.
 - **Data:** Admin → Data shows what the database holds, deletes old raw ticks store by store
   (each app only its own markets'; a tick two markets share goes when the last lets go) and
   gives the space back to the disk. It also streams the raw data: every broker tick, and
@@ -271,6 +274,30 @@ let you in, with the app running or stopped:
 make accept                # shows the wording and asks you to type yes
 make accept YES=1          # for scripts: accepts without asking; ends with 0 once accepted
 ```
+
+### Signing in, for a server
+
+On your own machine nobody signs in. An app on the internet must ask, with
+`TRADEDISHA_SIGN_IN=true`: then the page wants a name and the 6-digit code of an authenticator app
+(Google Authenticator, Authy, 1Password and the like), until midnight IST.
+
+```bash
+make user-new NAME=...     # before deploying: a user for the server, into deploy/home.env
+make user-add NAME=...     # a user for this machine's database
+make user-list             # who there is, and when they last signed in
+make user-reset NAME=...   # a new key for a lost phone; the old one ends
+make user-remove NAME=...  # ends their access at once
+```
+
+Each draws a QR code to scan and asks for a code from the phone before it saves anything. For
+someone else's phone, `QR=file.png NOCHECK=1` saves a picture to send and asks for no code; delete the
+picture afterwards, as whoever has it can sign in. On a server, the bundle's `dist/<app>/run.sh user add NAME`
+does the same. With the sign-in on and no user, the app does not start.
+
+- All users are equal: they share the paper trades, the bank and Admin.
+- The code is the only proof, so pick a name that is not easy to guess, and use HTTPS.
+- Signing in is no permission to share. Upstox's API policy bars showing its data to others, and
+  Coinbase's is for your own use: get their consent before you add anyone else.
 
 ### The apps: full, NSE, shares, bullion
 

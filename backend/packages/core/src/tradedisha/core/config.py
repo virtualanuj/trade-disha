@@ -15,7 +15,7 @@ import os
 from pathlib import Path
 from typing import Literal
 
-from pydantic import model_validator
+from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ENV_PREFIX = "TRADEDISHA_"
@@ -64,6 +64,14 @@ class CoreSettings(BaseSettings):
     """Serve the built web app from the backend (`make start` sets this)."""
     reload: bool = True
     """Restart the dev server when backend code changes."""
+
+    sign_in: bool = False
+    """Ask everyone to sign in with a name and the 6-digit code of their authenticator app: for
+    a server on the internet. Off, whoever opens the page can use the app. On, it needs a
+    user: `make user-new` writes this and the next key for a server."""
+    users: dict[str, SecretStr] = {}
+    """Users to add to the database at the start, a name and an authenticator key each, as
+    `make user-new` writes them. Each key is taken once: a user removed since stays removed."""
 
     data_dir: Path = Path("data")
     """Instrument files and other downloads."""

@@ -12,15 +12,18 @@ import contextlib
 import json
 import logging
 from collections.abc import Callable
+from dataclasses import dataclass, field
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from tradedisha.core.api.analysis import bias_out, candle_out, overlay_out, parameters_out
+from tradedisha.core.api.deps import user_of
 from tradedisha.core.api.disclaimer import disclaimer_out
 from tradedisha.core.api.frames import FrameSource, Throttle
 from tradedisha.core.api.health import build_health
 from tradedisha.core.api.news import news_out
 from tradedisha.core.api.quotes import all_quotes
+from tradedisha.core.api.schemas import DisclaimerOut
 from tradedisha.core.api.signals import active_signals, gates, signal_out, today_signals
 from tradedisha.core.app_state import AppState
 from tradedisha.core.clock import epoch_ms_now
@@ -39,6 +42,7 @@ from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.market.chart_bars import ChartBar
 from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import hop
+from tradedisha.core.store.users import User
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -50,6 +54,16 @@ OPEN_TRADES_PUSH_MS = 1000
 FORMING_PUSH_MS = 5_000
 
 
+@dataclass(eq=False)
+class _Page:
+    """One open page: whose it is (None where nobody signs in), its frames waiting to be sent,
+    and the disclaimer as it last had it (`_push_disclaimer`)."""
+
+    user: User | None
+    disclaimer: DisclaimerOut
+    queue: asyncio.Queue[str] = field(default_factory=asyncio.Queue)
+
+
 class WsHub:
     """Fans backend state out to every connected browser: the frames every app has here,
     each market's from its `FrameSource` (`api/frames.py`)."""
@@ -58,7 +72,7 @@ class WsHub:
         """Joins the current session's listener lists and the event bus at once; frames
         go out only once `start()` runs the pusher."""
         self.state = state
-        self._clients: set[asyncio.Queue[str]] = set()
+        self._pages: set[_Page] = set()
         self._quotes_dirty: int | None = None  # t_in of newest strip-quote tick
         # the market a quote tick timed (spot) and its newest t_in
         self._quotes_lat: tuple[str, int] | None = None
@@ -69,8 +83,6 @@ class WsHub:
         # the last `chart_forming` bars sent: when no open bar has moved (a quiet market,
         # or every market shut) nothing is sent, rather than the same bars every 5 s
         self._last_forming: list[dict[str, object]] = []
-        # the disclaimer as the pages last had it (`_push_disclaimer`)
-        self._last_disclaimer = disclaimer_out(state)
         self._task: asyncio.Task[None] | None = None
         # each module's frames: the markets' in the app's order, then the features'
         self.sources: list[FrameSource] = [
@@ -100,12 +112,12 @@ class WsHub:
         `hello`, which replaces all its live state."""
         self._attach(self.state.session)
         self._drop_pending()
-        self.broadcast(self.hello())
+        self._broadcast_hello()
 
     def _on_candles_repaired(self, _: CandlesRepaired) -> None:
         """A feed gap's carried-forward minutes were replaced: every page reloads
         its candles and charts from a fresh `hello`."""
-        self.broadcast(self.hello())
+        self._broadcast_hello()
 
     # -- lifecycle ---------------------------------------------------------
 
@@ -222,14 +234,15 @@ class WsHub:
             body["lat"] = lat
         return json.dumps(body, separators=(",", ":"))
 
-    def hello(self) -> str:
+    def hello(self, disclaimer: DisclaimerOut) -> str:
         """The full snapshot a page gets on connecting, and every page on a new day's
-        session; it replaces all the page's live state. Each market adds its keys."""
+        session; it replaces all the page's live state. Each market adds its keys. Only the
+        disclaimer is the page's own: each user accepts it for themselves (spec §10.5)."""
         s = self.state
         latest = [b for src in self.sources for b in src.latest_bias()]
         payload: dict[str, object] = {
             "health": build_health(s).model_dump(),
-            "disclaimer": disclaimer_out(s).model_dump(),
+            "disclaimer": disclaimer.model_dump(),
             "bias": [bias_out(b).model_dump() for b in latest],
             "parameters": parameters_out(s).model_dump(mode="json"),
             "signals_active": [x.model_dump() for x in active_signals(s)],
@@ -255,14 +268,33 @@ class WsHub:
         self.broadcast(built)
 
     def broadcast(self, frame: str) -> None:
-        """Queue a frame for every page. A page `SLOW_CLIENT_LIMIT` frames behind is dropped:
+        """Queue a frame for every page."""
+        for page in list(self._pages):
+            self._queue(page, frame)
+
+    def _queue(self, page: _Page, frame: str) -> None:
+        """Queue a frame for one page. A page `SLOW_CLIENT_LIMIT` frames behind is dropped:
         its writer gets the empty sentinel and closes the socket."""
-        for q in list(self._clients):
-            if q.qsize() >= SLOW_CLIENT_LIMIT:
-                self._clients.discard(q)  # the writer will see the sentinel and close
-                q.put_nowait("")
-                continue
-            q.put_nowait(frame)
+        if page.queue.qsize() >= SLOW_CLIENT_LIMIT:
+            self._pages.discard(page)  # the writer will see the sentinel and close
+            page.queue.put_nowait("")
+            return
+        page.queue.put_nowait(frame)
+
+    def _by_user(self) -> list[tuple[DisclaimerOut, list[_Page]]]:
+        """The open pages, each user's together, with the disclaimer as that user finds it."""
+        pages: dict[User | None, list[_Page]] = {}
+        for page in self._pages:
+            pages.setdefault(page.user, []).append(page)
+        return [(disclaimer_out(self.state, user), own) for user, own in pages.items()]
+
+    def _broadcast_hello(self) -> None:
+        """A fresh `hello` for every page."""
+        for disclaimer, pages in self._by_user():
+            frame = self.hello(disclaimer)
+            for page in pages:
+                page.disclaimer = disclaimer
+                self._queue(page, frame)
 
     def _push_every_second(self) -> None:
         """The disclaimer when it changed, live levels of waiting signals, then each source's own
@@ -278,11 +310,14 @@ class WsHub:
     def _push_disclaimer(self) -> None:
         """A new day, or an acceptance, wherever it was made: another tab, another app on the
         database, the command line (spec §10.5). All show here as a changed state."""
-        now = disclaimer_out(self.state)
-        if now == self._last_disclaimer:
-            return
-        self._last_disclaimer = now
-        self.broadcast(self.frame("disclaimer", now.model_dump(), t_src=None, t_in=None))
+        for now, pages in self._by_user():
+            behind = [p for p in pages if p.disclaimer != now]
+            if not behind:
+                continue
+            frame = self.frame("disclaimer", now.model_dump(), t_src=None, t_in=None)
+            for page in behind:
+                page.disclaimer = now
+                self._queue(page, frame)
 
     def _push_quotes(self, now: float, interval_ms: float) -> None:
         """The strip's market-wide quotes (SENSEX, the spot prices) in one frame, throttled
@@ -323,7 +358,7 @@ class WsHub:
         )
         while True:
             await asyncio.sleep(th.tick_ms / 4000)
-            if not self._clients:
+            if not self._pages:
                 self._drop_pending()
                 continue
             try:
@@ -338,7 +373,7 @@ class WsHub:
         same: one by one they would close every page as too slow, to come back for it."""
         if len(self._immediate) > SLOW_CLIENT_LIMIT:
             self._drop_pending()
-            self.broadcast(self.hello())
+            self._broadcast_hello()
         elif self._immediate:
             frames, self._immediate = self._immediate, []
             for f in frames:
@@ -385,10 +420,12 @@ class WsHub:
         """One page's connection: `hello`, then every broadcast frame, until it closes or
         falls too far behind. A `ping` is answered with `pong`."""
         await ws.accept()
-        q: asyncio.Queue[str] = asyncio.Queue()
-        # queued before the snapshot is built: a frame from then on waits behind `hello`
-        self._clients.add(q)
-        await ws.send_text(self.hello())
+        user = user_of(ws)
+        page = _Page(user, disclaimer_out(self.state, user))
+        q = page.queue
+        # joined before the snapshot is built: a frame from then on waits behind `hello`
+        self._pages.add(page)
+        await ws.send_text(self.hello(page.disclaimer))
 
         async def reader() -> None:
             while True:
@@ -413,7 +450,7 @@ class WsHub:
                 if exc and not isinstance(exc, WebSocketDisconnect):
                     log.debug("ws task ended: %r", exc)
         finally:
-            self._clients.discard(q)
+            self._pages.discard(page)
             for t in tasks:
                 t.cancel()
             for t in tasks:

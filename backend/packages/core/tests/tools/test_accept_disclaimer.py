@@ -9,9 +9,13 @@ from pathlib import Path
 
 import pytest
 
+from tradedisha.core.codes import new_secret
+from tradedisha.core.config import CoreSettings
 from tradedisha.core.disclaimer import INTRO, POINTS, Disclaimer
 from tradedisha.core.store.db import connect
+from tradedisha.core.tools import accept_disclaimer
 from tradedisha.core.tools.accept_disclaimer import main
+from tradedisha.core.users import Users
 
 
 class _Typed(io.StringIO):
@@ -97,3 +101,26 @@ def test_an_open_connection_sees_it_at_once(db: Path) -> None:
     assert not d.accepted()
     main(["--db", str(db), "--yes"])
     assert d.accepted()
+
+
+def test_where_people_sign_in_it_says_who_accepts(
+    db: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    closed = CoreSettings(_env_file=None, sign_in=True)
+    monkeypatch.setattr(accept_disclaimer, "load_settings", lambda: closed)
+    running = connect(db, [])
+    users, d = Users(running), Disclaimer(running, "full")
+    anuj = users.add("anuj", new_secret())
+    main(["--db", str(db), "--yes"])  # the only user need not be named
+    assert d.accepted(anuj.id)
+
+    other = users.add("other", new_secret())
+    with pytest.raises(SystemExit, match="--name"):
+        main(["--db", str(db), "--yes"])
+    with pytest.raises(SystemExit, match="no user"):
+        main(["--db", str(db), "--yes", "--name", "nobody"])
+    assert not d.accepted(other.id)
+    main(["--db", str(db), "--yes", "--name", "Other"])
+    assert d.accepted(other.id)
+    assert not d.accepted()  # nobody's: the row that counts with the sign-in off
+    running.close()

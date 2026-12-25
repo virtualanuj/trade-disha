@@ -123,6 +123,10 @@ if [[ "${1:-}" == accept ]]; then # today's disclaimer, without the page (--yes:
     shift
     exec uv run --no-sync python -m tradedisha.core.tools.accept_disclaimer "$@"
 fi
+if [[ "${1:-}" == user ]]; then # who may sign in: user add NAME, list, reset NAME, remove NAME
+    shift
+    exec uv run --no-sync python -m tradedisha.core.tools.users "$@"
+fi
 exec uv run --no-sync tradedisha
 EOF
 chmod +x "$out/run.sh"
@@ -162,6 +166,10 @@ the app was tested with) into `.venv` here.
 
 The app asks for its disclaimer to be accepted once a day, on the page. `./run.sh accept` does it
 from a terminal, with the app running or not, and `./run.sh accept --yes` from a script.
+
+On a server, set `TRADEDISHA_SIGN_IN=true` in the home's `.env`: the page then asks for a name and
+the 6-digit code of an authenticator app. `./run.sh user add NAME` adds a user and draws the QR
+code to scan; `user list`, `user reset NAME` (a lost phone) and `user remove NAME` do the rest.
 
 ## The home folder
 

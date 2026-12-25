@@ -165,6 +165,7 @@ In the order they were built; the sections below follow the same order.
 | E103 | Paper trading NSE shares: app lists, seeing shares, buying and selling, company events, short selling, margin funding, auctions | 24/12/2026, code review 25/12/2026 | built; the auctions, the charges and the disk's growth still to be seen live |
 | — | Docs compaction | 25/12/2026 | done |
 | E104 | Run only the tests a change needs | 25/12/2026 | built: `make test`, `make check` in half the time, each test in the smallest app that can run it, and the costly files split |
+| E108 | Sign in with an authenticator code | 25/12/2026 | built; still to be seen on a server (E86) |
 | E86 | A cloud server | — | planned: [deploy.md](deploy.md), Part 3 |
 | S3 | Switch the trigger on, on evidence | — | planned: after five live sessions of shadow data |
 
@@ -3287,9 +3288,35 @@ Jain" with a link to the licence.
 accept, and the page is there; a second tab opens by itself. The next day it is asked again. Do not
 accept, and the app closes.
 
+## Milestone E108 — Sign in with an authenticator code (25/12/2026, enhancement 108)
+
+**Goal:** an app on the internet answers nobody but the people its owner has added.
+
+- Core's migration 012 (`users`, `users_seeded`, `user_sessions`, and whose each acceptance of the
+  disclaimer is), `core:codes.py` (TOTP and the waits after wrong codes), `core:users.py`,
+  `core:api/session.py`, and `core:api/signed_in.py`, the check in front of every route and socket.
+  Settings `sign_in` and `users`; `ConnectorDeclaration.open_paths` for Upstox's way back (spec §10.6).
+- The disclaimer is per user: the hub keeps whose each page is, and tells that user's pages alone.
+- `make user-new`, `user-add`, `user-list`, `user-reset` and `user-remove`, and a bundle's `./run.sh user`. One
+  new library, `segno`, draws the QR code.
+- Page: `Gate`, `SignIn` and `UserMenu`; every API call goes through `send`, which finds a 401.
+- Written afresh from the `user-login` branch's code, which is not merged.
+- deploy.md's Part 3: the app's sign-in in place of Caddy's password.
+- Tests: RFC 6238's own codes, the waits, a user removed or given a new key, two users with a disclaimer
+  each, and every route and socket of the full app refused to a stranger
+  (`testsupport:apps.py:route_paths`).
+
+**Demo:** `make user-add NAME=...`, scan the QR code, start with `TRADEDISHA_SIGN_IN=true`: the page asks for
+the name and a code, and then for the disclaimer. Sign out, and the API answers 401.
+
+**Checked:** end to end on a new home and the synthetic feed, from source and from a bundle, with a real
+phone and authenticator app. Found by it: scanning the QR code looked like the last step, though nothing is
+saved until a code is typed at the command, which now says so. Still to be seen: HTTPS behind Caddy and a
+real server (E86).
+
 ## Milestone E86 — A cloud server (planned)
 
-An app on a server of the owner's own, opened from anywhere after one username and password.
+An app on a server of the owner's own, opened from anywhere after the app's own sign-in (E108).
 The plan, the owner's decisions and the steps are in [deploy.md](deploy.md), Part 3.
 
 ## Milestone S3 — Switch on, on evidence (planned)

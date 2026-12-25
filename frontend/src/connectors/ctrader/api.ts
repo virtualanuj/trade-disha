@@ -1,4 +1,4 @@
-import { getJson } from '../../core/api/client'
+import { getJson, send } from '../../core/api/client'
 import type { CtraderCredentialsIn, CtraderStatusOut } from './types'
 
 /** Admin -> cTrader: the credentials in force, masked, and the stream's state */
@@ -12,7 +12,7 @@ async function ctraderSend(
   method: string,
   body?: unknown,
 ): Promise<CtraderStatusOut> {
-  const res = await fetch(path, {
+  const res = await send(path, {
     method,
     ...(body === undefined
       ? {}

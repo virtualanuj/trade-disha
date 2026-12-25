@@ -1,6 +1,6 @@
 # Deploy TradeDisha to OCI Mumbai
 
-**Status (20/12/2026):** Parts 1 (E84) and 2 (E85) are built; Part 2 works with a real Analytics
+**Status (25/12/2026):** Parts 1 (E84) and 2 (E85) are built; Part 2 works with a real Analytics
 Token. Part 3 (E86, the open request in [enhancements.md](enhancements.md)) is planned, not
 built: none of its files or `make` commands exist yet. Reviewed on 20/12/2026 against the code
 and Oracle's, Upstox's and WebKit's own pages; what the review changed is listed at the end.
@@ -17,8 +17,8 @@ app"). It is now wanted on OCI, in `ap-mumbai-1`.
   replay, and can also run any of the three.
 - The OCI account is a free one with Mumbai as its home region. The owner has a domain.
 - Everything is automated: Terraform for the cloud side, scripts for the server.
-- The page is behind **one username and password, asked by Caddy**. This replaces the "no
-  sign-in" decision of 16/12. No social login for now.
+- The page is behind **the app's own sign-in** (25/12/2026, E108). It replaces the one username and
+  password asked by Caddy (20/12), which replaced "no sign-in" (16/12). No social login.
 - **Admin gets a choice of Upstox login**: the daily login as today, or Upstox's Analytics
   Token.
 - **The Mac's current parameters become the defaults** for every new install.
@@ -30,10 +30,12 @@ app"). It is now wanted on OCI, in `ap-mumbai-1`.
 - **The data disk is too small for shares.** The README's estimate for their ticks is about 35 GB a
   month, on top of the 16 GB of the rest of `full`. 100 GB would fill in about two months, so the
   choice is a bigger disk, deleting old share ticks sooner, or a server without shares.
-- Coinbase's market data is for the owner's own use. A page behind the owner's password keeps to
+- **The app signs people in itself** (E108, spec §10.6), with a name and an authenticator code. The
+  owner chose it in place of Caddy's password, so Caddy only does HTTPS. Part 3 below says it so.
+- Coinbase's market data is for the owner's own use. A page behind the owner's sign-in keeps to
   that; one shown to others would not (enhancements.md, item 86).
 
-**Outcome:** `https://<domain>` opens the live app from anywhere after the password, and
+**Outcome:** `https://<domain>` opens the live app from anywhere after the sign-in, and
 `make deploy` ships a new version from the Mac.
 
 **Order of work:** Part 1 (defaults, small), Part 2 (Upstox login choice), Part 3 (the
@@ -115,13 +117,13 @@ login in the connection's health, and the banner; on the page, the drawer in
 ### Design
 
 ```
-browser --HTTPS--> Caddy :443 (password) --> TradeDisha 127.0.0.1:8000 (page, /api, /ws*)
+browser --HTTPS--> Caddy :443 --> TradeDisha 127.0.0.1:8000 (sign-in; page, /api, /ws*)
                                              home: /srv/tradedisha (separate data disk)
 ```
 
 | Item | Choice | Why |
 |---|---|---|
-| Server | `VM.Standard.A1.Flex`, Ubuntu 24.04 Arm, **2 OCPU, 2 GB**, 1 GB swap | The app needs 1 CPU and 1 GB (README). The second CPU keeps password checks off the app's. The free allowance is 2 OCPU and 12 GB |
+| Server | `VM.Standard.A1.Flex`, Ubuntu 24.04 Arm, **2 OCPU, 2 GB**, 1 GB swap | The app needs 1 CPU and 1 GB (README). The second CPU leaves room for Caddy and a deploy. The free allowance is 2 OCPU and 12 GB |
 | Disks | 50 GB boot, **100 GB data** (200 GB free in total) | The full app's ticks grow about 16 GB a month. History survives replacing the server |
 | Backup | Weekly volume backup, kept 4 weeks | Stays within the 5 free backups |
 | Address | Reserved public IP and a DNS A record | The address survives a server rebuild |
@@ -143,24 +145,24 @@ browser --HTTPS--> Caddy :443 (password) --> TradeDisha 127.0.0.1:8000 (page, /a
 - **Switching keeps everything:** trades, bank, parameters and history carry over. The market left
   out records nothing while it is off, and its open paper trades are not followed until it runs
   again, so close them first.
-- The server's size, disk, password and address are the same for every app. One Upstox API app
+- The server's size, disk, users and address are the same for every app. One Upstox API app
   serves them all, since the redirect address doesn't change.
 - The Mac's choice is separate (`make start APP=...`). Its replays use only days recorded on the Mac.
 
-### The password
+### The sign-in
 
-- Caddy's `basic_auth` covers the page, `/api` and the WebSockets. The app's code doesn't change.
-- **Safari needs a cookie as well.** It does not send the password on WebSockets
-  ([WebKit bug 80362](https://bugs.webkit.org/show_bug.cgi?id=80362), still open, reported again
-  on macOS 26 and iOS 26), so prices would freeze. Once the password is accepted, Caddy sets a
-  random `HttpOnly`, `Secure`, `SameSite=Strict` cookie, and `/ws*` accepts either the cookie or
-  the password.
-- `make server-setup` asks for the password on the server and stores only its bcrypt hash there.
-  `make server-password` changes it and replaces the cookie's value.
-- Use a long generated password. Caddy does not limit repeated guesses, and each guess costs
-  CPU by design, so Caddy's service also gets a CPU limit.
-- Caddy refuses requests whose `Origin` is another site, because a browser sends a saved
-  password with those too.
+- The app asks for a name and an authenticator code (spec §10.6) and covers `/api` and the
+  WebSockets with it. Caddy adds HTTPS and passes everything on. The page's own files are open;
+  they hold no data.
+- **The first user is made on the Mac**, before the server is: `make user-new NAME=...` draws the QR code,
+  checks a code from the phone, and writes the user and `TRADEDISHA_SIGN_IN=true` to `deploy/home.env`.
+  With the sign-in on and no user, the app refuses to start.
+- **Later users**, on the server: `./run.sh user add NAME` over SSH, with the server's `TRADEDISHA_HOME`. A
+  lost phone is `user reset NAME` there, or `make user-new` again and the new `home.env` installed.
+- Safari sends a cookie on WebSockets, so it needs nothing more. (It does not send a `basic_auth`
+  password: [WebKit bug 80362](https://bugs.webkit.org/show_bug.cgi?id=80362).)
+- Caddy must pass on the browser's address (`X-Forwarded-For`, as it does by default) and its `Host`: the
+  app counts wrong codes by the one, and refuses other sites' requests by the other.
 - HTTP/3 is off: port 443 is open for TCP only, and an iOS 26 WebSocket fault may involve it.
 
 ### Free-account risks
@@ -187,15 +189,15 @@ New:
 - `deploy/server/setup.sh`: safe to run again. Formats the data disk **only if it has no
   filesystem**, mounts it, adds swap, opens 80/443 in Ubuntu's own iptables (OCI's images block
   them), installs uv and Caddy, creates the `tradedisha` user, checks that the domain points at
-  this server, asks for the password, and installs the files below.
+  this server, and installs the files below.
 - `deploy/server/{tradedisha.service,Caddyfile}`: the app's unit has `Restart=always` and
   `RequiresMountsFor=/srv/tradedisha`, so it never writes a fresh database to the boot disk.
-- `deploy/server.env.example` (domain, username) and `deploy/home.env.example` (the server's
+- `deploy/server.env.example` (domain) and `deploy/home.env.example` (the server's
   `.env`). Real copies are gitignored and installed with mode 600.
 - `scripts/deploy.sh [full|nse|bullion]`: build, upload, switch, check, roll back (below).
 
 Changed:
-- `Makefile`: `server-setup`, `server-password`, `server-status` (disk, database size, memory,
+- `Makefile`: `server-setup`, `server-status` (disk, database size, memory,
   running app and release), `server-logs`, `server-rollback`, `deploy`.
 - `.gitignore`: Terraform state, tfvars and the real env files.
 - Docs, with each part as it is built: `enhancements.md`, `plan.md`, `spec.md` (for the server, a
@@ -209,7 +211,7 @@ Changed:
    never `dist/`, which the Mac's app may be running from. If the server runs a different app, it
    names both and asks before switching.
 2. **Refuses while a market is open**, as a restart leaves a gap in the ticks. It asks the
-   running app (`/api/health`, over SSH), which knows the holidays and special sessions. If the
+   running app (`/api/up`, over SSH, which needs no sign-in), which knows the holidays and special sessions. If the
    app can't answer, it refuses on weekdays from 08:30 to midnight IST. It always refuses 08:30
    to 09:00 IST. `FORCE=1` overrides.
 3. **Copies the database first** when the release has a new migration, with the app stopped. If
@@ -217,7 +219,8 @@ Changed:
    newer database without complaint (`core:store/db.py`), so it can't be relied on to object.
 4. **Uploads** to `/opt/tradedisha/releases/<app>-<commit>-<time>` and runs `uv sync` there while the
    old version still runs, then switches the `current` link and restarts.
-5. **Checks** `/api/health` (the app's name included), the running release's commit, and the
+5. **Checks** `/api/up` (the app's name included), that `/api/health` answers 401 to it, so the
+   sign-in is on, the running release's commit, and the
    startup log. Health alone is not enough: it says `ok` even when the feed did not start. On
    failure it switches back, restores the database copy if there is one, and prints the log.
 6. **Reports** `config/` files that differ from the server's, since an upgrade never overwrites
@@ -242,9 +245,10 @@ also restores the database copy, so it asks first: anything recorded since is lo
 5. **Fill in the env files.** `home.env` sets `TRADEDISHA_FEED_PROVIDER=upstox`,
    `TRADEDISHA_DB_PATH=data/live.sqlite`, the Upstox key and secret,
    `TRADEDISHA_UPSTOX_REDIRECT_URI` (as in step 4) and `TRADEDISHA_MCX_CLOSE=23:55`
-   (back to 23:30 when US daylight time starts).
+   (back to 23:30 when US daylight time starts). Then `make user-new NAME=...` adds the first user to
+   it, with the phone at hand.
 6. `make server-setup`, then `make deploy` (or with `APP=nse` or `APP=bullion`).
-7. Open the page, enter the password, paste the server account's Analytics Token in Admin →
+7. Open the page, sign in, accept the disclaimer, paste the server account's Analytics Token in Admin →
    Upstox, press Test, then Save. Enter the cTrader credentials in Admin → cTrader (not for
    `nse`, which has no cTrader).
 8. If the Test fails, choose the daily login in Admin → Upstox and log in. Going live does not
@@ -272,7 +276,7 @@ also restores the database copy, so it asks first: anything recorded since is lo
 - **Part 3, before any cloud step:** `shellcheck`, `terraform validate`, `caddy validate` and
   `make check`. Run the bundle in an Arm Ubuntu container on the Mac with the synthetic feed,
   behind Caddy.
-- **Password:** without it, the page, `/api/health` and `/ws` all give 401. With it, prices move
+- **Sign-in:** without it, `/api/health` gives 401 and `/ws` is refused. With it, prices move
   in Chrome, Safari on the Mac and Safari on the iPhone. A request from another origin is refused.
 - **Switching apps:** full → bullion → full on the server keeps trades, bank and parameters. Each
   page shows only its own markets, and a plain `make deploy` over `bullion` asks first.
@@ -291,13 +295,15 @@ The owner is asked before `terraform apply`, before the end-to-end test, and bef
 
 ## What the review changed (20/12/2026)
 
-1. Safari would have shown frozen prices: the cookie for `/ws*`.
+1. Safari would have shown frozen prices: the cookie for `/ws*`. (The app's sign-in is a cookie, so
+   this is gone.)
 2. A later `terraform apply` could have replaced the server: image changes are ignored.
 3. The build path was relative, and `build.sh` needs an absolute one.
 4. A deploy trusted `/api/health` alone, and there was no rollback for the next morning.
 5. Rollback ignored the database copy, which might also not have fitted.
 6. The deploy window ignored holidays and special sessions.
-7. Password guessing could have slowed the app: 2 OCPU and a CPU limit on Caddy.
+7. Password guessing could have slowed the app: 2 OCPU and a CPU limit on Caddy. (No longer: the
+   app's own sign-in stops a guesser, and a code costs next to nothing to check.)
 8. Nothing warned of a full disk.
 9. The idle-reclaim and Pay As You Go claims were too confident.
 10. Added at the owner's request: Part 1, Part 2, and any of the apps on the server.

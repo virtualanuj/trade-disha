@@ -1,3 +1,4 @@
+import { recheckSession } from '../lib/session'
 import type {
   ChartInterval,
   ClientLatencyIn,
@@ -16,9 +17,17 @@ import type {
   UsageOut,
 } from './types'
 
+/** every call to the API: a 401 says that the day's sign-in is over (spec §10.6), and the page
+ * then finds out and shows the sign-in */
+export async function send(path: string, init?: RequestInit): Promise<Response> {
+  const res = await fetch(path, init)
+  if (res.status === 401) recheckSession()
+  return res
+}
+
 /** a GET's JSON body; a non-2xx answer throws an Error naming the path and status */
 export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(path, signal ? { signal } : undefined)
+  const res = await send(path, signal ? { signal } : undefined)
   if (!res.ok) {
     throw new Error(`${path} ${String(res.status)}`)
   }
@@ -33,7 +42,7 @@ export function fetchMetrics(signal?: AbortSignal): Promise<MetricsResponse> {
 /** the page's minute of latency samples (`lib/latency.ts`); `keepalive` lets it outlive the
  * page, and the answer is not checked */
 export async function postClientLatency(body: ClientLatencyIn): Promise<void> {
-  await fetch('/api/metrics/client', {
+  await send('/api/metrics/client', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
@@ -59,7 +68,7 @@ export class ConfigRejected extends Error {
  * reason (the app's `{field, message}` or FastAPI's own `{loc, msg}`).
  */
 async function sendConfig(path: string, method: string, body: unknown): Promise<ParametersOut> {
-  const res = await fetch(path, {
+  const res = await send(path, {
     method,
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
@@ -130,7 +139,7 @@ export class Refused extends Error {}
 
 /** a mutation's JSON answer; a non-2xx throws `Refused`, with the server's `detail` if text */
 export async function postJson<T>(path: string, body?: unknown, method = 'POST'): Promise<T> {
-  const res = await fetch(path, {
+  const res = await send(path, {
     method,
     ...(body === undefined
       ? {}

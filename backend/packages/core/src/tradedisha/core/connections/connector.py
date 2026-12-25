@@ -93,6 +93,8 @@ class ConnectorDeclaration:
     # the connector's process settings (`core:config.py`): its keys, on core's
     settings_model: type[CoreSettings] = CoreSettings
     routers: tuple[APIRouter, ...] = ()
+    # its paths that answer a browser not signed in (spec §10.6): a login's way back only
+    open_paths: tuple[str, ...] = ()
     # the latency hops of the prices it brings (`core:metrics/latency.py`, spec §13)
     latency_hops: tuple[str, ...] = ()
     # the kinds of feed event it writes (`core:store/feed_events.py`, spec §13)

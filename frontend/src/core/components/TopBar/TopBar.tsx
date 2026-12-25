@@ -30,7 +30,8 @@ interface Props {
   pages?: readonly PageEntry[]
   /** the names of the dashboard's panels minimised: a note on its tab */
   hiddenPanels?: readonly string[]
-  /** the rightmost control: the exchange connector's login (`FrontendConnector.Account`) */
+  /** the rightmost controls: the exchange connector's login (`FrontendConnector.Account`), then
+   * the app's own user (`UserMenu`) */
   account?: ReactNode
   /** the open tab's tickers, beside the status; they read their own prices */
   tickers?: ReactNode

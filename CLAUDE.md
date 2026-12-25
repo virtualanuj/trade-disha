@@ -34,6 +34,8 @@ make dev APP=bullion    # backend, build and dev); unset, TRADEDISHA_APP in .env
 make start APP=nse,shares   # apps in a list run as one (spec §2.2); full is never in a list
 make build APP=bullion  # the bundle alone: wheels, page, config, pinned pyproject, run.sh
 make accept     # accept the day's disclaimer without the page (YES=1: without asking; spec §10.5)
+make user-new NAME=...  # a user for a server, before it is deployed: into deploy/home.env; user-add,
+                # user-list, user-reset, user-remove: this home's database (spec §10.6)
 make env-example        # regenerate .env.example from the settings models
 make test       # while working: only the tests the changes need, backend and page (spec §29.1)
 make check      # every gate: ruff check, ruff format --check, mypy, every test (in parallel), the
@@ -317,6 +319,13 @@ Things that are easy to get wrong, by package.
   a replay too), anything but a GET answers 403. Never cache whether it is accepted, as
   `make accept` and the other apps write the row themselves. The `client` fixtures accept it; a test
   that starts its own app calls `testsupport:app.py:accept_disclaimer` before changing anything.
+- **Signing in** (`core:users.py`, spec §10.6) is off unless `sign_in` is set (a server). On,
+  `core:api/signed_in.py` closes every `/api` route and socket, so a new one is covered; one that must
+  answer a stranger goes in `OPEN_PATHS` or a connector's `open_paths`, and in
+  `apps/full/tests/test_closed_to_strangers.py`. Who is asking is `core:api/deps.py:SignedInUser`, None with
+  the sign-in off; the disclaimer is per user, so a frame that says it goes to that user's pages
+  only. On the page every call to the API goes through `core/api/client.ts:send`, which finds a 401.
+  Users are made on the command line alone. Tests: `testsupport:users.py`.
 - **Starting can be deferred.** With `upstox` and no valid token the app comes up without
   a feed and `Session.start()` is called from the login callback (`upstox:api/auth.py`,
   through `AppState.start_session`); it is idempotent within a day, and `_start()` does

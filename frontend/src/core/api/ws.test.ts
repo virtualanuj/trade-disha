@@ -1,8 +1,10 @@
 import { frameLog } from '../lib/frameLog'
 import type { FrontendModule } from '../lib/modules'
+import { useSession } from '../lib/session'
 import { APP } from '../../apps/full'
 import { useMarketStore } from '../state/store'
 import { resetStores } from '../../apps/test/modules'
+import { stubFetch } from '../test/fetch'
 import { makeDisclaimer } from '../test/fixtures'
 import { FakeSocket, latest } from '../test/socket'
 import { frameRoutes, MarketSocket, PING_MS, SILENT_MS } from './ws'
@@ -40,6 +42,19 @@ describe('MarketSocket', () => {
     const due = makeDisclaimer({ accepted: false })
     latest().frame('disclaimer', due)
     expect(useMarketStore.getState().disclaimer).toEqual(due)
+  })
+
+  it('asks whose page it is when it closes, where people sign in', () => {
+    const asked = stubFetch({ sign_in: true, name: null })
+    socket.start()
+    latest().open()
+    latest().closeEvent()
+    expect(asked).toEqual([])
+    useSession.setState({ signIn: true, name: 'anuj' })
+    vi.advanceTimersByTime(1_000)
+    latest().closeEvent()
+    expect(asked).toEqual([{ method: 'GET', path: '/api/session' }])
+    useSession.setState({ signIn: false, name: null })
   })
 
   it('asks a quiet socket for a frame, and an answer keeps it', () => {

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+from tradedisha.core.clock import MarketStatus
 
 
 class FeedHealthOut(BaseModel):
@@ -299,3 +301,23 @@ class DisclaimerIn(BaseModel):
     """Accepting it is said outright: an empty body, or `false`, is refused."""
 
     accepted: Literal[True]
+
+
+class SessionOut(BaseModel):
+    """Whether people sign in here (spec §10.6), and whose browser this is; None: nobody's yet."""
+
+    sign_in: bool
+    name: str | None
+
+
+class SignInIn(BaseModel):
+    name: str = Field(max_length=100)
+    code: str = Field(max_length=32)
+
+
+class UpOut(BaseModel):
+    """What a browser not signed in may know of the app: that it runs."""
+
+    status: str
+    app: str
+    market_status: MarketStatus

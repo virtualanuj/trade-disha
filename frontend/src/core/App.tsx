@@ -23,6 +23,7 @@ import { RightColumn } from './components/RightColumn/RightColumn'
 import { currentBanner } from './components/StatusBanner/banner'
 import { StatusBanner } from './components/StatusBanner/StatusBanner'
 import { AdminMenu } from './components/AdminMenu/AdminMenu'
+import { UserMenu } from './components/UserMenu/UserMenu'
 import { clampLayout, DEFAULT_LAYOUT, LIMITS, parseLayout } from './lib/layout'
 import type { Layout } from './lib/layout'
 import { loadedModules, moduleFor, ModulesContext, tradingOf } from './lib/modules'
@@ -366,9 +367,14 @@ function Page({ app, onClose }: { app: AppDefinition; onClose: () => void }) {
             onView={showView}
             pages={pages}
             hiddenPanels={hiddenPanels}
-            account={connectors.map((c) =>
-              c.Account ? <c.Account key={c.name} health={health} /> : null,
-            )}
+            account={
+              <>
+                {connectors.map((c) =>
+                  c.Account ? <c.Account key={c.name} health={health} /> : null,
+                )}
+                <UserMenu />
+              </>
+            }
             tickers={market ? <market.Tickers key={focusModule.name} focus={selected} /> : null}
             adminMenu={
               <AdminMenu

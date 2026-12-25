@@ -22,7 +22,7 @@ from tradedisha.testsupport.app import (
 )
 
 DAY_MS = 86_400_000
-ALWAYS_OPEN = {"/api/disclaimer/accept", "/api/metrics/client"}
+ALWAYS_OPEN = {"/api/disclaimer/accept", "/api/metrics/client", "/api/session"}
 
 
 @pytest.fixture

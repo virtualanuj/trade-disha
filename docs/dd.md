@@ -414,7 +414,10 @@ has no NSE tables until the full or NSE app opens it).
 | `signals` | core | one signal (index or bullion) with its evidence, final status and the config version it fired under |
 | `market_days` | core | one day one exchange (NSE or MCX) is shut or keeps other hours, as the broker lists it; and, as `BANKS`, one day the banks are shut, which moves the shares' settlement |
 | `signal_outcomes` | nse | what one index signal's option did next: result, best/worst price, spot moves; and the option's IV and greeks as the signal fired |
-| `disclaimer_acceptances` | core | one day the disclaimer was accepted: when, in which app, on the page (`web`) or by the command (`cli`), and the wording. Rows are only added |
+| `disclaimer_acceptances` | core | one day the disclaimer was accepted: when, in which app, on the page (`web`) or by the command (`cli`), the wording, and by which user where people sign in. Rows are only added |
+| `users` | core | one person who may sign in: the name, the authenticator key, when added, when last signed in. Once removed, the row stays without its key |
+| `users_seeded` | core | one authenticator key already taken from the settings, by its hash |
+| `user_sessions` | core | one browser signed in, by the hash of its cookie: whose, since when and until when |
 | `config_versions` | core | one saved set of tunable parameters, numbered and tagged |
 | `paper_trades` | core | one paper trade from open to close, including exit fill quality, the margin it holds, what it moved in the bank and when, whether the paper bank funded it, whether its levels were changed, its hint, best price and first exit hint, the charge rates it opened with (none on a trade from before them), and whether it is intraday or carried. A trade opened by hand has `signal_id = 'manual'`, and its `signal_entry` is the price the ticket showed |
 | `paper_trade_hints` | core | one change of a paper trade's hint: the time, Book profit / Cut loss / Hold, the reason and the price then |

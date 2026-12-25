@@ -111,7 +111,8 @@ TradeDisha/
 │   │   │                        # indicators/ (series maths, trend, levels, chart, delta);
 │   │   │                        # parameters/; metrics/; store/ (SQLite, schemas, ticks);
 │   │   │                        # api/ (REST routers, WS hub, frames, quotes, schemas);
-│   │   │                        # tools/ (compact, env_example, app_name, config_files)
+│   │   │                        # tools/ (compact, env_example, app_name, config_files,
+│   │   │                        # accept_disclaimer, users); users, codes (the sign-in)
 │   │   ├── upstox/              # the Upstox connector: connection and connector (the
 │   │   │                        # registry entry), auth (OAuth, token store), api/ (auth,
 │   │   │                        # admin), feed/ (socket and REST client, protobuf, history),
@@ -346,6 +347,8 @@ so the bullion app has no NSE key. A package's code takes its settings as its ow
 | `news_stocks_file` | core | `config/core/news-stocks.txt` | headlines (§12); how often is the `news.poll_seconds` parameter (§3.2) |
 | `enforce_signal_hours` | core | unset | unset = enforce unless the feed is synthetic |
 | `risk_free_rate` | core | 0.065 | for computed delta |
+| `sign_in` | core | false | people sign in (§10.6), for a server; on with no user, the app does not start |
+| `users` | core | none | users to add to the database at the start, name to authenticator key as JSON; `make user-new` writes it (§10.6) |
 | `replay_date`, `replay_speed`, `replay_drop`, `replay_bullion` | core | latest, 1.0, none, false | §6.3, §23.2; the replay reads `replay_bullion` to choose its tables, so it is core's |
 | `synthetic_ticks_per_second`, `synthetic_seed`, `synthetic_trend_per_tick` | core | 2.0, none, 0.0 | synthetic feed |
 | `synthetic_mcx` | core | true | the synthetic feed has MCX bullion and the macro contracts too (§6.2); the tests turn it off |
@@ -842,7 +845,8 @@ share; a market owns the keys it asks for, never the connection.
   previous close, and a reconnect's missing minutes, as core `Candle`s. A `FuturesSource` finds
   the contract to read for each metal (`front_contracts`, §24.4).
 - Connectors declare themselves in the `tradedisha.connectors` entry-point group
-  (`ConnectorDeclaration`: how to open one, its routers, and offline history and
+  (`ConnectorDeclaration`: how to open one, its routers and which of their paths need no
+  sign-in (`open_paths`, §10.6), and offline history and
   instrument sources for the tools). `build_state` opens the connection of each connector
   the app names; none touches the network until a session opens its stream.
 - Markets ask for a **role**: `exchange_feed` (NSE, MCX and NCD keys, the shares' `NSE_EQ` among
@@ -1917,7 +1921,10 @@ so a build from before the split sees a newer file as current.
 | `signals` | core | the `Signal` fields (§7.3), with `index` stored as `idx` | every signal, live and shadow, index and bullion |
 | `market_days` | core | exchange, day, opens, closes, note, fetched_at | the broker's list of holidays and special sessions (§4.1); both times empty = shut; `BANKS` rows are days only the banks are shut |
 | `signal_outcomes` | nse | signal_id, end_ts, result, result_ts, best/worst price and ts, px_1m/5m/15m, spot_at_fire, spot_pre_move, spot_best_move, final, iv, delta, gamma, theta, vega, rho | what each index signal's option did next (§21.3) |
-| `disclaimer_acceptances` | core | id, day, accepted_ts, app, via, text | each day the disclaimer was accepted, with its wording (§10.5) |
+| `disclaimer_acceptances` | core | id, day, accepted_ts, app, via, text, user_id | each day the disclaimer was accepted, with its wording (§10.5); `user_id` is who accepted, NULL where nobody signs in |
+| `users` | core | id, name, secret, created_ts, last_used_ts, last_step, removed_ts | who may sign in (§10.6): the authenticator key, and the time step of the last code taken. A removed user's row stays, without its key; a name is unique among the others, in any case |
+| `users_seeded` | core | fingerprint, seeded_ts | the keys already taken from the settings, by hash (§10.6) |
+| `user_sessions` | core | token_hash, user_id, created_ts, expires_ts | the browsers signed in, by the hash of their cookie (§10.6) |
 | `config_versions` | core | version, tag, created_ts, source, reverted_from, params_json | every saved parameter set (§3.2) |
 | `paper_trades` | core | id, signal_id, idx, instrument_key, trading_symbol, direction, strike, expiry, lots, qty, signal_entry, entry_price, entry_ts, slippage, target_price, stop_price, cost, status, exit_price, exit_ts, exit_reason, exit_fill_quality, exit_price_age_ms, gross, net, warning, blocked, banked, levels_edited, hint, hint_reason, hint_ts, best_price, first_exit_hint, first_exit_hint_ts, first_exit_hint_price, rates, opening_cash, closing_cash, arriving, arrives_on, product, square_off_day, call_due | index and bullion paper trades; `blocked` and `banked` are the paper bank's (§8.5); `signal_id` is `manual` for a trade opened by hand, and `levels_edited` marks a target or stop changed after the fill (§8.1); the hint fields and `best_price` are §8.6's; `rates` is what its orders are charged (§8.8), NULL on a trade from before the charges; the next four are what it moved in the bank and when (§8.9), NULL on a trade from before the payments; `product` is `INTRADAY` or `CARRY`, `square_off_day` the day one made intraday again is squared off, and `call_due` when a margin call closes it (§8.10) |
 | `paper_trade_marks` | trade | trade_id, day, ts, price, gross, cash, arriving, arrives_on, held | one evening's settlement of a future held overnight, one row per trade and day: the closing price, the whole P&L there, what was paid, what arrives and when, and the change in its margin (§8.10) |
@@ -2044,7 +2051,11 @@ bullion its snapshot (§27.1); an app serves only its own packages' routes.
 | Method | Path | Returns |
 |---|---|---|
 | GET | `/health` | `app` (the app it runs: `full`, `nse`, `shares`, `bullion` or a list), auth state (the exchange feed's login) and `login`, the kind it is (`daily`, or `token` for one that lasts, §14.4), cTrader's credential state (`ctrader`, §15.1), feed health (with `limited`), `connections` (each bound connection: its roles, stream state, login, keys, reconnects and `limited`; empty before the session starts, §6.1), `modules` (the app's markets, in its order), the first market's status (NSE's, or MCX's in the bullion app), feed live, the banner, and the `bullion` (§27.1) and `shares` (§32.2) statuses |
-| POST | `/disclaimer/accept` | body `{accepted: true}` → the day's disclaimer, accepted (§10.5). Until then every other route that is not a GET answers 403, but `/metrics/client` |
+| POST | `/disclaimer/accept` | body `{accepted: true}` → the day's disclaimer, accepted (§10.5). Until then every other route that is not a GET answers 403, but `/session` and `/metrics/client` |
+| GET | `/session` | `sign_in`, whether people sign in here (§10.6), and `name`, whose browser this is |
+| POST | `/session` | `{name, code}` → 204 and the cookie; 401 for a wrong one, 429 with `Retry-After` while no code is taken; 404 with the sign-in off, as for DELETE |
+| DELETE | `/session` | signed out |
+| GET | `/up` | `status`, `app` and `market_status`: what a deploy asks a server, with nobody signed in |
 | GET | `/quotes` | the rates strip's market-wide quotes: SENSEX (§19.3), then XAUUSD and XAGUSD with cTrader's spot prices (§24.2), then the world futures by contract (§24.4) |
 | GET | `/chart/{name}?interval=10s\|30s\|1m\|5m` | a chart (an index, a metal or a spot symbol, `XAUUSD`) at one interval: closed bars, the lines at each, `vol_candles` for VWAP and net volume (§5.2); 404 for no such chart |
 | GET | `/signals?index=&status=&day=` | signals of a day (index and bullion) |
@@ -2107,7 +2118,7 @@ their `hello` keys and frames out:
 | `share_book` | on change, and 1/s while shares are held | the shares held, on a loan or sold short, today's orders, what was sold today and the company events, as `GET /share-book` (§8.12 to §8.15) |
 | `bank` | after any paper-trade or share-order change, after a parameters change, and when the day changes | the paper bank, as `GET /bank` (§8.5) |
 | `health` | on change | feed/auth/market status, cTrader's credential state, banner, bullion status |
-| `disclaimer` | when the day changes, or it is accepted | `{day, title, intro, points: [{title, text}], accepted}` (§10.5) |
+| `disclaimer` | when the day changes, or it is accepted; where people sign in, to that user's pages only | `{day, title, intro, points: [{title, text}], accepted}` (§10.5) |
 | `bullion` | leading-edge throttle like `tick` | the GOLD, GOLDM, SILVER and SILVERM snapshot |
 | `quotes` | leading-edge throttle like `tick`, on a SENSEX, cTrader spot or world futures tick | the market-wide quotes (§19.3) |
 | `shares` | 1/s, the shares that moved since the last | each one's price, day's volume, previous close and circuit limits (§32.3) |
@@ -2208,10 +2219,13 @@ setting turns it off.
   `web` or `cli`. A day is accepted when it has a row with the wording in force, so new wording is
   asked again the same day. One acceptance serves every browser and app on the database. The table
   is read each time and never cached, because another process may have written the row.
+- **Where people sign in** (§10.6) each user accepts for themselves: the row has their `user_id`, the
+  server judges a change by who sends it, and the hub keeps each page's user and sends the state
+  to that user's pages. A row with no user does not count then, nor a user's with the sign-in off.
 - **The refusal**: `core:api/deps.py:require_disclaimer` is a dependency of every router under
   `/api`, put there by `create_app`, so a new route has it too. Until the day is accepted, any
-  method but GET, HEAD and OPTIONS answers 403. Two routers are left out: the disclaimer's own, and
-  the metrics', whose only change is the page's latency summary. The daily Upstox login is a GET.
+  method but GET, HEAD and OPTIONS answers 403. Three routers are left out: the disclaimer's own, the
+  sign-in's (§10.6), and the metrics', whose only change is the page's latency summary. The daily Upstox login is a GET.
 - **What carries on**: the feed, recording, signals, and the targets, stops and settlement of open
   trades. Only what the user does waits.
 - **The page** gets the state in the `hello`, and in a `disclaimer` frame when it changes: the hub
@@ -2223,8 +2237,67 @@ setting turns it off.
   is for scripts, and for a user the page or the server will not let in. It shows the wording and
   takes a typed `yes`; `--yes` (`make accept YES=1`) asks nothing, and with no terminal it is
   required. It writes the row to the database itself, with the app running or stopped, and never
-  makes or upgrades a database. It ends with 0 once the day is accepted, else with 1 (which `make`
-  reports as its own 2).
+  makes or upgrades a database. Where people sign in, `--name` (`make accept NAME=...`) says who
+  accepts; a sole user need not be named. It ends with 0 once the day is accepted, else with 1
+  (which `make` reports as its own 2).
+
+### 10.6 Signing in
+
+An app on the internet asks everyone to sign in, with a name and the 6-digit code of an
+authenticator app. The setting `sign_in` (§3.1) turns it on. It is off by default, for the owner's
+own machine: then whoever opens the page can use the app, and nothing of this section shows.
+
+- **Users** are all equal: they share the trades, the bank and Admin. A name is a name only, and
+  nothing is sent to it. There is one key per user; two phones can scan the same QR code.
+- **The code** (`core:codes.py`) is TOTP (RFC 6238: SHA-1, six digits, a new one every 30 seconds),
+  worked out from the key and the wall clock, never the market clock. It is taken one step early or
+  late, and once only.
+- **Making a user** is done on the command line alone (`core:tools/users.py`); the page has no
+  sign-up. The command draws the QR code in the terminal (`segno`; nothing is sent anywhere) and saves
+  the user once a code from the phone proves the scan. `--no-check` leaves the proof out, for a
+  picture (`--qr`) sent to someone else.
+
+| Command | In a bundle | Does |
+|---|---|---|
+| `make user-new NAME=...` | – | writes the user, and `TRADEDISHA_SIGN_IN=true`, to `deploy/home.env`, the settings of a server not started yet |
+| `make user-add NAME=...` | `dist/<app>/run.sh user add NAME` | adds one to the home's database, and makes the database if there is none |
+| `make user-list` | `user list` | the names, when added and when last signed in; never a key |
+| `make user-reset NAME=...` | `user reset NAME` | a new key, for a lost phone; the old one and its browsers end |
+| `make user-remove NAME=...` | `user remove NAME` | ends their access at once |
+
+- **The first user of a server** is made before it is deployed, as its database does not exist yet. The
+  app takes each key in the setting `users` once, at a start (`core:users.py:Users.seed`), so a user
+  removed since stays removed, and a new key under a name already there replaces that user's.
+- **Nobody to sign in**: with the sign-in on and no user, the app does not start, so that it never
+  comes up open. The commands write to the database themselves, with the app running or stopped, and
+  leave one from an older version alone, as an app of that version may be running on it.
+- **A sign-in** lasts until midnight IST, when the disclaimer is asked again too, and survives a
+  restart. It is a random token in a cookie: `HttpOnly`, `SameSite=Strict`, `Secure` over HTTPS, with
+  the port in its name, as two apps on one host share their cookies. The database has only its hash.
+  It ends sooner on Sign out, or when its user is removed or given a new key.
+- **Guessing.** Five wrong codes from one address (an IPv6 /64 counts as one) stop every code from it
+  for 5 minutes, then twice as long each time, up to a day. Twenty for one name in a day, from
+  anywhere, stop that name until midnight. An unknown name gets the same answers and waits. The counts
+  are in memory, so a restart clears them. A browser already signed in is not affected, but whoever knows a name
+  can stop new sign-ins with it for the day, so a name should not be easy to guess. Behind a proxy
+  on the same machine the address is the one the proxy gives (`X-Forwarded-For`).
+- **Closed by default** (`core:api/signed_in.py`): one check in front of the routes refuses every
+  `/api` path with 401 `sign_in` and every socket. Open are `/session` and `/up`, and what a
+  connector declares (`ConnectorDeclaration.open_paths`): Upstox's way back from its login, which comes
+  without the cookie and takes only a `state` the app issued (§14.1). A request whose `Origin` is another
+  site is refused. An open socket is closed with 4401 within a second of its sign-in ending. The API's
+  own description (`/docs`) is not served. The page's files are open, as they hold no data. A test tries
+  every route and socket of the full app.
+- **The page** (`core/lib/session.ts`): `Gate` asks `/session` first, and shows `SignIn` or the app. It
+  asks again when the socket closes or a call answers 401, which is how midnight shows. The name last
+  used in the browser is filled in. `UserMenu`, at the end of the top bar, has the name and Sign out,
+  which is not the broker's Logout. Signing in or out loads the page again, so nothing of the last
+  user stays in it.
+- **What it does not do.** The code is the only factor. The keys are stored as they are, as every
+  authenticator scheme must, so whoever can read the database, a copy of it or the server's `.env` can
+  sign in. It needs HTTPS off the machine, and a machine's clock right to half a minute. It is no
+  permission to share: Upstox's API policy and Coinbase's terms are about who sees their
+  data, signed in or not.
 
 ---
 
@@ -2444,6 +2517,7 @@ NIFTY tab                           Headlines minimised
   not accept: close TradeDisha" takes the whole page down, its socket too, and closes the tab; where the browser does not allow that, `Closed` says that the app is closed,
   with a button to open it again. Neither Escape nor a click outside closes the panel. A refusal is
   shown on it, and a new day's starts unticked.
+- **Sign-in** (`Gate`, `SignIn`, `UserMenu`): only where people sign in; §10.6.
 - **PanelFrame**: the frame around each of the eight dashboard panels (`tiles`, `bias`
   "Market view", `signal`, `trades`, `chart`, `history`, `chain`, `news` "Headlines"). It
   owns the box and a 32 px title bar with the panel's title and one minimise / expand
@@ -4826,7 +4900,9 @@ A test lives in the lowest place that can run it, as that decides how many chang
   gitignored. The Analytics Token (§14.4) is read-only, is never logged, and reaches the
   page only masked. Nothing is sent anywhere except Upstox and, for prices only,
   cTrader and Coinbase.
-- The backend binds to `127.0.0.1` only.
+- The backend binds to `127.0.0.1` only. Where a server puts it on the internet, the sign-in
+  (§10.6) closes everything but itself to a stranger. The users' keys are in SQLite, never logged
+  and never sent to the page.
 - There is no order-placement code. The Upstox client wrapper exposes only auth, market
   data, instrument, and candle endpoints; order endpoints are not implemented.
 - cTrader (spot prices, §15.2) is a broker's platform whose API can trade: `ctrader:feed/stream.py`

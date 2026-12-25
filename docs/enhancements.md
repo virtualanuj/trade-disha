@@ -24,7 +24,7 @@ text, with the owner's decisions and the builder's calls, is in git:
 
 What each merge changed in the requirements is in plan.md ("Docs baseline", "Milestone E77.11a" and
 the two "Docs compaction" entries). The numbers carry on, so a reference to an earlier item (in
-plan.md or a commit) still names one request. The next is **106**.
+plan.md or a commit) still names one request. The next is **109**.
 
 ## Requests
 
@@ -36,8 +36,8 @@ plan.md or a commit) still names one request. The next is **106**.
 - Oracle's cloud (OCI), in Mumbai, on a free account; the owner has a domain.
 - The server runs the full app by default, or the NSE or bullion app instead, one at a
   time. It has an Upstox account of its own; the Mac uses another.
-- The page is behind one username and password, asked by Caddy in front of the app. No
-  social login for now.
+- The page is behind the app's own sign-in (item 108, 25/12/2026), which replaced one username and
+  password asked by Caddy. No social login.
 - Everything is automated: Terraform for the cloud, scripts for the server, and
   `make deploy` to ship a new version from the Mac.
 
@@ -154,6 +154,42 @@ fine."
 
 **Where:** `core:disclaimer.py`, `core:api/disclaimer.py`, `core:api/deps.py`,
 `core:tools/accept_disclaimer.py`, `core/components/Disclaimer/Disclaimer.tsx`; spec §10.5.
+
+### 108. Sign in with an authenticator code (25/12/2026)
+
+**Asked:** "authentication for user (refer user-login branch) using a simple QR code to sign-up and
+using an authenticator app for 6 digit opt. Auth is required when the auth setting is on in config. By
+default one User is created with the user mobile app already configured to generate otp. command line
+to create additoinal users on need basis. Create the user either by command line command which is
+needed before deployment to any cloud server."
+
+**Decided (by the owner, 25/12/2026):**
+- Every user is equal: the same trades, bank and Admin.
+- The QR code comes from the command only. There is no sign-up page.
+- It replaces the password that Caddy was to ask for on the server (item 86).
+- A browser signs in each day.
+- Users are kept in the database; a line in a server's settings carries the first one there.
+- Each user accepts the day's disclaimer (item 107) for themselves.
+
+**The builder's calls:**
+- Off by default, so the owner's own machine asks for nothing.
+- A sign-in ends at midnight IST, when the disclaimer is asked again.
+- One key per user, saved only once a code from the phone proves the scan. A lost phone gets a new key.
+- With the sign-in on and no user, the app does not start.
+- Wrong codes stop an address for 5 minutes and then longer, and a name for the rest of the day after 20.
+  Someone who knows a name could so keep it from signing in anew that day; a browser already in stays in.
+- Written afresh from the `user-login` branch, which stays a proof of concept: no roles, invitations,
+  terms, consents or banks of their own, and no second lock on Admin.
+
+**To know before adding anyone else:** a sign-in is no permission to share. Upstox's API policy bars
+showing its data to others, and Coinbase's data is for the owner's own use (item 86).
+
+**This reverses** intent.md's "The app has no sign-in of its own" and "A sign-in in the app itself" under
+"Out of scope"; to be merged there at the next compaction.
+
+**Where:** `core:users.py`, `core:codes.py`, `core:store/users.py`, `core:api/signed_in.py`,
+`core:api/session.py`, `core:tools/users.py`; `core/lib/session.ts`, `core/components/Gate/Gate.tsx`; spec
+§10.6. Still to be seen: a real server (item 86).
 
 ## Open
 

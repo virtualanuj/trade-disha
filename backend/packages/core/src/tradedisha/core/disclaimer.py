@@ -3,6 +3,9 @@
 The day is the IST date by the wall clock, even in a replay: it is the user's own day. The table
 is read each time, with nothing kept in memory, so what the command line or another app on the
 same database accepted counts at once.
+
+Where people sign in (spec §10.6) each accepts for themselves: `user_id` is who, and None where
+nobody signs in.
 """
 
 from __future__ import annotations
@@ -65,21 +68,22 @@ class Disclaimer:
     def today(self) -> date:
         return ms_to_ist(epoch_ms_now()).date()
 
-    def accepted(self) -> bool:
-        """Whether today's disclaimer, as it is worded now, has been accepted."""
+    def accepted(self, user_id: int | None = None) -> bool:
+        """Whether this user has accepted today's disclaimer, as it is worded now."""
         row = self._conn.execute(
-            "SELECT 1 FROM disclaimer_acceptances WHERE day = ? AND text = ? LIMIT 1",
-            (self.today().isoformat(), TEXT),
+            "SELECT 1 FROM disclaimer_acceptances WHERE day = ? AND text = ? AND user_id IS ?"
+            " LIMIT 1",
+            (self.today().isoformat(), TEXT, user_id),
         ).fetchone()
         return row is not None
 
-    def accept(self, via: Via) -> None:
-        """Record today as accepted; a day that already is keeps its one row."""
+    def accept(self, via: Via, user_id: int | None = None) -> None:
+        """Record today as accepted by this user; a day that already is keeps its one row."""
         now = epoch_ms_now()
         day = ms_to_ist(now).date().isoformat()
         self._conn.execute(
-            "INSERT INTO disclaimer_acceptances (day, accepted_ts, app, via, text)"
-            " SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS"
-            " (SELECT 1 FROM disclaimer_acceptances WHERE day = ? AND text = ?)",
-            (day, now, self._app, via, TEXT, day, TEXT),
+            "INSERT INTO disclaimer_acceptances (day, accepted_ts, app, via, text, user_id)"
+            " SELECT ?, ?, ?, ?, ?, ? WHERE NOT EXISTS"
+            " (SELECT 1 FROM disclaimer_acceptances WHERE day = ? AND text = ? AND user_id IS ?)",
+            (day, now, self._app, via, TEXT, user_id, day, TEXT, user_id),
         )

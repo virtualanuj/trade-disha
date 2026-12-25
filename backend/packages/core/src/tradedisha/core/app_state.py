@@ -21,6 +21,7 @@ from tradedisha.core.market.news import NewsService
 from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import LatencyTracker
 from tradedisha.core.parameters import ParameterService
+from tradedisha.core.users import Users
 
 if TYPE_CHECKING:
     from tradedisha.core.api.signals import SignalPart
@@ -58,6 +59,7 @@ class AppState:
     params: ParameterService
     news: NewsService  # headlines (spec §12), apart from the feed
     disclaimer: Disclaimer  # accepted once a day before anything can be changed (spec §10.5)
+    users: Users | None = None  # who may sign in (spec §10.6); None: `sign_in` is off
     # each market's signals, in the order they are listed (`api/signals.py`)
     signal_parts: list[SignalPart] = field(default_factory=list)
     app: AppDeclaration | None = None  # what the app is made of (`TRADEDISHA_APP`)

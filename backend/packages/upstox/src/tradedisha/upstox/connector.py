@@ -23,6 +23,9 @@ CONNECTOR = ConnectorDeclaration(
     name="upstox",
     open=UpstoxConnection.open,
     routers=(router, admin_router),
+    # Upstox sends the browser back from its own site, so without the app's cookie; the route
+    # takes only a `state` that a signed-in user's login was given
+    open_paths=("/api/auth/callback",),
     history=_history,
     instruments=UpstoxInstruments,
     settings_model=UpstoxSettings,

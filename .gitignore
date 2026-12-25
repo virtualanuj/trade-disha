@@ -2,6 +2,9 @@
 .env
 .env.*
 !.env.example
+# a server's settings and its users' QR codes (spec §10.6)
+deploy/*.env
+deploy/*.png
 
 # Runtime data (SQLite, instrument cache, recordings)
 data/

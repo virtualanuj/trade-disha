@@ -4,6 +4,7 @@ lean apps' smoke test (decision 14)."""
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from collections.abc import Iterable, Iterator, Mapping
 from importlib.metadata import entry_points, requires
@@ -114,19 +115,33 @@ def other_apps(name: str) -> set[str]:
     return {ep.name for ep in entry_points(group=APP_GROUP)} - set(app_names(name))
 
 
-def _endpoints(routes: Iterable[BaseRoute]) -> Iterator[APIRoute | APIWebSocketRoute]:
-    """The routes with a function of the suite's: FastAPI keeps each included router as one
-    entry of the app's list, its own routes inside it."""
+def _endpoints(
+    routes: Iterable[BaseRoute], prefix: str = ""
+) -> Iterator[tuple[str, APIRoute | APIWebSocketRoute]]:
+    """The routes with a function of the suite's, each with its whole path: FastAPI keeps each
+    included router as one entry of the app's list, its own routes inside it."""
     for r in routes:
         if isinstance(r, APIRoute | APIWebSocketRoute):
-            yield r
+            yield prefix + r.path, r
         elif isinstance(inner := getattr(r, "original_router", None), APIRouter):
-            yield from _endpoints(inner.routes)
+            yield from _endpoints(inner.routes, prefix + r.include_context.prefix)  # type: ignore[attr-defined]
+
+
+def route_paths(client: TestClient) -> tuple[set[tuple[str, str]], set[str]]:
+    """Each (method, path) the app answers, and each socket's path, its parameters as `1`."""
+    calls, sockets = set(), set()
+    for path, r in _endpoints(client.app.routes):  # type: ignore[attr-defined]
+        whole = re.sub(r"{[^}]+}", "1", path)
+        if isinstance(r, APIRoute):
+            calls |= {(method, whole) for method in r.methods or ()}
+        else:
+            sockets.add(whole)
+    return calls, sockets
 
 
 def route_packages(client: TestClient) -> set[str]:
     """The packages whose code serves the app's routes (`core`, `nse`, ...)."""
-    modules = [r.endpoint.__module__.split(".") for r in _endpoints(client.app.routes)]  # type: ignore[attr-defined]
+    modules = [r.endpoint.__module__.split(".") for _, r in _endpoints(client.app.routes)]  # type: ignore[attr-defined]
     out = {parts[1] for parts in modules if parts[0] == "tradedisha"}
     assert "core" in out, "no routes found: does FastAPI list them another way now?"
     return out
