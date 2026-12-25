@@ -17,7 +17,7 @@ const page = (onDecline = vi.fn()) => (
     <p>the page</p>
   </Disclaimer>
 )
-const box = () => screen.getByRole('checkbox', { name: 'I have read this and I accept it.' })
+const box = () => screen.getByRole('checkbox', { name: 'I have read and accept this disclaimer' })
 const accept = () => screen.getByRole('button', { name: 'Accept and continue' })
 
 describe('Disclaimer', () => {
@@ -40,7 +40,13 @@ describe('Disclaimer', () => {
       'aria-modal',
       'true',
     )
-    for (const point of waiting.points) expect(screen.getByText(point)).toBeInTheDocument()
+    const intro = screen.getByText(waiting.intro)
+    const first = screen.getByText(waiting.points[0]?.title ?? '')
+    expect(intro.compareDocumentPosition(first)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    for (const { title, text } of waiting.points) {
+      expect(screen.getByText(title)).toBeInTheDocument()
+      expect(screen.getByText(text)).toBeInTheDocument()
+    }
     expect(screen.getByText('the page').closest('[inert]')).not.toBeNull()
     expect(box()).toHaveFocus()
   })
@@ -50,7 +56,7 @@ describe('Disclaimer', () => {
     render(page())
     const cover = screen.getByRole('dialog').parentElement
     expect(cover).toHaveClass('bg-black/50') // dimmed, not hidden
-    expect(screen.getByRole('dialog')).toHaveClass('w-[75vw]')
+    expect(screen.getByRole('dialog')).toHaveClass('w-[67.5vw]')
   })
 
   it('can be turned down, ticked or not, and tells the server nothing', () => {
@@ -61,6 +67,16 @@ describe('Disclaimer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'I do not accept: close TradeDisha' }))
     expect(onDecline).toHaveBeenCalledOnce()
     expect(asked).toEqual([])
+  })
+
+  it('offers accepting beside the box, then not accepting', () => {
+    show(waiting)
+    render(page())
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'Accept and continue',
+      'I do not accept: close TradeDisha',
+    ])
+    expect(accept().parentElement).toBe(box().closest('label')?.parentElement)
   })
 
   it('is accepted only once the box is ticked', async () => {

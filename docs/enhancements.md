@@ -114,19 +114,35 @@ Disclaimer ensures no libility of the auther or any losses or damanges to the us
 accept disclaimer from command line for scripts and tools and in case of user is locked out due to a
 bug or error." And, once built: "discliamer should apear on the app screen in the center covering 75%
 of the screen so app is visibile in the back but not usable until user accept. what about a path when
-user doesn't want to accept and continue (a button which closes the app having the right label)"
+user doesn't want to accept and continue (a button which closes the app having the right label)" Then: "Improve the copy of Disclaimer,
+heading should be simple. move the accept and continue button before I do not accept button. Improve
+look and feel of the disclaimer box as well." And the owner's own wording to consider: "Shared for
+personal study and informational discussion only. I am not a SEBI-registered Investment Adviser or
+Research Analyst, and this is not a buy/sell recommendation or signal. Securities market investments
+are subject to market risks; past performance does not guarantee future results. Do your own research
+or consult a SEBI-registered professional before trading." Last, on seeing it: "Make The author, Anuj
+Jain, is not a SEBI-registered Investment Adviser or Research Analyst. as a info text first sentence
+in the disclaimer box. Points table follow that. move accept and continue button on the same raw as
+the checkbox, place don't accept button on the bottom right side (leave reasonable gap between the
+right edge and button). Make the box 10% smaller overall. make the text size a bit bigger for the
+text" Then the first text became the owner's wording above, whole, naming the author: "Repetition is
+fine."
 
 **Decided (by the owner, 25/12/2026):**
 - Each acceptance is kept in the database, and the server refuses changes until the day's is there.
 - A page left open overnight is covered at midnight IST.
 - The user ticks a box, then presses Accept.
 - The command line can accept it too.
-- The app shows behind it, dimmed and out of use, with the disclaimer over three quarters of the
-  window; a second button does not accept and closes the app.
+- The app shows behind it, dimmed and out of use, with the disclaimer over two thirds of the
+  window (three quarters at first, then a tenth smaller).
+- The owner's wording comes first, word for word, above the points, which say some of it again.
+- Accept is beside the box; a second button, at the bottom right, does not accept and closes the app.
 
 **The builder's calls:**
 - The wording, "as far as the law allows": no disclaimer rules out all liability. A lawyer should
   read it before other people rely on the app.
+- In the points, "not a signal" is "its signals are not recommendations", as the app calls them
+  signals itself.
 - One acceptance counts for every browser and app on the database; changed wording is asked again.
 - The server carries on meanwhile: recording, signals, and open trades' targets and stops.
 - Not accepting closes the page, not the server, which would leave open paper trades unwatched and a

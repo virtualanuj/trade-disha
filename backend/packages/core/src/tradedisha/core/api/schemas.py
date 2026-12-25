@@ -278,12 +278,20 @@ class QuoteOut(BaseModel):
     ago_5m: float | None = None
 
 
+class DisclaimerPointOut(BaseModel):
+    """One point of the disclaimer: its title, and what it means."""
+
+    title: str
+    text: str
+
+
 class DisclaimerOut(BaseModel):
     """The day's disclaimer (spec §10.5) and whether it has been accepted."""
 
     day: str  # ISO, the IST date
     title: str
-    points: list[str]
+    intro: str  # said first, above the points
+    points: list[DisclaimerPointOut]
     accepted: bool
 
 

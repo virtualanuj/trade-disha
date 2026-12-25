@@ -33,7 +33,7 @@ export function Disclaimer({
   )
 }
 
-/** The disclaimer in the middle of the window, three quarters of it each way, and taller in a
+/** The disclaimer in the middle of the window, two thirds of it each way, and taller in a
  * short window, so the last point is not out of sight. The backdrop takes every click. */
 function Panel({ disclaimer, onDecline }: { disclaimer: DisclaimerOut; onDecline: () => void }) {
   const applyDisclaimer = useMarketStore((s) => s.applyDisclaimer)
@@ -64,62 +64,73 @@ function Panel({ disclaimer, onDecline }: { disclaimer: DisclaimerOut; onDecline
         role="dialog"
         aria-modal="true"
         aria-labelledby={title}
-        className="flex h-[max(75vh,min(34rem,100vh-2rem))] w-[75vw] flex-col rounded-lg border border-border bg-bg-elev text-base shadow-2xl"
+        className="flex max-h-[calc(100vh-2rem)] min-h-[67.5vh] w-[67.5vw] flex-col overflow-hidden rounded-xl border border-border bg-bg-elev shadow-2xl"
         onSubmit={(e) => {
           e.preventDefault()
           accept()
         }}
       >
-        <div className="flex shrink-0 items-baseline justify-between gap-4 border-b border-border px-8 py-5">
-          <h2 id={title} className="text-xl font-semibold">
-            {disclaimer.title}
-          </h2>
-          <span className="shrink-0 text-sm text-fg-muted">{fmtDate(disclaimer.day)}</span>
-        </div>
-        {/* a short window scrolls the wording; the box and the buttons stay in view */}
-        <div className="flex min-h-0 flex-1 overflow-auto px-8 py-5">
-          <ul className="m-auto flex max-w-4xl list-disc flex-col gap-4 pl-5 leading-relaxed">
+        <header className="shrink-0 px-8 pt-6 pb-5">
+          <div className="flex items-baseline justify-between gap-6">
+            <h2 id={title} className="text-2xl font-semibold tracking-tight">
+              {disclaimer.title}
+            </h2>
+            <span className="shrink-0 text-sm text-fg-muted">{fmtDate(disclaimer.day)}</span>
+          </div>
+          <p className="mt-3 rounded-md bg-accent/10 px-4 py-2.5 text-[17px] leading-normal">
+            {disclaimer.intro}
+          </p>
+        </header>
+        {/* even rows fill the panel; a short window scrolls them, the buttons staying in view */}
+        <div className="flex min-h-0 flex-1 flex-col overflow-auto px-8">
+          <dl className="flex flex-1 shrink-0 flex-col">
             {disclaimer.points.map((point) => (
-              <li key={point}>{point}</li>
+              <div
+                key={point.title}
+                className="grid flex-1 grid-cols-[13rem_minmax(0,46rem)] content-center items-baseline gap-x-6 border-t border-border py-2"
+              >
+                <dt className="text-[17px] font-semibold">{point.title}</dt>
+                <dd className="text-[17px] leading-normal">{point.text}</dd>
+              </div>
             ))}
-          </ul>
+          </dl>
         </div>
-        <div className="flex shrink-0 flex-col gap-4 border-t border-border px-8 py-5">
-          <label className="flex items-center gap-3 font-medium">
-            <input
-              ref={box}
-              type="checkbox"
-              className="h-4 w-4"
-              checked={read}
-              onChange={(e) => {
-                setRead(e.target.checked)
-              }}
-            />
-            I have read this and I accept it.
-          </label>
+        <footer className="shrink-0 border-t border-border bg-bg-row px-8 py-4">
           {error ? (
-            <p role="alert" className="text-bear">
+            <p role="alert" className="mb-3 text-sm text-bear">
               Not accepted: {error}
             </p>
           ) : null}
-          <div className="flex flex-wrap items-center justify-end gap-3">
-            <span className="mr-auto text-sm text-fg-muted">Asked once a day.</span>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-3 text-[15px]">
+            <label className="flex cursor-pointer items-center gap-2.5 py-2 font-medium">
+              <input
+                ref={box}
+                type="checkbox"
+                className="h-4 w-4 accent-accent"
+                checked={read}
+                onChange={(e) => {
+                  setRead(e.target.checked)
+                }}
+              />
+              I have read and accept this disclaimer
+            </label>
+            <button
+              type="submit"
+              disabled={!read || busy}
+              className="rounded-md border border-accent bg-accent px-4 py-2 font-semibold text-bg hover:brightness-110 disabled:border-border disabled:bg-transparent disabled:text-fg-muted disabled:brightness-100"
+            >
+              Accept and continue
+            </button>
+            {/* apart from accepting, at the right */}
             <button
               type="button"
-              className="rounded border border-border px-4 py-2 font-medium text-fg-muted hover:border-fg-muted hover:text-fg"
+              className="ml-auto rounded-md border border-fg-muted/50 px-4 py-2 text-fg-muted hover:border-fg-muted hover:text-fg"
               onClick={onDecline}
             >
               I do not accept: close TradeDisha
             </button>
-            <button
-              type="submit"
-              disabled={!read || busy}
-              className="rounded border border-accent px-4 py-2 font-medium text-accent hover:bg-accent/10 disabled:opacity-50"
-            >
-              Accept and continue
-            </button>
           </div>
-        </div>
+        </footer>
       </form>
     </div>
   )

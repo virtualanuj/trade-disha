@@ -19,14 +19,16 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from tradedisha.core.appsettings import load_settings
-from tradedisha.core.disclaimer import POINTS, TITLE, Disclaimer
+from tradedisha.core.disclaimer import INTRO, POINTS, TITLE, Disclaimer
 
 WIDTH = 88
 
 
 def _wording() -> str:
-    points = (textwrap.fill(p, WIDTH, initial_indent="- ", subsequent_indent="  ") for p in POINTS)
-    return "\n".join((TITLE, "", *points, ""))
+    lines = [TITLE, "", *textwrap.wrap(INTRO, WIDTH, break_on_hyphens=False)]
+    for title, text in POINTS:
+        lines += ["", title, *textwrap.wrap(text, WIDTH, break_on_hyphens=False)]
+    return "\n".join((*lines, ""))
 
 
 def _open(db: Path) -> sqlite3.Connection:

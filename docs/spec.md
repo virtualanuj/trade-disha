@@ -2107,7 +2107,7 @@ their `hello` keys and frames out:
 | `share_book` | on change, and 1/s while shares are held | the shares held, on a loan or sold short, today's orders, what was sold today and the company events, as `GET /share-book` (§8.12 to §8.15) |
 | `bank` | after any paper-trade or share-order change, after a parameters change, and when the day changes | the paper bank, as `GET /bank` (§8.5) |
 | `health` | on change | feed/auth/market status, cTrader's credential state, banner, bullion status |
-| `disclaimer` | when the day changes, or it is accepted | `{day, title, points, accepted}` (§10.5) |
+| `disclaimer` | when the day changes, or it is accepted | `{day, title, intro, points: [{title, text}], accepted}` (§10.5) |
 | `bullion` | leading-edge throttle like `tick` | the GOLD, GOLDM, SILVER and SILVERM snapshot |
 | `quotes` | leading-edge throttle like `tick`, on a SENSEX, cTrader spot or world futures tick | the market-wide quotes (§19.3) |
 | `shares` | 1/s, the shares that moved since the last | each one's price, day's volume, previous close and circuit limits (§32.3) |
@@ -2437,10 +2437,11 @@ NIFTY tab                           Headlines minimised
   expanded.
 - **Disclaimer**: wraps the whole page. Until the day's disclaimer is accepted (§10.5) the page
   stays live and in sight, dimmed, but `inert`: out of the mouse's and the keyboard's reach. Over it,
-  in the middle, is a panel three quarters of the window wide and high (higher in a short window, so
-  that all the wording shows) with the wording, a box to tick, and two buttons. "Accept and continue"
-  waits for the tick. "I do not accept: close TradeDisha" takes the whole page down, its socket too,
-  and closes the tab; where the browser does not allow that, `Closed` says that the app is closed,
+  in the middle, is a panel two thirds of the window wide and high (higher when the
+  wording needs it; where the window is too short for that, the points scroll). It opens with the disclaimer in short, on a tint, and then has the
+  points, each a title with its meaning beside it. Along the bottom are a box to tick and, beside
+  it, "Accept and continue", solid, which waits for the tick. At the right, apart from them, "I do
+  not accept: close TradeDisha" takes the whole page down, its socket too, and closes the tab; where the browser does not allow that, `Closed` says that the app is closed,
   with a button to open it again. Neither Escape nor a click outside closes the panel. A refusal is
   shown on it, and a new day's starts unticked.
 - **PanelFrame**: the frame around each of the eight dashboard panels (`tiles`, `bias`

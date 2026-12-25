@@ -64,7 +64,8 @@ def test_accepting_opens_the_day_and_tells_every_page(fresh: TestClient) -> None
     with fresh.websocket_connect("/ws") as ws:
         shown = read_hello(ws)["payload"]["disclaimer"]
         assert shown["accepted"] is False
-        assert shown["points"] == list(module.POINTS)
+        assert shown["intro"] == module.INTRO
+        assert [(p["title"], p["text"]) for p in shown["points"]] == list(module.POINTS)
 
         for not_agreed in ({}, {"accepted": False}):
             r = fresh.post("/api/disclaimer/accept", json=not_agreed)

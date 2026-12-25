@@ -490,4 +490,6 @@ allowed.
 - **Commercial use.** Selling it or its signals, using it to manage other people's money, or
   offering it as a paid service needs a separate licence from the author.
 
-TradeDisha is not investment advice, and it comes without any warranty.
+TradeDisha is for personal study and informational discussion only. It is not investment advice, its
+author is not a SEBI-registered Investment Adviser or Research Analyst, and it comes without any
+warranty.

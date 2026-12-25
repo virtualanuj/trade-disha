@@ -172,7 +172,7 @@ describe('App', () => {
   it('is covered until the day’s disclaimer is accepted, and again on a new day', () => {
     load({ disclaimer: makeDisclaimer({ accepted: false }) })
     render(<App app={APP} />)
-    const cover = () => screen.queryByRole('dialog', { name: 'Before you use TradeDisha today' })
+    const cover = () => screen.queryByRole('dialog', { name: 'Disclaimer' })
     expect(cover()).toBeInTheDocument()
     expect(screen.getByRole('main').closest('[inert]')).not.toBeNull()
     const before = chartRenders()

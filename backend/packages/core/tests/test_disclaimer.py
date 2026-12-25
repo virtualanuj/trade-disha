@@ -50,7 +50,8 @@ def test_the_record_holds_the_wording_and_a_second_acceptance_adds_nothing(
     Disclaimer(conn, "nse").accept("web")
     Disclaimer(conn, "bullion").accept("cli")  # another app on the same database
     assert _rows(conn) == [("2026-12-25", "nse", "web", module.TEXT)]
-    assert all(point in module.TEXT for point in module.POINTS)
+    assert module.INTRO in module.TEXT
+    assert all(title in module.TEXT and text in module.TEXT for title, text in module.POINTS)
 
 
 def test_new_wording_is_asked_again_the_same_day(

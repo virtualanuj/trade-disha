@@ -15,20 +15,42 @@ from tradedisha.core.clock import epoch_ms_now, ms_to_ist
 
 Via = Literal["web", "cli"]
 
-TITLE = "Before you use TradeDisha today"
+TITLE = "Disclaimer"
+# said first, above the points, in the owner's own words; the points say some of it again
+INTRO = (
+    "Shared for personal study and informational discussion only. The author, Anuj Jain, is not a "
+    "SEBI-registered Investment Adviser or Research Analyst, and this is not a buy/sell "
+    "recommendation or signal. Securities market investments are subject to market risks; past "
+    "performance does not guarantee future results. Do your own research or consult a "
+    "SEBI-registered professional before trading."
+)
+# each point's title, and what it means
 POINTS = (
-    "TradeDisha is a tool for information, study and paper trading. Its signals, scores, hints "
-    "and prices are not investment advice, nor a recommendation to buy or sell anything.",
-    "Trading in shares, futures and options is risky. You can lose all the money you put in, and "
-    "more than that with futures or when selling short.",
-    "Prices and signals can be wrong, late or missing, and paper results do not predict real ones.",
-    "You alone decide what to trade, and you alone bear the result. Consult a SEBI-registered "
-    "adviser if you need advice.",
-    "TradeDisha comes as is, without any warranty. As far as the law allows, its author, Anuj "
-    "Jain, is not liable for any loss or damage arising from its use.",
+    (
+        "Not investment advice",
+        "TradeDisha is shared for personal study and informational discussion only. Nothing it "
+        "shows, its signals and hints included, is a recommendation to buy or sell.",
+    ),
+    (
+        "Market risk",
+        "Investments in the securities market are subject to market risks. You can lose "
+        "everything you put in, and more than that with futures or short selling. Past "
+        "performance, real or on paper, does not guarantee future results.",
+    ),
+    (
+        "Your trades are your own",
+        "Do your own research, or consult a SEBI-registered professional, before trading. You "
+        "alone decide what to trade, and you alone bear the result.",
+    ),
+    (
+        "No liability",
+        "TradeDisha comes as is, without any warranty: its prices and signals may be wrong, "
+        "late or missing. As far as the law allows, the author is not liable for any loss or "
+        "damage arising from its use.",
+    ),
 )
 # what is recorded as accepted; other words are asked again, the same day too
-TEXT = "\n".join((TITLE, *POINTS))
+TEXT = "\n".join((TITLE, INTRO, *(f"{title}. {text}" for title, text in POINTS)))
 
 REFUSAL = "Accept today's disclaimer first"
 

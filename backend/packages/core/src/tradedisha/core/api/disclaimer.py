@@ -8,7 +8,7 @@ from fastapi import APIRouter
 
 from tradedisha.core import disclaimer
 from tradedisha.core.api.deps import State
-from tradedisha.core.api.schemas import DisclaimerIn, DisclaimerOut
+from tradedisha.core.api.schemas import DisclaimerIn, DisclaimerOut, DisclaimerPointOut
 from tradedisha.core.app_state import AppState
 
 log = logging.getLogger(__name__)
@@ -19,7 +19,8 @@ def disclaimer_out(state: AppState) -> DisclaimerOut:
     return DisclaimerOut(
         day=state.disclaimer.today().isoformat(),
         title=disclaimer.TITLE,
-        points=list(disclaimer.POINTS),
+        intro=disclaimer.INTRO,
+        points=[DisclaimerPointOut(title=t, text=x) for t, x in disclaimer.POINTS],
         accepted=state.disclaimer.accepted(),
     )
 

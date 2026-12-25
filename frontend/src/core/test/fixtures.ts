@@ -203,8 +203,12 @@ export function makeHealth(over: Partial<HealthResponse> = {}): HealthResponse {
 export function makeDisclaimer(over: Partial<DisclaimerOut> = {}): DisclaimerOut {
   return {
     day: '2026-12-25',
-    title: 'Before you use TradeDisha today',
-    points: ['Not investment advice.', 'The author is not liable for any loss.'],
+    title: 'Disclaimer',
+    intro: 'The author is not a registered adviser.',
+    points: [
+      { title: 'Not investment advice', text: 'It recommends nothing.' },
+      { title: 'No liability', text: 'The author is not liable for any loss.' },
+    ],
     accepted: true,
     ...over,
   }

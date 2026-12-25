@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from tradedisha.core.disclaimer import POINTS, Disclaimer
+from tradedisha.core.disclaimer import INTRO, POINTS, Disclaimer
 from tradedisha.core.store.db import connect
 from tradedisha.core.tools.accept_disclaimer import main
 
@@ -43,7 +43,9 @@ def test_typing_yes_accepts_the_day(
     monkeypatch.setattr(sys, "stdin", _Typed("Yes\n"))
     main(["--db", str(db)])
     out = capsys.readouterr().out
-    assert " ".join(POINTS[0].split()) in " ".join(out.split())
+    said = " ".join(out.split())
+    assert INTRO in said
+    assert all(" ".join(point) in said for point in POINTS)
     assert _via(db) == ["cli"]
 
 

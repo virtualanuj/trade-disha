@@ -141,12 +141,20 @@ export interface HelloPayload {
   quotes: QuoteOut[]
 }
 
+/** One point of the disclaimer: its title, and what it means. */
+export interface DisclaimerPointOut {
+  title: string
+  text: string
+}
+
 /** The day's disclaimer (spec §10.5); until it is accepted the server changes nothing. */
 export interface DisclaimerOut {
   /** ISO, the IST date */
   day: string
   title: string
-  points: string[]
+  /** said first, above the points */
+  intro: string
+  points: DisclaimerPointOut[]
   accepted: boolean
 }
 

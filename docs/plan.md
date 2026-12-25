@@ -3274,7 +3274,7 @@ Jain" with a link to the licence.
 - Core's migration 011 (`disclaimer_acceptances`), `core:disclaimer.py` and its route; the refusal
   on every `/api` router in `create_app`; the `hello` key and the `disclaimer` frame (spec §10.5).
 - `core/components/Disclaimer/Disclaimer.tsx` around the page (spec §11.2): first an opaque cover,
-  then, at the owner's word, a panel over three quarters of the window with the app in sight behind
+  then, at the owner's word, a panel in the middle of the window with the app in sight behind
   it, and a button that does not accept and closes the page.
 - `make accept` and a bundle's `./run.sh accept`.
 - Tests: the `client` fixtures accept through the real route, and a test that starts its own app
