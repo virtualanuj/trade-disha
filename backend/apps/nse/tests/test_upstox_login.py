@@ -22,7 +22,7 @@ from fastapi.testclient import TestClient
 from tradedisha.core import main
 from tradedisha.core.clock import IST, DrivenClock
 from tradedisha.core.connections.connector import ConnectorContext
-from tradedisha.testsupport.app import app_state, wait_until
+from tradedisha.testsupport.app import accept_disclaimer, app_state, wait_until
 from tradedisha.testsupport.apps import app_settings
 from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.macro import macro_of
@@ -168,6 +168,7 @@ def live_client(
         frontend_url="http://page.test",
     )
     with TestClient(main.create_app(settings)) as c:
+        accept_disclaimer(c)
         connection = app_state(c).connections["upstox"]
         assert isinstance(connection, UpstoxConnection)
         connection.socket_factory = upstox.open_socket

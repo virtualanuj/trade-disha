@@ -119,6 +119,10 @@ unset VIRTUAL_ENV UV_PROJECT_ENVIRONMENT
 uv sync --quiet
 export TRADEDISHA_HOME="$home" TRADEDISHA_APP=@APP@ TRADEDISHA_SERVE_FRONTEND=true \
     TRADEDISHA_RELOAD=false TRADEDISHA_FRONTEND_DIST="$bundle/web"
+if [[ "${1:-}" == accept ]]; then # today's disclaimer, without the page (--yes: for scripts)
+    shift
+    exec uv run --no-sync python -m tradedisha.core.tools.accept_disclaimer "$@"
+fi
 exec uv run --no-sync tradedisha
 EOF
 chmod +x "$out/run.sh"
@@ -155,6 +159,9 @@ folder, so replacing the bundle keeps it. There is no real-order code: paper tra
 
 The first run installs the libraries (the versions in `pyproject.toml`, pinned to those
 the app was tested with) into `.venv` here.
+
+The app asks for its disclaimer to be accepted once a day, on the page. `./run.sh accept` does it
+from a terminal, with the app running or not, and `./run.sh accept --yes` from a script.
 
 ## The home folder
 

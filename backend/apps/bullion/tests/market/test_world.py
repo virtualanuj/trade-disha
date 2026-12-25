@@ -21,7 +21,7 @@ from tradedisha.core.main import create_app
 from tradedisha.core.market.candles import MINUTE_MS
 from tradedisha.ctrader.connection import CtraderConnection, spot_candles
 from tradedisha.ctrader.feed.stream import Bar
-from tradedisha.testsupport.app import app_state, publish, wait_until
+from tradedisha.testsupport.app import accept_disclaimer, app_state, publish, wait_until
 from tradedisha.testsupport.bullion import bullion_of
 from tradedisha.testsupport.ctrader import GOLD_ID, FakeServer, spot_event
 
@@ -49,6 +49,7 @@ def app(settings: CoreSettings) -> Iterator[TestClient]:
         update={"ctrader_client_id": "app-id", "ctrader_client_secret": "app-secret"}
     )
     with TestClient(create_app(settings)) as c:
+        accept_disclaimer(c)
         yield c
 
 

@@ -3,6 +3,7 @@ import type { FrontendModule } from '../lib/modules'
 import { APP } from '../../apps/full'
 import { useMarketStore } from '../state/store'
 import { resetStores } from '../../apps/test/modules'
+import { makeDisclaimer } from '../test/fixtures'
 import { FakeSocket, latest } from '../test/socket'
 import { frameRoutes, MarketSocket, PING_MS, SILENT_MS } from './ws'
 
@@ -31,6 +32,14 @@ describe('MarketSocket', () => {
     const [last] = frameLog.list()
     expect(last?.type).toBe('pong')
     expect(last?.bytes).toBeGreaterThan(20) // the frame's length as it came
+  })
+
+  it('takes a new day’s disclaimer from its frame', () => {
+    socket.start()
+    latest().open()
+    const due = makeDisclaimer({ accepted: false })
+    latest().frame('disclaimer', due)
+    expect(useMarketStore.getState().disclaimer).toEqual(due)
   })
 
   it('asks a quiet socket for a frame, and an answer keeps it', () => {

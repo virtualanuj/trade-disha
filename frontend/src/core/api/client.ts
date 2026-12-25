@@ -4,6 +4,7 @@ import type {
   ChartOut,
   ConfigVersionDetail,
   ConfigVersionOut,
+  DisclaimerOut,
   FeedEventOut,
   LogLevel,
   LogsOut,
@@ -146,6 +147,11 @@ export async function postJson<T>(path: string, body?: unknown, method = 'POST')
     throw new Refused(reason)
   }
   return (await res.json()) as T
+}
+
+/** today's disclaimer accepted: from then the server takes changes (spec §10.5) */
+export function acceptDisclaimer(): Promise<DisclaimerOut> {
+  return postJson<DisclaimerOut>('/api/disclaimer/accept', { accepted: true })
 }
 
 /** a chart's bars at one interval: price, volume and overlays; 404 for an unknown name */

@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from tradedisha.bullion.parameters import BULLION_SECTION, BullionParams
 from tradedisha.core.main import create_app
 from tradedisha.core.parameters.schema import describe
+from tradedisha.testsupport.app import accept_disclaimer
 from tradedisha.testsupport.bullion import gold_signal
 from tradedisha.testsupport.settings import FullSettings, full_params
 from tradedisha.trade.parameters import TRADE_SECTION, TradeParams
@@ -40,6 +41,7 @@ def test_another_markets_trades_are_plain_rows_and_the_balance_still_adds_up(
     """One account per database: the NSE-only app lists the gold trade, marked as not its
     own (a plain ledger row, without its detail), and its figures are the full app's."""
     with TestClient(create_app(settings)) as full:
+        accept_disclaimer(full)
         r = full.post("/api/paper-trades", json={"signal_id": gold_signal(full)})
         assert r.status_code == 201, r.text
         seen = full.get("/api/bank/statement").json()["rows"]

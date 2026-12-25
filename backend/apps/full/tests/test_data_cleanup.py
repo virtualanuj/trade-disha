@@ -15,7 +15,13 @@ from fastapi.testclient import TestClient
 from tradedisha.core.main import create_app
 from tradedisha.core.modules import tick_stores
 from tradedisha.core.store.db import connect, installed_schemas
-from tradedisha.testsupport.app import app_state, feed_session, on_loop, wait_until
+from tradedisha.testsupport.app import (
+    accept_disclaimer,
+    app_state,
+    feed_session,
+    on_loop,
+    wait_until,
+)
 from tradedisha.testsupport.bullion import bullion_of
 from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.macro import macro_of
@@ -62,6 +68,7 @@ def bullion_client(settings: FullSettings) -> Iterator[TestClient]:
     # a file the full app has opened before: NSE's tables are there, its ticks not its own
     connect(settings.db_path, installed_schemas()).close()
     with TestClient(create_app(settings.model_copy(update={"app": "bullion"}))) as c:
+        accept_disclaimer(c)
         yield c
 
 
@@ -182,6 +189,7 @@ def test_a_days_instrument_file_goes_with_its_exchanges_last_ticks(
     files = tmp_path / "files"
     day2 = date(2026, 11, 11)
     with _file_client(settings, files) as c:
+        accept_disclaimer(c)
         session = feed_session(c)
         today = session.clock.today()
         _kept_files(files, OLD, day2, today)
@@ -219,6 +227,7 @@ def test_the_synthetic_feed_never_deletes_instrument_files(
     """Its database shares `data/` with the live one, whose files are not its own."""
     files = tmp_path / "files"
     with _file_client(settings, files) as c:
+        accept_disclaimer(c)
         _kept_files(files, OLD)
         _record_old_day(c)
         done = c.post("/api/data/prune-ticks", json={"until_date": OLD.isoformat()}).json()

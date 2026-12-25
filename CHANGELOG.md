@@ -42,6 +42,14 @@ they have no signals. NIFTY's and the metals' signals are worked out as before.
 - Several apps run as one from a list with commas: `make start APP=nse,shares`. `full` is already
   every app, so it is refused in a list.
 
+**Disclaimer**
+
+- Once a day the app shows a disclaimer to accept before it can be used: no investment advice, and
+  no liability of the author for losses, as far as the law allows. Until then the page is covered and
+  the server refuses changes. Recording, signals and open paper trades carry on.
+- `make accept` (in a bundle, `./run.sh accept`) accepts it from the command line. A script adds
+  `YES=1` (`--yes`).
+
 **Licence**
 
 - TradeDisha is under the PolyForm Noncommercial License 1.0.0: free to use, change and share for
@@ -58,6 +66,8 @@ they have no signals. NIFTY's and the metals' signals are worked out as before.
   are kept.
 - Every tick of every share is recorded in the full app: an estimated 1.7 GB a day, 35 GB a month.
   Watch the free space, and delete old "Share ticks" in Admin → Data.
+- A script that changes anything through the API must accept the day's disclaimer first, or it gets a
+  403.
 
 ## [2.0.3] - 2026-12-24
 

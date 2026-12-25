@@ -3267,6 +3267,23 @@ Change a default in a `config.py`: it runs every test that can read it.
 **Demo:** open any app: the foot of the dashboard and of the Trade page reads "TradeDisha by Anuj
 Jain" with a link to the licence.
 
+## Milestone E107 — A disclaimer to accept each day (25/12/2026, enhancement 107)
+
+**Goal:** nobody uses the app on a day without accepting that they do so at their own risk.
+
+- Core's migration 011 (`disclaimer_acceptances`), `core:disclaimer.py` and its route; the refusal
+  on every `/api` router in `create_app`; the `hello` key and the `disclaimer` frame (spec §10.5).
+- `core/components/Disclaimer/Disclaimer.tsx` around the page (spec §11.2).
+- `make accept` and a bundle's `./run.sh accept`.
+- Tests: the `client` fixtures accept through the real route, and a test that starts its own app
+  calls `testsupport:app.py:accept_disclaimer` before it changes anything.
+- On the way: the lean apps' smoke tests check whose routes an app serves
+  (`testsupport:apps.py:route_packages`), but found none since FastAPI began to nest the routers it
+  includes, and so always passed. The walk goes into them now, and fails if it finds none.
+
+**Demo:** open the app: the disclaimer covers it, and a trade sent to the API answers 403. Tick,
+accept, and the page is there; a second tab opens by itself. The next day it is asked again.
+
 ## Milestone E86 — A cloud server (planned)
 
 An app on a server of the owner's own, opened from anywhere after one username and password.

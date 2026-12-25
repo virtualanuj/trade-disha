@@ -14,7 +14,13 @@ from fastapi.testclient import TestClient
 from tradedisha.core.clock import epoch_ms_now, ms_to_ist
 from tradedisha.core.main import create_app
 from tradedisha.core.store.db import connect
-from tradedisha.testsupport.app import feed_session, next_frame, read_hello, wait_until
+from tradedisha.testsupport.app import (
+    accept_disclaimer,
+    feed_session,
+    next_frame,
+    read_hello,
+    wait_until,
+)
 from tradedisha.testsupport.apps import app_settings
 from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.shares import wait_for_books
@@ -60,6 +66,7 @@ def client(tmp_path: Path) -> Iterator[TestClient]:
     store.add_event(_event("RELIANCE", "OTHER", TODAY, label="Rights", state="by_hand"))
     conn.close()
     with TestClient(create_app(settings)) as c:
+        accept_disclaimer(c)
         wait_for_books(feed_session(c))
         yield c
 
@@ -104,6 +111,7 @@ def test_the_days_dividends_are_in_the_day_and_the_history(tmp_path: Path) -> No
     ShareStore(conn).add_event(_event("RELIANCE", "DIVIDEND", TODAY, amount=12.0))
     conn.close()
     with TestClient(create_app(settings)) as c:
+        accept_disclaimer(c)
         [paid] = c.get("/api/paper-trades/day").json()["share_events"]
         assert (paid["gross"], paid["tax"], paid["net"]) == (12_000.0, 1_200.0, 10_800.0)
         assert paid["pays_on"] > TODAY.isoformat()

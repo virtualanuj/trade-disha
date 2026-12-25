@@ -276,3 +276,18 @@ class QuoteOut(BaseModel):
     day_high: float | None = None
     day_low: float | None = None
     ago_5m: float | None = None
+
+
+class DisclaimerOut(BaseModel):
+    """The day's disclaimer (spec §10.5) and whether it has been accepted."""
+
+    day: str  # ISO, the IST date
+    title: str
+    points: list[str]
+    accepted: bool
+
+
+class DisclaimerIn(BaseModel):
+    """Accepting it is said outright: an empty body, or `false`, is refused."""
+
+    accepted: Literal[True]

@@ -6,6 +6,7 @@
 import type {
   BiasOut,
   CandleOut,
+  DisclaimerOut,
   HeadlineOut,
   HealthResponse,
   HelloPayload,
@@ -198,6 +199,17 @@ export function makeHealth(over: Partial<HealthResponse> = {}): HealthResponse {
   }
 }
 
+/** The day's disclaimer, accepted: the page is open. */
+export function makeDisclaimer(over: Partial<DisclaimerOut> = {}): DisclaimerOut {
+  return {
+    day: '2026-12-25',
+    title: 'Before you use TradeDisha today',
+    points: ['Not investment advice.', 'The author is not liable for any loss.'],
+    accepted: true,
+    ...over,
+  }
+}
+
 /**
  * A `hello` with nothing in it but core's keys; a test adds the markets' keys it is about
  * (NSE's `instruments`, bullion's `bullion`, …), as a backend with those markets sends them.
@@ -207,6 +219,7 @@ export function makeHello(
 ): HelloPayload {
   return {
     health: makeHealth(),
+    disclaimer: makeDisclaimer(),
     bias: [],
     parameters: { version: 1, tag: 'seed', created_ts: T0, params: {}, sections: [] },
     signals_active: [],

@@ -8,6 +8,7 @@ import type {
   FormingBarOut,
   ChartInterval,
   ChartOut,
+  DisclaimerOut,
   GateOut,
   HealthResponse,
   HelloPayload,
@@ -103,6 +104,8 @@ export type WsState = 'connecting' | 'open' | 'closed'
 interface MarketStore {
   ws: WsState
   health: HealthResponse | null
+  /** the day's disclaimer (spec §10.5); null until the first hello */
+  disclaimer: DisclaimerOut | null
   overlays: Record<string, OverlayOut[]>
   bias: Record<string, BiasOut>
   /** today's bias at each minute close, per index or metal: the 1-minute chart's hover */
@@ -135,6 +138,7 @@ interface MarketStore {
     overlays: Record<string, OverlayOut[]>,
     biasPoints: Record<string, BiasPoint[]>,
   ) => void
+  applyDisclaimer: (d: DisclaimerOut) => void
   applyQuotes: (quotes: QuoteOut[]) => void
   /** the chart at other intervals, by `chartKey`; only loaded series take frames */
   chartBars: Record<string, ChartSeries>
@@ -172,6 +176,7 @@ interface MarketStore {
 export const useMarketStore = create<MarketStore>((set, get) => ({
   ws: 'connecting',
   health: null,
+  disclaimer: null,
   overlays: {},
   bias: {},
   biasPoints: {},
@@ -192,12 +197,16 @@ export const useMarketStore = create<MarketStore>((set, get) => ({
   setWs: (ws) => {
     set({ ws })
   },
+  applyDisclaimer: (disclaimer) => {
+    set({ disclaimer })
+  },
   applyNews: (news) => {
     set({ news })
   },
   applyHello: (p) => {
     set((s) => ({
       health: p.health,
+      disclaimer: p.disclaimer,
       // a reconnect may have missed bars: the charts at other intervals load afresh
       chartBars: {},
       chartLoading: {},

@@ -118,6 +118,9 @@ that read it. What follows is the full app.
 - **Config:** every tunable value is edited in Admin → Config (Parameters, each explained
   with its effect, default and range; Factors; Versions) and saved as a numbered, tagged
   version you can revert to. Each signal records the version it fired under.
+- **Disclaimer:** once a day, before the app can be used, it asks you to accept that it is no
+  investment advice and that its author is not liable for your losses. Until then the page is
+  covered and the server refuses changes; recording, signals and open paper trades carry on.
 - **Data:** Admin → Data shows what the database holds, deletes old raw ticks store by store
   (each app only its own markets'; a tick two markets share goes when the last lets go) and
   gives the space back to the disk. It also streams the raw data: every broker tick, and
@@ -258,6 +261,14 @@ the backend:
 
 ```bash
 make start                 # then open http://127.0.0.1:8000
+```
+
+The day's disclaimer can also be accepted without the page, by a script or when the page will not
+let you in, with the app running or stopped:
+
+```bash
+make accept                # shows the wording and asks you to type yes
+make accept YES=1          # for scripts: accepts without asking; ends with 0 once accepted
 ```
 
 ### The apps: full, NSE, shares, bullion

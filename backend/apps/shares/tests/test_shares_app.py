@@ -13,7 +13,13 @@ from fastapi.testclient import TestClient
 from starlette.testclient import WebSocketTestSession
 
 from tradedisha.core.main import create_app
-from tradedisha.testsupport.app import feed_session, next_frame, read_hello, wait_until
+from tradedisha.testsupport.app import (
+    accept_disclaimer,
+    feed_session,
+    next_frame,
+    read_hello,
+    wait_until,
+)
 from tradedisha.testsupport.apps import app_settings
 from tradedisha.testsupport.shares import shares_of
 
@@ -23,6 +29,7 @@ FNO = ["HDFCBANK", "ICICIBANK", "RELIANCE"]
 @pytest.fixture
 def client(tmp_path: Path) -> Iterator[TestClient]:
     with TestClient(create_app(app_settings("shares", tmp_path, synthetic_shares=3))) as c:
+        accept_disclaimer(c)
         yield c
 
 

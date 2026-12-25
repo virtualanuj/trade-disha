@@ -33,6 +33,7 @@ make start APP=nse      # the NSE-only app; APP=shares, APP=bullion the other le
 make dev APP=bullion    # backend, build and dev); unset, TRADEDISHA_APP in .env, else full
 make start APP=nse,shares   # apps in a list run as one (spec §2.2); full is never in a list
 make build APP=bullion  # the bundle alone: wheels, page, config, pinned pyproject, run.sh
+make accept     # accept the day's disclaimer without the page (YES=1: without asking; spec §10.5)
 make env-example        # regenerate .env.example from the settings models
 make test       # while working: only the tests the changes need, backend and page (spec §29.1)
 make check      # every gate: ruff check, ruff format --check, mypy, every test (in parallel), the
@@ -311,6 +312,11 @@ Things that are easy to get wrong, by package.
   (`scripts/build.sh`, `dist/<app>/run.sh`) is code only; its home is `TRADEDISHA_HOME`,
   else `~/tradedisha`, and the config files it reads are listed by
   `core:tools/config_files.py`.
+- **The day's disclaimer** (`core:disclaimer.py`, spec §10.5). `create_app` puts
+  `require_disclaimer` on every `/api` router: until it is accepted for the IST day (wall clock, in
+  a replay too), anything but a GET answers 403. Never cache whether it is accepted, as
+  `make accept` and the other apps write the row themselves. The `client` fixtures accept it; a test
+  that starts its own app calls `testsupport:app.py:accept_disclaimer` before changing anything.
 - **Starting can be deferred.** With `upstox` and no valid token the app comes up without
   a feed and `Session.start()` is called from the login callback (`upstox:api/auth.py`,
   through `AppState.start_session`); it is idempotent within a day, and `_start()` does

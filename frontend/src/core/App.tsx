@@ -4,6 +4,7 @@ import { useShallow } from 'zustand/react/shallow'
 
 import { MarketSocket } from './api/ws'
 import { DebugOverlay } from './components/DebugOverlay/DebugOverlay'
+import { Disclaimer } from './components/Disclaimer/Disclaimer'
 import { Divider } from './components/Divider/Divider'
 import { DRAWER_HOST } from './components/Drawer/Drawer'
 import { Footer } from './components/Footer/Footer'
@@ -343,91 +344,93 @@ export default function App({ app }: { app: AppDefinition }) {
 
   return (
     <ModulesContext value={all}>
-      <div className="flex h-full flex-col">
-        <LiveTopBar
-          market={market}
-          health={health}
-          ws={ws}
-          theme={theme}
-          onToggleTheme={toggleTheme}
-          view={view}
-          onView={showView}
-          pages={pages}
-          hiddenPanels={hiddenPanels}
-          account={connectors.map((c) =>
-            c.Account ? <c.Account key={c.name} health={health} /> : null,
-          )}
-          tickers={market ? <market.Tickers key={focusModule.name} focus={selected} /> : null}
-          adminMenu={
-            <AdminMenu
-              parameters={parameters}
-              effectiveFrom={parametersEffectiveFrom}
-              onSaved={applyParameters}
-              latency={debug}
-              onToggleLatency={toggleDebug}
-              tools={tools}
-              health={health}
-              packages={packages}
-              onDrawer={setDrawer}
-            />
-          }
-        />
-        <LiveRatesStrip markets={markets} tabs={tabs} hidden={hiddenEx} onOpen={openRate} />
-        <StatusBanner banner={banner} />
-        <main id={DRAWER_HOST} className="relative flex min-h-0 flex-1">
-          {trading ? (
-            <trading.Overlay theme={theme} focus={focus} onNewTrade={openTradesPanel} />
-          ) : null}
-          {page ? (
-            <page.Page markets={pageMarkets} closeBlock={closeBlock} />
-          ) : (
-            <>
-              <section
-                className={`flex min-w-0 flex-1 flex-col gap-3 overflow-auto p-4 ${staleCls}`}
-                data-stale={banner?.stale ? 'true' : undefined}
-              >
-                <IndexTabs
-                  groups={shown}
-                  selected={selected}
-                  onSelect={selectIndex}
-                  onToggle={toggleExchange}
-                />
-                {panels.order.map((unit) =>
-                  absent.includes(unit) ? null : <Fragment key={unit}>{units[unit]}</Fragment>,
-                )}
-              </section>
-              <RightColumn
-                chain={
-                  market ? (
-                    <market.ChainPanel
-                      key={focusModule.name}
-                      frame={frame('chain')}
-                      focus={focus}
-                      theme={theme}
-                    />
-                  ) : null
-                }
-                chainName={market?.chainName ?? 'option chain'}
-                chainMinimised={panels.minimised.chain}
-                news={<NewsPanel frame={frame('news')} news={news} seenTs={newsSeenTs} />}
-                newsMinimised={panels.minimised.news}
-                onOpen={openPanel}
-                width={layout.chainWidth}
-                onWidth={(chainWidth) => {
-                  setLayout({ chainWidth })
-                }}
-                newsHeight={layout.newsHeight}
-                onNewsHeight={(newsHeight) => {
-                  setLayout({ newsHeight })
-                }}
-                chainClassName={staleCls}
+      <Disclaimer>
+        <div className="flex h-full flex-col">
+          <LiveTopBar
+            market={market}
+            health={health}
+            ws={ws}
+            theme={theme}
+            onToggleTheme={toggleTheme}
+            view={view}
+            onView={showView}
+            pages={pages}
+            hiddenPanels={hiddenPanels}
+            account={connectors.map((c) =>
+              c.Account ? <c.Account key={c.name} health={health} /> : null,
+            )}
+            tickers={market ? <market.Tickers key={focusModule.name} focus={selected} /> : null}
+            adminMenu={
+              <AdminMenu
+                parameters={parameters}
+                effectiveFrom={parametersEffectiveFrom}
+                onSaved={applyParameters}
+                latency={debug}
+                onToggleLatency={toggleDebug}
+                tools={tools}
+                health={health}
+                packages={packages}
+                onDrawer={setDrawer}
               />
-            </>
-          )}
-        </main>
-        <Footer />
-        {debug ? <DebugOverlay /> : null}
-      </div>
+            }
+          />
+          <LiveRatesStrip markets={markets} tabs={tabs} hidden={hiddenEx} onOpen={openRate} />
+          <StatusBanner banner={banner} />
+          <main id={DRAWER_HOST} className="relative flex min-h-0 flex-1">
+            {trading ? (
+              <trading.Overlay theme={theme} focus={focus} onNewTrade={openTradesPanel} />
+            ) : null}
+            {page ? (
+              <page.Page markets={pageMarkets} closeBlock={closeBlock} />
+            ) : (
+              <>
+                <section
+                  className={`flex min-w-0 flex-1 flex-col gap-3 overflow-auto p-4 ${staleCls}`}
+                  data-stale={banner?.stale ? 'true' : undefined}
+                >
+                  <IndexTabs
+                    groups={shown}
+                    selected={selected}
+                    onSelect={selectIndex}
+                    onToggle={toggleExchange}
+                  />
+                  {panels.order.map((unit) =>
+                    absent.includes(unit) ? null : <Fragment key={unit}>{units[unit]}</Fragment>,
+                  )}
+                </section>
+                <RightColumn
+                  chain={
+                    market ? (
+                      <market.ChainPanel
+                        key={focusModule.name}
+                        frame={frame('chain')}
+                        focus={focus}
+                        theme={theme}
+                      />
+                    ) : null
+                  }
+                  chainName={market?.chainName ?? 'option chain'}
+                  chainMinimised={panels.minimised.chain}
+                  news={<NewsPanel frame={frame('news')} news={news} seenTs={newsSeenTs} />}
+                  newsMinimised={panels.minimised.news}
+                  onOpen={openPanel}
+                  width={layout.chainWidth}
+                  onWidth={(chainWidth) => {
+                    setLayout({ chainWidth })
+                  }}
+                  newsHeight={layout.newsHeight}
+                  onNewsHeight={(newsHeight) => {
+                    setLayout({ newsHeight })
+                  }}
+                  chainClassName={staleCls}
+                />
+              </>
+            )}
+          </main>
+          <Footer />
+          {debug ? <DebugOverlay /> : null}
+        </div>
+      </Disclaimer>
     </ModulesContext>
   )
 }

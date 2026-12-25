@@ -98,6 +98,8 @@ function coreLine(frame: Frame): string {
       return `${String(frame.payload.signals.length)} signals`
     case 'quotes':
       return frame.payload.map((q) => `${q.name} ${num(q.ltp)}`).join(' · ')
+    case 'disclaimer':
+      return `${frame.payload.day} ${frame.payload.accepted ? 'accepted' : 'not accepted'}`
     case 'pong':
       return ''
     default:

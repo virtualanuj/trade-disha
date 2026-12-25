@@ -1917,6 +1917,7 @@ so a build from before the split sees a newer file as current.
 | `signals` | core | the `Signal` fields (§7.3), with `index` stored as `idx` | every signal, live and shadow, index and bullion |
 | `market_days` | core | exchange, day, opens, closes, note, fetched_at | the broker's list of holidays and special sessions (§4.1); both times empty = shut; `BANKS` rows are days only the banks are shut |
 | `signal_outcomes` | nse | signal_id, end_ts, result, result_ts, best/worst price and ts, px_1m/5m/15m, spot_at_fire, spot_pre_move, spot_best_move, final, iv, delta, gamma, theta, vega, rho | what each index signal's option did next (§21.3) |
+| `disclaimer_acceptances` | core | id, day, accepted_ts, app, via, text | each day the disclaimer was accepted, with its wording (§10.5) |
 | `config_versions` | core | version, tag, created_ts, source, reverted_from, params_json | every saved parameter set (§3.2) |
 | `paper_trades` | core | id, signal_id, idx, instrument_key, trading_symbol, direction, strike, expiry, lots, qty, signal_entry, entry_price, entry_ts, slippage, target_price, stop_price, cost, status, exit_price, exit_ts, exit_reason, exit_fill_quality, exit_price_age_ms, gross, net, warning, blocked, banked, levels_edited, hint, hint_reason, hint_ts, best_price, first_exit_hint, first_exit_hint_ts, first_exit_hint_price, rates, opening_cash, closing_cash, arriving, arrives_on, product, square_off_day, call_due | index and bullion paper trades; `blocked` and `banked` are the paper bank's (§8.5); `signal_id` is `manual` for a trade opened by hand, and `levels_edited` marks a target or stop changed after the fill (§8.1); the hint fields and `best_price` are §8.6's; `rates` is what its orders are charged (§8.8), NULL on a trade from before the charges; the next four are what it moved in the bank and when (§8.9), NULL on a trade from before the payments; `product` is `INTRADAY` or `CARRY`, `square_off_day` the day one made intraday again is squared off, and `call_due` when a margin call closes it (§8.10) |
 | `paper_trade_marks` | trade | trade_id, day, ts, price, gross, cash, arriving, arrives_on, held | one evening's settlement of a future held overnight, one row per trade and day: the closing price, the whole P&L there, what was paid, what arrives and when, and the change in its margin (§8.10) |
@@ -2043,6 +2044,7 @@ bullion its snapshot (§27.1); an app serves only its own packages' routes.
 | Method | Path | Returns |
 |---|---|---|
 | GET | `/health` | `app` (the app it runs: `full`, `nse`, `shares`, `bullion` or a list), auth state (the exchange feed's login) and `login`, the kind it is (`daily`, or `token` for one that lasts, §14.4), cTrader's credential state (`ctrader`, §15.1), feed health (with `limited`), `connections` (each bound connection: its roles, stream state, login, keys, reconnects and `limited`; empty before the session starts, §6.1), `modules` (the app's markets, in its order), the first market's status (NSE's, or MCX's in the bullion app), feed live, the banner, and the `bullion` (§27.1) and `shares` (§32.2) statuses |
+| POST | `/disclaimer/accept` | body `{accepted: true}` → the day's disclaimer, accepted (§10.5). Until then every other route that is not a GET answers 403, but `/metrics/client` |
 | GET | `/quotes` | the rates strip's market-wide quotes: SENSEX (§19.3), then XAUUSD and XAGUSD with cTrader's spot prices (§24.2), then the world futures by contract (§24.4) |
 | GET | `/chart/{name}?interval=10s\|30s\|1m\|5m` | a chart (an index, a metal or a spot symbol, `XAUUSD`) at one interval: closed bars, the lines at each, `vol_candles` for VWAP and net volume (§5.2); 404 for no such chart |
 | GET | `/signals?index=&status=&day=` | signals of a day (index and bullion) |
@@ -2092,7 +2094,7 @@ their `hello` keys and frames out:
 
 | type | cadence | payload |
 |---|---|---|
-| `hello` | on connect | full snapshot: health, instruments, prices, chain per index, candles, bias (indices and metals), parameters, active signals, today's signals (without their evidence, `SignalBriefOut`: only the active signals' evidence is shown), gates, flow, today's trades, the share book, the paper bank, index stats, the list of shares, bullion snapshot and candles, news, quotes |
+| `hello` | on connect | full snapshot: health, the day's disclaimer, instruments, prices, chain per index, candles, bias (indices and metals), parameters, active signals, today's signals (without their evidence, `SignalBriefOut`: only the active signals' evidence is shown), gates, flow, today's trades, the share book, the paper bank, index stats, the list of shares, bullion snapshot and candles, news, quotes |
 | `stats` | checked once a second, sent when it changed | `IndexStats` |
 | `tick` | leading-edge throttle, max 20/s per index | `{index, spot_ltp, spot_ts, fut_ltp, fut_ts}` |
 | `chain` | leading-edge throttle, max 2/s per index | full window (21 rows) + derived values, and `next_expiry` (the date the Option chain can show instead, §18.3); small enough that diffs are not worth it |
@@ -2105,6 +2107,7 @@ their `hello` keys and frames out:
 | `share_book` | on change, and 1/s while shares are held | the shares held, on a loan or sold short, today's orders, what was sold today and the company events, as `GET /share-book` (§8.12 to §8.15) |
 | `bank` | after any paper-trade or share-order change, after a parameters change, and when the day changes | the paper bank, as `GET /bank` (§8.5) |
 | `health` | on change | feed/auth/market status, cTrader's credential state, banner, bullion status |
+| `disclaimer` | when the day changes, or it is accepted | `{day, title, points, accepted}` (§10.5) |
 | `bullion` | leading-edge throttle like `tick` | the GOLD, GOLDM, SILVER and SILVERM snapshot |
 | `quotes` | leading-edge throttle like `tick`, on a SENSEX, cTrader spot or world futures tick | the market-wide quotes (§19.3) |
 | `shares` | 1/s, the shares that moved since the last | each one's price, day's volume, previous close and circuit limits (§32.3) |
@@ -2192,6 +2195,34 @@ reconnects after both. An `unavailable` with `retry` false is final and closes w
 
 On the page `core/api/ownSocket.ts:OwnSocket` is the other end: it reconnects with exponential
 backoff, but not after a final `unavailable`, and a stopped one's handlers are detached.
+
+### 10.5 The day's disclaimer
+
+Once a day, before anything can be changed, the user accepts that the app is no investment advice
+and that its author is not liable for their losses. The wording is in `core:disclaimer.py`. No
+setting turns it off.
+
+- **The day** is the IST date by the wall clock, in a replay too, and the server alone judges it.
+  Weekends and holidays count.
+- **The record** is a row of `disclaimer_acceptances` (§9.1) with the wording accepted and `via`,
+  `web` or `cli`. A day is accepted when it has a row with the wording in force, so new wording is
+  asked again the same day. One acceptance serves every browser and app on the database. The table
+  is read each time and never cached, because another process may have written the row.
+- **The refusal**: `core:api/deps.py:require_disclaimer` is a dependency of every router under
+  `/api`, put there by `create_app`, so a new route has it too. Until the day is accepted, any
+  method but GET, HEAD and OPTIONS answers 403. Two routers are left out: the disclaimer's own, and
+  the metrics', whose only change is the page's latency summary. The daily Upstox login is a GET.
+- **What carries on**: the feed, recording, signals, and the targets, stops and settlement of open
+  trades. Only what the user does waits.
+- **The page** gets the state in the `hello`, and in a `disclaimer` frame when it changes: the hub
+  compares it once a second, which finds midnight, another tab's acceptance and the command's alike.
+  `Disclaimer` (§11.2) covers the page meanwhile.
+- **The command** `core:tools/accept_disclaimer.py` (`make accept`, or `dist/<app>/run.sh accept`)
+  is for scripts, and for a user the page or the server will not let in. It shows the wording and
+  takes a typed `yes`; `--yes` (`make accept YES=1`) asks nothing, and with no terminal it is
+  required. It writes the row to the database itself, with the app running or stopped, and never
+  makes or upgrades a database. It ends with 0 once the day is accepted, else with 1 (which `make`
+  reports as its own 2).
 
 ---
 
@@ -2402,6 +2433,10 @@ NIFTY tab                           Headlines minimised
   frame. No library is added for this. A third, horizontal, sits between the chain and
   Headlines in the right column (headlines 120–900 px), shown only while both are
   expanded.
+- **Disclaimer**: wraps the whole page. Until the day's disclaimer is accepted (§10.5) the page
+  stays loaded but `inert`, out of the mouse's and the keyboard's reach, under an opaque cover with
+  the wording, a box to tick and an Accept button that waits for the tick. Neither Escape nor a
+  click outside closes it. A refusal is shown on it, and a new day's cover starts unticked.
 - **PanelFrame**: the frame around each of the eight dashboard panels (`tiles`, `bias`
   "Market view", `signal`, `trades`, `chart`, `history`, `chain`, `news` "Headlines"). It
   owns the box and a 32 px title bar with the panel's title and one minimise / expand

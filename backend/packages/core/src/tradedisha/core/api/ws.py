@@ -16,6 +16,7 @@ from collections.abc import Callable
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from tradedisha.core.api.analysis import bias_out, candle_out, overlay_out, parameters_out
+from tradedisha.core.api.disclaimer import disclaimer_out
 from tradedisha.core.api.frames import FrameSource, Throttle
 from tradedisha.core.api.health import build_health
 from tradedisha.core.api.news import news_out
@@ -68,6 +69,8 @@ class WsHub:
         # the last `chart_forming` bars sent: when no open bar has moved (a quiet market,
         # or every market shut) nothing is sent, rather than the same bars every 5 s
         self._last_forming: list[dict[str, object]] = []
+        # the disclaimer as the pages last had it (`_push_disclaimer`)
+        self._last_disclaimer = disclaimer_out(state)
         self._task: asyncio.Task[None] | None = None
         # each module's frames: the markets' in the app's order, then the features'
         self.sources: list[FrameSource] = [
@@ -226,6 +229,7 @@ class WsHub:
         latest = [b for src in self.sources for b in src.latest_bias()]
         payload: dict[str, object] = {
             "health": build_health(s).model_dump(),
+            "disclaimer": disclaimer_out(s).model_dump(),
             "bias": [bias_out(b).model_dump() for b in latest],
             "parameters": parameters_out(s).model_dump(mode="json"),
             "signals_active": [x.model_dump() for x in active_signals(s)],
@@ -261,13 +265,24 @@ class WsHub:
             q.put_nowait(frame)
 
     def _push_every_second(self) -> None:
-        """Live levels of waiting signals, then each source's own (open trades' P&L)."""
+        """The disclaimer when it changed, live levels of waiting signals, then each source's own
+        (open trades' P&L)."""
+        self._push_disclaimer()
         waiting = active_signals(self.state)
         if waiting:
             payload = {"signals": [s.model_dump() for s in waiting]}
             self.broadcast(self.frame("signal_live", payload, t_src=None, t_in=None))
         for src in self.sources:
             src.every_second()
+
+    def _push_disclaimer(self) -> None:
+        """A new day, or an acceptance, wherever it was made: another tab, another app on the
+        database, the command line (spec §10.5). All show here as a changed state."""
+        now = disclaimer_out(self.state)
+        if now == self._last_disclaimer:
+            return
+        self._last_disclaimer = now
+        self.broadcast(self.frame("disclaimer", now.model_dump(), t_src=None, t_in=None))
 
     def _push_quotes(self, now: float, interval_ms: float) -> None:
         """The strip's market-wide quotes (SENSEX, the spot prices) in one frame, throttled

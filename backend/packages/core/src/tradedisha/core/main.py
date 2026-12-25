@@ -11,12 +11,14 @@ from importlib.metadata import PackageNotFoundError, version
 from typing import cast
 
 import uvicorn
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from tradedisha.core.api.analysis import router as analysis_router
 from tradedisha.core.api.data import router as data_router
+from tradedisha.core.api.deps import require_disclaimer
+from tradedisha.core.api.disclaimer import router as disclaimer_router
 from tradedisha.core.api.health import router as health_router
 from tradedisha.core.api.health import serves_frontend
 from tradedisha.core.api.logs import router as logs_router
@@ -40,6 +42,7 @@ from tradedisha.core.connections.connector import (
     bindings,
     installed_connectors,
 )
+from tradedisha.core.disclaimer import Disclaimer
 from tradedisha.core.events import EventBus
 from tradedisha.core.logs import setup_logging
 from tradedisha.core.market.days import MarketDays
@@ -125,6 +128,7 @@ def build_state(settings: CoreSettings) -> AppState:
         session=session,
         params=params,
         news=build_news(settings, connections, events, params),
+        disclaimer=Disclaimer(conn, settings.app),
         signal_parts=[p for m in modules if (p := m.signal_part()) is not None],
         app=app,
     )
@@ -317,12 +321,14 @@ def create_app(settings: CoreSettings | None = None) -> FastAPI:
         *(r for m in modules for r in m.routers()),
         analysis_router,
         signals_router,
-        metrics_router,
         data_router,
         logs_router,
         quotes_router,
     )
-    for r in rest:
+    for r in rest:  # no change before the day's disclaimer is accepted (spec §10.5)
+        app.include_router(r, prefix="/api", dependencies=[Depends(require_disclaimer)])
+    # but accepting it, and the page's own timings, which change nothing of the user's
+    for r in (disclaimer_router, metrics_router):
         app.include_router(r, prefix="/api")
     sockets = (ws_router, raw_router, *(r for m in modules for r in m.ws_routers()))
     for r in sockets:  # at the root

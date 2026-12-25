@@ -15,6 +15,7 @@ from tradedisha.core.clock import IST, MarketClock, epoch_ms_now
 from tradedisha.core.config import CoreSettings
 from tradedisha.core.connections.connector import AuthState, Connection, LoginKind
 from tradedisha.core.connections.sources import MarketDaySource
+from tradedisha.core.disclaimer import Disclaimer
 from tradedisha.core.events import EventBus, SessionReplaced
 from tradedisha.core.market.news import NewsService
 from tradedisha.core.market.session import Session
@@ -56,6 +57,7 @@ class AppState:
     session: Session
     params: ParameterService
     news: NewsService  # headlines (spec §12), apart from the feed
+    disclaimer: Disclaimer  # accepted once a day before anything can be changed (spec §10.5)
     # each market's signals, in the order they are listed (`api/signals.py`)
     signal_parts: list[SignalPart] = field(default_factory=list)
     app: AppDeclaration | None = None  # what the app is made of (`TRADEDISHA_APP`)

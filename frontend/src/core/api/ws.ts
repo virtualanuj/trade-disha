@@ -231,6 +231,9 @@ export class MarketSocket {
       case 'parameters':
         s.applyParameters(frame.payload, frame.payload.effective_from_minute_ts)
         break
+      case 'disclaimer':
+        s.applyDisclaimer(frame.payload)
+        break
       case 'pong':
         break
     }

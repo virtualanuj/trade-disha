@@ -12,7 +12,7 @@ from tradedisha.core import main
 from tradedisha.core.config import CoreSettings
 from tradedisha.core.connections.connector import ConnectorContext
 from tradedisha.core.main import create_app
-from tradedisha.testsupport.app import read_hello
+from tradedisha.testsupport.app import accept_disclaimer, read_hello
 from tradedisha.testsupport.apps import app_settings
 
 
@@ -31,6 +31,7 @@ def live_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Tes
         upstox_api_secret="the-secret",
     )
     with TestClient(create_app(settings)) as c:
+        accept_disclaimer(c)
         yield c
 
 
@@ -89,6 +90,7 @@ def test_backend_serves_the_built_web_app_when_asked(
     (dist / "index.html").write_text("<html><body>TradeDisha</body></html>")
     served = settings.model_copy(update={"frontend_dist": dist, "serve_frontend": True})
     with TestClient(create_app(served)) as c:
+        accept_disclaimer(c)
         assert "TradeDisha" in c.get("/").text
         body = c.get("/api/health").json()  # the API still wins over static files
         assert body["status"] == "ok"
@@ -100,6 +102,7 @@ def test_without_a_build_nothing_is_served_at_the_root(
 ) -> None:
     missing = {"frontend_dist": tmp_path / "missing", "serve_frontend": True}
     with TestClient(create_app(settings.model_copy(update=missing))) as c:
+        accept_disclaimer(c)
         assert c.get("/").status_code == 404
 
 

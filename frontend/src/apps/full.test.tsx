@@ -11,6 +11,7 @@ import { useMarketStore } from '../core/state/store'
 import { NEVER, stubFetch } from '../core/test/fetch'
 import {
   makeCandle,
+  makeDisclaimer,
   makeHealth,
   makeHello,
   makeLiveLevels,
@@ -165,6 +166,27 @@ describe('App', () => {
     })
     expect(chartRenders()).toBe(before)
     expect(screen.getByTestId('open-trades')).toHaveTextContent('116.00')
+  })
+
+  it('is covered until the day’s disclaimer is accepted, and again on a new day', () => {
+    load({ disclaimer: makeDisclaimer({ accepted: false }) })
+    render(<App app={APP} />)
+    const cover = () => screen.queryByRole('dialog', { name: 'Before you use TradeDisha today' })
+    expect(cover()).toBeInTheDocument()
+    expect(screen.getByRole('main').closest('[inert]')).not.toBeNull()
+    const before = chartRenders()
+    act(() => {
+      useMarketStore.getState().applyDisclaimer(makeDisclaimer())
+    })
+    expect(cover()).not.toBeInTheDocument()
+    expect(screen.getByRole('main').closest('[inert]')).toBeNull()
+    act(() => {
+      useMarketStore
+        .getState()
+        .applyDisclaimer(makeDisclaimer({ day: '2026-12-26', accepted: false }))
+    })
+    expect(cover()).toBeInTheDocument()
+    expect(chartRenders()).toBe(before) // the page behind is left as it is
   })
 
   it('credits the author at the foot of the dashboard and of a page', () => {

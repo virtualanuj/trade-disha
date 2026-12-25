@@ -7,13 +7,14 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from tradedisha.core.main import create_app
-from tradedisha.testsupport.app import feed_session
+from tradedisha.testsupport.app import accept_disclaimer, feed_session
 from tradedisha.testsupport.apps import app_settings
 from tradedisha.testsupport.shares import wait_for_books
 
 
 def test_an_app_without_shares_still_counts_them_in_the_bank(tmp_path: Path) -> None:
     with TestClient(create_app(app_settings("shares", tmp_path, synthetic_shares=3))) as c:
+        accept_disclaimer(c)
         wait_for_books(feed_session(c))
         o = c.post("/api/share-book", json={"symbol": "INFY", "side": "SELL", "qty": 1})
         assert o.json()["detail"] == "INFY is not on the list of shares"

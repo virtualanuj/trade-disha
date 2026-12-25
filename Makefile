@@ -1,4 +1,4 @@
-.PHONY: bench bench-attach bench-docker bench-fixture check gate backend build compact env-example frontend dev setup start test
+.PHONY: accept bench bench-attach bench-docker bench-fixture check gate backend build compact env-example frontend dev setup start test
 
 # APP=nse, APP=shares or APP=bullion runs that app (TRADEDISHA_APP), APP=nse,shares both as one;
 # unset, the .env's or the full app
@@ -34,6 +34,9 @@ build:          ## build an app's bundle in dist/<app>/ (wheels, page, config, r
 
 start:          ## build the app's bundle and run it on http://127.0.0.1:8000, the repo as its home
 	./scripts/build.sh --run '$(APP)'
+
+accept:         ## accept today's disclaimer without the page (YES=1: without asking, for scripts)
+	@cd backend && $(APP_ENV)uv run --quiet python -m tradedisha.core.tools.accept_disclaimer$(if $(YES), --yes)
 
 compact:        ## give deleted ticks' space back to the disk (stop the app first)
 	cd backend && uv run python -m tradedisha.core.tools.compact

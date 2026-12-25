@@ -148,7 +148,7 @@ def test_a_database_the_chain_built_is_adopted_with_nothing_lost(tmp_path: Path)
         assert [r[:width] for r in after] == rows
         assert {v for r in after for v in r[width:]} <= {None}
     assert schema_versions(conn) == {
-        "core": 10,
+        "core": 11,
         "ctrader": 1,
         "nse": 4,
         "shares": 2,

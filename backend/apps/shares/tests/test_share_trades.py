@@ -15,6 +15,7 @@ from tradedisha.core.clock import epoch_ms_now, ms_to_ist
 from tradedisha.core.main import create_app
 from tradedisha.core.store.db import connect
 from tradedisha.testsupport.app import (
+    accept_disclaimer,
     feed_session,
     next_frame,
     read_hello,
@@ -31,6 +32,7 @@ from tradedisha.trade.shares.store import ShareStore
 @pytest.fixture
 def client(tmp_path: Path) -> Iterator[TestClient]:
     with TestClient(create_app(app_settings("shares", tmp_path, synthetic_shares=3))) as c:
+        accept_disclaimer(c)
         wait_for_books(feed_session(c))
         yield c
 
@@ -241,6 +243,7 @@ def test_a_short_that_waits_for_the_auction_is_shown(tmp_path: Path) -> None:
     )
     conn.close()
     with TestClient(create_app(settings)) as client:
+        accept_disclaimer(client)
         wait_for_books(feed_session(client))
         [pos] = client.get("/api/share-book").json()["auctions"]
         assert (pos["product"], pos["short"], pos["margin"]) == ("AUCTION", True, 6_000.0)

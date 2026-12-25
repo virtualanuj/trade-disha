@@ -130,6 +130,7 @@ export interface FrameBase {
  */
 export interface HelloPayload {
   health: HealthResponse
+  disclaimer: DisclaimerOut
   bias: BiasOut[]
   parameters: ParametersOut
   signals_active: SignalOut[]
@@ -138,6 +139,20 @@ export interface HelloPayload {
   gates: GateOut[]
   news: NewsOut
   quotes: QuoteOut[]
+}
+
+/** The day's disclaimer (spec §10.5); until it is accepted the server changes nothing. */
+export interface DisclaimerOut {
+  /** ISO, the IST date */
+  day: string
+  title: string
+  points: string[]
+  accepted: boolean
+}
+
+export interface DisclaimerFrame extends FrameBase {
+  type: 'disclaimer'
+  payload: DisclaimerOut
 }
 
 export interface HelloFrame extends FrameBase {
@@ -177,6 +192,7 @@ export interface PongFrame extends FrameBase {
 /** Core's frames. A market's are its module's (`nseTypes.ts`, `bullionTypes.ts`). */
 export type Frame =
   | HelloFrame
+  | DisclaimerFrame
   | QuotesFrame
   | HealthFrame
   | PongFrame
