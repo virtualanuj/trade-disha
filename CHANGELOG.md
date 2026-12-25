@@ -42,6 +42,12 @@ they have no signals. NIFTY's and the metals' signals are worked out as before.
 - Several apps run as one from a list with commas: `make start APP=nse,shares`. `full` is already
   every app, so it is refused in a list.
 
+**Licence**
+
+- TradeDisha is under the PolyForm Noncommercial License 1.0.0: free to use, change and share for
+  noncommercial purposes, with the author credited. A footer on every page names the author and
+  links to the licence.
+
 ### Fixed
 
 - In the bullion-only app, the 10 s and 30 s charts did not follow the price until the app was restarted.

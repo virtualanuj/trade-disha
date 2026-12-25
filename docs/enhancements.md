@@ -88,6 +88,24 @@ and in CLAUDE.md for their Claude.
 
 **Where:** README.md ("On a new machine") and CLAUDE.md.
 
+### 106. A licence, and the author's name on the page (25/12/2026)
+
+**Asked:** "what license is right to allow users to fork and use the repo for personal use but no
+commercial use and have to mention the original author even for personal use", then "what about
+footer".
+
+**Decided (by the owner, 25/12/2026):** the PolyForm Noncommercial License 1.0.0, with a
+`Required Notice:` line naming the author, and a footer on the page.
+
+**The builder's calls:**
+- The licence makes the credit binding on copies that are shared. No common licence asks it of
+  private use, so README.md requests it there and the footer shows it.
+- README.md says that an individual trading their own account is personal use, and that selling the
+  app or its signals, managing other people's money or a paid service is commercial.
+- The footer is on every page of every app, and has no switch to hide it.
+
+**Where:** `LICENSE`, README.md ("Licence"), `core/components/Footer/Footer.tsx`; spec §11.1.
+
 ## Open
 
 ### 8b. Chain parameters that are not read

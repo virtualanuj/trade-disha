@@ -3256,6 +3256,17 @@ the figures and the proof are in [refactor.md](refactor.md).
 **Demo:** change one function and run `make test`: it runs that function's tests in a few seconds.
 Change a default in a `config.py`: it runs every test that can read it.
 
+## Milestone E106 — A licence and a footer (25/12/2026, enhancement 106)
+
+**Goal:** the repository says how it may be used, and the page names its author.
+
+- `LICENSE`: PolyForm Noncommercial 1.0.0, word for word, under a `Required Notice:` line; a
+  "Licence" section in README.md.
+- `core/components/Footer/Footer.tsx`, drawn by `App` under every page (spec §11.1).
+
+**Demo:** open any app: the foot of the dashboard and of the Trade page reads "TradeDisha by Anuj
+Jain" with a link to the licence.
+
 ## Milestone E86 — A cloud server (planned)
 
 An app on a server of the owner's own, opened from anywhere after one username and password.

@@ -2237,7 +2237,9 @@ about paper trades and the bank in `frontend/src/modules/trade/` (§11.4).
 │  ┌ SIGNALS TODAY ─────────────────────── [–] ┐ │                             │
 │  │ 11:38:00  24500 CE  142.5  …  active      │ │                             │
 │  └───────────────────────────────────────────┘ │                             │
-└────────────────────────────────────────────────┴─────────────────────────────┘
+├────────────────────────────────────────────────┴─────────────────────────────┤
+│                       TradeDisha by Anuj Jain · PolyForm Noncommercial 1.0.0 │
+└──────────────────────────────────────────────────────────────────────────────┘
 
 A minimised panel is its title bar alone, with a one-line summary (the option chain and
 the headlines go to the right-hand strip instead):
@@ -2248,6 +2250,11 @@ Minimum supported width 1280 px. The chain panel and the price chart are resizab
 "Resizable layout" in §11.2). Every panel can be minimised ("PanelFrame" in §11.2).
 The main column scrolls; its panels come in the order drawn above until the trader moves
 them ("Panel order" in §11.2).
+
+**Footer** (`Footer`): one line along the foot of every page, the dashboard and the Trade page
+alike, crediting the author and linking to the licence's text. It is the same in every app and
+cannot be hidden. The licence is PolyForm Noncommercial 1.0.0 (`LICENSE`), whose `Required Notice:`
+line goes with every copy that is shared.
 
 **Right column with headlines.** The right column holds the option chain on
 top and Headlines (§12) below it, with a horizontal drag divider between them:

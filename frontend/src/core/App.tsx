@@ -6,6 +6,7 @@ import { MarketSocket } from './api/ws'
 import { DebugOverlay } from './components/DebugOverlay/DebugOverlay'
 import { Divider } from './components/Divider/Divider'
 import { DRAWER_HOST } from './components/Drawer/Drawer'
+import { Footer } from './components/Footer/Footer'
 import { IndexTabs } from './components/IndexTabs/IndexTabs'
 import {
   BiasPanel,
@@ -424,6 +425,7 @@ export default function App({ app }: { app: AppDefinition }) {
             </>
           )}
         </main>
+        <Footer />
         {debug ? <DebugOverlay /> : null}
       </div>
     </ModulesContext>

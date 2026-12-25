@@ -462,3 +462,20 @@ data/, dist/        the database, logs and instrument cache; the built bundles (
 
 How to add a market or a connector is in [docs/developer.md](docs/developer.md),
 section 2.
+
+## Licence
+
+Copyright 2026 Anuj Jain. TradeDisha is source-available under the
+[PolyForm Noncommercial License 1.0.0](LICENSE): you may use, change, fork and share it for any
+noncommercial purpose. It is not open source in the OSI's sense, because commercial use is not
+allowed.
+
+- **Credit.** Any copy or fork you share must carry the licence (or its URL) and the
+  `Required Notice:` line at the top of [LICENSE](LICENSE), which names the author. If you use
+  it privately, please keep the credit too.
+- **Your own trading.** The author counts an individual using TradeDisha for their own trading
+  account as personal use.
+- **Commercial use.** Selling it or its signals, using it to manage other people's money, or
+  offering it as a paid service needs a separate licence from the author.
+
+TradeDisha is not investment advice, and it comes without any warranty.

@@ -167,6 +167,21 @@ describe('App', () => {
     expect(screen.getByTestId('open-trades')).toHaveTextContent('116.00')
   })
 
+  it('credits the author at the foot of the dashboard and of a page', () => {
+    load()
+    render(<App app={APP} />)
+    expect(screen.getByRole('contentinfo')).toHaveTextContent('Anuj Jain')
+    const go = (hash: string) => {
+      act(() => {
+        location.hash = hash
+        window.dispatchEvent(new HashChangeEvent('hashchange'))
+      })
+    }
+    go('trades')
+    expect(screen.getByRole('contentinfo')).toHaveTextContent('Anuj Jain')
+    go('')
+  })
+
   it('keeps the bank inside Trade: one button, and #bank opens its statement', async () => {
     stubFetch(NEVER)
     location.hash = 'bank'
