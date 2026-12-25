@@ -4,7 +4,7 @@ import { useShallow } from 'zustand/react/shallow'
 
 import { MarketSocket } from './api/ws'
 import { DebugOverlay } from './components/DebugOverlay/DebugOverlay'
-import { Disclaimer } from './components/Disclaimer/Disclaimer'
+import { Closed, Disclaimer } from './components/Disclaimer/Disclaimer'
 import { Divider } from './components/Divider/Divider'
 import { DRAWER_HOST } from './components/Drawer/Drawer'
 import { Footer } from './components/Footer/Footer'
@@ -105,6 +105,16 @@ function useView(pages: readonly PageEntry[]): [View, (view: View) => void] {
   return [viewFromHash(hash, pages), show]
 }
 
+/** The app: its page, or word that it is closed once the day's disclaimer is not accepted. The
+ * page goes whole then, its socket with it. */
+export default function App({ app }: { app: AppDefinition }) {
+  const [closed, setClosed] = useState(false)
+  const close = useCallback(() => {
+    setClosed(true)
+  }, [])
+  return closed ? <Closed /> : <Page app={app} onClose={close} />
+}
+
 /**
  * The page. It holds the layout, the panels' state and the slow-moving data; the panels
  * that show fast-moving data (prices, chains, bullion, flow, the clock) read it themselves
@@ -115,7 +125,7 @@ function useView(pages: readonly PageEntry[]): [View, (view: View) => void] {
  * runs are shown. The trades and the bank are a module's too: its pages, its panel and
  * its part of the signal card are here only when the app has it.
  */
-export default function App({ app }: { app: AppDefinition }) {
+function Page({ app, onClose }: { app: AppDefinition; onClose: () => void }) {
   const { modules: all, connectors } = app
   const tools = useMemo(() => connectors.flatMap((c) => c.tools), [connectors])
   /** the Logs drawer's package filter: core, the app's markets, its connectors */
@@ -344,7 +354,7 @@ export default function App({ app }: { app: AppDefinition }) {
 
   return (
     <ModulesContext value={all}>
-      <Disclaimer>
+      <Disclaimer onDecline={onClose}>
         <div className="flex h-full flex-col">
           <LiveTopBar
             market={market}

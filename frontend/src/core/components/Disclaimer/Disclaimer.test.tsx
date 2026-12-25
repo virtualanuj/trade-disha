@@ -12,8 +12,8 @@ const show = (d: typeof waiting | null) => {
     useMarketStore.setState({ disclaimer: d })
   })
 }
-const page = () => (
-  <Disclaimer>
+const page = (onDecline = vi.fn()) => (
+  <Disclaimer onDecline={onDecline}>
     <p>the page</p>
   </Disclaimer>
 )
@@ -43,6 +43,24 @@ describe('Disclaimer', () => {
     for (const point of waiting.points) expect(screen.getByText(point)).toBeInTheDocument()
     expect(screen.getByText('the page').closest('[inert]')).not.toBeNull()
     expect(box()).toHaveFocus()
+  })
+
+  it('leaves the page in sight behind it', () => {
+    show(waiting)
+    render(page())
+    const cover = screen.getByRole('dialog').parentElement
+    expect(cover).toHaveClass('bg-black/50') // dimmed, not hidden
+    expect(screen.getByRole('dialog')).toHaveClass('w-[75vw]')
+  })
+
+  it('can be turned down, ticked or not, and tells the server nothing', () => {
+    const asked = stubFetch()
+    const onDecline = vi.fn()
+    show(waiting)
+    render(page(onDecline))
+    fireEvent.click(screen.getByRole('button', { name: 'I do not accept: close TradeDisha' }))
+    expect(onDecline).toHaveBeenCalledOnce()
+    expect(asked).toEqual([])
   })
 
   it('is accepted only once the box is ticked', async () => {

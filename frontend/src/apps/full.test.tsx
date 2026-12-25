@@ -43,8 +43,9 @@ vi.mock('../modules/trade/components/TradeChart/TradeChart', () => ({
   ),
 }))
 // no socket in a test; the stores are fed by hand, a hello through the socket's own code
+const stopped = vi.hoisted(() => vi.fn())
 vi.mock('../core/api/ws', async (actual) =>
-  (await import('../core/test/socket')).withoutSocket(await actual()),
+  (await import('../core/test/socket')).withoutSocket(await actual(), stopped),
 )
 
 const { default: App } = await import('../core/App')
@@ -187,6 +188,22 @@ describe('App', () => {
     })
     expect(cover()).toBeInTheDocument()
     expect(chartRenders()).toBe(before) // the page behind is left as it is
+  })
+
+  it('closes when the disclaimer is not accepted: nothing of the app is left', () => {
+    const close = vi.spyOn(window, 'close').mockImplementation(() => undefined)
+    load({ disclaimer: makeDisclaimer({ accepted: false }) })
+    render(<App app={APP} />)
+    fireEvent.click(screen.getByRole('button', { name: 'I do not accept: close TradeDisha' }))
+    expect(close).toHaveBeenCalledOnce()
+    // a browser that keeps the tab shows this alone, its socket stopped
+    expect(screen.getByRole('heading', { name: 'TradeDisha is closed' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.queryByRole('tablist', { name: 'Market' })).not.toBeInTheDocument()
+    expect(stopped).toHaveBeenCalled()
+    expect(document.title).toBe('TradeDisha · Closed')
+    expect(screen.getByRole('button', { name: 'Open TradeDisha again' })).toBeInTheDocument()
+    close.mockRestore()
   })
 
   it('credits the author at the foot of the dashboard and of a page', () => {

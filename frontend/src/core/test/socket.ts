@@ -54,12 +54,14 @@ export const latest = (): FakeSocket => {
  *   vi.mock('../core/api/ws', async (actual) =>
  *     (await import('../core/test/socket')).withoutSocket(await actual()),
  *   )
+ *
+ * `stop`: the test's own, to see the socket stopped.
  */
-export const withoutSocket = (ws: typeof import('../api/ws')) => ({
+export const withoutSocket = (ws: typeof import('../api/ws'), stop = vi.fn()) => ({
   ...ws,
   MarketSocket: class {
     start = vi.fn()
-    stop = vi.fn()
+    stop = stop
   },
 })
 

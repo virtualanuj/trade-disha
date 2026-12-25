@@ -112,20 +112,26 @@ footer".
 app or performing first action in the app for the day) which user have to accept to go forward.
 Disclaimer ensures no libility of the auther or any losses or damanges to the user." Then: "A way to
 accept disclaimer from command line for scripts and tools and in case of user is locked out due to a
-bug or error."
+bug or error." And, once built: "discliamer should apear on the app screen in the center covering 75%
+of the screen so app is visibile in the back but not usable until user accept. what about a path when
+user doesn't want to accept and continue (a button which closes the app having the right label)"
 
 **Decided (by the owner, 25/12/2026):**
 - Each acceptance is kept in the database, and the server refuses changes until the day's is there.
 - A page left open overnight is covered at midnight IST.
 - The user ticks a box, then presses Accept.
 - The command line can accept it too.
+- The app shows behind it, dimmed and out of use, with the disclaimer over three quarters of the
+  window; a second button does not accept and closes the app.
 
 **The builder's calls:**
 - The wording, "as far as the law allows": no disclaimer rules out all liability. A lawyer should
   read it before other people rely on the app.
 - One acceptance counts for every browser and app on the database; changed wording is asked again.
-- The cover is opaque. Behind it the server carries on: recording, signals, and open trades' targets
-  and stops.
+- The server carries on meanwhile: recording, signals, and open trades' targets and stops.
+- Not accepting closes the page, not the server, which would leave open paper trades unwatched and a
+  hole in the recordings. A browser may not let a page close its own tab: then a screen says that the
+  app is closed.
 - The command writes to the database itself, so it works when the page or the server's route does
   not. Each record says whether the page or the command accepted, as a scheduled `--yes` means that
   nobody read it.

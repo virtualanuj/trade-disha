@@ -3273,7 +3273,9 @@ Jain" with a link to the licence.
 
 - Core's migration 011 (`disclaimer_acceptances`), `core:disclaimer.py` and its route; the refusal
   on every `/api` router in `create_app`; the `hello` key and the `disclaimer` frame (spec §10.5).
-- `core/components/Disclaimer/Disclaimer.tsx` around the page (spec §11.2).
+- `core/components/Disclaimer/Disclaimer.tsx` around the page (spec §11.2): first an opaque cover,
+  then, at the owner's word, a panel over three quarters of the window with the app in sight behind
+  it, and a button that does not accept and closes the page.
 - `make accept` and a bundle's `./run.sh accept`.
 - Tests: the `client` fixtures accept through the real route, and a test that starts its own app
   calls `testsupport:app.py:accept_disclaimer` before it changes anything.
@@ -3281,8 +3283,9 @@ Jain" with a link to the licence.
   (`testsupport:apps.py:route_packages`), but found none since FastAPI began to nest the routers it
   includes, and so always passed. The walk goes into them now, and fails if it finds none.
 
-**Demo:** open the app: the disclaimer covers it, and a trade sent to the API answers 403. Tick,
-accept, and the page is there; a second tab opens by itself. The next day it is asked again.
+**Demo:** open the app: the disclaimer lies over it, and a trade sent to the API answers 403. Tick,
+accept, and the page is there; a second tab opens by itself. The next day it is asked again. Do not
+accept, and the app closes.
 
 ## Milestone E86 — A cloud server (planned)
 

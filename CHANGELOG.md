@@ -45,8 +45,9 @@ they have no signals. NIFTY's and the metals' signals are worked out as before.
 **Disclaimer**
 
 - Once a day the app shows a disclaimer to accept before it can be used: no investment advice, and
-  no liability of the author for losses, as far as the law allows. Until then the page is covered and
-  the server refuses changes. Recording, signals and open paper trades carry on.
+  no liability of the author for losses, as far as the law allows. Until then the app shows behind it
+  but cannot be used, and the server refuses changes. Recording, signals and open paper trades carry
+  on. A second button does not accept and closes the page.
 - `make accept` (in a bundle, `./run.sh accept`) accepts it from the command line. A script adds
   `YES=1` (`--yes`).
 

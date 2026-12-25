@@ -119,8 +119,9 @@ that read it. What follows is the full app.
   with its effect, default and range; Factors; Versions) and saved as a numbered, tagged
   version you can revert to. Each signal records the version it fired under.
 - **Disclaimer:** once a day, before the app can be used, it asks you to accept that it is no
-  investment advice and that its author is not liable for your losses. Until then the page is
-  covered and the server refuses changes; recording, signals and open paper trades carry on.
+  investment advice and that its author is not liable for your losses. Until then the page
+  shows behind it but cannot be used, and the server refuses changes; recording, signals and open
+  paper trades carry on. If you do not accept, a button closes the page.
 - **Data:** Admin → Data shows what the database holds, deletes old raw ticks store by store
   (each app only its own markets'; a tick two markets share goes when the last lets go) and
   gives the space back to the disk. It also streams the raw data: every broker tick, and

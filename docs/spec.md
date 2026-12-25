@@ -2216,7 +2216,9 @@ setting turns it off.
   trades. Only what the user does waits.
 - **The page** gets the state in the `hello`, and in a `disclaimer` frame when it changes: the hub
   compares it once a second, which finds midnight, another tab's acceptance and the command's alike.
-  `Disclaimer` (§11.2) covers the page meanwhile.
+  Until it is accepted `Disclaimer` (§11.2) lies over the page, which is in sight and out of use.
+- **Not accepting** closes the page, not the server, which goes on as above. Nothing is recorded, and
+  the page asks again when it is next opened.
 - **The command** `core:tools/accept_disclaimer.py` (`make accept`, or `dist/<app>/run.sh accept`)
   is for scripts, and for a user the page or the server will not let in. It shows the wording and
   takes a typed `yes`; `--yes` (`make accept YES=1`) asks nothing, and with no terminal it is
@@ -2434,9 +2436,13 @@ NIFTY tab                           Headlines minimised
   Headlines in the right column (headlines 120–900 px), shown only while both are
   expanded.
 - **Disclaimer**: wraps the whole page. Until the day's disclaimer is accepted (§10.5) the page
-  stays loaded but `inert`, out of the mouse's and the keyboard's reach, under an opaque cover with
-  the wording, a box to tick and an Accept button that waits for the tick. Neither Escape nor a
-  click outside closes it. A refusal is shown on it, and a new day's cover starts unticked.
+  stays live and in sight, dimmed, but `inert`: out of the mouse's and the keyboard's reach. Over it,
+  in the middle, is a panel three quarters of the window wide and high (higher in a short window, so
+  that all the wording shows) with the wording, a box to tick, and two buttons. "Accept and continue"
+  waits for the tick. "I do not accept: close TradeDisha" takes the whole page down, its socket too,
+  and closes the tab; where the browser does not allow that, `Closed` says that the app is closed,
+  with a button to open it again. Neither Escape nor a click outside closes the panel. A refusal is
+  shown on it, and a new day's starts unticked.
 - **PanelFrame**: the frame around each of the eight dashboard panels (`tiles`, `bias`
   "Market view", `signal`, `trades`, `chart`, `history`, `chain`, `news` "Headlines"). It
   owns the box and a 32 px title bar with the panel's title and one minimise / expand
