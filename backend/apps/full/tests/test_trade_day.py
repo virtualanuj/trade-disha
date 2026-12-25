@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from tradedisha.core.store.ticks import day_bounds_ms
-from tradedisha.testsupport.app import app_state
+from tradedisha.testsupport.app import app_state, on_loop
 from tradedisha.testsupport.nse import hold_option_prices, open_index_trade
 from tradedisha.testsupport.paper import BankHarness, at
 from tradedisha.testsupport.trade import closed_trade
@@ -99,10 +99,12 @@ def test_the_endpoint_has_today_with_a_trade_carried_in(client: TestClient) -> N
     today = state.clock.today()
     start, _ = day_bounds_ms(today)
     store = PaperTradeStore(state.conn)
-    store.upsert(closed_trade(500.0, entry_ts=start - 3_600_000, exit_ts=start + 1, banked=False))
-    store.upsert(
-        closed_trade(-9.0, entry_ts=start - 7_200_000, exit_ts=start - 3_600_000, banked=False)
-    )
+    for net, entry, exit_ in (
+        (500.0, start - 3_600_000, start + 1),
+        (-9.0, start - 7_200_000, start - 3_600_000),
+    ):
+        trade = closed_trade(net, entry_ts=entry, exit_ts=exit_, banked=False)
+        on_loop(client, store.upsert, trade)
 
     body = client.get("/api/paper-trades/day").json()
     assert (body["day"], body["today"]) == (today.isoformat(), True)

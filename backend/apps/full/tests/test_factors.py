@@ -30,7 +30,7 @@ from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import SPEC, build_synthetic_master
 from tradedisha.nse.market.chain import ChainState
 from tradedisha.nse.parameters import NSE_SECTION, NiftyFactors, NseParams
-from tradedisha.testsupport.app import app_state, next_frame, read_hello
+from tradedisha.testsupport.app import app_state, next_frame, on_loop, read_hello
 from tradedisha.testsupport.nse import nse_of
 from tradedisha.testsupport.params import app_parameters
 from tradedisha.testsupport.settings import FullSettings, full_params
@@ -221,7 +221,7 @@ def test_the_next_bias_leaves_out_a_factor_switched_off(client: TestClient) -> N
     td = app_state(client)
     engine = nse_of(td.session).bias
     assert engine is not None
-    engine.evaluate("NIFTY", 0)
+    on_loop(client, engine.evaluate, "NIFTY", 0)
     nifty = {c.result.name: c for c in engine.latest["NIFTY"].bias.contributions}
     assert (nifty["pcr"].enabled, nifty["pcr"].weight) == (False, 0.0)
     assert nifty["ema_cross"].enabled

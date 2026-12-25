@@ -728,7 +728,8 @@ Tests: `backend/packages/bullion/tests/test_bias.py`,
    buttons through `useTicket()`), `types.ts` mirroring its schemas, and
    `modules/<name>/test/fixtures.ts`; list it in the app files that load it.
 10. **Tests and docs.** Its tests beside it, shared helpers in `testsupport:<name>.py`; `make
-    check` runs the app gates (`make gate APP=…` one). spec.md gets a part, signal.md a part
+    test` runs those a change needs, and `make check` every test and the app gates (`make gate
+    APP=…` one). spec.md gets a part, signal.md a part
     if it signals, dd.md its terms.
 
 ### Adding a connector

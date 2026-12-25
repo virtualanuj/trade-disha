@@ -13,6 +13,7 @@ they are not read.
 from __future__ import annotations
 
 import re
+from functools import cache
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[4]
@@ -34,6 +35,7 @@ MARKS = {"{SIG}": "signal.md", "{SPEC}": "spec.md"}  # the parameter guides' f-s
 HEADING = re.compile(r"^#{2,4} (\d+[a-z]?(?:\.\d+)*)\.? ", re.MULTILINE)
 
 
+@cache
 def sections(doc: str) -> frozenset[str]:
     return frozenset(HEADING.findall((REPO / "docs" / doc).read_text(encoding="utf-8")))
 

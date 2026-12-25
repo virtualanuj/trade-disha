@@ -4,10 +4,12 @@ gate writes, which must never put a left-out package's source in reach."""
 from __future__ import annotations
 
 import configparser
+from collections.abc import Sequence
 
 import pytest
 
 from tradedisha.core.config import REPO_ROOT
+from tradedisha.testsupport import gate
 from tradedisha.testsupport.apps import depends_on, left_out, other_apps
 from tradedisha.testsupport.gate import mypy_config, starts
 
@@ -66,6 +68,35 @@ def test_the_gate_of_a_list_covers_every_app_in_it() -> None:
     assert {"apps/nse", "apps/bullion"} <= set(mypy["files"].split(","))
     assert {"apps/nse/src", "apps/bullion/src"} <= set(mypy["mypy_path"].split(","))
     assert mypy["cache_dir"] == ".mypy_cache-nse-bullion"
+
+
+@pytest.mark.parametrize(
+    ("app", "steps"),
+    [
+        ("nse", ["mypy", "collect", "apps/nse/tests/test_nse_smoke.py"]),
+        ("nse,shares", ["mypy", "collect", "start nse,shares"]),
+    ],
+)
+def test_a_gate_runs_only_what_its_own_environment_can_show(
+    monkeypatch: pytest.MonkeyPatch, app: str, steps: list[str]
+) -> None:
+    """The full run has every test already: a gate adds what a left-out package would break."""
+    ran = []
+
+    def run(step: str, args: Sequence[str], *, brief: bool = False) -> bool:
+        ran.append(args[-1] if step == "smoke test" else step)
+        return True
+
+    def start(name: str) -> bool:
+        ran.append(f"start {name}")
+        return True
+
+    monkeypatch.setattr(gate, "run", run)
+    monkeypatch.setattr(gate, "starts", start)
+    monkeypatch.setattr(gate, "installed", lambda _: False)
+    monkeypatch.setattr(gate, "other_apps", lambda _: set())
+    assert gate.gate(app)
+    assert ran == steps
 
 
 def test_a_list_starts_with_its_apps_packages() -> None:

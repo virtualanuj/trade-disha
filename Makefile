@@ -1,4 +1,4 @@
-.PHONY: bench bench-attach bench-docker bench-fixture check gate backend build compact env-example frontend dev setup start
+.PHONY: bench bench-attach bench-docker bench-fixture check gate backend build compact env-example frontend dev setup start test
 
 # APP=nse, APP=shares or APP=bullion runs that app (TRADEDISHA_APP), APP=nse,shares both as one;
 # unset, the .env's or the full app
@@ -9,6 +9,10 @@ setup:          ## install backend and frontend dependencies and git hooks
 	cd backend && uv sync
 	cd frontend && npm install
 	cd backend && uv run pre-commit install --config ../.pre-commit-config.yaml
+
+test:           ## run the tests the changes since its last run need (spec §29); make check runs all
+	cd backend && uv run python -m tradedisha.testsupport.affected
+	cd frontend && npx vitest run --changed --passWithNoTests
 
 check:          ## run every lint, type and test gate, the app gates included
 	./scripts/check.sh

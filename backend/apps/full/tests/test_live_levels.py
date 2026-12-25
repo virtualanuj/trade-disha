@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from tradedisha.core.engine.trading import Price
 from tradedisha.core.feed.provider import Tick
 from tradedisha.nse.engine.trade_rules import index_rules
-from tradedisha.testsupport.app import next_frame, publish
+from tradedisha.testsupport.app import next_frame, on_loop, publish
 from tradedisha.testsupport.bullion import GOLD_KEY, at, attach_desk, bullion_bias, gold_minute
 from tradedisha.testsupport.bullion_paper import PaperHarness
 from tradedisha.testsupport.signals import IndexSignalHarness
@@ -73,7 +73,7 @@ def test_active_signals_carry_live_levels_and_are_pushed_each_second(client: Tes
 def test_an_ended_signal_has_no_live_levels(client: TestClient) -> None:
     _, desk = attach_desk(client)
     now = gold_minute(client)
-    desk.signals.on_bias(bullion_bias("GOLD", now, 0.0), now + 1)  # reversed
+    on_loop(client, desk.signals.on_bias, bullion_bias("GOLD", now, 0.0), now + 1)  # reversed
     rows = [s for s in client.get("/api/signals").json() if s["index"] == "GOLD"]
     assert rows
     assert all(s["live"] is None for s in rows)

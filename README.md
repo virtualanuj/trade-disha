@@ -150,6 +150,7 @@ What is still open (spec §31):
 | [docs/enhancements.md](docs/enhancements.md) | Enhancements, the companion to intent.md: each request as it was asked, what was decided and where it was built. Merged into intent.md by hand from time to time and then taken out (git keeps them); open questions and deferred ideas stay. |
 | [docs/developer.md](docs/developer.md) | A guided reading of the code: how the suite is put together (packages, apps, the module seam, connections), a signal from tick to screen, and checklists for adding a market or a connector. |
 | [docs/dd.md](docs/dd.md) | Data dictionary: every domain and technical term used in these documents, and every table with the package that owns it. |
+| [docs/refactor.md](docs/refactor.md) | What a code change costs to test: how it was measured, what was found, and the rules that keep it low. |
 | [docs/deploy.md](docs/deploy.md) | The plan for running an app on a cloud server (enhancement 86): decisions, design and steps. Not built. |
 | [docs/tdv2.md](docs/tdv2.md) | The plan for enhancement 77, the full, NSE-only and bullion-only apps, built in milestones E77.0 to E77.11 (its status table). Kept as a record; the design is in spec.md. |
 | [docs/bias_research.md](docs/bias_research.md) | Research report: how well each part of NIFTY's bias predicts, on pulled history. |
@@ -397,14 +398,19 @@ has beaten the live one over several sessions.
 ## Check
 
 ```bash
+make test                  # while working: only the tests your changes need, a few seconds
 make check                 # ruff check, ruff format --check, mypy, pytest, the app gates, tsc, eslint, prettier, vitest
 make gate APP=bullion      # one app gate: that app's packages alone in backend/.venv-bullion
                            # (APP=nse,bullion: the packages of both)
 ```
 
-A milestone is not done while `make check` is red. The pre-commit hook runs the lint,
-format and type gates (ruff, ruff format, mypy, ESLint, Prettier, tsc) on each commit, but
-not the tests, so run `make check` before calling something done.
+`make test` picks the tests by what each one ran the last time and by what the changed files
+define; its first run is the whole suite. [docs/refactor.md](docs/refactor.md) says how, and
+what it saves.
+
+`make check` always runs everything. A milestone is not done while it is red. The pre-commit
+hook runs the lint, format and type gates (ruff, ruff format, mypy, ESLint, Prettier, tsc) on
+each commit, but not the tests, so run `make check` before calling something done.
 
 ## Layout
 
@@ -420,7 +426,7 @@ config/             each package's files: core/ (params.toml, news-stocks.txt), 
                     (mcx-holidays.txt), bullion/ (params.toml, us-events.txt, the US releases
                     that pause bullion), trade/ (params.toml)
 docs/               intent, enhancements, spec, signal, plan, developer, data dictionary,
-                    deploy, tdv2, bias research, strike ladder analysis
+                    deploy, tdv2, refactor, bias research, strike ladder analysis
 scripts/            check.sh (make check), app-gate.sh (make gate), build.sh (make build),
                     bench.Dockerfile (make bench-docker)
 data/, dist/        the database, logs and instrument cache; the built bundles (both ignored by git)

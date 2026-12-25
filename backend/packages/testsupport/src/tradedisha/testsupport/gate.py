@@ -1,18 +1,17 @@
 """An app gate (spec §29): `python -m tradedisha.testsupport.gate <app>`, run
 with the Python of the app's own environment (`.venv-<app>`, `scripts/app-gate.sh`).
 
-The full test suite has already run in the full environment, so a gate runs only what can
-catch a package the app leaves out: that it is not installed, mypy over the app's packages,
-collecting their tests, and the app's own tests (its smoke test included). An import of a
-left-out package fails one of these.
+Every test has already run in the full environment, the apps' own included, so a gate runs
+only what can catch a package the app leaves out: that it is not installed, mypy over the
+app's packages, collecting their tests and the app's, and its smoke test, which starts it.
+An import of a left-out package fails one of these.
 
 `<app>` may be a list (`nse,bullion`, spec §2.2): its environment holds every listed app's
-packages, and the gate also starts the list, which no single app's tests do.
+packages, and the gate starts the list instead, which no single app's test does.
 """
 
 from __future__ import annotations
 
-import ast
 import subprocess
 import sys
 import tempfile
@@ -32,6 +31,7 @@ from tradedisha.testsupport.apps import (
     left_out,
     other_apps,
 )
+from tradedisha.testsupport.imports import imported, reached
 
 BACKEND = PACKAGES.parent
 SUPPORT = PACKAGES / "testsupport" / "src" / "tradedisha" / "testsupport"
@@ -45,15 +45,8 @@ def say(line: str) -> None:
 
 def support_imports(path: Path) -> set[str]:
     """The testsupport modules a file imports (`app`, `bullion`, ...), by name."""
-    out = set()
-    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-        names = []
-        if isinstance(node, ast.ImportFrom) and node.module:
-            names = [node.module]
-        elif isinstance(node, ast.Import):
-            names = [a.name for a in node.names]
-        out |= {n.removeprefix(SUPPORT_MODULE) for n in names if n.startswith(SUPPORT_MODULE)}
-    return out
+    names = {n.removeprefix(SUPPORT_MODULE) for n in imported(path) if n.startswith(SUPPORT_MODULE)}
+    return {n for n in names if (SUPPORT / f"{n}.py").is_file()}
 
 
 def support_used(roots: Iterable[str]) -> list[str]:
@@ -64,12 +57,8 @@ def support_used(roots: Iterable[str]) -> list[str]:
     as files instead. A helper no test of the app reaches (`nse.py` in the bullion gate) is
     left to the full gates."""
     files = [f for root in roots for f in BACKEND.joinpath(root).rglob("*.py")]
-    todo = set().union(*(support_imports(f) for f in files))
-    seen: set[str] = set()
-    while todo:
-        name = todo.pop()
-        seen.add(name)
-        todo |= support_imports(SUPPORT / f"{name}.py") - seen
+    used = set().union(*(support_imports(f) for f in files))
+    seen = reached(used, lambda name: support_imports(SUPPORT / f"{name}.py"))
     return [str((SUPPORT / f"{n}.py").relative_to(BACKEND)) for n in sorted(seen)]
 
 
@@ -129,36 +118,53 @@ def starts(app: str) -> bool:
     ):
         health = client.get("/api/health").json()
     say(f"runs {health['app']}: {', '.join(health['modules'])}")
-    return bool(health["app"] == app and health["modules"] == declared)
+    started = bool(health["app"] == app and health["modules"] == declared)
+    if not started:
+        say(f"app gate: {app} did not start as one app")
+    return started
+
+
+def environment_fault(app: str) -> str | None:
+    """What this environment has that the app's own would not, if anything."""
+    if present := sorted(p for p in left_out(app) if installed(p)):
+        return f"left-out packages are installed: {', '.join(present)}"
+    if apps := sorted(other_apps(app)):
+        return f"other apps are installed: {', '.join(apps)}"
+    return None
+
+
+def checks_types(app: str, packages: Sequence[str]) -> bool:
+    with tempfile.NamedTemporaryFile("w", suffix=".ini", delete=False) as f:
+        f.write(mypy_config(app, packages))
+    config = Path(f.name)
+    try:
+        return run("mypy", ["mypy", "--config-file", str(config)])
+    finally:
+        config.unlink()
+
+
+def collects(app: str, packages: Sequence[str]) -> bool:
+    tests = [f"packages/{p}/tests" for p in packages if (PACKAGES / p / "tests").is_dir()]
+    tests += [f"apps/{a}/tests" for a in app_names(app)]
+    return run("collect", ["pytest", "--collect-only", "-q", *tests], brief=True)
+
+
+def runs(app: str) -> bool:
+    """One app's smoke test starts it; a list, which has none, is started here."""
+    if len(app_names(app)) > 1:
+        return starts(app)
+    smoke = f"apps/{app}/tests/test_{app}_smoke.py"
+    return run("smoke test", ["pytest", "-q", "--no-header", smoke])
 
 
 def gate(app: str) -> bool:
     packages = sorted(depends_on(app))
     say(f"packages: {', '.join(packages)}")
-    present = sorted(p for p in left_out(app) if installed(p))
-    if present:
-        say(f"app gate: left-out packages are installed: {', '.join(present)}")
-        return False
-    if apps := sorted(other_apps(app)):
-        say(f"app gate: other apps are installed: {', '.join(apps)}")
+    if fault := environment_fault(app):
+        say(f"app gate: {fault}")
         return False
     say(f"left out (not installed): {', '.join(sorted(left_out(app)))}")
-    with tempfile.NamedTemporaryFile("w", suffix=".ini", delete=False) as f:
-        f.write(mypy_config(app, packages))
-    config = Path(f.name)
-    try:
-        if not run("mypy", ["mypy", "--config-file", str(config)]):
-            return False
-    finally:
-        config.unlink()
-    tests = [f"packages/{p}/tests" for p in packages if (PACKAGES / p / "tests").is_dir()]
-    if not run("collect", ["pytest", "--collect-only", "-q", *tests], brief=True):
-        return False
-    names = app_names(app)
-    if len(names) > 1 and not starts(app):
-        say(f"app gate: {app} did not start as one app")
-        return False
-    return run("app tests", ["pytest", "-q", "--no-header", *(f"apps/{a}/tests" for a in names)])
+    return checks_types(app, packages) and collects(app, packages) and runs(app)
 
 
 def main(argv: Sequence[str]) -> int:

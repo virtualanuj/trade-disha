@@ -23,7 +23,7 @@ from tradedisha.core.market.candles import MINUTE_MS, Candle
 from tradedisha.core.market.session import Session
 from tradedisha.macro.market.tracker import MacroTracker
 from tradedisha.nse.config import NseSettings
-from tradedisha.testsupport.app import app_state, publish, wait_until
+from tradedisha.testsupport.app import app_state, on_loop, publish, wait_until
 from tradedisha.testsupport.bullion import bullion_of
 from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.coinbase import FakeSocket, Rest, candle, product, ticker
@@ -229,7 +229,7 @@ def test_the_future_has_a_chart_with_the_days_recorded_bars(client: TestClient) 
     ten = now // 10_000 * 10_000 - 20_000
     s.bullion_tick_store.add(Tick(GOLD, ten, 3600.0))
     s.bullion_tick_store.add(Tick(GOLD, ten + 10_000, 3601.0))
-    s.bullion_tick_store.flush()
+    on_loop(client, s.bullion_tick_store.flush)
     assert client.get("/api/chart/GOL-27JAN27").status_code == 404
     _attach(client)
     body = client.get("/api/chart/GOL-27JAN27", params={"interval": "10s"}).json()

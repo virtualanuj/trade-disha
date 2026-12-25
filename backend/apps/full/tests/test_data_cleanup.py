@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 from tradedisha.core.main import create_app
 from tradedisha.core.modules import tick_stores
 from tradedisha.core.store.db import connect, installed_schemas
-from tradedisha.testsupport.app import app_state, feed_session, wait_until
+from tradedisha.testsupport.app import app_state, feed_session, on_loop, wait_until
 from tradedisha.testsupport.bullion import bullion_of
 from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.macro import macro_of
@@ -26,8 +26,12 @@ GOLD, OPT, CRUDE = "MCX_FO|9001", "MCX_FO|9002", "MCX_FO|9003"  # old days' keys
 NIFTY = "NSE_INDEX|Nifty 50"
 
 
-def _record_old_day(conn: sqlite3.Connection, day: date = OLD) -> None:
+def _record_old_day(client: TestClient, day: date = OLD) -> None:
     """One recorded day: NSE's, a shared gold future, bullion's option, macro's crude."""
+    on_loop(client, _write_day, app_state(client).conn, day)
+
+
+def _write_day(conn: sqlite3.Connection, day: date) -> None:
     conn.execute("INSERT INTO ticks (key, ts, ltp) VALUES (?, ?, 1)", (NIFTY, ist_ms(day, 12)))
     for key, n in ((GOLD, 3), (OPT, 2), (CRUDE, 4)):
         conn.executemany(
@@ -96,7 +100,7 @@ def test_the_bullion_app_lists_and_prunes_only_its_own_stores(
     bullion_client: TestClient,
 ) -> None:
     conn = app_state(bullion_client).conn
-    _record_old_day(conn)
+    _record_old_day(bullion_client)
 
     usage = bullion_client.get(f"/api/data/usage?until_date={OLD}&stores=bullion").json()
     by_id = {s["id"]: s for s in usage["stores"]}
@@ -139,8 +143,8 @@ def test_a_store_the_app_does_not_load_is_refused(bullion_client: TestClient) ->
 def test_the_full_app_prunes_every_owner_at_once(client: TestClient) -> None:
     """Every store ticked: exactly what a prune did before stores."""
     conn = app_state(client).conn
-    _record_old_day(conn)
-    _record_old_day(conn, date(2026, 11, 11))
+    _record_old_day(client)
+    _record_old_day(client, date(2026, 11, 11))
 
     usage = client.get(f"/api/data/usage?until_date={OLD}").json()
     assert [s["id"] for s in usage["stores"]] == [
@@ -182,11 +186,10 @@ def test_a_days_instrument_file_goes_with_its_exchanges_last_ticks(
         today = session.clock.today()
         _kept_files(files, OLD, day2, today)
         conn = app_state(c).conn
-        _record_old_day(conn)
-        conn.execute("INSERT INTO ticks (key, ts, ltp) VALUES (?, ?, 1)", (NIFTY, ist_ms(day2, 12)))
-        conn.execute(
-            "INSERT INTO bullion_ticks (key, ts, ltp) VALUES (?, ?, 1)", (OPT, ist_ms(day2, 12))
-        )
+        _record_old_day(c)
+        for table, key in (("ticks", NIFTY), ("bullion_ticks", OPT)):
+            insert = f"INSERT INTO {table} (key, ts, ltp) VALUES (?, ?, 1)"
+            on_loop(c, conn.execute, insert, (key, ist_ms(day2, 12)))
         # a feed with files of its own (the synthetic one never deletes any, below)
         monkeypatch.setattr(session.settings, "feed_provider", "upstox")
 
@@ -217,7 +220,7 @@ def test_the_synthetic_feed_never_deletes_instrument_files(
     files = tmp_path / "files"
     with _file_client(settings, files) as c:
         _kept_files(files, OLD)
-        _record_old_day(app_state(c).conn)
+        _record_old_day(c)
         done = c.post("/api/data/prune-ticks", json={"until_date": OLD.isoformat()}).json()
         assert done["rows_deleted"] == 10
         assert done["files_removed"] == []

@@ -214,7 +214,7 @@ TradeDisha/
 ├── dist/<app>/                  # an app's bundle, `make build APP=…` (gitignored): wheels/,
 │                                #   web/, config/, .env.example, pyproject.toml pinned to
 │                                #   uv.lock, run.sh, MANIFEST, README.md
-├── scripts/check.sh             # every gate, run by `make check`
+├── scripts/check.sh             # every gate, every test included, run by `make check`
 ├── scripts/app-gate.sh          # one app's gate (§29), run by `make check` and `make gate`
 ├── scripts/build.sh             # an app's bundle (`--run` runs it: `make start`)
 ├── scripts/bench.Dockerfile     # the server `make bench-docker` measures an app on (§13.6)
@@ -4651,8 +4651,9 @@ and bullion liveness (§23.2).
 - **Tests**: see §29. Trading logic is written test-first, with table-driven lifecycle
   tests and property tests for score bounds. Coverage is not measured.
 - **Automation**: pre-commit runs ruff (with `--fix`), ruff format, mypy, ESLint, Prettier
-  and tsc over the whole project (not the tests); `make check` (`scripts/check.sh`) runs
-  every gate plus the backend and frontend tests; a milestone is not "done" with it red.
+  and tsc over the whole project (not the tests); `make test` runs the tests a change needs
+  (§29.1) while working; `make check` (`scripts/check.sh`) runs every gate and every backend
+  and frontend test; a milestone is not "done" with it red.
 - **Conventions**: one way to do each thing (one HTTP client, one time helper, one event
   bus); no feature flags for dead code; TODOs carry a milestone reference or are not
   committed.
@@ -4680,12 +4681,15 @@ and bullion liveness (§23.2).
 | Fault injection | replay provider configured to drop/delay ranges; assert reconnect, re-subscribe, and degraded-mode behaviour |
 | App gates | each lean app (`nse`, `shares`, `bullion`) in an environment of its own packages only (below) |
 
-The full suite runs once, in the full environment, where every package is installed. Then
-`make check` runs an **app gate** for `nse`, `shares` and `bullion`, and for `nse,shares` as a list
+The full suite runs once, in the full environment, where every package is installed, on up to
+eight processes (pytest-xdist): each test makes its own database and app, so none waits for
+another. A test of a running app writes to its database on the app's loop
+(`testsupport:app.py:on_loop`), as the app does: from its own thread, a write could land inside the
+feed's transaction. Then `make check` runs an **app gate** for `nse`, `shares` and `bullion`, and for `nse,shares` as a list
 (`scripts/app-gate.sh`, `tradedisha.testsupport.gate`; `make gate APP=…` runs one). Each gate
-runs only what can catch an import of a package its app leaves out (a list's, in
-`backend/.venv-nse-shares`, covers all its apps' packages and also starts the list, with the
-`full` app not installed):
+runs only what can catch an import of a package its app leaves out, and no test the full run
+has already done but the one that starts the app (a list's gate, in `backend/.venv-nse-shares`,
+covers all its apps' packages and starts the list, with the `full` app not installed):
 
 1. `uv sync --package tradedisha-app-<app>` into `backend/.venv-<app>`, with that app's dev
    group (testsupport, pytest, mypy, hypothesis). A list's other apps are added to it one at a
@@ -4695,15 +4699,13 @@ runs only what can catch an import of a package its app leaves out (a list's, in
    testsupport modules those tests reach. Only the app's own sources are on `mypy_path`,
    so an absent package resolves nowhere. Reached helpers are listed as files because mypy
    silences errors in a folder an editable install names.
-3. `pytest --collect-only` over the app's packages' tests: a module importing an absent
-   package fails.
-4. The app's own tests, its smoke test included: `create_app` on the synthetic feed loads
-   the app's modules, serves routes from its own packages only, names exactly those
+3. `pytest --collect-only` over the tests of the app's packages and of the app: a module
+   importing an absent package fails.
+4. The app's smoke test: `create_app` on the synthetic feed loads the app's modules, serves routes from its own packages only, names exactly those
    packages in the startup line, sends a `hello` and a market frame, and holds no left-out
    package in `sys.modules`.
 5. The app's page: `TRADEDISHA_APP=<app> vite build`, through `appGuard` (a module or
-   connector the app leaves out in the bundle fails it), then the page's tests
-   (`src/apps/<app>.test.tsx`).
+   connector the app leaves out in the bundle fails it).
 
 So that a lean environment can load the shared helpers, `tradedisha-testsupport` depends on core
 alone. `app.py` and `apps.py` are core only. A market's or connector's helpers are in a module of
@@ -4711,6 +4713,34 @@ its own (`nse.py`, `shares.py`, `bullion.py`, `macro.py`, `upstox.py`, ...) and 
 package. `FullSettings` (`settings.py`) is for the full app's tests.
 
 Live verification per milestone is described in plan.md.
+
+### 29.1 The tests a change needs
+
+`make test` runs them, for work in progress; `make check` never picks, it runs everything.
+
+The backend's are chosen by `testsupport:affected.py`, in one parallel run (the plugin
+`testsupport:also.py` adds its choice to testmon's):
+
+- **By what a test runs.** pytest-testmon records which functions each test runs, and picks the
+  tests of those that changed. A test that failed runs again until it passes.
+- **By what a file defines** (`testsupport:definitions.py`). testmon does not see a constant, a
+  model's field or default, or a route's path that a test uses without running code of that
+  file. A changed one adds every test that imports its file, directly or through other modules
+  (`testsupport:imports.py`). An app's tests count as importing every package of the app, since
+  they load them by name, and so does a test or a tool that loads whatever is installed.
+- **Property tests** run different code each time, as their examples are random. One runs whenever
+  a file it imports changes.
+- **By what a test reads.** Tests that read the source tree, the documents or the page's types as
+  text are listed with the files they read (`READS`; a test checks that none is missing).
+- **Any other file runs everything:** SQL, TOML, a lock file. So does the first run.
+
+Both records, testmon's and what each file held at the last finished run, are in
+`backend/.testmondata*`, which git ignores and which can be deleted at any time. testmon can also
+keep its record on a server (`--tmnet`); that is never used, so nothing leaves the machine.
+
+The page's are `vitest run --changed`: the test files that import a file changed since the last
+commit. The test configuration, the packages and a backend app's declaration, which the page's
+tests read as text, run them all (`forceRerunTriggers` in `frontend/vite.config.ts`).
 
 ---
 

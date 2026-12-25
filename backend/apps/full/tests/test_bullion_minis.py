@@ -9,7 +9,7 @@ from tradedisha.bullion.market.tracker import BullionTracker
 from tradedisha.bullion.parameters import BullionParams
 from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.feed.provider import Tick
-from tradedisha.testsupport.app import app_state, publish
+from tradedisha.testsupport.app import app_state, on_loop, publish
 from tradedisha.testsupport.bullion import (
     GOLD_KEY,
     GOLDM_KEY,
@@ -135,7 +135,7 @@ def test_minis_through_the_api(client: TestClient) -> None:
     cur = td.params.current.params
     b = cur.section(BullionParams)
     more = b.model_copy(update={"bullion": b.bullion.model_copy(update={"goldm_lots": 3})})
-    td.params.save(cur.with_section("bullion", more), "minis")
+    on_loop(client, td.params.save, cur.with_section("bullion", more), "minis")
     publish(client, Tick(key=GOLDM_KEY, ts=epoch_ms_now(), ltp=135_010.0))
 
     metals = client.get("/api/bullion").json()["metals"]
@@ -147,7 +147,7 @@ def test_minis_through_the_api(client: TestClient) -> None:
     assert (q.json()["instrument_key"], q.json()["lots"], q.json()["qty"]) == (GOLDM_KEY, 2, 20)
 
     now = epoch_ms_now()
-    desk.signals.on_bias(bullion_bias("GOLDM", now - 60_000, 0.8), now)
+    on_loop(client, desk.signals.on_bias, bullion_bias("GOLDM", now - 60_000, 0.8), now)
     active = {s["index"]: s for s in client.get("/api/signals/active").json()}
     assert active["GOLDM"]["trade"] == {
         "contract": "GOLDM",

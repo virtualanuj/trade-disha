@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from tradedisha.core.clock import epoch_ms_now, ms_to_ist
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.main import create_app
-from tradedisha.testsupport.app import publish, read_hello
+from tradedisha.testsupport.app import on_loop, publish, read_hello
 from tradedisha.testsupport.bullion import (
     GOLD_KEY,
     at,
@@ -118,7 +118,9 @@ def test_index_engines_ignore_bullion_bias(client: TestClient) -> None:
     td, desk = attach_desk(client)
     now = epoch_ms_now()
     publish(client, Tick(key=GOLD_KEY, ts=now, ltp=135_000.0), now)
-    desk._on_bias(bullion_bias("GOLD", now - M, 0.9))  # reaches every bias listener, as live
+    on_loop(
+        client, desk._on_bias, bullion_bias("GOLD", now - M, 0.9)
+    )  # reaches every bias listener, as live
 
     for engine in (nse_of(td.session).signals, nse_of(td.session).shadow_signals):
         assert engine is not None

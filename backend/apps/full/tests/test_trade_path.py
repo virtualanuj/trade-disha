@@ -10,7 +10,7 @@ from tradedisha.bullion.config import BullionSettings
 from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.config import settings_as
 from tradedisha.core.feed.provider import Tick
-from tradedisha.testsupport.app import app_state, feed_session, publish
+from tradedisha.testsupport.app import app_state, feed_session, on_loop, publish
 from tradedisha.testsupport.bullion import GOLD_KEY, attach_desk, bullion_bias
 from tradedisha.testsupport.clock import M
 from tradedisha.testsupport.nse import nse_of, open_index_trade
@@ -57,8 +57,11 @@ def test_the_path_carries_every_hint_change_as_recorded(client: TestClient) -> N
     tid, _ = open_index_trade(client)
     store = PaperTradeStore(app_state(client).conn)
     entry = client.get(f"/api/paper-trades/{tid}").json()["trade"]["entry_ts"]
-    store.add_hint(HintChange(tid, entry + 1_000, "HOLD", "Bias backs it", 100.0))
-    store.add_hint(HintChange(tid, entry + 2_000, "HOLD", "Stop 85", 101.0))
+    for hint in (
+        HintChange(tid, entry + 1_000, "HOLD", "Bias backs it", 100.0),
+        HintChange(tid, entry + 2_000, "HOLD", "Stop 85", 101.0),
+    ):
+        on_loop(client, store.add_hint, hint)
     body = client.get(f"/api/paper-trades/{tid}/path").json()
     assert [(h["hint"], h["reason"]) for h in body["hints"]] == [
         ("HOLD", "Bias backs it"),
@@ -79,7 +82,7 @@ def test_a_bullion_trades_path_reads_bullion_ticks_with_the_world_spot(
     now = epoch_ms_now()
     publish(client, Tick(key=GOLD_KEY, ts=now, ltp=135_000.0))
     publish(client, Tick(key="CT|XAUUSD", ts=now, ltp=4_300.5))
-    desk.signals.on_bias(bullion_bias("GOLD", now - M, 0.8), now)
+    on_loop(client, desk.signals.on_bias, bullion_bias("GOLD", now - M, 0.8), now)
     sid = str(client.get("/api/signals/active").json()[0]["id"])
     opened = client.post("/api/paper-trades", json={"signal_id": sid})
     assert opened.status_code == 201, opened.text
@@ -102,7 +105,9 @@ def test_an_option_trade_before_the_session_resolves_has_no_underlying(
 
 
 def _bias_row(client: TestClient, idx: str, minute_ts: int, bias: float, label: str) -> None:
-    app_state(client).conn.execute(
+    on_loop(
+        client,
+        app_state(client).conn.execute,
         "INSERT OR REPLACE INTO bias_minutes (idx, minute_ts, bias, label, strength,"
         " breakdown_json) VALUES (?,?,?,?,?,'{}')",
         (idx, minute_ts, bias, label, round(abs(bias) * 100)),

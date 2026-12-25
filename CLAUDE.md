@@ -32,10 +32,11 @@ make dev APP=bullion    # backend, build and dev); unset, TRADEDISHA_APP in .env
 make start APP=nse,shares   # apps in a list run as one (spec §2.2); full is never in a list
 make build APP=bullion  # the bundle alone: wheels, page, config, pinned pyproject, run.sh
 make env-example        # regenerate .env.example from the settings models
-make check      # every gate: ruff check, ruff format --check, mypy, pytest, the app gates,
-                # then frontend check
+make test       # while working: only the tests the changes need, backend and page (spec §29.1)
+make check      # every gate: ruff check, ruff format --check, mypy, every test (in parallel), the
+                # app gates, then frontend check
 make gate APP=bullion   # one app gate: in backend/.venv-<app> (that app's packages only),
-                        # mypy, test collection and the app's tests (spec §29)
+                        # mypy, test collection, the smoke test and the page's bundle (spec §29)
 make bench      # what each app costs to run (spec §13.6): CPU, memory, disk, latency, on a
                 # recorded stretch; first make bench-fixture. bench-attach measures the app
                 # running on :8000 (reads only), bench-docker finds the smallest server
@@ -48,6 +49,7 @@ Individual gates and single tests:
 cd backend
 uv run pytest packages/bullion                                 # one package's tests
 uv run pytest apps/full/tests                                  # the whole-app tests
+uv run pytest -n auto --maxprocesses 8                         # every test, in parallel
 uv run pytest packages/nse/tests/test_signals.py               # one file
 uv run pytest packages/nse/tests/test_signals.py::test_name    # one test
 uv run pytest -k "reversal"                                    # by keyword
@@ -558,17 +560,23 @@ generation. Within a package the layering holds by convention: `api` depends on 
   `--import-mode=importlib`, so a test folder has no `__init__.py` and test modules import
   only from `tradedisha.*`.
 - pytest runs with `asyncio_mode = "auto"`; async tests need no marker.
+- `make test` (`testsupport:affected.py`, spec §29.1) picks tests by the code they run (testmon) and
+  the definitions they import. A test that reads the repository's files as text goes in its
+  `READS` table with what it reads (`core:tests/test_reads.py` checks). Never pass testmon
+  `--tmnet`: it sends its record to a server.
 - Helpers two test modules share live in `backend/packages/testsupport/` (imported as
   `tradedisha.testsupport`), under public names; a test module never imports from another.
   testsupport depends on core alone, so the app gates can load it: `testsupport:app.py` (core
-  only) gives the `client` fixture's typed state (`app_state`, `feed_session`), `publish`, and
-  `wait_until` / `eventually`: wait for a condition, never sleep for a guess. A market's or
-  connector's helpers go in its own module, which imports it (`testsupport:nse.py`: `nse_of`,
-  `wait_for_chain`, `hold_option_prices`, ...; `shares.py`: `shares_of`; `bullion.py`:
-  `bullion_of`; `macro.py`: `macro_of`), never in `app.py`. `FullSettings` (`settings.py`, the
-  `settings` fixture) is for the full app's tests; a lean app's tests build theirs with
-  `testsupport:apps.py:app_settings`. A test that opens a paper trade on the synthetic feed calls
-  `hold_option_prices` first, or the random walk can hit its target or stop mid-test.
+  only) gives the `client` fixture's typed state (`app_state`, `feed_session`), `publish`,
+  `on_loop` (every write to a running app's database goes through it: from the test's own thread
+  it can land inside the feed's transaction), and `wait_until` / `eventually`: wait for a
+  condition, never sleep for a guess. A market's or connector's helpers go in its own module,
+  which imports it (`testsupport:nse.py`: `nse_of`, `wait_for_chain`, `hold_option_prices`, ...;
+  `shares.py`: `shares_of`; `bullion.py`: `bullion_of`; `macro.py`: `macro_of`), never in
+  `app.py`. `FullSettings` (`settings.py`, the `settings` fixture) is for the full app's tests; a
+  lean app's tests build theirs with `testsupport:apps.py:app_settings`. A test that opens a paper
+  trade on the synthetic feed calls `hold_option_prices` first, or the random walk can hit its
+  target or stop mid-test.
 - Frontend tests build API objects with the fixtures, whole and typed, not partial `as
   unknown as` casts: core's in `src/core/test/fixtures.ts` (`makeSignal`,
   `makeHello`, ...), a module's in its own `modules/<name>/test/fixtures.ts` (`makeIndex`,

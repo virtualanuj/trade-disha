@@ -13,8 +13,9 @@ fails, as does an entry that no longer crosses.
 
 from __future__ import annotations
 
-import ast
 from pathlib import Path
+
+from tradedisha.testsupport.imports import imported, module_name
 
 PACKAGES = Path(__file__).resolve().parents[2]
 CONNECTORS = frozenset({"upstox", "ctrader", "coinbase"})
@@ -37,26 +38,17 @@ KNOWN: dict[tuple[str, str], str] = {}
 
 
 def _modules(pkg: str) -> list[tuple[str, Path]]:
-    src = PACKAGES / pkg / "src"
-    out = []
-    for f in sorted(src.rglob("*.py")):
-        if GENERATED in f.as_posix():
-            continue
-        out.append(
-            (".".join(f.relative_to(src).with_suffix("").parts).removesuffix(".__init__"), f)
-        )
-    return out
+    files = sorted((PACKAGES / pkg / "src").rglob("*.py"))
+    return [
+        (name, f)
+        for f in files
+        if (name := module_name(f.as_posix())) and GENERATED not in f.as_posix()
+    ]
 
 
 def _imports(path: Path) -> set[str]:
-    """Every `tradedisha.*` module the file imports, at any depth (functions, TYPE_CHECKING)."""
-    names: set[str] = set()
-    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-        if isinstance(node, ast.Import):
-            names |= {a.name for a in node.names}
-        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
-            names.add(node.module)
-    return {n for n in names if n.startswith("tradedisha.")}
+    """Every `tradedisha.*` name the file imports, at any depth (functions, TYPE_CHECKING)."""
+    return {n for n in imported(path) if n.startswith("tradedisha.")}
 
 
 def _crossings() -> set[tuple[str, str]]:

@@ -26,6 +26,8 @@ dev = [
     "pre-commit>=4.0",
     "hypothesis>=6.170.15",
     "grpcio-tools>=1.85.1",
+    "pytest-testmon>=2.4",
+    "pytest-xdist>=3.6",
 ]
 
 [tool.ruff]

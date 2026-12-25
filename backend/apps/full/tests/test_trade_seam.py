@@ -11,7 +11,7 @@ from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.engine.trading import NoBook, NoTrades
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
-from tradedisha.testsupport.app import app_state, publish
+from tradedisha.testsupport.app import app_state, on_loop, publish
 from tradedisha.testsupport.bullion import GOLD_KEY, at, attach_desk, bullion_bias, bullion_of
 from tradedisha.testsupport.clock import M
 from tradedisha.testsupport.nse import fire_index_signal, hold_option_prices, nse
@@ -79,7 +79,7 @@ def test_a_bullion_market_runs_without_trades(client: TestClient) -> None:
     _, desk = attach_desk(client)
     now = epoch_ms_now()
     publish(client, Tick(key=GOLD_KEY, ts=now, ltp=135_000.0))
-    desk._on_bias(bullion_bias("GOLD", now - M, 0.8))
+    on_loop(client, desk._on_bias, bullion_bias("GOLD", now - M, 0.8))
     assert desk.signals.active["GOLD"].direction == "BUY_FUT"
     trading = bullion_of(app_state(client).session).trading()
     assert isinstance(trading.book, NoBook)

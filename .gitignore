@@ -24,6 +24,8 @@ build/
 dist/
 .coverage
 htmlcov/
+# what make test last ran, and on which files
+.testmondata*
 
 # Node / frontend
 node_modules/

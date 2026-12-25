@@ -164,6 +164,7 @@ In the order they were built; the sections below follow the same order.
 | E102 | The greeks | 24/12/2026 | built: recorded, shown, and in the signals (off) |
 | E103 | Paper trading NSE shares: app lists, seeing shares, buying and selling, company events, short selling, margin funding, auctions | 24/12/2026, code review 25/12/2026 | built; the auctions, the charges and the disk's growth still to be seen live |
 | — | Docs compaction | 25/12/2026 | done |
+| E104 | Run only the tests a change needs | 25/12/2026 | stage 1 of 3 built: `make test`, and `make check` in half the time |
 | E86 | A cloud server | — | planned: [deploy.md](deploy.md), Part 3 |
 | S3 | Switch the trigger on, on evidence | — | planned: after five live sessions of shadow data |
 
@@ -3227,6 +3228,25 @@ today, starting from the requirements.
 - `README.md`: shares in the introduction, the tabs and the layout; what is still open as a list.
 - `CHANGELOG.md`: "Unreleased" says what E103 brings, for the next release.
 - `CLAUDE.md`: the owner name of the world futures' keys.
+
+## Milestone E104 — Run only the tests a change needs (25/12/2026, enhancement 104)
+
+**Goal:** a change to the code runs the tests it needs and no others, and the full check repeats
+nothing. No behaviour of the app changes: no migration, setting, parameter or route. The findings,
+the figures and the proof are in [refactor.md](refactor.md).
+
+**Stages**, each with `make check` green and a commit of its own:
+1. **Picking, and a leaner check.** `make test` (`testsupport:affected.py`, `also.py`,
+   `imports.py`; pytest-testmon and pytest-xdist in the root `dev` group), the backend tests of
+   `make check` in parallel, and the app gates down to what only they can show (spec §29.1). On the
+   way: 42 writes in tests moved to the app's loop, as they made a test fail at random.
+2. **Each test runs the smallest app that can run it.** The tests of `apps/full/tests` that need one
+   market move to its lean app or its package.
+3. **The costly files split:** `core:connections.py`, `trade:trades.py`, `trade:bank.py` and
+   `trade:shares/book.py`.
+
+**Demo:** change one function and run `make test`: it runs that function's tests in a few seconds.
+Change a default in a `config.py`: it runs every test that can read it.
 
 ## Milestone E86 — A cloud server (planned)
 

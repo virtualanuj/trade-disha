@@ -13,6 +13,7 @@ import asyncio
 import json
 import time
 from collections.abc import Callable
+from functools import partial
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -43,11 +44,17 @@ def ws_hub(client: TestClient) -> WsHub:
     return hub
 
 
+def on_loop[T](client: TestClient, fn: Callable[..., T], *args: Any, **kwargs: Any) -> T:  # noqa: ANN401
+    """Call `fn` on the app's loop, where the app itself uses its one database connection. A write
+    from the test's own thread could land inside the feed's transaction, and either would fail."""
+    assert client.portal is not None
+    return client.portal.call(partial(fn, *args, **kwargs))
+
+
 def publish(client: TestClient, tick: Tick, t_in: int | None = None) -> None:
     """Put one tick on the bus, on the app's loop, as the feed would."""
-    assert client.portal is not None
     stamped = StampedTick(tick, epoch_ms_now() if t_in is None else t_in)
-    client.portal.call(feed_session(client).tick_bus.publish, stamped)
+    on_loop(client, feed_session(client).tick_bus.publish, stamped)
 
 
 def read_hello(ws: WebSocketTestSession) -> dict[str, Any]:

@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.engine.signal_common import SignalStore
 from tradedisha.core.feed.provider import Tick
-from tradedisha.testsupport.app import app_state, feed_session, read_hello, wait_until
+from tradedisha.testsupport.app import app_state, feed_session, on_loop, read_hello, wait_until
 from tradedisha.testsupport.nse import nse_of, wait_for_chain
 from tradedisha.testsupport.outcomes import make_signal
 
@@ -150,9 +150,9 @@ def test_the_space_freed_is_one_share_of_the_file_across_both_tables(
     now = int(time.time() * 1000)
     for i in range(200):
         bullion.add(Tick(key="MCX_FO|GOLD", ts=now + i, ltp=135_000.0 + i))
-    bullion.flush()
+    on_loop(client, bullion.flush)
     wait_until(lambda: state.session.tick_store.count() > 0, what="index ticks stored")
-    state.session.tick_store.flush()
+    on_loop(client, state.session.tick_store.flush)
     usage = client.get("/api/data/usage?until_date=2099-01-01").json()
     assert usage["prune_rows"] == usage["tick_rows"]
     assert 0 < usage["prune_bytes_estimate"] <= usage["db_bytes"]
@@ -189,7 +189,7 @@ def test_stored_signals_are_served_before_the_feed_starts(client: TestClient) ->
     state = app_state(client)
     now = epoch_ms_now()
     s = replace(make_signal("stored-1", fired=now), status="lapsed", status_ts=now)
-    SignalStore(state.conn).upsert(s)
+    on_loop(client, SignalStore(state.conn).upsert, s)
     nse_of(state.session).signals = None  # as before a login starts the feed
     nse_of(state.session).outcomes = None
     assert "stored-1" in {x["id"] for x in client.get("/api/signals").json()}

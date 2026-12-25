@@ -28,7 +28,7 @@ from tradedisha.core.instruments.models import Instrument
 from tradedisha.core.market.candles import Candle
 from tradedisha.core.market.session import Session
 from tradedisha.core.store.db import connect
-from tradedisha.testsupport.app import app_state, feed_session, publish
+from tradedisha.testsupport.app import app_state, feed_session, on_loop, publish
 from tradedisha.testsupport.bullion_params import bullion_params
 from tradedisha.testsupport.clock import M, ist_ms
 from tradedisha.testsupport.params import app_parameters
@@ -186,7 +186,7 @@ def gold_minute(client: TestClient, value: float = 0.8, *, ltp: float = 135_000.
     assert desk is not None
     now = epoch_ms_now()
     publish(client, Tick(key=GOLD_KEY, ts=now, ltp=ltp), now)
-    desk.signals.on_bias(bullion_bias("GOLD", now - M, value), now)
+    on_loop(client, desk.signals.on_bias, bullion_bias("GOLD", now - M, value), now)
     return now
 
 

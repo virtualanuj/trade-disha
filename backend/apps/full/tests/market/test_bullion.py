@@ -13,7 +13,7 @@ from tradedisha.core.clock import DrivenClock, epoch_ms_now
 from tradedisha.core.feed.provider import FeedHealth, Tick
 from tradedisha.core.market.candles import MINUTE_MS, Candle
 from tradedisha.core.market.session import Session
-from tradedisha.testsupport.app import app_state, publish, read_hello
+from tradedisha.testsupport.app import app_state, on_loop, publish, read_hello
 from tradedisha.testsupport.bullion import bullion_of
 from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.mcx import bullion_contract, stamped, with_bullion
@@ -209,7 +209,7 @@ def test_the_session_restores_from_the_bullion_ticks_table(client: TestClient) -
         Tick(key="NSE_FO|1", ts=t0, ltp=1.0),
     ]:
         store.add(tick)
-    store.flush()
+    on_loop(client, store.flush)
     tracker = BullionTracker(
         {"GOLD": bullion_contract("GOLD"), "SILVER": bullion_contract("SILVER")}
     )

@@ -11,7 +11,7 @@ import pytest
 
 from tradedisha.core.clock import MarketClock
 from tradedisha.core.market.candles import Candle, CandleStore
-from tradedisha.testsupport.app import app_state
+from tradedisha.testsupport.app import app_state, on_loop
 from tradedisha.testsupport.clock import M
 from tradedisha.testsupport.nse import hold_option_prices, nse_of
 from tradedisha.testsupport.paper import BankHarness, at
@@ -196,11 +196,10 @@ def test_the_expiry_price_is_the_average_of_the_last_half_hour(client: TestClien
     day = THURSDAY
     start = at(15, 0, day=day)
     closes = [25_000.0 + i for i in range(30)]
-    CandleStore(td.conn).write_many(
-        [Candle(key, start + i * M, c, c, c, c, 0) for i, c in enumerate(closes)]
-        + [Candle(key, start - M, 1.0, 1.0, 1.0, 1.0, 0)]
-        + [Candle(key, start + 30 * M, 9.0, 9.0, 9.0, 9.0, 0)]
-    )
+    candles = [Candle(key, start + i * M, c, c, c, c, 0) for i, c in enumerate(closes)]
+    candles += [Candle(key, start - M, 1.0, 1.0, 1.0, 1.0, 0)]
+    candles += [Candle(key, start + 30 * M, 9.0, 9.0, 9.0, 9.0, 0)]
+    on_loop(client, CandleStore(td.conn).write_many, candles)
     assert nse.expiry_price("NIFTY", day) == 25_014.5
     assert nse.expiry_price("NIFTY", FRIDAY) is None
 
@@ -226,7 +225,7 @@ def test_missing_expiry_minutes_are_fetched(client: TestClient, recorded: str) -
         minutes += [
             Candle(key, start + i * M, 1.0, 1.0, 1.0, 1.0, 0, synthetic=True) for i in range(1, 30)
         ]
-    CandleStore(td.conn).write_many(minutes)
+    on_loop(client, CandleStore(td.conn).write_many, minutes)
     td.session.rest = Rest  # type: ignore[assignment, method-assign]
     assert nse.expiry_price("NIFTY", THURSDAY) is None  # more may come
     assert client.portal is not None

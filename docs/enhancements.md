@@ -24,7 +24,7 @@ text, with the owner's decisions and the builder's calls, is in git:
 
 What each merge changed in the requirements is in plan.md ("Docs baseline", "Milestone E77.11a" and
 the two "Docs compaction" entries). The numbers carry on, so a reference to an earlier item (in
-plan.md or a commit) still names one request. The next is **104**.
+plan.md or a commit) still names one request. The next is **105**.
 
 ## Requests
 
@@ -50,6 +50,27 @@ plan.md or a commit) still names one request. The next is **104**.
 
 **Not built.** The plan is [deploy.md](deploy.md), Part 3; its first two parts were items
 84 and 85. intent.md names it as planned ("The apps").
+
+### 104. Run only the tests a change needs (25/12/2026)
+
+**Asked:** "refactor code and test to minimise the tests to be run for a code change. use clean
+code principals. save your findings in docs/refactor.md".
+
+**Decided (by the owner, 25/12/2026):**
+- pytest-testmon picks the backend tests, by the functions each test ran.
+- The costly files, which most tests run through, are split.
+- `make check` stays full, but leaner: it repeats no test, and runs them in parallel.
+
+**The builder's calls:**
+- `make test` is the picking; `make check` never picks.
+- testmon misses what a test uses without running it, such as a setting's default, so
+  `testsupport:affected.py` adds those tests from the imports. When it cannot tell, it runs
+  everything.
+- testmon's record stays on this machine. Its server option is never used.
+- A test lives in the lowest place that can run it: its package, then a lean app, then the full app.
+
+**Where:** the findings and figures are in [refactor.md](refactor.md), the design in spec §29 and
+the stages in plan.md (E104).
 
 ## Open
 

@@ -8,7 +8,7 @@ from tradedisha.core.api.logs import FeedEventOut, feed_events_out
 from tradedisha.core.logs import log_file
 from tradedisha.core.modules import event_kinds
 from tradedisha.core.store.feed_events import FeedEventLog, FeedEventRow
-from tradedisha.testsupport.app import app_state
+from tradedisha.testsupport.app import app_state, on_loop
 from tradedisha.testsupport.logs import log_entry, write_log
 from tradedisha.testsupport.settings import FullSettings
 
@@ -180,9 +180,12 @@ def test_the_log_endpoint_refuses_an_unknown_level(client: TestClient) -> None:
 def test_the_feed_events_endpoint(client: TestClient) -> None:
     td = app_state(client)
     log = FeedEventLog(td.conn, "full")
-    log.write(T, "feed_gap_start", f"last_tick_ts={T - 3_000}", source="nse")
-    log.write(T + 9_000, "feed_gap_end", "gap_ms=12000", source="nse")
-    log.write(T + 10_000, "recentre", "NIFTY", source="nse")
+    for ts, kind, detail in (
+        (T, "feed_gap_start", f"last_tick_ts={T - 3_000}"),
+        (T + 9_000, "feed_gap_end", "gap_ms=12000"),
+        (T + 10_000, "recentre", "NIFTY"),
+    ):
+        on_loop(client, log.write, ts, kind, detail, source="nse")
 
     every = client.get("/api/logs/feed-events", params={"problems": False}).json()
     kinds = [r["kind"] for r in every]
@@ -201,9 +204,12 @@ def test_the_feed_events_endpoint_shows_this_apps_own_unless_asked_for_all(
     client: TestClient,
 ) -> None:
     td = app_state(client)
-    FeedEventLog(td.conn, "bullion").write(T, "session_start", "the bullion app's", source="core")
-    FeedEventLog(td.conn, "bullion").write(T + 1, "recentre", "GOLD +4 -4", source="bullion")
-    FeedEventLog(td.conn, "elsewhere").write(T + 2, "odd", "a package not here", source="zzz")
+    for app, kind, detail, source in (
+        ("bullion", "session_start", "the bullion app's", "core"),
+        ("bullion", "recentre", "GOLD +4 -4", "bullion"),
+        ("elsewhere", "odd", "a package not here", "zzz"),
+    ):
+        on_loop(client, FeedEventLog(td.conn, app).write, T, kind, detail, source=source)
     every = client.get("/api/logs/feed-events", params={"problems": False}).json()
     details = [r["detail"] for r in every]
     assert "GOLD +4 -4" in details  # bullion is one of the full app's markets

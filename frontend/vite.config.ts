@@ -1,10 +1,10 @@
-/// <reference types="vitest/config" />
 import path from 'node:path'
 
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
 import type { Plugin } from 'vite'
+import { configDefaults } from 'vitest/config'
 
 import { chosenApps } from './src/apps/choose.ts'
 
@@ -117,6 +117,14 @@ export default defineConfig(({ mode }) => {
       globals: true,
       setupFiles: ['./vitest.setup.ts'],
       include: ['src/**/*.test.{ts,tsx}'],
+      // `make test` runs the tests that import a changed file. These no test imports, or only as
+      // text, so a change to one runs them all (the default pattern misses `vite.config.ts`)
+      forceRerunTriggers: [
+        ...configDefaults.forceRerunTriggers,
+        '**/vite.config.ts',
+        '**/vitest.setup.ts',
+        '**/backend/apps/*/src/**',
+      ],
     },
   }
 })

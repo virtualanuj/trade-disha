@@ -16,9 +16,11 @@ from __future__ import annotations
 import ast
 import importlib
 import re
+from functools import cache
 from pathlib import Path
 
 from tradedisha.core.connections import installed_connectors
+from tradedisha.testsupport.imports import imported
 
 GENERATED = "/feed/proto/"  # protoc output: the market-data feed's messages only
 
@@ -56,6 +58,7 @@ NETWORK = {
 }
 
 
+@cache
 def _package_dirs() -> dict[str, Path]:
     out: dict[str, Path] = {}
     for name, decl in installed_connectors().items():
@@ -120,21 +123,15 @@ def test_paper_trades_name_no_order_position_or_trade_call() -> None:
 
 
 def test_paper_trades_reach_no_connector_and_no_network() -> None:
-    bad = []
-    for f in _sources(TRADE):
-        for node in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
-            names: list[str] = []
-            if isinstance(node, ast.Import):
-                names = [a.name for a in node.names]
-            elif isinstance(node, ast.ImportFrom) and node.module:
-                names = [node.module, *(f"{node.module}.{a.name}" for a in node.names)]
-            bad += [
-                (f.name, n)
-                for n in names
-                if n.split(".")[0] in NETWORK
-                or n.startswith(tuple(f"tradedisha.{c}" for c in _package_dirs()))
-                or n == "tradedisha.core.connections"
-            ]
+    connectors = tuple(f"tradedisha.{c}" for c in _package_dirs())
+    bad = [
+        (f.name, n)
+        for f in _sources(TRADE)
+        for n in imported(f)
+        if n.split(".")[0] in NETWORK
+        or n.startswith(connectors)
+        or n == "tradedisha.core.connections"
+    ]
     assert bad == []
 
 

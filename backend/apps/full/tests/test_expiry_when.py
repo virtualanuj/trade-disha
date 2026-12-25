@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tradedisha.core.market.days import MarketDay
-from tradedisha.testsupport.app import app_state
+from tradedisha.testsupport.app import app_state, on_loop
 from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.trade import closed_trade
 from tradedisha.trade.trades import PaperTradeStore
@@ -20,11 +20,11 @@ FRIDAY = date(2026, 11, 13)
 
 
 def _when(client: TestClient, index: str, entered: date) -> str | None:
-    PaperTradeStore(app_state(client).conn).upsert(
-        closed_trade(10.0, index=index, entry_ts=ist_ms(entered, 11), expiry=EXPIRY.isoformat())
-    )
-    (trade,) = client.get("/api/paper-trades").json()
-    when: str | None = trade["expiry_when"]
+    entry_ts = ist_ms(entered, 11)
+    trade = closed_trade(10.0, index=index, entry_ts=entry_ts, expiry=EXPIRY.isoformat())
+    on_loop(client, PaperTradeStore(app_state(client).conn).upsert, trade)
+    (row,) = client.get("/api/paper-trades").json()
+    when: str | None = row["expiry_when"]
     return when
 
 
@@ -45,5 +45,5 @@ def test_a_holiday_moves_the_day_before_for_its_own_market(
 ) -> None:
     """Monday is shut on NSE alone: a NIFTY trade of Friday was on the day before expiry."""
     days = [MarketDay("NSE", MONDAY, None, None, "A holiday")]
-    app_state(mcx_client).session.market_days.save(days, 0)
+    on_loop(mcx_client, app_state(mcx_client).session.market_days.save, days, 0)
     assert _when(mcx_client, index, FRIDAY) == when

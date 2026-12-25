@@ -8,7 +8,7 @@ from tradedisha.core.app_state import AppState
 from tradedisha.core.engine.aggregator import Bias, Label
 from tradedisha.core.engine.bias_common import BiasStore
 from tradedisha.core.store.ticks import day_bounds_ms
-from tradedisha.testsupport.app import app_state, read_hello
+from tradedisha.testsupport.app import app_state, on_loop, read_hello
 from tradedisha.testsupport.bullion import attach_desk
 from tradedisha.testsupport.clock import M
 
@@ -26,9 +26,9 @@ def test_index_candles_carry_todays_bias_per_minute(client: TestClient) -> None:
     td = app_state(client)
     start = _today_start(td)
     store = BiasStore(td.conn)
-    store.write("NIFTY", start - M, _bias(0.9))  # yesterday: left out
-    store.write("NIFTY", start + 10 * M, _bias(0.42))
-    store.write("NIFTY", start + 11 * M, _bias(-0.3))
+    on_loop(client, store.write, "NIFTY", start - M, _bias(0.9))  # yesterday: left out
+    on_loop(client, store.write, "NIFTY", start + 10 * M, _bias(0.42))
+    on_loop(client, store.write, "NIFTY", start + 11 * M, _bias(-0.3))
 
     body = client.get("/api/candles/NIFTY?minutes=400").json()
     assert body["bias"] == [
@@ -44,7 +44,7 @@ def test_index_candles_carry_todays_bias_per_minute(client: TestClient) -> None:
 def test_hello_carries_the_bias_points(client: TestClient) -> None:
     td = app_state(client)
     start = _today_start(td)
-    BiasStore(td.conn).write("NIFTY", start + 5 * M, _bias(0.1))
+    on_loop(client, BiasStore(td.conn).write, "NIFTY", start + 5 * M, _bias(0.1))
     with client.websocket_connect("/ws") as ws:
         hello = read_hello(ws)
     (nifty,) = [c for c in hello["payload"]["candles"] if c["index"] == "NIFTY"]
@@ -54,8 +54,8 @@ def test_hello_carries_the_bias_points(client: TestClient) -> None:
 def test_bullion_candles_carry_the_metals_bias(client: TestClient) -> None:
     td, _ = attach_desk(client)
     start = _today_start(td)
-    BiasStore(td.conn).write("GOLD", start + 600 * M, _bias(-0.5))
-    BiasStore(td.conn).write("SILVER", start + 600 * M, _bias(0.5))
+    on_loop(client, BiasStore(td.conn).write, "GOLD", start + 600 * M, _bias(-0.5))
+    on_loop(client, BiasStore(td.conn).write, "SILVER", start + 600 * M, _bias(0.5))
     body = client.get("/api/bullion/GOLD/candles").json()
     assert body["bias"] == [
         {"t": start + 600 * M, "bias": -0.5, "label": "Bearish", "strength": 50}
