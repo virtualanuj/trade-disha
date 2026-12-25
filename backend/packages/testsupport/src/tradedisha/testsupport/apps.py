@@ -5,14 +5,16 @@ lean apps' smoke test (decision 14)."""
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from importlib.metadata import entry_points, requires
 from importlib.util import find_spec
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from fastapi import APIRouter
 from fastapi.routing import APIRoute, APIWebSocketRoute
 from packaging.requirements import Requirement
+from starlette.routing import BaseRoute
 
 from tradedisha.core.apps import APP_GROUP, AppDeclaration, app_names
 from tradedisha.core.appsettings import settings_class
@@ -112,14 +114,21 @@ def other_apps(name: str) -> set[str]:
     return {ep.name for ep in entry_points(group=APP_GROUP)} - set(app_names(name))
 
 
+def _endpoints(routes: Iterable[BaseRoute]) -> Iterator[APIRoute | APIWebSocketRoute]:
+    """The routes with a function of the suite's: FastAPI keeps each included router as one
+    entry of the app's list, its own routes inside it."""
+    for r in routes:
+        if isinstance(r, APIRoute | APIWebSocketRoute):
+            yield r
+        elif isinstance(inner := getattr(r, "original_router", None), APIRouter):
+            yield from _endpoints(inner.routes)
+
+
 def route_packages(client: TestClient) -> set[str]:
     """The packages whose code serves the app's routes (`core`, `nse`, ...)."""
-    out = set()
-    for r in client.app.routes:  # type: ignore[attr-defined]
-        if isinstance(r, APIRoute | APIWebSocketRoute):
-            parts = r.endpoint.__module__.split(".")
-            if parts[0] == "tradedisha":
-                out.add(parts[1])
+    modules = [r.endpoint.__module__.split(".") for r in _endpoints(client.app.routes)]  # type: ignore[attr-defined]
+    out = {parts[1] for parts in modules if parts[0] == "tradedisha"}
+    assert "core" in out, "no routes found: does FastAPI list them another way now?"
     return out
 
 
