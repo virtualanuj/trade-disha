@@ -217,6 +217,34 @@ recorded ticks.
 To measure again: `make bench-fixture` once, then `make bench` (about 35 minutes),
 `make bench-docker`, and `make bench-attach` against the app running live.
 
+### On a new machine
+
+What a developer new to the project needs, on a Mac or Linux. On Windows use WSL, as the scripts are
+bash; that is untested.
+
+1. **Tools:** Git, Make (both come with `xcode-select --install` on a Mac), uv and Node as above.
+2. **The code**, and a check that everything works:
+
+   ```bash
+   git clone https://github.com/virtualanuj/trade-disha.git
+   cd trade-disha
+   make setup
+   cp .env.example .env
+   make check              # ends with "All checks passed."
+   make dev                # then open http://localhost:5173; the prices are made up
+   ```
+
+3. **Claude Code**, if you use it: [install it](https://claude.com/claude-code), run `claude` in the
+   repository's folder and sign in with your own account. It reads `CLAUDE.md`, which has the
+   project's rules, by itself. No plugin is needed.
+4. **Live prices**, only if you need them: your own Upstox account and token (the `upstox` row of
+   "Feed modes" below). Never copy another person's `.env` or `data/`: they hold logins.
+5. **What to read:** [docs/developer.md](docs/developer.md) first, then the sections of
+   [docs/spec.md](docs/spec.md) it points to. "Check" below is what to run while working and before
+   a commit.
+6. **Sending your work:** pushing needs access to the repository on GitHub. Without it, fork the
+   repository and open a pull request.
+
 ## Run
 
 ```bash

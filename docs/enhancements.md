@@ -24,7 +24,7 @@ text, with the owner's decisions and the builder's calls, is in git:
 
 What each merge changed in the requirements is in plan.md ("Docs baseline", "Milestone E77.11a" and
 the two "Docs compaction" entries). The numbers carry on, so a reference to an earlier item (in
-plan.md or a commit) still names one request. The next is **105**.
+plan.md or a commit) still names one request. The next is **106**.
 
 ## Requests
 
@@ -71,6 +71,22 @@ code principals. save your findings in docs/refactor.md".
 
 **Where:** the findings and figures are in [refactor.md](refactor.md), the design in spec §29 and
 the stages in plan.md (E104).
+
+### 105. Working on it from a new machine (25/12/2026)
+
+**Asked:** "What are instructions for a developer cloing and using this repo on a new machine with
+a different claude subscription to work on this repo?"
+
+**Decided (by the owner, 25/12/2026):** the answer is kept in the repository, in README.md for people
+and in CLAUDE.md for their Claude.
+
+**The builder's calls:**
+- Four rules that were only in the owner's own Claude settings and notes are in CLAUDE.md: uv alone,
+  no design or plan files of their own, end-to-end tests from source, and the `user-login` branch
+  left alone.
+- Nobody copies another person's `.env` or `data/`: each developer has their own Upstox token.
+
+**Where:** README.md ("On a new machine") and CLAUDE.md.
 
 ## Open
 

@@ -18,7 +18,9 @@ flag.** The Upstox code covers auth, market data, instruments and candles only.
 ## Commands
 
 Python is managed with uv and lives in `backend/`, a uv workspace; run every `uv` command
-from there (a plain `uv sync` installs every package through the root's `dev` group).
+from there (a plain `uv sync` installs every package through the root's `dev` group). Never use
+pip, `python -m venv`, poetry or conda: add and remove dependencies with `uv add` (`--dev` for a
+development tool) and `uv remove`, and never edit `uv.lock` by hand.
 The frontend uses npm in `frontend/`.
 
 ```bash
@@ -529,6 +531,11 @@ Things that are easy to get wrong, by package.
   topic is a new subsection at the end of the section it belongs to, never a renumbering.
   `core:tests/test_spec_citations.py` checks that every `§` in code, tests, the page and
   the living docs names a heading of spec.md (or of signal.md, written `signal.md §…`).
+- A feature's design goes in spec.md, its milestone in plan.md and the request in enhancements.md.
+  Never make design or plan files of their own, such as a `superpowers` folder in `docs/`, even
+  when a skill says to.
+- The `user-login` branch is a stand-alone proof of concept. Never merge it or plan around it, and
+  never run it on a live database: it upgrades the file in a way `main` does not expect.
 - Work is done in milestones; each ends with a runnable demo, one commit
   (`Milestone N: ...`) and the README's "What it does" summary kept current. A behaviour
   change is reflected in enhancements.md, spec and plan as well as the code; plan.md is
@@ -536,7 +543,10 @@ Things that are easy to get wrong, by package.
 - **Finishing a piece of work (the owner's rule):**
   1. Once the implementation is done and `make check` is green, stop and ask the owner
      whether to run an end-to-end test of it in the running app. Do not skip the
-     question, even if a test copy was already checked.
+     question, even if a test copy was already checked. Run it from source (`uv run tradedisha`) on
+     another port with a temporary `TRADEDISHA_HOME`, never with `make start` or `make build`: they
+     replace `dist/<app>/`, which a live app may be running from. For a built page, point
+     `TRADEDISHA_FRONTEND_DIST` at a build outside `dist/`.
   2. **Never commit without the owner's explicit confirmation**, even when a plan
      includes a commit step and even for small doc changes such as this file. Show what
      would be committed and wait for a yes.
