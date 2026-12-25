@@ -42,6 +42,10 @@ they have no signals. NIFTY's and the metals' signals are worked out as before.
 - Several apps run as one from a list with commas: `make start APP=nse,shares`. `full` is already
   every app, so it is refused in a list.
 
+### Fixed
+
+- In the bullion-only app, the 10 s and 30 s charts did not follow the price until the app was restarted.
+
 ### Upgrading from 2.0.3
 
 - The database is brought up to date at the first start. Its recordings, signals and trades

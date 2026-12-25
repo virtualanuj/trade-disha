@@ -261,6 +261,7 @@ class Session:
         today = self.clock.today()
         for part in self.parts:
             await part.load(today)
+        self.tick_bus.subscribe(self.chart.on_tick)  # every market's charts, whichever loaded
         if self.settings.feed_provider != "replay":  # a replay builds its day from its ticks
             with chore("chart bars"):
                 self._seed_chart(today)

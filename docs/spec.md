@@ -701,9 +701,9 @@ currency futures' synthetic walk reads NSE's file alone.
   read the 1-minute candles alone. Each chart is a name with a price key and a volume key:
   an index's spot and its near future, or a metal's near future for both. 10 s and 30 s
   bars come from a `CandleBuilder` of that bar size (`bar_ms`), with gaps, flush and sides
-  as above, but per bar. They are fed from the tick bus for those keys only (never the
-  index builder), keep a full MCX day (5,400 and 1,800 bars), and are flushed with the
-  others. At start (not in replay) today's stored ticks from `ticks` and `bullion_ticks`
+  as above, but per bar. The session feeds them from the tick bus, whichever markets the app
+  has, for those keys only (never the index builder). They keep a full MCX day (5,400 and
+  1,800 bars) and are flushed with the others. At start (not in replay) today's stored ticks from `ticks` and `bullion_ticks`
   go through them without sending frames, so a restart keeps the day's bars. 5 m bars are
   the 1-minute candles grouped (`core:indicators/chart.py:aggregate`; a bar is synthetic only if
   every minute was, sides summed where all minutes have them), whole blocks only. One is

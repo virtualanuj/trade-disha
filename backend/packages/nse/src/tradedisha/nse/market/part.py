@@ -180,7 +180,6 @@ class NseMarket(MarketPart):
         s.tick_bus.subscribe(self._apply_candles)  # after the chain (see there)
         for index, r in self.resolved.items():
             s.chart.add(index, r.spot.instrument_key, r.future.instrument_key, trend=self._trend)
-        s.tick_bus.subscribe(s.chart.on_tick)
         self.bias = BiasEngine(
             candles=self.candles,
             chains=self.chains.chains,
