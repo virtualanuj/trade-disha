@@ -14,7 +14,7 @@ from tradedisha.bullion.parameters import BullionParams
 from tradedisha.core.engine.trading import Price
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
-from tradedisha.testsupport.bullion import SILVER_KEY, SignalHarness
+from tradedisha.testsupport.bullion import SILVER_KEY, SignalHarness, at
 from tradedisha.trade.bank import PaperBank
 from tradedisha.trade.parameters import TradeParams
 from tradedisha.trade.trades import PaperTrade, PaperTradeManager
@@ -97,3 +97,12 @@ class PaperHarness(SignalHarness):
         self.quote(SILVER_KEY, 170_000.0)
         self.evaluate("SILVER", -0.7)
         return self.paper.open(self.engine.active["SILVER"].id)
+
+
+def banked(
+    tmp_path: Path, opening: float = 2_500_000.0, now: int | None = None
+) -> tuple[PaperHarness, PaperBank]:
+    """The harness with a paper bank behind it, at 20:01 unless told otherwise."""
+    h = PaperHarness(tmp_path, now=at(20, 1, 20) if now is None else now, opening=opening)
+    assert h.bank is not None
+    return h, h.bank

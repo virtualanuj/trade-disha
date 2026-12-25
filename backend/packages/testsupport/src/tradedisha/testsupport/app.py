@@ -78,6 +78,26 @@ def next_frame(
     raise AssertionError(f"no such {kind} frame")
 
 
+def frame_after(client: TestClient, tick: Tick, kind: str) -> dict[str, Any]:
+    """The first `kind` frame a page is sent once `tick` has arrived."""
+    with client.websocket_connect("/ws") as ws:
+        read_hello(ws)
+        publish(client, tick)
+        return next_frame(ws, kind)
+
+
+def raw_ticks(ws: WebSocketTestSession, want: int = 20) -> list[dict[str, Any]]:
+    """Rows of the `raw_ticks` frames on `/ws/raw` until at least `want` have come."""
+    rows: list[dict[str, Any]] = []
+    for _ in range(200):
+        frame = json.loads(ws.receive_text())
+        if frame["type"] == "raw_ticks":
+            rows += frame["payload"]["ticks"]
+        if len(rows) >= want:
+            return rows
+    raise AssertionError(f"only {len(rows)} ticks")
+
+
 def wait_until(check: Callable[[], bool], timeout: float = 3.0, what: str = "condition") -> None:
     """Poll `check` until it holds; fail after `timeout` seconds."""
     end = time.monotonic() + timeout

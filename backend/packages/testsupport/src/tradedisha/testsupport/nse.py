@@ -68,12 +68,15 @@ def _last_minute(s: Session) -> int:
 
 def fire_index_signal(client: TestClient, index: str = "NIFTY") -> str:
     """Push a strong bullish minute through the real signal engine, on the app's loop;
-    returns the signal id."""
+    returns the signal id. From then on that engine hears only the test: a real minute closing
+    now would reverse the signal."""
 
     def fire() -> str:
         s = feed_session(client)
         signals = nse_of(s).signals
         assert signals is not None
+        if signals.on_bias in s.bias_listeners:
+            s.bias_listeners.remove(signals.on_bias)
         minute_ts = _last_minute(s)
         bias = Bias(0.8, "Bullish", 80, {}, {}, [], False)
         overlay = OverlayPoint(minute_ts, None, None, None, None, 0)

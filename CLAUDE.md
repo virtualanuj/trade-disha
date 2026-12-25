@@ -48,7 +48,7 @@ Individual gates and single tests:
 ```bash
 cd backend
 uv run pytest packages/bullion                                 # one package's tests
-uv run pytest apps/full/tests                                  # the whole-app tests
+uv run pytest apps/bullion/tests                               # one app's (full: two markets at once)
 uv run pytest -n auto --maxprocesses 8                         # every test, in parallel
 uv run pytest packages/nse/tests/test_signals.py               # one file
 uv run pytest packages/nse/tests/test_signals.py::test_name    # one test
@@ -115,8 +115,8 @@ The backend is a uv workspace of packages, each `packages/<name>/src/tradedisha/
 in `packages/<name>/tests/`: `core`, the connectors `upstox`, `ctrader` and `coinbase`, the
 markets `macro`, `nse`, `shares` and `bullion`, the feature `trade` (paper trades, the bank, the
 hints), and `testsupport` (development only). `apps/full`, `apps/nse`, `apps/shares` and
-`apps/bullion` each hold one declaration (`core:apps.py:AppDeclaration`); tests that need the
-whole app are in `backend/apps/full/tests/`. Paths below are written `<package>:<path in the
+`apps/bullion` each hold one declaration (`core:apps.py:AppDeclaration`); tests that start
+an app are in its `tests/` (`apps/full/tests/` for two markets at once). Paths below are written `<package>:<path in the
 package>`. The layering is checked by `backend/packages/core/tests/test_boundaries.py`: core ←
 connectors, core ← trade, core ← shares, core ← macro ← {nse, bullion}; markets never import a
 connector nor each other, nothing imports `trade`, and core imports no market (its list of known
@@ -560,6 +560,9 @@ generation. Within a package the layering holds by convention: `api` depends on 
   `--import-mode=importlib`, so a test folder has no `__init__.py` and test modules import
   only from `tradedisha.*`.
 - pytest runs with `asyncio_mode = "auto"`; async tests need no marker.
+- **A test lives in the lowest place that can run it** (spec §29.2): its package, then its market's
+  lean app (`apps/<app>/tests`), and `apps/full/tests` only for two markets at once or the whole
+  suite. The `client` and `settings` fixtures start the app whose folder the test is in.
 - `make test` (`testsupport:affected.py`, spec §29.1) picks tests by the code they run (testmon) and
   the definitions they import. A test that reads the repository's files as text goes in its
   `READS` table with what it reads (`core:tests/test_reads.py` checks). Never pass testmon
@@ -573,7 +576,7 @@ generation. Within a package the layering holds by convention: `api` depends on 
   condition, never sleep for a guess. A market's or connector's helpers go in its own module,
   which imports it (`testsupport:nse.py`: `nse_of`, `wait_for_chain`, `hold_option_prices`, ...;
   `shares.py`: `shares_of`; `bullion.py`: `bullion_of`; `macro.py`: `macro_of`), never in
-  `app.py`. `FullSettings` (`settings.py`, the `settings` fixture) is for the full app's tests; a
+  `app.py`. `FullSettings` (`settings.py`) is for the full app's tests; a
   lean app's tests build theirs with `testsupport:apps.py:app_settings`. A test that opens a paper
   trade on the synthetic feed calls `hold_option_prices` first, or the random walk can hit its
   target or stop mid-test.

@@ -10,28 +10,30 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from tradedisha.bullion.config import BullionSettings
 from tradedisha.bullion.engine.bias import BullionBiasEngine
 from tradedisha.bullion.engine.desk import BullionDesk
 from tradedisha.bullion.engine.signals import BullionSignalEngine
 from tradedisha.bullion.market.part import BullionMarket
 from tradedisha.bullion.market.tracker import BullionContract, BullionTracker
 from tradedisha.bullion.market.us_events import UsEvent
+from tradedisha.bullion.parameters import BULLION_SECTION
 from tradedisha.core.app_state import AppState
 from tradedisha.core.clock import MarketCalendar, MarketClock, epoch_ms_now, ms_to_ist
-from tradedisha.core.engine.aggregator import Bias, Label
-from tradedisha.core.engine.bias_common import BiasComputed, OverlayPoint
+from tradedisha.core.config import REPO_ROOT
+from tradedisha.core.engine.bias_common import BiasComputed
 from tradedisha.core.engine.signal_common import Signal
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.instruments.models import Instrument
 from tradedisha.core.market.candles import Candle
 from tradedisha.core.market.session import Session
+from tradedisha.core.modules import seed_file
+from tradedisha.core.parameters import ParameterService
 from tradedisha.core.store.db import connect
 from tradedisha.testsupport.app import app_state, feed_session, on_loop, publish
+from tradedisha.testsupport.bias import computed
 from tradedisha.testsupport.bullion_params import bullion_params
 from tradedisha.testsupport.clock import M, ist_ms
-from tradedisha.testsupport.params import app_parameters
 
 DAY = date(2026, 11, 16)  # a Monday
 GOLD_KEY = "MCX_FO|495213"
@@ -111,9 +113,7 @@ class BiasHarness:
 
 
 def bullion_bias(metal: str, minute_ts: int, value: float) -> BiasComputed:
-    label: Label = "Bullish" if value >= 0.2 else "Bearish" if value <= -0.2 else "Neutral"
-    b = Bias(value, label, round(abs(value) * 100), {}, {}, [], False)
-    return BiasComputed(metal, minute_ts, b, OverlayPoint(minute_ts, None, None, None, None, 0))
+    return computed(metal, minute_ts, value)
 
 
 class SignalHarness:
@@ -130,7 +130,8 @@ class SignalHarness:
         self.now = now
         self.live = True
         self.conn = connect(tmp_path / "s.sqlite")
-        app_parameters(self.conn, BullionSettings(_env_file=None), "bullion").load()  # version 1
+        seeds = {BULLION_SECTION.name: seed_file(REPO_ROOT, BULLION_SECTION.name)}
+        ParameterService(self.conn, [BULLION_SECTION], seeds).load()  # version 1, for the signals
         self.params = bullion_params()
         self.mcx = MarketClock(
             market_open=time(9, 0),
@@ -188,6 +189,14 @@ def gold_minute(client: TestClient, value: float = 0.8, *, ltp: float = 135_000.
     publish(client, Tick(key=GOLD_KEY, ts=now, ltp=ltp), now)
     on_loop(client, desk.signals.on_bias, bullion_bias("GOLD", now - M, value), now)
     return now
+
+
+def gold_signal(client: TestClient) -> str:
+    """A GOLD signal on offer at 135,000 in the running app; its id."""
+    attach_desk(client)
+    gold_minute(client)
+    active = client.get("/api/signals/active").json()
+    return next(str(s["id"]) for s in active if s["index"] == "GOLD")
 
 
 GOLDM_KEY = "MCX_FO|575011"

@@ -11,7 +11,9 @@ from pathlib import Path
 
 import pytest
 
+from tradedisha.testsupport import plugin
 from tradedisha.testsupport.affected import (
+    APP_FIXTURES,
     READS,
     Choice,
     Reach,
@@ -124,8 +126,15 @@ FILES = {
     "backend/packages/core/tests/test_random_every.py": (
         "from tradedisha.core.modules import select_app\n@given(x=integers())\ndef test_x(x): ...\n"
     ),
+    "backend/packages/bullion/src/tradedisha/bullion/desk.py": "OFFSET = 20\n",
+    "backend/packages/testsupport/src/tradedisha/testsupport/plugin.py": (
+        "from tradedisha.core.main import create_app\n"
+    ),
     "backend/apps/full/tests/test_app.py": "def test_x(client): ...\n",
-    "backend/apps/full/tests/test_random_app.py": "@given(x=integers())\ndef test_x(x): ...\n",
+    "backend/apps/full/tests/test_routes.py": "import importlib\ndef test_x(): ...\n",
+    "backend/apps/full/tests/test_no_app.py": "def test_x(tmp_path): ...\n",
+    "backend/apps/nse/tests/test_nse_app.py": "def test_x(client): ...\n",
+    "backend/apps/nse/tests/test_paper.py": "import tradedisha.nse.bias\ndef test_x(): ...\n",
 }
 
 
@@ -143,11 +152,24 @@ def repo(tmp_path: Path) -> Path:
     [
         (
             "core/src/tradedisha/core/clock.py",
-            {"core/clock", "core/idle", "nse/bias", "nse/random"},
+            {
+                "core/clock",
+                "core/idle",
+                "nse/bias",
+                "nse/random",
+                "apps/nse/nse_app",
+                "apps/nse/paper",
+            },
         ),
-        ("core/src/tradedisha/core/idle.py", {"core/idle"}),  # nse's bias takes only its types
+        # nse's bias takes only its types
+        ("core/src/tradedisha/core/idle.py", {"core/idle", "apps/nse/nse_app"}),
+        # a lean app loads its own packages, and a test of it that starts none what it imports
+        ("bullion/src/tradedisha/bullion/desk.py", set()),
         # run by importing nse.store.flow
-        ("nse/src/tradedisha/nse/store/__init__.py", {"nse/bias", "nse/random"}),
+        (
+            "nse/src/tradedisha/nse/store/__init__.py",
+            {"nse/bias", "nse/random", "apps/nse/nse_app", "apps/nse/paper"},
+        ),
         ("nse/tests/deep/conftest.py", {"nse/deep/deep"}),
         ("nse/tests/test_bias.py", {"nse/bias"}),
     ],
@@ -159,20 +181,31 @@ def test_a_definition_reaches_the_tests_that_import_it(
     want = set()
     if "/src/" in changed:
         # the full app runs every package, and so do a test and a tool that load them all; a test
-        # that only imports core's loader does not
+        # that only imports core's loader does not, nor one of the full app's that starts nothing
         want = {
             "backend/apps/full/tests/test_app.py",
-            "backend/apps/full/tests/test_random_app.py",
+            "backend/apps/full/tests/test_routes.py",
             "backend/packages/core/tests/test_every.py",
             "backend/packages/core/tests/test_env.py",
             "backend/packages/core/tests/test_random_every.py",
         }
     for t in tests:
-        pkg, _, name = t.partition("/")
+        root = "backend/apps/" if t.startswith("apps/") else "backend/packages/"
+        pkg, _, name = t.removeprefix("apps/").partition("/")
         folder, _, stem = name.rpartition("/")
-        where = f"backend/packages/{pkg}/tests/" + (f"{folder}/" if folder else "")
+        where = f"{root}{pkg}/tests/" + (f"{folder}/" if folder else "")
         want.add(f"{where}test_{stem}.py")
     assert found == want
+
+
+def test_a_test_that_starts_an_app_is_known_by_the_fixtures_it_asks_for() -> None:
+    """`APP_FIXTURES` are those the plugin gives, whatever they are called."""
+    given = {
+        name
+        for name, value in vars(plugin).items()
+        if type(value).__name__ == "FixtureFunctionDefinition"
+    }
+    assert given == APP_FIXTURES
 
 
 def test_a_removed_module_reaches_the_tests_that_still_import_it(repo: Path) -> None:

@@ -4726,8 +4726,9 @@ The backend's are chosen by `testsupport:affected.py`, in one parallel run (the 
 - **By what a file defines** (`testsupport:definitions.py`). testmon does not see a constant, a
   model's field or default, or a route's path that a test uses without running code of that
   file. A changed one adds every test that imports its file, directly or through other modules
-  (`testsupport:imports.py`). An app's tests count as importing every package of the app, since
-  they load them by name, and so does a test or a tool that loads whatever is installed.
+  (`testsupport:imports.py`). A test that starts an app, by its fixture or by core's loader, counts
+  as importing every package of that app, which are loaded by name; a tool that loads whatever is
+  installed imports them all.
 - **Property tests** run different code each time, as their examples are random. One runs whenever
   a file it imports changes.
 - **By what a test reads.** Tests that read the source tree, the documents or the page's types as
@@ -4741,6 +4742,25 @@ keep its record on a server (`--tmnet`); that is never used, so nothing leaves t
 The page's are `vitest run --changed`: the test files that import a file changed since the last
 commit. The test configuration, the packages and a backend app's declaration, which the page's
 tests read as text, run them all (`forceRerunTriggers` in `frontend/vite.config.ts`).
+
+### 29.2 Where a test lives
+
+A test lives in the lowest place that can run it, as that decides how many changes run it:
+
+| The test needs | It is in |
+|---|---|
+| one package, and what that imports | `packages/<name>/tests` |
+| a running app, or a market with `trade` | the lean app of its market: `apps/nse/tests`, `apps/shares/tests`, `apps/bullion/tests` |
+| two markets at once, or every package | `apps/full/tests` |
+
+- The `client`, `settings` and `mcx_client` fixtures (`testsupport:plugin.py`) start the app whose
+  folder the test is in; a test outside `apps/` that asks for one fails. `mcx_client` has MCX
+  prices; in the others the MCX markets are empty and a test attaches its own.
+- A session without an app around it names its app (`testsupport:session.py:make_session`).
+- What stays in the full app: one market's ticks never reaching another's
+  (`backend/apps/full/tests/market/test_side_markets.py`), one bank and one database for every app, the order of the modules, and what every package
+  declares: settings, parameter sections, schemas, event kinds, routes and the app lists.
+- Each app gate checks that its app's tests import nothing the app leaves out.
 
 ---
 

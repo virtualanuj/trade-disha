@@ -37,6 +37,11 @@ def names_in(source: str, *, types: bool = True) -> frozenset[str]:
     return frozenset(_names(ast.parse(source), types=types))
 
 
+def arguments_in(source: str) -> set[str]:
+    """The names of the arguments of its functions: in a test file, the fixtures it asks for."""
+    return {n.arg for n in ast.walk(ast.parse(source)) if isinstance(n, ast.arg)}
+
+
 @cache
 def imported(path: Path) -> frozenset[str]:
     """`names_in` a file."""

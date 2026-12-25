@@ -312,7 +312,7 @@ The session decides **what to listen to** before any data flows.
    wires everything once.
 
 Tests: `backend/apps/full/tests/market/test_session_order.py`,
-`backend/apps/full/tests/test_session_renewal.py`.
+`backend/apps/nse/tests/test_session_renewal.py`.
 
 #### Step 1: data collection
 
@@ -603,7 +603,7 @@ Tests: `backend/packages/nse/tests/test_signals.py` (table-driven lifecycle).
 
 Tests: `backend/packages/nse/tests/test_signals.py`,
 `backend/packages/nse/tests/test_live_levels.py`,
-`backend/apps/full/tests/test_level_rounding.py`.
+`backend/apps/nse/tests/test_level_rounding.py`.
 
 #### Step 10: to the screen
 
@@ -653,7 +653,7 @@ Only one signal can be active per index; the next one can fire once it has ended
   for the cost instead: what a change does to each app's CPU, memory and disk.
 
 Tests: `backend/packages/nse/tests/test_outcomes.py`,
-`backend/apps/full/tests/test_scorecard_api.py`, `backend/packages/nse/tests/tools/`.
+`backend/apps/nse/tests/test_scorecard_api.py`, `backend/packages/nse/tests/tools/`.
 
 #### Step 13: gold and silver, what differs
 
@@ -727,7 +727,7 @@ Tests: `backend/packages/bullion/tests/test_bias.py`,
    contribution, the frames it handles, its store; `defaultLots` if it trades, and its trade
    buttons through `useTicket()`), `types.ts` mirroring its schemas, and
    `modules/<name>/test/fixtures.ts`; list it in the app files that load it.
-10. **Tests and docs.** Its tests beside it, shared helpers in `testsupport:<name>.py`; `make
+10. **Tests and docs.** Its tests beside it, those that start an app in its lean app (spec §29.2), shared helpers in `testsupport:<name>.py`; `make
     test` runs those a change needs, and `make check` every test and the app gates (`make gate
     APP=…` one). spec.md gets a part, signal.md a part
     if it signals, dd.md its terms.

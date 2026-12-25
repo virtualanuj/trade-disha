@@ -164,7 +164,7 @@ In the order they were built; the sections below follow the same order.
 | E102 | The greeks | 24/12/2026 | built: recorded, shown, and in the signals (off) |
 | E103 | Paper trading NSE shares: app lists, seeing shares, buying and selling, company events, short selling, margin funding, auctions | 24/12/2026, code review 25/12/2026 | built; the auctions, the charges and the disk's growth still to be seen live |
 | — | Docs compaction | 25/12/2026 | done |
-| E104 | Run only the tests a change needs | 25/12/2026 | stage 1 of 3 built: `make test`, and `make check` in half the time |
+| E104 | Run only the tests a change needs | 25/12/2026 | stages 1 and 2 of 3 built: `make test`, `make check` in half the time, and each test in the smallest app that can run it |
 | E86 | A cloud server | — | planned: [deploy.md](deploy.md), Part 3 |
 | S3 | Switch the trigger on, on evidence | — | planned: after five live sessions of shadow data |
 
@@ -3241,7 +3241,11 @@ the figures and the proof are in [refactor.md](refactor.md).
    `make check` in parallel, and the app gates down to what only they can show (spec §29.1). On the
    way: 42 writes in tests moved to the app's loop, as they made a test fail at random.
 2. **Each test runs the smallest app that can run it.** The tests of `apps/full/tests` that need one
-   market move to its lean app or its package.
+   market move to its lean app or its package (spec §29.2): 751 tests there become 238. The `client`
+   and `settings` fixtures start the app whose folder the test is in, and `affected.py` counts a
+   lean app's tests as reaching only that app's packages. On the way: the bullion-only app's 10 s and
+   30 s charts did not follow the price, as only NSE's part gave the charts their ticks. The session
+   does now, for every market (spec §5.2).
 3. **The costly files split:** `core:connections.py`, `trade:trades.py`, `trade:bank.py` and
    `trade:shares/book.py`.
 

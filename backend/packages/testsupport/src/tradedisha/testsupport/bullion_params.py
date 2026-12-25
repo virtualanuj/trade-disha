@@ -7,6 +7,8 @@ from collections.abc import Mapping
 from typing import Any
 
 from tradedisha.bullion.parameters import BullionParams
+from tradedisha.core.parameters import ParameterSet
+from tradedisha.core.parameters.model import CoreParams
 
 EXAMPLE: dict[str, dict[str, object]] = {
     "bullion": {
@@ -29,3 +31,8 @@ def bullion_params(over: Mapping[str, Mapping[str, Any]] | None = None) -> Bulli
     return BullionParams.model_validate(
         {g: {**EXAMPLE.get(g, {}), **groups.get(g, {})} for g in {*EXAMPLE, *groups}}
     )
+
+
+def bullion_set(bullion: BullionParams) -> ParameterSet:
+    """A bullion session's set in force, with this section."""
+    return ParameterSet({"core": CoreParams(), "bullion": bullion}, {})

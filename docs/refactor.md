@@ -110,15 +110,78 @@ What it can still miss: a test that reads a file in a way nothing declares, and 
 test reaches only on some runs and that is not a property test. `make check`, before a commit, runs
 everything.
 
-**What is left to gain:** a changed default or constant still runs two tests in five, because every
-test of the full app loads every package. That is stage 2.
+### 2.2 Each test in the smallest app that can run it
+
+`apps/full/tests` held 751 tests, nearly all of them there because the full app was the only one the
+fixtures could start. 513 moved to the app of their one market (338 to `apps/nse`, 158 to
+`apps/bullion`, 17 to `apps/shares`); 238 stay.
+
+- **A test starts the app whose folder it is in.** `client`, `settings` and `mcx_client` read the
+  app from the test's path, so moving a file is all it takes. A lean app starts only its own
+  markets, and its tests pass where no others are installed.
+- **29 files tested several markets.** Those whose tests were really separate were split by market
+  under the same file name. What both halves need went to `testsupport` once.
+- **What stays in `apps/full/tests`** needs two markets at once (one market's ticks never reach
+  another's candles, one bank for all) or looks at the whole suite (the app lists, the gates, the
+  settings, the parameter sections).
+- **The picker follows the apps.** A changed definition in `shares` no longer picks the NSE app's
+  tests, which pass without that package installed (the app's gate shows it).
+
+| Tests that a changed definition picks, half of the files need no more than | Stage 1 | Stage 2 |
+|---|---|---|
+| `shares` | 1,047 | 416 |
+| `coinbase` | 1,065 | 495 |
+| `ctrader` | 1,062 | 492 |
+| `bullion` | 1,064 | 606 |
+| `nse` | 1,066 | 641 |
+| `upstox` | 1,165 | 904 |
+| `macro` | 1,115 | 914 |
+| `trade` | 1,300 | 1,113 |
+| `core` | 1,163 | 990 |
+| Any file | 1,076 | 786 |
+
+`core`, `macro` and `trade` gain least: every app loads them.
+
+| `make test`, a default changed in | Stage 1 | Stage 2 |
+|---|---|---|
+| `nse:config.py` | 1,096 tests, 14 s | 672 tests, 10 s |
+| `shares:config.py` | not measured | 434 tests, 8 s |
+
+**No test was lost.** The names before and after were compared. One is gone: a case of a table that
+needed an app without MCX prices, now a test of its own (`test_a_ticket_with_no_mcx_prices_says_why`).
+
+**What the moves showed up:**
+
+- **A fault in the bullion-only app.** Its 10 s and 30 s charts did not follow the price until the
+  app was restarted. NSE's part gave the charts their ticks, for every market, so an app without NSE
+  had none. No test saw it because every chart test ran in the full app. The session feeds them now.
+- **A gap in a check.** The test that every route runs on the app's loop listed the packages to look
+  at by hand, and had missed `trade` and `shares`. It finds them itself now; both were in order.
+- **Two tests that could fail at random**, both because the running app closed a real minute in the
+  middle of the test: one compared stored biases for the minute that had just ended, the other had
+  its signal reversed before it was traded. The safety trial met the first; running it sixteen times
+  across a minute's end showed the second. The tests no longer share a minute, or a signal, with
+  the running engine.
+
+**Is the choice still safe?** The same trial, with new random breakages: 115 changes tried, 55 broke
+at least one test. For 54 every failing test was picked. For a change in a function half the picks
+were 58 tests or fewer (at most 404); for a changed default or constant, half were 690 or fewer.
+
+The last one is a limit, and harmless. It left an NSE module that could not be imported, and 132
+tests of the bullion and shares apps failed without being picked: on this machine every market is
+installed, and an app imports each one before it keeps its own. The run was red all the same, with
+145 picked tests failing. Another market's app can only suffer from a market that does not load or
+that clashes with another, and both fail that market's own tests or the full app's.
 
 ## 3. Rules for a test that stays cheap
 
 1. **Test at the lowest place that can run it**: a pure function in its package; a market's behaviour
-   in its lean app; the full app only for what needs two markets at once or checks the whole suite.
+   in its lean app; the full app only for what needs two markets at once or checks the whole suite
+   (spec §29.2).
 2. **Start an app only to test the app.** Most of a market's logic can be called directly.
 3. **A test that reads the repository's files** goes in `READS` (`testsupport:affected.py`), or no
    change to them will run it.
 4. **Write to a running app through `on_loop`**, never from the test's own thread.
 5. **Wait for a condition**, never sleep for a guess: the tests share the machine with seven others.
+6. **A running app closes real minutes.** Do not write rows for the minute that is ending now; use
+   earlier ones.

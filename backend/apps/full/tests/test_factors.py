@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from tradedisha.bullion.engine.bias import run_bullion_indicators
@@ -30,9 +29,7 @@ from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import SPEC, build_synthetic_master
 from tradedisha.nse.market.chain import ChainState
 from tradedisha.nse.parameters import NSE_SECTION, NiftyFactors, NseParams
-from tradedisha.testsupport.app import app_state, next_frame, on_loop, read_hello
-from tradedisha.testsupport.nse import nse_of
-from tradedisha.testsupport.params import app_parameters
+from tradedisha.testsupport.apps import app_parameters
 from tradedisha.testsupport.settings import FullSettings, full_params
 
 SHIPPED_NSE = REPO_ROOT / "config" / "nse" / "params.toml"
@@ -184,47 +181,6 @@ def test_a_typed_save_keeps_the_switches_in_force(svc: ParameterService) -> None
 
 
 # -- over the API and into the bias ----------------------------------------------------
-
-
-def test_the_api_flips_a_factor_and_announces_the_version(client: TestClient) -> None:
-    with client.websocket_connect("/ws") as ws:
-        read_hello(ws)
-        r = client.put("/api/parameters/factors/NIFTY/ema_cross", json={"enabled": False})
-        assert r.status_code == 200
-        assert (r.json()["version"], r.json()["tag"]) == (2, "Factor NIFTY.ema_cross: off")
-        assert r.json()["params"]["nse"]["factors"]["ema_cross"] == "off"
-        frame = next_frame(ws, "parameters")
-    assert frame["payload"]["version"] == 2
-    td = app_state(client)
-    assert (
-        switched_off(td.session.params().section(NseParams).factors) == {"ema_cross"} | OFF_AT_FIRST
-    )
-
-
-def test_the_api_refuses_an_unknown_scope_or_factor(client: TestClient) -> None:
-    put = client.put
-    unknown = put("/api/parameters/factors/FINNIFTY/pcr", json={"enabled": False})
-    assert unknown.status_code == 422
-    assert unknown.json()["detail"] == [
-        {"field": "factors", "message": "FINNIFTY is not a market of this app"}
-    ]
-    bad = put("/api/parameters/factors/GOLD/gift_nifty", json={"enabled": False})
-    assert bad.status_code == 422
-    assert bad.json()["detail"] == [
-        {"field": "factors", "message": "GOLD has no factor gift_nifty"}
-    ]
-    assert client.get("/api/parameters").json()["version"] == 1
-
-
-def test_the_next_bias_leaves_out_a_factor_switched_off(client: TestClient) -> None:
-    client.put("/api/parameters/factors/NIFTY/pcr", json={"enabled": False})
-    td = app_state(client)
-    engine = nse_of(td.session).bias
-    assert engine is not None
-    on_loop(client, engine.evaluate, "NIFTY", 0)
-    nifty = {c.result.name: c for c in engine.latest["NIFTY"].bias.contributions}
-    assert (nifty["pcr"].enabled, nifty["pcr"].weight) == (False, 0.0)
-    assert nifty["ema_cross"].enabled
 
 
 def test_a_breakdown_stored_before_switches_existed_reads_as_on() -> None:

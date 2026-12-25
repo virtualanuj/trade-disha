@@ -10,17 +10,11 @@ from __future__ import annotations
 import importlib
 import inspect
 import pkgutil
-import threading
 
-import pytest
 from fastapi import APIRouter
 from fastapi.routing import APIRoute
-from fastapi.testclient import TestClient
 
-from tradedisha.testsupport.app import feed_session, wait_until
-from tradedisha.testsupport.nse import fire_index_signal, hold_option_prices, nse_of
-from tradedisha.testsupport.trade import manager_of
-from tradedisha.trade.desk import TradeDesk
+from tradedisha.testsupport.apps import PACKAGES
 
 # Routes that touch nothing the loop changes and may block, so they stay in the threadpool.
 # (`/data/usage` counts millions of ticks on a read-only connection of its own, in a worker
@@ -31,7 +25,7 @@ THREADED = {
 
 
 # Every package that serves routes (the app wraps included routers, so walk the modules).
-API_PACKAGES = ("core", "upstox", "ctrader", "nse", "bullion")
+API_PACKAGES = sorted(p.parent.name for p in PACKAGES.glob("*/src/tradedisha/*/api"))
 
 
 def _routes() -> list[APIRoute]:
@@ -49,49 +43,9 @@ def _routes() -> list[APIRoute]:
 
 def test_every_route_but_the_listed_ones_runs_on_the_loop() -> None:
     routes = _routes()
+    assert {"core", "nse", "shares", "bullion", "trade"} <= set(API_PACKAGES)
     assert len(routes) > 30  # the walk found the routers
     sync = sorted(
         r.endpoint.__name__ for r in routes if not inspect.iscoroutinefunction(r.endpoint)
     )
     assert sync == sorted(THREADED)
-
-
-def test_two_clicks_on_one_signal_open_one_trade(client: TestClient) -> None:
-    hold_option_prices(client)
-    sid = fire_index_signal(client)
-    s = feed_session(client)
-    start = threading.Barrier(2)
-    codes: list[int] = []
-
-    def click() -> None:
-        start.wait()
-        codes.append(client.post("/api/paper-trades", json={"signal_id": sid}).status_code)
-
-    threads = [threading.Thread(target=click) for _ in range(2)]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join()
-
-    assert sorted(codes) == [201, 409]
-    paper = manager_of(nse_of(s).book)
-    assert len(paper.open_trades) == 1
-    assert TradeDesk.of(s).bank.summary().open_trades == 1
-
-
-def test_a_failing_housekeeping_step_does_not_stop_the_others(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Before, one exception (a deque changed mid-read) ended the loop for good: no more
-    lapses, square-off or gap tracking."""
-    s = feed_session(client)
-    assert nse_of(s).book is not None
-    ticks: list[int] = []
-
-    def broken() -> None:
-        raise RuntimeError("deque mutated during iteration")
-
-    monkeypatch.setattr(s.tick_store, "flush", broken)
-    monkeypatch.setattr(nse_of(s).book, "tick", ticks.append)
-    # the loop runs every 0.5 s: a second pass came after the failing flush
-    wait_until(lambda: len(ticks) >= 2, what="two housekeeping passes")

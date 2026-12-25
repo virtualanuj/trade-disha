@@ -1,4 +1,4 @@
-"""A whole session with no app around it: the full app's markets on a database in `tmp_path`,
+"""A whole session with no app around it: an app's markets on a database in `tmp_path`,
 its clock moved by the test, and ticks recorded for it to replay."""
 
 from __future__ import annotations
@@ -7,6 +7,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
+from tradedisha.core.appsettings import settings_class
 from tradedisha.core.clock import DrivenClock, ms_to_ist
 from tradedisha.core.events import EventBus
 from tradedisha.core.feed.provider import Tick
@@ -17,18 +18,20 @@ from tradedisha.core.metrics.latency import LatencyTracker
 from tradedisha.core.modules import app_modules, parameter_service, select_app
 from tradedisha.core.store.db import connect
 from tradedisha.core.store.ticks import TickStore, TickTable
-from tradedisha.testsupport.settings import FullSettings
 
 
 def make_session(
     tmp_path: Path,
     start_ms: int,
-    **settings: Any,  # noqa: ANN401 -- FullSettings' own fields, checked by it
+    *,
+    app: str = "full",
+    **settings: Any,  # noqa: ANN401 -- the app's own settings, checked by their class
 ) -> tuple[Session, DrivenClock]:
     """A session not yet started, at `start_ms` by its clock, and that clock. `settings` go
-    over a NIFTY-only synthetic feed that replays flat out; `app` picks the markets."""
+    over a NIFTY-only synthetic feed that replays flat out."""
     defaults = {
         "_env_file": None,
+        "app": app,
         "db_path": tmp_path / "t.sqlite",
         "data_dir": tmp_path,
         "feed_provider": "synthetic",
@@ -37,7 +40,7 @@ def make_session(
         "synthetic_shares": 0,
         "strike_window": 2,
     }
-    cfg = FullSettings(**defaults | settings)
+    cfg = settings_class(app)(**defaults | settings)
     conn = connect(cfg.db_path)
     driven = DrivenClock(ms_to_ist(start_ms))
     modules = app_modules(select_app(cfg.app))

@@ -22,7 +22,7 @@ from tradedisha.core.parameters.schema import describe
 from tradedisha.core.parameters.service import load_section, validate_section
 from tradedisha.core.store.db import connect
 from tradedisha.nse.parameters import NseParams
-from tradedisha.testsupport.params import app_parameters
+from tradedisha.testsupport.apps import app_parameters
 from tradedisha.testsupport.settings import FullSettings
 
 SECTIONS = param_sections(installed_modules().values())

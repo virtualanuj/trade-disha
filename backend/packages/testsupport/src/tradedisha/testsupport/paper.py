@@ -6,8 +6,7 @@ from __future__ import annotations
 from datetime import date, datetime, time
 
 from tradedisha.core.clock import IST, MarketCalendar, MarketClock
-from tradedisha.core.engine.aggregator import Bias, Label
-from tradedisha.core.engine.bias_common import BiasComputed, OverlayPoint
+from tradedisha.core.engine.bias_common import BiasComputed
 from tradedisha.core.engine.signal_common import Signal
 from tradedisha.core.engine.trading import Price
 from tradedisha.core.feed.bus import StampedTick
@@ -19,6 +18,7 @@ from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
 from tradedisha.nse.market.chain import ChainState
 from tradedisha.nse.parameters import NseParams
+from tradedisha.testsupport.bias import computed
 from tradedisha.testsupport.clock import M, ist_ms
 from tradedisha.testsupport.nse_params import nse_params
 from tradedisha.trade.bank import PaperBank
@@ -33,9 +33,7 @@ def at(h: int, m: int, s: int = 0, day: date = TODAY) -> int:
 
 
 def nifty_bias(minute_ts: int, value: float) -> BiasComputed:
-    label: Label = "Bullish" if value >= 0.2 else "Bearish" if value <= -0.2 else "Neutral"
-    b = Bias(value, label, round(abs(value) * 100), {}, {}, [], False)
-    return BiasComputed("NIFTY", minute_ts, b, OverlayPoint(minute_ts, None, None, None, None, 0))
+    return computed("NIFTY", minute_ts, value)
 
 
 class IndexPaperHarness:

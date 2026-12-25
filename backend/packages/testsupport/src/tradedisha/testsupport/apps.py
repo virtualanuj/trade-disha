@@ -4,6 +4,8 @@ lean apps' smoke test (decision 14)."""
 
 from __future__ import annotations
 
+import sqlite3
+from collections.abc import Mapping
 from importlib.metadata import entry_points, requires
 from importlib.util import find_spec
 from pathlib import Path
@@ -15,6 +17,8 @@ from packaging.requirements import Requirement
 from tradedisha.core.apps import APP_GROUP, AppDeclaration, app_names
 from tradedisha.core.appsettings import settings_class
 from tradedisha.core.config import REPO_ROOT, CoreSettings
+from tradedisha.core.modules import app_modules, parameter_service, select_app
+from tradedisha.core.parameters import ParameterService
 from tradedisha.testsupport.app import next_frame, read_hello
 
 if TYPE_CHECKING:
@@ -48,6 +52,14 @@ def check_declaration(name: str) -> None:
     assert "exchange_feed" in app.bindings  # every market needs the exchange feed
 
 
+def app_of_test(path: Path) -> str:
+    """The app whose tests are in the folder `path` is in (`apps/<app>/tests`, spec §29.2)."""
+    parts = path.parts
+    folders = [i for i, part in enumerate(parts) if part == "apps" and parts[i + 2] == "tests"]
+    assert folders, f"{path} is not in an app's tests: only those start an app"
+    return parts[folders[-1] + 1]
+
+
 def settings_defaults(tmp_path: Path) -> dict[str, Any]:
     """The settings every app test starts from: the synthetic feed, a database and logs in
     `tmp_path`, and none of the developer's `.env` (a key the app does not read is ignored)."""
@@ -66,10 +78,21 @@ def settings_defaults(tmp_path: Path) -> dict[str, Any]:
 
 
 def app_settings(app: str, tmp_path: Path, **overrides: Any) -> CoreSettings:  # noqa: ANN401
-    """`app`'s own settings class (`core:appsettings.settings_class`) with the test defaults:
-    a lean app's tests use it, since `FullSettings` needs every package."""
+    """`app`'s own settings class (`core:appsettings.settings_class`) with the test defaults."""
     values = settings_defaults(tmp_path) | {"app": app} | overrides
     return settings_class(app)(**values)
+
+
+def app_parameters(
+    conn: sqlite3.Connection,
+    settings: CoreSettings,
+    app: str = "full",
+    *,
+    seeds: Mapping[str, Path] | None = None,
+) -> ParameterService:
+    """An app's parameter service on `conn`, seeded from the home folder's files (not
+    loaded yet)."""
+    return parameter_service(conn, settings, app_modules(select_app(app)), seeds=seeds)
 
 
 def left_out(name: str) -> set[str]:
