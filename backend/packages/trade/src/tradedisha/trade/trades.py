@@ -256,8 +256,7 @@ class PaperTradeManager[P]:
             opening_cash=money.opening.cash if self.bank else None,
             product=product,
         )
-        self._signals.mark_traded(signal.id, now)
-        self._opened(trade)
+        self._opened(trade, lambda: self._signals.mark_traded(signal.id, now))
         return trade
 
     def quote_manual(
@@ -422,9 +421,10 @@ class PaperTradeManager[P]:
             raise PaperError(bad)
         now = self._clock.now_ms()
         edited = replace(trade, target_price=target, stop_price=stop, levels_edited=True)
+        # stored before they are watched: levels that cannot be written are not in force
+        self.store.with_levels(edited, LevelChange(trade.id, now, target, stop, price.ltp, "edit"))
         self.open_trades[trade.id] = edited
-        self.store.add_levels(LevelChange(trade.id, now, target, stop, price.ltp, "edit"))
-        self._save(edited)
+        self._publish(edited)
         log.info("paper trade %s levels now target %.2f stop %.2f", trade.id, target, stop)
         return edited
 
@@ -470,7 +470,6 @@ class PaperTradeManager[P]:
             if day > self._carry_limit(trade.expiry):
                 raise PaperError("past the square-off time of its last day")
         switched = replace(trade, product=product, square_off_day=day.isoformat() if day else None)
-        self.open_trades[trade.id] = switched
         self._save(switched)
         log.info("paper trade %s is now %s", trade.id, product)
         return switched
@@ -538,9 +537,7 @@ class PaperTradeManager[P]:
         for trade in [x for x in self.open_trades.values() if x.index == b.index]:
             warning: Warning | None = "bias_reversed" if trade.direction in opposing else None
             if warning != trade.warning:
-                updated = replace(trade, warning=warning)
-                self.open_trades[trade.id] = updated
-                self._save(updated)
+                self._save(replace(trade, warning=warning))
         if self._feed_live():
             now = self._clock.now_ms()
             for trade in [x for x in self.open_trades.values() if x.index == b.index]:
@@ -717,9 +714,7 @@ class PaperTradeManager[P]:
             new = due if due is None or trade.call_due is None else trade.call_due
             if new == trade.call_due or (new is not None and trade.id not in self._marks):
                 continue
-            updated = replace(trade, call_due=new)
-            self.open_trades[trade.id] = updated
-            self._save(updated)
+            self._save(replace(trade, call_due=new))
             log.info("paper trade %s margin call: %s", trade.id, "met" if new is None else "made")
 
     def _answer_calls(self, now: int, *, live: bool) -> None:
@@ -877,10 +872,9 @@ class PaperTradeManager[P]:
                 first_exit_hint_ts=now,
                 first_exit_hint_price=exit_price,
             )
-        self.open_trades[trade.id] = updated
         self.store.add_hint(HintChange(trade.id, now, h.kind, h.reason, exit_price))
-        self._best_unsaved.discard(trade.id)
         self._save(updated)
+        self._best_unsaved.discard(trade.id)
 
     def _ends(self, trade: PaperTrade, today: date) -> tuple[int | None, str]:
         """When the app ends the trade today and how the hint words it; None on any other day,
@@ -924,17 +918,20 @@ class PaperTradeManager[P]:
             raise PaperError("no such contract to trade here", not_found=True)
         return c
 
-    def _opened(self, trade: PaperTrade) -> None:
-        """Track a new trade, hold its contract on the feed, record its entry levels and
-        publish it."""
+    def _opened(self, trade: PaperTrade, stored: Callable[[], object] | None = None) -> None:
+        """Store a new trade with its entry levels, then track it, hold its contract on the
+        feed and publish it. The row comes first: a trade that cannot be written is not
+        open, and its signal stays to be taken (spec §8.1). `stored` runs once it is."""
+        t = trade
+        self.store.with_levels(
+            t, LevelChange(t.id, t.entry_ts, t.target_price, t.stop_price, t.entry_price, "entry")
+        )
+        if stored:
+            stored()
         if self._hold and trade.instrument_key not in self.held_keys():
             self._hold(SubscriptionChange(trade.index, add=[trade.instrument_key], remove=[]))
         self._track(trade)
-        t = trade
-        self.store.add_levels(
-            LevelChange(t.id, t.entry_ts, t.target_price, t.stop_price, t.entry_price, "entry")
-        )
-        self._save(trade)
+        self._publish(trade)
         log.info(
             "paper trade %s opened%s %s @ %.2f",
             trade.id,
@@ -993,20 +990,26 @@ class PaperTradeManager[P]:
             warning=None,
             call_due=None,
         )
+        # The row first: a close that cannot be written leaves the trade open and watched,
+        # so the next tick tries again, and the book never disagrees with the bank.
+        self.store.upsert(closed)
         self.open_trades.pop(trade.id, None)
         self._gap.discard(trade.id)
         for of_open in (self._marks, self._next_day, self._waiting):
             of_open.pop(trade.id, None)
         if self._hold and trade.instrument_key not in self.held_keys():
             self._hold(SubscriptionChange(trade.index, add=[], remove=[trade.instrument_key]))
-        self._save(closed)
+        self._publish(closed)
         log.info(
             "paper trade %s closed %s @ %.2f net %.2f (%s)", trade.id, reason, price, net, quality
         )
         return closed
 
     def _save(self, trade: PaperTrade) -> None:
+        """An open trade as it now stands: stored, then the one watched, then published.
+        In that order, so a change that cannot be written is not in force."""
         self.store.upsert(trade)
+        self.open_trades[trade.id] = trade
         self._publish(trade)
 
     def _publish(self, trade: PaperTrade) -> None:

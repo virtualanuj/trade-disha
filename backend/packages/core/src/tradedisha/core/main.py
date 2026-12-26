@@ -13,6 +13,7 @@ from typing import cast
 
 import uvicorn
 from fastapi import Depends, FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
@@ -22,6 +23,7 @@ from tradedisha.core.api.deps import require_disclaimer
 from tradedisha.core.api.disclaimer import router as disclaimer_router
 from tradedisha.core.api.health import router as health_router
 from tradedisha.core.api.health import serves_frontend
+from tradedisha.core.api.invalid import invalid_request
 from tradedisha.core.api.logs import router as logs_router
 from tradedisha.core.api.metrics import router as metrics_router
 from tradedisha.core.api.quotes import router as quotes_router
@@ -294,12 +296,30 @@ def report_unread_keys(settings: CoreSettings) -> None:
         log.info("settings for the other apps, ignored by %s: %s", settings.app, ", ".join(others))
 
 
+def refuse_open_bind(cfg: CoreSettings) -> None:
+    """The app does not start on an address other machines can reach with nobody asked to sign
+    in (spec §10.7): there a page is taken for the app's own when its `Origin` agrees with its
+    `Host`, and a website that points a name of its own at this machine passes that. Said
+    outright with `open_bind`, it starts."""
+    if cfg.sign_in or cfg.open_bind or is_loopback(cfg.bind_host):
+        return
+    why = (
+        f"TRADEDISHA_BIND_HOST is {cfg.bind_host}, which other machines can reach, and"
+        " TRADEDISHA_SIGN_IN is off: turn the sign-in on, listen on 127.0.0.1 behind a proxy,"
+        " or set TRADEDISHA_OPEN_BIND=true where nothing else reaches the port"
+    )
+    log.critical("not started: %s", why)
+    raise ValueError(why)
+
+
 def put_checks_in_front(
     app: FastAPI, cfg: CoreSettings, connectors: Mapping[str, ConnectorDeclaration]
 ) -> None:
     """Close every /api route and every socket to other websites' pages (spec §10.7) and, with
     `sign_in` on, to a browser not signed in, but for signing in and what a connector declares
-    (spec §10.6). The one added last looks first."""
+    (spec §10.6). The one added last looks first. An app that neither check would guard, open
+    to other machines with no sign-in, is not started."""
+    refuse_open_bind(cfg)
     if cfg.sign_in:
         paths = [p for d in connectors.values() for p in d.open_paths]
         app.add_middleware(SignedIn, open_paths=paths)
@@ -359,6 +379,7 @@ def create_app(settings: CoreSettings | None = None) -> FastAPI:
         lifespan=lifespan,
         # the API's own description is for the owner's machine, not for strangers
         openapi_url=None if cfg.sign_in else "/openapi.json",
+        exception_handlers={RequestValidationError: invalid_request},
     )
     put_checks_in_front(app, cfg, connectors)
     app.add_middleware(

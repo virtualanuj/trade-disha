@@ -16,7 +16,7 @@ from tradedisha.core.api.deps import State
 from tradedisha.core.app_state import AppState
 from tradedisha.core.engine.share_sessions import Phase
 from tradedisha.core.store.ticks import day_bounds_ms
-from tradedisha.trade.api.common import ChargeOut, charges_out, refused
+from tradedisha.trade.api.common import Amount, ChargeOut, PriceIn, charges_out, refused
 from tradedisha.trade.charges import OrderCharges, charge_lines
 from tradedisha.trade.desk import TradeDesk
 from tradedisha.trade.paper_trade import PaperError
@@ -214,29 +214,29 @@ class ShareOrderIn(BaseModel):
     side: Side
     product: Traded = "DELIVERY"
     qty: int = Field(ge=1, le=MOST_SHARES)
-    limit: float | None = None
-    target: float | None = None
-    stop: float | None = None
+    limit: PriceIn | None = None
+    target: PriceIn | None = None
+    stop: PriceIn | None = None
 
 
 class ShareOrderChange(BaseModel):
     qty: int = Field(ge=1, le=MOST_SHARES)
-    limit: float | None = None
+    limit: PriceIn | None = None
 
 
 class ShareLevelsIn(BaseModel):
     """None takes the level off."""
 
-    target: float | None = None
-    stop: float | None = None
+    target: PriceIn | None = None
+    stop: PriceIn | None = None
 
 
 class HoldingIn(BaseModel):
     """A delivery holding as the trader gives it, after an event the app cannot work out."""
 
     qty: int = Field(ge=0, le=MOST_SHARES)
-    average: float = Field(ge=0)
-    cash: float = 0.0  # what came with it; below zero: what was paid
+    average: Amount = Field(ge=0)
+    cash: Amount = 0.0  # what came with it; below zero: what was paid
 
 
 class ShareHistoryOut(BaseModel):

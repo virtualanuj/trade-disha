@@ -289,6 +289,10 @@ class ShareHarness:
         assert round(last.available - s.on_orders, 2) == s.available
         store = self.book.store
         closed, held = store.closed_lots(), store.open_lots()
+        if not self.replay:  # a replay's book holds its own day alone
+            # the book in memory is the book as stored: nothing adopted that was not written
+            assert self.book.lots == held
+            assert self.book.orders == {o.id: o for o in store.open_orders()}
         paid = sum(x.cost for x in held if x.product == "DELIVERY")
         paid += sum(x.charges + x.interest for x in held)
         done = store.events(("applied",))

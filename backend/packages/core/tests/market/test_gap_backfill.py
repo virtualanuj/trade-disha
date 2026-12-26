@@ -9,6 +9,7 @@ from functools import partial
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.market.candles import Candle, CandleBuilder
 from tradedisha.core.market.gap_backfill import GapQueue, carried_minutes, repair_gap
+from tradedisha.testsupport.app import eventually
 from tradedisha.testsupport.clock import ist_ms
 
 at = partial(ist_ms, date(2026, 11, 13))
@@ -177,8 +178,7 @@ async def test_a_gap_ending_during_a_repair_is_repaired_after_it() -> None:
     runs.gate = asyncio.Event()
     q = GapQueue(runs, wait_s=0, retry_s=0)
     q.gap_ended("nse", 0, 120_000)
-    await asyncio.sleep(0)
-    await asyncio.sleep(0)
+    await eventually(lambda: runs.calls == [("nse", 0, 120_000)], "the first repair to start")
     q.gap_ended("nse", 300_000, 420_000)  # while the first runs
     q.gap_ended("nse", 500_000, 620_000)  # widens the queued one
     q.gap_ended("mcx", 0, 120_000)  # another market runs on its own

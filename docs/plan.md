@@ -3404,6 +3404,70 @@ the ceiling holds back is still recorded and scored.
 above the entry ceiling", Signals today has a greyed row tagged "over limit", and that row cannot be
 paper-traded.
 
+## Milestone E114.1 — What happens when something fails (27/12/2026, enhancement 114)
+
+**Goal:** a write that fails, two restarts at once, or one market that cannot load leaves the app
+running and agreeing with its database.
+
+- **The options book** writes first: `PaperTradeManager._save` stores, then adopts, then publishes;
+  an opening writes the trade and its first levels in one transaction (`TradeStore.with_levels`) and
+  marks the signal traded after it; a close is stored before the trade leaves memory (spec §8.1).
+- **The share book**: a fill that cannot be written reloads the book from the store; `EventDesk.due`
+  always reads the events again, so a dividend done before a failed split is not paid twice. The
+  harness's `check()` compares the book's lots and open orders with the store after every step.
+- **A sale by hand waits** while its share is left alone, as the stops do, at an opening auction's
+  share-out too (spec §8.13).
+- `with conn:` is gone from the app's connection (10 places): one statement is a plain `execute`,
+  several a `transaction` (spec §28). Money and prices in a request are finite and a price above zero.
+- **The hub** takes one connection's restarts one at a time and opens nothing once closed (spec §6.1).
+  A subscription change that fails is logged and the next one applied.
+- **A market that cannot load**: the first fails the start; any other is undone, logged, and the app
+  starts without it (`Session._load_soft`). NIFTY's candle builder is made in `_clear()`, so a start
+  tried again wires the bias once.
+- **The US releases file**: a line that cannot be read is left out, logged and listed in bullion's
+  status (`release_errors`); the others' pauses hold (spec §26).
+- **A prune** deletes 5,000 rows at a time and gives the space back 100 pages at a time, and after
+  each batch leaves the loop to everything else for as long as the batch took (spec §9.2). On a
+  copy of the live database (3 GB, 11.6 million rows pruned, 1.7 GB given back) the page's frames
+  came at most 0.4 s apart and the API answered within 30 ms; with one turn of the loop a batch it
+  was 1.6 s and 4.1 s.
+- **A request that cannot be read** is a 422 that says what was sent, an infinite number as text;
+  it was a server error, as the reply could not be written as JSON (`core:api/invalid.py`,
+  spec §10.1). Found by the end-to-end run.
+- **The bind address**: the app does not start on an address other machines can reach with the
+  sign-in off, unless `open_bind` says so (the benchmark's container; spec §10.7).
+- **cTrader**: a refused token is refreshed once for a stream and only when it was the token; refreshes
+  go one after the other; only the row in force keeps its secret and tokens (ctrader migration 002;
+  spec §15.1, §15.2).
+- **Upstox**: a socket given up on is closed, and the wait before a reconnect starts again only once
+  a price has come (spec §14.2). Why a stream dropped is logged with what the error said
+  (`core:logs.py:why`).
+- Tests first, each seen to fail: writes refused by a trigger (`testsupport:faults.py:refused_writes`)
+  at an open, a close, a change of levels and a fill; two restarts at once; a second market that
+  raises; two cTrader servers that refuse; two refreshes at once; a frame that cannot be read.
+
+**Run end to end** (27/12/2026, from source on ports 8001 to 8003, temporary homes): a trade opened,
+changed and closed by hand, a gold future sold and bought back, and a share bought, each the same in
+the API and the database; the typo in the releases file reported; the start refused on `0.0.0.0`; and
+the prune above. Not run: cTrader's stream, which needs the owner's credentials (its tests use a
+fake server).
+
+**Demo:** in Admin → cTrader, save twice quickly: one stream is open. With a typo in
+`config/bullion/us-events.txt`, the other releases still pause the signals and the log names the
+line. With `TRADEDISHA_BIND_HOST=0.0.0.0` and the sign-in off, the app does not start and says why.
+
+## Milestones E114.2 to E114.5 — The rest of the review (planned, enhancement 114)
+
+- **E114.2** the three signal faults, tests first: minutes caught up after an outage fire nothing;
+  the premium votes compare one strike with itself; the future's minute is taken by its time. The
+  recorded days are scored before and after.
+- **E114.3** the fill ledger out of `ShareOrders`; one gap watch in core for the three markets; one
+  backoff for the three streams.
+- **E114.4** the page: one rule for unrealised profit, R against the first stop, errors that carry
+  the server's words, a drawer that asks before dropping edits, fewer redraws.
+- **E114.5** tests and tooling: the trade lifecycle in its package, the tests' `type: ignore`s, the
+  `DTZ` lint rule, a build that never removes a running bundle.
+
 ## Milestone E86 — A cloud server (planned)
 
 An app on a server of the owner's own, opened from anywhere after the app's own sign-in (E108).

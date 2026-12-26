@@ -73,6 +73,8 @@ class HistoryStore:
         )
 
     def add(self, key: str, frm: date, to: date, rows: Sequence[HistCandle]) -> None:
+        # the research file's own connection, not the app's autocommit one: `with` is its
+        # transaction here
         with self.conn:
             self.conn.executemany(
                 "INSERT OR REPLACE INTO hist_candles VALUES (?, ?, ?, ?, ?, ?, ?, ?)",

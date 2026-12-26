@@ -7,6 +7,7 @@ from dataclasses import replace
 
 import pytest
 
+from tradedisha.core.engine.trading import Price
 from tradedisha.core.feed.provider import Tick
 from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.share_book import (
@@ -722,3 +723,26 @@ def test_with_no_hours_kept_there_are_no_auctions() -> None:
     h.at(THURSDAY, 8, 0)
     h.price(99.9, 100.0)
     assert h.buy(10).state == "filled"
+
+
+def test_a_night_sale_gets_nothing_of_an_opening_far_from_the_close() -> None:
+    """Shares held overnight are left alone at a price that does not fit the last close (spec
+    §8.13): their sale waits, as their stop would."""
+    h = ShareHarness()
+    h.at(THURSDAY, 15, 0)
+    h.price(99.9, 100.0, ltp=100.0)
+    h.buy(100)
+    h.recorded[RELIANCE.key] = [Price(100.0, h.now, 99.9, 100.0)]
+    h.at(THURSDAY, 21, 0)
+    o = h.sell(100)
+    h.now = ist_ms(FRIDAY, 9, 1)
+    h.restart()  # a new day is a new session
+    h.new_day()
+    h.gathers(60.0, 10)
+    h.at(FRIDAY, 9, 8, 30)
+    h.matches(60.0, 100_000)  # two fifths down, and no event was listed
+    assert h.stored(o).filled == 0
+    h.at(FRIDAY, 9, 16)
+    h.price(99.9, 100.0, ltp=100.0)  # a price that fits the close: it is sold after all
+    assert h.stored(o).filled == 100
+    h.check()

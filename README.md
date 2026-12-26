@@ -319,6 +319,10 @@ the page opens but gets no live prices and can change nothing (403 `other_site`)
 proxy passes on the browser's `Host`. Anyone who can reach that address can use the app while the sign-in
 is off.
 
+The app itself listens on `127.0.0.1`. With `TRADEDISHA_BIND_HOST` set to an address other machines can
+reach and the sign-in off, it does not start, and the log says why: turn the sign-in on, or keep it on
+`127.0.0.1` behind the proxy.
+
 ### The apps: full, NSE, shares, bullion
 
 The same code runs as one of four apps. Each loads only its own markets and opens only the

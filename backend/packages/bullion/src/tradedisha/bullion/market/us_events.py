@@ -27,15 +27,14 @@ class UsEvent:
     label: str
 
 
-def load_us_events(path: Path) -> tuple[UsEvent, ...]:
-    """The releases in `path`, sorted by time; none when the file is missing.
-
-    A malformed line raises `ValueError` naming the file and line, so a typo is never
-    silently skipped.
-    """
+def read_us_events(path: Path) -> tuple[tuple[UsEvent, ...], tuple[str, ...]]:
+    """The releases in `path`, sorted by time, and what is wrong with each line that could
+    not be read (the file and line named); neither when the file is missing. A bad line is
+    left out and the rest are kept: one typo must not take every pause away."""
     if not path.exists():
-        return ()
+        return (), ()
     events: list[UsEvent] = []
+    bad: list[str] = []
     for n, raw in enumerate(path.read_text().splitlines(), start=1):
         parts = raw.split("#", 1)[0].split(maxsplit=2)
         if not parts:
@@ -46,10 +45,19 @@ def load_us_events(path: Path) -> tuple[UsEvent, ...]:
                 raise ValueError(hhmm)
             when = datetime.combine(date.fromisoformat(day), time.fromisoformat(hhmm), IST)
         except ValueError:
-            msg = f"{path.name} line {n}: expected 'YYYY-MM-DD HH:MM label', got {raw!r}"
-            raise ValueError(msg) from None
+            bad.append(f"{path.name} line {n}: expected 'YYYY-MM-DD HH:MM label', got {raw!r}")
+            continue
         events.append(UsEvent(ist_to_ms(when), label[0].strip() if label else "US data"))
-    return tuple(sorted(events, key=lambda e: e.ts_ms))
+    return tuple(sorted(events, key=lambda e: e.ts_ms)), tuple(bad)
+
+
+def load_us_events(path: Path) -> tuple[UsEvent, ...]:
+    """`read_us_events` for a file that must be right: a malformed line raises `ValueError`
+    naming the file and line."""
+    events, bad = read_us_events(path)
+    if bad:
+        raise ValueError(bad[0])
+    return events
 
 
 def event_in_window(

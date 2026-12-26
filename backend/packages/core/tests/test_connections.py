@@ -19,6 +19,7 @@ from tradedisha.core.connections.hub import ConnectionHub
 from tradedisha.core.connections.stand_in import StandIn
 from tradedisha.core.feed.bus import StampedTick, TickBus
 from tradedisha.core.feed.provider import FeedHealth, FeedState, Tick
+from tradedisha.testsupport.app import eventually
 
 
 class FakeStream:
@@ -96,6 +97,7 @@ def _hub(*conns: FakeConnection, roles: dict[str, str]) -> tuple[ConnectionHub, 
 
 
 async def _settle() -> None:
+    """A few turns of the loop, to see that nothing more happens."""
     for _ in range(5):
         await asyncio.sleep(0)
 
@@ -124,7 +126,7 @@ async def test_each_role_opens_its_own_connection_and_ticks_reach_the_bus() -> N
     hub.want("nse", EXCHANGE_FEED, ["N"])
     hub.want("bullion", SPOT_METALS, ["CT|XAUUSD"])
     await hub.open()
-    await _settle()
+    await eventually(lambda: len(seen) == 2, "both streams' ticks")
     assert sorted(seen) == ["ctrader|k", "upstox|k"]
     assert hub.stream(SPOT_METALS) is ct.opened[0]
     assert ct.opened[0].calls == [("sub", ["CT|XAUUSD"])]
@@ -139,7 +141,7 @@ async def test_each_tick_is_stamped_with_the_connection_it_came_on() -> None:
     hub.want("nse", EXCHANGE_FEED, ["A"])
     hub.want("bullion", SPOT_METALS, ["B"])
     await hub.open()
-    await _settle()
+    await eventually(lambda: len(seen) == 2, "both streams' ticks")
     assert {st.tick.key: st.source for st in seen} == {
         "upstox|k": "upstox",
         "ctrader|k": "ctrader",
@@ -179,7 +181,7 @@ async def test_a_refreshed_token_reopens_the_stream_on_the_same_keys() -> None:
     await hub.open()
     ct.refresh = True  # the hourly check finds the token due
     hub.housekeeping(0)
-    await _settle()
+    await eventually(lambda: len(ct.opened) == 2 and ct.opened[0].closed, "the restart")
     assert len(ct.opened) == 2
     assert ct.opened[0].closed
     assert ct.opened[1].calls == [("sub", ["CT|XAUUSD", "CT|XAGUSD"])]
@@ -217,7 +219,7 @@ async def test_a_stand_in_serves_every_role_and_reports_its_end() -> None:
     hub.want("nse", EXCHANGE_FEED, ["A"])
     hub.want("bullion", SPOT_METALS, ["CT|XAUUSD"])
     await hub.open()
-    await _settle()
+    await eventually(lambda: ended == ["replay"], "the replay's end")
     assert stream.calls == [("sub", ["A", "CT|XAUUSD"])]
     assert [s.tick.key for s in seen] == ["A"]
     assert ended == ["replay"]
@@ -233,3 +235,27 @@ def test_bindings_come_from_the_settings(tmp_path: Path) -> None:
     }
     s2 = s.model_copy(update={"spot_metals": "", "exchange_feed": "nobody"})
     assert bindings(s2, ["upstox", "ctrader"]) == {}
+
+
+async def test_two_restarts_at_once_leave_one_stream_open() -> None:
+    """Two saves of a connection's credentials in quick succession: the second must not open
+    a stream the first then loses track of, to run on with nothing to close it."""
+    ct = FakeConnection("ctrader")
+    hub, _ = _hub(ct, roles={SPOT_METALS: "ctrader"})
+    hub.want("bullion", SPOT_METALS, ["CT|XAUUSD"])
+    await hub.open()
+    await asyncio.gather(hub.restart("ctrader"), hub.restart("ctrader"))
+    assert [s for s in ct.opened if not s.closed] == [hub.stream(SPOT_METALS)]
+    await hub.close()
+    assert all(s.closed for s in ct.opened)
+
+
+async def test_a_restart_after_the_hub_closed_opens_nothing() -> None:
+    ct = FakeConnection("ctrader")
+    hub, _ = _hub(ct, roles={SPOT_METALS: "ctrader"})
+    hub.want("bullion", SPOT_METALS, ["CT|XAUUSD"])
+    await hub.open()
+    await hub.close()
+    await hub.restart("ctrader")
+    assert all(s.closed for s in ct.opened)
+    assert hub.stream(SPOT_METALS) is None

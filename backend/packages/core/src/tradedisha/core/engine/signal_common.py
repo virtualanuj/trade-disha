@@ -234,12 +234,10 @@ class SignalStore:
 
     def upsert(self, s: Signal) -> None:
         """Write the signal's whole row; a status change replaces the fired row."""
-        with self._conn:
-            self._conn.execute(
-                f"INSERT OR REPLACE INTO signals ({_DB_COLS})"
-                f" VALUES ({','.join('?' * len(_COLS))})",
-                astuple(s),
-            )
+        self._conn.execute(
+            f"INSERT OR REPLACE INTO signals ({_DB_COLS}) VALUES ({','.join('?' * len(_COLS))})",
+            astuple(s),
+        )
 
     def read(self, start_ms: int, end_ms: int, index: str | None = None) -> list[Signal]:
         """Signals fired in [start_ms, end_ms), newest first, shadow ones included."""

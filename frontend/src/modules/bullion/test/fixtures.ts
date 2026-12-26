@@ -1,4 +1,4 @@
-import type { BullionChainOut, BullionMetalOut, WorldOut } from '../types'
+import type { BullionChainOut, BullionMetalOut, BullionStatusOut, WorldOut } from '../types'
 
 /* Bullion's test objects, whole and typed (with their module) */
 
@@ -81,4 +81,12 @@ export function makeBullionChain(over: Partial<BullionChainOut> = {}): BullionCh
     updated_ts: null,
     ...over,
   }
+}
+
+/** MCX's session as the health says it, with every line of the releases' file read. */
+export function mcxStatus(
+  status: BullionStatusOut['status'],
+  since_ms: number | null = null,
+): BullionStatusOut {
+  return { status, since_ms, release_errors: [] }
 }

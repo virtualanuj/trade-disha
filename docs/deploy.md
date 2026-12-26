@@ -25,7 +25,9 @@ one to another.
 
 - **Local** needs nothing from this document: `make start`, or a bundle's `./run.sh`.
 - The rest is alike for all of them: the app listens on `127.0.0.1`, its settings are in the home's
-  `.env`, and the markets' hours, parameters and data are the app's own business.
+  `.env`, and the markets' hours, parameters and data are the app's own business. On any other
+  address the app does not start without the sign-in (spec §10.7), so a proxy or a tunnel on the
+  same machine is how others reach it.
 - What is only a deployment's (Terraform, Caddy, systemd, Tailscale commands, `deploy.sh`) goes in
   `deploy/` or `scripts/deploy.sh`, never in `backend/` or `frontend/`. A test checks that the app's
   code names none of them.

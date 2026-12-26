@@ -257,8 +257,12 @@ class Session:
         failure after that point is taken back by `_undo_start`, so either way a failed
         start can simply be tried again."""
         today = self.clock.today()
+        first = self.primary()
         for part in self.parts:
-            await part.load(today)
+            if part is first:
+                await part.load(today)
+            else:
+                await self._load_soft(part, today)
         self.tick_bus.subscribe(self.chart.on_tick)  # every market's charts, whichever loaded
         if self.settings.feed_provider != "replay":  # a replay builds its day from its ticks
             with chore("chart bars"):
@@ -276,6 +280,24 @@ class Session:
         for part in self.parts:
             for i, coro in enumerate(part.tasks()):
                 self._tasks.append(asyncio.create_task(coro, name=f"{part.name}-{i}"))
+
+    async def _load_soft(self, part: MarketPart, today: date) -> None:
+        """Load a market the app can run without. One that cannot is put back as it was
+        before (what it put on the tick bus, the bias listeners and the chart taken off, as
+        `_undo_start` does for them all), logged, and the others go on: an odd row in one
+        market's instruments must not keep NIFTY from starting, on every retry (spec §4)."""
+        consumers, listeners = len(self.tick_bus), len(self.bias_listeners)
+        charts = self.chart.names
+        try:
+            await part.load(today)
+        except Exception:
+            log.exception("%s did not load; the app runs without it", part.name)
+            self.tick_bus.truncate(consumers)
+            del self.bias_listeners[listeners:]
+            for name in self.chart.names:
+                if name not in charts:
+                    self.chart.drop(name)
+            part.undo()
 
     @property
     def provider(self) -> MarketDataProvider | None:
@@ -744,21 +766,29 @@ class Session:
             owner, change = await self._sub_changes.get()
             if self.hub is None:
                 continue
-            await self.hub.change(owner, EXCHANGE_FEED, change.add, change.remove)
-            if owner in {held_owner(p.name) for p in self.parts}:
-                continue  # a trade opened or closed: nothing to follow up or log
-            kind, source = "recentre", "core"
-            for part in self.parts:
-                got = await part.on_subscription_change(owner, change)
-                if got is not None:
-                    kind, source = got, part.name  # the market that asked for it
-                    break
-            self.feed_log.write(
-                epoch_ms_now(),
-                kind,
-                f"{change.index} +{len(change.add)} -{len(change.remove)}",
-                source=source,
-            )
+            try:
+                await self._apply_change(self.hub, owner, change)
+            except Exception:  # this one is lost; those after it are still applied
+                log.exception("subscription change for %s (%s) failed", owner, change.index)
+
+    async def _apply_change(
+        self, hub: ConnectionHub, owner: str, change: SubscriptionChange
+    ) -> None:
+        await hub.change(owner, EXCHANGE_FEED, change.add, change.remove)
+        if owner in {held_owner(p.name) for p in self.parts}:
+            return  # a trade opened or closed: nothing to follow up or log
+        kind, source = "recentre", "core"
+        for part in self.parts:
+            got = await part.on_subscription_change(owner, change)
+            if got is not None:
+                kind, source = got, part.name  # the market that asked for it
+                break
+        self.feed_log.write(
+            epoch_ms_now(),
+            kind,
+            f"{change.index} +{len(change.add)} -{len(change.remove)}",
+            source=source,
+        )
 
     async def _housekeeping(self) -> None:
         """Every half second: flush the tick stores, close quiet minutes and bars, run the

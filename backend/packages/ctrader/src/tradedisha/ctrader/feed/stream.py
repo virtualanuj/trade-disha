@@ -32,6 +32,7 @@ from websockets.asyncio.client import connect as _ws_connect
 from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.connections.sources import SPOT_PREFIX, spot_key
 from tradedisha.core.feed.provider import Tick
+from tradedisha.core.logs import why
 
 log = logging.getLogger(__name__)
 
@@ -89,6 +90,8 @@ AUTH_ERRORS = frozenset(
         "RET_ACCOUNT_DISABLED",
     }
 )
+# those of them a new token can fix; the others are the application's or the account's
+TOKEN_ERRORS = frozenset({"OA_AUTH_TOKEN_EXPIRED", "CH_ACCESS_TOKEN_INVALID"})
 
 
 def stream_url(host: Host) -> str:
@@ -113,6 +116,14 @@ async def open_socket(url: str) -> CtSocket:
 
 class AuthRejectedError(Exception):
     """cTrader refused the application, the token or the account: retrying cannot help."""
+
+
+class TokenRejectedError(AuthRejectedError):
+    """cTrader refused the access token itself: a refreshed one may be taken."""
+
+
+def _refusal(code: str, text: str) -> AuthRejectedError:
+    return TokenRejectedError(text) if code in TOKEN_ERRORS else AuthRejectedError(text)
 
 
 class _EndConnectionError(Exception):
@@ -285,7 +296,8 @@ class CtraderStream:
         tick.
 
         `connected`, `rejected` (and `error`, the last error's text), `reconnects`, the
-        account and the token's scope are read by the cTrader drawer."""
+        account and the token's scope are read by the cTrader drawer; `token_refused` says
+        the rejection was of the access token, which a refresh can replace."""
         self._creds = creds
         self._symbols = sorted({s.upper() for s in symbols})
         self.host: Host = host
@@ -303,6 +315,7 @@ class CtraderStream:
         self._history_done = False
         self.connected = False
         self.rejected = False
+        self.token_refused = False
         self.error: str | None = None
         self.reconnects = 0
         self.account_id: int | None = None
@@ -310,6 +323,11 @@ class CtraderStream:
         self.scope: str | None = None
         self.symbol_ids: dict[str, int] = {}
         self.missing: list[str] = []  # symbols the broker does not list
+
+    @property
+    def token(self) -> str:
+        """The access token this stream logs in with."""
+        return self._creds.access_token
 
     async def close(self) -> None:
         self._closed = True
@@ -332,11 +350,11 @@ class CtraderStream:
             try:
                 ws, maker = await self._open()
             except AuthRejectedError as exc:
-                self._reject(str(exc))
+                self._reject(str(exc), token=isinstance(exc, TokenRejectedError))
                 return
             except Exception as exc:
-                self.error = f"connect failed: {type(exc).__name__}"
-                log.warning("cTrader connect failed: %s", type(exc).__name__)
+                self.error = f"connect failed: {why(exc)}"
+                log.warning("cTrader connect failed: %s", why(exc))
                 continue
             beat = asyncio.create_task(self._heartbeat(ws), name="ctrader-heartbeat")
             try:
@@ -350,8 +368,8 @@ class CtraderStream:
                 pass
             except Exception as exc:
                 if not self._closed:
-                    self.error = f"dropped: {type(exc).__name__}"
-                    log.warning("cTrader stream dropped: %s", type(exc).__name__)
+                    self.error = f"dropped: {why(exc)}"
+                    log.warning("cTrader stream dropped: %s", why(exc))
             finally:
                 beat.cancel()
                 with contextlib.suppress(asyncio.CancelledError, Exception):
@@ -371,19 +389,21 @@ class CtraderStream:
         if kind == ERROR_RES:
             code = str(p.get("errorCode"))
             if code in AUTH_ERRORS:
-                self._reject(f"{code}: {p.get('description') or ''}".strip(": "))
+                text = f"{code}: {p.get('description') or ''}".strip(": ")
+                self._reject(text, token=code in TOKEN_ERRORS)
                 raise _EndConnectionError
             log.warning("cTrader error %s: %s", code, p.get("description"))
         elif kind == TOKEN_INVALIDATED_EVENT:
-            self._reject(f"token invalidated: {p.get('reason') or ''}".strip(": "))
+            self._reject(f"token invalidated: {p.get('reason') or ''}".strip(": "), token=True)
             raise _EndConnectionError
         elif kind == CLIENT_DISCONNECT_EVENT:
             log.warning("cTrader disconnected the client: %s", p.get("reason"))
             raise _EndConnectionError
         return None
 
-    def _reject(self, text: str) -> None:
+    def _reject(self, text: str, *, token: bool = False) -> None:
         self.rejected = True
+        self.token_refused = token
         self.connected = False
         self.error = text
         log.warning("cTrader refused the credentials (%s): spot prices are off", text)
@@ -412,10 +432,10 @@ class CtraderStream:
                     code = str(p.get("errorCode"))
                     text = f"{code}: {p.get('description') or ''}".strip(": ")
                     if code in AUTH_ERRORS:
-                        raise AuthRejectedError(text)
+                        raise _refusal(code, text)
                     raise RuntimeError(text)
                 if kind == TOKEN_INVALIDATED_EVENT:
-                    raise AuthRejectedError("token invalidated")
+                    raise TokenRejectedError("token invalidated")
 
     async def _open(self) -> tuple[CtSocket, SpotMaker]:
         """A socket past the handshake and subscribed; closed on any failure."""

@@ -68,9 +68,8 @@ class ConfigVersionStore:
             reverted_from,
             params_json,
         )
-        with self._conn:
-            self._conn.execute(
-                f"INSERT INTO config_versions ({_COLS}) VALUES (?,?,?,?,?,?)",
-                (v.version, v.tag, v.created_ts, v.source, v.reverted_from, v.params_json),
-            )
+        self._conn.execute(
+            f"INSERT INTO config_versions ({_COLS}) VALUES (?,?,?,?,?,?)",
+            (v.version, v.tag, v.created_ts, v.source, v.reverted_from, v.params_json),
+        )
         return v

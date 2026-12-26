@@ -27,7 +27,7 @@ from tradedisha.core.feed.provider import Tick
 from tradedisha.core.market.session import Session
 from tradedisha.core.modules import installed_modules, param_sections
 from tradedisha.core.parameters.service import is_flat
-from tradedisha.core.store.db import connect
+from tradedisha.core.store.db import connect, transaction
 from tradedisha.nse.config import NseSettings
 from tradedisha.nse.engine.signals import expiry_close_ms
 from tradedisha.nse.parameters import NseParams
@@ -86,7 +86,7 @@ def day_ticks(store: HistoryStore, plan: DayPlan, settings: NseSettings) -> list
 
 def _write_ticks(conn: sqlite3.Connection, ticks: list[Tick]) -> None:
     insert = f"INSERT INTO ticks ({', '.join(TICK_COLS)}) VALUES ({', '.join('?' * 7)})"
-    with conn:
+    with transaction(conn):
         conn.executemany(insert, ([getattr(t, c) for c in TICK_COLS] for t in ticks))
 
 

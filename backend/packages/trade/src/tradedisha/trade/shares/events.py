@@ -197,11 +197,13 @@ class EventDesk:
             return False
         if self._day != today:  # the app has run over midnight
             self._look_back()
-        for e in sorted(ready, key=lambda e: (e.ex_day, _ORDER.get(e.kind, 9), e.id)):
-            with transaction(self.store.conn):
-                self._apply(e)
-        self._read()
-        self.reload()
+        try:
+            for e in sorted(ready, key=lambda e: (e.ex_day, _ORDER.get(e.kind, 9), e.id)):
+                with transaction(self.store.conn):
+                    self._apply(e)
+        finally:  # one that cannot be written leaves those before it done, once, and seen
+            self._read()
+            self.reload()
         return True
 
     def _apply(self, e: ShareEvent) -> None:

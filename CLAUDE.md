@@ -303,6 +303,11 @@ Things that are easy to get wrong, by package.
   `001_baseline.sql` files included). `PRAGMA user_version` stays at 18 (the retired legacy
   chain's last), and an unversioned file at any other version is refused.
   The connection is a single shared `sqlite3` connection in autocommit mode with WAL.
+  Several statements that belong together go in `core:store/db.py:transaction`, never
+  `with conn:` (in autocommit mode it opens nothing and commits an enclosing transaction).
+- **Write, then adopt** (spec §28): a change is written to the database first and put in memory
+  and on the page after, so a write that fails leaves them agreeing (`PaperTradeManager._save`;
+  a share fill that fails reloads the book).
   Raw ticks are pruned per **tick store** (`AppModule.tick_stores`, `core:store/owners.py`;
   spec §9.2): a side-market key's owners are recorded per day in `tick_owners` from the
   hub (each part's `owners` names its hub owners; a new owner name goes there), and a row
@@ -330,7 +335,8 @@ Things that are easy to get wrong, by package.
   `apps/full/tests/test_closed_to_strangers.py`. Who is asking is `core:api/deps.py:SignedInUser`, None with
   the sign-in off; the disclaimer is per user, so a frame that says it goes to that user's pages
   only. `OwnSite`, in the same file, refuses other websites' pages in every app, signed in to or not
-  (spec §10.7). On the page every call to the API goes through `core/api/client.ts:send`, which finds a 401.
+  (spec §10.7). The app does not start on a `bind_host` other machines can reach with the sign-in
+  off, unless `open_bind` says so (the benchmark's container). On the page every call to the API goes through `core/api/client.ts:send`, which finds a 401.
   Users are made on the command line alone. Tests: `testsupport:users.py`.
 - **Starting can be deferred.** With `upstox` and no valid token the app comes up without
   a feed and `Session.start()` is called from the login callback (`upstox:api/auth.py`,

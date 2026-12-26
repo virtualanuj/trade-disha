@@ -99,6 +99,8 @@ class ShareEvent:
 
 
 INTEREST_ID = "interest-"  # and the day, as an INTEREST move's order
+# the products held from day to day, as SQL writes a list: the names are this code's own
+_KEPT = "(" + ", ".join(f"'{product}'" for product in KEPT) + ")"
 _EVENT = [f.name for f in fields(ShareEvent)]
 _LOT = [f.name for f in fields(Lot)]
 _MOVE = [f.name for f in fields(BankMove)]
@@ -219,7 +221,7 @@ class ShareStore:
 
     def kept_lots(self, symbol: str) -> list[Lot]:
         """A share's lots that were bought to keep, held and sold."""
-        return self._lots(f"symbol = ? AND product IN {KEPT}", symbol)
+        return self._lots(f"symbol = ? AND product IN {_KEPT}", symbol)
 
     def funded_lots(self) -> list[Lot]:
         """Every lot bought with borrowed money, held and sold; not those paid off."""
@@ -228,7 +230,7 @@ class ShareStore:
     def sold_since(self, day: str) -> list[str]:
         """The symbols of shares sold out of the account on that day (ISO) or later."""
         rows = self.conn.execute(
-            f"SELECT DISTINCT symbol FROM share_lots WHERE product IN {KEPT}"
+            f"SELECT DISTINCT symbol FROM share_lots WHERE product IN {_KEPT}"
             " AND sold_day >= ? AND day < sold_day ORDER BY symbol",
             (day,),
         )
@@ -307,7 +309,7 @@ class ShareStore:
         for level in ("target", "stop"):
             rows = self.conn.execute(
                 f"SELECT product, {level} FROM share_levels WHERE symbol = ?"
-                f" AND product IN {KEPT} AND {level} IS NOT NULL"
+                f" AND product IN {_KEPT} AND {level} IS NOT NULL"
                 f" AND ({level}_day IS NULL OR {level}_day < ?)",
                 (symbol, ex_day),
             ).fetchall()

@@ -7,7 +7,12 @@ from pathlib import Path
 
 import pytest
 
-from tradedisha.bullion.market.us_events import UsEvent, event_in_window, load_us_events
+from tradedisha.bullion.market.us_events import (
+    UsEvent,
+    event_in_window,
+    load_us_events,
+    read_us_events,
+)
 from tradedisha.testsupport.clock import ist_ms
 
 
@@ -84,3 +89,13 @@ def test_overlapping_windows_name_the_earlier_release() -> None:
     assert event_in_window(events, at(10, 19, 5), 15, 15) == nfp
     assert event_in_window(events, at(10, 19, 20), 15, 15) == claims
     assert event_in_window((), at(10, 19, 5), 15, 15) is None
+
+
+def test_a_bad_line_is_left_out_and_the_others_are_kept(tmp_path: Path) -> None:
+    """One typo must not take every release's pause away with it."""
+    f = tmp_path / "us-events.txt"
+    f.write_text("2026-12-04 19:00 NFP\n2026-12-10 7pm CPI\n2026-12-17 00:30 FOMC decision\n")
+    events, bad = read_us_events(f)
+    assert events == (UsEvent(at(4, 19, 0), "NFP"), UsEvent(at(17, 0, 30), "FOMC decision"))
+    assert len(bad) == 1
+    assert "us-events.txt line 2" in bad[0]

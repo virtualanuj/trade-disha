@@ -52,8 +52,26 @@ def test_a_name_pointed_at_this_machine_is_another_site(client: TestClient) -> N
     assert client.get("/api/health", headers=headers).status_code == 403
 
 
-def test_an_app_on_the_network_answers_its_own_page(settings: CoreSettings) -> None:
-    open_to_all = settings.model_copy(update={"bind_host": "0.0.0.0"})
+def test_an_app_on_the_network_with_no_sign_in_does_not_start(settings: CoreSettings) -> None:
+    """There a site that points its own name at this machine passes for the app's own page:
+    its `Host` and its `Origin` agree. So the app is not started that way by an oversight."""
+    on_the_network = settings.model_copy(update={"bind_host": "0.0.0.0"})
+    with pytest.raises(ValueError, match="TRADEDISHA_SIGN_IN"):
+        create_app(on_the_network)
+
+
+def test_an_app_on_the_network_that_asks_everyone_to_sign_in_starts(
+    settings: CoreSettings,
+) -> None:
+    signed_in = settings.model_copy(update={"bind_host": "0.0.0.0", "sign_in": True})
+    assert create_app(signed_in) is not None
+
+
+def test_an_app_opened_to_the_network_on_purpose_answers_its_own_page(
+    settings: CoreSettings,
+) -> None:
+    """A container whose port only this machine reaches (the benchmark's)."""
+    open_to_all = settings.model_copy(update={"bind_host": "0.0.0.0", "open_bind": True})
     own = {"origin": "http://192.168.1.5:8000", "host": "192.168.1.5:8000"}
     with TestClient(create_app(open_to_all)) as c:
         assert c.get("/api/health", headers=own).status_code == 200

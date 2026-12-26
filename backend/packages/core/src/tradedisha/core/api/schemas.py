@@ -52,6 +52,8 @@ class BullionStatusOut(BaseModel):
 
     status: str  # live | stale | closed | holiday
     since_ms: int | None = None  # when prices went stale
+    # lines of the US releases' file that could not be read: no pause for them (spec §26)
+    release_errors: list[str] = []
 
 
 class SharesStatusOut(BaseModel):

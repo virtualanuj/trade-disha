@@ -10,11 +10,13 @@ import pytest
 
 from tradedisha.core.logs import (
     LEGACY_FILE,
+    MASK,
     hide_in_log,
     log_file,
     read_entries,
     redact,
     setup_logging,
+    why,
 )
 from tradedisha.testsupport.logs import log_entry, log_output, restored_logging, write_log
 
@@ -317,3 +319,21 @@ def test_the_package_filter(tmp_path: Path) -> None:
 
 def test_no_file_yet_reads_as_empty(tmp_path: Path) -> None:
     assert read_entries(tmp_path / "nothing") == ([], False)
+
+
+@pytest.mark.parametrize(
+    ("exc", "want"),
+    [
+        (ConnectionError("no route to host"), "ConnectionError: no route to host"),
+        (TimeoutError(), "TimeoutError"),
+        (RuntimeError("refused\nFor more information see the docs"), "RuntimeError: refused"),
+        (
+            OSError("cannot open wss://feed.example/v3?code=one-time-1234&x=1"),
+            f"OSError: cannot open wss://feed.example/v3?code={MASK}&x=1",
+        ),
+    ],
+)
+def test_why_gives_an_errors_kind_and_first_line_with_secrets_masked(
+    exc: Exception, want: str
+) -> None:
+    assert why(exc) == want

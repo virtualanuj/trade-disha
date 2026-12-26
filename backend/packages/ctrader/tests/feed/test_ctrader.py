@@ -166,6 +166,15 @@ async def test_a_drop_reconnects_with_backoff_and_history_is_fetched_once() -> N
     assert a.closed
 
 
+async def test_a_drop_is_logged_with_what_the_error_said(caplog: pytest.LogCaptureFixture) -> None:
+    """Why the prices stopped is in the log and the drawer, not only the error's kind."""
+    stream, _, _ = _stream([FakeServer(drop=True)])
+    with caplog.at_level("WARNING", logger="tradedisha.ctrader"):
+        assert await _collect(stream) == []
+    assert "cTrader stream dropped: ConnectionError: dropped" in caplog.text
+    assert stream.error == "connect failed: ConnectionError: no server"
+
+
 async def test_a_reconnect_fetches_the_minutes_missed_since_the_last_tick() -> None:
     """Gold last ticked three minutes ago; silver never did, so it asks nothing."""
     gaps: dict[str, list[Bar]] = {}

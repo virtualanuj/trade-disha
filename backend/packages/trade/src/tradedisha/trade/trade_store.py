@@ -24,7 +24,13 @@ class PaperTradeStore:
 
     def upsert(self, t: PaperTrade) -> None:
         """Write the trade's whole row, replacing any earlier state of it."""
-        with self._conn:
+        self._put(t)
+
+    def with_levels(self, t: PaperTrade, change: LevelChange) -> None:
+        """Write the trade with the levels it now has, both or neither: a new trade and its
+        entry levels, or an open one and the levels it was given."""
+        with transaction(self._conn):
+            self._levels(change)
             self._put(t)
 
     def settle_evening(self, mark: Mark, t: PaperTrade) -> None:
@@ -96,14 +102,13 @@ class PaperTradeStore:
         )
         return [self._row(r) for r in rows]
 
-    def add_levels(self, change: LevelChange) -> None:
+    def _levels(self, change: LevelChange) -> None:
         """Append a set of levels to the trade's history; rows are never changed."""
-        with self._conn:
-            self._conn.execute(
-                "INSERT INTO paper_trade_levels (trade_id, ts, target, stop, ltp, source)"
-                " VALUES (?, ?, ?, ?, ?, ?)",
-                astuple(change),
-            )
+        self._conn.execute(
+            "INSERT INTO paper_trade_levels (trade_id, ts, target, stop, ltp, source)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            astuple(change),
+        )
 
     def levels(self, trade_id: str) -> list[LevelChange]:
         """Every set of levels the trade has had, oldest first."""
@@ -116,12 +121,11 @@ class PaperTradeStore:
 
     def add_hint(self, change: HintChange) -> None:
         """Append a hint change to the trade's history; rows are never changed."""
-        with self._conn:
-            self._conn.execute(
-                "INSERT INTO paper_trade_hints (trade_id, ts, hint, reason, price)"
-                " VALUES (?, ?, ?, ?, ?)",
-                astuple(change),
-            )
+        self._conn.execute(
+            "INSERT INTO paper_trade_hints (trade_id, ts, hint, reason, price)"
+            " VALUES (?, ?, ?, ?, ?)",
+            astuple(change),
+        )
 
     def hints(self, trade_id: str) -> list[HintChange]:
         """Every hint the trade has had, oldest first."""

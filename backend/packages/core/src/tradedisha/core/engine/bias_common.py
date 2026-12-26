@@ -70,12 +70,11 @@ class BiasStore:
 
     def write(self, index: str, minute_ts: int, b: Bias) -> None:
         """Store a minute's bias; a re-evaluated minute replaces the earlier row."""
-        with self._conn:
-            self._conn.execute(
-                "INSERT OR REPLACE INTO bias_minutes (idx, minute_ts, bias, label, strength,"
-                " breakdown_json) VALUES (?,?,?,?,?,?)",
-                (index, minute_ts, b.bias, b.label, b.strength, breakdown_json(b)),
-            )
+        self._conn.execute(
+            "INSERT OR REPLACE INTO bias_minutes (idx, minute_ts, bias, label, strength,"
+            " breakdown_json) VALUES (?,?,?,?,?,?)",
+            (index, minute_ts, b.bias, b.label, b.strength, breakdown_json(b)),
+        )
 
     def read_day(self, index: str, start_ms: int, end_ms: int) -> list[sqlite3.Row]:
         """The bias history in [start_ms, end_ms), oldest first, without the breakdown."""

@@ -116,18 +116,33 @@ async def test_the_parts_load_and_keep_house_in_the_apps_order(tmp_path: Path) -
 
 
 async def test_a_failed_load_is_taken_back_and_a_retry_starts_clean(tmp_path: Path) -> None:
+    """The app's first market: without it there is no app."""
     calls: list[str] = []
-    session = _session(tmp_path, [Recorder("a", calls), Recorder("b", calls, fail_loads=1)])
+    session = _session(tmp_path, [Recorder("a", calls, fail_loads=1), Recorder("b", calls)])
     consumers = len(session.tick_bus)
-    with pytest.raises(RuntimeError, match="b did not load"):
+    with pytest.raises(RuntimeError, match="a did not load"):
         await session.start()
     assert not session.started
-    assert calls == ["a.load", "b.load", "a.undo", "b.undo"]
+    assert calls == ["a.load", "a.undo", "b.undo"]
     assert len(session.tick_bus) == consumers  # nothing the attempt wired stays
     await session.start()
     try:
         assert session.started_day is not None  # set with `started`
-        assert calls[4:6] == ["a.load", "b.load"]
+        assert calls[3:5] == ["a.load", "b.load"]
+    finally:
+        await session.stop()
+
+
+async def test_a_later_market_that_fails_to_load_is_undone_and_the_app_starts(
+    tmp_path: Path,
+) -> None:
+    calls: list[str] = []
+    parts = [Recorder("a", calls), Recorder("b", calls, fail_loads=1), Recorder("c", calls)]
+    session = _session(tmp_path, parts)
+    await session.start()
+    try:
+        assert session.started
+        assert calls[:4] == ["a.load", "b.load", "b.undo", "c.load"]
     finally:
         await session.stop()
 

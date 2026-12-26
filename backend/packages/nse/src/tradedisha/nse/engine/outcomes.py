@@ -81,12 +81,11 @@ class OutcomeStore:
 
     def upsert(self, o: Outcome) -> None:
         """Write the outcome's whole row, replacing the signal's earlier one."""
-        with self._conn:
-            self._conn.execute(
-                f"INSERT OR REPLACE INTO signal_outcomes ({', '.join(_COLS)})"
-                f" VALUES ({', '.join('?' * len(_COLS))})",
-                astuple(o),
-            )
+        self._conn.execute(
+            f"INSERT OR REPLACE INTO signal_outcomes ({', '.join(_COLS)})"
+            f" VALUES ({', '.join('?' * len(_COLS))})",
+            astuple(o),
+        )
 
     def get(self, signal_id: str) -> Outcome | None:
         r = self._conn.execute(

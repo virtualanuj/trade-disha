@@ -90,6 +90,10 @@ class ConnectionHub:
         self._wants: dict[str, _Wants] = {}
         self._open: dict[str, _Open] = {}
         self._restarting: set[asyncio.Task[None]] = set()
+        # One at a time per connection: a restart awaits its old stream's end, and a second
+        # one starting meanwhile would open a stream the first then loses track of.
+        self._changing: dict[str, asyncio.Lock] = {}
+        self._closed = False  # after `close`, a restart still on its way opens nothing
 
     def bind(self, role: Role, connection: Connection) -> None:
         """Bind `role` to `connection`, adding it to the hub; opened by `open` or `restart`."""
@@ -177,10 +181,13 @@ class ConnectionHub:
             await self._on_end(name)
 
     async def restart(self, name: str) -> None:
-        """Close `name`'s stream and open a new one on the same keys (new credentials)."""
-        await self._stop(name)
-        if name in self.connections and name in self.roles.values() and name in self._wants:
-            await self._start(name)
+        """Close `name`'s stream and open a new one on the same keys (new credentials). Two
+        restarts of one connection run one after the other."""
+        async with self._changing.setdefault(name, asyncio.Lock()):
+            await self._stop(name)
+            bound = name in self.connections and name in self.roles.values()
+            if bound and name in self._wants and not self._closed:
+                await self._start(name)
 
     async def _stop(self, name: str) -> None:
         opened = self._open.pop(name, None)
@@ -193,10 +200,12 @@ class ConnectionHub:
             await opened.task
 
     async def close(self) -> None:
+        self._closed = True
         for t in list(self._restarting):
             t.cancel()
-        for name in list(self._open):
-            await self._stop(name)
+        for name in list(self.connections):
+            async with self._changing.setdefault(name, asyncio.Lock()):
+                await self._stop(name)  # after a restart of it that was under way
 
     def housekeeping(self, now_ms: int) -> None:
         """Each bound connection's upkeep, in the background (a refreshed token opens its

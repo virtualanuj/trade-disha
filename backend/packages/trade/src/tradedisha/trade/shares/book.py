@@ -611,14 +611,15 @@ class ShareOrders:
 
     def _as_stands(self, order_id: str) -> Order:
         stored = self.store.order(order_id)
-        assert stored is not None
+        if stored is None:  # a lot names the order that bought it: one cannot be without the other
+            raise LookupError(f"order {order_id} of a lot held is not stored")
         return stored
 
     def _meet(self, order: Order, now: int, quality: Quality, traded: int = 0) -> int:
         """Give an order what its share's book has for it now, and one that was waiting its part
         of the `traded` shares others just bought and sold. Returns how many it got."""
         q = self._spec.quote(order.key)
-        if q is None:
+        if q is None or self._left_alone(order, q):
             return 0
         waiting = order.id not in self._new
         self._new.discard(order.id)
@@ -630,6 +631,17 @@ class ShareOrders:
         if fills:
             self._fill(replace(order, quality=quality), fills, now)
         return sum(f.qty for f in fills)
+
+    def _waits_out(self, order: Order) -> bool:
+        """`_left_alone`, at the share's price now."""
+        q = self._spec.quote(order.key)
+        return q is not None and self._left_alone(order, q)
+
+    def _left_alone(self, order: Order, q: ShareQuote) -> bool:
+        """Whether a sale of shares held overnight waits at this price, as their stop would:
+        the share is in doubt, or the price is outside limits that are still yesterday's
+        (spec §8.13)."""
+        return not order.opens and order.product in KEPT and self._events.waits(order.symbol, q)
 
     # -- the auctions and the last session (spec §8.16) -------------------------------------
 
@@ -772,6 +784,7 @@ class ShareOrders:
         sides: tuple[Side, ...] = ("BUY", "SELL")
         for side in sides:
             mine = [self.orders[o.id] for o in orders if o.side == side and o.id in self.orders]
+            mine = [o for o in mine if not self._waits_out(o)]
             for order_id, qty in allot(mine, got).items():
                 order = replace(self.orders[order_id], quality="live")
                 self._fill(order, [Fill(got.price, qty)], now)
@@ -791,19 +804,23 @@ class ShareOrders:
     def _fill(self, order: Order, fills: Sequence[Fill], now: int) -> None:
         """Write what an order got: the order, its lots, everyone's charges and the bank's
         move, all or nothing."""
-        with transaction(self.store.conn):
-            self.store.add_fills(order.id, now, fills)
-            if order.opens:
-                order, move, charges = self._opened(order, fills, now)
-            else:
-                order, move, charges = self._closed(order, fills, now)
-            order = replace(order, reserved=order.needed())
-            if order.left == 0:
-                order = replace(order, state="filled", done_ts=now, reserved=0.0)
-            self.store.put_order(order)
-            self._move(order, sum(f.qty for f in fills), move, charges, now)
-            self.lots = self._open_lots()
-            self._drop_levels(order.symbol, order.product)
+        try:
+            with transaction(self.store.conn):
+                self.store.add_fills(order.id, now, fills)
+                if order.opens:
+                    order, move, charges = self._opened(order, fills, now)
+                else:
+                    order, move, charges = self._closed(order, fills, now)
+                order = replace(order, reserved=order.needed())
+                if order.left == 0:
+                    order = replace(order, state="filled", done_ts=now, reserved=0.0)
+                self.store.put_order(order)
+                self._move(order, sum(f.qty for f in fills), move, charges, now)
+                self.lots = self._open_lots()
+                self._drop_levels(order.symbol, order.product)
+        except BaseException:
+            self._load()  # the fill is undone: the book is again what is stored, no more
+            raise
         if order.state == "open":
             self.orders[order.id] = order
         else:

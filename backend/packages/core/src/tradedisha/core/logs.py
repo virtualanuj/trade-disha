@@ -58,6 +58,7 @@ def package_of(logger: str) -> str:
 
 # a value shorter than this is not masked on its own: it would mask ordinary words
 MIN_SECRET_LEN = 8
+WHY_LEN = 200  # of an error's own words, in `why`
 _SECRET_NAMES = (
     r"access_?token|refresh_?token|id_?token|token|client_?secret|api_?secret|secret"
     r"|password|code"
@@ -94,6 +95,14 @@ def redact(text: str) -> str:
             text = text.replace(value, MASK)
     text = _NAMED.sub(lambda m: f"{m['name']}{m['sep']}{MASK}", text)
     return _BEARER.sub(f"Bearer {MASK}", text)
+
+
+def why(exc: BaseException) -> str:
+    """An error for a line of the log, or of the page: its kind and the first line of what it
+    says, every secret masked."""
+    said = str(exc).strip().splitlines()
+    kind = type(exc).__name__
+    return f"{kind}: {redact(said[0])[:WHY_LEN]}" if said else kind
 
 
 # -- writing ----------------------------------------------------------------------------

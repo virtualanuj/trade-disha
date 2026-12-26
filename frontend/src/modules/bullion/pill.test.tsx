@@ -4,6 +4,7 @@ import type { ComponentProps } from 'react'
 import type { HealthResponse } from '../../core/api/types'
 import { TopBar } from '../../core/components/TopBar/TopBar'
 import { makeHealth } from '../../core/test/fixtures'
+import { mcxStatus } from './test/fixtures'
 import { BULLION } from './module'
 import type { BullionHealth } from './types'
 
@@ -48,19 +49,19 @@ describe('NSE and MCX keep different hours', () => {
   })
 
   it('measures MCX ticks and shows MCX status on the BULLION tab', () => {
-    pill({ ...closedNse, bullion: { status: 'live', since_ms: null } }, true, 59_500)
+    pill({ ...closedNse, bullion: mcxStatus('live') }, true, 59_500)
     expect(screen.getByTestId('feed-pill')).toHaveClass('text-bull')
     expect(screen.getByTestId('market-pill')).toHaveTextContent('MCX LIVE')
     expect(screen.getByTestId('market-pill')).toHaveClass('text-bull')
   })
 
   it('turns bullion red when MCX is open but its ticks stop', () => {
-    pill({ ...closedNse, bullion: { status: 'stale', since_ms: 1000 } }, true, 1000)
+    pill({ ...closedNse, bullion: mcxStatus('stale', 1000) }, true, 1000)
     expect(screen.getByTestId('feed-pill')).toHaveClass('text-bear')
   })
 
   it('mutes bullion once MCX has closed', () => {
-    pill({ ...closedNse, bullion: { status: 'closed', since_ms: null } }, true, 1000)
+    pill({ ...closedNse, bullion: mcxStatus('closed') }, true, 1000)
     expect(screen.getByTestId('feed-pill')).toHaveClass('text-fg-muted')
     expect(screen.getByTestId('market-pill')).toHaveTextContent('MCX CLOSED')
   })

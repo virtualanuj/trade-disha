@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 from dataclasses import replace
 from datetime import date, time
 
@@ -9,6 +10,7 @@ import pytest
 
 from tradedisha.nse.parameters import NseParams
 from tradedisha.testsupport.clock import M
+from tradedisha.testsupport.faults import refused_writes
 from tradedisha.testsupport.paper import TODAY, IndexPaperHarness, at, nifty_bias
 from tradedisha.trade.paper_trade import PaperError
 from tradedisha.trade.trade_store import PaperTradeStore
@@ -395,3 +397,73 @@ def test_a_shadow_signal_cannot_be_paper_traded() -> None:
 
     assert "shadow" in e.value.reason
     assert h.updates == []
+
+
+# -- a write that fails (spec §8.1) -----------------------------------------------------
+
+
+def test_an_open_that_cannot_be_written_leaves_the_signal_active_and_nothing_open() -> None:
+    h = IndexPaperHarness()
+    signal = h.fire()
+    h.tick(signal.instrument_key, 101.0)
+
+    with refused_writes(h.conn, "paper_trades"), pytest.raises(sqlite3.Error):
+        h.paper.open(signal.id)
+
+    assert h.paper.open_trades == {}
+    assert h.signals.active["NIFTY"].id == signal.id  # still there to be taken
+    assert h.conn.execute("SELECT COUNT(*) FROM paper_trade_levels").fetchone()[0] == 0
+    assert h.holds == []
+    assert h.updates == []
+
+
+def test_a_close_that_cannot_be_written_leaves_the_trade_open_and_watched() -> None:
+    h = IndexPaperHarness()
+    trade = h.open()
+
+    with refused_writes(h.conn, "paper_trades"), pytest.raises(sqlite3.Error):
+        h.tick(trade.instrument_key, 140.0)  # past its target
+
+    assert trade.id in h.paper.open_trades
+    assert all(not change.remove for change in h.holds)  # its contract stays on the feed
+    h.tick(trade.instrument_key, 141.0)  # the next tick closes it
+    closed = h.paper.store.get(trade.id)
+    assert closed is not None
+    assert (closed.status, closed.exit_reason, closed.exit_price) == ("closed", "TARGET", 141.0)
+    assert h.paper.open_trades == {}
+
+
+def test_levels_that_cannot_be_written_are_not_the_levels_watched() -> None:
+    h = IndexPaperHarness()
+    trade = h.open()
+
+    with refused_writes(h.conn, "paper_trades"), pytest.raises(sqlite3.Error):
+        h.paper.set_levels(trade.id, target=150.0, stop=90.0)
+
+    watched = h.paper.open_trades[trade.id]
+    assert (watched.target_price, watched.stop_price) == (trade.target_price, trade.stop_price)
+    assert [c.source for c in h.paper.store.levels(trade.id)] == ["entry"]
+
+
+def test_a_product_that_cannot_be_written_is_not_the_product_in_force() -> None:
+    h = IndexPaperHarness()
+    trade = h.open()
+
+    with refused_writes(h.conn, "paper_trades"), pytest.raises(sqlite3.Error):
+        h.paper.set_product(trade.id, "CARRY")
+
+    assert h.paper.open_trades[trade.id].product == "INTRADAY"
+
+
+def test_a_warning_that_cannot_be_written_is_tried_again_at_the_next_bias() -> None:
+    h = IndexPaperHarness()
+    trade = h.open()
+
+    with refused_writes(h.conn, "paper_trades"), pytest.raises(sqlite3.Error):
+        h.paper.on_bias(nifty_bias(at(10, 1), -0.5))
+    assert h.paper.open_trades[trade.id].warning is None
+
+    h.paper.on_bias(nifty_bias(at(10, 2), -0.5))
+    stored = h.paper.store.get(trade.id)
+    assert stored is not None
+    assert stored.warning == "bias_reversed"

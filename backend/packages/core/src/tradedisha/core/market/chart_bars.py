@@ -113,6 +113,16 @@ class ChartBars:
         for key, role in ((price_key, "price"), (vol_key, "vol")):
             self._roles.setdefault(key, []).append((name, role))  # type: ignore[arg-type]
 
+    def drop(self, name: str) -> None:
+        """Take a chart off again: the market that added it did not load."""
+        if self._charts.pop(name, None) is None:
+            return
+        for key in list(self._roles):
+            self._roles[key] = [(n, role) for n, role in self._roles[key] if n != name]
+            if not self._roles[key]:
+                del self._roles[key]
+                self._minute_keys.discard(key)
+
     @property
     def names(self) -> tuple[str, ...]:
         """Every chart, in the order added: the indices, then the metals once loaded."""

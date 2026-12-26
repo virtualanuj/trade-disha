@@ -9,6 +9,8 @@ export interface BullionStatusOut {
   status: 'live' | 'stale' | 'closed' | 'holiday'
   /** when prices went stale */
   since_ms: number | null
+  /** lines of the US releases' file that could not be read: no pause for them (spec §26) */
+  release_errors: string[]
 }
 
 /** Every metal's MCX options for the panel, at most once a chain interval. */

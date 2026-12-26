@@ -20,6 +20,7 @@ from websockets.asyncio.client import connect as _ws_connect
 
 from tradedisha.core.connections.sources import LoginNeededError, Quote
 from tradedisha.core.feed.provider import FeedHealth, FeedState, Level, Tick
+from tradedisha.core.logs import why
 from tradedisha.core.market.news import Headline
 from tradedisha.upstox.feed.proto import MarketDataFeed_pb2 as pb
 
@@ -444,15 +445,20 @@ class UpstoxProvider:
                 async for raw in ws:
                     if isinstance(raw, str):
                         continue  # the feed is protobuf; a text frame carries no ticks
-                    delay = BACKOFF_START_S  # data is flowing; next drop retries quickly
                     for tick in decode(pb.FeedResponse.FromString(raw)):
+                        # prices are flowing: the next drop retries quickly. Not on a frame
+                        # with none, as the market's status, which greets every socket
+                        delay = BACKOFF_START_S
                         self._last_ts = tick.ts
                         yield tick
             except Exception as exc:
                 if not self._closed:
-                    log.warning("Upstox feed dropped: %s", type(exc).__name__)
+                    log.warning("Upstox feed dropped: %s", why(exc))
             if self._ws is ws:
                 self._ws = None
+            # it may still be open (a frame that could not be read): Upstox counts it
+            # against the account's two sockets until it is closed
+            await _close_quietly(ws)
             if not self._closed:
                 self._state = "disconnected"
 
@@ -498,7 +504,7 @@ class UpstoxProvider:
                     " Analytics Token it does not take for live prices"
                 )
             else:
-                log.warning("Upstox feed connect failed: %s", type(exc).__name__)
+                log.warning("Upstox feed connect failed: %s", why(exc))
             self._state = "disconnected"
             return False
         if self._drops != drops or self._closed:

@@ -3,13 +3,15 @@
 The owner takes an access token and a refresh token from cTrader's Playground and pastes
 them into Admin -> cTrader, with the application's client id and secret (which default to
 `.env`). Each save, refresh or forget is a new row of `ctrader_credentials` holding the
-whole set; the latest is in force. An access token lasts about 30 days and the refresh
+whole set; the latest is in force, and only it keeps its secret and tokens (the older rows
+are the history of when and how). An access token lasts about 30 days and the refresh
 token does not expire, so `ensure_fresh` swaps the pair for a new one when under three days
 remain. Secrets are never logged and never sent to the page (`core:logs.py:masked`).
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import sqlite3
 from collections.abc import Callable
@@ -21,6 +23,7 @@ import httpx
 from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.events import CtraderChanged, EventBus
 from tradedisha.core.logs import hide_in_log
+from tradedisha.core.store.db import transaction
 from tradedisha.ctrader.config import CtraderSettings
 from tradedisha.ctrader.feed.stream import Credentials, TokenRefreshError, refresh_tokens
 
@@ -70,6 +73,8 @@ class CtraderCredentials:
         self._events = events
         self._now_ms = now_ms
         self.transport = transport
+        # a refresh token is good once: the refreshes go one after the other
+        self._refreshing = asyncio.Lock()
 
     def current(self) -> CtraderSet:
         """The credentials in force: the newest saved row, its blanks filled from the settings; the
@@ -143,6 +148,23 @@ class CtraderCredentials:
 
     async def refresh(self) -> None:
         """Swap the refresh token for a new pair now; `CtraderError` if it cannot be."""
+        async with self._refreshing:
+            await self._refresh()
+
+    async def renew(self, refused: str) -> bool:
+        """Another access token in place of the one cTrader refused: True when one is in force.
+        One a save or another refresh has replaced meanwhile is left as it is; `CtraderError`
+        if this one cannot be swapped."""
+        async with self._refreshing:
+            c = self.current()
+            if c.access_token != refused:
+                return bool(c.access_token)
+            if not c.refresh_token:
+                return False
+            await self._refresh()
+            return True
+
+    async def _refresh(self) -> None:
         c = self.current()
         if not c.client_id or not c.client_secret or not c.refresh_token:
             raise CtraderError("Set the client id, the client secret and a refresh token first.")
@@ -177,14 +199,15 @@ class CtraderCredentials:
 
     async def ensure_fresh(self) -> bool:
         """Refresh when it is due; True if it did. A failure is logged, not raised."""
-        if not self.due():
-            return False
-        try:
-            await self.refresh()
-        except CtraderError as exc:
-            log.warning("cTrader token not refreshed: %s", exc)
-            return False
-        return True
+        async with self._refreshing:
+            if not self.due():  # asked again here: another check may have done it meanwhile
+                return False
+            try:
+                await self._refresh()
+            except CtraderError as exc:
+                log.warning("cTrader token not refreshed: %s", exc)
+                return False
+            return True
 
     async def forget(self) -> None:
         """Drop both tokens; the client id and secret stay."""
@@ -194,18 +217,25 @@ class CtraderCredentials:
 
     def _insert(self, c: CtraderSet, source: Source) -> None:
         """Save `c` as the newest row. An id or secret that is the settings' own is stored blank,
-        so a later change of the settings still counts."""
+        so a later change of the settings still counts. The rows before it keep when and how
+        they came and lose their secret and tokens: only the set in force holds any."""
         s = self._settings
-        self._conn.execute(
-            "INSERT INTO ctrader_credentials (client_id, client_secret, access_token,"
-            " refresh_token, expires_at, saved_at, source) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (
-                "" if c.client_id == s.ctrader_client_id else c.client_id,
-                "" if c.client_secret == s.ctrader_client_secret else c.client_secret,
-                c.access_token,
-                c.refresh_token,
-                c.expires_at,
-                self._now_ms(),
-                source,
-            ),
-        )
+        with transaction(self._conn):
+            added = self._conn.execute(
+                "INSERT INTO ctrader_credentials (client_id, client_secret, access_token,"
+                " refresh_token, expires_at, saved_at, source) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    "" if c.client_id == s.ctrader_client_id else c.client_id,
+                    "" if c.client_secret == s.ctrader_client_secret else c.client_secret,
+                    c.access_token,
+                    c.refresh_token,
+                    c.expires_at,
+                    self._now_ms(),
+                    source,
+                ),
+            )
+            self._conn.execute(
+                "UPDATE ctrader_credentials SET client_secret = '', access_token = '',"
+                " refresh_token = '' WHERE id < ?",
+                (added.lastrowid,),
+            )

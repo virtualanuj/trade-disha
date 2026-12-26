@@ -24,7 +24,7 @@ text, with the owner's decisions and the builder's calls, is in git:
 
 What each merge changed in the requirements is in plan.md ("Docs baseline", "Milestone E77.11a" and
 the two "Docs compaction" entries). The numbers carry on, so a reference to an earlier item (in
-plan.md or a commit) still names one request. The next is **114**.
+plan.md or a commit) still names one request. The next is **115**.
 
 ## Requests
 
@@ -309,6 +309,67 @@ item 112, which found that gold's and silver's strongest readings did worst, and
 `bullion:engine/signals.py`, `bullion:engine/desk.py`, both `parameters.py`; `SignalHistory`,
 `SignalCard`; spec §7.4; signal.md §7.8 and §19.
 
+### 114. A review of the code's quality, and what it found put right (26/12/2026)
+
+**Asked:** "Improve code quality, review and provide recommendations".
+
+**Decided (by the owner):**
+- All four matter: what could go wrong, how easy the code is to change, the tests, and speed.
+- Bugs and risky error handling are fixed, and the one or two largest classes are split where the cut
+  is clean. Nothing else changes in what the app does, and the larger restructuring is written up, not
+  built (Deferred, below).
+- The three faults found in the signals are all fixed: minutes caught up after an outage fire nothing,
+  the premium votes compare one strike with itself, and the future's minute is taken by its time. New
+  days will not compare exactly with the recorded ones.
+- A trade's result in R is measured against its first stop, the risk taken at the entry.
+- Closing a trade stays one click.
+- An app that other machines can reach, with nobody asked to sign in, does not start.
+
+**Found.** The gates were strict and green already, so the findings are what a linter cannot see. No
+fault on the normal path lost money, and the share book's rule of one transaction a fill holds
+everywhere. The faults were on the paths taken when something fails (a write, two restarts at once, an
+outage ending), in three signal sums, and in copies of the same logic that had drifted apart.
+
+**Built in five parts** (plan.md, milestones E114.1 to E114.5):
+1. *What happens when something fails.* Both books write before they change what they hold in memory;
+   a sale by hand waits while its share is left alone; two restarts of a stream at once leave one
+   open; one market that cannot load no longer stops the others; one bad line in the US releases file
+   no longer drops every pause; a prune no longer holds up the prices; cTrader's refused token is
+   refreshed once, not without end, and a forgotten token is gone from the file; Upstox's abandoned
+   socket is closed; and the app does not start open to other machines without the sign-in.
+2. *The three signal faults*, tests first, with the recorded days scored before and after.
+3. *Two classes split*: the share book's fill ledger, and one watch for a silent feed in place of
+   three copies.
+4. *The page*: one rule for unrealised profit, R against the first stop, errors that say what the
+   server said, edits not lost by a stray Escape, and fewer redraws a second.
+5. *Tests and tooling*: the trade lifecycle tested where it lives, the tests' `type: ignore`s removed,
+   a lint rule for the wall clock, and a build that never removes a bundle that is running.
+
+**The builder's calls:**
+- The refusal to start has a way round, said outright: `TRADEDISHA_OPEN_BIND=true`. The benchmark's
+  container (`make bench-docker`) listens on every address with the sign-in off, and only its own
+  machine reaches its port; it sets the key. Nothing else does.
+- A market after the first that cannot load is undone and logged, and the app starts without it. A
+  broken later market is then only in the log, not a failed start. The first market still fails the
+  start.
+- Every save, refresh and forget of cTrader's credentials blanks the secret and tokens of the rows
+  before it, not the forget alone: only the set in force holds any. Migration 002 does it once for a
+  file from before.
+- A refused cTrader token is replaced once for a stream, and only when it was the token that was
+  refused. An account or a symbol cTrader refuses is not answered with a new token.
+- A sale placed by hand while its share is in doubt is still accepted, and waits (spec §8.13).
+- Upstox's wait before a reconnect starts again from one second only once a price has come. A feed
+  that connects and drops with no price, at night say, is retried up to 30 s apart.
+- A prune leaves half the event loop to the rest of the app, so it takes about half as long again
+  (two minutes for 11.6 million rows) and the prices and the page do not stall.
+
+**Where (part 1):** `trade:trades.py`, `trade:trade_store.py`, `trade:shares/book.py`,
+`trade:shares/events.py`, `trade:api/common.py`; `core:connections/hub.py`, `core:market/session.py`,
+`core:store/ticks.py`, `core:main.py`, `core:logs.py`, `core:api/invalid.py`; `nse:market/part.py`;
+`bullion:market/us_events.py`, `bullion:market/part.py`; `ctrader:connection.py`, `ctrader:auth.py`,
+`ctrader:feed/stream.py`; `upstox:feed/client.py`; spec §6.1, §8.1, §8.12, §8.13, §9.2, §10.7, §14.2,
+§10.1, §15.1, §15.2, §26, §28.
+
 ## Open
 
 ### 8b. Chain parameters that are not read
@@ -425,3 +486,29 @@ false signals only by making them later). Also left out then: the 30-level order
 Nippon India's Gold BeES and Silver BeES were shown as rates and taken out "for now"
 (item 78, 17/12/2026). They can come back as an NSE display of their own; git keeps their
 tracker, removed in Milestone E78.
+
+### From the review of the code's quality (item 114)
+
+Recommended on 26/12/2026 and not built, each with what would justify it:
+
+- **The settlement desk out of `PaperTradeManager`** (about 250 lines, in the shape of `LoanDesk`), and
+  the share book's other two seams (its sessions, its read-only views). When either class is next
+  changed for a feature.
+- **One signal lifecycle for NIFTY and the metals**: a `SignalBook` in core for what the two engines
+  share (ending a signal, its expiry, the re-arm, the range). When a third market gets signals.
+- **`Session`'s tick recorder and chart wiring** as units of their own.
+- **Bullion signals scored live**, tick by tick as NIFTY's are, instead of on 1-minute bars in the
+  research report. When the metals' signals are next analysed.
+- **Chart lines kept as running state**, and **the bank's summary remembered** until the database
+  changes. Both need a measurement first (`loop_lag` in `latency_samples`, `make bench`).
+- **One reconnecting socket on the page** for `/ws`, `/ws/share` and `/ws/raw`, with a ping on the side
+  sockets. It matters on a server, not on localhost.
+- **The largest components split**: `TradeLog`, `TradeChart`, `OptionWeek`, `ShareBook`, `ConfigDrawer`;
+  one hook for a form's submit, one shell for the tickets, and one IST helper in place of five copies
+  of the offset sum.
+- **Focus in drawers and tickets**: moved in, kept in, and put back on closing.
+- **A narrow protocol for what `trade` is given**, so that "no network" is checked beyond its imports.
+- **Two suspicions not confirmed**: whether USD/INR still counts as fresh after 17:00, and whether one
+  401 turns the Analytics Token off. Each needs its query or test first.
+- Smaller: the session times written into `nse:research/stats.py`; entry points read once; the latency
+  rows' cap of 20,000 samples; `vitest --changed` after a commit.

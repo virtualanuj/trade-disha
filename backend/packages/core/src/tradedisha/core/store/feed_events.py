@@ -56,11 +56,10 @@ class FeedEventLog:
         self._app = app
 
     def write(self, ts: int, kind: str, detail: str, *, source: str = "core") -> None:
-        with self._conn:
-            self._conn.execute(
-                "INSERT INTO feed_events (ts, kind, detail, source, app) VALUES (?, ?, ?, ?, ?)",
-                (ts, kind, detail, source, self._app),
-            )
+        self._conn.execute(
+            "INSERT INTO feed_events (ts, kind, detail, source, app) VALUES (?, ?, ?, ?, ?)",
+            (ts, kind, detail, source, self._app),
+        )
 
     def recent(self, limit: int) -> list[FeedEventRow]:
         """The newest `limit` events, oldest first."""

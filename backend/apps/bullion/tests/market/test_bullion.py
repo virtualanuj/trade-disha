@@ -87,7 +87,7 @@ def test_health_carries_the_bullion_status(client: TestClient) -> None:
     with_bullion(client)
     body = client.get("/api/health").json()["bullion"]
     assert body["status"] in {"live", "stale", "closed", "holiday"}  # depends on the wall clock
-    assert set(body) == {"status", "since_ms"}
+    assert set(body) == {"status", "since_ms", "release_errors"}
 
 
 # -- a restart ----------------------------------------------------------------------

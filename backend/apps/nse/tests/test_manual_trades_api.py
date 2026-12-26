@@ -79,6 +79,23 @@ def test_the_manual_id_is_not_a_signal_to_trade(client: TestClient) -> None:
     assert "manual" in r.json()["detail"]
 
 
+@pytest.mark.parametrize("number", ["Infinity", "-Infinity", "NaN"])
+def test_a_price_that_is_no_number_is_refused_and_the_answer_says_which(
+    client: TestClient, number: str
+) -> None:
+    """The refusal quotes what was sent, and JSON has no word for these: it is still a 422 the
+    page can read, not a server error."""
+    body = f'{{"index": "NIFTY", "direction": "BUY_CE", "strike": 1, "target": {number}}}'
+    r = client.post(
+        "/api/paper-trades/manual", content=body, headers={"content-type": "application/json"}
+    )
+    assert r.status_code == 422, r.text
+    (error,) = r.json()["detail"]
+    assert error["loc"] == ["body", "target"]
+    assert error["input"] in {"inf", "-inf", "nan"}
+    assert client.get("/api/paper-trades").json() == []
+
+
 @pytest.mark.parametrize(
     ("query", "code", "reason"),
     [

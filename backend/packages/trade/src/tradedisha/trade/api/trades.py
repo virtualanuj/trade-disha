@@ -11,7 +11,7 @@ from datetime import date
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from tradedisha.core.api.deps import State
 from tradedisha.core.api.signals import SignalOut, signal_out
@@ -19,7 +19,7 @@ from tradedisha.core.app_state import AppState
 from tradedisha.core.clock import ms_to_ist
 from tradedisha.core.engine.signal_common import SignalStore
 from tradedisha.core.store.ticks import day_bounds_ms
-from tradedisha.trade.api.common import ChargeOut, charges_out, refused
+from tradedisha.trade.api.common import ChargeOut, PriceIn, charges_out, refused
 from tradedisha.trade.api.share_book import (
     ShareEventOut,
     ShareLotOut,
@@ -322,17 +322,17 @@ class ManualOpenRequest(BaseModel):
     index: str
     direction: ManualDirection
     strike: float | None = None
-    quoted: float | None = Field(None, gt=0)  # the price the ticket showed
-    target: float | None = None
-    stop: float | None = None
+    quoted: PriceIn | None = None  # the price the ticket showed
+    target: PriceIn | None = None
+    stop: PriceIn | None = None
     contract: str | None = None  # a metal's mini, GOLDM or SILVERM; None: the full one
     lots: int | None = None  # None: the contract's default; else 1 to 100
     product: Product = "INTRADAY"
 
 
 class LevelsRequest(BaseModel):
-    target: float
-    stop: float
+    target: PriceIn
+    stop: PriceIn
 
 
 class ProductRequest(BaseModel):

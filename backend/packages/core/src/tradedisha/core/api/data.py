@@ -219,7 +219,7 @@ async def prune_ticks(body: PruneRequest, state: State) -> PruneOut:
     plan = await _plan(state, pruning, body.until_date)
     rows = await delete_groups(state.conn, plan.delete, every=plan.groups)
     write_marks(state.conn, plan.marks)
-    give_back_space(state.conn)
+    await give_back_space(state.conn)
     files = _forget_files(state, plan)
     ids = [k.id for k in pruning]
     session.feed_log.write(

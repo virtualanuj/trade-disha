@@ -457,7 +457,9 @@ def build_image(app: str, bundle: Path) -> str:
 def capped(app: str, tag: str, memory_mb: int, cpus: float, minutes: int) -> Result | None:
     """A steady run in a container with that much memory (no swap) and CPU. None when it
     was killed, or never came up."""
-    env = replay_env(app, 1, 8000) | {"TRADEDISHA_BIND_HOST": "0.0.0.0"}
+    # every address of the container, which only this machine's own port below reaches
+    open_to_host = {"TRADEDISHA_BIND_HOST": "0.0.0.0", "TRADEDISHA_OPEN_BIND": "true"}
+    env = replay_env(app, 1, 8000) | open_to_host
     cmd = ["docker", "run", "-d", "-p", f"127.0.0.1:{PORT}:8000", f"--cpus={cpus}"]
     cmd += [f"--memory={memory_mb}m", f"--memory-swap={memory_mb}m"]
     for key, value in env.items():

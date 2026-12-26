@@ -3,6 +3,7 @@ targets, restarts."""
 
 from __future__ import annotations
 
+import sqlite3
 from datetime import date
 
 import pytest
@@ -12,6 +13,7 @@ from hypothesis import strategies as st
 from tradedisha.core.clock import MarketCalendar
 from tradedisha.core.engine.trading import Price
 from tradedisha.testsupport.clock import ist_ms
+from tradedisha.testsupport.faults import refused_writes
 from tradedisha.testsupport.share_book import (
     FRIDAY,
     INFY,
@@ -736,3 +738,17 @@ def test_orders_never_get_more_than_was_there_for_them(run: list[Step]) -> None:
             h.price(round(mid - 0.1, 1), mid, ltp=mid, size=size, traded=traded)
             assert filled() - before <= 2 * 5 * size + traded
         h.check()
+
+
+# -- a write that fails -------------------------------------------------------------------
+
+
+def test_a_fill_that_cannot_be_written_leaves_the_book_as_it_is_stored(h: ShareHarness) -> None:
+    h.buy(100)
+    h.book.set_levels("RELIANCE", "DELIVERY", target=None, stop=980.0)
+    # the sale's lots and money are written, then dropping the stop is refused: all is undone
+    with refused_writes(h.conn, "share_levels"), pytest.raises(sqlite3.Error):
+        h.sell(100)
+    [held] = h.book.positions("DELIVERY")
+    assert held.qty == 100  # nothing was sold
+    h.check()

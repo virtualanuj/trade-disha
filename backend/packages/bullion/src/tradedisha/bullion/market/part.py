@@ -27,7 +27,7 @@ from tradedisha.bullion.instruments import synthetic_master as bullion_synthetic
 from tradedisha.bullion.market import tracker as bullion_mod
 from tradedisha.bullion.market.chain import CHAIN_METALS, BullionChains, MetalChain
 from tradedisha.bullion.market.tracker import CONTRACTS, BullionTracker, family
-from tradedisha.bullion.market.us_events import UsEvent, load_us_events
+from tradedisha.bullion.market.us_events import UsEvent, read_us_events
 from tradedisha.bullion.market.world import WorldTracker, busiest_contracts
 from tradedisha.bullion.parameters import BullionParams
 from tradedisha.core.clock import MarketStatus, epoch_ms_now
@@ -72,16 +72,20 @@ FUTURES_RETRY_S = 60.0  # between two askings for the world futures' contracts
 _pause = asyncio.sleep
 
 
-def _load_us_events(path: Path) -> tuple[UsEvent, ...]:
-    """The US data releases that pause bullion. Fails soft, like every bullion load
-    step: a bad file is logged and bullion runs with no pause."""
+def _load_us_events(path: Path) -> tuple[tuple[UsEvent, ...], tuple[str, ...]]:
+    """The US data releases that pause bullion, and what could not be read of the file.
+    Fails soft, like every bullion load step: a line that cannot be read is left out, said
+    in the log and in bullion's health, and the others still pause; a file that cannot be
+    read at all leaves bullion with no pause."""
     try:
-        events = load_us_events(path)
-    except (OSError, ValueError):
-        log.exception("us events file not loaded; bullion runs without a release pause")
-        return ()
+        events, bad = read_us_events(path)
+    except OSError as exc:
+        log.exception("us events file not read; bullion runs without a release pause")
+        return (), (f"{path.name}: not read ({type(exc).__name__})",)
+    for line in bad:
+        log.error("us events: %s; that release does not pause bullion", line)
     log.info("us events: %d releases from %s", len(events), path.name)
-    return events
+    return events, bad
 
 
 def _near_price(tracker: BullionTracker, metal: str) -> float | None:
@@ -134,9 +138,18 @@ class BullionMarket(MarketPart):
         return part if isinstance(part, BullionMarket) else None
 
     @functools.cached_property
+    def _releases(self) -> tuple[tuple[UsEvent, ...], tuple[str, ...]]:
+        return _load_us_events(self.settings.us_events_file)
+
+    @property
     def us_events(self) -> tuple[UsEvent, ...]:
         """The US data releases that pause bullion, read once."""
-        return _load_us_events(self.settings.us_events_file)
+        return self._releases[0]
+
+    @property
+    def release_errors(self) -> tuple[str, ...]:
+        """The lines of the releases' file that could not be read: no pause for those."""
+        return self._releases[1]
 
     # -- start ------------------------------------------------------------------------
 
@@ -723,7 +736,10 @@ class BullionMarket(MarketPart):
 
     def health_part(self) -> dict[str, object]:
         st = self.status()
-        return {"bullion": None if st is None else {"status": st[0], "since_ms": st[1]}}
+        if st is None:
+            return {"bullion": None}
+        said = {"status": st[0], "since_ms": st[1], "release_errors": list(self.release_errors)}
+        return {"bullion": said}
 
     # -- paper trades -----------------------------------------------------------------
 

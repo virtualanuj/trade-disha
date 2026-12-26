@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from tradedisha.core.app_state import AppState
 from tradedisha.core.feed.provider import MarketDataProvider
 from tradedisha.core.market.session import Session
+from tradedisha.nse.engine.bias import BiasEngine
 from tradedisha.testsupport.app import app_state, next_frame, read_hello, ws_hub
 from tradedisha.testsupport.nse import nse_frames, nse_of
 
@@ -193,3 +194,10 @@ def test_a_start_that_fails_after_wiring_is_undone_so_a_retry_wires_once(
     assert len(consumers) == len(set(consumers))
     assert len(failed.bias_listeners) == len(set(failed.bias_listeners))
     assert failed.chart.names.count("NIFTY") == 1
+    # ...nor leave the first attempt's bias engine on the candles, to evaluate every minute
+    # a second time on a chain no tick reaches, over candles seeded twice
+    nse = nse_of(failed)
+    engines = [getattr(fn, "__self__", None) for fn in nse.candles._listeners]
+    assert [e for e in engines if isinstance(e, BiasEngine)] == [nse.bias]
+    minutes = [c.minute_ts for c in nse.candles.closed(nse.resolved["NIFTY"].spot.instrument_key)]
+    assert len(minutes) == len(set(minutes))

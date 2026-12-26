@@ -125,14 +125,15 @@ class NseMarket(MarketPart):
         self.last_index_tick_ts: int | None = None
         self.master: list[Instrument] = []
         self.resolved: dict[str, ResolvedIndex] = {}
-        # NSE candles only inside the NSE session: no evening fillers
-        self.candles = CandleBuilder(session=self._in_session)
         self.candle_listeners: list[Callable[[Candle], None]] = []
         self.flow_listeners: list[Callable[[FlowReading], None]] = []
-        self.candles.on_close(self._on_candle_close)
         self._clear()
 
     def _clear(self) -> None:
+        # NSE candles only inside the NSE session: no evening fillers. A new builder for each
+        # start: one that failed has put its bias engine on the old one and seeded its day.
+        self.candles = CandleBuilder(session=self._in_session)
+        self.candles.on_close(self._on_candle_close)
         self.chains: ChainManager | None = None
         self.bias: BiasEngine | None = None
         self.signals: SignalEngine | None = None

@@ -245,6 +245,70 @@ async def test_subscribes_in_full_mode_and_resubscribes_after_a_drop() -> None:
     assert sockets[1].closed
 
 
+async def test_a_socket_dropped_for_a_frame_that_cannot_be_read_is_closed() -> None:
+    """Upstox allows two sockets an account: one left open behind a new one would use up both."""
+    frame = _message().SerializeToString()
+    sockets = [FakeSocket([b"\xff\xff\xff not a feed message"]), FakeSocket([frame])]
+
+    async def factory(_: str) -> FakeSocket:
+        return sockets[1] if sockets[0].sent else sockets[0]
+
+    p = UpstoxProvider(
+        token=lambda: "tok", transport=_authorize(), socket_factory=factory, sleep=_no_sleep
+    )
+    await p.connect()
+    await p.subscribe(["NSE_INDEX|Nifty 50"])
+    async for _ in p.ticks():
+        break
+    assert sockets[0].closed
+    await p.close()
+
+
+async def test_a_feed_that_opens_and_drops_with_no_price_is_retried_more_and_more_slowly() -> None:
+    """Upstox greets each socket with the market's status: that alone is not prices flowing,
+    so the wait before the next try keeps growing."""
+    status = pb.FeedResponse(type=pb.market_info, currentTs=NOW).SerializeToString()
+    opened = 0
+    sleeps: list[float] = []
+
+    async def factory(_: str) -> FakeSocket:
+        nonlocal opened
+        opened += 1
+        if opened > 4:  # enough seen: the test is over
+            await p.close()
+        return FakeSocket([status])
+
+    async def sleep(s: float) -> None:
+        sleeps.append(s)
+
+    p = UpstoxProvider(
+        token=lambda: "tok", transport=_authorize(), socket_factory=factory, sleep=sleep
+    )
+    await p.connect()
+    assert [t async for t in p.ticks()] == []
+    assert sleeps[:3] == [1.0, 2.0, 4.0]
+
+
+async def test_a_drop_is_logged_with_what_the_error_said(caplog: pytest.LogCaptureFixture) -> None:
+    frame = _message().SerializeToString()
+    sockets = [FakeSocket([frame])]
+
+    async def factory(_: str) -> FakeSocket:
+        if not sockets:
+            await p.close()
+            raise ConnectionError("no route to the feed")
+        return sockets.pop()
+
+    p = UpstoxProvider(
+        token=lambda: "tok", transport=_authorize(), socket_factory=factory, sleep=_no_sleep
+    )
+    await p.connect()
+    with caplog.at_level("WARNING", logger="tradedisha.upstox"):
+        assert len([t async for t in p.ticks()]) == 2
+    assert "Upstox feed dropped: ConnectionError: dropped" in caplog.text
+    assert "Upstox feed connect failed: ConnectionError: no route to the feed" in caplog.text
+
+
 async def test_unsubscribe_sends_only_known_keys() -> None:
     sock = FakeSocket([])
 

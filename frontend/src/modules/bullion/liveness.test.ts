@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { makeHealth } from '../../core/test/fixtures'
+import { mcxStatus } from './test/fixtures'
 import { futureLive, mcxLive, mcxShut, spotLive, spotShut } from './liveness'
 import type { HealthResponse } from '../../core/api/types'
 import type { BullionHealth, BullionStatusOut } from './types'
@@ -58,7 +59,7 @@ describe('how live a metal’s price is', () => {
   it('takes MCX’s hours from the server', () => {
     const health = (status: BullionStatusOut['status']): HealthResponse & BullionHealth => ({
       ...makeHealth(),
-      bullion: { status, since_ms: null },
+      bullion: mcxStatus(status),
     })
     expect(['live', 'stale', 'closed', 'holiday'].map((s) => mcxShut(health(s as 'live')))).toEqual(
       [false, false, true, true],

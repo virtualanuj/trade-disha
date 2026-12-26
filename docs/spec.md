@@ -260,8 +260,10 @@ Core knows the markets only through this seam, `core:modules.py`.
   bullion app; the shares app's are the shares'), its liveness is `feed_live` and its state the
   status banner (§4).
 - `core:market/session.py:Session` builds each market's part with the session and drives them in
-  the app's order: `load(today)` in `start` (nse's raises, so the start is taken back; bullion's
-  and macro's fail soft, as do the shares' unless they are the first market), the keys each wants
+  the app's order: `load(today)` in `start` (the first market's raises, so the start is taken
+  back; any other market's that raises is taken back alone: what it put on the tick bus, the bias
+  listeners and the chart is taken off, its `undo` is called, the error is logged with its
+  traceback, and the app starts without it), the keys each wants
   and on which role, the tick path (index liveness, which table each key goes to, which are not
   recorded), the synthetic walks, gap repairs, subscription changes and the half-second
   housekeeping in three phases: every market's quiet minutes close, then every market's timers
@@ -376,6 +378,7 @@ so the bullion app has no NSE key. A package's code takes its settings as its ow
 | `synthetic_mcx` | core | true | the synthetic feed has MCX bullion and the macro contracts too (§6.2); the tests turn it off |
 | `ws_tick_hz`, `ws_chain_hz` | core | 20, 2 | WebSocket throttles (§10.2) |
 | `bind_host`, `bind_port` | core | 127.0.0.1, 8000 | |
+| `open_bind` | core | false | start on an address other machines can reach with `sign_in` off, which is otherwise refused (§10.7); for a container whose port only its own machine reaches (the benchmark's, §13.6) |
 | `serve_frontend`, `frontend_dist`, `frontend_url`, `reload`, `cors_origins` | core | false, `frontend/dist`, `http://localhost:5173`, true, Vite's origins | how the app is served (`make start` vs `make backend`) |
 | `indices` | nse | `NIFTY` | NSE covers NIFTY only |
 | `sector_indices` | nse | NIFTY: Auto, FMCG, IT, Pharma, Metal, Energy, Realty, Media, Fin Service, PSU Bank | Upstox `NSE_INDEX` names (`"Nifty Auto"`) per index; JSON in the environment; subscribed at start, so a change needs a restart (§19.3) |
@@ -885,7 +888,9 @@ share; a market owns the keys it asks for, never the connection.
   expiry's watch) go through `change(owner, role, add, remove)`. `open()` opens each bound
   connection something is wanted on (its upkeep first), subscribes, and pumps its ticks onto the
   one tick bus; a stream that ends (a replay's) is reported, and only the exchange feed's end
-  sets `feed_ended`. `restart(name)` opens a stream again on the same keys. The half-second
+  sets `feed_ended`. `restart(name)` opens a stream again on the same keys. One connection's
+  restarts and its stop go one after the other, so two saves in quick succession leave one stream
+  open, and once the hub is closed a restart still waiting opens nothing. The half-second
   housekeeping runs each bound connection's upkeep in the background, and a refreshed token
   reopens that stream. `health()` is per connection: its stream's state (`idle` while none is
   open), subscribed keys, reconnects, `limited` and its login.
@@ -1209,6 +1214,13 @@ resume, all open trades on that instrument are evaluated against it. The square-
 fires regardless of feed state; one missed while the app was off or asleep is done as of its own
 day (§8.10). Entry always requires a live feed, so there is no entry
 fill quality. The Trade page shows a badge for anything other than `live`.
+
+**Stored, then in force.** Each change to a trade (its opening, a change of its levels or its
+product, a warning or a hint, its close) is written first, and only then becomes the trade the
+ticks are checked against and is sent to the page. An opening writes the trade and its first
+levels in one transaction, and the signal is marked traded after it. So a write that fails (a
+full disk) raises with nothing changed: the trade in memory, its hold on the feed's keys and the
+page are as the database has them.
 
 ### 8.2 P&L
 
@@ -1619,7 +1631,8 @@ keeps its usual morning and the banks are open (`MarketClock.settlement_day`, §
 What shares bought with borrowed money move is in §8.15.
 
 Each fill writes the order, its lots, their charges and one `bank_moves` row in one transaction, so
-what is stored always adds up. The money a waiting order would need is kept free for it
+what is stored always adds up. A fill that cannot be written is undone as a whole, and the book
+reads its orders, lots and levels again from what is stored. The money a waiting order would need is kept free for it
 (`paper_orders.reserved`; the bank's `on_orders`) and is free again as it fills or ends.
 
 **Charges** (`trade:shares/charges.py`, from `trade.share_charges`; the SEBI fee, GST and square-off
@@ -1695,7 +1708,8 @@ several. Whoever holds the share on the evening before the **ex-date** is entitl
 not; from the ex-date the share trades without it, so its price falls by as much. An intraday
 position is never entitled; shares bought with borrowed money are, as a holding is (§8.15). What the
 broker lists for a share held is kept in `share_events` and
-done once its ex-date comes, at the start of that day or as soon as it is known. Each is done once.
+done once its ex-date comes, at the start of that day or as soon as it is known. Each is done once:
+one that cannot be written leaves those done before it done, and is tried again.
 
 | Event | What it does to a holding |
 |---|---|
@@ -1735,7 +1749,8 @@ it in.
 of 80 %. A share held overnight is **in doubt** when the middle of the day's circuit limits is
 more than 8 % from its last recorded close of the trading day before (`OUT_OF_LINE`; the smallest
 bonus in use moves it by 10 %), or its ISIN has changed, with no event to say why.
-- Its target, its stop and its sales then wait, and the reason is shown. It is lifted when the event
+- Its target, its stop and its sales then wait (a sale placed by hand and its share of an opening
+  auction too), and the reason is shown. It is lifted when the event
   becomes known, when the trader corrects or dismisses it, or when a change of ISIN alone turns out
   to fit yesterday's price.
 - While its price lies outside the day's limits, which are then still yesterday's, nothing is done
@@ -1964,7 +1979,7 @@ so a build from before the split sees a newer file as current.
 | `schema_versions` | core | module, version | each package's applied migration number |
 | `sessions` | upstox | id, token, obtained_at, expires_at | daily auth |
 | `upstox_login` | upstox | id (always 1), method, token, saved_at, expires_at, refused | the login chosen in Admin → Upstox and the Analytics Token saved there (§14.4); one row changed in place, so a forgotten token is gone; no row means the Analytics Token, with none saved yet |
-| `ctrader_credentials` | ctrader | id, client_id, client_secret, access_token, refresh_token, expires_at, saved_at, source | cTrader's credentials as entered in the app (§15.1); each save, refresh or forget a new row, the latest in force; a blank client id or secret means `.env`'s |
+| `ctrader_credentials` | ctrader | id, client_id, client_secret, access_token, refresh_token, expires_at, saved_at, source | cTrader's credentials as entered in the app (§15.1); each save, refresh or forget a new row, the latest in force and the only one that keeps its secret and tokens; a blank client id or secret means `.env`'s |
 | `ticks` | nse | key, ts, ltp, volume, oi, bid, ask, iv, delta, close_prev, bid_qty, ask_qty, bid_qty5, ask_qty5, tbq, tsq, atp, ltq, gamma, theta, vega, rho | raw NSE feed, replay source |
 | `bullion_ticks` | core | the `ticks` columns plus day_open, day_high, day_low | raw MCX bullion feed, kept apart so evening ticks never stretch an NSE replay |
 | `share_ticks` | shares | key, ts, ltp, volume, ltq, atp, tbq, tsq, depth, close_prev, day_open, day_high, day_low, iep, ieq, ref_price | raw feed of every share on the list, replay source (§32.4) |
@@ -2045,9 +2060,13 @@ with 422): it flushes the buffered ticks, deletes day by day in time order throu
 `ts` index (a day whose keys all go whole; otherwise only its going keys, a cursor passing
 the kept rows once), since one key's rows are spread over the whole day and deleting key
 by key would rewrite each page once per key (about nine times slower on live data). It
-deletes in batches of 50 k rows, yielding to the event loop between them so the feed keeps
-flowing, then moves the stores' marks (never back), then runs `PRAGMA incremental_vacuum`, which
-gives the freed pages back to the disk. In the full app with every store ticked, a prune
+deletes in batches of 5,000 rows, then moves the stores' marks (never back), then gives the
+freed pages back to the disk: `PRAGMA incremental_vacuum` 100 pages at a time with a passive
+checkpoint of the WAL after each, and the WAL emptied at the end. After each batch of either it
+leaves the event loop to everything else for as long as the batch took (`core:store/ticks.py:breathe`),
+so the feed, the sockets and the API have half the loop: one turn of the loop would give each of
+them a single step, and a request needs a dozen. On a 3 GB file a prune of 11.6 million rows takes
+about two minutes, the page's frames at most 0.4 s apart and the API answering within 30 ms. In the full app with every store ticked, a prune
 deletes exactly what it deleted before stores: every tick up to the date. The chosen date
 is included (the owner's decision). Pruning the current day while the feed is live is
 allowed; the tick store simply continues appending.
@@ -2090,6 +2109,10 @@ has no index or metal yet: the routes for one (`/chain`, `/candles`, `/bias` and
 history, `/stats`, `/bullion/{metal}/candles`) answer 404, opening or closing a trade
 answers 409 ("the feed has not started yet"), and the snapshots (`/quotes`, `/bullion`)
 are empty.
+
+A request that cannot be read is answered 422 with each error's place and what was sent
+(`core:api/invalid.py`). A number JSON has no word for (`Infinity`, `NaN`) is quoted as text,
+so the refusal of an infinite price is that 422 and not a server error.
 
 The signal routes are in two layers: `core:api/signals.py` serves every market's signals
 alike, and each market adds its own fields through a `SignalPart` (`owns`, `active`,
@@ -2370,6 +2393,11 @@ says whose page it is, in `Origin`.
   loopback address instead, at any port: another site can point its own name at this machine, and `Host`
   is then that name. An app like that behind a proxy needs the proxy's address in `cors_origins`
   (`TRADEDISHA_CORS_ORIGINS`, a JSON list that replaces Vite's; README has an example).
+- **Open to other machines, the app asks everyone to sign in.** With `sign_in` off and a `bind_host`
+  that is no loopback address, the page's own `Host` is whatever name the request came by, so a site
+  that points a name at this machine would pass for the app's own page. The app does not start that
+  way (`core:main.py:refuse_open_bind`, and the log says why): it takes the sign-in, a loopback
+  address behind a proxy, or `open_bind` said outright, for a port nothing else reaches.
 - **What it does not do.** A page's plain GET to its own site carries no `Origin`, so a site that points
   its name at this machine could still read what a GET answers. It cannot open a socket or change
   anything.
@@ -3246,6 +3274,8 @@ bias, signals or paper trades, and nothing about it is stored.
   connector hands over (`core:logs.py:hide_in_log`): Upstox its API secret, each access token
   and the Analytics Token, cTrader its client secret and both tokens as it reads or refreshes
   them. cTrader's token refresh sends its secret and refresh token in the URL, which httpx logs.
+  Why a stream dropped or would not connect is logged as `core:logs.py:why` gives it: the error's
+  kind and the first line of what it said, masked the same way.
 - **Feed events** (`core:store/feed_events.py`). Each `feed_events` row names the package
   that wrote it (`source`) and the app. Each package declares its kinds (`EventKind`, on
   its `AppModule` or `ConnectorDeclaration`; core's in `CORE_EVENT_KINDS`): the label,
@@ -3468,7 +3498,10 @@ Analytics Token (§14.4).
 - Messages are protobuf (`MarketDataFeed.proto`); decoded to `Tick` objects. Only fields
   that changed are populated; `Tick` consumers treat `None` as "unchanged".
 - Reconnect with exponential backoff (1s → 30s cap), re-subscribe on reconnect, surface
-  every disconnect as a `FeedHealthChanged` event.
+  every disconnect as a `FeedHealthChanged` event. The wait starts again from 1 s once a price
+  has come, not on the market's status that greets each socket. A socket given up on is closed,
+  whatever ended it (a frame that could not be read too), as an open one counts against the
+  account's two.
 - No rate or subscription limit is applied on the client: each index's chain window, spot and
   future, the market-wide keys of §19.3 and the side markets of §23 and §16.1 are small, and the
   shares keep to a limit of their own (§32.1), as one login takes 1,500 instruments in this mode.
@@ -3573,7 +3606,9 @@ TradeDisha has no login route for cTrader: the credentials are entered in the ap
 **cTrader drawer** (§15.3), and take effect at once.
 
 - `ctrader:auth.py:CtraderCredentials` keeps them in `ctrader_credentials` (§9.1). Each save,
-  refresh or forget is a new row holding the whole set, and the latest is in force. A blank
+  refresh or forget is a new row holding the whole set, and the latest is in force. Only that
+  row keeps its client secret and tokens: the rows before it are blanked of them as it is
+  written, and stay as the history of when and how. A blank
   client id or secret falls back to `TRADEDISHA_CTRADER_CLIENT_ID` / `_CLIENT_SECRET`, which
   are not copied into the table. Nothing of them is logged, and the page sees each secret
   masked to its last four characters.
@@ -3585,7 +3620,9 @@ TradeDisha has no login route for cTrader: the credentials are entered in the ap
   swaps the refresh token for a new pair. It is done before the stream opens and from an
   hourly check when under three days are left (both the connection's upkeep, run by the
   hub, §6.1), on **Refresh token now**, and once when cTrader refuses the token
-  mid-stream; each is followed by a new connection.
+  mid-stream; each is followed by a new connection. Refreshes go one after the other, as a
+  refresh token is good once: a check of the token's age that waited for another finds it
+  fresh, and a refusal of a token already replaced takes the one in force.
 - **Save, refresh, forget** (`PUT`/`DELETE /ctrader/credentials`, `POST /ctrader/refresh`)
   each end in `Session.restart_role(SPOT_METALS)`: the bullion market first makes its spot
   tracker if it has none and wants its symbols, then the hub closes the `spot_metals`
@@ -3634,6 +3671,10 @@ ask. An event may carry one side only, so each symbol's last bid and ask are kep
 heartbeat goes every 10 s. A drop reconnects with backoff (1 s doubling to 60 s); a
 refused token or account (`CH_ACCESS_TOKEN_INVALID`, `OA_AUTH_TOKEN_EXPIRED` and the
 like, or a token-invalidated event) stops the stream until new credentials or a refresh.
+The refresh after a refusal is tried once for a stream, and only when it was the access token
+that was refused (`TOKEN_ERRORS`, or the token-invalidated event): a new token would not change
+the application, the account or the symbols, and one refused straight after its refresh stays
+refused.
 
 ### 15.3 Routes and the drawer
 
@@ -3829,7 +3870,8 @@ Server → client:
 A new day's session closes it with 1012, and the page reconnects to the new one (which
 answers "Feed not started" until its start has finished). The chain is built from the day
 the session started on, so after midnight it is still the one the dropdown names. A start
-that fails drops the subscription changes it had queued. The page sends nothing; it
+that fails drops the subscription changes it had queued, and a change the feed refuses is logged
+and the next one applied. The page sends nothing; it
 reconnects with backoff, but not after a final `unavailable`.
 
 ### 18.4 The expiry week's chart
@@ -4759,7 +4801,8 @@ and bullion liveness (§23.2).
 - **US data-release pause.** CPI, payrolls and similar releases move gold
   and silver sharply, so a 1-minute trend signal around one is mostly noise. The releases
   are hand-kept in `config/bullion/us-events.txt` (`YYYY-MM-DD HH:MM label`, IST, read at start;
-  `us_events_file`). From `bullion.event_pause_before_minutes` (15) before a release to
+  `us_events_file`). A line that cannot be read is left out, logged and listed in bullion's
+  status (`release_errors`, §27.1); the other lines' pauses hold. From `bullion.event_pause_before_minutes` (15) before a release to
   `bullion.event_pause_after_minutes` (15) after it, `[release − before, release + after)`
   on the MCX clock, no bullion signal fires (gate `event_pause`); both 0 turn it off. Two
   switches set what else stops: `bullion.event_end_waiting = on` ends a signal still
@@ -4783,7 +4826,8 @@ and bullion liveness (§23.2).
 
 - `GET /api/bullion` (the snapshot: each of the four contracts and the gold/silver ratio)
   and `GET /api/bullion/{metal}/candles`
-- `bullion` (status and `since_ms`) in the health response and `health` frame. On an
+- `bullion` (status, `since_ms` and `release_errors`, the lines of the releases file that could
+  not be read, §26) in the health response and `health` frame. On an
   MCX tab the banner follows it instead of the NSE session: no "Market closed" while
   MCX trades, "Bullion prices are not updating" when stale. Login and connection banners
   still come first, and an index outage is still shown there, without dimming bullion.
@@ -4881,6 +4925,12 @@ and bullion liveness (§23.2).
 - **Conventions**: one way to do each thing (one HTTP client, one time helper, one event
   bus); no feature flags for dead code; TODOs carry a milestone reference or are not
   committed.
+- **Writes**: a change is written to the database first and adopted in memory after, so a
+  write that fails leaves the two agreeing (§8.1, §8.12). Several statements that belong
+  together go in `core:store/db.py:transaction`; `with conn:` is not used on the app's
+  connection, which is in autocommit mode: there it opens nothing, and would commit a
+  transaction it sits inside. Money and prices in a request are finite, and a price is above
+  zero (`trade:api/common.py:Amount`, `PriceIn`).
 
 ---
 
@@ -4996,7 +5046,8 @@ A test lives in the lowest place that can run it, as that decides how many chang
   gitignored. The Analytics Token (§14.4) is read-only, is never logged, and reaches the
   page only masked. Nothing is sent anywhere except Upstox and, for prices only,
   cTrader and Coinbase.
-- The backend binds to `127.0.0.1` only. Where a server puts it on the internet, the sign-in
+- The backend binds to `127.0.0.1` only, and does not start on another address without the
+  sign-in (§10.7). Where a server puts it on the internet, the sign-in
   (§10.6) closes everything but itself to a stranger. The users' keys are in SQLite, never logged
   and never sent to the page.
 - There is no order-placement code. The Upstox client wrapper exposes only auth, market

@@ -123,18 +123,18 @@ class CtraderConnection:
         if self.on_gap is not None:
             self.on_gap(spot_key(symbol), spot_candles(symbol, bars))
 
-    async def refused(self) -> bool:
-        """cTrader refused the token: tell the pages, then try one refresh. True when a
-        new token is in place."""
+    async def refused(self, token: str | None) -> bool:
+        """cTrader refused the stream: tell the pages, and when it was the access token
+        (`token`; None for the application, the account or the symbols, which a new token
+        leaves as they are) try one refresh. True when another token is in place."""
         await self._events.publish(CtraderChanged(self.creds.state()))
-        if not self.creds.current().refresh_token:
+        if token is None:
             return False
         try:
-            await self.creds.refresh()
+            return await self.creds.renew(token)
         except Exception as exc:
             log.warning("cTrader token not refreshed after a refusal: %s", exc)
             return False
-        return True
 
 
 class CtraderFeed:
@@ -148,6 +148,7 @@ class CtraderFeed:
         self._conn = conn
         self._symbols: list[str] = []
         self._closed = False
+        self._renewed = False  # a refused token is replaced once; the next refusal stands
         self.current: CtraderStream | None = None
 
     async def connect(self) -> None:
@@ -187,7 +188,11 @@ class CtraderFeed:
             self.current = stream
             async for tick in stream.ticks():
                 yield tick
-            if self._closed or not stream.rejected or not await self._conn.refused():
+            if self._closed or not stream.rejected:
+                return
+            renew = stream.token_refused and not self._renewed
+            self._renewed = self._renewed or renew
+            if not await self._conn.refused(stream.token if renew else None):
                 return
 
     async def close(self) -> None:

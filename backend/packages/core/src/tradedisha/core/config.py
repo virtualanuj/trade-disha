@@ -54,6 +54,11 @@ class CoreSettings(BaseSettings):
     """The address the server listens on."""
     bind_port: int = 8000
     """The port the server listens on."""
+    open_bind: bool = False
+    """Start on an address other machines can reach with `sign_in` off, which the app
+    otherwise refuses: there any website that points a name at this machine can use the app
+    from the owner's browser. Only where nothing else reaches the port, such as a container
+    whose port is published to this machine alone."""
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
     """Pages on other origins allowed to call the API and open its sockets (the Vite dev
     server). Behind a proxy with `sign_in` off, the proxy's address goes here."""

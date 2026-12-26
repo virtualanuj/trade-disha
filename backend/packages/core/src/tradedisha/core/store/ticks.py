@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import sqlite3
 import struct
+import time
 from collections.abc import Iterator, Sequence
 from datetime import date, datetime, timedelta
 from typing import Any, Literal
@@ -104,7 +106,22 @@ def day_bounds_ms(day: date) -> tuple[int, int]:
     return ist_to_ms(start), ist_to_ms(start + timedelta(days=1))
 
 
-PRUNE_BATCH = 50_000
+# Rows deleted, and free pages given back, in one go: each is a stretch the loop cannot
+# interrupt, so small enough that ticks waiting behind it are not late (spec §9.2). On a
+# file of some gigabytes a batch of either takes about 10 ms.
+PRUNE_BATCH = 5_000
+VACUUM_PAGES = 100
+BREATH_S = 0.001  # the shortest break between two batches
+
+
+async def breathe(began: float) -> None:
+    """The break after one batch of a long job on the loop, which began at `began` (on
+    `time.perf_counter`): as long as the batch took, so that everything else has half the
+    loop. A bare turn of the loop would not do: each task waiting gets one step in it, and an
+    API request needs a dozen, so it would take a dozen batches to answer (spec §9.2)."""
+    await asyncio.sleep(max(BREATH_S, time.perf_counter() - began))
+
+
 READ_SPAN_MS = 5_000  # what `iter_day` reads at once: short enough not to hold up the loop
 
 
@@ -332,8 +349,23 @@ def db_bytes(conn: sqlite3.Connection) -> int:
     return (pages - free) * size
 
 
-def give_back_space(conn: sqlite3.Connection) -> None:
+async def give_back_space(conn: sqlite3.Connection, *, pages: int = VACUUM_PAGES) -> None:
     """After a delete: the freed pages out of the file (incremental vacuum) and the WAL
-    folded in, so the disk gets the space back."""
-    conn.execute("PRAGMA incremental_vacuum").fetchall()
+    folded in, so the disk gets the space back. `pages` at a time, with the loop free to run
+    between: the whole free list at once would hold up the feed for as long as it took, and
+    a prune is allowed while the feed is live (spec §9.2)."""
+    free = _free_pages(conn)
+    while free > 0:
+        began = time.perf_counter()
+        conn.execute(f"PRAGMA incremental_vacuum({int(pages)})").fetchall()
+        conn.execute("PRAGMA wal_checkpoint(PASSIVE)").fetchall()  # the WAL stays small
+        await breathe(began)
+        left = _free_pages(conn)
+        if left >= free:  # a file made without incremental vacuum gives nothing back
+            break
+        free = left
     conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
+
+
+def _free_pages(conn: sqlite3.Connection) -> int:
+    return int(conn.execute("PRAGMA freelist_count").fetchone()[0])

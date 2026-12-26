@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from starlette.testclient import WebSocketTestSession
 from starlette.websockets import WebSocketDisconnect
 
+from tradedisha.core.connections.connector import EXCHANGE_FEED
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import SubscriptionChange, Tick
 from tradedisha.core.feed.synthetic import SyntheticProvider
@@ -257,3 +258,17 @@ def test_the_next_expirys_ticks_are_not_recorded(client: TestClient) -> None:
 
     assert rows(cur) == 1
     assert rows(nxt) == 0
+
+
+def test_a_subscription_change_that_fails_does_not_stop_those_after_it(client: TestClient) -> None:
+    """One worker applies every re-centre and held contract: were it to end at the first
+    failure, the chain would stop following the index for the rest of the day."""
+    s = app_state(client).session
+    hub = s.hub
+    assert hub is not None
+    assert client.portal is not None
+    known = hub.wanted(hub.roles[EXCHANGE_FEED])[0]
+    put = s.queue("probe")
+    client.portal.call(put, SubscriptionChange("NIFTY", ["NO|SUCH|KEY"], []))  # the feed refuses it
+    client.portal.call(put, SubscriptionChange("NIFTY", [known], []))
+    wait_until(lambda: "probe" in hub.owners(known), what="the change after the failed one")

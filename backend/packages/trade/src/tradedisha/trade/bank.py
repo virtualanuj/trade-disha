@@ -354,9 +354,8 @@ class PaperBank:
         else:
             diff = want - float(last[0])
             kind, amount = ("DEPOSIT", diff) if diff > 0 else ("WITHDRAW", -diff)
-        with self._conn:
-            self._conn.execute(
-                "INSERT INTO bank_ledger (ts, kind, amount, opening_balance, config_version)"
-                " VALUES (?, ?, ?, ?, ?)",
-                (epoch_ms_now(), kind, round(amount, 2), want, self._config_version()),
-            )
+        self._conn.execute(
+            "INSERT INTO bank_ledger (ts, kind, amount, opening_balance, config_version)"
+            " VALUES (?, ?, ?, ?, ?)",
+            (epoch_ms_now(), kind, round(amount, 2), want, self._config_version()),
+        )

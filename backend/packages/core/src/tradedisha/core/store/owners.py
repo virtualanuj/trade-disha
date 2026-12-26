@@ -13,12 +13,13 @@ from __future__ import annotations
 
 import asyncio
 import sqlite3
+import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 from tradedisha.core.store.db import transaction
-from tradedisha.core.store.ticks import PRUNE_BATCH, TickTable, day_bounds_ms
+from tradedisha.core.store.ticks import PRUNE_BATCH, TickTable, breathe, day_bounds_ms
 
 IST_OFFSET_MS = 19_800_000  # IST is UTC+5:30 all year
 DAY_MS = 86_400_000
@@ -268,19 +269,17 @@ async def _delete_span(
     deleted = 0
     lo = start
     while lo < end:
+        began = time.perf_counter()
         cut = conn.execute(
             f"SELECT ts FROM {table} WHERE ts >= ? AND ts < ?{only} ORDER BY ts LIMIT 1 OFFSET ?",
             (lo, end, *picked, batch),
         ).fetchone()
         # up to the batch-th row's moment (past it when a batch shares one moment)
         hi = end if cut is None else max(int(cut[0]), lo + 1)
-        with conn:
-            cur = conn.execute(
-                f"DELETE FROM {table} WHERE ts >= ? AND ts < ?{only}", (lo, hi, *picked)
-            )
+        cur = conn.execute(f"DELETE FROM {table} WHERE ts >= ? AND ts < ?{only}", (lo, hi, *picked))
         deleted += cur.rowcount
         lo = hi
-        await asyncio.sleep(0)  # let the feed pump and the websocket run
+        await breathe(began)  # the feed pump, the sockets and the API run meanwhile
     return deleted
 
 

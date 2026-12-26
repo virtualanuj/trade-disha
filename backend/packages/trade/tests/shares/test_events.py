@@ -3,6 +3,7 @@ understood, and news that comes late."""
 
 from __future__ import annotations
 
+import sqlite3
 from dataclasses import replace
 from datetime import date
 
@@ -12,6 +13,7 @@ from tradedisha.core.clock import MarketCalendar
 from tradedisha.core.engine.share_book import CompanyEvent, ShareTerms
 from tradedisha.core.engine.trading import Price
 from tradedisha.testsupport.clock import ist_ms
+from tradedisha.testsupport.faults import refused_writes
 from tradedisha.testsupport.share_book import RELIANCE, ShareHarness
 from tradedisha.trade.paper_trade import PaperError
 
@@ -541,4 +543,31 @@ def test_shares_sold_before_the_split_were_never_split(h: ShareHarness) -> None:
     h.book.on_events("BOSCHLTD", [split, dividend(100.0)])
     [paid] = [e for e in h.book.events() if e.kind == "DIVIDEND"]
     assert (paid.qty, paid.gross) == (10, 1_000.0)
+    h.check()
+
+
+def test_an_event_that_cannot_be_written_leaves_those_before_it_done_once(
+    h: ShareHarness,
+) -> None:
+    h.book.on_events("BOSCHLTD", [SPLIT, dividend(270.0)])
+    h.terms["BOSCHLTD"] = AFTER
+    before = h.bank.summary().realised
+    # the dividend is paid and kept; the split's lots are refused
+    with refused_writes(h.conn, "share_lots"), pytest.raises(sqlite3.Error):
+        h.at(WEDNESDAY, 9, 0)
+    h.at(WEDNESDAY, 9, 1)  # the split is tried again, the dividend is not
+    assert h.book.positions("DELIVERY")[0].qty == 50
+    assert round(h.bank.summary().realised - before, 2) == 2_700.0
+    h.check()
+
+
+def test_a_sale_by_hand_waits_while_the_price_is_outside_the_days_limits(h: ShareHarness) -> None:
+    next_day(h)
+    h.at(WEDNESDAY, 9, 15)
+    h.price(49_999.0, 50_000.0, terms=BOSCH)
+    h.price(39_999.0, 40_000.0, terms=BOSCH)  # a fifth down: the limits are still yesterday's
+    o = h.sell(10, symbol="BOSCHLTD")
+    assert (o.state, o.filled) == ("open", 0)  # left alone, as its stop would be
+    h.price(49_999.0, 50_000.0, terms=BOSCH)
+    assert (h.stored(o).state, h.stored(o).filled) == ("filled", 10)
     h.check()

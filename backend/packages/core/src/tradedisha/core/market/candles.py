@@ -383,8 +383,7 @@ class CandleStore:
         self._conn = conn
 
     def write(self, c: Candle) -> None:
-        with self._conn:
-            self._conn.execute(self.INSERT, self._row(c))
+        self._conn.execute(self.INSERT, self._row(c))
 
     def write_many(self, candles: list[Candle]) -> None:
         """Backfilled candles, in one transaction."""
