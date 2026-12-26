@@ -265,6 +265,7 @@ has no evidence yet.
 | A strike in the money | Cuts | Replay at 0.65: +723 (± 343) against −295 (± 165) at the money. Replay at 0.50: −138 against −125 | Not confirmed |
 | All groups agreeing | Cuts | Replay at 0.50: −181 (± 76) agreeing, −72 (± 125) mixed | No evidence |
 | Decay limit | Not rerun | Enhancement 102: worse in its second half | Stays off |
+| An entry ceiling of 0.80 (`bias.entry_ceiling`, enhancement 113) | Replay at 0.65 | The five signals above it made +577 (± 502), three of them reaching their target; the 53 inside the range made +225 | No case for a ceiling on NIFTY: leave it at 1.0 |
 
 The "late share" of signal.md §11 is not used as a cut. It is worked out from what the index did
 after the signal, so it sorts winners from losers by definition.
@@ -589,7 +590,9 @@ In order of value for effort.
      fixed levels two of the four rule periods lost, and on the fired levels three did.
 3. **Pass over signals of strength 80 and over,** in both metals.
    - *Evidence:* B5.3, both metals, both halves.
-   - *No parameter does this.* In code it is an upper limit beside `bullion.entry_threshold`.
+   - *The parameter:* `bullion.entry_ceiling` at 0.80, from 1.0 (built since, enhancement 113;
+     spec §7.4). What it holds back is kept as shadow signals, so
+     `research signals --index SILVER --above-ceiling` goes on measuring them.
    - *Effect on silver:* +6,613 a signal over the remaining 505, against +4,491 over all 617.
 4. **Try `bullion.last_signal_time` at 20:00,** from 23:55.
    - *Evidence:* B5.5. Clear for gold, mixed for silver.
@@ -659,4 +662,5 @@ research factors --live --index SILVER                # B5.1
 | Date | Data to | What it added |
 |---|---|---|
 | 16/12/2026 | 16/12/2026 | [bias_research.md](bias_research.md): NIFTY's factors by rank IC over 22 replayed days; the re-weighted bias, rejected; threshold 0.65 proposed |
+| 26/12/2026 | 24/12/2026 | Enhancement 113 built the entry ceiling. On NIFTY's replay the signals above 0.80 did well, so its ceiling stays off; the metals' is the owner's to set (B7.3) |
 | 26/12/2026 | 24/12/2026 | This document. The `signals` report. NIFTY: 28 replayed days; threshold confirmed; time of day; day before expiry; what the index has to do; decay. MCX: gold's and silver's signals scored for the first time; level sizes; the cap on strength; chasing; the session |

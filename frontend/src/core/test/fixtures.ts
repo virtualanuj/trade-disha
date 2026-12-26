@@ -56,6 +56,7 @@ export function makeSignal(over: Partial<SignalOut> = {}): SignalOut {
     config_version: null,
     gamma_used: null,
     decay_used: null,
+    above_ceiling: false,
     outcome: null,
     live: null,
     trade: null,

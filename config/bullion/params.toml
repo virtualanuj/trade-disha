@@ -10,6 +10,7 @@
 [bullion]                      # MCX gold and silver near-month futures, long or short (spec §25, §26)
 signals = "on"
 entry_threshold = 0.60
+entry_ceiling = 1.0            # |bias| above which no signal fires; 1 = no upper limit
 neutral_band = 0.20
 rearm_hysteresis = 0.0
 signal_ttl_seconds = 120

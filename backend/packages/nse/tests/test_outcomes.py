@@ -259,6 +259,7 @@ def test_scorecard_keeps_each_rule_apart_with_the_live_one_first() -> None:
     h.fire(make_signal("live"))
     h.fire(replace(make_signal("sh1"), entry_mode="trigger", shadow=True))
     h.fire(replace(make_signal("sh2"), entry_mode="trigger", shadow=True))
+    h.fire(replace(make_signal("over"), shadow=True, above_ceiling=True))
     h.opt(at(10, 6), 130.0)
     signals = SignalStore(h.conn).read(at(9, 0), at(16, 0))
 
@@ -267,6 +268,9 @@ def test_scorecard_keeps_each_rule_apart_with_the_live_one_first() -> None:
     assert [(r.rule, r.shadow, r.scope, r.signals) for r in rows] == [
         ("minute_close", False, "all", 1),
         ("minute_close", False, "NIFTY", 1),
+        # above the entry ceiling: a row of its own, whichever rule fired it
+        ("above_ceiling", True, "all", 1),
+        ("above_ceiling", True, "NIFTY", 1),
         ("trigger", True, "all", 2),
         ("trigger", True, "NIFTY", 2),
     ]

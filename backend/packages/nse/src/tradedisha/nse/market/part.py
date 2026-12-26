@@ -137,6 +137,8 @@ class NseMarket(MarketPart):
         self.bias: BiasEngine | None = None
         self.signals: SignalEngine | None = None
         self.shadow_signals: SignalEngine | None = None  # the entry rule that is not live
+        # the live rule on the readings above the entry ceiling alone (spec §7.4)
+        self.ceiling_signals: SignalEngine | None = None
         self.flow: FlowTracker | None = None
         self.book: TradeBook | None = None  # the paper trades on the indices
         self.outcomes: OutcomeTracker | None = None
@@ -190,11 +192,13 @@ class NseMarket(MarketPart):
             macro=self.macro_votes,
             hours=self.clock.hours_text(),
         )
-        # the live entry rule and the other one in shadow, both fed every bias
+        # the live entry rule, the other one in shadow, and the live one above the entry
+        # ceiling, all fed every bias
         self.signals = self._signal_engine(shadow=False)
         self.shadow_signals = self._signal_engine(shadow=True)
-        s.bias_listeners.append(self.signals.on_bias)
-        s.bias_listeners.append(self.shadow_signals.on_bias)
+        self.ceiling_signals = self._signal_engine(shadow=True, above_ceiling=True)
+        for engine in self._engines():
+            s.bias_listeners.append(engine.on_bias)
         # After the chain, so a flow reading sees the quote that came with the same tick.
         self.flow = FlowTracker(
             params=self.params,
@@ -414,9 +418,16 @@ class NseMarket(MarketPart):
     def _trend(self) -> Trend:
         return self.params().trend
 
-    def _signal_engine(self, *, shadow: bool) -> SignalEngine:
-        """An index signal engine; with `shadow`, the entry rule that is not live (its
-        signals are scored, never offered)."""
+    def _engines(self) -> list[SignalEngine]:
+        """The signal engines there are: the live rule's, the shadow rule's and the one that
+        keeps what the entry ceiling holds back."""
+        engines = (self.signals, self.shadow_signals, self.ceiling_signals)
+        return [e for e in engines if e is not None]
+
+    def _signal_engine(self, *, shadow: bool, above_ceiling: bool = False) -> SignalEngine:
+        """An index signal engine; with `shadow`, the entry rule that is not live, or with
+        `above_ceiling` the live one above the entry ceiling (their signals are scored, never
+        offered)."""
         assert self.chains is not None
         s = self.session
         return SignalEngine(
@@ -432,6 +443,7 @@ class NseMarket(MarketPart):
             risk_free_rate=self.settings.risk_free_rate,
             on_signal=self.on_signal,
             shadow=shadow,
+            above_ceiling=above_ceiling,
             config_version=s.config_version,
             spot_candles=self.spot_candles,
         )
@@ -447,9 +459,8 @@ class NseMarket(MarketPart):
         return self.candles.closed(r.spot.instrument_key) if r is not None else []
 
     def _on_flow(self, reading: FlowReading) -> None:
-        for engine in (self.signals, self.shadow_signals):
-            if engine is not None:
-                engine.on_flow(reading.index, reading.ts, reading.score)
+        for engine in self._engines():
+            engine.on_flow(reading.index, reading.ts, reading.score)
         for fn in self.flow_listeners:
             fn(reading)
 
@@ -617,9 +628,8 @@ class NseMarket(MarketPart):
         self.candles.flush_stale(now_ms)
 
     def timers(self, now_ms: int) -> None:
-        for engine in (self.signals, self.shadow_signals):
-            if engine is not None:
-                engine.tick(now_ms)
+        for engine in self._engines():
+            engine.tick(now_ms)
         if self.book is not None:
             self.book.tick(now_ms)
         if self.outcomes is not None:

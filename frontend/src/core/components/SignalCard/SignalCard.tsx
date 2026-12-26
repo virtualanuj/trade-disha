@@ -15,6 +15,7 @@ import { ConfigVersionChip } from '../ConfigVersionChip/ConfigVersionChip'
 
 const REASON_TEXT: Record<NonNullable<GateOut['reason']>, string> = {
   below_threshold: 'bias below the entry threshold',
+  above_ceiling: 'bias above the entry ceiling',
   active_exists: 'a signal is already active',
   outside_hours: 'outside signal hours',
   feed_down: 'feed not live',

@@ -21,6 +21,13 @@ from tradedisha.testsupport.clock import M, ist_ms
 D1, D2, D3 = date(2026, 12, 3), date(2026, 12, 4), date(2026, 12, 8)
 
 
+@pytest.fixture(autouse=True)
+def logging_left_alone(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`main` sets up the process's logging (it turns httpx's request lines off): not in a
+    test run, where another test in the same process reads those lines."""
+    monkeypatch.setattr(research, "_set_up_log", lambda: None)
+
+
 def _signal(conn: object, sid: str, day: date, **cols: object) -> None:
     fired = ist_ms(day, 10, 0)
     row: dict[str, object] = {

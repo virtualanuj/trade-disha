@@ -234,3 +234,65 @@ def test_a_bullion_short_follows_the_future(tmp_path: Path) -> None:
     live = h.engine.live(s)
     assert live is not None
     assert (live.ltp, live.target, live.stop) == (169_000.0, 168_324.0, 169_338.0)
+
+
+# -- the entry ceiling -------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("value", "reason"),
+    [
+        (0.59, "below_threshold"),
+        (0.60, None),
+        (-0.80, None),  # the ceiling itself fires
+        (0.81, "above_ceiling"),
+        (-0.90, "above_ceiling"),
+    ],
+)
+def test_a_bullion_signal_fires_only_with_the_bias_inside_its_range(
+    tmp_path: Path, value: float, reason: str | None
+) -> None:
+    h = SignalHarness(tmp_path, now=at(20, 1, 20))
+    h.bullion(entry_ceiling=0.80)
+    h.price(GOLD_KEY, 135_000.0)
+    h.evaluate("GOLD", value)
+    assert h.engine.gates["GOLD"].reason == reason
+    assert ("GOLD" in h.engine.active) == (reason is None)
+
+
+def test_with_no_ceiling_set_the_strongest_bullion_bias_still_fires(tmp_path: Path) -> None:
+    h = SignalHarness(tmp_path, now=at(20, 1, 20))
+    assert h.params.bullion.entry_ceiling == 1.0
+    h.price(GOLD_KEY, 135_000.0)
+    h.evaluate("GOLD", 1.0)
+    s = h.engine.active["GOLD"]
+    assert (s.shadow, s.above_ceiling) == (False, False)
+
+
+def test_the_ceilings_own_bullion_engine_fires_only_above_it(tmp_path: Path) -> None:
+    h = SignalHarness(tmp_path, now=at(20, 1, 20), above_ceiling=True)
+    h.bullion(entry_ceiling=0.80)
+    h.price(GOLD_KEY, 135_000.0)
+    h.price(SILVER_KEY, 170_000.0)
+    h.evaluate("GOLD", 0.7)  # the live engine's to fire
+    assert "GOLD" not in h.engine.active
+
+    h.evaluate("GOLD", 0.9)
+    h.evaluate("SILVER", -0.85)
+    long, short = h.engine.active["GOLD"], h.engine.active["SILVER"]
+    assert (long.direction, long.shadow, long.above_ceiling) == ("BUY_FUT", True, True)
+    assert (short.direction, short.shadow, short.above_ceiling) == ("SELL_FUT", True, True)
+    assert (long.target_price, long.stop_price) == (135_540.0, 134_730.0)  # the real levels
+
+    h.now = long.expires_at  # it lapses like any other
+    h.engine.tick(h.now)
+    assert h.engine.active == {}
+    assert {s.status for s in h.fired[-2:]} == {"lapsed"}
+
+
+def test_with_no_ceiling_set_its_bullion_engine_never_fires(tmp_path: Path) -> None:
+    h = SignalHarness(tmp_path, now=at(20, 1, 20), above_ceiling=True)
+    h.price(GOLD_KEY, 135_000.0)
+    h.evaluate("GOLD", 1.0)
+    assert h.engine.active == {}
+    assert h.fired == []

@@ -40,15 +40,19 @@ class IndexSignalHarness:
         feed_live: bool = True,
         enforce_hours: bool = True,
         shadow: bool = False,
+        above_ceiling: bool = False,
         entry_mode: str = "minute_close",
         config_version: int | None = None,
+        ceiling: float = 1.0,
     ) -> None:
         self.conn = connect(":memory:")
         self.version = config_version
         master = build_synthetic_master(TODAY)
         self.r = resolve_index(master, "NIFTY", day, 25_000.0, strike_window=3)
         self.chain = ChainState.from_resolved(self.r)
-        self.params = nse_params({"signal": {"entry_mode": entry_mode}})
+        self.params = nse_params(
+            {"signal": {"entry_mode": entry_mode}, "bias": {"entry_ceiling": ceiling}}
+        )
         self.spot: list[Candle] = []  # the index's closed 1-minute candles
         self.feed_live = feed_live
         self.events: list[Signal] = []
@@ -72,6 +76,7 @@ class IndexSignalHarness:
             risk_free_rate=0.065,
             on_signal=self.events.append,
             shadow=shadow,
+            above_ceiling=above_ceiling,
             spot_candles=lambda index: self.spot if index == "NIFTY" else [],
         )
         self.price_atm(ce=150.0, pe=140.0)

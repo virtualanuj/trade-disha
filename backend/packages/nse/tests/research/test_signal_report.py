@@ -313,6 +313,11 @@ def test_signals_are_read_with_their_groups_and_the_factors_that_read_ok(tmp_pat
     assert a.groups == {"trend": 0.8, "macro": -0.2}
     assert a.factors == {"ema_cross": 0.5, "world_metal": -0.4}
     assert [s.id for s in read_signals(conn, "NIFTY", OPTIONS, shadow=True)] == ["shadow"]
+    # one the entry ceiling held back is a shadow signal too, and in neither of those
+    _add_signal(conn, "over", shadow=1, above_ceiling=1)
+    assert [s.id for s in read_signals(conn, "NIFTY", OPTIONS)] == ["a"]
+    assert [s.id for s in read_signals(conn, "NIFTY", OPTIONS, shadow=True)] == ["shadow"]
+    assert [s.id for s in read_signals(conn, "NIFTY", OPTIONS, above_ceiling=True)] == ["over"]
     (fut,) = read_signals(conn, "GOLD", FUTURES)
     assert (fut.id, fut.short, fut.side) == ("fut", True, -1)
 

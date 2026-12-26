@@ -52,6 +52,8 @@ that read it. What follows is the full app.
   future, with entry, target and stop, shown as fired and live while it waits.
   - The levels are on the exchange's tick. The stop is sized from the 1-minute ATR and the
     target is a multiple of it; on expiry day they are index points.
+  - A signal fires with the bias inside a range you set for each market: a threshold, and an
+    optional ceiling. What the ceiling holds back is recorded and scored, never offered.
   - Every index signal is scored by what its option did next, and an order-flow trigger runs
     in shadow beside the minute-close rule. Bullion signals pause around hand-listed US data
     releases.
@@ -482,6 +484,11 @@ which waits for live order flow to agree with a weaker bias and buys at the ask.
 that is not live runs in shadow: its signals are listed greyed in "Signals today" and
 scored on their own scorecard row, but cannot be traded. Switch only when the shadow row
 has beaten the live one over several sessions.
+
+A signal fires only with the bias from the entry threshold up to an entry ceiling
+(`bias.entry_ceiling` for NIFTY, `bullion.entry_ceiling` for the metals; 1.0, the default, is no
+upper limit). Signals above the ceiling are listed greyed as "over limit", scored on a line of
+their own, and cannot be traded, so you can see whether the ceiling was right.
 
 ## Check
 

@@ -50,13 +50,15 @@ function Outcome({ signal }: { signal: SignalBriefOut }) {
 
 /**
  * The day's signals for one index or metal, with a scorecard of how they turned out.
- * Shadow signals (the entry rule not in force) are dimmed and scored on a line of their own.
+ * Shadow signals (the entry rule not in force) are dimmed and scored on a line of their own, and
+ * so are those fired with the bias above the entry ceiling.
  */
 export function SignalHistory({ signals, index }: { signals: SignalBriefOut[]; index: string }) {
   const rows = signals.filter((s) => s.index === index)
   const score = scoreLine(rows.filter((s) => !s.shadow))
-  const shadowRows = rows.filter((s) => s.shadow)
+  const shadowRows = rows.filter((s) => s.shadow && !s.above_ceiling)
   const shadowScore = scoreLine(shadowRows)
+  const overScore = scoreLine(rows.filter((s) => s.above_ceiling))
   const scoreTitle =
     'Whether the option touched the target or the stop first after each signal, traded or not'
   return (
@@ -74,6 +76,15 @@ export function SignalHistory({ signals, index }: { signals: SignalBriefOut[]; i
         >
           shadow ({shadowRows[0]?.entry_mode === 'trigger' ? 'trigger' : 'minute close'}):{' '}
           {shadowScore}
+        </div>
+      ) : null}
+      {overScore ? (
+        <div
+          className="mb-1 text-fg-muted"
+          data-testid="ceiling-scorecard"
+          title="Signals the entry ceiling held back: the bias was above it. Recorded for comparison; not tradable."
+        >
+          over limit: {overScore}
         </div>
       ) : null}
       {rows.length === 0 ? (
@@ -109,7 +120,11 @@ export function SignalHistory({ signals, index }: { signals: SignalBriefOut[]; i
               >
                 <td>
                   {fmtIstTime(s.ts_fired)}
-                  {s.shadow ? <span className="ml-1 font-sans text-warn">shadow</span> : null}
+                  {s.shadow ? (
+                    <span className="ml-1 font-sans text-warn">
+                      {s.above_ceiling ? 'over limit' : 'shadow'}
+                    </span>
+                  ) : null}
                 </td>
                 <td className={isLong(s.direction) ? 'text-bull' : 'text-bear'}>
                   {instrumentLabel(s)}

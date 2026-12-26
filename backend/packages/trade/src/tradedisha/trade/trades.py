@@ -206,6 +206,10 @@ class PaperTradeManager[P]:
             known = self._signals.store.get(signal_id)
             if known is None:
                 raise PaperError("unknown signal", not_found=True)
+            if known.above_ceiling:
+                raise PaperError(
+                    "this signal fired above the entry ceiling, recorded for comparison only"
+                )
             if known.shadow:
                 raise PaperError("this is a shadow signal, recorded for comparison only")
             raise PaperError(f"signal is no longer active ({known.status})")

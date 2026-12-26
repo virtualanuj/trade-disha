@@ -472,6 +472,8 @@ export interface SignalBriefOut {
    * they came from delta alone, a percentage or a future's ATR */
   gamma_used: number | null
   decay_used: number | null
+  /** fired with the bias above the entry ceiling: a shadow signal too, scored, never tradable */
+  above_ceiling: boolean
   /** null for signals fired before outcomes were scored */
   outcome: OutcomeOut | null
   /** while active: the entry, target and stop at the current price; a paper trade takes these */
@@ -517,6 +519,7 @@ export interface OutcomeOut {
 
 export type GateReason =
   | 'below_threshold'
+  | 'above_ceiling'
   | 'active_exists'
   | 'outside_hours'
   | 'feed_down'

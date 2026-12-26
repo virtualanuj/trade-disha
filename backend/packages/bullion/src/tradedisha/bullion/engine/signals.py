@@ -9,6 +9,11 @@ or ends when it is paper-traded. Gates: signals switched on, MCX open and inside
 bullion signal hours, no US data release near, and bullion prices live. The index
 engines and NSE hours play no part, and nothing here sends an order: paper only.
 
+A signal fires only with |bias| from the entry threshold up to `bullion.entry_ceiling` (1: no
+upper limit). An engine built with `above_ceiling=True` fires on the readings above the
+ceiling alone, so that what the ceiling holds back is still recorded (spec §7.4); its
+signals are shadow signals, marked `above_ceiling`, and never offered.
+
 Rows go to the shared `signals` table: `index` is the metal, `strike` 0, `expiry` the
 future's expiry, and `lot_size` the rupees per point per lot (`qty_multiplier`).
 """
@@ -95,6 +100,7 @@ class BullionSignalEngine:
         on_signal: Callable[[Signal], None] | None = None,
         config_version: Callable[[], int | None] | None = None,
         events: Sequence[UsEvent] = (),
+        above_ceiling: bool = False,
     ) -> None:
         """`feed_live` is bullion liveness, not NSE's. `events` are the US data releases
         that pause signals. `enforce_hours` False drops the MCX hours gate."""
@@ -107,6 +113,7 @@ class BullionSignalEngine:
         self._enforce_hours = enforce_hours
         self._on_signal = on_signal
         self._config_version = config_version
+        self.above_ceiling = above_ceiling
         self.active: dict[str, Signal] = {}
         self.gates: dict[str, Gate] = {}
         self._rearm_block: dict[str, Direction] = {}
@@ -234,9 +241,14 @@ class BullionSignalEngine:
     ) -> NoFireReason | None:
         """The first reason not to fire, in the order the trader would want to hear it."""
         rearm = self._rearm_block.get(metal) == self._direction(bias)
+        b = p.bullion
+        over = abs(bias) > b.entry_ceiling
+        # the engine that keeps the readings above the ceiling fires on those alone
+        below = not over if self.above_ceiling else abs(bias) < b.entry_threshold
         checks: list[tuple[bool, NoFireReason]] = [
             (p.bullion.signals == "off", "disabled"),
-            (abs(bias) < p.bullion.entry_threshold, "below_threshold"),
+            (below, "below_threshold"),
+            (over and not self.above_ceiling, "above_ceiling"),
             (current is not None, "active_exists"),
             (rearm and p.bullion.rearm_hysteresis > 0, "rearm"),
             (not self.within_hours(now, p), "outside_hours"),
@@ -290,6 +302,8 @@ class BullionSignalEngine:
             entry_ask=tick.ask if direction == "BUY_FUT" else tick.bid,
             spread_pct=spread,
             config_version=self._config_version() if self._config_version else None,
+            shadow=self.above_ceiling,
+            above_ceiling=self.above_ceiling,
         )
         self.active[metal] = s
         self.store.upsert(s)

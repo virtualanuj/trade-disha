@@ -126,6 +126,7 @@ class SignalHarness:
         closes: Mapping[date, time] | None = None,
         events: tuple[UsEvent, ...] = (),
         tracker: BullionTracker | None = None,
+        above_ceiling: bool = False,
     ) -> None:
         self.now = now
         self.live = True
@@ -152,6 +153,7 @@ class SignalHarness:
             on_signal=self.fired.append,
             config_version=lambda: 1,
             events=events,
+            above_ceiling=above_ceiling,
         )
 
     def bullion(self, **update: object) -> None:

@@ -509,7 +509,14 @@ def _rules_text(args: argparse.Namespace, rules: Rules, futures: bool) -> str:
 def _signals(args: argparse.Namespace, settings: NseSettings) -> None:
     """`signals`: how the recorded signals turned out, by slice; an index's options
     signals and a contract's futures signals are different reports."""
-    rules = Rules(args.horizon, args.stop_pct, args.reward_risk, args.cost, args.shadow)
+    rules = Rules(
+        args.horizon,
+        args.stop_pct,
+        args.reward_risk,
+        args.cost,
+        args.shadow,
+        args.above_ceiling,
+    )
     rows, missed, futures = _signal_rows(args, settings, rules)
     if not rows:
         raise SystemExit("no scored signals in that range")
@@ -517,6 +524,8 @@ def _signals(args: argparse.Namespace, settings: NseSettings) -> None:
     source = "rebuilt from pulled candles" if args.rebuilt else f"the app's record ({args.db.name})"
     kind = "futures" if futures else "options"
     rule = "the shadow rule" if args.shadow else "the live rule"
+    if args.above_ceiling:
+        rule = "above the entry ceiling"
     out = [
         f"{args.index} {kind} signals, {source}, {rule}: {len(rows)} scored over"
         f" {len(days)} days, {days[0]} to {days[-1]}; {missed} could not be scored",
@@ -552,6 +561,13 @@ def _sensitivity(rows: Sequence[Scored]) -> list[str]:
             facts = [(text, spread(group, fact)) for fact, text in SENSITIVITY]
             out += ["", format_spreads(f"what the result turned on, {ln.label}", facts)]
     return out
+
+
+def _set_up_log() -> None:
+    """The tool's own lines on the terminal. It changes the process's logging, so a test
+    that calls `main` replaces it."""
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # its lines carry the URLs only
 
 
 def main(argv: Sequence[str] | None = None) -> None:
@@ -593,6 +609,11 @@ def main(argv: Sequence[str] | None = None) -> None:
     g.add_argument("--db", type=Path, default=settings.db_path, help="the app's database")
     g.add_argument("--rebuilt", action="store_true", help="the rebuilt days, not the app's record")
     g.add_argument("--shadow", action="store_true", help="the other entry rule's signals")
+    g.add_argument(
+        "--above-ceiling",
+        action="store_true",
+        help="the signals the entry ceiling held back, which are in neither of the others",
+    )
     g.add_argument("--from", dest="frm", type=date.fromisoformat)
     g.add_argument("--to", type=date.fromisoformat)
     g.add_argument("--horizon", type=int, help="minutes a signal is followed for")
@@ -604,8 +625,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     g.add_argument("--brief", action="store_true", help="the first line only, without the slices")
     args = parser.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(message)s")
-    logging.getLogger("httpx").setLevel(logging.WARNING)  # its lines carry the URLs only
+    _set_up_log()
     commands = {
         "pull": _pull,
         "rebuild": _rebuild,

@@ -19,6 +19,7 @@ Status = Literal["active", "traded", "lapsed", "reversed"]
 EntryMode = Literal["minute_close", "trigger"]
 NoFireReason = Literal[
     "below_threshold",
+    "above_ceiling",
     "active_exists",
     "outside_hours",
     "feed_down",
@@ -73,6 +74,9 @@ class Signal:
     # when they came from delta alone, a percentage or a future's ATR
     gamma_used: float | None = None
     decay_used: float | None = None
+    # fired with |bias| above the entry ceiling (spec §7.4), by the engine that keeps those:
+    # `shadow` is set on it too, so it is scored and never offered
+    above_ceiling: bool = False
 
     @property
     def is_active(self) -> bool:
@@ -256,4 +260,5 @@ class SignalStore:
     @staticmethod
     def _row(r: sqlite3.Row) -> Signal:
         values = {c: r["idx" if c == "index" else c] for c in _COLS}
-        return Signal(**{**values, "shadow": bool(values["shadow"])})
+        flags = {c: bool(values[c]) for c in ("shadow", "above_ceiling")}
+        return Signal(**{**values, **flags})

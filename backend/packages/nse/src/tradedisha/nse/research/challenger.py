@@ -24,7 +24,8 @@ from tradedisha.nse.market.part import NseMarket
 from tradedisha.nse.parameters import NseParams
 from tradedisha.nse.research.stats import combine
 
-CHALLENGER_SQL = "shadow = 1 AND entry_mode = 'minute_close'"  # its signals, in `signals`
+# its signals, in `signals`: not those the app's own rule fired above the entry ceiling
+CHALLENGER_SQL = "shadow = 1 AND entry_mode = 'minute_close' AND COALESCE(above_ceiling, 0) = 0"
 
 
 @dataclass(frozen=True)

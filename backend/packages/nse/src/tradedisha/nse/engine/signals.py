@@ -13,6 +13,11 @@ untraded), reverses (bias sign flips or falls inside the neutral band), or is tr
 
 An engine built with `shadow=True` runs whichever rule is not the live one, so the two can
 be compared on the same days; its signals are stored and marked, never offered for trading.
+
+A signal fires only with |bias| from the entry threshold up to `bias.entry_ceiling` (1: no
+upper limit). An engine built with `above_ceiling=True` runs the live rule on the readings
+above the ceiling alone, so that what the ceiling holds back is still scored (spec §7.4);
+its signals are shadow signals, marked `above_ceiling`.
 """
 
 from __future__ import annotations
@@ -86,6 +91,7 @@ class SignalEngine:
         risk_free_rate: float,
         on_signal: Callable[[Signal], None] | None = None,
         shadow: bool = False,
+        above_ceiling: bool = False,
         config_version: Callable[[], int | None] | None = None,
         spot_candles: Callable[[str], Sequence[Candle]] | None = None,
     ) -> None:
@@ -108,13 +114,14 @@ class SignalEngine:
         self.gates: dict[str, Gate] = {}
         self._rearm_block: dict[str, Direction] = {}  # index -> direction needing re-arm
         self.shadow = shadow
+        self.above_ceiling = above_ceiling
         self._config_version = config_version
         self._setup: dict[str, BiasComputed] = {}  # trigger mode: the bias that set a side up
         self._agree_since: dict[str, int] = {}  # trigger mode: when the flow began agreeing
 
     def mode(self, p: NseParams) -> EntryMode:
         live = p.signal.entry_mode
-        if not self.shadow:
+        if not self.shadow or self.above_ceiling:
             return live
         return "trigger" if live == "minute_close" else "minute_close"
 
@@ -443,10 +450,11 @@ class SignalEngine:
     def _set_up(self, b: BiasComputed, p: NseParams, current: Signal | None) -> None:
         """Trigger mode at a minute close: remember or drop the side the bias favours."""
         index = b.index
-        if abs(b.bias.bias) < p.bias.setup_threshold:
+        out_of_range = self._out_of_range(b.bias, p.bias.setup_threshold, p)
+        if out_of_range is not None:
             self._setup.pop(index, None)
             self._agree_since.pop(index, None)
-            reason: NoFireReason = "no_setup"
+            reason: NoFireReason = "no_setup" if out_of_range == "below_threshold" else out_of_range
         else:
             previous = self._setup.get(index)
             if previous is not None and (previous.bias.bias > 0) != (b.bias.bias > 0):
@@ -459,11 +467,23 @@ class SignalEngine:
         self, index: str, bias: Bias, p: NseParams, now: int, current: Signal | None
     ) -> NoFireReason | None:
         """The minute-close rule's first reason not to fire, if any."""
-        if abs(bias.bias) < p.bias.entry_threshold:
-            return "below_threshold"
+        out_of_range = self._out_of_range(bias, p.bias.entry_threshold, p)
+        if out_of_range is not None:
+            return out_of_range
         if current is not None:
             return "active_exists"
         return self._common_gate(index, bias, p, now)
+
+    def _out_of_range(self, bias: Bias, threshold: float, p: NseParams) -> NoFireReason | None:
+        """Why |bias| is outside the range this engine fires in: from `threshold` up to the
+        entry ceiling, or, for the engine that keeps the readings above the ceiling, only
+        those."""
+        size = abs(bias.bias)
+        if self.above_ceiling:
+            return None if size > p.bias.entry_ceiling else "below_threshold"
+        if size < threshold:
+            return "below_threshold"
+        return "above_ceiling" if size > p.bias.entry_ceiling else None
 
     def _common_gate(self, index: str, bias: Bias, p: NseParams, now: int) -> NoFireReason | None:
         """The gates both entry rules share: re-arm, signal hours, a live feed, time decay."""
@@ -556,17 +576,18 @@ class SignalEngine:
             entry_ask=leg.ask,
             spread_pct=leg.spread_pct,
             entry_mode="trigger" if at_ask else "minute_close",
-            shadow=self.shadow,
+            shadow=self.shadow or self.above_ceiling,
             flow_score=flow_score,
             config_version=self._config_version() if self._config_version else None,
             gamma_used=levels.gamma,
             decay_used=levels.decay,
+            above_ceiling=self.above_ceiling,
         )
         self.active[index] = s
         self.store.upsert(s)
         log.info(
             "%ssignal %s %s %s @ %.2f target %.2f stop %.2f",
-            "shadow " if self.shadow else "",
+            "shadow " if s.shadow else "",
             s.id,
             index,
             direction,

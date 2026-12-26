@@ -231,6 +231,8 @@ describe('SignalCard with the order-flow trigger', () => {
     expect(screen.getByTestId('signal-card')).toHaveTextContent(
       'the option would lose too much of its price to time',
     )
+    rerender(<SignalCard signal={undefined} gate={{ ...gate, reason: 'above_ceiling' }} now={0} />)
+    expect(screen.getByTestId('signal-card')).toHaveTextContent('bias above the entry ceiling')
   })
 
   it('says a trigger signal is priced at the ask, with the spread', () => {

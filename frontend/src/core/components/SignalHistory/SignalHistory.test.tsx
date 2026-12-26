@@ -103,6 +103,31 @@ describe('SignalHistory outcomes', () => {
     )
   })
 
+  it('lists signals above the entry ceiling greyed, tagged and scored apart from both', () => {
+    const shadow: SignalOut = { ...signal('sh', { result: 'target' }), shadow: true }
+    const over: SignalOut = {
+      ...signal('over', { result: 'stop' }),
+      shadow: true,
+      above_ceiling: true,
+    }
+    render(
+      <SignalHistory
+        index="NIFTY"
+        signals={[signal('live', { result: 'target' }), shadow, over]}
+      />,
+    )
+
+    const row = screen.getByTestId('outcome-over').closest('tr')
+    expect(row).toHaveClass('opacity-60')
+    expect(row).toHaveTextContent('over limit')
+    expect(row).not.toHaveTextContent('shadow')
+    expect(screen.getByTestId('signal-scorecard')).toHaveTextContent('1 of 1 scored · 1 target')
+    expect(screen.getByTestId('shadow-scorecard')).toHaveTextContent('1 of 1 scored · 1 target')
+    expect(screen.getByTestId('ceiling-scorecard')).toHaveTextContent(
+      'over limit: 1 of 1 scored · 0 target · 1 stop · 0 neither',
+    )
+  })
+
   it('shows the config version a signal fired under, and nothing for older signals', () => {
     render(
       <SignalHistory

@@ -25,8 +25,13 @@ describe('panel summaries', () => {
   it('signal history: how many fired today on this index', () => {
     const all = [signal(), signal({ id: 's2' }), signal({ id: 's3', index: 'FINNIFTY' })]
     expect(historySummary(all, 'NIFTY')).toBe('2 today')
-    expect(historySummary([...all, signal({ id: 's4', shadow: true })], 'NIFTY')).toBe(
-      '2 today · 1 shadow',
+    const shadow = signal({ id: 's4', shadow: true })
+    expect(historySummary([...all, shadow], 'NIFTY')).toBe('2 today · 1 shadow')
+    // one the entry ceiling held back is counted on its own, not with the shadow rule's
+    const over = signal({ id: 's5', shadow: true, above_ceiling: true })
+    expect(historySummary([...all, shadow, over], 'NIFTY')).toBe(
+      '2 today · 1 shadow · 1 over limit',
     )
+    expect(historySummary([...all, over], 'NIFTY')).toBe('2 today · 1 over limit')
   })
 })

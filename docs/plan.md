@@ -168,6 +168,7 @@ In the order they were built; the sections below follow the same order.
 | E108 | Sign in with an authenticator code | 25/12/2026 | built; still to be seen on a server (E86) |
 | E111 | The app and its deployment kept apart | 26/12/2026 | built |
 | E112 | An analysis of signal accuracy, and the report that reruns it | 26/12/2026 | built; its recommendations are the owner's to decide |
+| E113 | A range for the entry bias | 26/12/2026 | built; off (the ceiling is 1.0) until the owner sets one |
 | E86 | A cloud server | — | planned: [deploy.md](deploy.md), Part 3; or the Mac over Tailscale, Part 4 |
 | S3 | Switch the trigger on, on evidence | — | planned: after five live sessions of shadow data |
 
@@ -3382,6 +3383,26 @@ strongest readings did worst.
 **Demo:** `uv run python -m tradedisha.nse.tools.research signals --index SILVER --cost 1100
 --stop-pct 0.5 --reward-risk 2` prints silver's 617 signals by bias, session and the votes on their
 side.
+
+## Milestone E113 — A range for the entry bias (26/12/2026, enhancement 113)
+
+**Goal:** a signal fires only with |bias| between each market's threshold and its ceiling, and what
+the ceiling holds back is still recorded and scored.
+
+- `bias.entry_ceiling` and `bullion.entry_ceiling`, 1.0 by default: no upper limit.
+- The gate `above_ceiling` in both engines; NIFTY's trigger rule sets no side up above it.
+- A second engine in each market (`NseMarket.ceiling_signals`, `BullionDesk.ceiling_signals`) fires
+  on the readings above the ceiling alone. Its signals are stored with `shadow` and the new column
+  `above_ceiling` (core migration 013), and a paper trade from one is refused.
+- The page: "bias above the entry ceiling" on the card; greyed "over limit" rows in Signals today,
+  counted and scored apart.
+- The scorecard has an `above_ceiling` row, and `research signals --above-ceiling` reports them.
+- Tests first: the range as a table for each engine and rule, the lifecycle of a signal above the
+  ceiling, the default changing nothing, and the page's rows.
+
+**Demo:** with `bullion.entry_ceiling` at 0.80 and gold's bias at 0.90, the GOLD card reads "bias
+above the entry ceiling", Signals today has a greyed row tagged "over limit", and that row cannot be
+paper-traded.
 
 ## Milestone E86 — A cloud server (planned)
 

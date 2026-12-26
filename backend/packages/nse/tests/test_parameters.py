@@ -154,3 +154,12 @@ def test_a_version_with_bank_niftys_expiry_points_loads_without_them() -> None:
     stored = NseParams().model_dump(mode="json")
     stored["signal"]["expiry_points"]["BANKNIFTY"] = {"target": 100.0, "stop": 50.0}
     assert NseParams.model_validate(stored) == NseParams()
+
+
+def test_the_entry_ceiling_is_off_at_one_and_never_below_the_threshold() -> None:
+    assert NseParams().bias.entry_ceiling == 1.0
+    ok = _parse("[bias]\nentry_threshold = 0.65\nentry_ceiling = 0.8\n")
+    assert ok.bias.entry_ceiling == 0.8
+    for bad in ("0.6", "1.2"):  # under the threshold; over the most a bias can be
+        with pytest.raises(ParameterValidationError):
+            _parse(f"[bias]\nentry_threshold = 0.65\nentry_ceiling = {bad}\n")

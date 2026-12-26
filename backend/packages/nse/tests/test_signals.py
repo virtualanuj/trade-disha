@@ -514,3 +514,104 @@ def test_a_trade_by_hand_takes_the_atr_rule_too() -> None:
     h.minute(10, 0, 0.62)
     s = h.engine.active["NIFTY"]
     assert (target, stop) == (s.target_price, s.stop_price)
+
+
+# -- the entry ceiling -------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("bias", "reason"),
+    [
+        (0.49, "below_threshold"),
+        (0.50, None),  # the threshold itself fires
+        (0.80, None),  # and so does the ceiling itself
+        (-0.80, None),
+        (0.81, "above_ceiling"),
+        (-0.95, "above_ceiling"),
+    ],
+)
+def test_a_signal_fires_only_with_the_bias_inside_its_range(
+    bias: float, reason: str | None
+) -> None:
+    h = IndexSignalHarness(ceiling=0.80)
+    h.minute(10, 0, bias)
+    assert h.reason() == reason
+    assert ("NIFTY" in h.engine.active) == (reason is None)
+
+
+def test_with_no_ceiling_set_the_strongest_bias_still_fires() -> None:
+    h = IndexSignalHarness()
+    assert h.params.bias.entry_ceiling == 1.0
+    h.minute(10, 0, 1.0)
+    s = h.engine.active["NIFTY"]
+    assert (s.shadow, s.above_ceiling) == (False, False)
+
+
+def test_a_signal_already_active_stays_when_the_bias_climbs_past_the_ceiling() -> None:
+    h = IndexSignalHarness(ceiling=0.80)
+    h.minute(10, 0, 0.7)
+    first = h.engine.active["NIFTY"]
+    h.minute(10, 1, 0.9)
+    assert h.engine.active["NIFTY"] is first  # stronger is not a reversal
+    assert h.reason() == "above_ceiling"
+
+
+def test_the_trigger_rule_sets_nothing_up_above_the_ceiling() -> None:
+    h = IndexSignalHarness(entry_mode="trigger", ceiling=0.80)
+    h.quote(ce=(149.9, 150.1), pe=(139.9, 140.1))
+    h.minute(10, 0, 0.9)
+    assert h.reason() == "above_ceiling"
+    h.flow(10, 0, 10, 0.9)
+    h.flow(10, 0, 15, 0.9)
+    assert "NIFTY" not in h.engine.active
+    h.minute(10, 1, 0.6)  # back inside the range: a setup again
+    assert h.reason() == "flow_not_confirmed"
+
+
+def test_the_ceilings_own_engine_fires_only_above_it_and_marks_its_signals() -> None:
+    h = IndexSignalHarness(above_ceiling=True, ceiling=0.80)
+    h.minute(10, 0, 0.7)  # the live engine's to fire
+    assert "NIFTY" not in h.engine.active
+
+    h.minute(10, 1, 0.9)
+    s = h.engine.active["NIFTY"]
+    assert (s.shadow, s.above_ceiling, s.entry_mode, s.direction) == (
+        True,
+        True,
+        "minute_close",
+        "BUY_CE",
+    )
+    assert (s.entry_price, s.target_price, s.stop_price) == (150.0, 195.0, 127.5)  # real levels
+    stored = h.engine.store.get(s.id)
+    assert stored is not None
+    assert (stored.shadow, stored.above_ceiling) == (True, True)
+
+    h.minute(10, 2, 0.95)  # one at a time, as for any signal
+    assert h.engine.active["NIFTY"] is s
+    h.minute(10, 3, -0.9)  # the bias turned: reversed, and the other side is above it too
+    assert h.events[-2].status == "reversed"
+    assert h.engine.active["NIFTY"].direction == "BUY_PE"
+    h.minute(10, 9, 0.7)  # five minutes on it has lapsed, and nothing above the ceiling now
+    assert "NIFTY" not in h.engine.active
+
+
+def test_with_no_ceiling_set_its_engine_never_fires() -> None:
+    h = IndexSignalHarness(above_ceiling=True)
+    h.minute(10, 0, 1.0)
+    assert "NIFTY" not in h.engine.active
+    assert h.events == []
+
+
+def test_the_ceilings_engine_runs_the_rule_that_is_live() -> None:
+    h = IndexSignalHarness(above_ceiling=True, entry_mode="trigger", ceiling=0.80)
+    h.quote(ce=(149.9, 150.1), pe=(139.9, 140.1))
+    h.minute(10, 0, 0.6)  # inside the range: not this engine's
+    h.flow(10, 0, 10, 0.9)
+    h.flow(10, 0, 15, 0.9)
+    assert "NIFTY" not in h.engine.active
+
+    h.minute(10, 1, 0.9)
+    h.flow(10, 1, 10, 0.9)
+    h.flow(10, 1, 15, 0.9)
+    s = h.engine.active["NIFTY"]
+    assert (s.entry_mode, s.shadow, s.above_ceiling) == ("trigger", True, True)

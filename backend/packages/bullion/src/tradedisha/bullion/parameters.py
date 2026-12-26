@@ -56,6 +56,16 @@ class Bullion(BaseModel):
             "bias rests mostly on trend and moves further than the index bias."
         ),
     )
+    entry_ceiling: float = Field(
+        1.0,
+        gt=0,
+        le=1,
+        description=(
+            "|bias| above which no bullion signal fires: with the entry threshold, the range a "
+            "signal fires in. 1 = no upper limit. A bias above it is recorded as a shadow "
+            "signal and scored, never offered."
+        ),
+    )
     neutral_band: float = Field(
         0.20,
         ge=0,
@@ -476,6 +486,8 @@ class Bullion(BaseModel):
         of the weights, and the PCR's strikes fit inside the options window."""
         if self.neutral_band >= self.entry_threshold:
             raise ValueError("bullion neutral_band must be below entry_threshold")
+        if self.entry_ceiling < self.entry_threshold:
+            raise ValueError("bullion entry_ceiling must not be below entry_threshold")
         if not self.first_signal_time < self.last_signal_time <= self.square_off_time:
             raise ValueError("bullion times must run first signal < last signal <= square-off")
         if self.oi_weight + self.flow_weight + self.macro_weight + self.options_weight >= 1:
@@ -588,6 +600,11 @@ BULLION_GUIDE: dict[str, Guide] = {
     "bullion.entry_threshold": g(
         "fewer bullion signals, only on a strong bias; some moves missed",
         "more bullion signals, earlier, with more false starts",
+        f"{SIG}19",
+    ),
+    "bullion.entry_ceiling": g(
+        "bullion signals on a stronger bias fire too; at 1 there is no upper limit",
+        "the strongest readings fire nothing and are kept as shadow signals: fewer signals",
         f"{SIG}19",
     ),
     "bullion.neutral_band": g(

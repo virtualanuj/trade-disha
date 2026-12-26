@@ -441,6 +441,7 @@ and its group's heading ("NIFTY · bias").
 | bullion · bullion | `world_price` | `spot` (what `world_metal` reads: `spot`, cTrader's, or `future`, Coinbase's, §24.4) |
 | bullion · bullion | `import_duty_pct` | 15 (India's duty on gold and silver, %, in the world price in rupees; shown only, §24.3) |
 | nse · bias | `entry_threshold` | 0.65 |
+| nse · bias | `entry_ceiling` | 1.0 (no upper limit; see §7.4) |
 | nse · bias | `neutral_band` | 0.20 |
 | nse · bias | `setup_threshold` | 0.35 (trigger rule; see §21.4) |
 | nse · bias | `rearm_hysteresis` | 0 (off; see §21.1) |
@@ -496,6 +497,7 @@ and its group's heading ("NIFTY · bias").
 | trade · bank | `opening_balance` | ₹25,00,000 (raising it deposits the difference, lowering it withdraws, §8.5) |
 | bullion · bullion | `signals` | `on` (`off` = no bullion signals) |
 | bullion · bullion | `entry_threshold`, `neutral_band`, `rearm_hysteresis` | 0.60, 0.20, 0 |
+| bullion · bullion | `entry_ceiling` | 1.0 (no upper limit; see §7.4) |
 | bullion · bullion | `signal_ttl_seconds`, `eval_offset_seconds` | 120, 10 |
 | bullion · bullion | `first_signal_time`, `last_signal_time`, `square_off_time` | 09:00, 23:55, 23:58 (trades close at the latest ten minutes before MCX does, as for NIFTY) |
 | bullion · bullion | `levels` | `atr` (or `pct`; see §26) |
@@ -1044,10 +1046,35 @@ class Signal:                       # core:engine/signal_common.py; table `signa
     entry_mode: minute_close | trigger; shadow: bool; flow_score
     config_version                  # parameters in force when it fired
     gamma_used, decay_used          # counted in target and stop beside delta (§21.5), else None
+    above_ceiling: bool             # fired above the entry ceiling (§7.4); `shadow` is set too
 ```
 
 The API adds `outcome` (§21.3) and, while the signal is active, `live` = {ltp, target,
 stop} (§21.2).
+
+### 7.4 The entry range
+
+*Package:* each market's engine (`nse:engine/signals.py`, `bullion:engine/signals.py`), on its
+own parameters.
+
+A signal fires only with |bias| inside a range: from the market's `entry_threshold` up to its
+`entry_ceiling`, both ends included. The ceiling is 1 by default, which a bias never exceeds, so
+there is no upper limit until one is set. NIFTY's is `bias.entry_ceiling` and the metals'
+`bullion.entry_ceiling`, one for all four contracts. A ceiling below its threshold is refused.
+
+- **Why a ceiling.** The strongest reading is not always the best entry: every trend vote is at
+  its limit when the price has already run. Whether that helps or hurts differs by market
+  ([signal_accuracy.md](signal_accuracy.md)), so each has its own.
+- **Above the ceiling nothing is offered.** The gate reads `above_ceiling`. NIFTY's trigger rule
+  sets no side up either. A signal already active is not ended by the bias climbing past the
+  ceiling: only a lapse, a reversal or a trade ends it.
+- **What the ceiling holds back is still recorded.** Beside each market's engine runs another of
+  the same class, on the same bias (and, for NIFTY, the same order flow and the live entry
+  rule), which fires only above the ceiling: `NseMarket.ceiling_signals`,
+  `BullionDesk.ceiling_signals`. Its signals have the real levels, lapse and reversal, and are
+  stored with `above_ceiling = 1` and `shadow = 1`. So they are scored (§21.3), listed greyed and
+  tagged "over limit" in "Signals today", never the active signal, and cannot be paper-traded
+  (409). With the ceiling at 1 that engine never fires.
 
 ---
 
@@ -1945,7 +1972,7 @@ so a build from before the split sees a newer file as current.
 | `candles_1m` | core | key, minute_ts, o, h, l, c, v, synthetic, bv, sv | index, share and bullion candles, keyed by instrument; bv/sv = buyer-/seller-initiated volume, NULL with no side information |
 | `chain_minutes` | nse | idx, minute_ts, strike, ce_* / pe_* (ltp, oi, oi_chg_open, iv as a fraction, buildup, delta, gamma, theta, vega, rho), atm, pcr, max_pain | per-strike per-minute chain snapshot |
 | `bias_minutes` | core | idx, minute_ts, bias, label, strength, breakdown_json | evidence history (NIFTY and each bullion contract) |
-| `signals` | core | the `Signal` fields (§7.3), with `index` stored as `idx` | every signal, live and shadow, index and bullion |
+| `signals` | core | the `Signal` fields (§7.3), with `index` stored as `idx` | every signal, live, shadow and above the entry ceiling (§7.4), index and bullion |
 | `market_days` | core | exchange, day, opens, closes, note, fetched_at | the broker's list of holidays and special sessions (§4.1); both times empty = shut; `BANKS` rows are days only the banks are shut |
 | `signal_outcomes` | nse | signal_id, end_ts, result, result_ts, best/worst price and ts, px_1m/5m/15m, spot_at_fire, spot_pre_move, spot_best_move, final, iv, delta, gamma, theta, vega, rho | what each index signal's option did next (§21.3) |
 | `disclaimer_acceptances` | core | id, day, accepted_ts, app, via, text, user_id | each day the disclaimer was accepted, with its wording (§10.5); `user_id` is who accepted, NULL where nobody signs in |
@@ -2732,8 +2759,8 @@ NIFTY tab                           Headlines minimised
   time fired, option, entry, target, stop, bias strength, status with the time it changed,
   and the outcome (§21.3): target, stop, neither or "following", with the best and worst
   move. A line above the table counts the day's scored signals by result. Shadow signals
-  (§21.4) are listed greyed and tagged, with their own count line; they are not drawn on
-  the chart.
+  (§21.4) are listed greyed and tagged, with their own count line, and so are those above the
+  entry ceiling (§7.4), tagged "over limit"; neither is drawn on the chart.
   Last in the main column.
 - **EvidenceTable**: one row per indicator: name, note, raw values on hover, score bar,
   weight, contribution; greyed when `quality != ok`; group subtotals; expiry-day banner.
@@ -4152,7 +4179,7 @@ are added; a vote that holds all day has no within-day figure there.
 - Each evaluation records a `Gate` per index (fired or the reason it did not:
   `below_threshold`, `active_exists`, `rearm`, `outside_hours`, `feed_down`, `no_price`; in
   trigger mode also `no_setup`, `flow_not_confirmed`, `spread_wide`; with a decay limit
-  `decay_fast` (§21.5); for bullion also
+  `decay_fast` (§21.5); with an entry ceiling `above_ceiling` (§7.4); for bullion also
   `disabled`) so the signal card can explain an empty state.
 
 ### 21.2 Target and stop
@@ -4261,7 +4288,9 @@ Its data is kept under `data/research/`. What the tool has found is in
 [bias_research.md](bias_research.md) and [signal_accuracy.md](signal_accuracy.md).
 
 The scorecard keeps each entry rule apart (§21.4): rows carry the rule and whether it was
-running in shadow, live rules first.
+running in shadow, live rules first. Signals fired above the entry ceiling (§7.4) have a row of
+their own, `above_ceiling`, whichever rule fired them; the research report takes them with
+`signals --above-ceiling`, and leaves them out of the live and the shadow rule's.
 
 ### 21.4 Entry rules and the shadow engine
 
@@ -4713,8 +4742,8 @@ and bullion liveness (§23.2).
   minute with its due time; due minutes run on each bullion tick and in housekeeping, on
   the market clock, so replay times them as live did. The lag is the latency hop
   `bullion_eval_lag`. A changed offset applies from the next minute.
-- **Rule: minute close only** (no trigger, flow or shadow). |bias| >= `entry_threshold`
-  fires `BUY_FUT` (bias > 0) or `SELL_FUT` at the future's latest price. The stop is
+- **Rule: minute close only** (no trigger, flow or shadow rule). |bias| from `entry_threshold`
+  up to `entry_ceiling` (§7.4) fires `BUY_FUT` (bias > 0) or `SELL_FUT` at the future's latest price. The stop is
   `atr_stop_mult` ATRs of the contract's own 1-minute candles against the signal, held
   between `atr_min_stop_pct` and `atr_max_stop_pct` of the price, and the target
   `reward_risk` times that in its favour (`target_basis = atr`, the rupee distances
@@ -4724,7 +4753,7 @@ and bullion liveness (§23.2).
   signal per contract; TTL lapse, reversal (sign flip or inside the neutral band) and re-arm
   as §21.1.
 - **Gates**, in order: `disabled` (`bullion.signals = off`), `below_threshold`,
-  `active_exists`, `rearm`, `outside_hours` (MCX open and `first_signal_time` <= t <
+  `above_ceiling` (§7.4), `active_exists`, `rearm`, `outside_hours` (MCX open and `first_signal_time` <= t <
   `last_signal_time`, 09:00–23:55 by default), `event_pause` (a US data release is near,
   below), `feed_down` (bullion status not `live`), `no_price`.
 - **US data-release pause.** CPI, payrolls and similar releases move gold

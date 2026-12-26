@@ -140,17 +140,23 @@ class Line:
 
 
 def read_signals(
-    conn: sqlite3.Connection, index: str, directions: Sequence[str], *, shadow: bool = False
+    conn: sqlite3.Connection,
+    index: str,
+    directions: Sequence[str],
+    *,
+    shadow: bool = False,
+    above_ceiling: bool = False,
 ) -> list[Signal]:
-    """An index's or a contract's signals of one kind, oldest first: the live rule's, or
-    with `shadow` the other rule's."""
+    """An index's or a contract's signals of one kind, oldest first: the live rule's, with
+    `shadow` the other rule's, or with `above_ceiling` those the entry ceiling held back
+    (spec §7.4), which are in neither of the others."""
     marks = ", ".join("?" for _ in directions)
     rows = conn.execute(
         "SELECT id, ts_fired, minute_ts, direction, instrument_key, strike, expiry, lot_size,"
         " entry_price, target_price, stop_price, bias, spread_pct, delta_used, breakdown_json"
-        f" FROM signals WHERE idx = ? AND shadow = ? AND direction IN ({marks})"
-        " ORDER BY ts_fired",
-        (index, int(shadow), *directions),
+        f" FROM signals WHERE idx = ? AND shadow = ? AND COALESCE(above_ceiling, 0) = ?"
+        f" AND direction IN ({marks}) ORDER BY ts_fired",
+        (index, int(shadow or above_ceiling), int(above_ceiling), *directions),
     ).fetchall()
     out: list[Signal] = []
     for (
@@ -601,6 +607,7 @@ class Rules:
     reward_risk: float | None = None
     cost: float = 0.0  # rupees a round trip
     shadow: bool = False  # the other entry rule's signals
+    above_ceiling: bool = False  # those the entry ceiling held back
 
     @property
     def as_recorded(self) -> bool:
@@ -650,7 +657,9 @@ def option_rows(
     """An index's options signals scored under `rules`, and how many could not be: no
     outcome recorded, no chain minute to walk, or a contract that had already expired (one
     fired at the open on the day before's series: nothing a trader could have bought)."""
-    signals = read_signals(conn, index, OPTIONS, shadow=rules.shadow)
+    signals = read_signals(
+        conn, index, OPTIONS, shadow=rules.shadow, above_ceiling=rules.above_ceiling
+    )
     recorded = recorded_outcomes(conn, signals)
     spot = read_bars(conn, spot_key)
     keys = conn.execute("SELECT DISTINCT key FROM candles_1m WHERE key LIKE ?", (INDEX_FUTURES,))
@@ -691,7 +700,9 @@ def future_rows(
 ) -> tuple[list[Scored], int]:
     """A contract's futures signals walked under `rules`, and how many had no candle to
     walk."""
-    signals = read_signals(conn, index, FUTURES, shadow=rules.shadow)
+    signals = read_signals(
+        conn, index, FUTURES, shadow=rules.shadow, above_ceiling=rules.above_ceiling
+    )
     bars: dict[str, list[Bar]] = {}
     rows: list[Scored] = []
     for s in signals:

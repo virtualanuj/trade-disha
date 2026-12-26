@@ -521,11 +521,12 @@ gate passes. Gates are checked in this order and the first failure is the reason
 | # | Gate | Reason code if it fails |
 |---|---|---|
 | 1 | \|bias\| ≥ `entry_threshold` (0.65) | `below_threshold` |
-| 2 | No signal is active on this index | `active_exists` |
-| 3 | Not blocked by re-arm (off by default) | `rearm` |
-| 4 | Within signal hours | `outside_hours` |
-| 5 | Feed is live | `feed_down` |
-| 6 | The ATM option has a price | `no_price` |
+| 2 | \|bias\| ≤ `entry_ceiling` (1.0: no upper limit; section 7.8) | `above_ceiling` |
+| 3 | No signal is active on this index | `active_exists` |
+| 4 | Not blocked by re-arm (off by default) | `rearm` |
+| 5 | Within signal hours | `outside_hours` |
+| 6 | Feed is live | `feed_down` |
+| 7 | The ATM option has a price | `no_price` |
 
 Direction is the sign of the bias: positive fires `BUY_CE`, negative fires `BUY_PE`.
 
@@ -596,6 +597,29 @@ With `signal.max_decay_pct` above 0, no signal fires while the option it would b
 more than that % of its price in `signal.decay_minutes` (30). The gate reads `decay_fast`. It
 is checked last of the shared gates, for both rules. Example: a ₹150 call with a theta of −₹96 a
 day loses 96 × 30 ÷ 1,440 = ₹2 in 30 minutes, 1.3 %.
+
+### 7.8 The entry ceiling (optional, off by default)
+
+The entry threshold is the bottom of a range, and `bias.entry_ceiling` is its top: a signal
+fires only with |bias| from the one up to the other. At 1.0, the default, there is no top,
+since a bias is never above 1.
+
+With a ceiling of 0.80, say:
+
+| \|bias\| | What happens |
+|---|---|
+| 0.60 | nothing: `below_threshold` |
+| 0.65 to 0.80 | a signal fires |
+| 0.85 | nothing is offered: `above_ceiling`. Under the trigger rule no side is set up |
+
+- A signal already active is not ended when the bias climbs past the ceiling.
+- **What the ceiling holds back is still recorded.** A third `SignalEngine` runs the live rule on
+  the readings above the ceiling alone. Its signals are shadow signals marked `above_ceiling`:
+  real levels, scored like any other, greyed and tagged "over limit" in "Signals today", on a
+  scorecard line of their own, and never tradable. So after a month the scorecard says whether
+  the ceiling was right.
+- Why one might be wanted, and why NIFTY's is off: [signal_accuracy.md](signal_accuracy.md).
+  Gold and silver have their own, `bullion.entry_ceiling` (section 19).
 
 ---
 
@@ -756,6 +780,9 @@ Two `SignalEngine` objects run side by side on the same bias and the same order 
 - the **live** engine runs the rule named in `signal.entry_mode`;
 - the **shadow** engine runs the other one.
 
+A third runs the live rule on the readings above the entry ceiling alone (section 7.8), and
+never fires while that ceiling is 1.0.
+
 Each has its own active signal, setup and gates, so they do not interfere. Shadow signals
 are stored with `shadow = true`, appear greyed and tagged in "Signals today", are scored
 on their own scorecard line, and **cannot be paper-traded** (the attempt is refused).
@@ -862,6 +889,7 @@ values and highlights the ones that differ from the current config.
 | `macro.fii_full_pct` / `fii_direction` | 7.0 / `follow` | FIIs' net buying of index futures the day before, % of held at full strength; follow or fade them |
 | `macro.dii_full_pct` / `dii_direction` | 18.0 / `follow` | DIIs' net buying of shares the day before, % of dealt away from its 20-day average at full strength; follow or fade them |
 | `bias.entry_threshold` | 0.65 | \|bias\| to fire under `minute_close` |
+| `bias.entry_ceiling` | 1.0 | \|bias\| above which nothing fires; 1.0 = no upper limit (section 7.8) |
 | `bias.setup_threshold` | 0.35 | \|bias\| to set up under `trigger`; must be above the neutral band and no higher than the entry threshold |
 | `bias.neutral_band` | 0.20 | below this the bias is Neutral, and an active signal is reversed |
 | `bias.rearm_hysteresis` | 0.0 | 0 = off |
@@ -1178,14 +1206,20 @@ in order, and the first failure is the reason shown on the card:
 |---|---|---|
 | 1 | Bullion signals are on (`bullion.signals`) | `disabled` |
 | 2 | \|bias\| ≥ `bullion.entry_threshold` (0.60) | `below_threshold` |
-| 3 | No signal is active on this metal | `active_exists` |
-| 4 | Not blocked by re-arm (`bullion.rearm_hysteresis`, off by default) | `rearm` |
-| 5 | MCX is open, and the time is from `first_signal_time` (09:00) to before `last_signal_time` (23:55) | `outside_hours` |
-| 6 | No US data release is near: not from `event_pause_before_minutes` (15) before a release in `config/bullion/us-events.txt` to `event_pause_after_minutes` (15) after it | `event_pause` |
-| 7 | Bullion is live (connected, MCX open, a bullion tick in the last 15 s) | `feed_down` |
-| 8 | The near future has a price | `no_price` |
+| 3 | \|bias\| ≤ `bullion.entry_ceiling` (1.0: no upper limit) | `above_ceiling` |
+| 4 | No signal is active on this metal | `active_exists` |
+| 5 | Not blocked by re-arm (`bullion.rearm_hysteresis`, off by default) | `rearm` |
+| 6 | MCX is open, and the time is from `first_signal_time` (09:00) to before `last_signal_time` (23:55) | `outside_hours` |
+| 7 | No US data release is near: not from `event_pause_before_minutes` (15) before a release in `config/bullion/us-events.txt` to `event_pause_after_minutes` (15) after it | `event_pause` |
+| 8 | Bullion is live (connected, MCX open, a bullion tick in the last 15 s) | `feed_down` |
+| 9 | The near future has a price | `no_price` |
 
-**The US data-release pause** (gate 6). US releases such as CPI and
+**The entry ceiling** (gate 3) works as NIFTY's does (section 7.8): above
+`bullion.entry_ceiling` nothing is offered, and a second engine records what it held back as
+shadow signals marked `above_ceiling`. It is one value for all four contracts, and 1.0 (no upper
+limit) by default.
+
+**The US data-release pause** (gate 7). US releases such as CPI and
 payrolls (08:30 New York: 19:00 IST in US standard time, 18:00 in daylight time) move gold
 and silver sharply, and a 1-minute trend vote just before one, or in the whipsaw after
 it, is mostly noise. The releases are kept by hand in `config/bullion/us-events.txt`, one per line
@@ -1332,6 +1366,7 @@ All in the `bullion` section of the Config drawer's Parameters tab:
 |---|---|---|
 | `bullion.signals` | `on` | `off` stops bullion signals (gate `disabled`) |
 | `bullion.entry_threshold` | 0.60 | \|bias\| to fire |
+| `bullion.entry_ceiling` | 1.0 | \|bias\| above which nothing fires; 1.0 = no upper limit. What it holds back is kept as shadow signals (section 7.8) |
 | `bullion.neutral_band` | 0.20 | below this the bias is Neutral, and an active signal is reversed |
 | `bullion.rearm_hysteresis` | 0.0 | 0 = off |
 | `bullion.signal_ttl_seconds` | 120 | time before an untraded signal lapses |

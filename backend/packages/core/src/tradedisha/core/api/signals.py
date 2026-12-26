@@ -97,6 +97,7 @@ class SignalBriefOut(BaseModel):
     config_version: int | None
     gamma_used: float | None
     decay_used: float | None
+    above_ceiling: bool  # fired above the entry ceiling: a shadow signal, never offered
     outcome: dict[str, object] | None
     live: LiveLevelsOut | None = None  # while active; a paper trade takes these at its fill
     trade: dict[str, object] | None = None

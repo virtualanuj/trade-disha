@@ -94,6 +94,16 @@ class Bias(BaseModel):
         le=1,
         description="|bias| at which a signal fires at a minute close (entry mode minute_close).",
     )
+    entry_ceiling: float = Field(
+        1.0,
+        gt=0,
+        le=1,
+        description=(
+            "|bias| above which no signal fires: with the entry threshold, the range a signal "
+            "fires in. 1 = no upper limit. A bias above it is recorded as a shadow signal and "
+            "scored, never offered."
+        ),
+    )
     setup_threshold: float = Field(
         0.35,
         gt=0,
@@ -121,9 +131,12 @@ class Bias(BaseModel):
 
     @model_validator(mode="after")
     def _band_below_threshold(self) -> Bias:
-        """Keeps the levels ordered: neutral_band < setup_threshold <= entry_threshold."""
+        """Keeps the levels ordered: neutral_band < setup_threshold <= entry_threshold <=
+        entry_ceiling."""
         if self.neutral_band >= self.entry_threshold:
             raise ValueError("neutral_band must be below entry_threshold")
+        if self.entry_ceiling < self.entry_threshold:
+            raise ValueError("entry_ceiling must not be below entry_threshold")
         if not self.neutral_band < self.setup_threshold <= self.entry_threshold:
             raise ValueError(
                 "setup_threshold must be above neutral_band and no higher than entry_threshold"
@@ -597,6 +610,11 @@ NSE_GUIDE: dict[str, Guide] = {
         "fewer signals, only on stronger, clearer bias; some moves are entered later or missed",
         "more signals, earlier in a move, with more false starts",
         f"{SIG}7.2",
+    ),
+    "bias.entry_ceiling": g(
+        "signals on a stronger bias fire too; at 1 there is no upper limit",
+        "the strongest readings fire nothing and are kept as shadow signals: fewer signals",
+        f"{SIG}7.8",
     ),
     "bias.setup_threshold": g(
         "the trigger rule waits for a stronger bias before watching order flow: fewer setups",

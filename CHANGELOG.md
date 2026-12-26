@@ -51,6 +51,12 @@ they have no signals. NIFTY's and the metals' signals are worked out as before.
 - `make accept` (in a bundle, `./run.sh accept`) accepts it from the command line. A script adds
   `YES=1` (`--yes`).
 
+**Signals**
+
+- An entry ceiling beside the entry threshold, for NIFTY and for the metals: a signal fires only
+  with the bias between the two. It is off (1.0) until you set it. A bias above it is listed greyed
+  as "over limit" and scored, and cannot be traded.
+
 **Data**
 
 - Admin → Data says beside each broker tick which connection it came on: Upstox, cTrader or

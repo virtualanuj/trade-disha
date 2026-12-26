@@ -159,6 +159,8 @@ def test_bullion_parameters_have_mcx_session_defaults() -> None:
     "change",
     [
         {"neutral_band": 0.7, "entry_threshold": 0.6},
+        {"entry_threshold": 0.6, "entry_ceiling": 0.5},  # the range upside down
+        {"entry_ceiling": 1.1},
         {"last_signal_time": "23:59"},  # after the square-off
         {"first_signal_time": "23:00", "last_signal_time": "22:45"},
         {"eval_offset_seconds": 55},

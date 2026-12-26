@@ -7,11 +7,12 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from tradedisha.bullion.parameters import BullionParams
 from tradedisha.core.clock import epoch_ms_now, ms_to_ist
 from tradedisha.core.config import CoreSettings
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.main import create_app
-from tradedisha.testsupport.app import publish, read_hello
+from tradedisha.testsupport.app import on_loop, publish, read_hello
 from tradedisha.testsupport.bullion import (
     GOLD_KEY,
     at,
@@ -85,3 +86,27 @@ def test_a_bad_us_events_file_leaves_bullion_running_without_a_pause(
         assert bullion_of(td.session).us_events == ()
         gold_minute(client)
         assert desk.signals.gates["GOLD"].fired
+
+
+def test_a_bias_above_the_ceiling_is_recorded_greyed_and_never_tradable(
+    client: TestClient,
+) -> None:
+    td, desk = attach_desk(client)
+    cur = td.params.current.params
+    b = cur.section(BullionParams)
+    capped = b.model_copy(update={"bullion": b.bullion.model_copy(update={"entry_ceiling": 0.8})})
+    on_loop(client, td.params.save, cur.with_section("bullion", capped), "ceiling")
+    now = epoch_ms_now()
+    publish(client, Tick(key=GOLD_KEY, ts=now, ltp=135_000.0))
+
+    bias = bullion_bias("GOLD", now - M, 0.9)
+    on_loop(client, desk.signals.on_bias, bias, now)
+    on_loop(client, desk.ceiling_signals.on_bias, bias, now)
+
+    assert desk.signals.gates["GOLD"].reason == "above_ceiling"
+    assert client.get("/api/signals/active").json() == []  # nothing on offer
+    (listed,) = client.get("/api/signals").json()
+    assert (listed["index"], listed["shadow"], listed["above_ceiling"]) == ("GOLD", True, True)
+    refused = client.post("/api/paper-trades", json={"signal_id": listed["id"]})
+    assert refused.status_code == 409
+    assert "ceiling" in refused.json()["detail"]

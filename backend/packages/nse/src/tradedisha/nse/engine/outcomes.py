@@ -312,7 +312,9 @@ def _sign(s: Signal) -> float:
 class ScoreRow:
     """One scorecard line: how one entry rule's signals in one scope turned out."""
 
-    rule: str  # the entry rule that fired these signals: minute_close | trigger
+    # the entry rule that fired these signals: minute_close | trigger; `above_ceiling` for
+    # those fired above the entry ceiling, whichever rule it was (spec §7.4)
+    rule: str
     shadow: bool  # fired by the rule that was not live at the time
     scope: str  # "all" or an index
     signals: int
@@ -359,8 +361,12 @@ def _score(
 def scorecard(signals: list[Signal], outcomes: dict[str, Outcome]) -> list[ScoreRow]:
     """Per entry rule, live rules first: one row for everything, then one per index."""
     rows: list[ScoreRow] = []
-    for shadow, rule in sorted({(s.shadow, s.entry_mode) for s in signals}):
-        group = [s for s in signals if s.shadow == shadow and s.entry_mode == rule]
+
+    def rule_of(s: Signal) -> str:
+        return "above_ceiling" if s.above_ceiling else s.entry_mode
+
+    for shadow, rule in sorted({(s.shadow, rule_of(s)) for s in signals}):
+        group = [s for s in signals if s.shadow == shadow and rule_of(s) == rule]
         rows.append(_score(rule, shadow, "all", group, outcomes))
         for index in sorted({s.index for s in group}, reverse=True):
             rows.append(

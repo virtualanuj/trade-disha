@@ -24,7 +24,7 @@ text, with the owner's decisions and the builder's calls, is in git:
 
 What each merge changed in the requirements is in plan.md ("Docs baseline", "Milestone E77.11a" and
 the two "Docs compaction" entries). The numbers carry on, so a reference to an earlier item (in
-plan.md or a commit) still names one request. The next is **113**.
+plan.md or a commit) still names one request. The next is **114**.
 
 ## Requests
 
@@ -285,6 +285,29 @@ releases.
 
 **Where:** [signal_accuracy.md](signal_accuracy.md); `nse:research/signal_report.py`,
 `nse:tools/research.py` (`signals`), `nse:research/pull.py`; spec §21.3; signal.md §11.
+
+### 113. A range for the entry bias, in each market's parameters (26/12/2026)
+
+**Asked:** "how about moving entry threshold to a range for all markets in config?" It follows
+item 112, which found that gold's and silver's strongest readings did worst, and NIFTY's best.
+
+**Decided (by the owner):**
+- Each market has an upper limit beside its threshold. Signals above it are kept as shadow
+  signals, so the evidence keeps building.
+
+**The builder's calls:**
+- The threshold stays as it is and the ceiling is added beside it (`bias.entry_ceiling`,
+  `bullion.entry_ceiling`), so that no saved parameter version needs converting.
+- The ceiling is 1.0 in both markets: no upper limit, and nothing changes, until the owner sets
+  one. 0.80 for the metals is item 112's recommendation, and the owner's to apply.
+- What the ceiling holds back is fired by a second engine of the same class, as the shadow rule's
+  signals are. They are marked `above_ceiling` as well as `shadow`, tagged "over limit" on the page,
+  and scored apart from the shadow rule's.
+- The metals' ceiling is one value for all four contracts, as their other parameters are.
+
+**Where:** `core:engine/signal_common.py`, `nse:engine/signals.py`, `nse:market/part.py`,
+`bullion:engine/signals.py`, `bullion:engine/desk.py`, both `parameters.py`; `SignalHistory`,
+`SignalCard`; spec §7.4; signal.md §7.8 and §19.
 
 ## Open
 

@@ -131,6 +131,7 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | **EMA crossover** | EMA 9 above EMA 21 is read as bullish, below as bearish; the gap size sets strength. |
 | **EMA (exponential moving average)** | A moving average that weights recent prices more. TradeDisha uses EMA 9 and EMA 21 of 1-minute spot closes. |
 | **Entry mode** | `signal.entry_mode`: the live rule that fires index signals. `minute_close` (default) fires at a minute close when the bias passes the entry threshold; `trigger` waits for a setup, then for order flow to confirm it. The other rule runs in shadow. |
+| **Entry ceiling** | The absolute bias value above which no signal fires: with the entry threshold, the range a signal fires in (`bias.entry_ceiling`, `bullion.entry_ceiling`). 1.0, the default, is no upper limit. What it holds back is recorded as shadow signals marked `above_ceiling` (spec §7.4). |
 | **Entry threshold** | The absolute bias value at which a signal fires. Default 0.65 for the indices, 0.60 for bullion (`bullion.entry_threshold`). |
 | **Evidence / breakdown** | The structured list of every indicator's score, weight, contribution, raw values, and one-line note that accompanies each bias and signal. The explainability payload. |
 | **FII and DII activity** | The `fii_activity` and `dii_activity` factors (NIFTY only): what FIIs did in index futures (net, % of held) and DIIs in shares (net % of dealt, less its 20-day average) on the trading day before. Part of the macro group; both start switched off, shown without weight (spec §20.5). |
@@ -160,7 +161,7 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | **Score** | An indicator's output in [−1, +1]. |
 | **Scorecard** | Outcomes summed over a date range, per entry rule and live or shadow: share reaching target first, stop first or neither, average best and worst move, average lateness (`/signals/scorecard`, `nse:tools/score.py`). |
 | **Setup** | In the `trigger` entry mode, a minute close with \|bias\| ≥ `setup_threshold` (0.35) sets up that direction; a signal then waits for the trigger. |
-| **Shadow signal** | A signal from the entry rule that is not live, run by a second `SignalEngine` on the same bias and flow. Stored with `shadow = 1` and scored, listed greyed in "Signals today", never the active signal, never paper-traded. |
+| **Shadow signal** | A signal from the entry rule that is not live, run by a second `SignalEngine` on the same bias and flow. Stored with `shadow = 1` and scored, listed greyed in "Signals today", never the active signal, never paper-traded. A signal fired above the entry ceiling is one too, by a third engine, and has `above_ceiling = 1` as well: tagged "over limit", and scored on a line of its own. |
 | **Signal / recommendation** | A concrete trade suggestion: index, option (strike, expiry, CE/PE), entry premium, target, stop, time, evidence. Fires at a minute close when \|bias\| ≥ entry threshold, no signal is active on that index, it is within signal hours, and the feed is live. Open paper trades never block it. For gold and silver see **Bullion signal** (§1a). |
 | **Signal status** | `active` (shown, can be paper-traded), `traded` (a paper trade was opened from it), `lapsed`, `reversed`. |
 | **Signal TTL** | Time-to-live: how long a signal stays active untraded. Default 300 seconds, 120 for bullion. |
@@ -411,7 +412,7 @@ has no NSE tables until the full or NSE app opens it).
 | `candles_1m` | core | one 1-minute candle for one instrument, with its buyer- and seller-initiated volume where known |
 | `chain_minutes` | nse | one strike of one index at one minute close (CE and PE values; IV a fraction, as in `ticks`) |
 | `bias_minutes` | core | one index's or metal's bias and evidence at one minute close |
-| `signals` | core | one signal (index or bullion) with its evidence, final status and the config version it fired under |
+| `signals` | core | one signal (index or bullion) with its evidence, final status and the config version it fired under; `shadow` and `above_ceiling` mark those recorded for comparison only |
 | `market_days` | core | one day one exchange (NSE or MCX) is shut or keeps other hours, as the broker lists it; and, as `BANKS`, one day the banks are shut, which moves the shares' settlement |
 | `signal_outcomes` | nse | what one index signal's option did next: result, best/worst price, spot moves; and the option's IV and greeks as the signal fired |
 | `disclaimer_acceptances` | core | one day the disclaimer was accepted: when, in which app, on the page (`web`) or by the command (`cli`), the wording, and by which user where people sign in. Rows are only added |

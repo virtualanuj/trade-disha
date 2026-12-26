@@ -21,9 +21,15 @@ export function chartSummary(candles: CandleOut[]): string {
   return last ? `last ${fmtPrice(last.c)}` : '—'
 }
 
-/** the signal history: today's signals for `index`, the shadow rule's counted apart */
+/** the signal history: today's signals for `index`; the shadow rule's, and those the entry
+ * ceiling held back, counted apart */
 export function historySummary(signals: SignalBriefOut[], index: string): string {
   const mine = signals.filter((s) => s.index === index)
-  const shadow = mine.filter((s) => s.shadow).length
-  return `${String(mine.length - shadow)} today` + (shadow ? ` · ${String(shadow)} shadow` : '')
+  const over = mine.filter((s) => s.above_ceiling).length
+  const shadow = mine.filter((s) => s.shadow).length - over
+  return (
+    `${String(mine.length - shadow - over)} today` +
+    (shadow ? ` · ${String(shadow)} shadow` : '') +
+    (over ? ` · ${String(over)} over limit` : '')
+  )
 }

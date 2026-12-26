@@ -16,6 +16,7 @@ macro = 0.10                   # share of the bias for the macro group; the thre
 
 [bias]
 entry_threshold = 0.65         # |bias| at which a signal fires (entry_mode = "minute_close")
+entry_ceiling = 1.0            # |bias| above which no signal fires; 1 = no upper limit
 setup_threshold = 0.35         # |bias| that sets up a signal, waiting for order flow (entry_mode = "trigger")
 neutral_band = 0.20            # |bias| below this is labelled Neutral
 rearm_hysteresis = 0.0         # 0 = off; >0 requires |bias| to dip below threshold-h before same-direction re-fire

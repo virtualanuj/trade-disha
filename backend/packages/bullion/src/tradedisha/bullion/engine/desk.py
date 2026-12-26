@@ -76,6 +76,19 @@ class BullionDesk:
             config_version=config_version,
             events=events,
         )
+        # the same rule on the readings above the entry ceiling alone: recorded, never offered
+        self.ceiling_signals = BullionSignalEngine(
+            tracker=tracker,
+            clock=clock,
+            params=params,
+            conn=conn,
+            feed_live=feed_live,
+            enforce_hours=enforce_hours,
+            on_signal=on_signal,
+            config_version=config_version,
+            events=events,
+            above_ceiling=True,
+        )
         self.book = trading.open_book(
             BookSpec(
                 rules=bullion_rules(clock.close_time, entry_block=self.signals.trade_block),
@@ -98,6 +111,7 @@ class BullionDesk:
         now = self._clock.now_ms()
         self.eval_lags_ms.append(now - (b.minute_ts + MINUTE_MS))
         self.signals.on_bias(b, now)
+        self.ceiling_signals.on_bias(b, now)
         self.book.on_bias(b)
         if self._on_bias_out:
             self._on_bias_out(b)
@@ -115,6 +129,7 @@ class BullionDesk:
         """
         self.bias.run_due(now_ms)
         self.signals.tick(now_ms)
+        self.ceiling_signals.tick(now_ms)
         self.book.tick(now_ms)
         lags, self.eval_lags_ms = self.eval_lags_ms, []
         return lags
