@@ -3314,6 +3314,20 @@ phone and authenticator app. Found by it: scanning the QR code looked like the l
 saved until a code is typed at the command, which now says so. Still to be seen: HTTPS behind Caddy and a
 real server (E86).
 
+## Milestone E109 — Fixes from a review (26/12/2026, enhancement 109)
+
+**Goal:** late news of a split or a dividend is counted right, and no other website can use the app.
+
+- Trade's migration 007 (`share_levels.target_day`, `stop_day`). `ShareStore.put_levels` keeps the day of
+  each level that changed, `divide_levels` changes only those from before the ex-date, and
+  `levels_paid_off` moves them with their days when a loan is paid off (spec §8.13).
+- `trade:shares/actions.py:as_they_were`: the shares a late dividend is paid on.
+- `core:api/signed_in.py:OwnSite` in front of every app, taken out of the sign-in's check (spec §10.7).
+- Tests: `test_events.py` (news that comes after the ex-date) and the NSE app's `test_other_sites.py`.
+
+**Demo:** with a share held over a 1:5 split that is not listed yet, set a target at the new price; the
+split is listed, and the target stands. From a page of another site, a socket to `/ws` is refused.
+
 ## Milestone E86 — A cloud server (planned)
 
 An app on a server of the owner's own, opened from anywhere after the app's own sign-in (E108).

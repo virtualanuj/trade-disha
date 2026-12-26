@@ -46,8 +46,8 @@ class CoreSettings(BaseSettings):
     Set it in the real environment only: the `.env` files are in it."""
 
     app: str = "full"
-    """The app this process runs (full, nse or bullion, of those installed): the markets
-    loaded and the connections opened. Several run together as a list with commas
+    """The app this process runs (full, nse, shares or bullion, of those installed): the
+    markets loaded and the connections opened. Several run together as a list with commas
     (nse,bullion); full is every app, so it is never in a list."""
 
     bind_host: str = "127.0.0.1"
@@ -55,7 +55,8 @@ class CoreSettings(BaseSettings):
     bind_port: int = 8000
     """The port the server listens on."""
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
-    """Pages on other origins allowed to call the API (the Vite dev server)."""
+    """Pages on other origins allowed to call the API and open its sockets (the Vite dev
+    server). Behind a proxy with `sign_in` off, the proxy's address goes here."""
     frontend_url: str = "http://localhost:5173"
     """Where a login sends the browser back to when the backend does not serve the page."""
     frontend_dist: Path = Path("frontend/dist")

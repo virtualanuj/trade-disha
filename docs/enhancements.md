@@ -24,7 +24,7 @@ text, with the owner's decisions and the builder's calls, is in git:
 
 What each merge changed in the requirements is in plan.md ("Docs baseline", "Milestone E77.11a" and
 the two "Docs compaction" entries). The numbers carry on, so a reference to an earlier item (in
-plan.md or a commit) still names one request. The next is **109**.
+plan.md or a commit) still names one request. The next is **110**.
 
 ## Requests
 
@@ -190,6 +190,32 @@ showing its data to others, and Coinbase's data is for the owner's own use (item
 **Where:** `core:users.py`, `core:codes.py`, `core:store/users.py`, `core:api/signed_in.py`,
 `core:api/session.py`, `core:tools/users.py`; `core/lib/session.ts`, `core/components/Gate/Gate.tsx`; spec
 §10.6. Still to be seen: a real server (item 86).
+
+### 109. Fixes from a review of the repository (26/12/2026)
+
+**Asked:** "review repository". The owner approved the findings and their fixes.
+
+**Found and put right:**
+- A split or bonus listed late divided the target and the stop a second time where the trader had set
+  them since the ex-date, at the new price. The next price then met the "target" and everything held
+  was sold. The day each level is set is now kept, and only those from before the ex-date are divided.
+- A dividend listed after a later split or bonus had been done was paid on the shares as they were after
+  it: five times too much on a 1:5 split.
+- With the sign-in off, any website open in the browser could connect to the app's sockets and read the
+  live state, the trades and the bank, and send the POSTs that have no body (log out of Upstox, close a
+  trade, pay off a loan). Another site's page is now refused in every app, signed in to or not.
+
+**The builder's calls:**
+- Levels set before their day was kept count as set before the ex-date, as they did.
+- An app only its own machine can reach takes its page from `localhost` or a loopback address alone, so a
+  site that points its own name at the machine is refused too. Reading by a plain GET that way is still
+  possible; closing it needs a list of host names.
+
+**Not reviewed:** NIFTY's and the metals' bias and signals, the cTrader and Coinbase connectors, and most
+of the page's components.
+
+**Where:** `trade:shares/events.py`, `trade:shares/actions.py`, `trade:shares/store.py`,
+`core:api/signed_in.py`; spec §8.13 and §10.7.
 
 ## Open
 

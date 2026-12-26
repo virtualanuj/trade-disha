@@ -21,7 +21,6 @@ from tradedisha.trade.shares.funding import interest_for, margin_for, too_far
 from tradedisha.trade.shares.store import (
     INTEREST_ID,
     BankMove,
-    Levels,
     MoveKind,
     ShareStore,
 )
@@ -265,7 +264,6 @@ class LoanDesk:
         fees = share_out(fee, [x.cost for x in lots])
         margin = round(sum(x.margin for x in lots), 2)
         cost = round(sum(x.cost for x in lots), 2)
-        levels = self.store.levels()
         with transaction(self.store.conn):
             for x, part in zip(lots, fees, strict=True):
                 self.store.put_lot(
@@ -279,10 +277,7 @@ class LoanDesk:
                         call_due=None,
                     )
                 )
-            if (symbol, "MTF") in levels:
-                if (symbol, "DELIVERY") not in levels:
-                    self.store.put_levels(symbol, "DELIVERY", levels[symbol, "MTF"])
-                self.store.put_levels(symbol, "MTF", Levels())
+            self.store.levels_paid_off(symbol)
             qty = sum(x.qty for x in lots)
             self._move(
                 "PAYOFF",

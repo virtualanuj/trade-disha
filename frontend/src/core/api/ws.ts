@@ -207,7 +207,7 @@ export class MarketSocket {
         applyHello(frame.payload, this.modules)
         break
       case 'quotes':
-        if (frame.lat) clientLatency.recordFrame(frame.t_out, recvAt, frame.lat) // US (enh. 43)
+        if (frame.lat) clientLatency.recordFrame(frame.t_out, recvAt, frame.lat) // set off by a tick
         s.applyQuotes(frame.payload)
         break
       case 'news':

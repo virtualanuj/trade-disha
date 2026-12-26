@@ -997,7 +997,7 @@ class ShareOrders:
     # -- targets and stops ------------------------------------------------------------------
 
     def _keep_levels(self, symbol: str, product: Product, levels: Levels) -> None:
-        self.store.put_levels(symbol, product, levels)
+        self.store.put_levels(symbol, product, levels, self.today())
         self.levels.pop((symbol, product), None)
         if levels != Levels():
             self.levels[symbol, product] = levels

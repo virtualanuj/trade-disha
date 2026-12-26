@@ -20,6 +20,7 @@ from tradedisha.core.engine.share_book import CompanyEvent
 from tradedisha.core.engine.signal_common import round_to_tick
 from tradedisha.core.store.db import transaction
 from tradedisha.trade.shares.actions import (
+    as_they_were,
     dividend_tax,
     entitled,
     rescale,
@@ -27,7 +28,7 @@ from tradedisha.trade.shares.actions import (
     year_start,
 )
 from tradedisha.trade.shares.lots import KEPT, Lot
-from tradedisha.trade.shares.store import BankMove, Levels, ShareEvent, ShareStore
+from tradedisha.trade.shares.store import BankMove, ShareEvent, ShareStore
 
 if TYPE_CHECKING:
     from tradedisha.core.clock import MarketClock
@@ -210,6 +211,7 @@ class EventDesk:
             return
         qty = sum(x.qty for x in lots)
         if e.kind == "DIVIDEND":
+            qty = as_they_were(lots, self._multiplied_since(e))
             self._pay(replace(e, qty=qty, gross=round(e.amount * qty, 2)))
         elif e.kind in ("SPLIT", "BONUS") and e.gives > e.per > 0:
             if self._corrected_since(e):
@@ -220,6 +222,17 @@ class EventDesk:
         else:
             self.store.put_event(replace(e, qty=qty, state="by_hand"))
         log.info("paper %s: %s of %s on %d shares", e.symbol, e.label or e.kind, e.ex_day, qty)
+
+    def _multiplied_since(self, e: ShareEvent) -> list[tuple[str, int, int]]:
+        """(ex-date, gives, per) of each split and bonus done already that comes after this
+        event, the last first."""
+        done = [
+            x
+            for x in self.store.events(("applied",), symbol=e.symbol)
+            if x.kind in ("SPLIT", "BONUS") and x.ex_day >= e.ex_day
+        ]
+        done.sort(key=lambda x: (x.ex_day, _ORDER[x.kind]), reverse=True)
+        return [(x.ex_day, x.gives, x.per) for x in done]
 
     def _corrected_since(self, e: ShareEvent) -> bool:
         """The trader set the holding on the ex-date or later, before the event was listed: they
@@ -297,19 +310,11 @@ class EventDesk:
             self._days[e.symbol].looked = False
 
     def _scale_levels(self, e: ShareEvent) -> None:
-        kept = self.store.levels()
         terms = self.spec.share(e.symbol)
-
-        def scaled(level: float | None) -> float | None:
-            if level is None:
-                return None
-            return round_to_tick(level * e.per / e.gives, terms.tick if terms else 0.05)
-
-        for product in KEPT:
-            was = kept.get((e.symbol, product), Levels())
-            self.store.put_levels(
-                e.symbol, product, Levels(target=scaled(was.target), stop=scaled(was.stop))
-            )
+        tick = terms.tick if terms else 0.05
+        self.store.divide_levels(
+            e.symbol, e.ex_day, lambda level: round_to_tick(level * e.per / e.gives, tick)
+        )
 
     # -- a price that does not fit ----------------------------------------------------------------
 
@@ -468,7 +473,7 @@ class EventDesk:
                         charges=0.0,
                     )
                 )
-            self.store.put_levels(symbol, "DELIVERY", Levels())
+            self.store.drop_levels(symbol, "DELIVERY")
             for waiting in self.store.events(("by_hand",), symbol=symbol):
                 self.store.put_event(replace(waiting, state="corrected"))
         self._read()

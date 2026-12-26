@@ -60,6 +60,8 @@ they have no signals. NIFTY's and the metals' signals are worked out as before.
 ### Fixed
 
 - In the bullion-only app, the 10 s and 30 s charts did not follow the price until the app was restarted.
+- Another website open in the same browser could read the app's live data and trades, and close a paper
+  trade. The app now answers only its own page.
 
 ### Upgrading from 2.0.3
 
@@ -69,6 +71,8 @@ they have no signals. NIFTY's and the metals' signals are worked out as before.
   Watch the free space, and delete old "Share ticks" in Admin → Data.
 - A script that changes anything through the API must accept the day's disclaimer first, or it gets a
   403.
+- If you open the app through a proxy or a tunnel with the sign-in off, add its address to
+  `TRADEDISHA_CORS_ORIGINS`, or the page gets no live prices (README, "Opening the app by another address").
 
 ## [2.0.3] - 2026-12-24
 

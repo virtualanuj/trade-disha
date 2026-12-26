@@ -430,3 +430,115 @@ def test_the_days_change_is_counted_from_the_close_as_it_would_have_been(h: Shar
         h.quotes[AFTER.key] = replace(h.quotes[AFTER.key], prev_close=close, ltp=2_510.0)
         [held] = h.book.positions("DELIVERY")
         assert held.day_gross == 0.0  # a buyer pays 2,499
+
+
+# -- news that comes after the ex-date ---------------------------------------------------------
+
+
+def levels(h: ShareHarness) -> tuple[float | None, float | None]:
+    [held] = h.book.positions("DELIVERY")
+    return held.target, held.stop
+
+
+def test_levels_set_since_the_ex_date_are_not_divided_again(h: ShareHarness) -> None:
+    h.terms["BOSCHLTD"] = AFTER
+    next_day(h)
+    split_open(h)
+    h.book.set_levels("BOSCHLTD", "DELIVERY", target=2_700.0, stop=2_300.0)
+    h.at(WEDNESDAY, 9, 40)
+    h.book.on_events("BOSCHLTD", [SPLIT, BONUS])
+    assert levels(h) == (2_700.0, 2_300.0)
+    h.price(2_498.0, 2_499.0, terms=AFTER)
+    assert h.book.positions("DELIVERY")[0].qty == 200  # not sold at a "target" of 135
+    h.check()
+
+
+def test_a_stop_moved_on_the_ex_date_leaves_the_target_to_be_divided(h: ShareHarness) -> None:
+    h.book.set_levels("BOSCHLTD", "DELIVERY", target=60_000.0, stop=40_000.0)
+    h.terms["BOSCHLTD"] = AFTER
+    next_day(h)
+    split_open(h)
+    h.book.set_levels("BOSCHLTD", "DELIVERY", target=60_000.0, stop=2_300.0)
+    h.book.on_events("BOSCHLTD", [SPLIT, BONUS])
+    assert levels(h) == (3_000.0, 2_300.0)
+
+
+def test_shares_bought_again_on_the_ex_date_keep_their_levels(h: ShareHarness) -> None:
+    h.terms["BOSCHLTD"] = AFTER
+    next_day(h)
+    split_open(h)
+    [doubt] = h.book.events()
+    h.book.dismiss(doubt.id)
+    h.sell(10, symbol="BOSCHLTD")
+    h.buy(50, symbol="BOSCHLTD", target=2_700.0, stop=2_300.0)
+    h.at(WEDNESDAY, 9, 40)
+    h.book.on_events("BOSCHLTD", [SPLIT, BONUS])  # the ten sold were entitled
+    assert levels(h) == (2_700.0, 2_300.0)
+    h.price(2_498.0, 2_499.0, terms=AFTER)
+    assert [o.reason for o in h.book.store.orders() if o.side == "SELL"] == ["hand"]
+
+
+def test_levels_from_before_their_day_was_kept_are_divided(h: ShareHarness) -> None:
+    h.book.set_levels("BOSCHLTD", "DELIVERY", target=60_000.0, stop=40_000.0)
+    h.conn.execute("UPDATE share_levels SET target_day = NULL, stop_day = NULL")
+    h.terms["BOSCHLTD"] = AFTER
+    next_day(h)
+    h.book.on_events("BOSCHLTD", [SPLIT, BONUS])
+    assert levels(h) == (3_000.0, 2_000.0)
+
+
+def test_paying_a_loan_off_keeps_the_day_each_level_was_set() -> None:
+    h = ShareHarness()
+    h.terms["BOSCHLTD"] = replace(BOSCH, mtf_pct=25.0)
+    h.now = ist_ms(TUESDAY, 10, 0)
+    h.price(49_999.0, 50_000.0, terms=BOSCH)
+    h.buy(10, symbol="BOSCHLTD", product="MTF", target=60_000.0, stop=45_000.0)
+    h.terms["BOSCHLTD"] = replace(AFTER, mtf_pct=25.0)
+    next_day(h)
+    split_open(h)
+    h.book.set_levels("BOSCHLTD", "MTF", target=60_000.0, stop=2_300.0)
+    h.book.pay_off("BOSCHLTD")
+    h.book.on_events("BOSCHLTD", [SPLIT, BONUS])
+    assert levels(h) == (3_000.0, 2_300.0)
+
+
+@pytest.mark.parametrize(
+    "since",
+    [
+        [SPLIT, BONUS],  # on the dividend's own day, which is paid before them
+        [replace(SPLIT, ex_day=THURSDAY), replace(BONUS, ex_day=THURSDAY)],
+        [replace(BONUS, ex_day=THURSDAY, gives=3, per=2)],  # 11 shares became 16
+    ],
+)
+def test_a_dividend_listed_after_a_split_is_on_the_shares_as_they_were(
+    h: ShareHarness, since: list[CompanyEvent]
+) -> None:
+    h.buy(1, symbol="BOSCHLTD")
+    next_day(h, THURSDAY)
+    h.book.on_events("BOSCHLTD", since)
+    h.book.on_events("BOSCHLTD", [*since, dividend(100.0)])
+    [paid] = [e for e in h.book.events() if e.kind == "DIVIDEND"]
+    assert (paid.qty, paid.gross) == (11, 1_100.0)
+    h.check()
+
+
+def test_a_dividend_after_a_split_is_on_the_shares_it_made(h: ShareHarness) -> None:
+    next_day(h, THURSDAY)
+    h.book.on_events("BOSCHLTD", [SPLIT])
+    h.book.on_events("BOSCHLTD", [SPLIT, dividend(10.0, THURSDAY)])
+    [paid] = [e for e in h.book.events() if e.kind == "DIVIDEND"]
+    assert (paid.qty, paid.gross) == (50, 500.0)
+
+
+def test_shares_sold_before_the_split_were_never_split(h: ShareHarness) -> None:
+    next_day(h)
+    h.at(WEDNESDAY, 9, 30)
+    h.price(50_000.0, 50_001.0, terms=BOSCH)
+    h.sell(4, symbol="BOSCHLTD")
+    next_day(h, THURSDAY)
+    split = replace(SPLIT, ex_day=THURSDAY)
+    h.book.on_events("BOSCHLTD", [split])
+    h.book.on_events("BOSCHLTD", [split, dividend(100.0)])
+    [paid] = [e for e in h.book.events() if e.kind == "DIVIDEND"]
+    assert (paid.qty, paid.gross) == (10, 1_000.0)
+    h.check()

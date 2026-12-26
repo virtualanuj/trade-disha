@@ -324,7 +324,8 @@ Things that are easy to get wrong, by package.
   answer a stranger goes in `OPEN_PATHS` or a connector's `open_paths`, and in
   `apps/full/tests/test_closed_to_strangers.py`. Who is asking is `core:api/deps.py:SignedInUser`, None with
   the sign-in off; the disclaimer is per user, so a frame that says it goes to that user's pages
-  only. On the page every call to the API goes through `core/api/client.ts:send`, which finds a 401.
+  only. `OwnSite`, in the same file, refuses other websites' pages in every app, signed in to or not
+  (spec §10.7). On the page every call to the API goes through `core/api/client.ts:send`, which finds a 401.
   Users are made on the command line alone. Tests: `testsupport:users.py`.
 - **Starting can be deferred.** With `upstox` and no valid token the app comes up without
   a feed and `Session.start()` is called from the login callback (`upstox:api/auth.py`,

@@ -70,6 +70,18 @@ def rescale(
     return out, (held * gives % per) / per
 
 
+def as_they_were(lots: Sequence[Lot], since: Iterable[tuple[str, int, int]]) -> int:
+    """How many shares the lots were before the splits and bonuses `since`: (ex-date, gives, per),
+    the last first. A lot sold before one of them was not changed by it."""
+    qty, rest = 0, list(lots)
+    for ex_day, gives, per in since:
+        changed = entitled(rest, ex_day)
+        rest = [x for x in rest if x not in changed]
+        after = qty + sum(x.qty for x in changed)
+        qty = -(-after * per // gives)  # up: a part of a share was paid in cash
+    return qty + sum(x.qty for x in rest)
+
+
 def restate(lots: Sequence[Lot], qty: int, average: float) -> list[Lot]:
     """The lots as the trader says they are: `qty` shares at `average`, shared over them as they
     were. One left with nothing goes."""

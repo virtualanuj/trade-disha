@@ -29,7 +29,7 @@ from tradedisha.core.api.raw import RawTap
 from tradedisha.core.api.raw import router as raw_router
 from tradedisha.core.api.session import router as session_router
 from tradedisha.core.api.signals import router as signals_router
-from tradedisha.core.api.signed_in import SignedIn
+from tradedisha.core.api.signed_in import OwnSite, SignedIn, is_loopback
 from tradedisha.core.api.ws import WsHub
 from tradedisha.core.api.ws import router as ws_router
 from tradedisha.core.app_state import AppState
@@ -284,14 +284,17 @@ def report_unread_keys(settings: CoreSettings) -> None:
         log.info("settings for the other apps, ignored by %s: %s", settings.app, ", ".join(others))
 
 
-def close_to_strangers(
+def put_checks_in_front(
     app: FastAPI, cfg: CoreSettings, connectors: Mapping[str, ConnectorDeclaration]
 ) -> None:
-    """With `sign_in` on, close every /api route and every socket to a browser not signed in,
-    but for signing in and what a connector declares (spec §10.6)."""
+    """Close every /api route and every socket to other websites' pages (spec §10.7) and, with
+    `sign_in` on, to a browser not signed in, but for signing in and what a connector declares
+    (spec §10.6). The one added last looks first."""
     if cfg.sign_in:
         paths = [p for d in connectors.values() for p in d.open_paths]
-        app.add_middleware(SignedIn, open_paths=paths, origins=cfg.cors_origins)
+        app.add_middleware(SignedIn, open_paths=paths)
+    local = not cfg.sign_in and is_loopback(cfg.bind_host)
+    app.add_middleware(OwnSite, origins=cfg.cors_origins, local=local)
 
 
 def create_app(settings: CoreSettings | None = None) -> FastAPI:
@@ -347,7 +350,7 @@ def create_app(settings: CoreSettings | None = None) -> FastAPI:
         # the API's own description is for the owner's machine, not for strangers
         openapi_url=None if cfg.sign_in else "/openapi.json",
     )
-    close_to_strangers(app, cfg, connectors)
+    put_checks_in_front(app, cfg, connectors)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cfg.cors_origins,

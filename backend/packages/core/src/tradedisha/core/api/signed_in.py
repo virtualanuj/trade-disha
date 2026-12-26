@@ -1,15 +1,19 @@
-"""The one check that keeps an app with the sign-in on closed (spec §10.6): every `/api` route
-and every socket needs a signed-in user, but for the few named here and those a connector
-declares. A new route is closed without asking for it.
+"""The checks in front of every `/api` route and every socket. A new route is behind them without
+asking for it.
 
-Plain ASGI, in front of the routes, so it holds for sockets too: one that is open is closed
-within a second of its session ending. The page's own files are open, as they hold no data.
+`OwnSite`, always on, refuses what another website's page sends (spec §10.7). `SignedIn` keeps an
+app with the sign-in on closed (spec §10.6): everything needs a signed-in user, but for the few
+paths named here and those a connector declares.
+
+Plain ASGI, so they hold for sockets too: one that is open is closed within a second of its
+session ending. The page's own files are open, as they hold no data.
 """
 
 from __future__ import annotations
 
 import asyncio
 import contextlib
+import ipaddress
 from collections.abc import Collection
 from urllib.parse import urlsplit
 
@@ -30,18 +34,48 @@ CHECK_S = 1.0
 OPEN_PATHS = frozenset({"/api/session", "/api/up"})
 
 
-class SignedIn:
-    def __init__(self, app: ASGIApp, open_paths: Collection[str], origins: Collection[str]) -> None:
+class OwnSite:
+    """A browser says which site's page sent a request (`Origin`), and lets any page open a socket
+    or send a POST with no body. Scripts, and the broker's way back from its login, say none."""
+
+    def __init__(self, app: ASGIApp, origins: Collection[str], *, local: bool) -> None:
+        """`origins`: other sites allowed. `local`: only this machine reaches the app, so its own
+        page has one of the machine's names for itself. The request's `Host` proves nothing then:
+        a site can point its own name at this machine."""
         self.app = app
-        self.open = OPEN_PATHS | frozenset(open_paths)
         self.origins = frozenset(origins)
+        self.local = local
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        socket = scope["type"] == "websocket"
-        path: str = scope.get("path", "")
-        if not socket and not (scope["type"] == "http" and path.startswith("/api")):
+        if not _guarded(scope) or self._own(HTTPConnection(scope)):
+            await self.app(scope, receive, send)
+        else:
+            await _refuse(scope, receive, send, (403, OTHER_SITE))
+
+    def _own(self, conn: HTTPConnection) -> bool:
+        origin = conn.headers.get("origin")
+        if not origin or origin in self.origins:
+            return True
+        try:
+            url = urlsplit(origin)
+            host = url.hostname or ""
+        except ValueError:
+            return False
+        if self.local:
+            return is_loopback(host)
+        return url.netloc.lower() == conn.headers.get("host", "").lower()
+
+
+class SignedIn:
+    def __init__(self, app: ASGIApp, open_paths: Collection[str]) -> None:
+        self.app = app
+        self.open = OPEN_PATHS | frozenset(open_paths)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if not _guarded(scope):
             await self.app(scope, receive, send)
             return
+        socket = scope["type"] == "websocket"
         conn = HTTPConnection(scope)
         state: AppState = scope["app"].state.td
         users = state.users
@@ -50,22 +84,13 @@ class SignedIn:
         token = session_token(conn, state)
         user = users.current(token)
         conn.state.user = user
-        refusal = self._refusal(conn, user, is_open=not socket and path in self.open)
-        if refusal is not None:
-            await _refuse(scope, receive, send, refusal)
+        is_open = not socket and scope["path"] in self.open
+        if user is None and not is_open:
+            await _refuse(scope, receive, send, (401, SIGN_IN))
         elif socket and user is not None:
             await self._watched(scope, receive, send, (users, token, user))
         else:
             await self.app(scope, receive, send)
-
-    def _refusal(
-        self, conn: HTTPConnection, user: User | None, *, is_open: bool
-    ) -> tuple[int, str] | None:
-        """(status, detail) when it may not go on."""
-        origin = conn.headers.get("origin")
-        if origin and origin not in self.origins and not _same_host(origin, conn):
-            return 403, OTHER_SITE
-        return None if is_open or user is not None else (401, SIGN_IN)
 
     async def _watched(
         self, scope: Scope, receive: Receive, send: Send, who: tuple[Users, str | None, User]
@@ -103,5 +128,17 @@ async def _refuse(scope: Scope, receive: Receive, send: Send, why: tuple[int, st
         await JSONResponse({"detail": detail}, status)(scope, receive, send)
 
 
-def _same_host(origin: str, conn: HTTPConnection) -> bool:
-    return urlsplit(origin).netloc.lower() == conn.headers.get("host", "").lower()
+def _guarded(scope: Scope) -> bool:
+    """Every socket and every `/api` path; not the page's files, nor the app's own start."""
+    if scope["type"] == "websocket":
+        return True
+    path: str = scope.get("path", "")
+    return scope["type"] == "http" and path.startswith("/api")
+
+
+def is_loopback(host: str) -> bool:
+    """Whether a host is this machine's name for itself."""
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return host.lower() == "localhost"

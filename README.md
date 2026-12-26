@@ -299,6 +299,21 @@ does the same. With the sign-in on and no user, the app does not start.
 - Signing in is no permission to share. Upstox's API policy bars showing its data to others, and
   Coinbase's is for your own use: get their consent before you add anyone else.
 
+### Opening the app by another address
+
+The app answers only its own page, so that another website open in your browser cannot read it or close
+a trade. On your own machine that page is at `localhost` or `127.0.0.1`. If you open it through a proxy
+or a tunnel with the sign-in off, put that address in `.env` and restart:
+
+```bash
+TRADEDISHA_CORS_ORIGINS=["https://trade.example.com"]
+```
+
+It is a list, with `https://` or `http://`, the port if there is one, and no slash at the end. Without it
+the page opens but gets no live prices and can change nothing (403 `other_site`). With the sign-in on it is not needed, as long as the
+proxy passes on the browser's `Host`. Anyone who can reach that address can use the app while the sign-in
+is off.
+
 ### The apps: full, NSE, shares, bullion
 
 The same code runs as one of four apps. Each loads only its own markets and opens only the

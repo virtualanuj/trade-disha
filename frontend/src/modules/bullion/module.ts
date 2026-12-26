@@ -47,7 +47,7 @@ export const BULLION: FrontendModule = {
   },
   frames: {
     bullion: on((f: BullionFrame, recvAt) => {
-      if (f.lat) clientLatency.recordFrame(f.t_out, recvAt, f.lat) // MCX (enh. 43)
+      if (f.lat) clientLatency.recordFrame(f.t_out, recvAt, f.lat)
       useBullionStore.getState().applyBullion(f.payload)
       // no data for a tab any more (the file failed): it goes, and the open tab with it
       setMetalTabs(f.payload.metals, true)

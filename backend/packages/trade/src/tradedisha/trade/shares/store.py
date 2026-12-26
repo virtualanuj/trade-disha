@@ -5,7 +5,7 @@ changes several of them at once, so the book writes inside one transaction."""
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, astuple, dataclass, fields
 from typing import Literal
 
@@ -272,15 +272,60 @@ class ShareStore:
         rows = self.conn.execute("SELECT symbol, product, target, stop FROM share_levels")
         return {(symbol, product): Levels(target, stop) for symbol, product, target, stop in rows}
 
-    def put_levels(self, symbol: str, product: Product, levels: Levels) -> None:
+    def put_levels(self, symbol: str, product: Product, levels: Levels, day: str) -> None:
+        """`day` (ISO) is kept with each of the two that changed; the other keeps its own."""
+        was = self.conn.execute(
+            "SELECT target, stop, target_day, stop_day FROM share_levels"
+            " WHERE symbol = ? AND product = ?",
+            (symbol, product),
+        ).fetchone()
+        self.drop_levels(symbol, product)
+        if levels == Levels():
+            return
+        target, stop, target_day, stop_day = was or (None, None, None, None)
+        self.conn.execute(
+            "INSERT INTO share_levels (symbol, product, target, stop, target_day, stop_day)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                symbol,
+                product,
+                levels.target,
+                levels.stop,
+                target_day if levels.target == target else day,
+                stop_day if levels.stop == stop else day,
+            ),
+        )
+
+    def drop_levels(self, symbol: str, product: Product) -> None:
         self.conn.execute(
             "DELETE FROM share_levels WHERE symbol = ? AND product = ?", (symbol, product)
         )
-        if levels != Levels():
-            self.conn.execute(
-                "INSERT INTO share_levels (symbol, product, target, stop) VALUES (?, ?, ?, ?)",
-                (symbol, product, levels.target, levels.stop),
-            )
+
+    def divide_levels(self, symbol: str, ex_day: str, divided: Callable[[float], float]) -> None:
+        """Change the levels on the shares kept that were set before `ex_day`. Those set since are
+        at the new price already. Their days stay, as another event may have the same ex-date."""
+        for level in ("target", "stop"):
+            rows = self.conn.execute(
+                f"SELECT product, {level} FROM share_levels WHERE symbol = ?"
+                f" AND product IN {KEPT} AND {level} IS NOT NULL"
+                f" AND ({level}_day IS NULL OR {level}_day < ?)",
+                (symbol, ex_day),
+            ).fetchall()
+            for product, price in rows:
+                self.conn.execute(
+                    f"UPDATE share_levels SET {level} = ? WHERE symbol = ? AND product = ?",
+                    (divided(price), symbol, product),
+                )
+
+    def levels_paid_off(self, symbol: str) -> None:
+        """The loan on a share is repaid: its levels go to the delivery holding, unless that has
+        its own."""
+        self.conn.execute(
+            "UPDATE OR IGNORE share_levels SET product = 'DELIVERY'"
+            " WHERE symbol = ? AND product = 'MTF'",
+            (symbol,),
+        )
+        self.drop_levels(symbol, "MTF")
 
     # -- company events ---------------------------------------------------------------------
 

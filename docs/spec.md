@@ -1654,10 +1654,14 @@ done once its ex-date comes, at the start of that day or as soon as it is known.
 | **Bonus** | New shares for so many held, each lot's cost spread over all of them, with the purchase date kept. The new ones are a lot of their own, which can be sold from the second trading day after the ex-date, when the exchange lists them. |
 
 - **On one day** a dividend is paid on the shares as they were, then a split is done, then a bonus.
+  A dividend the broker lists only after a later split or bonus was done is paid on the shares as they
+  were before it (`trade:shares/actions.py:as_they_were`).
 - **A part of a share** is not given: it is paid in cash at the last close before the ex-date (at
   what the shares cost if that was not recorded), arriving as a dividend does (statement kind
   `FRACTION`).
-- **The target and the stop** are divided as the price is, and rounded to its step.
+- **The target and the stop** are divided as the price is, and rounded to its step, if they were
+  set before the ex-date. One set since is at the new price already and stays: the day each was last
+  set is kept (`target_day`, `stop_day`), and one with no day counts as set before.
 - **The tax held back** is `dividend_tax_pct` of all a company has paid in the financial year (from
   1 April) once that passes `dividend_tax_above`; the dividend that passes it bears the tax of the
   earlier ones.
@@ -1931,7 +1935,7 @@ so a build from before the split sees a newer file as current.
 | `paper_orders` | trade | id, symbol, key, side, product, qty, limit_price, reason, day, placed_ts, state, done_ts, quality, filled, value, netted, charged, dp, reserved, estimate, margin_pct, target, stop, rates, short, pledge, note, entered | one paper order for shares (§8.12): what was asked, what has filled and its charges so far, the money kept for the rest, and the rates it is charged at; `short` when it opens or closes a short sale (§8.14); `pledge` when it carries the day's fee for pledging the share, or freeing it (§8.15); `entered` 0 while it waits for its day's opening auction, and `note` why it lapsed (§8.16) |
 | `paper_fills` | trade | id, order_id, ts, price, qty | what filled an order, a row a price |
 | `share_lots` | trade | id, symbol, key, product, order_id, day, settles_on, ts, qty, price, charges, margin, sale_id, sold_day, sold_ts, sold_price, sale_charges, reason, event_id, short, borrowed, interest, marked, call_due | shares bought at one price by one order; the sale's columns are NULL while they are held, and a sale of part splits the row; `event_id` is the bonus that gave them (§8.13); in a `short` one the sale opens the row and the purchase closes it (§8.14); the last four are of one with a loan: the broker's part, the interest so far, the evening its margin was last worked out, and the day a margin call must be met by (§8.15) |
-| `share_levels` | trade | symbol, product, target, stop | the target and the stop on shares held |
+| `share_levels` | trade | symbol, product, target, stop, target_day, stop_day | the target and the stop on shares held, and the market day each was last set (§8.13), NULL on one from before that was kept |
 | `bank_moves` | trade | id, ts, kind, order_id, symbol, qty, cash, held, due, usable, due_on, charges | what each fill did to the bank: cash at once, margin, what arrives and when, and the part of it that can be spent before; and, under order ids of their own, what a company event brought (`event-<id>`, §8.13), a day's interest (`interest-<day>`), an evening's change of margin and a loan paid off (§8.15) |
 | `share_events` | trade | id, symbol, kind, ex_day, label, note, amount, gives, per, state, seen_ts, qty, added, gross, tax, cost, pays_on | one company event on a share held, or a correction by hand (§8.13): what the company does, whether it is coming, done or waits for the trader, and what it did |
 | `paper_trade_levels` | core | id, trade_id, ts, target, stop, ltp, source | every set of levels a paper trade has had: `entry`, then each `edit`, with the time and the price then (§8.1) |
@@ -2284,8 +2288,7 @@ own machine: then whoever opens the page can use the app, and nothing of this se
 - **Closed by default** (`core:api/signed_in.py`): one check in front of the routes refuses every
   `/api` path with 401 `sign_in` and every socket. Open are `/session` and `/up`, and what a
   connector declares (`ConnectorDeclaration.open_paths`): Upstox's way back from its login, which comes
-  without the cookie and takes only a `state` the app issued (§14.1). A request whose `Origin` is another
-  site is refused. An open socket is closed with 4401 within a second of its sign-in ending. The API's
+  without the cookie and takes only a `state` the app issued (§14.1). An open socket is closed with 4401 within a second of its sign-in ending. The API's
   own description (`/docs`) is not served. The page's files are open, as they hold no data. A test tries
   every route and socket of the full app.
 - **The page** (`core/lib/session.ts`): `Gate` asks `/session` first, and shows `SignIn` or the app. It
@@ -2298,6 +2301,26 @@ own machine: then whoever opens the page can use the app, and nothing of this se
   sign in. It needs HTTPS off the machine, and a machine's clock right to half a minute. It is no
   permission to share: Upstox's API policy and Coinbase's terms are about who sees their
   data, signed in or not.
+
+### 10.7 Other websites
+
+*Package:* `core` (`core:api/signed_in.py:OwnSite`).
+
+A browser lets any page it has open connect a socket to any address, this machine's included, and send
+it a POST with no body. So one check stands in front of every `/api` route and every socket, with the
+sign-in on or off, and refuses with 403 `other_site` what another website's page sends. The browser
+says whose page it is, in `Origin`.
+
+- **Allowed** are the app's own page, the `cors_origins` (the Vite dev server), and a request with no
+  `Origin`: a script, a page opened by its address, and the way back from the broker's login.
+- **The app's own page** is one from the `Host` the request was sent to. On an app that only its own
+  machine can reach (the sign-in off, and `bind_host` a loopback address) it is one from `localhost` or a
+  loopback address instead, at any port: another site can point its own name at this machine, and `Host`
+  is then that name. An app like that behind a proxy needs the proxy's address in `cors_origins`
+  (`TRADEDISHA_CORS_ORIGINS`, a JSON list that replaces Vite's; README has an example).
+- **What it does not do.** A page's plain GET to its own site carries no `Origin`, so a site that points
+  its name at this machine could still read what a GET answers. It cannot open a socket or change
+  anything.
 
 ---
 
