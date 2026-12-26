@@ -3,7 +3,8 @@
 **Status (25/12/2026):** Parts 1 (E84) and 2 (E85) are built; Part 2 works with a real Analytics
 Token. Part 3 (E86, the open request in [enhancements.md](enhancements.md)) is planned, not
 built: none of its files or `make` commands exist yet. Reviewed on 20/12/2026 against the code
-and Oracle's, Upstox's and WebKit's own pages; what the review changed is listed at the end.
+and Oracle's, Upstox's and WebKit's own pages; what the review changed is listed at the end. Part 4
+(26/12/2026) is another option, this Mac over Tailscale: planned, not set up.
 
 ## Context
 
@@ -264,6 +265,63 @@ also restores the database copy, so it asks first: anything recorded since is lo
   `make deploy` stop working. The page is not affected.
 - **History:** the server starts with a new database, since machines share nothing (16/12). It
   has the parameters from Part 1, but none of the Mac's trades, signals or ticks.
+
+---
+
+## Part 4: another option, this Mac over Tailscale
+
+**Status (26/12/2026):** an option beside Part 3, not a replacement. Nothing is set up and nothing is tested.
+
+The app keeps running on the Mac, at no monthly cost, and the owner alone opens it from anywhere:
+
+```
+own phone/laptop + Tailscale --> Serve  :8443 (private) --+
+                                                          +--> 127.0.0.1:8000  live app
+any browser                  --> Funnel :443  (public)  --+
+```
+
+- **Own devices** use Tailscale Serve, which only they can reach. **A borrowed computer** uses Tailscale Funnel, a
+  public address that needs nothing installed, turned on only when needed.
+- **The sign-in is the app's own, unchanged** (spec §10.6): a name and an authenticator code, once a day in each
+  browser, until midnight IST. No app code should be needed.
+- **How it gets through the router:** the Mac calls out to Tailscale and keeps the line open, so there is no port to
+  forward and no fixed address. Funnel gets 443, as a borrowed computer's network may block other ports.
+- **Only the owner may see it.** Upstox's policy forbids showing its data to anyone else.
+
+**To set it up**
+1. Install Tailscale on the Mac and the phone, and approve HTTPS and Funnel.
+2. Try it first on port 8001, from source, with a temporary `TRADEDISHA_HOME`, the synthetic feed and a test user.
+3. With the markets closed: `make user-add NAME=...`, `TRADEDISHA_SIGN_IN=true` in `.env`, then
+   `caffeinate -is make start`.
+4. Once `/api/health` answers 401 without a sign-in: `tailscale serve --bg --https=8443 8000`.
+5. For a borrowed computer, before leaving home: `tailscale funnel --bg 8000`. Sign out there at the end, then
+   `tailscale funnel --https=443 off`.
+
+**What it asks of the Mac**
+- Plugged in, lid open and online from about 08:45 to 23:55. While it sleeps or is offline, recording and signals
+  stop, and open paper trades miss their targets and stops.
+- The app is started by hand after a restart.
+- Disk: 30 GB was free on 26/12/2026, against an estimated 2.4 GB a trading day for `full` with shares. Prune
+  weekly, or run `APP=nse,bullion` at about 0.74 GB.
+- The Analytics Token: the daily login returns to the Mac's own address.
+
+**To check in the trial**
+- Prices move through Funnel and Serve (Tailscale's pages don't mention WebSockets). If not, Cloudflare Tunnel is
+  the next to try.
+- The cookie is marked `Secure`, and wrong codes count against the visitor's address, not `127.0.0.1`.
+- The private address does not open without Tailscale, and the public one closes when Funnel is off.
+
+**Noted while comparing**
+- **For Part 3:** `/api/up` gives only the first market's hours, which is NSE's in `full`. `make deploy` must not rely on
+  it as it is, or it would restart the app while MCX trades.
+- **For Part 3:** the free 200 GB leaves 150 GB for data after the boot disk, not 100 GB.
+- **A rented server other than OCI:** Contabo Storage VPS 10 in India (4 GB, 300 GB) at about €8.80 a month, its
+  India fee to be confirmed, or Lightsail Mumbai (2 GB, 160 GB) at $22.
+
+Sources: Tailscale [Serve](https://tailscale.com/kb/1312/serve), [Funnel](https://tailscale.com/kb/1223/funnel) and
+[pricing](https://tailscale.com/pricing) ·
+[Upstox: API usage policy](https://upstox.com/developer/api-documentation/api-usage-policy/) ·
+[Contabo Storage VPS](https://contabo.com/en/storage-vps/) · [Lightsail](https://aws.amazon.com/lightsail/pricing/)
 
 ---
 
