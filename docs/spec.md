@@ -654,7 +654,8 @@ currency futures' synthetic walk reads NSE's file alone.
 
 ### 5.1 Tick bus and store
 
-- `TickBus` is a synchronous fan-out: each `StampedTick` (tick plus ingest time) is handed
+- `TickBus` is a synchronous fan-out: each `StampedTick` (the tick, its ingest time
+  and the name of the connection it came on) is handed
   to every subscriber in turn: the session (prices, tick store), chain manager, candles,
   order flow, outcome tracker, paper trades, the macro tracker, the share tracker, the bullion
   tracker and desk, and the WebSocket hub. Subscribers must not block.
@@ -2190,7 +2191,9 @@ Server → client, `{type, t_out, t_mkt, payload}`:
 | `pong` | answering a ping | none |
 
 A tick (`RawTickOut`) is every field of `Tick` (a null: the feed did not send it), `t_in`,
-`name` and `group`; `ticks` are newest first, and `rate` is ticks a second over every
+`name`, `group` and `source`: the connection that delivered it, stamped by the hub (`upstox`,
+`ctrader`, `coinbase`, or `synthetic` or `replay`, whose one stand-in serves every feed, so a
+replayed tick does not say where it was first recorded from). `ticks` are newest first, and `rate` is ticks a second over every
 instrument across the last 2 s. Client → server: `{"type":"filter", groups, text}` (no
 groups: all; text found in the name or key, case ignored) and `{"type":"ping"}`. The page
 opens the socket while the tab shows, reconnects with backoff, and sends its filter again
@@ -2739,8 +2742,8 @@ NIFTY tab                           Headlines minimised
 - **The browser's tab** (`core/lib/pageTitle.ts`) names what is on screen after the app:
   "TradeDisha · NIFTY" (the dashboard's open tab), "TradeDisha · Trade", "· Trade · Shares", "·
   Trade · Analytics" or "· Trade · Bank statement", and "TradeDisha · Admin · Config" while an
-  Admin drawer is open over either. A page names its views in `PageEntry.titles`. It is
-  "TradeDisha" alone until a market has loaded.
+  Admin drawer is open over either; the Data page is "TradeDisha · Data". A page names its views
+  in `PageEntry.titles`. It is "TradeDisha" alone until a market has loaded.
 - **Trade page** (`TradePage`): the paper bank's strip (§8.5; with a notice during a margin call,
   §8.10; what is in shares, borrowed, and kept for waiting orders, when there is any) on top,
   which stays in view as the page scrolls, then its views as tabs: **Trades** (`#trades`),
@@ -2914,12 +2917,18 @@ NIFTY tab                           Headlines minimised
   parameters.
 - **Drawers** (`Drawer`): a drawer opens **on the right** over a dimmed backdrop, about two
   thirds of the window wide (66vw, at least 600px, at most the page); the trade chart's is
-  wider, about three quarters (76vw, `width="wide"`). Drawer and backdrop
+  wider, about three quarters (76vw, `width="wide"`), and Data's nearly all of it (96vw,
+  `width="full"`), for its many columns. Drawer and backdrop
   cover only the main area (rendered into `<main>`, `DRAWER_HOST`): the top bar, the rates
   strip and any status banner stay in view and usable while it is open. It closes from the
   header line, the **✕ Close** button, a click on the backdrop, or Escape (an open tooltip
   takes Escape first).
-- **Data drawer** (`DataDrawer`): what is stored, and the data as it streams.
+- **Data drawer** (`DataDrawer`): what is stored, and the data as it streams (`DataView`).
+  **Open in a new tab ↗** in its header opens the same view over the whole main area in a browser
+  tab of its own, at `#data` (`DataPage`), and leaves the drawer as it is. The page is core's own,
+  so every app has it; the top bar has no button for it. It is the app like any other tab, with the
+  sign-in and the day's disclaimer, and a socket of its own: its Sent to browser lists what that
+  tab was sent.
   - Across the top, the stored figures: DB size, raw ticks, tick days held, oldest/newest
     tick date, read from `/data/usage` as the drawer opens and again on ↻ (no timer:
     counting ticks is not cheap). **Delete old ticks…** lists the app's tick stores
@@ -2934,8 +2943,8 @@ NIFTY tab                           Headlines minimised
   - **Broker ticks**: every tick as its provider decoded it, from `/ws/raw` (§10.3), which
     is open only while this tab shows. Newest first, at most 1,000 rows. Columns: arrived
     (`t_in`) and exchange time to the millisecond, the lag between them (hidden in a
-    replay, whose exchange times are the recorded day's), the instrument's name, LTP,
-    LTQ, volume, OI, bid × qty, ask × qty, IV, the five greeks, ATP; a field the feed did not send
+    replay, whose exchange times are the recorded day's), the instrument's name,
+    its source (the connection the tick came on, §10.3), LTP, LTQ, volume, OI, bid × qty, ask × qty, IV, the five greeks, ATP; a field the feed did not send
     is blank. A row opens to every field, the key and group among them. Group chips (All,
     each index with its future and options, MCX, Macro, cTrader, Coinbase, Other) and a search on
     name or key are sent to the server, which filters. Pause freezes the list and counts

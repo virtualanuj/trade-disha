@@ -9,6 +9,7 @@ function tick(over: Partial<RawTickOut> = {}): RawTickOut {
     key: 'NSE_FO|1',
     name: 'NIFTY 24500 CE',
     group: 'NIFTY',
+    source: 'upstox',
     ts: 1_794_800_000_000,
     t_in: 1_794_800_000_120,
     ltp: 142.35,
@@ -85,7 +86,7 @@ describe('BrokerTicks', () => {
     })
 
     const rows = screen.getAllByRole('row', { expanded: false })
-    expect(rows.map((r) => within(r).getAllByRole('cell')[4]?.textContent)).toEqual([
+    expect(rows.map((r) => within(r).getAllByRole('cell')[5]?.textContent)).toEqual([
       '3.00',
       '1.00',
       '2.00',
@@ -96,7 +97,7 @@ describe('BrokerTicks', () => {
     expect(status).toHaveTextContent('showing 3')
     expect(rows[0]).toHaveTextContent('120') // lag: arrival minus exchange time
     expect(rows[0]).toHaveTextContent('142.30 × 150')
-    const greeks = within(nth(rows, 0)).getAllByRole('cell').slice(11, 16)
+    const greeks = within(nth(rows, 0)).getAllByRole('cell').slice(12, 17)
     expect(greeks.map((c) => c.textContent)).toEqual(['0.512', '0.0013', '-11.34', '12.09', '1.72'])
 
     fireEvent.click(nth(rows, 0))
@@ -104,6 +105,27 @@ describe('BrokerTicks', () => {
     expect(detail).toHaveTextContent('tbq9000')
     expect(detail).toHaveTextContent('keyNSE_FO|1')
     expect(detail).toHaveTextContent('day_open—')
+  })
+
+  it('says beside each instrument which connection its tick came on', () => {
+    const { frame } = setup()
+    frame('raw_hello', hello([tick(), tick({ key: 'CT|XAUUSD', source: 'ctrader' })]))
+    const heads = screen.getAllByRole('columnheader').map((h) => h.textContent)
+    const at = heads.indexOf('source')
+    expect(at).toBe(heads.indexOf('instrument') + 1)
+    const rows = screen.getAllByRole('row', { expanded: false })
+    expect(rows.map((r) => within(r).getAllByRole('cell')[at]?.textContent)).toEqual([
+      'upstox',
+      'ctrader',
+    ])
+  })
+
+  it.each(['upstox', 'replay'])('opens a row across the whole table (%s)', (provider) => {
+    const { frame } = setup()
+    frame('raw_hello', hello([tick()], provider))
+    fireEvent.click(nth(screen.getAllByRole('row', { expanded: false }), 0))
+    const detail = within(screen.getByTestId('tick-detail')).getByRole('cell')
+    expect(detail).toHaveAttribute('colspan', String(screen.getAllByRole('columnheader').length))
   })
 
   it('offers the groups the server names, and asks it to filter', () => {

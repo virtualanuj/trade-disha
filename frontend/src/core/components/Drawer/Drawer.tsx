@@ -10,17 +10,21 @@ interface Props {
   name: string
   /** beside the name in the header */
   subtitle?: ReactNode
+  /** controls of its own in the header, before Close */
+  actions?: ReactNode
   onClose: () => void
   children: ReactNode
-  /** `wide`: about three quarters of the window (76vw), for the trade chart; the
-   * default is two thirds (66vw). Both at least 600px, at most the page. */
-  width?: 'default' | 'wide'
+  /** `wide`: about three quarters of the window (76vw), for the trade chart;
+   * `full`: nearly all of it (96vw), for Data's many columns; the default is two thirds
+   * (66vw). Each at least 600px, at most the page. */
+  width?: 'default' | 'wide' | 'full'
 }
 
 /** whole class names, so the stylesheet has them */
 const WIDTH = {
   default: 'w-[min(100%,max(600px,66vw))]',
   wide: 'w-[min(100%,max(600px,76vw))]',
+  full: 'w-[min(100%,max(600px,96vw))]',
 } as const
 
 /**
@@ -28,7 +32,8 @@ const WIDTH = {
  * and close button both close it, and Escape, unless a tooltip or menu is open (Escape
  * closes that first).
  */
-export function Drawer({ name, subtitle, onClose, children, width = 'default' }: Props) {
+export function Drawer(props: Props) {
+  const { name, subtitle, actions, onClose, children, width = 'default' } = props
   const id = name.toLowerCase()
 
   useEffect(() => {
@@ -67,6 +72,7 @@ export function Drawer({ name, subtitle, onClose, children, width = 'default' }:
             <h2 className="text-sm font-semibold text-fg">{name}</h2>
             {subtitle ? <span className="truncate text-xs text-fg-muted">{subtitle}</span> : null}
           </button>
+          {actions}
           <button
             type="button"
             aria-label={`Close ${id}`}

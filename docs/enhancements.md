@@ -217,6 +217,26 @@ of the page's components.
 **Where:** `trade:shares/events.py`, `trade:shares/actions.py`, `trade:shares/store.py`,
 `core:api/signed_in.py`; spec §8.13 and §10.7.
 
+### 110. The Data view: the source of each tick, and more room (26/12/2026)
+
+**Asked:** how to find where an item under "All" in Admin → Data comes from; then, of what was
+offered, a source column, a wider Data view for more columns, and a way to open Data in a new tab
+for more room still.
+
+**Decided:**
+- **Source** is the connection the tick came on (`upstox`, `ctrader`, `coinbase`), beside the
+  instrument.
+- The Data drawer is nearly as wide as the window. The other drawers keep their widths.
+- **Open in a new tab ↗** in the drawer's header opens the view on a page of its own (`#data`).
+
+**The builder's calls:**
+- The source is noted as the tick arrives, not worked out from its key. In a replay, and on the
+  synthetic feed, it is therefore `replay` or `synthetic` on every row.
+- The page has no button in the top bar: it is reached from the drawer, or by its address.
+
+**Where:** `core:feed/bus.py`, `core:connections/hub.py`, `core:api/raw.py`,
+`core/components/DataDrawer/`, `core/components/Drawer/`; spec §10.3 and §11.2.
+
 ## Open
 
 ### 8b. Chain parameters that are not read

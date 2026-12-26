@@ -15,6 +15,7 @@ log = logging.getLogger(__name__)
 class StampedTick:
     tick: Tick
     t_in: int  # epoch ms when the backend received it
+    source: str = ""  # the connection it came on, by name; the Data drawer shows it
 
 
 TickConsumer = Callable[[StampedTick], None]

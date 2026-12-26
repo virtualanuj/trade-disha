@@ -127,8 +127,9 @@ that read it. What follows is the full app.
   scanning a QR code.
 - **Data:** Admin → Data shows what the database holds, deletes old raw ticks store by store
   (each app only its own markets'; a tick two markets share goes when the last lets go) and
-  gives the space back to the disk. It also streams the raw data: every broker tick, and
-  every frame the page was sent.
+  gives the space back to the disk. It also streams the raw data: every broker tick with
+  the connection it came on, and every frame the page was sent; in a browser tab of its own for more
+  room.
 - **Logs:** the app logs to `data/logs/tradedisha-<app>.log` (rotating, one file per app;
   `TRADEDISHA_LOG_LEVELS` turns one package up, e.g. `{"upstox":"DEBUG"}`) as well as the
   terminal. Admin → Logs shows its warnings and errors with their tracebacks, searchable and

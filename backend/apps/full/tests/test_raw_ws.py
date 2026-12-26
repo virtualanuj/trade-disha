@@ -23,6 +23,7 @@ def test_hello_names_the_groups_then_ticks_stream_with_every_field(client: TestC
 
     assert set(rows[0]) == set(RawTickOut.model_fields)
     assert all(r["t_in"] >= r["ts"] - 60_000 for r in rows)
+    assert {r["source"] for r in rows} == {"synthetic"}  # one stand-in serves every feed
     by_key = {r["key"]: r for r in rows}
     spot = by_key.get(nifty.spot.instrument_key)
     if spot is not None:  # the synthetic feed ticks every key, but not every 250 ms

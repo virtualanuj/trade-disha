@@ -28,7 +28,7 @@ describe('Drawer', () => {
     }
   })
 
-  it('is two thirds of the window by default, and three quarters when wide', () => {
+  it('is two thirds of the window by default, three quarters when wide, nearly all when full', () => {
     const { rerender } = render(
       <Drawer name="Data" onClose={vi.fn()}>
         <p>inside</p>
@@ -41,6 +41,23 @@ describe('Drawer', () => {
       </Drawer>,
     )
     expect(screen.getByTestId('data-panel').className).toContain('w-[min(100%,max(600px,76vw))]')
+    rerender(
+      <Drawer name="Data" onClose={vi.fn()} width="full">
+        <p>inside</p>
+      </Drawer>,
+    )
+    expect(screen.getByTestId('data-panel').className).toContain('w-[min(100%,max(600px,96vw))]')
+  })
+
+  it('has room in its header for a control of its own, which does not close it', () => {
+    const onClose = vi.fn()
+    render(
+      <Drawer name="Data" onClose={onClose} actions={<button type="button">Elsewhere</button>}>
+        <p>inside</p>
+      </Drawer>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Elsewhere' }))
+    expect(onClose).not.toHaveBeenCalled()
   })
 
   it('leaves Escape to an open tooltip first', () => {

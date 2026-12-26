@@ -477,7 +477,9 @@ Things that are easy to get wrong, by package.
 - The Data drawer (Admin → Data) shows raw broker ticks from a socket of its own,
   `/ws/raw` (`core:api/raw.py`, `core/api/rawFeed.ts`), open only while its tab shows, so its load
   never touches `/ws`. `MarketSocket` records each frame in `core/lib/frameLog.ts` (outside the
-  store) for the drawer's Sent to browser tab.
+  store) for the drawer's Sent to browser tab. The drawer and the page `#data` (core's own,
+  `core/components/DataDrawer/dataEntry.ts`; opened in a new tab from the drawer) both show
+  `DataView`.
 - Read a store slice that changes with the frames (prices, chains, bullion, flow, stats,
   the live signal or trades) in the component that shows it (`core/components/Live/Live.tsx`,
   `modules/trade/components/TradeLive/TradeLive.tsx`),
@@ -512,7 +514,8 @@ Things that are easy to get wrong, by package.
   headlines and latency only.
 - Routing is the URL hash (`core/lib/view.ts`): `#trades` is the Trade page, `#analytics`
   its analytics, `#shares` its shares, `#bank` the same page on its bank statement
-  (`PageEntry.also`, `useHash`). Browser preferences
+  (`PageEntry.also`, `useHash`), `#data` the Data view, in every app, with no button in the
+  top bar. Browser preferences
   (panel sizes, minimised panels, details open) go through `core/lib/usePref.ts` to
   `localStorage`.
 - Dates are shown as DD/MM/YYYY; the API, config and file names stay ISO.

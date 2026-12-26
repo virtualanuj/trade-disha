@@ -107,6 +107,7 @@ def raw_row(st: StampedTick, names: dict[str, str], groups: dict[str, str]) -> R
         t_in=st.t_in,
         name=names.get(t.key, t.key),
         group=groups.get(t.key, GROUP_OTHER),
+        source=st.source,
     )
 
 

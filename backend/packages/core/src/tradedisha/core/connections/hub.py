@@ -169,7 +169,7 @@ class ConnectionHub:
     async def _pump(self, name: str, stream: MarketDataProvider) -> None:
         try:
             async for tick in stream.ticks():
-                self._bus.publish(StampedTick(tick, epoch_ms_now()))
+                self._bus.publish(StampedTick(tick, epoch_ms_now(), name))
         except Exception:
             log.exception("%s stream failed", name)
             return

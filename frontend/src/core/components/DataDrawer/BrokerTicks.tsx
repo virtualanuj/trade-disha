@@ -26,7 +26,7 @@ const BUTTON = 'rounded border border-border px-2 py-0.5 text-fg-muted hover:tex
 
 /**
  * Every broker tick as its provider decoded it, newest first, from the
- * Data drawer's own socket (`/ws/raw`). The server filters by group and text; Pause stops
+ * Data view's own socket (`/ws/raw`). The server filters by group and text; Pause stops
  * the list moving while the socket stays open and counts what arrives.
  */
 export function BrokerTicks({ socketFactory }: { socketFactory?: SocketFactory | undefined }) {
@@ -188,6 +188,7 @@ export function BrokerTicks({ socketFactory }: { socketFactory?: SocketFactory |
               <th className="pr-2 font-normal">exch time</th>
               {replay ? null : <th className="pr-2 text-right font-normal">lag ms</th>}
               <th className="pr-2 font-normal">instrument</th>
+              <th className="pr-2 font-normal">source</th>
               <th className="pr-2 text-right font-normal">ltp</th>
               <th className="pr-2 text-right font-normal">ltq</th>
               <th className="pr-2 text-right font-normal">volume</th>
@@ -238,7 +239,7 @@ function fieldText(v: Row[keyof Row]): string {
     .join('; ')
 }
 
-const COLS_WITH_LAG = 17
+const COLS_WITH_LAG = 18
 
 const TickRow = memo(function TickRow({
   row,
@@ -266,6 +267,7 @@ const TickRow = memo(function TickRow({
         <td className="max-w-[16rem] truncate pr-2 font-sans" title={`${row.key} · ${row.group}`}>
           {row.name}
         </td>
+        <td className="pr-2 font-sans text-fg-muted">{row.source}</td>
         <td className="pr-2 text-right text-fg">{fmtPrice(row.ltp)}</td>
         <td className="pr-2 text-right">{n(row.ltq)}</td>
         <td className="pr-2 text-right">{n(row.volume)}</td>

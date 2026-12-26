@@ -3328,6 +3328,19 @@ real server (E86).
 **Demo:** with a share held over a 1:5 split that is not listed yet, set a target at the new price; the
 split is listed, and the target stands. From a page of another site, a socket to `/ws` is refused.
 
+## Milestone E110 — The Data view: sources, and more room (26/12/2026, enhancement 110)
+
+**Goal:** each broker tick says where it came from, and the table has room for its columns.
+
+- The hub stamps each tick with its connection's name (`StampedTick.source`), and the raw feed sends
+  it (`RawTickOut.source`, spec §10.3); a source column in Broker ticks.
+- `Drawer`: a third width, `full`, for Data, and room in the header for a control (`actions`).
+- `DataView`, taken out of `DataDrawer`, is also core's own page at `#data` (`DataPage`, spec §11.2),
+  opened in a new browser tab from the drawer.
+
+**Demo:** Admin → Data shows `upstox` beside NIFTY and `ctrader` beside XAUUSD. "Open in a new tab"
+shows the same view over a whole tab, and a reload keeps it.
+
 ## Milestone E86 — A cloud server (planned)
 
 An app on a server of the owner's own, opened from anywhere after the app's own sign-in (E108).

@@ -342,7 +342,7 @@ Tests: `backend/apps/full/tests/market/test_session_order.py`,
      (`metal_futures`); opened a moment later, once the day's contracts are found.
 3. **Onto the bus.** The hub's pump (`ConnectionHub._pump`) reads each stream's `ticks()`,
    stamps each with its
-   arrival time (`StampedTick(tick, t_in)`) and calls `core:feed/bus.py:TickBus.publish`. That
+   arrival time and the connection's name (`StampedTick(tick, t_in, source)`) and calls `core:feed/bus.py:TickBus.publish`. That
    is a synchronous fan-out: every consumer runs on that tick before the next one is read.
    A consumer that raises is logged and skipped.
 4. **First consumer, `Session._on_tick`:**

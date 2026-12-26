@@ -230,12 +230,14 @@ class RawTickOut(BaseModel):
     """One tick as its provider decoded it, for the Data drawer's Broker ticks tab (`/ws/raw`).
 
     Every field of `feed.provider.Tick` (`None`: the feed did not send it), the backend's
-    receive time, and the instrument's name and group as the drawer shows and filters them.
+    receive time, the connection it came on, and the instrument's name and group as the drawer
+    shows and filters them.
     """
 
     key: str
     name: str  # trading symbol, or the key when there is none
     group: str  # the index (spot, future and its options), MCX, Macro, a connector's or Other
+    source: str  # the connection it came on: a connector's name, or synthetic or replay
     ts: int  # exchange time, epoch ms
     t_in: int  # when the backend received it, epoch ms
     ltp: float

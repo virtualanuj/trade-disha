@@ -709,6 +709,8 @@ export interface RawTickOut {
   name: string
   /** the index (spot, future and its options), Shares, MCX, Macro, cTrader or Other */
   group: string
+  /** the connection it came on: a connector's name, or synthetic or replay */
+  source: string
   /** exchange time */
   ts: number
   /** when the backend received it (wall clock) */

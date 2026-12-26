@@ -221,6 +221,27 @@ describe('App', () => {
     go('')
   })
 
+  it('shows Data on a page of its own at #data, with no button for it in the top bar', () => {
+    stubFetch(NEVER)
+    vi.stubGlobal('WebSocket', FakeSocket)
+    location.hash = 'data'
+    try {
+      render(<App app={APP} />)
+      const page = within(screen.getByTestId('data-page'))
+      expect(page.getByTestId('storage')).toBeInTheDocument()
+      expect(page.getByTestId('broker-ticks')).toBeInTheDocument()
+      expect(screen.queryByTestId('panel-signal')).not.toBeInTheDocument()
+      expect(document.title).toBe('TradeDisha · Data')
+      const pages = within(screen.getByRole('navigation', { name: 'Pages' }))
+      expect(pages.queryByRole('button', { name: 'Data' })).toBeNull()
+      fireEvent.click(pages.getByRole('button', { name: /Dashboard/ }))
+      expect(location.hash).toBe('')
+    } finally {
+      location.hash = ''
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('keeps the bank inside Trade: one button, and #bank opens its statement', async () => {
     stubFetch(NEVER)
     location.hash = 'bank'

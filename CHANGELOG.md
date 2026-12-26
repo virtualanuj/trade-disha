@@ -51,6 +51,13 @@ they have no signals. NIFTY's and the metals' signals are worked out as before.
 - `make accept` (in a bundle, `./run.sh accept`) accepts it from the command line. A script adds
   `YES=1` (`--yes`).
 
+**Data**
+
+- Admin → Data says beside each broker tick which connection it came on: Upstox, cTrader or
+  Coinbase.
+- The Data drawer is nearly as wide as the window, and opens in a browser tab of its own from
+  "Open in a new tab".
+
 **Licence**
 
 - TradeDisha is under the PolyForm Noncommercial License 1.0.0: free to use, change and share for

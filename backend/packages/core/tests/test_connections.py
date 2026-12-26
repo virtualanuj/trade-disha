@@ -131,6 +131,22 @@ async def test_each_role_opens_its_own_connection_and_ticks_reach_the_bus() -> N
     await hub.close()
 
 
+async def test_each_tick_is_stamped_with_the_connection_it_came_on() -> None:
+    up, ct = FakeConnection("upstox"), FakeConnection("ctrader")
+    hub, _ = _hub(up, ct, roles={EXCHANGE_FEED: "upstox", SPOT_METALS: "ctrader"})
+    seen: list[StampedTick] = []
+    hub._bus.subscribe(seen.append)
+    hub.want("nse", EXCHANGE_FEED, ["A"])
+    hub.want("bullion", SPOT_METALS, ["B"])
+    await hub.open()
+    await _settle()
+    assert {st.tick.key: st.source for st in seen} == {
+        "upstox|k": "upstox",
+        "ctrader|k": "ctrader",
+    }
+    await hub.close()
+
+
 async def test_an_unbound_role_and_an_unready_connection_open_nothing() -> None:
     up, ct = FakeConnection("upstox"), FakeConnection("ctrader", ready=False)
     hub, _ = _hub(up, ct, roles={EXCHANGE_FEED: "upstox", SPOT_METALS: "ctrader"})

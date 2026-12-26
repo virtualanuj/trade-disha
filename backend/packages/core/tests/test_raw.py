@@ -11,6 +11,7 @@ def _row(**kw: object) -> RawTickOut:
         "key": "NSE_FO|1",
         "name": "NIFTY 24500 CE",
         "group": "NIFTY",
+        "source": "feed",
         "ts": 1,
         "t_in": 2,
         "ltp": 1.0,
@@ -41,3 +42,8 @@ def test_an_unknown_key_is_other_and_named_by_its_key() -> None:
         7,
         None,
     )
+
+
+def test_a_row_says_which_connection_its_tick_came_on() -> None:
+    st = StampedTick(Tick(key="X|1", ts=5, ltp=2.5), t_in=7, source="feed")
+    assert raw_row(st, {}, {}).source == "feed"
