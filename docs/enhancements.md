@@ -24,7 +24,7 @@ text, with the owner's decisions and the builder's calls, is in git:
 
 What each merge changed in the requirements is in plan.md ("Docs baseline", "Milestone E77.11a" and
 the two "Docs compaction" entries). The numbers carry on, so a reference to an earlier item (in
-plan.md or a commit) still names one request. The next is **112**.
+plan.md or a commit) still names one request. The next is **113**.
 
 ## Requests
 
@@ -255,6 +255,36 @@ while MCX traded.
 
 **Where:** `core:main.py`, `core:api/session.py`, `core:tests/test_boundaries.py`,
 `apps/nse/tests/test_reached_through.py`; spec §2.4; [deploy.md](deploy.md).
+
+### 112. An analysis of signal accuracy, kept to be built on (26/12/2026)
+
+**Asked:** "Analyse the data and provide recommendation to better signal accuracy. Save your
+analysis and recommendations in docs folder in a .md file so the next analysis work can take it as a
+base and build along and on top of it."
+
+**Decided (by the owner):**
+- NIFTY, GOLD and SILVER; the minis are left out.
+- NIFTY and MCX are two analyses, never pooled: their patterns, sensitivity, volumes and greeks
+  differ.
+- A command reruns every table, so the next analysis starts from the same numbers.
+- NIFTY's history for 17/12 to 24/12 is pulled from Upstox, to test changes on a replay.
+- It recommends only: no parameter or rule changes with it.
+
+**The builder's calls:**
+- Gold's and silver's signals, never scored by the app, are walked over the future's 1-minute
+  candles; a minute that touches both levels is a stop.
+- The level sizes in force changed four times in the period, so every metal signal is also scored on
+  one fixed pair (a 0.5% stop, a 1% target).
+- A finding is kept only when it shows in both halves of the period or in more than one look; the
+  rest are listed as not confirmed.
+
+**What it recommends** (the owner's to decide; none is applied): NIFTY: keep the threshold at 0.65,
+stop new signals at 13:00, take none on the day before expiry. MCX: take no gold signal, leave
+silver's levels, pass over a strength of 80 and over, try a last signal time of 20:00, list the US
+releases.
+
+**Where:** [signal_accuracy.md](signal_accuracy.md); `nse:research/signal_report.py`,
+`nse:tools/research.py` (`signals`), `nse:research/pull.py`; spec §21.3; signal.md §11.
 
 ## Open
 

@@ -9,6 +9,9 @@ Analysis, 16/12/2026, for enhancement 76. It covers:
 Nothing in the app has changed. The tool that produced every number here is
 `nse:tools/research.py` (see [How to rerun](#how-to-rerun)).
 
+**Continued in [signal_accuracy.md](signal_accuracy.md)** (26/12/2026), which measures the
+signals themselves over 28 days, and scores gold's and silver's for the first time.
+
 **In short:**
 
 - **The bias reads the day's direction, but it times its entries badly.**

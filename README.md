@@ -163,6 +163,7 @@ What is still open (spec §31):
 | [docs/deploy.md](docs/deploy.md) | Where the app can run: on your own machine, on a cloud server or on the Mac over Tailscale, always the same app (spec §2.4). The last two are plans, not set up. |
 | [docs/tdv2.md](docs/tdv2.md) | The plan for enhancement 77, the full, NSE-only and bullion-only apps, built in milestones E77.0 to E77.11 (its status table). Kept as a record; the design is in spec.md. |
 | [docs/bias_research.md](docs/bias_research.md) | Research report: how well each part of NIFTY's bias predicts, on pulled history. |
+| [docs/signal_accuracy.md](docs/signal_accuracy.md) | Analysis: how the recorded signals turned out and what would improve them, NIFTY and MCX gold and silver apart, with the commands that rerun it. The base for the next analysis. |
 | [docs/strike_ladder_analysis.md](docs/strike_ladder_analysis.md) | Analysis (not built): what signals for ATM ±3 strikes would take. |
 | [CHANGELOG.md](CHANGELOG.md) | What changed for the user in each release. |
 
@@ -471,7 +472,10 @@ To study the bias over days the app did not record, `nse:tools/research.py` pull
 1-minute history from Upstox (with the app's login), replays it through the same pipeline,
 measures each factor's rank IC, fits weights and scores rules in net rupees per signal. See
 [docs/bias_research.md](docs/bias_research.md) for the commands and the month of
-16/11 to 16/12/2026.
+16/11 to 16/12/2026. Its `signals` command reports how the recorded signals turned out, cut by
+bias, time of day, expiry and more, for NIFTY's options signals and for gold's and silver's futures
+signals: [docs/signal_accuracy.md](docs/signal_accuracy.md) has what it found and what it
+recommends.
 
 Two entry rules exist (`signal.entry_mode`): `minute_close`, the original, and `trigger`,
 which waits for live order flow to agree with a weaker bias and buys at the ask. The one
@@ -510,7 +514,8 @@ config/             each package's files: core/ (params.toml, news-stocks.txt), 
                     (mcx-holidays.txt), bullion/ (params.toml, us-events.txt, the US releases
                     that pause bullion), trade/ (params.toml)
 docs/               intent, enhancements, spec, signal, plan, developer, data dictionary,
-                    deploy, tdv2, refactor, bias research, strike ladder analysis
+                    deploy, tdv2, refactor, bias research, signal accuracy, strike ladder
+                    analysis
 scripts/            check.sh (make check), app-gate.sh (make gate), build.sh (make build),
                     bench.Dockerfile (make bench-docker)
 data/, dist/        the database, logs and instrument cache; the built bundles (both ignored by git)

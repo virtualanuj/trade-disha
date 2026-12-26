@@ -8,7 +8,15 @@ from pathlib import Path
 
 from tradedisha.core.feed.history import HistCandle
 from tradedisha.nse.research.history import HistoryStore
-from tradedisha.nse.research.pull import SPOT_KEY, VIX_KEY, find_master, plan_day, pull
+from tradedisha.nse.research.pull import (
+    SPOT_KEY,
+    VIX_KEY,
+    DayPlan,
+    find_master,
+    plan_day,
+    plan_for,
+    pull,
+)
 from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.master import write_nse_master
 from tradedisha.upstox.instruments.master import UpstoxInstruments, master_path
@@ -45,6 +53,31 @@ def test_a_day_without_its_master_takes_the_nearest_earlier(tmp_path: Path) -> N
     assert find_master(files, D16) == D16
     assert find_master(files, D18) == D16
     assert find_master(files, date(2026, 11, 1)) is None
+
+
+def test_a_day_the_app_pruned_takes_the_copy_the_research_folder_kept(tmp_path: Path) -> None:
+    """Pruning a day's ticks removes the app's instrument file for it; an earlier pull's copy
+    still serves the rebuild, and the nearer file of the two wins."""
+    out = tmp_path / "research"
+    write_nse_master(out, D16)
+    write_nse_master(tmp_path / "data", D18)
+    app, kept = UpstoxInstruments(tmp_path / "data"), UpstoxInstruments(out)
+    store = HistoryStore(sqlite3.connect(":memory:"))
+    for day in (D16, D17, D18):
+        t = ist_ms(day, 9, 15)
+        store.add(
+            SPOT_KEY, day, day, [HistCandle(SPOT_KEY, t, 25e3, 25_010.0, 24_990.0, 25e3, 0, None)]
+        )
+
+    assert plan_for(store, D17, instruments=app, out_dir=out) == "no instrument master"
+    for day in (D16, D17):  # its own copy, then the day before's
+        plan = plan_for(store, day, instruments=app, out_dir=out, kept=kept)
+        assert isinstance(plan, DayPlan)
+        assert plan.future.expiry == date(2026, 11, 23)
+    assert master_path(out, D17).exists()
+    # the app's own file for the day is used when it is there
+    assert isinstance(plan_for(store, D18, instruments=app, out_dir=out, kept=kept), DayPlan)
+    assert master_path(out, D18).read_bytes() == master_path(tmp_path / "data", D18).read_bytes()
 
 
 def test_a_day_plans_the_apps_future_and_the_strikes_its_chain_could_show(

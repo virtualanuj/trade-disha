@@ -4244,8 +4244,21 @@ did not record:
 - `rebuild --challenger` runs a `SignalEngine` on that re-weighted bias beside the app's, as
   a shadow.
 - `score` gives net rupees per signal for both.
+- `signals` (`nse:research/signal_report.py`) reports how the recorded signals turned out, cut
+  by what was known as each fired: the strength of the bias, the time of day, the days to expiry,
+  the votes on its side. An index's options signals take the outcomes above, with the index
+  points their levels stood for and the premium's change the index did not explain. A metal's
+  futures signals, which the tracker does not follow (§26), are walked over the future's 1-minute
+  candles to the first of the stop, the target and the session's close; a minute that touches
+  both is a stop. Either can be scored again on other levels or a longer hold (an option over
+  its minute closes in the chain). Each signal is one lot after a flat cost, and an average's
+  error is a leave-one-day-out jackknife. The two kinds are never in one table.
+- A day whose ticks were pruned has lost its instrument file (§9.2): the rebuild then reads the
+  copy an earlier pull kept in the research folder, and a metal's minutes are priced on the
+  contract that day's signals named.
 
-Its data is kept under `data/research/`.
+Its data is kept under `data/research/`. What the tool has found is in
+[bias_research.md](bias_research.md) and [signal_accuracy.md](signal_accuracy.md).
 
 The scorecard keeps each entry rule apart (§21.4): rows carry the rule and whether it was
 running in shadow, live rules first.

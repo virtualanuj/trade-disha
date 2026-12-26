@@ -535,7 +535,9 @@ Things that are easy to get wrong, by package.
   together, section 1 the signal from tick to screen, section 2 the checklists for adding
   a market or a connector), `docs/dd.md` data dictionary (with each table's owning
   package), `docs/enhancements.md` enhancements (the companion to intent.md),
-  `docs/bias_research.md` the research on NIFTY's factors, `docs/strike_ladder_analysis.md`
+  `docs/bias_research.md` the research on NIFTY's factors, `docs/signal_accuracy.md` how the
+  recorded signals turned out and what to change (NIFTY and MCX apart; the base for the next
+  analysis, rerun with `nse:tools/research.py signals`), `docs/strike_ladder_analysis.md`
   an analysis of ATM ±3 signals (not built), `docs/deploy.md` where the app can
   run (enhancements 86 and 111; its Part 3, a cloud server, and Part 4, the Mac over Tailscale, are not
   set up), `docs/tdv2.md`

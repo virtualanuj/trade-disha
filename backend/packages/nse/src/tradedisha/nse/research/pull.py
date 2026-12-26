@@ -94,17 +94,27 @@ def plan_day(  # noqa: PLR0913 - the day, its file, and the range the chain coul
 
 
 def plan_for(
-    store: HistoryStore, day: date, *, instruments: InstrumentSource, out_dir: Path
+    store: HistoryStore,
+    day: date,
+    *,
+    instruments: InstrumentSource,
+    out_dir: Path,
+    kept: InstrumentSource | None = None,
 ) -> DayPlan | str:
-    """The day's plan from its pulled spot candles, or why there is none."""
+    """The day's plan from its pulled spot candles, or why there is none. `kept` is the
+    files an earlier pull copied into the research folder: the app's own file for a day
+    goes when that day's ticks are pruned, and the copy still serves. Of the two, the file
+    nearer the day is used, the app's on a tie."""
     spot = store.day_candles(SPOT_KEY, day)
-    master = find_master(instruments, day)
     if not spot:
         return "no spot candles"
-    if master is None:
+    found = [(find_master(src, day), src) for src in (instruments, kept) if src is not None]
+    masters = [(m, src) for m, src in found if m is not None]
+    if not masters:
         return "no instrument master"
+    master, source = max(masters, key=lambda found: found[0])
     return plan_day(
-        day, instruments, master, out_dir, spot[0].o, min(c.l for c in spot), max(c.h for c in spot)
+        day, source, master, out_dir, spot[0].o, min(c.l for c in spot), max(c.h for c in spot)
     )
 
 
@@ -132,6 +142,7 @@ def pull(
     instruments: InstrumentSource,
     out_dir: Path,
     today: date,
+    kept: InstrumentSource | None = None,
 ) -> list[DayReport]:
     """Pull every day's contracts into `store`, skipping what is already there; a report
     per day."""
@@ -142,7 +153,7 @@ def pull(
     plans: list[DayPlan] = []
     reports: dict[date, DayReport] = {}
     for day in days:
-        plan = plan_for(store, day, instruments=instruments, out_dir=out_dir)
+        plan = plan_for(store, day, instruments=instruments, out_dir=out_dir, kept=kept)
         if isinstance(plan, str):
             reports[day] = DayReport(day, len(store.day_candles(SPOT_KEY, day)), 0, 0, 0, plan)
         else:

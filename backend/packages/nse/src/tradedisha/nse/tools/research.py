@@ -9,6 +9,8 @@ through the real pipeline, and measure how well each factor predicts.
     uv run python -m tradedisha.nse.tools.research rebuild \\
         --challenger ../data/research/challenger.json
     uv run python -m tradedisha.nse.tools.research score --split 2026-12-05
+    uv run python -m tradedisha.nse.tools.research signals --index NIFTY --cost 60
+    uv run python -m tradedisha.nse.tools.research signals --index GOLD --one-at-a-time
 
 Everything is written under `data/research/`. The recorded database is only read: the
 pull takes the app's current Upstox login from it, and never prints or logs the token.
@@ -43,6 +45,23 @@ from tradedisha.nse.research.history import HistoryStore, trading_days
 from tradedisha.nse.research.pull import SPOT_KEY, plan_for, pull
 from tradedisha.nse.research.rebuild import rebuild_day
 from tradedisha.nse.research.scoring import ModelScore, Trade, read_trades, score
+from tradedisha.nse.research.signal_report import (
+    FUTURE_MOVES,
+    FUTURE_SLICES,
+    OPTION_HORIZON,
+    OPTION_MOVES,
+    OPTION_SLICES,
+    Line,
+    Rules,
+    Scored,
+    Spread,
+    future_rows,
+    line,
+    one_at_a_time,
+    option_rows,
+    spread,
+    table,
+)
 from tradedisha.nse.research.stats import (
     HORIZONS,
     MCX_SESSION,
@@ -89,6 +108,14 @@ def instrument_files(settings: NseSettings) -> InstrumentSource:
     return make(settings.data_dir)
 
 
+def kept_files(settings: NseSettings) -> InstrumentSource:
+    """The instrument files earlier pulls copied into the research folder: they outlast
+    the app's own, which go when a day's ticks are pruned."""
+    make = _connector(settings).instruments
+    assert make is not None
+    return make(research_dir(settings))
+
+
 def rebuilt_days(settings: NseSettings) -> list[tuple[date, Path]]:
     folder = research_dir(settings) / "rebuilt"
     return sorted((date.fromisoformat(p.stem), p) for p in folder.glob("*.sqlite"))
@@ -116,6 +143,7 @@ def _pull(args: argparse.Namespace, settings: NseSettings) -> None:
             instruments=instrument_files(settings),
             out_dir=out,
             today=date.today(),
+            kept=kept_files(settings),
         )
     except LoginNeededError as e:
         raise SystemExit(str(e)) from None
@@ -153,9 +181,9 @@ def _rebuild(args: argparse.Namespace, settings: NseSettings) -> None:
     challenger = load_challenger(args.challenger) if args.challenger else None
     days = args.days or store.days(SPOT_KEY)
     sys.stdout.write("day         ticks  minutes  signals  challenger\n")
-    files = instrument_files(settings)
+    files, kept = instrument_files(settings), kept_files(settings)
     for day in days:
-        plan = plan_for(store, day, instruments=files, out_dir=out)
+        plan = plan_for(store, day, instruments=files, out_dir=out, kept=kept)
         if isinstance(plan, str):
             sys.stdout.write(f"{day}  {plan}\n")
             continue
@@ -205,12 +233,36 @@ def _contract_module(index: str) -> AppModule | None:
     return next((m for m in installed_modules().values() if index in m.research_names()), None)
 
 
+def signalled_contracts(conn: sqlite3.Connection, index: str) -> list[tuple[date, str, str]]:
+    """The future each day's signals named, oldest first: (day, trading symbol, key). It is
+    the app's own record of the contract it read, for the days whose instrument file went
+    when their ticks were pruned."""
+    rows = conn.execute(
+        "SELECT ts_fired, trading_symbol, instrument_key FROM signals"
+        " WHERE idx = ? AND direction IN ('BUY_FUT', 'SELL_FUT') ORDER BY ts_fired",
+        (index,),
+    )
+    by_day = {ms_to_ist(ts).date(): (symbol, key) for ts, symbol, key in rows}
+    return [(day, *by_day[day]) for day in sorted(by_day)]
+
+
+def _named_near(named: Sequence[tuple[date, str, str]], day: date) -> str:
+    """The contract the signals named on `day`, else on the last day before it that had any."""
+    before = [symbol for d, symbol, _ in named if d <= day]
+    return before[-1] if before else (named[0][1] if named else "")
+
+
 def _with_sources(
-    minutes: list[Minute], files: InstrumentSource, module: AppModule, name: str
+    minutes: list[Minute],
+    files: InstrumentSource,
+    module: AppModule,
+    name: str,
+    named: Sequence[tuple[date, str, str]],
 ) -> list[Minute]:
-    """Minutes stored before the evidence named its source get the near future."""
+    """Minutes stored before the evidence named its source get the near future: from the
+    day's instrument file, else the contract that day's signals named."""
     days = {ms_to_ist(m.ts).date() for m in minutes if not source_symbol(m)}
-    near = {d: module.near_symbol(files, d, name) for d in days}
+    near = {d: module.near_symbol(files, d, name) or _named_near(named, d) for d in days}
     return [
         m if source_symbol(m) else replace(m, source=near[ms_to_ist(m.ts).date()]) for m in minutes
     ]
@@ -227,8 +279,9 @@ def live_minutes(settings: NseSettings, db: Path, index: str) -> tuple[list[Minu
         if module is None:
             return minutes, moves_from(read_closes(conn, SPOT_KEY))
         files = instrument_files(settings)
-        minutes = _with_sources(minutes, files, module, index)
-        keys = module.symbol_keys(files)
+        named = signalled_contracts(conn, index)
+        minutes = _with_sources(minutes, files, module, index, named)
+        keys = {symbol.upper(): key for _, symbol, key in named} | module.symbol_keys(files)
         series = {
             sym: read_closes(conn, keys[sym.upper()])
             for sym in {source_symbol(m) for m in minutes}
@@ -361,6 +414,146 @@ def _score(args: argparse.Namespace, settings: NseSettings) -> None:
     sys.stdout.write(format_scores(scores) + "\n")
 
 
+# -- signals --------------------------------------------------------------------------
+
+LINE_HEAD = "signals  days  target%  stop%  neither%   win%       R   Rs/signal    +/- error     PF"
+# what an options signal's result turns on (docs/signal_accuracy.md, Part A): name, unit
+SENSITIVITY = (
+    ("delta", "delta as it fired"),
+    ("needs", "index points the target needs"),
+    ("allows", "index points the stop allows"),
+    ("best_move", "index points, its best move in the signal's favour"),
+    ("reached", "1 where that best move was enough for the target"),
+    ("spot_move_30", "index points in its favour 30 minutes on"),
+    ("decay_15", "% of premium in 15 minutes the index's move does not explain"),
+    ("iv", "implied volatility as it fired, %"),
+    ("iv_change_15", "IV points, its change 15 minutes on"),
+)
+
+
+def format_lines(title: str, lines: Sequence[Line]) -> str:
+    """A table of the report: one line per group of signals."""
+    out = [f"{title:18}{LINE_HEAD}"]
+    for ln in lines:
+        out.append(
+            f"{ln.label:18}{ln.signals:7}  {ln.days:4}  {ln.target:7.1f}  {ln.stop:5.1f}"
+            f"  {ln.neither:8.1f}  {ln.win:5.1f}  {ln.r:+6.2f}  {ln.net:+10.0f}"
+            f"  {_fmt(ln.error, '11.0f'):>11}  {_fmt(ln.profit_factor, '5.2f'):>5}"
+        )
+    return "\n".join(out)
+
+
+def format_spreads(title: str, rows: Sequence[tuple[str, Spread | None]]) -> str:
+    """How some facts are spread over the signals: one line per fact that any has."""
+    out = [f"{title:66}signals       mean     median  above 0"]
+    for label, sp in rows:
+        if sp is not None:
+            out.append(
+                f"{label:66}{sp.signals:7}  {sp.mean:+9.2f}  {sp.median:+9.2f}  {sp.positive:6.1f}%"
+            )
+    return "\n".join(out)
+
+
+def _signal_rows(
+    args: argparse.Namespace, settings: NseSettings, rules: Rules
+) -> tuple[list[Scored], int, bool]:
+    """The run's scored signals, how many could not be scored, and whether they are
+    futures signals (a contract of another market) or the index's options signals."""
+    futures = _contract_module(args.index) is not None
+    if not futures and args.index not in settings.indices:
+        raise SystemExit(f"{args.index}: not an index, nor a contract of an installed market")
+    if futures and args.rebuilt:
+        raise SystemExit("only the index is rebuilt; a contract is read from the app's record")
+    rows: list[Scored] = []
+    missed = 0
+    for path in [p for _, p in rebuilt_days(settings)] if args.rebuilt else [args.db]:
+        with read_only(path) as conn:
+            if futures:
+                found, lost = future_rows(conn, args.index, rules, MCX_SESSION)
+            else:
+                found, lost = option_rows(conn, args.index, SPOT_KEY, rules, NSE_SESSION)
+        rows += found
+        missed += lost
+    rows = [
+        r
+        for r in rows
+        if (args.frm is None or r.signal.day >= args.frm)
+        and (args.to is None or r.signal.day <= args.to)
+    ]
+    return (one_at_a_time(rows) if args.one_at_a_time else rows), missed, futures
+
+
+def _rules_text(args: argparse.Namespace, rules: Rules, futures: bool) -> str:
+    """The second line of the report: how this run scored."""
+    if rules.as_recorded:
+        how = (
+            "levels as fired, walked on 1-minute candles to the session's close"
+            if futures
+            else f"levels as fired, the app's own outcome at {OPTION_HORIZON} minutes"
+        )
+    else:
+        stop = "the stop as fired" if rules.stop_pct is None else f"a stop of {rules.stop_pct}%"
+        ratio = (
+            "the target as fired"
+            if rules.reward_risk is None
+            else f"a target of {rules.reward_risk} times it"
+        )
+        horizon = rules.horizon or (None if futures else OPTION_HORIZON)
+        until = "the session's close" if horizon is None else f"{horizon} minutes"
+        how = f"{stop}, {ratio}, walked on {'1-minute candles' if futures else 'minute closes'}"
+        how += f" to {until}"
+    held = "; one position at a time" if args.one_at_a_time else ""
+    return f"{how}; one lot, Rs {rules.cost:g} a round trip{held}"
+
+
+def _signals(args: argparse.Namespace, settings: NseSettings) -> None:
+    """`signals`: how the recorded signals turned out, by slice; an index's options
+    signals and a contract's futures signals are different reports."""
+    rules = Rules(args.horizon, args.stop_pct, args.reward_risk, args.cost, args.shadow)
+    rows, missed, futures = _signal_rows(args, settings, rules)
+    if not rows:
+        raise SystemExit("no scored signals in that range")
+    days = sorted({r.signal.day for r in rows})
+    source = "rebuilt from pulled candles" if args.rebuilt else f"the app's record ({args.db.name})"
+    kind = "futures" if futures else "options"
+    rule = "the shadow rule" if args.shadow else "the live rule"
+    out = [
+        f"{args.index} {kind} signals, {source}, {rule}: {len(rows)} scored over"
+        f" {len(days)} days, {days[0]} to {days[-1]}; {missed} could not be scored",
+        _rules_text(args, rules, futures),
+        "",
+        format_lines("", [line("all", rows)]),
+    ]
+    if not args.brief:
+        for name, by in (FUTURE_SLICES if futures else OPTION_SLICES).items():
+            lines = table(rows, by)
+            if lines:
+                out += ["", format_lines(name, lines)]
+        moves = [(f"{h} minutes on", spread(rows, f"move_{h}")) for h in _moves(futures)]
+        if futures:
+            moves.append(("at the session's close", spread(rows, "move_close")))
+        out += ["", format_spreads("the contract's move in the signal's favour, % of entry", moves)]
+        if not futures:
+            out += _sensitivity(rows)
+    sys.stdout.write("\n".join(out) + "\n")
+
+
+def _moves(futures: bool) -> tuple[int, ...]:
+    return FUTURE_MOVES if futures else OPTION_MOVES
+
+
+def _sensitivity(rows: Sequence[Scored]) -> list[str]:
+    """What the index had to do for an option's target: on expiry days and on others, and
+    for calls and for puts."""
+    out: list[str] = []
+    for name in ("expiry day", "direction"):
+        for ln in table(rows, OPTION_SLICES[name]):
+            group = [r for r in rows if OPTION_SLICES[name](r) == ln.label]
+            facts = [(text, spread(group, fact)) for fact, text in SENSITIVITY]
+            out += ["", format_spreads(f"what the result turned on, {ln.label}", facts)]
+    return out
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     settings = load_settings()
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
@@ -395,6 +588,21 @@ def main(argv: Sequence[str] | None = None) -> None:
     w.add_argument("--min-t", type=float, default=2.0)
     s = sub.add_parser("score", help="net rupees per signal, app and challenger")
     s.add_argument("--split", type=date.fromisoformat, help="last training day")
+    g = sub.add_parser("signals", help="how the recorded signals turned out, by slice")
+    g.add_argument("--index", default="NIFTY", help="NIFTY, or a metal's contract")
+    g.add_argument("--db", type=Path, default=settings.db_path, help="the app's database")
+    g.add_argument("--rebuilt", action="store_true", help="the rebuilt days, not the app's record")
+    g.add_argument("--shadow", action="store_true", help="the other entry rule's signals")
+    g.add_argument("--from", dest="frm", type=date.fromisoformat)
+    g.add_argument("--to", type=date.fromisoformat)
+    g.add_argument("--horizon", type=int, help="minutes a signal is followed for")
+    g.add_argument("--stop-pct", type=float, help="a stop this far from the entry, per cent")
+    g.add_argument("--reward-risk", type=float, help="a target this many times the stop")
+    g.add_argument("--cost", type=float, default=0.0, help="rupees a round trip, one lot")
+    g.add_argument(
+        "--one-at-a-time", action="store_true", help="skip a signal while an earlier one is open"
+    )
+    g.add_argument("--brief", action="store_true", help="the first line only, without the slices")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)  # its lines carry the URLs only
@@ -404,6 +612,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "factors": _factors,
         "fit": _fit,
         "score": _score,
+        "signals": _signals,
     }
     if args.command == "rebuild":
         logging.getLogger("tradedisha").setLevel(logging.WARNING)  # the replay's own lines

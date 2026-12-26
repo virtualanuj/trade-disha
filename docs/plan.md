@@ -167,6 +167,7 @@ In the order they were built; the sections below follow the same order.
 | E104 | Run only the tests a change needs | 25/12/2026 | built: `make test`, `make check` in half the time, each test in the smallest app that can run it, and the costly files split |
 | E108 | Sign in with an authenticator code | 25/12/2026 | built; still to be seen on a server (E86) |
 | E111 | The app and its deployment kept apart | 26/12/2026 | built |
+| E112 | An analysis of signal accuracy, and the report that reruns it | 26/12/2026 | built; its recommendations are the owner's to decide |
 | E86 | A cloud server | — | planned: [deploy.md](deploy.md), Part 3; or the Mac over Tailscale, Part 4 |
 | S3 | Switch the trigger on, on evidence | — | planned: after five live sessions of shadow data |
 
@@ -3354,6 +3355,33 @@ shows the same view over a whole tab, and a reload keeps it.
 - deploy.md: the rule and the three types side by side, and the Mac over Tailscale as Part 4.
 
 **Demo:** at 18:00 on a trading day the full app's `/api/up` answers `"open_markets": ["bullion"]`.
+
+## Milestone E112 — Signal accuracy: the analysis and its report (26/12/2026, enhancement 112)
+
+**Goal:** know how the recorded signals turned out and what would improve them, in a form the next
+analysis can rerun and add to.
+
+- `research signals` (`nse:research/signal_report.py`): the recorded signals by slice. An index's
+  options signals take the app's outcomes; a metal's futures signals are walked over 1-minute
+  candles. Options: `--rebuilt`, `--shadow`, `--from`, `--to`, `--horizon`, `--stop-pct`,
+  `--reward-risk`, `--one-at-a-time`, `--cost`, `--brief`.
+- The rebuild and the metals' factor tables no longer need the instrument files that pruning
+  removes (`plan_for(kept=...)`, `signalled_contracts`).
+- NIFTY's history pulled to 24/12: 28 days replayed, with trials of the threshold (0.50, 0.75), a
+  last signal at 13:00 and the VWAP vote off.
+- [signal_accuracy.md](signal_accuracy.md): Part A, NIFTY; Part B, MCX gold and silver; the faults
+  found; a log for the next analysis.
+- Tests: `nse/tests/research/test_signal_report.py`, `nse/tests/tools/test_research_signals.py`,
+  and a pruned day in `nse/tests/research/test_pull.py`.
+
+**Found:** NIFTY's 0.50 threshold lost ₹135 a signal over 389 replayed signals and 0.65 made ₹224
+over 53; afternoon signals and those of the day before expiry lost in every look. Gold's signals
+carry no information; silver's gain a little with a stop of 0.4% and more; in both metals the
+strongest readings did worst.
+
+**Demo:** `uv run python -m tradedisha.nse.tools.research signals --index SILVER --cost 1100
+--stop-pct 0.5 --reward-risk 2` prints silver's 617 signals by bias, session and the votes on their
+side.
 
 ## Milestone E86 — A cloud server (planned)
 

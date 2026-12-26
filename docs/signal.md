@@ -812,7 +812,12 @@ Where to see it:
 - `GET /api/signals/scorecard`;
 - offline, over recorded days: `cd backend && uv run python -m tradedisha.nse.tools.score --db
   ../data/live.sqlite [--params trial.toml]`. This replays the days in a scratch copy, so trying
-  different parameters never touches the recording.
+  different parameters never touches the recording;
+- by slice, without a replay: `uv run python -m tradedisha.nse.tools.research signals --index
+  NIFTY --cost 60` cuts the recorded outcomes by the strength of the bias, the time of day, the
+  days to expiry and more. With `--index GOLD` or `SILVER` it scores a metal's signals too, by
+  walking the future's 1-minute candles. What it found is in
+  [signal_accuracy.md](signal_accuracy.md).
 
 ---
 

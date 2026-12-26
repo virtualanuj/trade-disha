@@ -25,6 +25,7 @@ DOCS = (
     "docs/dd.md",
     "docs/strike_ladder_analysis.md",
     "docs/bias_research.md",
+    "docs/signal_accuracy.md",
     "docs/enhancements.md",
     "README.md",
     "CLAUDE.md",
