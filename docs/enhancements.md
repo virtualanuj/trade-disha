@@ -24,7 +24,7 @@ text, with the owner's decisions and the builder's calls, is in git:
 
 What each merge changed in the requirements is in plan.md ("Docs baseline", "Milestone E77.11a" and
 the two "Docs compaction" entries). The numbers carry on, so a reference to an earlier item (in
-plan.md or a commit) still names one request. The next is **110**.
+plan.md or a commit) still names one request. The next is **112**.
 
 ## Requests
 
@@ -236,6 +236,25 @@ for more room still.
 
 **Where:** `core:feed/bus.py`, `core:connections/hub.py`, `core:api/raw.py`,
 `core/components/DataDrawer/`, `core/components/Drawer/`; spec §10.3 and §11.2.
+
+### 111. The app and its deployment kept apart (26/12/2026)
+
+**Asked:** "ensure the deployment doesn't affect the application, the app should be deployable to
+local, cloud vm or exposed using tailscale. App and deployment are decoupled. deployment type doesn't
+affect the app."
+
+**Decided:**
+- One bundle for every type of deployment. A deployment sets settings, may put a proxy in front, and
+  starts, stops or replaces the bundle; the app never asks which it is.
+- The plan for a server on OCI (item 86) stays as it is. The Mac over Tailscale is a second option
+  beside it (deploy.md, Part 4); neither is set up.
+
+**Found in the review:** the app already kept to this. Nothing tested it, deploy.md did not say it, and
+`/api/up` told a deploy the first market's hours only, so that the full app would have been restarted
+while MCX traded.
+
+**Where:** `core:main.py`, `core:api/session.py`, `core:tests/test_boundaries.py`,
+`apps/nse/tests/test_reached_through.py`; spec §2.4; [deploy.md](deploy.md).
 
 ## Open
 

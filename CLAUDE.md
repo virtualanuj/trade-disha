@@ -314,6 +314,11 @@ Things that are easy to get wrong, by package.
   (`scripts/build.sh`, `dist/<app>/run.sh`) is code only; its home is `TRADEDISHA_HOME`,
   else `~/tradedisha`, and the config files it reads are listed by
   `core:tools/config_files.py`.
+- **The app does not know where it runs** (spec §2.4): the same bundle on the Mac, a server or behind a
+  tunnel. Never branch on a deployment or name one in `backend/`, `frontend/` or
+  `scripts/build.sh` (a test scans); a difference is a setting, and a deployment's own files go in a
+  deploy folder at the root. `/api/up` lists every open
+  market, so a deploy asks the app and keeps no hours of its own.
 - **The day's disclaimer** (`core:disclaimer.py`, spec §10.5). `create_app` puts
   `require_disclaimer` on every `/api` router: until it is accepted for the IST day (wall clock, in
   a replay too), anything but a GET answers 403. Never cache whether it is accepted, as
@@ -531,8 +536,9 @@ Things that are easy to get wrong, by package.
   a market or a connector), `docs/dd.md` data dictionary (with each table's owning
   package), `docs/enhancements.md` enhancements (the companion to intent.md),
   `docs/bias_research.md` the research on NIFTY's factors, `docs/strike_ladder_analysis.md`
-  an analysis of ATM ±3 signals (not built), `docs/deploy.md` the plan for running an app
-  on a cloud server (enhancement 86; its Part 3, the server, is not built), `docs/tdv2.md`
+  an analysis of ATM ±3 signals (not built), `docs/deploy.md` where the app can
+  run (enhancements 86 and 111; its Part 3, a cloud server, and Part 4, the Mac over Tailscale, are not
+  set up), `docs/tdv2.md`
   the plan for enhancement 77 (the full, NSE-only and bullion-only apps; built, kept as a
   record).
 - **Enhancements are documented in enhancements.md, as a companion to intent.md.** A new

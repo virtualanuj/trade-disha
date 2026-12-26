@@ -71,5 +71,12 @@ async def sign_out(request: Request, response: Response, state: State) -> None:
 
 @router.get("/up", response_model=UpOut)
 async def up(state: State) -> UpOut:
-    """That the app runs, which app, and whether its market is open: what a deploy asks."""
-    return UpOut(status="ok", app=state.settings.app, market_status=state.clock.status())
+    """That the app runs, which app, and which markets are open: what to ask before stopping it,
+    as a restart leaves a gap in an open market's ticks (spec §2.4)."""
+    clocks = state.market_clocks.items()
+    return UpOut(
+        status="ok",
+        app=state.settings.app,
+        market_status=state.clock.status(),
+        open_markets=[name for name, c in clocks if c.status() in ("live", "pre_open")],
+    )

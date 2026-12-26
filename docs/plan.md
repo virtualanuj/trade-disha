@@ -166,7 +166,8 @@ In the order they were built; the sections below follow the same order.
 | — | Docs compaction | 25/12/2026 | done |
 | E104 | Run only the tests a change needs | 25/12/2026 | built: `make test`, `make check` in half the time, each test in the smallest app that can run it, and the costly files split |
 | E108 | Sign in with an authenticator code | 25/12/2026 | built; still to be seen on a server (E86) |
-| E86 | A cloud server | — | planned: [deploy.md](deploy.md), Part 3 |
+| E111 | The app and its deployment kept apart | 26/12/2026 | built |
+| E86 | A cloud server | — | planned: [deploy.md](deploy.md), Part 3; or the Mac over Tailscale, Part 4 |
 | S3 | Switch the trigger on, on evidence | — | planned: after five live sessions of shadow data |
 
 ---
@@ -3340,6 +3341,19 @@ split is listed, and the target stands. From a page of another site, a socket to
 
 **Demo:** Admin → Data shows `upstox` beside NIFTY and `ctrader` beside XAUUSD. "Open in a new tab"
 shows the same view over a whole tab, and a reload keeps it.
+
+## Milestone E111 — The app and its deployment kept apart (26/12/2026, enhancement 111)
+
+**Goal:** the same app on the Mac, on a server or behind a tunnel, and tests that keep it so.
+
+- `/api/up` lists every open market (`open_markets`), from each market's own clock
+  (`core:main.py:market_clocks`), where it told the first market's hours only.
+- Tests: the app reached directly, by a domain over HTTPS and by a tunnel's name and port, through
+  uvicorn's own handling of a proxy's headers; and a scan that the app's code names no cloud, proxy or
+  tunnel.
+- deploy.md: the rule and the three types side by side, and the Mac over Tailscale as Part 4.
+
+**Demo:** at 18:00 on a trading day the full app's `/api/up` answers `"open_markets": ["bullion"]`.
 
 ## Milestone E86 — A cloud server (planned)
 

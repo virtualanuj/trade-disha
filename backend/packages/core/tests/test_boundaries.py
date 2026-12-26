@@ -9,10 +9,13 @@ feed or store module and no connector.
 Core knows the markets only through the module seam (`core:modules.py`). `KNOWN` would
 list a crossing with what will remove it; it is empty, and a crossing not on it
 fails, as does an entry that no longer crosses.
+
+The app does not know where it runs either (spec §2.4): its code names no cloud, proxy or tunnel.
 """
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from tradedisha.testsupport.imports import imported, module_name
@@ -31,6 +34,14 @@ MAY_IMPORT: dict[str, frozenset[str]] = {
     "shares": frozenset({"core"}),
 }
 GENERATED = "upstox/feed/proto"
+REPO = PACKAGES.parents[1]
+# What an app can be put on or behind: named in docs/deploy.md and a deployment's own files alone
+DEPLOYMENT = re.compile(
+    r"\b(tailscale|ts\.net|cloudflared?|ngrok|caddy|caddyfile|nginx|traefik|systemd|systemctl"
+    r"|terraform|kubernetes|oci|oracle|aws|lightsail|azure|gcp|contabo|hetzner|hostinger"
+    r"|digitalocean|linode|vultr|ovh)\b",
+    re.IGNORECASE,
+)
 
 # (importing module, imported package) -> what will remove the crossing. Empty: a new
 # crossing fails.
@@ -89,3 +100,28 @@ def test_indicators_are_pure() -> None:
                 ):
                     bad.append((mod, name))
     assert bad == []
+
+
+def _app_files() -> list[Path]:
+    """The app as a bundle holds it: the packages' and apps' code, the page's, and what builds the
+    bundle and its `run.sh`. Tests may name what they stand in for."""
+    backend = [*PACKAGES.glob("*/src"), *(REPO / "backend/apps").glob("*/src")]
+    python = [f for src in backend for f in src.rglob("*.py")]
+    page = [f for f in (REPO / "frontend/src").rglob("*.ts*") if ".test." not in f.name]
+    return [*python, *page, REPO / "scripts/build.sh"]
+
+
+def test_the_app_names_nothing_it_is_deployed_on() -> None:
+    files = _app_files()
+    assert {f.suffix for f in files} == {".py", ".ts", ".tsx", ".sh"}
+    named = {
+        f"{f.relative_to(REPO)}: {m[0]}" for f in files if (m := DEPLOYMENT.search(f.read_text()))
+    }
+    assert sorted(named) == []
+
+
+def test_the_scan_catches_a_deployment_by_name() -> None:
+    for text in ('if host.endswith(".ts.net"):', "# behind Caddy", "OCI = True"):
+        assert DEPLOYMENT.search(text), text
+    for text in ("f.events.net", "social", "laws"):
+        assert not DEPLOYMENT.search(text), text

@@ -294,6 +294,28 @@ Core knows the markets only through this seam, `core:modules.py`.
   version carries every section as the saving app loaded it), split the Upstox login
   and sockets, and race the bank's funds check. Machines never share a database.
 
+### 2.4 The app and where it runs
+
+*Package:* `core` (`core:main.py:market_clocks`, `core:api/session.py`).
+
+The app is the same on the trader's computer, on a cloud server or behind a tunnel, and is never told
+which ([deploy.md](deploy.md) has the types). A deployment does three things: it sets the app's
+settings (§3.1), it may put a proxy or a tunnel in front, and it starts, stops or replaces the
+bundle (§2.3).
+
+- **The app names none of them.** Its code, the page's and `scripts/build.sh`, which writes the bundle's
+  `dist/<app>/run.sh`, hold no name of a cloud, proxy or tunnel (`core:tests/test_boundaries.py`). What is a
+  deployment's own goes in a deploy folder at the repository's root, or a script of its own.
+- **Any address.** The page calls the API and opens its sockets at the address it was opened from. With
+  the sign-in on, the app takes its own page to be the one at the `Host` it was asked by (§10.7), and a
+  proxy on the same machine tells it the browser's address and scheme (`X-Forwarded-For`,
+  `X-Forwarded-Proto`; uvicorn trusts them from `127.0.0.1` alone). So a proxy passes on those two and
+  the `Host`. `apps/nse/tests/test_reached_through.py` opens the app directly, by a domain and by a
+  tunnel's name and port.
+- **Whether it may be stopped** is asked of the app, so that a deployment keeps no market hours of its
+  own: `/up` (§10.1) lists every open market in `open_markets`, one in its session or its pre-open by
+  its own clock (§4). NSE's ends at 15:30, before its options (15:45) and the shares' closing session (16:00).
+
 ---
 
 ## 3. Configuration
@@ -2060,7 +2082,7 @@ bullion its snapshot (§27.1); an app serves only its own packages' routes.
 | GET | `/session` | `sign_in`, whether people sign in here (§10.6), and `name`, whose browser this is |
 | POST | `/session` | `{name, code}` → 204 and the cookie; 401 for a wrong one, 429 with `Retry-After` while no code is taken; 404 with the sign-in off, as for DELETE |
 | DELETE | `/session` | signed out |
-| GET | `/up` | `status`, `app` and `market_status`: what a deploy asks a server, with nobody signed in |
+| GET | `/up` | `status`, `app`, `market_status` (the first market's) and `open_markets`, every market open or in its pre-open: what to ask before stopping the app (§2.4), with nobody signed in |
 | GET | `/quotes` | the rates strip's market-wide quotes: SENSEX (§19.3), then XAUUSD and XAGUSD with cTrader's spot prices (§24.2), then the world futures by contract (§24.4) |
 | GET | `/chart/{name}?interval=10s\|30s\|1m\|5m` | a chart (an index, a metal or a spot symbol, `XAUUSD`) at one interval: closed bars, the lines at each, `vol_candles` for VWAP and net volume (§5.2); 404 for no such chart |
 | GET | `/signals?index=&status=&day=` | signals of a day (index and bullion) |

@@ -322,4 +322,5 @@ class UpOut(BaseModel):
 
     status: str
     app: str
-    market_status: MarketStatus
+    market_status: MarketStatus  # the app's first market's
+    open_markets: list[str]  # every market in its session or its pre-open

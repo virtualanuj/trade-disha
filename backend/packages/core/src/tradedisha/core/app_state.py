@@ -63,6 +63,8 @@ class AppState:
     # each market's signals, in the order they are listed (`api/signals.py`)
     signal_parts: list[SignalPart] = field(default_factory=list)
     app: AppDeclaration | None = None  # what the app is made of (`TRADEDISHA_APP`)
+    # each market's own hours, by its name; `clock` is the first one's (`/up`, spec §2.4)
+    market_clocks: dict[str, MarketClock] = field(default_factory=dict)
     # when the holiday list is next asked for, on the process's own timer
     _days_due: float = field(default=0.0, init=False, repr=False)
     # one start or swap at a time: two logins together must not both replace the session

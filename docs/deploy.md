@@ -1,10 +1,34 @@
-# Deploy TradeDisha to OCI Mumbai
+# Deploy TradeDisha
 
 **Status (25/12/2026):** Parts 1 (E84) and 2 (E85) are built; Part 2 works with a real Analytics
 Token. Part 3 (E86, the open request in [enhancements.md](enhancements.md)) is planned, not
 built: none of its files or `make` commands exist yet. Reviewed on 20/12/2026 against the code
 and Oracle's, Upstox's and WebKit's own pages; what the review changed is listed at the end. Part 4
 (26/12/2026) is another option, this Mac over Tailscale: planned, not set up.
+
+## The app and its deployment
+
+**The app is the same wherever it runs** (spec §2.4). A deployment sets the app's settings, may put a
+proxy or a tunnel in front of it, and starts, stops or replaces its bundle. It never edits the app, and
+the app never asks how it is deployed. So the types can be swapped, and a home folder can move from
+one to another.
+
+| | Local | Cloud server (Part 3) | Tailscale (Part 4) |
+|---|---|---|---|
+| App | the bundle | the same bundle | the same bundle |
+| Home | the repo, or any folder | `/srv/tradedisha` | as local |
+| In front of it | nothing | Caddy, for HTTPS | Tailscale, for HTTPS |
+| `TRADEDISHA_SIGN_IN` | off, or on | on | on |
+| `TRADEDISHA_UPSTOX_REDIRECT_URI`, for the daily login only | the default | the server's address | the Tailscale address, or the default to log in on the Mac |
+| Kept running by | the owner | systemd | the owner, with `caffeinate` |
+| Status | in use | planned | planned |
+
+- **Local** needs nothing from this document: `make start`, or a bundle's `./run.sh`.
+- The rest is alike for all of them: the app listens on `127.0.0.1`, its settings are in the home's
+  `.env`, and the markets' hours, parameters and data are the app's own business.
+- What is only a deployment's (Terraform, Caddy, systemd, Tailscale commands, `deploy.sh`) goes in
+  `deploy/` or `scripts/deploy.sh`, never in `backend/` or `frontend/`. A test checks that the app's
+  code names none of them.
 
 ## Context
 
@@ -46,7 +70,7 @@ server). Each is its own enhancement and milestone: E84, E85, E86.
 
 ## Part 1: the current parameters become the defaults (E84)
 
-**Built on 20/12/2026.**
+**Built on 20/12/2026.** This is the app's, in every deployment.
 
 `config/<section>/params.toml` seeds every new database, so the values go there. The server and
 any new install then start with them. Existing databases don't change. These are the values in
@@ -75,7 +99,7 @@ force in the Mac's `data/live.sqlite` (version 22) that differ from the files:
 
 ## Part 2: Admin → Upstox, a choice of login (E85)
 
-**Built on 20/12/2026.** The design as built is spec §14.4; what follows is the plan,
+**Built on 20/12/2026.** This is the app's, in every deployment. The design as built is spec §14.4; what follows is the plan,
 with one change since: the Analytics Token is the default, not the daily login.
 
 A new Upstox drawer in Admin, built like the cTrader one (`ctrader:api/routes.py`,
@@ -212,7 +236,9 @@ Changed:
    never `dist/`, which the Mac's app may be running from. If the server runs a different app, it
    names both and asks before switching.
 2. **Refuses while a market is open**, as a restart leaves a gap in the ticks. It asks the
-   running app (`/api/up`, over SSH, which needs no sign-in), which knows the holidays and special sessions. If the
+   running app (`/api/up`, over SSH, which needs no sign-in), which knows the holidays and special
+   sessions, and waits until its `open_markets` is empty. NSE's clock ends at 15:30, while its options
+   trade to 15:45 and shares to 16:00, so it also refuses until 16:00 for an app with NSE or shares. If the
    app can't answer, it refuses on weekdays from 08:30 to midnight IST. It always refuses 08:30
    to 09:00 IST. `FORCE=1` overrides.
 3. **Copies the database first** when the release has a new migration, with the app stopped. If
@@ -287,6 +313,10 @@ any browser                  --> Funnel :443  (public)  --+
 - **How it gets through the router:** the Mac calls out to Tailscale and keeps the line open, so there is no port to
   forward and no fixed address. Funnel gets 443, as a borrowed computer's network may block other ports.
 - **Only the owner may see it.** Upstox's policy forbids showing its data to anyone else.
+- **Cost:** Tailscale's free Personal plan is enough (checked 26/12/2026): up to 6 users, any number of devices, with
+  no end date. It is for non-commercial use only; business use needs Standard, at $8 a user a month. Funnel comes
+  with every plan, but it is in beta and has a speed limit that Tailscale does not publish and no setting changes.
+  The app needs about 0.35 Mbps for each open page.
 
 **To set it up**
 1. Install Tailscale on the Mac and the phone, and approve HTTPS and Funnel.
@@ -303,7 +333,9 @@ any browser                  --> Funnel :443  (public)  --+
 - The app is started by hand after a restart.
 - Disk: 30 GB was free on 26/12/2026, against an estimated 2.4 GB a trading day for `full` with shares. Prune
   weekly, or run `APP=nse,bullion` at about 0.74 GB.
-- The Analytics Token: the daily login returns to the Mac's own address.
+- Upstox: nothing to do with the Analytics Token. The daily login returns to the one address in
+  `TRADEDISHA_UPSTOX_REDIRECT_URI`, which must also be the Upstox app's redirect URL: as it is, log in on the
+  Mac; to log in from elsewhere, set both to the Tailscale address.
 
 **To check in the trial**
 - Prices move through Funnel and Serve (Tailscale's pages don't mention WebSockets). If not, Cloudflare Tunnel is
@@ -312,14 +344,13 @@ any browser                  --> Funnel :443  (public)  --+
 - The private address does not open without Tailscale, and the public one closes when Funnel is off.
 
 **Noted while comparing**
-- **For Part 3:** `/api/up` gives only the first market's hours, which is NSE's in `full`. `make deploy` must not rely on
-  it as it is, or it would restart the app while MCX trades.
 - **For Part 3:** the free 200 GB leaves 150 GB for data after the boot disk, not 100 GB.
 - **A rented server other than OCI:** Contabo Storage VPS 10 in India (4 GB, 300 GB) at about €8.80 a month, its
   India fee to be confirmed, or Lightsail Mumbai (2 GB, 160 GB) at $22.
 
 Sources: Tailscale [Serve](https://tailscale.com/kb/1312/serve), [Funnel](https://tailscale.com/kb/1223/funnel) and
 [pricing](https://tailscale.com/pricing) ·
+[SSD Nodes: Tailscale pricing explained](https://www.ssdnodes.com/learn/tailscale-pricing-explained) ·
 [Upstox: API usage policy](https://upstox.com/developer/api-documentation/api-usage-policy/) ·
 [Contabo Storage VPS](https://contabo.com/en/storage-vps/) · [Lightsail](https://aws.amazon.com/lightsail/pricing/)
 

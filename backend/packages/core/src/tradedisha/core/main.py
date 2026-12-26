@@ -82,6 +82,15 @@ def app_clock(
     raise RuntimeError("no market of the app gives it a clock")
 
 
+def market_clocks(
+    settings: CoreSettings, modules: list[AppModule], source: DrivenClock | None, days: MarketDays
+) -> dict[str, MarketClock]:
+    """Every market's own hours, by its name, in the app's order; a module with none is left
+    out (spec §2.4)."""
+    clocks = ((m.name, m.clock(settings, source, days)) for m in modules)
+    return {name: clock for name, clock in clocks if clock is not None}
+
+
 def build_state(settings: CoreSettings) -> AppState:
     """Construct every long-lived component. No I/O beyond opening the database. The app
     (`TRADEDISHA_APP`) picks the markets and connectors; an unknown one refuses to start."""
@@ -137,6 +146,7 @@ def build_state(settings: CoreSettings) -> AppState:
         users=users,
         signal_parts=[p for m in modules if (p := m.signal_part()) is not None],
         app=app,
+        market_clocks=market_clocks(settings, modules, driven, days),
     )
 
 

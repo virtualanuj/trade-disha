@@ -145,7 +145,8 @@ What is still open (spec §31):
   auctions on Upstox's feed, and the charges beside a real contract note.
 - `chain.strike_window` and `chain.recenter_strikes` are shown in Config but not read.
 - A signal in the last minutes before its contract stops trading is shown but cannot be traded.
-- Running an app on a cloud server is planned ([docs/deploy.md](docs/deploy.md)) and not built.
+- Running an app on a cloud server, or opening the Mac's from anywhere over Tailscale, is planned
+  ([docs/deploy.md](docs/deploy.md)) and not set up.
 
 ## Documents
 
@@ -159,7 +160,7 @@ What is still open (spec §31):
 | [docs/developer.md](docs/developer.md) | A guided reading of the code: how the suite is put together (packages, apps, the module seam, connections), a signal from tick to screen, and checklists for adding a market or a connector. |
 | [docs/dd.md](docs/dd.md) | Data dictionary: every domain and technical term used in these documents, and every table with the package that owns it. |
 | [docs/refactor.md](docs/refactor.md) | What a code change costs to test: how it was measured, what was found, and the rules that keep it low. |
-| [docs/deploy.md](docs/deploy.md) | The plan for running an app on a cloud server (enhancement 86): decisions, design and steps. Not built. |
+| [docs/deploy.md](docs/deploy.md) | Where the app can run: on your own machine, on a cloud server or on the Mac over Tailscale, always the same app (spec §2.4). The last two are plans, not set up. |
 | [docs/tdv2.md](docs/tdv2.md) | The plan for enhancement 77, the full, NSE-only and bullion-only apps, built in milestones E77.0 to E77.11 (its status table). Kept as a record; the design is in spec.md. |
 | [docs/bias_research.md](docs/bias_research.md) | Research report: how well each part of NIFTY's bias predicts, on pulled history. |
 | [docs/strike_ladder_analysis.md](docs/strike_ladder_analysis.md) | Analysis (not built): what signals for ATM ±3 strikes would take. |
