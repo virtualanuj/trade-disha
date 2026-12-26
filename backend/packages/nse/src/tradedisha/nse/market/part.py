@@ -438,6 +438,7 @@ class NseMarket(MarketPart):
             chains=self.chains.chains,
             conn=s.conn,
             feed_live=self.live,
+            max_late_ms=self.settings.feed_live_max_tick_age_ms,
             enforce_hours=s.enforce_hours,
             market_open=self.settings.market_open,
             market_close=self.settings.market_close,

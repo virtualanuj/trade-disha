@@ -136,6 +136,7 @@ NEW = (
     *("nse.macro.fii_", "nse.macro.dii_", "nse.factors.fii_", "nse.factors.dii_"),
     *("nse.signal.level_greeks", "nse.signal.max_decay_pct", "nse.signal.decay_minutes"),
     *("nse.bias.entry_ceiling", "bullion.bullion.entry_ceiling"),
+    "nse.premium.confirmation_full_rise",
 )
 
 

@@ -49,6 +49,53 @@ def test_volume_is_delta_of_cumulative_and_vwap_accumulates() -> None:
     assert b.vwap("F") == (102 * 300 + 104 * 100) / 400
 
 
+def _three_minutes_and_one_open() -> CandleBuilder:
+    """Minutes 0 to 2 closed (volumes 300, 100, 200) and minute 3 open with 400 so far."""
+    b = CandleBuilder()
+    b.apply(tick(T0, 100.0, vol=1_000))
+    b.apply(tick(T0 + 10_000, 102.0, vol=1_300))
+    b.apply(tick(T0 + M, 104.0, vol=1_400))
+    b.apply(tick(T0 + 2 * M, 106.0, vol=1_600))
+    b.apply(tick(T0 + 3 * M, 108.0, vol=1_800))
+    b.apply(tick(T0 + 3 * M + 5_000, 110.0, vol=2_000))
+    return b
+
+
+def test_bars_up_to_a_minute_leave_the_later_ones_out() -> None:
+    b = _three_minutes_and_one_open()
+    assert [c.minute_ts for c in b.upto("F", T0 + M)] == [T0, T0 + M]
+    assert b.upto("F", T0 - M) == []
+    assert b.upto("unknown", T0) == []
+
+
+def test_bars_up_to_the_minute_still_open_include_it_as_it_stands() -> None:
+    """A key whose next minute has not ticked yet: its bar of the minute asked for is the
+    open one, and it is that minute's all the same."""
+    b = _three_minutes_and_one_open()
+    bars = b.upto("F", T0 + 3 * M)
+    assert [(c.minute_ts, c.close) for c in bars] == [
+        (T0, 102.0),
+        (T0 + M, 104.0),
+        (T0 + 2 * M, 106.0),
+        (T0 + 3 * M, 110.0),
+    ]
+    assert [c.minute_ts for c in b.upto("F", T0 + 2 * M)][-1] == T0 + 2 * M  # not the open one
+
+
+def test_the_vwap_as_it_stood_at_a_minute() -> None:
+    b = _three_minutes_and_one_open()
+    assert b.vwap("F") == (102 * 300 + 104 * 100 + 106 * 200) / 600  # closed bars only
+    assert b.vwap("F", upto=T0 + 2 * M) == b.vwap("F")
+    assert b.vwap("F", upto=T0 + M) == pytest.approx((102 * 300 + 104 * 100) / 400)
+    assert b.vwap("F", upto=T0) == pytest.approx(102.0)
+    assert b.vwap("F", upto=T0 - M) is None  # nothing traded by then
+    # the open bar counts when it is the minute asked for
+    assert b.vwap("F", upto=T0 + 3 * M) == pytest.approx(
+        (102 * 300 + 104 * 100 + 106 * 200 + 110 * 400) / 1_000
+    )
+    assert b.vwap("unknown", upto=T0) is None
+
+
 def test_late_tick_is_ignored_and_listener_fires() -> None:
     b = CandleBuilder()
     seen: list[int] = []

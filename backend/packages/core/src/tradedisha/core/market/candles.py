@@ -349,9 +349,48 @@ class CandleBuilder:
         s = self._series.get(key)
         return s.current if s else None
 
-    def vwap(self, key: str) -> float | None:
+    def upto(self, key: str, minute_ts: int) -> list[Candle]:
+        """A key's bars up to and including the one starting at `minute_ts`: the closed ones,
+        and the bar still open when it is that one. A key closes a bar at its own next tick, so
+        when another key's tick is what ends the minute, this key's bar of it is still open,
+        and when several minutes close together the closed bars run past the one asked for."""
         s = self._series.get(key)
-        return s.vwap if s else None
+        if s is None:
+            return []
+        out = s.closed[: len(s.closed) - self._later(s, minute_ts)]
+        cur = s.current
+        if cur is not None and cur.minute_ts == minute_ts:
+            out.append(cur)
+        return out
+
+    def vwap(self, key: str, upto: int | None = None) -> float | None:
+        """The day's VWAP over the bars closed; with `upto`, as it stood at the end of the bar
+        starting then: later bars taken out, and the open bar counted when it is that one."""
+        s = self._series.get(key)
+        if s is None:
+            return None
+        if upto is None:
+            return s.vwap
+        pv, v = s.pv_sum, s.v_sum
+        later = self._later(s, upto)
+        for c in s.closed[len(s.closed) - later :] if later else ():
+            pv -= c.close * c.volume
+            v -= c.volume
+        cur = s.current
+        if cur is not None and cur.minute_ts == upto:
+            pv += cur.close * cur.volume
+            v += cur.volume
+        return pv / v if v > 0 else None
+
+    @staticmethod
+    def _later(s: _Series, minute_ts: int) -> int:
+        """How many of a key's closed bars start after `minute_ts` (they are in time order)."""
+        n = 0
+        for c in reversed(s.closed):
+            if c.minute_ts <= minute_ts:
+                break
+            n += 1
+        return n
 
 
 class CandleStore:

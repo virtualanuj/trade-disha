@@ -74,6 +74,7 @@ class IndexPaperHarness:
             chains={"NIFTY": self.chain},
             conn=self.conn,
             feed_live=lambda: self.feed_live,
+            max_late_ms=5_000,
             enforce_hours=enforce_hours,
             market_open=time(9, 15),
             market_close=time(15, 30),

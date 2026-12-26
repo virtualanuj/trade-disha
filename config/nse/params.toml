@@ -44,6 +44,7 @@ premium_roc_full_spread = 20.0 # CE minus PE rate-of-change spread (%) for full 
 iv_change_minutes = 15
 iv_full_change = 2.0           # IV change (percentage points) for full strength
 confirmation_minutes = 5
+confirmation_full_rise = 10.0  # rise of the move's own premium (%) for a full confirmation
 divergence_score = -0.5        # vote when premiums disagree with the spot move
 
 [flow]                         # order-flow score, -1 (selling) to +1 (buying); starting values, to be tuned on shadow data

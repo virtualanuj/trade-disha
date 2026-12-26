@@ -103,8 +103,10 @@ class BiasEngine:
         p = self._params()
         r = self._resolved[index]
         spot = self._candles.closed(r.spot.instrument_key)
-        fut = self._candles.closed(r.future.instrument_key)
-        fut_vwap = self._candles.vwap(r.future.instrument_key)
+        # the future by time, not as its bars stand: the spot's tick ends the minute, often
+        # before the future's own next tick has closed its bar of it (spec §20.1)
+        fut = self._candles.upto(r.future.instrument_key, minute_ts)
+        fut_vwap = self._candles.vwap(r.future.instrument_key, upto=minute_ts)
         chain = self._chains[index]
         results = run_indicators(spot, fut, fut_vwap, chain, p)
         if self._macro is not None:

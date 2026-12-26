@@ -194,6 +194,14 @@ class Premium(BaseModel):
     confirmation_minutes: int = Field(
         5, ge=1, le=60, description="Minutes of spot move that the premiums are asked to confirm."
     )
+    confirmation_full_rise: float = Field(
+        10.0,
+        gt=0,
+        description=(
+            "Rise of the move's own premium (calls on a rise, puts on a fall), in percent, at"
+            " which the confirmation vote is at full strength."
+        ),
+    )
     divergence_score: float = Field(
         -0.5,
         ge=-1,
@@ -656,6 +664,7 @@ NSE_GUIDE: dict[str, Guide] = {
     "premium.iv_change_minutes": g(WIN_UP, WIN_DOWN, f"{SIG}4.3"),
     "premium.iv_full_change": g(FULL_UP, FULL_DOWN, f"{SIG}4.3"),
     "premium.confirmation_minutes": g(WIN_UP, WIN_DOWN, f"{SIG}4.3"),
+    "premium.confirmation_full_rise": g(FULL_UP, FULL_DOWN, f"{SIG}4.3"),
     "premium.divergence_score": g(
         "closer to 0: a divergence between premiums and spot matters less",
         "towards -1: a divergence pulls harder against the move",

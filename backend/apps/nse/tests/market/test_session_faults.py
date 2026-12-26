@@ -4,7 +4,11 @@ from datetime import date
 from functools import partial
 from pathlib import Path
 
+import pytest
+
+from tradedisha.core.engine.aggregator import Bias
 from tradedisha.core.feed.provider import Tick
+from tradedisha.nse.engine import bias as bias_engine
 from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
 from tradedisha.testsupport.app import eventually
@@ -58,3 +62,38 @@ async def test_replayed_outage_is_logged_and_recentre_resubscribes(tmp_path: Pat
     finally:
         await session.stop()
         conn.close()
+
+
+async def test_no_signal_fires_on_the_minutes_an_outage_left(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The first tick after an outage closes every minute missed, and each gets its bias. The
+    feed is live again by then, so nothing but the minute's own lateness stops a signal with
+    a moment inside the outage on it (spec §5.3)."""
+    strong = Bias(0.9, "Bullish", 90, {}, {}, [], False)
+    monkeypatch.setattr(bias_engine, "aggregate", lambda *_, **__: strong)
+    session, _ = make_session(
+        tmp_path, at(10, 0), app="nse", feed_provider="replay", replay_drop=["10:01:00-10:05:30"]
+    )
+    conn = session.conn
+    r = resolve_index(build_synthetic_master(DAY), "NIFTY", DAY, 25_000.0, strike_window=2)
+    atm = next(pair for pair in r.strikes if pair.strike == r.atm)
+    ticks = [Tick(key=atm.ce.instrument_key, ts=at(10, 0), ltp=150.0, oi=1000, iv=0.14)]
+    ticks += [
+        Tick(key=r.spot.instrument_key, ts=at(10, 0) + sec * 1000, ltp=25_000.0)
+        for sec in range(8 * 60 + 1)  # 10:00:00 .. 10:08:00, a tick a second
+    ]
+    record(session, ticks)
+
+    await session.start()
+    try:
+        await session.feed_ended.wait()
+        fired = [int(row["ts_fired"]) for row in conn.execute("SELECT ts_fired FROM signals")]
+        biases = conn.execute("SELECT COUNT(*) FROM bias_minutes").fetchone()[0]
+    finally:
+        await session.stop()
+        conn.close()
+    assert biases >= 7  # the missed minutes' biases are kept all the same
+    assert fired  # one fires once the prices are back
+    assert not [t for t in fired if at(10, 1) <= t < at(10, 5, 30)]
+    assert min(fired) == at(10, 6)  # at the first minute to close on time

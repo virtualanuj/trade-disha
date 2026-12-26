@@ -110,6 +110,22 @@ def test_a_new_minutes_first_option_tick_is_not_in_the_minute_it_closes() -> Non
     assert chain.rows[25_000].ce.ltp == 150.0  # the tick still lands, in the new minute
 
 
+def test_a_closed_minute_keeps_every_strikes_premiums() -> None:
+    """The premium votes compare one strike across minutes, whichever was at the money
+    (spec §20.3), so each minute keeps the call's and the put's price of every strike."""
+    mgr = _mgr([])
+    chain = mgr.chains["NIFTY"]
+    away = chain.rows[25_050]
+    _tick(mgr, chain.rows[25_000].ce.key, 60_000, 100.0)
+    _tick(mgr, away.ce.key, 60_500, 80.0)
+    _tick(mgr, away.pe.key, 61_000, 130.0)
+    _tick(mgr, away.ce.key, 120_500, 85.0)  # closes 60_000
+    snap = chain.history[-1]
+    assert snap.premiums(25_050) == (80.0, 130.0)
+    assert snap.premiums(25_000) == (100.0, None)
+    assert snap.premiums(99_000) == (None, None)  # a strike the chain did not hold
+
+
 def test_a_new_minutes_first_spot_tick_recentres_after_the_close() -> None:
     changes: list[SubscriptionChange] = []
     mgr = _mgr(changes)

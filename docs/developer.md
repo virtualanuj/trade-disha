@@ -384,7 +384,9 @@ Tests: `backend/packages/upstox/tests/feed/test_upstox.py` (decoding),
    - Each leg gets its minute's OI change and its **build-up** (long or short build-up,
      covering, unwinding) from the signs of Δprice and ΔOI.
    - The chain appends a `ChainSnapshotMinute` to `history` (the last 60 minutes): ATM,
-     PCR, max pain, spot, the ATM call and put prices, and the ATM IV.
+     PCR, max pain, spot, the ATM call and put prices, the ATM IV, and every other
+     strike's call and put price (`premiums(strike)`: the premium votes follow one strike
+     across a re-centre, spec §20.3).
    - Each minute is also written to `chain_minutes` (`nse:store/chain.py`).
 4. **Re-centring.** When the ATM moves `TRADEDISHA_RECENTER_STRIKES` (2) strikes from the
    window's centre, `_maybe_recenter`:
@@ -423,8 +425,10 @@ It calls `evaluate(index, minute_ts)`:
 1. `p = self._params()`: the parameters in force **now**. A save in the Config drawer
    applies from the next minute close, never mid-evaluation.
 2. It gathers the inputs:
-   - closed spot candles and closed future candles;
-   - the future's VWAP;
+   - the closed spot candles;
+   - the future's candles and VWAP **up to this minute** (`CandleBuilder.upto`,
+     `vwap(key, upto=...)`): the future closes its candle at its own next tick, often after
+     the spot's, so its candle of the minute may still be open (spec §20.1);
    - the index's `ChainState`, with its 60-minute history.
 3. `run_indicators(...)` gives the nine votes (step 5). `self._macro(index, minute_ts)`
    (`NseMarket.macro_votes`) adds the macro group.
@@ -542,6 +546,9 @@ it shares with bullion are in `core:engine/signal_common.py`). Each engine runs 
 **At every minute close, `on_bias(b)`:**
 
 1. `now = b.minute_ts + 60_000`. `_expire_lapsed(now)` ends signals past their TTL.
+   Then `_missed`: a minute the feed was silent through (evaluated more than the liveness
+   age after it closed, or its index candle carried forward) stops here with the gate
+   `feed_down`: no reversal, no set-up, no signal (spec §21.1).
 2. **Reversal check** (`_reversed`): an active signal ends `reversed` when |bias| falls
    inside the neutral band or the bias changes sign.
 3. **Re-arm** (`rearm_hysteresis`, off by default): after a signal ends, the same side

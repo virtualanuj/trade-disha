@@ -63,7 +63,10 @@ def hold_option_prices(client: TestClient) -> None:
 
 
 def _last_minute(s: Session) -> int:
-    return s.clock.now_ms() // 60_000 * 60_000 - 60_000
+    """The start of a minute that closes this instant: the signal engines fire nothing on a
+    minute evaluated long after it closed (spec §5.3), and a test pushes its minute at any
+    second of the clock."""
+    return s.clock.now_ms() - 60_000
 
 
 def fire_index_signal(client: TestClient, index: str = "NIFTY") -> str:

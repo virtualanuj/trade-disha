@@ -363,12 +363,33 @@ outage ending), in three signal sums, and in copies of the same logic that had d
 - A prune leaves half the event loop to the rest of the app, so it takes about half as long again
   (two minutes for 11.6 million rows) and the prices and the page do not stall.
 
+- *The signals.* A minute counts as missed when it is worked out later than its market's own age of a
+  live feed after it was due (5 s for NIFTY, 15 s after the offset for the metals), or, for NIFTY, when
+  the index did not tick in it. It fires nothing, ends no signal as reversed and sets no side up; its
+  bias is still stored and a signal on offer still lapses. The card's reason is the one it has for a
+  silent feed. A metal's quiet minute is an ordinary one and is not counted as missed.
+- The premium votes follow the strike at the money now back through the window; `iv_change` is left
+  comparing each minute's own at-the-money IV. "A 10 % rise is a full vote" became the parameter
+  `premium.confirmation_full_rise`.
+- The future's VWAP is taken at the minute too, not its close alone: one vote reads both.
+- On expiry day an option with no delta, or one of 0, gets the percentage levels. Its levels were one
+  tick either side of the entry.
+- A replay flat out now closes a metal's minute when the clock says it has ended, as the app does
+  live, so a contract that does not trade for a while into the next minute is worked out at its
+  offset in both.
+
 **Where (part 1):** `trade:trades.py`, `trade:trade_store.py`, `trade:shares/book.py`,
 `trade:shares/events.py`, `trade:api/common.py`; `core:connections/hub.py`, `core:market/session.py`,
 `core:store/ticks.py`, `core:main.py`, `core:logs.py`, `core:api/invalid.py`; `nse:market/part.py`;
 `bullion:market/us_events.py`, `bullion:market/part.py`; `ctrader:connection.py`, `ctrader:auth.py`,
 `ctrader:feed/stream.py`; `upstox:feed/client.py`; spec §6.1, §8.1, §8.12, §8.13, §9.2, §10.7, §14.2,
 §10.1, §15.1, §15.2, §26, §28.
+
+**Where (part 2):** `core:engine/signal_common.py` (`caught_up`), `core:market/candles.py` (`upto`,
+`vwap(upto=)`), `nse:engine/signals.py`, `nse:engine/bias.py`, `nse:indicators/premium.py`,
+`nse:market/chain.py`, `nse:parameters.py`, `bullion:engine/signals.py`, `bullion:engine/desk.py`;
+spec §5.3, §20.1, §20.3, §21.1, §21.2, §26; signal.md §4.1, §4.3, §7.1, §19; signal_accuracy.md
+(Faults, Log).
 
 ## Open
 

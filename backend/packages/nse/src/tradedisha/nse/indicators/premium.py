@@ -1,14 +1,25 @@
 """Premium-behaviour group: CE vs PE momentum, IV change, premium confirmation. Spec §20.3.
 
-All three read the chain's per-minute history of ATM leg values.
+All three read the chain's per-minute history. The two that measure a premium's change follow
+one strike, the one at the money now, across the window: at the money moves with the spot, and
+the next strike's call costs less by about half the step, which is no fall in premium.
 """
 
 from __future__ import annotations
 
 from tradedisha.core.indicators import IndicatorResult, clamp, warming
 from tradedisha.core.indicators.series import roc_pct
-from tradedisha.nse.market.chain import ChainState
+from tradedisha.nse.market.chain import ChainSnapshotMinute, ChainState
 from tradedisha.nse.parameters import Premium
+
+
+def _changes(now: ChainSnapshotMinute, then: ChainSnapshotMinute) -> tuple[float, float] | None:
+    """The % change of the call and of the put of the strike at the money now, since `then`;
+    None while either had no price at either end."""
+    ce, pe = now.premiums(now.atm)
+    ce_then, pe_then = then.premiums(now.atm)
+    roc_ce, roc_pe = roc_pct(ce, ce_then), roc_pct(pe, pe_then)
+    return None if roc_ce is None or roc_pe is None else (roc_ce, roc_pe)
 
 
 def premium_momentum(chain: ChainState, p: Premium) -> IndicatorResult:
@@ -17,11 +28,10 @@ def premium_momentum(chain: ChainState, p: Premium) -> IndicatorResult:
     need = p.premium_roc_minutes + 1
     if len(hist) < need:
         return warming("premium_momentum", "premium", need, len(hist))
-    now, then = hist[-1], hist[-need]
-    roc_ce = roc_pct(now.atm_ce_ltp, then.atm_ce_ltp)
-    roc_pe = roc_pct(now.atm_pe_ltp, then.atm_pe_ltp)
-    if roc_ce is None or roc_pe is None:
+    changes = _changes(hist[-1], hist[-need])
+    if changes is None:
         return warming("premium_momentum", "premium", need, 0)
+    roc_ce, roc_pe = changes
     spread = roc_ce - roc_pe
     score = clamp(spread / p.premium_roc_full_spread)
     return IndicatorResult(
@@ -70,22 +80,22 @@ def premium_confirmation(chain: ChainState, p: Premium) -> IndicatorResult:
     if now.spot is None or then.spot is None:
         return warming("premium_confirmation", "premium", need, 0)
     d_spot = now.spot - then.spot
-    roc_ce = roc_pct(now.atm_ce_ltp, then.atm_ce_ltp)
-    roc_pe = roc_pct(now.atm_pe_ltp, then.atm_pe_ltp)
-    if roc_ce is None or roc_pe is None:
+    changes = _changes(now, then)
+    if changes is None:
         return warming("premium_confirmation", "premium", need, 0)
+    roc_ce, roc_pe = changes
     if d_spot == 0:
         return IndicatorResult(
             "premium_confirmation", "premium", 0.0, "spot flat; nothing to confirm", value={}
         )
-    # the leg must rise, and by at least as much as the other leg fell; a 10% rise is full
+    # the leg must rise, and by at least as much as the other leg fell
     if d_spot > 0:
         agrees = roc_ce > 0 and roc_ce >= -roc_pe
-        score = clamp(roc_ce / 10) if agrees else p.divergence_score
+        score = clamp(roc_ce / p.confirmation_full_rise) if agrees else p.divergence_score
         note = "calls confirm the up-move" if agrees else "divergence: spot up but calls lag"
     else:
         agrees = roc_pe > 0 and roc_pe >= -roc_ce
-        score = -clamp(roc_pe / 10) if agrees else -p.divergence_score
+        score = -clamp(roc_pe / p.confirmation_full_rise) if agrees else -p.divergence_score
         note = "puts confirm the down-move" if agrees else "divergence: spot down but puts lag"
     return IndicatorResult(
         "premium_confirmation",

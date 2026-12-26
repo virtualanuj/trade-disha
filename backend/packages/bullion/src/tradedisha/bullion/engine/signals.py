@@ -42,11 +42,12 @@ from tradedisha.core.engine.signal_common import (
     Signal,
     SignalStore,
     Status,
+    caught_up,
     rescale_levels,
     round_levels,
 )
 from tradedisha.core.indicators.levels import atr_levels, atr_now, clamp_distance
-from tradedisha.core.market.candles import Candle
+from tradedisha.core.market.candles import MINUTE_MS, Candle
 
 log = logging.getLogger(__name__)
 
@@ -96,6 +97,7 @@ class BullionSignalEngine:
         params: Callable[[], BullionParams],
         conn: sqlite3.Connection,
         feed_live: Callable[[], bool],
+        max_late_ms: int,
         enforce_hours: bool,
         on_signal: Callable[[Signal], None] | None = None,
         config_version: Callable[[], int | None] | None = None,
@@ -103,13 +105,16 @@ class BullionSignalEngine:
         above_ceiling: bool = False,
     ) -> None:
         """`feed_live` is bullion liveness, not NSE's. `events` are the US data releases
-        that pause signals. `enforce_hours` False drops the MCX hours gate."""
+        that pause signals. `enforce_hours` False drops the MCX hours gate. A minute
+        evaluated more than `max_late_ms` after it was due (the age of a live bullion feed)
+        was closed in the catch-up after an outage."""
         self._tracker = tracker
         self._events = events
         self._clock = clock
         self._params = params
         self.store = SignalStore(conn)
         self._feed_live = feed_live
+        self._max_late_ms = max_late_ms
         self._enforce_hours = enforce_hours
         self._on_signal = on_signal
         self._config_version = config_version
@@ -128,6 +133,11 @@ class BullionSignalEngine:
         threshold = p.bullion.entry_threshold
         self._expire_lapsed(now)
         self._end_waiting_for_event(now, p)
+        due = b.minute_ts + MINUTE_MS + p.bullion.eval_offset_seconds * 1000
+        if caught_up(due, now, self._max_late_ms):
+            # no reversal and no signal on a minute MCX was silent through (spec §5.3)
+            self.gates[metal] = Gate(metal, b.minute_ts, False, "feed_down")
+            return
 
         current = self.active.get(metal)
         if current is not None and self._reversed(current, bias, p):

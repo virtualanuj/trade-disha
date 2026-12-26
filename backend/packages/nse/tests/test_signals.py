@@ -9,6 +9,7 @@ import pytest
 from tradedisha.core.engine.signal_common import Signal, round_to_tick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.indicators.greeks import bs_delta
+from tradedisha.core.market.candles import Candle
 from tradedisha.nse.engine.signals import OPTION_TICK
 from tradedisha.testsupport.clock import M
 from tradedisha.testsupport.nse_params import nse_params
@@ -78,6 +79,50 @@ def test_outside_hours_and_feed_down() -> None:
     assert h.reason() == "feed_down"
 
 
+@pytest.mark.parametrize(
+    ("late_s", "reason"),
+    [(0, None), (4, None), (6, "feed_down"), (240, "feed_down")],
+)
+def test_a_minute_closed_long_after_its_time_fires_nothing(late_s: int, reason: str | None) -> None:
+    """After an outage the first tick closes every minute missed at once (spec §5.3). The feed
+    is live again by then, but those minutes' biases are of prices minutes old: none fires."""
+    h = IndexSignalHarness()
+    h.minute(10, 0, 0.9, late_s=late_s)
+    assert h.reason() == reason
+    assert [e.status for e in h.events] == ([] if reason else ["active"])
+
+
+def test_a_minute_the_index_did_not_tick_in_fires_nothing() -> None:
+    """The last minute of an outage can close just as the prices come back: on time by the
+    clock, but its candle is the one before carried forward."""
+    h = IndexSignalHarness()
+    h.spot = [Candle("S", at(TODAY, 10, 0) - M, 25_000, 25_000, 25_000, 25_000, 0, True)]
+    h.minute(10, 0, 0.9)
+    assert h.reason() == "feed_down"
+    assert h.events == []
+    h.spot.append(Candle("S", at(TODAY, 10, 0), 25_000, 25_010, 24_990, 25_005, 0, False))
+    h.minute(10, 1, 0.9)
+    assert h.reason() is None
+
+
+def test_a_minute_closed_long_after_its_time_sets_no_side_up() -> None:
+    h = trig()
+    h.minute(10, 0, 0.40, late_s=240)
+    assert h.reason() == "feed_down"
+    h.flow(10, 4, 10, 0.5)
+    h.flow(10, 4, 20, 0.5)
+    assert h.events == []
+
+
+def test_an_active_signal_still_lapses_through_minutes_closed_late() -> None:
+    h = IndexSignalHarness()
+    h.minute(10, 0, 0.9)
+    for m in range(1, 7):  # the outage's minutes, all closed at 10:07
+        h.minute(10, m, 0.9, late_s=(7 - m) * 60)
+    assert [e.status for e in h.events] == ["active", "lapsed"]
+    assert "NIFTY" not in h.engine.active
+
+
 def test_the_hours_gate_judges_the_day_of_the_moment_given() -> None:
     """The clock reads a Thursday; a moment on the Saturday after is out of hours."""
     h = IndexSignalHarness()
@@ -106,6 +151,20 @@ def test_expiry_day_uses_points_via_delta_and_13_00_cutoff() -> None:
     h.engine.mark_traded(s.id, s.ts_fired + 1000)
     h.minute(13, 1, 0.9, day=EXPIRY)
     assert h.reason() == "outside_hours"
+
+
+def test_an_expiry_day_option_with_no_delta_gets_percentage_levels() -> None:
+    """The feed says a delta of 0 (a far strike in its last hours): the index's points through
+    it are no distance at all, and the levels would sit one tick either side of the entry."""
+    h = IndexSignalHarness(day=EXPIRY)
+    row = h.chain.rows[h.chain.atm]
+    h.chain.apply(Tick(key=row.ce.key, ts=3, ltp=150.0, delta=0.0))
+    h.minute(10, 0, 0.7, day=EXPIRY)
+    s = h.engine.active["NIFTY"]
+    sg = h.params.signal
+    assert s.target_basis == "pct"
+    assert s.target_price == round_to_tick(150 * (1 + sg.target_pct / 100), OPTION_TICK)
+    assert s.stop_price == round_to_tick(150 * (1 + sg.stop_pct / 100), OPTION_TICK)
 
 
 def test_an_expiry_day_delta_worked_out_here_uses_the_feeds_iv() -> None:

@@ -221,6 +221,57 @@ def test_the_premium_votes_measure_their_own_window_in_percent() -> None:
     assert confirmation.score == pytest.approx(roc_ce / 10)  # a 10 % rise is a full vote
 
 
+def _recentred(then_25050: tuple[float, float | None] | None) -> ChainState:
+    """Six minutes with the spot rising 60 points: at the money is 25,000 for three minutes
+    and 25,050 after. The 25,050 call goes 75 to 90 and its put 125 to 112.5; the 25,000 legs
+    stood at 100 each while that strike was at the money."""
+    c = _chain()
+    for i in range(6):
+        atm = 25_000.0 if i < 3 else 25_050.0
+        ce, pe = (100.0, 100.0) if i < 3 else (75 + i * 3.0, 125 - i * 2.5)
+        other = {25_050.0: then_25050} if i == 0 and then_25050 is not None else {}
+        c.history.append(
+            ChainSnapshotMinute(i * M, atm, 1.0, atm, 25_000 + i * 12.0, ce, pe, 12.0, other)
+        )
+    return c
+
+
+def test_the_premium_votes_follow_one_strike_through_a_recentre() -> None:
+    """At the money moved up a strike inside the window: the 25,050 call now is compared with
+    the 25,050 call then (+20 %), not with the 25,000 call that was at the money then (-10 %)."""
+    c = _recentred((75.0, 125.0))
+
+    momentum = premium_momentum(c, P.premium)
+    assert momentum.value == pytest.approx({"roc_ce": 20.0, "roc_pe": -10.0, "spread": 30.0})
+    assert momentum.score == 1.0
+
+    confirmation = premium_confirmation(c, P.premium)
+    assert confirmation.score == 1.0
+    assert "calls confirm" in confirmation.note
+
+
+def test_the_premium_votes_wait_when_the_strike_had_no_price_then() -> None:
+    c = _recentred(None)  # 25,050 had not traded five minutes ago
+    assert premium_momentum(c, P.premium).quality == "warming"
+    assert premium_confirmation(c, P.premium).quality == "warming"
+    c = _recentred((75.0, None))  # nor one whose put alone had not
+    assert premium_momentum(c, P.premium).quality == "warming"
+    assert premium_confirmation(c, P.premium).quality == "warming"
+
+
+@pytest.mark.parametrize(("full", "score"), [(10.0, 0.5), (5.0, 1.0), (20.0, 0.25)])
+def test_the_rise_that_fully_confirms_a_move_is_a_parameter(full: float, score: float) -> None:
+    c = _chain()
+    for i in range(6):
+        _hist(c, i, ce=100 + i, pe=100 - i, iv=12, spot=25_000 + i * 10)  # calls +5 %
+    p = P.premium.model_copy(update={"confirmation_full_rise": full})
+    assert premium_confirmation(c, p).score == pytest.approx(score)
+    down = _chain()  # and the same for the puts on a fall
+    for i in range(6):
+        _hist(down, i, ce=100 - i, pe=100 + i, iv=12, spot=25_000 - i * 10)
+    assert premium_confirmation(down, p).score == pytest.approx(-score)
+
+
 def test_premium_confirmation_waits_for_its_window_and_a_spot_at_both_ends() -> None:
     c = _chain()
     for i in range(P.premium.confirmation_minutes):

@@ -656,6 +656,15 @@ research factors --live --index SILVER                # B5.1
 4. **A signal that reaches neither level records no closing price.** `signal_outcomes` keeps
    the price 15 minutes on, not at the horizon's end, so the report reads it from the chain.
    *Not changed.*
+5. **Three faults in how a minute was worked out**, found by the review of the code (enhancement
+   114) and *fixed on 27/12/2026*: the minutes an outage left could fire a signal; the premium
+   votes compared the call at the money now with the call that was at the money five minutes
+   ago, another strike after a re-centre; and the VWAP vote read a future close one minute old in
+   about 85 % of minutes. **The series breaks here:** every table above is of the votes as they
+   were. Under the corrected ones the replay's baseline (A2, today's rule) is 57 signals over 17
+   days, 33.3 / 47.4 / 19.3, +₹174 (± 240), PF 1.37, against 53, 35.8 / 45.3 / 18.9, +₹224
+   (± 202), PF 1.50: more signals, and no difference beyond the error. The live record from the
+   first trading day after 27/12/2026 is of the corrected votes (once the app runs the new build).
 
 ## Log
 
@@ -664,3 +673,4 @@ research factors --live --index SILVER                # B5.1
 | 16/12/2026 | 16/12/2026 | [bias_research.md](bias_research.md): NIFTY's factors by rank IC over 22 replayed days; the re-weighted bias, rejected; threshold 0.65 proposed |
 | 26/12/2026 | 24/12/2026 | Enhancement 113 built the entry ceiling. On NIFTY's replay the signals above 0.80 did well, so its ceiling stays off; the metals' is the owner's to set (B7.3) |
 | 26/12/2026 | 24/12/2026 | This document. The `signals` report. NIFTY: 28 replayed days; threshold confirmed; time of day; day before expiry; what the index has to do; decay. MCX: gold's and silver's signals scored for the first time; level sizes; the cap on strength; chasing; the session |
+| 27/12/2026 | 24/12/2026 | Enhancement 114 corrected three faults in the votes and the signals (Faults, 5). The replay's baseline under them: 57 signals, 17 days, 33.3 / 47.4 / 19.3, +₹174 (± 240), PF 1.37. A2 to A7 are not redone: the threshold, time-of-day and expiry findings were made on the votes as they were, and are to be measured again |

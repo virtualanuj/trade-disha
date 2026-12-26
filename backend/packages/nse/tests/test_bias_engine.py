@@ -63,6 +63,73 @@ def test_engine_runs_on_spot_close_and_uses_latest_params() -> None:
     assert seen[-1].bias.label == "Neutral"
 
 
+def _future_read(seen: list[BiasComputed]) -> dict[int, tuple[float, float] | None]:
+    """The future's close and the day's VWAP each minute's bias read, from its VWAP vote's
+    evidence; None while the day has no VWAP (the future's first minute has no volume of its
+    own: the feed's volume is the day's total)."""
+    votes = {
+        b.minute_ts // M: c.result.value
+        for b in seen
+        for c in b.bias.contributions
+        if c.result.name == "vwap_position"
+    }
+    return {m: (v["close"], v["vwap"]) if "close" in v else None for m, v in votes.items()}
+
+
+# what every order of arrival must read: the minute's own close, the VWAP up to that minute
+OWN_MINUTES = {
+    0: None,
+    1: (25_045.0, 25_045.0),
+    2: (25_050.0, 25_047.5),
+    3: (25_055.0, 25_050.0),
+}
+
+
+def _engine(seen: list[BiasComputed]) -> tuple[CandleBuilder, str, str]:
+    master = build_synthetic_master(TODAY)
+    r = resolve_index(master, "NIFTY", TODAY, 25_000.0, strike_window=3)
+    candles = CandleBuilder()
+    BiasEngine(
+        candles=candles,
+        chains={"NIFTY": ChainState.from_resolved(r)},
+        resolved={"NIFTY": r},
+        params=nse_params,
+        conn=connect(":memory:"),
+        on_bias=seen.append,
+    )
+    return candles, r.spot.instrument_key, r.future.instrument_key
+
+
+@pytest.mark.parametrize("first", ["future", "spot"])
+def test_a_minutes_bias_reads_the_futures_own_minute_whichever_ticks_first(first: str) -> None:
+    """The spot's first tick of the next minute starts the evaluation. When it arrives before
+    the future's, the future's candle of the minute is still open: it is that minute's all the
+    same, and the one before is a minute old."""
+    seen: list[BiasComputed] = []
+    candles, spot, fut = _engine(seen)
+    order = (fut, spot) if first == "future" else (spot, fut)
+    for i in range(5):
+        for key in order:
+            ltp = 25_040.0 + i * 5 if key == fut else 25_000.0 + i * 5
+            candles.apply(Tick(key=key, ts=i * M, ltp=ltp, volume=1_000 * (i + 1)))
+
+    assert _future_read(seen) == OWN_MINUTES
+
+
+def test_minutes_closed_together_each_read_the_futures_own_minute() -> None:
+    """The index stood still at its source for three minutes while the future traded; its next
+    tick closes them together, and each is evaluated on the future as it stood at that minute,
+    not on the future's latest close and VWAP."""
+    seen: list[BiasComputed] = []
+    candles, spot, fut = _engine(seen)
+    candles.apply(Tick(key=spot, ts=0, ltp=25_000.0))
+    for i in range(5):
+        candles.apply(Tick(key=fut, ts=i * M, ltp=25_040.0 + i * 5, volume=1_000 * (i + 1)))
+    candles.apply(Tick(key=spot, ts=4 * M + 1_000, ltp=25_020.0))
+
+    assert _future_read(seen) == OWN_MINUTES
+
+
 def test_macro_evidence_joins_the_bias_with_its_share() -> None:
     master = build_synthetic_master(TODAY)
     r = resolve_index(master, "NIFTY", TODAY, 25_000.0, strike_window=3)

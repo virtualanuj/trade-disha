@@ -76,6 +76,7 @@ class ChallengerHook:
             chains=nse.chains.chains,
             conn=s.conn,  # the replay's own database
             feed_live=nse.live,
+            max_late_ms=nse.settings.feed_live_max_tick_age_ms,
             enforce_hours=s.enforce_hours,
             market_open=nse.settings.market_open,
             market_close=nse.settings.market_close,

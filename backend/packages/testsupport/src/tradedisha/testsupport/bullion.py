@@ -149,6 +149,7 @@ class SignalHarness:
             params=lambda: self.params,
             conn=self.conn,
             feed_live=lambda: self.live,
+            max_late_ms=15_000,
             enforce_hours=True,
             on_signal=self.fired.append,
             config_version=lambda: 1,

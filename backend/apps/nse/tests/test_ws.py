@@ -87,15 +87,18 @@ def test_a_bias_frame_carries_the_gate_of_its_own_minute(client: TestClient) -> 
     be the ones this minute's evaluation set, not the previous minute's."""
     wait_for_chain(client)
     s = feed_session(client)
-    minute_ts = s.clock.now_ms() // 60_000 * 60_000 - 60_000
     bias = Bias(0.8, "Bullish", 80, {}, {}, [], False)
-    computed = BiasComputed(
-        "NIFTY", minute_ts, bias, OverlayPoint(minute_ts, None, None, None, None, 0)
-    )
+
+    def close_a_minute() -> int:
+        minute_ts = s.clock.now_ms() - 60_000  # it closes now: nothing fires on one closed late
+        overlay = OverlayPoint(minute_ts, None, None, None, None, 0)
+        s.on_bias(BiasComputed("NIFTY", minute_ts, bias, overlay))  # every bias listener
+        return minute_ts
+
     with client.websocket_connect("/ws") as ws:
         read_hello(ws)
         assert client.portal is not None
-        client.portal.call(s.on_bias, computed)  # every bias listener, on the loop
+        minute_ts = client.portal.call(close_a_minute)  # on the loop
         frame = next_frame(ws, "bias", lambda p: p["bias"]["strength"] == 80)
     gate = next(g for g in frame["payload"]["gates"] if g["index"] == "NIFTY")
     assert (gate["minute_ts"], gate["fired"]) == (minute_ts, True)

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, time
+from datetime import date, time
 
-from tradedisha.core.clock import IST, MarketClock
+from tradedisha.core.clock import MarketClock, ms_to_ist
 from tradedisha.core.engine.aggregator import Bias, Label
 from tradedisha.core.engine.bias_common import BiasComputed, OverlayPoint
 from tradedisha.core.engine.signal_common import Signal
@@ -46,6 +46,8 @@ class IndexSignalHarness:
         ceiling: float = 1.0,
     ) -> None:
         self.conn = connect(":memory:")
+        self.day = day
+        self.now = at(day, 10, 0)  # what the clock reads: `minute` and `flow` move it
         self.version = config_version
         master = build_synthetic_master(TODAY)
         self.r = resolve_index(master, "NIFTY", day, 25_000.0, strike_window=3)
@@ -60,7 +62,7 @@ class IndexSignalHarness:
             market_open=time(9, 15),
             market_close=time(15, 30),
             pre_open_start=time(9, 0),
-            source=lambda: datetime(day.year, day.month, day.day, 10, 0, tzinfo=IST),
+            source=lambda: ms_to_ist(self.now),
         )
         self.engine = SignalEngine(
             clock=self.clock,
@@ -69,6 +71,7 @@ class IndexSignalHarness:
             chains={"NIFTY": self.chain},
             conn=self.conn,
             feed_live=lambda: self.feed_live,
+            max_late_ms=5_000,
             config_version=lambda: self.version,
             enforce_hours=enforce_hours,
             market_open=time(9, 15),
@@ -87,8 +90,13 @@ class IndexSignalHarness:
         self.chain.apply(Tick(key=row.ce.key, ts=1, ltp=ce, oi=1000, iv=iv))
         self.chain.apply(Tick(key=row.pe.key, ts=1, ltp=pe, oi=1000, iv=iv))
 
-    def minute(self, h: int, m: int, bias: float, day: date = TODAY) -> None:
-        self.engine.on_bias(_index_bias("NIFTY", at(day, h, m) - M, bias))
+    def minute(self, h: int, m: int, bias: float, day: date = TODAY, *, late_s: int = 0) -> None:
+        """The minute that closes at h:m is evaluated, `late_s` seconds after it closed by the
+        clock. A minute of another day is asked about with the clock left where it is."""
+        closed = at(day, h, m)
+        if day == self.day:
+            self.now = closed + late_s * 1000
+        self.engine.on_bias(_index_bias("NIFTY", closed - M, bias))
 
     def quote(self, *, ce: tuple[float, float], pe: tuple[float, float]) -> None:
         row = self.chain.rows[self.chain.atm]
@@ -96,7 +104,8 @@ class IndexSignalHarness:
         self.chain.apply(Tick(key=row.pe.key, ts=2, ltp=140.0, bid=pe[0], ask=pe[1]))
 
     def flow(self, h: int, m: int, s: int, score: float | None) -> None:
-        self.engine.on_flow("NIFTY", at(TODAY, h, m) + s * 1000, score)
+        self.now = at(TODAY, h, m) + s * 1000
+        self.engine.on_flow("NIFTY", self.now, score)
 
     def reason(self) -> str | None:
         return self.engine.gates["NIFTY"].reason

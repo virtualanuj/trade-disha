@@ -14,7 +14,9 @@ from tradedisha.testsupport.volume import minute_of_trades
 def test_bullion_candles_carry_net_volume(client: TestClient) -> None:
     td, _ = attach_desk(client)
     assert bullion_of(td.session).tracker is not None
-    t0 = (epoch_ms_now() // M - 3) * M
+    # a minute still to come: one the clock has passed is closed at once, as it is live by the
+    # housekeeping, and the rest of its trades would be late
+    t0 = (epoch_ms_now() // M + 2) * M
     for t in minute_of_trades(GOLD_KEY, t0):
         publish(client, t, t.ts)
     (c,) = client.get("/api/bullion/GOLD/candles").json()["candles"]

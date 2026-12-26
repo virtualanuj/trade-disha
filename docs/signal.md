@@ -15,8 +15,7 @@ quoted are the shipped defaults. A few are process settings in `.env` that need 
 (`TRADEDISHA_FEED_LIVE_MAX_TICK_AGE_MS` 5 s, `TRADEDISHA_RISK_FREE_RATE` 6.5 %,
 `TRADEDISHA_BULLION_LIVE_MAX_TICK_AGE_MS` 15 s, `TRADEDISHA_STRIKE_WINDOW` 10 and
 `TRADEDISHA_RECENTER_STRIKES` 2), and a few are fixed in the code (the 15 % fallback IV, the
-10-minute pre-move of lateness, the `/10` scale of premium confirmation, the 5-minute gap
-the bullion OI vote tolerates).
+10-minute pre-move of lateness, the 5-minute gap the bullion OI vote tolerates).
 
 Each section starts with a **Note** that explains the terms it is about to use.
 
@@ -267,6 +266,12 @@ each package's `indicators/` folder (`core:indicators/`, `macro:indicators/`,
 | `vwap_position` | Futures close against futures VWAP, in % | `clamp(distance% / 0.3)`. 0.3 % above VWAP is full strength. |
 | `supertrend` | Side of the supertrend line (period 20, multiplier 3) the spot is on | +1 above, −1 below, scaled by `bars since flip / 3` so a fresh flip counts 1/3, then 2/3, then fully. Needs 21 bars. |
 
+The minute is evaluated when the spot's first tick of the next minute arrives, and the
+future's own next tick is often a moment later. `vwap_position` reads the future **by
+time**: its close of the minute being evaluated (its candle still open, when the future has
+not ticked since) and the VWAP up to the end of that minute, so the vote is the same
+whichever of the two ticked first (spec §20.1).
+
 ### 4.2 OI group: what positions are being built
 
 > **Note: terms used here**
@@ -315,13 +320,19 @@ vote is `warming` (no weight), not 0.
 > - **Divergence**: two things that normally move together moving apart, for example the
 >   index rising while call premiums fail to rise. It is treated as a warning.
 
-All three compare the ATM call and put now with N minutes ago, using the chain history.
+All three compare now with N minutes ago, using the chain history. The two that measure a
+premium's change follow **one strike**: the strike at the money now, against that same
+strike N minutes ago. At the money moves with the spot, and the next strike's call is
+cheaper by about half the step (some ₹25 on NIFTY), so "the ATM call now" against "the ATM
+call then" across such a move would read as a fall in premium while the market rose. If
+the strike had no price then, the vote waits (`warming`, no weight). `iv_change` compares
+each minute's own at-the-money IV: neighbouring strikes' IVs are close.
 
 | Indicator | What it measures | Score |
 |---|---|---|
-| `premium_momentum` | 5-minute ROC of the ATM call minus that of the ATM put | `clamp(spread / 20)`. Calls outpacing puts by 20 percentage points is fully bullish. |
+| `premium_momentum` | 5-minute ROC of the call at the strike now at the money, minus that of its put | `clamp(spread / 20)`. Calls outpacing puts by 20 percentage points is fully bullish. |
 | `iv_change` | Change in ATM IV over 15 minutes, with the direction of the spot move | Only **rising** IV counts: `sign(spot move) × clamp(IV change / 2, 0, 1)`. IV up 2 points while spot rises is +1; while spot falls, −1. Falling IV scores 0. Switched **off** by default (`factors.iv_change`): shown, with no weight. |
-| `premium_confirmation` | Whether premiums back the 5-minute spot move | Spot up and calls up (by at least as much as puts fell): `+clamp(call ROC / 10)`. Spot down and puts up: `−clamp(put ROC / 10)`. If they disagree: −0.5 on an up-move, +0.5 on a down-move, so a divergence pulls **against** the move. Spot flat: 0. |
+| `premium_confirmation` | Whether premiums back the 5-minute spot move | Spot up and calls up (by at least as much as puts fell): `+clamp(call ROC / 10)`. Spot down and puts up: `−clamp(put ROC / 10)`. The 10 is `premium.confirmation_full_rise`: a 10 % rise is a full vote. If they disagree: −0.5 on an up-move, +0.5 on a down-move, so a divergence pulls **against** the move. Spot flat: 0. |
 
 ### 4.4 Macro group: the rupee, crude and gold
 
@@ -508,6 +519,13 @@ runs in shadow (section 10). The default live rule is `minute_close`.
 `SignalEngine.on_bias()` runs for the index, in this order:
 
 1. **Lapse** any active signal whose time has run out (section 9).
+1a. **A minute the feed was silent through stops here.** When the feed comes back after an
+   outage, its first tick closes every minute missed, one after another, and each still
+   gets its bias. Such a minute (evaluated more than 5 s after it closed, the liveness age;
+   or one whose index candle is only the last price carried forward) fires nothing,
+   reverses nothing and sets no side up: its bias is the price before the outage, and the
+   option's price is from after it. The card's reason is `feed_down`. The first minute that
+   closes on time is evaluated as usual (spec §21.1).
 2. **Reversal check**: if there is an active signal and the new bias no longer supports
    it, end it as `reversed` (section 9).
 3. **Re-arm bookkeeping** (only if `bias.rearm_hysteresis` > 0; off by default).
@@ -685,7 +703,8 @@ The index move is converted to an option price move with delta:
 Delta comes from the feed. If the feed has none, it is computed with Black-Scholes from
 spot, strike, time to the 15:30 close on expiry day, the option's IV (15 % if unknown) and
 the risk-free rate. If `signal.expiry_points` has no entry for the index, the normal-day
-percentages are used on expiry day too. Example: NIFTY call at ₹60 with delta 0.5 gives
+percentages are used on expiry day too, and so they are for an option whose delta is 0 or
+unknown (the points through it would be no distance at all). Example: NIFTY call at ₹60 with delta 0.5 gives
 target 60 + 0.5 × 40 = ₹80 and stop 60 − 0.5 × 20 = ₹50.
 
 **Gamma and time decay (optional, off by default).** With `signal.level_greeks = all` the index
@@ -928,7 +947,7 @@ values and highlights the ones that differ from the current config.
 | `oi.maxpain_drift_minutes` / `maxpain_full_steps` | 15 / 2 | window and strike steps at full strength for max-pain drift |
 | `premium.premium_roc_minutes` / `premium_roc_full_spread` | 5 / 20 | CE vs PE momentum window and the spread (percentage points) at full strength |
 | `premium.iv_change_minutes` / `iv_full_change` | 15 / 2.0 | IV-change window and the IV points at full strength |
-| `premium.confirmation_minutes` / `divergence_score` | 5 / −0.5 | premium-confirmation window and the vote when premiums disagree with spot |
+| `premium.confirmation_minutes` / `confirmation_full_rise` / `divergence_score` | 5 / 10 / −0.5 | premium-confirmation window, the rise (%) of the move's own premium that is a full vote, and the vote when premiums disagree with spot |
 | `news.poll_seconds` | 900 | seconds between headline fetches (30–3600); display only, applies at once |
 
 The bullion parameters are in section 23.
@@ -1213,6 +1232,11 @@ in order, and the first failure is the reason shown on the card:
 | 7 | No US data release is near: not from `event_pause_before_minutes` (15) before a release in `config/bullion/us-events.txt` to `event_pause_after_minutes` (15) after it | `event_pause` |
 | 8 | Bullion is live (connected, MCX open, a bullion tick in the last 15 s) | `feed_down` |
 | 9 | The near future has a price | `no_price` |
+
+**A minute evaluated late** stops before the gates, as NIFTY's does (section 7.1): one worked
+out more than 15 s (bullion's liveness age) after it was due, which is its close plus the
+offset of section 18. Those are the minutes MCX was silent through, closed together by the
+first tick after. It fires nothing and reverses nothing, with the reason `feed_down`.
 
 **The entry ceiling** (gate 3) works as NIFTY's does (section 7.8): above
 `bullion.entry_ceiling` nothing is offered, and a second engine records what it held back as

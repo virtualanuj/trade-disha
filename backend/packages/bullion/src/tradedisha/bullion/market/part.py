@@ -244,6 +244,7 @@ class BullionMarket(MarketPart):
             trading=s.trading,
             conn=s.conn,
             feed_live=self.live,
+            max_late_ms=self.settings.bullion_live_max_tick_age_ms,
             enforce_hours=s.enforce_hours,
             price=s.price,
             last_recorded=self._last_recorded,

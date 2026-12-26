@@ -3456,11 +3456,85 @@ fake server).
 `config/bullion/us-events.txt`, the other releases still pause the signals and the log names the
 line. With `TRADEDISHA_BIND_HOST=0.0.0.0` and the sign-in off, the app does not start and says why.
 
-## Milestones E114.2 to E114.5 — The rest of the review (planned, enhancement 114)
+## Milestone E114.2 — Three signal faults (27/12/2026, enhancement 114)
 
-- **E114.2** the three signal faults, tests first: minutes caught up after an outage fire nothing;
-  the premium votes compare one strike with itself; the future's minute is taken by its time. The
-  recorded days are scored before and after.
+**Goal:** a signal is worked out on the minute it is about, with prices of that minute.
+
+- **The minutes an outage left fire nothing.** The first tick after an outage closes every minute
+  missed and each gets its bias; none fires, reverses or sets up a signal (gate `feed_down`). NIFTY:
+  a minute worked out more than the liveness age after it closed, or whose index candle is carried
+  forward (`SignalEngine._missed`). Bullion: more than its liveness age after the minute was due
+  (`signal_common.py:caught_up`; spec §5.3, §21.1, §26).
+- **The premium votes follow one strike.** Each closed minute keeps every strike's call and put
+  price (`ChainSnapshotMinute.premiums`); `premium_momentum` and `premium_confirmation` compare the
+  strike at the money now with itself at the start of the window, and wait when it had no price
+  then. The rise that is a full confirmation is the parameter `premium.confirmation_full_rise`
+  (10 %, as it was; spec §20.3).
+- **The future's minute by time.** `vwap_position` reads the future's close of the minute evaluated,
+  its candle still open or not, and the VWAP up to that minute (`CandleBuilder.upto`,
+  `vwap(key, upto=...)`; spec §20.1). In the recorded ticks the index ticks before the future at
+  the start of about 85 % of minutes (22 to 24/12: 841 of 996), so the vote was mostly reading a
+  future close one minute old.
+- **Expiry day:** an option with a delta of 0, or none, gets percentage levels; they were one tick
+  either side of the entry (spec §21.2).
+- **A fast replay closes a metal's minute by the clock**, on each tick, as the housekeeping does
+  live: a contract that does not trade for a while into the next minute is worked out at its
+  offset, not at its own next tick (`BullionDesk.on_tick`; spec §26).
+- Tests first, each seen to fail: late minutes by the second for both markets and a replay with
+  ticks withheld; a re-centre inside the premium window; the index ticking before the future, and
+  minutes closed together; a zero delta on expiry day; a quiet contract in a fast replay.
+
+**Scored before and after** (read-only; the control with every fix switched off gives the "before"
+row exactly, in both tables).
+
+The five days with recorded ticks, 18 to 24/12/2026 (`nse:tools/score`), the live rule:
+
+| Fixes in force | Signals | Target / stop / neither % |
+|---|---|---|
+| None (before) | 20 | 50.0 / 35.0 / 15.0 |
+| Missed minutes only | 19 | 52.6 / 31.6 / 15.8 |
+| Premium votes only | 23 | 47.8 / 39.1 / 13.0 |
+| Future by time only | 27 | 40.7 / 33.3 / 25.9 |
+| All (after) | 30 | 40.0 / 36.7 / 23.3 |
+
+The shadow rule: 95 signals, 36.8 / 42.1 / 21.1 before; 105, 35.2 / 45.7 / 19.0 after.
+
+The 28 replayed days, 16/11 to 24/12/2026 (`research rebuild`, `research signals --rebuilt --cost
+60`, in a copy of the research folder), the live rule:
+
+| | Signals | Days | Target / stop / neither % | ₹ a signal | PF |
+|---|---|---|---|---|---|
+| Before | 53 | 16 | 35.8 / 45.3 / 18.9 | +224 (± 202) | 1.50 |
+| After | 57 | 17 | 33.3 / 47.4 / 19.3 | +174 (± 240) | 1.37 |
+
+- The bias reacts a minute sooner on the VWAP vote and is no longer held down after a re-centre,
+  so it crosses the threshold more often: ten more signals on the five days, of which two reached
+  the target, four the stop and four neither.
+- Neither difference is evidence of a worse or a better rule: the replay's is a quarter of its
+  error, and five days are thirty signals. The replay makes its ticks from 1-minute candles, so the
+  order of the index and the future inside a minute is its own; the five days are the real order.
+- **For the owner:** the entry threshold of 0.65 was chosen on the votes as they were. It is worth
+  measuring again on the corrected ones (signal_accuracy.md, A9) before changing it.
+
+**Run end to end** (27/12/2026, from source on ports 8001 and 8002, temporary homes, each on a copy
+of the recorded database; the day replayed flat out is 22/12/2026):
+
+- The NSE app with ten seconds withheld either side of 12:19, 12:44 and 14:45, minutes whose bias
+  was −0.685, −0.728 and +0.745: no signal is stamped inside a withheld range, the three bias rows
+  are stored, the signals before the first range are those of the undisturbed run, and the next
+  minute on time fires (12:20, 12:46).
+- The control, the same run with the rule switched off in that process: signals stamped 12:19:00
+  and 12:44:00, inside the withheld ranges, and one at 14:43:00, where the recorded feed itself was
+  silent from 14:41:50 to 14:43:13. No run with the rule has that one.
+- The bullion app, undisturbed, with the rule and without: the same 34 signals (GOLD 2, GOLDM 7,
+  SILVER 6, SILVERM 19), so in a fast replay the rule holds back nothing of the metals'.
+
+**Demo:** a replay with `TRADEDISHA_REPLAY_DROP=["10:01:00-10:05:30"]` and a strong bias: the bias
+chart has every minute, Signals today has none fired between 10:01 and 10:05:30, and the first
+fires at 10:06.
+
+## Milestones E114.3 to E114.5 — The rest of the review (planned, enhancement 114)
+
 - **E114.3** the fill ledger out of `ShareOrders`; one gap watch in core for the three markets; one
   backoff for the three streams.
 - **E114.4** the page: one rule for unrealised profit, R against the first stop, errors that carry

@@ -38,6 +38,34 @@ def test_a_bullish_gold_bias_fires_a_long_future(tmp_path: Path) -> None:
     assert h.fired == [s]
 
 
+@pytest.mark.parametrize(
+    ("late_s", "reason"),
+    [(0, None), (14, None), (16, "feed_down"), (300, "feed_down")],
+)
+def test_a_minute_evaluated_long_after_it_was_due_fires_nothing(
+    tmp_path: Path, late_s: int, reason: str | None
+) -> None:
+    """After an outage the first tick closes every minute missed at once, and each is then
+    evaluated (spec §5.3). MCX is live again, but those biases are of prices minutes old."""
+    due = at(20, 1, 20)  # the minute from 20:00, at the tests' offset of 20 s
+    h = SignalHarness(tmp_path, now=due + late_s * 1000)
+    assert h.params.bullion.eval_offset_seconds == 20
+    h.price(GOLD_KEY, 135_000.0)
+    h.evaluate("GOLD", 0.7, minute_ts=at(20, 0))
+    assert h.engine.gates["GOLD"].reason == reason
+    assert ("GOLD" in h.engine.active) == (reason is None)
+
+
+def test_a_waiting_signal_is_not_reversed_by_a_minute_evaluated_late(tmp_path: Path) -> None:
+    h = SignalHarness(tmp_path, now=at(20, 1, 20))
+    h.price(GOLD_KEY, 135_000.0)
+    h.evaluate("GOLD", 0.7, minute_ts=at(20, 0))
+    h.now = at(20, 4, 30)
+    h.evaluate("GOLD", -0.7, minute_ts=at(20, 1))  # due at 20:02:20, closed in a catch-up
+    assert h.engine.active["GOLD"].direction == "BUY_FUT"
+    assert [s.status for s in h.fired] == ["active"]
+
+
 def test_a_bearish_silver_bias_fires_a_short_with_target_below(tmp_path: Path) -> None:
     h = SignalHarness(tmp_path, now=at(20, 1, 20))
     h.price(SILVER_KEY, 170_000.0)

@@ -44,6 +44,7 @@ from tradedisha.core.engine.signal_common import (
     Signal,
     SignalStore,
     Status,
+    caught_up,
     rescale_levels,
     round_levels,
 )
@@ -57,7 +58,7 @@ from tradedisha.core.indicators.greeks import (
 )
 from tradedisha.core.indicators.levels import atr_levels, atr_now, clamp_distance
 from tradedisha.core.instruments.models import ResolvedIndex
-from tradedisha.core.market.candles import Candle
+from tradedisha.core.market.candles import MINUTE_MS, Candle
 from tradedisha.nse.market.chain import ChainState, LegState
 from tradedisha.nse.parameters import NseParams
 
@@ -85,6 +86,7 @@ class SignalEngine:
         chains: dict[str, ChainState],
         conn: sqlite3.Connection,
         feed_live: Callable[[], bool],
+        max_late_ms: int,
         enforce_hours: bool,
         market_open: time,
         market_close: time,
@@ -97,7 +99,8 @@ class SignalEngine:
     ) -> None:
         """`market_open` starts signal hours; `market_close` with `risk_free_rate` prices an
         option's delta when the feed has none. `feed_live` and the hours gate every fire;
-        `enforce_hours` False drops the hours gate."""
+        `enforce_hours` False drops the hours gate. A minute evaluated more than `max_late_ms`
+        after it closed (the age of a live feed) was closed in the catch-up after an outage."""
         self._clock = clock
         self._params = params
         self._spot_candles = spot_candles  # an index's closed 1-minute candles, for the ATR
@@ -105,6 +108,7 @@ class SignalEngine:
         self._chains = chains
         self.store = SignalStore(conn)
         self._feed_live = feed_live
+        self._max_late_ms = max_late_ms
         self._enforce_hours = enforce_hours
         self._open = market_open
         self._close = market_close
@@ -134,10 +138,16 @@ class SignalEngine:
             return  # bullion bias shares the listener list; the bullion desk handles it
         p = self._params()
         bias = b.bias
-        now = b.minute_ts + 60_000  # the close instant of the evaluated minute
+        now = b.minute_ts + MINUTE_MS  # the close instant of the evaluated minute
         trigger = self.mode(p) == "trigger"
         threshold = p.bias.setup_threshold if trigger else p.bias.entry_threshold
         self._expire_lapsed(now)
+        if self._missed(index, b.minute_ts):
+            # no reversal, no side set up and no signal on a minute the feed was silent through
+            self._setup.pop(index, None)
+            self._agree_since.pop(index, None)
+            self.gates[index] = Gate(index, b.minute_ts, False, "feed_down")
+            return
 
         current = self.active.get(index)
         if current is not None and self._reversed(current, bias, p):
@@ -162,6 +172,15 @@ class SignalEngine:
         self.gates[index] = Gate(
             index, b.minute_ts, fired is not None, None if fired else "no_price"
         )
+
+    def _missed(self, index: str, minute_ts: int) -> bool:
+        """Whether the feed was silent through the minute: it is evaluated long after it
+        closed, with the others an outage left (spec §5.3), or the index did not tick in it
+        and its candle is the one before carried forward."""
+        if caught_up(minute_ts + MINUTE_MS, self._clock.now_ms(), self._max_late_ms):
+            return True
+        candles = self._spot_candles(index) if self._spot_candles is not None else ()
+        return bool(candles) and candles[-1].minute_ts == minute_ts and candles[-1].synthetic
 
     def on_flow(self, index: str, now: int, score: float | None) -> None:
         """Trigger mode: called about once a second with the index's order-flow score."""
@@ -300,13 +319,17 @@ class SignalEngine:
         now: int,
         p: NseParams,
     ) -> Levels:
-        """The expiry-day, ATR or percentage levels, with delta alone."""
+        """The expiry-day, ATR or percentage levels, with delta alone. An option with no
+        delta, or one of 0, gets the percentage: the index's points through it are no
+        distance, and the levels would sit a tick either side of the entry."""
         pts = p.signal.expiry_points.get(index) if self._resolved[index].is_expiry_day else None
         if pts is None:
             atr = self._atr_levels(index, strike, direction, entry, now, p)
             return atr if atr is not None else self._pct(entry, p)
         delta = self._delta(index, strike, direction, now)
         d = abs(delta or 0.0)
+        if d <= 0:
+            return self._pct(entry, p)
         target, stop = round_levels(
             direction, entry, entry + d * pts.target, entry - d * pts.stop, OPTION_TICK
         )

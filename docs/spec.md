@@ -458,7 +458,7 @@ and its group's heading ("NIFTY · bias").
 | nse · oi | `maxpain_drift_minutes`, `maxpain_full_steps` | 15, 2 |
 | nse · premium | `premium_roc_minutes`, `premium_roc_full_spread` | 5, 20 |
 | nse · premium | `iv_change_minutes`, `iv_full_change` | 15, 2.0 |
-| nse · premium | `confirmation_minutes`, `divergence_score` | 5, −0.5 |
+| nse · premium | `confirmation_minutes`, `confirmation_full_rise`, `divergence_score` | 5, 10, −0.5 |
 | nse · signal | `signal_ttl_seconds` | 300 |
 | nse · signal | `levels` | `atr` (or `pct`; see §21.2) |
 | nse · signal | `atr_period`, `atr_stop_mult`, `reward_risk` | 25, 3, 1.5 |
@@ -799,7 +799,11 @@ either repairs the currency and crude contracts, which share the socket.
 - Each repair writes a `gap_backfill` row to `feed_events` (`nse:` or `mcx:`, minutes put
   in per group, keys that failed or are still missing) and publishes `CandlesRepaired`, on
   which every open page gets a fresh `hello` (§10.2).
-- What was stored at the time stays: the biases and signals of the gap's minutes, the 10 s
+- **The minutes a gap left fire nothing.** The first tick after an outage closes every
+  minute missed, one after another, and each gets its bias, stored as any other. None of
+  them fires, reverses or sets up a signal (§21.1 for NIFTY, §26 for bullion): the feed was
+  silent through them, and their prices are the last one seen before the outage.
+- What was stored at the time stays: the biases of the gap's minutes, the 10 s
   and 30 s chart bars and the raw ticks (nothing below a minute can be fetched, so a replay
   of the day shows the carried-forward minutes). Option OI is a running total, so only the
   per-minute change across the gap is missing; nothing is fetched for it.
@@ -4116,6 +4120,14 @@ gap of §20.4 and the institutions of §20.5), aggregated as in §7.2.
 | `vwap_position` | futures close, VWAP | `clamp((close − VWAP) / VWAP · 100 / 0.3, −1, 1)` — ±0.3 % from VWAP is full strength |
 | `supertrend` | spot OHLC | +1 if close above supertrend line, −1 if below, scaled by `min(1, bars_since_flip / 3)` so a fresh flip starts at 0.33 |
 
+**The future's minute is taken by time.** A minute is evaluated when the spot's first tick
+of the next one closes it, and the future closes its own candle at its own next tick, which
+is often later. `vwap_position` therefore reads the future's candles up to and including
+the evaluated minute, the one still open when it is that minute, and the VWAP as it stood
+at the end of it (`CandleBuilder.upto`, `CandleBuilder.vwap(key, upto=...)`): the same
+close and VWAP whichever of the two ticked first, and, when several minutes close together
+(§5.3), each minute's own and not the future's latest.
+
 ### 20.2 OI structure group (weight 0.30, equal split)
 
 | Indicator | Inputs | Score |
@@ -4134,9 +4146,19 @@ switched on.
 
 | Indicator | Inputs | Score |
 |---|---|---|
-| `premium_momentum` | ATM CE and PE LTP, 5-min ROC | `clamp((roc_ce − roc_pe) / 20, −1, 1)` — a 20-point spread in % ROC is full strength |
+| `premium_momentum` | the CE and PE LTP of the strike at the money now, 5-min ROC | `clamp((roc_ce − roc_pe) / 20, −1, 1)` — a 20-point spread in % ROC is full strength |
 | `iv_change` | ATM IV vs 15 min ago, with spot direction | rising IV with rising spot → bullish continuation (+); rising IV with falling spot → bearish (−); falling IV damps toward 0. Score = `sign(Δspot) · clamp(ΔIV / 2, 0, 1)` |
-| `premium_confirmation` | Δspot over 5 min, ΔCE, ΔPE | if spot up and CE gained more than PE lost (in %), +1 scaled; disagreement (spot up, CE flat/down) → −0.5 "divergence" |
+| `premium_confirmation` | Δspot over 5 min, ΔCE, ΔPE of the strike at the money now | if spot up and CE gained more than PE lost (in %), `clamp(roc_ce / confirmation_full_rise)`: a 10 % rise is a full vote; disagreement (spot up, CE flat/down) → −0.5 "divergence". Mirrored with the put on a fall |
+
+**One strike across the window.** At the money moves with the spot, and the next strike's
+call is cheaper by about half the step: comparing "the ATM call now" with "the ATM call
+five minutes ago" across a re-centre reads that difference as a fall in premium while the
+market rose. So each closed minute keeps the call's and the put's price of every strike in
+the chain (`ChainSnapshotMinute.premiums`), and the two votes compare the strike at the
+money now with **that same strike** at the start of the window. While it had no price then
+(not yet traded, or outside the chain's window) the vote is `warming` and weighs nothing.
+`iv_change` still compares the at-the-money IV of each minute: neighbouring strikes' IVs
+are close, and their premiums are not.
 
 ### 20.4 GIFT Nifty gap
 
@@ -4218,6 +4240,16 @@ are added; a vote that holds all day has no within-day figure there.
   expiry day).
 - Feed live: feed health `connected` and last tick age < 5 s *(my call)*; otherwise the
   engine still computes bias (greyed) but fires nothing.
+- **A minute the feed was silent through** is not evaluated for a signal at all
+  (`SignalEngine._missed`, gate `feed_down`): one evaluated more than the liveness age
+  (`feed_live_max_tick_age_ms`) after it closed by the market clock
+  (`signal_common.py:caught_up`), which is every minute the first tick after an outage
+  closes at once (§5.3), or one whose index candle is carried forward. By then the feed is
+  live again, so the gate above would let it through, on a bias worked out from the price
+  before the outage and at an option price from after it. Such a minute fires nothing,
+  reverses no active signal and sets no side up for the trigger rule (a side set up before
+  it is dropped); an active signal still lapses on its TTL. The first minute that closes
+  on time afterwards is evaluated as usual.
 - Each evaluation records a `Gate` per index (fired or the reason it did not:
   `below_threshold`, `active_exists`, `rearm`, `outside_hours`, `feed_down`, `no_price`; in
   trigger mode also `no_setup`, `flow_not_confirmed`, `spread_wide`; with a decay limit
@@ -4240,7 +4272,8 @@ are added; a vote that holds all day has no within-day figure there.
 - **Expiry day**: points → premium via delta at fire time:
   `target = entry + |delta| × target_points`, `stop = entry − |delta| × stop_points`,
   floored at `0.05`. `delta` from feed or computed (§19.2). Both the point and premium
-  values are stored and shown.
+  values are stored and shown. An option with no delta, or one of 0, gets the percentage
+  levels instead, as it does on a normal day: the points through it would be no distance.
 - **The exchange's tick.** Every target and stop is rounded to the contract's price step, half
   a step up (`signal_common.py:round_levels`): ₹0.05 for an NSE index option
   (`nse:engine/signals.py:OPTION_TICK`), ₹1 for an MCX gold or silver future, minis included
@@ -4782,7 +4815,10 @@ and bullion liveness (§23.2).
   (default 10) after it closes, not at the close, so it never competes with the index
   engines; the index "minute close -> signal" budget (§13) is untouched. A close queues the
   minute with its due time; due minutes run on each bullion tick and in housekeeping, on
-  the market clock, so replay times them as live did. The lag is the latency hop
+  the market clock, so replay times them as live did. Each tick first closes the minutes
+  the clock says have ended, as the housekeeping does: a replay flat out has only its ticks
+  to tell the time by, and a contract that does not trade into the next minute is still
+  worked out at its offset, not at its own next tick. The lag is the latency hop
   `bullion_eval_lag`. A changed offset applies from the next minute.
 - **Rule: minute close only** (no trigger, flow or shadow rule). |bias| from `entry_threshold`
   up to `entry_ceiling` (§7.4) fires `BUY_FUT` (bias > 0) or `SELL_FUT` at the future's latest price. The stop is
@@ -4798,6 +4834,12 @@ and bullion liveness (§23.2).
   `above_ceiling` (§7.4), `active_exists`, `rearm`, `outside_hours` (MCX open and `first_signal_time` <= t <
   `last_signal_time`, 09:00–23:55 by default), `event_pause` (a US data release is near,
   below), `feed_down` (bullion status not `live`), `no_price`.
+- **A minute evaluated long after it was due** fires nothing and reverses nothing (gate
+  `feed_down`), as NIFTY's (§21.1): due is the close plus the evaluation offset, and long
+  after is more than bullion's liveness age (`bullion_live_max_tick_age_ms`). These are the
+  minutes MCX was silent through, which the first tick after closes together (§5.3). A
+  carried-forward candle alone does not count here: a mini's quiet minute at night is an
+  ordinary one. Lapses and the release pause still run.
 - **US data-release pause.** CPI, payrolls and similar releases move gold
   and silver sharply, so a 1-minute trend signal around one is mostly noise. The releases
   are hand-kept in `config/bullion/us-events.txt` (`YYYY-MM-DD HH:MM label`, IST, read at start;

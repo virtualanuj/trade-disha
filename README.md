@@ -38,7 +38,8 @@ that read it. What follows is the full app.
   - The currency futures and crude behind the macro evidence, and headlines for the heaviest
     index stocks.
   - Ticks are recorded and can be replayed. Starting after the open backfills the day, and
-    the minutes an outage missed are fetched once the feed is back. NSE and MCX keep their
+    the minutes an outage missed are fetched once the feed is back; no signal fires on
+    them. NSE and MCX keep their
     own hours and holidays (fetched from Upstox), and each is judged live on its own ticks.
 - **Market view:** a bias each minute, from −1 to +1.
   - NIFTY: price trend, open interest, premium behaviour, and a small share of other markets

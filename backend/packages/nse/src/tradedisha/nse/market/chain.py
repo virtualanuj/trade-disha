@@ -161,6 +161,15 @@ class ChainSnapshotMinute:
     atm_ce_ltp: float | None = None
     atm_pe_ltp: float | None = None
     atm_iv: float | None = None  # mean of ATM CE and PE IV, percent
+    # the call's and the put's price of every other strike in the chain, by strike
+    ltps: Mapping[float, tuple[float | None, float | None]] = field(default_factory=dict)
+
+    def premiums(self, strike: float) -> tuple[float | None, float | None]:
+        """The call's and the put's price of `strike` at this minute's close; None for a side
+        that had not traded, and for a strike the chain did not hold."""
+        if strike == self.atm:
+            return self.atm_ce_ltp, self.atm_pe_ltp
+        return self.ltps.get(strike, (None, None))
 
 
 @dataclass
@@ -267,6 +276,7 @@ class ChainState:
             atm_ce_ltp=atm_row.ce.ltp if atm_row else None,
             atm_pe_ltp=atm_row.pe.ltp if atm_row else None,
             atm_iv=sum(ivs) / len(ivs) if ivs else None,
+            ltps={s: (r.ce.ltp, r.pe.ltp) for s, r in self.rows.items() if s != self.atm},
         )
         self.history.append(snap)
         return snap

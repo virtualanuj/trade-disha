@@ -145,6 +145,15 @@ class LiveLevels:
     theta: float | None = None
 
 
+def caught_up(due_ms: int, now_ms: int, max_late_ms: int) -> bool:
+    """Whether a minute is being evaluated long after it was due (`due_ms`: its close, or the
+    close plus a market's offset): one the feed was silent through, closed with the others
+    missed at the first tick after the outage (spec §5.3). Its bias is stored, and nothing
+    fires on it: the feed is live again by then, but the minute's prices are minutes old.
+    `max_late_ms` is the market's own age of a live feed."""
+    return now_ms - due_ms > max_late_ms
+
+
 STOP_FLOOR = 0.05  # an option's stop never goes below the smallest premium
 
 
