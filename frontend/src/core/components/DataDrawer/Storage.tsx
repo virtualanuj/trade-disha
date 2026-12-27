@@ -27,8 +27,13 @@ export function Storage({ api = API }: { api?: StorageApi | undefined }) {
   const [deleting, setDeleting] = useState(false)
   const [until, setUntil] = useState('')
   const [typed, setTyped] = useState('')
-  /** the last figures read, and the question they answer (date, stores, revision) */
-  const [answer, setAnswer] = useState<{ asked: string; data: UsageOut | null } | null>(null)
+  /** the last figures read, or why they could not be, and the question they answer (date,
+   * stores, revision) */
+  const [answer, setAnswer] = useState<{
+    asked: string
+    data: UsageOut | null
+    error: string | null
+  } | null>(null)
   const data = answer?.data ?? null
   const [result, setResult] = useState<Result>({ kind: 'none' })
   const [revision, setRevision] = useState(0)
@@ -50,10 +55,13 @@ export function Storage({ api = API }: { api?: StorageApi | undefined }) {
     api
       .usage(until || undefined, ctl.signal, filterKey ? filterKey.split(',') : undefined)
       .then((out) => {
-        setAnswer({ asked: asking, data: out })
+        setAnswer({ asked: asking, data: out, error: null })
       })
-      .catch(() => {
-        if (!ctl.signal.aborted) setAnswer({ asked: asking, data: null })
+      .catch((e: unknown) => {
+        if (ctl.signal.aborted) return
+        // a dash for every figure would read as an empty database: say it was not read
+        const error = e instanceof Error ? e.message : 'failed'
+        setAnswer({ asked: asking, data: null, error })
       })
     return () => {
       ctl.abort()
@@ -90,6 +98,11 @@ export function Storage({ api = API }: { api?: StorageApi | undefined }) {
         <Figure label="Days" value={fmtCount(data?.tick_days)} />
         <Figure label="Oldest" value={fmtDate(data?.oldest)} />
         <Figure label="Newest" value={fmtDate(data?.newest)} />
+        {answer?.error ? (
+          <span className="text-bear" role="alert">
+            Could not read what is stored: {answer.error}
+          </span>
+        ) : null}
         <span className="ml-auto flex items-center gap-2">
           <button
             type="button"

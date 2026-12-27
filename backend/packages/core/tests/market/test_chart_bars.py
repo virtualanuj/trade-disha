@@ -289,3 +289,30 @@ def test_each_chart_draws_its_lines_with_its_own_markets_trend() -> None:
     _, _, gold = chart.bars("GOLD", "1m")
     assert nifty[-1].ema_fast is not None  # two bars seed a 2-bar line
     assert gold[-1].ema_fast is None  # the default 9-bar line needs more
+
+
+def test_no_bar_and_no_line_is_worked_out_while_nobody_takes_them() -> None:
+    """A replay that scores signals has no page: its bars would be sent to nobody, and the
+    lines over the day worked out at every close for nothing."""
+    asked: list[str] = []
+    seen: list[ChartBar] = []
+    listening = [False]
+
+    def trend() -> Trend:
+        asked.append("trend")
+        return Trend()
+
+    minutes = CandleBuilder()
+    chart = ChartBars(minutes.closed, seen.append, wanted=lambda: listening[0])
+    chart.add("NIFTY", SPOT, SPOT, trend=trend)
+    for i in range(3):
+        chart.on_tick(StampedTick(Tick(key=SPOT, ts=T0 + i * 10_000, ltp=100.0 + i), 0))
+    assert (seen, asked) == ([], [])
+
+    listening[0] = True  # a page opens: the bars from now on are sent, lines and all
+    chart.on_tick(StampedTick(Tick(key=SPOT, ts=T0 + 30_000, ltp=104.0), 0))
+    tens = [b for b in seen if (b.interval, b.role) == ("10s", "price")]
+    assert [b.candle.minute_ts for b in tens] == [T0 + 20_000]  # none of the earlier ones
+    assert tens[0].overlay is not None
+    assert asked
+    assert len(chart.bars("NIFTY", "10s")[0]) == 3  # the bars kept meanwhile are all there

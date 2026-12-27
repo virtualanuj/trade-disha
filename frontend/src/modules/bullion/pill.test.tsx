@@ -1,9 +1,8 @@
 import { render, screen } from '@testing-library/react'
-import type { ComponentProps } from 'react'
 
 import type { HealthResponse } from '../../core/api/types'
-import { TopBar } from '../../core/components/TopBar/TopBar'
 import { makeHealth } from '../../core/test/fixtures'
+import { TopBarAt, type TopBarAtProps } from '../../core/test/TopBarAt'
 import { mcxStatus } from './test/fixtures'
 import { BULLION } from './module'
 import type { BullionHealth } from './types'
@@ -15,11 +14,10 @@ const health = makeHealth()
 const noop = () => undefined
 
 /** the bar as the page draws it; on an MCX tab with bullion's market pill */
-function Bar({
-  bullionTab = false,
-  ...props
-}: ComponentProps<typeof TopBar> & { bullionTab?: boolean }) {
-  return <TopBar {...props} {...(bullionTab ? { pill: BULLION.market?.pill(props.health) } : {})} />
+function Bar({ bullionTab = false, ...props }: TopBarAtProps & { bullionTab?: boolean }) {
+  return (
+    <TopBarAt {...props} {...(bullionTab ? { pill: BULLION.market?.pill(props.health) } : {})} />
+  )
 }
 
 describe('NSE and MCX keep different hours', () => {

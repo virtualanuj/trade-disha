@@ -324,6 +324,35 @@ describe('ConfigDrawer', () => {
     expect(onClose).toHaveBeenCalledTimes(4)
   })
 
+  it('asks before closing while a value is changed and not saved', async () => {
+    const { onClose } = setup()
+    const entry = await openEditor()
+    fireEvent.change(entry, { target: { value: '0.9' } })
+    fireEvent.click(screen.getByTestId('config-backdrop'))
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByTestId('config-unsaved')).toHaveTextContent(
+      'Close and lose 1 changed value?',
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
+    fireEvent.click(screen.getByTestId('config-backdrop'))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps unsaved edits while another tab shows', async () => {
+    setup()
+    const entry = await openEditor()
+    fireEvent.change(entry, { target: { value: '0.9' } })
+    fireEvent.change(screen.getByLabelText('Tag for this version'), {
+      target: { value: 'higher bar' },
+    })
+    fireEvent.click(screen.getByRole('tab', { name: /^Factors/ }))
+    expect(screen.queryByLabelText('nse.bias.entry_threshold')).not.toBeVisible()
+    fireEvent.click(screen.getByRole('tab', { name: 'Parameters' }))
+    expect(screen.getByLabelText('nse.bias.entry_threshold')).toHaveValue('0.9')
+    expect(screen.getByLabelText('Tag for this version')).toHaveValue('higher bar')
+  })
+
   it('explains each factor on the line below its name', async () => {
     setup()
     await openEditor()

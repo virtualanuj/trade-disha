@@ -1,4 +1,6 @@
 import type { ExitReason, PaperTradeOut } from '../types'
+import { inR } from './risk'
+import { openPnl } from './summary'
 
 /**
  * The Trade page's summary, worked out from the trades the table shows, so it follows
@@ -19,7 +21,7 @@ export interface TradeSummary {
   profitFactor: number | null
   /** net per closed trade */
   expectancy: number | null
-  /** mean of each trade's net over its risk (fill to stop, times quantity) */
+  /** mean of each trade's net over the money it risked at the entry (`inR`) */
   avgR: number | null
   best: PaperTradeOut | null
   worst: PaperTradeOut | null
@@ -32,19 +34,14 @@ export interface TradeSummary {
   /** exits not filled on a live price */
   nonLive: number
   open: number
-  unrealised: number
+  /** the open trades' live net; null until every one has a price */
+  unrealised: number | null
 }
 
 /** null for no values (shown as a dash), not 0 */
 const mean = (xs: number[]): number | null =>
   xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null
 const sum = (xs: number[]): number => xs.reduce((a, b) => a + b, 0)
-
-/** a closed trade's net in R: over its risk (fill to stop, times quantity); null with no risk */
-function rOf(t: PaperTradeOut): number | null {
-  const risk = Math.abs(t.entry_price - t.stop_price) * t.qty
-  return risk > 0 && t.net != null ? t.net / risk : null
-}
 
 /** The summary of `trades`; closed ones are taken in exit order, for the drawdown and streak. */
 export function summarise(trades: PaperTradeOut[]): TradeSummary {
@@ -76,7 +73,7 @@ export function summarise(trades: PaperTradeOut[]): TradeSummary {
     if (t.exit_reason) byReason[t.exit_reason] = (byReason[t.exit_reason] ?? 0) + 1
   }
   const lostSum = -sum(lost.filter((n) => n < 0))
-  const rs = closed.map(rOf).filter((r): r is number => r !== null)
+  const rs = closed.map((t) => inR(t, t.net)).filter((r): r is number => r !== null)
   const held = closed.filter((t) => t.exit_ts != null).map((t) => (t.exit_ts ?? 0) - t.entry_ts)
   const pick = (better: (a: number, b: number) => boolean) =>
     closed.reduce<PaperTradeOut | null>(
@@ -105,7 +102,7 @@ export function summarise(trades: PaperTradeOut[]): TradeSummary {
     byReason,
     nonLive: closed.filter((t) => t.exit_fill_quality && t.exit_fill_quality !== 'live').length,
     open: open.length,
-    unrealised: sum(open.map((t) => t.live_net ?? 0)),
+    unrealised: openPnl(open),
   }
 }
 

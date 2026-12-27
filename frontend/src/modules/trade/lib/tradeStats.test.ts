@@ -72,6 +72,21 @@ describe('summarise', () => {
     expect(s.unrealised).toBe(590)
   })
 
+  it('has no unrealised figure until every open trade has a price', () => {
+    const priced: PaperTradeOut = { ...trade, id: 'o', live_net: 590 }
+    const waiting: PaperTradeOut = { ...trade, id: 'p', live_net: null }
+    const s = summarise([priced, waiting])
+    expect(s.open).toBe(2)
+    expect(s.unrealised).toBeNull()
+  })
+
+  it('measures R against the stop a trade opened with, not the one it was moved to', () => {
+    const trailed = closedTrade('a', 300, { stop_price: 99, first_stop: 90, levels_edited: true })
+    expect(summarise([trailed]).avgR).toBeCloseTo(3) // ₹100 at risk, not ₹10
+    const past = closedTrade('b', 300, { first_stop: 101 }) // filled past its stop: no risk to divide by
+    expect(summarise([past]).avgR).toBeNull()
+  })
+
   it('counts exits not made on a live price', () => {
     const s = summarise([
       closedTrade('a', 100, { exit_fill_quality: 'stale' }),

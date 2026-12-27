@@ -23,8 +23,8 @@ it('reads the status, saves, refreshes and forgets the credentials', async () =>
 
 it.each([
   ["the server's reason", { detail: 'cTrader refused the refresh token' }, /^cTrader refused/],
-  ['the path and status when it gives none', '<html>', /^\/api\/ctrader\/refresh 502$/],
-  ['the path and status for field errors', { detail: [{ msg: 'bad' }] }, /refresh 502$/],
+  ['the status when it gives none', '<html>', /^request failed \(502\)$/],
+  ['the status for field errors', { detail: [{ msg: 'bad' }] }, /^request failed \(502\)$/],
 ])('a refused change says why: %s', async (_, answer, message) => {
   stubFetch(answer, 502)
   await expect(refreshCtrader()).rejects.toThrow(message)

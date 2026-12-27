@@ -63,6 +63,28 @@ def test_ticket_open_edit_and_close_by_hand_through_the_api(client: TestClient) 
     assert stats["overall"]["trades"] == 0
 
 
+def test_a_trade_keeps_the_stop_it_opened_with_when_its_levels_change(client: TestClient) -> None:
+    """The risk taken at the entry is from the fill to that stop (spec §8.3), whatever the stop
+    is moved to after."""
+    strike = _priced_strike(client)
+    body = {"index": "NIFTY", "direction": "BUY_CE", "strike": strike}
+    trade = client.post("/api/paper-trades/manual", json=body).json()
+    opened_with = trade["stop_price"]
+    assert trade["first_stop"] == opened_with
+
+    ltp = trade["entry_price"]
+    edit = {"target": float(round(ltp * 3)), "stop": float(round(ltp / 3))}
+    edited = client.patch(f"/api/paper-trades/{trade['id']}/levels", json=edit).json()
+    assert (edited["stop_price"], edited["first_stop"]) == (edit["stop"], opened_with)
+    again = {"target": edit["target"], "stop": float(round(ltp / 4))}
+    client.patch(f"/api/paper-trades/{trade['id']}/levels", json=again)
+
+    closed = client.post(f"/api/paper-trades/{trade['id']}/close").json()
+    assert (closed["stop_price"], closed["first_stop"]) == (again["stop"], opened_with)
+    (listed,) = client.get("/api/paper-trades").json()
+    assert listed["first_stop"] == opened_with
+
+
 def test_a_signal_trade_detail_lists_its_levels(client: TestClient) -> None:
     hold_option_prices(client)
     sid = fire_index_signal(client)

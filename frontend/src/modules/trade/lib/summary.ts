@@ -1,14 +1,20 @@
 import { fmtMoney } from '../../../core/lib/format'
 import type { PaperTradeOut } from '../types'
 
-/** Live net profit or loss across the trades; null until every one has a price. */
-export function openPnl(trades: PaperTradeOut[]): number | null {
+/** The live figures added up; null with none, and until every one is known: a total that left
+ * some out would read as the whole. */
+export function liveTotal(values: readonly (number | null | undefined)[]): number | null {
   let total = 0
-  for (const t of trades) {
-    if (t.live_net == null) return null
-    total += t.live_net
+  for (const v of values) {
+    if (v == null) return null
+    total += v
   }
-  return trades.length ? total : null
+  return values.length ? total : null
+}
+
+/** Live net profit or loss across the trades; null until every one has a price. */
+export function openPnl(trades: readonly PaperTradeOut[]): number | null {
+  return liveTotal(trades.map((t) => t.live_net))
 }
 
 /** the open trades panel, minimised: how many, and their live net (a dash until every one

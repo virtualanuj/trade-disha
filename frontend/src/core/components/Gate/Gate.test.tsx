@@ -104,7 +104,7 @@ describe('the sign-in', () => {
       ),
     )
     await act(async () => {
-      await expect(getJson('/api/health')).rejects.toThrow('401')
+      await expect(getJson('/api/health')).rejects.toThrow('sign_in') // the server's reason
     })
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
     expect(screen.queryByText('the app')).not.toBeInTheDocument()

@@ -1,14 +1,37 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { Mock } from 'vitest'
 
-import type { BiasPoint } from '../../api/types'
-import { makeCandle } from '../../test/fixtures'
+import type { BiasPoint, CandleOut, OverlayOut } from '../../api/types'
+import { makeCandle, makeSignal } from '../../test/fixtures'
 
 /** the chart's crosshair listener, caught from the stub below, to move the mouse by hand */
 const crosshair = vi.hoisted(() => ({ move: null as ((p: unknown) => void) | null }))
 
-// jsdom has no canvas: a stub with the calls PriceChart makes
+/** a series the stub made, with what it was given */
+interface Drawn {
+  kind: string
+  setData: Mock<(data: unknown[]) => void>
+  update: Mock<(bar: unknown) => void>
+}
+
+/** every chart built, newest last: its series in the order they were added, and its markers */
+const built = vi.hoisted(() => ({
+  charts: [] as { series: Drawn[] }[],
+  markers: [] as Mock<(markers: unknown[]) => void>[],
+}))
+
+// jsdom has no canvas: a stub with the calls PriceChart makes, which keeps what it was given
 vi.mock('lightweight-charts', () => {
-  const series = () => ({ setData: vi.fn(), update: vi.fn(), attachPrimitive: vi.fn() })
+  const series = (kind: string) => {
+    const made = {
+      kind,
+      setData: vi.fn<(data: unknown[]) => void>(),
+      update: vi.fn<(bar: unknown) => void>(),
+      attachPrimitive: vi.fn(),
+    }
+    built.charts[built.charts.length - 1]?.series.push(made)
+    return made
+  }
   return {
     CandlestickSeries: 'candles',
     HistogramSeries: 'histogram',
@@ -16,28 +39,35 @@ vi.mock('lightweight-charts', () => {
     ColorType: { Solid: 'solid' },
     CrosshairMode: { Normal: 0 },
     LineStyle: { Dashed: 2 },
-    createSeriesMarkers: () => ({ setMarkers: vi.fn() }),
-    createChart: () => ({
-      addSeries: series,
-      panes: () => [],
-      // a bar is drawn at x = its minutes since 0 × 10 px (the axis is shifted to IST), 10 px
-      // apart
-      timeScale: () => ({
-        fitContent: vi.fn(),
-        timeToCoordinate: (t: number) => ((t - 5.5 * 3600) / 60) * 10,
-        options: () => ({ barSpacing: 10 }),
-        subscribeVisibleLogicalRangeChange: vi.fn(),
-        unsubscribeVisibleLogicalRangeChange: vi.fn(),
-        subscribeSizeChange: vi.fn(),
-        unsubscribeSizeChange: vi.fn(),
-      }),
-      priceScale: () => ({ width: () => 60 }),
-      subscribeCrosshairMove: (f: (p: unknown) => void) => {
-        crosshair.move = f
-      },
-      unsubscribeCrosshairMove: vi.fn(),
-      remove: vi.fn(),
-    }),
+    createSeriesMarkers: () => {
+      const setMarkers = vi.fn<(markers: unknown[]) => void>()
+      built.markers.push(setMarkers)
+      return { setMarkers }
+    },
+    createChart: () => {
+      built.charts.push({ series: [] })
+      return {
+        addSeries: series,
+        panes: () => [],
+        // a bar is drawn at x = its minutes since 0 × 10 px (the axis is shifted to IST), 10 px
+        // apart
+        timeScale: () => ({
+          fitContent: vi.fn(),
+          timeToCoordinate: (t: number) => ((t - 5.5 * 3600) / 60) * 10,
+          options: () => ({ barSpacing: 10 }),
+          subscribeVisibleLogicalRangeChange: vi.fn(),
+          unsubscribeVisibleLogicalRangeChange: vi.fn(),
+          subscribeSizeChange: vi.fn(),
+          unsubscribeSizeChange: vi.fn(),
+        }),
+        priceScale: () => ({ width: () => 60 }),
+        subscribeCrosshairMove: (f: (p: unknown) => void) => {
+          crosshair.move = f
+        },
+        unsubscribeCrosshairMove: vi.fn(),
+        remove: vi.fn(),
+      }
+    },
   }
 })
 
@@ -197,5 +227,131 @@ describe('PriceChart: the bias bar', () => {
       await new Promise((r) => requestAnimationFrame(r))
     })
     expect(screen.queryByTestId('bias-bar')).toBeNull()
+  })
+})
+
+describe('PriceChart: what it gives the chart', () => {
+  beforeEach(() => {
+    built.charts.length = 0
+    built.markers.length = 0
+  })
+
+  /** the chart on screen (the last built): its candles, its four lines, its volume bars */
+  const now = () => {
+    const made = built.charts[built.charts.length - 1]?.series ?? []
+    const of = (kind: string) => made.filter((x) => x.kind === kind)
+    return { candles: of('candles')[0], lines: of('line'), volume: of('histogram')[0] }
+  }
+  /** how often a series was given all its data, and one bar, since the last `forget` */
+  const calls = (x: ReturnType<typeof now>['candles']) => ({
+    whole: x?.setData.mock.calls.length ?? 0,
+    bar: x?.update.mock.calls.length ?? 0,
+  })
+  const forget = () => {
+    for (const x of built.charts.flatMap((c) => c.series)) {
+      x.setData.mockClear()
+      x.update.mockClear()
+    }
+  }
+  const line = (t: number): OverlayOut => ({
+    t,
+    ema_fast: 1,
+    ema_slow: 2,
+    vwap: 3,
+    supertrend: 4,
+    supertrend_dir: 1,
+  })
+  const chart = (candles: CandleOut[], overlays: OverlayOut[], key = 'NIFTY') => (
+    <PriceChart candles={candles} overlays={overlays} dataKey={key} theme="dark" />
+  )
+  const two = [candle(10 * M), candle(11 * M)]
+
+  it.each([
+    [
+      'one bar more: the bar before gets its close, the new one is added',
+      [...two, candle(12 * M)],
+      0,
+      2,
+    ],
+    ['its last bar moved: that bar alone', [candle(10 * M), makeCandle({ t: 11 * M, c: 5 })], 0, 1],
+    ['fewer bars: all of them', [candle(11 * M)], 1, 0],
+    ['bars it never drew, as many as before: all of them', [candle(13 * M), candle(14 * M)], 1, 0],
+  ])('draws %s', (_, next, whole, bar) => {
+    const { rerender } = render(
+      chart(
+        two,
+        two.map((c) => line(c.t)),
+      ),
+    )
+    expect(calls(now().candles)).toEqual({ whole: 1, bar: 0 })
+    expect(now().lines.map(calls)).toEqual(Array(4).fill({ whole: 1, bar: 0 }))
+    forget()
+    rerender(
+      chart(
+        next,
+        next.map((c) => line(c.t)),
+      ),
+    )
+    expect(calls(now().candles)).toEqual({ whole, bar })
+    // each line follows the same rule; it has no forming bar to close, so one point at most
+    expect(now().lines.map(calls)).toEqual(Array(4).fill({ whole, bar: Math.min(bar, 1) }))
+  })
+
+  it('draws another market’s bars whole, whatever their times', () => {
+    const { rerender } = render(chart(two, []))
+    forget()
+    rerender(chart([...two, candle(12 * M)], [], 'GOLD'))
+    expect(calls(now().candles)).toEqual({ whole: 1, bar: 0 })
+  })
+
+  it('leaves the lines alone on a chart that has none', () => {
+    const { rerender } = render(chart(two, []))
+    forget()
+    rerender(chart([...two, candle(12 * M)], []))
+    expect(calls(now().candles)).toEqual({ whole: 0, bar: 2 })
+    expect(now().lines.map(calls)).toEqual(Array(4).fill({ whole: 0, bar: 0 }))
+  })
+
+  it('clears the lines when a chart that had them gets a series without', () => {
+    const { rerender } = render(
+      chart(
+        two,
+        two.map((c) => line(c.t)),
+      ),
+    )
+    forget()
+    rerender(chart(two, [], 'RELIANCE'))
+    expect(now().lines.map((x) => x.setData.mock.lastCall?.[0])).toEqual(Array(4).fill([]))
+  })
+
+  it('fills the chart it builds anew for a volume pane, bars and arrows', () => {
+    const signals = [makeSignal({ minute_ts: 10 * M })]
+    const draw = (netVolume?: CandleOut[]) => (
+      <PriceChart
+        candles={two}
+        overlays={[]}
+        signals={signals}
+        dataKey="NIFTY"
+        theme="dark"
+        {...(netVolume ? { netVolume } : {})}
+      />
+    )
+    const { rerender } = render(draw())
+    expect(now().volume).toBeUndefined()
+    rerender(draw([makeCandle({ t: 10 * M, v: 5, bv: 4, sv: 1 })]))
+    expect(built.charts).toHaveLength(2)
+    expect(now().volume?.setData).toHaveBeenCalledTimes(1)
+    expect(now().candles?.setData.mock.lastCall?.[0]).toHaveLength(2)
+    expect(built.markers[1]?.mock.lastCall?.[0]).toHaveLength(1)
+  })
+
+  it('places no bias bar, bar after bar, on a chart without one', () => {
+    const frames = vi.spyOn(window, 'requestAnimationFrame')
+    const { rerender } = render(chart(two, []))
+    frames.mockClear()
+    rerender(chart([...two, candle(12 * M)], []))
+    rerender(chart([...two, candle(12 * M), candle(13 * M)], []))
+    expect(frames).not.toHaveBeenCalled()
+    frames.mockRestore()
   })
 })

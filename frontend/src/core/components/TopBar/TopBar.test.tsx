@@ -5,8 +5,8 @@ import type { HealthResponse } from '../../api/types'
 import { fmtTickAge, tickAgeColour } from '../../lib/format'
 import type { PageEntry } from '../../lib/modules'
 import { makeHealth } from '../../test/fixtures'
+import { TopBarAt } from '../../test/TopBarAt'
 import { OPEN_DELAY_MS } from '../HoverCard/HoverCard'
-import { TopBar } from './TopBar'
 
 const health = makeHealth()
 
@@ -23,8 +23,8 @@ const PAGES: PageEntry[] = [
   },
 ]
 
-/** the bar as the page draws it with the default market pill and no account control */
-const Bar = TopBar
+/** the bar as the page draws it, at a given time and newest tick */
+const Bar = TopBarAt
 
 describe('TopBar', () => {
   it('shows market status, feed provider and tick age', () => {

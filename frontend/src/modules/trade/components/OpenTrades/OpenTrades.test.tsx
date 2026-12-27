@@ -193,6 +193,11 @@ describe('OpenTradesPeek', () => {
     expect(screen.getByTestId('trades-peek')).toHaveTextContent('No open paper trades.')
   })
 
+  it('has no total while one of them has no price yet', () => {
+    render(<OpenTradesPeek trades={[trade, { ...trade, id: 't2', live_net: null, ltp: null }]} />)
+    expect(screen.getByTestId('trades-peek')).toHaveTextContent('Total net P&L—')
+  })
+
   it('has no total before any live P&L is known', () => {
     render(<OpenTradesPeek trades={[{ ...trade, live_net: null, ltp: null }]} />)
     expect(screen.getByTestId('trades-peek')).toHaveTextContent('Total net P&L—')

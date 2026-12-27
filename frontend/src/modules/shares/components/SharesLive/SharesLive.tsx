@@ -157,18 +157,23 @@ function BarsChoice({ value, onChange }: { value: Bars; onChange: (next: Bars) =
 
 /** The right column: the open share's buyers and sellers, then the list and the search. */
 export function SharesListPanel({ frame }: FocusProps) {
-  const detail = useSharesStore((s) => s.detail)
   const open = useOpenShare()
   return (
     <PanelFrame {...frame} title="Shares" summary={summary(open?.live)} fill bodyClassName="">
       <div className="flex h-full min-h-0 flex-col">
         <div className="shrink-0 border-b border-border/60">
-          <ShareDepth detail={detail} />
+          <LiveDepth />
         </div>
         <ShareList />
       </div>
     </PanelFrame>
   )
+}
+
+/** The open share's buyers and sellers, read here so that their every move draws this alone. */
+function LiveDepth() {
+  const detail = useSharesStore((s) => s.detail)
+  return <ShareDepth detail={detail} />
 }
 
 /**

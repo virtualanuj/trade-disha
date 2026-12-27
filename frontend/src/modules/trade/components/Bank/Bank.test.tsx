@@ -62,6 +62,12 @@ describe('Bank', () => {
     expect(screen.getByTestId('bank-unrealised')).toHaveTextContent('+₹990')
   })
 
+  it('shows a dash for what is not yet taken until every open trade has a price', () => {
+    render(<Bank bank={bank} openTrades={[trade, { ...trade, id: 't9', live_net: null }]} />)
+    expect(screen.getByTestId('bank-unrealised')).toHaveTextContent('—')
+    expect(screen.getByTestId('bank-unrealised')).not.toHaveTextContent('₹')
+  })
+
   it('shows the cash, the margin held, what is free and the P&L since the bank opened', () => {
     render(<Bank bank={bank} openTrades={[trade, { ...trade, id: 't9', live_net: -90 }]} />)
     expect(screen.getByTestId('bank-balance')).toHaveTextContent('₹25,12,500')

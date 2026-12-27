@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { memo, useState } from 'react'
 
 import type { BiasPoint } from '../../api/types'
 import { biasAlpha } from '../../lib/biasBar'
@@ -37,8 +37,8 @@ const BAR_TONE: Record<BiasPoint['label'], string> = {
 
 /** The market's bias along the top of the chart: each minute's colour by its label, deeper
  * the larger the bias, its number stamped where it has moved 0.10; hovering a stretch shows
- * its value. */
-export function BiasBar({
+ * its value. Drawn again only when its stretches move, not with the chart's crosshair. */
+export const BiasBar = memo(function BiasBar({
   bars,
   clipLeft = 0,
   clipRight = 0,
@@ -114,4 +114,4 @@ export function BiasBar({
       ) : null}
     </div>
   )
-}
+})

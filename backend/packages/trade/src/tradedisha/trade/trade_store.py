@@ -119,6 +119,15 @@ class PaperTradeStore:
         )
         return [LevelChange(*r) for r in rows]
 
+    def first_stop(self, trade_id: str) -> float | None:
+        """The stop the trade opened with; None for a trade with no such row."""
+        row = self._conn.execute(
+            "SELECT stop FROM paper_trade_levels WHERE trade_id = ? AND source = 'entry'"
+            " ORDER BY id LIMIT 1",
+            (trade_id,),
+        ).fetchone()
+        return None if row is None else float(row[0])
+
     def add_hint(self, change: HintChange) -> None:
         """Append a hint change to the trade's history; rows are never changed."""
         self._conn.execute(

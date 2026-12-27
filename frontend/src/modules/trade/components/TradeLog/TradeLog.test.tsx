@@ -53,6 +53,7 @@ const gold: PaperTradeOut = {
   slippage: 0,
   target_price: 134_000,
   stop_price: 135_500,
+  first_stop: 135_500,
   exit_price: 134_000,
   gross: 100_000,
   net: 99_800,
@@ -286,6 +287,13 @@ describe('TradeLog', () => {
     expect(screen.getByTestId('day-15/11/2023')).toHaveTextContent('+₹725')
   })
 
+  it('has no unrealised total until every open trade has a price', async () => {
+    setup([opened, { ...opened, id: 'o2', ltp: null, live_gross: null, live_net: null }])
+    const group = await screen.findByTestId('open-group')
+    expect(group).toHaveTextContent('2 trades')
+    expect(group).not.toHaveTextContent('₹')
+  })
+
   it('takes the live price from the socket, and moves a trade the moment it closes', async () => {
     const { pushLive, load } = setup([opened, win])
     await screen.findByTestId('trade-o1')
@@ -500,6 +508,16 @@ describe('TradeLog', () => {
     const facts = within(await screen.findByTestId('trade-detail-w1'))
     expect(facts.getByTestId('fact-money')).toHaveTextContent('Premium paid₹6,565')
     expect(facts.getByTestId('fact-arrives')).toHaveTextContent('₹8,390 on 13/11/2026')
+  })
+
+  it('measures the result in R against the stop the trade opened with', async () => {
+    // opened with its stop at 85 and moved to 95: the risk taken is still 16 × 65 = 1,040
+    setup([{ ...win, stop_price: 95, levels_edited: true }])
+    await screen.findByTestId('trade-w1')
+    fireEvent.click(toggle('w1'))
+    const facts = within(await screen.findByTestId('trade-detail-w1'))
+    expect(facts.getByTestId('fact-rr')).toHaveTextContent('1 : 4.8') // 29 to gain, 6 to lose now
+    expect(facts.getByTestId('fact-r')).toHaveTextContent('+1.8 R')
   })
 
   it('works the risk out from the other side for a short future', async () => {

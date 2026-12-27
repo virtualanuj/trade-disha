@@ -43,6 +43,44 @@ describe('on an MCX tab (bullion’s banner: MCX keeps its own hours)', () => {
     )
   })
 
+  describe('a line of the releases file that could not be read', () => {
+    const LINE =
+      "us-events.txt line 3: expected 'YYYY-MM-DD HH:MM label', got '2026-13-01 18:00 CPI'"
+    const unread = (status: BullionStatusOut['status'], lines = [LINE]): BullionStatusOut => ({
+      ...mcxStatus(status, status === 'stale' ? 1_794_548_100_000 : null),
+      release_errors: lines,
+    })
+
+    it('is said while MCX trades, without dimming its prices: that release pauses nothing', () => {
+      const b = currentBanner(health(null, unread('live')), 'open', bullionBanner)
+      expect(b).toMatchObject({ level: 'error', stale: false, title: 'US releases file' })
+      expect(b?.text).toBe(
+        `1 line could not be read, so that release will not pause bullion signals: ${LINE}. ` +
+          'Correct the file and restart.',
+      )
+    })
+
+    it('counts the lines and shows the first', () => {
+      const b = currentBanner(
+        health(null, unread('closed', [LINE, 'us-events.txt line 9: …'])),
+        'open',
+        bullionBanner,
+      )
+      expect(b?.text).toMatch(/^2 lines could not be read, so those releases will not pause/)
+      expect(b?.text).toContain(`${LINE} (and 1 more, in Admin → Logs)`)
+    })
+
+    it('gives way to prices that are not updating and to an index outage', () => {
+      const gap: BannerOut = { code: 'feed_gap', level: 'error', since_ms: 1_794_548_100_000 }
+      expect(currentBanner(health(null, unread('stale')), 'open', bullionBanner)?.text).toMatch(
+        /Bullion prices are not updating/,
+      )
+      expect(currentBanner(health(gap, unread('live')), 'open', bullionBanner)?.text).toMatch(
+        /Feed is not delivering prices/,
+      )
+    })
+  })
+
   it('still warns of an index outage, without dimming live bullion', () => {
     const gap: BannerOut = { code: 'feed_gap', level: 'error', since_ms: 1_794_548_100_000 }
     const b = currentBanner(health(gap, mcxStatus('live')), 'open', bullionBanner)

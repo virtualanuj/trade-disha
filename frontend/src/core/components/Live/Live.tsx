@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
 
 import { fetchChart } from '../../api/client'
-import type { ChartInterval, NewsOut, SignalBriefOut } from '../../api/types'
+import type { ChartInterval, HealthResponse, NewsOut, SignalBriefOut } from '../../api/types'
 import { INTERVAL_MS, INTERVAL_TEXT } from '../../lib/chartIntervals'
 import { withForming } from '../../lib/chartSeries'
 import { isLong } from '../../lib/direction'
@@ -14,7 +14,7 @@ import { biasSummary, historySummary, signalSummary } from '../../lib/panelSumma
 import { constant, useReader } from '../../lib/reader'
 import { neutralBand } from '../../lib/signalBias'
 import { useNow } from '../../lib/useNow'
-import { chartKey, useMarketStore } from '../../state/store'
+import { chartKey, useMarketStore, type WsState } from '../../state/store'
 import type { Theme } from '../../theme/useTheme'
 import { BiasMeter } from '../BiasMeter/BiasMeter'
 import { ChartSide } from '../ChartSide/ChartSide'
@@ -25,7 +25,7 @@ import { PriceChart } from '../PriceChart/PriceChart'
 import { RatesStrip } from '../RatesStrip/RatesStrip'
 import { SignalCard } from '../SignalCard/SignalCard'
 import { SignalHistory } from '../SignalHistory/SignalHistory'
-import { TopBar } from '../TopBar/TopBar'
+import { StatusStrip, TopBar } from '../TopBar/TopBar'
 
 /*
  * The page's live pieces, each reading the store itself.
@@ -41,19 +41,42 @@ export type { FrameProps }
 const NO_TICK = constant<number | null>(null)
 
 /**
- * The top bar's clock and feed age move here, not in `App`. The feed age
- * and the market pill are the focus's market's (an MCX tab's are MCX's).
+ * The top bar, with its clock and feed age moving in a piece of their own (`LiveStatus`), so
+ * neither `App` nor the rest of the bar is drawn again twice a second and with every tick.
  */
 export function LiveTopBar({
   market,
+  ws,
   ...props
-}: Omit<ComponentProps<typeof TopBar>, 'now' | 'lastTickTs' | 'pill'> & {
+}: Omit<ComponentProps<typeof TopBar>, 'status'> & {
+  ws: WsState
   /** the market whose tab is open; none before a hello */
   market: MarketContribution | undefined
 }) {
+  return <TopBar {...props} status={<LiveStatus market={market} health={props.health} ws={ws} />} />
+}
+
+/** The market pill, the clock and the feed age: the focus's market's (an MCX tab's are MCX's). */
+function LiveStatus({
+  market,
+  health,
+  ws,
+}: {
+  market: MarketContribution | undefined
+  health: HealthResponse | null
+  ws: WsState
+}) {
   const now = useMarketNow(500)
   const lastTickTs = useReader(market?.lastTickTs ?? NO_TICK)
-  return <TopBar {...props} now={now} lastTickTs={lastTickTs} pill={market?.pill(props.health)} />
+  return (
+    <StatusStrip
+      health={health}
+      ws={ws}
+      now={now}
+      lastTickTs={lastTickTs}
+      pill={market?.pill(health)}
+    />
+  )
 }
 
 const NONE_HIDDEN: readonly string[] = []
@@ -169,6 +192,9 @@ export function HistoryPanel({ frame, focus }: { frame: FrameProps; focus: strin
   )
 }
 
+/** how often the headlines look at the clock: an age is shown as a day and "within the hour" */
+const NEWS_CLOCK_MS = 30_000
+
 /**
  * The Headlines panel, which can be closed. Its clock is the wall clock (`useNow`):
  * headline ages are real time, even in a replay.
@@ -182,7 +208,7 @@ export function NewsPanel({
   news: NewsOut | null
   seenTs: number | null
 }) {
-  const now = useNow(500)
+  const now = useNow(NEWS_CLOCK_MS)
   return (
     <PanelFrame
       {...frame}
@@ -291,9 +317,17 @@ export function LiveIntervalChart({
   /** a hello (a reconnect) clears the charts, and is a reason to try a failed one again */
   const helloSeq = useMarketStore((s) => s.helloSeq)
   const loaded = series !== undefined
-  /** why this chart could not be loaded; kept per chart and per hello, so a retry starts clean */
-  const [failed, setFailed] = useState<{ key: string; seq: number; text: string } | null>(null)
-  const error = failed?.key === key && failed.seq === helloSeq ? failed.text : null
+  /** how often Retry was pressed: each press loads the chart again */
+  const [tries, setTries] = useState(0)
+  /** why this chart could not be loaded; kept per chart, hello and try, so a retry starts clean */
+  const [failed, setFailed] = useState<{
+    key: string
+    seq: number
+    tries: number
+    text: string
+  } | null>(null)
+  const error =
+    failed?.key === key && failed.seq === helloSeq && failed.tries === tries ? failed.text : null
 
   useEffect(() => {
     if (loaded) return
@@ -307,24 +341,36 @@ export function LiveIntervalChart({
       })
       .catch((e: unknown) => {
         if (ctl.signal.aborted) return
-        setFailed({ key: chart, seq: helloSeq, text: e instanceof Error ? e.message : 'failed' })
+        const text = e instanceof Error ? e.message : 'failed'
+        setFailed({ key: chart, seq: helloSeq, tries, text })
       })
     return () => {
       ctl.abort()
       endChart(chart, token) // nothing once it has loaded; else its held bars go
     }
-  }, [name, interval, loaded, load, loadChart, beginChart, endChart, helloSeq])
+  }, [name, interval, loaded, load, loadChart, beginChart, endChart, helloSeq, tries])
 
   if (!series) {
     return (
       <div className="flex w-full" style={{ height }}>
         <ChartSide side={side} />
         <div
-          className="flex flex-1 items-center justify-center text-fg-muted"
+          className="flex flex-1 items-center justify-center gap-2 text-fg-muted"
           data-testid="interval-chart-loading"
           role={error ? 'alert' : undefined}
         >
           {error ? `Could not load the ${INTERVAL_TEXT[interval]} chart: ${error}` : 'Loading…'}
+          {error ? (
+            <button
+              type="button"
+              className="rounded border border-border px-2 py-0.5 text-fg hover:border-accent hover:text-accent"
+              onClick={() => {
+                setTries((n) => n + 1)
+              }}
+            >
+              Retry
+            </button>
+          ) : null}
         </div>
       </div>
     )

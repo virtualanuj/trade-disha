@@ -1284,6 +1284,14 @@ with the same groups and the same win rule. Each trade of `GET /paper-trades` ca
 `expiry_when` for it: `expiry_day` when it was opened on its contract's expiry day, `day_before`
 on its market's last trading day before that, else null.
 
+A trade's **result in R** is its net over the money it risked at the entry: from the fill to the
+stop it opened with, on the losing side, times its quantity. Moving the stop afterwards changes
+neither that risk nor the R of the trade, so a stop trailed up to the fill does not turn a small
+gain into a large R. Each trade carries that stop as `first_stop` (its stop until the levels are
+changed, then the `entry` row of `paper_trade_levels`), and the page works R out in one place
+(`modules/trade/lib/risk.ts`), for the trade's detail and the average R alike. A trade that
+filled at or past its first stop risked nothing that can be divided by and has no R.
+
 ### 8.4 Open trades and signals
 
 Open trades never block signals. When a signal is shown on an index with open trades,
@@ -1349,7 +1357,10 @@ held overnight, §8.10.
   after a parameters change, and when the market clock's day changes, since money then arrives.
   The page shows it as a strip above the open trades and at the top of the Trade page, with
   unrealised P&L (the live net of the open trades and the shares held) beside it. Each open trade
-  shows the money in it: its premium or its margin.
+  shows the money in it: its premium or its margin. An unrealised total, here and wherever the
+  page shows one (the open trades' panel and its hover card, "Open now" on the Trade page, the
+  Analytics summary), is one rule (`modules/trade/lib/summary.ts`): a dash until every trade in
+  it has a price, never the sum of those that have.
 - **Statement.** `GET /api/bank/statement?from=&to=&kind=&index=` lists every cash move,
   oldest first: the ledger's rows (`OPEN`, `DEPOSIT`, `WITHDRAW`), and each funded trade's
   (§8.9, §8.10). Each row has the change in the margin (`held`), in the cash (`cash`) and in what is
@@ -2740,7 +2751,8 @@ NIFTY tab                           Headlines minimised
   after a reconnect, since `hello` clears those series), then keeps it from `chart_bar`
   frames. Bars that arrive while it loads are held (up to 100) and merged over the loaded
   series, and an answer for an older request (the interval changed meanwhile) is dropped.
-  A failed load is tried again after the next `hello`. The chart redraws in full only when
+  A failed load is tried again after the next `hello`, and at once with **Retry** beside the
+  reason. The chart redraws in full only when
   a series stops extending the one drawn (its last bar is neither the drawn last bar nor
   the next), so a load that replaces the series cannot be mistaken for one more bar. Lines
   and net volume are those of the chosen bars, the axis shows seconds below a minute, and
@@ -2853,7 +2865,9 @@ NIFTY tab                           Headlines minimised
   **Intraday / Carry** (§8.10), Intraday by default, shows the last day it may be carried to, or
   why it cannot be. The heading names a mini (GOLDM). Left as they are, the levels are worked
   out again at the fill; typed ones are kept (the note under the boxes says which). A refusal is
-  shown and Open is disabled. Open waits for the server (`POST /paper-trades/manual`), puts the
+  shown and Open is disabled; while one shows the ticket is asked for again every 5 seconds, so
+  it can be opened as soon as the reason has passed (the feed is back, money is free), without
+  closing it. Open waits for the server (`POST /paper-trades/manual`), puts the
   trade in the store and closes; a refusal is shown under the boxes. Escape, Cancel or the
   backdrop close it.
 - **The browser's tab** (`core/lib/pageTitle.ts`) names what is on screen after the app:
@@ -2942,7 +2956,7 @@ NIFTY tab                           Headlines minimised
   row opens its detail from `GET /paper-trades/{id}`: signal price, fill and slippage; target
   and stop; risk : reward from the fill; the net P&L at the target and at the stop; exit with
   reason and fill quality; gross, charges (each line once opened), net and the result in R (net
-  over the money from fill to stop); its premium or margin, and what reaches the bank on which
+  over the money risked at the entry, to the stop it opened with, §8.3); its premium or margin, and what reaches the bank on which
   day; its type (Intraday or Carry) and, open, its last day; its evening settlements (day,
   closing price, amount, when paid); the signal (time, call, bias and strength, entry rule,
   order flow, spread, expiry, config version chip); what its instrument did after (§21.3
@@ -2962,7 +2976,8 @@ NIFTY tab                           Headlines minimised
   the shared filters leave, exit reason and fill included. The summary (`TradeSummary`,
   `modules/trade/lib/tradeStats.ts`) comes first. Headline figures for closed trades: net (with
   gross and charges), hit rate (won and lost; a win is a positive net), profit factor (money won
-  ÷ money lost), per trade (expectancy) and the average R (net over the money from fill to stop),
+  ÷ money lost), per trade (expectancy) and the average R (each trade's net over the money it
+  risked at the entry, §8.3),
   average win and loss, best and worst trade, max drawdown (the deepest fall of the running net
   from a peak, in exit order) and the longest run of losses. Open trades are counted apart with
   their live net. A footnote gives exits by reason, the average time held and exits not on a live
@@ -3039,7 +3054,11 @@ NIFTY tab                           Headlines minimised
   cover only the main area (rendered into `<main>`, `DRAWER_HOST`): the top bar, the rates
   strip and any status banner stay in view and usable while it is open. It closes from the
   header line, the **✕ Close** button, a click on the backdrop, or Escape (an open tooltip
-  takes Escape first).
+  takes Escape first; with the cursor in a box that has text, Escape leaves the box and the
+  next one closes). A drawer holding work not saved (`unsaved`: Config with changed values)
+  asks first, whichever way it is closed: "Close and lose 2 changed values?", with **Keep
+  editing** (Escape) and **Close and lose them**. Config's editor stays as it is while its
+  Factors or Versions tab shows, so a look there loses nothing either.
 - **Data drawer** (`DataDrawer`): what is stored, and the data as it streams (`DataView`).
   **Open in a new tab ↗** in its header opens the same view over the whole main area in a browser
   tab of its own, at `#data` (`DataPage`), and leaves the drawer as it is. The page is core's own,
@@ -3048,7 +3067,8 @@ NIFTY tab                           Headlines minimised
   tab was sent.
   - Across the top, the stored figures: DB size, raw ticks, tick days held, oldest/newest
     tick date, read from `/data/usage` as the drawer opens and again on ↻ (no timer:
-    counting ticks is not cheap). **Delete old ticks…** lists the app's tick stores
+    counting ticks is not cheap). A read that fails says so beside them: dashes alone would
+    read as an empty database. **Delete old ticks…** lists the app's tick stores
     (§9.2), each with its rows, days and oldest–newest day and a tick box (all ticked),
     and opens a date picker for "delete ticks up to and including"; a preview line ("N
     days, M rows, ~X MB") from `/data/usage` for the ticked stores, with a line for each
@@ -3239,7 +3259,9 @@ NIFTY tab                           Headlines minimised
   `tradeChartBias` and `bankOrder`. All keys are prefixed `tradedisha.`.
 - REST via plain `fetch` (`core/api/client.ts`) for history and mutations; a module's own calls
   are in its `api.ts` (`modules/trade/api.ts`: the bank statement, `/paper-trades`,
-  `/share-book`).
+  `/share-book`). A failed answer becomes an error in one place (`refusalOf`), for every call,
+  read or change: the server's own reason (`detail`) when it gave one in words, else the status
+  (a read names its path too).
 - Optimistic UI is not used for paper trades; the button shows a spinner until the server
   confirms, because the fill price comes from the server.
 
@@ -3379,6 +3401,8 @@ detection delay is not measured.
 - After hours with no ticks (a sleeping Mac) the next tick closes every bar carried over them at
   once. The chart's lines run over the whole day's bars, so they are worked out once for all the
   bars that close together (`core:market/chart_bars.py:ChartBars._send`), never once per bar.
+  While nobody takes the bars (a replay that scores signals has no page) they are built and
+  kept, and none is sent, so those lines are not worked out at all.
 - Event-loop lag is sampled every 100 ms and reported as the `loop_lag` hop in `/metrics`
   and the dev overlay.
 - Replay at `speed=0` is used as the load test: a full day must process in under 60 s on
@@ -3389,11 +3413,20 @@ detection delay is not measured.
 See §11.3 Performance. Additionally:
 - WS parsing in the main thread (frames are small); no state in context that changes per
   tick; `React.memo` on chain rows keyed by strike; chart updates via `series.update()`
-  not `setData()`.
+  not `setData()`. A chart without lines (a share's) gives its four line series nothing, the
+  bias bar is placed only on a chart that has one, and a chart built anew (the theme, a volume
+  pane) is filled again with its bars and arrows.
 - A store slice that changes with the frames (prices, chains, bullion, flow, stats, the
   live signal and trades) is read by the component that shows it (`core/components/Live/`),
-  never by `App`, so a tick re-renders the tiles and the top bar, not the page; a clock
-  tick re-renders only what shows time.
+  never by `App`, so a tick re-renders the tiles and the top bar's status, not the page; a clock
+  tick re-renders only what shows time. In the top bar that is its status strip alone (the
+  market pill, the clock, the feed's age: `LiveStatus`); the page tabs, the tools and the
+  account stand still. The list of shares reads no price: each row reads its own, so the
+  once-a-second `shares` frame redraws the rows that moved and never works the list out again.
+  The closed trades of the Trade page are one list for as long as none of them changes, so its
+  day totals and the Analytics tables are not worked out again with each price of an open
+  trade. The headlines look at the clock twice a minute, their ages being a day and "within
+  the hour".
 - The clock (`useNow`) is one shared timer per interval: every reader sees the same
   moment, and only readers re-render. Headline rows and Trade-page rows are memoised and
   given what they show (a headline's freshness band, `now` only for an open trade), so
@@ -4910,7 +4943,10 @@ and bullion liveness (§23.2).
   not be read, §26) in the health response and `health` frame. On an
   MCX tab the banner follows it instead of the NSE session: no "Market closed" while
   MCX trades, "Bullion prices are not updating" when stale. Login and connection banners
-  still come first, and an index outage is still shown there, without dimming bullion.
+  still come first, and an index outage is still shown there, without dimming bullion. Lines
+  of the releases file that could not be read are a banner of their own there ("US releases
+  file": how many, the first one, "Correct the file and restart"), after any outage and
+  before "MCX closed", since each is a release that will not pause the signals.
 - The top bar follows the tab too: on an MCX tab the market pill reads `MCX LIVE` /
   `MCX CLOSED` and the feed pill's tick age is the newest bullion tick. On any tab, a
   tick age turns amber or red only while that market is open; a closed market's

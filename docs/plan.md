@@ -3567,12 +3567,77 @@ log names the market in its gap lines.
 packages/core/tests/market/test_gap_watch.py`; in a flat-out replay of the bullion app, Admin →
 Logs shows the day's MCX silences.
 
-## Milestones E114.4 and E114.5 — The rest of the review (planned, enhancement 114)
+## Milestone E114.4 — The page (27/12/2026, enhancement 114)
 
-- **E114.4** the page: one rule for unrealised profit, R against the first stop, errors that carry
-  the server's words, a drawer that asks before dropping edits, fewer redraws.
-- **E114.5** tests and tooling: the trade lifecycle in its package, the tests' `type: ignore`s, the
-  `DTZ` lint rule, a build that never removes a running bundle.
+**Goal:** the page says one thing in one way, says why a call failed, loses no edit to a stray
+key, and draws less each second.
+
+- **One rule for profit not yet taken** (`modules/trade/lib/summary.ts:liveTotal`, `openPnl`): a
+  dash until every trade in the total has a price. The bank's strip, the open trades' hover card,
+  "Open now" on the Trade page and the Analytics summary each had their own sum, and three of
+  them added up the trades that had a price as if they were all.
+- **R against the first stop** (spec §8.3). `PaperTradeOut.first_stop` is the stop a trade opened
+  with (`TradeStore.first_stop`, read only for a trade whose levels were changed);
+  `modules/trade/lib/risk.ts` is the one `riskReward`, `riskTaken` and `inR`, for the trade's
+  detail and the average R, which had measured against the stop as moved and disagreed for a stop
+  on the wrong side of the fill.
+- **A ticket that was refused asks again** every 5 seconds while the refusal shows (TradeTicket),
+  as the share ticket does every second.
+- **One failed answer** (`core/api/client.ts:refusalOf`): the server's reason when it gave one,
+  for a read as for a change; the cTrader calls and the trade module's ticket use it, and their
+  copies are gone.
+- **A drawer asks before it loses work** (`Drawer`'s `unsaved`; Config sets it), whichever way it
+  is closed; Escape in a box with text leaves the box first. Config's editor stays while another
+  of its tabs shows.
+- **Said, not hidden:** the stored figures that could not be read (Data → Storage), and a chart
+  that failed to load now has Retry. The lines of the US releases file that could not be read
+  are a banner on the MCX tabs (`modules/bullion/banner.ts`).
+- **The list of shares** asks the server once however often Add or the cross is clicked
+  meanwhile.
+- **Fewer redraws:** each share's row reads its own price, so the list is not worked out again
+  each second; the top bar's clock and feed age are a piece of their own (`LiveStatus`,
+  `StatusStrip`), so the tabs, tools and account stand still; the closed trades keep one list
+  while only an open trade's price moves (`useTradeRows`), so the day totals and the Analytics
+  tables are not summed again each second; the chart gives a share's four line series nothing,
+  places a bias bar only where there is one, and is filled again when it is built anew for a
+  volume pane; the bias bar is not redrawn by the crosshair; the headlines read the clock twice
+  a minute.
+- **Backend:** `ChartBars` sends nothing while nobody takes its bars (`wanted`), so a scoring
+  replay does not work the chart's lines out. Seeding a chart "by key" needed no change: the
+  database already reads it through the `(key, ts)` index (measured: 0.7 s for two keys of a day
+  of 2.3 million ticks).
+- Tests first, each seen to fail: the two money rules in their libraries and in the four
+  components; the stop kept through two changes of levels and a close (API); the ticket asking
+  again and stopping; a read and a config save carrying the server's reason; the drawer's
+  question by each way of closing, and Escape in a box; Storage's failed read; Retry; the double
+  click and the row's own redraw; the closed list's identity; the top bar not drawn by the
+  clock; the headlines' clock; the chart's stub now keeps the series it makes, with a table of
+  what the chart is given (one bar more, its last bar moved, fewer, others) and the three faults
+  beside it; no bar and no line for nobody.
+
+**What changed for the trader:** an unrealised total is a dash until it is whole; a trade whose
+stop was moved keeps the R of the risk it opened with; a refused ticket opens by itself once it
+can; a failed call says why; Config asks before dropping changed values; a bad line in the
+releases file is on the MCX tabs.
+
+**Demo:** in the browser, change a value in Admin → Config and press Escape; open a trade, move
+its stop to the fill, close it and read its R in the Trade page's detail; `npx vitest run
+src/modules/trade/lib/risk.test.ts src/core/components/Drawer`.
+
+**Run end to end** (27/12/2026, from source on port 8001, a temporary home, the synthetic feed, the
+built page in a browser): two option trades opened by hand, and the bank's unrealised figure was the
+open rows' total on the dashboard and on the Trade page; a stop moved from 60 to 120 left
+`first_stop` at 60, and the closed trade's result in R names the risk from the fill to 60 (₹6,773),
+not to 120; in Config a changed value survived a look at the Factors tab, the first Escape left its
+box, the second asked "Close and lose 1 changed value?", a third kept editing, and the Close button
+asked too before dropping it; a bad line in the releases file was on the GOLD tab as "US releases
+file"; the shares list and the open share's book moved, and Data's stored figures read. Not run: the
+chart's Retry and the ticket's asking again, which need a call that fails.
+
+## Milestone E114.5 — Tests and tooling (planned, enhancement 114)
+
+The trade lifecycle in its package, the tests' `type: ignore`s, the `DTZ` lint rule, a build that
+never removes a running bundle.
 
 ## Milestone E86 — A cloud server (planned)
 

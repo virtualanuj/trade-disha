@@ -1,4 +1,4 @@
-import { getJson, postJson, Refused, send } from '../../core/api/client'
+import { getJson, postJson, refusalOf, send } from '../../core/api/client'
 import type { TicketTarget } from '../../core/api/types'
 import type {
   BankStatementOut,
@@ -48,16 +48,7 @@ function ticketQuery(t: TicketTarget): string {
 /** a GET whose refusal is worth showing: the server's reason, thrown as `Refused` */
 async function getOrRefused<T>(path: string, signal?: AbortSignal): Promise<T> {
   const res = await send(path, signal ? { signal } : {})
-  if (!res.ok) {
-    let reason = `request failed (${String(res.status)})`
-    try {
-      const data = (await res.json()) as { detail?: unknown }
-      if (typeof data.detail === 'string') reason = data.detail
-    } catch {
-      // keep the generic reason
-    }
-    throw new Refused(reason)
-  }
+  if (!res.ok) throw await refusalOf(res)
   return (await res.json()) as T
 }
 

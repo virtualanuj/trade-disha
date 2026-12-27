@@ -21,7 +21,7 @@ import {
 import { PriceChart } from '../core/test/PriceChart'
 import { FakeSocket, latest } from '../core/test/socket'
 import { makeBank, trade } from '../modules/trade/test/fixtures'
-import { makeBullionChain, makeMetal } from '../modules/bullion/test/fixtures'
+import { makeBullionChain, makeMetal, mcxStatus } from '../modules/bullion/test/fixtures'
 import { makeChain, makeFlow, makeIndex } from '../modules/nse/test/fixtures'
 import { makeShareLive, makeShares } from '../modules/shares/test/fixtures'
 import { useSharesStore } from '../modules/shares/store'
@@ -447,7 +447,7 @@ describe('App', () => {
   it('marks gold and silver live, stopped or shut, on the strip and the top bar', () => {
     const at = (status: 'live' | 'closed') => {
       load({
-        health: { ...makeHealth(), bullion: { status, since_ms: null } } as HealthResponse,
+        health: { ...makeHealth(), bullion: mcxStatus(status) } as HealthResponse,
         bullion: {
           metals: [
             makeMetal({ metal: 'GOLD', updated_ts: Date.now() }),

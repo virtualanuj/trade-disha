@@ -1,9 +1,9 @@
-import { memo, useCallback, useState } from 'react'
+import { memo, useCallback, useRef, useState } from 'react'
 
 import { fmtPrice, fmtSigned } from '../../../../core/lib/format'
 import { addShare, removeShare } from '../../api'
 import { openSymbol, useSharesStore } from '../../store'
-import type { ShareFoundOut, ShareLiveOut, ShareOut, SharesOut } from '../../types'
+import type { ShareFoundOut, ShareOut, SharesOut } from '../../types'
 import { useShareSearch } from '../../useShareSearch'
 import { change, circuitAt, matching } from '../../views'
 
@@ -12,24 +12,32 @@ const HEADING =
 
 /**
  * The list of shares, those added by hand first, and the search: it narrows the list and
- * finds any other share on NSE, to add. A click opens a share on the page.
+ * finds any other share on NSE, to add. A click opens a share on the page. The prices are
+ * read by each row for itself, so the list is worked out again only when it changes, not
+ * once a second with the prices.
  */
-export function ShareList() {
+export const ShareList = memo(function ShareList() {
   const shares = useSharesStore((s) => s.shares)
   const reason = useSharesStore((s) => s.reason)
-  const live = useSharesStore((s) => s.live)
   const opened = useSharesStore(openSymbol)
   const open = useSharesStore((s) => s.open)
   const applyList = useSharesStore((s) => s.applyList)
   const [typed, setTyped] = useState('')
   const [refused, setRefused] = useState<string | null>(null)
   const found = useShareSearch(typed)
+  /** the shares whose change the server has not answered yet: their buttons wait, and a
+   * second click meanwhile asks nothing (the ref is read at once, the state disables) */
+  const asked = useRef(new Set<string>())
+  const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set())
 
   /** the server's new list, or why it would not change it */
   const change = useCallback(
-    (asked: Promise<SharesOut>, then?: () => void) => {
+    (symbol: string, ask: () => Promise<SharesOut>, then?: () => void) => {
+      if (asked.current.has(symbol)) return
+      asked.current.add(symbol)
+      setBusy(new Set(asked.current))
       setRefused(null)
-      asked
+      ask()
         .then((list) => {
           applyList(list)
           then?.()
@@ -37,18 +45,26 @@ export function ShareList() {
         .catch((e: unknown) => {
           setRefused(e instanceof Error ? e.message : 'the list could not be changed')
         })
+        .finally(() => {
+          asked.current.delete(symbol)
+          setBusy(new Set(asked.current))
+        })
     },
     [applyList],
   )
   const add = (symbol: string) => {
-    change(addShare(symbol), () => {
-      open(symbol)
-      setTyped('')
-    })
+    change(
+      symbol,
+      () => addShare(symbol),
+      () => {
+        open(symbol)
+        setTyped('')
+      },
+    )
   }
   const remove = useCallback(
     (symbol: string) => {
-      change(removeShare(symbol))
+      change(symbol, () => removeShare(symbol))
     },
     [change],
   )
@@ -62,8 +78,8 @@ export function ShareList() {
       <Row
         key={s.symbol}
         share={s}
-        live={live[s.symbol] ?? s.live}
         opened={s.symbol === opened}
+        busy={busy.has(s.symbol)}
         onOpen={open}
         onRemove={remove}
       />
@@ -107,7 +123,7 @@ export function ShareList() {
             <h3 className={HEADING}>Not on your list</h3>
             <ul>
               {others.map((f) => (
-                <Other key={f.symbol} found={f} onAdd={add} />
+                <Other key={f.symbol} found={f} busy={busy.has(f.symbol)} onAdd={add} />
               ))}
             </ul>
           </section>
@@ -125,22 +141,24 @@ export function ShareList() {
       </div>
     </div>
   )
-}
+})
 
-/** One listed share: a click opens it. Drawn again only when its own price moves. */
+/** One listed share: a click opens it. It reads its own price, so it is drawn again only when
+ * that moves. `busy`: its removal is on its way. */
 const Row = memo(function Row({
   share,
-  live,
   opened,
+  busy,
   onOpen,
   onRemove,
 }: {
   share: ShareOut
-  live: ShareLiveOut
   opened: boolean
+  busy: boolean
   onOpen: (symbol: string) => void
   onRemove: (symbol: string) => void
 }) {
+  const live = useSharesStore((s) => s.live[share.symbol]) ?? share.live
   const move = change(live)
   const colour =
     move === null || move.points === 0
@@ -182,7 +200,8 @@ const Row = memo(function Row({
             type="button"
             aria-label={`Take ${share.symbol} off the list`}
             title={`Take ${share.symbol} off the list; its recorded days stay`}
-            className="rounded px-1 text-fg-muted opacity-0 group-hover:opacity-100 hover:text-bear focus:opacity-100"
+            className="rounded px-1 text-fg-muted opacity-0 group-hover:opacity-100 hover:text-bear focus:opacity-100 disabled:opacity-40"
+            disabled={busy}
             onClick={() => {
               onRemove(share.symbol)
             }}
@@ -196,7 +215,16 @@ const Row = memo(function Row({
 })
 
 /** A share the search found that is not on the list. */
-function Other({ found, onAdd }: { found: ShareFoundOut; onAdd: (symbol: string) => void }) {
+function Other({
+  found,
+  busy,
+  onAdd,
+}: {
+  found: ShareFoundOut
+  /** it is being added */
+  busy: boolean
+  onAdd: (symbol: string) => void
+}) {
   return (
     <li className="flex items-center gap-2 px-3 py-1 text-xs hover:bg-bg-row">
       <span className="font-medium">{found.symbol}</span>
@@ -207,7 +235,8 @@ function Other({ found, onAdd }: { found: ShareFoundOut; onAdd: (symbol: string)
         type="button"
         aria-label={`Add ${found.symbol}`}
         title={`Put ${found.symbol} on your list: its prices stream and are recorded`}
-        className="shrink-0 rounded border border-border px-2 py-0.5 text-fg-muted hover:border-accent hover:text-fg"
+        className="shrink-0 rounded border border-border px-2 py-0.5 text-fg-muted hover:border-accent hover:text-fg disabled:opacity-40"
+        disabled={busy}
         onClick={() => {
           onAdd(found.symbol)
         }}

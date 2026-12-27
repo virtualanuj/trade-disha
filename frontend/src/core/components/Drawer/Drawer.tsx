@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect } from 'react'
+import { type ReactNode, useCallback, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 /** The id of the element drawers open in: the page's main area, below the top bar, the
@@ -18,7 +18,20 @@ interface Props {
    * `full`: nearly all of it (96vw), for Data's many columns; the default is two thirds
    * (66vw). Each at least 600px, at most the page. */
   width?: 'default' | 'wide' | 'full'
+  /** what closing now would lose, in words ("2 changed values"); while set, every way of
+   * closing asks first */
+  unsaved?: string | undefined
 }
+
+/** a box being typed in: a text area, or an input that takes text and has some */
+function typedIn(el: Element | null): el is HTMLInputElement | HTMLTextAreaElement {
+  if (el instanceof HTMLTextAreaElement) return el.value !== ''
+  if (!(el instanceof HTMLInputElement)) return false
+  return !NOT_TEXT.has(el.type) && el.value !== ''
+}
+
+/** input types that hold no typed text */
+const NOT_TEXT = new Set(['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'file'])
 
 /** whole class names, so the stylesheet has them */
 const WIDTH = {
@@ -30,23 +43,38 @@ const WIDTH = {
 /**
  * A right-hand drawer over the main area (Config, Data): a backdrop, a header whose name
  * and close button both close it, and Escape, unless a tooltip or menu is open (Escape
- * closes that first).
+ * closes that first) or a box with text in it has the focus (Escape leaves the box, and the
+ * next one closes). With `unsaved` work, each of those asks before it closes.
  */
 export function Drawer(props: Props) {
-  const { name, subtitle, actions, onClose, children, width = 'default' } = props
+  const { name, subtitle, actions, onClose, children, width = 'default', unsaved } = props
   const id = name.toLowerCase()
+  const [asked, setAsked] = useState(false)
+  /** the question shows: asked, and there is still something to lose */
+  const asking = asked && unsaved !== undefined
+  // saved or discarded meanwhile: the question is withdrawn, not kept for the next change
+  if (asked && unsaved === undefined) setAsked(false)
+
+  const close = useCallback(() => {
+    if (unsaved === undefined) onClose()
+    else setAsked(true)
+  }, [unsaved, onClose])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
       // a tooltip or menu open over the drawer takes Escape first
-      if (e.key === 'Escape' && !document.querySelector('[role="tooltip"], [role="menu"]'))
-        onClose()
+      if (document.querySelector('[role="tooltip"], [role="menu"]')) return
+      const box = document.activeElement
+      if (typedIn(box)) box.blur()
+      else if (asking) setAsked(false)
+      else close()
     }
     window.addEventListener('keydown', onKey)
     return () => {
       window.removeEventListener('keydown', onKey)
     }
-  }, [onClose])
+  }, [asking, close])
 
   return (
     <InHost>
@@ -54,7 +82,7 @@ export function Drawer(props: Props) {
         className="absolute inset-0 z-30 bg-black/30"
         aria-hidden="true"
         data-testid={`${id}-backdrop`}
-        onClick={onClose}
+        onClick={close}
       />
       <aside
         role="dialog"
@@ -67,7 +95,7 @@ export function Drawer(props: Props) {
             type="button"
             title={`Close ${id}`}
             className="flex min-w-0 flex-1 items-baseline gap-2 text-left"
-            onClick={onClose}
+            onClick={close}
           >
             <h2 className="text-sm font-semibold text-fg">{name}</h2>
             {subtitle ? <span className="truncate text-xs text-fg-muted">{subtitle}</span> : null}
@@ -77,7 +105,7 @@ export function Drawer(props: Props) {
             type="button"
             aria-label={`Close ${id}`}
             className="flex shrink-0 items-center gap-1 rounded border border-border bg-bg-row px-2.5 py-1 text-xs font-medium text-fg hover:border-accent hover:text-accent"
-            onClick={onClose}
+            onClick={close}
           >
             <span aria-hidden="true" className="text-base leading-none">
               ✕
@@ -85,6 +113,31 @@ export function Drawer(props: Props) {
             Close
           </button>
         </div>
+        {asking ? (
+          <div
+            role="alert"
+            className="flex shrink-0 flex-wrap items-center gap-2 border-b border-warn/40 bg-warn/10 px-4 py-2 text-xs"
+            data-testid={`${id}-unsaved`}
+          >
+            <span className="mr-auto text-fg">Close and lose {unsaved}?</span>
+            <button
+              type="button"
+              className="rounded border border-border bg-bg-row px-2.5 py-1 font-medium text-fg hover:border-accent hover:text-accent"
+              onClick={() => {
+                setAsked(false)
+              }}
+            >
+              Keep editing
+            </button>
+            <button
+              type="button"
+              className="rounded border border-bear/60 px-2.5 py-1 font-medium text-bear hover:bg-bear/10"
+              onClick={onClose}
+            >
+              Close and lose them
+            </button>
+          </div>
+        ) : null}
         {children}
       </aside>
     </InHost>

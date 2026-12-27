@@ -396,6 +396,24 @@ outage ending), in three signal sums, and in copies of the same logic that had d
   asked to slow down, keep their own.
 - The metals' bias engine no longer keeps a history of chart lines that nothing read.
 
+- *The page.* R against the first stop is the result and the average; "Risk : reward" in a
+  trade's detail stays on the target and stop as they stand, beside which it is shown. A trade
+  that filled at or past its first stop has no R (item 47.13, now closed).
+- The bank shows "Unrealised —" while a trade or a share in it has no price. It showed the sum
+  of the others.
+- A drawer with unsaved work asks whichever way it is closed, the Close button too; the plan
+  named Escape, the backdrop and the title. Escape in a box with text leaves the box first, in
+  every drawer. Config's editor is kept while another of its tabs shows: without that, a click
+  on Factors lost the same edits with no question.
+- A ticket the server refuses is asked for again every 5 seconds while the refusal shows.
+- Every failed call says the server's reason when it gave one. cTrader's calls go through the
+  same code as the others, so one without a reason reads "request failed (502)", not the path.
+- The lines of the US releases file that could not be read (part 1 put them in bullion's status)
+  are a banner on the MCX tabs.
+- Chart bars are not sent, and their lines not worked out, while no page takes them: the
+  score tool and the tests paid for them. Reading a chart's ticks "by key" was already how the
+  database ran it (0.7 s for two keys of a 2.3 million row day); nothing changed there.
+
 **Where (part 1):** `trade:trades.py`, `trade:trade_store.py`, `trade:shares/book.py`,
 `trade:shares/events.py`, `trade:api/common.py`; `core:connections/hub.py`, `core:market/session.py`,
 `core:store/ticks.py`, `core:main.py`, `core:logs.py`, `core:api/invalid.py`; `nse:market/part.py`;
@@ -415,6 +433,14 @@ spec §5.3, §20.1, §20.3, §21.1, §21.2, §26; signal.md §4.1, §4.3, §7.1,
 `upstox:rest.py`, `upstox:feed/client.py`, `upstox:market/backfill.py`, `ctrader:feed/stream.py`,
 `coinbase:feed/stream.py`; `bullion:engine/bias.py`; spec §4.2, §6.4, §8.12, §13.1, §23.2, §32.2.
 
+**Where (part 4):** `trade:api/trades.py` (`first_stop`), `trade:trade_store.py`;
+`modules/trade/lib/risk.ts`, `summary.ts`, `tradeStats.ts`, `useTradeRows.ts`, the Bank, OpenTrades,
+TradeLog and TradeTicket components; `core/api/client.ts` (`refusalOf`), `connectors/ctrader/api.ts`;
+`core/components/Drawer`, `ConfigDrawer`, `DataDrawer/Storage.tsx`, `Live/Live.tsx`, `TopBar`,
+`PriceChart`, `BiasBar`; `modules/shares/components/ShareList`, `SharesLive`;
+`modules/bullion/banner.ts`; `core:market/chart_bars.py`, `core:market/session.py`; spec §8.3,
+§8.5, §11.2, §11.4, §13.3, §13.4, §27.1.
+
 ## Open
 
 ### 8b. Chain parameters that are not read
@@ -428,14 +454,6 @@ and 2, restart needed). Editing them in the app does nothing.
 To decide: wire the chain to the parameters (re-centring could take a new value at the
 next minute close; the window width changes the subscriptions), or remove them from the
 parameter model and `config/nse/params.toml` so the editor stops offering them.
-
-### 47.13. What R means
-
-Raised in the frontend code review of 10/12/2026 (item 47). The trades' analytics
-(`modules/trade/lib/tradeStats.ts`) take the risk as `|entry − stop|`. The trade detail
-takes it signed by side and shows no R when it is not positive. They agree for every normal
-trade and differ only for one whose stop is on the wrong side of its entry (a typed stop, or
-a fill past the stop). Which one is meant is the owner's call.
 
 ### 84.1. Signals that can no longer be traded
 

@@ -675,6 +675,7 @@ class Session:
             self._on_chart_bar,
             session=self._chart_session,
             current=self._chart_current,
+            wanted=lambda: bool(self.chart_bar_listeners),
         )
 
     @functools.cached_property

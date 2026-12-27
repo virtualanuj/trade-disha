@@ -30,6 +30,7 @@ export const trade: PaperTradeOut = {
   slippage: 1,
   target_price: 130,
   stop_price: 85,
+  first_stop: 85,
   cost: 60,
   charges: [
     { name: 'Brokerage', amount: 40 },
@@ -85,6 +86,7 @@ export function closedTrade(
     status: 'closed',
     entry_price: 100,
     stop_price: 90,
+    first_stop: over.stop_price ?? 90,
     qty: 10,
     cost: 20,
     entry_charges: 20,

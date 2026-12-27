@@ -42,6 +42,26 @@ function fromBullion(b: BullionStatusOut): Banner | null {
   }
 }
 
+/** The lines of the US releases file that could not be read (spec §26): each is a release that
+ * will not pause bullion signals, which the trader would otherwise find out at the release.
+ * The prices are live, so nothing is dimmed. Null when every line was read. */
+function fromReleases(b: BullionStatusOut): Banner | null {
+  const [first, ...rest] = b.release_errors
+  if (first === undefined) return null
+  const which =
+    rest.length === 0
+      ? '1 line could not be read, so that release'
+      : `${String(rest.length + 1)} lines could not be read, so those releases`
+  const more = rest.length === 0 ? '' : ` (and ${String(rest.length)} more, in Admin → Logs)`
+  return {
+    level: 'error',
+    title: 'US releases file',
+    text: `${which} will not pause bullion signals: ${first}${more}. Correct the file and restart.`,
+    stale: false,
+    login: false,
+  }
+}
+
 /** no feed at all, on any market: these come before MCX's own state */
 const NO_FEED: ReadonlySet<BannerCode> = new Set([
   'login_missing',
@@ -54,7 +74,8 @@ const NO_FEED: ReadonlySet<BannerCode> = new Set([
 /**
  * An MCX tab's banner. The tab follows MCX hours, so the NSE session banners give way to
  * the bullion one. Login and connection problems still come first, and an index outage is
- * still shown, without dimming bullion prices that are live.
+ * still shown, without dimming bullion prices that are live. A release that will not pause
+ * signals is said before the session's own state (closed, a holiday), and after any outage.
  */
 export function bullionBanner(health: HealthResponse, server: Banner | null): Banner | null {
   const status = bullionStatus(health)
@@ -63,5 +84,5 @@ export function bullionBanner(health: HealthResponse, server: Banner | null): Ba
   const bullion = fromBullion(status)
   if (bullion?.level === 'error') return bullion
   if (server && health.banner?.code === 'feed_gap') return { ...server, stale: false }
-  return bullion
+  return fromReleases(status) ?? bullion
 }

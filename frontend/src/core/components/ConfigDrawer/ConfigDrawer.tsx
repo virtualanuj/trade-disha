@@ -77,6 +77,8 @@ export function ConfigDrawer({ parameters, effectiveFrom, onSaved, onClose, api 
   const [tab, setTab] = useState<Tab>('parameters')
   const [fields, setFields] = useState<ParameterField[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
+  /** how many values the editor holds changed and not saved */
+  const [unsaved, setUnsaved] = useState(0)
   const now = useMarketNow(5_000)
 
   useEffect(() => {
@@ -113,6 +115,9 @@ export function ConfigDrawer({ parameters, effectiveFrom, onSaved, onClose, api 
     <Drawer
       name="Config"
       onClose={onClose}
+      unsaved={
+        unsaved > 0 ? `${String(unsaved)} changed value${unsaved === 1 ? '' : 's'}` : undefined
+      }
       subtitle={
         <>
           in force: <span className="font-mono text-fg">v{parameters.version}</span>{' '}
@@ -127,15 +132,24 @@ export function ConfigDrawer({ parameters, effectiveFrom, onSaved, onClose, api 
       }
     >
       <DrawerTabs tabs={tabs} active={tab} onSelect={setTab} />
-      {tab === 'parameters' ? (
-        fields ? (
-          <Editor parameters={parameters} fields={fields} save={api.save} onSaved={saved} />
-        ) : (
-          <div className="p-4 text-fg-muted" role={loadError ? 'alert' : undefined}>
-            {loadError ? `Could not load the parameters: ${loadError}` : 'Loading…'}
-          </div>
-        )
-      ) : tab === 'factors' ? (
+      {fields ? (
+        // the editor stays while another tab shows, so a look at the factors or the versions
+        // loses no unsaved value
+        <div hidden={tab !== 'parameters'} className={tab === 'parameters' ? 'contents' : 'hidden'}>
+          <Editor
+            parameters={parameters}
+            fields={fields}
+            save={api.save}
+            onSaved={saved}
+            onUnsaved={setUnsaved}
+          />
+        </div>
+      ) : tab === 'parameters' ? (
+        <div className="p-4 text-fg-muted" role={loadError ? 'alert' : undefined}>
+          {loadError ? `Could not load the parameters: ${loadError}` : 'Loading…'}
+        </div>
+      ) : null}
+      {tab === 'parameters' ? null : tab === 'factors' ? (
         <div className="min-h-0 flex-1 overflow-auto px-4 py-3">
           <FactorsTab parameters={parameters} setFactor={api.setFactor} onSaved={saved} />
         </div>
@@ -151,6 +165,8 @@ interface EditorProps {
   fields: ParameterField[]
   save: ConfigApi['save']
   onSaved: (p: ParametersOut) => void
+  /** told how many values are changed and not saved, as that changes */
+  onUnsaved: (count: number) => void
 }
 
 /** Values the user has not touched follow `next`; edited ones are kept. */
@@ -164,7 +180,7 @@ function rebase(prev: Draft, next: Draft, draft: Draft): Draft {
  * The typed parameter form, grouped as the schema groups it. Each field shows its help, what
  * raising and lowering it does, and its default; a save needs a tag and makes the next version.
  */
-function Editor({ parameters, fields, save, onSaved }: EditorProps) {
+function Editor({ parameters, fields, save, onSaved, onUnsaved }: EditorProps) {
   const base = useMemo(() => flatten(parameters.params), [parameters])
   const [draft, setDraft] = useState<Draft>(base)
   const prevBase = useRef(base)
@@ -180,6 +196,9 @@ function Editor({ parameters, fields, save, onSaved }: EditorProps) {
   const [errors, setErrors] = useState<ConfigError[]>([])
 
   const changed = useMemo(() => new Set(changedPaths(base, draft)), [base, draft])
+  useEffect(() => {
+    onUnsaved(changed.size)
+  }, [changed.size, onUnsaved])
   const groups = useMemo(() => {
     const out = new Map<string, ParameterField[]>()
     for (const f of fields) out.set(f.group, [...(out.get(f.group) ?? []), f])

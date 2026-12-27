@@ -56,7 +56,7 @@ export function useTradeRows(
         : current.filter((t) => t.status === 'open').sort((a, b) => b.entry_ts - a.entry_ts),
     [current, reason, quality],
   )
-  const closed = useMemo(
+  const closedNow = useMemo(
     () =>
       current.filter(
         (t) =>
@@ -66,5 +66,15 @@ export function useTradeRows(
       ),
     [current, reason, quality],
   )
+  // `latest` is a new list with every price, once a second while a trade is open, and a closed
+  // trade does not change: the list handed out stays the same one until a trade in it does, so
+  // the summaries and tables worked out from it are not worked out again each second
+  const [closed, setClosed] = useState(closedNow)
+  if (!sameTrades(closed, closedNow)) setClosed(closedNow)
   return { loaded: trades !== null, error, open, closed }
+}
+
+/** the same trades (each the same object) in the same order */
+function sameTrades(a: PaperTradeOut[], b: PaperTradeOut[]): boolean {
+  return a === b || (a.length === b.length && a.every((t, i) => t === b[i]))
 }

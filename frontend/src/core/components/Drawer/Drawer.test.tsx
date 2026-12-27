@@ -28,6 +28,76 @@ describe('Drawer', () => {
     }
   })
 
+  it('asks before it closes on unsaved changes, whichever way it is closed', () => {
+    const onClose = vi.fn()
+    render(
+      <Drawer name="Config" unsaved="2 changed values" onClose={onClose}>
+        <p>inside</p>
+      </Drawer>,
+    )
+    const ways = [
+      () => fireEvent.keyDown(window, { key: 'Escape' }),
+      () => fireEvent.click(screen.getByTestId('config-backdrop')),
+      () => fireEvent.click(screen.getByRole('button', { name: 'Close config' })),
+      () => fireEvent.click(screen.getByTitle('Close config')),
+    ]
+    for (const close of ways) {
+      expect(screen.queryByTestId('config-unsaved')).not.toBeInTheDocument()
+      close()
+      expect(screen.getByTestId('config-unsaved')).toHaveTextContent(
+        'Close and lose 2 changed values?',
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }))
+    }
+    expect(onClose).not.toHaveBeenCalled()
+    ways[0]?.()
+    fireEvent.click(screen.getByRole('button', { name: 'Close and lose them' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes Escape as "keep editing" while it asks, and stops asking once nothing is unsaved', () => {
+    const onClose = vi.fn()
+    const drawer = (unsaved?: string) => (
+      <Drawer name="Config" unsaved={unsaved} onClose={onClose}>
+        <p>inside</p>
+      </Drawer>
+    )
+    const { rerender } = render(drawer('1 changed value'))
+    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByTestId('config-unsaved')).not.toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    rerender(drawer()) // saved meanwhile
+    expect(screen.queryByTestId('config-unsaved')).not.toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves a box with text in it on Escape, and closes on the next', () => {
+    const onClose = vi.fn()
+    render(
+      <Drawer name="Logs" onClose={onClose}>
+        <input aria-label="Search" defaultValue="timeout" />
+        <input aria-label="Empty" />
+        <input aria-label="Tick" type="checkbox" defaultChecked />
+      </Drawer>,
+    )
+    const search = screen.getByRole('textbox', { name: 'Search' })
+    search.focus()
+    fireEvent.keyDown(search, { key: 'Escape' })
+    expect(onClose).not.toHaveBeenCalled()
+    expect(search).not.toHaveFocus()
+    expect(search).toHaveValue('timeout') // what was typed stays
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
+
+    screen.getByRole('textbox', { name: 'Empty' }).focus()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    screen.getByRole('checkbox', { name: 'Tick' }).focus()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(3)
+  })
+
   it('is two thirds of the window by default, three quarters when wide, nearly all when full', () => {
     const { rerender } = render(
       <Drawer name="Data" onClose={vi.fn()}>

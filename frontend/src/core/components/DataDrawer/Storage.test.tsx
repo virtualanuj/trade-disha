@@ -76,6 +76,20 @@ describe('Storage', () => {
     })
   })
 
+  it('says so when the figures cannot be read, and reads them again on ↻', async () => {
+    const usage = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('/api/data/usage 500'))
+      .mockResolvedValue(held)
+    render(<Storage api={api({ usage })} />)
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not read what is stored: /api/data/usage 500',
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh the stored figures' }))
+    expect(await screen.findByText('150 MB')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
   it('previews, requires the date to be typed, then deletes', async () => {
     const a = api()
     render(<Storage api={a} />)

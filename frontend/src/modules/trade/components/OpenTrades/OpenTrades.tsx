@@ -14,6 +14,7 @@ import {
 } from '../../../../core/lib/format'
 import { moneyIn } from '../../lib/money'
 import { basisOf, levelPnl } from '../../lib/pnl'
+import { openPnl } from '../../lib/summary'
 import { useInFlight } from '../../lib/useInFlight'
 import { LevelsEditor } from '../LevelsEditor/LevelsEditor'
 import { CarryBadge, ProductSwitch } from '../Product/Product'
@@ -239,8 +240,7 @@ export function OpenTradesPeek({ trades }: { trades: PaperTradeOut[] }) {
       </div>
     )
   }
-  const total = open.reduce((sum, t) => sum + (t.live_net ?? 0), 0)
-  const known = open.some((t) => t.live_net != null)
+  const total = openPnl(open)
   return (
     <div data-testid="trades-peek">
       <div className="mb-1 font-semibold">Open paper trades ({open.length})</div>
@@ -265,9 +265,7 @@ export function OpenTradesPeek({ trades }: { trades: PaperTradeOut[] }) {
             <td className="pr-3 font-sans text-fg-muted" colSpan={2}>
               Total net P&amp;L
             </td>
-            <td className={`text-right font-semibold ${pnlColour(known ? total : null)}`}>
-              {fmtMoney(known ? total : null)}
-            </td>
+            <td className={`text-right font-semibold ${pnlColour(total)}`}>{fmtMoney(total)}</td>
           </tr>
         </tbody>
       </table>

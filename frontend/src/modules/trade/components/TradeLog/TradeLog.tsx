@@ -30,6 +30,8 @@ import {
 } from '../../../../core/lib/format'
 import { moneyIn } from '../../lib/money'
 import { basisOf, levelPnl } from '../../lib/pnl'
+import { inR, riskReward, riskTaken } from '../../lib/risk'
+import { openPnl } from '../../lib/summary'
 import { biasFromSignal } from '../../../../core/lib/signalBias'
 import { useInFlight } from '../../lib/useInFlight'
 import { useTradeRows } from '../../lib/useTradeRows'
@@ -307,7 +309,7 @@ function DayRow({ day, trades }: { day: string; trades: PaperTradeOut[] }) {
 
 /** The open trades' heading: how many, and their net so far at the current price. */
 function OpenRow({ trades }: { trades: PaperTradeOut[] }) {
-  const net = trades.reduce((sum, t) => sum + (t.live_net ?? 0), 0)
+  const net = openPnl(trades)
   const n = trades.length
   return (
     <tr className="h-8 border-t border-border bg-accent/15 font-sans" data-testid="open-group">
@@ -698,21 +700,13 @@ function Fact({
   )
 }
 
-/** Price risked and gained per unit: a bought option or future gains upwards, a short downwards. */
-function riskReward(t: PaperTradeOut): { risk: number; reward: number } {
-  const up = directionLabel(t.direction) === 'BUY'
-  const risk = up ? t.entry_price - t.stop_price : t.stop_price - t.entry_price
-  const reward = up ? t.target_price - t.entry_price : t.entry_price - t.target_price
-  return { risk, reward }
-}
-
 /** the trade itself: slippage, levels and what they risk, the exit or price now, net and R */
 function TradeFacts({ t, now }: { t: PaperTradeOut; now: number }) {
   const { risk, reward } = riskReward(t)
-  const riskMoney = risk * t.qty
   const atLevels = levelPnl(basisOf(t), t.target_price, t.stop_price)
   const live = t.status === 'open'
   const net = netOf(t)
+  const r = inR(t, net)
   const gross = live ? t.live_gross : t.gross
   const badge =
     t.exit_fill_quality && t.exit_fill_quality !== 'live' ? QUALITY_TEXT[t.exit_fill_quality] : null
@@ -825,9 +819,9 @@ function TradeFacts({ t, now }: { t: PaperTradeOut; now: number }) {
         <Fact
           id="r"
           label={live ? 'Result so far in R' : 'Result in R'}
-          title={`Net over the money at risk from fill to stop (${fmtRupees(riskMoney)})`}
+          title={`Net over the money risked at the entry: from the fill to the stop it opened with (${fmtRupees(riskTaken(t))})`}
         >
-          {riskMoney > 0 && net != null ? `${fmtSigned(net / riskMoney, 1)} R` : '—'}
+          {r !== null ? `${fmtSigned(r, 1)} R` : '—'}
         </Fact>
         <Fact id="money" label={isFuture(t.direction) ? 'Margin held' : 'Premium paid'}>
           {fmtRupees(moneyIn(t))}

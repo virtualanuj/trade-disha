@@ -58,6 +58,9 @@ class PaperTradeOut(BaseModel):
     slippage: float
     target_price: float
     stop_price: float
+    # the stop it opened with: the risk taken at the entry, which its result in R is measured
+    # against (spec §8.3), is from the fill to here whatever the stop is changed to
+    first_stop: float
     # the round trip's charges (spec §8.8): what it paid, or would if it closed now
     cost: float
     charges: list[ChargeOut]  # line by line
@@ -344,6 +347,7 @@ def trade_out(state: AppState, t: PaperTrade) -> PaperTradeOut:
     entry_charges, exit_fixed, exit_pct = t.charge_terms()
     out = PaperTradeOut(
         **asdict(t),
+        first_stop=_first_stop(state, t),
         manual=t.is_manual,
         charges=charges_out(t.charge_lines()),
         entry_charges=entry_charges,
@@ -365,6 +369,16 @@ def trade_out(state: AppState, t: PaperTrade) -> PaperTradeOut:
             out.cost = t.cost_at(out.close_price)
             out.charges = charges_out(t.charge_lines(out.close_price))
     return out
+
+
+def _first_stop(state: AppState, t: PaperTrade) -> float:
+    """The stop the trade opened with: its stop, until the levels are changed, and then the
+    first set kept for it."""
+    if not t.levels_edited:
+        return t.stop_price
+    mgrs = _managers(state)
+    kept = mgrs[0].store.first_stop(t.id) if mgrs else None
+    return t.stop_price if kept is None else kept
 
 
 def _expiry_when(state: AppState, t: PaperTrade) -> ExpiryWhen | None:

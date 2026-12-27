@@ -230,6 +230,28 @@ describe('TradeTicket', () => {
     expect(screen.getByRole('button', { name: 'Open paper trade' })).toBeDisabled()
   })
 
+  it('asks again while it shows a refusal, and can open once the server allows it', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const { load } = await show({ refusal: 'the feed is down' })
+      expect(load).toHaveBeenCalledTimes(1)
+      load.mockResolvedValue(ticket)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_000)
+      })
+      expect(load).toHaveBeenCalledTimes(2)
+      expect(screen.queryByTestId('ticket-refusal')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Open paper trade' })).toBeEnabled()
+      // nothing refused: the ticket is not asked for again
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(15_000)
+      })
+      expect(load).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('reports the server refusing the open and stays open', async () => {
     const { open, onClose } = await show()
     open.mockRejectedValueOnce(new Error('the target 70 must be above the price 81'))

@@ -25,6 +25,9 @@ interface Props {
   open?: typeof openManualTrade
 }
 
+/** how often a ticket the server refuses is asked for again */
+const REFUSED_RETRY_MS = 5_000
+
 /** `requote`: why asking again (for typed lots) failed; the last ticket stays meanwhile */
 type Loaded =
   | { kind: 'loading' }
@@ -68,6 +71,20 @@ export function TradeTicket({
     [target, typedLots],
   )
 
+  /** a refusal can pass (the feed comes back, money is freed, the market opens): while one
+   * shows, the ticket is asked for again, so the trader need not close and reopen it */
+  const refused = loaded.kind === 'ok' && loaded.ticket.refusal !== null
+  const [again, setAgain] = useState(0)
+  useEffect(() => {
+    if (!refused) return
+    const timer = setInterval(() => {
+      setAgain((n) => n + 1)
+    }, REFUSED_RETRY_MS)
+    return () => {
+      clearInterval(timer)
+    }
+  }, [refused])
+
   useEffect(() => {
     if (typedLots === null) return // not a number yet: keep the last ticket
     const ctl = new AbortController()
@@ -87,7 +104,7 @@ export function TradeTicket({
     return () => {
       ctl.abort()
     }
-  }, [load, asked, typedLots])
+  }, [load, asked, typedLots, again])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

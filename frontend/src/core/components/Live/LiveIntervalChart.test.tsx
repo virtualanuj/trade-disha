@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { ChartInterval, ChartOut } from '../../api/types'
@@ -111,6 +111,27 @@ describe('LiveIntervalChart', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Could not load the 10-second chart: boom',
     )
+  })
+
+  it('loads a chart that failed again on Retry', async () => {
+    const load = vi
+      .fn((_: string, iv: ChartInterval) => Promise.resolve(out(iv)))
+      .mockRejectedValueOnce(new Error('boom'))
+    render(
+      <LiveIntervalChart
+        name="GOLD"
+        interval="10s"
+        signals={[]}
+        theme="dark"
+        height={200}
+        load={load}
+      />,
+    )
+    await screen.findByRole('alert')
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(screen.getByTestId('interval-chart-loading')).toHaveTextContent('Loading…')
+    await screen.findByTestId('price-chart')
+    expect(load).toHaveBeenCalledTimes(2)
   })
 })
 

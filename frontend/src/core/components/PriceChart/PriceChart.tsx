@@ -20,7 +20,7 @@ import {
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { BiasPoint, CandleOut, OverlayOut, SignalBriefOut } from '../../api/types'
-import { biasRuns, biasStamps } from '../../lib/biasBar'
+import { type BiasRun, biasRuns, biasStamps } from '../../lib/biasBar'
 import { extendsSeries } from '../../lib/chartSeries'
 import { fromTime, toTime } from '../../lib/chartTime'
 import { instrumentLabel, isLong } from '../../lib/direction'
@@ -42,6 +42,9 @@ interface Drawn {
 const NOTHING_DRAWN: Drawn = { candles: 0, overlays: 0, candleT: null, overlayT: null, key: '' }
 
 const DAY_MS = 86_400_000
+
+/** a chart without the bias bar: one list, so that new bars are no reason to place the bar */
+const NO_RUNS: BiasRun[] = []
 
 /** a theme colour from the page's CSS variables, read when the chart is built */
 function cssVar(name: string): string {
@@ -186,7 +189,7 @@ export function PriceChart({
             barMs,
             bias,
           )
-        : [],
+        : NO_RUNS,
     [showBar, candles, barMs, bias],
   )
   const runsNow = useRef(runs)
@@ -325,7 +328,8 @@ export function PriceChart({
 
   // data: the full set on (re)mount or when the series was replaced (shorter, or not the
   // drawn one with its last bar replaced or one added); otherwise only the last bar.
-  // `theme` here and below: a rebuilt chart starts empty and must be filled again
+  // `theme`, `withVolume` and `barMs` here and below are what the chart is built anew for:
+  // a rebuilt chart starts empty and must be filled again
   useEffect(() => {
     const s = series.current
     if (!s) return
@@ -340,7 +344,13 @@ export function PriceChart({
       const last = candles[candles.length - 1]
       if (last) s.candles.update(toCandle(last))
     }
-    if (reset || overlays.length < prev.overlays || !extendsSeries(overlays, prev.overlayT)) {
+    if (overlays.length === 0 && prev.overlays === 0) {
+      // no lines drawn and none to draw (a share's chart): nothing to give the four series
+    } else if (
+      reset ||
+      overlays.length < prev.overlays ||
+      !extendsSeries(overlays, prev.overlayT)
+    ) {
       s.emaFast.setData(line(overlays, (o) => o.ema_fast))
       s.emaSlow.setData(line(overlays, (o) => o.ema_slow))
       s.vwap.setData(line(overlays, (o) => o.vwap))
@@ -363,14 +373,14 @@ export function PriceChart({
       overlayT: overlays[overlays.length - 1]?.t ?? null,
       key: dataKey,
     }
-  }, [candles, overlays, dataKey, theme, barMs])
+  }, [candles, overlays, dataKey, theme, withVolume, barMs])
 
   useEffect(() => {
     const s = series.current
     if (!s) return
     const sorted = [...signals].sort((a, b) => a.minute_ts - b.minute_ts)
     s.markers.setMarkers(sorted.map((x) => toMarker(x, barMs)))
-  }, [signals, theme, barMs])
+  }, [signals, theme, withVolume, barMs])
 
   // after the data effect above, so the bars it places are drawn
   useEffect(() => {

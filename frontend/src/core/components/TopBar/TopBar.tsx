@@ -13,12 +13,9 @@ import type { Theme } from '../../theme/useTheme'
 
 interface Props {
   health: HealthResponse | null
-  ws: WsState
-  now: number
-  /** newest tick of the market on screen: the indices, or MCX bullion on its tab */
-  lastTickTs: number | null
-  /** the session of the market in focus (an MCX tab follows MCX hours); absent: the app's */
-  pill?: PillView | undefined
+  /** the market pill, its clock and the feed's age (`StatusStrip`): what moves with time and
+   * with every tick is drawn by whoever reads those, so the bar itself stands still */
+  status: ReactNode
   theme: Theme
   onToggleTheme: () => void
   /** the Admin menu: Config, Data and Latency */
@@ -114,6 +111,40 @@ function FeedPill({
         {fmtTickAge(age)}
       </span>
     </span>
+  )
+}
+
+/**
+ * The status that moves: the session of the market in focus with the IST clock, then the feed
+ * and the age of its newest tick.
+ */
+export function StatusStrip({
+  health,
+  ws,
+  now,
+  lastTickTs,
+  pill = appPill(health),
+}: {
+  health: HealthResponse | null
+  ws: WsState
+  now: number
+  /** newest tick of the market on screen: the indices, or MCX bullion on its tab */
+  lastTickTs: number | null
+  /** the session of the market in focus (an MCX tab follows MCX hours); absent: the app's */
+  pill?: PillView | undefined
+}) {
+  return (
+    <>
+      <MarketPill pill={pill} now={now} />
+      <span className="h-3 w-px bg-border" aria-hidden="true" />
+      <FeedPill
+        health={health}
+        ws={ws}
+        now={now}
+        lastTickTs={lastTickTs}
+        ticksExpected={pill.ticksExpected}
+      />
+    </>
   )
 }
 
@@ -226,9 +257,8 @@ function HiddenPanelsBadge({ names }: { names: readonly string[] }) {
  * nothing is ever hidden off the edge.
  */
 export function TopBar(props: Props) {
-  const { health, ws, now, lastTickTs, theme, onToggleTheme, adminMenu } = props
+  const { health, status, theme, onToggleTheme, adminMenu } = props
   const { view, onView, pages = NO_PAGES } = props
-  const pill = props.pill ?? appPill(health)
   const { hiddenPanels = NO_PANELS, account, tickers } = props
   return (
     <header className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border bg-bg-elev px-4 py-1.5 text-xs">
@@ -250,15 +280,7 @@ export function TopBar(props: Props) {
         role="group"
         aria-label="Status"
       >
-        <MarketPill pill={pill} now={now} />
-        <span className="h-3 w-px bg-border" aria-hidden="true" />
-        <FeedPill
-          health={health}
-          ws={ws}
-          now={now}
-          lastTickTs={lastTickTs}
-          ticksExpected={pill.ticksExpected}
-        />
+        {status}
         {health?.replay_day ? (
           <>
             <span className="h-3 w-px bg-border" aria-hidden="true" />

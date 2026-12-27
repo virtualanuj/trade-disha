@@ -74,10 +74,14 @@ class ChartBars:
         *,
         session: SessionTest | None = None,
         current: Callable[[str], Candle | None] | None = None,
+        wanted: Callable[[], bool] | None = None,
     ) -> None:
         """`minutes` and `current` read a key's 1-minute candles from the builder that owns
         it (the session sends a metal's to the bullion builder); `emit` gets each closed bar
-        at 10 s, 30 s and 5 m (and 1 m for `minute_frames` charts), never one from `seed`."""
+        at 10 s, 30 s and 5 m (and 1 m for `minute_frames` charts), never one from `seed`.
+        `wanted` says whether anyone takes the bars now: while nobody does (a replay that
+        scores signals has no page) the bars are still built and kept, and none is sent."""
+        self._wanted = wanted
         self._session = session  # each key's trading session
         self._current = current  # a key's 1-minute candle in progress
         self._minutes = minutes  # a key's closed 1-minute candles
@@ -223,6 +227,8 @@ class ChartBars:
         metal's key is its price and volume both, so twice. A price bar carries the lines at
         that bar, if any. They run over all the chart's bars, so they are worked out once for
         the batch: after a long silence it is every bar carried over it."""
+        if not bars or (self._wanted is not None and not self._wanted()):
+            return  # the lines run over the whole day: not worked out for nobody
         lines: dict[str, dict[int, ChartPoint]] = {}
         for c in bars:
             for name, role in self._roles.get(c.key, []):

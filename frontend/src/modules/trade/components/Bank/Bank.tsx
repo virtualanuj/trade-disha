@@ -1,5 +1,6 @@
 import type { BankOut, PaperTradeOut, PositionOut } from '../../types'
 import { fmtDate, fmtIstTime, fmtMoney, fmtRupees, pnlColour } from '../../../../core/lib/format'
+import { liveTotal } from '../../lib/summary'
 
 interface Props {
   bank: BankOut | null
@@ -22,7 +23,7 @@ export function Bank({ bank, openTrades = [], shares = [] }: Props) {
     )
   }
   const live = [...openTrades.map((t) => t.live_net), ...shares.map((p) => p.net)]
-  const unrealised = live.length > 0 ? live.reduce<number>((n, v) => n + (v ?? 0), 0) : null
+  const unrealised = liveTotal(live) // a dash until every one of them has a price
   const empty = bank.available <= 0
   const emptyForOptions = bank.available_options <= 0
   return (
@@ -103,7 +104,7 @@ export function Bank({ bank, openTrades = [], shares = [] }: Props) {
           </span>
         </span>
       ) : null}
-      {unrealised !== null ? (
+      {live.length > 0 ? (
         <span>
           <span className="text-fg-muted">Unrealised </span>
           <span className={`font-mono ${pnlColour(unrealised)}`} data-testid="bank-unrealised">

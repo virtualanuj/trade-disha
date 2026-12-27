@@ -25,12 +25,30 @@ export async function send(path: string, init?: RequestInit): Promise<Response> 
   return res
 }
 
-/** a GET's JSON body; a non-2xx answer throws an Error naming the path and status */
+/** The server refused; `message` is its reason, fit to show the trader. */
+export class Refused extends Error {}
+
+/**
+ * A failed answer as an error, for every call: the server's own reason (`detail`) when it gave
+ * one in words, else `fallback` (a list of field errors, a page or no body has none).
+ */
+export async function refusalOf(
+  res: Response,
+  fallback = `request failed (${String(res.status)})`,
+): Promise<Refused> {
+  try {
+    const data = (await res.json()) as { detail?: unknown }
+    if (typeof data.detail === 'string') return new Refused(data.detail)
+  } catch {
+    // no JSON body: the fallback
+  }
+  return new Refused(fallback)
+}
+
+/** a GET's JSON body; a non-2xx answer throws the server's reason, else the path and status */
 export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   const res = await send(path, signal ? { signal } : undefined)
-  if (!res.ok) {
-    throw new Error(`${path} ${String(res.status)}`)
-  }
+  if (!res.ok) throw await refusalOf(res, `${path} ${String(res.status)}`)
   return (await res.json()) as T
 }
 
@@ -85,9 +103,7 @@ async function sendConfig(path: string, method: string, body: unknown): Promise<
         : [{ field: '<request>', message: String(detail) }],
     )
   }
-  if (!res.ok) {
-    throw new Error(`${path} ${String(res.status)}`)
-  }
+  if (!res.ok) throw await refusalOf(res, `${path} ${String(res.status)}`)
   return (await res.json()) as ParametersOut
 }
 
@@ -134,9 +150,6 @@ export function revertConfigVersion(
   })
 }
 
-/** The server refused; `message` is its reason, fit to show the trader. */
-export class Refused extends Error {}
-
 /** a mutation's JSON answer; a non-2xx throws `Refused`, with the server's `detail` if text */
 export async function postJson<T>(path: string, body?: unknown, method = 'POST'): Promise<T> {
   const res = await send(path, {
@@ -145,16 +158,7 @@ export async function postJson<T>(path: string, body?: unknown, method = 'POST')
       ? {}
       : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
   })
-  if (!res.ok) {
-    let reason = `request failed (${String(res.status)})`
-    try {
-      const data = (await res.json()) as { detail?: unknown }
-      if (typeof data.detail === 'string') reason = data.detail
-    } catch {
-      // keep the generic reason
-    }
-    throw new Refused(reason)
-  }
+  if (!res.ok) throw await refusalOf(res)
   return (await res.json()) as T
 }
 

@@ -197,6 +197,8 @@ export interface PaperTradeOut {
   slippage: number
   target_price: number
   stop_price: number
+  /** the stop it opened with: its result in R is measured from the fill to here (spec §8.3) */
+  first_stop: number
   /** the round trip's charges (spec §8.8): what it paid, or would if it closed now */
   cost: number
   /** line by line */

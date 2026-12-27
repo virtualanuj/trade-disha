@@ -1,11 +1,17 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 
-import { stubFetch } from '../../../../core/test/fetch'
+import { NEVER, stubFetch } from '../../../../core/test/fetch'
 import { openSymbol, useSharesStore } from '../../store'
 import { makeOwnShare, makeShare, makeShareLive, makeShares } from '../../test/fixtures'
 import type { ShareFoundOut } from '../../types'
 import { TYPING_MS } from '../../useShareSearch'
 import { ShareList } from './ShareList'
+import { matching } from '../../views'
+
+vi.mock('../../views', async (original) => {
+  const real = await original<typeof import('../../views')>()
+  return { ...real, matching: vi.fn(real.matching) }
+})
 
 const INITIAL = useSharesStore.getState()
 const TCS = makeShare({ symbol: 'TCS', name: 'TATA CONSULTANCY SERV LT' })
@@ -87,6 +93,36 @@ describe('ShareList', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('you hold CDSL')
     expect(asked[0]).toEqual({ method: 'DELETE', path: '/api/shares/CDSL' })
     expect(screen.getByRole('button', { name: /^CDSL/ })).toBeInTheDocument()
+  })
+
+  it('asks the server once however often Add or the cross is clicked meanwhile', async () => {
+    stubFetch(FOUND)
+    render(<ShareList />)
+    type('tata')
+    const add = await screen.findByRole('button', { name: 'Add TATATECH' })
+    const asked = stubFetch(NEVER)
+    fireEvent.click(add)
+    fireEvent.click(add)
+    expect(add).toBeDisabled()
+    type('')
+    const cross = screen.getByRole('button', { name: 'Take CDSL off the list' })
+    fireEvent.click(cross)
+    fireEvent.click(cross)
+    expect(cross).toBeDisabled()
+    expect(asked).toEqual([
+      { method: 'POST', path: '/api/shares/TATATECH' },
+      { method: 'DELETE', path: '/api/shares/CDSL' },
+    ])
+  })
+
+  it('draws a share’s row again when its price moves, not the whole list', () => {
+    render(<ShareList />)
+    vi.mocked(matching).mockClear()
+    act(() => {
+      useSharesStore.getState().applyPrices([makeShareLive({ ltp: 1310 })])
+    })
+    expect(section('F&O stocks').getAllByRole('listitem')[0]).toHaveTextContent('1,310.00')
+    expect(matching).not.toHaveBeenCalled() // the list was not worked out again
   })
 
   it('says so when nothing on NSE matches', async () => {

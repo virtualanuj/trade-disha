@@ -34,6 +34,11 @@ describe('a read', () => {
     await expect(fetchMetrics()).rejects.toThrow('/api/metrics 503')
   })
 
+  it("fails with the server's own reason when it gives one", async () => {
+    stubFetch({ detail: 'no chart for XYZ' }, 404)
+    await expect(fetchChart('XYZ', '1m')).rejects.toThrow(/^no chart for XYZ$/)
+  })
+
   it('stops when its caller no longer wants it', async () => {
     stubFetch()
     await expect(fetchChart('NIFTY', '1m', AbortSignal.abort())).rejects.toThrow('aborted')
@@ -99,6 +104,13 @@ describe('the parameters', () => {
     const e = await reason(saveParameters('x', {}))
     expect(e).not.toBeInstanceOf(ConfigRejected)
     expect(e).toHaveProperty('message', '/api/parameters 500')
+  })
+
+  it("fail with the server's reason when it is not about a field", async () => {
+    stubFetch({ detail: "accept today's disclaimer first" }, 403)
+    const e = await reason(saveParameters('x', {}))
+    expect(e).not.toBeInstanceOf(ConfigRejected)
+    expect(e).toHaveProperty('message', "accept today's disclaimer first")
   })
 
   it('go back to a version, the shared settings only when asked', async () => {

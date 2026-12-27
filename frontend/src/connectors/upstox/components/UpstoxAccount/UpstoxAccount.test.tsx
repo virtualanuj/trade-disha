@@ -1,7 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import type { ComponentProps } from 'react'
 
-import { TopBar } from '../../../../core/components/TopBar/TopBar'
+import { TopBarAt, type TopBarAtProps } from '../../../../core/test/TopBarAt'
 import { makeHealth } from '../../../../core/test/fixtures'
 import { UpstoxAccount } from './UpstoxAccount'
 
@@ -12,11 +11,10 @@ const health = makeHealth()
 const noop = () => undefined
 
 /** the bar as the page draws it, with the Upstox login as its account control */
-function Bar({
-  onLogout,
-  ...props
-}: ComponentProps<typeof TopBar> & { onLogout?: () => Promise<void> }) {
-  return <TopBar {...props} account={<UpstoxAccount health={props.health} onLogout={onLogout} />} />
+function Bar({ onLogout, ...props }: TopBarAtProps & { onLogout?: () => Promise<void> }) {
+  return (
+    <TopBarAt {...props} account={<UpstoxAccount health={props.health} onLogout={onLogout} />} />
+  )
 }
 
 describe('the Upstox login in the top bar', () => {
