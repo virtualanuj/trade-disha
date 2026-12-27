@@ -70,6 +70,7 @@ class IndexPaperHarness:
             source=lambda: datetime.fromtimestamp(self.now / 1000, tz=IST),
         )
         self.signals = SignalEngine(
+            rules=index_rules(),
             clock=self.clock,
             params=lambda: self.params,
             resolved={"NIFTY": self.r},

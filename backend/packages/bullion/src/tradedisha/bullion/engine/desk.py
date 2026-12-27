@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 
 from tradedisha.bullion.engine.bias import BullionBiasEngine
 from tradedisha.bullion.engine.signals import BullionSignalEngine
@@ -67,7 +68,9 @@ class BullionDesk:
             options=options,
             hours=clock.hours_text(),
         )
+        rules = bullion_rules(clock.close_time)
         self.signals = BullionSignalEngine(
+            rules=rules,
             tracker=tracker,
             clock=clock,
             params=params,
@@ -81,6 +84,7 @@ class BullionDesk:
         )
         # the same rule on the readings above the entry ceiling alone: recorded, never offered
         self.ceiling_signals = BullionSignalEngine(
+            rules=rules,
             tracker=tracker,
             clock=clock,
             params=params,
@@ -95,7 +99,7 @@ class BullionDesk:
         )
         self.book = trading.open_book(
             BookSpec(
-                rules=bullion_rules(clock.close_time, entry_block=self.signals.trade_block),
+                rules=replace(rules, entry_block=self.signals.trade_block),
                 clock=clock,
                 params=params,
                 signals=self.signals,

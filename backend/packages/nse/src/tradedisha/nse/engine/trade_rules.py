@@ -23,6 +23,7 @@ def index_rules(
     return TradeRules(
         owns=INDEX_NAMES.__contains__,
         square_off=lambda p: p.paper.square_off_time,
+        before_close=lambda p: p.paper.square_off_before_close,
         closes=lambda expiry, day: expiry_closes if expiry == day.isoformat() else closes,
         lots=lambda p, _c: p.paper.lots,
         charges="option",

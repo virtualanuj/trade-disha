@@ -121,6 +121,7 @@ class ManualQuote:
     refusal: str | None = None
     carry_until: str | None = None  # the last day it may be carried to, ISO
     carry_refusal: str | None = None  # why it cannot be held overnight
+    intraday_refusal: str | None = None  # why it cannot be an intraday trade
 
 
 @dataclass(frozen=True)
@@ -217,7 +218,9 @@ class PaperTradeManager[P]:
         c = self._signals.trade_contract(signal)  # a metal's may be its mini
         if c is None:
             raise PaperError("the contract this signal trades is not loaded")
-        refusal = self._entry_gate(now, p, c, cutoff=None) or self._product_refusal(product, c, now)
+        refusal = self._entry_gate(
+            now, p, c, cutoff=None, product=product
+        ) or self._product_refusal(product, c, now)
         if refusal:
             raise PaperError(refusal)
         price = self._price(c.instrument_key)
@@ -293,8 +296,12 @@ class PaperTradeManager[P]:
             available=available,
             carry_until=None if carry_refusal else self._carry_limit(c.expiry).isoformat(),
             carry_refusal=carry_refusal,
+            intraday_refusal=self._intraday_refusal(c, now),
         )
-        refusal = bad_lots or self._entry_gate(now, p, c, cutoff=self._cutoff(c, p))
+        # what refuses either product; each one's own reason is beside it
+        refusal = bad_lots or self._entry_gate(
+            now, p, c, cutoff=self._cutoff(c, p), product="CARRY"
+        )
         price = self._price(c.instrument_key)
         if price is None:
             return replace(head, refusal=refusal or "no price for this instrument yet")
@@ -352,9 +359,9 @@ class PaperTradeManager[P]:
             raise PaperError(bad_lots)
         now = self._clock.now_ms()
         p = self._params()
-        refusal = self._entry_gate(now, p, c, cutoff=self._cutoff(c, p)) or self._product_refusal(
-            product, c, now
-        )
+        refusal = self._entry_gate(
+            now, p, c, cutoff=self._cutoff(c, p), product=product
+        ) or self._product_refusal(product, c, now)
         if refusal:
             raise PaperError(refusal)
         price = self._price(c.instrument_key)
@@ -801,7 +808,7 @@ class PaperTradeManager[P]:
     def _stops_at(self, expiry: str, day: date) -> time:
         """When a contract of that expiry stops trading on `day`: with the market, on a day the
         market closes at another time than usual."""
-        return self._clock.other_close(day) or self.rules.closes(expiry, day)
+        return self.rules.stops_at(self._clock, expiry, day)
 
     def _closes_ms(self, expiry: str, day: date) -> int:
         """When a contract of that expiry stops trading on `day`."""
@@ -817,13 +824,9 @@ class PaperTradeManager[P]:
         ) <= at.time() < self._stops_at(expiry, day)
 
     def _square_off_ms(self, expiry: str, day: date) -> int:
-        """When a trade in a contract of that expiry is squared off on `day`: the market's
-        square-off time, but at the latest `square_off_before_close` minutes before the
-        contract stops trading, while there is still a price to close at."""
-        margin = timedelta(minutes=self._trade_params().settlement.square_off_before_close)
-        closes = datetime.combine(day, self._stops_at(expiry, day), tzinfo=IST)
-        wanted = datetime.combine(day, self.rules.square_off(self._params()), tzinfo=IST)
-        return ist_to_ms(min(wanted, closes - margin))
+        """When an intraday trade in a contract of that expiry is squared off on `day`, and
+        from when none opens (`TradeRules.intraday_ends`)."""
+        return self.rules.intraday_ends(self._params(), self._clock, expiry, day)
 
     def _close_stale(
         self, trade: PaperTrade, at_ms: int, last: Price | None, reason: ExitReason
@@ -888,17 +891,26 @@ class PaperTradeManager[P]:
         ms = self._square_off_ms(trade.expiry, today)
         return ms, f"Square-off at {ms_to_ist(ms):%H:%M}"
 
-    def _entry_gate(self, now: int, p: P, c: ManualContract, *, cutoff: time | None) -> str | None:
-        """Why no trade may be opened in `c` now, if anything. `cutoff` is the signal cut-off
-        a trade opened by hand is held to."""
+    def _intraday_refusal(self, c: ManualContract, now: int) -> str | None:
+        """Why no intraday trade may be opened in `c` now, when one to carry still may: the
+        day's intraday trades have been squared off."""
+        if self._enforce_hours and now >= self._square_off_ms(c.expiry, ms_to_ist(now).date()):
+            return "past the square-off time for intraday trades"
+        return None
+
+    def _entry_gate(
+        self, now: int, p: P, c: ManualContract, *, cutoff: time | None, product: Product
+    ) -> str | None:
+        """Why no trade of that product may be opened in `c` now, if anything: a trade to
+        carry until the contract stops trading, an intraday one until the intraday day ends.
+        `cutoff` is the signal cut-off a trade opened by hand is held to."""
         if self._enforce_hours:
-            day, t = ms_to_ist(now).date(), ms_to_ist(now).time()
             if not self._trading_at(c.expiry, now):
                 return "market is not open"
-            if now >= self._square_off_ms(c.expiry, day):
-                return "past the square-off time"
-            if cutoff is not None and t >= cutoff:
+            if cutoff is not None and ms_to_ist(now).time() >= cutoff:
                 return f"no new trades after {cutoff:%H:%M}"
+            if product == "INTRADAY" and (late := self._intraday_refusal(c, now)):
+                return late
         blocked_by = self.rules.entry_block(now, p) if self.rules.entry_block else None
         if blocked_by:
             return blocked_by

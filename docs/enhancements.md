@@ -25,7 +25,7 @@ text, with the owner's decisions and the builder's calls, is in git:
 
 What each merge changed in the requirements is in plan.md ("Docs baseline", "Milestone E77.11a" and
 the three "Docs compaction" entries). The numbers carry on, so a reference to an earlier item (in
-plan.md or a commit) still names one request. The next is **117**.
+plan.md or a commit) still names one request. The next is **118**.
 
 ## Requests
 
@@ -82,15 +82,55 @@ out of the editor.
 **Built:** `nse:market/chain_manager.py`, `nse:market/next_expiry.py`, `nse:market/part.py`;
 spec §18.1, §3.2; plan.md, Milestone E116.
 
+### 117. The trade window as at a broker (27/12/2026)
+
+**Asked:** settle open item 84.1. Signals ran up to the market's close, but a trade was squared
+off at the latest ten minutes before its contract stopped trading and none opened after that, so
+a NIFTY signal from 15:20 on expiry day, and a bullion signal in MCX's last ten minutes, was
+shown but could not be taken. The owner: check the real rules for when a trade can be made in
+NIFTY and on MCX, and follow them.
+
+**Found (27/12/2026):**
+
+| | The contract stops trading | Intraday trades are squared off (Upstox) | The app before |
+|---|---|---|---|
+| NIFTY option | 15:45 | 15:25 | 15:35 |
+| NIFTY option, on its expiry day | 15:30 | 15:25 | 15:20 |
+| MCX gold and silver | 23:55 (23:30 in the US summer) | 30 minutes before the close | 10 minutes before |
+
+- The exchange's hours are as the app had them. Upstox's times are from a comparison of brokers
+  checked on 09/12/2026 (onetradejournal.com, "Auto Square Off Charges and Times at 13 Indian
+  Brokers"), not from Upstox's own pages, which were not reached; Zerodha's are 15:26 and ten
+  minutes before MCX's close. For the owner to check against Upstox's notice.
+- After its intraday cut-off a broker still takes a position to carry, until the contract stops.
+  That a broker refuses a new intraday order after its square-off is assumed; no page said so.
+
+**Decided (by the owner, 27/12/2026):** signals follow the intraday window. They stop at the
+intraday cut-off, intraday trades are squared off then, and a trade opened to carry is allowed
+until its contract stops trading.
+
+**The builder's calls:**
+- One sum for the end of the intraday day, in core (`TradeRules.intraday_ends`): the market's
+  square-off time, at the latest its own minutes before the contract stops. The trades and both
+  signal engines read it, so they cannot disagree.
+- The minutes are each market's: `nse.paper.square_off_before_close` (5) and
+  `bullion.square_off_before_close` (30). `trade.settlement.square_off_before_close` (10, shared)
+  is removed; a stored version that has it still loads.
+- `nse.paper.square_off_time` ships as 15:25 (was 15:45). Bullion's stays 23:58, so the 30 minutes
+  decide and follow MCX's close when it changes.
+- A signal still on offer after the cut-off can be taken to carry. The ticket disables Intraday
+  with the reason and never picks Carry by itself: carrying is the trader's choice.
+- A trade by hand is still held to the signal cut-off (`last_signal_time`), to carry too.
+- The outcome of a NIFTY signal is followed to the same end of the intraday day.
+- Defaults seed a new database only. On the owner's, `paper.square_off_time` is 15:45 as saved,
+  so NIFTY's intraday day ends at 15:40 (15:25 on an expiry day) until 15:25 is saved.
+
+**Built:** `core:engine/trading.py`, `trade:trades.py`, `nse:engine/signals.py`,
+`bullion:engine/signals.py`, the two `trade_rules.py`, the ticket (`TradeTicket.tsx`,
+`Product.tsx`); spec §8.1, §21.1, §26; plan.md, Milestone E117. It supersedes what intent.md
+says of the ten-minute rule and of a recommendation issued too late to be traded.
+
 ## Open
-
-### 84.1. Signals that can no longer be traded
-
-Raised with item 84 (20/12/2026). New signals now run up to the market's close, but a trade
-is squared off at the latest ten minutes before its contract stops trading, and none opens
-after that. So a NIFTY signal from 15:20 on expiry day, and a bullion signal in MCX's last
-ten minutes, is shown but cannot be taken. To decide: leave them, or stop signals when
-trades stop (by the cut-off parameters, or by a rule).
 
 ### 98.1. Which world price the metals' view reads
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pytest
 
@@ -11,6 +11,7 @@ from tradedisha.core.feed.provider import Tick
 from tradedisha.core.indicators.greeks import bs_delta
 from tradedisha.core.market.candles import Candle
 from tradedisha.nse.engine.signals import OPTION_TICK
+from tradedisha.nse.parameters import NseParams
 from tradedisha.testsupport.clock import M
 from tradedisha.testsupport.nse_params import nse_params
 from tradedisha.testsupport.signals import ATR, EXPIRY, TODAY, IndexSignalHarness, at, spot_bars
@@ -127,8 +128,21 @@ def test_the_hours_gate_judges_the_day_of_the_moment_given() -> None:
     """The clock reads a Thursday; a moment on the Saturday after is out of hours."""
     h = IndexSignalHarness()
     saturday = TODAY + timedelta(days=2)
-    assert h.engine.within_hours(at(TODAY, 10, 0), False, h.params)
-    assert not h.engine.within_hours(at(saturday, 10, 0), False, h.params)
+    assert h.engine.within_hours(at(TODAY, 10, 0), "NIFTY", h.params)
+    assert not h.engine.within_hours(at(saturday, 10, 0), "NIFTY", h.params)
+
+
+@pytest.mark.parametrize("day", [TODAY, EXPIRY])
+def test_signals_stop_when_the_intraday_day_ends(day: date) -> None:
+    """15:25 on the shipped times, an expiry day too: five minutes before its options stop
+    (spec §8.1). The square-off decides when it is before the signal cut-off."""
+    h = IndexSignalHarness(day=day)
+    shipped = NseParams()
+    assert h.engine.within_hours(at(day, 15, 25) - 1, "NIFTY", shipped)
+    assert not h.engine.within_hours(at(day, 15, 25), "NIFTY", shipped)
+    early = nse_params({"paper": {"square_off_time": "12:00"}})
+    assert h.engine.within_hours(at(day, 11, 59), "NIFTY", early)
+    assert not h.engine.within_hours(at(day, 12, 0), "NIFTY", early)
 
 
 def test_hours_not_enforced_for_dev_feeds() -> None:

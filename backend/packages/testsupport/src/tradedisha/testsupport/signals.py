@@ -12,6 +12,7 @@ from tradedisha.core.feed.provider import Tick
 from tradedisha.core.market.candles import Candle
 from tradedisha.core.store.db import connect
 from tradedisha.nse.engine.signals import SignalEngine
+from tradedisha.nse.engine.trade_rules import index_rules
 from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
 from tradedisha.nse.market.chain import ChainState
@@ -65,6 +66,7 @@ class IndexSignalHarness:
             source=lambda: ms_to_ist(self.now),
         )
         self.engine = SignalEngine(
+            rules=index_rules(),
             clock=self.clock,
             params=lambda: self.params,
             resolved={"NIFTY": self.r},

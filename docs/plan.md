@@ -174,6 +174,7 @@ In the order they were built; the sections below follow the same order.
 | E114 | A review of the code's quality, in five parts | 27/12/2026 | built; the larger restructuring is deferred |
 | E115 | The books in a file of their own, backed up daily | 27/12/2026 | built; the live database is still to be divided (`make split`) |
 | E116 | The option chain reads its parameters | 27/12/2026 | built |
+| E117 | The trade window as at a broker | 27/12/2026 | built; Upstox's times are to be checked against its own notice |
 | — | Docs compaction | 27/12/2026 | done |
 | E86 | A cloud server | — | planned: [deploy.md](deploy.md), Part 3; or the Mac over Tailscale, Part 4 |
 | S3 | Switch the trigger on, on evidence | — | planned: after five live sessions of shadow data |
@@ -4133,6 +4134,33 @@ restart.
 
 **Demo:** from source on a replayed day, save `chain.strike_window` in Config: the chain panel
 shows the new number of strikes at the next tick and the log has a `recentre` line.
+
+## Milestone E117 — The trade window as at a broker (27/12/2026, enhancement 117)
+
+**Goal:** no signal is shown that cannot be taken, and trades open and close when a broker's
+would: intraday until the broker's square-off, to carry until the contract stops trading.
+
+- **One sum** (`core:engine/trading.py`): `TradeRules.before_close` and
+  `TradeRules.intraday_ends(p, clock, expiry, day)`, the market's square-off time or, if earlier,
+  its minutes before the contract stops on that day. `PaperTradeManager._square_off_ms` is that.
+- **Parameters:** `nse.paper.square_off_time` 15:45 → 15:25, new
+  `nse.paper.square_off_before_close` (5) and `bullion.square_off_before_close` (30);
+  `trade.settlement.square_off_before_close` removed and dropped from a stored version.
+- **Signals:** both engines take the trades' rules and `within_hours` is false from the end of
+  the intraday day (gate `outside_hours`); `NseMarket` and `BullionDesk` hand them over. NIFTY's
+  outcome tracker follows a signal to the same end.
+- **Trades:** `_entry_gate` takes the product. Intraday is refused from the end of the intraday
+  day; a trade to carry opens while the contract trades. The ticket's quote has
+  `intraday_refusal`, and the page disables Intraday with the reason.
+- **Tests:** the book's two windows on both kinds of day, the market's own minutes, the ticket's
+  quote (`trade/tests/test_book.py`); a stored version with the retired key; each engine's last
+  minute (`nse/tests/test_signals.py`, `bullion/tests/test_signals.py`); the shipped times in the
+  NSE and bullion apps; the ticket on the page. The tests of the ten-minute rule are rewritten.
+- The owner's database keeps its saved `paper.square_off_time` (15:45): save 15:25 there.
+
+**Demo:** from source with hours enforced, a signal fires at 15:24 and the gate reads "outside
+hours" from 15:25; a trade by hand then has Intraday disabled and opens as Carry; an open
+intraday trade closes `SQUARE_OFF` at 15:25.
 
 ## Milestone E86 — A cloud server (planned)
 

@@ -12,6 +12,13 @@ def test_a_stored_version_without_a_bank_still_loads() -> None:
     assert p.bank.opening_balance == 2_500_000
 
 
+def test_a_stored_version_with_the_shared_minutes_before_the_close_still_loads() -> None:
+    """Each market has its own now (spec §8.1); the one all shared is dropped."""
+    stored = TradeParams().model_dump(mode="json")
+    stored["settlement"]["square_off_before_close"] = 10
+    assert TradeParams.model_validate(stored) == TradeParams()
+
+
 def test_a_stored_version_without_the_charges_still_loads() -> None:
     p = TradeParams.model_validate(saved_without(TradeParams(), "charges"))
     assert p.charges.brokerage_per_order == 20.0

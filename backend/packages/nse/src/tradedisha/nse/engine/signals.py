@@ -48,6 +48,7 @@ from tradedisha.core.engine.signal_common import (
     rescale_levels,
     round_levels,
 )
+from tradedisha.core.engine.trading import TradeRules
 from tradedisha.core.indicators.greeks import (
     MINUTES_PER_DAY,
     black76_greeks,
@@ -96,11 +97,14 @@ class SignalEngine:
         above_ceiling: bool = False,
         config_version: Callable[[], int | None] | None = None,
         spot_candles: Callable[[str], Sequence[Candle]] | None = None,
+        rules: TradeRules[NseParams] | None = None,
     ) -> None:
-        """`market_open` starts signal hours; `market_close` with `risk_free_rate` prices an
-        option's delta when the feed has none. `feed_live` and the hours gate every fire;
-        `enforce_hours` False drops the hours gate. A minute evaluated more than `max_late_ms`
-        after it closed (the age of a live feed) was closed in the catch-up after an outage."""
+        """`rules` are the paper trades' (`nse:engine/trade_rules.py`): with them no signal
+        fires once the day's intraday trades are over. `market_open` starts signal hours;
+        `market_close` with `risk_free_rate` prices an option's delta when the feed has none.
+        `feed_live` and the hours gate every fire; `enforce_hours` False drops the hours
+        gate. A minute evaluated more than `max_late_ms` after it closed (the age of a live
+        feed) was closed in the catch-up after an outage."""
         self._clock = clock
         self._params = params
         self._spot_candles = spot_candles  # an index's closed 1-minute candles, for the ATR
@@ -110,6 +114,7 @@ class SignalEngine:
         self._feed_live = feed_live
         self._max_late_ms = max_late_ms
         self._enforce_hours = enforce_hours
+        self._rules = rules
         self._open = market_open
         self._close = market_close
         self._rate = risk_free_rate
@@ -462,13 +467,21 @@ class SignalEngine:
         want_pos = s.direction == "BUY_CE"
         return (bias.bias > 0) != want_pos
 
-    def within_hours(self, now_ms: int, is_expiry_day: bool, p: NseParams) -> bool:
+    def within_hours(self, now_ms: int, index: str, p: NseParams) -> bool:
+        """From the open to the signal cut-off of a trading day, and only while an intraday
+        trade in the index's options could still be opened (spec §8.1)."""
         if not self._enforce_hours:
             return True
         # the moment given, its time and its day: never the clock's own now
-        t = _ist_time(now_ms)
-        last = p.signal.last_signal_time_expiry if is_expiry_day else p.signal.last_signal_time
-        return self._open <= t < last and self._clock.is_trading_day(ms_to_ist(now_ms).date())
+        t, day = _ist_time(now_ms), ms_to_ist(now_ms).date()
+        r = self._resolved[index]
+        last = p.signal.last_signal_time_expiry if r.is_expiry_day else p.signal.last_signal_time
+        if not (self._open <= t < last and self._clock.is_trading_day(day)):
+            return False
+        if self._rules is None:
+            return True
+        expiry = r.options_expiry.isoformat()
+        return now_ms < self._rules.intraday_ends(p, self._clock, expiry, day)
 
     def _set_up(self, b: BiasComputed, p: NseParams, current: Signal | None) -> None:
         """Trigger mode at a minute close: remember or drop the side the bias favours."""
@@ -513,7 +526,7 @@ class SignalEngine:
         direction: Direction = "BUY_CE" if bias.bias > 0 else "BUY_PE"
         if self._rearm_block.get(index) == direction and p.bias.rearm_hysteresis > 0:
             return "rearm"
-        if not self.within_hours(now, self._resolved[index].is_expiry_day, p):
+        if not self.within_hours(now, index, p):
             return "outside_hours"
         if not self._feed_live():
             return "feed_down"

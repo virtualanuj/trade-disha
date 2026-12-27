@@ -37,6 +37,7 @@ const ticket: TicketOut = {
   refusal: null,
   carry_until: '2026-11-17',
   carry_refusal: null,
+  intraday_refusal: null,
 }
 
 async function show(over: Partial<TicketOut> = {}, ltp: number | null = 81) {
@@ -102,6 +103,16 @@ describe('TradeTicket', () => {
     await show({ carry_until: null, carry_refusal: 'too near the contract’s delivery period' })
     expect(screen.getByRole('radio', { name: 'Carry' })).toBeDisabled()
     expect(screen.getByTestId('carry-note')).toHaveTextContent('delivery period')
+  })
+
+  it('offers only a trade to carry once the intraday day is over', async () => {
+    await show({ intraday_refusal: 'past the square-off time for intraday trades' })
+    expect(screen.getByRole('radio', { name: 'Intraday' })).toBeDisabled()
+    expect(screen.getByTestId('intraday-note')).toHaveTextContent('past the square-off time')
+    const button = screen.getByRole('button', { name: 'Open paper trade' })
+    expect(button).toBeDisabled() // Intraday is still the choice: the trader picks Carry
+    fireEvent.click(screen.getByRole('radio', { name: 'Carry' }))
+    expect(button).toBeEnabled()
   })
 
   it('lists what both orders are charged', async () => {

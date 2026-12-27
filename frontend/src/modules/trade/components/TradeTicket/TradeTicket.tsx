@@ -286,6 +286,7 @@ export function TradeTicket({
               onChange={setProduct}
               until={ticket.carry_until}
               refusal={ticket.carry_refusal}
+              intradayRefusal={ticket.intraday_refusal}
             />
             <div className="flex flex-wrap gap-3">
               <LevelInput
@@ -352,7 +353,12 @@ export function TradeTicket({
               <button
                 type="submit"
                 className="rounded border border-accent px-3 py-1 font-medium text-accent hover:bg-accent/10 disabled:opacity-50"
-                disabled={busy || ticket.refusal !== null}
+                disabled={
+                  busy ||
+                  ticket.refusal !== null ||
+                  // the trader picks Carry: the ticket never changes the product by itself
+                  (product === 'INTRADAY' && ticket.intraday_refusal !== null)
+                }
               >
                 {busy ? 'Opening…' : 'Open paper trade'}
               </button>

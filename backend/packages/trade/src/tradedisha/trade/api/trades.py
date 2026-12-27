@@ -316,6 +316,7 @@ class TicketOut(BaseModel):
     refusal: str | None  # why an open would be refused now
     carry_until: str | None  # the last day it may be carried to, ISO
     carry_refusal: str | None  # why it cannot be held overnight
+    intraday_refusal: str | None  # why it cannot be an intraday trade
 
 
 class ManualOpenRequest(BaseModel):

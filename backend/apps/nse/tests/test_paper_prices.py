@@ -122,12 +122,12 @@ def _square_off_set_to(h: IndexPaperHarness, t: time) -> None:
     ("day", "wanted", "squared_at"),
     [
         (date(2026, 11, 12), time(15, 15), (15, 15)),
-        (date(2026, 11, 12), time(15, 45), (15, 35)),  # options trade until 15:45
+        (date(2026, 11, 12), time(15, 45), (15, 40)),  # options trade until 15:45
         (EXPIRY, time(15, 15), (15, 15)),
-        (EXPIRY, time(15, 45), (15, 20)),  # and until 15:30 on their expiry day
+        (EXPIRY, time(15, 45), (15, 25)),  # and until 15:30 on their expiry day
     ],
 )
-def test_the_square_off_is_never_later_than_ten_minutes_before_the_contracts_close(
+def test_the_square_off_is_never_later_than_five_minutes_before_the_contracts_close(
     day: date, wanted: time, squared_at: tuple[int, int]
 ) -> None:
     h = IndexPaperHarness(day=day)
@@ -140,15 +140,18 @@ def test_the_square_off_is_never_later_than_ten_minutes_before_the_contracts_clo
     h.paper.tick(due)
     assert _closed(h, trade).exit_reason == "SQUARE_OFF"
     h.tick(h.ce, 100.0)
-    with pytest.raises(PaperError, match="past the square-off time"):
-        h.paper.open_manual("NIFTY", "BUY_CE", h.r.atm)
+    late = h.paper.quote_manual("NIFTY", "BUY_CE", h.r.atm).intraday_refusal
+    assert late == "past the square-off time for intraday trades"
 
 
 def test_the_margin_before_the_close_is_a_parameter() -> None:
     h = IndexPaperHarness()
-    _square_off_set_to(h, time(15, 45))
-    h.trade = h.trade.model_copy(
-        update={"settlement": h.trade.settlement.model_copy(update={"square_off_before_close": 25})}
+    h.params = h.params.model_copy(
+        update={
+            "paper": h.params.paper.model_copy(
+                update={"square_off_time": time(15, 45), "square_off_before_close": 25}
+            )
+        }
     )
     trade = h.open()
     h.paper.tick(at(15, 20))

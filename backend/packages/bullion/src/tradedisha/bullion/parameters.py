@@ -100,7 +100,20 @@ class Bullion(BaseModel):
         time(23, 55), description="No bullion signal fires at or after this time (IST, HH:MM)."
     )
     square_off_time: time = Field(
-        time(23, 58), description="Open bullion paper trades are closed at this time (IST, HH:MM)."
+        time(23, 58),
+        description=(
+            "Intraday bullion paper trades are closed at this time, none opens after it and "
+            "signals stop (IST, HH:MM)."
+        ),
+    )
+    square_off_before_close: int = Field(
+        30,
+        ge=1,
+        le=120,
+        description=(
+            "The square-off is at the latest this many minutes before MCX closes, so it "
+            "follows the close when that changes between 23:30 and 23:55."
+        ),
     )
     target_pct: float = Field(
         1.00,
@@ -638,9 +651,14 @@ BULLION_GUIDE: dict[str, Guide] = {
         f"{SIG}19",
     ),
     "bullion.square_off_time": g(
-        "bullion paper trades stay open later, nearer the MCX close",
-        "bullion paper trades are closed earlier",
+        "intraday bullion trades stay open, and signals go on, later",
+        "intraday bullion trades are closed, and signals stop, earlier",
         f"{SIG}22",
+    ),
+    "bullion.square_off_before_close": g(
+        "the square-off and the last signal are earlier before MCX closes",
+        "intraday trades and signals run nearer MCX's close than a broker allows",
+        f"{SPEC}8.1",
     ),
     "bullion.target_pct": g(
         "a further target: bigger wins, reached less often",

@@ -26,6 +26,7 @@ from tradedisha.core.engine.trading import (
     MarketTrading,
     Price,
     TradeBook,
+    TradeRules,
     TradeSource,
 )
 from tradedisha.core.feed.bus import StampedTick
@@ -225,15 +226,12 @@ class NseMarket(MarketPart):
             spot_before=self._spot_before,
             leg=self.signals.leg_of,
             on_outcome=self._on_outcome,
+            intraday_ends=self._intraday_ends,
         )
         s.tick_bus.subscribe(self.outcomes.on_tick)
         self.book = s.trading.open_book(
             BookSpec(
-                rules=index_rules(
-                    closes=self.settings.derivatives_close,
-                    expiry_closes=self.settings.market_close,
-                    expiry_price=self.expiry_price,
-                ),
+                rules=self._trade_rules(),
                 clock=self.clock,
                 params=self.params,
                 signals=self.signals,
@@ -419,6 +417,19 @@ class NseMarket(MarketPart):
         engines = (self.signals, self.shadow_signals, self.ceiling_signals)
         return [e for e in engines if e is not None]
 
+    def _trade_rules(self) -> TradeRules[NseParams]:
+        """The paper trades' rules, which also end the signals' day (spec §8.1)."""
+        return index_rules(
+            closes=self.settings.derivatives_close,
+            expiry_closes=self.settings.market_close,
+            expiry_price=self.expiry_price,
+        )
+
+    def _intraday_ends(self, s: Signal) -> int:
+        """When the intraday day of a signal's option ended, or ends, on the day it fired."""
+        day = ms_to_ist(s.ts_fired).date()
+        return self._trade_rules().intraday_ends(self.params(), self.clock, s.expiry, day)
+
     def _signal_engine(self, *, shadow: bool, above_ceiling: bool = False) -> SignalEngine:
         """An index signal engine; with `shadow`, the entry rule that is not live, or with
         `above_ceiling` the live one above the entry ceiling (their signals are scored, never
@@ -426,6 +437,7 @@ class NseMarket(MarketPart):
         assert self.chains is not None
         s = self.session
         return SignalEngine(
+            rules=self._trade_rules(),
             clock=self.clock,
             params=self.params,
             resolved=self.resolved,

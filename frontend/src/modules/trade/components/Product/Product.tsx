@@ -17,6 +17,7 @@ export function ProductChoice({
   onChange,
   until,
   refusal,
+  intradayRefusal,
 }: {
   value: Product
   onChange: (p: Product) => void
@@ -24,6 +25,8 @@ export function ProductChoice({
   until?: string | null
   /** why it cannot be carried, when it cannot */
   refusal?: string | null
+  /** why it cannot be an intraday trade, when it cannot: one to carry still may open */
+  intradayRefusal?: string | null
 }) {
   const name = useId()
   return (
@@ -38,7 +41,7 @@ export function ProductChoice({
             type="radio"
             name={name}
             checked={value === p}
-            disabled={p === 'CARRY' && refusal != null}
+            disabled={p === 'CARRY' ? refusal != null : intradayRefusal != null}
             onChange={() => {
               onChange(p)
             }}
@@ -46,6 +49,11 @@ export function ProductChoice({
           {PRODUCT_TEXT[p].label}
         </label>
       ))}
+      {intradayRefusal != null ? (
+        <span className="text-fg-muted" data-testid="intraday-note">
+          {intradayRefusal}
+        </span>
+      ) : null}
       {refusal != null ? (
         <span className="text-fg-muted" data-testid="carry-note">
           {refusal}

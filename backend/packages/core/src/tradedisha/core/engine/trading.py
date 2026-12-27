@@ -11,10 +11,10 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date, time
+from datetime import date, datetime, time, timedelta
 from typing import TYPE_CHECKING, Literal, Protocol
 
-from tradedisha.core.clock import MarketClock
+from tradedisha.core.clock import IST, MarketClock, ist_to_ms
 from tradedisha.core.engine.share_book import NoShareBook, ShareBook, ShareBookSpec
 from tradedisha.core.engine.signal_common import Direction, ManualContract, Signal, SignalStore
 
@@ -82,6 +82,9 @@ class TradeRules[P]:
 
     owns: Callable[[str], bool]  # which `index` values this market trades
     square_off: Callable[[P], time]
+    # the minutes before a contract stops trading by which an intraday trade is closed at
+    # the latest, as a broker closes them
+    before_close: Callable[[P], int]
     # when a contract stops trading: (its expiry, ISO, and the day) -> the time on that day
     closes: Callable[[str, date], time]
     lots: Callable[[P, ManualContract], int]  # the default for a contract
@@ -102,6 +105,20 @@ class TradeRules[P]:
     # what an index option is settled against: (index, its expiry day) -> the index's price, or
     # None while it is not known
     expiry_price: Callable[[str, date], float | None] | None = None
+
+    def stops_at(self, clock: MarketClock, expiry: str, day: date) -> time:
+        """When a contract of that expiry stops trading on `day`: with the market, on a day
+        the market closes at another time than usual."""
+        return clock.other_close(day) or self.closes(expiry, day)
+
+    def intraday_ends(self, p: P, clock: MarketClock, expiry: str, day: date) -> int:
+        """When the intraday day of a contract of that expiry ends on `day` (spec §8.1): the
+        market's square-off time, but at the latest `before_close` minutes before the
+        contract stops trading. Intraday trades are squared off then, none opens after, and
+        the market's signals stop."""
+        closes = datetime.combine(day, self.stops_at(clock, expiry, day), tzinfo=IST)
+        wanted = datetime.combine(day, self.square_off(p), tzinfo=IST)
+        return ist_to_ms(min(wanted, closes - timedelta(minutes=self.before_close(p))))
 
 
 @dataclass(frozen=True)

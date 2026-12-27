@@ -83,7 +83,8 @@ strike_window = 8
 recenter_strikes = 2
 
 [paper]
-square_off_time = "15:45"
+square_off_time = "15:25"       # intraday trades are closed, none opens and signals stop (spec §8.1)
+square_off_before_close = 5     # minutes: the latest square-off, before the option stops trading
 lots = 1                       # default lots; the signal card and a ticket can change them
 
 [macro]                        # USD/INR, crude, gold: each one's move over a window (spec §16.2)

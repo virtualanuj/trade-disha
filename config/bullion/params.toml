@@ -18,6 +18,7 @@ eval_offset_seconds = 10       # run bullion bias and signals this long after ea
 first_signal_time = "09:00"
 last_signal_time = "23:55"
 square_off_time = "23:58"
+square_off_before_close = 30   # minutes before MCX closes: intraday trades are closed, signals stop
 target_pct = 1.00              # % of the future's price
 stop_pct = 1.00
 levels = "atr"                 # "atr" = stop from the future's 1-min ATR, target = reward_risk x stop; "pct" = target_pct / stop_pct

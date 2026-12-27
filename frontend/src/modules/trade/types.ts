@@ -382,6 +382,8 @@ export interface TicketOut {
   /** the last day it may be carried to, ISO, or why it cannot be held overnight */
   carry_until: string | null
   carry_refusal: string | null
+  /** why it cannot be an intraday trade: the day's intraday trades are over */
+  intraday_refusal: string | null
 }
 
 export interface PaperTradeFrame extends FrameBase {

@@ -56,6 +56,7 @@ class BookParams:
     """What the stand-in market's rules read from its parameters."""
 
     square_off_time: time = time(15, 15)
+    before_close: int = 5  # minutes: the latest square-off, before the contract stops trading
     last_entry: time = time(15, 0)  # a trade opened by hand is held to it
     lots: int = 1
 
@@ -65,6 +66,7 @@ def book_rules() -> TradeRules[BookParams]:
     return TradeRules(
         owns=lambda index: index == INDEX,
         square_off=lambda p: p.square_off_time,
+        before_close=lambda p: p.before_close,
         closes=lambda expiry, day: time(15, 30) if expiry == day.isoformat() else time(15, 45),
         lots=lambda p, _c: p.lots,
         charges="option",

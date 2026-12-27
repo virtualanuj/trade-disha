@@ -156,6 +156,22 @@ def test_horizon_is_cut_at_square_off() -> None:
     assert h.get().end_ts == at(15, 15)
 
 
+def test_the_horizon_is_cut_where_the_intraday_day_is_said_to_end() -> None:
+    """The app says when: the square-off, or before it on a day the option stops early."""
+    h = Harness()
+    h.tracker = OutcomeTracker(
+        params=lambda: h.params,
+        conn=h.conn,
+        spot_keys={"NIFTY": SPOT},
+        spot_before=lambda _index, _ms: None,
+        leg=lambda _signal: None,
+        intraday_ends=lambda _signal: at(15, 10),
+    )
+    h.fire(make_signal(fired=at(15, 5)))
+
+    assert h.get().end_ts == at(15, 10)
+
+
 def test_prices_one_five_and_fifteen_minutes_after_firing() -> None:
     h = Harness()
     h.fire(make_signal())

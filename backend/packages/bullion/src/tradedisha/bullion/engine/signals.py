@@ -46,6 +46,7 @@ from tradedisha.core.engine.signal_common import (
     rescale_levels,
     round_levels,
 )
+from tradedisha.core.engine.trading import TradeRules
 from tradedisha.core.indicators.levels import atr_levels, atr_now, clamp_distance
 from tradedisha.core.market.candles import MINUTE_MS, Candle
 
@@ -103,8 +104,11 @@ class BullionSignalEngine:
         config_version: Callable[[], int | None] | None = None,
         events: Sequence[UsEvent] = (),
         above_ceiling: bool = False,
+        rules: TradeRules[BullionParams] | None = None,
     ) -> None:
-        """`feed_live` is bullion liveness, not NSE's. `events` are the US data releases
+        """`rules` are the paper trades' (`bullion:engine/trade_rules.py`): with them no
+        signal fires once the day's intraday trades are over. `feed_live` is bullion
+        liveness, not NSE's. `events` are the US data releases
         that pause signals. `enforce_hours` False drops the MCX hours gate. A minute
         evaluated more than `max_late_ms` after it was due (the age of a live bullion feed)
         was closed in the catch-up after an outage."""
@@ -116,6 +120,7 @@ class BullionSignalEngine:
         self._feed_live = feed_live
         self._max_late_ms = max_late_ms
         self._enforce_hours = enforce_hours
+        self._rules = rules
         self._on_signal = on_signal
         self._config_version = config_version
         self.above_ceiling = above_ceiling
@@ -244,7 +249,14 @@ class BullionSignalEngine:
         b = p.bullion
         # the session at `now` itself (not the clock's now): a holiday, a weekend and a
         # late open are the clock's rules either way
-        return self._clock.in_session(now) and b.first_signal_time <= t < b.last_signal_time
+        if not (self._clock.in_session(now) and b.first_signal_time <= t < b.last_signal_time):
+            return False
+        if self._rules is None:
+            return True
+        # only while an intraday trade could still be opened (spec §8.1). An MCX future's
+        # hours are the same whatever its expiry, so the day stands for it
+        day = ms_to_ist(now).date()
+        return now < self._rules.intraday_ends(p, self._clock, day.isoformat(), day)
 
     def _gate(
         self, metal: str, bias: float, p: BullionParams, now: int, current: Signal | None

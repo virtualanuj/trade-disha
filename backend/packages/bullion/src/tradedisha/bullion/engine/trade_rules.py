@@ -30,6 +30,7 @@ def bullion_rules(
     return TradeRules(
         owns=CONTRACTS.__contains__,
         square_off=lambda p: p.bullion.square_off_time,
+        before_close=lambda p: p.bullion.square_off_before_close,
         closes=lambda _expiry, _day: closes,
         lots=lambda p, c: p.bullion.lots_for(c.product or c.index),
         charges="future",

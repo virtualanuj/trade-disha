@@ -431,7 +431,20 @@ class Paper(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     square_off_time: time = Field(
-        time(15, 45), description="Open paper trades are closed at this time (IST, HH:MM)."
+        time(15, 25),
+        description=(
+            "Intraday paper trades are closed at this time, none opens after it and signals "
+            "stop (IST, HH:MM)."
+        ),
+    )
+    square_off_before_close: int = Field(
+        5,
+        ge=1,
+        le=120,
+        description=(
+            "The square-off is at the latest this many minutes before the option stops "
+            "trading: it decides on an expiry day, when options stop at the index's close."
+        ),
     )
     lots: int = Field(
         1,
@@ -788,8 +801,13 @@ NSE_GUIDE: dict[str, Guide] = {
     ),
     # -- paper trades and the bank (spec.md §8) -------------------------------------------
     "paper.square_off_time": g(
-        "index paper trades stay open later, nearer the 15:30 close",
-        "index paper trades are closed earlier",
+        "intraday index trades stay open, and signals go on, later than a broker allows",
+        "intraday index trades are closed, and signals stop, earlier",
+        f"{SPEC}8.1",
+    ),
+    "paper.square_off_before_close": g(
+        "the expiry day's square-off is earlier, with more market left to close in",
+        "intraday trades and signals run nearer the moment the option stops trading",
         f"{SPEC}8.1",
     ),
     "paper.lots": g(

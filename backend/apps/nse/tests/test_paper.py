@@ -53,29 +53,36 @@ def test_the_default_lots_come_from_the_parameters() -> None:
     assert trade.qty == 3 * h.r.lot_size
 
 
-@pytest.mark.parametrize(
-    ("day", "last_open", "refused"),
-    [
-        (TODAY, (15, 29), None),  # squared off at 15:35, as options trade until 15:45
-        (EXPIRY_DAY, (15, 19), (15, 20)),  # they stop at 15:30, so the square-off is 15:20
-    ],
-)
-def test_a_late_signal_on_the_shipped_times(
-    day: date, last_open: tuple[int, int], refused: tuple[int, int] | None
-) -> None:
-    """The shipped times let signals fire until 15:30. On expiry day the last ten minutes'
-    are shown but cannot be traded."""
+@pytest.mark.parametrize("day", [TODAY, EXPIRY_DAY])
+def test_the_last_signal_on_the_shipped_times_can_be_traded(day: date) -> None:
+    """On the shipped times signals stop with the intraday day, at 15:25 as at a broker, on
+    an expiry day too: none is shown that cannot be taken intraday (spec §8.1)."""
     h = IndexPaperHarness(day=day)
     h.params = NseParams()
-    h.now = at(*last_open, day=day)
-    trade = h.paper.open(h.fire().id)
-    assert trade.status == "open"
-    if refused is not None:
-        h = IndexPaperHarness(day=day)
-        h.params = NseParams()
-        h.now = at(*refused, day=day)
-        with pytest.raises(PaperError, match="square-off"):
-            h.paper.open(h.fire().id)
+    h.now = at(15, 24, day=day)
+    signal = h.fire()
+    assert h.paper.open(signal.id).status == "open"
+
+    h = IndexPaperHarness(day=day)
+    h.params = NseParams()
+    h.now = at(15, 25, day=day)
+    h.tick(h.ce, 100.0)
+    h.signals.on_bias(nifty_bias(h.now - M, 0.7))
+    assert "NIFTY" not in h.signals.active
+    assert h.signals.gates["NIFTY"].reason == "outside_hours"
+
+
+@pytest.mark.parametrize("day", [TODAY, EXPIRY_DAY])
+def test_a_signal_still_on_offer_after_the_square_off_can_only_be_carried(day: date) -> None:
+    h = IndexPaperHarness(day=day)
+    h.params = NseParams()
+    h.now = at(15, 24, 30, day=day)
+    signal = h.fire()
+    h.now = at(15, 25, 10, day=day)
+    h.tick(signal.instrument_key, 101.0)
+    with pytest.raises(PaperError, match="past the square-off time for intraday trades"):
+        h.paper.open(signal.id)
+    assert h.paper.open(signal.id, product="CARRY").product == "CARRY"
 
 
 def test_square_off_time_is_tunable() -> None:

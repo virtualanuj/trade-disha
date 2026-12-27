@@ -475,12 +475,11 @@ and its group's heading ("NIFTY · bias").
 | nse · signal | `max_decay_pct`, `decay_minutes` | 0 (off), 30 (§21.5) |
 | nse · signal | `last_signal_time`, `last_signal_time_expiry` | 15:30, 15:30 |
 | nse · chain | `strike_window`, `recenter_strikes` | 8, 2 (the option chain's strikes either side of its centre, and how far spot moves before it re-centres; §18.1) |
-| nse · paper | `square_off_time` | 15:45 (a trade closes at the latest `square_off_before_close` minutes before its option stops trading, so 15:35, or 15:20 on its expiry day) |
+| nse · paper | `square_off_time`, `square_off_before_close` | 15:25, 5 (the intraday day ends at the first, at the latest the second's minutes before the option stops trading, so 15:25 on an expiry day too; §8.1) |
 | nse · paper | `lots` | 1 (the default; the signal card and a ticket can change it) |
 | trade · hints | `target_share`, `stop_share` | 0.8, 0.6 (Book profit past this share of the way to the target; Cut loss past this share of the way to the stop; §8.6) |
 | trade · hints | `giveback_share`, `giveback_min_share` | 0.5, 0.4 (Book profit after giving back this share of a best move that reached the second share of the way to the target) |
 | trade · hints | `square_off_minutes` | 10 (in the last minutes before the square-off: book a profit, cut a loss the bias no longer backs) |
-| trade · settlement | `square_off_before_close` | 10 (a trade is squared off at least this many minutes before its contract stops trading; §8.1) |
 | trade · settlement | `margin_call_minutes` | 60 (after the next open, how long a margin call waits before carried futures are closed; §8.10) |
 | trade · charges | `brokerage_per_order`, `sebi_per_crore`, `gst_pct`, `square_off_fee` | ₹20, ₹10, 18 %, ₹50 (every paper trade; §8.8) |
 | trade · charges | `option_sale_tax_pct`, `option_exchange_pct`, `option_stamp_pct` | 0.15, 0.03553, 0.003 (% of the premium) |
@@ -505,7 +504,7 @@ and its group's heading ("NIFTY · bias").
 | bullion · bullion | `entry_threshold`, `neutral_band`, `rearm_hysteresis` | 0.60, 0.20, 0 |
 | bullion · bullion | `entry_ceiling` | 1.0 (no upper limit; see §7.4) |
 | bullion · bullion | `signal_ttl_seconds`, `eval_offset_seconds` | 120, 10 |
-| bullion · bullion | `first_signal_time`, `last_signal_time`, `square_off_time` | 09:00, 23:55, 23:58 (trades close at the latest ten minutes before MCX does, as for NIFTY) |
+| bullion · bullion | `first_signal_time`, `last_signal_time`, `square_off_time`, `square_off_before_close` | 09:00, 23:55, 23:58, 30 (the intraday day ends half an hour before MCX closes, so 23:25, or 23:00 while it closes at 23:30; §8.1) |
 | bullion · bullion | `levels` | `atr` (or `pct`; see §26) |
 | bullion · bullion | `atr_period`, `atr_stop_mult`, `reward_risk` | 25, 10, 2 |
 | bullion · bullion | `atr_min_stop_pct`, `atr_max_stop_pct` | 0.4, 1.2 (% of the future's price) |
@@ -1152,8 +1151,9 @@ nothing that can reach a network (`core:tests/test_no_orders.py`).
 ```
 POST /paper-trades {signal_id, lots?, product?}
   → lots, if sent, must be a whole number from 1 to 100 (else 409, the signal untouched)
-  → validate signal is ACTIVE (and not shadow), its market open (NSE, or MCX for
-    bullion), before its square-off time, not in a US-release pause when
+  → validate signal is ACTIVE (and not shadow), its contract trading (NSE, or MCX for
+    bullion), an intraday trade before the end of the intraday day (Hours, below), not in a
+    US-release pause when
     `bullion.event_block_trades` is on (§26), its feed live (else 409 with reason)
   → open at the ask of signal.instrument_key now (a short future: at the bid), not at
     signal.entry_price; with no usable quote, at the LTP
@@ -1184,7 +1184,9 @@ GET /paper-trades/ticket?index=&direction=&strike=&contract=&lots=
   → the contract, its price now, lots and quantity, charges, the money it needs
     (`needed`) and the money free for it, the signal rule's target and stop at that price, and
     `refusal`: why an open would be refused now, if it would be. `carry_until` is the last
-    day it could be carried to, `carry_refusal` why it cannot be. Nothing is opened.
+    day it could be carried to, `carry_refusal` why it cannot be, and `intraday_refusal`
+    why it cannot be an intraday trade (the intraday day is over) while one to carry still
+    can. `refusal` is what refuses either. Nothing is opened.
 POST /paper-trades/manual {index, direction, strike?, quoted?, target?, stop?, contract?, lots?,
                            product?}
   → lots outside 1 to 100 are refused (409); on the ticket they are its refusal
@@ -1237,10 +1239,26 @@ hours sets nothing off.
 
 **Hours.** A contract trades until `TradeRules.closes(expiry, day)`: an index option until
 `derivatives_close` (15:45), or `market_close` (15:30) on the day it expires; an MCX future until
-`mcx_close`. The square-off is the market's own time (`nse.paper.square_off_time`,
-`bullion.square_off_time` on the MCX clock), but at the latest
-`trade.settlement.square_off_before_close` (10) minutes before the contract stops trading, so
-there is still a price to close at. No trade opens from then on.
+`mcx_close`.
+
+**The intraday day** ends as it does at a broker (`TradeRules.intraday_ends`,
+`core:engine/trading.py`): at the market's square-off time (`nse.paper.square_off_time`, 15:25;
+`bullion.square_off_time` on the MCX clock, 23:58), but at the latest the market's
+`square_off_before_close` minutes before the contract stops trading (NIFTY 5, bullion 30). So
+NIFTY's ends at 15:25, on an expiry day too, and bullion's half an hour before MCX closes: 23:25,
+or 23:00 while MCX closes at 23:30. At that moment:
+
+- intraday trades are squared off;
+- no intraday trade opens ("past the square-off time for intraday trades"), from a signal or by
+  hand;
+- the market's signals stop (gate `outside_hours`, §21.1, §26), so none is shown that cannot be
+  taken intraday.
+
+A trade to carry (§8.10) opens for as long as its contract trades: a signal still on offer, or a
+trade by hand up to the signal cut-off. An option bought to carry on its expiry day is held to
+the expiry and settled there. The ticket disables Intraday with the reason and leaves Carry; it
+never changes the product by itself. The times are Upstox's for intraday trades (F&O 15:25, MCX
+30 minutes before its close), as a comparison of brokers gave them in December 2026.
 
 **Fill quality.** Every exit records `exit_fill_quality`:
 
@@ -4376,7 +4394,8 @@ are added; a vote that holds all day has no within-day figure there.
   `entry_threshold − rearm_hysteresis` and re-cross first. Kept as a knob for tuning; off
   by default.
 - Within hours: `MARKET_OPEN ≤ now < last_signal_time` (`last_signal_time_expiry` on
-  expiry day).
+  expiry day), and before the intraday day of the index's options ends (§8.1; the engine is
+  given the paper trades' `TradeRules`), whichever is first.
 - Feed live: feed health `connected` and last tick age < 5 s *(my call)*; otherwise the
   engine still computes bias (greyed) but fires nothing.
 - **A minute the feed was silent through** is not evaluated for a signal at all
@@ -4971,8 +4990,9 @@ and bullion liveness (§23.2).
   signal per contract; TTL lapse, reversal (sign flip or inside the neutral band) and re-arm
   as §21.1.
 - **Gates**, in order: `disabled` (`bullion.signals = off`), `below_threshold`,
-  `above_ceiling` (§7.4), `active_exists`, `rearm`, `outside_hours` (MCX open and `first_signal_time` <= t <
-  `last_signal_time`, 09:00–23:55 by default), `event_pause` (a US data release is near,
+  `above_ceiling` (§7.4), `active_exists`, `rearm`, `outside_hours` (MCX open, `first_signal_time` <= t <
+  `last_signal_time`, 09:00–23:55 by default, and before the intraday day ends, §8.1: half an
+  hour before MCX closes), `event_pause` (a US data release is near,
   below), `feed_down` (bullion status not `live`), `no_price`.
 - **A minute evaluated long after it was due** fires nothing and reverses nothing (gate
   `feed_down`), as NIFTY's (§21.1): due is the close plus the evaluation offset, and long
@@ -5270,7 +5290,6 @@ A test lives in the lowest place that can run it, as that decides how many chang
 | Growth of the `ticks` table with the eight order-flow columns | the Data drawer over live days | record them only for the futures and the strikes near ATM | watch: prune from the Data drawer |
 | How often a share ticks on the live feed, so how fast `share_ticks` grows (§32.4) | the Data drawer after a live day | prune older days; record fewer levels or fewer shares | open: estimated from NIFTY's rate |
 | Whether order flow leads price on these contracts at all | the shadow scorecard (§21.3, §21.4) | keep the minute-close rule; try the alternatives under "Deferred" in enhancements.md | open: the trigger goes live only once at least five live sessions of shadow scores show it is better |
-| Signals that can no longer be traded: NIFTY's from 15:20 on expiry day, and the metals' in MCX's last ten minutes (§8.1) | the default times (§3.2) | stop signals when trades stop, by the cut-off parameters or by a rule | open: the owner decides |
 | A trading day on the Analytics Token and its 08:45 start (§14.4), the hourly refresh of the holiday lists (§4.1), and Refresh on the expiry week's chart (§18.4) | the running app on a live market | the daily login; the hand-kept holiday files; the stored bars | open: built and tested, not yet watched live |
 | A start with Upstox, cTrader and Coinbase together (§6.1), and the morning's fetch of the FII and DII figures (§19.6) | the running app on a live market | the connections that open; the days already stored | open: built and tested, not yet watched live |
 | Shares in the opening and closing auctions on Upstox's feed (§8.16), and their charges, interest and pledge fees (§8.12, §8.15) | the running app; a real contract note | a result the feed did not send is taken from the last likely price; the rates are parameters | open: built and tested, not yet watched live |

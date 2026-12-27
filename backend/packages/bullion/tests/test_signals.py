@@ -10,6 +10,7 @@ import pytest
 
 from tradedisha.bullion.engine.signals import future_levels
 from tradedisha.bullion.market.us_events import UsEvent
+from tradedisha.bullion.parameters import BullionParams
 from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import Tick
 from tradedisha.testsupport.bullion import CPI, GOLD_KEY, SILVER_KEY, SignalHarness, at
@@ -127,6 +128,14 @@ def test_the_hours_gate_judges_the_moment_it_is_given(tmp_path: Path) -> None:
     assert h.engine.within_hours(at(20, 1, 20), h.params)
     h.now = at(20, 1, 20)  # the clock reads MCX open
     assert not h.engine.within_hours(at(23, 40), h.params)
+
+
+def test_signals_stop_when_the_intraday_day_ends(tmp_path: Path) -> None:
+    """Half an hour before MCX closes on the shipped times (23:30 here), spec §8.1."""
+    h = SignalHarness(tmp_path, now=at(20, 0))
+    shipped = BullionParams()
+    assert h.engine.within_hours(at(22, 59, 59), shipped)
+    assert not h.engine.within_hours(at(23, 0), shipped)
 
 
 def test_no_price_yet_means_no_signal(tmp_path: Path) -> None:

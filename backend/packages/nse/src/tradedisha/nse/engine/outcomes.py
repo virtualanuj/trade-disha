@@ -133,12 +133,16 @@ class OutcomeTracker:
         spot_before: Callable[[str, int], float | None],
         leg: Callable[[Signal], LegState | None],
         on_outcome: Callable[[Outcome], None] | None = None,
+        intraday_ends: Callable[[Signal], int] | None = None,
     ) -> None:
-        """`spot_keys` maps each index to its spot instrument key; `spot_before(index, ms)`
+        """`intraday_ends` is when the intraday day of a signal's option ends on the day it
+        fired (spec §8.1): without it, the square-off time as the parameter has it.
+        `spot_keys` maps each index to its spot instrument key; `spot_before(index, ms)`
         is the spot at the last minute close by `ms`; `leg` is a signal's option in the chain
         now. Outcomes left unfinished by a restart
         are picked up again."""
         self._params = params
+        self._intraday_ends = intraday_ends
         self.store = OutcomeStore(conn)
         self._spot_keys = spot_keys
         self._index_of_spot = {key: index for index, key in spot_keys.items()}
@@ -230,9 +234,13 @@ class OutcomeTracker:
     # -- rules -----------------------------------------------------------------
 
     def _end_ts(self, s: Signal) -> int:
+        """The horizon's end, or the day's square-off of intraday trades if that is first."""
         p = self._params()
-        fired = ms_to_ist(s.ts_fired)
-        square_off = ist_to_ms(datetime.combine(fired.date(), p.paper.square_off_time, tzinfo=IST))
+        if self._intraday_ends is not None:
+            square_off = self._intraday_ends(s)
+        else:
+            day = ms_to_ist(s.ts_fired).date()
+            square_off = ist_to_ms(datetime.combine(day, p.paper.square_off_time, tzinfo=IST))
         horizon = s.ts_fired + p.signal.outcome_horizon_minutes * MINUTE_MS
         return min(horizon, square_off) if square_off > s.ts_fired else horizon
 

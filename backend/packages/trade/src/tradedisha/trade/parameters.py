@@ -7,10 +7,10 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from tradedisha.core.parameters.guide import SPEC, Guide, g
-from tradedisha.core.parameters.model import ParamSection
+from tradedisha.core.parameters.model import ParamSection, drop_retired
 
 
 class Hints(BaseModel):
@@ -81,15 +81,14 @@ class Settlement(BaseModel):
     """How a paper trade is closed and paid (spec §8.1)."""
 
     model_config = ConfigDict(extra="forbid")
-    square_off_before_close: int = Field(
-        10,
-        ge=1,
-        le=120,
-        description=(
-            "A paper trade is squared off at its market's square-off time, but at the latest "
-            "this many minutes before its contract stops trading."
-        ),
-    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _without_the_shared_margin(cls, data: object) -> object:
+        """A version saved while one `square_off_before_close` served every market still
+        loads: each market has its own now."""
+        return drop_retired(data, ("square_off_before_close",))
+
     margin_call_minutes: int = Field(
         60,
         ge=0,
@@ -372,11 +371,6 @@ TRADE_GUIDE: dict[str, Guide] = {
         "the square-off hints start earlier", "the square-off hints start later", f"{SPEC}8.6"
     ),
     # -- settlement (spec.md §8.1) ----------------------------------------------------------
-    "settlement.square_off_before_close": g(
-        "the latest square-off is earlier, with more market left to close in",
-        "trades may stay open nearer the close",
-        f"{SPEC}8.1",
-    ),
     "settlement.margin_call_minutes": g(
         "more of the next session to add money in before a carried future is closed",
         "carried futures are closed sooner after the open when the bank is short",

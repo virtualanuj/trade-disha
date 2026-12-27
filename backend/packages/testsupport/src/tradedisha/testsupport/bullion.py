@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from tradedisha.bullion.engine.bias import BullionBiasEngine
 from tradedisha.bullion.engine.desk import BullionDesk
 from tradedisha.bullion.engine.signals import BullionSignalEngine
+from tradedisha.bullion.engine.trade_rules import bullion_rules
 from tradedisha.bullion.market.part import BullionMarket
 from tradedisha.bullion.market.tracker import BullionContract, BullionTracker
 from tradedisha.bullion.market.us_events import UsEvent
@@ -144,6 +145,7 @@ class SignalHarness:
         self.tracker = tracker or gold_silver_tracker()
         self.fired: list[Signal] = []
         self.engine = BullionSignalEngine(
+            rules=bullion_rules(self.mcx.close_time),
             tracker=self.tracker,
             clock=self.mcx,
             params=lambda: self.params,

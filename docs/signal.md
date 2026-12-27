@@ -580,9 +580,10 @@ actually pay), and records the flow score that triggered it.
 Signals may fire from market open (09:15 IST) until `signal.last_signal_time` (15:30), or
 until `signal.last_signal_time_expiry` (15:30) on expiry day, and only on trading days. The
 expiry-day cut-off can be set earlier, as option prices decay and swing fastest in the final
-hours. With both at the close, an expiry-day signal from 15:20 is shown but cannot be traded:
-those options stop trading at 15:30, and a trade is squared off ten minutes before
-(spec §8.1).
+hours. Signals also stop when the day's intraday trades do (spec §8.1): at
+`paper.square_off_time` (15:25), and at the latest `paper.square_off_before_close` (5) minutes
+before the index's options stop trading, which is 15:25 on an expiry day too. So on the shipped
+times the last signal can fire at 15:24, and none is shown that cannot be taken intraday.
 
 Hours are enforced for the live and replay feeds. The synthetic feed runs around the
 clock and ignores them unless `TRADEDISHA_ENFORCE_SIGNAL_HOURS=true`.
@@ -776,9 +777,8 @@ until it lapses.
 
 Once a signal ends, the index is free and the next qualifying evaluation can fire a new one.
 Ending a signal has no effect on a paper trade already opened from it: the trade runs on its own
-target, stop and the square-off (15:35 on the shipped times: `paper.square_off_time` is 15:45,
-but a trade closes at least ten minutes before its option stops trading), or overnight if it is
-carried.
+target, stop and the square-off (15:25 on the shipped times, `paper.square_off_time`, and at
+the latest five minutes before its option stops trading), or overnight if it is carried.
 
 **Degraded feed.** If **index (NSE)** ticks stop for more than 5 seconds during NSE market
 hours, the feed is not live (gold and silver ticks on the same connection do not count,
@@ -817,7 +817,7 @@ change and takes effect at the next minute close.
 >
 > - **Outcome**: the record of what a signal's option did after it fired.
 > - **Horizon**: how long the option is followed (30 minutes by default).
-> - **Square-off**: the time all intraday positions are closed (`paper.square_off_time`, 15:45).
+> - **Square-off**: the time all intraday positions are closed (`paper.square_off_time`, 15:25).
 > - **Late share**: how much of the favourable index move had already happened before the
 >   signal fired. 0 means it fired at the very start of the move, 1 at the very end.
 
@@ -929,13 +929,13 @@ values and highlights the ones that differ from the current config.
 | `signal.outcome_horizon_minutes` | 30 | how long each signal is scored for |
 | `signal.last_signal_time` / `_expiry` | 15:30 / 15:30 | last time a signal may fire |
 | `chain.strike_window` / `recenter_strikes` | 8 / 2 | the chain's strikes either side of its centre, and how far spot moves before it re-centres, which decides the "ATM" strike (section 3). A save applies at the index's next tick (spec §18.1) |
-| `paper.square_off_time` | 15:45 | open intraday index paper trades close, at the latest ten minutes before the option stops trading (so 15:35, or 15:20 on its expiry day) |
+| `paper.square_off_time` | 15:25 | the intraday day ends: open intraday index paper trades close, none opens and signals stop (spec §8.1) |
+| `paper.square_off_before_close` | 5 | that end is at the latest this many minutes before the option stops trading: 15:25 on an expiry day, when options stop at 15:30 |
 | `paper.lots` | 1 | default lots per paper trade (the signal card and a ticket can change them) |
 | `bank.opening_balance` | ₹25,00,000 | cash in the paper bank; raising it deposits the difference, lowering it withdraws (spec §8.5) |
 | `hints.target_share` / `stop_share` | 0.8 / 0.6 | how far to the target the hint says Book profit, and to the stop Cut loss (spec §8.6) |
 | `hints.giveback_share` / `giveback_min_share` | 0.5 / 0.4 | Book profit after giving back this share of a best move that reached the second share of the way to the target |
 | `hints.square_off_minutes` | 10 | the last minutes before the square-off, when the hint books a profit or cuts a loss the bias no longer backs |
-| `settlement.square_off_before_close` | 10 | a trade closes at least this many minutes before its contract stops trading (spec §8.1) |
 | `settlement.margin_call_minutes` | 60 | how long after the next open a margin call waits before carried futures are closed (spec §8.10) |
 | `charges.…` | a discount broker's published rates | what each order pays: brokerage, taxes, fees, stamp duty, GST and the square-off fee (spec §3.2 lists them, spec §8.8 explains them) |
 | `trend.ema_fast` / `ema_slow` / `ema_k` | 9 / 21 / 8 | EMA periods and the `tanh` scale of the crossover vote |
@@ -1032,9 +1032,9 @@ MCX GOLD, GOLDM, SILVER, SILVERM ticks ─> BullionTracker (its own 1-minute can
 | When it is worked out | at the minute close | 10 s after the minute close |
 | Entry threshold | \|bias\| ≥ 0.65 | \|bias\| ≥ 0.60 |
 | Entry rules | `minute_close` and `trigger`, with a shadow engine | `minute_close` only, no shadow |
-| Signal hours | 09:15 to 15:30, NSE days | 09:00 to 23:55, MCX open |
+| Signal hours | 09:15 to 15:25, NSE days | 09:00 to half an hour before MCX closes |
 | Target / stop | 3 index ATRs through delta, target 1.5 × the stop (8–25 % of the premium); index points on expiry day | 10 ATRs of the future, target 2 × the stop (0.4–1.2 % of its price) |
-| Square-off | 15:45 | 23:58; each at the latest ten minutes before the contract stops trading |
+| Square-off of intraday trades, and the last signal | 15:25, at the latest 5 minutes before the option stops trading | 23:58, at the latest 30 minutes before MCX closes: 23:25, or 23:00 |
 | Scored by the outcome yardstick | yes | no (it measures NSE spot moves) |
 
 ---
@@ -1227,7 +1227,7 @@ in order, and the first failure is the reason shown on the card:
 | 3 | \|bias\| ≤ `bullion.entry_ceiling` (1.0: no upper limit) | `above_ceiling` |
 | 4 | No signal is active on this metal | `active_exists` |
 | 5 | Not blocked by re-arm (`bullion.rearm_hysteresis`, off by default) | `rearm` |
-| 6 | MCX is open, and the time is from `first_signal_time` (09:00) to before `last_signal_time` (23:55) | `outside_hours` |
+| 6 | MCX is open, the time is from `first_signal_time` (09:00) to before `last_signal_time` (23:55), and the day's intraday trades are not over (`square_off_before_close`, 30 minutes before MCX closes; spec §8.1) | `outside_hours` |
 | 7 | No US data release is near: not from `event_pause_before_minutes` (15) before a release in `config/bullion/us-events.txt` to `event_pause_after_minutes` (15) after it | `event_pause` |
 | 8 | Bullion is live (connected, MCX open, a bullion tick in the last 15 s) | `feed_down` |
 | 9 | The near future has a price | `no_price` |
@@ -1361,9 +1361,10 @@ a second), so it is not traded into the release.
 - **P&L** = side × (exit − entry) × quantity, where side is +1 for a long and −1 for a
   short.
 - **Exits**: target, stop (mirrored for a short: its target is below the entry), the
-  square-off on the MCX clock (`bullion.square_off_time`, 23:58, but at the latest ten minutes
-  before MCX closes: 23:20, or 23:45 while it closes at 23:55), or by hand. A signal in those
-  last ten minutes is shown but cannot be traded.
+  square-off on the MCX clock (`bullion.square_off_time`, 23:58, but at the latest
+  `bullion.square_off_before_close`, 30, minutes before MCX closes: 23:00, or 23:25 while it
+  closes at 23:55), or by hand. Signals stop at the same moment, so none is shown that cannot
+  be taken intraday; a trade to carry still opens until MCX closes.
 - **Carry** (spec §8.10): a trade can be held overnight instead of squared off. Each evening its
   change in P&L is settled and its margin worked out again at the closing price. It is closed at
   the square-off on the trading day before the contract's last `bullion.delivery_days` (3) days,
@@ -1395,7 +1396,8 @@ All in the `bullion` section of the Config drawer's Parameters tab:
 | `bullion.signal_ttl_seconds` | 120 | time before an untraded signal lapses |
 | `bullion.eval_offset_seconds` | 10 | seconds after the minute close the bias and signal run |
 | `bullion.first_signal_time` / `last_signal_time` | 09:00 / 23:55 | signal hours |
-| `bullion.square_off_time` | 23:58 | open intraday bullion paper trades close, at the latest ten minutes before MCX does |
+| `bullion.square_off_time` | 23:58 | the intraday day ends: open intraday bullion paper trades close, none opens and signals stop |
+| `bullion.square_off_before_close` | 30 | that end is at the latest this many minutes before MCX closes, so it follows the close: 23:25, or 23:00 |
 | `bullion.delivery_days` | 3 | a contract's last trading days; a carried trade is closed on the trading day before them |
 | `bullion.levels` | `atr` | `atr`: stop from the future's 1-minute ATR, target a multiple of it; `pct`: the two below |
 | `bullion.atr_period` / `atr_stop_mult` / `reward_risk` | 25 / 10 / 2 | the ATR's candles, the stop in ATRs, the target in stops |

@@ -85,6 +85,76 @@ def test_refuses_outside_market_hours_and_after_square_off() -> None:
         h.paper.open(signal.id)
 
 
+@pytest.mark.parametrize(
+    ("day", "wanted", "ends"),
+    [
+        (date(2026, 11, 12), time(15, 15), (15, 15)),
+        (date(2026, 11, 12), time(15, 45), (15, 40)),  # the options trade until 15:45
+        (date(2026, 11, 17), time(15, 15), (15, 15)),
+        (date(2026, 11, 17), time(15, 45), (15, 25)),  # and until 15:30 on their last day
+    ],
+)
+def test_the_intraday_day_ends_at_the_square_off_and_a_trade_to_carry_still_opens(
+    day: date, wanted: time, ends: tuple[int, int]
+) -> None:
+    """As at a broker (spec §8.1): from the square-off an intraday trade is refused, and one
+    to carry is taken while the contract trades."""
+    h = BookHarness(day=day)
+    h.params = replace(h.params, square_off_time=wanted)
+    held = h.open()
+    due = at(*ends, day=day)
+    h.now = due - 1_000
+    h.paper.tick(h.now)
+    assert held.id in h.paper.open_trades
+    late = h.fire()  # the market's signals stop here; this one is made by hand
+    h.now = due
+    h.paper.tick(due)
+    closed = h.paper.store.get(held.id)
+    assert closed is not None
+    assert closed.exit_reason == "SQUARE_OFF"
+    with pytest.raises(PaperError, match="past the square-off time for intraday trades"):
+        h.paper.open(late.id)
+    carried = h.paper.open(late.id, product="CARRY")
+    assert (carried.status, carried.product) == ("open", "CARRY")
+    h.paper.tick(due + 60_000)
+    assert carried.id in h.paper.open_trades  # no square-off for it
+
+
+def test_the_minutes_before_the_close_are_the_markets_own() -> None:
+    h = BookHarness()
+    h.params = replace(h.params, square_off_time=time(15, 45), before_close=30)
+    trade = h.open()
+    h.paper.tick(at(15, 14, 59))
+    assert trade.id in h.paper.open_trades
+    h.paper.tick(at(15, 15))
+    assert trade.id not in h.paper.open_trades
+
+
+def test_a_ticket_says_when_only_a_trade_to_carry_can_open() -> None:
+    h = BookHarness()
+    h.params = replace(h.params, square_off_time=time(14, 0))  # before the 15:00 cut-off
+    h.tick(h.ce, 100.0)
+    h.now = at(13, 59)
+    early = h.paper.quote_manual("NIFTY", "BUY_CE", 25_000.0)
+    assert (early.refusal, early.intraday_refusal) == (None, None)
+    h.now = at(14, 0)
+    h.tick(h.ce, 100.0)
+    late = h.paper.quote_manual("NIFTY", "BUY_CE", 25_000.0)
+    assert late.refusal is None
+    assert late.intraday_refusal == "past the square-off time for intraday trades"
+    assert late.carry_refusal is None
+    with pytest.raises(PaperError, match="past the square-off time for intraday trades"):
+        h.paper.open_manual("NIFTY", "BUY_CE", 25_000.0)
+    assert h.paper.open_manual("NIFTY", "BUY_CE", 25_000.0, product="CARRY").is_open
+
+
+def test_a_ticket_has_no_intraday_refusal_when_hours_are_not_enforced() -> None:
+    h = BookHarness(enforce_hours=False)
+    h.tick(h.ce, 100.0)
+    h.now = at(15, 20)
+    assert h.paper.quote_manual("NIFTY", "BUY_CE", 25_000.0).intraday_refusal is None
+
+
 def test_a_shadow_signal_cannot_be_paper_traded() -> None:
     h = BookHarness()
     live = h.fire()

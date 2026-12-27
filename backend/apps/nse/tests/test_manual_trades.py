@@ -114,7 +114,7 @@ def test_typed_levels_the_fill_has_passed_are_refused(
     [
         ((9, 0), True, "market is not open"),
         ((15, 0), True, "no new trades after 15:00"),
-        ((15, 20), True, "past the square-off time"),
+        ((15, 20), True, "no new trades after 15:00"),  # the cut-off, for a trade to carry too
         ((14, 59), False, "feed is not live"),
         ((14, 59), True, None),
     ],

@@ -148,7 +148,6 @@ What is still open (spec §31):
   signals, start switched off until recorded days show they help.
 - Shares have not been watched through a live day yet: how fast their ticks fill the disk, the
   auctions on Upstox's feed, and the charges beside a real contract note.
-- A signal in the last minutes before its contract stops trading is shown but cannot be traded.
 - Running an app on a cloud server, or opening the Mac's from anywhere over Tailscale, is planned
   ([docs/deploy.md](docs/deploy.md)) and not set up.
 
@@ -438,12 +437,13 @@ wins for its day. US data releases (CPI, payrolls) that pause bullion signals ar
 hand in `config/bullion/us-events.txt`, in IST; restart after editing it.
 
 Signal hours are enforced for replay and Upstox feeds; the synthetic feed ignores them so
-signals can be seen at any hour. For the indices that is 09:15 to `signal.last_signal_time`
-(15:30), with paper trades squared off at `paper.square_off_time` (15:45). For bullion it is
-`bullion.first_signal_time` to `last_signal_time` (09:00–23:55) while MCX is open, squared off
-at `bullion.square_off_time` (23:58). Both square-offs are at the latest 10 minutes before the
-contract stops trading (`trade.settlement.square_off_before_close`). A carried trade is not
-squared off (spec §8.10). With hours enforced, a trade opens only while its market is live and
+signals can be seen at any hour. The intraday day ends as at a broker: for the indices at
+`paper.square_off_time` (15:25), for bullion half an hour before MCX closes
+(`bullion.square_off_before_close`: 23:25, or 23:00 while MCX closes at 23:30). Intraday paper
+trades are squared off then, none opens after, and signals stop, so the last signal can still
+be taken. Signals start at 09:15 for the indices and at `bullion.first_signal_time` (09:00)
+while MCX is open. A carried trade is not squared off, and one can be opened until its contract
+stops trading (spec §8.1, §8.10). With hours enforced, a trade opens only while its market is live and
 before its square-off; one opened by hand, also before the signal cut-off. Set
 `TRADEDISHA_ENFORCE_SIGNAL_HOURS` to override either way.
 

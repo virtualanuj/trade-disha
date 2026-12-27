@@ -85,6 +85,10 @@ they have no signals. NIFTY's and the metals' signals are worked out as before.
 
 ### Changed
 
+- Trades open and close when a broker's would. Intraday paper trades are squared off at 15:25 in
+  NIFTY and half an hour before MCX closes in gold and silver, no intraday trade opens after
+  that, and signals stop then, so every signal shown can be taken. A trade to carry can be opened
+  until its contract stops trading; the ticket then offers Carry alone.
 - NIFTY's option chain takes its width and re-centring from the parameters `chain.strike_window`
   and `chain.recenter_strikes` in Config, at once and without a restart. The settings
   `TRADEDISHA_STRIKE_WINDOW` and `TRADEDISHA_RECENTER_STRIKES` are gone.
@@ -118,6 +122,10 @@ they have no signals. NIFTY's and the metals' signals are worked out as before.
 
 ### Upgrading from 2.0.3
 
+- NIFTY's square-off keeps the time you saved (`paper.square_off_time`, 15:45 unless changed), so
+  its intraday day ends at 15:40. Save 15:25 in Config to follow the broker's time. Bullion needs
+  nothing: `bullion.square_off_before_close` (30 minutes) applies at once.
+- `trade.settlement.square_off_before_close` is gone; each market has its own.
 - The option chain now follows `chain.strike_window` in Config, 8 unless you saved another value,
   where it ran at 10 (`TRADEDISHA_STRIKE_WINDOW`). To keep 10 strikes either side, save 10.
 - The database is brought up to date at the first start. Its recordings, signals and trades

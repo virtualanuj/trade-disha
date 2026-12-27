@@ -137,6 +137,7 @@ NEW = (
     *("nse.signal.level_greeks", "nse.signal.max_decay_pct", "nse.signal.decay_minutes"),
     *("nse.bias.entry_ceiling", "bullion.bullion.entry_ceiling"),
     "nse.premium.confirmation_full_rise",
+    *("nse.paper.square_off_before_close", "bullion.bullion.square_off_before_close"),
 )
 
 

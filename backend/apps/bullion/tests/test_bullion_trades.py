@@ -78,18 +78,24 @@ def test_no_bullion_entry_after_the_bullion_square_off(tmp_path: Path) -> None:
 
 
 def test_a_late_signal_on_the_shipped_times(tmp_path: Path) -> None:
-    """The shipped times let signals fire until MCX closes (23:30 here), but a trade is
-    squared off ten minutes before, so the last ten minutes' cannot be traded."""
-    h = PaperHarness(tmp_path, now=at(23, 19))
+    """On the shipped times signals stop with the intraday day, half an hour before MCX
+    closes (23:30 here), as at a broker: none is shown that cannot be taken (spec §8.1)."""
+    h = PaperHarness(tmp_path, now=at(22, 59))
     h.params = BullionParams()
     h.quote(GOLD_KEY, 135_000.0)
     h.evaluate("GOLD", 0.7)
     signal = h.engine.active["GOLD"].id
-    h.now = at(23, 20)
-    with pytest.raises(PaperError, match="square-off"):
+    h.now = at(23, 0)
+    with pytest.raises(PaperError, match="past the square-off time for intraday trades"):
         h.paper.open(signal)
-    h.now = at(23, 19, 30)
-    assert h.paper.open(signal).status == "open"
+    assert h.paper.open(signal, product="CARRY").product == "CARRY"
+
+    h = PaperHarness(tmp_path / "later", now=at(23, 0))
+    h.params = BullionParams()
+    h.quote(GOLD_KEY, 135_000.0)
+    h.evaluate("GOLD", 0.7)
+    assert "GOLD" not in h.engine.active
+    assert h.engine.gates["GOLD"].reason == "outside_hours"
 
 
 def test_an_opposing_bullion_bias_flags_the_trade(tmp_path: Path) -> None:
