@@ -27,7 +27,7 @@ from tradedisha.core.feed.provider import Tick
 from tradedisha.core.market.session import Session
 from tradedisha.core.modules import installed_modules, param_sections
 from tradedisha.core.parameters.service import is_flat
-from tradedisha.core.store.db import connect, transaction
+from tradedisha.core.store.db import connect, database_files, read_only, transaction
 from tradedisha.nse.config import NseSettings
 from tradedisha.nse.engine.signals import expiry_close_ms
 from tradedisha.nse.parameters import NseParams
@@ -126,7 +126,7 @@ def _copy_from_app(
     """The day's GIFT Nifty, the FII and DII figures and, with `params`, the app's highest
     parameter version with `overrides` applied (its `reverted_from` left out: the version it
     names is not copied)."""
-    src = sqlite3.connect(f"file:{live_db}?mode=ro", uri=True)
+    src = read_only(live_db)
     try:
         copy_gift(src, dst, day)
         copy_institutions(src, dst, day)
@@ -166,8 +166,8 @@ async def rebuild_day(
         raise ValueError("a rebuild needs a parameter file or the app's database")
     path = out_dir / "rebuilt" / f"{plan.day.isoformat()}.sqlite"
     path.parent.mkdir(parents=True, exist_ok=True)
-    for old in path.parent.glob(f"{path.name}*"):  # the database and its WAL files
-        old.unlink()
+    for old in database_files(path):
+        old.unlink(missing_ok=True)
     ticks = day_ticks(store, plan, base)
     conn = connect(path)
     try:

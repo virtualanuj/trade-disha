@@ -3713,6 +3713,47 @@ two real silences (09:24:52 to 09:34:49, 09:34:54 to 09:42:39).
 packages/core/tests/test_own_site.py packages/core/tests/test_typed_tests.py`; `make dev`, then
 `q` and Enter in Vite: the backend's port is free.
 
+## Milestone E115 — The books in a file of their own, backed up daily (27/12/2026, enhancement 115)
+
+**Goal:** what cannot be made again is small, apart from the ticks, and copied every day.
+
+- **Two files on one connection** (`core:store/db.py`, spec §9.1): the books (`db_path`) and the
+  recorded file beside them (`<name>.recorded.sqlite`), attached as `recorded`. Each package
+  names its recorded tables (`Schema.recorded`); a shipped migration still creates them in the
+  books and each is moved over while empty. No statement changed: SQLite finds a plainly named
+  table in either file. The prune's pragmas name the ticks' file; the readers (the Data drawer's
+  count, score, research, the benchmark's fixture) open both through `read_only`.
+- **`make split`** (`core:tools/split.py`): an existing database is divided once, the app
+  stopped. The file that is there becomes the recorded one, the books are copied out and counted,
+  then dropped from it with their pages overwritten. Until then the app runs on the one file as
+  before and says so.
+- **The backup** (`core:store/backup.py`, spec §9.3): at the start and every hour the books are
+  copied to `data/backups/<name>-YYYY-MM-DD.sqlite` with SQLite's backup, off the event loop,
+  written whole before it takes the day's name; 14 days kept. `make backup` takes one now.
+  Settings `backup_dir`, `backup_keep_days`, `backup_minutes`.
+- `make compact` does both files. A rebuilt research day is made afresh, both files (it kept
+  the first run's ticks), and a folder of rebuilt days lists each once.
+- The cloud server's copy off the machine is a step of its own part (deploy.md, Part 3).
+
+**Checked:** the two-file tests and the split's seen failing first (no such module), the rebuild's
+on the fault (9,280 ticks for 4,640); the backup's tests against three deliberate breaks (a
+one-file database not refused: two fail; old days never removed: one; the app's task not started:
+one). The eight tests that looked tables up in `sqlite_master` themselves now ask both files.
+
+**Run end to end** (27/12/2026, from source on port 8001, a temporary home on a copy of the
+recorded database, 3.0 GB): `make split`'s tool divided it in 1.2 s into books of 11 MB (23
+tables) and a recorded file of 2.9 GB (16); every one of the 39 tables had the rows it had
+before, and none of the nine logins and keys in the books was to be found in the recorded
+file's bytes; run again it did nothing. The full app then replayed 24/12/2026 on the two files
+with no warning and no error of its own: the day's backup was there within seconds of the
+start (11 MB, checked, the 213 trades and 2,167 signals in it, no tick table), Admin → Data's
+count, a trade's chart from 23/12 and the bank answered, a prune of 18/12 took 3.2 million
+rows out and 479 MB off the recorded file while the replay went on, and `make backup`'s tool
+wrote the day's file beside the running app.
+
+**Demo:** `make dev`, then `ls data/`: `tradedisha.sqlite`, `tradedisha.recorded.sqlite` and
+`backups/tradedisha-<today>.sqlite`; `make backup` prints the file and its size.
+
 ## Milestone E86 — A cloud server (planned)
 
 An app on a server of the owner's own, opened from anywhere after the app's own sign-in (E108).

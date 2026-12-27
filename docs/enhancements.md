@@ -468,6 +468,57 @@ TradeLog and TradeTicket components; `core/api/client.ts` (`refusalOf`), `connec
 review of the whole change: `trade:trades.py` (`_opened`), `core:market/gap_watch.py`; spec §4.2,
 §8.1, §26.
 
+### 115. The books in a file of their own, backed up daily (27/12/2026)
+
+**Asked:** a review of how the data is stored, read and reported, and what would suit the app now
+and later; then, of its six recommendations, the first two: the database split by lifetime, and a
+backup. "Backup daily on the local machine only, backup on cloud server should be part of cloud
+deployment task."
+
+**The review found** (on the live file, 3.0 GB after nine recorded days): the two tick tables and
+their four indexes are 2.4 GB, `bias_minutes` 365 MB, and everything that cannot be made again
+(trades, the bank, signals, parameters, users, logins) under 50 MB, all in one file with no backup
+anywhere, the broker's tokens travelling with every copy made for a replay. SQLite is the right
+engine for one process on one machine; what was wrong was one file and one fate for three kinds of
+data.
+
+**Decided with the owner:** build the split and the daily local backup; a copy off the machine is
+part of the cloud server's work (deploy.md, Part 3).
+
+**The builder's calls:**
+
+- One connection, two files: the recorded file is attached, and every statement goes on naming
+  its tables plainly, so the stores, the engines and the tools' queries are unchanged.
+- What is recorded: ticks, candles, chain and bias minutes, the option charts' candles, GIFT
+  Nifty, the institutions' figures, the market days, the prune's own tables, feed events and
+  latency. Signals and their outcomes are books: an outcome cannot be worked out again once its
+  ticks are pruned.
+- An existing database is not divided by the app: it runs as it was, says so in the log at each
+  start, and takes no backup, until the owner runs `make split` with the app stopped. The split
+  renames the file that is there to be the recorded one and copies only the books, so 3 GB of
+  ticks are not rewritten.
+- The day's backup is taken at the start and every hour, in place of the day's earlier one: one
+  file a day, as asked, and an hour lost at most. 14 days are kept, in `data/backups/`.
+- The backup holds the logins and keys, as the books do: it is on the same disk under the same
+  account. Nothing on the page shows a failed backup; it is in the log.
+- The tests take no backup unless they ask for one.
+
+**Found on the way:** a research day rebuilt a second time kept the first run's ticks, since only
+the books' file was removed before it was made again; fixed with its test.
+
+**Not built** (the review's other recommendations, under Deferred): a tick file per day and closed
+days archived to Parquet; `bias_minutes` made smaller; DuckDB for the research tools; the page's
+reports from daily roll-ups. And: a migration cannot yet add an index to a recorded table that
+already has rows (none does).
+
+**Where:** `core:store/db.py` (`Schema.recorded`, `connect`, `read_only`, `schema_of`, `tables`,
+`database_files`), `core:store/backup.py`, `core:tools/split.py`, `core:tools/backup.py`,
+`core:tools/compact.py`, `core:store/ticks.py`, `core:store/owners.py`, `core:market/days.py`,
+`core:api/data.py`, `core:main.py`, `core:config.py`; `nse:store/__init__.py`,
+`shares:store/__init__.py`, `nse:tools/score.py`, `nse:tools/research.py`,
+`nse:research/rebuild.py`, `testsupport:bench.py`; `Makefile`; spec §3.1, §9.1, §9.2, §9.3;
+plan.md "Milestone E115".
+
 ## Open
 
 ### 8b. Chain parameters that are not read
@@ -602,6 +653,12 @@ Recommended on 26/12/2026 and not built, each with what would justify it:
   the day's end and carried trades are the book's own and need no market. `testsupport:trade_book.py`
   would need quotes, holidays and a settlement price first. When those tests are next changed.
 - **A result in R that keeps its sign**: a small loss reads "0.0 R" in a trade's detail.
+- **From the review of the data's storage (enhancement 115), not built**: ticks in a file per day
+  (a prune becomes a file removed, one index in place of two), closed days archived to compressed
+  Parquet and read back for a replay, to be measured on one day first; `bias_minutes` smaller (its
+  breakdown compressed, or the votes as a narrow table); DuckDB over the files for the research
+  tools, never in the running app; the page's reports read from daily roll-up rows written at the
+  day's end. A server database (Postgres) only when more than one process or machine must write.
 - **Found by the review of the whole change, each small and none on the ordinary path**: a hint is
   written before its trade, so while the trade's row cannot be written a hint row is added at every
   pass; the future's candle "up to a minute" leaves out a bar still open from the minute before

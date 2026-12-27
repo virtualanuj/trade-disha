@@ -18,6 +18,7 @@ from tradedisha.nse.research.challenger import Challenger
 from tradedisha.nse.research.history import HistoryStore
 from tradedisha.nse.research.pull import SPOT_KEY, VIX_KEY, DayPlan, plan_for
 from tradedisha.nse.research.rebuild import day_ticks, rebuild_day, with_overrides
+from tradedisha.nse.tools.research import rebuilt_days
 from tradedisha.testsupport.clock import ist_ms
 from tradedisha.testsupport.master import write_nse_master
 from tradedisha.upstox.instruments.master import UpstoxInstruments
@@ -97,6 +98,23 @@ async def test_a_rebuilt_day_has_a_bias_every_minute(tmp_path: Path) -> None:
     minutes = conn.execute("SELECT COUNT(*) FROM bias_minutes WHERE idx = 'NIFTY'").fetchone()[0]
     assert minutes == out.minutes
     assert conn.execute("SELECT COUNT(*) FROM candles_1m WHERE key = ?", (SPOT_KEY,)).fetchone()[0]
+
+
+async def test_a_day_rebuilt_again_is_made_afresh_and_listed_once(tmp_path: Path) -> None:
+    """A rebuilt day is a database of two files (spec §9.1): both go before it is made again,
+    and the day is one in the list."""
+    store, plan = _pulled(tmp_path)
+    settings = BASE.model_copy(update={"data_dir": tmp_path})
+    out_dir = tmp_path / "research"
+    for _ in range(2):
+        out = await rebuild_day(
+            store, plan, out_dir=out_dir, base=BASE, live_db=None, params_path=REPO_PARAMS
+        )
+
+    conn = connect(out.path)
+    assert conn.execute("SELECT COUNT(*) FROM ticks").fetchone()[0] == out.ticks
+    conn.close()
+    assert rebuilt_days(settings) == [(DAY, out.path)]
 
 
 async def test_a_rebuild_takes_the_apps_parameters_in_force(tmp_path: Path) -> None:

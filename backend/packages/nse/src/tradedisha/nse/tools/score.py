@@ -31,7 +31,7 @@ from tradedisha.core.market.days import NSE, MarketDays
 from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import LatencyTracker
 from tradedisha.core.modules import app_modules, parameter_service, seed_file, select_app
-from tradedisha.core.store.db import connect
+from tradedisha.core.store.db import connect, read_only, tables
 from tradedisha.core.store.ticks import COLS, day_bounds_ms
 from tradedisha.nse.config import NseSettings
 from tradedisha.nse.engine.outcomes import Outcome, ScoreRow, scorecard
@@ -52,13 +52,9 @@ HEADINGS = (
 )
 
 
-def _read_only(path: Path) -> sqlite3.Connection:
-    return sqlite3.connect(f"file:{path}?mode=ro", uri=True)
-
-
 def recorded_days(db_path: Path) -> list[date]:
     """IST dates with ticks in the recorded database, oldest first."""
-    src = _read_only(db_path)
+    src = read_only(db_path)
     try:
         rows = src.execute(
             "SELECT DISTINCT date(ts / 1000, 'unixepoch', '+5 hours', '+30 minutes') FROM ticks"
@@ -70,7 +66,7 @@ def recorded_days(db_path: Path) -> list[date]:
 
 def copy_day(src_path: Path, dst_path: Path, day: date) -> int:
     """Copy one day's ticks into a fresh database; returns how many."""
-    src = _read_only(src_path)
+    src = read_only(src_path)
     dst = connect(dst_path)
     try:
         # A database recorded before newer columns existed simply lacks them.
@@ -98,7 +94,7 @@ def copy_day(src_path: Path, dst_path: Path, day: date) -> int:
 
 def copy_gift(src: sqlite3.Connection, dst: sqlite3.Connection, day: date) -> None:
     """The day's GIFT Nifty reading, so NIFTY's gap vote replays (older days have none)."""
-    if not src.execute("SELECT 1 FROM sqlite_master WHERE name = 'gift_nifty'").fetchone():
+    if "gift_nifty" not in tables(src):
         return
     cols = "day, ref_ts, ref_close, preopen_ts, preopen_price, fetched_at"
     rows = src.execute(
@@ -111,7 +107,7 @@ def copy_gift(src: sqlite3.Connection, dst: sqlite3.Connection, day: date) -> No
 def copy_institutions(src: sqlite3.Connection, dst: sqlite3.Connection, day: date) -> None:
     """The FII and DII figures of the days before `day`, so their votes replay: the DIIs' are
     read against their average (older days have none)."""
-    if not src.execute("SELECT 1 FROM sqlite_master WHERE name = 'institution_days'").fetchone():
+    if "institution_days" not in tables(src):
         return
     cols = "day, investor, segment, bought, sold, long, short, fetched_at"
     rows = src.execute(

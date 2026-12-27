@@ -70,6 +70,8 @@ def settings_defaults(tmp_path: Path) -> dict[str, Any]:
         "_env_file": None,  # the developer's own .env must not change what the tests see
         "db_path": tmp_path / "test.sqlite",
         "log_dir": tmp_path / "logs",  # the Logs drawer reads here; never the repo's
+        "backup_dir": tmp_path / "backups",
+        "backup_keep_days": 0,  # no backups, but for the tests of them
         "feed_provider": "synthetic",
         "synthetic_ticks_per_second": 200,
         "synthetic_seed": 7,

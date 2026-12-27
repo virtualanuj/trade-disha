@@ -15,7 +15,7 @@ import os
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ENV_PREFIX = "TRADEDISHA_"
@@ -91,6 +91,15 @@ class CoreSettings(BaseSettings):
     db_path: Path = Path("data/tradedisha.sqlite")
     """The database. Keep live recordings apart from synthetic ones (`data/live.sqlite`):
     both use the same instrument keys. A replay reads the same file."""
+    backup_dir: Path = Path("data/backups")
+    """Where the books' daily backup goes: a copy of the database file (not of the recorded
+    file beside it, `<name>.recorded.sqlite`), one file a day. On this machine by default;
+    name a folder on another disk to survive this one."""
+    backup_keep_days: int = Field(default=14, ge=0)
+    """How many days' backups are kept; 0 takes none."""
+    backup_minutes: int = Field(default=60, ge=1)
+    """How often the day's backup is taken again while the app runs, in minutes: what a lost
+    disk can cost at most."""
     news_stocks_file: Path = Path("config/core/news-stocks.txt")
     """The stocks whose headlines are shown (at most 30)."""
 

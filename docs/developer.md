@@ -727,7 +727,9 @@ Tests: `backend/packages/bullion/tests/test_bias.py`,
    (`session.trading.open_share_book`, spec §8.12). Pure maths in `indicators/`, the
    engines in `engine/`.
 6. **Its data.** Tables in `store/migrations/001_*.sql`, in
-   `[project.entry-points."tradedisha.schemas"]`; its tick stores (`tick_stores`, with each
+   `[project.entry-points."tradedisha.schemas"]`, with those that hold what the feed sent or
+   what is worked out from it each minute named in its `Schema(recorded=...)`: they live in the
+   recorded file, not in the books (spec §9.1), and no transaction writes to both; its tick stores (`tick_stores`, with each
    owner name in its part's `owners`) and feed-event kinds.
 7. **The API.** Routers, a `SignalPart` if it signals, a `FrameSource` for its frames and
    its part of the `hello`.

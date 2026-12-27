@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import contextlib
 import json
 import logging
 import sqlite3
@@ -39,6 +38,8 @@ from tradedisha.core.connections.connector import ConnectorDeclaration, installe
 from tradedisha.core.connections.sources import InstrumentSource, LoginNeededError
 from tradedisha.core.market.days import NSE, MarketDays
 from tradedisha.core.modules import AppModule, installed_modules
+from tradedisha.core.store.db import is_books
+from tradedisha.core.store.db import read_only as open_read_only
 from tradedisha.nse.config import NseSettings
 from tradedisha.nse.research.challenger import Challenger
 from tradedisha.nse.research.history import HistoryStore, trading_days
@@ -87,7 +88,7 @@ def research_dir(settings: NseSettings) -> Path:
 
 @contextmanager
 def read_only(path: Path) -> Iterator[sqlite3.Connection]:
-    conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    conn = open_read_only(path)
     try:
         yield conn
     finally:
@@ -118,7 +119,8 @@ def kept_files(settings: NseSettings) -> InstrumentSource:
 
 def rebuilt_days(settings: NseSettings) -> list[tuple[date, Path]]:
     folder = research_dir(settings) / "rebuilt"
-    return sorted((date.fromisoformat(p.stem), p) for p in folder.glob("*.sqlite"))
+    found = (p for p in folder.glob("*.sqlite") if is_books(p))
+    return sorted((date.fromisoformat(p.stem), p) for p in found)
 
 
 # -- pull and rebuild -----------------------------------------------------------------
@@ -128,7 +130,7 @@ def _pull(args: argparse.Namespace, settings: NseSettings) -> None:
     """`pull`: fetch past days' candles from the broker into the research store."""
     out = research_dir(settings)
     out.mkdir(parents=True, exist_ok=True)
-    with contextlib.closing(sqlite3.connect(f"file:{args.db}?mode=ro", uri=True)) as db:
+    with read_only(args.db) as db:
         calendar = MarketDays(db).source(NSE, settings.holidays_file)()
     days = trading_days(args.frm, args.to, calendar.holidays)
     history = _connector(settings).history

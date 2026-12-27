@@ -367,7 +367,8 @@ so the bullion app has no NSE key. A package's code takes its settings as its ow
 | `app` | core | `full` | the app this process runs, of those installed (§2.2) |
 | `feed_provider` | core | `synthetic` | `synthetic`, `replay` or `upstox` |
 | `exchange_feed`, `spot_metals`, `metal_futures` | core | `upstox`, `ctrader`, `coinbase` | the connector each role is bound to on the live feed (§6.1); empty or not installed leaves the role unbound (without `spot_metals` only the `world_metal` vote is missing; without `metal_futures` only the world futures, §24.4) |
-| `db_path`, `data_dir` | core | `data/tradedisha.sqlite`, `data/` | live recordings usually use `data/live.sqlite` |
+| `db_path`, `data_dir` | core | `data/tradedisha.sqlite`, `data/` | live recordings usually use `data/live.sqlite`; the recorded file is beside the database (§9.1) |
+| `backup_dir`, `backup_keep_days`, `backup_minutes` | core | `data/backups/`, 14, 60 | the books' daily backup (§9.3); 0 days takes none |
 | `log_dir` | core | `data/logs/` | the app's rotating log file, `tradedisha-<app>.log` (§13.1) |
 | `log_level`, `log_levels` | core | `INFO`, none | the least severe level logged, and a level per package over it as JSON (`{"upstox":"DEBUG"}`; a key that is not a package names a library's logger, `httpx`); a key naming neither is a warning at start (§13.1) |
 | `news_stocks_file` | core | `config/core/news-stocks.txt` | headlines (§12); how often is the `news.poll_seconds` parameter (§3.2) |
@@ -2014,6 +2015,42 @@ no order for a next day.
 One shared `sqlite3` connection in autocommit mode with WAL; tick inserts are batched. All
 timestamps epoch ms UTC.
 
+**Two files** (`core:store/db.py`). The database is the books and, beside them, what was
+recorded:
+
+- **The books** are the file `db_path` names: what was decided and traded (signals and their
+  outcomes, trades, orders, lots, the bank), the parameters, the users, the logins and
+  `schema_versions`. They are small, cannot be made again, and are what is backed up (§9.3).
+- **The recorded file** is `<name>.recorded.sqlite` beside it (`live.recorded.sqlite` for
+  `live.sqlite`), attached to the same connection as `recorded`: what came off the feed and what
+  was worked out from it minute by minute or fetched. It is nearly all of the database's size,
+  and a day of it can be pruned (§9.2) or fetched again. Each package names its recorded tables
+  (`Schema.recorded`): core's `bullion_ticks`, `candles_1m`, `bias_minutes`, `tick_owners`,
+  `prune_marks`, `market_days`, `feed_events`, `latency_samples`; nse's `ticks`, `chain_minutes`,
+  `gift_nifty`, `institution_days`, `option_contracts`, `option_candles`, `option_charts`;
+  shares' `share_ticks`. No login and no key is in it, so a copy made for a replay or for
+  research carries none.
+
+Every statement names a table plainly and SQLite finds the file, so no query says which file a
+table is in; only a PRAGMA that is a file's own does (`schema_of`: the free pages a prune gives
+back are the recorded file's). A shipped migration creates its tables in the books, and each
+recorded one is moved to the recorded file, with its indexes, while it is empty. No transaction
+writes to both files: each commits alone, so one that did could be half kept after a crash. A
+reader's own connection (`read_only`: the Data drawer's count, the tools) attaches the recorded
+file read-only where there is one. Whatever makes a database afresh, or lists a folder of them,
+goes by `database_files` and `is_books`.
+
+**A file from before the two** holds every table in one. The app opens it as it is: its
+recorded tables stay where they have rows, the statements find them there, a warning is logged
+at each start and no backup is taken. `make split` (`tradedisha.core.tools.split`, the app
+stopped) divides it once: the books are copied into a new file that takes the database's name
+(their rows counted against the original before anything is renamed), the file that was there
+becomes the recorded one, and the books are then dropped from it with their pages overwritten
+(`secure_delete`), so the logins are in one place. The ticks are never rewritten: it takes
+seconds and needs disk space for the books only. It refuses a database holding the tables of a
+package that is not installed (they would be taken for the books'), does nothing to one already
+divided, and run again after an interruption carries on from where it stopped.
+
 **Schema per package** (`core:store/db.py`). Each package that has tables ships them as
 numbered SQL files, `<package>:store/migrations/NNN_*.sql`, and registers them in the
 `tradedisha.schemas` entry points (core's are always applied, first). At startup each
@@ -2139,10 +2176,33 @@ none: its database shares `data/` with the live one, whose days' files are not i
 
 A file whose `auto_vacuum` is off (WAL was switched on before it was set, §9.1) only reuses
 pruned space and never shrinks: `make compact` (`tradedisha.core.tools.compact`) rewrites
-such a file once with `VACUUM` and turns incremental vacuum on. It refuses while the app
-answers on its port. A `feed_events` row (`ticks_pruned`, with the date, the stores, the row
+such a file once with `VACUUM` and turns incremental vacuum on, the books' file and the
+recorded one. It refuses while the app answers on its port. A `feed_events` row (`ticks_pruned`, with the date, the stores, the row
 count and the files removed) is written. Trades from pruned days keep their rows but lose
 their chart (§8.7).
+
+### 9.3 The books' backup
+
+`core:store/backup.py`. The app copies the books' file into `backup_dir` (`data/backups/` in the
+home folder) as `<name>-YYYY-MM-DD.sqlite`, the IST day of the wall clock (in a replay too: it
+is the machine's safeguard, not the market's). It is taken when the app starts and again every
+`backup_minutes` (60) while it runs, each in place of the day's earlier one, so a day's file
+holds the books as they last stood that day and a lost disk costs an hour at most. The newest
+`backup_keep_days` (14) days of that database are kept and its older ones removed; no other
+file in the folder is touched; 0 takes no backup.
+
+The copy is made with SQLite's backup on a reader's connection of its own, in a worker thread:
+the app keeps writing, the event loop is not held, and the copy is the books as they stood at
+one moment. It is written under another name, checked (`quick_check`) and only then given the
+day's name, as one file with no log beside it, so a backup that fails leaves the one before.
+A failure is logged and tried again at the next turn. The recorded file is not backed up. A
+database that is still one file (§9.1) is not backed up either, which the log says once: its
+copy would be every tick, every hour.
+
+`make backup` (`tradedisha.core.tools.backup`) takes the day's backup now, the app running or
+not. To go back to one: stop the app and copy the backup over the books' file; the recorded
+file stays as it is. The backup is on the same machine unless `backup_dir` names another disk;
+a copy off the machine belongs to the deployment (deploy.md, Part 3).
 
 ---
 

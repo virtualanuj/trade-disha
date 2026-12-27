@@ -11,6 +11,7 @@ import pytest
 from tradedisha.core.clock import IST
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.store.db import connect, schema_versions
+from tradedisha.core.store.db import tables as db_tables
 from tradedisha.core.store.ticks import TickStore, TickTable, table_for
 from tradedisha.testsupport.clock import ist_ms
 
@@ -18,7 +19,7 @@ from tradedisha.testsupport.clock import ist_ms
 def test_every_installed_package_creates_its_tables() -> None:
     conn = connect(":memory:")
     assert set(schema_versions(conn)) >= {"core", "nse", "upstox", "ctrader"}
-    tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    tables = db_tables(conn)
     assert {
         "ticks",
         "feed_events",

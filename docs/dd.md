@@ -403,6 +403,14 @@ Each table belongs to the package that creates it, in its `<package>:store/migra
 an app's database has the tables of its own packages (a database the bullion app made
 has no NSE tables until the full or NSE app opens it).
 
+The database is two files (spec §9.1). **The books** (the file `TRADEDISHA_DB_PATH` names) hold
+every table below but the recorded ones; they are backed up daily (spec §9.3). **The recorded
+file** beside it (`<name>.recorded.sqlite`) holds what came off the feed and what was worked
+out or fetched from it: `ticks`, `bullion_ticks`, `share_ticks`, `candles_1m`, `chain_minutes`,
+`bias_minutes`, `option_contracts`, `option_candles`, `option_charts`, `gift_nifty`,
+`institution_days`, `market_days`, `tick_owners`, `prune_marks`, `feed_events` and
+`latency_samples`.
+
 | Table | Owner | One row is |
 |---|---|---|
 | `schema_versions` | core | one package's applied migration number (`core`, `nse`, `shares`, `upstox`, `ctrader`, `trade`); `PRAGMA user_version` stays at 18, the legacy chain's last |

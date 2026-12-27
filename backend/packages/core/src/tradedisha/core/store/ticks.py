@@ -13,7 +13,7 @@ from typing import Any, Literal
 from tradedisha.core.clock import IST, ist_to_ms, ms_to_ist
 from tradedisha.core.connections.sources import FUTURES_PREFIX, SPOT_PREFIX
 from tradedisha.core.feed.provider import Level, Tick
-from tradedisha.core.store.db import transaction
+from tradedisha.core.store.db import schema_of, transaction
 
 FLOW_COLS = ("bid_qty", "ask_qty", "bid_qty5", "ask_qty5", "tbq", "tsq", "atp", "ltq")
 GREEK_COLS = ("gamma", "theta", "vega", "rho")  # delta came first, and is on every tick
@@ -342,11 +342,11 @@ class TickStore:
 
 
 def db_bytes(conn: sqlite3.Connection) -> int:
-    """The file's used size: its pages less the free ones."""
-    pages = int(conn.execute("PRAGMA page_count").fetchone()[0])
-    free = int(conn.execute("PRAGMA freelist_count").fetchone()[0])
-    size = int(conn.execute("PRAGMA page_size").fetchone()[0])
-    return (pages - free) * size
+    """The used size of the file the ticks are in: its pages less the free ones."""
+    file = _tick_file(conn)
+    pages = int(conn.execute(f"PRAGMA {file}.page_count").fetchone()[0])
+    size = int(conn.execute(f"PRAGMA {file}.page_size").fetchone()[0])
+    return (pages - _free_pages(conn)) * size
 
 
 async def give_back_space(conn: sqlite3.Connection, *, pages: int = VACUUM_PAGES) -> None:
@@ -357,7 +357,7 @@ async def give_back_space(conn: sqlite3.Connection, *, pages: int = VACUUM_PAGES
     free = _free_pages(conn)
     while free > 0:
         began = time.perf_counter()
-        conn.execute(f"PRAGMA incremental_vacuum({int(pages)})").fetchall()
+        conn.execute(f"PRAGMA {_tick_file(conn)}.incremental_vacuum({int(pages)})").fetchall()
         conn.execute("PRAGMA wal_checkpoint(PASSIVE)").fetchall()  # the WAL stays small
         await breathe(began)
         left = _free_pages(conn)
@@ -368,4 +368,10 @@ async def give_back_space(conn: sqlite3.Connection, *, pages: int = VACUUM_PAGES
 
 
 def _free_pages(conn: sqlite3.Connection) -> int:
-    return int(conn.execute("PRAGMA freelist_count").fetchone()[0])
+    return int(conn.execute(f"PRAGMA {_tick_file(conn)}.freelist_count").fetchone()[0])
+
+
+def _tick_file(conn: sqlite3.Connection) -> str:
+    """The file the ticks are in: the recorded one, or the only one of a database from
+    before the two (spec §9.1)."""
+    return schema_of(conn, "bullion_ticks")

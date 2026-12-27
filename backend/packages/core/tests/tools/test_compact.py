@@ -77,3 +77,23 @@ def test_main_refuses_while_the_app_is_up(
 def test_main_refuses_a_missing_file(tmp_path: Path) -> None:
     with pytest.raises(SystemExit, match="no database"):
         main(["--db", str(tmp_path / "nope.sqlite")])
+
+
+def test_the_command_compacts_the_recorded_file_too(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The ticks are in the file beside the books (spec §9.1): that is the one that grows."""
+    db = tmp_path / "live.sqlite"
+    _old_file(db)
+    _old_file(tmp_path / "live.recorded.sqlite")
+    monkeypatch.setattr("tradedisha.core.tools.compact.app_running", lambda host, port: False)
+
+    main(["--db", str(db)])
+
+    out = capsys.readouterr().out
+    assert out.count("compacting") == 2
+    assert "live.recorded.sqlite" in out
+    for file in (db, tmp_path / "live.recorded.sqlite"):
+        conn = sqlite3.connect(file)
+        assert conn.execute("PRAGMA freelist_count").fetchone()[0] == 0
+        conn.close()

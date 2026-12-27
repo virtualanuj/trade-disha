@@ -38,7 +38,7 @@ from websockets.exceptions import WebSocketException
 from websockets.sync.client import connect as ws_connect
 
 from tradedisha.core.clock import IST, ist_to_ms
-from tradedisha.core.store.db import connect, transaction
+from tradedisha.core.store.db import connect, database_files, read_only, transaction
 from tradedisha.core.store.ticks import TABLE_COLS
 from tradedisha.testsupport.apps import PACKAGES
 from tradedisha.testsupport.bench_usage import (
@@ -89,9 +89,9 @@ def make_fixture(source: Path, dest: Path, span: tuple[int, int]) -> dict[str, i
     read-only) into a new one; rows per table. Nothing else is copied: no login, no
     credential, no trade."""
     dest.parent.mkdir(parents=True, exist_ok=True)
-    for old in (dest, *(dest.with_name(dest.name + s) for s in ("-wal", "-shm"))):
+    for old in database_files(dest):
         old.unlink(missing_ok=True)
-    src = sqlite3.connect(f"file:{source}?mode=ro", uri=True)
+    src = read_only(source)
     out = connect(dest)
     counts: dict[str, int] = {}
     try:

@@ -18,6 +18,7 @@ from tradedisha.core.store.db import (
     installed_schemas,
     schema_versions,
 )
+from tradedisha.core.store.db import tables as db_tables
 from tradedisha.testsupport.apps import declaration
 
 LEGACY = Path(__file__).parent / "fixtures" / "legacy_018.sql"
@@ -39,11 +40,7 @@ def _schemas_of(app: str) -> list[Schema]:
 def _shape(conn: sqlite3.Connection, *, leave_out: set[str]) -> Shape:
     """Every table's columns, indexes and foreign keys, normalised (no SQL text)."""
     out: Shape = {}
-    names = [
-        str(r[0])
-        for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
-        if r[0] not in leave_out
-    ]
+    names = [t for t in db_tables(conn) if t not in leave_out]
     for t in sorted(names):
         cols = tuple(
             (r["name"], r["type"].upper(), r["notnull"], r["dflt_value"], r["pk"])
@@ -166,7 +163,7 @@ def test_the_bullion_app_makes_no_nse_tables_and_the_full_app_adds_them(
 ) -> None:
     db = tmp_path / "shared.sqlite"
     bullion = connect(db, _schemas_of("bullion"))
-    tables = {str(r[0]) for r in bullion.execute("SELECT name FROM sqlite_master")}
+    tables = db_tables(bullion)
     assert not NSE_TABLES & tables
     assert {"bullion_ticks", "sessions", "ctrader_credentials"} <= tables
     assert "nse" not in schema_versions(bullion)
@@ -176,7 +173,7 @@ def test_the_bullion_app_makes_no_nse_tables_and_the_full_app_adds_them(
     bullion.close()
 
     full = connect(db, _schemas_of("full"))
-    tables = {str(r[0]) for r in full.execute("SELECT name FROM sqlite_master")}
+    tables = db_tables(full)
     assert tables >= NSE_TABLES
     assert schema_versions(full)["nse"] == 4
     assert _rows(full, "feed_events") == [(1, "session_start", "bullion", "core", None)]

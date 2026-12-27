@@ -4,7 +4,6 @@ chosen date, store by store, with the last-owner rule (spec §9.2)."""
 from __future__ import annotations
 
 import asyncio
-import sqlite3
 from datetime import date
 from typing import Annotated, cast, get_args
 
@@ -16,6 +15,7 @@ from tradedisha.core.app_state import AppState
 from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.connections.sources import Segment
 from tradedisha.core.modules import tick_stores
+from tradedisha.core.store.db import read_only
 from tradedisha.core.store.owners import (
     PrunePlan,
     StorePlan,
@@ -111,7 +111,7 @@ def _read_groups(state: AppState) -> list[TickGroup]:
     path = state.settings.db_path
     if str(path) == ":memory:":
         return read_groups(state.conn)
-    conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    conn = read_only(path)
     try:
         return read_groups(conn)
     finally:

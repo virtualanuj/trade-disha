@@ -10,10 +10,20 @@ A database made by the legacy chain (one list of files, 001-018, tracked by `PRA
 user_version`) is adopted when it stands at 18: the baselines create only what is missing,
 which is nothing. One below or above 18 is refused. `user_version` itself stays at 18 from
 then on, so a build from before the split sees the file as current and runs no old ALTER.
+
+The database is two files on one connection: the books (what was decided and traded, the
+parameters, the users and the logins), and beside it what was recorded off the feed, attached
+as `recorded` (`<name>.recorded.sqlite`). Each package says which of its tables are recorded
+(`Schema.recorded`); every statement names a table plainly, and SQLite finds the file. A
+shipped file creates its tables in the books, and each recorded one is moved over while it is
+empty. A file from before the two is opened as it is, its recorded tables where they were,
+until `tradedisha.core.tools.split` divides it.
 """
 
 from __future__ import annotations
 
+import logging
+import re
 import sqlite3
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
@@ -23,17 +33,37 @@ from pathlib import Path
 
 SCHEMA_GROUP = "tradedisha.schemas"
 LEGACY_VERSION = 18  # the last file of the legacy chain; `user_version` is kept at it
+RECORDED = "recorded"  # the attached file's name on the connection
+MEMORY = ":memory:"
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
 class Schema:
-    """One package's tables: its folder of `NNN_*.sql` files, applied in order."""
+    """One package's tables: its folder of `NNN_*.sql` files, applied in order. `recorded`
+    names those that hold what came off the feed and what was worked out from it minute by
+    minute: the bulk of the database, kept in the file beside the books."""
 
     name: str
     files: Path
+    recorded: tuple[str, ...] = ()
 
 
-CORE_SCHEMA = Schema("core", Path(__file__).parent / "migrations")
+CORE_SCHEMA = Schema(
+    "core",
+    Path(__file__).parent / "migrations",
+    recorded=(
+        "bullion_ticks",
+        "candles_1m",
+        "bias_minutes",
+        "tick_owners",
+        "prune_marks",
+        "market_days",
+        "feed_events",
+        "latency_samples",
+    ),
+)
 
 
 class SchemaError(RuntimeError):
@@ -52,10 +82,69 @@ def installed_schemas(names: Sequence[str] | None = None) -> list[Schema]:
     return [CORE_SCHEMA, *(found[n] for n in wanted if n in found)]
 
 
+def recorded_path(path: Path | str) -> Path | str:
+    """The file beside the books that holds what was recorded: `live.recorded.sqlite` for
+    `live.sqlite`."""
+    if str(path) == MEMORY:
+        return MEMORY
+    books = Path(path)
+    return books.with_name(f"{books.stem}.{RECORDED}{books.suffix}")
+
+
+def database_files(path: Path) -> list[Path]:
+    """Every file a database is on disk: the books and the recorded file, each with the two
+    WAL keeps beside it. For what makes a database afresh or lists a folder of them."""
+    both = (path, Path(recorded_path(path)))
+    return [f.with_name(f.name + end) for f in both for end in ("", "-wal", "-shm")]
+
+
+def is_books(path: Path) -> bool:
+    """A database's own file, by its name: not the recorded file beside one."""
+    return not path.stem.endswith(f".{RECORDED}")
+
+
+def recorded_tables(schemas: Sequence[Schema] | None = None) -> set[str]:
+    """The tables the schemas keep in the recorded file (`None`: every installed package's)."""
+    found = installed_schemas() if schemas is None else [CORE_SCHEMA, *schemas]
+    return {table for schema in found for table in schema.recorded}
+
+
+def tables(conn: sqlite3.Connection) -> set[str]:
+    """Every table the connection has, in either file."""
+    names: set[str] = set()
+    for schema in ("main", RECORDED) if _attached(conn) else ("main",):
+        found = conn.execute(f"SELECT name FROM {schema}.sqlite_master WHERE type = 'table'")
+        names |= {str(r[0]) for r in found}
+    return names
+
+
+def schema_of(conn: sqlite3.Connection, table: str) -> str:
+    """The file a table is in, as SQLite names it on this connection: `main` (the books, and
+    a file from before the two) or `recorded`. For the statements that name a file, such as a
+    PRAGMA; a query names the table alone."""
+    return "main" if _has_table(conn, table) else RECORDED
+
+
+def unsplit(conn: sqlite3.Connection) -> list[str]:
+    """The recorded tables still in the books' file: those of a database from before the
+    two files, which `tradedisha.core.tools.split` moves. Empty for one that is divided."""
+    return sorted(t for t in recorded_tables() if _has_table(conn, t))
+
+
+def read_only(path: Path | str) -> sqlite3.Connection:
+    """A reader's own connection to both files, which can write neither; beside the app, as
+    WAL lets it. The recorded file is attached where there is one."""
+    conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, check_same_thread=False)
+    beside = recorded_path(path)
+    if Path(beside).exists():
+        conn.execute(f"ATTACH DATABASE ? AS {RECORDED}", (f"file:{beside}?mode=ro",))
+    return conn
+
+
 def connect(path: Path | str, schemas: Sequence[Schema] | None = None) -> sqlite3.Connection:
-    """Open (creating if needed) with WAL and incremental vacuum, and apply the schemas'
-    migrations: core's and `schemas` (`None`: every installed package's)."""
-    if path != ":memory:":
+    """Open both files (creating them if needed) with WAL and incremental vacuum, and apply
+    the schemas' migrations: core's and `schemas` (`None`: every installed package's)."""
+    if str(path) != MEMORY:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
     conn.row_factory = sqlite3.Row
@@ -71,7 +160,17 @@ def connect(path: Path | str, schemas: Sequence[Schema] | None = None) -> sqlite
         conn.execute("PRAGMA journal_mode=WAL")
         conn.execute("PRAGMA synchronous=NORMAL")
         conn.execute("PRAGMA foreign_keys=ON")
+        _attach(conn, path)
         migrate(conn, installed_schemas() if schemas is None else schemas, path=path)
+        left = unsplit(conn)
+        if left:
+            log.warning(
+                "%s is one file from before the books and the recorded data were two (%s"
+                " are in it): it runs as it is, without the daily backup, until it is"
+                " divided with `make split`, the app stopped",
+                path,
+                ", ".join(left),
+            )
     except BaseException:
         conn.close()
         raise
@@ -106,11 +205,45 @@ def schema_versions(conn: sqlite3.Connection) -> dict[str, int]:
     return {str(m): int(v) for m, v in rows}
 
 
-def _has_table(conn: sqlite3.Connection, name: str) -> bool:
+def _has_table(conn: sqlite3.Connection, name: str, schema: str = "main") -> bool:
     row = conn.execute(
-        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (name,)
+        f"SELECT 1 FROM {schema}.sqlite_master WHERE type = 'table' AND name = ?", (name,)
     ).fetchone()
     return row is not None
+
+
+def _attached(conn: sqlite3.Connection) -> bool:
+    return any(str(r[1]) == RECORDED for r in conn.execute("PRAGMA database_list"))
+
+
+def _attach(conn: sqlite3.Connection, path: Path | str) -> None:
+    """Attach the recorded file, made as the books' is: incremental vacuum before WAL."""
+    conn.execute(f"ATTACH DATABASE ? AS {RECORDED}", (str(recorded_path(path)),))
+    conn.execute(f"PRAGMA {RECORDED}.auto_vacuum=INCREMENTAL")
+    conn.execute(f"PRAGMA {RECORDED}.journal_mode=WAL")
+    conn.execute(f"PRAGMA {RECORDED}.synchronous=NORMAL")
+
+
+_CREATED = re.compile(r"^CREATE\s+(TABLE|(?:UNIQUE\s+)?INDEX)\s+", re.IGNORECASE)
+
+
+def _hand_over(conn: sqlite3.Connection, names: set[str]) -> None:
+    """Move each recorded table a shipped file has just made in the books to the recorded
+    file, with its indexes, while it is empty. One with rows is a database from before the
+    two files and stays; one the recorded file already has is only dropped."""
+    for table in sorted(names):
+        if not _has_table(conn, table) or conn.execute(f"SELECT 1 FROM main.{table}").fetchone():
+            continue
+        made = conn.execute(
+            "SELECT sql FROM main.sqlite_master WHERE tbl_name = ? AND sql IS NOT NULL"
+            " ORDER BY type = 'table' DESC",
+            (table,),
+        ).fetchall()
+        with transaction(conn):
+            if not _has_table(conn, table, RECORDED):
+                for (sql,) in made:
+                    conn.execute(_CREATED.sub(lambda m: f"CREATE {m[1]} {RECORDED}.", str(sql)))
+            conn.execute(f"DROP TABLE main.{table}")
 
 
 def _check_legacy(conn: sqlite3.Connection, path: Path | str) -> None:
@@ -167,3 +300,5 @@ def migrate(
                 if conn.in_transaction:
                     conn.execute("ROLLBACK")
                 raise
+    if _attached(conn):
+        _hand_over(conn, {t for s in ordered for t in s.recorded})

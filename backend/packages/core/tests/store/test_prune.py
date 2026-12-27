@@ -83,14 +83,14 @@ async def test_prune_gives_the_space_back_to_the_disk(tmp_path: Path) -> None:
         store.add(Tick(key=f"K{i % 50}", ts=_ms(10) + i, ltp=100.0 + i, volume=i, oi=i))
     store.add(Tick(key="A", ts=_ms(12), ltp=1.0))
     store.flush()
-    pages_before = conn.execute("PRAGMA page_count").fetchone()[0]
+    pages_before = conn.execute("PRAGMA recorded.page_count").fetchone()[0]
     used_before = db_bytes(conn)
 
     deleted = await _prune(conn, date(2026, 11, 11))
 
     assert deleted == 20_000
-    assert conn.execute("PRAGMA freelist_count").fetchone()[0] == 0
-    assert conn.execute("PRAGMA page_count").fetchone()[0] < pages_before / 4
+    assert conn.execute("PRAGMA recorded.freelist_count").fetchone()[0] == 0
+    assert conn.execute("PRAGMA recorded.page_count").fetchone()[0] < pages_before / 4
     assert db_bytes(conn) < used_before
 
 
@@ -178,7 +178,7 @@ async def test_a_request_gets_its_turns_between_two_passes_of_giving_space_back(
     turns: seconds, on a large file. It gets them all in the break after a pass (spec §9.2)."""
     conn = _recorded(tmp_path)
     conn.execute("DELETE FROM ticks")
-    assert int(conn.execute("PRAGMA freelist_count").fetchone()[0]) > 2 * _Request.TURNS
+    assert int(conn.execute("PRAGMA recorded.freelist_count").fetchone()[0]) > 2 * _Request.TURNS
     request = _Request(conn, "incremental_vacuum")
     await give_back_space(conn, pages=1)
     await request.task
@@ -201,7 +201,7 @@ async def test_giving_the_space_back_lets_the_loop_turn(tmp_path: Path) -> None:
     a few at a time, with the loop free to run between."""
     conn = _recorded(tmp_path)
     conn.execute("DELETE FROM ticks")
-    free = int(conn.execute("PRAGMA freelist_count").fetchone()[0])
+    free = int(conn.execute("PRAGMA recorded.freelist_count").fetchone()[0])
     assert free > 50
     turns = 0
 
@@ -215,4 +215,4 @@ async def test_giving_the_space_back_lets_the_loop_turn(tmp_path: Path) -> None:
     await give_back_space(conn, pages=5)
     task.cancel()
     assert turns >= free // 5
-    assert int(conn.execute("PRAGMA freelist_count").fetchone()[0]) == 0
+    assert int(conn.execute("PRAGMA recorded.freelist_count").fetchone()[0]) == 0

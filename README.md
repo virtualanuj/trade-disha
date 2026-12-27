@@ -128,6 +128,8 @@ that read it. What follows is the full app.
 - **Signing in:** off on your own machine. For a server, a setting makes the page ask for a name and
   the 6-digit code of an authenticator app, once a day. Users are made on the command line, by
   scanning a QR code.
+- **Backups:** the books (trades, the bank, signals, parameters, users) are kept in a small file
+  of their own, apart from the recorded ticks, and backed up every hour to a file a day.
 - **Data:** Admin → Data shows what the database holds, deletes old raw ticks store by store
   (each app only its own markets'; a tick two markets share goes when the last lets go) and
   gives the space back to the disk. It also streams the raw data: every broker tick with
@@ -394,6 +396,22 @@ Things to know:
   upgrade, replace the folder; the home keeps the data and your config edits. Machines
   never share a database. Running one on a server is planned in
   [docs/deploy.md](docs/deploy.md).
+
+The database is two files: the books (`TRADEDISHA_DB_PATH`: trades, the bank, signals,
+parameters, users, logins), which are small, and beside them `<name>.recorded.sqlite`, which
+holds the ticks and everything else recorded off the feed. The app backs the books up by itself,
+at its start and every hour, into `data/backups/` (one file a day, 14 days kept;
+`TRADEDISHA_BACKUP_DIR`, `TRADEDISHA_BACKUP_KEEP_DAYS`). To go back to a backup, stop the app
+and copy it over the database file. The backup is on this machine: name a folder on another
+disk to survive this one.
+
+```bash
+make backup                # back the books up now, the app running or not
+make split                 # once, the app stopped: divide a database made before there were two files
+```
+
+A database made before the two files runs as it is, without backups, until `make split`
+divides it: that takes seconds, since the ticks are not rewritten.
 
 Deleting old ticks (Admin → Data) gives the space back to the disk. A database file whose
 incremental vacuum is off (an older one) needs this once, with the app stopped:

@@ -3,6 +3,8 @@
     uv run python -m tradedisha.core.tools.compact             # the database in .env
     uv run python -m tradedisha.core.tools.compact --db PATH
 
+Both files are compacted: the books', and the recorded one beside it, where the ticks are.
+
 A database made before the connection set `auto_vacuum` first has it off, so deleting
 ticks (Data, Delete ticks) frees pages inside the file but never shrinks the file. This
 rewrites the file once with VACUUM and turns incremental vacuum on, after which every
@@ -21,6 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from tradedisha.core.appsettings import load_settings
+from tradedisha.core.store.db import recorded_path
 
 
 @dataclass(frozen=True)
@@ -72,13 +75,15 @@ def main(argv: Sequence[str] | None = None) -> None:
             f"TradeDisha is running on {base.bind_host}:{base.bind_port}; stop it first, "
             "then run this again"
         )
-    sys.stdout.write(f"compacting {db} ...\n")
-    r = compact(db)
     mb = 1024 * 1024
-    sys.stdout.write(
-        f"{r.bytes_before / mb:,.0f} MB -> {r.bytes_after / mb:,.0f} MB; "
-        f"incremental vacuum {'on' if r.auto_vacuum == 2 else 'OFF'}\n"
-    )
+    recorded = Path(recorded_path(db))  # the ticks are in it (spec §9.1)
+    for file in (db, recorded) if recorded.exists() else (db,):
+        sys.stdout.write(f"compacting {file} ...\n")
+        r = compact(file)
+        sys.stdout.write(
+            f"{r.bytes_before / mb:,.0f} MB -> {r.bytes_after / mb:,.0f} MB; "
+            f"incremental vacuum {'on' if r.auto_vacuum == 2 else 'OFF'}\n"
+        )
 
 
 if __name__ == "__main__":

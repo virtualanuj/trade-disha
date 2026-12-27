@@ -15,7 +15,7 @@ from datetime import date, time
 from pathlib import Path
 
 from tradedisha.core.clock import MarketCalendar, load_calendar
-from tradedisha.core.store.db import transaction
+from tradedisha.core.store.db import tables, transaction
 
 log = logging.getLogger(__name__)
 
@@ -67,9 +67,7 @@ class MarketDays:
 
     def read(self) -> list[MarketDay]:
         """Every day kept, oldest first; none in a database from before the table."""
-        if not self._conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE name = 'market_days'"
-        ).fetchone():
+        if "market_days" not in tables(self._conn):
             return []
         rows = self._conn.execute(
             "SELECT exchange, day, opens, closes, note FROM market_days ORDER BY day, exchange"

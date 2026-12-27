@@ -46,6 +46,9 @@ make bench      # what each app costs to run (spec §13.6): CPU, memory, disk, l
                 # recorded stretch; first make bench-fixture. bench-attach measures the app
                 # running on :8000 (reads only), bench-docker finds the smallest server
 make compact    # one-off: shrink a database made before 25/11/2026 (stop the app first)
+make split      # one-off: divide a database from before the books and the recorded data were two
+                # files (stop the app first; spec §9.1)
+make backup     # back the books up now; the running app does it at its start and every hour (spec §9.3)
 ```
 
 Individual gates and single tests:
@@ -302,6 +305,15 @@ Things that are easy to get wrong, by package.
   new numbered file of the package that owns it; never edit one that has shipped (the
   `001_baseline.sql` files included). `PRAGMA user_version` stays at 18 (the retired legacy
   chain's last), and an unversioned file at any other version is refused.
+- **Two files, one connection** (spec §9.1). The books (`db_path`: trades, the bank, signals,
+  parameters, users, logins) and, attached as `recorded`, `<name>.recorded.sqlite` (ticks,
+  candles, chain and bias minutes, feed events, latency: each package's `Schema.recorded`). A
+  query names a table plainly; a PRAGMA of one file names it (`schema_of`). Never write to both
+  in one transaction (each file commits alone), never open the file with `sqlite3.connect`
+  (use `connect`, or `read_only` for a reader), and remove or list databases with
+  `database_files` / `is_books`. A copy of the live database is both files. A file from before
+  the two runs as it is until `make split`. Only the books are backed up (`core:store/backup.py`,
+  spec §9.3; off in the tests' settings).
   The connection is a single shared `sqlite3` connection in autocommit mode with WAL.
   Several statements that belong together go in `core:store/db.py:transaction`, never
   `with conn:` (in autocommit mode it opens nothing and commits an enclosing transaction).

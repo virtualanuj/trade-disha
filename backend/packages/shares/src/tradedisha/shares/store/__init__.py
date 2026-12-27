@@ -5,4 +5,8 @@ from pathlib import Path
 
 from tradedisha.core.store.db import Schema
 
-SCHEMA = Schema("shares", Path(__file__).parent / "migrations")
+SCHEMA = Schema(
+    "shares",
+    Path(__file__).parent / "migrations",
+    recorded=("share_ticks",),
+)

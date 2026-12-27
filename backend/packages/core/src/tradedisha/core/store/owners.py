@@ -18,6 +18,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
+from tradedisha.core.store.db import tables as db_tables
 from tradedisha.core.store.db import transaction
 from tradedisha.core.store.ticks import PRUNE_BATCH, TickTable, breathe, day_bounds_ms
 
@@ -176,7 +177,7 @@ def read_groups(
 ) -> list[TickGroup]:
     """Every key's ticks per IST day, with the owners recorded for them (through the
     `(key, ts)` index: no table rows are read)."""
-    present = {str(r[0]) for r in conn.execute("SELECT name FROM sqlite_master")}
+    present = db_tables(conn)
     tables = [t for t in tables if t in present]  # `ticks` is NSE's, `share_ticks` shares'
     owners: dict[tuple[str, str], set[str]] = {}
     if OWNED_TABLE in tables:

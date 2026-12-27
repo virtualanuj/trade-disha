@@ -16,6 +16,7 @@ from tradedisha.core.store.db import (
     connect,
     installed_schemas,
     schema_versions,
+    tables,
     transaction,
 )
 
@@ -23,7 +24,7 @@ PACKAGES = Path(__file__).resolve().parents[3]
 
 
 def _tables(conn: sqlite3.Connection) -> set[str]:
-    rows = conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()
+    rows = [(name,) for name in tables(conn)]
     return {str(r[0]) for r in rows}
 
 

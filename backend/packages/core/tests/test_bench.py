@@ -11,6 +11,7 @@ import pytest
 
 from tradedisha.core.feed.provider import Tick
 from tradedisha.core.store.db import connect
+from tradedisha.core.store.db import tables as db_tables
 from tradedisha.core.store.ticks import TickStore, TickTable
 from tradedisha.testsupport import bench
 from tradedisha.testsupport.bench import Hop, Result
@@ -56,7 +57,7 @@ def test_the_fixture_holds_the_span_and_the_parameters_and_no_credentials(tmp_pa
     out = connect(tmp_path / "out" / "bench.sqlite")
     assert [t.key for t in TickStore(out).read_day(DAY)] == ["K1", "K2"]
     assert out.execute("SELECT version, tag FROM config_versions").fetchone()[0] == 7
-    names = [r[0] for r in out.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
+    names = db_tables(out)
     filled = {n for n in names if out.execute(f"SELECT COUNT(*) FROM {n}").fetchone()[0]}
     assert filled == {
         "ticks",

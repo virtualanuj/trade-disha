@@ -289,6 +289,11 @@ also restores the database copy, so it asks first: anything recorded since is lo
   before 09:00.
 - **Each month or so:** delete old ticks in Admin → Data, and look at `make server-status`. OCI
   has no alert for a full disk.
+- **Backups (to be built with this part):** the app's own daily backup of the books (spec §9.3)
+  lands on the server's one disk, which does not survive losing the server. Going live includes
+  a copy off the machine: the day's backup file sent to object storage each night, or the
+  books' file replicated as it changes (Litestream). Until then `TRADEDISHA_BACKUP_DIR` on the
+  server is only a guard against a bad write, not against a lost disk.
 - **When the home IP changes:** update `admin_cidr` and run `terraform apply`, or SSH and
   `make deploy` stop working. The page is not affected.
 - **History:** the server starts with a new database, since machines share nothing (16/12). It

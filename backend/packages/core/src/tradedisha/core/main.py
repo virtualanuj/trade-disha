@@ -37,7 +37,7 @@ from tradedisha.core.api.ws import router as ws_router
 from tradedisha.core.app_state import AppState
 from tradedisha.core.apps import AppDeclaration
 from tradedisha.core.appsettings import env_files, load_settings, unread_keys
-from tradedisha.core.clock import IST, DrivenClock, MarketClock
+from tradedisha.core.clock import IST, DrivenClock, MarketClock, epoch_ms_now, ms_to_ist
 from tradedisha.core.config import CoreSettings
 from tradedisha.core.connections.connector import (
     EXCHANGE_FEED,
@@ -56,6 +56,7 @@ from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import CORE_HOPS, LatencyTracker, sample_loop_lag
 from tradedisha.core.modules import AppModule, app_modules, parameter_service, select_app
 from tradedisha.core.parameters import ParameterService
+from tradedisha.core.store.backup import keep_backing_up
 from tradedisha.core.store.db import connect, installed_schemas, schema_versions
 from tradedisha.core.users import UserError, Users
 
@@ -245,6 +246,18 @@ async def beside(work: Coroutine[None, None, None], name: str) -> AsyncIterator[
             await task
 
 
+def back_up_books(cfg: CoreSettings) -> Coroutine[None, None, None]:
+    """The books' daily backup for as long as the app runs (spec §9.3), named by the IST day
+    of the wall clock, in a replay too: it is this machine's safeguard, not the market's."""
+    return keep_backing_up(
+        cfg.db_path,
+        cfg.backup_dir,
+        keep=cfg.backup_keep_days,
+        every_s=cfg.backup_minutes * 60.0,
+        today=lambda: ms_to_ist(epoch_ms_now()).date(),
+    )
+
+
 async def watch_new_day(state: AppState) -> None:
     """Keep the holiday list current (`AppState.refresh_market_days`) and, on a lasting token,
     start each new day (`AppState.renew_session`), trying again after a failure. The daily
@@ -363,7 +376,10 @@ def create_app(settings: CoreSettings | None = None) -> FastAPI:
         tap.start()
         state.news.start()
         try:
-            async with beside(watch_new_day(state), "new-day"):  # ends before the rest stops
+            async with (
+                beside(watch_new_day(state), "new-day"),  # ends before the rest stops
+                beside(back_up_books(cfg), "backup"),
+            ):
                 yield
         finally:
             await stop_all(state, hub, tap)
