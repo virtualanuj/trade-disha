@@ -25,7 +25,7 @@ text, with the owner's decisions and the builder's calls, is in git:
 
 What each merge changed in the requirements is in plan.md ("Docs baseline", "Milestone E77.11a" and
 the three "Docs compaction" entries). The numbers carry on, so a reference to an earlier item (in
-plan.md or a commit) still names one request. The next is **116**.
+plan.md or a commit) still names one request. The next is **117**.
 
 ## Requests
 
@@ -58,19 +58,31 @@ plan.md or a commit) still names one request. The next is **116**.
 84 and 85. intent.md names it as planned ("The apps"). The sign-in, built, is still to be seen on
 a real server.
 
+### 116. The option chain reads its parameters (27/12/2026)
+
+**Asked:** settle open item 8b. `chain.strike_window` and `chain.recenter_strikes` showed in the
+Parameters tab and could be saved, but the chain took its width and re-centring from the process
+settings `TRADEDISHA_STRIKE_WINDOW` and `TRADEDISHA_RECENTER_STRIKES` (10 and 2, restart needed),
+so editing them did nothing.
+
+**Decided (by the owner, 27/12/2026):** wire the chain to the parameters, rather than take them
+out of the editor.
+
+**The builder's calls:**
+- The two settings are removed: one thing is set in one place. A `.env` that still has them is
+  not refused; the keys are ignored.
+- A save applies at the index's next tick, not the next minute close: a new width makes a new
+  window around spot through the path a re-centre takes (the subscriptions change, strikes that
+  stay keep their state), and a new distance decides from then on.
+- The next expiry's chain follows the same two parameters.
+- The parameter's saved value is 8 and the chain ran at 10, so the chain narrows to 8 at the
+  first start on this build unless 10 is saved first. The chain's totals are then of 17 strikes,
+  not 21 (signal_accuracy.md's log).
+
+**Built:** `nse:market/chain_manager.py`, `nse:market/next_expiry.py`, `nse:market/part.py`;
+spec §18.1, §3.2; plan.md, Milestone E116.
+
 ## Open
-
-### 8b. Chain parameters that are not read
-
-Found in the docs review of 19/11/2026: `chain.strike_window` and
-`chain.recenter_strikes` are parameters, so they show in the Parameters tab and can be
-saved, but no code reads them. The option chain takes its width and re-centring from the
-process settings `TRADEDISHA_STRIKE_WINDOW` and `TRADEDISHA_RECENTER_STRIKES` (defaults 10
-and 2, restart needed). Editing them in the app does nothing.
-
-To decide: wire the chain to the parameters (re-centring could take a new value at the
-next minute close; the window width changes the subscriptions), or remove them from the
-parameter model and `config/nse/params.toml` so the editor stops offering them.
 
 ### 84.1. Signals that can no longer be traded
 

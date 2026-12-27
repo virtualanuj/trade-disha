@@ -777,13 +777,13 @@ NSE_GUIDE: dict[str, Guide] = {
     ),
     # -- chain (spec.md §18.1) --------------------------------------------------------------
     "chain.strike_window": g(
-        "more strikes kept (not read yet: the process setting decides, spec §31)",
-        "fewer strikes kept (not read yet)",
+        "more strikes on the feed and in the chain's totals, from the next tick",
+        "fewer strikes kept: fewer contracts on the feed, and narrower totals",
         f"{SPEC}18.1",
     ),
     "chain.recenter_strikes": g(
-        "the chain re-centres less often (not read yet: the process setting decides)",
-        "re-centres more often (not read yet)",
+        "the chain re-centres less often, so its ATM strike trails spot further",
+        "re-centres more often: more subscription changes, an ATM nearer spot",
         f"{SPEC}18.1",
     ),
     # -- paper trades and the bank (spec.md §8) -------------------------------------------

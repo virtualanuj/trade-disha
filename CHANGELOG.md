@@ -85,6 +85,9 @@ they have no signals. NIFTY's and the metals' signals are worked out as before.
 
 ### Changed
 
+- NIFTY's option chain takes its width and re-centring from the parameters `chain.strike_window`
+  and `chain.recenter_strikes` in Config, at once and without a restart. The settings
+  `TRADEDISHA_STRIKE_WINDOW` and `TRADEDISHA_RECENTER_STRIKES` are gone.
 - An app that other machines can reach (`TRADEDISHA_BIND_HOST`) with the sign-in off does not
   start, and the log says why.
 - A minute worked out late, catching up after the feed was silent, fires no signal.
@@ -115,6 +118,8 @@ they have no signals. NIFTY's and the metals' signals are worked out as before.
 
 ### Upgrading from 2.0.3
 
+- The option chain now follows `chain.strike_window` in Config, 8 unless you saved another value,
+  where it ran at 10 (`TRADEDISHA_STRIKE_WINDOW`). To keep 10 strikes either side, save 10.
 - The database is brought up to date at the first start. Its recordings, signals and trades
   are kept.
 - Every tick of every share is recorded in the full app: an estimated 1.7 GB a day, 35 GB a month.

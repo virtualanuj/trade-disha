@@ -12,9 +12,8 @@ It describes the code as it stands. The design reference is spec.md: spec §7 (w
 markets share), spec §20 and §21 (NIFTY), and spec §25 and §26 (gold and silver). Most
 tunable numbers mentioned here are config parameters (sections 12 and 23) and the values
 quoted are the shipped defaults. A few are process settings in `.env` that need a restart
-(`TRADEDISHA_FEED_LIVE_MAX_TICK_AGE_MS` 5 s, `TRADEDISHA_RISK_FREE_RATE` 6.5 %,
-`TRADEDISHA_BULLION_LIVE_MAX_TICK_AGE_MS` 15 s, `TRADEDISHA_STRIKE_WINDOW` 10 and
-`TRADEDISHA_RECENTER_STRIKES` 2), and a few are fixed in the code (the 15 % fallback IV, the
+(`TRADEDISHA_FEED_LIVE_MAX_TICK_AGE_MS` 5 s, `TRADEDISHA_RISK_FREE_RATE` 6.5 % and
+`TRADEDISHA_BULLION_LIVE_MAX_TICK_AGE_MS` 15 s), and a few are fixed in the code (the 15 % fallback IV, the
 10-minute pre-move of lateness, the 5-minute gap the bullion OI vote tolerates).
 
 Each section starts with a **Note** that explains the terms it is about to use.
@@ -212,8 +211,8 @@ The net-volume histogram under the chart (buy minus sell volume per minute, sign
 the same futures ticks) is shown for the trader only; no indicator or rule reads it.
 
 **Which strike is "ATM" here.** The chain is centred on a strike, and that centre only
-moves when spot has travelled 2 strikes away from it (the process setting
-`TRADEDISHA_RECENTER_STRIKES`; the `chain.recenter_strikes` parameter is not read). So the
+moves when spot has travelled 2 strikes away from it (the parameter
+`chain.recenter_strikes`). So the
 strike the engine calls ATM can be up to about two strikes from the true nearest strike.
 Indicators and signals both use this centre strike.
 
@@ -929,7 +928,7 @@ values and highlights the ones that differ from the current config.
 | `signal.expiry_points.<INDEX>` | NIFTY 40/20 | expiry-day target and stop in index points |
 | `signal.outcome_horizon_minutes` | 30 | how long each signal is scored for |
 | `signal.last_signal_time` / `_expiry` | 15:30 / 15:30 | last time a signal may fire |
-| `chain.strike_window` / `recenter_strikes` | 8 / 2 | **not read by the code** (open item, spec §31). The chain's width and re-centring, which decide the "ATM" strike (section 3), come from the process settings `TRADEDISHA_STRIKE_WINDOW` / `TRADEDISHA_RECENTER_STRIKES` and need a restart |
+| `chain.strike_window` / `recenter_strikes` | 8 / 2 | the chain's strikes either side of its centre, and how far spot moves before it re-centres, which decides the "ATM" strike (section 3). A save applies at the index's next tick (spec §18.1) |
 | `paper.square_off_time` | 15:45 | open intraday index paper trades close, at the latest ten minutes before the option stops trading (so 15:35, or 15:20 on its expiry day) |
 | `paper.lots` | 1 | default lots per paper trade (the signal card and a ticket can change them) |
 | `bank.opening_balance` | ₹25,00,000 | cash in the paper bank; raising it deposits the difference, lowering it withdraws (spec §8.5) |

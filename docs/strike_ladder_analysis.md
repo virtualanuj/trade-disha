@@ -56,11 +56,11 @@ switching the setting and waiting.
 
 **Already available, no new subscriptions:**
 
-- **Coverage:** the chain subscribes ±10 strikes in full mode (LTP, bid/ask, OI, IV, and
+- **Coverage:** the chain subscribes ±10 strikes (`chain.strike_window`, 10 when this was
+  written) in full mode (LTP, bid/ask, OI, IV, and
   delta from the feed's option Greeks).
-- **After a re-centre:** the chain re-centres when spot moves 2 strikes (the process
-  setting `TRADEDISHA_RECENTER_STRIKES`; the `chain.recenter_strikes` parameter is not
-  read), so a leg at offset ±3 sits at most about 5 strikes from the
+- **After a re-centre:** the chain re-centres when spot moves 2 strikes (the parameter
+  `chain.recenter_strikes`), so a leg at offset ±3 sits at most about 5 strikes from the
   centre, still inside the window.
 - **History:** every strike in the window is recorded in `ticks` (114 option keys on
   2026-11-17). The replay scorer (`nse:tools/score.py`) can therefore backtest the ladder on

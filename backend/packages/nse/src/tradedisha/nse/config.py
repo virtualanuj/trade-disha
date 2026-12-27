@@ -42,8 +42,3 @@ class NseSettings(CoreSettings):
     """NSE's holidays by hand. The live feed fetches the list; a line here wins for its day."""
     feed_live_max_tick_age_ms: int = 5_000
     """The index feed counts as live while its newest tick is younger than this."""
-    strike_window: int = 10
-    """The option chain's strikes either side of the centre."""
-    recenter_strikes: int = 2
-    """How many strikes spot moves before the chain re-centres. These two are what the
-    chain uses (the chain.* parameters in Config are not read)."""

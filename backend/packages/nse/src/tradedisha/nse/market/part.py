@@ -174,14 +174,17 @@ class NseMarket(MarketPart):
         self.master = master
         for index in self.settings.indices:
             self.resolved[index] = resolve_index(
-                self.master, index, day, spots[index], strike_window=self.settings.strike_window
+                self.master,
+                index,
+                day,
+                spots[index],
+                strike_window=self.params().chain.strike_window,
             )
         self.chains = ChainManager(
             master=self.master,
             resolved=self.resolved,
             today=day,
-            strike_window=self.settings.strike_window,
-            recenter_strikes=self.settings.recenter_strikes,
+            params=lambda: self.params().chain,
             conn=s.conn,
             events=s.events,
             on_subscription_change=s.queue("nse"),
@@ -750,8 +753,7 @@ class NseMarket(MarketPart):
             # the day the current chain was resolved on: a session runs past midnight until
             # the next login, and the next chain is the one after the current chain's expiry
             today=self.session.started_day or self.clock.today(),
-            strike_window=self.settings.strike_window,
-            recenter_strikes=self.settings.recenter_strikes,
+            params=lambda: self.params().chain,
             queue=self.session.queue("nse_next"),
         )
         self.session.tick_bus.subscribe(chains.on_tick)

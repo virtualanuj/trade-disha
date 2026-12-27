@@ -390,7 +390,6 @@ so the bullion app has no NSE key. A package's code takes its settings as its ow
 | `derivatives_close` | nse | 15:45 | when index options stop trading, IST; on their own expiry day they stop at `market_close` (§8.1). The index's candles, bias and signals end at `market_close` |
 | `holidays_file` | nse | `config/nse/nse-holidays.txt` | NSE's days off by hand; a line wins over the fetched list (§4.1) |
 | `feed_live_max_tick_age_ms` | nse | 5000 | index liveness (§4) |
-| `strike_window`, `recenter_strikes` | nse | 10, 2 | the option chain's width and re-centring; the `chain` parameters of §3.2 are not read (§31) |
 | `shares_open`, `shares_close`, `shares_pre_open` | shares | 09:15, 15:30, 09:00 | the cash market's hours, IST |
 | `shares_holidays_file` | shares | `config/nse/nse-holidays.txt` | the shares' days off by hand: NSE's own file (§4.1) |
 | `shares_live_max_tick_age_ms` | shares | 5000 | the shares' liveness (§32.2) |
@@ -475,7 +474,7 @@ and its group's heading ("NIFTY · bias").
 | nse · signal | `level_greeks` | delta (`all`: gamma and time decay too, §21.5) |
 | nse · signal | `max_decay_pct`, `decay_minutes` | 0 (off), 30 (§21.5) |
 | nse · signal | `last_signal_time`, `last_signal_time_expiry` | 15:30, 15:30 |
-| nse · chain | `strike_window`, `recenter_strikes` | 8, 2 (**not read**: the chain uses the process settings `TRADEDISHA_STRIKE_WINDOW` / `TRADEDISHA_RECENTER_STRIKES`, §3.1; open item, §31) |
+| nse · chain | `strike_window`, `recenter_strikes` | 8, 2 (the option chain's strikes either side of its centre, and how far spot moves before it re-centres; §18.1) |
 | nse · paper | `square_off_time` | 15:45 (a trade closes at the latest `square_off_before_close` minutes before its option stops trading, so 15:35, or 15:20 on its expiry day) |
 | nse · paper | `lots` | 1 (the default; the signal card and a ticket can change it) |
 | trade · hints | `target_share`, `stop_share` | 0.8, 0.6 (Book profit past this share of the way to the target; Cut loss past this share of the way to the stop; §8.6) |
@@ -588,8 +587,8 @@ the trades' settings through `params().section(TradeParams)`), and the Signal En
 Trade Manager read it at the start of each minute-close evaluation, so a save takes effect at
 the next minute, never mid-computation. Open paper trades keep the target/stop they were opened
 with until the trader changes them (§8.1). The chain-window parameters (`strike_window`,
-`recenter_strikes`) are not read: the chain takes its window from process settings (open item,
-§31). `news.poll_seconds` applies as soon as it is saved: the poller re-reads it and the next
+`recenter_strikes`) are read at each tick of the index, so a save applies at the next one
+(§18.1). `news.poll_seconds` applies as soon as it is saved: the poller re-reads it and the next
 fetch falls due that long after the last one (at once, if that is past); a save never fetches
 early.
 
@@ -3967,9 +3966,13 @@ For each index in the `indices` setting (§3.1):
 ### 18.1 ATM and re-centring
 
 - `ATM = round(spot / step) * step`.
-- `ChainManager` (`nse:market/chain_manager.py`) holds the current window. When ATM moves ≥
-  `recenter_strikes` (the setting, §3.1) from the window centre, it resolves the new
-  window, publishes `WindowChanged` and queues the subscription change. The session then
+- `ChainManager` (`nse:market/chain_manager.py`) holds the current window: ATM ±
+  `strike_window` strikes. When ATM moves ≥ `recenter_strikes` from the window centre, it
+  resolves the new window, publishes `WindowChanged` and queues the subscription change.
+  Both are the `chain` parameters (§3.2), read at each tick of the index: a saved
+  `recenter_strikes` decides from the next tick, and a saved `strike_window` makes a new
+  window around spot at the next tick, the same way, moved or not. The first window of the
+  day is made with the width in force at the start. The session then
   subscribes the new strikes, unsubscribes those that fell out, and on the live feed
   requests a chain REST snapshot for the new strikes, so they have opening-OI baselines.
 - A tick that opens a new minute closes the chain's minute before it is applied, and
@@ -3977,8 +3980,8 @@ For each index in the `indices` setting (§3.1):
   `chain_minutes` rows are the chain as that minute left it, on its own window and spot.
 - The next expiry's chain (`nse:market/next_expiry.py:NextExpiryChains`) is a second
   `ChainManager` per index, made with no store and no event bus: it re-centres the same
-  way, at its chain's own expiry, but writes no `chain_minutes` and publishes no
-  `WindowChanged`. Its key changes go through the same subscription queue, labelled
+  way and on the same two parameters, at its chain's own expiry, but writes no
+  `chain_minutes` and publishes no `WindowChanged`. Its key changes go through the same subscription queue, labelled
   `"NIFTY next"`, and are baselined from the chain REST snapshot at its expiry.
 
 ### 18.2 Roll-over
@@ -5267,7 +5270,6 @@ A test lives in the lowest place that can run it, as that decides how many chang
 | Growth of the `ticks` table with the eight order-flow columns | the Data drawer over live days | record them only for the futures and the strikes near ATM | watch: prune from the Data drawer |
 | How often a share ticks on the live feed, so how fast `share_ticks` grows (§32.4) | the Data drawer after a live day | prune older days; record fewer levels or fewer shares | open: estimated from NIFTY's rate |
 | Whether order flow leads price on these contracts at all | the shadow scorecard (§21.3, §21.4) | keep the minute-close rule; try the alternatives under "Deferred" in enhancements.md | open: the trigger goes live only once at least five live sessions of shadow scores show it is better |
-| `chain.strike_window` and `chain.recenter_strikes` are offered in the Parameters tab but nothing reads them (§3.2) | the Parameters tab | wire the chain to them (re-centring at the next minute close; the width changes the subscriptions), or remove them from the model and `config/nse/params.toml` | open |
 | Signals that can no longer be traded: NIFTY's from 15:20 on expiry day, and the metals' in MCX's last ten minutes (§8.1) | the default times (§3.2) | stop signals when trades stop, by the cut-off parameters or by a rule | open: the owner decides |
 | A trading day on the Analytics Token and its 08:45 start (§14.4), the hourly refresh of the holiday lists (§4.1), and Refresh on the expiry week's chart (§18.4) | the running app on a live market | the daily login; the hand-kept holiday files; the stored bars | open: built and tested, not yet watched live |
 | A start with Upstox, cTrader and Coinbase together (§6.1), and the morning's fetch of the FII and DII figures (§19.6) | the running app on a live market | the connections that open; the days already stored | open: built and tested, not yet watched live |

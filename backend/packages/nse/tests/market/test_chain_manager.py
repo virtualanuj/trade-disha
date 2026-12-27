@@ -1,6 +1,7 @@
 """Re-centring and minute persistence through the ChainManager."""
 
 import sqlite3
+from collections.abc import Callable
 from datetime import date
 
 from tradedisha.core.events import EventBus
@@ -10,20 +11,24 @@ from tradedisha.core.store.db import connect
 from tradedisha.nse.instruments.resolve import resolve_index
 from tradedisha.nse.instruments.synthetic_master import build_synthetic_master
 from tradedisha.nse.market.chain_manager import ChainManager
+from tradedisha.nse.parameters import Chain
 
 TODAY = date(2026, 11, 12)
 SPOT = "NSE_INDEX|Nifty 50"
 
 
-def _mgr(changes: list[SubscriptionChange], conn: sqlite3.Connection | None = None) -> ChainManager:
+def _mgr(
+    changes: list[SubscriptionChange],
+    conn: sqlite3.Connection | None = None,
+    chain: Callable[[], Chain] = lambda: Chain(strike_window=3, recenter_strikes=2),
+) -> ChainManager:
     master = build_synthetic_master(TODAY)
     resolved = {"NIFTY": resolve_index(master, "NIFTY", TODAY, 25_000.0, strike_window=3)}
     return ChainManager(
         master=master,
         resolved=resolved,
         today=TODAY,
-        strike_window=3,
-        recenter_strikes=2,
+        params=chain,
         conn=conn or connect(":memory:"),
         events=EventBus(),
         on_subscription_change=changes.append,
@@ -52,6 +57,42 @@ def test_recentre_when_atm_moves_two_strikes() -> None:
     assert len(changes[0].remove) == 4  # 24850 and 24900
     assert mgr.resolved["NIFTY"].atm == 25_100
     assert len(mgr.pending_window_events) == 1  # no running loop in this test
+
+
+def test_a_saved_recentre_distance_is_read_at_the_next_tick() -> None:
+    changes: list[SubscriptionChange] = []
+    saved = [Chain(strike_window=3, recenter_strikes=2)]
+    mgr = _mgr(changes, chain=lambda: saved[0])
+    chain = mgr.chains["NIFTY"]
+
+    saved[0] = Chain(strike_window=3, recenter_strikes=1)
+    _tick(mgr, SPOT, 1_000, 25_060.0)  # ATM 25050: one step is now enough
+    assert chain.atm == 25_050
+    assert len(changes) == 1
+
+
+def test_a_saved_width_re_windows_at_the_next_tick_without_a_move() -> None:
+    changes: list[SubscriptionChange] = []
+    saved = [Chain(strike_window=3, recenter_strikes=2)]
+    mgr = _mgr(changes, chain=lambda: saved[0])
+    chain = mgr.chains["NIFTY"]
+
+    _tick(mgr, SPOT, 1_000, 25_010.0)
+    assert changes == []  # the width as built: nothing to do
+
+    saved[0] = Chain(strike_window=2, recenter_strikes=2)
+    _tick(mgr, SPOT, 2_000, 25_010.0)
+    assert list(chain.rows) == [24_900, 24_950, 25_000, 25_050, 25_100]
+    assert (len(changes[0].add), len(changes[0].remove)) == (0, 4)  # 24850 and 25150 go
+    assert len(mgr.pending_window_events) == 1
+
+    _tick(mgr, SPOT, 3_000, 25_010.0)
+    assert len(changes) == 1  # once
+
+    saved[0] = Chain(strike_window=4, recenter_strikes=2)
+    _tick(mgr, SPOT, 4_000, 25_010.0)
+    assert len(chain.rows) == 9
+    assert (len(changes[1].add), len(changes[1].remove)) == (8, 0)
 
 
 def test_minute_close_persists_rows() -> None:
@@ -154,8 +195,7 @@ def _next_mgr(changes: list[SubscriptionChange]) -> ChainManager:
         master=master,
         resolved=resolved,
         today=TODAY,
-        strike_window=3,
-        recenter_strikes=2,
+        params=lambda: Chain(strike_window=3, recenter_strikes=2),
         conn=None,
         events=None,
         on_subscription_change=changes.append,

@@ -106,7 +106,7 @@ ones: nothing of bullion feeds the index market view or recommendations.
 | **Put option (PE)** | The right to sell the index at the strike on expiry. Gains when the index falls. "PE" is NSE's suffix for puts. A bearish signal recommends buying a PE. |
 | **Strike** | The index level at which an option can be exercised. Strikes exist at fixed steps (₹50 for NIFTY). |
 | **Strike step** | The spacing between adjacent strikes for an index. Inferred from the instrument master. |
-| **Strike window** | The set of strikes TradeDisha subscribes to and computes over: ATM ± `strike_window` (default 10). |
+| **Strike window** | The set of strikes TradeDisha subscribes to and computes over: ATM ± `chain.strike_window` (a parameter, default 8). |
 | **Theta / time decay** | The loss of option premium purely from the passage of time. Steepest on expiry day; the reason for expiry-day mode. |
 | **World future** | The most traded dated gold or silver future on Coinbase Derivatives (`GOL-27JAN27`, `SLR-24FEB27`; dollars per troy ounce), the middle of its best bid and ask, from public data with no login (spec §24.4). The page calls it `XAUUSD-F` or `XAGUSD-F`. Recorded in `bullion_ticks` as `CB|<contract>`. `world_metal` reads it only with `bullion.world_price = "future"`. |
 | **World price in rupees** | A metal's world price ($ per troy ounce) in MCX's unit, with USD/INR and the import duty (`bullion.import_duty_pct`), on an MCX tab's card with how far the contract is above or below it (`WorldOut`, spec §24.3); once against spot and once against the world future. Shown only. |

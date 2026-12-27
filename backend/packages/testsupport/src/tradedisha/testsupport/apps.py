@@ -77,7 +77,6 @@ def settings_defaults(tmp_path: Path) -> dict[str, Any]:
         "synthetic_seed": 7,
         "synthetic_mcx": False,  # NIFTY alone; the MCX tests turn it on
         "synthetic_shares": 0,  # and the shares tests theirs
-        "strike_window": 2,
         "ws_tick_hz": 50,
     }
 

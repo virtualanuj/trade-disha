@@ -38,7 +38,6 @@ def make_session(
         "replay_speed": 0,
         "indices": ["NIFTY"],
         "synthetic_shares": 0,
-        "strike_window": 2,
     }
     cfg = settings_class(app)(**defaults | settings)
     conn = connect(cfg.db_path)

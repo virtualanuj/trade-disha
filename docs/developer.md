@@ -284,10 +284,10 @@ The session decides **what to listen to** before any data flows.
      reads the recorded day's file from the same connector, with no network.
    - `nse:instruments/resolve.py:resolve_index`: per index, the spot key, the near future, the
      options expiry and the **strike window**. That window is ATM ±
-     `TRADEDISHA_STRIKE_WINDOW` (10) strikes, where `atm_strike = round(spot / step) * step`.
+     `chain.strike_window` (8) strikes, where `atm_strike = round(spot / step) * step`.
      The result is a `ResolvedIndex` (`core:instruments/models.py`). The window and the
-     re-centring distance are process settings; the `chain.*` parameters of the same names
-     are not read (enhancements.md, open item 8b).
+     re-centring distance are the `chain` parameters, read again at each tick of the index
+     (spec §18.1).
    - Each consumer is subscribed to the tick bus **in the order it must see a tick**: the
      chain manager, then the candles (so a minute's chain closes before its bias reads
      it), flow, outcomes and paper trades.
@@ -362,7 +362,7 @@ What is collected, per index:
 |---|---|---|
 | Spot price | the index (`NSE_INDEX`) | candles → trend votes, chain spot, ATM, outcomes |
 | Future price, volume, book | near-month future | candles → VWAP vote; order flow |
-| Option prices, OI, IV, delta, bid/ask | CE and PE at ATM ± 10 strikes | chain → OI and premium votes, the signal's option, its levels |
+| Option prices, OI, IV, delta, bid/ask | CE and PE at ATM ± 8 strikes (`chain.strike_window`) | chain → OI and premium votes, the signal's option, its levels |
 | USD/INR, crude, gold | NSE currency future, MCX crude, MCX gold near future (all in `macro:market/tracker.py:MacroTracker`) | macro votes |
 | GIFT Nifty | REST, once after the open (`nse:market/gift.py`) | NIFTY's gap vote |
 | FII and DII figures | REST, each morning until the day before's are out (`nse:market/institutions.py`) | NIFTY's two institution votes (off at first) |
@@ -391,7 +391,7 @@ Tests: `backend/packages/upstox/tests/feed/test_upstox.py` (decoding),
      strike's call and put price (`premiums(strike)`: the premium votes follow one strike
      across a re-centre, spec §20.3).
    - Each minute is also written to `chain_minutes` (`nse:store/chain.py`).
-4. **Re-centring.** When the ATM moves `TRADEDISHA_RECENTER_STRIKES` (2) strikes from the
+4. **Re-centring.** When the ATM moves `chain.recenter_strikes` (2) strikes from the
    window's centre, `_maybe_recenter`:
    - resolves a new window, keeping the state of strikes that stay;
    - queues the subscription change;

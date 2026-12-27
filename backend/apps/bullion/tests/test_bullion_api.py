@@ -46,7 +46,9 @@ def test_a_closed_minute_reaches_the_sessions_bias_listeners(client: TestClient)
     for ts, ltp in ((t0, 135_000.0), (t0 + M, 135_010.0)):  # the second closes a minute
         publish(client, Tick(key=GOLD_KEY, ts=ts, ltp=ltp, volume=1))
     client.portal.call(desk.housekeeping, t0 + 3 * M)  # past any evaluation offset
-    assert heard == [("GOLD", t0)]
+    # the first heard: once the wall clock is past 12:02 the app's own timer closes the
+    # second minute too
+    assert heard[:1] == [("GOLD", t0)]
 
 
 def test_the_desks_timer_lapses_a_signal_whose_time_is_up(client: TestClient) -> None:

@@ -5,9 +5,10 @@ windows at that expiry and with no store or events, it re-centres the same way (
 chains' own expiry) but writes no `chain_minutes` and announces no window change.
 
 Re-centring (spec §18.1): when the spot's ATM has moved `recenter_strikes` or more from
-the window centre, resolve a new window from the master, subscribe the new keys,
-unsubscribe the ones that fell out, and publish WindowChanged. Subscription changes are
-async, so they are queued for the session to apply.
+the window centre, or the window's width is no longer the `strike_window` in force (both
+are the `chain` parameters, read at each spot tick), resolve a new window from the master,
+subscribe the new keys, unsubscribe the ones that fell out, and publish WindowChanged.
+Subscription changes are async, so they are queued for the session to apply.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from tradedisha.nse.instruments.resolve import (
     resolve_index,
 )
 from tradedisha.nse.market.chain import ChainState
+from tradedisha.nse.parameters import Chain
 from tradedisha.nse.store.chain import ChainMinuteStore
 
 log = logging.getLogger(__name__)
@@ -44,22 +46,23 @@ class ChainManager:
         master: list[Instrument],
         resolved: dict[str, ResolvedIndex],
         today: date,
-        strike_window: int,
-        recenter_strikes: int,
+        params: Callable[[], Chain],
         conn: sqlite3.Connection | None,
         events: EventBus | None,
         on_subscription_change: Callable[[SubscriptionChange], None] | None = None,
     ) -> None:
-        """`resolved` is the session's own dict: a re-centre replaces its entry, so the bias
-        and flow see the new window. `on_subscription_change` runs on the tick path and must
-        only queue (the session applies changes in a task of its own). A re-centre keeps a
-        chain at its own expiry, the nearest or a later one; without `conn` no minute
-        is written, and without `events` no window change is announced."""
+        """`params` gives the `chain` parameters in force; `resolved` must have been made
+        with their `strike_window`, and is the session's own dict: a re-centre replaces its
+        entry, so the bias and flow see the new window. `on_subscription_change` runs on the
+        tick path and must only queue (the session applies changes in a task of its own). A
+        re-centre keeps a chain at its own expiry, the nearest or a later one; without `conn`
+        no minute is written, and without `events` no window change is announced."""
         self._master = master
         self.resolved = resolved
         self._today = today
-        self._window = strike_window
-        self._recenter = recenter_strikes
+        self._params = params
+        # the width each window was made with: a saved change of it makes a new window
+        self._width = dict.fromkeys(resolved, params().strike_window)
         self.store = ChainMinuteStore(conn) if conn is not None else None
         self._events = events
         self._on_change = on_subscription_change
@@ -124,11 +127,15 @@ class ChainManager:
     # -- re-centring -----------------------------------------------------------
 
     def _maybe_recenter(self, idx: str, spot: float) -> None:
-        """Once the ATM has moved `recenter_strikes`: a new window around `spot` (state kept
-        for strikes that stay), the key change queued, and `WindowChanged` published."""
+        """Once the ATM has moved `recenter_strikes`, or the width in force has changed: a new
+        window around `spot` (state kept for strikes that stay), the key change queued, and
+        `WindowChanged` published."""
         chain = self.chains[idx]
+        p = self._params()
         new_atm = atm_strike(spot, chain.step)
-        if not needs_recenter(chain.atm, new_atm, chain.step, self._recenter):
+        if self._width[idx] == p.strike_window and not needs_recenter(
+            chain.atm, new_atm, chain.step, p.recenter_strikes
+        ):
             return
         old = self.resolved[idx]
         new = resolve_index(
@@ -136,9 +143,10 @@ class ChainManager:
             idx,
             self._today,
             spot,
-            strike_window=self._window,
+            strike_window=p.strike_window,
             expiry_rank=self._rank[idx],
         )
+        self._width[idx] = p.strike_window
         old_keys, new_keys = set(old.option_keys), set(new.option_keys)
         self.resolved[idx] = new
         chain.set_window(new)

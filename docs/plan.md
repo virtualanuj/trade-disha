@@ -173,6 +173,7 @@ In the order they were built; the sections below follow the same order.
 | E113 | A range for the entry bias | 26/12/2026 | built; off (the ceiling is 1.0) until the owner sets one |
 | E114 | A review of the code's quality, in five parts | 27/12/2026 | built; the larger restructuring is deferred |
 | E115 | The books in a file of their own, backed up daily | 27/12/2026 | built; the live database is still to be divided (`make split`) |
+| E116 | The option chain reads its parameters | 27/12/2026 | built |
 | — | Docs compaction | 27/12/2026 | done |
 | E86 | A cloud server | — | planned: [deploy.md](deploy.md), Part 3; or the Mac over Tailscale, Part 4 |
 | S3 | Switch the trigger on, on evidence | — | planned: after five live sessions of shadow data |
@@ -4108,6 +4109,30 @@ wrote the day's file beside the running app.
 - `spec.md` (§1), `developer.md` and `CLAUDE.md` said "one SQLite file": now one database in two
   files. The rest of them, the dictionary, the signal and deployment documents and README.md were
   brought up to date with each milestone and needed no change.
+
+## Milestone E116 — The option chain reads its parameters (27/12/2026, enhancement 116)
+
+**Goal:** the chain's width and re-centring distance are what the Parameters tab says, with no
+restart.
+
+- `ChainManager` and `NextExpiryChains` take the `chain` parameters as a callable in place of two
+  numbers, and `_maybe_recenter` reads them at each tick of the index: it makes a new window when
+  the ATM has moved `recenter_strikes`, or when the width the window was made with is no longer
+  `strike_window`. `NseMarket.load` makes the day's first window with the width in force.
+- The settings `strike_window` and `recenter_strikes` are removed (`nse:config.py`,
+  `.env.example`).
+- Tests: a saved distance re-centres at the next tick; a saved width re-windows once, without a
+  move, with the keys added or dropped (`nse/tests/market/test_chain_manager.py`). The tests' apps
+  ran a window of 2 by the setting; they now run the seed's 8, and the three health tests that
+  counted strikes read the width in force.
+- Found on the way: `test_a_closed_minute_reaches_the_sessions_bias_listeners` (the bullion app)
+  failed whenever it ran after 12:02 IST, when the app's own timer closes the test's second
+  minute too. It now checks the first bias heard.
+- The owner's database has 8 saved and ran at 10: the chain narrows at the first start on this
+  build.
+
+**Demo:** from source on a replayed day, save `chain.strike_window` in Config: the chain panel
+shows the new number of strikes at the next tick and the log has a `recentre` line.
 
 ## Milestone E86 — A cloud server (planned)
 

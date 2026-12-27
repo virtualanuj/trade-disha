@@ -29,7 +29,7 @@ def test_each_app_has_its_packages_keys_and_no_others() -> None:
     assert BullionSettings in bullion.__mro__
     assert UpstoxSettings in bullion.__mro__
     assert NseSettings not in bullion.__mro__
-    assert {"indices", "strike_window", "market_open"}.isdisjoint(bullion.model_fields)
+    assert {"indices", "derivatives_close", "market_open"}.isdisjoint(bullion.model_fields)
     nse = settings_class("nse")
     assert NseSettings in nse.__mro__
     assert MacroSettings in nse.__mro__
@@ -68,12 +68,14 @@ def test_unread_keys_tell_typos_from_other_apps_keys(home: Path) -> None:
 
 
 def test_a_tool_runs_as_another_app_with_the_same_values(tmp_path: Path) -> None:
-    full = FullSettings(_env_file=None, home=tmp_path, strike_window=3, us_events_file=Path("x"))
+    full = FullSettings(
+        _env_file=None, home=tmp_path, feed_live_max_tick_age_ms=3, us_events_file=Path("x")
+    )
     nse = as_app(full, "nse")
     assert NseSettings in type(nse).__mro__
     assert BullionSettings not in type(nse).__mro__
     own = settings_as(nse, NseSettings)
-    assert (own.app, own.strike_window, own.db_path) == ("nse", 3, full.db_path)
+    assert (own.app, own.feed_live_max_tick_age_ms, own.db_path) == ("nse", 3, full.db_path)
 
 
 def test_the_env_example_is_current() -> None:

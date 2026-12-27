@@ -12,6 +12,11 @@ from tradedisha.testsupport.nse import nse_of, wait_for_chain
 from tradedisha.testsupport.outcomes import make_signal
 
 
+def _width(client: TestClient) -> int:
+    """The chain's strikes either side of its centre: the `chain` parameter in force."""
+    return nse_of(app_state(client).session).params().chain.strike_window
+
+
 def test_health_reports_feed_and_market(client: TestClient) -> None:
     body = client.get("/api/health").json()
 
@@ -21,7 +26,7 @@ def test_health_reports_feed_and_market(client: TestClient) -> None:
     assert body["auth"] == "not_required"
     assert body["feed"]["provider"] == "synthetic"
     assert body["feed"]["state"] == "connected"
-    assert body["feed"]["subscribed"] == 2 + 5 * 2
+    assert body["feed"]["subscribed"] == 2 + (2 * _width(client) + 1) * 2
 
 
 def test_the_tick_age_is_on_the_market_clock(
@@ -48,8 +53,9 @@ def test_instruments_resolved_for_nifty(client: TestClient) -> None:
     nifty = body[0]
     assert nifty["spot"]["instrument_key"] == "NSE_INDEX|Nifty 50"
     assert nifty["strike_step"] == 50
-    assert len(nifty["strikes"]) == 5
-    assert nifty["strikes"][2]["strike"] == nifty["atm"]
+    n = _width(client)
+    assert len(nifty["strikes"]) == 2 * n + 1
+    assert nifty["strikes"][n]["strike"] == nifty["atm"]
 
 
 def test_metrics_accepts_client_samples(client: TestClient) -> None:
@@ -75,8 +81,9 @@ def test_chain_endpoint_returns_window(client: TestClient) -> None:
 
     assert body["index"] == "NIFTY"
     assert body["step"] == 50
-    assert len(body["rows"]) == 5
-    assert body["rows"][2]["strike"] == body["atm"]
+    n = _width(client)
+    assert len(body["rows"]) == 2 * n + 1
+    assert body["rows"][n]["strike"] == body["atm"]
     assert body["total_ce_oi"] > 0
     assert body["pcr"] is not None
     assert body["max_pain"] in [r["strike"] for r in body["rows"]]

@@ -148,7 +148,6 @@ What is still open (spec §31):
   signals, start switched off until recorded days show they help.
 - Shares have not been watched through a live day yet: how fast their ticks fill the disk, the
   auctions on Upstox's feed, and the charges beside a real contract note.
-- `chain.strike_window` and `chain.recenter_strikes` are shown in Config but not read.
 - A signal in the last minutes before its contract stops trading is shown but cannot be traded.
 - Running an app on a cloud server, or opening the Mac's from anywhere over Tailscale, is planned
   ([docs/deploy.md](docs/deploy.md)) and not set up.
@@ -466,8 +465,6 @@ on the right that shows the version in force, with three tabs:
   charges, the shares' too, and the bank) only when you tick that box.
 
 Each signal shows the config version it fired under; hover it for that version's values.
-Two parameters, `chain.strike_window` and `chain.recenter_strikes`, are not read yet: the
-chain uses `TRADEDISHA_STRIKE_WINDOW` / `TRADEDISHA_RECENTER_STRIKES` (open item, spec §31).
 
 Versions are kept in the database, so the live and synthetic databases each have their own
 history. Each section's file (`config/core/params.toml`, the shared values;

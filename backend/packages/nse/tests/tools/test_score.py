@@ -101,7 +101,7 @@ async def test_score_days_replays_without_touching_the_recorded_database(tmp_pat
         db_path=src,
         data_dir=tmp_path,
         params_path=REPO_PARAMS,
-        base=NseSettings(_env_file=None, indices=["NIFTY"], strike_window=2),
+        base=NseSettings(_env_file=None, indices=["NIFTY"]),
     )
 
     assert rows == []  # two ticks fire nothing

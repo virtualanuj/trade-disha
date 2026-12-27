@@ -20,6 +20,7 @@ from tradedisha.core.instruments.models import Instrument
 from tradedisha.nse.instruments.resolve import ResolutionError, resolve_index
 from tradedisha.nse.market.chain import ChainState
 from tradedisha.nse.market.chain_manager import ChainManager
+from tradedisha.nse.parameters import Chain
 
 NEXT_LABEL = " next"  # a subscription change for a next expiry's chain: "NIFTY next"
 NOT_STARTED = "Feed not started"  # the one reason that passes: the page tries again
@@ -37,15 +38,14 @@ class NextExpiryChains:
         *,
         master: list[Instrument],
         today: date,
-        strike_window: int,
-        recenter_strikes: int,
+        params: Callable[[], Chain],
         queue: Callable[[SubscriptionChange], None],
     ) -> None:
-        """`queue` takes the subscription changes, in order (the session's queue)."""
+        """`params` gives the `chain` parameters in force, the current chain's own; `queue`
+        takes the subscription changes, in order (the session's queue)."""
         self._master = master
         self._today = today
-        self._window = strike_window
-        self._recenter = recenter_strikes
+        self._params = params
         self._queue = queue
         self.chains: dict[str, ChainManager] = {}
         self.watchers: dict[str, int] = {}
@@ -69,7 +69,7 @@ class NextExpiryChains:
                     index,
                     self._today,
                     spot,
-                    strike_window=self._window,
+                    strike_window=self._params().strike_window,
                     expiry_rank=1,
                 )
             except ResolutionError:
@@ -78,8 +78,7 @@ class NextExpiryChains:
                 master=self._master,
                 resolved={index: r},
                 today=self._today,
-                strike_window=self._window,
-                recenter_strikes=self._recenter,
+                params=self._params,
                 conn=None,
                 events=None,
                 on_subscription_change=self._relabel,
