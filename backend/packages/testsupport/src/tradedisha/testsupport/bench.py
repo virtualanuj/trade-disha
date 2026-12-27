@@ -39,7 +39,7 @@ from websockets.sync.client import connect as ws_connect
 
 from tradedisha.core.clock import IST, ist_to_ms
 from tradedisha.core.store.db import connect, database_files, read_only, transaction
-from tradedisha.core.store.ticks import TABLE_COLS
+from tradedisha.core.store.ticks import TABLE_COLS, stored_rows
 from tradedisha.testsupport.apps import PACKAGES
 from tradedisha.testsupport.bench_usage import (
     Usage,
@@ -101,11 +101,7 @@ def make_fixture(source: Path, dest: Path, span: tuple[int, int]) -> dict[str, i
             cols = tuple(c for c in wanted if c in have)
             if not cols:  # recorded before the table was
                 continue
-            rows = src.execute(
-                f"SELECT {', '.join(cols)} FROM {table} WHERE ts >= ? AND ts < ?"
-                " ORDER BY ts, rowid",
-                span,
-            )
+            rows = stored_rows(src, table, cols, *span)  # a moved day's from its day file
             counts[table] = _copy(out, table, cols, rows)
         cols = ("version", "tag", "created_ts", "source", "reverted_from", "params_json")
         rows = src.execute(f"SELECT {', '.join(cols)} FROM config_versions ORDER BY version")

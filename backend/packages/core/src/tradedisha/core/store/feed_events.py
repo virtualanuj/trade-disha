@@ -38,13 +38,16 @@ class FeedEventRow:
 
 
 # The session's own: started, stopped, a gap's minutes put back, re-centred strikes (the
-# market that asked writes it as the source), and the Data drawer's prunes.
+# market that asked writes it as the source), the Data drawer's prunes, and the move of
+# earlier days to day files (spec §9.4).
 CORE_EVENT_KINDS: tuple[EventKind, ...] = (
     EventKind("session_start", "Feed started"),
     EventKind("session_stop", "Feed stopped"),
     EventKind("recentre", "Strikes re-centred"),
     EventKind("gap_backfill", "Gap's minutes filled in"),
     EventKind("ticks_pruned", "Old ticks deleted"),
+    EventKind("market_data_moved", "Earlier day moved to its day file"),
+    EventKind("market_data_move_failed", "Earlier day not moved", problem=True),
 )
 
 

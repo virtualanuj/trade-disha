@@ -15,6 +15,7 @@ from tradedisha.core.app_state import AppState
 from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.connections.sources import Segment
 from tradedisha.core.modules import tick_stores
+from tradedisha.core.store.day_files import folder_bytes
 from tradedisha.core.store.db import read_only
 from tradedisha.core.store.owners import (
     PrunePlan,
@@ -63,6 +64,7 @@ class UsageOut(BaseModel):
     `db_bytes` is the whole database file, which every table shares."""
 
     db_bytes: int
+    day_files_bytes: int  # the earlier days' ticks, moved out of the database (spec §9.4)
     tick_rows: int
     tick_days: int
     oldest: date | None
@@ -161,13 +163,15 @@ async def usage(
     and including `until_date` would delete."""
     loaded = app_stores(state)
     plan = await _plan(state, _chosen(state, stores), until_date)
-    used = db_bytes(state.conn)
+    in_files = await asyncio.to_thread(folder_bytes, state.conn)
+    used = db_bytes(state.conn) + in_files
     total = sum(g.rows for g in plan.groups)  # every tick table: the whole file's share
     mine = [g for g in plan.groups if any(holds(k, g) for k in loaded)]
     days = sorted({g.day for g in mine})
     prune_rows = sum(g.rows for g in plan.delete)
     return UsageOut(
-        db_bytes=used,
+        db_bytes=used - in_files,
+        day_files_bytes=in_files,
         tick_rows=sum(g.rows for g in mine),
         tick_days=len(days),
         oldest=days[0] if days else None,
@@ -215,7 +219,7 @@ async def prune_ticks(body: PruneRequest, state: State) -> PruneOut:
     session = state.session
     pruning = _chosen(state, body.stores)
     session.flush_ticks()  # buffered ticks first, so a pruned day leaves none behind
-    before = db_bytes(state.conn)
+    before = db_bytes(state.conn) + folder_bytes(state.conn)
     plan = await _plan(state, pruning, body.until_date)
     rows = await delete_groups(state.conn, plan.delete, every=plan.groups)
     write_marks(state.conn, plan.marks)
@@ -232,6 +236,6 @@ async def prune_ticks(body: PruneRequest, state: State) -> PruneOut:
         until_date=body.until_date,
         stores=ids,
         rows_deleted=rows,
-        bytes_freed=max(0, before - db_bytes(state.conn)),
+        bytes_freed=max(0, before - db_bytes(state.conn) - folder_bytes(state.conn)),
         files_removed=files,
     )

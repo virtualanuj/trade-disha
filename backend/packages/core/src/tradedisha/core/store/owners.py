@@ -18,6 +18,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
+from tradedisha.core.store.day_files import DayFiles
 from tradedisha.core.store.db import tables as db_tables
 from tradedisha.core.store.db import transaction
 from tradedisha.core.store.ticks import PRUNE_BATCH, TickTable, breathe, day_bounds_ms
@@ -175,10 +176,11 @@ def plan_prune(
 def read_groups(
     conn: sqlite3.Connection, tables: Sequence[TickTable] = TICK_TABLES
 ) -> list[TickGroup]:
-    """Every key's ticks per IST day, with the owners recorded for them (through the
-    `(key, ts)` index: no table rows are read)."""
+    """Every key's ticks per IST day, in SQLite and in the day files, with the owners
+    recorded for them (through the `(key, ts)` index: no table rows are read)."""
     present = db_tables(conn)
     tables = [t for t in tables if t in present]  # `ticks` is NSE's, `share_ticks` shares'
+    moved = {t: DayFiles.of(conn, t) for t in tables}  # the days in day files (spec §9.4)
     owners: dict[tuple[str, str], set[str]] = {}
     if OWNED_TABLE in tables:
         for r in conn.execute("SELECT day, key, market FROM tick_owners"):
@@ -189,10 +191,14 @@ def read_groups(
             f"SELECT key, (ts + ?) / ? AS d, COUNT(*) FROM {table} GROUP BY key, d",
             (IST_OFFSET_MS, DAY_MS),
         )
-        for key, d, n in rows:
-            day = day_of(int(d))
+        counted = [(str(key), day_of(int(d)), int(n)) for key, d, n in rows]
+        in_files = set(moved[table].days())  # a day in both, mid-move, is counted from its file
+        counted = [c for c in counted if c[1] not in in_files]
+        for day in sorted(in_files):
+            counted += [(key, day, n) for key, n in moved[table].key_counts(day).items()]
+        for key, day, n in counted:
             who = owners.get((day.isoformat(), key), set()) if table == OWNED_TABLE else set()
-            out.append(TickGroup(table, key, day, int(n), frozenset(who)))
+            out.append(TickGroup(table, key, day, n, frozenset(who)))
     return out
 
 
@@ -224,7 +230,8 @@ async def delete_groups(
     Day by day, in time order through the `ts` index: one key's rows are spread over the
     whole day, so deleting key by key would rewrite each page once per key. A day whose
     groups (of those read, `every`) all go is deleted whole; otherwise only its going keys,
-    the kept rows skipped. In batches, letting the feed run between them."""
+    the kept rows skipped. In batches, letting the feed run between them. A moved day's
+    keys are taken out of its day file."""
     going: dict[tuple[TickTable, date], set[str]] = {}
     for g in groups:
         going.setdefault((g.table, g.day), set()).add(g.key)
@@ -235,12 +242,17 @@ async def delete_groups(
     for (table, day), keys in sorted(going.items()):
         start, end = day_bounds_ms(day)
         ordered = sorted(keys)
+        here = 0
         if keys >= held.get((table, day), set()):
-            deleted += await _delete_span(conn, table, start, end, None, batch)
+            here += await delete_span(conn, table, start, end, None, batch)
         else:
             for i in range(0, len(ordered), _KEYS_PER_PASS):
                 chunk = ordered[i : i + _KEYS_PER_PASS]
-                deleted += await _delete_span(conn, table, start, end, chunk, batch)
+                here += await delete_span(conn, table, start, end, chunk, batch)
+        files = DayFiles.of(conn, table)
+        if files.has(day):  # a moved day: its file rewritten without the keys, off the loop
+            here = max(here, await asyncio.to_thread(files.drop_keys, day, ordered))
+        deleted += here
         if table == OWNED_TABLE:
             with transaction(conn):
                 conn.executemany(
@@ -254,9 +266,9 @@ async def delete_groups(
 _KEYS_PER_PASS = 500  # under SQLite's limit on bound parameters
 
 
-async def _delete_span(
+async def delete_span(
     conn: sqlite3.Connection,
-    table: TickTable,
+    table: str,
     start: int,
     end: int,
     keys: Sequence[str] | None,

@@ -58,6 +58,7 @@ READS: dict[str, tuple[str, ...]] = {
     f"{_CORE}/test_no_orders.py": ("backend/*.py",),
     f"{_CORE}/test_reads.py": ("backend/*.py",),
     f"{_CORE}/test_typed_tests.py": ("backend/*.py",),
+    f"{_CORE}/store/test_day_file_migrations.py": ("backend/*.py",),
     f"{_FULL}/test_api_threads.py": ("backend/*/api/*.py",),
     f"{_FULL}/test_feed_event_kinds.py": ("backend/*.py",),
     f"{_FULL}/test_page_types.py": ("frontend/src/*types.ts",),

@@ -16,6 +16,15 @@ they have no signals. NIFTY's and the metals' signals are worked out as before.
 
 ### Added
 
+**Storage**
+
+- Earlier days take about a tenth of the disk. Once a day, at 08:00 IST or at its start when
+  that is later (the time is set in `.env` or in Admin → Config, which wins), the app moves each finished day's ticks
+  and bias minutes out of the database into day files beside it (`<name>.days/`), comparing every
+  row before the day leaves the database, and reads earlier days from there. On nine recorded
+  days, 2.9 GB became 0.26 GB. `make move-market-data` moves every earlier day at once, with the
+  app stopped. Admin → Data shows the day files' size as "Earlier days".
+
 **NSE shares**
 
 - A Shares tab with every F&O stock and any other share you add: live prices, the day's circuit

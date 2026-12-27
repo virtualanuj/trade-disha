@@ -13,6 +13,7 @@ vi.mock('../../api/client', async (importOriginal) => {
     fetchParameterSchema: vi.fn().mockResolvedValue([]),
     fetchUsage: vi.fn().mockResolvedValue({
       db_bytes: 1_048_576,
+      day_files_bytes: 0,
       tick_rows: 10,
       tick_days: 1,
       oldest: '2026-12-10',

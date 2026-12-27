@@ -9,12 +9,16 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Iterator
 from dataclasses import asdict, dataclass
+from datetime import date
+from typing import Any
 
 from tradedisha.core.engine.aggregator import Bias
 from tradedisha.core.indicators.series import ema, supertrend
 from tradedisha.core.market.candles import Candle
 from tradedisha.core.parameters.model import Trend
+from tradedisha.core.store.day_files import DayFiles, day_span, each_day, sqlite_days
 
 
 @dataclass(frozen=True)
@@ -61,12 +65,30 @@ def breakdown_json(b: Bias) -> str:
     )
 
 
+@dataclass(frozen=True)
+class BiasMinute:
+    """One stored minute of a market's bias, without its evidence."""
+
+    minute_ts: int
+    bias: float
+    label: str
+    strength: int
+
+
+TABLE = "bias_minutes"
+_POINT = ("minute_ts", "bias", "label", "strength")
+_EVIDENCE = ("minute_ts", "bias", "breakdown_json")
+
+
 class BiasStore:
     """`bias_minutes`: one row per market and minute, shared by the index and bullion
-    engines (a metal's name is its `idx`)."""
+    engines (a metal's name is its `idx`). A finished day's minutes are moved to a day file
+    (spec §9.4) and read from there; a minute of a moved day that is written again (a
+    replay of it) is in SQLite until the next move, and is the one read."""
 
     def __init__(self, conn: sqlite3.Connection) -> None:
         self._conn = conn
+        self._days = DayFiles.of(conn, TABLE)
 
     def write(self, index: str, minute_ts: int, b: Bias) -> None:
         """Store a minute's bias; a re-evaluated minute replaces the earlier row."""
@@ -76,15 +98,43 @@ class BiasStore:
             (index, minute_ts, b.bias, b.label, b.strength, breakdown_json(b)),
         )
 
-    def read_day(self, index: str, start_ms: int, end_ms: int) -> list[sqlite3.Row]:
+    def read_day(self, index: str, start_ms: int, end_ms: int) -> list[BiasMinute]:
         """The bias history in [start_ms, end_ms), oldest first, without the breakdown."""
-        return list(
-            self._conn.execute(
-                "SELECT minute_ts, bias, label, strength FROM bias_minutes"
-                " WHERE idx = ? AND minute_ts >= ? AND minute_ts < ? ORDER BY minute_ts",
-                (index, start_ms, end_ms),
-            )
+        found = self._read(index, start_ms, end_ms, _POINT)
+        return [BiasMinute(int(ts), float(b), str(label), int(s)) for ts, b, label, s in found]
+
+    def read_evidence(self, index: str) -> Iterator[tuple[int, float, str]]:
+        """Every stored minute of a market as (minute, bias, breakdown JSON), oldest first,
+        a day at a time."""
+        today = date.max
+        for day in sorted({*sqlite_days(self._conn, TABLE, today), *self._days.days()}):
+            for ts, bias, raw in self._read(index, *day_span(day), _EVIDENCE):
+                yield int(ts), float(bias), str(raw)
+
+    def _read(
+        self, index: str, start_ms: int, end_ms: int, cols: tuple[str, ...]
+    ) -> list[tuple[Any, ...]]:
+        """The columns of the minutes in [start_ms, end_ms), oldest first: the moved days'
+        from their files, and SQLite's, which win a minute both have."""
+        picked = ", ".join(cols)
+        where = "idx = ? AND minute_ts >= ? AND minute_ts < ?"
+        found: dict[int, tuple[Any, ...]] = {}
+        for day, lo, hi in each_day(start_ms, end_ms):
+            if self._days.has(day):
+                rows = self._days.select(
+                    day,
+                    ("idx", *cols),
+                    f"SELECT {picked} FROM {{t}} WHERE {where}",
+                    (index, lo, hi),
+                )
+                found.update((int(r[0]), r) for r in rows.fetchall())
+        cur = self._conn.cursor()
+        cur.row_factory = None
+        rows_here = cur.execute(
+            f"SELECT {picked} FROM {TABLE} WHERE {where}", (index, start_ms, end_ms)
         )
+        found.update((int(r[0]), tuple(r)) for r in rows_here)
+        return [found[ts] for ts in sorted(found)]
 
 
 def compute_overlays(spot: list[Candle], fut_vwap: float | None, trend: Trend) -> OverlayPoint:

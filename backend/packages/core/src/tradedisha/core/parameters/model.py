@@ -19,7 +19,15 @@ from dataclasses import dataclass, field
 from datetime import time
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
 from tradedisha.core.parameters.guide import CORE_GUIDE, Guide
 
@@ -108,6 +116,37 @@ class News(BaseModel):
     )
 
 
+def parse_optional_time(v: object) -> object:
+    """As `parse_time`, with nothing typed (an empty box) as no value."""
+    if v is None or (isinstance(v, str) and not v.strip()):
+        return None
+    return parse_time(v)
+
+
+class Storage(BaseModel):
+    """Where the recorded market data is kept (spec §9.4). Nothing here shapes a signal."""
+
+    model_config = ConfigDict(extra="forbid")
+    move_time: time | None = Field(
+        None,
+        description=(
+            "When the days before today are moved out of the database into day files, IST; "
+            "an app started later moves them at its start. Empty, the time in the .env file "
+            "(TRADEDISHA_MOVE_MARKET_DATA_TIME, 08:00 unless set) is used. A change applies "
+            "as soon as it is saved, to a day not yet moved."
+        ),
+    )
+
+    _parse = field_validator("move_time", mode="before")(parse_optional_time)
+
+    @model_serializer(mode="wrap")
+    def _unset_is_absent(self, dump: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        """A time not set is not stored at all, so a version saved before this group and one
+        saved after it with nothing set hold the same values."""
+        out: dict[str, Any] = dump(self)
+        return {k: v for k, v in out.items() if v is not None}
+
+
 # -- factor switches ---------------------------------------------------
 
 OnOff = Literal["on", "off"]
@@ -123,10 +162,19 @@ def switched_off(switches: BaseModel) -> frozenset[str]:
 
 
 class CoreParams(BaseModel):
-    """Core's section: what every app has (the headlines)."""
+    """Core's section: what every app has (the headlines, where the recorded data is kept)."""
 
     model_config = ConfigDict(extra="forbid")
     news: News = Field(default_factory=News)
+    storage: Storage = Field(default_factory=Storage)
+
+    @model_serializer(mode="wrap")
+    def _unset_is_absent(self, dump: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        """The storage group with nothing set is not stored (`Storage`)."""
+        out: dict[str, Any] = dump(self)
+        if not out.get("storage"):
+            out.pop("storage", None)
+        return out
 
 
 def core_from_flat(flat: Mapping[str, Any]) -> dict[str, Any]:

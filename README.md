@@ -405,7 +405,16 @@ disk to survive this one.
 ```bash
 make backup                # back the books up now, the app running or not
 make split                 # once, the app stopped: divide a database made before there were two files
+make move-market-data      # the app stopped: move every day before today into day files
 ```
+
+Each finished day's ticks and bias minutes are moved out of the recorded file into **day files**,
+`<name>.days/` beside the database: one Parquet file per table and day, about a tenth of the
+size, read through DuckDB. The app does it by itself once a day at 08:00 IST, or at its start when that is later
+(`TRADEDISHA_MOVE_MARKET_DATA_TIME`, or `storage.move_time` in Admin → Config, which wins), each row
+compared before its day is deleted from SQLite, and reads earlier days from there (a trade's
+chart, a replay, the tools). `TRADEDISHA_MOVE_MARKET_DATA=false` keeps every day in SQLite. A
+copy of a database is its two files and that folder.
 
 A database made before the two files runs as it is, without backups, until `make split`
 divides it: that takes seconds, since the ticks are not rewritten.

@@ -20,6 +20,7 @@ import tempfile
 from collections.abc import Callable, Sequence
 from dataclasses import astuple, fields
 from datetime import date, datetime
+from itertools import islice
 from pathlib import Path
 
 from tradedisha.core.appsettings import as_app, load_settings
@@ -32,7 +33,7 @@ from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import LatencyTracker
 from tradedisha.core.modules import app_modules, parameter_service, seed_file, select_app
 from tradedisha.core.store.db import connect, read_only, tables
-from tradedisha.core.store.ticks import COLS, day_bounds_ms
+from tradedisha.core.store.ticks import COLS, TickStore, day_bounds_ms, stored_rows
 from tradedisha.nse.config import NseSettings
 from tradedisha.nse.engine.outcomes import Outcome, ScoreRow, scorecard
 from tradedisha.nse.market.part import NseMarket
@@ -56,12 +57,9 @@ def recorded_days(db_path: Path) -> list[date]:
     """IST dates with ticks in the recorded database, oldest first."""
     src = read_only(db_path)
     try:
-        rows = src.execute(
-            "SELECT DISTINCT date(ts / 1000, 'unixepoch', '+5 hours', '+30 minutes') FROM ticks"
-        ).fetchall()
+        return sorted(TickStore(src).recorded_days())  # the days in day files too
     finally:
         src.close()
-    return sorted(date.fromisoformat(r[0]) for r in rows)
 
 
 def copy_day(src_path: Path, dst_path: Path, day: date) -> int:
@@ -73,13 +71,10 @@ def copy_day(src_path: Path, dst_path: Path, day: date) -> int:
         have = {r[1] for r in src.execute("PRAGMA table_info(ticks)")}
         cols = [c for c in COLS if c in have]
         start, end = day_bounds_ms(day)
-        cur = src.execute(
-            f"SELECT {', '.join(cols)} FROM ticks WHERE ts >= ? AND ts < ? ORDER BY ts, rowid",
-            (start, end),
-        )
+        rows = stored_rows(src, "ticks", cols, start, end)  # from its day file, if moved
         insert = f"INSERT INTO ticks ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})"
         copied = 0
-        while batch := cur.fetchmany(COPY_BATCH):
+        while batch := list(islice(rows, COPY_BATCH)):
             with dst:
                 dst.executemany(insert, batch)
             copied += len(batch)

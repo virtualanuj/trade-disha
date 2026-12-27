@@ -411,6 +411,13 @@ out or fetched from it: `ticks`, `bullion_ticks`, `share_ticks`, `candles_1m`, `
 `institution_days`, `market_days`, `tick_owners`, `prune_marks`, `feed_events` and
 `latency_samples`.
 
+**The day files** (spec §9.4). `ticks`, `bullion_ticks`, `share_ticks` and `bias_minutes` hold in
+SQLite only the day being recorded and any day not yet moved. Each finished day is **moved**
+into a **day file**, `<name>.days/<table>/<YYYY-MM-DD>.parquet` beside the database: the table's
+columns under the same names, the rows ordered by key and time, and for ticks `seq`, the row's
+rowid in SQLite (of ticks at one moment, the order they came in). A **moved day** is read from
+its file through DuckDB by the same readers. They are not backed up.
+
 | Table | Owner | One row is |
 |---|---|---|
 | `schema_versions` | core | one package's applied migration number (`core`, `nse`, `shares`, `upstox`, `ctrader`, `trade`); `PRAGMA user_version` stays at 18, the legacy chain's last |

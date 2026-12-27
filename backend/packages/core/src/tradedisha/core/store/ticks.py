@@ -1,4 +1,7 @@
-"""Batched tick persistence and date-ranged reads for replay."""
+"""Batched tick persistence and date-ranged reads for replay.
+
+A finished day's ticks are moved out of SQLite into a day file (spec §9.4): each reader
+here answers from where the day is, so its callers never know."""
 
 from __future__ import annotations
 
@@ -6,13 +9,14 @@ import asyncio
 import sqlite3
 import struct
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from datetime import date, datetime, timedelta
 from typing import Any, Literal
 
 from tradedisha.core.clock import IST, ist_to_ms, ms_to_ist
 from tradedisha.core.connections.sources import FUTURES_PREFIX, SPOT_PREFIX
 from tradedisha.core.feed.provider import Level, Tick
+from tradedisha.core.store.day_files import SEQ, DayFiles, each_day
 from tradedisha.core.store.db import schema_of, transaction
 
 FLOW_COLS = ("bid_qty", "ask_qty", "bid_qty5", "ask_qty5", "tbq", "tsq", "atp", "ltq")
@@ -123,6 +127,7 @@ async def breathe(began: float) -> None:
 
 
 READ_SPAN_MS = 5_000  # what `iter_day` reads at once: short enough not to hold up the loop
+ITER_ROWS = 5_000  # and of a moved day, whose file is read in one pass
 
 
 class TickStore:
@@ -136,6 +141,7 @@ class TickStore:
         self._conn = conn
         self._table = table
         self._cols = TABLE_COLS[table]
+        self._days = DayFiles.of(conn, table)  # the days moved out of SQLite (spec §9.4)
         self._insert = (
             f"INSERT INTO {table} ({', '.join(self._cols)})"
             f" VALUES ({', '.join('?' * len(self._cols))})"
@@ -193,13 +199,23 @@ class TickStore:
     def pending(self) -> int:
         return len(self._buffer)
 
+    def _moved(self, day: date, sql: str, params: Sequence[object] = ()) -> list[Tick]:
+        """The ticks DuckDB's `sql` picks from a moved day's file (`{t}`)."""
+        cols = (*self._cols, SEQ)
+        found = self._days.select(day, cols, sql, params).fetchall()
+        return [self._to_tick(dict(zip(cols, r, strict=True))) for r in found]
+
     def read_day(self, day: date, keys: list[str] | None = None) -> list[Tick]:
         """All ticks on an IST calendar day, ordered by timestamp."""
+        only = f"key IN ({','.join('?' * len(keys))})" if keys else ""
+        if self._days.has(day):
+            where = f" WHERE {only}" if only else ""
+            return self._moved(day, f"SELECT * FROM {{t}}{where} ORDER BY ts, {SEQ}", keys or ())
         start, end = day_bounds_ms(day)
         sql = f"SELECT * FROM {self._table} WHERE ts >= ? AND ts < ?"
         params: list[object] = [start, end]
         if keys:
-            sql += f" AND key IN ({','.join('?' * len(keys))})"
+            sql += f" AND {only}"
             params.extend(keys)
         sql += " ORDER BY ts, rowid"
         return [self._to_tick(r) for r in self._conn.execute(sql, params)]
@@ -207,9 +223,16 @@ class TickStore:
     def iter_day(self, day: date, keys: Sequence[str] | None = None) -> Iterator[Tick]:
         """`read_day`'s ticks a few seconds at a time: the caller holds only those in memory,
         and no read is left open on the database it writes to."""
-        start, end = day_bounds_ms(day)
         only = "" if keys is None else f" AND key IN ({','.join('?' * len(keys))})"
         picked = list(keys or [])
+        if self._days.has(day):
+            cols = (*self._cols, SEQ)
+            sql = f"SELECT * FROM {{t}} WHERE true{only} ORDER BY ts, {SEQ}"
+            found = self._days.select(day, cols, sql, picked)
+            while chunk := found.fetchmany(ITER_ROWS):
+                yield from [self._to_tick(dict(zip(cols, r, strict=True))) for r in chunk]
+            return
+        start, end = day_bounds_ms(day)
         sql = f"SELECT * FROM {self._table} WHERE ts >= ? AND ts < ?{only} ORDER BY ts, rowid"
         lo, last = self._conn.execute(
             f"SELECT MIN(ts), MAX(ts) FROM {self._table} WHERE ts >= ? AND ts < ?", (start, end)
@@ -225,6 +248,15 @@ class TickStore:
         state kept per minute needs, and about a thirtieth of the ticks. Of ticks at one
         moment the last recorded is the last. Before one with no IV comes the minute's last
         with one, as the feed's None is "unchanged"."""
+        out: list[Tick] = []
+        for day, lo, hi in each_day(start_ms, end_ms):
+            ends = self._moved_minute_ends if self._days.has(day) else self._minute_ends
+            out += ends(day, keys, lo, hi)
+        return out
+
+    def _minute_ends(
+        self, _day: date, keys: Sequence[str], start_ms: int, end_ms: int
+    ) -> list[Tick]:
         rows = self._conn.execute(
             f"SELECT * FROM {self._table} WHERE rowid IN ("
             f" SELECT MAX(t.rowid) FROM {self._table} t JOIN ("
@@ -246,27 +278,71 @@ class TickStore:
         # stable: an extra tick at the same moment as its minute's last stays before it
         return [self._to_tick(r) for r in sorted([*extra, *rows], key=lambda r: int(r["ts"]))]
 
+    def _moved_minute_ends(
+        self, day: date, keys: Sequence[str], start_ms: int, end_ms: int
+    ) -> list[Tick]:
+        last = (
+            "SELECT * EXCLUDE (n) FROM (SELECT *, row_number() OVER (PARTITION BY key,"
+            f" ts // 60000 ORDER BY ts DESC, {SEQ} DESC) AS n FROM {{t}}"
+            f" WHERE key IN ({','.join('?' * len(keys))}) AND ts >= ? AND ts < ?{{iv}})"
+            f" WHERE n = 1 ORDER BY ts, {SEQ}"
+        )
+        span = (*keys, start_ms, end_ms)
+        rows = self._moved(day, last.replace("{iv}", ""), span)
+        with_iv = {
+            (t.key, t.ts // 60_000): t
+            for t in self._moved(day, last.replace("{iv}", " AND iv IS NOT NULL"), span)
+        }
+        extra = [
+            with_iv[at] for t in rows if t.iv is None and (at := (t.key, t.ts // 60_000)) in with_iv
+        ]
+        return sorted([*extra, *rows], key=lambda t: t.ts)  # stable, as above
+
     def unbroken_since(
         self, keys: Sequence[str], start_ms: int, before_ms: int, max_gap_ms: int
     ) -> int | None:
         """When the keys' recording last began after a silence longer than `max_gap_ms`, read
         back from `before_ms` to `start_ms` at most; None when it does not run to within
         `max_gap_ms` of `before_ms`. Only the ticks' times are read."""
-        times = self._conn.execute(
-            f"SELECT ts FROM {self._table} WHERE ts >= ? AND ts < ?"
-            f" AND +key IN ({','.join('?' * len(keys))}) ORDER BY ts DESC",  # by the ts index
-            (start_ms, before_ms, *keys),
-        )
         since: int | None = None
-        for (ts,) in times:
+        for ts in self._times_back(keys, start_ms, before_ms):
             if (before_ms if since is None else since) - ts > max_gap_ms:
                 break
-            since = int(ts)
-        times.close()
+            since = ts
         return since
+
+    def _times_back(self, keys: Sequence[str], start_ms: int, before_ms: int) -> Iterator[int]:
+        """The keys' tick times in [start_ms, before_ms), the latest first."""
+        marks = ",".join("?" * len(keys))
+        for day, lo, hi in reversed(list(each_day(start_ms, before_ms))):
+            if self._days.has(day):
+                found = self._days.select(
+                    day,
+                    ("key", "ts"),
+                    f"SELECT ts FROM {{t}} WHERE ts >= ? AND ts < ? AND key IN ({marks})"
+                    " ORDER BY ts DESC",
+                    (lo, hi, *keys),
+                )
+                while rows := found.fetchmany(ITER_ROWS):
+                    yield from [int(r[0]) for r in rows]
+                continue
+            times = self._conn.execute(
+                f"SELECT ts FROM {self._table} WHERE ts >= ? AND ts < ?"
+                f" AND +key IN ({marks}) ORDER BY ts DESC",  # by the ts index
+                (lo, hi, *keys),
+            )
+            try:
+                for (ts,) in times:
+                    yield int(ts)
+            finally:
+                times.close()
 
     def busiest_keys(self, day: date, prefix: str) -> list[str]:
         """The keys starting with `prefix` that ticked on an IST day, the most ticks first."""
+        if self._days.has(day):
+            counts = self._days.key_counts(day)
+            mine = [k for k in counts if k.startswith(prefix)]
+            return sorted(mine, key=lambda k: (-counts[k], k))
         rows = self._conn.execute(
             f"SELECT key FROM {self._table} WHERE ts >= ? AND ts < ? AND substr(key, 1, ?) = ?"
             " GROUP BY key ORDER BY COUNT(*) DESC, key",
@@ -279,6 +355,9 @@ class TickStore:
         `since_ms` on."""
         start, end = day_bounds_ms(day)
         start = max(start, since_ms)
+        if self._days.has(day):
+            first = f"SELECT * FROM {{t}} WHERE key = ? AND ts >= ? ORDER BY ts, {SEQ} LIMIT 1"
+            return next(iter(self._moved(day, first, (key, start))), None)
         row = self._conn.execute(
             f"SELECT * FROM {self._table} WHERE key = ? AND ts >= ? AND ts < ?"
             " ORDER BY ts, rowid LIMIT 1",
@@ -292,33 +371,63 @@ class TickStore:
         """One instrument's last price in each `step_ms` step (aligned to the epoch) from
         `start_ms` to `end_ms`, both included, oldest first, as (ts, ltp): a trade's chart.
         SQLite takes `ltp` from the row with the step's latest `ts`."""
-        rows = self._conn.execute(
-            f"SELECT MAX(ts), ltp FROM {self._table} WHERE key = ? AND ts >= ? AND ts <= ?"
-            " GROUP BY ts / ? ORDER BY 1",
-            (key, start_ms, end_ms, step_ms),
-        ).fetchall()
-        return [(int(r[0]), float(r[1])) for r in rows]
+        out: list[tuple[int, float]] = []
+        for day, lo, hi in each_day(start_ms, end_ms + 1):
+            if self._days.has(day):
+                rows = self._days.select(
+                    day,
+                    ("key", "ts", "ltp", SEQ),
+                    f"SELECT max(ts), arg_max(ltp, (ts, {SEQ})) FROM {{t}}"
+                    " WHERE key = ? AND ts >= ? AND ts < ? GROUP BY ts // ? ORDER BY 1",
+                    (key, lo, hi, step_ms),
+                ).fetchall()
+            else:
+                rows = self._conn.execute(
+                    f"SELECT MAX(ts), ltp FROM {self._table} WHERE key = ? AND ts >= ? AND ts < ?"
+                    " GROUP BY ts / ? ORDER BY 1",
+                    (key, lo, hi, step_ms),
+                ).fetchall()
+            for ts, ltp in rows:
+                if out and out[-1][0] // step_ms == int(ts) // step_ms:
+                    out.pop()  # a step that runs over midnight: its later day's price
+                out.append((int(ts), float(ltp)))
+        return out
 
     def last_tick_before(self, key: str, before_ms: int) -> Tick | None:
-        """The latest recorded tick of one instrument at or before a moment."""
+        """The latest recorded tick of one instrument at or before a moment: in SQLite, or
+        in the latest moved day that has the instrument."""
         row = self._conn.execute(
             f"SELECT * FROM {self._table} WHERE key = ? AND ts <= ?"
             " ORDER BY ts DESC, rowid DESC LIMIT 1",
             (key, before_ms),
         ).fetchone()
-        return self._to_tick(row) if row is not None else None
+        found = self._to_tick(row) if row is not None else None
+        last = f"SELECT * FROM {{t}} WHERE key = ? AND ts <= ? ORDER BY ts DESC, {SEQ} DESC LIMIT 1"
+        for day in reversed(self._days.days()):
+            start, end = day_bounds_ms(day)
+            if start > before_ms:
+                continue
+            if found is not None and end <= found.ts:
+                break  # SQLite's is later than anything in this day or before it
+            hits = self._moved(day, last, (key, before_ms))
+            if hits:
+                return hits[0] if found is None or hits[0].ts > found.ts else found
+        return found
 
     def recorded_days(self) -> list[date]:
         """Distinct IST dates that have ticks, newest first."""
+        return sorted({*self._sqlite_days(), *self._days.days()}, reverse=True)
+
+    def _sqlite_days(self) -> list[date]:
         # Two subqueries: MIN and MAX in one SELECT cannot use the ts index and read every row
         rows = self._conn.execute(
             f"SELECT (SELECT MIN(ts) FROM {self._table}) AS lo,"
             f" (SELECT MAX(ts) FROM {self._table}) AS hi"
         ).fetchone()
-        if rows["lo"] is None:
+        if rows[0] is None:
             return []
-        day = ms_to_ist(rows["lo"]).date()
-        last = ms_to_ist(rows["hi"]).date()
+        day = ms_to_ist(rows[0]).date()
+        last = ms_to_ist(rows[1]).date()
         out: list[date] = []
         while day <= last:
             s, e = day_bounds_ms(day)
@@ -328,9 +437,9 @@ class TickStore:
             if hit:
                 out.append(day)
             day += timedelta(days=1)
-        return list(reversed(out))
+        return out
 
-    def _to_tick(self, r: sqlite3.Row) -> Tick:
+    def _to_tick(self, r: sqlite3.Row | Mapping[str, Any]) -> Tick:
         row = {c: r[c] for c in self._cols}
         if self._table == "share_ticks":
             row["depth"] = unpack_book(row["depth"])
@@ -338,7 +447,36 @@ class TickStore:
         return Tick(**row)
 
     def count(self) -> int:
-        return int(self._conn.execute(f"SELECT COUNT(*) FROM {self._table}").fetchone()[0])
+        """Every recorded tick: SQLite's and the moved days'. A day in both, while it is
+        being moved, counts once."""
+        here = int(self._conn.execute(f"SELECT COUNT(*) FROM {self._table}").fetchone()[0])
+        moved = self._days.days()
+        if not moved:
+            return here
+        both = set(moved) & set(self._sqlite_days())
+        return here + sum(self._days.rows(d) for d in moved if d not in both)
+
+
+def stored_rows(
+    conn: sqlite3.Connection, table: TickTable, cols: Sequence[str], start_ms: int, end_ms: int
+) -> Iterator[tuple[object, ...]]:
+    """A table's rows in [start_ms, end_ms) as they are stored (a repeated field only where
+    it changed), in the order they came, each day from where it is: for what copies ticks
+    into another database."""
+    days = DayFiles.of(conn, table)
+    picked = ", ".join(cols)
+    for day, lo, hi in each_day(start_ms, end_ms):
+        if days.has(day):
+            sql = f"SELECT {picked} FROM {{t}} WHERE ts >= ? AND ts < ? ORDER BY ts, {SEQ}"
+            found = days.select(day, (*cols, SEQ), sql, (lo, hi))
+            while chunk := found.fetchmany(ITER_ROWS):
+                yield from chunk
+            continue
+        cur = conn.cursor()
+        cur.row_factory = None
+        yield from cur.execute(
+            f"SELECT {picked} FROM {table} WHERE ts >= ? AND ts < ? ORDER BY ts, rowid", (lo, hi)
+        )
 
 
 def db_bytes(conn: sqlite3.Connection) -> int:

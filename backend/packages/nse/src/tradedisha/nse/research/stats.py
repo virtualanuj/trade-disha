@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from datetime import date, time
 
 from tradedisha.core.clock import ms_to_ist
+from tradedisha.core.engine.bias_common import BiasStore
 
 HORIZONS = (5, 15, 30)  # minutes ahead
 MIN_DAY_OBS = 30  # a day with fewer scored minutes says too little to count
@@ -75,10 +76,7 @@ def read_minutes(
     """An index's or metal's stored bias minutes inside its session, oldest first (the app
     evaluates NIFTY after the close too, on carried-forward candles)."""
     out: list[Minute] = []
-    for ts, bias, raw in conn.execute(
-        "SELECT minute_ts, bias, breakdown_json FROM bias_minutes WHERE idx = ? ORDER BY minute_ts",
-        (index,),
-    ):
+    for ts, bias, raw in BiasStore(conn).read_evidence(index):
         if not in_session(ts, session):
             continue
         b = json.loads(raw)

@@ -61,6 +61,8 @@ function field(
     higher: null,
     lower: null,
     doc: '',
+    optional: false,
+    when_empty: null,
     ...more,
   }
 }
@@ -258,6 +260,29 @@ describe('ConfigDrawer', () => {
     const later = from + 5 * 60_000
     rerender(page(later))
     expect(screen.getByRole('status')).toHaveTextContent(`applies from ${fmtIstTime(later)}`)
+  })
+
+  it('saves a time that may be left empty only once one is typed', async () => {
+    const moveTime = field('core.storage.move_time', 'time', {
+      label: 'Shared · storage',
+      optional: true,
+      when_empty: '08:00',
+    })
+    const { api } = setup({ schema: vi.fn().mockResolvedValue([...fields, moveTime]) })
+    await openEditor()
+    const box = screen.getByLabelText('core.storage.move_time')
+    expect(box).toHaveValue('')
+    expect(screen.getByText('HH:MM IST; empty: 08:00')).toBeInTheDocument()
+    fireEvent.change(box, { target: { value: '00:30' } })
+    fireEvent.change(screen.getByLabelText('Tag for this version'), {
+      target: { value: 'move after midnight' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save as v2' }))
+    await waitFor(() => {
+      expect(api.save).toHaveBeenCalled()
+    })
+    const [, sent] = vi.mocked(api.save).mock.calls[0] ?? []
+    expect(sent?.core).toEqual({ ...v1.params.core, storage: { move_time: '00:30' } })
   })
 
   it('shows what the server refused beside the field or its group, and keeps the draft', async () => {

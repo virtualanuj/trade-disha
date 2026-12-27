@@ -26,6 +26,7 @@ from tradedisha.bullion.parameters import BullionParams, bullion_weights
 from tradedisha.core.engine.aggregator import BULLION_IDLE, aggregate
 from tradedisha.core.engine.bias_common import (
     BiasComputed,
+    BiasMinute,
     BiasStore,
     compute_overlays,
 )
@@ -173,5 +174,5 @@ class BullionBiasEngine:
         key = self._tracker.near_key(metal)
         return [c for c in self._tracker.candles.closed(key) if c.minute_ts <= upto_minute_ts]
 
-    def history(self, metal: str, start_ms: int, end_ms: int) -> list[sqlite3.Row]:
+    def history(self, metal: str, start_ms: int, end_ms: int) -> list[BiasMinute]:
         return self._store.read_day(metal, start_ms, end_ms)

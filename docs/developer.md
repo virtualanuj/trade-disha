@@ -729,7 +729,9 @@ Tests: `backend/packages/bullion/tests/test_bias.py`,
 6. **Its data.** Tables in `store/migrations/001_*.sql`, in
    `[project.entry-points."tradedisha.schemas"]`, with those that hold what the feed sent or
    what is worked out from it each minute named in its `Schema(recorded=...)`: they live in the
-   recorded file, not in the books (spec §9.1), and no transaction writes to both; its tick stores (`tick_stores`, with each
+   recorded file, not in the books (spec §9.1), and no transaction writes to both; a new tick
+   table whose finished days should leave SQLite is added to `core:store/day_files.py:MOVED` and read
+   through `TickStore` (spec §9.4); its tick stores (`tick_stores`, with each
    owner name in its part's `owners`) and feed-event kinds.
 7. **The API.** Routers, a `SignalPart` if it signals, a `FrameSource` for its frames and
    its part of the `hello`.

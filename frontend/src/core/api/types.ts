@@ -388,6 +388,10 @@ export interface ParameterField {
   lower: string | null
   /** where it is explained: "signal.md §7.2" */
   doc: string
+  /** may be left empty (sent as null): then `when_empty` applies */
+  optional: boolean
+  /** what applies while it is empty, as shown ("08:00", the .env's); null if not said */
+  when_empty: string | null
 }
 
 export interface ConfigVersionOut {
@@ -597,6 +601,8 @@ export interface StoreUsageOut {
 export interface UsageOut {
   /** the whole database file, which every table shares */
   db_bytes: number
+  /** the earlier days' ticks and bias minutes, moved out of it into day files */
+  day_files_bytes: number
   /** the app's stores together, a row two stores share counted once */
   tick_rows: number
   tick_days: number

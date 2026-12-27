@@ -370,6 +370,7 @@ so the bullion app has no NSE key. A package's code takes its settings as its ow
 | `exchange_feed`, `spot_metals`, `metal_futures` | core | `upstox`, `ctrader`, `coinbase` | the connector each role is bound to on the live feed (§6.1); empty or not installed leaves the role unbound (without `spot_metals` only the `world_metal` vote is missing; without `metal_futures` only the world futures, §24.4) |
 | `db_path`, `data_dir` | core | `data/tradedisha.sqlite`, `data/` | live recordings usually use `data/live.sqlite`; the recorded file is beside the database (§9.1) |
 | `backup_dir`, `backup_keep_days`, `backup_minutes` | core | `data/backups/`, 14, 60 | the books' daily backup (§9.3); 0 days takes none |
+| `move_market_data`, `move_market_data_time`, `day_files_memory_mb` | core | on, 08:00, 256 | finished days moved to day files, when in the day (IST; the `storage.move_time` parameter wins when set), and DuckDB's memory to read them (§9.4) |
 | `log_dir` | core | `data/logs/` | the app's rotating log file, `tradedisha-<app>.log` (§13.1) |
 | `log_level`, `log_levels` | core | `INFO`, none | the least severe level logged, and a level per package over it as JSON (`{"upstox":"DEBUG"}`; a key that is not a package names a library's logger, `httpx`); a key naming neither is a warning at start (§13.1) |
 | `news_stocks_file` | core | `config/core/news-stocks.txt` | headlines (§12); how often is the `news.poll_seconds` parameter (§3.2) |
@@ -521,6 +522,7 @@ and its group's heading ("NIFTY · bias").
 | bullion · bullion | `oi_window_minutes`, `oi_full_pct`, `oi_price_flat_pct`, `oi_unwind_factor` | 15, 0.50 %, 0.02 %, 0.5 |
 | bullion · bullion | `flow_window_minutes`, `flow_trades_full`, `flow_book_minutes`, `flow_book_full`, `restore_max_gap_minutes` | 15, 0.50, 30, 0.20, 5 |
 | core · news | `poll_seconds` | 900 (30–3600; display only, §12; applies at once, not at a minute close) |
+| core · storage | `move_time` | empty (IST; when the days before today are moved to day files, §9.4; empty, the `move_market_data_time` setting applies; applies at once) |
 | nse · factors | one value per factor of NIFTY's bias | `on`, except `iv_change`, which starts `off` (§7.2; flipped in Config → Factors, not in the typed form) |
 | bullion · factors | `gold`, `goldm`, `silver`, `silverm`: one value per factor of each contract's bias | `on` (flipped the same way) |
 
@@ -2130,8 +2132,9 @@ so a build from before the split sees a newer file as current.
 Indexes on `(key, ts)` for ticks and candles, `(idx, minute_ts)` for chain and bias.
 
 The database grows by hundreds of megabytes a trading day, almost all of it ticks; the README
-gives each app's measured figure (§13.6). Nothing is pruned automatically; the trader prunes
-ticks up to a chosen date from the Data drawer (§9.2). The database uses
+gives each app's measured figure (§13.6). Each finished day's ticks and bias minutes are moved
+out of it into day files a tenth of the size (§9.4). Nothing is pruned automatically; the
+trader prunes ticks up to a chosen date from the Data drawer (§9.2). The database uses
 `auto_vacuum = INCREMENTAL` so pruned space is reclaimable without a full rewrite; it is set
 before `journal_mode = WAL`, since a file takes it only before its header is first written.
 
@@ -2158,14 +2161,16 @@ key's day of ticks is deleted once every owner's store has a mark at or past tha
 whose package is not installed never lets go. A day with no owner rows is deleted when a pruned
 store holds its key.
 
-`GET /data/usage?until_date=&stores=` reads every key's ticks per IST day (on a read-only
+`GET /data/usage?until_date=&stores=` reads every key's ticks per IST day, in SQLite and in
+the day files (§9.4), (on a read-only
 connection of its own in a worker thread, so the feed's writes on the shared connection
 never wait for the count) and answers with each of the app's stores: rows, days, oldest and
 newest day, and, for the stores chosen (all by default), the rows and days a prune up to
 and including `until_date` would delete and the rows it would keep and for whom ("12,340
 rows kept: still needed by macro"). The top-level figures are the app's stores together, a
 row two stores share counted once; the byte estimate is the file's size times the share of
-all tick rows that would go. `POST /data/prune-ticks {until_date, stores}` prunes the named
+all tick rows that would go, the day files' size counted with the file's (`day_files_bytes`
+is theirs alone). `POST /data/prune-ticks {until_date, stores}` prunes the named
 stores (all of the app's when none are named; a store the app does not load is refused
 with 422): it flushes the buffered ticks, deletes day by day in time order through the
 `ts` index (a day whose keys all go whole; otherwise only its going keys, a cursor passing
@@ -2180,7 +2185,8 @@ them a single step, and a request needs a dozen. On a 3 GB file a prune of 11.6 
 about two minutes, the page's frames at most 0.4 s apart and the API answering within 30 ms. In the full app with every store ticked, a prune
 deletes exactly what it deleted before stores: every tick up to the date. The chosen date
 is included (the owner's decision). Pruning the current day while the feed is live is
-allowed; the tick store simply continues appending.
+allowed; the tick store simply continues appending. A moved day's keys are taken out of its
+day file (§9.4).
 
 Nothing else in the database is deleted: `candles_1m`, `chain_minutes`, `option_candles`,
 `bias_minutes`, `signals`, `signal_outcomes`, `paper_trades`, the bank ledger, the hints,
@@ -2221,6 +2227,93 @@ copy would be every tick, every hour.
 not. To go back to one: stop the app and copy the backup over the books' file; the recorded
 file stays as it is. The backup is on the same machine unless `backup_dir` names another disk;
 a copy off the machine belongs to the deployment (deploy.md, Part 3).
+
+### 9.4 Earlier days in day files
+
+`core:store/day_files.py`, `core:store/move.py`. SQLite holds the day being recorded. A
+finished day of a **moved table** (`ticks`, `bullion_ticks`, `share_ticks` and `bias_minutes`)
+is **moved** out of the recorded file into a **day file**: one Parquet file per table and IST
+day, in a folder beside the database, `<name>.days/<table>/<YYYY-MM-DD>.parquet`
+(`live.days/ticks/2026-12-24.parquet` for `live.sqlite`). A moved day is about a tenth of its
+size in SQLite, is read every day like any other, and is no longer in SQLite. Nothing is stored
+in a DuckDB database: DuckDB is the engine that writes and reads the files. The small recorded
+tables (candles, chain minutes, feed events, latency) stay in SQLite. The folder is the
+database's own, as the recorded file is: a synthetic and a live database, which use the same
+keys, never share one. The day files are not backed up (§9.3).
+
+**A day file** holds the table's columns by name, and for ticks `seq`, the row's rowid in
+SQLite, so "in the order they came" still means `ts, seq`. Its rows are ordered by key and
+time (bias minutes by market and minute) and compressed with zstd. It is written whole under
+another name, checked, and only then given the day's name, so a file that exists is complete.
+Its metadata carries the version it was written at.
+
+**Reading.** `TickStore` and `BiasStore` keep their readers, and each answers from where the
+day is: a reader of one day from the day's file when there is one, else from SQLite; a reader
+of a span from each day's own place, joined; `last_tick_before` from SQLite, then from the
+moved days, the latest first, until one has the instrument; the recorded days and the count
+from both. Their callers (a trade's chart, a replay, the score and research tools, the
+benchmark's fixture, the Data drawer) do not know. A column added to the table after a file
+was written is empty in that file's rows, as it is in SQLite's rows of that time. DuckDB reads
+on one thread within `day_files_memory_mb` (256), spilling a larger sort to the temporary
+folder. A bias minute of a moved day that is written again (a replay of that day stores its
+bias) is in SQLite until the next move and is the one read.
+
+**The move** is in two halves, so that only the app writes its database while it runs:
+
+1. **The copy** only reads SQLite. Each pending day (every IST day before today that a moved
+   table still has in SQLite, the oldest first) is written to its file and compared with
+   SQLite row by row, every column; a file that differs is not kept. It runs in a process of
+   its own (`tradedisha.core.tools.move_market_data --copy-only`), which the app starts, so the
+   day held in memory and the CPU it takes are outside the app and gone when it ends. DuckDB
+   never opens the SQLite file: Python reads the rows and hands them over.
+2. **The delete** is the app's, on its own connection: it looks once more that the day's file
+   holds what SQLite has of the day, then deletes the day in a prune's batches (§9.2) and gives
+   the pages back.
+
+A day found in both places (the app stopped between the two) is checked again and deleted at
+the next move; bias minutes written again are folded into the day's file, SQLite's replacing
+the file's. A day whose copy or check fails stays in SQLite, is logged, written to
+`feed_events` (`market_data_move_failed`; a day moved is `market_data_moved`) and tried again
+at the next move.
+
+**When.** The app moves once in each IST day of the wall clock, at the move's time or as soon
+after it as the app is up and its session has started, with markets open or not: every day
+before today still in SQLite (`core:main.py:move_earlier_days`). An app started after the time
+moves at its start; waiting for the session keeps a move from running beside a start's own
+settlement of the days it missed (§8.10). A settlement that falls due on a day already moved
+reads the day's file and gets what SQLite gave. The time is in two places, and the
+configuration's wins when it has one (`move_time`):
+
+| Where | Name | Value |
+|---|---|---|
+| The settings (§3.1) | `move_market_data_time` | 08:00 |
+| The parameters, core's section (§3.2) | `storage.move_time` | empty |
+
+Empty is how the configuration says it has none: an empty time is not stored in a version at
+all, so a version saved before the group and one saved with nothing set hold the same values,
+and the settings' time applies until one is saved in the Config drawer. A saved time applies at
+the next look (every 20 s), to a day not yet moved, and clearing it goes back to the settings'.
+The editor shows such a value as a time box that may be left empty, with what applies then
+(`FieldSpec.optional`, `when_empty`), and sends an empty box as null. The app never moves in a
+replay, and not at all with `move_market_data` off, which is a setting alone. `make move-market-data` does both halves with the app
+stopped, every pending day at once, and compacts the recorded file after; it refuses while the
+app answers on its port.
+
+**A prune** (§9.2) counts a moved day's keys from its file and takes the pruned keys out by
+rewriting the file, or removing it when nothing is left. `GET /data/usage` gives the day
+files' size beside the database's.
+
+**A migration that changes stored rows.** A migration reaches only the days still in SQLite;
+the day files stay as they were written. A column added empty needs nothing. A migration that
+does more to a moved table (an `UPDATE`, a `DELETE`, a renamed or dropped column, a column
+added with a default, a rebuilt table) must bring a **step**: the table's version is raised
+(`VERSIONS`) and `STEPS` gives the DuckDB SQL that rewrites a file of the version before the
+same way, keeping every row. Three guards hold this: a test reads every package's migration
+files and fails on such a statement that `ROW_CHANGES` does not name, with its step or the
+reason it needs none (and on any `UPDATE` of a moved table in the packages' code); the move
+rewrites every file below its table's version before it copies; and a reader that meets a
+file of another version refuses it, so old values are never read as current. SQL run on the
+database by hand is outside all three: it must be run on the day files too.
 
 ---
 

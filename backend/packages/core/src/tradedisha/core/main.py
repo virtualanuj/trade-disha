@@ -7,7 +7,7 @@ import contextlib
 import logging
 import sqlite3
 from collections.abc import AsyncIterator, Coroutine, Mapping
-from datetime import datetime
+from datetime import date, datetime, time
 from importlib.metadata import PackageNotFoundError, version
 from typing import cast
 
@@ -56,12 +56,17 @@ from tradedisha.core.market.session import Session
 from tradedisha.core.metrics.latency import CORE_HOPS, LatencyTracker, sample_loop_lag
 from tradedisha.core.modules import AppModule, app_modules, parameter_service, select_app
 from tradedisha.core.parameters import ParameterService
+from tradedisha.core.parameters.model import ParameterSet
 from tradedisha.core.store.backup import keep_backing_up
+from tradedisha.core.store.day_files import configure as configure_day_files
 from tradedisha.core.store.db import connect, installed_schemas, schema_versions
+from tradedisha.core.store.feed_events import FeedEventLog
+from tradedisha.core.store.move import Copied, move_days
 from tradedisha.core.users import UserError, Users
 
 log = logging.getLogger(__name__)
 
+MOVE_CHECK_S = 20.0  # how often the app looks for finished days to move (`move_earlier_days`)
 NEW_DAY_CHECK_S = 30.0  # how often the app looks for a new day to start (`watch_new_day`)
 
 
@@ -99,6 +104,7 @@ def build_state(settings: CoreSettings) -> AppState:
     (`TRADEDISHA_APP`) picks the markets and connectors; an unknown one refuses to start."""
     app = select_app(settings.app)
     modules = app_modules(app)
+    configure_day_files(settings.day_files_memory_mb)
     driven: DrivenClock | None = None
     if settings.feed_provider == "replay":
         driven = DrivenClock(datetime.now(tz=IST))
@@ -258,6 +264,65 @@ def back_up_books(cfg: CoreSettings) -> Coroutine[None, None, None]:
     )
 
 
+def moves_days(cfg: CoreSettings) -> bool:
+    """Whether this app moves finished days to day files: by its setting, and never in a
+    replay, which plays another day than the wall clock's and records no ticks."""
+    return cfg.move_market_data and cfg.feed_provider != "replay"
+
+
+def move_time(cfg: CoreSettings, params: ParameterSet) -> time:
+    """When the days before today are moved (IST): the configuration's time when it has one
+    (`storage.move_time`), else the settings' (spec §9.4)."""
+    saved = params.core.storage.move_time
+    return cfg.move_market_data_time if saved is None else saved
+
+
+async def move_earlier_days(state: AppState) -> None:
+    """Move each finished day's market data out of the database into its day file (spec
+    §9.4): once an IST day of the wall clock, from `move_time` on, so an app started later
+    moves at its start; and only once the session has started, so never beside a start's own
+    settlement of the days it missed. The copy runs in a process of its own; a day that fails
+    stays where it is and is tried at the next move. Never in a replay, whose days are another
+    time's."""
+    cfg = state.settings
+    if not moves_days(cfg):
+        return
+    done_for: date | None = None
+    while True:
+        await asyncio.sleep(MOVE_CHECK_S)
+        session = state.session
+        now = ms_to_ist(epoch_ms_now())
+        today = now.date()
+        if (
+            not session.started
+            or done_for == today
+            or now.time() < move_time(cfg, state.params.params)
+        ):
+            continue
+        done_for = today
+        feed_log = session.feed_log
+
+        def report(done: Copied, feed_log: FeedEventLog = feed_log) -> None:
+            what = f"day={done.day} table={done.table}"
+            if done.error is None:
+                log.info("market data moved: %s rows=%d", what, done.rows)
+                feed_log.write(epoch_ms_now(), "market_data_moved", f"{what} rows={done.rows}")
+            else:
+                log.error("market data not moved: %s: %s", what, done.error)
+                feed_log.write(epoch_ms_now(), "market_data_move_failed", f"{what} {done.error}")
+
+        try:
+            await move_days(
+                state.conn,
+                cfg.db_path.resolve(),
+                today,
+                memory_mb=cfg.day_files_memory_mb,
+                report=report,
+            )
+        except Exception:
+            log.exception("the move of earlier days' market data failed; they stay in SQLite")
+
+
 async def watch_new_day(state: AppState) -> None:
     """Keep the holiday list current (`AppState.refresh_market_days`) and, on a lasting token,
     start each new day (`AppState.renew_session`), trying again after a failure. The daily
@@ -379,6 +444,7 @@ def create_app(settings: CoreSettings | None = None) -> FastAPI:
             async with (
                 beside(watch_new_day(state), "new-day"),  # ends before the rest stops
                 beside(back_up_books(cfg), "backup"),
+                beside(move_earlier_days(state), "move-days"),
             ):
                 yield
         finally:

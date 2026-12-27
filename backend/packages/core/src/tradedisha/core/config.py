@@ -12,6 +12,7 @@ are `TRADEDISHA_<FIELD>`. Each field's docstring is its help in the generated
 from __future__ import annotations
 
 import os
+from datetime import time
 from pathlib import Path
 from typing import Literal
 
@@ -100,6 +101,17 @@ class CoreSettings(BaseSettings):
     backup_minutes: int = Field(default=60, ge=1)
     """How often the day's backup is taken again while the app runs, in minutes: what a lost
     disk can cost at most."""
+    move_market_data: bool = True
+    """Move each finished day's ticks and bias minutes out of the database into day files
+    (`<name>.days/` beside it, a tenth of the size), once a day; they are read from there.
+    Off, every day stays in the database. Never in a replay."""
+    move_market_data_time: time = time(8, 0)
+    """When the days before today are moved, IST; an app started later moves them at its
+    start. A time saved in Admin → Config (`storage.move_time`) is used in place of this
+    one."""
+    day_files_memory_mb: int = Field(default=256, ge=64)
+    """The most memory DuckDB takes to read the day files, in MB, and as much again to write
+    a day's."""
     news_stocks_file: Path = Path("config/core/news-stocks.txt")
     """The stocks whose headlines are shown (at most 30)."""
 

@@ -22,6 +22,7 @@ function store(id: string, label: string, over: Partial<StoreUsageOut> = {}): St
 
 const held: UsageOut = {
   db_bytes: 157_286_400,
+  day_files_bytes: 20_971_520,
   tick_rows: 2_100_000,
   tick_days: 3,
   oldest: '2026-11-11',
@@ -66,6 +67,7 @@ describe('Storage', () => {
     render(<Storage api={a} />)
     const strip = screen.getByTestId('storage')
     expect(await screen.findByText('150 MB')).toBeInTheDocument()
+    expect(screen.getByText('20 MB')).toBeInTheDocument() // the earlier days' day files
     expect(strip).toHaveTextContent('Raw ticks 21,00,000')
     expect(strip).toHaveTextContent('Oldest 11/11/2026')
     expect(strip).toHaveTextContent('Newest 13/11/2026')

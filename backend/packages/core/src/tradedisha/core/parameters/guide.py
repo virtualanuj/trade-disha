@@ -45,6 +45,12 @@ CORE_GUIDE: dict[str, Guide] = {
         "fresher headlines, more calls to Upstox",
         f"{SPEC}12",
     ),
+    # -- the recorded data (spec.md §9.4) ---------------------------------------------------
+    "storage.move_time": g(
+        "the earlier days are moved later in the day",
+        "the earlier days are moved earlier in the day",
+        f"{SPEC}9.4",
+    ),
 }
 
 # every market's `trend` group (signal.md §4.1)

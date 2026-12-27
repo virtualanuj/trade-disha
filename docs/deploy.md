@@ -151,7 +151,7 @@ browser --HTTPS--> Caddy :443 --> TradeDisha 127.0.0.1:8000 (sign-in; page, /api
 | Item | Choice | Why |
 |---|---|---|
 | Server | `VM.Standard.A1.Flex`, Ubuntu 24.04 Arm, **2 OCPU, 2 GB**, 1 GB swap | The app needs 1 CPU and 1 GB (README). The second CPU leaves room for Caddy and a deploy. The free allowance is 2 OCPU and 12 GB |
-| Disks | 50 GB boot, **100 GB data** (200 GB free in total) | The full app's ticks grow about 16 GB a month. History survives replacing the server |
+| Disks | 50 GB boot, **100 GB data** (200 GB free in total) | The full app's ticks grow about 16 GB a month in SQLite; moved to day files (spec §9.4) they took about a tenth of that on the recorded days, shares not yet measured. History survives replacing the server |
 | Backup | Weekly volume backup, kept 4 weeks | Stays within the 5 free backups |
 | Address | Reserved public IP and a DNS A record | The address survives a server rebuild |
 | Ports | 80 and 443 open; 22 only from the owner's IP (`admin_cidr`) | The app itself stays on 127.0.0.1 |

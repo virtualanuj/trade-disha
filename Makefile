@@ -1,4 +1,4 @@
-.PHONY: accept backup bench bench-attach bench-docker bench-fixture check gate backend build compact env-example frontend dev setup split start test user-add user-list user-new user-remove user-reset
+.PHONY: accept backup bench bench-attach bench-docker bench-fixture check gate backend build compact env-example frontend dev move-market-data setup split start test user-add user-list user-new user-remove user-reset
 
 # APP=nse, APP=shares or APP=bullion runs that app (TRADEDISHA_APP), APP=nse,shares both as one;
 # unset, the .env's or the full app
@@ -66,6 +66,9 @@ compact:        ## give deleted ticks' space back to the disk (stop the app firs
 
 split:          ## one-off: divide a database made before the books and the recorded data were two files (stop the app first)
 	cd backend && $(APP_ENV)uv run python -m tradedisha.core.tools.split
+
+move-market-data: ## move the days before today out of the database into day files (stop the app first; the app does it daily by itself)
+	cd backend && $(APP_ENV)uv run python -m tradedisha.core.tools.move_market_data
 
 backup:         ## back the books up now, into the backups folder (the app does it daily by itself)
 	@cd backend && $(APP_ENV)uv run --quiet python -m tradedisha.core.tools.backup

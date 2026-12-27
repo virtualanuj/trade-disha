@@ -94,6 +94,7 @@ export function Storage({ api = API }: { api?: StorageApi | undefined }) {
     <div className="shrink-0 border-b border-border/60 px-4 py-2 text-xs" data-testid="storage">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <Figure label="Database" value={fmtBytes(data?.db_bytes)} />
+        <Figure label="Earlier days" value={fmtBytes(data?.day_files_bytes)} />
         <Figure label="Raw ticks" value={fmtCount(data?.tick_rows)} />
         <Figure label="Days" value={fmtCount(data?.tick_days)} />
         <Figure label="Oldest" value={fmtDate(data?.oldest)} />

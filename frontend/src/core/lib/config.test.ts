@@ -28,6 +28,8 @@ function field(path: string, kind: ParameterField['kind']): ParameterField {
     higher: null,
     lower: null,
     doc: '',
+    optional: false,
+    when_empty: null,
   }
 }
 
@@ -97,6 +99,38 @@ describe('toValues', () => {
     expect(out.bias?.entry_threshold).toBe('abc')
     const empty = toValues(params, fields, { ...flatten(params), 'bias.entry_threshold': ' ' })
     expect(empty.bias?.entry_threshold).toBe('')
+  })
+})
+
+describe('a value that may be left empty', () => {
+  const moveTime: ParameterField = {
+    ...field('storage.move_time', 'time'),
+    optional: true,
+    when_empty: '08:00',
+  }
+
+  it('is not sent while it was never set, so a save of something else leaves it unset', () => {
+    expect(toValues(params, [moveTime], flatten(params))).toEqual(params)
+  })
+
+  it('is sent as typed into a group the config does not hold yet, and as null when cleared', () => {
+    const set = toValues(params, [moveTime], { ...flatten(params), 'storage.move_time': '00:30' })
+    expect(set).toEqual({ ...params, storage: { move_time: '00:30' } })
+    const cleared = toValues(set, [moveTime], { ...flatten(set), 'storage.move_time': '' })
+    expect(cleared).toEqual({ ...params, storage: { move_time: null } })
+  })
+
+  it('never set and an empty box are the same; a time typed is a change', () => {
+    const base = flatten(params)
+    expect(changedPaths(base, { ...base, 'storage.move_time': '' })).toEqual([])
+    expect(changedPaths(base, { ...base, 'storage.move_time': '00:30' })).toEqual([
+      'storage.move_time',
+    ])
+  })
+
+  it('is hinted with what applies while it is empty', () => {
+    expect(rangeHint(moveTime)).toBe('HH:MM IST; empty: 08:00')
+    expect(rangeHint({ ...moveTime, when_empty: null })).toBe('HH:MM IST, or empty')
   })
 })
 

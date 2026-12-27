@@ -25,7 +25,7 @@ text, with the owner's decisions and the builder's calls, is in git:
 
 What each merge changed in the requirements is in plan.md ("Docs baseline", "Milestone E77.11a" and
 the three "Docs compaction" entries). The numbers carry on, so a reference to an earlier item (in
-plan.md or a commit) still names one request. The next is **118**.
+plan.md or a commit) still names one request. The next is **119**.
 
 ## Requests
 
@@ -130,6 +130,109 @@ until its contract stops trading.
 `Product.tsx`); spec §8.1, §21.1, §26; plan.md, Milestone E117. It supersedes what intent.md
 says of the ten-minute rule and of a recommendation issued too late to be traded.
 
+### 118. Earlier days' market data moved to day files (27/12/2026)
+
+**Asked:** DuckDB as part of the stack for persistence, an active participant in it: the app
+moves each day's data out of SQLite after market hours to save disk, and reads it from there,
+read-only, for charts and settlement. First proposed after item 115 and measured before it was
+decided.
+
+**Measured on 27/12/2026**, one day moved by hand, the live data only read. The day is 24/12/2026,
+the fullest recorded: 2,134,228 rows of `ticks` and 3,067,155 of `bullion_ticks`. SQLite is that
+day alone in a file with both indexes; DuckDB is 2.0; each archive is ordered by key and time and
+keeps the row's number, which a replay orders by. Every key's count and sums came back equal.
+
+| | SQLite | DuckDB file | Parquet (zstd) |
+|---|---|---|---|
+| Size of the day | 829 MB (rows 594 MB, indexes 235 MB) | 112 MB | 73 MB |
+| The move, DuckDB as it comes | | 4.2 s, 1.5 GB of memory at its peak | 4.2 s, 1.8 GB |
+| The move, held to 256 MB and one thread | | 9.1 s, 0.34 GB | 10.5 s, 0.35 GB |
+| The whole day in order (a replay, the score tool): NIFTY / bullion | 3.4 s / 5.9 s | 1.4 s / 2.6 s | 1.4 s / 2.7 s |
+| One key over 30 minutes (a trade's chart): NIFTY / bullion | 25 ms / 7 ms | 9 ms / 3 ms | 11 ms / 6 ms |
+| The last tick of a key by a moment (a missed square-off) | under 0.1 ms | 2 ms | 5 to 7 ms |
+| The last tick of every key: NIFTY / bullion | 190 ms / 285 ms | 84 ms / 127 ms | 95 ms / 143 ms |
+| Count, first and last time (Admin → Data) | 69 ms / 101 ms | under 1 ms | under 1 ms |
+
+The times are the middle of five in a running process; the first read in a new process takes about
+50 ms more in DuckDB, most of it loading the library. On the live file the two tick tables and
+their indexes are 2.56 GB of 2.86 GB; at the day's ratio they would be about 225 MB in Parquet and
+350 MB in DuckDB. A month of days like the four full ones recorded (about 575 MB each in SQLite)
+is about 12 GB in SQLite and 1.1 GB in Parquet.
+
+**Decided (by the owner, 27/12/2026):**
+- DuckDB is the engine, and the data is one Parquet file per table per day (a **day file**), not
+  a DuckDB database: a column added to SQLite then needs no migration of the files, a day is
+  deleted by removing its file, and no process holds a lock on it.
+- A day is moved only after everything due on it is settled, so settlement reads SQLite and the
+  day files serve charts, replays, the tools and Admin → Data.
+- The words: this is a **move of market data**, not an archive, as the moved days stay in daily
+  use. A finished day is moved into its day file; nothing is "in DuckDB".
+- Shares and `bias_minutes` move too. Nothing technical stopped them; the shares' saving is to be
+  reported after the first live share day.
+- A migration that changes rows already stored must be made to rewrite the day files as well,
+  and the build must make sure of it.
+
+**The builder's calls:**
+- **Two halves.** The copy only reads SQLite and runs in a process of its own
+  (`tradedisha.core.tools.move_market_data --copy-only`), so its memory and CPU are outside the
+  app; the delete is the app's, in a prune's batches. DuckDB never opens the SQLite file: its
+  `sqlite` extension has to be downloaded and brings a second copy of the SQLite library, which
+  is unsafe on a file the app has open in the same process. Python reads the rows and hands them
+  over as a temporary CSV.
+- **Every row is compared**, every column, before a day's file takes its name, and the day is
+  deleted only after. Slower than counts and sums, and it cannot pass by luck.
+- **When** (owner, 28/12/2026): at a set time of day, 08:00 IST unless set, for every day before
+  today. The time is in the `.env` file (`TRADEDISHA_MOVE_MARKET_DATA_TIME`) and in the
+  configuration (Admin → Config, `storage.move_time`), and the configuration's wins when both
+  have one. An app started after the time, or a time set inside market hours, moves as soon as
+  it can, markets open or not (the owner's choice over waiting for every market to close).
+  Never in a replay. `TRADEDISHA_MOVE_MARKET_DATA=false` turns it off.
+- Builder's calls on the time: the configuration's is empty until one is saved, which is how
+  it says it has none, and an empty one is not stored, so older versions read as unchanged; the
+  editor has a time box that may be left empty and says what applies then. Turning the move
+  off stays a setting alone. It first ran as soon as the day's session started (08:45 on the
+  Analytics Token), so that a start's settlement always read SQLite; now a settlement that
+  falls due after its day moved reads the day file, with the same answer (every reader is
+  tested both ways).
+- **Where:** `<name>.days/` beside the database, not a setting: a synthetic and a live database
+  use the same keys and must not share a folder.
+- **A prune covers the day files**: a moved day's pruned keys are taken out of its file.
+- **A bias minute written again** (a replay of a moved day stores its bias) is read from SQLite
+  until the next move folds it into the day's file.
+- **Three guards for a migration that changes stored rows:** the day files carry a version, with
+  a step per version that rewrites them; a test reads every migration file and fails on a
+  statement that changes a moved table's rows unless it is named with its step; and a file of
+  another version is rewritten before it is read and refused until then. SQL run by hand is
+  outside all three.
+- **`make move-market-data`** does both halves with the app stopped, every pending day at once.
+  The owner's "move-markets-data", with "market data" in the singular as the code has it.
+- Not done, of the plan: `database_files` does not list the day files' folder. Nothing that
+  removes a database with it ever has day files beside it (the benchmark's fixture and the
+  research's rebuilt days never move).
+
+**Measured after the build (27/12/2026), on a copy of the live database**, 22 recorded days of
+bias minutes and 9 of ticks (16.8 million ticks, 74,680 bias minutes), moved with
+`make move-market-data`'s tool:
+
+| | Before | After |
+|---|---|---|
+| The recorded file | 2,859 MB | 35 MB |
+| The day files | | 227 MB (ticks 102 MB, bullion ticks 102 MB, bias minutes 23 MB) |
+| Together | 2,859 MB | 262 MB |
+
+It took 2 min 46 s for all of it, each row compared. One full day (24/12) takes about 30 s to
+copy and 17 s to compare: slower than the 4 to 10 s measured with DuckDB's extension, as Python
+writes the CSV, and outside the app. Every table's rows, SQLite's and the day files' together,
+equal the count before; the recorded file's integrity check is ok; and the score tool gives the
+same rows for 22/12 and 24/12 before and after (live rule 24 signals, shadow 58), in the same
+three minutes.
+
+**Built:** `core:store/day_files.py`, `core:store/move.py`, `core:tools/move_market_data.py`,
+`core:store/ticks.py` and `core:engine/bias_common.py` (the readers), `core:store/owners.py`
+and `core:api/data.py` (the prune and the usage), `core:main.py` (the daily task),
+`nse:tools/score.py`, `testsupport:bench.py`; the Data drawer's "Earlier days" figure; spec
+§9.4; plan.md, Milestone E118. DuckDB is a library of core.
+
 ## Open
 
 ### 98.1. Which world price the metals' view reads
@@ -181,6 +284,13 @@ earlier ones: signal_accuracy.md's log says where the series breaks.
 From item 115 (27/12/2026). The owner's live database was divided with `make split` on 27/12/2026
 (plan.md, Milestone E115), and its books are backed up from then on. Nothing checks that two files
 belong together, so a copy must take both.
+
+### 118.1. The live database's first move, and the shares' saving
+
+The live database (`data/live.sqlite`) still holds every day in SQLite. Its first move is by
+hand, with the app stopped, after a safety copy: `make move-market-data`. From then on the app
+moves each new day by itself. To report after the first live share day: what a day of
+`share_ticks`, with its five levels, takes as a day file.
 
 ### Still to be seen live
 
@@ -270,11 +380,9 @@ Recommended on 26/12/2026 and not built, each with what would justify it:
   would need quotes, holidays and a settlement price first. When those tests are next changed.
 - **A result in R that keeps its sign**: a small loss reads "0.0 R" in a trade's detail.
 - **From the review of the data's storage (enhancement 115), not built**: ticks in a file per day
-  (a prune becomes a file removed, one index in place of two), closed days archived to compressed
-  Parquet and read back for a replay, to be measured on one day first; `bias_minutes` smaller (its
-  breakdown compressed, or the votes as a narrow table); DuckDB over the files for the research
-  tools, never in the running app; the page's reports read from daily roll-up rows written at the
-  day's end. A server database (Postgres) only when more than one process or machine must write.
+  (a prune becomes a file removed, one index in place of two) and closed days in compressed
+  Parquet, read through DuckDB: both built as item 118, which also made `bias_minutes` smaller.
+  Still not built: the page's reports read from daily roll-up rows written at the day's end. A server database (Postgres) only when more than one process or machine must write.
   Also left: a migration cannot yet add an index to a recorded table that already has rows (none
   does), and a failed backup shows in the log alone, not on the page.
 - **Found by the review of the whole change, each small and none on the ordinary path**: a hint is
@@ -287,29 +395,6 @@ Recommended on 26/12/2026 and not built, each with what would justify it:
   401 turns the Analytics Token off. Each needs its query or test first.
 - Smaller: the session times written into `nse:research/stats.py`; entry points read once; the latency
   rows' cap of 20,000 samples; `vitest --changed` after a commit.
-
-### Earlier days' ticks moved to DuckDB
-
-Proposed by the owner on 27/12/2026, after item 115; discussed, not built. Ticks are written to
-SQLite on the day they arrive. Outside trading hours, a finished day's ticks are moved to a DuckDB
-(or Parquet) archive, which is far smaller, and the app reads an earlier day from there when it
-needs one. Nothing writes and reads the archive at once, as the move is done while no market is open.
-
-What reads an earlier day's ticks today, and so must read the archive: what fell due while the app
-was off (the square-off, settlement and expiry of missed days, which move money), a trade's chart,
-a replay, the score and research tools and the benchmark's fixture, and Admin → Data's figures and
-its delete.
-
-What it needs, as worked out then:
-- the move also runs at the next start, for the days missed while the app was off;
-- one place that reads ticks, from SQLite for today and from the archive for earlier days;
-- a move that copies, checks the counts, and only then deletes, and can be run again safely;
-- Admin → Data counting and deleting in both;
-- DuckDB's memory held down, for a small server.
-
-To do first: move one recorded day by hand, read-only on the live data, and measure its size, how
-long the move takes and how long each reader waits. This replaces "closed days archived to Parquet"
-and "DuckDB for the research tools" in the storage review's list above, should it be built.
 
 ### Another website reading by a plain GET
 

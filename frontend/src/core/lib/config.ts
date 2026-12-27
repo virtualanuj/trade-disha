@@ -26,10 +26,13 @@ export function flatten(params: ParamValues): Draft {
   return out
 }
 
-/** Two values as the editor holds them are the same: equal text, or equal numbers. */
+/**
+ * Two values as the editor holds them are the same: equal text, or equal numbers. A value a
+ * config does not hold (one that may be left empty, never set) is the same as an empty box.
+ */
 export function same(a: string | undefined, b: string | undefined): boolean {
-  if (a === undefined || b === undefined) return false
-  const [x, y] = [a.trim(), b.trim()]
+  if (a === undefined && b === undefined) return false
+  const [x, y] = [(a ?? '').trim(), (b ?? '').trim()]
   if (x === y) return true
   return x !== '' && y !== '' && Number(x) === Number(y)
 }
@@ -42,7 +45,8 @@ export function changedPaths(a: Draft, b: Draft): string[] {
 
 /**
  * The draft put back into the nested shape the API takes, on a copy of `base`. Numbers
- * become numbers; text that is not one is sent as typed so the server names the field.
+ * become numbers; text that is not one is sent as typed so the server names the field; a
+ * value that may be left empty is sent as null when it is.
  */
 export function toValues(base: ParamValues, fields: ParameterField[], draft: Draft): ParamValues {
   const out = JSON.parse(JSON.stringify(base)) as ParamValues
@@ -51,14 +55,15 @@ export function toValues(base: ParamValues, fields: ParameterField[], draft: Dra
     if (raw === undefined) continue
     const typed = raw.trim()
     const numeric = f.kind === 'number' || f.kind === 'integer'
-    const value = numeric && typed !== '' && Number.isFinite(Number(typed)) ? Number(typed) : typed
+    const number = numeric && typed !== '' && Number.isFinite(Number(typed)) ? Number(typed) : typed
+    const value = f.optional && typed === '' ? null : number
     const keys = f.path.split('.')
     const last = keys.pop()
     let node: Record<string, unknown> = out
     for (const k of keys) {
-      const next = node[k]
-      if (typeof next !== 'object' || next === null) break
-      node = next as Record<string, unknown>
+      // a group the config does not hold yet (nothing in it was ever set) is made
+      if (typeof node[k] !== 'object' || node[k] === null) node[k] = {}
+      node = node[k] as Record<string, unknown>
     }
     if (last !== undefined) node[last] = value
   }
@@ -70,12 +75,16 @@ const num = (n: number): string =>
   (n < 0 ? '−' : '') + Math.abs(n).toLocaleString('en-IN', { maximumFractionDigits: 6 })
 
 /**
- * The short hint shown under a field's input: "0 – 1", "> 0", "≥ 1, < 1", "HH:MM IST".
+ * The short hint shown under a field's input: "0 – 1", "> 0", "≥ 1, < 1", "HH:MM IST"; for a
+ * time that may be left empty, also what applies then ("HH:MM IST; empty: 08:00").
  * Integers add "whole number"; a choice has none.
  */
 export function rangeHint(f: ParameterField): string | null {
   if (f.kind === 'choice') return null
-  if (f.kind === 'time') return 'HH:MM IST'
+  if (f.kind === 'time') {
+    if (!f.optional) return 'HH:MM IST'
+    return f.when_empty == null ? 'HH:MM IST, or empty' : `HH:MM IST; empty: ${f.when_empty}`
+  }
   let range: string | null
   if (f.ge != null && f.le != null) range = `${num(f.ge)} – ${num(f.le)}`
   else {

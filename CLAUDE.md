@@ -49,6 +49,8 @@ make compact    # one-off: shrink a database made before 25/11/2026 (stop the ap
 make split      # one-off: divide a database from before the books and the recorded data were two
                 # files (stop the app first; spec §9.1)
 make backup     # back the books up now; the running app does it at its start and every hour (spec §9.3)
+make move-market-data   # move every day before today into day files (stop the app first; the running
+                # app moves each new day by itself; spec §9.4)
 ```
 
 Individual gates and single tests:
@@ -311,9 +313,20 @@ Things that are easy to get wrong, by package.
   query names a table plainly; a PRAGMA of one file names it (`schema_of`). Never write to both
   in one transaction (each file commits alone), never open the file with `sqlite3.connect`
   (use `connect`, or `read_only` for a reader), and remove or list databases with
-  `database_files` / `is_books`. A copy of the live database is both files. A file from before
+  `database_files` / `is_books`. A copy of the live database is both files and its day files. A file from before
   the two runs as it is until `make split`. Only the books are backed up (`core:store/backup.py`,
   spec §9.3; off in the tests' settings).
+- **Earlier days are in day files** (spec §9.4): a finished day of `ticks`, `bullion_ticks`,
+  `share_ticks` and `bias_minutes` is moved out of SQLite into `<name>.days/<table>/<day>.parquet`
+  beside the database, read through DuckDB (`core:store/day_files.py`). Read these tables through
+  `TickStore`, `BiasStore` or `stored_rows`, never with SQL of your own: it would see only the days
+  still in SQLite. The copy runs in a child process and never lets DuckDB open the SQLite file
+  (`core:store/move.py`); the app deletes. A migration that changes rows of a moved table already
+  stored needs a step that rewrites the day files (`VERSIONS`, `STEPS`, `ROW_CHANGES`; a test
+  checks). A copy of the live database is both files and that folder. Say "moved" and "day file",
+  not "archive". The app moves once a day from `move_time` on (`storage.move_time` in core's
+  parameters, a time that may be empty and is not stored while it is; else the
+  `move_market_data_time` setting, 08:00 IST). Off in the tests' settings.
   The connection is a single shared `sqlite3` connection in autocommit mode with WAL.
   Several statements that belong together go in `core:store/db.py:transaction`, never
   `with conn:` (in autocommit mode it opens nothing and commits an enclosing transaction).

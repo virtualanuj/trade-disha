@@ -4171,6 +4171,44 @@ would: intraday until the broker's square-off, to carry until the contract stops
 hours" from 15:25; a trade by hand then has Intraday disabled and opens as Carry; an open
 intraday trade closes `SQUARE_OFF` at 15:25.
 
+## Milestone E118 — Earlier days' market data moved to day files (27/12/2026, enhancement 118)
+
+**Goal:** SQLite holds the day being recorded; a finished day's ticks and bias minutes are moved
+into a Parquet file a tenth of the size and read from there, through DuckDB, by the same readers.
+
+- **Day files** (`core:store/day_files.py`): `<name>.days/<table>/<day>.parquet` beside the
+  database, for `ticks`, `bullion_ticks`, `share_ticks` and `bias_minutes`; ordered by key and
+  time, zstd, the tick's rowid kept as `seq`, a version in the metadata; written under another
+  name, compared with SQLite row by row, then renamed. One in-memory DuckDB a process, one
+  thread, `day_files_memory_mb`.
+- **Readers:** `TickStore` and `BiasStore` answer each read from where the day is; `BiasStore.
+  read_day` returns `BiasMinute`s and `read_evidence` the breakdowns a day at a time;
+  `stored_rows` for what copies ticks elsewhere (`nse:tools/score.py`, `testsupport:bench.py`).
+- **The move** (`core:store/move.py`): `copy_days` in a child process
+  (`core:tools/move_market_data.py --copy-only`), `delete_day` in the app in a prune's batches;
+  `core:main.py:move_earlier_days` once a day from the move's time on (`move_time`: the
+  `storage.move_time` parameter, else the `move_market_data_time` setting, 08:00 IST), never in
+  a replay. The parameter is a time that may be left empty (`FieldSpec.optional`), not stored
+  while it is.
+  `make move-market-data` by hand with the app stopped, compacting after.
+- **Prune and usage:** `read_groups` counts a moved day from its file, `delete_groups` takes its
+  keys out; `/data/usage` has `day_files_bytes`, the Data drawer "Earlier days".
+- **A migration that changes stored rows:** `VERSIONS`, `STEPS`, `ROW_CHANGES`; a test over every
+  migration file; a file of another version rewritten by the move and refused by the readers.
+- **Settings:** `move_market_data` (on; off in the tests' settings), `day_files_memory_mb` (256).
+  Feed events `market_data_moved`, `market_data_move_failed`. DuckDB 2.0 is a library of core.
+- **Tests:** every reader the same from a moved day as from SQLite, on both tick tables; a share
+  day with its book; bias minutes read and written again; a copy that differs not kept; a move
+  stopped before its delete; versions and steps; the move through its child process; the prune
+  of a moved day; the tool by hand; the app moving yesterday's ticks after its start.
+- **On a copy of the live database:** 2,859 MB became 35 MB of SQLite and 227 MB of day files in
+  2 min 46 s; every table's rows equal, the score tool's rows for 22/12 and 24/12 the same.
+- The live database is not moved yet (enhancements.md, open item 118.1).
+
+**Demo:** from source on a copy of the live database, the app starts, the log says each earlier
+day moved, the Data drawer shows the database small and "Earlier days" beside it, a trade's chart
+of a moved day opens, and a replay of a moved day plays.
+
 ## Milestone E86 — A cloud server (planned)
 
 An app on a server of the owner's own, opened from anywhere after the app's own sign-in (E108).

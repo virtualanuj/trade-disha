@@ -38,6 +38,8 @@ class FieldSpec:
     higher: str | None = None  # what raising it does; later, for a time
     lower: str | None = None
     doc: str = ""  # "signal.md §7.2"
+    optional: bool = False  # may be left empty: then `when_empty` applies
+    when_empty: str | None = None  # what applies while it is empty, as shown ("08:00")
 
 
 def _limits(info: FieldInfo) -> dict[str, float]:
@@ -66,12 +68,13 @@ class _Walk:
     name: str
     label: str
     guide: Mapping[str, Guide]
+    when_empty: Mapping[str, str]
 
 
 def _spec(sec: _Walk, rel: str, info: FieldInfo, help_text: str, default: object) -> FieldSpec:
-    """The field's editor kind from its annotation (a Literal is a choice, a time a time),
-    with the guide's raise/lower text; only numbers carry bounds. `rel` is its path in the
-    section."""
+    """The field's editor kind from its annotation (a Literal is a choice, a time a time, a
+    time or nothing a time that may be left empty), with the guide's raise/lower text; only
+    numbers carry bounds. `rel` is its path in the section."""
     group_name, key = rel.split(".", 1)
     path, group = f"{sec.name}.{rel}", f"{sec.name}.{group_name}"
     # a group named as its section (bullion's `bullion`) is headed by the section alone
@@ -89,6 +92,11 @@ def _spec(sec: _Walk, rel: str, info: FieldInfo, help_text: str, default: object
         return FieldSpec(path, group, key, label, "choice", help_text, choices=choices, **extra)
     if annotation is time:
         return FieldSpec(path, group, key, label, "time", help_text, **extra)
+    if annotation == (time | None):
+        empty = sec.when_empty.get(path)
+        return FieldSpec(
+            path, group, key, label, "time", help_text, optional=True, when_empty=empty, **extra
+        )
     kind: Kind = "integer" if annotation is int else "number"
     lim = _limits(info)
     return FieldSpec(
@@ -150,17 +158,19 @@ def describe(
     params: ParameterSet,
     sections: Sequence[ParamSection],
     seeds: Mapping[str, BaseModel] | None = None,
+    when_empty: Mapping[str, str] | None = None,
 ) -> list[FieldSpec]:
     """One entry per editable value of the app's `sections`, in their order and the order
     their groups and fields are declared.
 
     Takes the set in force because some fields are keyed by data (expiry points per index).
     `seeds` (each section as its seed file gives it) supplies each field's default; where a
-    seed is missing or lacks a key, the default is None.
+    seed is missing or lacks a key, the default is None. `when_empty` says, by path, what
+    applies while a value that may be left empty is (a setting's value, as shown).
     """
     out: list[FieldSpec] = []
     for s in sections:
         seed: object = (seeds or {}).get(s.name, _MISSING)
-        walk = _Walk(s.name, s.label, s.guide)
+        walk = _Walk(s.name, s.label, s.guide, when_empty or {})
         out += _walk(walk, params.sections[s.name], seed, "", "")
     return out

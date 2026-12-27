@@ -3,7 +3,6 @@ parameters. A market's own candle and bias routes are its own (`nse:api/candles.
 
 from __future__ import annotations
 
-import sqlite3
 from collections.abc import Sequence
 from dataclasses import asdict
 from typing import Any, Literal
@@ -13,7 +12,7 @@ from pydantic import BaseModel
 
 from tradedisha.core.api.deps import State
 from tradedisha.core.app_state import AppState
-from tradedisha.core.engine.bias_common import BiasComputed, OverlayPoint
+from tradedisha.core.engine.bias_common import BiasComputed, BiasMinute, OverlayPoint
 from tradedisha.core.events import ParametersChanged
 from tradedisha.core.indicators.chart import ChartPoint
 from tradedisha.core.market.candles import Candle
@@ -153,6 +152,8 @@ class ParameterFieldOut(BaseModel):
     higher: str | None
     lower: str | None
     doc: str
+    optional: bool
+    when_empty: str | None
 
 
 class ParametersIn(BaseModel):
@@ -240,12 +241,9 @@ def bias_out(b: BiasComputed) -> BiasOut:
     )
 
 
-def bias_points(rows: list[sqlite3.Row]) -> list[BiasPoint]:
+def bias_points(rows: list[BiasMinute]) -> list[BiasPoint]:
     """Stored `bias_minutes` rows (`BiasStore.read_day`) as the page's points."""
-    return [
-        BiasPoint(t=r["minute_ts"], bias=r["bias"], label=r["label"], strength=r["strength"])
-        for r in rows
-    ]
+    return [BiasPoint(t=r.minute_ts, bias=r.bias, label=r.label, strength=r.strength) for r in rows]
 
 
 def parameters_out(state: AppState) -> ParametersOut:
@@ -319,7 +317,9 @@ async def parameters(state: State) -> ParametersOut:
 @router.get("/parameters/schema", response_model=list[ParameterFieldOut])
 async def parameters_schema(state: State) -> list[ParameterFieldOut]:
     p = state.params  # the defaults shown are the seed files'; a bad one has none
-    fields = describe(p.params, p.sections, p.seed_values())
+    # the move's time left empty in the configuration is the settings' (spec §9.4)
+    empty = {"core.storage.move_time": f"{state.settings.move_market_data_time:%H:%M}"}
+    fields = describe(p.params, p.sections, p.seed_values(), empty)
     return [ParameterFieldOut(**asdict(f)) for f in fields]
 
 

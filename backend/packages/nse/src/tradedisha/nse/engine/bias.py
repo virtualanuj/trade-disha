@@ -13,6 +13,7 @@ from collections.abc import Callable
 from tradedisha.core.engine.aggregator import aggregate
 from tradedisha.core.engine.bias_common import (
     BiasComputed,
+    BiasMinute,
     BiasStore,
     OverlayPoint,
     compute_overlays,
@@ -163,5 +164,5 @@ class BiasEngine:
                 n += 1
         return n
 
-    def history(self, index: str, start_ms: int, end_ms: int) -> list[sqlite3.Row]:
+    def history(self, index: str, start_ms: int, end_ms: int) -> list[BiasMinute]:
         return self._store.read_day(index, start_ms, end_ms)
