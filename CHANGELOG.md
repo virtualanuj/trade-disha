@@ -11,45 +11,26 @@ No release places a real order: there is no order code in TradeDisha.
 
 ## [Unreleased]
 
-NSE's shares: live prices, and buying and selling them on paper. Shares are traded by hand;
-they have no signals. NIFTY's and the metals' signals are worked out as before.
+## [2.1.1] - 2026-12-28
+
+Earlier days' market data kept in a tenth of the disk, the books in a file of their own and
+backed up, a disclaimer to accept each day, a sign-in for a server, and trades that open and
+close when a broker's would. NIFTY's premium votes changed, so its signals do not compare
+exactly with the recorded days before (see Changed).
 
 ### Added
 
 **Storage**
 
-- Earlier days take about a tenth of the disk. Once a day, at 08:00 IST or at its start when
-  that is later (the time is set in `.env` or in Admin → Config, which wins), the app moves each finished day's ticks
+- Earlier days take about a tenth of the disk. Once a day the app moves each finished day's ticks
   and bias minutes out of the database into day files beside it (`<name>.days/`), comparing every
-  row before the day leaves the database, and reads earlier days from there. On nine recorded
-  days, 2.9 GB became 0.26 GB. `make move-market-data` moves every earlier day at once, with the
-  app stopped. Admin → Data shows the day files' size as "Earlier days".
-
-**NSE shares**
-
-- A Shares tab with every F&O stock and any other share you add: live prices, the day's circuit
-  limits, the five best buyers and sellers, and a chart by the minute or by the day.
-- Paper orders at the market or at a limit, for delivery or intraday. An order fills against the
-  five prices shown, so a large one can fill in parts, and it can be changed or withdrawn while it
-  waits.
-- Holdings and positions with their average price, a target and a stop. Intraday shares are closed
-  at 15:20.
-- Short selling within the day, bought back at 15:20. What nobody sells back goes to the
-  exchange's auction.
-- Margin funding (MTF): shares bought with a part of the price borrowed, with daily interest, a
-  margin worked out every evening, margin calls, and paying the loan off.
-- Dividends, bonuses and splits on their day. Rights and mergers are put right by hand.
-- Orders at any hour: at night for the next day's opening auction, in the closing auction for the
-  F&O stocks, and at the closing price until 16:00.
-- A broker's charges for shares, and settlement on the exchange's and the banks' next working day,
-  from the same paper bank.
-- A Shares view on the Trade page, and shares in Analytics and the bank statement.
-
-**Apps**
-
-- A fourth app, `shares`, for NSE's shares alone. The full app has them too.
-- Several apps run as one from a list with commas: `make start APP=nse,shares`. `full` is already
-  every app, so it is refused in a list.
+  row before the day leaves the database, and reads earlier days from there: a trade's chart, a
+  replay, the tools. On nine recorded days, 2.9 GB became 0.26 GB.
+- The move runs at 08:00 IST, or at the app's start when that is later. The time is
+  `TRADEDISHA_MOVE_MARKET_DATA_TIME` in `.env`, or `storage.move_time` in Admin → Config, which
+  wins when it has one. `TRADEDISHA_MOVE_MARKET_DATA=false` keeps every day in the database.
+- `make move-market-data` moves every earlier day at once, with the app stopped. Admin → Data
+  shows the day files' size as "Earlier days", and deleting old ticks there covers them.
 
 **Disclaimer**
 
@@ -129,7 +110,7 @@ they have no signals. NIFTY's and the metals' signals are worked out as before.
   database.
 - A research day rebuilt a second time kept the first run's ticks.
 
-### Upgrading from 2.0.3
+### Upgrading from 2.1.0
 
 - NIFTY's square-off keeps the time you saved (`paper.square_off_time`, 15:45 unless changed), so
   its intraday day ends at 15:40. Save 15:25 in Config to follow the broker's time. Bullion needs
@@ -139,14 +120,56 @@ they have no signals. NIFTY's and the metals' signals are worked out as before.
   where it ran at 10 (`TRADEDISHA_STRIKE_WINDOW`). To keep 10 strikes either side, save 10.
 - The database is brought up to date at the first start. Its recordings, signals and trades
   are kept.
-- Every tick of every share is recorded in the full app: an estimated 1.7 GB a day, 35 GB a month.
-  Watch the free space, and delete old "Share ticks" in Admin → Data.
 - A script that changes anything through the API must accept the day's disclaimer first, or it gets a
   403.
 - An existing database stays one file, and is not backed up, until you stop the app and run
-  `make split` once. A copy of a divided database is both files.
+  `make split` once.
+- The first move of an existing database's earlier days happens by itself at 08:00 IST, or at
+  the app's start when that is later, with the app running; it took about two minutes for nine
+  days. To do it with the app stopped, run `make move-market-data`. A copy of a database is now
+  its two files and its `<name>.days/` folder; the day files are not backed up.
 - If you open the app through a proxy or a tunnel with the sign-in off, add its address to
   `TRADEDISHA_CORS_ORIGINS`, or the page gets no live prices (README, "Opening the app by another address").
+
+## [2.1.0] - 2026-12-25
+
+NSE's shares: live prices, and buying and selling them on paper. Shares are traded by hand;
+they have no signals. NIFTY's and the metals' signals are worked out as before.
+
+### Added
+
+**NSE shares**
+
+- A Shares tab with every F&O stock and any other share you add: live prices, the day's circuit
+  limits, the five best buyers and sellers, and a chart by the minute or by the day.
+- Paper orders at the market or at a limit, for delivery or intraday. An order fills against the
+  five prices shown, so a large one can fill in parts, and it can be changed or withdrawn while it
+  waits.
+- Holdings and positions with their average price, a target and a stop. Intraday shares are closed
+  at 15:20.
+- Short selling within the day, bought back at 15:20. What nobody sells back goes to the
+  exchange's auction.
+- Margin funding (MTF): shares bought with a part of the price borrowed, with daily interest, a
+  margin worked out every evening, margin calls, and paying the loan off.
+- Dividends, bonuses and splits on their day. Rights and mergers are put right by hand.
+- Orders at any hour: at night for the next day's opening auction, in the closing auction for the
+  F&O stocks, and at the closing price until 16:00.
+- A broker's charges for shares, and settlement on the exchange's and the banks' next working day,
+  from the same paper bank.
+- A Shares view on the Trade page, and shares in Analytics and the bank statement.
+
+**Apps**
+
+- A fourth app, `shares`, for NSE's shares alone. The full app has them too.
+- Several apps run as one from a list with commas: `make start APP=nse,shares`. `full` is already
+  every app, so it is refused in a list.
+
+### Upgrading from 2.0.3
+
+- The database is brought up to date at the first start. Its recordings, signals and trades
+  are kept.
+- Every tick of every share is recorded in the full app: an estimated 1.7 GB a day, 35 GB a month.
+  Watch the free space, and delete old "Share ticks" in Admin → Data.
 
 ## [2.0.3] - 2026-12-24
 
@@ -587,7 +610,9 @@ As recorded at release:
 - Fetching the day's earlier data after a late start had not been checked against the live
   Upstox API.
 
-[Unreleased]: https://github.com/virtualanuj/trade-disha/compare/release-2.0.3...HEAD
+[Unreleased]: https://github.com/virtualanuj/trade-disha/compare/release-2.1.1...HEAD
+[2.1.1]: https://github.com/virtualanuj/trade-disha/compare/release-2.1.0...release-2.1.1
+[2.1.0]: https://github.com/virtualanuj/trade-disha/compare/release-2.0.3...release-2.1.0
 [2.0.3]: https://github.com/virtualanuj/trade-disha/compare/release-2.0.2...release-2.0.3
 [2.0.2]: https://github.com/virtualanuj/trade-disha/compare/release-2.0.1...release-2.0.2
 [2.0.1]: https://github.com/virtualanuj/trade-disha/compare/release-2.0.0...release-2.0.1
