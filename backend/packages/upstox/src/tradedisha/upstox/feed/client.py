@@ -20,9 +20,11 @@ from websockets.asyncio.client import connect as _ws_connect
 
 from tradedisha.core.connections.sources import LoginNeededError, Quote
 from tradedisha.core.feed.provider import FeedHealth, FeedState, Level, Tick
+from tradedisha.core.feed.reconnect import Backoff, close_quietly
 from tradedisha.core.logs import why
 from tradedisha.core.market.news import Headline
 from tradedisha.upstox.feed.proto import MarketDataFeed_pb2 as pb
+from tradedisha.upstox.rest import bearer, check
 
 log = logging.getLogger(__name__)
 
@@ -38,7 +40,6 @@ MODE = "full"
 QUOTE_KEYS = 500  # the most keys one full-quote request takes
 SHARES = "NSE_EQ|"  # the segment whose book is kept level by level
 MAX_MESSAGE_BYTES = 16 * 1024 * 1024
-BACKOFF_START_S = 1.0
 BACKOFF_CAP_S = 30.0
 
 
@@ -198,23 +199,12 @@ def _refused(exc: Exception) -> bool:
     return getattr(response, "status_code", None) == 403
 
 
-async def _close_quietly(ws: FeedSocket) -> None:
-    try:
-        await ws.close()
-    except Exception:
-        log.debug("closing the Upstox socket failed", exc_info=True)
-
-
-def _bearer(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}", "Accept": "application/json"}
-
-
 async def fetch_ltp(client: httpx.AsyncClient, token: str, keys: list[str]) -> dict[str, float]:
     """Last traded price per instrument key, from the quote API."""
     last_status = 0
     for url in LTP_URLS:
         resp = await client.get(
-            url, params={"instrument_key": ",".join(keys)}, headers=_bearer(token)
+            url, params={"instrument_key": ",".join(keys)}, headers=bearer(token)
         )
         last_status = resp.status_code
         if resp.status_code == 401:
@@ -264,11 +254,9 @@ async def fetch_quotes(client: httpx.AsyncClient, token: str, keys: list[str]) -
 
 async def _fetch_quotes(client: httpx.AsyncClient, token: str, keys: list[str]) -> dict[str, Quote]:
     resp = await client.get(
-        FULL_QUOTE_URL, params={"instrument_key": ",".join(keys)}, headers=_bearer(token)
+        FULL_QUOTE_URL, params={"instrument_key": ",".join(keys)}, headers=bearer(token)
     )
-    if resp.status_code == 401:
-        raise LoginNeededError("quote request rejected")
-    resp.raise_for_status()
+    check(resp, "quote request")
     out: dict[str, Quote] = {}
     for label, row in (resp.json().get("data") or {}).items():
         key = str(row.get("instrument_token") or str(label).replace(":", "|", 1))
@@ -289,10 +277,8 @@ async def fetch_news(
             "page_number": page,
             "page_size": 100,
         }
-        resp = await client.get(NEWS_URL, params=params, headers=_bearer(token))
-        if resp.status_code == 401:
-            raise LoginNeededError("news request rejected")
-        resp.raise_for_status()
+        resp = await client.get(NEWS_URL, params=params, headers=bearer(token))
+        check(resp, "news request")
         body = resp.json()
         data = body.get("data")
         if isinstance(data, dict):
@@ -410,7 +396,7 @@ class UpstoxProvider:
         self._state = "disconnected"
         ws, self._ws = self._ws, None
         if ws is not None:
-            await _close_quietly(ws)
+            await close_quietly(ws, "the Upstox")
 
     def health(self) -> FeedHealth:
         return FeedHealth(
@@ -427,15 +413,15 @@ class UpstoxProvider:
 
         Reconnects back off from 1 s to 30 s, reset as soon as data flows again.
         """
-        delay = BACKOFF_START_S
+        backoff = Backoff(cap=BACKOFF_CAP_S)
         while not self._closed:
             ws = self._ws
             if ws is None:
-                await self._sleep(delay)
+                await self._sleep(backoff.next())
                 # Waiting for a login is not a failure: poll at the start rate so a new
                 # login reconnects within a second instead of after a long backoff.
-                waiting = self._token() is None
-                delay = BACKOFF_START_S if waiting else min(delay * 2, BACKOFF_CAP_S)
+                if self._token() is None:
+                    backoff.reset()
                 if self._closed or not await self._try_open():
                     continue
                 ws = self._ws
@@ -448,7 +434,7 @@ class UpstoxProvider:
                     for tick in decode(pb.FeedResponse.FromString(raw)):
                         # prices are flowing: the next drop retries quickly. Not on a frame
                         # with none, as the market's status, which greets every socket
-                        delay = BACKOFF_START_S
+                        backoff.reset()
                         self._last_ts = tick.ts
                         yield tick
             except Exception as exc:
@@ -458,7 +444,7 @@ class UpstoxProvider:
                 self._ws = None
             # it may still be open (a frame that could not be read): Upstox counts it
             # against the account's two sockets until it is closed
-            await _close_quietly(ws)
+            await close_quietly(ws, "the Upstox")
             if not self._closed:
                 self._state = "disconnected"
 
@@ -467,10 +453,8 @@ class UpstoxProvider:
     async def _authorized_url(self, token: str) -> str:
         """The one-time websocket address Upstox hands out per connect; LoginNeededError on 401."""
         async with httpx.AsyncClient(transport=self._transport, timeout=15) as client:
-            resp = await client.get(AUTHORIZE_URL, headers=_bearer(token))
-        if resp.status_code == 401:
-            raise LoginNeededError("feed authorisation rejected")
-        resp.raise_for_status()
+            resp = await client.get(AUTHORIZE_URL, headers=bearer(token))
+        check(resp, "feed authorisation")
         url = (resp.json().get("data") or {}).get("authorized_redirect_uri")
         if not isinstance(url, str) or not url:
             raise RuntimeError("Upstox gave no websocket address")
@@ -510,7 +494,7 @@ class UpstoxProvider:
         if self._drops != drops or self._closed:
             # Logged out (or shut down) during the handshake: this socket was opened with
             # the old token, so it must not carry ticks.
-            await _close_quietly(ws)
+            await close_quietly(ws, "the Upstox")
             self._state = "disconnected"
             return False
         self._ws = ws

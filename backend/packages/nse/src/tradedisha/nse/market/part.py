@@ -34,6 +34,7 @@ from tradedisha.core.feed.synthetic import SyntheticUniverse
 from tradedisha.core.indicators import EvidenceInfo, IndicatorResult
 from tradedisha.core.instruments.models import Instrument, ResolvedIndex
 from tradedisha.core.market.candles import MINUTE_MS, Candle, CandleBuilder
+from tradedisha.core.market.gap_watch import GapEvents, GapWatch
 from tradedisha.core.market.quotes import price_ago
 from tradedisha.core.modules import Banner, GapBuilder, MarketPart
 from tradedisha.core.parameters.model import Trend
@@ -117,12 +118,18 @@ class NseMarket(MarketPart):
     def __init__(self, session: Session) -> None:
         self.session = session
         self.range_52w: dict[str, tuple[float, float]] = {}  # index -> (high, low) to yesterday
-        self.gap_since: int | None = None  # start of the feed outage in progress, if any
-        self.last_gap: tuple[int, int] | None = None  # (start, end) of the last finished one
-        self._was_live = False
-        # Latest index-side tick time. Liveness is judged on the index keys alone, so MCX
-        # ticks (which run to 23:30) never hide an NSE outage, and the other way round.
-        self.last_index_tick_ts: int | None = None
+        # Liveness is judged on the index-side ticks alone, so MCX ticks (which run to
+        # 23:30) never hide an NSE outage, and the other way round.
+        self.gaps = GapWatch(
+            GapEvents("nse", start="feed_gap_start", end="feed_gap_end", late="feed_gap"),
+            session.feed_log,
+            now_ms=self.clock.now_ms,
+            max_age_ms=lambda: self.settings.feed_live_max_tick_age_ms,
+            connected=session.connected,
+            expecting=self.expecting_ticks,
+            on_start=self._mark_gap,
+            on_end=lambda start, end: session.gap_over("nse", start, end),
+        )
         self.master: list[Instrument] = []
         self.resolved: dict[str, ResolvedIndex] = {}
         self.candle_listeners: list[Callable[[Candle], None]] = []
@@ -346,23 +353,7 @@ class NseMarket(MarketPart):
     def note_tick(self, st: StampedTick) -> None:
         """Index liveness on every index-side tick, and a silence the half-second timer
         did not catch (fast replay, a stalled loop)."""
-        t = st.tick
-        prev = self.last_index_tick_ts
-        if prev is None or t.ts > prev:
-            self.last_index_tick_ts = t.ts
-        if (
-            prev is not None
-            and t.ts - prev > self.settings.feed_live_max_tick_age_ms
-            and self.gap_since is None
-            and self.expecting_ticks()
-        ):
-            self.last_gap = (prev, t.ts)
-            self.session.feed_log.write(
-                epoch_ms_now(), "feed_gap", f"gap_ms={t.ts - prev}", source="nse"
-            )
-            self.session.gap_over("nse", prev, t.ts)
-            if self.book is not None:
-                self.book.mark_gap()
+        self.gaps.note_tick(st.tick.ts)
 
     def _apply_candles(self, st: StampedTick) -> None:
         """Spot and futures candles; a spot close runs the bias and the signal engines.
@@ -683,12 +674,24 @@ class NseMarket(MarketPart):
 
     # -- liveness ---------------------------------------------------------------------
 
+    @property
+    def last_index_tick_ts(self) -> int | None:
+        """The latest index-side tick's time."""
+        return self.gaps.last_tick_ts
+
+    @property
+    def gap_since(self) -> int | None:
+        """The start of the feed outage in progress, if any."""
+        return self.gaps.since
+
+    @property
+    def last_gap(self) -> tuple[int, int] | None:
+        """(start, end) of the last outage that ended."""
+        return self.gaps.last_gap
+
     def live(self) -> bool:
         """The index feed is delivering: connected, and an NSE tick arrived recently."""
-        last = self.last_index_tick_ts
-        if not self.session.connected() or last is None:
-            return False
-        return self.clock.now_ms() - last <= self.settings.feed_live_max_tick_age_ms
+        return self.gaps.fresh()
 
     def expecting_ticks(self) -> bool:
         """Silence outside market hours is not an outage."""
@@ -696,31 +699,12 @@ class NseMarket(MarketPart):
 
     def track_gaps(self) -> None:
         """Record when the feed goes quiet during the session, and for how long."""
-        log_ = self.session.feed_log
-        now = self.clock.now_ms()
-        if self.live():
-            self._was_live = True
-            if self.gap_since is not None:
-                self.last_gap = (self.gap_since, now)
-                log_.write(
-                    epoch_ms_now(), "feed_gap_end", f"gap_ms={now - self.gap_since}", source="nse"
-                )
-                self.session.gap_over("nse", self.gap_since, now)
-                log.warning("feed back after %.1f s", (now - self.gap_since) / 1000)
-                self.gap_since = None
-            return
-        if self.gap_since is None:
-            if not self._was_live or not self.expecting_ticks():
-                return
-            last = self.last_index_tick_ts
-            self.gap_since = last if last is not None else now
-            log_.write(epoch_ms_now(), "feed_gap_start", f"last_tick_ts={last}", source="nse")
-            log.warning("feed gap: no ticks since %s", last)
-        elif not self.expecting_ticks():
-            # The market closed during the outage; nothing more will come today.
-            log_.write(epoch_ms_now(), "feed_gap_end", "market_closed", source="nse")
-            self.gap_since = None
-            self._was_live = False
+        self.gaps.track()
+
+    def _mark_gap(self) -> None:
+        """The next fill of each open trade is `after_gap`."""
+        if self.book is not None:
+            self.book.mark_gap()
 
     def banner(self, started: bool) -> Banner | None:
         """The NSE session's state first, then a start that has not happened, then a gap."""

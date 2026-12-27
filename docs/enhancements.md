@@ -378,6 +378,24 @@ outage ending), in three signal sums, and in copies of the same logic that had d
   live, so a contract that does not trade for a while into the next minute is worked out at its
   offset in both.
 
+- *The two classes split.* The ledger reads the database alone, where the book's fill code read
+  the book in memory: inside the transaction the database is what will be true. The book no
+  longer reads itself again after a fill that failed; nothing was put in it.
+- One rule for a silent feed, hours first: out of its hours a market has no outage, and "ticks
+  have flowed" starts over. NIFTY's copy looked at the ticks first. They differ for a silence
+  that begins before the open and runs into it: its start is no longer logged by the timer, and
+  the tick that ends it logs it whole, with the same repair and the same marked fills.
+- MCX and the shares gain what only NIFTY had: a silence no timer pass fell inside is logged
+  when the next tick shows it (`bullion_gap`, `share_gap`), the open trades are marked first and
+  the minutes are put back.
+- The three streams share the wait before a reconnect and the closing of the socket left. Each
+  keeps its own longest wait (30 s for the exchange feed, 60 s for the spot and world prices):
+  the plan said to make them one, and the exchange feed should not wait longer than it did.
+- Upstox's "a 401 means log in again" is in one place (`upstox:rest.py`). The last-price call,
+  which tries a second address on any other failure, and the history tool, which waits when
+  asked to slow down, keep their own.
+- The metals' bias engine no longer keeps a history of chart lines that nothing read.
+
 **Where (part 1):** `trade:trades.py`, `trade:trade_store.py`, `trade:shares/book.py`,
 `trade:shares/events.py`, `trade:api/common.py`; `core:connections/hub.py`, `core:market/session.py`,
 `core:store/ticks.py`, `core:main.py`, `core:logs.py`, `core:api/invalid.py`; `nse:market/part.py`;
@@ -390,6 +408,12 @@ outage ending), in three signal sums, and in copies of the same logic that had d
 `nse:market/chain.py`, `nse:parameters.py`, `bullion:engine/signals.py`, `bullion:engine/desk.py`;
 spec §5.3, §20.1, §20.3, §21.1, §21.2, §26; signal.md §4.1, §4.3, §7.1, §19; signal_accuracy.md
 (Faults, Log).
+
+**Where (part 3):** `trade:shares/ledger.py`, `trade:shares/book.py`; `core:market/gap_watch.py`,
+`nse:market/part.py`, `bullion:market/part.py`, `bullion:market/tracker.py`,
+`shares:market/part.py`, `bullion:module.py`, `shares:module.py`; `core:feed/reconnect.py`,
+`upstox:rest.py`, `upstox:feed/client.py`, `upstox:market/backfill.py`, `ctrader:feed/stream.py`,
+`coinbase:feed/stream.py`; `bullion:engine/bias.py`; spec §4.2, §6.4, §8.12, §13.1, §23.2, §32.2.
 
 ## Open
 

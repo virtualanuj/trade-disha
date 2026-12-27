@@ -32,6 +32,7 @@ from websockets.asyncio.client import connect as _ws_connect
 from tradedisha.core.clock import epoch_ms_now
 from tradedisha.core.connections.sources import SPOT_PREFIX, spot_key
 from tradedisha.core.feed.provider import Tick
+from tradedisha.core.feed.reconnect import Backoff, close_quietly
 from tradedisha.core.logs import why
 
 log = logging.getLogger(__name__)
@@ -45,8 +46,6 @@ TOKEN_URL = f"https://{TOKEN_HOST}/apps/token"
 
 PRICE_SCALE = 100_000  # spot and bar prices are in 1/100000 of a unit
 MINUTE_MS = 60_000
-BACKOFF_START_S = 1.0
-BACKOFF_CAP_S = 60.0
 HEARTBEAT_S = 10.0
 REPLY_TIMEOUT_S = 20.0
 HISTORY_MINUTES = 1_440  # 1-minute bars fetched at the first connect: a whole spot day
@@ -333,18 +332,17 @@ class CtraderStream:
         self._closed = True
         ws, self._ws = self._ws, None
         if ws is not None:
-            await _close_quietly(ws)
+            await close_quietly(ws, "the cTrader")
 
     async def ticks(self) -> AsyncIterator[Tick]:
         """Ticks across reconnects until `close()` or a rejection ends the stream.
 
         The backoff doubles from 1 s to 60 s between attempts and resets on each tick."""
-        delay = BACKOFF_START_S
+        backoff = Backoff()
         first = True
         while not self._closed:
             if not first:
-                await self._sleep(delay)
-                delay = min(delay * 2, BACKOFF_CAP_S)
+                await self._sleep(backoff.next())
                 self.reconnects += 1
             first = False
             try:
@@ -361,7 +359,7 @@ class CtraderStream:
                 async for raw in ws:
                     tick = self._event(*_parse(raw), maker)
                     if tick is not None:
-                        delay = BACKOFF_START_S
+                        backoff.reset()
                         self._last_tick_ms[tick.key.removeprefix(SPOT_PREFIX)] = tick.ts
                         yield tick
             except _EndConnectionError:
@@ -377,7 +375,7 @@ class CtraderStream:
             self.connected = False
             if self._ws is ws:
                 self._ws = None
-            await _close_quietly(ws)
+            await close_quietly(ws, "the cTrader")
             if self.rejected:
                 return
 
@@ -443,7 +441,7 @@ class CtraderStream:
         try:
             maker = await self._handshake(ws)
         except BaseException:
-            await _close_quietly(ws)
+            await close_quietly(ws, "the cTrader")
             raise
         self._ws = ws
         self.connected = True
@@ -591,13 +589,6 @@ class CtraderStream:
             payload["count"] = count
         res = await self._request(ws, GET_TRENDBARS_REQ, payload, GET_TRENDBARS_RES)
         return decode_trendbars(res.get("trendbar"))
-
-
-async def _close_quietly(ws: CtSocket) -> None:
-    try:
-        await ws.close()
-    except Exception as exc:
-        log.debug("closing the cTrader socket: %s", type(exc).__name__)
 
 
 # -- the token ----------------------------------------------------------------------

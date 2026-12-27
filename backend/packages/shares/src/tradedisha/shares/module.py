@@ -36,6 +36,7 @@ class SharesModule(AppModule):
     params = SHARES_SECTION
     latency_hops = market_hops(LATENCY)
     event_kinds = (
+        EventKind("share_gap", "Shares feed silent, seen late", problem=True, market="Shares"),
         EventKind("share_gap_start", "Shares feed silent", market="Shares", edge="start"),
         EventKind("share_gap_end", "Shares feed back", market="Shares", edge="end"),
         EventKind("share_list", "Share added or taken off the list"),

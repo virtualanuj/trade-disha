@@ -3533,10 +3533,42 @@ of the recorded database; the day replayed flat out is 22/12/2026):
 chart has every minute, Signals today has none fired between 10:01 and 10:05:30, and the first
 fires at 10:06.
 
-## Milestones E114.3 to E114.5 — The rest of the review (planned, enhancement 114)
+## Milestone E114.3 — Two classes split (27/12/2026, enhancement 114)
 
-- **E114.3** the fill ledger out of `ShareOrders`; one gap watch in core for the three markets; one
-  backoff for the three streams.
+**Goal:** the same behaviour from less code that says a thing once.
+
+- **The share book's ledger** (`trade:shares/ledger.py:FillLedger`). What a fill writes (the order,
+  its lots, every order's charges it touches, the bank's move, the targets and stops) left
+  `ShareOrders` with its transaction, and so did the delivery of intraday shares left open. The
+  ledger reads the database alone and hands back what it wrote (`Written`); the book takes it once
+  the transaction is through (`_adopt`). `book.py` went from 1,534 lines to 1,286, and the reload
+  after a fill that failed is gone: nothing is in memory before the commit (spec §8.12).
+- **One watch for a silent feed** (`core:market/gap_watch.py:GapWatch`, spec §4.2) in place of the
+  three markets' copies: whether the ticks are fresh, an outage by the half-second timer, and one
+  only the next tick shows. Each part holds one (`gaps`) with its own hours, age, event kinds and
+  hooks. MCX and the shares gain the tick's side, which only NIFTY had (`bullion_gap`,
+  `share_gap`); `BullionMarket.listen` puts a tracker on the bus behind its liveness.
+- **Between two connections** (`core:feed/reconnect.py`, spec §6.4): one `Backoff` and one
+  `close_quietly` for Upstox's, cTrader's and Coinbase's streams, each with its own longest wait.
+  `upstox:rest.py` holds the one "a 401 means log in again" (`check`, `data_of`, `bearer`), in
+  place of a private copy the other modules imported and three written out.
+- **Gone:** the metals' bias engine's history of chart lines, which nothing read.
+- Tests first, each seen to fail: the ledger alone (a part filled, the last part, a sale that
+  makes a purchase cheaper, the levels, shares left open, and each table refusing its write: with
+  the transaction taken out, seven tests fail); the watch on a made-up market (twelve cases); a
+  silence seen on the next tick for the shares and for MCX (with the rule off they fail, and so
+  does NIFTY's replayed outage); the wait and the close; Upstox's answers.
+
+**What changed for the trader:** nothing in a trade or a signal. In Admin → Logs an MCX or shares
+outage that only the next tick showed is now a row ("MCX feed silent, seen late"), and the app's
+log names the market in its gap lines.
+
+**Demo:** `uv run pytest packages/trade/tests/shares/test_ledger.py
+packages/core/tests/market/test_gap_watch.py`; in a flat-out replay of the bullion app, Admin →
+Logs shows the day's MCX silences.
+
+## Milestones E114.4 and E114.5 — The rest of the review (planned, enhancement 114)
+
 - **E114.4** the page: one rule for unrealised profit, R against the first stop, errors that carry
   the server's words, a drawer that asks before dropping edits, fewer redraws.
 - **E114.5** tests and tooling: the trade lifecycle in its package, the tests' `type: ignore`s, the

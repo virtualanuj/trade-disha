@@ -27,7 +27,6 @@ from tradedisha.core.engine.aggregator import BULLION_IDLE, aggregate
 from tradedisha.core.engine.bias_common import (
     BiasComputed,
     BiasStore,
-    OverlayPoint,
     compute_overlays,
 )
 from tradedisha.core.engine.evidence import with_info
@@ -37,8 +36,6 @@ from tradedisha.core.indicators.trend import ema_cross, supertrend_vote, vwap_po
 from tradedisha.core.market.candles import MINUTE_MS, Candle
 
 log = logging.getLogger(__name__)
-
-OVERLAY_HISTORY = 900  # minutes: MCX runs 09:00 to 23:30
 
 
 @dataclass(frozen=True)
@@ -61,7 +58,7 @@ def run_bullion_indicators(candles: list[Candle], p: BullionParams) -> list[Indi
 
 class BullionBiasEngine:
     """One bias per bullion contract, worked out `eval_offset_seconds` after each of its
-    minutes closes. Keeps each contract's latest bias and its chart overlays."""
+    minutes closes. Keeps each contract's latest bias."""
 
     def __init__(
         self,
@@ -88,7 +85,6 @@ class BullionBiasEngine:
         self._on_bias = on_bias
         self._queue: list[_Due] = []
         self.latest: dict[str, BiasComputed] = {}
-        self.overlays: dict[str, list[OverlayPoint]] = {m: [] for m in tracker.contracts}
 
     def attach(self) -> None:
         """Queue each closed near-month candle of the tracker's own candle builder."""
@@ -158,10 +154,6 @@ class BullionBiasEngine:
         overlay = compute_overlays(candles, vwap, p.trend)
         out = BiasComputed(metal, minute_ts, bias, overlay)
         self.latest[metal] = out
-        history = self.overlays.setdefault(metal, [])
-        history.append(overlay)
-        if len(history) > OVERLAY_HISTORY:
-            del history[: len(history) - OVERLAY_HISTORY]
         self._store.write(metal, minute_ts, bias)
         if self._on_bias:
             self._on_bias(out)

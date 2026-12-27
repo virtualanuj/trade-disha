@@ -3,7 +3,8 @@
 An order fills against the five levels the feed shows, at once or as they change, and lapses
 when its day ends. What it bought is kept as lots; holdings and positions are the open lots
 added up. Every fill writes the order, its lots, their charges and the bank's move in one
-transaction, so what is stored always adds up. Nothing here reaches a broker.
+transaction (`ledger.py`), so what is stored always adds up, and the book takes what was written
+only once it is. Nothing here reaches a broker.
 
 What falls due at the end of a day (orders lapsing, intraday shares sold or delivered) is
 worked out from what is stored, so a day the app missed is done at the next start, and doing it
@@ -25,7 +26,6 @@ from __future__ import annotations
 
 import logging
 import sqlite3
-import uuid
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
@@ -47,12 +47,12 @@ from tradedisha.trade.shares.auctions import (
     dearest,
     no_orders,
 )
-from tradedisha.trade.shares.charges import lot_weights, order_charges, share_out, share_rates
+from tradedisha.trade.shares.charges import order_charges, share_rates
 from tradedisha.trade.shares.events import SOLD_LATELY_DAYS, EventDesk
 from tradedisha.trade.shares.fills import Fill, Side, Taken, match, traded_through
+from tradedisha.trade.shares.ledger import FillLedger, Written, as_stands, new_id
 from tradedisha.trade.shares.loans import LoanDesk
-from tradedisha.trade.shares.lots import KEPT, Lot, Product, Reason, close, split, take
-from tradedisha.trade.shares.money import Move, bought, sold
+from tradedisha.trade.shares.lots import KEPT, Lot, Product, Reason
 from tradedisha.trade.shares.orders import Order, OrderRequest, OrderState, Quality
 from tradedisha.trade.shares.positions import Position, closes_at, held_position, priced
 from tradedisha.trade.shares.refusals import (
@@ -67,9 +67,7 @@ from tradedisha.trade.shares.refusals import (
     when_refusal,
 )
 from tradedisha.trade.shares.store import (
-    BankMove,
     Levels,
-    MoveKind,
     ShareEvent,
     ShareStore,
 )
@@ -142,10 +140,6 @@ class OrderQuote:
     refusal: str | None
 
 
-def _new_id() -> str:
-    return uuid.uuid4().hex[:12]
-
-
 class ShareOrders:
     """The share book of a session (`core:engine/share_book.py:ShareBook`)."""
 
@@ -169,6 +163,7 @@ class ShareOrders:
         self._on_change = on_change
         self._replay = replay
         self.store = ShareStore(conn)
+        self.ledger = FillLedger(self.store, spec, replay=replay)  # writes every fill
         self.orders: dict[str, Order] = {}  # those waiting, oldest first
         self.lots: list[Lot] = []  # those open, first bought first
         self.levels: dict[tuple[str, Product], Levels] = {}
@@ -206,7 +201,7 @@ class ShareOrders:
         self.levels = self.store.levels()
 
     def _reload(self) -> None:
-        self.lots, self.levels = self._open_lots(), self.store.levels()
+        self.lots, self.levels = self.ledger.open_lots(), self.store.levels()
 
     def today(self) -> str:
         """The market's day, ISO."""
@@ -310,12 +305,8 @@ class ShareOrders:
             delivery=round(price * out, 2),
             intraday=round(price * same_day, 2),
             dp=out > 0 and not self.store.dp_charged(symbol, day),
-            pledge=self._pledges(symbol, product, "SELL", day),
+            pledge=self.ledger.pledges(symbol, product, "SELL", day),
         )
-
-    def _pledges(self, symbol: str, product: Product, side: Side, day: str) -> bool:
-        """Whether an order would carry the day's fee for pledging the share, or freeing it."""
-        return product == "MTF" and not self.store.pledge_charged(symbol, day, side)
 
     def submit(self, r: OrderRequest) -> Order:
         """Place a paper order: in continuous trading it meets the book at once, and what does
@@ -331,7 +322,7 @@ class ShareOrders:
         order = self._draft(r, terms, q, now)
         self._reserve(order.needed())
         self._enter(order, now)
-        return self._as_stands(order.id)
+        return as_stands(self.store, order.id)
 
     def change(self, order_id: str, *, qty: int, limit: float | None) -> Order:
         """Change a waiting order's quantity (all of it, what has filled included) and limit."""
@@ -359,7 +350,7 @@ class ShareOrders:
         changed = replace(changed, estimate=self._estimate(changed, q, phase, terms.tick))
         self._reserve(changed.needed() - order.reserved)
         self._enter(changed, now)
-        return self._as_stands(order.id)
+        return as_stands(self.store, order.id)
 
     def withdraw(self, order_id: str) -> Order:
         """Take a waiting order back; what has filled stays."""
@@ -544,7 +535,7 @@ class ShareOrders:
         opens = (r.side == "BUY") != short
         phase, day = self._phase(terms, now), self._order_day(now)
         order = Order(
-            id=_new_id(),
+            id=new_id(),
             symbol=terms.symbol,
             key=terms.key,
             side=r.side,
@@ -560,7 +551,7 @@ class ShareOrders:
             target=levels.target,
             stop=levels.stop,
             short=short,
-            pledge=opens and self._pledges(terms.symbol, r.product, "BUY", day),
+            pledge=opens and self.ledger.pledges(terms.symbol, r.product, "BUY", day),
             entered=phase not in BEFORE_OPEN,
         )
         return replace(order, estimate=self._estimate(order, q, phase, terms.tick))
@@ -608,12 +599,6 @@ class ShareOrders:
         self.orders.pop(order.id, None)
         self._new.discard(order.id)
         return done
-
-    def _as_stands(self, order_id: str) -> Order:
-        stored = self.store.order(order_id)
-        if stored is None:  # a lot names the order that bought it: one cannot be without the other
-            raise LookupError(f"order {order_id} of a lot held is not stored")
-        return stored
 
     def _meet(self, order: Order, now: int, quality: Quality, traded: int = 0) -> int:
         """Give an order what its share's book has for it now, and one that was waiting its part
@@ -802,25 +787,10 @@ class ShareOrders:
     # -- a fill ---------------------------------------------------------------------------
 
     def _fill(self, order: Order, fills: Sequence[Fill], now: int) -> None:
-        """Write what an order got: the order, its lots, everyone's charges and the bank's
-        move, all or nothing."""
-        try:
-            with transaction(self.store.conn):
-                self.store.add_fills(order.id, now, fills)
-                if order.opens:
-                    order, move, charges = self._opened(order, fills, now)
-                else:
-                    order, move, charges = self._closed(order, fills, now)
-                order = replace(order, reserved=order.needed())
-                if order.left == 0:
-                    order = replace(order, state="filled", done_ts=now, reserved=0.0)
-                self.store.put_order(order)
-                self._move(order, sum(f.qty for f in fills), move, charges, now)
-                self.lots = self._open_lots()
-                self._drop_levels(order.symbol, order.product)
-        except BaseException:
-            self._load()  # the fill is undone: the book is again what is stored, no more
-            raise
+        """What an order got, written by the ledger whole or not at all, then taken into the
+        book: a write that fails leaves the book as it was."""
+        order, written = self.ledger.fill(order, fills, now)
+        self._adopt(written)
         if order.state == "open":
             self.orders[order.id] = order
         else:
@@ -834,182 +804,13 @@ class ShareOrders:
             order.qty,
         )
 
-    def _open_lots(self) -> list[Lot]:
-        lots = self.store.open_lots()
-        if self._replay:
-            today = self.today()
-            lots = [x for x in lots if x.day == today and x.product == "INTRADAY"]
-        return lots
-
-    def _opened(self, order: Order, fills: Sequence[Fill], now: int) -> tuple[Order, Move, float]:
-        """New lots for what was bought, or sold short, or more in the lot this order has at
-        that price."""
-        day = ms_to_ist(now).date()
-        intraday, funded = order.product == "INTRADAY", order.product == "MTF"
-        starts = not order.filled or not self._held(order.symbol, order.product)
-        pct = (order.margin_pct or 100.0) / 100 if intraday or funded else 0.0
-        held = {x.price: x for x in self.store.lots_of(order.id) if x.sale_id is None}
-        value = margin = 0.0
-        for f in fills:
-            cost = round(f.price * f.qty, 2)
-            holds = round(cost * pct, 2)
-            value, margin = value + cost, margin + holds
-            borrowed = round(cost - holds, 2) if funded else 0.0
-            lot = held.get(f.price)
-            if lot is None:
-                lot = Lot(
-                    id=_new_id(),
-                    symbol=order.symbol,
-                    key=order.key,
-                    product=order.product,
-                    order_id=order.id,
-                    day=day.isoformat(),
-                    settles_on=self._clock.settlement_day(day).isoformat(),
-                    ts=now,
-                    qty=f.qty,
-                    price=f.price,
-                    charges=0.0,
-                    margin=holds,
-                    short=order.short,
-                    borrowed=borrowed,
-                )
-            else:
-                lot = replace(
-                    lot,
-                    qty=lot.qty + f.qty,
-                    margin=round(lot.margin + holds, 2),
-                    borrowed=round(lot.borrowed + borrowed, 2),
-                )
-            held[f.price] = lot
-            self.store.put_lot(lot)
-        first = not self.store.pledge_charged(order.symbol, day.isoformat(), "BUY")
-        order = replace(order, pledge=funded and (first or (order.pledge and order.filled > 0)))
-        order = self._traded(order, fills, value, netted=value if intraday else 0.0)
-        order, charges = self._charge(order)
-        if starts:  # later parts leave the levels alone: they may have been moved since
-            was = self.levels.get((order.symbol, order.product), Levels())
-            own = Levels(
-                was.target if order.target is None else order.target,
-                was.stop if order.stop is None else order.stop,
-            )
-            if own != was:
-                self._keep_levels(order.symbol, order.product, own)
-        return order, bought(order.product, value, margin, charges), charges
-
-    def _closed(self, order: Order, fills: Sequence[Fill], now: int) -> tuple[Order, Move, float]:
-        """The lots a sale takes, closed at what it got, or those a purchase buys back. Shares
-        bought today are netted, which makes their purchase cheaper too."""
-        today = ms_to_ist(now).date().isoformat()
-        terms = self._spec.share(order.symbol)
-        settled_only = terms is not None and terms.delivery_only
-        done: list[Lot] = []
-        for f in fills:
-            held = [
-                x
-                for x in self._open_lots()
-                if x.symbol == order.symbol
-                and x.product == order.product
-                and (order.product != "AUCTION" or x.settles_on == order.day)
-            ]
-            for lot, qty in take(held, f.qty, today, settled_only=settled_only):
-                part, rest = split(lot, qty, _new_id())
-                part = close(
-                    part, sale_id=order.id, day=today, ts=now, price=f.price, reason=order.reason
-                )
-                self.store.put_lot(part)
-                if rest is not None:
-                    self.store.put_lot(rest)
-                done.append(part)
-        netted = [x for x in done if x.intraday]
-        order = self._traded(
-            order,
-            fills,
-            round(sum(x.proceeds for x in done), 2),
-            netted=round(sum(x.proceeds for x in netted), 2),
-        )
-        if order.product in KEPT and len(netted) < len(done):  # some leave the account
-            dp = order.dp or not self.store.dp_charged(order.symbol, today)
-            pledge = order.pledge or self._pledges(order.symbol, order.product, "SELL", today)
-            order = replace(order, dp=dp, pledge=pledge)
-        order, charges = self._charge(order)
-        if order.product in KEPT:
-            costs: dict[str, float] = {}
-            for x in netted:
-                costs[x.order_id] = costs.get(x.order_id, 0.0) + x.cost
-            for purchase_id, cost in costs.items():
-                purchase = self._as_stands(purchase_id)
-                purchase = replace(purchase, netted=round(purchase.netted + cost, 2))
-                purchase, less = self._charge(purchase)
-                self.store.put_order(purchase)
-                if purchase.id in self.orders:
-                    self.orders[purchase.id] = purchase
-                charges += less
-            if costs and self._pledges(order.symbol, order.product, "BUY", today):
-                charges += self._pledge_another(order.symbol, today)
-        charges = round(charges, 2)
-        return order, sold(done, today, charges), charges
-
-    def _pledge_another(self, symbol: str, today: str) -> float:
-        """The purchase that carried the day's pledge fee is sold: one that is still held carries
-        it. Returns what its charges changed by."""
-        for x in self._open_lots():
-            if (x.symbol, x.product, x.day) == (symbol, "MTF", today):
-                order, more = self._charge(replace(self._as_stands(x.order_id), pledge=True))
-                self.store.put_order(order)
-                if order.id in self.orders:
-                    self.orders[order.id] = order
-                return more
-        return 0.0
-
-    @staticmethod
-    def _traded(order: Order, fills: Iterable[Fill], value: float, *, netted: float) -> Order:
-        return replace(
-            order,
-            filled=order.filled + sum(f.qty for f in fills),
-            value=round(order.value + value, 2),
-            netted=round(order.netted + netted, 2),
-        )
-
-    def _charge(self, order: Order) -> tuple[Order, float]:
-        """Work out an order's charges again and share them over its lots, each with its own
-        tax. Returns the order and what the charges changed by."""
-        now = order.charges()
-        lots = _joined(self.store, order)
-        weights = lot_weights(
-            order.rates,
-            now,
-            sale=order.side == "SELL",
-            values=[(x.cost if order.opens else x.proceeds, x.intraday) for x in lots],
-        )
-        for lot, part in zip(lots, share_out(now.total, weights), strict=True):
-            self.store.put_lot(
-                replace(lot, charges=part) if order.opens else replace(lot, sale_charges=part)
-            )
-        return replace(order, charged=now.total), round(now.total - order.charged, 2)
-
-    def _move(self, order: Order, qty: int, m: Move, charges: float, now: int) -> None:
-        kinds: dict[Product, tuple[MoveKind, MoveKind]] = {
-            "DELIVERY": ("BUY", "SELL"),
-            "INTRADAY": ("MARGIN", "RELEASE"),
-            "MTF": ("FUNDED", "REPAID"),
-            "AUCTION": ("SHORTAGE", "AUCTION"),
-        }
-        due_on = self._clock.settlement_day(ms_to_ist(now).date()).isoformat()
-        self.store.add_move(
-            BankMove(
-                ts=now,
-                kind=kinds[order.product][not order.opens],
-                order_id=order.id,
-                symbol=order.symbol,
-                qty=qty,
-                cash=m.cash,
-                held=m.held,
-                due=m.due,
-                usable=m.usable,
-                due_on=due_on if m.due > 0 else None,
-                charges=charges,
-            )
-        )
+    def _adopt(self, written: Written) -> None:
+        """Take what the ledger wrote: the lots, the targets and stops, and the orders it
+        changed that still wait."""
+        self.lots, self.levels = written.lots, written.levels
+        for order in written.orders:
+            if order.id in self.orders:
+                self.orders[order.id] = order
 
     # -- targets and stops ------------------------------------------------------------------
 
@@ -1018,11 +819,6 @@ class ShareOrders:
         self.levels.pop((symbol, product), None)
         if levels != Levels():
             self.levels[symbol, product] = levels
-
-    def _drop_levels(self, symbol: str, product: Product) -> None:
-        """Once nothing is left to sell."""
-        if (symbol, product) in self.levels and not self._held(symbol, product):
-            self._keep_levels(symbol, product, Levels())
 
     def _watch_levels(self, key: str, q: ShareQuote, now: int, quality: Quality) -> bool:
         """Close what has reached its target, once someone trades at it, or its stop, at the
@@ -1322,7 +1118,7 @@ class ShareOrders:
         p = self._params()
         gets = price.to_close(-1 if short else 1)
         order = Order(
-            id=_new_id(),
+            id=new_id(),
             symbol=symbol,
             key=lots[0].key,
             side="BUY" if short else "SELL",
@@ -1343,31 +1139,14 @@ class ShareOrders:
         """Intraday shares that could not be closed are charged as a delivery. Those bought are
         kept and paid for in full. Those sold short are owed: what the auction may cost, less
         what they were sold for, is kept aside until it is held."""
-        at, symbol = self._clock.session_bounds(day)[1], lots[0].symbol
-        product: Product = "AUCTION" if lots[0].short else "DELIVERY"
-        with transaction(self.store.conn):
-            for order_id in dict.fromkeys(x.order_id for x in lots):
-                mine = [x for x in lots if x.order_id == order_id]
-                cost = round(sum(x.cost for x in mine), 2)
-                aside = 0.0
-                for x in mine:
-                    owed = 0.0
-                    if x.short:
-                        dearest = self._auction_price(self._last_price(x, day, at))
-                        owed = max(round(dearest * x.qty - x.cost, 2), 0.0)
-                    self.store.put_lot(replace(x, product=product, margin=owed))
-                    aside += owed - x.margin
-                order = self._as_stands(order_id)
-                order = replace(order, netted=round(order.netted - cost, 2))
-                order, charges = self._charge(order)
-                self.store.put_order(order)
-                paid = 0.0 if order.short else cost
-                move = Move(cash=round(-paid - charges, 2) + 0.0, held=round(aside, 2) + 0.0)
-                qty = sum(x.qty for x in mine)
-                self._move(replace(order, product=product), qty, move, charges, at)
-            self.lots = self._open_lots()
-            self._drop_levels(symbol, "INTRADAY")
-        if product == "AUCTION":
+        at, symbol, short = self._clock.session_bounds(day)[1], lots[0].symbol, lots[0].short
+
+        def owed(lot: Lot) -> float:
+            dearest = self._auction_price(self._last_price(lot, day, at))
+            return max(round(dearest * lot.qty - lot.cost, 2), 0.0)
+
+        self._adopt(self.ledger.left_open(lots, at, owed=owed))
+        if short:
             log.warning("paper %s sold short could not be bought back: to the auction", symbol)
         else:
             log.warning("paper %s bought intraday could not be sold: delivered", symbol)
@@ -1408,7 +1187,7 @@ class ShareOrders:
         p, at = self._params(), self._clock.session_bounds(due.on)[1]
         price = self._auction_price(close, highest)
         order = Order(
-            id=_new_id(),
+            id=new_id(),
             symbol=due.symbol,
             key=due.key,
             side="BUY",
@@ -1493,35 +1272,9 @@ class ShareOrders:
             costs[x.order_id] = costs.get(x.order_id, 0.0) + x.cost
         back = 0.0
         for purchase_id, cost in costs.items():
-            o = self._as_stands(purchase_id)
+            o = as_stands(self.store, purchase_id)
             back += o.charged - replace(o, netted=round(o.netted + cost, 2)).charges().total
         return back
-
-
-def _joined(store: ShareStore, order: Order) -> list[Lot]:
-    """An order's lots, those alike in all but their size made one: a waiting order fills in
-    many small parts at one price."""
-    out: dict[tuple[object, ...], Lot] = {}
-    for x in store.lots_of(order.id):
-        same = (
-            *(x.order_id, x.sale_id, x.price, x.sold_price, x.product, x.day, x.sold_day),
-            *(x.marked, x.call_due),
-        )
-        first = out.get(same)
-        if first is None:
-            out[same] = x
-            continue
-        out[same] = replace(
-            first,
-            qty=first.qty + x.qty,
-            charges=round(first.charges + x.charges, 2),
-            sale_charges=round(first.sale_charges + x.sale_charges, 2),
-            margin=round(first.margin + x.margin, 2),
-            borrowed=round(first.borrowed + x.borrowed, 2),
-            interest=round(first.interest + x.interest, 2),
-        )
-        store.drop_lot(x.id)
-    return list(out.values())
 
 
 def _reached(levels: Levels, q: ShareQuote, *, short: bool) -> Reason | None:

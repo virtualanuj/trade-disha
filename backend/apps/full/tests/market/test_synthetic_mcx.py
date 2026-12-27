@@ -50,7 +50,7 @@ def test_with_hours_enforced_mcx_is_quiet_outside_them(settings: FullSettings) -
         wait_until(
             lambda: (nse_of(s).last_index_tick_ts or 0) > (first or 0) + 200, what="more ticks"
         )
-        assert b.last_tick_ts is None
+        assert bullion_of(s).gaps.last_tick_ts is None
         status = bullion_of(s).status()
         assert status is not None
         assert status[0] in ("closed", "holiday")

@@ -23,13 +23,12 @@ from websockets.asyncio.client import connect as _ws_connect
 from tradedisha.coinbase.rest import VENUE_SUFFIX, number, product_id, utc_ms
 from tradedisha.core.connections.sources import world_future_key
 from tradedisha.core.feed.provider import Tick
+from tradedisha.core.feed.reconnect import Backoff, close_quietly
 
 log = logging.getLogger(__name__)
 
 SOCKET_URL = "wss://advanced-trade-ws.coinbase.com"  # the public one
 CHANNELS = frozenset({"ticker", "heartbeats"})  # all the client may subscribe to
-BACKOFF_START_S = 1.0
-BACKOFF_CAP_S = 60.0
 SILENCE_S = 15.0
 MAX_SPREAD = 0.005  # a wider quote (0.5 %) says little: the last trade is taken instead
 
@@ -123,16 +122,16 @@ class CoinbaseStream:
     async def close(self) -> None:
         self._closed = True
         if self._ws is not None:
-            await _close_quietly(self._ws)
+            await close_quietly(self._ws, "the Coinbase")
 
     async def ticks(self) -> AsyncIterator[Tick]:
         """Ticks across reconnects until `close()`. The wait doubles from 1 s to 60 s
         between attempts and starts again after a tick."""
-        delay = BACKOFF_START_S
+        backoff = Backoff()
         while True:
             try:
                 async for tick in self._connection():
-                    delay = BACKOFF_START_S
+                    backoff.reset()
                     yield tick
             except Exception as exc:
                 if not self._closed:
@@ -140,8 +139,7 @@ class CoinbaseStream:
                     log.warning("Coinbase stream dropped: %s%s", type(exc).__name__, detail)
             if self._closed:
                 return
-            await self._sleep(delay)
-            delay = min(delay * 2, BACKOFF_CAP_S)
+            await self._sleep(backoff.next())
             self.reconnects += 1
 
     async def _connection(self) -> AsyncIterator[Tick]:
@@ -160,11 +158,4 @@ class CoinbaseStream:
         finally:
             self.connected = False
             self._ws = None
-            await _close_quietly(ws)
-
-
-async def _close_quietly(ws: Socket) -> None:
-    try:
-        await ws.close()
-    except Exception as exc:
-        log.debug("closing the Coinbase socket: %s", type(exc).__name__)
+            await close_quietly(ws, "the Coinbase")

@@ -48,6 +48,40 @@ def test_the_bullion_book_hears_a_bias_after_the_signals(
     assert calls == ["signals", "book"]
 
 
+class _Marked(NoBook):
+    def __init__(self) -> None:
+        self.gaps = 0
+
+    def mark_gap(self) -> None:
+        self.gaps += 1
+
+
+def test_a_tick_that_ends_a_silence_no_timer_pass_saw_marks_the_open_trades(
+    client: TestClient,
+) -> None:
+    """A fast replay, or a loop that stalled: the book hears of the gap before the tick that
+    ends it can fill anything (spec §26), and the outage is in the log."""
+    td, desk = attach_desk(client)
+    desk.book = book = _Marked()
+    now = epoch_ms_now()
+    publish(client, Tick(key=GOLD_KEY, ts=now, ltp=135_000.0))
+    assert book.gaps == 0
+
+    publish(client, Tick(key=GOLD_KEY, ts=now + 60_000, ltp=135_010.0))
+
+    assert book.gaps == 1
+    rows = on_loop(
+        client,
+        lambda: [
+            tuple(r)
+            for r in td.session.conn.execute(
+                "SELECT kind, detail, source FROM feed_events WHERE kind LIKE 'bullion_gap%'"
+            )
+        ],
+    )
+    assert rows == [("bullion_gap", "gap_ms=60000", "bullion")]
+
+
 def test_a_bullion_market_runs_without_trades(client: TestClient) -> None:
     """Signals fire and the part says who owns a contract, with no book behind it."""
     app_state(client).session.trading = NoTrades()

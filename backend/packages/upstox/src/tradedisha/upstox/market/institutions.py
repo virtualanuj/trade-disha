@@ -15,7 +15,7 @@ import httpx
 
 from tradedisha.core.clock import ms_to_ist
 from tradedisha.core.market.institutions import Dealt, InstitutionDay, Investor
-from tradedisha.upstox.market.backfill import _bearer, _check
+from tradedisha.upstox.rest import bearer, data_of
 
 URLS: dict[Investor, str] = {
     "FII": "https://api.upstox.com/v2/market/fii",
@@ -48,9 +48,9 @@ async def _page(
     resp = await client.get(
         URLS[investor],
         params={"data_type": ",".join(ASKED[investor]), "interval": "1D", "from": to.isoformat()},
-        headers=_bearer(token),
+        headers=bearer(token),
     )
-    return parse_institution_days(investor, _check(resp, f"{investor} activity"))
+    return parse_institution_days(investor, data_of(resp, f"{investor} activity"))
 
 
 def parse_institution_days(

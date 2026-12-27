@@ -8,7 +8,6 @@ import json
 
 import pytest
 
-from tradedisha.coinbase.feed import stream as stream_mod
 from tradedisha.coinbase.feed.stream import (
     CHANNELS,
     SOCKET_URL,
@@ -137,4 +136,9 @@ async def test_connected_while_the_socket_is_open() -> None:
     h = Harness([FakeSocket([ticker(GOLD, "10", "10.02")])])
     seen = [h.stream.connected async for _ in h.stream.ticks()]
     assert (seen, h.stream.connected) == ([True], False)
-    assert stream_mod.BACKOFF_CAP_S == 60
+
+
+async def test_the_wait_between_sockets_doubles_up_to_a_minute() -> None:
+    h = Harness([FakeSocket([]) for _ in range(8)])
+    assert await h.run() == []
+    assert h.sleeps == [1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 60.0, 60.0]

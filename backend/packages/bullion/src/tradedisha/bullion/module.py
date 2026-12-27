@@ -46,6 +46,7 @@ class BullionModule(AppModule):
     latency_hops = (*market_hops("mcx"), "bullion_eval_lag")
     # MCX's feed going silent during its hours: the start and end, paired into one row
     event_kinds = (
+        EventKind("bullion_gap", "MCX feed silent, seen late", problem=True, market="MCX"),
         EventKind("bullion_gap_start", "MCX feed silent", market="MCX", edge="start"),
         EventKind("bullion_gap_end", "MCX feed back", market="MCX", edge="end"),
     )

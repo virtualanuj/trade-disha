@@ -49,8 +49,7 @@ def with_bullion(client: TestClient) -> tuple[AppState, BullionTracker]:
         {"GOLD": bullion_contract("GOLD"), "SILVER": bullion_contract("SILVER")},
         on_candle=bullion_of(td.session).on_candle,
     )
-    bullion_of(td.session).tracker = tracker
-    td.session.tick_bus.subscribe(tracker.on_tick)
+    bullion_of(td.session).listen(tracker)
     return td, tracker
 
 
@@ -75,7 +74,6 @@ def hours_session(tmp_path: Path, start_ms: int, app: str) -> tuple[Session, Dri
     tracker = BullionTracker(
         {"GOLD": bullion_contract("GOLD"), "SILVER": bullion_contract("SILVER")}
     )
-    bullion_of(session).tracker = tracker
     session.tick_bus.subscribe(session._on_tick)  # as `_start` wires them
-    session.tick_bus.subscribe(tracker.on_tick)
+    bullion_of(session).listen(tracker)
     return session, driven

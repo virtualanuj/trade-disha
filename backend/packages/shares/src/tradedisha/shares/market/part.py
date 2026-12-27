@@ -34,6 +34,7 @@ from tradedisha.core.feed.synthetic import SyntheticUniverse
 from tradedisha.core.instruments.models import Instrument
 from tradedisha.core.market.candles import MINUTE_MS, Candle
 from tradedisha.core.market.days import NSE
+from tradedisha.core.market.gap_watch import GapEvents, GapWatch
 from tradedisha.core.modules import Banner, MarketPart
 from tradedisha.core.store.ticks import SHARE_PREFIX, TickTable
 from tradedisha.shares.config import SharesSettings
@@ -137,9 +138,16 @@ class SharesMarket(MarketPart):
         # the list: those added by hand, those held, then the F&O stocks
         self.keys: list[str] = []
         self.reason: str | None = "shares have not started yet"
-        self.last_tick_ts: int | None = None
-        self.gap_since: int | None = None
-        self._was_live = False
+        self.gaps = GapWatch(
+            GapEvents(self.name, start="share_gap_start", end="share_gap_end", late="share_gap"),
+            self.session.feed_log,
+            now_ms=self.clock.now_ms,
+            max_age_ms=lambda: self.settings.shares_live_max_tick_age_ms,
+            connected=self.session.connected,
+            expecting=self._expecting_ticks,
+            on_start=self._mark_gap,
+            on_end=lambda start, end: self._ask_again(),
+        )
         self._watches: dict[str, set[Watch]] = {}
         self._fetched: dict[str, list[Candle]] = {}  # the broker's minutes of today, by key
         self._fetched_at: dict[str, int] = {}
@@ -315,7 +323,7 @@ class SharesMarket(MarketPart):
         key = st.tick.key
         if self.tracker is None or key not in self.tracker.states:
             return
-        self.last_tick_ts = max(st.tick.ts, self.last_tick_ts or 0)
+        self.gaps.note_tick(st.tick.ts)
         self.tracker.on_tick(st)
         if self.book is not None:
             self.book.on_tick(st)
@@ -660,13 +668,9 @@ class SharesMarket(MarketPart):
             market = self.clock.status()
             if market != "live":
                 return ("holiday" if market == "holiday" else "closed"), None
-        last = self.last_tick_ts
-        fresh = (
-            self.session.connected()
-            and last is not None
-            and self.clock.now_ms() - last <= self.settings.shares_live_max_tick_age_ms
-        )
-        return ("live", None) if fresh else ("stale", self.gap_since or last)
+        if self.gaps.fresh():
+            return "live", None
+        return "stale", self.gaps.since or self.gaps.last_tick_ts
 
     def phase(self) -> Phase | None:
         """The session of the shares with a closing auction (spec §8.16); None: not loaded."""
@@ -681,32 +685,24 @@ class SharesMarket(MarketPart):
     def track_gaps(self) -> None:
         """Log an outage's start and end; at its end, the shares on a page ask for the
         minutes it missed."""
-        status = self.status()
-        if status is None:
-            return
-        state, now = status[0], self.clock.now_ms()
-        if state == "live":
-            self._was_live = True
-            if self.gap_since is not None:
-                self._log("share_gap_end", f"gap_ms={now - self.gap_since}")
-                self.gap_since = None
-                self._fetched_at.clear()
-                for held in self._watches.values():
-                    for w in held:
-                        w.mark_stale()
-        elif state == "stale":
-            if self.gap_since is None and self._was_live:
-                self.gap_since = self.last_tick_ts or now
-                if self.book is not None:
-                    self.book.mark_gap()
-                self._log("share_gap_start", f"last_tick_ts={self.last_tick_ts}")
-        else:  # the market closed: an outage in progress ends with it
-            if self.gap_since is not None:
-                self._log("share_gap_end", "market_closed")
-            self.gap_since, self._was_live = None, False
+        if self.tracker is not None:
+            self.gaps.track()
 
-    def _log(self, kind: str, detail: str) -> None:
-        self.session.feed_log.write(epoch_ms_now(), kind, detail, source=self.name)
+    def _expecting_ticks(self) -> bool:
+        """Silence outside the market's hours is no outage."""
+        return not self.session.enforce_hours or self.clock.status() == "live"
+
+    def _mark_gap(self) -> None:
+        """The next fill of each order is `after_gap`."""
+        if self.book is not None:
+            self.book.mark_gap()
+
+    def _ask_again(self) -> None:
+        """The feed is back: the minutes fetched before the outage are out of date."""
+        self._fetched_at.clear()
+        for held in self._watches.values():
+            for w in held:
+                w.mark_stale()
 
     def banner(self, started: bool) -> Banner | None:
         """The market's session first, then a start that has not happened, then a gap."""

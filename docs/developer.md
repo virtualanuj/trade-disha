@@ -95,7 +95,9 @@ order:
 - `starting_keys()`: the keys it wants, on which role, under its owner names;
   `side_key()` and `unrecorded()`: how its ticks are kept;
 - `note_tick()` for liveness, then the half-second housekeeping in three phases:
-  `close_minutes()`, `timers()`, `track_gaps()`;
+  `close_minutes()`, `timers()`, `track_gaps()`. Liveness and outages are one rule for every
+  market, `core:market/gap_watch.py:GapWatch` (spec §4.2): each part holds one as `gaps`, fed by
+  its own ticks and given its own hours, age and event kinds;
 - `gap_builders()` and `after_repair()` for a feed gap, `live()`, `banner()` and
   `health_part()` for the page, `trading()` for its paper trades.
 
@@ -328,7 +330,8 @@ Tests: `backend/apps/full/tests/market/test_session_order.py`,
    - `upstox:feed/client.py:UpstoxProvider`: the live socket, opened by
      `UpstoxConnection.open_stream`. Protobuf messages
      (`upstox:feed/proto/`, generated) are turned into ticks by `decode` → `_tick` →
-     `_from_market` / `_from_ltpc`. It reconnects with backoff inside `ticks()`.
+     `_from_market` / `_from_ltpc`. It reconnects with backoff inside `ticks()`; the wait and
+     the closing of the socket left are every stream's (`core:feed/reconnect.py`, spec §6.4).
    - `core:feed/synthetic.py`: a seeded random walk, for development and tests. NIFTY's
      contracts come from `nse:instruments/synthetic_master.py`; with `synthetic_mcx` the
      bullion and macro ones are generated too (`macro:instruments/synthetic_master.py`,

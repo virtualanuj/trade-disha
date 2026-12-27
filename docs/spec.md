@@ -670,6 +670,29 @@ options then stop with the index, a few minutes early on a special session. The 
 `MCX_CLOSE` and `MARKET_CLOSE` are the usual ones. The tools read the same two lists; the NSE
 currency futures' synthetic walk reads NSE's file alone.
 
+### 4.2 One watch for each market's outages
+
+Each market judges its feed on its own ticks against its own hours (the indices here, MCX in
+§23.2, the shares in §32.2), with one rule: `core:market/gap_watch.py:GapWatch`. A market gives
+its watch the clock, the age past which a tick is old, whether the connection is up, whether it is
+in its hours, the `feed_events` kinds it declares (§13.1), and what to do when an outage starts and
+when it ends. The watch names no market.
+
+- **Fresh** is connected and a tick of the market within its age. The hours are not read: a market
+  that ticks is fresh at any hour.
+- **By the timer.** Every half second, in the market's hours: once ticks have flowed, a feed that
+  is no longer fresh starts an outage, from its last tick (`…_gap_start`), and the next pass that
+  finds it fresh ends it (`…_gap_end`, with its length).
+- **By the next tick.** A silence no timer pass fell inside (a fast replay, a loop that stalled) is
+  seen when the tick that ends it arrives more than the age after the one before: start and end at
+  once, logged as one row (`feed_gap`, `bullion_gap`, `share_gap`).
+- **At its start** the market marks its open trades, so each one's next fill is `after_gap`; on
+  the tick path this is done before anything can fill on that tick. **At its end** the minutes
+  between are put back (§5.3; the shares ask again for the open share's minutes).
+- **Out of hours** silence is no outage. One in progress ends with the hours (`market_closed`),
+  with nothing to put back, and the next hours start over: quiet before their first tick is no
+  outage either.
+
 ---
 
 # Part II. Core
@@ -939,6 +962,15 @@ no one-year range, so those read "—".
   (§26). Without `replay_date` the day is the latest recorded in the first market's table:
   `ticks` in the full and NSE apps, `share_ticks` in the shares app, `bullion_ticks` in the bullion
   app.
+
+### 6.4 Between two connections
+
+A connector's stream keeps its own loop, as each has its own handshake. What it does between two
+connections is the same for all (`core:feed/reconnect.py`): it closes the socket it is leaving,
+whatever became of it (`close_quietly`), and waits before the next attempt (`Backoff`). The wait
+doubles from 1 s up to the stream's cap (30 s for the exchange feed, 60 s for the spot and world
+prices) and starts again at 1 s once a price arrives. A frame without a price is no reason to
+start again: a server that greets every socket and then drops it would be asked every second.
 
 ---
 
@@ -1635,8 +1667,12 @@ keeps its usual morning and the banks are open (`MarketClock.settlement_day`, §
 What shares bought with borrowed money move is in §8.15.
 
 Each fill writes the order, its lots, their charges and one `bank_moves` row in one transaction, so
-what is stored always adds up. A fill that cannot be written is undone as a whole, and the book
-reads its orders, lots and levels again from what is stored. The money a waiting order would need is kept free for it
+what is stored always adds up. The ledger does the writing (`trade:shares/ledger.py:FillLedger`): it
+reads the database alone, never the book in memory, and hands back what it wrote (the lots open,
+the targets and stops, and any other order whose charges the fill changed). The book takes that
+into memory once the transaction is through, so a fill that cannot be written is undone as a whole
+and leaves the book as it was. Intraday shares left open at the day's end are delivered, or sent to
+the auction, the same way. The money a waiting order would need is kept free for it
 (`paper_orders.reserved`; the bank's `on_orders`) and is free again as it fills or ends.
 
 **Charges** (`trade:shares/charges.py`, from `trade.share_charges`; the SEBI fee, GST and square-off
@@ -3285,7 +3321,8 @@ bias, signals or paper trades, and nothing about it is stored.
   its `AppModule` or `ConnectorDeclaration`; core's in `CORE_EVENT_KINDS`): the label,
   whether it is a problem, and for a gap's start and end (`edge`) the market whose feed
   went silent, so `core:api/logs.py` pairs and names them without knowing the markets.
-  nse declares `feed_gap*`, `backfill` and `next_chain`; bullion `bullion_gap*`; upstox
+  nse declares `feed_gap*`, `backfill` and `next_chain`; bullion `bullion_gap*`; shares
+  `share_gap*`; upstox
   `logout` and `login_change`; core `session_start`, `session_stop`, `recentre`, `gap_backfill` and
   `ticks_pruned`. A re-centre or a gap's backfill names the market it was for. The kinds
   are read from every installed package, so another app's events still pair and read as
@@ -4596,7 +4633,8 @@ runs it without NSE.
   and a bullion tick arrived within `bullion_live_max_tick_age_ms` (15 s); otherwise `stale`,
   `closed` or `holiday`. Where hours are not enforced (the synthetic feed by default, §4) MCX
   counts as open at any hour. An MCX outage is logged to `feed_events`
-  (`bullion_gap_start`/`bullion_gap_end`) and acts on bullion alone: while bullion is not live
+  (`bullion_gap_start`/`bullion_gap_end`, or `bullion_gap` when only the next tick showed it;
+  §4.2) and acts on bullion alone: while bullion is not live
   no bullion signal fires and no bullion paper trade opens or closes by hand, and a bullion
   trade's first exit after the gap is marked `after_gap` (§26, §8.1). The index side is
   untouched: no index degraded mode.
@@ -5184,7 +5222,8 @@ side market (§5.1): no share's tick reaches NIFTY's candles, bias, liveness or 
 - **Liveness** is the shares' own: a tick of any share on the list within
   `shares_live_max_tick_age_ms`, while connected. The state is `live`, `stale`, `closed` or
   `holiday`, in the health's `shares` with the time the prices went stale, or the reason shares are
-  not loaded. An outage's start and end are in `feed_events` (`share_gap_start`, `share_gap_end`).
+  not loaded. An outage's start and end are in `feed_events` (`share_gap_start`, `share_gap_end`;
+  `share_gap` when only the next tick showed it, §4.2).
 - **Alone or beside others.** In the shares app this market gives the clock, the banner and `feed
   live` (§2.2), and a list that cannot be read stops the start. Beside other markets every step
   fails soft: the reason is shown and the other markets start.

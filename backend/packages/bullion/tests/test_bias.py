@@ -217,12 +217,11 @@ def test_offset_zero_runs_on_the_next_pass_and_a_change_applies_next_minute(
     assert len(h.engine.run_due(last + 2 * M + 30_000)) == 1
 
 
-def test_each_evaluated_minute_adds_its_chart_lines(tmp_path: Path) -> None:
+def test_each_evaluated_minute_carries_its_chart_lines(tmp_path: Path) -> None:
     h = BiasHarness(tmp_path, offset=0)
     last = h.seed("GOLD", GOLD_KEY)
-    for minute in (last - M, last):
-        h.engine.evaluate("GOLD", minute)
-    assert [line.minute_ts for line in h.engine.overlays["GOLD"]] == [last - M, last]
+    lines = [h.engine.evaluate("GOLD", minute).overlays for minute in (last - M, last)]
+    assert [line.minute_ts for line in lines] == [last - M, last]
 
 
 def test_bullion_candle_closes_reach_the_queue(tmp_path: Path) -> None:

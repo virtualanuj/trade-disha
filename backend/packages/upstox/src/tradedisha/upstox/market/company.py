@@ -17,7 +17,7 @@ from typing import Any
 import httpx
 
 from tradedisha.core.engine.share_book import CompanyEvent
-from tradedisha.upstox.market.backfill import _bearer, _check
+from tradedisha.upstox.rest import bearer, data_of
 
 log = logging.getLogger(__name__)
 
@@ -28,8 +28,8 @@ NOT_SHARES = ("preference", "debenture")  # a bonus may be of these: no more sha
 async def fetch_company_events(
     client: httpx.AsyncClient, token: str, isin: str
 ) -> list[CompanyEvent]:
-    resp = await client.get(URL.format(isin=isin), headers=_bearer(token))
-    return parse_company_events(_check(resp, f"company events of {isin}"))
+    resp = await client.get(URL.format(isin=isin), headers=bearer(token))
+    return parse_company_events(data_of(resp, f"company events of {isin}"))
 
 
 def parse_company_events(data: Any) -> list[CompanyEvent]:  # noqa: ANN401 -- the broker's JSON

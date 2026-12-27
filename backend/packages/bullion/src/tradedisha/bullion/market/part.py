@@ -50,11 +50,13 @@ from tradedisha.core.connections.sources import (
 )
 from tradedisha.core.engine.signal_common import Signal
 from tradedisha.core.engine.trading import MarketTrading, Price, TradeSource
+from tradedisha.core.feed.bus import StampedTick
 from tradedisha.core.feed.provider import SubscriptionChange
 from tradedisha.core.feed.synthetic import SyntheticUniverse
 from tradedisha.core.indicators import IndicatorResult
 from tradedisha.core.instruments.models import Instrument
 from tradedisha.core.market.candles import MINUTE_MS, Candle, CandleBuilder
+from tradedisha.core.market.gap_watch import GapEvents, GapWatch
 from tradedisha.core.modules import Banner, GapBuilder, MarketPart
 from tradedisha.core.parameters.model import Trend
 from tradedisha.core.store.ticks import TickTable, day_bounds_ms
@@ -125,6 +127,7 @@ class BullionMarket(MarketPart):
 
     def _clear(self) -> None:
         self.tracker: BullionTracker | None = None  # GOLD, GOLDM, SILVER, SILVERM (§23)
+        self.gaps = self._new_watch()
         self.desk: BullionDesk | None = None  # bullion bias, signals, paper (§26)
         self.chains: BullionChains | None = None  # GOLD and SILVER's MCX options
         self.world: WorldTracker | None = None  # spot gold and silver, `spot_metals`
@@ -226,11 +229,18 @@ class BullionMarket(MarketPart):
         log.info("bullion: %d minutes of book restored from recorded ticks", restored)
         return restored
 
+    def listen(self, tracker: BullionTracker) -> None:
+        """Take a tracker and put it on the tick bus, behind bullion's liveness: a tick that
+        ends a silence marks the open trades before anything fills on it."""
+        self.tracker = tracker
+        self.gaps = self._new_watch()  # a new tracker has seen no tick, nor an outage
+        self.session.tick_bus.subscribe(self._note_tick)
+        self.session.tick_bus.subscribe(tracker.on_tick)
+
     def attach(self, tracker: BullionTracker) -> None:
         """Wire the bullion tracker and its trading desk onto the tick bus."""
         s = self.session
-        self.tracker = tracker
-        s.tick_bus.subscribe(tracker.on_tick)
+        self.listen(tracker)
         # Stored keyed by the MCX key, so they survive a restart; never the shared builder.
         tracker.candles.on_close(s.candle_store.write)
         for metal in tracker.contracts:
@@ -669,15 +679,9 @@ class BullionMarket(MarketPart):
                 return "holiday", None
             if market != "live":
                 return "closed", None
-        last = b.last_tick_ts
-        fresh = (
-            self.session.connected()
-            and last is not None
-            and self.session.clock.now_ms() - last <= self.settings.bullion_live_max_tick_age_ms
-        )
-        if fresh:
+        if self.gaps.fresh():
             return "live", None
-        return "stale", b.gap_since or last
+        return "stale", self.gaps.since or self.gaps.last_tick_ts
 
     def live(self) -> bool:
         status = self.status()
@@ -685,38 +689,37 @@ class BullionMarket(MarketPart):
 
     def track_gaps(self) -> None:
         """Log MCX outages to `feed_events`, and mark the desk's open trades."""
-        b = self.tracker
-        status = self.status()
-        if b is None or status is None:
-            return
-        log_ = self.session.feed_log
-        state = status[0]
-        if state == "live":
-            b.was_live = True
-            if b.gap_since is not None:
-                now = self.session.clock.now_ms()
-                log_.write(
-                    epoch_ms_now(),
-                    "bullion_gap_end",
-                    f"gap_ms={now - b.gap_since}",
-                    source="bullion",
-                )
-                self.session.gap_over("mcx", b.gap_since, now)
-                b.gap_since = None
-        elif state == "stale":
-            if b.gap_since is None and b.was_live:
-                last = b.last_tick_ts
-                b.gap_since = last if last is not None else self.session.clock.now_ms()
-                if self.desk is not None:
-                    self.desk.book.mark_gap()
-                log_.write(
-                    epoch_ms_now(), "bullion_gap_start", f"last_tick_ts={last}", source="bullion"
-                )
-        else:  # MCX closed: an outage in progress ends with the session
-            if b.gap_since is not None:
-                log_.write(epoch_ms_now(), "bullion_gap_end", "market_closed", source="bullion")
-            b.gap_since = None
-            b.was_live = False
+        if self.tracker is not None:
+            self.gaps.track()
+
+    def _new_watch(self) -> GapWatch:
+        """MCX's outages, judged on the four contracts' ticks against MCX's hours."""
+        return GapWatch(
+            GapEvents(
+                "bullion", start="bullion_gap_start", end="bullion_gap_end", late="bullion_gap"
+            ),
+            self.session.feed_log,
+            now_ms=self.session.clock.now_ms,
+            max_age_ms=lambda: self.settings.bullion_live_max_tick_age_ms,
+            connected=self.session.connected,
+            expecting=self._expecting_ticks,
+            on_start=self._mark_gap,
+            on_end=lambda start, end: self.session.gap_over("mcx", start, end),
+        )
+
+    def _expecting_ticks(self) -> bool:
+        """Silence outside MCX's hours is no outage."""
+        return not self.session.enforce_hours or self.mcx_clock.status() == "live"
+
+    def _mark_gap(self) -> None:
+        """The next fill of each open trade is `after_gap`."""
+        if self.desk is not None:
+            self.desk.book.mark_gap()
+
+    def _note_tick(self, st: StampedTick) -> None:
+        """Bullion's liveness: a tick of one of the four contracts, either month."""
+        if self.tracker is not None and st.tick.key in self.tracker.keys:
+            self.gaps.note_tick(st.tick.ts)
 
     def banner(self, started: bool) -> Banner | None:
         """Where bullion is the app's first market: MCX's session first, then a start that

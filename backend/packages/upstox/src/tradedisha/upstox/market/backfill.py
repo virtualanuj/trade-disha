@@ -15,9 +15,10 @@ from urllib.parse import quote
 
 import httpx
 
-from tradedisha.core.connections.sources import LoginNeededError, OptionSnapshot
+from tradedisha.core.connections.sources import OptionSnapshot
 from tradedisha.core.market.candles import MINUTE_MS, Candle
 from tradedisha.upstox.feed.history import EXPIRED_MINUTES, expired_key
+from tradedisha.upstox.rest import bearer, data_of
 
 log = logging.getLogger(__name__)
 
@@ -26,17 +27,6 @@ CHAIN_URL = "https://api.upstox.com/v2/option/chain"
 DAILY_URL = "https://api.upstox.com/v3/historical-candle/{key}/days/1/{to}/{frm}"
 MINUTES_URL = "https://api.upstox.com/v3/historical-candle/{key}/minutes/1/{to}/{frm}"
 YEAR_DAYS = 365
-
-
-def _bearer(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}", "Accept": "application/json"}
-
-
-def _check(resp: httpx.Response, what: str) -> Any:  # noqa: ANN401 - decoded JSON
-    if resp.status_code == 401:
-        raise LoginNeededError(f"{what} rejected")
-    resp.raise_for_status()
-    return resp.json().get("data")
 
 
 # -- candles ----------------------------------------------------------------------
@@ -72,7 +62,7 @@ async def fetch_intraday_candles(
     client: httpx.AsyncClient, token: str, key: str, *, before_ms: int
 ) -> list[Candle]:
     url = INTRADAY_URL.format(key=quote(key, safe=""))
-    data = _check(await client.get(url, headers=_bearer(token)), "candle request")
+    data = data_of(await client.get(url, headers=bearer(token)), "candle request")
     return parse_candles(key, (data or {}).get("candles") or [], before_ms=before_ms)
 
 
@@ -98,7 +88,7 @@ async def fetch_days_candles(
     if expired_on is not None:
         template, asked = EXPIRED_MINUTES, expired_key(key, expired_on)
     url = template.format(key=quote(asked, safe=""), to=last.isoformat(), frm=first.isoformat())
-    data = _check(await client.get(url, headers=_bearer(token)), "candle request")
+    data = data_of(await client.get(url, headers=bearer(token)), "candle request")
     return parse_candles(key, (data or {}).get("candles") or [], before_ms=2**62)
 
 
@@ -107,7 +97,7 @@ async def fetch_daily_candles(
 ) -> list[Candle]:
     """One candle per trading day, oldest first, each at its day's midnight (IST)."""
     url = DAILY_URL.format(key=quote(key, safe=""), to=last.isoformat(), frm=first.isoformat())
-    data = _check(await client.get(url, headers=_bearer(token)), "daily candle request")
+    data = data_of(await client.get(url, headers=bearer(token)), "daily candle request")
     return parse_candles(key, (data or {}).get("candles") or [], before_ms=2**62)
 
 
@@ -141,7 +131,7 @@ async def fetch_52w_range(
         to=(today - timedelta(days=1)).isoformat(),
         frm=(today - timedelta(days=YEAR_DAYS)).isoformat(),
     )
-    data = _check(await client.get(url, headers=_bearer(token)), "daily candle request")
+    data = data_of(await client.get(url, headers=bearer(token)), "daily candle request")
     return parse_range((data or {}).get("candles") or [], traded_only=traded_only)
 
 
@@ -182,6 +172,6 @@ async def fetch_option_chain(
     resp = await client.get(
         CHAIN_URL,
         params={"instrument_key": underlying_key, "expiry_date": expiry.isoformat()},
-        headers=_bearer(token),
+        headers=bearer(token),
     )
-    return parse_chain(_check(resp, "option-chain request") or [])
+    return parse_chain(data_of(resp, "option-chain request") or [])

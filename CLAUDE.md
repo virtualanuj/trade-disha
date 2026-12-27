@@ -307,7 +307,8 @@ Things that are easy to get wrong, by package.
   `with conn:` (in autocommit mode it opens nothing and commits an enclosing transaction).
 - **Write, then adopt** (spec §28): a change is written to the database first and put in memory
   and on the page after, so a write that fails leaves them agreeing (`PaperTradeManager._save`;
-  a share fill that fails reloads the book).
+  a share fill is written by `trade:shares/ledger.py`, which reads the database alone, and the
+  book takes what it wrote after the commit).
   Raw ticks are pruned per **tick store** (`AppModule.tick_stores`, `core:store/owners.py`;
   spec §9.2): a side-market key's owners are recorded per day in `tick_owners` from the
   hub (each part's `owners` names its hub owners; a new owner name goes there), and a row

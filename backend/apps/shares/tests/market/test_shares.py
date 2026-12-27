@@ -170,6 +170,27 @@ async def test_an_outage_is_logged_and_the_open_share_is_repaired(tmp_path: Path
     part.unwatch(watch)
 
 
+async def test_a_silence_no_timer_pass_saw_is_logged_on_the_next_tick(tmp_path: Path) -> None:
+    """A fast replay, or a loop that stalled: the tick that ends the silence is the first to
+    show it, and the open share's minutes are asked for again all the same."""
+    session, driven, _ = live_session(tmp_path)
+    part = shares_of(session)
+    await part.load(DAY)
+    session.health = lambda: FeedHealth("connected", None, 0, 0, "upstox")  # type: ignore[method-assign]
+    watch = part.watch(RELIANCE)
+    publish_share(session, driven, RELIANCE, at(10, 1), 2_950.0)
+    await part.fetch_minutes(RELIANCE)
+    watch.take_stale()
+
+    publish_share(session, driven, RELIANCE, at(10, 5), 2_951.0)
+
+    rows = session.conn.execute("SELECT kind, detail, source FROM feed_events ORDER BY ts")
+    assert [tuple(r) for r in rows] == [("share_gap", "gap_ms=240000", "shares")]
+    assert part.live()
+    assert watch.take_stale()
+    part.unwatch(watch)
+
+
 async def test_the_shares_app_replays_its_own_latest_day(tmp_path: Path) -> None:
     session = recorded_session(tmp_path, "shares")
     await play_out(session)
