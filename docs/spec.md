@@ -53,8 +53,9 @@ the same bus to a tracker and a table of their own.
               panels, option chain, Trade page
 ```
 
-Single process, single user, runs on the trader's Mac. All state is in memory during the
-session and persisted to one SQLite file. The frontend never talks to Upstox directly.
+Single process, for one trader's own use, on the trader's Mac or a machine of their own
+(§2.4). All state is in memory during the session and persisted to one SQLite database, in
+two files (§9.1). The frontend never talks to Upstox directly.
 
 The process runs one **app** (`TRADEDISHA_APP`): `full` (NIFTY, NSE's shares and MCX), `nse`,
 `shares` or `bullion`, or several as one (`nse,bullion`).

@@ -29,7 +29,7 @@ force are whatever the Config drawer last saved.
 TradeDisha is a set of Python packages and one React page, put together into four **apps**:
 `full` (NIFTY options, NSE's shares and MCX gold and silver), `nse` (NIFTY alone), `shares`
 (NSE's shares alone) and `bullion` (gold and silver alone). An app is one process (FastAPI,
-asyncio, one SQLite file) and its own page; the apps on one machine use one database, one at a
+asyncio, one SQLite database in two files, spec §9.1) and its own page; the apps on one machine use one database, one at a
 time.
 
 ### The packages

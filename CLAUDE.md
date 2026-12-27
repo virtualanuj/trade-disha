@@ -10,7 +10,7 @@ TradeDisha is a single-user, localhost trading assistant for NSE index options
 1-minute close, raises buy-call / buy-put signals with the evidence shown, and tracks
 paper trades. It does the same for MCX gold and silver futures (buy or sell the near-month
 future, MCX tabs), and shows NSE's shares live on a tab of their own, paper-traded by hand
-(no signals). One Python process (FastAPI + asyncio + one SQLite file) and one React page.
+(no signals). One Python process (FastAPI + asyncio + one SQLite database, in two files) and one React page.
 
 **Hard rule: there is no real-order code path, and none is ever added, not even behind a
 flag.** The Upstox code covers auth, market data, instruments and candles only.
@@ -559,9 +559,7 @@ Things that are easy to get wrong, by package.
   analysis, rerun with `nse:tools/research.py signals`), `docs/strike_ladder_analysis.md`
   an analysis of ATM ±3 signals (not built), `docs/deploy.md` where the app can
   run (enhancements 86 and 111; its Part 3, a cloud server, and Part 4, the Mac over Tailscale, are not
-  set up), `docs/tdv2.md`
-  the plan for enhancement 77 (the full, NSE-only and bullion-only apps; built, kept as a
-  record).
+  set up).
 - **Enhancements are documented in enhancements.md, as a companion to intent.md.** A new
   request gets its own numbered item there: what was asked, what was decided (with the
   owner, and the builder's calls) and where it is built. Do not edit intent.md for it.

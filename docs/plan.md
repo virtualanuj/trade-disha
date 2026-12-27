@@ -165,10 +165,15 @@ In the order they were built; the sections below follow the same order.
 | E103 | Paper trading NSE shares: app lists, seeing shares, buying and selling, company events, short selling, margin funding, auctions | 24/12/2026, code review 25/12/2026 | built; the auctions, the charges and the disk's growth still to be seen live |
 | — | Docs compaction | 25/12/2026 | done |
 | E104 | Run only the tests a change needs | 25/12/2026 | built: `make test`, `make check` in half the time, each test in the smallest app that can run it, and the costly files split |
+| E105–E107 | Working on it from a new machine; a licence and a footer; a disclaimer to accept each day | 25/12/2026 | built |
 | E108 | Sign in with an authenticator code | 25/12/2026 | built; still to be seen on a server (E86) |
+| E109–E110 | Fixes from a review; the Data view's sources and room | 26/12/2026 | built |
 | E111 | The app and its deployment kept apart | 26/12/2026 | built |
 | E112 | An analysis of signal accuracy, and the report that reruns it | 26/12/2026 | built; its recommendations are the owner's to decide |
 | E113 | A range for the entry bias | 26/12/2026 | built; off (the ceiling is 1.0) until the owner sets one |
+| E114 | A review of the code's quality, in five parts | 27/12/2026 | built; the larger restructuring is deferred |
+| E115 | The books in a file of their own, backed up daily | 27/12/2026 | built; the live database is still to be divided (`make split`) |
+| — | Docs compaction | 27/12/2026 | done |
 | E86 | A cloud server | — | planned: [deploy.md](deploy.md), Part 3; or the Mac over Tailscale, Part 4 |
 | S3 | Switch the trigger on, on evidence | — | planned: after five live sessions of shadow data |
 
@@ -1383,7 +1388,7 @@ waits for the owner, and the report recommends against it for these weights.
 ## Docs baseline (16/12/2026)
 
 **Goal:** a clean starting point for enhancement 77 (the apps: full, NSE only, bullion
-only; planned in [tdv2.md](tdv2.md)), so the module split starts from documents that say
+only; planned in tdv2.md), so the module split starts from documents that say
 what the app is, not how it got there.
 
 **Done:** documents only; no code changed.
@@ -1402,9 +1407,308 @@ what the app is, not how it got there.
 - `tdv2.md`: the review's fixes and the owner's answers of 16/12/2026 (decisions 13 and
   14: a manual daily login on a server, and lean per-app checks on every `make check`).
 
+## E77 — The owner's decisions, the builder's calls and what was found (16 to 19/12/2026)
+
+Enhancement 77 (the apps: full, NSE only, bullion only) was planned in a document of its own,
+`tdv2.md`, which the entries below name. Its design went into spec.md, its requirement into
+intent.md and its steps into the milestones E77.1 to E77.11d here. What only it held is kept in
+this section, as it was written, so some of it has since changed: the ETFs left the app (E78), the
+server's plan is deploy.md (E86), the app has a sign-in (E108) and a fourth app, `shares` (E103).
+The whole document, with its target structure, risks and checks, is in git:
+`git show ed20db4:docs/tdv2.md`.
+
+**The owner's decisions (16/12/2026):**
+1. **Macro is a shared module in every app.** It covers the NSE currency futures (dollar
+   proxy, USD/INR) and MCX crude, so the bullion app keeps its dollar vote.
+2. **The ETFs (GOLDBEES and SILVERBEES) belong to nse.** (Since removed from the app,
+   17/12/2026, enhancement 78; the rest of this plan no longer counts them.)
+3. **Headlines are common** to every app, in core.
+4. **Build-time composition.** The build is the same for every app, and the app's name
+   decides what goes in. An app is one market or a combination of markets.
+   `make build APP=full|nse|bullion` writes `dist/<app>/`.
+5. **Deployment.**
+   - An app runs on the Mac or on a cloud server.
+   - On one machine, one app runs at a time. Every app on that machine uses the
+     machine's one database, and the owner may switch apps from day to day.
+     (Owner, 18/12/2026: documented, not enforced, for now. Two apps at once on one
+     database would record the shared macro ticks in `bullion_ticks` twice (no unique
+     key), let one app's parameter save undo the other's (a version carries every
+     section as the saving app loaded it), split the Upstox login and the two sockets,
+     and race the bank's funds check.)
+   - Apps on different machines run at the same time, each with its own database.
+   - Nothing is shared or synced between machines, and no history is pulled from one
+     machine to another.
+   - Any app, in any combination, can be deployed on either. A cloud server's app is
+     opened over the public internet, for the owner's own use.
+6. **A synthetic MCX feed is added**, so the bullion app runs and is tested without the
+   market.
+7. **Development uses the full app.** `make check` adds a gate per app that proves the
+   separation.
+8. **spec.md becomes one spec in parts** that follow the packages: the app, Core,
+   Connectors, Macro, NSE, Bullion and Quality. It is renumbered once, and every §
+   citation is rewritten in the same change. From then on the numbers are fixed again.
+9. **intent.md and spec.md are rewritten now, before E77.1**, as a clean baseline of the
+   app as built.
+   - Every enhancement up to 76, and every bug fix, is merged as if it had always been
+     a requirement, and the merged items leave enhancements.md.
+   - intent.md also gains "The apps" (this request).
+   - They stay two documents: intent.md holds the requirements, and spec.md the design.
+   - spec.md keeps its section numbers until the one renumbering at E77.11
+     (decision 8).
+10. **Each market has its own bias and signal engine, tuned only by its own parameters.**
+    The trend settings and the macro window, shared today, become one copy per market.
+11. **One paper bank per database.** Every app shows all of its rows. The other market's
+    trades appear as plain ledger rows (date, contract, P&L), without their detail view.
+12. **A settings revert changes only the reverting app's own sections.** The Versions
+    list shows each app the versions that changed something it uses.
+13. **The Upstox login on a server is manual**, each morning from the browser at the
+    server's address, as on the Mac today. Automated logins (scripting the password and TOTP) are not
+    planned.
+14. **Every `make check` runs the per-app gates, kept lean.** Each gate runs only what
+    can catch a leak: mypy, collecting that app's tests, the smoke test, and the
+    bundle build with its guard and the app's `App` tests. The full test suite runs
+    once, in the full environment.
+15. **No sign-in for the app, for now** (owner, 16/12/2026). A server's app is open to
+    anyone who has its address. The Upstox login and the cTrader credentials are required
+    as everywhere. The known exposure is under "No sign-in" in Deploying an app.
+
+**The builder's calls** (stated so the owner could correct them):
+
+- **Namespace and modules.**
+  - Packages are namespace packages under `tradedisha.*`, so imports stay readable.
+  - App packages define the apps. This replaces a separate `flavours.toml` and a
+    `TRADEDISHA_MODULES` list, and gives one definition per app, checked against its
+    dependencies.
+- **The code moves once**, in E77.2, straight into `packages/`. There is no intermediate
+  layout.
+- **Database.**
+  - The legacy migration chain is retired behind a schema-equivalence test, rather than
+    kept in core, because it creates NSE tables. The test compares the baselines with
+    `apps/full/tests/fixtures/legacy_018.sql`, the chain's schema generated once.
+  - `user_version` is frozen at 18, so an older build can still open a new file.
+  - Schemas are found through their own entry-point group (`tradedisha.schemas`), not the
+    module declarations, so a test or tool opens a database without loading the markets.
+  - `bullion_ticks` keeps its name and sits in core, because it also holds the macro (and
+    old `US|`) ticks.
+  - `app_state` and `instruments` are dropped, after they are checked to be empty.
+- **Boundaries.** They are enforced by tests and ESLint, with no new dependency.
+- **Connectors.** They are separate packages, not part of a market. Capabilities cover
+  only what is used today, plus history for research.
+- **Shared parameters.** Core's sections (`hints`, `bank`, `news`) are shared by the apps
+  on a machine. A restore leaves them alone unless the owner asks.
+- **Trend split.** The trend settings are split per market, not per contract.
+- **Cleanup.**
+  - Data cleanup uses per-row owners and "the last owner lets go".
+  - Instrument files are deleted with the last ticks of their day. That is new: today
+    they are kept for ever.
+- **Logs.** There is one log file per app.
+- **Feed events (E77.7b).**
+  - A row's source is the package it was written for, not only the module that ran the
+    write: the session writes a re-centre or a gap's backfill under the market that asked.
+  - Event kinds are read from every installed package, not only the app's, so "All apps"
+    still pairs and names another app's events.
+  - Core's migration gives the old rows their package (one-time data from before the
+    packages); a package's own file would not run in an app without that package.
+- **Cleanup (E77.7c).**
+  - Ticks recorded before owners were get owners by segment alone (the owner's call,
+    18/12/2026): every MCX key counts as both macro's and bullion's, so an old MCX row goes
+    once both have let go. No day's MCX file is read.
+  - Prune marks are per store, not per market: bullion has two stores, and pruning its spot
+    prices must not let go of its MCX ticks.
+  - Owners are recorded for `bullion_ticks` only; `ticks` is nse's alone. A day with no
+    owner rows goes with any pruned store that holds its key; an owner whose package is not
+    installed never lets go.
+  - Instrument files go only for days the prune emptied, and never on the synthetic feed:
+    the synthetic and live databases share `data/`.
+  - The usage figures are counted on a read-only connection in a worker thread (about 3 s
+    on live.sqlite), so the feed's writes never wait for them.
+  - A prune deletes day by day in time order through the `ts` index, not key by key (one
+    key's rows are spread over its day: about nine times slower).
+  - The bank's `own` flag is the backend half; the page shows those rows plain (E77.9c).
+- **App gates (E77.8).**
+  - `tradedisha-testsupport` depends on core alone. `app.py` and `apps.py` are core only;
+    each market's or connector's helpers are in a module of their own that imports it
+    (`nse.py`, `bullion.py`, `macro.py`, ...); `FullSettings` and `full_params` are the
+    full app's (`settings.py`).
+  - The gate's `mypy_path` is the app's own sources (the installed set;
+    `explicit_package_bases` needs them to name the modules), not nothing: an absent
+    package still resolves nowhere.
+  - mypy silences errors in a folder an editable install names, testsupport's source
+    among them, so the gate lists as files the testsupport modules the app's tests reach
+    (an AST walk of their imports). Helpers no test of the app reaches are left to the full
+    gates.
+  - The smoke test's check that no left-out package is loaded is skipped where one is
+    installed, so it runs in the gate only.
+  - The gate runner is `tradedisha.testsupport.gate`, linted and typed by the full gates;
+    the lean apps' pyprojects carry the gate's dev group (no ruff: lint runs once).
+- **Frontend seams (E77.9a).**
+  - One Zustand store per module (core's `useMarketStore`, `useNseStore`,
+    `useBullionStore`), not slices of one store: they type cleanly when the module list is
+    chosen at build time, and a bullion bundle never imports NSE's store.
+  - A module contributes components (rendered by core, keyed by the module's name), pure
+    functions, and `Reader`s over its own store (`lib/reader.ts`, read through
+    `useSyncExternalStore`). Core never calls a module's hook in a loop, so the hook order
+    stays fixed when the focus moves between markets.
+  - The bundle's list is filtered at run time by `health.modules`, so the full bundle
+    against a bullion backend shows bullion and macro only. Before the first health (no
+    list yet) every module counts as loaded.
+  - The tabs are core's (`tabs`, by module): each module sets its own, and one rule picks
+    the first offered tab when the open one is no longer offered. During a hello every
+    module sets its tabs first and the rule runs once after, so a metal tab survives a
+    reconnect.
+  - A name no market claims (any index) is NSE's (`rest`), as the backend has it.
+  - The factor labels and help text stay in core: they are display text for the Factors
+    tab, and the scopes come from the modules.
+  - Connectors are not filtered at run time (the health lists none): the nse app's page
+    shows the cTrader entry until E77.9b's per-app bundle drops it.
+  - Macro has no frames and no types file of its own yet; its module only says it is
+    loaded.
+- **Frontend layout and builds (E77.9b).**
+  - `App` takes its app as a prop (`<App app={APP}/>`); only `main.tsx` imports
+    `@app/modules`. Core then never needs the alias, and each app's page is tested in the
+    one Vitest run (`apps/<app>.test.tsx`), not by rerunning the App tests with the alias
+    switched. The gate's build, through the guard, proves what each bundle holds.
+  - The boundaries are a local ESLint rule (`boundaries/folders` in `eslint.config.js`),
+    not `no-restricted-imports`: that rule matches the import string, and an import between
+    sibling modules (`'../bullion/store'` from `modules/nse`) never names `modules/`. The
+    local rule resolves each import's path and checks it against the table. No new
+    dependency.
+  - Core's tests may import the full app's list (`apps/full`) and its test support
+    (`apps/test`: `resetStores`, `WithModules`), never a module's file. A test of one
+    module lives in it; a test across markets (the whole page, the hello across modules,
+    the full rates strip and tickers) is the full app's, in `apps/`, as the backend's
+    `apps/full/tests`.
+  - `flavourGuard` takes the folders an app may bundle from what its `apps/<app>.ts`
+    imports, so the list is written once.
+  - The app list test reads the backend's declarations as text through Vite's `?raw`;
+    Vitest alone may read `backend/apps` (`server.fs.allow`).
+  - Six files both markets use but core does not (`Facts`, `TabTickers`, `TradeTicket`,
+    `tickers`, `useFlash`, `useTicket`) stay in core as shared parts.
+  - cTrader's REST calls and types and Upstox's logout moved to their connectors; the
+    health's `auth` and `ctrader` fields stay core's, as in core's backend schema.
+  - The factor names and help text and the latency overlay's labels stay in core: they
+    are display text, and the Trades and Bank pages read stored evidence of any market
+    (retired factors included) with them. The overlay already shows only the hops
+    `/api/metrics` lists (E77.5d), so the loaded markets' rows alone.
+  - The CSS is the same for every app: Tailwind scans all of `src` for class names. Class
+    names only, no code.
+- **Views across apps (E77.9c).**
+  - One "All apps" switch for the Logs drawer, shown in both tabs and held by the drawer,
+    so it holds across the tabs; it is off each time the drawer opens (not remembered),
+    so the drawer always opens on this app's own.
+  - The package filter lists the app's own packages in its order (`core`, its markets,
+    its connectors: `App` passes the names through the Tools menu, so core never reads
+    an app file), then any other package seen in an answer since the drawer opened (a
+    library, another app's), sorted. No package list is asked of the server.
+  - The app column shows only with All apps: without it every row is this app's.
+  - A plain bank row keeps its contract, side and money as any other row and loses only
+    its link to the Trades page, which holds only this app's markets; its title says the
+    detail is in that app. The Bank page has no chart link of its own to hide.
+- **Env names.** They are kept as they are (no `TRADEDISHA_NSE_` prefix).
+- **Bundles and deployment.**
+  - A bundle is code only, and the state lives in a home folder (`~/tradedisha` by
+    default), so upgrades and app switches keep the data.
+  - Bundles are pinned to the repo's lock.
+  - On a server the app stays on `127.0.0.1` behind Caddy (HTTPS on the server's
+    domain), with systemd, and is opened over the public internet; there is no sign-in
+    for now (decision 15).
+  - The server gets a second Upstox API app, with its redirect on the server's domain.
+    (The server items are not planned for now: owner, 18/12/2026.)
+- **Bundles, as built (E77.10).**
+  - The bundle's `config/` is what the app reads, listed by
+    `core:tools/config_files.py` from its parameter sections' seeds and its settings'
+    file paths, not a copy of whole package folders. Macro reads
+    `config/nse/nse-holidays.txt` as the currency futures' calendar, so the bullion
+    bundle carries that one NSE file (moving it would strand every home's edited copy).
+  - The bundle's `pyproject.toml` names every `tradedisha-*` package as a dependency with
+    its wheel as the source, and the libraries as `constraint-dependencies` from `uv
+    export` (markers kept). On first run `uv sync` writes the bundle's own `uv.lock`.
+  - `run.sh` sets `TRADEDISHA_APP` itself, so a home's `.env` cannot start another app
+    from a bundle that does not hold it.
+  - `make start` runs `scripts/build.sh --run`: the bundle, with the repo as its home
+    (`TRADEDISHA_HOME` when set). `make dev` and `make backend` still run the workspace.
+  - Health's `app` is the app's name; a page for another app shows an error banner
+    after a lost connection and before the server's banner. Only development can show
+    it: a bundle serves its own page.
+  - One app per host at a time is documented in the bundle's README, not enforced.
+- **Synthetic.** A key contributed by two universes has one source: the market that
+  trades it (bullion for GOLD and SILVER) when loaded.
+- **Macro split.** Fields read by both markets are copied; fields read by one market move
+  to it, the world-vote settings into bullion's own section.
+- **Parameters (E77.6a).**
+  - Each market's section has its own `macro` group (NIFTY's with crude, gold and the GIFT
+    gap; the metals' with the window, the age limit and USD/INR), and the world vote's two
+    fields sit in bullion's own `bullion` group.
+  - Core's shared code takes only what it needs: `aggregate()` the market's group weights
+    and neutral band (`effective_group_weights` moves to nse, `bullion_weights` to
+    bullion); the paper rules and manager are generic over the market's section, with the
+    hints passed apart (`index_rules` in nse, `bullion_rules` in bullion); the bank reads
+    core's `bank` group; each chart draws its lines with its own market's trend; the macro
+    view takes the reading market's age limit.
+  - A group named as its section (bullion's `bullion`) is headed by the section alone,
+    "Bullion".
+  - The score tool's `--params` is a NIFTY file (`config/nse/params.toml` by default), and
+    the research tool's `--set group.name=value` names a field of NIFTY's section.
+  - The flat-version conversion is tested against a whole version dumped from the build
+    before the split (`apps/full/tests/fixtures/flat_params.json`).
+- **Docs.**
+  - intent.md is laid out by part (the apps, every app, NSE, bullion) in the docs
+    baseline, so E77.11 need not restructure it again.
+  - plan.md's earlier milestones stay as history.
+  - Bundles carry a generated README, not the design docs.
+  - spec.md is renumbered once, in E77.11.
+
+**Checked against the code, and found while building:**
+- Headlines' stock keys come from `config/news-stocks.txt`. So the bullion app needs no
+  NSE instrument file for them.
+- Macro and bullion pick the gold and silver near futures with the same
+  `resolve_commodity_months`, so moving the gold price into macro keeps the same contract.
+- Each app opens exactly one Upstox socket (`market/session.py`, `UpstoxProvider`).
+- `paper` is NIFTY-only (lots, cost, 15:15 square-off). Bullion's are in `bullion`.
+- `api/signals.py`, `research/history.py` and `tools/research.py` cross the planned
+  boundaries. E77.1 fixes them.
+- **Crossings left after E77.1** (found while building it; E77.2's boundary test lists them
+  as known until E77.5 closes them through the module seam):
+  - `api/trade_path.py` (core) imports bullion's `family`, for a metal's spot symbol, and
+    tells the tick table by `engine/paper.py:METALS`;
+  - `engine/paper.py` (core) keeps the `METALS` set that splits index and bullion rules,
+    and the API's `SignalPart`s (`api/nse_signals.py`, `api/bullion_signals.py`) own a
+    signal by it;
+  - `tools/research.py` (nse) reads bullion's `CONTRACTS` / `contracts_from` for the
+    metals' recorded minutes (`factors --live --index GOLD`);
+  - `api/ws.py`, `api/health.py` and `market/session.py` still hold both markets, as
+    planned for E77.5.
+  - All closed in E77.5a: the trade path asks the part that owns a trade, the signal
+    parts come from the modules, research asks the bullion module for a metal's contracts
+    (`near_symbol`, `symbol_keys`), and the hub, health and session are generic.
+- **Found while building E77.4:**
+  - A replay never plays the recorded `CT|` spot ticks: the replay stream plays only the
+    keys subscribed, and the spot keys never were, so the world vote is empty in every
+    replay. Kept as it was (replays match); E77.5's replay per module is the place to
+    decide whether a bullion replay should play them. Decided in E77.5b: it plays them.
+  - The stand-ins bind `exchange_feed` alone. The spot role is bound only on the live feed
+    (or by `Session.bind_spot`), so restarting it can never restart a replay or the
+    synthetic walk.
+  - A connection's upkeep runs before its stream opens, so a cTrader token due for
+    refresh is refreshed before the first socket, as the session did before.
+- **Found while building E77.5b:** a flat-out replay is not always repeatable for the
+  bullion options votes. One of three runs of 16/12 on the same code moved GOLD's and
+  GOLDM's `option_walls` reading at 20:40 instead of 21:10 (four bias rows); the other two
+  matched the earlier dumps. The likely cause: the housekeeping runs every half second of
+  wall-clock time, so where it falls in a flat-out stream of ticks, and so which minute an
+  option's OI lands in, can depend on how fast the replay runs. Recorded, not changed.
+- **Found while building E77.5d:** cTrader's token refresh sends the client secret and
+  the refresh token as URL parameters, and httpx logs every request URL at INFO, so the
+  next automatic refresh would have written both into the log file (none had yet). The
+  redaction in core's log now masks them, with a test against the fake token endpoint.
+- **Seen in E77.5b's bullion-app check, for E77.9:** the bullion app's page starts focused
+  on NIFTY ("Waiting for instruments…" until an MCX tab is picked), and its rates strip
+  keeps empty NIFTY and SENSEX entries. Fixed in E77.9a (the run-time filter and the
+  first-tab rule; an App test checks).
+
 ## Milestone E77.1 — Seams, no moves (16/12/2026, enhancement 77)
 
-**Goal:** the first step of [tdv2.md](tdv2.md): cut the code paths that cross the planned
+**Goal:** the first step of tdv2.md: cut the code paths that cross the planned
 package boundaries (core, macro, nse, bullion, upstox) while every file stays where it is
 and the full app behaves as before.
 
@@ -1452,7 +1756,7 @@ time). Committed as `5d88610`.
 
 ## Milestone E77.2 — Workspace and the move (17/12/2026, enhancement 77)
 
-**Goal:** the second step of [tdv2.md](tdv2.md): turn `backend/` into a uv workspace and
+**Goal:** the second step of tdv2.md: turn `backend/` into a uv workspace and
 move every module once into the package that owns it, so a package boundary is a folder
 and a dependency from here on. Behaviour does not change. The owner's calls: the layer
 folders stay inside each package and redundant file-name prefixes go
@@ -1630,7 +1934,7 @@ check and commit. Committed as `55b62c5`.
 
 ## Milestone E77.3 — Synthetic MCX and macro (17/12/2026, enhancement 77)
 
-**Goal:** the third step of [tdv2.md](tdv2.md): the synthetic feed carries MCX bullion and
+**Goal:** the third step of tdv2.md: the synthetic feed carries MCX bullion and
 the macro contracts, so the MCX tabs (and later the bullion-only app) can be worked on and
 tested at any hour without a login.
 
@@ -1681,7 +1985,7 @@ console errors; nothing above INFO in the log. Committed (`fbef674`).
 
 ## Milestone E77.4 — Connections (17/12/2026, enhancement 77)
 
-**Goal:** the fourth step of [tdv2.md](tdv2.md): Upstox and cTrader sit behind core's
+**Goal:** the fourth step of tdv2.md: Upstox and cTrader sit behind core's
 connection and capability protocols, so no market imports a connector and core imports
 neither; the session reaches the brokers through a connection hub.
 
@@ -1763,7 +2067,7 @@ split (E77.5a) would have had to carry them across the NSE/bullion line.
 
 ## Milestone E77.5a — Module seam and session split (17/12/2026, enhancement 77)
 
-**Goal:** the first of E77.5's four steps ([tdv2.md](tdv2.md)): the composition leaves
+**Goal:** the first of E77.5's four steps (tdv2.md): the composition leaves
 core. The 1,825-line `FeedSession` splits into a core `Session` and three market parts,
 and every other place that held both markets (WS hub, health, routers, raw tap, trade
 path, research) takes what each loaded module contributes. `TRADEDISHA_APP` picks the
@@ -1813,7 +2117,7 @@ SILVER trades all worked, with nothing logged above INFO. Committed (`0bab8f1`).
 
 ## Milestone E77.5b — Replay per module (17/12/2026, enhancement 77)
 
-**Goal:** the second of E77.5's four steps ([tdv2.md](tdv2.md)): a replay plays what the
+**Goal:** the second of E77.5's four steps (tdv2.md): a replay plays what the
 app's markets recorded, so the bullion app replays a bullion day on its own.
 
 **Built:**
@@ -1852,7 +2156,7 @@ NIFTY and SENSEX entries: left for E77.9's per-module frontend. Committed (`4fe3
 
 ## Milestone E77.5c — Settings per package (17/12/2026, enhancement 77)
 
-**Goal:** the third of E77.5's four steps ([tdv2.md](tdv2.md)): each package declares the
+**Goal:** the third of E77.5's four steps (tdv2.md): each package declares the
 process settings it reads, and an app has only its packages' keys.
 
 **Built:**
@@ -1893,7 +2197,7 @@ the NSE key.
 
 ## Milestone E77.5d — Logging and latency per app (17/12/2026, enhancement 77)
 
-**Goal:** the last of E77.5's four steps ([tdv2.md](tdv2.md)): every log line says which
+**Goal:** the last of E77.5's four steps (tdv2.md): every log line says which
 app and package wrote it, each app has its own log file, and each app measures only its own
 markets' latency.
 
@@ -1949,7 +2253,7 @@ package filter and "All apps" switch, and the frame log's module tags.
 
 ## Milestone E77.6a — Parameter sections per module (17/12/2026, enhancement 77)
 
-**Goal:** the first of E77.6's two steps ([tdv2.md](tdv2.md)): the parameters come in
+**Goal:** the first of E77.6's two steps (tdv2.md): the parameters come in
 sections, core's and one per market module, so an app reads and saves only its own
 markets' values and no market reads another's.
 
@@ -2013,7 +2317,7 @@ restores every section the version holds.
 
 ## Milestone E77.6b — Revert per app, the filtered Versions list (17/12/2026, enhancement 77)
 
-**Goal:** the second of E77.6's two steps ([tdv2.md](tdv2.md), decision 12): a revert in
+**Goal:** the second of E77.6's two steps (tdv2.md, decision 12): a revert in
 an app changes only that app's markets, and its Versions tab lists the versions that
 changed something it uses.
 
@@ -2057,7 +2361,7 @@ them.
 
 ## Milestone E77.7a — Schema per package (18/12/2026, enhancement 77)
 
-**Goal:** the first of E77.7's three steps ([tdv2.md](tdv2.md), "Database"; the owner's
+**Goal:** the first of E77.7's three steps (tdv2.md, "Database"; the owner's
 call to build it in steps a, b and c): each package creates only its own tables, so an
 app's database holds its own packages' tables alone.
 
@@ -2106,7 +2410,7 @@ line moved here from E77.7b, with the table it reads.
 
 ## Milestone E77.7b — Feed events and latency per package (18/12/2026, enhancement 77)
 
-**Goal:** the second of E77.7's three steps ([tdv2.md](tdv2.md), "Logging"): each feed event
+**Goal:** the second of E77.7's three steps (tdv2.md, "Logging"): each feed event
 says which package and app wrote it, each package declares its own kinds, and an app shows
 its own events.
 
@@ -2152,7 +2456,7 @@ E77.9, with the App log's.
 
 ## Milestone E77.7c — Cleanup per app (18/12/2026, enhancement 77)
 
-**Goal:** the last of E77.7's three steps ([tdv2.md](tdv2.md), "Data cleanup" and "Views
+**Goal:** the last of E77.7's three steps (tdv2.md, "Data cleanup" and "Views
 across markets"): each app lists and prunes only its own markets' raw ticks, a row two
 markets share goes only when the last of them lets it go, a day's instrument files go with
 their exchange's last ticks, and the bank says which of its rows are the app's own.
@@ -2220,7 +2524,7 @@ go; instrument files only for days the prune emptied, and never on the synthetic
 
 ## Milestone E77.8 — App gates (18/12/2026, enhancement 77)
 
-**Goal:** [tdv2.md](tdv2.md) decision 14, backend half: every `make check` proves the
+**Goal:** tdv2.md decision 14, backend half: every `make check` proves the
 NSE-only and bullion-only apps carry no import of a package they leave out, in an
 environment that holds only their own packages. *Demo:* `.venv-bullion` has no
 `tradedisha.nse`, and its gate is green.
@@ -2274,7 +2578,7 @@ bullion gate) are left to the full gates.
 
 ## Milestone E77.9a — Frontend seams (18/12/2026, enhancement 77)
 
-**Goal:** [tdv2.md](tdv2.md) E77.9, first of three steps (the owner's call): the
+**Goal:** tdv2.md E77.9, first of three steps (the owner's call): the
 frontend gets the backend's module seam with every file where it was, so E77.9b's move is
 mechanical. The full app's behaviour is unchanged. *Demo:* the full app as before; the
 full page against a bullion backend opens on GOLD with no NSE tab, rate or chain.
@@ -2319,7 +2623,7 @@ warning, no warning in either log.
 
 ## Milestone E77.9b — Frontend layout and per-app builds (18/12/2026, enhancement 77)
 
-**Goal:** [tdv2.md](tdv2.md) E77.9, second step: the frontend in tdv2's layout, its
+**Goal:** tdv2.md E77.9, second step: the frontend in tdv2's layout, its
 boundaries enforced, and each app's page built with that app's markets and connectors
 only. *Demo:* the bullion page carries no NSE code, the NSE page no cTrader; each builds
 through the guard.
@@ -2367,7 +2671,7 @@ no warning in any of the three logs.
 
 ## Milestone E77.9c — Views across apps (18/12/2026, enhancement 77)
 
-**Goal:** [tdv2.md](tdv2.md) E77.9, third step: the page uses what the backend already
+**Goal:** tdv2.md E77.9, third step: the page uses what the backend already
 gives for a database shared by apps. *Demo:* the NSE page's Logs show the bullion app's
 lines and events with All apps, and its Bank shows a GOLD trade as a plain row.
 
@@ -2398,7 +2702,7 @@ either log.
 
 ## Milestone E77.10 — Bundles and the home folder (18/12/2026, enhancement 77)
 
-**Goal:** [tdv2.md](tdv2.md) E77.10, local only (the owner's call: the Linux server,
+**Goal:** tdv2.md E77.10, local only (the owner's call: the Linux server,
 systemd, Caddy and the two-machine day are not planned for now). *Demo:* an app's bundle,
 copied out of the repo, runs on a fresh home folder, and an upgrade keeps the home's data
 and config edits.
@@ -2443,7 +2747,7 @@ warning in any log.
 
 ## Milestone E77.11a — intent.md brought up to date with E77 (18/12/2026, enhancement 77)
 
-**Goal:** [tdv2.md](tdv2.md) E77.11, first of four steps: intent.md says what the apps
+**Goal:** tdv2.md E77.11, first of four steps: intent.md says what the apps
 do as built, and the owner gets every requirement changed.
 
 **Changed in intent.md** (before → after):
@@ -2481,7 +2785,7 @@ removal is enhancement 78, which stays in enhancements.md until the owner merges
 
 ## Milestone E77.11b — spec.md in parts, renumbered (18/12/2026, enhancement 77)
 
-**Goal:** [tdv2.md](tdv2.md) E77.11, second of four steps: spec.md laid out by package, in
+**Goal:** tdv2.md E77.11, second of four steps: spec.md laid out by package, in
 seven parts, renumbered once, with every citation rewritten in the same change.
 
 **Built:**
@@ -2537,7 +2841,7 @@ seven parts, renumbered once, with every citation rewritten in the same change.
 
 ## Milestone E77.11c — signal, developer and dd docs for the suite (18/12/2026, enhancement 77)
 
-**Goal:** [tdv2.md](tdv2.md) E77.11, third of four steps: the three explaining documents
+**Goal:** tdv2.md E77.11, third of four steps: the three explaining documents
 read as the suite is built.
 
 **Built:**
@@ -2588,7 +2892,7 @@ it (the bullion lots §22, the evaluation offset §18, the index weights §5).
 
 ## Milestone E77.11d — README, CLAUDE.md and the closing notes (18/12/2026, enhancement 77)
 
-**Goal:** [tdv2.md](tdv2.md) E77.11, the last of four steps, and so the last of
+**Goal:** tdv2.md E77.11, the last of four steps, and so the last of
 enhancement 77: the entry documents read as the suite is built, and the plan is closed as
 a record.
 
@@ -3753,6 +4057,57 @@ wrote the day's file beside the running app.
 
 **Demo:** `make dev`, then `ls data/`: `tradedisha.sqlite`, `tradedisha.recorded.sqlite` and
 `backups/tradedisha-<today>.sqlite`; `make backup` prints the file and its size.
+
+## Docs compaction (27/12/2026)
+
+**Goal:** enhancements 104 to 115 become requirements, and the documents agree with them.
+
+**Changed in intent.md** (before → after), with the enhancement each comes from:
+- **Signing in** (108), a section of its own: no sign-in in the app, and a password asked in front
+  of a server → a sign-in by authenticator code, off on the trader's own computer, with users made
+  on the command line, all equal. "Who it is for" and "Out of scope" follow: one trader's own use
+  still, but no longer "no other users".
+- **An app other machines can reach with the sign-in off does not start** (114), and **the app
+  answers only its own page** (109).
+- **The licence and the disclaimer** (106, 107), a section of its own: the non-commercial licence
+  naming the author, the footer, and the disclaimer accepted each day, on the page or the command
+  line.
+- **One app for every way of running it** (111): a cloud server planned → that, or the trader's
+  computer over a private network; the app never asks which.
+- **The books and the recorded data in two files, and a daily backup of the books** (115). A copy
+  off the machine is out of scope until the cloud server.
+- **An upper limit on the view** (113) beside the lower one, with what it holds back listed as
+  "over limit"; **minutes worked out late issue nothing** (114); premiums compared on one strike
+  (114); **the analysis of how recommendations turned out** (112), rerun by a command.
+- **Paper trades** (114): the result in multiples of risk is against the first stop; closing stays
+  one click; an unrealised total with a price missing is a dash; a refused ticket asks again.
+- **Shares' company events** (109): levels set since the event's day are not divided again; a late
+  dividend is paid on the shares as they were on its day. A sale by hand waits while a share is in
+  doubt (114).
+- **The screen** (110, 114): the Data view's connection column, width and own tab; a panel with
+  unsaved changes asks before closing; the footer.
+- **Failing well** (114): one market that cannot start, or one unreadable line in the US releases'
+  list, no longer takes the rest with it; deleting ticks does not hold up the prices.
+- **Qualities** (104, 105): a change runs only the tests it needs; the repository tells a new
+  developer how to work on it.
+- **Defaults**: the backup's hours and days kept, the sign-in's, the upper limit, the late minute
+  and the refused ticket.
+
+**Also done**, documents only, no code changed:
+- `enhancements.md`: items 104 to 115 taken out as merged (their text is in `ed20db4`). Item 86,
+  not built, stays, with what 108, 111 and 115 decided for it. New under "Open": what the signal
+  analysis recommends (112.1) and the live database still in one file (115.1); under "Still to be
+  seen live": the sign-in on a server, the disclaimer read by a lawyer, the hourly backup; under
+  "Deferred": another website reading by a plain GET. Numbering carries on from 116.
+- `plan.md`: the status table has E105 to E107, E109, E110, E114 and E115.
+- `CHANGELOG.md`: "Unreleased" has the sign-in, the two files and the backup, and what E114
+  changed and fixed.
+- `tdv2.md`, the plan of enhancement 77, is removed. What only it held (the owner's
+  decisions, the builder's calls and what was found while building) is in a section before
+  Milestone E77.1; the rest was already in spec.md, intent.md and the E77 milestones.
+- `spec.md` (§1), `developer.md` and `CLAUDE.md` said "one SQLite file": now one database in two
+  files. The rest of them, the dictionary, the signal and deployment documents and README.md were
+  brought up to date with each milestone and needed no change.
 
 ## Milestone E86 — A cloud server (planned)
 

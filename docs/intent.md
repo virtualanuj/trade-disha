@@ -22,12 +22,16 @@ the NSE index options alone, NSE's shares alone, gold and silver alone, or sever
 together, on the trader's own computer (see "The apps"; a cloud server of their own is
 planned).
 
+The code is shared under a licence that lets anyone use, change and fork it for personal,
+non-commercial purposes, naming its author (see "The licence and the disclaimer").
+
 ## Who it is for
 
 A single trader, looking at the app in a web browser through the trading day and the MCX
-evening session. The app runs on the trader's own computer. It is for that one trader:
-there are no other users and no accounts to manage, and it is not a service offered to
-anyone else.
+evening session. The app runs on the trader's own computer, where it asks nobody to sign
+in. It is for that trader's own use, and is not a service offered to anyone else. Where
+other machines can reach it, each person signs in, and everyone who does is equal: the same
+trades, the same bank, the same settings (see "Signing in").
 
 ## What success looks like
 
@@ -82,7 +86,9 @@ These apply to the whole product, not to one feature.
    never seen it can read it, change it, and trust it: small well-named parts, automated
    tests for all the trading logic, consistent style enforced by tools, and no hidden
    behaviour. Each market's logic is separate from every other market's, and code shared
-   by the markets is in common parts that belong to none of them.
+   by the markets is in common parts that belong to none of them. While working, a change
+   runs only the tests it needs; the full check runs every test, none twice. The repository
+   itself tells a new developer, and their coding assistant, how to set it up and work on it.
 4. **Tunable signal algorithm.** Everything that shapes a recommendation — the weight of
    each kind of evidence, the thresholds, the indicator settings, how targets and stops
    are sized, time cut-offs, and the size and the charges of a paper trade — can be changed
@@ -93,6 +99,8 @@ These apply to the whole product, not to one feature.
 5. **Honest about its own health.** When something goes wrong (a feed falls silent, a
    login lapses, a provider refuses), the app says so on screen in plain words, keeps a
    lasting record the trader can read in the app, and carries on with what still works.
+   A step that fails leaves what the app shows agreeing with what it has kept, and a
+   request the app refuses says why.
 6. **Known cost to run.** What each app needs (processor, memory, disk, network) is
    measured, not guessed, by a benchmark kept with the code and run again after changes. It
    plays the same recorded market through each app, on the trader's computer and in a small
@@ -113,12 +121,18 @@ These apply to the whole product, not to one feature.
 - Paper trading (the trades, their bank and the advice on them) is a part of its own, which
   an app can leave out: it then has recommendations and no trades. All four apps have it.
 - An app runs on the trader's own computer and is opened there in the browser.
-- Running an app on a cloud server of the trader's own, opened from anywhere over the
-  public internet after one username and password, is planned and not built yet
-  (enhancement 86 in [enhancements.md](enhancements.md); the plan is
+- The same app, unchanged, can be run in other ways: on a cloud server of the trader's own,
+  opened from anywhere, or on their computer reached from elsewhere over a private network
+  (Tailscale). A way of running it sets the app's settings, may put a proxy in front of it,
+  and starts, stops or replaces it; the app never asks which it is. Neither of the two is
+  set up yet (enhancement 86 in [enhancements.md](enhancements.md); the plan is
   [deploy.md](deploy.md)).
-- The app has no sign-in of its own. The broker's login and the spot-price provider's
-  credentials are still required.
+- On the trader's own computer the app asks nobody to sign in. Where other machines can
+  reach it, each person signs in (see "Signing in"), and an app that other machines can
+  reach with the sign-in off does not start. The broker's login and the spot-price
+  provider's credentials are required either way.
+- In an app of several markets, a market after the first that cannot start is left out,
+  with the reason in the log, and the others run.
 - Each app has its own page, showing only its own markets: their tabs, rates, panels and
   tools. It opens on its first market.
 - An app comes as a folder that is copied onto the machine and started there. The
@@ -159,14 +173,21 @@ These apply to the whole product, not to one feature.
   reviewed, and replayed, later. MCX and world prices, and the shares', are each recorded
   apart from the NSE index, so neither the evening session nor hundreds of shares weigh on
   a replay of the NSE day.
+- What cannot be made again (the trades, the bank, the recommendations and their scores,
+  the settings, the users and the logins) is kept in a small file of its own, the books,
+  apart from the bulky recorded market data. The recorded data holds no login or key.
+- The app backs the books up by itself, on the same machine: at its start and through the
+  day, one file for each day, the older days' files removed. A command does it at any
+  time. A history from before the two files runs as it was, without backups, until the
+  trader divides it with a command.
 - When the app starts after a market has opened, it fills in the day's data so that its
   view is valid at once rather than after a warm-up. When the feed drops and comes back,
   the minutes it missed are fetched from the provider and put in place of the flat
   minutes carried through the gap, so the chart and the view read the real market. What
   the app saw and decided during the gap is kept as it was.
 - Raw tick data is the bulky part. The trader can delete raw ticks up to and including a
-  chosen date from within the app, and the space goes back to the disk. An app deletes
-  only its own markets' ticks. Ticks that more than one market reads (the near gold and
+  chosen date from within the app, and the space goes back to the disk, without holding
+  up the live prices meanwhile. An app deletes only its own markets' ticks. Ticks that more than one market reads (the near gold and
   silver futures, read by the index's other-market view and by the metals) are kept until
   every market that reads them has let them go, and the app says what is kept and for
   whom. Everything derived from them (minute candles, option-chain history, market views,
@@ -175,7 +196,7 @@ These apply to the whole product, not to one feature.
   event (starts, stops, silences, logouts, repairs), readable in the app. Every entry
   says which app, and which part of it, wrote it.
 - The raw data as each provider sent it can be watched live in the app, field by field,
-  along with what the app sent to the page.
+  each tick with the connection it came on, along with what the app sent to the page.
 
 #### Market view (bias)
 
@@ -212,6 +233,13 @@ These apply to the whole product, not to one feature.
   holds as issued, as worked out from the price now, at a paper trade's fill and when the
   trader types them: a typed price between two steps goes to the nearest one and is not
   refused. Rounding never puts a level on the entry itself.
+- Each market has a lower and an upper limit on the strength of view that issues a
+  recommendation. A view stronger than the upper limit issues none: what it would have
+  issued is listed greyed, marked "over limit" and scored like the others, so the evidence
+  keeps building, and it cannot be paper-traded.
+- A minute the app works out late, catching up after the feed was silent, issues no
+  recommendation and ends none as reversed. Its view is still kept, and a waiting
+  recommendation still lapses.
 - Only one recommendation per index or metal contract is active at a time.
 - While a recommendation waits, it shows both the entry, target and stop it was issued
   with and the same levels worked out from the price now, updated every second.
@@ -230,6 +258,10 @@ These apply to the whole product, not to one feature.
   the square-off, below) is still shown, but cannot be paper-traded.
 - The day's recommendations, and every earlier day's, can be read before the live feed has
   started.
+- How the recommendations turned out is analysed from the recorded days by a command that
+  makes every table again, so the next analysis starts from the same numbers. The index and
+  the metals are analysed apart and never pooled. The analysis is kept as a document to
+  build on, and it only recommends: it changes no setting.
 
 #### Paper trading
 
@@ -251,7 +283,8 @@ futures. Shares, which are held rather than traded to an end, have rules of thei
   the recommendation rule's target and stop at that price, which the trader can change
   before opening, with the net profit or loss the trade would make at each. Levels left as
   they are are worked out again at the fill. A trade by hand follows the same rules as a
-  recommendation's trade and cannot open after the time recommendations stop.
+  recommendation's trade and cannot open after the time recommendations stop. A ticket
+  the app refuses asks again by itself every few seconds while the refusal shows.
 - Lots are a whole number from 1 to 100. A box starts at the lots that market's last trade
   was opened with, while the page stays open, else at the market's default.
 - A paper trade fills as a real order would at the moment of the click: a purchase at the
@@ -266,8 +299,8 @@ futures. Shares, which are held rather than traded to an end, have rules of thei
 - An open paper trade is tracked live and closes automatically when it reaches its target
   or hits its stop. A target needs a buyer at that price (a seller, for a future sold); a
   stop is set off by the last traded price and fills at the price then offered, which can
-  be worse. The trader can also close a trade by hand while its market is open, from the
-  dashboard or from the Trade page.
+  be worse. The trader can also close a trade by hand, with one click, while its market
+  is open, from the dashboard or from the Trade page.
 - An intraday trade is squared off at the end of its market's day: at a time the trader
   sets, and at the latest ten minutes before its contract stops trading, while there is
   still a price to close at. No trade opens from then on.
@@ -334,8 +367,9 @@ futures. Shares, which are held rather than traded to an end, have rules of thei
 
 - One page holds the trades and the bank. The paper bank's figures (its cash, the margin
   held, the money arriving and the money free, and any margin call; with shares, also what is
-  in them, what is borrowed and what is kept for waiting orders) stay in view on top. Under
-  them are four tabs: Trades, Shares (in an app with shares, see "NSE shares"), Analytics and
+  in them, what is borrowed and what is kept for waiting orders) stay in view on top. The
+  unrealised result shows a dash while any trade or share in it has no price, never the sum
+  of the others. Under them are four tabs: Trades, Shares (in an app with shares, see "NSE shares"), Analytics and
   Bank statement. The app of shares alone has no Trades tab.
 - **Bank statement** lists every movement of money: the opening deposit, each payment in and
   out, for each trade what it paid, what was held and freed, each evening's settlement and
@@ -363,7 +397,8 @@ futures. Shares, which are held rather than traded to an end, have rules of thei
 - The rest of Analytics is worked out from the trades the same filters leave, which hold
   across the two tabs until the page is reloaded. A summary comes first: net and gross result,
   charges, hit rate, average win and loss, profit factor, the average result per trade and in
-  multiples of the risk taken, the best and worst trade, the largest drawdown, the longest run
+  multiples of the risk taken (measured against the trade's first stop, the risk taken at
+  the entry), the best and worst trade, the largest drawdown, the longest run
   of losses, how trades closed, the average time held and how many exits were not on a live
   price; open trades' live result is counted apart. A table breaks it down by market, in three
   groups: index options, gold and silver, and trades opened by hand. Trades opened by hand are
@@ -459,8 +494,10 @@ futures. Shares, which are held rather than traded to an end, have rules of thei
 - **Data**: the stored figures, one set for each market the app runs, and an action to
   delete the chosen markets' raw tick data up to and including a chosen date, which first
   shows how many days and how much space will be freed, and what is kept for another
-  market, and asks for confirmation; then the broker's ticks as they arrive, filtered by
-  group or name, with pause and clear, and the messages the page received.
+  market, and asks for confirmation; then the ticks as they arrive, each with the
+  connection it came on, filtered by group or name, with pause and clear, and the messages
+  the page received. Its panel is nearly as wide as the window, and opens in a browser tab
+  of its own for more room.
 - **Logs**: the app's log, warnings and errors first, searchable and narrowed to one part
   of the app, each entry opening to its full message; and the feed's events in plain
   words, problems first, with each silence shown as one line with its length and whether
@@ -485,6 +522,10 @@ futures. Shares, which are held rather than traded to an end, have rules of thei
 - The panels of the dashboard can be moved up and down into the order the trader prefers,
   each on its own, and the app remembers the order.
 - Each card's details view opens and closes on its own, and each one is remembered.
+- A panel with unsaved changes asks before it closes, whichever way it is closed. Escape
+  in a box with text leaves the box first.
+- **Footer**, on every page of every app: the author's name and the licence. It cannot be
+  hidden.
 - Dates are shown as DD/MM/YYYY everywhere on screen.
 
 #### Configuration
@@ -555,6 +596,49 @@ futures. Shares, which are held rather than traded to an end, have rules of thei
 - The spot-price provider's token lasts weeks and is refreshed by the app before it
   expires. While it is missing or refused, the spot votes rest and the app says so.
 
+#### The licence and the disclaimer
+
+- The code is under the PolyForm Noncommercial License, with a notice naming the author:
+  anyone may use, change, fork and share it for non-commercial purposes, and copies that
+  are shared must carry the author's name. An individual trading their own account is
+  personal use; selling the app or its signals, managing other people's money, or a paid
+  service is commercial. Private use is asked to credit the author too, and the footer
+  does.
+- Once every day, before the app can be used, it shows a **disclaimer** to accept: that it
+  is for personal study and information only, that its author is not a SEBI-registered
+  adviser or analyst, that its signals are not recommendations to buy or sell, that markets
+  carry risk, and that the author is not liable for any loss or damage, as far as the law
+  allows.
+- The disclaimer covers about two thirds of the window, with the app visible behind it,
+  dimmed and out of use. The author's statement comes first, then the points. The trader
+  ticks a box and presses Accept, beside it; a second button, at the bottom right, does not
+  accept and closes the page.
+- Until the day's disclaimer is accepted the app refuses every change. Meanwhile it carries
+  on recording, working out views and recommendations, and watching open trades' targets
+  and stops. A page left open overnight is covered again at midnight.
+- Each acceptance is kept, with whether the page or the command line gave it. One counts
+  for every browser and every app on the machine; changed wording is asked again.
+- It can be accepted from the command line too, for scripts and tools, and for when a fault
+  keeps the page from doing it.
+
+#### Signing in
+
+- Signing in is a setting, off by default. On, nothing of the app answers a stranger: every
+  page, price and action waits for a sign-in.
+- A person signs in with their name and the six-digit code from an authenticator app on
+  their phone. A browser signs in once a day.
+- Users are made on the command line alone, which shows the QR code to scan; there is no
+  sign-up page. A user is saved only once a code from the phone has proved the scan. A
+  server's first user is made before it is deployed.
+- Every user is equal: the same trades, bank and Admin. Each accepts the day's disclaimer
+  for themselves.
+- With the sign-in on and no user, the app does not start.
+- Wrong codes are slowed down, first for the address they come from and then for the name.
+- A sign-in is no permission to share: the broker's data, and Coinbase's, are for the
+  trader's own use.
+- Signed in to or not, the app answers only its own page. Another website open in the same
+  browser can neither read the app's live data, trades and bank, nor change anything.
+
 ### 3. NSE index options (NIFTY)
 
 #### The market
@@ -595,7 +679,8 @@ futures. Shares, which are held rather than traded to an end, have rules of thei
      which way the premium moved: new open interest on a call whose premium rose is
      buying, not writing.
   3. **Premium behaviour** — whether call and put premiums, and their implied volatility,
-     agree with the move in the index.
+     agree with the move in the index. A premium is compared with the same strike's
+     earlier price, the strike at the money now, never with another strike's.
   4. **Other markets**, with a small weight — the rupee, crude oil and gold, and GIFT
      Nifty's overnight move, which counts at the open and fades out over the first half
      hour.
@@ -720,7 +805,8 @@ futures. Shares, which are held rather than traded to an end, have rules of thei
   each release. The releases are kept in a list the trader edits by hand. The window can
   also end a recommendation already waiting and refuse a paper trade opened by hand, each
   as a choice in the configuration. The view is still worked out during the pause, and
-  open trades are never touched.
+  open trades are never touched. A line of the list the app cannot read is left out, the
+  others still count, and the MCX tabs say which.
 
 #### Paper trades
 
@@ -845,14 +931,16 @@ futures. Shares, which are held rather than traded to an end, have rules of thei
 
 - A dividend, a split or a bonus is applied on its day to the shares held the evening before.
   A split or bonus spreads what the shares cost over all of them and keeps the purchase date;
-  the target and stop are divided as the price is. A dividend arrives in the bank some weeks
-  later, less the tax held back. A part of a share is paid in money.
+  the target and stop are divided as the price is, but for those the trader has set since the
+  event's day, which are at the new price already. A dividend is paid on the shares as they
+  were on its own day, also when it is heard of after a later split or bonus, and arrives in
+  the bank some weeks later, less the tax held back. A part of a share is paid in money.
 - Rights, mergers, demergers and whatever else the app does not understand change nothing by
   themselves. They wait for the trader, who corrects the holding (how many shares, what each
   cost, the money that came with it) or dismisses the event.
 - News of an event can be late. When a share's price does not fit its last close, or its listing
   has changed, and no event says why, its target, stop and sales wait until the event is known or
-  the trader says what happened.
+  the trader says what happened. A sale placed by hand meanwhile is taken, and waits too.
 - What company events made is counted as profit, apart from what the trades made.
 
 #### Charges and money
@@ -913,8 +1001,11 @@ futures. Shares, which are held rather than traded to an end, have rules of thei
   the world price of the metals.
 - News as an input to the market view (the model allows for it later; headlines are shown, but
   only for reading), and the institutions' dealing in anything but index futures and shares.
-- Multiple users, logins for others, a service hosted for anyone else, and mobile apps.
-- A sign-in in the app itself. (On a server, the password is asked in front of it.)
+- A service hosted for anyone else, and mobile apps.
+- For the sign-in: a sign-up page, passwords and social logins, and users with roles, or
+  with trades, a bank or settings of their own.
+- A copy of the backup kept off the machine (part of the cloud server's work), and a
+  backup of the recorded market data.
 - Scripting the broker's daily login.
 - Analytics by the strength of the recommendation, and advice drawn from the patterns.
 - On the expiry week's chart: today's candles moving live, bars finer than a minute, and
@@ -929,7 +1020,8 @@ instead of at the money (analysed in [strike_ladder_analysis.md](strike_ladder_a
 more evidence for gold and silver (multi-day levels from daily candles with open interest, a
 volatility gauge to size targets and stops); a stop confirmed over a few seconds with a hard
 stop further out, a pause after a stop, and break-even or trailing stops; a re-weighted index
-view, which the measurement did not support. Notes on some of them are under "Deferred" in
+view, which the measurement did not support; recorded ticks in a file for each day, with
+closed days archived in a smaller form. Notes on some of them are under "Deferred" in
 [enhancements.md](enhancements.md).
 
 ## Assumptions and defaults chosen during planning
@@ -973,6 +1065,15 @@ are those the trader ran with on 20/12/2026, and a new installation starts on th
   and once more a minute later for any still missing.
 - Raw tick data is kept until the trader deletes it; nothing is pruned automatically. Each
   app's log keeps 10 MB a file and five older files.
+- The books are backed up at the app's start and every hour after, in place of the day's
+  earlier backup, and 14 days' files are kept.
+- The sign-in is off. A sign-in ends at midnight IST, when the disclaimer is asked again.
+  Wrong codes stop their address for 5 minutes and then longer, and a name for the rest of
+  the day after 20.
+- A market's upper limit on the view is 1.0: none, until the trader sets one.
+- A minute counts as worked out late when it is done later than its market's own age of a
+  live feed after it was due: 5 seconds on the index, 15 on the metals.
+- A refused ticket asks again every 5 seconds.
 - Every panel starts expanded; the index details view and every card's details start
   closed, and the sectors block open. The chart starts at 1-minute bars with its
   view bar shown, from the MCX contract with the sessions shown on a metal; a trade's
@@ -989,7 +1090,8 @@ are those the trader ran with on 20/12/2026, and a new installation starts on th
 - A recommendation needs a view of 0.65; below 0.20 the view is neutral.
 - Price trend carries 50 % of the view, open interest 30 % and premium behaviour 20 %,
   sharing what other markets leave; on expiry day open interest counts half. The change in
-  implied volatility and the institutions' dealing start switched off.
+  implied volatility and the institutions' dealing start switched off. A premium that has
+  risen 10 % is a full vote.
 - Net buying by the institutions reads as bullish, and either can be turned round. Domestic ones
   are read against their average over 20 trading days.
 - The two choices about what time costs an option are off. Both count 30 minutes.
@@ -1076,5 +1178,5 @@ are those the trader ran with on 20/12/2026, and a new installation starts on th
   into the app. Without it the app runs as before, and the spot votes carry no weight. The
   world futures need no account.
 - When an app runs on a server (planned): a domain name pointing at it, so the app is
-  served over HTTPS, and a broker account of the server's own, so each machine has its own
-  login.
+  served over HTTPS; a broker account of the server's own, so each machine has its own
+  login; and the sign-in on, with its first user made on the command line beforehand.

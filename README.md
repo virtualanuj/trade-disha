@@ -166,7 +166,6 @@ What is still open (spec §31):
 | [docs/dd.md](docs/dd.md) | Data dictionary: every domain and technical term used in these documents, and every table with the package that owns it. |
 | [docs/refactor.md](docs/refactor.md) | What a code change costs to test: how it was measured, what was found, and the rules that keep it low. |
 | [docs/deploy.md](docs/deploy.md) | Where the app can run: on your own machine, on a cloud server or on the Mac over Tailscale, always the same app (spec §2.4). The last two are plans, not set up. |
-| [docs/tdv2.md](docs/tdv2.md) | The plan for enhancement 77, the full, NSE-only and bullion-only apps, built in milestones E77.0 to E77.11 (its status table). Kept as a record; the design is in spec.md. |
 | [docs/bias_research.md](docs/bias_research.md) | Research report: how well each part of NIFTY's bias predicts, on pulled history. |
 | [docs/signal_accuracy.md](docs/signal_accuracy.md) | Analysis: how the recorded signals turned out and what would improve them, NIFTY and MCX gold and silver apart, with the commands that rerun it. The base for the next analysis. |
 | [docs/strike_ladder_analysis.md](docs/strike_ladder_analysis.md) | Analysis (not built): what signals for ATM ±3 strikes would take. |
@@ -544,7 +543,7 @@ config/             each package's files: core/ (params.toml, news-stocks.txt), 
                     (mcx-holidays.txt), bullion/ (params.toml, us-events.txt, the US releases
                     that pause bullion), trade/ (params.toml)
 docs/               intent, enhancements, spec, signal, plan, developer, data dictionary,
-                    deploy, tdv2, refactor, bias research, signal accuracy, strike ladder
+                    deploy, refactor, bias research, signal accuracy, strike ladder
                     analysis
 scripts/            check.sh (make check), app-gate.sh (make gate), build.sh (make build),
                     bench.Dockerfile (make bench-docker)

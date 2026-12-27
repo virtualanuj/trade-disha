@@ -70,11 +70,48 @@ they have no signals. NIFTY's and the metals' signals are worked out as before.
   noncommercial purposes, with the author credited. A footer on every page names the author and
   links to the licence.
 
+**Signing in**
+
+- A sign-in with a six-digit code from an authenticator app, off by default
+  (`TRADEDISHA_SIGN_IN`). Users are made on the command line (`make user-add NAME=...`), which
+  shows the QR code to scan. Every user sees the same trades, bank and Admin.
+
+**Backups**
+
+- The books (trades, the bank, signals, parameters, users, logins) are in a file of their own, and
+  the recorded market data in a second, `<name>.recorded.sqlite`.
+- The app backs the books up at its start and every hour into `data/backups/`, one file a day,
+  14 days kept. `make backup` does it at any time.
+
+### Changed
+
+- An app that other machines can reach (`TRADEDISHA_BIND_HOST`) with the sign-in off does not
+  start, and the log says why.
+- A minute worked out late, catching up after the feed was silent, fires no signal.
+- NIFTY's premium votes compare the at-the-money strike with its own earlier price, and the
+  future's minute is taken by its time. Signals from this release on do not compare exactly with
+  the recorded days before it.
+- A trade's result in R is measured against its first stop.
+- The bank shows "Unrealised —" while a trade or a share in it has no price.
+- A drawer with unsaved changes asks before it closes.
+- A market after the first that cannot load is left out, and the app starts without it.
+- Deleting ticks in Admin → Data no longer holds up the live prices.
+
 ### Fixed
 
 - In the bullion-only app, the 10 s and 30 s charts did not follow the price until the app was restarted.
 - Another website open in the same browser could read the app's live data and trades, and close a paper
   trade. The app now answers only its own page.
+- A split or bonus heard of late divided a target and stop the trader had set since its day a
+  second time, and a dividend heard of after a later split was paid on too many shares.
+- A write to the database that failed could leave a trade or a holding on the page that was not
+  in the database.
+- Two restarts of a price stream at once left one stream open and unwatched.
+- One unreadable line in the US releases file dropped every release's pause. The others now
+  count, and the MCX tabs name the line.
+- A cTrader token that was refused was refreshed without end, and a forgotten one stayed in the
+  database.
+- A research day rebuilt a second time kept the first run's ticks.
 
 ### Upgrading from 2.0.3
 
@@ -84,6 +121,8 @@ they have no signals. NIFTY's and the metals' signals are worked out as before.
   Watch the free space, and delete old "Share ticks" in Admin → Data.
 - A script that changes anything through the API must accept the day's disclaimer first, or it gets a
   403.
+- An existing database stays one file, and is not backed up, until you stop the app and run
+  `make split` once. A copy of a divided database is both files.
 - If you open the app through a proxy or a tunnel with the sign-in off, add its address to
   `TRADEDISHA_CORS_ORIGINS`, or the page gets no live prices (README, "Opening the app by another address").
 

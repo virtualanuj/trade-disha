@@ -35,8 +35,8 @@ one to another.
 ## Context
 
 The app runs only on the Mac today. The bundles (`scripts/build.sh`) were made portable for a
-cloud server, but the server part was parked on 18/12/2026 (`docs/tdv2.md`, "Deploying an
-app"). It is now wanted on OCI, in `ap-mumbai-1`.
+cloud server, but the server part was parked on 18/12/2026 (plan.md, Milestone E77.10). It is
+now wanted on OCI, in `ap-mumbai-1`.
 
 **The owner's decisions (20/12/2026)**
 - The server runs the **full app by default**, and can run `nse` or `bullion` instead, one app

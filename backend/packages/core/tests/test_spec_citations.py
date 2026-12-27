@@ -6,8 +6,8 @@ signal.md when the text since the citation before it names signal.md, to spec.md
 names spec; one separated from the citation before it only by a list separator (`, `,
 ` and `, ` to `, a line break) is in that one's document (`signal.md §7, §13`). Any other
 bare citation is spec.md's in code and in spec.md itself, and its own document's elsewhere
-(dd.md's `§1a`). plan.md and tdv2.md are history and cite the numbering of their day, so
-they are not read.
+(dd.md's `§1a`). plan.md is history and cites the numbering of its day, so
+it is not read.
 """
 
 from __future__ import annotations
